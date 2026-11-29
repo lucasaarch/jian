@@ -70,7 +70,7 @@ async fn self_hosted_panel_serves_assets_and_keeps_api_misses_as_404s() {
         .expect("the panel has a script asset");
     let (status, script) = http_get(gateway.addr, script_path, None).await;
     assert_eq!(status, 200, "{script}");
-    assert!(script.contains("A home for your agents."), "{script}");
+    assert!(script.contains("A little intelligence."), "{script}");
 
     // A hashed file never changes; one copied as it is (the theme script) is asked for again.
     for (path, expected) in [
@@ -94,7 +94,7 @@ async fn self_hosted_panel_serves_assets_and_keeps_api_misses_as_404s() {
     let (status, missing_api) = http_get(gateway.addr, "/v1/not-a-route", None).await;
     assert_eq!(status, 404, "{missing_api}");
     assert!(
-        !missing_api.contains("A home for your agents."),
+        !missing_api.contains("A little intelligence."),
         "{missing_api}"
     );
     gateway.stop().await;

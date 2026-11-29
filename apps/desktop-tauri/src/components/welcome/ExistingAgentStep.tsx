@@ -1,5 +1,7 @@
 import type { AgentSummary } from '@jian/protocol';
 import { Plus } from 'lucide-react';
+import { motion } from 'motion/react';
+import { AgentFace } from '../AgentFace';
 import { Button } from '../Button';
 import { SelectField } from '../SelectField';
 
@@ -36,13 +38,9 @@ export function ExistingAgentStep({
 
       {selected ? (
         <div className="grid justify-items-center gap-4 rounded-2xl border border-glass-edge bg-glass-hover p-6 text-center">
-          <div className="grid size-16 place-items-center overflow-hidden rounded-full bg-glass-press text-2xl text-muted">
-            {selected.avatar ? (
-              <img src={selected.avatar} alt="" className="size-full object-cover" />
-            ) : (
-              selected.name.charAt(0).toUpperCase()
-            )}
-          </div>
+          <motion.div layoutId="agent-face" layoutDependency="welcome">
+            <AgentFace agent={selected} className="size-16 text-2xl" />
+          </motion.div>
           <div className="grid gap-1">
             <h2 className="text-lg font-medium">{selected.name}</h2>
             <p className="text-sm text-muted">{selected.description || 'Your Jian agent'}</p>

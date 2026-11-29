@@ -2,12 +2,12 @@ import { Camera, Sparkles } from 'lucide-react';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import { useId, useState } from 'react';
 import { toast } from 'sonner';
+import { agentNameSize } from '../../lib/agentName';
 import { AVATAR_TYPES, encodeAvatar } from '../../lib/avatar';
 import { Button } from '../Button';
 import { type AgentRoleId, agentRoles } from './agentRoles';
 
 const settle = [0.23, 1, 0.32, 1] as const;
-const HERO_LETTER_WIDTH = 0.72;
 const NAME_PLACEHOLDER = 'Your Agent';
 
 function limitAgentNameSpaces(name: string): string {
@@ -16,15 +16,6 @@ function limitAgentNameSpaces(name: string): string {
     spaces += 1;
     return spaces === 1 ? space : '';
   });
-}
-
-function nameFontSize(name: string): string {
-  const displayName = (name.trim() || NAME_PLACEHOLDER).toUpperCase();
-  const width = [...displayName].reduce(
-    (total, character) => total + (character === ' ' ? 0.32 : HERO_LETTER_WIDTH),
-    0,
-  );
-  return `clamp(1rem, calc(100cqi / ${Math.max(1, width).toFixed(2)}), 5rem)`;
 }
 
 function AgentNameInput({
@@ -41,10 +32,15 @@ function AgentNameInput({
   const displayName = hasName ? [...name.toUpperCase()] : [...NAME_PLACEHOLDER.toUpperCase()];
 
   return (
-    <div className="mx-auto w-full max-w-3xl [container-type:inline-size]">
+    <motion.div
+      layoutId="agent-name"
+      layout="position"
+      layoutDependency="welcome"
+      className="mx-auto w-full max-w-3xl [container-type:inline-size]"
+    >
       <div
         className={`relative h-[1.1em] w-full ${disabled ? 'cursor-not-allowed opacity-50' : ''}`}
-        style={{ fontSize: nameFontSize(name) }}
+        style={{ fontSize: agentNameSize(name.trim() || NAME_PLACEHOLDER) }}
       >
         <input
           aria-label="Agent name"
@@ -84,7 +80,7 @@ function AgentNameInput({
             : NAME_PLACEHOLDER}
         </span>
       </div>
-    </div>
+    </motion.div>
   );
 }
 
@@ -140,7 +136,11 @@ export function IdentityStep({ draft, change, busy }: IdentityStepProps) {
           aria-label={reading ? 'Preparing agent picture' : 'Choose agent picture'}
           className="group relative grid size-32 cursor-pointer place-items-center rounded-full focus-within:outline-2 focus-within:outline-offset-4 focus-within:outline-ink"
         >
-          <div className="grid *:col-start-1 *:row-start-1">
+          <motion.div
+            layoutId="agent-face"
+            layoutDependency="welcome"
+            className="grid *:col-start-1 *:row-start-1"
+          >
             <AnimatePresence initial={false}>
               {draft.avatar ? (
                 <motion.img
@@ -168,7 +168,7 @@ export function IdentityStep({ draft, change, busy }: IdentityStepProps) {
                 </motion.span>
               )}
             </AnimatePresence>
-          </div>
+          </motion.div>
           <span className="absolute right-0 bottom-0 grid size-8 place-items-center rounded-full border border-glass-edge bg-surface text-muted shadow-glass transition-colors group-hover:text-ink">
             <Camera size={15} aria-hidden="true" />
           </span>

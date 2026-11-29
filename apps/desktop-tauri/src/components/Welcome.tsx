@@ -11,10 +11,9 @@ import type {
   ProviderAccountSummary,
   StartCodexDeviceLogin,
 } from '@jian/protocol';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { toast } from 'sonner';
 import { Step, Stepper } from './Stepper';
-import { ArrivalStep } from './welcome/ArrivalStep';
 import { agentRoles } from './welcome/agentRoles';
 import { ChannelStep } from './welcome/ChannelStep';
 import { ExistingAgentStep } from './welcome/ExistingAgentStep';
@@ -41,7 +40,7 @@ export interface WelcomeProps {
   ) => Promise<ChannelAccountView>;
   onPairChannel: (id: string, request: PairChannelRequest) => Promise<ChannelStateView>;
   onReadChannel: (id: string, signal?: AbortSignal) => Promise<ChannelStateView>;
-  onComplete: () => void;
+  onComplete: (agent: AgentSummary, existing: boolean) => void;
 }
 
 function messageOf(error: unknown): string {
@@ -96,7 +95,8 @@ export function Welcome({
   const [agentBusy, setAgentBusy] = useState(false);
   const [channelBusy, setChannelBusy] = useState(false);
   const [agent, setAgent] = useState<AgentSummary | null>(null);
-  const [existingAgent, setExistingAgent] = useState(false);
+  // The stepper finishes from the render that was pressed, before the new agent is in its state.
+  const chosen = useRef<{ agent: AgentSummary; existing: boolean } | null>(null);
   const hasActiveProvider = providers.some((provider) => provider.active);
   const stepIds: StepId[] = [
     'intro',
@@ -123,8 +123,9 @@ export function Welcome({
         visibility: 'private',
         viewers: [],
       };
-      setAgent(await onCreateAgent(request));
-      setExistingAgent(false);
+      const created = await onCreateAgent(request);
+      setAgent(created);
+      chosen.current = { agent: created, existing: false };
       return true;
     } catch (error) {
       toast.error(messageOf(error));
@@ -139,8 +140,7 @@ export function Welcome({
     if (stepId === 'existing') {
       const selected = agents.find((item) => item.id === selectedAgentId);
       if (!selected) return false;
-      setAgent(selected);
-      setExistingAgent(true);
+      chosen.current = { agent: selected, existing: true };
     }
     if (stepId === 'identity') return createAgent();
   };
@@ -240,8 +240,12 @@ export function Welcome({
       step={currentStep}
       onStepChange={setCurrentStep}
       onNext={handleNext}
-      onFinalStepCompleted={onComplete}
+      onFinalStepCompleted={() => {
+        if (chosen.current) onComplete(chosen.current.agent, chosen.current.existing);
+      }}
       nextDisabled={nextDisabled}
+      // The agent exists by then: going back would create it again.
+      backButtonProps={{ disabled: activeStepId === 'channels' }}
       busy={agentBusy || channelBusy}
       indicator="bars"
       indicatorPosition="bottom"
@@ -251,7 +255,6 @@ export function Welcome({
       width={800}
       nextButtonText={activeStepId === 'identity' ? 'Create agent' : 'Continue'}
       completeButtonText={completeButtonText}
-      completedContent={agent ? <ArrivalStep agent={agent} existing={existingAgent} /> : null}
     >
       {steps}
     </Stepper>
