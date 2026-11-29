@@ -2,20 +2,24 @@
 //! `.../complete`. Only the tokens' own vault entry holds what comes back; no answer shows them.
 
 use axum::Json;
-use axum::extract::State;
+use axum::extract::{Path, State};
 use axum::http::StatusCode;
 use jian_core::{AccountMode, ProviderKind};
-use jian_llm::{CodexTokens, LlmError};
-use jian_protocol::providers::{CodexLoginStarted, CompleteCodexLogin, ProviderAccountSummary};
+use jian_llm::{CodexDeviceLogin, CodexTokens, LlmError};
+use jian_protocol::providers::{
+    CodexDeviceLoginStarted, CodexDeviceLoginStatus, CodexLoginStarted, CompleteCodexLogin,
+    ProviderAccountSummary, StartCodexDeviceLogin,
+};
 use jian_store::secrets::{RefreshError, Secret};
 use jian_store::{
-    NewProviderAccount, ProviderAccount, StoreError, TenantCtx, provider_secret_owner,
+    NewProviderAccount, ProviderAccount, StoreError, TenantCtx, TenantId, provider_secret_owner,
 };
+use std::time::Duration;
 use url::Url;
 
 use crate::AppState;
 use crate::auth::Principal;
-use crate::http::{Refusal, refuse, require_admin, store_failure, tenant_ctx};
+use crate::http::{Refusal, not_found, refuse, require_admin, store_failure, tenant_ctx};
 use crate::providers::summary;
 
 const WHAT: &str = "manage model providers";
@@ -60,6 +64,133 @@ pub(crate) async fn start(
         authorize_url: login.url,
         state: login.state,
     }))
+}
+
+/// `POST /v1/providers/codex/device/start`: issues a short code and polls until ChatGPT approves.
+pub(crate) async fn start_device(
+    State(app): State<AppState>,
+    principal: Principal,
+    axum::Json(body): axum::Json<StartCodexDeviceLogin>,
+) -> Result<Json<CodexDeviceLoginStarted>, Refusal> {
+    require_admin(&principal, WHAT)?;
+    let label = body
+        .label
+        .map(|label| label.trim().to_owned())
+        .filter(|label| !label.is_empty());
+    if label
+        .as_ref()
+        .is_some_and(|label| label.chars().count() > 60)
+    {
+        return Err(invalid("the account name must be 60 characters or fewer"));
+    }
+    let login = app
+        .llm
+        .codex_auth()
+        .map_err(|error| failure(&error))?
+        .begin_device_login()
+        .await
+        .map_err(|error| failure(&error))?;
+    let started = CodexDeviceLoginStarted {
+        login_id: login.id.clone(),
+        verification_url: login.verification_url.clone(),
+        user_code: login.user_code.clone(),
+    };
+    app.llm
+        .logins
+        .keep_device(&principal.tenant, &started.login_id);
+    tokio::spawn(poll_device_login(app, principal.tenant, login, label));
+    Ok(Json(started))
+}
+
+/// `GET /v1/providers/codex/device/{id}`: the current device sign-in's safe public status.
+pub(crate) async fn device_status(
+    State(app): State<AppState>,
+    principal: Principal,
+    Path(login_id): Path<String>,
+) -> Result<Json<CodexDeviceLoginStatus>, Refusal> {
+    require_admin(&principal, WHAT)?;
+    app.llm
+        .logins
+        .device_status(&principal.tenant, &login_id)
+        .map(Json)
+        .ok_or_else(|| not_found("Codex sign-in"))
+}
+
+async fn poll_device_login(
+    app: AppState,
+    tenant: TenantId,
+    login: CodexDeviceLogin,
+    label: Option<String>,
+) {
+    let login_id = login.id.clone();
+    let Ok(auth) = app.llm.codex_auth() else {
+        app.llm.logins.fail_device(&tenant, &login_id);
+        return;
+    };
+    let deadline = tokio::time::Instant::now() + Duration::from_mins(15);
+    loop {
+        if tokio::time::Instant::now() >= deadline {
+            app.llm.logins.fail_device(&tenant, &login_id);
+            return;
+        }
+        tokio::select! {
+            () = app.shutdown.cancelled() => return,
+            () = tokio::time::sleep(login.interval) => {}
+        }
+        match auth
+            .poll_device_login(login.device_auth_id.as_str(), &login.user_code)
+            .await
+        {
+            Ok(None) => {}
+            Ok(Some(tokens)) => {
+                match save_device_account(&app, &tenant, label, &tokens).await {
+                    Ok(account) => app.llm.logins.connect_device(&tenant, &login_id, account),
+                    Err(_) => app.llm.logins.fail_device(&tenant, &login_id),
+                }
+                return;
+            }
+            Err(_) => {
+                app.llm.logins.fail_device(&tenant, &login_id);
+                return;
+            }
+        }
+    }
+}
+
+async fn save_device_account(
+    app: &AppState,
+    tenant: &TenantId,
+    label: Option<String>,
+    tokens: &CodexTokens,
+) -> Result<ProviderAccountSummary, Refusal> {
+    let ctx = tenant_ctx(app, tenant).await?;
+    let account = if let Some(identity) = tokens.chatgpt_account_id()
+        && let Some(account) = renew(app, &ctx, &identity, tokens).await?
+    {
+        account
+    } else {
+        let new = NewProviderAccount {
+            provider: ProviderKind::OpenAi,
+            mode: AccountMode::Subscription,
+            label: label.unwrap_or_else(|| "ChatGPT".to_owned()),
+            base_url: None,
+            key: Some(Secret::new(tokens.to_secret().as_str())),
+        };
+        app.db
+            .create_provider_account(&ctx, &new)
+            .await
+            .map_err(|error| match error {
+                StoreError::InvalidProvider(message) => invalid(message),
+                other => store_failure(&other),
+            })?
+    };
+    let account = app
+        .db
+        .activate_provider_account(&ctx, &account.id)
+        .await
+        .map_err(|error| store_failure(&error))?
+        .ok_or_else(|| not_found("provider account"))?;
+    Ok(summary(app, &ctx, account).await)
 }
 
 /// The code out of what the person pasted: the bare code, or the address the browser landed on.

@@ -3,6 +3,7 @@
 
 use jian_server::ROUTES;
 #[cfg(any(
+    feature = "local",
     not(feature = "public-artifacts"),
     all(feature = "multi-user", not(feature = "email-invitations"))
 ))]
@@ -58,7 +59,11 @@ async fn self_hosted_panel_serves_assets_and_keeps_api_misses_as_404s() {
     assert_eq!(status, 200, "{html}");
     assert!(html.contains("Jian"), "{html}");
 
+    // The theme script comes first and is no module; the application is the module.
     let script_path = html
+        .split("type=\"module\"")
+        .nth(1)
+        .expect("the panel has a module script")
         .split("src=\"")
         .nth(1)
         .and_then(|source| source.split('\"').next())
@@ -66,6 +71,21 @@ async fn self_hosted_panel_serves_assets_and_keeps_api_misses_as_404s() {
     let (status, script) = http_get(gateway.addr, script_path, None).await;
     assert_eq!(status, 200, "{script}");
     assert!(script.contains("A home for your agents."), "{script}");
+
+    // A hashed file never changes; one copied as it is (the theme script) is asked for again.
+    for (path, expected) in [
+        (script_path, "public, max-age=31536000, immutable"),
+        ("/assets/theme-init.js", "no-cache"),
+    ] {
+        let answer = reqwest::get(format!("http://{}{path}", gateway.addr))
+            .await
+            .unwrap();
+        assert_eq!(
+            answer.headers()[reqwest::header::CACHE_CONTROL],
+            expected,
+            "{path}"
+        );
+    }
 
     let (status, route) = http_get(gateway.addr, "/agents/example", None).await;
     assert_eq!(status, 200, "{route}");
@@ -115,6 +135,131 @@ async fn routes_are_present_only_with_their_capabilities() {
     )
     .await;
     assert_eq!(status, 404, "{body}");
+    gateway.stop().await;
+}
+
+#[tokio::test]
+async fn desktop_webview_cors_is_limited_to_known_origins() {
+    let (gateway, _tenants) = start(open_settings()).await;
+    let client = reqwest::Client::new();
+    let url = format!("http://{}/health", gateway.addr);
+
+    let allowed = client
+        .get(&url)
+        .header(reqwest::header::ORIGIN, "tauri://localhost")
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(
+        allowed
+            .headers()
+            .get(reqwest::header::ACCESS_CONTROL_ALLOW_ORIGIN)
+            .unwrap(),
+        "tauri://localhost"
+    );
+
+    let preflight = client
+        .request(reqwest::Method::OPTIONS, &url)
+        .header(reqwest::header::ORIGIN, "http://tauri.localhost")
+        .header(reqwest::header::ACCESS_CONTROL_REQUEST_METHOD, "POST")
+        .header(
+            reqwest::header::ACCESS_CONTROL_REQUEST_HEADERS,
+            "content-type",
+        )
+        .header("access-control-request-private-network", "true")
+        .send()
+        .await
+        .unwrap();
+    assert!(preflight.status().is_success());
+    assert_eq!(
+        preflight
+            .headers()
+            .get("access-control-allow-private-network")
+            .unwrap(),
+        "true"
+    );
+
+    let rejected = client
+        .get(&url)
+        .header(reqwest::header::ORIGIN, "https://untrusted.example")
+        .send()
+        .await
+        .unwrap();
+    assert!(
+        rejected
+            .headers()
+            .get(reqwest::header::ACCESS_CONTROL_ALLOW_ORIGIN)
+            .is_none()
+    );
+    gateway.stop().await;
+}
+
+#[cfg(feature = "local")]
+#[tokio::test]
+async fn local_api_uses_internal_owner_without_a_bearer_token() {
+    let token = "jo_test-local-owner-token-with-enough-entropy-123456";
+    let gateway = super::support::Gateway::start_with_local_owner(token).await;
+    let client = reqwest::Client::new();
+    let providers_url = format!("http://{}/v1/providers", gateway.addr);
+
+    let allowed_origin = client
+        .get(&providers_url)
+        .header(reqwest::header::ORIGIN, "tauri://localhost")
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(allowed_origin.status(), reqwest::StatusCode::OK);
+
+    let rejected_origin = client
+        .post(format!("http://{}/v1/agents", gateway.addr))
+        .header(reqwest::header::ORIGIN, "https://untrusted.example")
+        .json(&json!({ "name": "Mira", "instructions": "Keep the agent private." }))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(rejected_origin.status(), reqwest::StatusCode::FORBIDDEN);
+
+    let (status, body) = http_get(gateway.addr, "/v1/providers", None).await;
+    assert_eq!(status, 200, "{body}");
+
+    let agents_url = format!("http://{}/v1/agents", gateway.addr);
+    let empty_agents = client
+        .get(&agents_url)
+        .header(reqwest::header::ORIGIN, "tauri://localhost")
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(empty_agents.status(), reqwest::StatusCode::OK);
+    let empty_agents: Value = empty_agents.json().await.unwrap();
+    assert_eq!(empty_agents["items"].as_array().unwrap().len(), 0);
+
+    let created_agent = client
+        .post(&agents_url)
+        .header(reqwest::header::ORIGIN, "tauri://localhost")
+        .json(&json!({ "name": "Mira", "instructions": "Help with useful next steps." }))
+        .send()
+        .await
+        .unwrap();
+    assert!(
+        matches!(
+            created_agent.status(),
+            reqwest::StatusCode::OK | reqwest::StatusCode::CREATED
+        ),
+        "{}",
+        created_agent.status()
+    );
+    let created_agent: Value = created_agent.json().await.unwrap();
+    assert_eq!(created_agent["name"], "Mira");
+
+    let listed_agents = client
+        .get(&agents_url)
+        .header(reqwest::header::ORIGIN, "tauri://localhost")
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(listed_agents.status(), reqwest::StatusCode::OK);
+    let agents: Value = listed_agents.json().await.unwrap();
+    assert_eq!(agents["items"][0]["name"], "Mira");
     gateway.stop().await;
 }
 

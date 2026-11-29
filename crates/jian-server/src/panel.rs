@@ -23,7 +23,8 @@ async fn index() -> Response {
 }
 
 async fn asset(Path(path): Path<String>) -> Response {
-    serve(&format!("assets/{path}"), true)
+    // Vite names its files by their content; this one it copies from `public` as it is.
+    serve(&format!("assets/{path}"), path != "theme-init.js")
 }
 
 async fn fallback(request: Request) -> Response {

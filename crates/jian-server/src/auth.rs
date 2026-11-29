@@ -1,4 +1,5 @@
-//! Who is calling: the bearer token turned into a tenant and a subject, before any handler runs.
+//! Who is calling: an authenticated build's bearer token, or the local build's internal owner
+//! context, turned into a tenant and subject before any handler runs.
 //!
 //! The token is the only thing that names the tenant. No path, header or body field is read for
 //! it, so a caller cannot ask for another tenant's data by saying so. A refusal never says
@@ -59,6 +60,21 @@ impl Principal {
     /// Whether this caller manages the tenant: its owner's token, or a signed-in admin.
     pub fn is_admin(&self) -> bool {
         self.kind == TokenKind::Owner || self.role == Some(Role::Admin)
+    }
+
+    /// The account that scopes workspace data. A local owner has no sign-in account, but acts as
+    /// one stable local identity for account-scoped data and event subscriptions.
+    pub(crate) fn workspace_account_id(&self) -> Option<AccountId> {
+        if let Some(account) = &self.account_id {
+            return Some(account.clone());
+        }
+
+        #[cfg(feature = "local")]
+        if self.kind == TokenKind::Owner {
+            return Some(AccountId::new("jian_local_owner"));
+        }
+
+        None
     }
 }
 
@@ -139,6 +155,11 @@ impl FromRequestParts<AppState> for Principal {
         parts: &mut Parts,
         state: &AppState,
     ) -> Result<Self, Self::Rejection> {
+        #[cfg(feature = "local")]
+        if let Some(owner_token) = &state.settings.local_owner_token {
+            return principal_for_token(state, owner_token.as_str(), parts.uri.path()).await;
+        }
+
         // By address, when the server was started with connect info. Behind a reverse proxy that
         // is the proxy's, so the bucket is shared by everyone behind it: size it for that.
         let from = caller_address(parts);
@@ -148,33 +169,41 @@ impl FromRequestParts<AppState> for Principal {
             return Err(AuthRejection::TooMany(retry_after));
         }
         let token = bearer(parts).ok_or(AuthRejection::Unauthorized)?;
-        match state.db.authenticate(token).await {
-            Ok(Some(found)) => {
-                if let Verdict::Limited { retry_after } = state
-                    .limiter
-                    .take(&tenant_key(&found.tenant), state.settings.tenant_requests)
-                    .await
-                {
-                    return Err(AuthRejection::TooMany(retry_after));
-                }
-                if found.must_change_password && !MAY_CHANGE_PASSWORD.contains(&parts.uri.path()) {
-                    return Err(AuthRejection::PasswordChangeRequired);
-                }
-                Ok(Self {
-                    tenant: found.tenant,
-                    kind: found.subject.kind(),
-                    subject: found.subject,
-                    token: found.token,
-                    account_id: found.account_id,
-                    role: found.role,
-                    must_change_password: found.must_change_password,
-                })
+        principal_for_token(state, token, parts.uri.path()).await
+    }
+}
+
+async fn principal_for_token(
+    state: &AppState,
+    token: &str,
+    path: &str,
+) -> Result<Principal, AuthRejection> {
+    match state.db.authenticate(token).await {
+        Ok(Some(found)) => {
+            if let Verdict::Limited { retry_after } = state
+                .limiter
+                .take(&tenant_key(&found.tenant), state.settings.tenant_requests)
+                .await
+            {
+                return Err(AuthRejection::TooMany(retry_after));
             }
-            Ok(None) => Err(AuthRejection::Unauthorized),
-            Err(error) => {
-                tracing::error!(%error, "could not check a token");
-                Err(AuthRejection::Unavailable)
+            if found.must_change_password && !MAY_CHANGE_PASSWORD.contains(&path) {
+                return Err(AuthRejection::PasswordChangeRequired);
             }
+            Ok(Principal {
+                tenant: found.tenant,
+                kind: found.subject.kind(),
+                subject: found.subject,
+                token: found.token,
+                account_id: found.account_id,
+                role: found.role,
+                must_change_password: found.must_change_password,
+            })
+        }
+        Ok(None) => Err(AuthRejection::Unauthorized),
+        Err(error) => {
+            tracing::error!(%error, "could not check a token");
+            Err(AuthRejection::Unavailable)
         }
     }
 }

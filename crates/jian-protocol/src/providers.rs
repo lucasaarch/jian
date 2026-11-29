@@ -188,6 +188,42 @@ pub struct CompleteCodexLogin {
     pub base_url: Option<String>,
 }
 
+/// `POST /v1/providers/codex/device/start`: the code ChatGPT asks the person to enter.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export)]
+#[serde(rename_all = "camelCase")]
+pub struct StartCodexDeviceLogin {
+    /// What to call the account. Default: `ChatGPT`.
+    #[serde(default)]
+    pub label: Option<String>,
+}
+
+/// The device code and sign-in page to show after starting a ChatGPT login.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export)]
+#[serde(rename_all = "camelCase")]
+pub struct CodexDeviceLoginStarted {
+    /// The opaque id used to read this login's status.
+    pub login_id: String,
+    /// ChatGPT's page where the person enters `user_code`.
+    pub verification_url: String,
+    /// The short-lived code the person enters in the browser.
+    pub user_code: String,
+}
+
+/// The gateway's progress polling ChatGPT after a device code is issued.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export)]
+#[serde(rename_all = "camelCase")]
+pub struct CodexDeviceLoginStatus {
+    /// `pending`, `connected` or `failed`.
+    pub status: String,
+    /// Present after the gateway saved and activated the ChatGPT account.
+    pub account: Option<ProviderAccountSummary>,
+    /// A safe, user-facing explanation after a failed sign-in.
+    pub error: Option<String>,
+}
+
 impl std::fmt::Debug for CompleteCodexLogin {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("CompleteCodexLogin")

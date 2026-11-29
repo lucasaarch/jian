@@ -15,6 +15,7 @@ pub mod channels;
 pub mod client;
 pub mod connectors;
 pub mod github;
+pub mod health;
 pub mod linear;
 pub mod machine;
 pub mod mcp;

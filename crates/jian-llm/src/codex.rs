@@ -12,7 +12,7 @@ use futures_util::future::BoxFuture;
 use jian_core::ModelInfo;
 use serde_json::{Value, json};
 
-pub use oauth::{AUTH_ORIGIN, CodexAuth, Login};
+pub use oauth::{AUTH_ORIGIN, CodexAuth, DeviceLogin, Login};
 pub use token::Tokens;
 
 use crate::decode::EventStream;

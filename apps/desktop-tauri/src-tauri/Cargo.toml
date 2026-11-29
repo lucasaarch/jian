@@ -12,6 +12,7 @@ tauri-build.workspace = true
 [dependencies]
 jian = { workspace = true, features = ["local"] }
 tauri.workspace = true
+tauri-plugin-opener.workspace = true
 tokio.workspace = true
 tracing.workspace = true
 tokio-util.workspace = true

@@ -15,7 +15,16 @@ struct GatewayLifecycle {
 fn main() {
     jian::desktop::init_observability();
     tauri::Builder::default()
+        .plugin(tauri_plugin_opener::init())
+        .invoke_handler(tauri::generate_handler![
+            jian_desktop_tauri::commands::get_platform
+        ])
         .setup(|app| {
+            #[cfg(not(target_os = "macos"))]
+            if let Some(window) = app.get_webview_window("main") {
+                window.set_decorations(false)?;
+            }
+
             let shutdown = CancellationToken::new();
             let task_shutdown = shutdown.clone();
             let task = std::thread::Builder::new()
@@ -32,9 +41,9 @@ fn main() {
                             return;
                         }
                     };
-                    if let Err(error) =
-                        runtime.block_on(jian::desktop::run_desktop_gateway(task_shutdown))
-                    {
+                    let result =
+                        runtime.block_on(jian::desktop::run_desktop_gateway(task_shutdown));
+                    if let Err(error) = result {
                         tracing::error!(%error, "the local Jian gateway stopped");
                     }
                 })?;

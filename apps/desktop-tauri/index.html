@@ -4,9 +4,27 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Jian</title>
+    <script src="/assets/theme-init.js"></script>
+    <style>
+      html,
+      body {
+        min-height: 100%;
+        margin: 0;
+        /* Only the app's own panes scroll: a page that does not cannot be pulled past its edges,
+           which shows the window's background in WebKit. */
+        overflow: hidden;
+        overscroll-behavior: none;
+        background-color: #fff;
+      }
+
+      html.dark,
+      html.dark body {
+        background-color: #000;
+      }
+    </style>
   </head>
   <body>
     <div id="root"></div>
-    <script type="module" src="./src/host/web.tsx"></script>
+    <script type="module" src="./src/main.tsx"></script>
   </body>
 </html>

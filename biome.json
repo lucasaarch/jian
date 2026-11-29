@@ -15,6 +15,7 @@
       "!packages/sdk/src/generated.ts",
       "!packages/protocol/src",
       "!packages/protocol/check.ts",
+      "!**/webstorm-cli.mjs",
       "!apps/gateway/migrations",
       "!packages/contracts/openapi.json",
       "!!**/.next",
@@ -51,7 +52,12 @@
   },
   "overrides": [
     {
-      "includes": ["apps/web/**/*.css", "apps/desktop/**/*.css", "packages/ui/**/*.css"],
+      "includes": [
+        "apps/web/**/*.css",
+        "apps/desktop/**/*.css",
+        "apps/desktop-tauri/**/*.css",
+        "packages/ui/**/*.css"
+      ],
       "css": {
         "parser": {
           "tailwindDirectives": true

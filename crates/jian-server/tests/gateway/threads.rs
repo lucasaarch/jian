@@ -3,7 +3,9 @@
 //! (X is `member`, Y is `peer`): a private agent, a thread X shares with nobody, who may change
 //! an agent, and who hears what happens in a thread. No test calls a model.
 
-use jian_protocol::client::{ClientRequest, ClientResponse, DeltaPayload, ErrorCode, Topic};
+#[cfg(not(feature = "local"))]
+use jian_protocol::client::ErrorCode;
+use jian_protocol::client::{ClientRequest, ClientResponse, DeltaPayload, Topic};
 use jian_protocol::threads::MessageView;
 use serde_json::{Value, json};
 
@@ -37,6 +39,102 @@ fn id(value: &Value) -> String {
 
 fn text(words: &str) -> Value {
     json!({ "parts": [{ "type": "text", "text": words }] })
+}
+
+#[tokio::test]
+async fn agent_names_allow_at_most_one_space() {
+    let (gateway, tenants) = start(open_settings()).await;
+    let admin = tenants.a.admin_session.as_str();
+    let valid = made(
+        &gateway,
+        admin,
+        "/v1/agents",
+        json!({ "name": "Jian Lucas" }),
+    )
+    .await;
+    let path = format!("/v1/agents/{}", id(&valid));
+
+    let (status, rejected) = call(
+        &gateway,
+        "PATCH",
+        &path,
+        admin,
+        Some(json!({ "name": "Jian  Lucas" })),
+    )
+    .await;
+    assert_eq!(status, 400, "{rejected}");
+
+    let (status, unchanged) = call(&gateway, "GET", &path, admin, None).await;
+    assert_eq!(status, 200);
+    assert_eq!(unchanged["name"], "Jian Lucas");
+
+    let (status, rejected) = call(
+        &gateway,
+        "POST",
+        "/v1/agents",
+        admin,
+        Some(json!({ "name": "Jian Lucas Agent" })),
+    )
+    .await;
+    assert_eq!(status, 400, "{rejected}");
+    gateway.stop().await;
+}
+
+#[tokio::test]
+async fn an_agent_at_every_limit_is_accepted_and_a_larger_avatar_is_refused() {
+    const PREFIX: &str = "data:image/jpeg;base64,";
+    let (gateway, tenants) = start(open_settings()).await;
+    let admin = tenants.a.admin_session.as_str();
+    let avatar = format!("{PREFIX}{}", "A".repeat(100_000 - PREFIX.len()));
+    let largest = json!({
+        "name": "Mira",
+        "description": "🦀".repeat(500),
+        "instructions": "🦀".repeat(20_000),
+        "avatar": avatar,
+        "visibility": "private",
+        "viewers": [],
+    });
+    let agent = made(&gateway, admin, "/v1/agents", largest.clone()).await;
+    assert_eq!(agent["avatar"], avatar);
+
+    let path = format!("/v1/agents/{}", id(&agent));
+    let (status, answer) = call(&gateway, "PATCH", &path, admin, Some(largest)).await;
+    assert_eq!(status, 200, "{answer}");
+
+    let larger = json!({ "name": "Mira", "avatar": format!("{avatar}A") });
+    let (status, answer) = call(&gateway, "POST", "/v1/agents", admin, Some(larger)).await;
+    assert_eq!(status, 400, "{answer}");
+    assert_eq!(answer["message"], "the avatar is too large");
+    gateway.stop().await;
+}
+
+#[tokio::test]
+async fn a_page_of_heavy_agents_is_cut_short_and_the_cursor_reaches_them_all() {
+    let (gateway, tenants) = start(open_settings()).await;
+    let admin = tenants.a.admin_session.as_str();
+    let (_, seeded) = call(&gateway, "GET", "/v1/agents?limit=100", admin, None).await;
+    let mut expected: Vec<String> = seeded["items"].as_array().unwrap().iter().map(id).collect();
+    let avatar = format!("data:image/jpeg;base64,{}", "A".repeat(99_000));
+    for n in 0..15 {
+        let body = json!({ "name": format!("Heavy{n}"), "avatar": avatar });
+        expected.push(id(&made(&gateway, admin, "/v1/agents", body).await));
+    }
+
+    let mut seen = Vec::new();
+    let mut path = "/v1/agents?limit=100".to_owned();
+    loop {
+        let (status, page) = call(&gateway, "GET", &path, admin, None).await;
+        assert_eq!(status, 200, "{page}");
+        let bytes = page.to_string().len();
+        assert!(bytes < 1_200_000, "a page of {bytes} bytes");
+        seen.extend(page["items"].as_array().unwrap().iter().map(id));
+        let Some(cursor) = page["nextCursor"].as_str() else {
+            break;
+        };
+        path = format!("/v1/agents?limit=100&cursor={cursor}");
+    }
+    assert_eq!(seen, expected);
+    gateway.stop().await;
 }
 
 async fn follow(client: &mut Client) {
@@ -462,16 +560,21 @@ async fn a_member_hears_only_the_threads_they_are_in() {
     }
     assert!(x.quiet(QUIET).await);
 
-    // A caller with no account has no feed of threads.
+    // The local owner is the one local actor; other owner tokens have no member feed.
     let mut owner = Client::open(gateway.addr, &a.owner_token).await;
-    let refused = owner
-        .call(ClientRequest::Subscribe {
-            topic: Topic::Threads,
-            resume: None,
-        })
-        .await
-        .unwrap_err();
-    assert_eq!(refused.code, ErrorCode::Forbidden);
+    #[cfg(feature = "local")]
+    follow(&mut owner).await;
+    #[cfg(not(feature = "local"))]
+    {
+        let refused = owner
+            .call(ClientRequest::Subscribe {
+                topic: Topic::Threads,
+                resume: None,
+            })
+            .await
+            .unwrap_err();
+        assert_eq!(refused.code, ErrorCode::Forbidden);
+    }
     gateway.stop().await;
 }
 
@@ -494,7 +597,7 @@ async fn a_body_over_a_routes_ceiling_is_refused_with_413_before_it_is_read() {
     let (status, _) = call(
         &gateway,
         "POST",
-        "/v1/agents",
+        "/v1/projects",
         admin,
         Some(json!({ "name": "x".repeat(20_000) })),
     )

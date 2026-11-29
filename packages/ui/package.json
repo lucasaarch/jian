@@ -9,6 +9,9 @@
   ],
   "exports": {
     ".": "./src/index.ts",
+    "./overlay": "./src/kit/overlay.tsx",
+    "./segmented": "./src/kit/segmented.tsx",
+    "./provider-logo": "./src/components/ui/provider-logo.tsx",
     "./styles.css": {
       "style": "./src/styles/index.css",
       "default": "./src/styles/index.css"

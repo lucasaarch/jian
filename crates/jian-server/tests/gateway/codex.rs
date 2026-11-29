@@ -27,6 +27,7 @@ use super::accounts::open_settings;
 use super::support::{Gateway, http_get, http_post, no_network};
 
 const REFRESH_TOKEN: &str = "rt-WORKSPACE-A-SECRET";
+const DEVICE_AUTH_ID: &str = "da-WORKSPACE-A-SECRET";
 
 fn unix_now() -> u64 {
     SystemTime::now()
@@ -118,6 +119,22 @@ async fn fake_openai(first_token_lives: i64) -> (String, Shared) {
     });
     let app = Router::new()
         .route("/oauth/token", post(token))
+        .route(
+            "/api/accounts/deviceauth/usercode",
+            post(async || {
+                axum::Json(json!({
+                    "user_code": "ABCD-EFGH",
+                    "device_auth_id": DEVICE_AUTH_ID,
+                    "interval": 3,
+                }))
+            }),
+        )
+        .route(
+            "/api/accounts/deviceauth/token",
+            post(async || {
+                axum::Json(json!({ "authorization_code": "the-code", "code_verifier": "v" }))
+            }),
+        )
         .route("/models", get(models))
         .with_state(openai.clone());
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
@@ -311,6 +328,67 @@ async fn a_chatgpt_sign_in_belongs_to_the_workspace_that_started_it() {
             .accounts
             .is_empty()
     );
+    gateway.stop().await;
+}
+
+#[tokio::test]
+async fn a_chatgpt_device_sign_in_belongs_to_the_workspace_that_started_it() {
+    let (fake, _openai) = fake_openai(3600).await;
+    let (gateway, tenants) = gateway_for(&fake).await;
+    for (other, owner) in tenants.crossings() {
+        let start = "/v1/providers/codex/device/start";
+        // Admin only: a member and a caller with no token get nothing.
+        for token in [Some(owner.member_session.as_str()), None] {
+            let (status, _) = http_post(gateway.addr, start, token, &json!({})).await;
+            assert!(matches!(status, 401 | 403), "{status}");
+        }
+        let admin = Some(owner.admin_session.as_str());
+        let (status, text) = http_post(gateway.addr, start, admin, &json!({})).await;
+        assert_eq!(status, 200, "{text}");
+        assert!(!text.contains(DEVICE_AUTH_ID), "{text}");
+        let started: Value = serde_json::from_str(&text).unwrap();
+        let path = format!(
+            "/v1/providers/codex/device/{}",
+            started["loginId"].as_str().unwrap()
+        );
+        for token in [Some(owner.member_session.as_str()), None] {
+            let (status, _) = http_get(gateway.addr, &path, token).await;
+            assert!(matches!(status, 401 | 403), "{status}");
+        }
+
+        // The other workspace holds the id, and gets the answer of a sign-in that never was:
+        // while it waits, and after it is done.
+        let theirs = Some(other.admin_session.as_str());
+        let never = http_get(gateway.addr, "/v1/providers/codex/device/nothing", theirs).await;
+        assert_eq!(never.0, 404);
+        assert_eq!(http_get(gateway.addr, &path, theirs).await, never);
+        let made = tokio::time::timeout(super::support::WAIT, async {
+            loop {
+                let (status, text) = http_get(gateway.addr, &path, admin).await;
+                assert_eq!(status, 200, "{text}");
+                assert!(
+                    !text.contains(REFRESH_TOKEN) && !text.contains("e30."),
+                    "{text}"
+                );
+                let state: Value = serde_json::from_str(&text).unwrap();
+                match state["status"].as_str().unwrap() {
+                    "pending" => tokio::time::sleep(Duration::from_secs(1)).await,
+                    "connected" => break state["account"]["id"].as_str().unwrap().to_owned(),
+                    other => panic!("the sign-in is {other}: {text}"),
+                }
+            }
+        })
+        .await
+        .unwrap();
+        assert_eq!(http_get(gateway.addr, &path, theirs).await, never);
+
+        let holds = async |session: &str| {
+            let accounts = listed(&gateway, session).await;
+            accounts.iter().any(|account| account.id == made)
+        };
+        assert!(holds(&owner.admin_session).await);
+        assert!(!holds(&other.admin_session).await);
+    }
     gateway.stop().await;
 }
 

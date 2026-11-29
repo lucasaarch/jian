@@ -89,6 +89,7 @@ export function Overlay({
   title,
   closeButton = true,
   size = 'settings',
+  animation = 'standard',
   children,
 }: {
   open: boolean;
@@ -96,6 +97,8 @@ export function Overlay({
   /** Read by assistive technology; a layout inside draws its own heading. */
   title: string;
   closeButton?: boolean;
+  /** A slower spring-like fade and scale for flows that transition between steps. */
+  animation?: 'standard' | 'stepper';
   /**
    * `settings`, a room of pages; `form`, as wide as one form and as tall as it is; `page`, one
    * page of settings with no pages beside it.
@@ -123,13 +126,15 @@ export function Overlay({
   return (
     <Dialog.Root open={open} onOpenChange={onOpenChange}>
       <Dialog.Portal>
-        <Dialog.Backdrop className="fixed inset-0 z-40 bg-black/25 backdrop-blur-[3px] transition-opacity duration-200 data-ending-style:opacity-0 data-starting-style:opacity-0" />
+        <Dialog.Backdrop
+          className={`fixed inset-0 z-40 bg-black/25 backdrop-blur-[3px] transition-opacity ${animation === 'stepper' ? 'duration-[420ms] ease-[cubic-bezier(0.22,1,0.36,1)]' : 'duration-200'} motion-reduce:duration-0 data-ending-style:opacity-0 data-starting-style:opacity-0`}
+        />
         <Dialog.Popup
           // A page is read from its top: focus on its first link or its button at the end would
           // open it scrolled down to it, and focus here lets the keys scroll it. A form and a room
           // start on their first control.
           {...(size === 'page' ? { initialFocus: page } : {})}
-          className={`group/overlay glass-strong fixed top-1/2 left-1/2 z-50 ${sizes[size]} -translate-x-1/2 -translate-y-1/2 rounded-[1.375rem] text-ink outline-none transition-[opacity,scale] duration-200 data-ending-style:scale-[0.98] data-ending-style:opacity-0 data-starting-style:scale-[0.98] data-starting-style:opacity-0`}
+          className={`group/overlay glass-strong fixed top-1/2 left-1/2 z-50 ${sizes[size]} -translate-x-1/2 -translate-y-1/2 rounded-[1.375rem] text-ink outline-none transition-[opacity,scale] ${animation === 'stepper' ? 'duration-[420ms] ease-[cubic-bezier(0.22,1,0.36,1)]' : 'duration-200'} motion-reduce:duration-0 data-ending-style:scale-[0.98] data-ending-style:opacity-0 data-starting-style:scale-[0.98] data-starting-style:opacity-0`}
         >
           <Dialog.Title className="sr-only">{title}</Dialog.Title>
           <ActionsSlot.Provider value={slot}>

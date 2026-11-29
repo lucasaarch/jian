@@ -27,12 +27,11 @@ use crate::http::{Refusal, forbidden, internal, refuse, store_failure};
 /// How many rows a page holds when the caller does not say.
 pub(crate) const DEFAULT_PAGE: u32 = 50;
 
-/// The caller as the store's rules see them. The owner's token has no account, so it has no place
-/// in a thread: it gets 403 here and manages members, providers and the rest elsewhere.
+/// The caller as the store's rules see them. A local owner has no sign-in account, so this stable
+/// install identity gives account-scoped store paths a single actor without adding local sign-in.
 pub(crate) fn viewer(principal: &Principal) -> Result<Viewer, Refusal> {
     principal
-        .account_id
-        .clone()
+        .workspace_account_id()
         .map(|account| Viewer {
             account,
             admin: principal.is_admin(),

@@ -93,10 +93,17 @@ fn is_a_test_here(name: &str) -> bool {
         || PEOPLE_FILE.contains(&declared)
 }
 
+#[cfg(feature = "web-panel")]
+const PANEL_TEST: &str = "the_panel_is_the_same_public_files_for_every_caller";
+
 /// Every route the router serves, and the test here that shows tenant B cannot use it on A's
 /// data. Keyed by method and path; `jian_server::ROUTES` is the list it must match.
 const ROUTE_TESTS: &[(&str, &str)] = &[
     ("GET /health", "health_says_nothing_about_any_tenant"),
+    #[cfg(feature = "web-panel")]
+    ("GET /", PANEL_TEST),
+    #[cfg(feature = "web-panel")]
+    ("GET /assets/{*path}", PANEL_TEST),
     ("GET /v1/me", "a_token_names_only_its_own_tenant_over_http"),
     ("POST /v1/auth/login", "password_sessions_are_tenant_scoped"),
     (
@@ -163,6 +170,8 @@ const ROUTE_TESTS: &[(&str, &str)] = &[
     ("GET /v1/providers/models", PROVIDERS_TEST),
     ("POST /v1/providers/codex/start", CODEX_TEST),
     ("POST /v1/providers/codex/complete", CODEX_TEST),
+    ("POST /v1/providers/codex/device/start", CODEX_DEVICE_TEST),
+    ("GET /v1/providers/codex/device/{id}", CODEX_DEVICE_TEST),
     ("GET /v1/agents", THREADS_TEST),
     ("POST /v1/agents", THREADS_TEST),
     ("GET /v1/agents/{id}", THREADS_TEST),
@@ -507,6 +516,7 @@ const PROVIDERS_TEST: &str = "provider_accounts_of_the_other_tenant_are_out_of_r
 
 /// The test that shows a ChatGPT sign-in of tenant A cannot be finished by tenant B.
 const CODEX_TEST: &str = "a_chatgpt_sign_in_belongs_to_the_workspace_that_started_it";
+const CODEX_DEVICE_TEST: &str = "a_chatgpt_device_sign_in_belongs_to_the_workspace_that_started_it";
 
 /// The test that shows tenant B reaches no member, session or invitation of tenant A.
 #[cfg(feature = "multi-user")]
@@ -570,13 +580,19 @@ fn worker_message_test(message: &WorkerMessage) -> &'static str {
     }
 }
 
+/// The method and path of an entry of `ROUTES`, without its note. Compared whole: by its start,
+/// `GET /v1/providers` would answer for every route under it.
+fn served(route: &str) -> &str {
+    route.split_once(" (").map_or(route, |(served, _)| served)
+}
+
 #[tokio::test]
 async fn every_route_request_and_topic_has_an_isolation_test() {
     // The list of routes is kept by hand next to the router (axum cannot list them), so this
     // pins both ways: no route without a test here, no test here for a route that is gone.
     for route in ROUTES {
         assert!(
-            ROUTE_TESTS.iter().any(|(key, _)| route.starts_with(key)),
+            ROUTE_TESTS.iter().any(|(key, _)| served(route) == *key),
             "the route `{route}` has no isolation test: add one in \
              crates/jian-server/tests/gateway/isolation.rs and list it in ROUTE_TESTS"
         );
@@ -584,12 +600,16 @@ async fn every_route_request_and_topic_has_an_isolation_test() {
     let (gateway, _tenants) = start().await;
     for (key, test) in ROUTE_TESTS {
         assert!(
-            ROUTES.iter().any(|route| route.starts_with(key)),
+            ROUTES.iter().any(|route| served(route) == *key),
             "ROUTE_TESTS lists `{key}`, which jian_server::ROUTES does not"
         );
         assert!(is_a_test_here(test), "`{test}` is not a test in this file");
         // And the route is really served: a path ROUTES names that the router lacks is a 404.
         let path = key.split(' ').nth(1).unwrap();
+        // No file has the pattern's name: the panel's own test fetches a real one.
+        if path.starts_with("/assets/") {
+            continue;
+        }
         // A link that is not there is a 404 with a JSON body; a route the router lacks has none.
         let (status, body) = http_get(gateway.addr, path, None).await;
         assert!(
@@ -634,6 +654,23 @@ async fn every_route_request_and_topic_has_an_isolation_test() {
     gateway.stop().await;
 }
 
+#[cfg(feature = "web-panel")]
+#[tokio::test]
+async fn the_panel_is_the_same_public_files_for_every_caller() {
+    let (gateway, tenants) = start().await;
+    for path in ["/", "/assets/theme-init.js"] {
+        let (status, public) = http_get(gateway.addr, path, None).await;
+        assert_eq!(status, 200, "{path}: {public}");
+        for side in [&tenants.a, &tenants.b] {
+            let (status, body) = http_get(gateway.addr, path, Some(&side.device_token)).await;
+            assert_eq!(status, 200, "{path}");
+            assert_eq!(body, public, "{path}");
+            assert!(!body.contains(side.id.as_str()), "{path}");
+        }
+    }
+    gateway.stop().await;
+}
+
 #[tokio::test]
 async fn health_says_nothing_about_any_tenant() {
     let (gateway, tenants) = start().await;
@@ -642,7 +679,15 @@ async fn health_says_nothing_about_any_tenant() {
     for side in [&tenants.a, &tenants.b] {
         assert!(!body.contains(side.id.as_str()), "{body}");
     }
-    assert_eq!(body, r#"{"status":"ok","database":"up"}"#);
+    let mode = if cfg!(feature = "local") {
+        "local"
+    } else {
+        "server"
+    };
+    assert_eq!(
+        body,
+        format!(r#"{{"status":"ok","database":"up","mode":"{mode}"}}"#)
+    );
     gateway.stop().await;
 }
 

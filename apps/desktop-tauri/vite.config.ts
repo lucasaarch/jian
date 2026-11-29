@@ -1,3 +1,4 @@
+import tailwindcss from '@tailwindcss/vite';
 import react from '@vitejs/plugin-react';
 import { defineConfig } from 'vite';
 
@@ -6,15 +7,7 @@ export default defineConfig(({ mode }) => {
 
   return {
     base: isTauri ? './' : '/',
-    plugins: [
-      react(),
-      {
-        name: 'jian-host-entry',
-        transformIndexHtml(html: string) {
-          return isTauri ? html.replace('/src/host/web.tsx', '/src/host/tauri.tsx') : html;
-        },
-      },
-    ],
+    plugins: [react(), tailwindcss()],
     clearScreen: false,
     server: {
       host: '127.0.0.1',

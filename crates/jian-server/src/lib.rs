@@ -7,11 +7,12 @@
 //!
 //! # Who is calling
 //!
-//! Every API route but `/health` takes a bearer token, and [`Principal`] is how a handler asks who
-//! holds it: `jo_` is the owner's, `jrm_` a machine's, `jd_` a phone's. The self-hosted panel's
-//! static assets contain no workspace data and are public. The token is the only thing that names
-//! the tenant, so a handler never reads one from a path, header or body. A bad or missing token is
-//! a 401 with no reason.
+//! In self-hosted and cloud builds, every API route but `/health` takes a bearer token, and
+//! [`Principal`] is how a handler asks who holds it: `jo_` is the owner's, `jrm_` a machine's,
+//! `jd_` a phone's. The local build serves only its loopback desktop and maps requests to its one
+//! owner internally, so the webview sends no credential. The self-hosted panel's static assets
+//! contain no workspace data and are public. Handlers never read a tenant from a path, header or
+//! body; a bad bearer in authenticated builds is a 401 with no reason.
 //!
 //! # People
 //!
@@ -156,15 +157,25 @@ mod workspace;
 use std::sync::Arc;
 use std::time::Duration;
 
-use axum::extract::DefaultBodyLimit;
-use axum::extract::State;
+#[cfg(feature = "local")]
+use axum::extract::Request;
+use axum::extract::{DefaultBodyLimit, State};
+#[cfg(feature = "local")]
+use axum::middleware::{self, Next};
+#[cfg(feature = "local")]
+use axum::response::Response;
 use axum::routing::{delete, get, patch, post, put};
-use axum::{Json, Router, http::StatusCode};
+use axum::{
+    Json, Router,
+    http::{HeaderValue, Method, StatusCode, header},
+    response::IntoResponse,
+};
 use jian_auth::Auth;
 use jian_protocol::auth::Me;
+use jian_protocol::health::{GatewayHealth, GatewayMode};
 use jian_store::{Database, Subject};
-use serde::Serialize;
 use tokio_util::sync::CancellationToken;
+use tower_http::cors::{AllowOrigin, CorsLayer};
 
 pub use account_models::AccountModels;
 pub use artifact_export::{ArtifactRenderer, RenderFormat, Renderer};
@@ -265,6 +276,8 @@ pub const ROUTES: &[&str] = &[
     "GET /v1/providers/models (an admin)",
     "POST /v1/providers/codex/start (an admin)",
     "POST /v1/providers/codex/complete (an admin)",
+    "POST /v1/providers/codex/device/start (an admin)",
+    "GET /v1/providers/codex/device/{id} (an admin)",
     "GET /v1/agents (a member)",
     "POST /v1/agents (an admin, or a member with the agents.create grant)",
     "GET /v1/agents/{id} (a member who sees it)",
@@ -429,11 +442,39 @@ pub const ROUTES: &[&str] = &[
     "GET /v1/ws (WebSocket, the owner's or a phone's token)",
 ];
 
+/// A local install's internal owner context. The token is never sent to or exposed by the webview.
+#[cfg(feature = "local")]
+#[derive(Clone)]
+pub struct LocalOwnerToken(String);
+
+#[cfg(feature = "local")]
+impl LocalOwnerToken {
+    /// Keeps the local owner's token inside the gateway for unauthenticated loopback API requests.
+    #[must_use]
+    pub fn new(token: String) -> Self {
+        Self(token)
+    }
+
+    pub(crate) fn as_str(&self) -> &str {
+        &self.0
+    }
+}
+
+#[cfg(feature = "local")]
+impl std::fmt::Debug for LocalOwnerToken {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter.write_str("LocalOwnerToken([redacted])")
+    }
+}
+
 /// The knobs of the server. The binary sets them; the defaults are what production runs with.
 #[derive(Debug, Clone)]
 pub struct Settings {
     /// The gateway's release, told to peers in their welcome.
     pub gateway_version: Option<String>,
+    /// The local install's owner context; local requests do not need a client bearer token.
+    #[cfg(feature = "local")]
+    pub local_owner_token: Option<LocalOwnerToken>,
     /// How long a new socket may take to say hello.
     pub hello_timeout: Duration,
     /// How long a worker may say nothing before it is dropped. A worker pings much more often.
@@ -500,6 +541,8 @@ impl Default for Settings {
     fn default() -> Self {
         Self {
             gateway_version: None,
+            #[cfg(feature = "local")]
+            local_owner_token: None,
             hello_timeout: Duration::from_secs(10),
             idle_timeout: Duration::from_secs(90),
             recheck_interval: Duration::from_secs(30),
@@ -624,11 +667,17 @@ pub fn router_with(state: AppState, extra: Router<AppState>) -> Router {
         .route("/v1/providers/models", get(providers::catalog))
         .route("/v1/providers/codex/start", post(codex_login::start))
         .route("/v1/providers/codex/complete", post(codex_login::complete))
+        .route(
+            "/v1/providers/codex/device/start",
+            post(codex_login::start_device),
+        )
+        .route(
+            "/v1/providers/codex/device/{id}",
+            get(codex_login::device_status),
+        )
         .route("/v1/providers/{id}/activate", post(providers::activate))
         .route("/v1/providers/{id}/revoke", post(providers::revoke))
         .route("/v1/providers/{id}/usage", get(providers::usage))
-        .route("/v1/agents", get(agents::list).post(agents::create))
-        .route("/v1/agents/{id}", get(agents::get).patch(agents::update))
         .route("/v1/agents/{id}/archive", post(agents::archive))
         .route("/v1/agents/{id}/threads", get(agents::threads))
         .route("/v1/agents/{id}/memories", get(memories::list))
@@ -852,6 +901,10 @@ pub fn router_with(state: AppState, extra: Router<AppState>) -> Router {
             .put(mail_settings::put)
             .delete(mail_settings::delete),
     );
+    let agent_records = Router::new()
+        .route("/v1/agents", get(agents::list).post(agents::create))
+        .route("/v1/agents/{id}", get(agents::get).patch(agents::update))
+        .layer(DefaultBodyLimit::max(MAX_AGENT_BODY));
     // A message may carry up to 64 KiB of text, which JSON escaping can double.
     let messages = Router::new()
         .route(
@@ -967,6 +1020,7 @@ pub fn router_with(state: AppState, extra: Router<AppState>) -> Router {
         .route("/health", get(health))
         .route("/v1/me", get(me))
         .merge(accounts)
+        .merge(agent_records)
         .merge(messages)
         .merge(artifacts)
         .merge(public)
@@ -979,16 +1033,57 @@ pub fn router_with(state: AppState, extra: Router<AppState>) -> Router {
         .merge(extra);
     #[cfg(feature = "web-panel")]
     let router = router.merge(panel::router());
+    #[cfg(feature = "local")]
+    let router = router.layer(middleware::from_fn(local_origin_guard));
     router
         // The ceiling for every route not given its own above, so a new route is bounded by
         // default. The groups' own layers sit inside this one and win; the upload route reads
         // its body itself, up to its own limit.
         .layer(DefaultBodyLimit::max(MAX_ACCOUNT_BODY))
+        .layer(desktop_cors())
         .with_state(state)
+}
+
+fn desktop_cors() -> CorsLayer {
+    CorsLayer::new()
+        .allow_origin(AllowOrigin::list(desktop_origins()))
+        .allow_methods([
+            Method::GET,
+            Method::POST,
+            Method::PUT,
+            Method::PATCH,
+            Method::DELETE,
+        ])
+        .allow_headers([header::ACCEPT, header::AUTHORIZATION, header::CONTENT_TYPE])
+        .allow_private_network(true)
+}
+
+fn desktop_origins() -> [HeaderValue; 5] {
+    [
+        HeaderValue::from_static("tauri://localhost"),
+        HeaderValue::from_static("http://tauri.localhost"),
+        HeaderValue::from_static("https://tauri.localhost"),
+        HeaderValue::from_static("http://127.0.0.1:5173"),
+        HeaderValue::from_static("http://localhost:5173"),
+    ]
+}
+
+#[cfg(feature = "local")]
+async fn local_origin_guard(request: Request, next: Next) -> Response {
+    if let Some(origin) = request.headers().get(header::ORIGIN)
+        && !desktop_origins().iter().any(|trusted| trusted == origin)
+    {
+        return StatusCode::FORBIDDEN.into_response();
+    }
+    next.run(request).await
 }
 
 /// The most bytes the body of an account route may have.
 const MAX_ACCOUNT_BODY: usize = 16 * 1024;
+
+/// The most bytes the body that makes or changes an agent may have: its avatar (100 kB) and its
+/// 20,000 characters of instructions at their widest in UTF-8, with room for the other fields.
+const MAX_AGENT_BODY: usize = 256 * 1024;
 
 /// The most bytes the body of an artifact route may have: 2M characters of a deck at their
 /// widest in UTF-8, with room for the JSON around them.
@@ -997,34 +1092,40 @@ const MAX_ARTIFACT_BODY: usize = 9 * 1024 * 1024;
 /// The most bytes the body of a message route may have.
 const MAX_MESSAGE_BODY: usize = 160 * 1024;
 
-/// What `/health` answers. Only two words, never why: the endpoint is open, and a reason could
-/// carry a host name or a password.
-#[derive(Serialize)]
-struct Health {
-    status: &'static str,
-    database: &'static str,
+const fn gateway_mode() -> GatewayMode {
+    #[cfg(feature = "local")]
+    {
+        GatewayMode::Local
+    }
+    #[cfg(not(feature = "local"))]
+    {
+        GatewayMode::Server
+    }
 }
 
 /// `200` while the database answers, `503` when it does not, so a load balancer or an
 /// orchestrator takes the instance out of rotation.
-async fn health(State(state): State<AppState>) -> (StatusCode, Json<Health>) {
-    if state.db.health().is_up().await {
+async fn health(State(state): State<AppState>) -> impl IntoResponse {
+    let (status, body) = if state.db.health().is_up().await {
         (
             StatusCode::OK,
-            Json(Health {
-                status: "ok",
-                database: "up",
+            Json(GatewayHealth {
+                status: "ok".to_owned(),
+                database: "up".to_owned(),
+                mode: gateway_mode(),
             }),
         )
     } else {
         (
             StatusCode::SERVICE_UNAVAILABLE,
-            Json(Health {
-                status: "unavailable",
-                database: "down",
+            Json(GatewayHealth {
+                status: "unavailable".to_owned(),
+                database: "down".to_owned(),
+                mode: gateway_mode(),
             }),
         )
-    }
+    };
+    (status, body).into_response()
 }
 
 /// Who the token is, for a client to check what it holds.

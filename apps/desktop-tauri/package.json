@@ -11,21 +11,38 @@
   "scripts": {
     "dev": "tauri dev",
     "build": "tauri build",
+    "storybook": "storybook dev --port 6006",
+    "build-storybook": "storybook build --output-dir storybook-static",
     "dev:web": "vite --host 127.0.0.1",
     "build:web": "tsc --noEmit && vite build",
     "dev:tauri": "vite --mode tauri --host 127.0.0.1",
     "build:tauri": "tsc --noEmit && vite build --mode tauri"
   },
   "dependencies": {
+    "@base-ui/react": "^1.8.0",
+    "@fontsource/playfair-display": "^5.3.0",
+    "@jian/protocol": "workspace:*",
+    "@tanstack/react-query": "^5.105.0",
     "@tauri-apps/api": "^2.12.3",
+    "@tauri-apps/plugin-opener": "^2.7.3",
+    "lucide-react": "^0.577.0",
+    "motion": "^13.4.1",
+    "qrcode.react": "^4.2.0",
     "react": "19.3.0",
-    "react-dom": "19.3.0"
+    "react-dom": "19.3.0",
+    "sonner": "^2.0.8",
+    "zustand": "^5.0.16"
   },
   "devDependencies": {
+    "@storybook/react-vite": "^10.6.9",
+    "@tailwindcss/vite": "^4.3.3",
     "@tauri-apps/cli": "^2.12.3",
     "@types/react": "^19.2.14",
     "@types/react-dom": "^19.2.3",
     "@vitejs/plugin-react": "^6.1.2",
+    "addon-storybook-sync": "0.1.0",
+    "storybook": "^10.6.9",
+    "tailwindcss": "^4.3.3",
     "typescript": "^7.0.2",
     "vite": "^8.3.3"
   }

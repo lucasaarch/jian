@@ -28,8 +28,12 @@ pub const MAX_AGENT_NAME_CHARS: usize = 80;
 pub const MAX_AGENT_DESCRIPTION_CHARS: usize = 500;
 /// The most characters of an agent's instructions.
 pub const MAX_AGENT_INSTRUCTIONS_CHARS: usize = 20_000;
-/// The most bytes of an agent's avatar (an address or a small data URL).
-pub const MAX_AGENT_AVATAR_BYTES: usize = 8_192;
+/// The most bytes of an agent's avatar (an address or a small data URL). The panels encode a
+/// picture to fit exactly this.
+pub const MAX_AGENT_AVATAR_BYTES: usize = 100_000;
+/// A page of agents ends at the one that reaches this many bytes of text and pictures, so a page
+/// is at most this and one agent. The cursor gives the rest.
+const AGENTS_PAGE_BYTES: i64 = 1024 * 1024;
 /// The most members an agent can list as viewers.
 pub const MAX_AGENT_VIEWERS: usize = 200;
 
@@ -148,6 +152,14 @@ struct Row {
     archived: bool,
 }
 
+/// A listed row, with how many agents were left to list from it on, its page included.
+#[derive(sqlx::FromRow)]
+struct Listed {
+    #[sqlx(flatten)]
+    row: Row,
+    found: i64,
+}
+
 impl TryFrom<Row> for Agent {
     type Error = StoreError;
 
@@ -199,9 +211,9 @@ fn clean_name(name: &str) -> Result<String, StoreError> {
         MAX_AGENT_NAME_CHARS,
         "an agent's name is 1 to 80 characters",
     )?;
-    if name.is_empty() || name.contains('\n') {
+    if name.is_empty() || name.contains('\n') || name.matches(' ').count() > 1 {
         return Err(StoreError::InvalidWorkspace(
-            "an agent's name is 1 to 80 characters",
+            "an agent's name is 1 to 80 characters and may contain at most one space",
         ));
     }
     Ok(name)
@@ -349,7 +361,8 @@ impl Database {
     }
 
     /// The agents the viewer may see, oldest first, after `after` (an [`Agent::seq`]) when
-    /// given, at most `limit` of them (never more than [`MAX_PAGE`]). Archived ones are left out.
+    /// given, at most `limit` of them (never more than [`MAX_PAGE`]), fewer when they are heavy.
+    /// Archived ones are left out.
     pub async fn list_agents(
         &self,
         ctx: &TenantCtx,
@@ -359,28 +372,35 @@ impl Database {
     ) -> Result<Page<Agent>, StoreError> {
         let limit = limit.clamp(1, MAX_PAGE);
         let mut tx = self.begin(ctx).await?;
-        let rows: Vec<Row> = sqlx::query_as(AssertSqlSafe(format!(
-            "SELECT {AGENT_COLUMNS} FROM agents a \
-             WHERE a.seq > $1 AND a.archived_at IS NULL AND {} ORDER BY a.seq LIMIT $3",
+        // `before` is the bytes of the page's agents ahead of this one: 0 on the first, so a page
+        // is never empty while there are agents.
+        let rows: Vec<Listed> = sqlx::query_as(AssertSqlSafe(format!(
+            "SELECT {AGENT_COLUMNS}, a.found FROM (\
+               SELECT a.*, count(*) OVER () AS found, \
+                      COALESCE(sum(octet_length(a.description) + octet_length(a.instructions) \
+                                   + COALESCE(octet_length(a.avatar), 0)) \
+                        OVER (ORDER BY a.seq ROWS BETWEEN UNBOUNDED PRECEDING AND 1 PRECEDING), 0) \
+                        AS before \
+               FROM agents a \
+               WHERE a.seq > $1 AND a.archived_at IS NULL AND {} ORDER BY a.seq LIMIT $3\
+             ) a WHERE a.before < $4 ORDER BY a.seq",
             agent_visible_sql("a", "$2")
         )))
         .bind(after.unwrap_or(0))
         .bind(viewer.account.as_str())
-        .bind(i64::from(limit) + 1)
+        .bind(i64::from(limit))
+        .bind(AGENTS_PAGE_BYTES)
         .fetch_all(&mut *tx)
         .await
         .map_err(StoreError::query("list agents"))?;
-        let mut items = rows
+        let next = rows
+            .last()
+            .filter(|last| last.found > rows.len() as i64)
+            .map(|last| last.row.seq);
+        let items = rows
             .into_iter()
-            .map(Agent::try_from)
+            .map(|listed| Agent::try_from(listed.row))
             .collect::<Result<Vec<_>, _>>()?;
-        let more = items.len() > limit as usize;
-        items.truncate(limit as usize);
-        let next = if more {
-            items.last().map(|a| a.seq)
-        } else {
-            None
-        };
         Ok(Page { items, next })
     }
 

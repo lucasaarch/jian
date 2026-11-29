@@ -472,6 +472,8 @@ pub async fn run_desktop_gateway(shutdown: CancellationToken) -> anyhow::Result<
     );
     let settings = Settings {
         gateway_version: Some(env!("CARGO_PKG_VERSION").to_owned()),
+        #[cfg(feature = "local")]
+        local_owner_token: Some(jian_server::LocalOwnerToken::new(owner.clone())),
         ..Settings::default()
     };
     let browser = crate::browser_flags::BrowserFlags::default();

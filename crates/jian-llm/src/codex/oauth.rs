@@ -10,7 +10,7 @@ use std::time::Duration;
 
 use base64::Engine as _;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
-use serde_json::Value;
+use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 use url::Url;
 use zeroize::Zeroizing;
@@ -40,6 +40,20 @@ pub struct Login {
     pub state: String,
     /// The PKCE secret half. Never sent to the browser.
     pub verifier: Zeroizing<String>,
+}
+
+/// A ChatGPT device authorization: the code the person enters, and the secret the gateway polls.
+pub struct DeviceLogin {
+    /// An opaque ID used to track this device login inside Jian.
+    pub id: String,
+    /// The page where the person enters the device code.
+    pub verification_url: String,
+    /// The short-lived code the person enters on the verification page.
+    pub user_code: String,
+    /// The secret used to poll for authorization; it must not be exposed to the client.
+    pub device_auth_id: Zeroizing<String>,
+    /// The delay between authorization status polls.
+    pub interval: Duration,
 }
 
 /// The sign-in server of ChatGPT.
@@ -82,6 +96,65 @@ impl CodexAuth {
             state,
             verifier,
         })
+    }
+
+    /// Requests the short code the person enters at ChatGPT's device sign-in page.
+    pub async fn begin_device_login(&self) -> Result<DeviceLogin, LlmError> {
+        let (status, answer) = self
+            .post_json(
+                "/api/accounts/deviceauth/usercode",
+                &json!({ "client_id": CLIENT_ID }),
+            )
+            .await?;
+        if !(200..300).contains(&status) {
+            return Err(failure(status));
+        }
+        let user_code = text(&answer, "user_code").ok_or(LlmError::Stream(
+            "OpenAI's sign-in answer has no user code".to_owned(),
+        ))?;
+        let device_auth_id = text(&answer, "device_auth_id").ok_or(LlmError::Stream(
+            "OpenAI's sign-in answer has no device id".to_owned(),
+        ))?;
+        let seconds = answer
+            .get("interval")
+            .and_then(|value| value.as_u64().or_else(|| value.as_str()?.parse().ok()))
+            .unwrap_or(5)
+            .clamp(3, 30);
+
+        Ok(DeviceLogin {
+            id: random_text::<16>()?,
+            verification_url: format!("{}/codex/device", self.origin),
+            user_code: user_code.to_owned(),
+            device_auth_id: Zeroizing::new(device_auth_id.to_owned()),
+            interval: Duration::from_secs(seconds),
+        })
+    }
+
+    /// Checks whether ChatGPT has authorized a device code; `None` means it is still waiting.
+    pub async fn poll_device_login(
+        &self,
+        device_auth_id: &str,
+        user_code: &str,
+    ) -> Result<Option<Tokens>, LlmError> {
+        let (status, answer) = self
+            .post_json(
+                "/api/accounts/deviceauth/token",
+                &json!({ "device_auth_id": device_auth_id, "user_code": user_code }),
+            )
+            .await?;
+        if matches!(status, 403 | 404) {
+            return Ok(None);
+        }
+        if !(200..300).contains(&status) {
+            return Err(failure(status));
+        }
+        let code = text(&answer, "authorization_code").ok_or(LlmError::Stream(
+            "OpenAI's sign-in answer has no authorization code".to_owned(),
+        ))?;
+        let verifier = text(&answer, "code_verifier").ok_or(LlmError::Stream(
+            "OpenAI's sign-in answer has no verifier".to_owned(),
+        ))?;
+        self.exchange(code, verifier).await.map(Some)
     }
 
     /// Trades the code the browser came back with for the tokens.
@@ -172,6 +245,37 @@ impl CodexAuth {
                 bytes.extend_from_slice(&chunk);
             }
             // An error answer need not be JSON; only its status matters then.
+            Ok((
+                status,
+                serde_json::from_slice(&bytes).unwrap_or(Value::Null),
+            ))
+        };
+        tokio::time::timeout(self.timeout, call)
+            .await
+            .map_err(|_| {
+                LlmError::Network("the sign-in server did not answer in time".to_owned())
+            })?
+    }
+
+    async fn post_json(&self, path: &str, body: &Value) -> Result<(u16, Value), LlmError> {
+        let call = async {
+            let mut response = self
+                .client
+                .post(format!("{}{}", self.origin, path))
+                .header("content-type", "application/json")
+                .header("accept", "application/json")
+                .body(body.to_string())
+                .send()
+                .await
+                .map_err(network)?;
+            let status = response.status().as_u16();
+            let mut bytes = Vec::new();
+            while let Some(chunk) = response.chunk().await.map_err(network)? {
+                if bytes.len() + chunk.len() > MAX_ANSWER {
+                    break;
+                }
+                bytes.extend_from_slice(&chunk);
+            }
             Ok((
                 status,
                 serde_json::from_slice(&bytes).unwrap_or(Value::Null),

@@ -1,0 +1,59 @@
+import '@fontsource/playfair-display/900.css';
+import type { Preview } from '@storybook/react-vite';
+import { createElement, type ReactNode, useLayoutEffect } from 'react';
+import { sb } from 'storybook/test';
+import { Toaster } from '../src/components/Toaster';
+import { QueryProvider } from '../src/providers/QueryProvider';
+import '../src/styles.css';
+
+sb.mock(import('../src/hooks/useTauri.ts'), { spy: true });
+sb.mock(import('../src/hooks/useGatewayConnection.ts'), { spy: true });
+sb.mock(import('../src/platform/gatewayApi.ts'), { spy: true });
+sb.mock(import('qrcode.react'), { spy: true });
+
+function ThemeWrapper({ theme, children }: { theme: 'light' | 'dark'; children?: ReactNode }) {
+  useLayoutEffect(() => {
+    const root = document.documentElement;
+    const body = document.body;
+    root.classList.toggle('dark', theme === 'dark');
+    root.dataset.theme = theme;
+    body.dataset.theme = theme;
+    body.style.backgroundColor = 'var(--canvas)';
+    body.style.color = 'var(--ink)';
+  }, [theme]);
+
+  return children;
+}
+
+const preview: Preview = {
+  parameters: {
+    layout: 'centered',
+  },
+  globalTypes: {
+    theme: {
+      description: 'Color theme for the preview',
+      toolbar: {
+        title: 'Theme',
+        icon: 'circlehollow',
+        items: [
+          { value: 'light', title: 'Light' },
+          { value: 'dark', title: 'Dark' },
+        ],
+        dynamicTitle: true,
+      },
+    },
+  },
+  initialGlobals: {
+    theme: 'light',
+  },
+  decorators: [
+    (Story, { globals }) =>
+      createElement(
+        ThemeWrapper,
+        { theme: globals.theme === 'dark' ? 'dark' : 'light' },
+        createElement(QueryProvider, null, createElement(Story), createElement(Toaster)),
+      ),
+  ],
+};
+
+export default preview;

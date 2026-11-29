@@ -84,6 +84,7 @@ ring.workspace = true
 rustls.workspace = true
 serde.workspace = true
 sha2.workspace = true
+tower-http.workspace = true
 # A file is replaced only by a writer that names its mtime, a float of milliseconds that goes
 # through JSON twice (worker, gateway, worker). Without exact float parsing it can come back one
 # bit off and the worker then refuses the write as "changed".

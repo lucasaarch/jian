@@ -187,7 +187,7 @@ impl CdpBrowser {
             let mut state = locked(&shared.state);
             if let Some(r) = state.as_mut()
                 && r.cdp.alive()
-                && !r.sidecar.exited()
+                && matches!(r.sidecar.try_wait(), Ok(None))
             {
                 r.sessions += 1;
                 let lease = Lease {
@@ -248,12 +248,36 @@ fn launch_error(what: impl std::fmt::Display) -> BrowserError {
 /// Starts the program and connects to it.
 async fn launch(cfg: &EngineConfig) -> Result<(Sidecar, Cdp), BrowserError> {
     let deadline = Instant::now() + Duration::from_millis(LAUNCH_TIMEOUT_MS);
+    let started = Instant::now();
     let mut last = launch_error("no answer");
+    tracing::info!(
+        engine = cfg.engine.name(),
+        binary = %cfg.binary.display(),
+        timeout_ms = LAUNCH_TIMEOUT_MS,
+        "starting browser"
+    );
     // A port taken between choosing it and listening on it is the only failure worth a retry.
-    for _ in 0..3 {
+    for attempt in 1..=3 {
         match launch_once(cfg, deadline).await {
-            Ok(started) => return Ok(started),
-            Err(error) => last = error,
+            Ok((sidecar, cdp)) => {
+                tracing::info!(
+                    engine = cfg.engine.name(),
+                    pid = ?sidecar.pid(),
+                    elapsed = ?started.elapsed(),
+                    "browser is ready"
+                );
+                return Ok((sidecar, cdp));
+            }
+            Err(error) => {
+                tracing::warn!(
+                    engine = cfg.engine.name(),
+                    attempt,
+                    elapsed = ?started.elapsed(),
+                    error = %error,
+                    "browser launch attempt failed"
+                );
+                last = error;
+            }
         }
         if Instant::now() >= deadline {
             break;
@@ -324,23 +348,66 @@ async fn launch_once(
     let profile = scratch.as_ref().map(|s| s.path().to_path_buf());
     let mut sidecar = Sidecar::spawn(&cfg.binary, &args, &env, scratch)
         .map_err(|e| launch_error(format!("{}: {e}", cfg.binary.display())))?;
+    let pid = sidecar.pid();
+    let started = Instant::now();
+    let mut last_progress = started;
+    let mut endpoint_seen = false;
+    let mut connection_attempts = 0u64;
+    let mut last_connect_error = None;
+    tracing::debug!(engine = cfg.engine.name(), pid = ?pid, "browser process started");
     loop {
-        if sidecar.exited() {
-            return Err(launch_error("the program exited"));
+        match sidecar.try_wait() {
+            Ok(Some(status)) => {
+                return Err(launch_error(format!(
+                    "the browser process exited before DevTools was ready: {status}"
+                )));
+            }
+            Err(error) => {
+                return Err(launch_error(format!(
+                    "could not check the browser process: {error}"
+                )));
+            }
+            Ok(None) => {}
         }
         if Instant::now() >= deadline {
+            tracing::warn!(
+                engine = cfg.engine.name(),
+                pid = ?pid,
+                elapsed = ?started.elapsed(),
+                endpoint_seen,
+                connection_attempts,
+                cdp_error = ?last_connect_error,
+                "browser did not become ready before the launch timeout"
+            );
             sidecar.stop().await;
-            return Err(launch_error("it did not answer in time"));
+            return Err(launch_error(format!(
+                "the browser did not answer over CDP in {LAUNCH_TIMEOUT_MS} ms (pid {pid:?}, DevTools endpoint seen: {endpoint_seen}, connection attempts: {connection_attempts})"
+            )));
         }
         let url = match (&fixed, &profile) {
             (Some(url), _) => Some(url.clone()),
             (None, Some(dir)) => chromium_endpoint(dir).await,
             (None, None) => None,
         };
-        if let Some(url) = url
-            && let Ok(cdp) = Cdp::connect(&url).await
-        {
-            return Ok((sidecar, cdp));
+        if let Some(url) = url {
+            endpoint_seen = true;
+            connection_attempts += 1;
+            match Cdp::connect(&url).await {
+                Ok(cdp) => return Ok((sidecar, cdp)),
+                Err(error) => last_connect_error = Some(error),
+            }
+        }
+        if last_progress.elapsed() >= Duration::from_secs(3) {
+            tracing::debug!(
+                engine = cfg.engine.name(),
+                pid = ?pid,
+                elapsed = ?started.elapsed(),
+                endpoint_seen,
+                connection_attempts,
+                cdp_error = ?last_connect_error,
+                "waiting for the browser DevTools endpoint"
+            );
+            last_progress = Instant::now();
         }
         tokio::time::sleep(Duration::from_millis(50)).await;
     }

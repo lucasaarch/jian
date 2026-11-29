@@ -36,7 +36,8 @@ use jian_core::{AccountMode, ModelInfo, ProviderKind};
 
 pub use breaker::{BreakerConfig, CircuitBreakers};
 pub use codex::{
-    AUTH_ORIGIN as CODEX_AUTH_ORIGIN, CodexAuth, Login as CodexLogin, Tokens as CodexTokens,
+    AUTH_ORIGIN as CODEX_AUTH_ORIGIN, CodexAuth, DeviceLogin as CodexDeviceLogin,
+    Login as CodexLogin, Tokens as CodexTokens,
 };
 pub use decode::EventStream;
 pub use error::LlmError;

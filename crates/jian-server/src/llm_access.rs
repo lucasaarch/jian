@@ -11,11 +11,13 @@ use jian_llm::{
     CODEX_AUTH_ORIGIN, CircuitBreakers, CodexAuth, CodexTokens, HttpConfig, LimitsBoard, LlmError,
     ModelCatalog,
 };
+use jian_protocol::providers::{CodexDeviceLoginStatus, ProviderAccountSummary};
 use jian_store::secrets::{RefreshError, Secret};
 use jian_store::{Database, TenantCtx, provider_secret_owner};
 
 /// How long a person has to come back from the ChatGPT page with the code.
 const LOGIN_TTL: Duration = Duration::from_mins(10);
+const DEVICE_LOGIN_TTL: Duration = Duration::from_mins(15);
 
 /// The most sign-ins waiting at once, over every workspace. A start costs nothing but this
 /// entry, so the bound is what keeps a loop of starts from growing memory.
@@ -129,6 +131,12 @@ async fn read(db: &Database, ctx: &TenantCtx, owner: &str) -> Result<Option<Secr
 #[derive(Clone, Default)]
 pub struct PendingLogins {
     waiting: Arc<Mutex<HashMap<String, (Secret, Instant)>>>,
+    devices: Arc<Mutex<HashMap<String, DeviceLoginEntry>>>,
+}
+
+struct DeviceLoginEntry {
+    status: CodexDeviceLoginStatus,
+    created: Instant,
 }
 
 impl fmt::Debug for PendingLogins {
@@ -168,5 +176,82 @@ impl PendingLogins {
             .unwrap_or_else(PoisonError::into_inner)
             .remove(&LlmAccess::board_key(tenant, state))?;
         (started.elapsed() < LOGIN_TTL).then_some(verifier)
+    }
+
+    /// Remembers one device-code sign-in in the workspace that started it.
+    pub(crate) fn keep_device(&self, tenant: &impl fmt::Display, login_id: &str) {
+        let mut devices = self.devices.lock().unwrap_or_else(PoisonError::into_inner);
+        let now = Instant::now();
+        devices.retain(|_, entry| now.duration_since(entry.created) < DEVICE_LOGIN_TTL);
+        if devices.len() >= MAX_PENDING_LOGINS {
+            let oldest = devices
+                .iter()
+                .min_by_key(|(_, entry)| entry.created)
+                .map(|(key, _)| key.clone());
+            if let Some(oldest) = oldest {
+                devices.remove(&oldest);
+            }
+        }
+        devices.insert(
+            LlmAccess::board_key(tenant, login_id),
+            DeviceLoginEntry {
+                status: CodexDeviceLoginStatus {
+                    status: "pending".to_owned(),
+                    account: None,
+                    error: None,
+                },
+                created: now,
+            },
+        );
+    }
+
+    /// Reads the status only from the workspace that started the device-code sign-in.
+    pub(crate) fn device_status(
+        &self,
+        tenant: &impl fmt::Display,
+        login_id: &str,
+    ) -> Option<CodexDeviceLoginStatus> {
+        let mut devices = self.devices.lock().unwrap_or_else(PoisonError::into_inner);
+        devices.retain(|_, entry| entry.created.elapsed() < DEVICE_LOGIN_TTL);
+        devices
+            .get(&LlmAccess::board_key(tenant, login_id))
+            .map(|entry| entry.status.clone())
+    }
+
+    /// Marks a device-code sign-in connected after its account is saved and activated.
+    pub(crate) fn connect_device(
+        &self,
+        tenant: &impl fmt::Display,
+        login_id: &str,
+        account: ProviderAccountSummary,
+    ) {
+        if let Some(entry) = self
+            .devices
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .get_mut(&LlmAccess::board_key(tenant, login_id))
+        {
+            entry.status = CodexDeviceLoginStatus {
+                status: "connected".to_owned(),
+                account: Some(account),
+                error: None,
+            };
+        }
+    }
+
+    /// Marks a failed sign-in without retaining provider or token errors in the client response.
+    pub(crate) fn fail_device(&self, tenant: &impl fmt::Display, login_id: &str) {
+        if let Some(entry) = self
+            .devices
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .get_mut(&LlmAccess::board_key(tenant, login_id))
+        {
+            entry.status = CodexDeviceLoginStatus {
+                status: "failed".to_owned(),
+                account: None,
+                error: Some("The ChatGPT sign-in was not completed. Try again.".to_owned()),
+            };
+        }
     }
 }
