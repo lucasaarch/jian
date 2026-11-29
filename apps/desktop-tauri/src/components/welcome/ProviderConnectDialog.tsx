@@ -206,7 +206,9 @@ export function ProviderConnectDialog({
               <span>Connect {provider.name}</span>
             </h2>
             <p className="text-sm leading-relaxed text-muted">
-              Choose how to connect. Your gateway stores credentials securely.
+              {provider.id === 'openai-compatible'
+                ? 'Any server that speaks the OpenAI API. Your gateway stores credentials securely.'
+                : 'Choose how to connect. Your gateway stores credentials securely.'}
             </p>
           </header>
 

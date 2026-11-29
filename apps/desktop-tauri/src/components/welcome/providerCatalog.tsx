@@ -20,7 +20,7 @@ export const providerChoices: ProviderChoice[] = [
   { id: 'groq', name: 'Groq' },
   { id: 'xai', name: 'xAI' },
   { id: 'ollama', name: 'Ollama' },
-  { id: 'openai-compatible', name: 'Custom OpenAI-compatible server' },
+  { id: 'openai-compatible', name: 'Custom server' },
 ];
 
 export function ProviderMark({ kind }: { kind: string }) {

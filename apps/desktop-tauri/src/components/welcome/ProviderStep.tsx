@@ -4,8 +4,9 @@ import type {
   ProviderAccountSummary,
   StartCodexDeviceLogin,
 } from '@jian/protocol';
-import { Check } from 'lucide-react';
+import { Check, Plus } from 'lucide-react';
 import { useState } from 'react';
+import { toast } from 'sonner';
 import { Button } from '../Button';
 import { Card } from '../Card';
 import { ProviderConnectDialog } from './ProviderConnectDialog';
@@ -38,15 +39,13 @@ export function ProviderStep({
   const [selectedProvider, setSelectedProvider] = useState<ProviderChoice | null>(null);
   const [connectDialogOpen, setConnectDialogOpen] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState('');
 
   const activateExisting = async (providerId: string) => {
     setBusy(true);
-    setError('');
     try {
       onProviderActivated(await onActivateProvider(providerId));
     } catch (failure) {
-      setError(messageOf(failure, 'The provider could not be activated.'));
+      toast.error(messageOf(failure, 'The provider could not be activated.'));
     } finally {
       setBusy(false);
     }
@@ -54,74 +53,74 @@ export function ProviderStep({
 
   return (
     <>
-      <div className="mx-auto grid w-full max-w-3xl gap-4">
-        <div className="grid grid-cols-2 gap-3">
+      <div className="mx-auto grid w-full max-w-3xl gap-8">
+        <header className="grid justify-items-center gap-2 text-center">
+          <h1 className="text-3xl font-medium tracking-tight text-balance">Bring your own model</h1>
+          <p className="text-sm text-muted">
+            Connect an account to power your agent. You can change it anytime.
+          </p>
+        </header>
+        <div className="grid items-start gap-2.5 sm:grid-cols-2">
           {providerChoices.map((choice) => {
             const accounts = providers.filter((provider) => provider.provider === choice.id);
+            const active = accounts.some((account) => account.active);
+            const inactive = accounts.filter((account) => !account.active);
             return (
-              <Card as="article" key={choice.id} className="grid gap-4">
-                <div className="flex min-w-0 items-center gap-3">
-                  <span className="grid size-11 shrink-0 place-items-center text-ink">
+              <Card as="article" key={choice.id} padding="none" className="overflow-hidden">
+                <button
+                  type="button"
+                  disabled={busy}
+                  className="group flex h-15 w-full items-center gap-3 px-4 text-left transition-colors hover:bg-glass-hover focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent active:bg-glass-press disabled:cursor-not-allowed disabled:opacity-45"
+                  onClick={() => {
+                    setSelectedProvider(choice);
+                    setConnectDialogOpen(true);
+                  }}
+                >
+                  <span className="grid size-7 shrink-0 place-items-center text-ink">
                     <ProviderMark kind={choice.id} />
                   </span>
-                  <div className="min-w-0">
-                    <h3 className="truncate text-sm font-medium">{choice.name}</h3>
-                  </div>
-                </div>
-
-                <div
-                  className={`flex min-w-0 flex-wrap items-center gap-2 ${accounts.length > 0 ? 'justify-between pt-3' : 'justify-end'}`}
-                >
-                  {accounts.length > 0 ? (
-                    <span className="inline-flex min-w-0 items-center gap-1.5 text-xs text-muted">
-                      {accounts.some((account) => account.active) ? (
-                        <Check size={14} className="shrink-0 text-good" aria-hidden="true" />
-                      ) : null}
-                      <span>
-                        {accounts.length} {accounts.length === 1 ? 'account' : 'accounts'}
-                      </span>
+                  <span className="grid min-w-0 flex-1">
+                    <span className="truncate text-sm font-medium">
+                      <span className="sr-only">Connect </span>
+                      {choice.name}
                     </span>
+                    {accounts.length > 0 ? (
+                      <span className="text-xs text-muted">
+                        {accounts.length} {accounts.length === 1 ? 'account' : 'accounts'}
+                        {active ? <span className="sr-only">, connected</span> : null}
+                      </span>
+                    ) : null}
+                  </span>
+                  {active ? (
+                    <Check size={16} className="shrink-0 text-good" aria-hidden="true" />
                   ) : null}
-                  <div className="flex min-w-0 flex-wrap items-center justify-end gap-2">
-                    {accounts
-                      .filter((account) => !account.active)
-                      .map((account) => (
-                        <Button
-                          key={account.id}
-                          type="button"
-                          size="sm"
-                          variant="ghost"
-                          disabled={busy}
-                          onClick={() => void activateExisting(account.id)}
-                        >
-                          Use this
-                        </Button>
-                      ))}
+                  <Plus
+                    size={16}
+                    className="shrink-0 text-muted transition-colors group-hover:text-ink"
+                    aria-hidden="true"
+                  />
+                </button>
+                {inactive.map((account) => (
+                  <div
+                    key={account.id}
+                    className="flex items-center justify-between gap-3 border-t border-glass-edge py-1 pr-1.5 pl-14"
+                  >
+                    <span className="min-w-0 truncate text-xs text-muted">{account.label}</span>
                     <Button
                       type="button"
                       size="sm"
-                      variant="outline"
+                      variant="ghost"
                       disabled={busy}
-                      onClick={() => {
-                        setError('');
-                        setSelectedProvider(choice);
-                        setConnectDialogOpen(true);
-                      }}
+                      onClick={() => void activateExisting(account.id)}
                     >
-                      Connect
+                      Use this<span className="sr-only"> account, {account.label}</span>
                     </Button>
                   </div>
-                </div>
+                ))}
               </Card>
             );
           })}
         </div>
-        {error ? (
-          <p role="alert" className="text-sm text-bad">
-            {error}
-          </p>
-        ) : null}
-        <p className="text-center text-xs text-muted">You can change providers later.</p>
       </div>
       <ProviderConnectDialog
         open={connectDialogOpen}
