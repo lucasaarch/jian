@@ -44,7 +44,8 @@ threads-required = "num-test-threads"
 
 # Tests that start a real browser. Four Chromiums starting at once beside the rest of the suite
 # missed the 15 s launch deadline on the Linux runner (CI, 27 Nov); one at a time still missed it
-# once with every other core busy, so each runs alone, like the timing tests above.
+# once with every other core busy, so each runs alone, like the timing tests above. Being alone
+# does not make the first start of the machine fast; the launch deadline allows for that (45 s).
 [[profile.default.overrides]]
 filter = "package(jian-browser) & binary(engines)"
 threads-required = "num-test-threads"

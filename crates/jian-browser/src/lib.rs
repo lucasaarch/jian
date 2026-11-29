@@ -48,8 +48,10 @@ pub const NAVIGATION_TIMEOUT_MS: u64 = 30_000;
 /// so a slow load is cut by that one and not by this.
 pub const COMMAND_TIMEOUT_MS: u64 = 45_000;
 
-/// How long the program may take to start and answer, in milliseconds.
-pub const LAUNCH_TIMEOUT_MS: u64 = 15_000;
+/// How long the program may take to start and answer, in milliseconds. The first start after a
+/// boot reads the program from a cold disk: up to 20 s for the two engines on the Linux runner,
+/// where the next takes one. A program that exits is noticed at once and does not wait for this.
+pub const LAUNCH_TIMEOUT_MS: u64 = 45_000;
 
 /// How long the program stays up with no page open before it is stopped, in seconds. A fresh
 /// start costs a second or two, and a Chromium that idles costs a few hundred megabytes.
