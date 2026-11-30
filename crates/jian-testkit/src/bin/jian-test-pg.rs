@@ -24,9 +24,11 @@ use jian_store::embedded::{EmbeddedConfig, EmbeddedPostgres};
 use jian_testkit::cluster::{URL_VAR, ensure_template};
 use sqlx::{Connection as _, PgConnection};
 
-/// How long the server stays up with no client connected, once nothing else says the run is over.
-/// Long enough to ride over the gap between the setup script and the first test.
-const IDLE_LIMIT: Duration = Duration::from_secs(60);
+/// How long the server stays up with no client connected. Where the nextest process is watched this
+/// is only for when that cannot be told; it has to be longer than any stretch of a run in which no
+/// test uses the server. The browser tests run alone, and on a cold CI machine took over a minute:
+/// at 60 s the server left in the middle of the run.
+const IDLE_LIMIT: Duration = Duration::from_mins(10);
 
 /// How often `serve` looks at whether the run is over.
 const WATCH_EVERY: Duration = Duration::from_secs(2);
