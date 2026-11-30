@@ -31,6 +31,16 @@ function isApiError(value: unknown): value is ApiError {
   );
 }
 
+/** What the gateway refused, with why as it says it. */
+export class GatewayError extends Error {
+  constructor(
+    message: string,
+    readonly status: number,
+  ) {
+    super(message);
+  }
+}
+
 export async function request<T>(gatewayUrl: string, path: string, init?: RequestInit): Promise<T> {
   const baseUrl = gatewayUrl.endsWith('/') ? gatewayUrl : `${gatewayUrl}/`;
   const url = new URL(path.replace(/^\//, ''), baseUrl);
@@ -41,8 +51,8 @@ export async function request<T>(gatewayUrl: string, path: string, init?: Reques
   const response = await fetch(url, { ...init, headers, cache: 'no-store' });
   const body: unknown = await response.json().catch(() => null);
   if (!response.ok) {
-    if (isApiError(body)) throw new Error(body.message);
-    throw new Error(`The gateway returned HTTP ${response.status}.`);
+    const said = isApiError(body) ? body.message : `The gateway returned HTTP ${response.status}.`;
+    throw new GatewayError(said, response.status);
   }
   return body as T;
 }

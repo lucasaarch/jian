@@ -6,6 +6,7 @@ import type {
   RunView,
 } from '@jian/protocol';
 import { mocked } from 'storybook/test';
+import { listChannelAccounts } from '../platform/gatewayApi';
 import { followThreads } from '../platform/gatewaySocket';
 import * as api from '../platform/threadsApi';
 import { useChatStore } from '../stores/chatStore';
@@ -92,11 +93,27 @@ export function mockThreads(messages: MessageView[] = [], runs: RunView[] = []) 
     parentThreadId: null,
     participants: [],
   }));
+  mocked(api.readThreadSummary).mockRejectedValue(new Error('not found'));
   mocked(api.listSubagents).mockResolvedValue({ items: [] });
   mocked(api.stopSubagent).mockImplementation(async (_url, subagent) => ({
     ...subagent,
     state: 'stopped',
   }));
+  mocked(api.readContext).mockResolvedValue({
+    latest: null,
+    totals: {
+      calls: 0,
+      input: 0,
+      output: 0,
+      cacheRead: 0,
+      cacheWrite: 0,
+      costMicrousd: 0,
+      unpricedCalls: 0,
+    },
+  });
+  mocked(api.readObjective).mockResolvedValue(null);
+  mocked(api.listSchedules).mockResolvedValue({ items: [], nextCursor: null });
+  mocked(listChannelAccounts).mockResolvedValue([]);
   mocked(api.listThreads).mockResolvedValue({ items: [], nextCursor: null });
   mocked(api.listCurrentRuns).mockResolvedValue({ items: [] });
   mocked(api.listMessages).mockImplementation(async (_url, id) => ({

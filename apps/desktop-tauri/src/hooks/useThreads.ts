@@ -40,20 +40,7 @@ import {
 } from '../platform/threadsApi';
 import { useChatStore } from '../stores/chatStore';
 import { useSeenStore } from '../stores/seenStore';
-
-const keys = {
-  threads: (url: string) => ['gateway', url, 'threads'] as const,
-  thread: (url: string, id: string) => ['gateway', url, 'threads', id] as const,
-  subagents: (url: string, id: string) => ['gateway', url, 'threads', id, 'subagents'] as const,
-  activity: (url: string) => ['gateway', url, 'threads', 'activity'] as const,
-  home: (url: string, agentId: string) => ['gateway', url, 'agents', agentId, 'home'] as const,
-  models: (url: string) => ['gateway', url, 'models'] as const,
-  // Under the models': which account an agent answers through changes as they do.
-  model: (url: string, agentId: string) => ['gateway', url, 'models', agentId] as const,
-};
-
-const messageOf = (error: unknown) =>
-  error instanceof Error ? error.message : 'Something went wrong. Try again.';
+import { keys, messageOf } from './threadKeys';
 
 /** How many deltas there have been at all, for the same reason. */
 let heardInAll = 0;
@@ -68,7 +55,9 @@ async function readActivity(client: QueryClient, url: string): Promise<Activity>
     );
     // shortcut: what is unread in a conversation older than the newest hundred is not shown until
     // something happens in it; page the list if anyone has that many at once.
-    const older = await Promise.all([...missing].map((id) => readThreadSummary(url, id)));
+    // One that cannot be read is left out, and takes nothing else with it.
+    const read = await Promise.allSettled([...missing].map((id) => readThreadSummary(url, id)));
+    const older = read.flatMap((one) => (one.status === 'fulfilled' ? [one.value] : []));
     const held = client.getQueryData<Activity>(keys.activity(url));
     if (!held && before !== heardInAll && attempt < 3) continue;
     return refreshedActivity(held, { threads: [...page.items, ...older], runs });
@@ -152,8 +141,13 @@ function apply(client: QueryClient, url: string, delta: DeltaPayload) {
         ...data,
         messages: withMessages(data.messages, [delta]),
       }));
-      if (delta.author.kind === 'agent' && delta.type === 'message.created')
+      if (delta.author.kind === 'agent' && delta.type === 'message.created') {
         chat.hush(delta.threadId);
+        // Each step of it was a call to the model.
+        void client.invalidateQueries({
+          queryKey: keys.context(url, delta.threadId, delta.author.id ?? ''),
+        });
+      }
       if (delta.clientKey) chat.take(delta.threadId, delta.clientKey);
       break;
     }
@@ -164,7 +158,11 @@ function apply(client: QueryClient, url: string, delta: DeltaPayload) {
       if (delta.restarted) chat.hush(delta.threadId);
       else chat.speak(delta.threadId, delta.text);
       break;
+    case 'objective.updated':
+      client.setQueryData(keys.objective(url, delta.threadId, delta.agentId), delta);
+      break;
     case 'run.updated': {
+      void client.invalidateQueries({ queryKey: keys.context(url, delta.threadId, delta.agentId) });
       const data = putRun(client, url, delta);
       if (isActive(delta)) break;
       chat.hush(delta.threadId);
@@ -251,6 +249,22 @@ export function useLooking(gatewayUrl: string, agentId = '', openThreadId?: stri
   }, [id, lastMessageAt]);
 }
 
+/** Turns what was said so far into a summary. */
+export const useCompact = (gatewayUrl: string, threadId: string, agentId: string) =>
+  useMutation({
+    mutationFn: () => compactThread(gatewayUrl, threadId, agentId),
+    onSuccess: () => toast.success('Summarizing the conversation'),
+    onError: (error) => toast.error(messageOf(error)),
+  });
+
+/** The subagents a conversation asked for, the newest first. */
+export const useSubagents = (gatewayUrl: string, threadId: string) =>
+  useQuery({
+    queryKey: keys.subagents(gatewayUrl, threadId),
+    queryFn: async () => (await listSubagents(gatewayUrl, threadId)).items,
+    staleTime: Number.POSITIVE_INFINITY,
+  }).data;
+
 /** A thread and what can be done in it with its agent. */
 export function useThread(gatewayUrl: string, threadId: string, agentId: string) {
   const client = useQueryClient();
@@ -272,11 +286,7 @@ export function useThread(gatewayUrl: string, threadId: string, agentId: string)
     onSuccess: (run) => putRun(client, gatewayUrl, run),
     onError: fail,
   });
-  const compact = useMutation({
-    mutationFn: () => compactThread(gatewayUrl, threadId, agentId),
-    onSuccess: () => toast.success('Summarizing the conversation'),
-    onError: fail,
-  });
+  const compact = useCompact(gatewayUrl, threadId, agentId);
   const older = useMutation({
     mutationFn: async () => {
       const cursor = client.getQueryData<ThreadData>(keys.thread(gatewayUrl, threadId))?.older;
@@ -293,11 +303,7 @@ export function useThread(gatewayUrl: string, threadId: string, agentId: string)
     onError: fail,
   });
 
-  const { data: subagents } = useQuery({
-    queryKey: keys.subagents(gatewayUrl, threadId),
-    queryFn: async () => (await listSubagents(gatewayUrl, threadId)).items,
-    staleTime: Number.POSITIVE_INFINITY,
-  });
+  const subagents = useSubagents(gatewayUrl, threadId);
   const stopOne = useMutation({
     mutationFn: (subagent: SubagentView) => stopSubagent(gatewayUrl, subagent),
     onSuccess: (subagent) => putSubagent(client, gatewayUrl, subagent),

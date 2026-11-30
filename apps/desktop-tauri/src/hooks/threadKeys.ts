@@ -1,0 +1,18 @@
+/** Where the panel keeps what it read. What a resync reads again is all under `threads`. */
+export const keys = {
+  threads: (url: string) => ['gateway', url, 'threads'] as const,
+  thread: (url: string, id: string) => ['gateway', url, 'threads', id] as const,
+  subagents: (url: string, id: string) => ['gateway', url, 'threads', id, 'subagents'] as const,
+  activity: (url: string) => ['gateway', url, 'threads', 'activity'] as const,
+  context: (url: string, id: string, agentId: string) =>
+    ['gateway', url, 'threads', id, 'context', agentId] as const,
+  objective: (url: string, id: string, agentId: string) =>
+    ['gateway', url, 'threads', id, 'objective', agentId] as const,
+  home: (url: string, agentId: string) => ['gateway', url, 'agents', agentId, 'home'] as const,
+  models: (url: string) => ['gateway', url, 'models'] as const,
+  // Under the models': which account an agent answers through changes as they do.
+  model: (url: string, agentId: string) => ['gateway', url, 'models', agentId] as const,
+};
+
+export const messageOf = (error: unknown) =>
+  error instanceof Error ? error.message : 'Something went wrong. Try again.';

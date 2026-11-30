@@ -2,16 +2,19 @@ import type {
   AgentModelView,
   MessagesPage,
   ModelCatalog,
+  ObjectiveView,
   PostedMessage,
   RunsPage,
   RunView,
+  SchedulesPage,
   SetAgentModelRequest,
   SubagentsPage,
   SubagentView,
+  ThreadContext,
   ThreadSummary,
   ThreadsPage,
 } from '@jian/protocol';
-import { request } from './gatewayApi';
+import { GatewayError, request } from './gatewayApi';
 
 const thread = (id: string) => `/v1/threads/${encodeURIComponent(id)}`;
 const agent = (id: string) => `/v1/agents/${encodeURIComponent(id)}`;
@@ -112,6 +115,50 @@ export const compactThread = (
   threadId: string,
   agentId: string,
 ): Promise<unknown> => request(gatewayUrl, `${thread(threadId)}/compact`, post({ agentId }));
+
+/** How full the conversation is, and what the agent's calls in it took. */
+export const readContext = (
+  gatewayUrl: string,
+  threadId: string,
+  agentId: string,
+): Promise<ThreadContext> =>
+  request(gatewayUrl, `${thread(threadId)}/context?${new URLSearchParams({ agent: agentId })}`);
+
+const objective = (threadId: string, agentId: string) =>
+  `${thread(threadId)}/agents/${encodeURIComponent(agentId)}/objective`;
+
+/** What the agent is after in the conversation, if it is after anything. */
+export const readObjective = (
+  gatewayUrl: string,
+  threadId: string,
+  agentId: string,
+): Promise<ObjectiveView | null> =>
+  request<ObjectiveView>(gatewayUrl, objective(threadId, agentId)).catch((error: unknown) => {
+    if (error instanceof GatewayError && error.status === 404) return null;
+    throw error;
+  });
+
+/** Sets it, or replaces it. An agent that is at nothing starts on it. */
+export const setObjective = (
+  gatewayUrl: string,
+  threadId: string,
+  agentId: string,
+  text: string,
+): Promise<ObjectiveView> =>
+  request(gatewayUrl, objective(threadId, agentId), {
+    method: 'PUT',
+    body: JSON.stringify({ text }),
+  });
+
+export const dropObjective = (
+  gatewayUrl: string,
+  threadId: string,
+  agentId: string,
+): Promise<ObjectiveView> =>
+  request(gatewayUrl, objective(threadId, agentId), { method: 'DELETE' });
+
+export const listSchedules = (gatewayUrl: string, agentId: string): Promise<SchedulesPage> =>
+  request(gatewayUrl, `${agent(agentId)}/schedules?limit=100`);
 
 export const listModels = (gatewayUrl: string): Promise<ModelCatalog> =>
   request(gatewayUrl, '/v1/providers/models');

@@ -1,13 +1,13 @@
 import type { AgentSummary } from '@jian/protocol';
 import { useNavigation } from '../hooks/useNavigation';
 import { useActivity, useLiveThreads, useLooking } from '../hooks/useThreads';
-import { CompactAtField } from './CompactAtField';
+
 import { AgentHome } from './chat/AgentHome';
+import { AgentInspector } from './inspector/AgentInspector';
 import { HistoryButtons } from './shell/HistoryButtons';
 import { Shell } from './shell/Shell';
 import { Inspector, Sidebar, ToolbarItem } from './shell/slots';
 import { AgentList } from './sidebar/AgentList';
-import { agentRoles } from './welcome/agentRoles';
 
 export function AppShell({
   gatewayUrl,
@@ -26,6 +26,7 @@ export function AppShell({
   // An agent is its home; an agent and a conversation, that one of its work.
   const [agentId, openThreadId] = navigation.place.split('/');
   const selected = agents.find(({ id }) => id === agentId) ?? agents[0];
+  const openThread = (id: string) => navigation.go(`${selected?.id}/${id}`);
   const open = useActivity(gatewayUrl)?.threads.find(({ id }) => id === openThreadId);
   useLooking(gatewayUrl, selected?.id, openThreadId);
 
@@ -51,50 +52,23 @@ export function AppShell({
             </span>
           </ToolbarItem>
           <Inspector>
-            <AgentDetails key={selected.id} gatewayUrl={gatewayUrl} agent={selected} />
+            <AgentInspector
+              key={selected.id}
+              gatewayUrl={gatewayUrl}
+              agent={selected}
+              threadId={openThreadId}
+              onOpenThread={openThread}
+            />
           </Inspector>
           <AgentHome
             gatewayUrl={gatewayUrl}
             agent={selected}
             threadId={openThreadId}
             entering={entering}
-            onOpenThread={(id) => navigation.go(`${selected.id}/${id}`)}
+            onOpenThread={openThread}
           />
         </>
       ) : null}
     </Shell>
-  );
-}
-
-function AgentDetails({ gatewayUrl, agent }: { gatewayUrl: string; agent: AgentSummary }) {
-  const role = agentRoles.find(({ id }) => id === agent.role);
-
-  return (
-    <>
-      <ToolbarItem placement="start">
-        <span className="pointer-events-none truncate text-[13px] text-muted">Details</span>
-      </ToolbarItem>
-      <dl className="grid flex-1 content-start gap-5 overflow-y-auto overscroll-none px-4 pt-1 pb-6 text-sm leading-relaxed [&_dt]:mb-1 [&_dt]:text-xs [&_dt]:text-muted">
-        <div>
-          <dt>Description</dt>
-          <dd>{agent.description || 'None yet.'}</dd>
-        </div>
-        {role ? (
-          <div>
-            <dt>Role</dt>
-            <dd>{role.name}</dd>
-          </div>
-        ) : null}
-        {agent.instructions ? (
-          <div>
-            <dt>Instructions</dt>
-            <dd className="whitespace-pre-line [overflow-wrap:anywhere]">{agent.instructions}</dd>
-          </div>
-        ) : null}
-      </dl>
-      <div className="px-4 pb-5">
-        <CompactAtField gatewayUrl={gatewayUrl} agent={agent} />
-      </div>
-    </>
   );
 }

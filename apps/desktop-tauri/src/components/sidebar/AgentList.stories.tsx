@@ -170,3 +170,14 @@ export const OpenWork: Story = {
     await expect(row('Mira')).not.toHaveAttribute('aria-current');
   },
 };
+
+/** A conversation that cannot be read hides nothing but itself. */
+export const OneCannotBeRead: Story = {
+  beforeEach: () => {
+    holds([], [run('running', { threadId: 'gone' })]);
+    mocked(gateway.api.readThreadSummary).mockRejectedValue(new Error('not found'));
+  },
+  play: async () => {
+    await waitFor(() => expect(row('Mira')).toHaveTextContent('Working…'));
+  },
+};
