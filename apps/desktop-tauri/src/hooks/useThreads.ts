@@ -10,6 +10,7 @@ import { useEffect } from 'react';
 import { toast } from 'sonner';
 import { type Activity, refreshedActivity, withMessage, withThread } from '../lib/activity';
 import { preferredModel } from '../lib/models';
+import { isAnswerKey } from '../lib/questions';
 import {
   activeRun,
   isActive,
@@ -305,7 +306,7 @@ export function useThread(gatewayUrl: string, threadId: string, agentId: string)
 
   /** Sends what was written, or sends again what did not go: with its key it is one message. */
   const send = async (text: string, clientKey: string = crypto.randomUUID()) => {
-    if (text === '/compact') return compact.mutate();
+    if (text === '/compact' && !isAnswerKey(clientKey)) return compact.mutate();
     const { put, take } = useChatStore.getState();
     put(threadId, { clientKey, text, error: null });
     let asked: RunView | null;

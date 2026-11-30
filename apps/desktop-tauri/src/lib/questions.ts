@@ -32,6 +32,16 @@ export function questionsOf(input: string): Question[] | null {
   return questions;
 }
 
+const ANSWER = 'answer:';
+
+/**
+ * The key of a message that a card answered. The gateway keeps it with the message, so on any
+ * device it is told from the same words written by hand.
+ */
+export const answerKey = () => `${ANSWER}${crypto.randomUUID()}`;
+
+export const isAnswerKey = (clientKey: string | null) => clientKey?.startsWith(ANSWER) ?? false;
+
 const BETWEEN = '; ';
 
 /** The answers as the person's own message: alone, or each after what it answers. */
@@ -42,12 +52,23 @@ export const answerText = (questions: Question[], answers: string[][]) =>
         .map(({ question }, at) => `${question}\n${(answers[at] ?? []).join(BETWEEN)}`)
         .join('\n\n');
 
-/** What a message answers to each question, as far as it can be told. */
-export function answersIn(questions: Question[], text: string): string[] {
-  if (questions.length === 1) return [text];
-  const lines = text.split('\n');
-  return questions.map(({ question }) => lines[lines.indexOf(question) + 1 || lines.length] ?? '');
+/** What was answered to one question: which of its options, and what else was written. */
+export interface Answer {
+  picked: string[];
+  /** Null when there is nothing but options. */
+  other: string | null;
 }
 
-export const wasPicked = (answer: string, label: string) =>
-  answer === label || answer.split(BETWEEN).includes(label);
+/** What a message answers to each question, as far as it can be told. */
+export function answersIn(questions: Question[], text: string): Answer[] {
+  const lines = text.split('\n');
+  return questions.map(({ question, multiple, options }) => {
+    const said =
+      questions.length === 1 ? text : (lines[lines.indexOf(question) + 1 || lines.length] ?? '');
+    const isOption = (part: string) => options.some(({ label }) => label === part);
+    const parts = multiple && !isOption(said) ? said.split(BETWEEN) : [said];
+    const picked = parts.filter(isOption);
+    const other = picked.length > 0 ? parts.filter((part) => !isOption(part)).join(BETWEEN) : said;
+    return { picked, other: other || null };
+  });
+}

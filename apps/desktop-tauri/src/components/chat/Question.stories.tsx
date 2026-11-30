@@ -1,6 +1,7 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
+import { useState } from 'react';
 import { expect, fn, userEvent } from 'storybook/test';
-import { answerText, questionsOf } from '../../lib/questions';
+import { answersIn, questionsOf } from '../../lib/questions';
 import { Question } from './Question';
 
 const database = {
@@ -102,22 +103,63 @@ export const ByKeyboard: Story = {
   },
 };
 
+/** The very card that was answered, at the size it had, with what was picked in it. */
 export const Answered: Story = {
-  args: {
-    questions: [database, checks],
-    answer: answerText([database, checks], [['Redis'], ['Formatting', 'Tests']]),
+  args: { answer: 'Redis' },
+  play: async ({ canvas }) => {
+    await expect(canvas.getByRole('radio', { name: 'Redis' })).toBeChecked();
+    await expect(canvas.getByRole('radio', { name: 'Postgres' })).not.toBeChecked();
+    await expect(canvas.getByRole('radio', { name: 'Postgres' })).toBeDisabled();
+    await expect(canvas.queryByRole('button', { name: 'Answer' })).toBeNull();
+    await expect(canvas.getByText('Answered')).toBeVisible();
+  },
+};
+
+export const KeepsItsShape: Story = {
+  args: { questions: [database, checks] },
+  render: function Answering(args) {
+    const [answer, setAnswer] = useState<string | null>(null);
+    return <Question {...args} answer={answer} onAnswer={setAnswer} />;
   },
   play: async ({ canvas }) => {
-    const picked = canvas.getAllByText('Picked:').map((mark) => mark.parentElement?.textContent);
-    await expect(picked).toEqual(['Picked:Redis', 'Picked:Formatting', 'Picked:Tests']);
-    await expect(canvas.queryByRole('button')).toBeNull();
+    const size = () => {
+      const { width, height } = canvas.getByRole('form').getBoundingClientRect();
+      return [width, height];
+    };
+    await userEvent.click(canvas.getByText('Redis'));
+    await userEvent.click(canvas.getByRole('button', { name: 'Next' }));
+    await userEvent.click(canvas.getByText('Tests'));
+    await userEvent.click(canvas.getByRole('checkbox', { name: 'Something else' }));
+    await userEvent.type(await canvas.findByRole('textbox'), 'A spell check');
+    const before = size();
+    await userEvent.click(canvas.getByRole('button', { name: 'Answer' }));
+    await expect(await canvas.findByText('Answered')).toBeVisible();
+    await expect(size()).toEqual(before);
+    await expect(canvas.getByRole('checkbox', { name: 'Tests' })).toBeChecked();
+    await expect(canvas.getByRole('textbox')).toHaveValue('A spell check');
+    // The other questions are still there to be read.
+    await userEvent.click(canvas.getByRole('button', { name: 'Back' }));
+    await expect(canvas.getByRole('radio', { name: 'Redis' })).toBeChecked();
+    await userEvent.click(canvas.getByRole('button', { name: 'Next' }));
+    await expect(canvas.getByText('Answered')).toBeVisible();
   },
 };
 
 export const AnsweredInOwnWords: Story = {
   args: { answer: 'Use whatever is already there' },
   play: async ({ canvas }) => {
-    await expect(canvas.queryByText('Picked:')).toBeNull();
+    await expect(canvas.getByRole('textbox')).toHaveValue('Use whatever is already there');
+    await expect(canvas.getByRole('radio', { name: 'Something else' })).toBeChecked();
+  },
+};
+
+/** What was written in the conversation instead, and not in the card, answers none of them by name. */
+export const AnsweredElsewhere: Story = {
+  args: { questions: [database, checks], answer: 'Not now' },
+  play: async ({ canvas }) => {
+    await expect(canvas.queryByRole('radio', { checked: true })).toBeNull();
+    await userEvent.click(canvas.getByRole('button', { name: 'Next' }));
+    await expect(canvas.getByText('Answered')).toBeVisible();
   },
 };
 
@@ -161,5 +203,8 @@ export const NotAQuestion: Story = {
     await expect(
       questionsOf('{"questions":[{"question":"Which?","options":[{"label":"A"},{"label":"B"}]}]}'),
     ).toHaveLength(1);
+    // An option with the sign that stands between answers in its own name is still that option.
+    const odd = { ...checks, options: [{ label: 'a; b', detail: null }, ...checks.options] };
+    await expect(answersIn([odd], 'a; b')).toEqual([{ picked: ['a; b'], other: null }]);
   },
 };

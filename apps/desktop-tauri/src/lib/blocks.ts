@@ -1,5 +1,5 @@
 import type { MessageView, SubagentView } from '@jian/protocol';
-import { type Question, questionsOf } from './questions';
+import { isAnswerKey, type Question, questionsOf } from './questions';
 import { type ToolUse, textOf } from './thread';
 
 /** What is shown of a conversation, one under the other. */
@@ -8,6 +8,9 @@ export type Block =
   | { type: 'tools'; id: string; uses: ToolUse[] }
   | { type: 'subagent'; id: string; use: ToolUse; subagent: SubagentView }
   | { type: 'question'; id: string; questions: Question[]; answer: string | null };
+
+const isOpenQuestion = (block: Block): block is Extract<Block, { type: 'question' }> =>
+  block.type === 'question' && block.answer === null;
 
 /** What the gateway writes in a thread when a subagent nobody waited for ends. */
 const report = /^(?:Report from the|The) subagent in conversation (\S+) /;
@@ -32,7 +35,7 @@ export function blocksOf(
   };
 
   for (const message of messages) {
-    const { id, author, parts, deleted } = message;
+    const { id, author, parts, deleted, clientKey } = message;
     if (deleted) continue;
     if (author.kind !== 'agent') {
       const text = textOf(message);
@@ -41,7 +44,10 @@ export function blocksOf(
       if (!text || (reported && threads.has(reported))) continue;
       const system = author.kind === 'system';
       // Whatever a person writes after a question is their answer to it.
-      if (!system) for (const block of blocks) if (block.type === 'question') block.answer ??= text;
+      const answered = system ? [] : blocks.filter(isOpenQuestion);
+      for (const question of answered) question.answer = text;
+      // The card that was answered shows it already.
+      if (answered.length > 0 && isAnswerKey(clientKey)) continue;
       add({ type: system ? 'system' : 'person', id, text });
       continue;
     }
@@ -59,10 +65,9 @@ export function blocksOf(
       else add({ type: 'tools', id: block, uses: [use] });
     }
   }
-  if (pending) for (const block of blocks) if (block.type === 'question') block.answer ??= pending;
+  if (pending) for (const question of blocks.filter(isOpenQuestion)) question.answer = pending;
   return blocks;
 }
 
 /** Whether the conversation stands at a question nobody answered yet. */
-export const isAsking = (blocks: Block[]) =>
-  blocks.some((block) => block.type === 'question' && block.answer === null);
+export const isAsking = (blocks: Block[]) => blocks.some(isOpenQuestion);

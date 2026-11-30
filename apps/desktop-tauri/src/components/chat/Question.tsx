@@ -1,20 +1,14 @@
 import { ArrowLeft, Check } from 'lucide-react';
 import { type FormEvent, type KeyboardEvent, useId, useRef, useState } from 'react';
-import { type Question as Asked, answersIn, answerText, wasPicked } from '../../lib/questions';
+import { type Answer, type Question as Asked, answersIn, answerText } from '../../lib/questions';
 import { Button } from '../Button';
 
-interface Draft {
-  picked: string[];
-  /** What the person writes when none of the options is it. Null while they do not. */
-  other: string | null;
-}
-
-const answersOf = ({ picked, other }: Draft) => [
+const answersOf = ({ picked, other }: Answer) => [
   ...picked,
   ...(other?.trim() ? [other.trim()] : []),
 ];
 
-/** What an agent asks, one question at a time. Once answered it is what was answered. */
+/** What an agent asks, one question at a time. Answered, it stays as it was, and only shows. */
 export function Question({
   questions,
   answer,
@@ -26,23 +20,22 @@ export function Question({
   onAnswer: (text: string) => void;
 }) {
   const [at, setAt] = useState(0);
-  const [drafts, setDrafts] = useState<Draft[]>(() =>
+  const [drafts, setDrafts] = useState<Answer[]>(() =>
     questions.map(() => ({ picked: [], other: null })),
   );
+  const over = answer !== null;
   const asked = questions[at];
-  const draft = drafts[at];
-  if (answer !== null) return <Answered questions={questions} answer={answer} />;
+  const draft = (over ? answersIn(questions, answer) : drafts)[at];
   if (!asked || !draft) return null;
 
   const last = at === questions.length - 1;
   const ready = answersOf(draft).length > 0;
-  const change = (next: Draft) =>
+  const change = (next: Answer) =>
     setDrafts((all) => all.map((item, index) => (index === at ? next : item)));
   const submit = (event: FormEvent) => {
     event.preventDefault();
-    if (!ready) return;
-    if (last) onAnswer(answerText(questions, drafts.map(answersOf)));
-    else setAt(at + 1);
+    if (!last && (over || ready)) setAt(at + 1);
+    else if (!over && ready) onAnswer(answerText(questions, drafts.map(answersOf)));
   };
 
   return (
@@ -51,7 +44,7 @@ export function Question({
       onSubmit={submit}
       className="grid min-w-0 grid-cols-1 gap-4 rounded-3xl border border-glass-edge bg-surface p-4 shadow-glass"
     >
-      <Choices key={at} asked={asked} draft={draft} onChange={change} />
+      <Choices key={at} asked={asked} draft={draft} over={over} onChange={change} />
       <div className="flex items-center gap-2">
         {questions.length > 1 ? (
           <p className="pl-1 text-xs text-muted tabular-nums">
@@ -64,27 +57,36 @@ export function Question({
             <ArrowLeft size={13} aria-hidden="true" /> Back
           </Button>
         ) : null}
-        <Button type="submit" size="sm" variant="primary" disabled={!ready}>
-          {last ? 'Answer' : 'Next'}
-        </Button>
+        {over && last ? (
+          // As tall as the button it stands for.
+          <p className="flex h-9 items-center gap-1.5 px-1 text-xs text-muted">
+            <Check size={13} aria-hidden="true" /> Answered
+          </p>
+        ) : (
+          <Button type="submit" size="sm" variant="primary" disabled={!over && !ready}>
+            {last ? 'Answer' : 'Next'}
+          </Button>
+        )}
       </div>
     </form>
   );
 }
 
 const option =
-  'relative flex min-w-0 cursor-pointer items-start gap-3 rounded-2xl px-3 py-2.5 transition-colors select-none hover:bg-glass-hover has-checked:bg-glass-press has-focus-visible:outline-2 has-focus-visible:-outline-offset-2 has-focus-visible:outline-accent';
+  'relative flex min-w-0 cursor-pointer items-start gap-3 rounded-2xl px-3 py-2.5 transition-colors select-none hover:bg-glass-hover has-disabled:cursor-default has-disabled:not-has-checked:bg-transparent has-checked:bg-glass-press has-focus-visible:outline-2 has-focus-visible:-outline-offset-2 has-focus-visible:outline-accent';
 const mark =
   'mt-0.5 grid size-5 shrink-0 place-items-center border text-[11px] tabular-nums transition-colors';
 
 function Choices({
   asked,
   draft,
+  over,
   onChange,
 }: {
   asked: Asked;
-  draft: Draft;
-  onChange: (draft: Draft) => void;
+  draft: Answer;
+  over: boolean;
+  onChange: (draft: Answer) => void;
 }) {
   const id = useId();
   const field = useRef<HTMLInputElement>(null);
@@ -113,7 +115,11 @@ function Choices({
   };
 
   return (
-    <fieldset className="m-0 grid min-w-0 grid-cols-1 gap-1 border-0 p-0" onKeyDown={onKeyDown}>
+    <fieldset
+      disabled={over}
+      className="m-0 grid min-w-0 grid-cols-1 gap-1 border-0 p-0"
+      onKeyDown={onKeyDown}
+    >
       <legend className="mb-2 px-1 text-[15px] leading-relaxed font-medium [overflow-wrap:anywhere]">
         {asked.question}
       </legend>
@@ -180,38 +186,5 @@ function Mark({ on, shape, number }: { on: boolean; shape: string; number: numbe
     >
       {on ? <Check size={12} strokeWidth={3} /> : number}
     </span>
-  );
-}
-
-/** What was asked, and which of it was picked. What was answered is the person's own message. */
-function Answered({ questions, answer }: { questions: Asked[]; answer: string }) {
-  const answers = answersIn(questions, answer);
-  return (
-    <div className="grid min-w-0 grid-cols-1 gap-3 rounded-3xl border border-glass-edge p-4">
-      {questions.map(({ question, options }, at) => (
-        <div key={question} className="grid min-w-0 grid-cols-1 gap-2">
-          <p className="text-sm leading-relaxed text-muted [overflow-wrap:anywhere]">{question}</p>
-          <ul className="flex flex-wrap gap-1.5">
-            {options.map(({ label }) => {
-              const picked = wasPicked(answers[at] ?? '', label);
-              return (
-                <li
-                  key={label}
-                  className={`flex max-w-full items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs ${picked ? 'border-transparent bg-accent text-canvas' : 'border-glass-edge text-muted'}`}
-                >
-                  {picked ? (
-                    <>
-                      <Check size={11} strokeWidth={3} aria-hidden="true" className="shrink-0" />
-                      <span className="sr-only">Picked:</span>
-                    </>
-                  ) : null}
-                  <span className="truncate">{label}</span>
-                </li>
-              );
-            })}
-          </ul>
-        </div>
-      ))}
-    </div>
   );
 }

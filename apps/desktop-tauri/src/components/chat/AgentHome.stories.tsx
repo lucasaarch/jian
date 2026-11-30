@@ -258,11 +258,84 @@ export const AsksAndIsAnswered: Story = {
       expect.any(String),
       expect.any(String),
       'next',
-      expect.any(String),
+      expect.stringMatching(/^answer:/),
       agent.id,
     );
-    await waitFor(() => expect(screen.queryByRole('form', { name: 'Question' })).toBeNull());
-    await expect(screen.getByRole('status')).not.toHaveTextContent('Waiting for your answer');
+    // The card says it. Said again under it, it would be noise.
+    await expect(screen.getAllByText('next')).toHaveLength(1);
+    await expect(await within(form).findByText('Answered')).toBeVisible();
+    await expect(within(form).getByRole('radio', { name: 'next' })).toBeChecked();
+    // Asking is over, and is nothing the agent is at.
+    await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('Thinking…'));
+  },
+};
+
+/** Read again, as after a restart or on another device, it is still the card that says it. */
+export const AnsweredBefore: Story = {
+  beforeEach: () => {
+    gateway = mockThreads(
+      [
+        ...talk,
+        asked,
+        message(4, 'member', 'next', { clientKey: 'answer:1' }),
+        message(5, 'agent', 'On next, then.'),
+        // Of a question that is not here, it is all there is to show of it.
+        message(6, 'member', 'An older answer', { clientKey: 'answer:2' }),
+      ],
+      [run('done')],
+    );
+  },
+  play: async () => {
+    await expect(await screen.findByRole('radio', { name: 'next' })).toBeChecked();
+    await expect(screen.getAllByText('next')).toHaveLength(1);
+    await expect(screen.getByText('An older answer')).toBeVisible();
+  },
+};
+
+/** The same words, written by hand: they are a message as any other. */
+export const AnswersWithTheSameWords: Story = {
+  beforeEach: () => {
+    gateway = mockThreads([...talk, asked], [run('done')]);
+  },
+  play: async () => {
+    await screen.findByRole('form', { name: 'Question' });
+    await userEvent.type(await field(), 'next{Enter}');
+    await expect(await screen.findByText('Answered')).toBeVisible();
+    await expect(screen.getAllByText('next')).toHaveLength(2);
+  },
+};
+
+/** An answer that did not go is not lost: it is shown, and goes as the same answer when asked to. */
+export const AnswerFailsAndIsSentAgain: Story = {
+  beforeEach: () => {
+    gateway = mockThreads([...talk, asked], [run('done')]);
+    mocked(gateway.api.postMessage).mockRejectedValueOnce(new Error('The gateway is away.'));
+  },
+  play: async () => {
+    const form = await screen.findByRole('form', { name: 'Question' });
+    await userEvent.click(within(form).getByRole('radio', { name: 'next' }));
+    await userEvent.click(within(form).getByRole('button', { name: 'Answer' }));
+    await expect(await screen.findByText('The gateway is away.')).toBeVisible();
+    await expect(screen.getAllByText('next')).toHaveLength(2);
+    await userEvent.click(screen.getByRole('button', { name: 'Send again' }));
+    await expect(await within(form).findByText('Answered')).toBeVisible();
+    await expect(screen.getAllByText('next')).toHaveLength(1);
+    const [first, second] = mocked(gateway.api.postMessage).mock.calls.map(([, , , key]) => key);
+    await expect(second).toBe(first);
+  },
+};
+
+/** What is written in a card is an answer, whatever it looks like. */
+export const AnswersWithACommand: Story = {
+  beforeEach: () => {
+    gateway = mockThreads([...talk, asked], [run('done')]);
+  },
+  play: async () => {
+    const form = await screen.findByRole('form', { name: 'Question' });
+    await userEvent.click(within(form).getByRole('radio', { name: 'Something else' }));
+    await userEvent.type(await within(form).findByRole('textbox'), '/compact{Enter}');
+    await waitFor(() => expect(gateway.api.postMessage).toHaveBeenCalled());
+    await expect(gateway.api.compactThread).not.toHaveBeenCalled();
   },
 };
 
@@ -274,8 +347,9 @@ export const AnswersByWriting: Story = {
   play: async () => {
     await screen.findByRole('form', { name: 'Question' });
     await userEvent.type(await field(), 'Neither, make a new one{Enter}');
-    await waitFor(() => expect(screen.queryByRole('form', { name: 'Question' })).toBeNull());
-    await expect(screen.queryByText('Picked:')).toBeNull();
+    const form = screen.getByRole('form', { name: 'Question' });
+    await expect(await within(form).findByText('Answered')).toBeVisible();
+    await expect(within(form).getByRole('textbox')).toHaveValue('Neither, make a new one');
   },
 };
 

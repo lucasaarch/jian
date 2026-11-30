@@ -4,6 +4,7 @@ import { useMemo } from 'react';
 import { useAgentModel, useHome, useThread } from '../../hooks/useThreads';
 import { blocksOf, isAsking } from '../../lib/blocks';
 import { keepingPace, modelOf } from '../../lib/efforts';
+import { answerKey } from '../../lib/questions';
 import { activeRun, toolLabel, toolUses } from '../../lib/thread';
 import { useChatStore } from '../../stores/chatStore';
 import { AgentFace } from '../AgentFace';
@@ -144,7 +145,9 @@ function Conversation({
   const { setScroller, setContent, scrollToEnd } = useStickToEnd(messages[0]?.id);
 
   const tool = run
-    ? [...uses.values()].filter(({ outcome }) => outcome === 'working').at(-1)
+    ? [...uses.values()]
+        .filter(({ name, outcome }) => outcome === 'working' && name !== 'ask')
+        .at(-1)
     : undefined;
   const talking = speech.trim() !== '';
   const mood: Mood = run ? (talking ? 'talking' : 'thinking') : failed ? 'down' : 'idle';
@@ -196,7 +199,7 @@ function Conversation({
                 onRetry: ({ text, clientKey }) => void send(text, clientKey),
                 onAnswer: (text) => {
                   scrollToEnd();
-                  void send(text);
+                  void send(text, answerKey());
                 },
                 onOpenSubagent: (subagent) => onOpenThread(subagent.threadId),
                 onStopSubagent: stopSubagent,

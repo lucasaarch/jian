@@ -1,6 +1,7 @@
 import type { AgentSummary, SubagentView } from '@jian/protocol';
 import { RotateCw } from 'lucide-react';
 import type { Block } from '../../lib/blocks';
+import { isAnswerKey } from '../../lib/questions';
 import type { Outgoing } from '../../stores/chatStore';
 import { Markdown } from './Markdown';
 import { Question } from './Question';
@@ -80,7 +81,11 @@ export function MessageList({
       ))}
       {speech.trim() ? <Markdown text={speech.trimStart()} /> : null}
       {outgoing
-        .filter(({ clientKey }) => !arrived.has(clientKey))
+        // An answer on its way is in its card; one that could not go is here, to be sent again.
+        .filter(
+          ({ clientKey, error }) =>
+            !arrived.has(clientKey) && (error !== null || !isAnswerKey(clientKey)),
+        )
         .map((item) => (
           <div key={item.clientKey} className="grid gap-1">
             <p className={`${bubble} ${item.error ? '' : 'opacity-60'}`}>{item.text}</p>
