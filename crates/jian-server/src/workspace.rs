@@ -141,6 +141,7 @@ pub(crate) fn thread_view(thread: &Thread) -> ThreadSummary {
         }),
         created_at: thread.created_at.clone(),
         last_message_at: thread.last_message_at.clone(),
+        parent_thread_id: thread.parent.as_ref().map(ToString::to_string),
         participants: thread.participants.iter().map(participant_view).collect(),
     }
 }

@@ -39,6 +39,10 @@ createdAt: string,
  */
 lastMessageAt: string | null, 
 /**
+ * The thread that asked for it, when it is a subagent's.
+ */
+parentThreadId: string | null, 
+/**
  * Who is in it.
  */
 participants: Array<ParticipantView>, };

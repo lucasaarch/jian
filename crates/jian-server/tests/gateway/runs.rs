@@ -127,6 +127,13 @@ async fn a_thread_has_one_active_run_per_agent_and_only_its_members_start_and_st
     )
     .await;
     assert!(matches!(got.0, 404 | 405), "{}: {}", got.0, got.1);
+    // What is going on is told to those who see the thread, and to nobody else.
+    let (_, seen) = call(&gateway, "GET", "/v1/runs", token, None).await;
+    assert_eq!(seen["items"][0]["id"], id(&run).as_str(), "{seen}");
+    for outsider in [&a.peer_session, &tenants.b.admin_session] {
+        let (_, none) = call(&gateway, "GET", "/v1/runs", outsider, None).await;
+        assert_eq!(none["items"], json!([]));
+    }
     // The run parks on a subagent call (as the loop does when it lets its worker go).
     let db = &gateway.db;
     assert!(db.claim_run(&a.ctx, &id(&run)).await.unwrap());

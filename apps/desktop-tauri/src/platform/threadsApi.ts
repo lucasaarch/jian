@@ -28,7 +28,8 @@ export async function openHome(gatewayUrl: string, agentId: string): Promise<Thr
     if (cursor) query.set('cursor', cursor);
     const page: ThreadsPage = await request(gatewayUrl, `${agent(agentId)}/threads?${query}`);
     for (const item of page.items) {
-      if (item.kind === 'dm' && (!home || item.seq < home.seq)) home = item;
+      // A subagent's is the agent talking to itself.
+      if (item.kind === 'dm' && !item.parentThreadId && (!home || item.seq < home.seq)) home = item;
     }
     cursor = page.nextCursor;
   } while (cursor);
@@ -41,6 +42,17 @@ export async function openHome(gatewayUrl: string, agentId: string): Promise<Thr
     )
   );
 }
+
+/** The newest conversations. */
+export const listThreads = (gatewayUrl: string): Promise<ThreadsPage> =>
+  request(gatewayUrl, '/v1/threads?limit=100');
+
+export const readThreadSummary = (gatewayUrl: string, threadId: string): Promise<ThreadSummary> =>
+  request(gatewayUrl, thread(threadId));
+
+/** The newest run of each agent in each conversation, where it still goes on or failed. */
+export const listCurrentRuns = (gatewayUrl: string): Promise<RunsPage> =>
+  request(gatewayUrl, '/v1/runs');
 
 /** A page of messages, oldest first: the newest, or the ones before a cursor. */
 export function listMessages(

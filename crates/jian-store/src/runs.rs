@@ -12,7 +12,7 @@ use sqlx::AssertSqlSafe;
 use tokio::sync::broadcast;
 
 use crate::machines::iso;
-use crate::threads::ThreadId;
+use crate::threads::{ThreadId, thread_visible_sql};
 use crate::tokens::{AccountId, random_id};
 use crate::{AgentId, Database, StoreError, TenantCtx, Viewer};
 
@@ -226,6 +226,8 @@ impl TryFrom<RunRow> for Run {
 }
 
 /// The states in which a run still counts as the thread's active one.
+/// The most runs [`Database::current_runs`] returns.
+pub const MAX_CURRENT_RUNS: i64 = 200;
 pub(crate) const ACTIVE: &str = "('queued', 'running', 'waiting')";
 /// The channel a stop is notified on; the payload is the run's id.
 pub(crate) const STOP_CHANNEL: &str = "jian_run_stop";
@@ -413,6 +415,32 @@ impl Database {
         .fetch_all(&mut *tx)
         .await
         .map_err(StoreError::query("list runs"))?;
+        rows.into_iter().map(Run::try_from).collect()
+    }
+
+    /// How it goes in every thread the viewer sees: the newest run of each agent there, where it is
+    /// still going or failed. The ones still going first, at most [`MAX_CURRENT_RUNS`].
+    pub async fn current_runs(
+        &self,
+        ctx: &TenantCtx,
+        viewer: &Viewer,
+    ) -> Result<Vec<Run>, StoreError> {
+        let mut tx = self.begin(ctx).await?;
+        let rows: Vec<RunRow> = sqlx::query_as(AssertSqlSafe(format!(
+            "SELECT {RUN_COLUMNS} FROM runs \
+             WHERE (state IN {ACTIVE} OR (state = 'failed' AND NOT EXISTS (SELECT 1 FROM runs n \
+                    WHERE n.thread_id = runs.thread_id AND n.agent_id = runs.agent_id \
+                    AND n.seq > runs.seq))) \
+               AND EXISTS (SELECT 1 FROM threads t WHERE t.id = runs.thread_id \
+                    AND t.archived_at IS NULL AND {}) \
+             ORDER BY state IN {ACTIVE} DESC, seq DESC LIMIT {MAX_CURRENT_RUNS}",
+            thread_visible_sql("t", "$1", "$2")
+        )))
+        .bind(viewer.account.as_str())
+        .bind(viewer.admin)
+        .fetch_all(&mut *tx)
+        .await
+        .map_err(StoreError::query("list the current runs"))?;
         rows.into_iter().map(Run::try_from).collect()
     }
 

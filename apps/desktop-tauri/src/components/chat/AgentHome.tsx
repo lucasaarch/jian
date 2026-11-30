@@ -17,24 +17,27 @@ import { useStickToEnd } from './useStickToEnd';
 const settle = [0.23, 1, 0.32, 1] as const;
 const NONE: never[] = [];
 
-/** The agent's home: one conversation with it, which goes on. */
+/** The agent's home: one conversation with it, which goes on. Or, of its work, the one opened. */
 export function AgentHome({
   gatewayUrl,
   agent,
+  threadId,
   entering,
 }: {
   gatewayUrl: string;
   agent: AgentSummary;
+  threadId?: string;
   entering: boolean;
 }) {
   const home = useHome(gatewayUrl, agent.id);
+  const shown = threadId ?? home.data?.id;
 
-  return home.data ? (
+  return shown ? (
     <Conversation
-      key={home.data.id}
+      key={shown}
       gatewayUrl={gatewayUrl}
       agent={agent}
-      threadId={home.data.id}
+      threadId={shown}
       entering={entering}
     />
   ) : (

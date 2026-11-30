@@ -45,6 +45,7 @@ async fn find_dm(
 ) -> Result<Option<ThreadId>, StoreError> {
     let existing: Option<String> = sqlx::query_scalar(
         "SELECT t.id FROM threads t WHERE t.kind = 'dm' AND t.archived_at IS NULL \
+           AND NOT EXISTS (SELECT 1 FROM subagents sa WHERE sa.child_thread = t.id) \
            AND EXISTS (SELECT 1 FROM thread_participants p WHERE p.thread_id = t.id \
                        AND p.account_id = $1 AND p.left_at IS NULL) \
            AND EXISTS (SELECT 1 FROM thread_participants p WHERE p.thread_id = t.id \

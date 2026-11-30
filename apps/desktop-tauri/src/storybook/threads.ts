@@ -89,8 +89,11 @@ export function mockThreads(messages: MessageView[] = [], runs: RunView[] = []) 
     origin: null,
     createdAt: at(0),
     lastMessageAt: null,
+    parentThreadId: null,
     participants: [],
   }));
+  mocked(api.listThreads).mockResolvedValue({ items: [], nextCursor: null });
+  mocked(api.listCurrentRuns).mockResolvedValue({ items: [] });
   mocked(api.listMessages).mockImplementation(async (_url, id) => ({
     items: id === THREAD ? messages : [],
     nextCursor: null,

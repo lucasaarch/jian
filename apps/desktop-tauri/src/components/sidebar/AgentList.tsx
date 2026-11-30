@@ -1,0 +1,165 @@
+import type { AgentSummary, ThreadSummary } from '@jian/protocol';
+import { LoaderCircle, TriangleAlert } from 'lucide-react';
+import { useActivity, useHomes } from '../../hooks/useThreads';
+import { type Activity, latestRun, runsOf, type Work, worksOf } from '../../lib/activity';
+import { useChatStore } from '../../stores/chatStore';
+import { isUnread, useSeenStore } from '../../stores/seenStore';
+import { AgentFace } from '../AgentFace';
+import type { Mood } from '../bot/botLife';
+
+const NOTHING: Activity = { threads: [], runs: [] };
+const row =
+  'flex w-full min-w-0 items-center rounded-xl text-left text-muted transition-colors hover:bg-glass-hover hover:text-ink focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent aria-[current=page]:bg-glass-press aria-[current=page]:text-ink';
+
+/** Every agent, alive: what its bot does is what the agent does. */
+export function AgentList({
+  gatewayUrl,
+  agents,
+  selectedId,
+  openThreadId,
+  onSelect,
+}: {
+  gatewayUrl: string;
+  agents: AgentSummary[];
+  selectedId: string | undefined;
+  /** The conversation that is open, when it is not the agent's home. */
+  openThreadId: string | undefined;
+  onSelect: (agentId: string, threadId?: string) => void;
+}) {
+  const activity = useActivity(gatewayUrl) ?? NOTHING;
+  const homes = useHomes(
+    gatewayUrl,
+    agents.map(({ id }) => id),
+  );
+
+  return (
+    <nav
+      aria-label="Agents"
+      className="grid flex-1 grid-cols-1 content-start gap-0.5 overflow-y-auto overscroll-none p-2 select-none"
+    >
+      {agents.map((agent) => (
+        <AgentEntry
+          key={agent.id}
+          agent={agent}
+          activity={activity}
+          home={homes.get(agent.id)}
+          selected={agent.id === selectedId}
+          openThreadId={openThreadId}
+          onSelect={onSelect}
+        />
+      ))}
+    </nav>
+  );
+}
+
+function AgentEntry({
+  agent,
+  activity,
+  home,
+  selected,
+  openThreadId,
+  onSelect,
+}: {
+  agent: AgentSummary;
+  activity: Activity;
+  home: ThreadSummary | undefined;
+  selected: boolean;
+  openThreadId: string | undefined;
+  onSelect: (agentId: string, threadId?: string) => void;
+}) {
+  const since = useSeenStore((store) => store.since);
+  const seen = useSeenStore((store) => store.seen);
+  const going = runsOf(activity, agent.id);
+  const talking = useChatStore(({ speech }) =>
+    going.some(({ threadId }) => Boolean(speech[threadId]?.trim())),
+  );
+  const unread = (thread: ThreadSummary) => isUnread({ since, seen }, thread);
+  // As it is now: the home that was read is as it was then.
+  const homeNow = activity.threads.find(({ id }) => id === home?.id) ?? home;
+  // Until the home is known, it could be taken for something apart from it.
+  const works = home ? worksOf(activity, agent.id, home.id, openThreadId, unread) : [];
+  const atHome = selected && !openThreadId;
+  const news = !atHome && homeNow !== undefined && unread(homeNow);
+  const failed = latestRun(activity, agent.id, home?.id)?.state === 'failed';
+  const mood: Mood = talking ? 'talking' : going.length > 0 ? 'thinking' : failed ? 'down' : 'idle';
+  const doing = talking
+    ? 'Writing…'
+    : going.length === 0
+      ? ''
+      : going.every(({ state }) => state === 'waiting')
+        ? 'Waiting for its subagents…'
+        : 'Working…';
+
+  return (
+    <div className="grid min-w-0 grid-cols-1 gap-0.5">
+      <button
+        type="button"
+        aria-current={atHome ? 'page' : undefined}
+        onClick={() => onSelect(agent.id)}
+        // Room for what it is doing, so the list does not move each time one starts.
+        className={`${row} min-h-12 gap-2.5 px-2 text-sm`}
+      >
+        <AgentFace agent={agent} mood={mood} className="size-7 text-xs" />
+        <span className="grid min-w-0 flex-1 grid-cols-1">
+          <span className={`truncate ${news ? 'font-medium text-ink' : ''}`}>{agent.name}</span>
+          {doing ? <span className="truncate text-xs text-muted">{doing}</span> : null}
+        </span>
+        {news ? <Unread /> : null}
+      </button>
+      {works.length > 0 ? (
+        <ul aria-label={`What ${agent.name} works on`} className="grid grid-cols-1 gap-0.5 pl-9">
+          {works.map((work) => (
+            <li key={work.thread.id} className="min-w-0">
+              <WorkEntry
+                work={work}
+                open={selected && work.thread.id === openThreadId}
+                onOpen={() => onSelect(agent.id, work.thread.id)}
+              />
+            </li>
+          ))}
+        </ul>
+      ) : null}
+    </div>
+  );
+}
+
+function WorkEntry({ work, open, onOpen }: { work: Work; open: boolean; onOpen: () => void }) {
+  const { thread, state, unread } = work;
+  const news = unread && !open;
+  return (
+    <button
+      type="button"
+      aria-current={open ? 'page' : undefined}
+      onClick={onOpen}
+      className={`${row} gap-2 px-2 py-1.5 text-[13px]`}
+    >
+      <span className={`min-w-0 flex-1 truncate ${news ? 'text-ink' : ''}`}>
+        {thread.title || 'Untitled'}
+      </span>
+      {state === 'working' ? (
+        <>
+          <LoaderCircle
+            size={13}
+            aria-hidden="true"
+            className="shrink-0 animate-spin motion-reduce:animate-none"
+          />
+          <span className="sr-only">working</span>
+        </>
+      ) : state === 'failed' ? (
+        <>
+          <TriangleAlert size={13} aria-hidden="true" className="shrink-0 text-bad" />
+          <span className="sr-only">failed</span>
+        </>
+      ) : news ? (
+        <Unread />
+      ) : null}
+    </button>
+  );
+}
+
+const Unread = () => (
+  <>
+    <span aria-hidden="true" className="size-2 shrink-0 rounded-full bg-accent" />
+    <span className="sr-only">unread</span>
+  </>
+);

@@ -431,6 +431,7 @@ pub const ROUTES: &[&str] = &[
     "POST /v1/threads/{id}/participants (a member in it)",
     "DELETE /v1/threads/{id}/participants/{kind}/{who} (a member in it)",
     "GET /v1/threads/{id}/messages (a member who sees it)",
+    "GET /v1/runs (a member: in the threads they see)",
     "GET /v1/threads/{id}/runs (a member who sees it)",
     "POST /v1/threads/{id}/runs (a member of the thread)",
     "POST /v1/threads/{id}/compact (a member of the thread)",
@@ -829,6 +830,7 @@ pub fn router_with(state: AppState, extra: Router<AppState>) -> Router {
         .route("/v1/grants/revoke", post(agents::revoke))
         .route("/v1/threads", get(threads::list).post(threads::create))
         .route("/v1/threads/{id}", get(threads::get))
+        .route("/v1/runs", get(runs::current))
         .route("/v1/threads/{id}/runs", get(runs::list).post(runs::start))
         .route("/v1/threads/{id}/compact", post(runs::compact))
         .route("/v1/threads/{id}/runs/{run_id}/stop", post(runs::stop))

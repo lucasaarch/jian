@@ -1,10 +1,10 @@
 import type { AgentSummary } from '@jian/protocol';
 import type { Meta, StoryObj } from '@storybook/react-vite';
-import { expect, fireEvent, userEvent } from 'storybook/test';
+import { expect, fireEvent, mocked, userEvent } from 'storybook/test';
 import { mac } from '../lib/platform';
 import { useShellStore } from '../stores/shellStore';
 import { mockTauri } from '../storybook/tauri';
-import { mockThreads } from '../storybook/threads';
+import { message, mockThreads, run } from '../storybook/threads';
 import { AppShell } from './AppShell';
 
 const mira: AgentSummary = {
@@ -107,3 +107,43 @@ export const Entering: Story = { args: { entering: true } };
 
 export const MacOS: Story = { beforeEach: () => void mockTauri('macos') };
 export const Windows: Story = { beforeEach: () => void mockTauri('windows') };
+
+/** Work of an agent is opened from under it, and Back leads home. */
+export const OpensWork: Story = {
+  beforeEach: () => {
+    const { api } = mockThreads();
+    mocked(api.listThreads).mockResolvedValue({
+      items: [
+        {
+          id: 'work',
+          seq: 9,
+          kind: 'dm',
+          title: 'Fix the import',
+          createdBy: 'owner',
+          origin: null,
+          createdAt: '2026-01-01T00:00:00Z',
+          lastMessageAt: null,
+          parentThreadId: null,
+          participants: [
+            { kind: 'agent', id: mira.id, label: null, joinedAt: '2026-01-01T00:00:00Z' },
+          ],
+        },
+      ],
+      nextCursor: null,
+    });
+    mocked(api.listCurrentRuns).mockResolvedValue({
+      items: [run('running', { threadId: 'work' })],
+    });
+    mocked(api.listMessages).mockImplementation(async (_url, id) => ({
+      items: id === 'work' ? [message(1, 'agent', 'At it.', { threadId: 'work' })] : [],
+      nextCursor: null,
+    }));
+  },
+  play: async ({ canvas }) => {
+    await userEvent.click(await canvas.findByRole('button', { name: /Fix the import/ }));
+    await expect(await canvas.findByText('At it.')).toBeVisible();
+    await expect(canvas.getByText('Mira › Fix the import')).toBeVisible();
+    await userEvent.click(canvas.getByRole('button', { name: 'Back' }));
+    await expect(await canvas.findByRole('heading', { name: 'Mira' })).toBeVisible();
+  },
+};

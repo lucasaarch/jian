@@ -1,7 +1,14 @@
 import type { AgentModelView, DeltaPayload, RunView } from '@jian/protocol';
-import { type QueryClient, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import {
+  type QueryClient,
+  useMutation,
+  useQueries,
+  useQuery,
+  useQueryClient,
+} from '@tanstack/react-query';
 import { useEffect } from 'react';
 import { toast } from 'sonner';
+import { type Activity, refreshedActivity, withMessage, withThread } from '../lib/activity';
 import { preferredModel } from '../lib/models';
 import {
   activeRun,
@@ -15,21 +22,26 @@ import {
 import { followThreads } from '../platform/gatewaySocket';
 import {
   compactThread,
+  listCurrentRuns,
   listMessages,
   listModels,
   listRuns,
+  listThreads,
   openHome,
   postMessage,
   readAgentModel,
+  readThreadSummary,
   saveAgentModel,
   startRun,
   stopRun,
 } from '../platform/threadsApi';
 import { useChatStore } from '../stores/chatStore';
+import { useSeenStore } from '../stores/seenStore';
 
 const keys = {
   threads: (url: string) => ['gateway', url, 'threads'] as const,
   thread: (url: string, id: string) => ['gateway', url, 'threads', id] as const,
+  activity: (url: string) => ['gateway', url, 'threads', 'activity'] as const,
   home: (url: string, agentId: string) => ['gateway', url, 'agents', agentId, 'home'] as const,
   models: (url: string) => ['gateway', url, 'models'] as const,
   // Under the models': which account an agent answers through changes as they do.
@@ -38,6 +50,49 @@ const keys = {
 
 const messageOf = (error: unknown) =>
   error instanceof Error ? error.message : 'Something went wrong. Try again.';
+
+/** How many deltas there have been at all, for the same reason. */
+let heardInAll = 0;
+
+async function readActivity(client: QueryClient, url: string): Promise<Activity> {
+  for (let attempt = 0; ; attempt += 1) {
+    const before = heardInAll;
+    const [page, { items: runs }] = await Promise.all([listThreads(url), listCurrentRuns(url)]);
+    const known = new Set(page.items.map(({ id }) => id));
+    const missing = new Set(
+      runs.flatMap((run) => (isActive(run) && !known.has(run.threadId) ? [run.threadId] : [])),
+    );
+    // shortcut: what is unread in a conversation older than the newest hundred is not shown until
+    // something happens in it; page the list if anyone has that many at once.
+    const older = await Promise.all([...missing].map((id) => readThreadSummary(url, id)));
+    const held = client.getQueryData<Activity>(keys.activity(url));
+    if (!held && before !== heardInAll && attempt < 3) continue;
+    return refreshedActivity(held, { threads: [...page.items, ...older], runs });
+  }
+}
+
+/** What a delta changes in what the sidebar shows. */
+function noteActivity(client: QueryClient, url: string, delta: DeltaPayload) {
+  if (
+    delta.type !== 'message.created' &&
+    delta.type !== 'thread.updated' &&
+    delta.type !== 'run.updated'
+  )
+    return;
+  heardInAll += 1;
+  const key = keys.activity(url);
+  const data = client.setQueryData<Activity>(key, (held) => {
+    if (!held) return held;
+    if (delta.type === 'message.created')
+      return { ...held, threads: withMessage(held.threads, delta) };
+    if (delta.type === 'thread.updated')
+      return { ...held, threads: withThread(held.threads, delta) };
+    return { ...held, runs: withRun(held.runs, delta) };
+  });
+  const id = delta.type === 'thread.updated' ? delta.id : delta.threadId;
+  if (data && !data.threads.some((thread) => thread.id === id))
+    void client.invalidateQueries({ queryKey: key });
+}
 
 /** How many deltas each thread has had: a reading that some came in on may have missed them. */
 const heard = new Map<string, number>();
@@ -65,11 +120,17 @@ function change(
   return client.setQueryData<ThreadData>(keys.thread(url, id), (data) => data && by(data));
 }
 
-const putRun = (client: QueryClient, url: string, run: RunView) =>
-  change(client, url, run.threadId, (data) => ({ ...data, runs: withRun(data.runs, run) }));
+function putRun(client: QueryClient, url: string, run: RunView) {
+  client.setQueryData<Activity>(
+    keys.activity(url),
+    (held) => held && { ...held, runs: withRun(held.runs, run) },
+  );
+  return change(client, url, run.threadId, (data) => ({ ...data, runs: withRun(data.runs, run) }));
+}
 
 function apply(client: QueryClient, url: string, delta: DeltaPayload) {
   const chat = useChatStore.getState();
+  noteActivity(client, url, delta);
   switch (delta.type) {
     case 'message.created':
     case 'message.updated': {
@@ -134,6 +195,43 @@ export const prepareHome = (client: QueryClient, url: string, agentId: string) =
 
 export function useHome(gatewayUrl: string, agentId: string) {
   return useQuery(homeQuery(gatewayUrl, agentId));
+}
+
+/** The home of each agent, by the agent's id, as far as they are known. */
+export const useHomes = (gatewayUrl: string, agentIds: string[]) =>
+  useQueries({
+    queries: agentIds.map((id) => homeQuery(gatewayUrl, id)),
+    combine: (homes) => new Map(homes.map(({ data }, at) => [agentIds[at], data])),
+  });
+
+/** What goes on in every conversation. Kept up to date by {@link useLiveThreads}. */
+export function useActivity(gatewayUrl: string) {
+  const client = useQueryClient();
+  const { data } = useQuery({
+    queryKey: keys.activity(gatewayUrl),
+    queryFn: () => readActivity(client, gatewayUrl),
+    staleTime: Number.POSITIVE_INFINITY,
+  });
+  return data;
+}
+
+/** Counts as read what is said in the conversation in front of the person, while they can see it. */
+export function useLooking(gatewayUrl: string, agentId = '', openThreadId?: string) {
+  const { data: home } = useQuery({ ...homeQuery(gatewayUrl, agentId), enabled: agentId !== '' });
+  const id = openThreadId ?? home?.id;
+  const thread = useActivity(gatewayUrl)?.threads.find((item) => item.id === id);
+  const lastMessageAt = thread?.lastMessageAt ?? null;
+
+  useEffect(() => {
+    if (!id) return;
+    const look = () => {
+      if (document.visibilityState === 'visible')
+        useSeenStore.getState().look({ id, lastMessageAt });
+    };
+    look();
+    document.addEventListener('visibilitychange', look);
+    return () => document.removeEventListener('visibilitychange', look);
+  }, [id, lastMessageAt]);
 }
 
 /** A thread and what can be done in it with its agent. */

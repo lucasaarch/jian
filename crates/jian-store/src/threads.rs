@@ -89,6 +89,8 @@ pub struct Thread {
     pub last_message_at: Option<String>,
     /// It was put away.
     pub archived: bool,
+    /// The thread that asked for it, when it is a subagent's.
+    pub parent: Option<ThreadId>,
     /// Who is in it now.
     pub participants: Vec<Participant>,
 }
@@ -135,6 +137,7 @@ struct Row {
     created_at: String,
     last_message_at: Option<String>,
     archived: bool,
+    parent_thread: Option<String>,
 }
 
 #[derive(sqlx::FromRow)]
@@ -153,7 +156,8 @@ pub(crate) const THREAD_COLUMNS: &str = concat!(
     iso!("t.created_at"),
     " AS created_at, ",
     iso!("t.last_message_at"),
-    " AS last_message_at, t.archived_at IS NOT NULL AS archived"
+    " AS last_message_at, t.archived_at IS NOT NULL AS archived, \
+     (SELECT sa.parent_thread FROM subagents sa WHERE sa.child_thread = t.id) AS parent_thread"
 );
 
 fn who_of(row: &PartRow) -> Option<Who> {
@@ -216,6 +220,7 @@ async fn assemble(tx: &mut sqlx::PgConnection, rows: Vec<Row>) -> Result<Vec<Thr
                 created_at: row.created_at,
                 last_message_at: row.last_message_at,
                 archived: row.archived,
+                parent: row.parent_thread.map(ThreadId::new),
                 participants,
             })
         })

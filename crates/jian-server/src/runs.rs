@@ -250,6 +250,24 @@ pub(crate) async fn list(
     }))
 }
 
+/// `GET /v1/runs`: the newest run of each agent in each thread the caller sees, where it is still
+/// going or failed.
+pub(crate) async fn current(
+    State(app): State<AppState>,
+    principal: Principal,
+) -> Result<Json<RunsPage>, Refusal> {
+    let viewer = viewer(&principal)?;
+    let ctx = tenant_ctx(&app, &principal.tenant).await?;
+    let runs = app
+        .db
+        .current_runs(&ctx, &viewer)
+        .await
+        .map_err(|e| failure(&e))?;
+    Ok(Json(RunsPage {
+        items: runs.iter().map(run_view).collect(),
+    }))
+}
+
 /// `POST /v1/threads/{id}/runs/{run_id}/stop`: asks the run to stop; a queued run stops at once.
 pub(crate) async fn stop(
     State(app): State<AppState>,

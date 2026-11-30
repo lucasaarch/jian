@@ -372,3 +372,68 @@ async fn a_result_is_read_only_in_its_own_thread_and_by_its_own_tenant() {
     }
     test.stop().await;
 }
+
+/// What the sidebar shows: who is at work, and whose last try failed. A run that a newer one
+/// followed says nothing any more, and nobody is told of a thread they do not see.
+#[tokio::test]
+async fn the_current_runs_are_those_still_going_and_the_last_ones_that_failed() {
+    let test = TestDb::start(env!("CARGO_TARGET_TMPDIR")).await;
+    let sides = TwoTenants::seed(&test.db).await;
+    let (side, db) = (&sides.a, &test.db);
+    let viewer = |account: &jian_store::AccountId, admin| Viewer {
+        account: account.clone(),
+        admin,
+    };
+    let admin = viewer(&side.admin.account_id, true);
+    let mut made = Vec::new();
+    for ends in [
+        &[None][..],
+        &[Some(RunState::Failed)],
+        &[Some(RunState::Done)],
+        &[Some(RunState::Failed), Some(RunState::Done)],
+        &[Some(RunState::Failed), None],
+    ] {
+        let (thread, agent) = thread_and_agent(&test, side).await;
+        for end in ends {
+            let (run, _) = db
+                .start_run(&side.ctx, &thread, &agent, None, 1, RunOrigin::Message)
+                .await
+                .unwrap();
+            if let Some(state) = end {
+                db.set_run_state(&side.ctx, &run.id, *state, None)
+                    .await
+                    .unwrap();
+            }
+        }
+        made.push(thread);
+    }
+    let current = db.current_runs(&side.ctx, &admin).await.unwrap();
+    let current: Vec<_> = current.into_iter().map(|r| (r.thread, r.state)).collect();
+    assert_eq!(
+        current,
+        [
+            (made[4].clone(), RunState::Queued),
+            (made[0].clone(), RunState::Queued),
+            (made[1].clone(), RunState::Failed),
+        ]
+    );
+    let peer = viewer(&side.peer.account_id, false);
+    assert!(db.current_runs(&side.ctx, &peer).await.unwrap().is_empty());
+    for (side, other) in [(&sides.a, &sides.b), (&sides.b, &sides.a)] {
+        let outsider = viewer(&other.admin.account_id, true);
+        assert!(
+            db.current_runs(&side.ctx, &outsider)
+                .await
+                .unwrap()
+                .is_empty()
+        );
+    }
+    let of_b = viewer(&sides.b.admin.account_id, true);
+    assert!(
+        db.current_runs(&sides.b.ctx, &of_b)
+            .await
+            .unwrap()
+            .is_empty()
+    );
+    test.stop().await;
+}

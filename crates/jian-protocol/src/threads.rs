@@ -197,6 +197,8 @@ pub struct ThreadSummary {
     pub created_at: String,
     /// When its last message was written.
     pub last_message_at: Option<String>,
+    /// The thread that asked for it, when it is a subagent's.
+    pub parent_thread_id: Option<String>,
     /// Who is in it.
     pub participants: Vec<ParticipantView>,
 }

@@ -302,7 +302,7 @@ pub use rounds::{
     DEFAULT_ROUND_EVERY_HOURS, MAX_ROUND_EVERY_HOURS, ROUND_EVENT, ROUND_LINES, RoundLine,
     RoundSuggestion, RoundThread, round_due_ms,
 };
-pub use runs::{Run, RunOrigin, RunState};
+pub use runs::{MAX_CURRENT_RUNS, Run, RunOrigin, RunState};
 pub use schedule_runs::{Dispatch, DueFiring, PendingSchedule};
 pub use schedules::{
     Due, Fired, InboxEvent, MAX_SCHEDULE_INSTRUCTION_CHARS, MAX_SCHEDULE_NAME_CHARS,
