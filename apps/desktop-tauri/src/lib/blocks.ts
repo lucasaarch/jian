@@ -6,7 +6,17 @@ import { type ToolUse, textOf } from './thread';
 
 /** What is shown of a conversation, one under the other. */
 export type Block =
-  | { type: 'person' | 'system'; id: string; text: string }
+  | { type: 'system'; id: string; text: string }
+  | {
+      type: 'person';
+      id: string;
+      text: string;
+      /** The account that wrote it. */
+      author: string | null;
+      edited: boolean;
+      /** It is only text: what else it held would be lost if it were written again. */
+      plain: boolean;
+    }
   | { type: 'text'; id: string; text: string }
   | { type: 'tools'; id: string; uses: ToolUse[] }
   | { type: 'artifact'; id: string; work: ArtifactWork; working: boolean }
@@ -65,7 +75,16 @@ export function blocksOf(
       for (const question of answered) question.answer = text;
       // The card that was answered shows it already.
       if (answered.length > 0 && isAnswerKey(clientKey)) continue;
-      add({ type: system ? 'system' : 'person', id, text });
+      if (system) add({ type: 'system', id, text });
+      else
+        add({
+          type: 'person',
+          id,
+          text,
+          author: author.kind === 'member' ? author.id : null,
+          edited: message.editedAt !== null,
+          plain: parts.every(({ type }) => type === 'text'),
+        });
       continue;
     }
     const text = textOf(message);

@@ -6,7 +6,12 @@ import type {
   RunView,
 } from '@jian/protocol';
 import { mocked } from 'storybook/test';
-import { listChannelAccounts, readProactivity, saveProactivity } from '../platform/gatewayApi';
+import {
+  listChannelAccounts,
+  readMe,
+  readProactivity,
+  saveProactivity,
+} from '../platform/gatewayApi';
 import { followThreads } from '../platform/gatewaySocket';
 import * as api from '../platform/threadsApi';
 import { useChatStore } from '../stores/chatStore';
@@ -137,6 +142,30 @@ export function mockThreads(messages: MessageView[] = [], runs: RunView[] = []) 
   mocked(api.postMessage).mockImplementation(async (_url, _id, text, clientKey) => ({
     ...message(90, 'member', text, { clientKey }),
     run: run('queued', { createdAt: at(901), updatedAt: at(901) }),
+  }));
+  mocked(readMe).mockResolvedValue({
+    tenant: 'tenant-synthetic',
+    kind: 'owner',
+    subject: null,
+    accountId: null,
+    actsAs: 'member',
+    role: null,
+    mustChangePassword: false,
+  });
+  const said = (id: string) => {
+    const found = messages.find((one) => one.id === id);
+    if (!found) throw new Error('there is no such message');
+    return found;
+  };
+  mocked(api.editMessage).mockImplementation(async (_url, _id, id, text) => ({
+    ...said(id),
+    parts: [{ type: 'text', text }],
+    editedAt: at(999),
+  }));
+  mocked(api.deleteMessage).mockImplementation(async (_url, _id, id) => ({
+    ...said(id),
+    parts: [],
+    deleted: true,
   }));
   mocked(api.startRun).mockImplementation(async () =>
     run('queued', { createdAt: at(901), updatedAt: at(901) }),

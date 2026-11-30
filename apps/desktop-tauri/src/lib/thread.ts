@@ -53,6 +53,10 @@ export function unanswered({ messages, runs }: ThreadData): MessageView | undefi
   return last.createdAt >= latest.createdAt ? last : undefined;
 }
 
+/** Whether it is the last thing said, so that nothing answers it. */
+export const isLastSaid = ({ messages }: ThreadData, id: string) =>
+  messages.filter(({ author, deleted }) => author.kind !== 'system' && !deleted).at(-1)?.id === id;
+
 export interface ToolUse {
   id: string;
   name: string;

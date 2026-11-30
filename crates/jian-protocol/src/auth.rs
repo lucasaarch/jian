@@ -451,6 +451,9 @@ pub struct Me {
     pub subject: Option<String>,
     /// The person behind the token, when there is one.
     pub account_id: Option<String>,
+    /// The account what this caller writes is by. The owner of a local gateway has no account to
+    /// sign in with, and writes as one all the same. `null` for a token that writes nothing.
+    pub acts_as: Option<String>,
     /// What a signed-in member may do; `null` for the other kinds of token.
     pub role: Option<MemberRole>,
     /// The session may do nothing but change its password.

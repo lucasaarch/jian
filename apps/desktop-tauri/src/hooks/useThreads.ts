@@ -2,6 +2,7 @@ import type {
   ActivityKind,
   AgentModelView,
   DeltaPayload,
+  MessageView,
   RunView,
   SubagentView,
 } from '@jian/protocol';
@@ -21,15 +22,19 @@ import { answerKey, isAnswerKey } from '../lib/questions';
 import {
   activeRun,
   isActive,
+  isLastSaid,
   refreshed,
   type ThreadData,
   unanswered,
   withMessages,
   withRun,
 } from '../lib/thread';
+import { readMe } from '../platform/gatewayApi';
 import { followThreads } from '../platform/gatewaySocket';
 import {
   compactThread,
+  deleteMessage,
+  editMessage,
   listCurrentRuns,
   listMessages,
   listModels,
@@ -284,6 +289,14 @@ export function useLooking(gatewayUrl: string, agentId = '', openThreadId?: stri
   }, [id, lastMessageAt]);
 }
 
+/** The account the panel acts as. */
+export const useAccount = (gatewayUrl: string) =>
+  useQuery({
+    queryKey: keys.me(gatewayUrl),
+    queryFn: () => readMe(gatewayUrl),
+    staleTime: Number.POSITIVE_INFINITY,
+  }).data?.actsAs ?? null;
+
 /** Turns what was said so far into a summary. */
 export const useCompact = (gatewayUrl: string, threadId: string, agentId: string) =>
   useMutation({
@@ -337,6 +350,27 @@ export function useThread(gatewayUrl: string, threadId: string, agentId: string)
     onError: fail,
   });
 
+  const put = (message: MessageView) =>
+    change(client, gatewayUrl, threadId, (data) => ({
+      ...data,
+      messages: withMessages(data.messages, [message]),
+    }));
+  const edit = useMutation({
+    mutationFn: ({ id, text }: { id: string; text: string }) =>
+      editMessage(gatewayUrl, threadId, id, text),
+    onSuccess: (message) => {
+      const data = put(message);
+      // What it says now was never answered.
+      if (data && !activeRun(data) && isLastSaid(data, message.id)) answer.mutate();
+    },
+    onError: fail,
+  });
+  const remove = useMutation({
+    mutationFn: (id: string) => deleteMessage(gatewayUrl, threadId, id),
+    onSuccess: put,
+    onError: fail,
+  });
+
   const subagents = useSubagents(gatewayUrl, threadId);
   const stopOne = useMutation({
     mutationFn: (subagent: SubagentView) => stopSubagent(gatewayUrl, subagent),
@@ -386,6 +420,8 @@ export function useThread(gatewayUrl: string, threadId: string, agentId: string)
     subagents,
     stopSubagent: (subagent: SubagentView) => stopOne.mutate(subagent),
     send,
+    edit: (id: string, text: string) => edit.mutateAsync({ id, text }),
+    remove: (id: string) => remove.mutateAsync(id),
     answer: () => answer.mutate(),
     stop: (runId: string) => stop.mutate(runId),
     loadOlder: () => {

@@ -129,6 +129,85 @@ export const SendFailsAndIsSentAgain: Story = {
   },
 };
 
+const change = async (text: string, action: string) => {
+  const row = (await screen.findByText(text)).closest('div') as HTMLElement;
+  await userEvent.click(within(row).getByRole('button', { name: 'More about this message' }));
+  await userEvent.click(await screen.findByRole('menuitem', { name: action }));
+};
+
+/** One that has its answer is only written again; the agent reads it so from its next turn on. */
+export const EditsAnAnsweredMessage: Story = {
+  beforeEach: () => {
+    gateway = mockThreads(talk, [run('done')]);
+  },
+  play: async ({ args }) => {
+    await change('What changed in the last release?', 'Edit');
+    const box = await screen.findByRole('textbox', { name: 'Edit message' });
+    await userEvent.clear(box);
+    await userEvent.type(box, 'What is new?{Enter}');
+    await expect(await screen.findByText('What is new?')).toBeVisible();
+    await expect(screen.getByText('Edited')).toBeVisible();
+    await expect(gateway.api.editMessage).toHaveBeenCalledWith(
+      args.gatewayUrl,
+      THREAD,
+      'message-1',
+      'What is new?',
+    );
+    await expect(gateway.api.startRun).not.toHaveBeenCalled();
+  },
+};
+
+/** One nobody answered is answered as it is now. */
+export const EditsAnUnansweredMessage: Story = {
+  beforeEach: () => {
+    gateway = mockThreads(talk.slice(0, 1), [run('stopped')]);
+  },
+  play: async () => {
+    await change('What changed in the last release?', 'Edit');
+    await userEvent.type(
+      await screen.findByRole('textbox', { name: 'Edit message' }),
+      ' Briefly.{Enter}',
+    );
+    await waitFor(() => expect(gateway.api.startRun).toHaveBeenCalledTimes(1));
+  },
+};
+
+export const DeletesAMessage: Story = {
+  beforeEach: () => {
+    gateway = mockThreads(talk, [run('done')]);
+  },
+  play: async () => {
+    await change('What changed in the last release?', 'Delete');
+    await userEvent.click(
+      within(await screen.findByRole('dialog')).getByRole('button', { name: 'Delete' }),
+    );
+    await waitFor(() => expect(screen.queryByText('What changed in the last release?')).toBeNull());
+    await expect(screen.getByText(/three columns/)).toBeVisible();
+    await expect(gateway.api.startRun).not.toHaveBeenCalled();
+  },
+};
+
+/** What the agent works on is not changed under it, and what is not the person's never is. */
+export const ChangesOnlyWhatItMay: Story = {
+  beforeEach: () => {
+    const theirs = message(3, 'member', 'Me too.', {
+      author: { kind: 'member', id: 'somebody-else', label: null },
+    });
+    gateway = mockThreads([...talk, theirs], [run('running')]);
+  },
+  play: async () => {
+    await screen.findByText('Me too.');
+    await expect(screen.queryByRole('button', { name: 'More about this message' })).toBeNull();
+    gateway.hear({
+      type: 'run.updated',
+      ...run('stopped', { updatedAt: '2026-01-01T00:16:00.000Z' }),
+    });
+    await waitFor(() =>
+      expect(screen.getAllByRole('button', { name: 'More about this message' })).toHaveLength(1),
+    );
+  },
+};
+
 export const RunFails: Story = {
   beforeEach: () => {
     gateway = mockThreads(talk.slice(0, 1), [run('failed', { error: 'over the monthly limit' })]);

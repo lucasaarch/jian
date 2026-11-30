@@ -2,7 +2,7 @@ import type { ActivityKind, AgentSummary } from '@jian/protocol';
 import { motion, useReducedMotion } from 'motion/react';
 import { useMemo, useState } from 'react';
 import { useContextFill } from '../../hooks/useInspector';
-import { useAgentModel, useHome, useThread } from '../../hooks/useThreads';
+import { useAccount, useAgentModel, useHome, useThread } from '../../hooks/useThreads';
 import { blocksOf, isAsking } from '../../lib/blocks';
 import { keepingPace, modelOf } from '../../lib/efforts';
 import { answerKey } from '../../lib/questions';
@@ -140,6 +140,8 @@ function Conversation({
     subagents,
     stopSubagent,
     send,
+    edit,
+    remove,
     answer,
     stop,
     loadOlder,
@@ -150,6 +152,7 @@ function Conversation({
     chosen,
     choose,
   } = useAgentModel(gatewayUrl, agent.id, agent.canManage);
+  const account = useAccount(gatewayUrl);
   const { data: context } = useContextFill(gatewayUrl, threadId, agent.id);
 
   const draft = useChatStore((store) => store.drafts[threadId] ?? '');
@@ -247,6 +250,8 @@ function Conversation({
               outgoing={outgoing}
               speech={speech}
               voiced={voiced}
+              account={account}
+              working={working || pending}
               onWriting={setWriting}
               actions={{
                 onRetry: ({ text, clientKey }) => void send(text, clientKey),
@@ -258,6 +263,8 @@ function Conversation({
                   scrollToEnd();
                   return chooseMachine(machine);
                 },
+                onEdit: edit,
+                onDelete: remove,
                 onOpenArtifact,
                 onOpenSubagent: (subagent) => onOpenThread(subagent.threadId),
                 onStopSubagent: stopSubagent,

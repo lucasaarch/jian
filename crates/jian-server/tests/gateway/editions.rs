@@ -312,6 +312,30 @@ async fn local_api_uses_internal_owner_without_a_bearer_token() {
     assert_eq!(listed_agents.status(), reqwest::StatusCode::OK);
     let agents: Value = listed_agents.json().await.unwrap();
     assert_eq!(agents["items"][0]["name"], "Mira");
+
+    // Who it says the caller writes as is who what they write is by, and so who may change it.
+    let root = format!("http://{}/v1", gateway.addr);
+    let ask = async |request: reqwest::RequestBuilder| {
+        let response = request.send().await.unwrap();
+        assert!(response.status().is_success(), "{}", response.status());
+        response.json::<Value>().await.unwrap()
+    };
+    let me = ask(client.get(format!("{root}/me"))).await;
+    assert_eq!(me["accountId"], Value::Null);
+    let said = json!({ "parts": [{ "type": "text", "text": "hi" }] });
+    let agent = json!({ "name": "Pear" });
+    let agent = ask(client.post(format!("{root}/agents")).json(&agent)).await;
+    let thread = json!({ "kind": "dm", "agents": [agent["id"]] });
+    let thread = ask(client.post(format!("{root}/threads")).json(&thread)).await;
+    let messages = format!("{root}/threads/{}/messages", thread["id"].as_str().unwrap());
+    let posted = ask(client.post(&messages).json(&said)).await;
+    assert_eq!(posted["author"]["id"], me["actsAs"]);
+    let own = format!("{messages}/{}", posted["id"].as_str().unwrap());
+    assert_ne!(
+        ask(client.patch(&own).json(&said)).await["editedAt"],
+        Value::Null
+    );
+    assert_eq!(ask(client.delete(&own)).await["deleted"], true);
     gateway.stop().await;
 }
 

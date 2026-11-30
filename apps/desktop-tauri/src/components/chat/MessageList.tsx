@@ -7,14 +7,11 @@ import { isAnswerKey } from '../../lib/questions';
 import type { Outgoing, Speech } from '../../stores/chatStore';
 import { ArtifactCard } from '../artifacts/ArtifactCard';
 import { MachineQuestion } from './MachineQuestion';
-
+import { bubble, OwnMessage } from './OwnMessage';
 import { Question } from './Question';
 import { Spoken } from './Spoken';
 import { SubagentCard } from './SubagentCard';
 import { ToolGroup } from './ToolGroup';
-
-const bubble =
-  'w-fit max-w-[85%] justify-self-end rounded-3xl bg-glass-press px-4 py-2 text-[15px] leading-relaxed whitespace-pre-wrap [overflow-wrap:anywhere]';
 
 /** Room before one, by what is before it: what goes together stands together. */
 function room(before: Block['type'] | undefined, kind: Block['type']) {
@@ -51,6 +48,8 @@ export interface ConversationActions {
   onAnswer: (text: string) => void;
   onChooseMachine: (machine: MachineChoice) => Promise<void>;
   onOpenArtifact: (artifactId: string) => void;
+  onEdit: (messageId: string, text: string) => Promise<unknown>;
+  onDelete: (messageId: string) => Promise<unknown>;
   onOpenSubagent: (subagent: SubagentView) => void;
   onStopSubagent: (subagent: SubagentView) => void;
 }
@@ -59,16 +58,31 @@ function Piece({
   gatewayUrl,
   block,
   agent,
+  account,
+  working,
   actions,
 }: {
   gatewayUrl: string;
   block: Exclude<Block, { type: 'text' }>;
   agent: Pick<AgentSummary, 'name' | 'avatar'>;
+  account: string | null;
+  working: boolean;
   actions: ConversationActions;
 }) {
   switch (block.type) {
     case 'person':
-      return <p className={bubble}>{block.text}</p>;
+      return (
+        <OwnMessage
+          text={block.text}
+          edited={block.edited}
+          // What it works on stays as it read it until it is done, or stopped.
+          canEdit={!working && block.plain && account !== null && block.author === account}
+          canDelete={!working && account !== null && block.author === account}
+          agentName={agent.name}
+          onEdit={(text) => actions.onEdit(block.id, text)}
+          onDelete={() => actions.onDelete(block.id)}
+        />
+      );
     case 'system':
       return (
         <p className="mx-auto max-w-lg text-center text-xs leading-relaxed whitespace-pre-line text-muted [overflow-wrap:anywhere]">
@@ -119,6 +133,8 @@ export function MessageList({
   outgoing,
   speech,
   voiced,
+  account,
+  working,
   onWriting,
   actions,
 }: {
@@ -132,6 +148,10 @@ export function MessageList({
   speech: Speech | undefined;
   /** The keys of what was heard as it was said, by the message it became. */
   voiced: Record<string, string>;
+  /** The account the panel acts as: what it wrote, it may change. */
+  account: string | null;
+  /** The agent is at work. */
+  working: boolean;
   /** Words of it are coming in, or no longer are. */
   onWriting: (writing: boolean) => void;
   actions: ConversationActions;
@@ -144,7 +164,14 @@ export function MessageList({
       block.type === 'text' ? (
         <Spoken text={block.text} writing={false} onWriting={onWriting} />
       ) : (
-        <Piece gatewayUrl={gatewayUrl} block={block} agent={agent} actions={actions} />
+        <Piece
+          gatewayUrl={gatewayUrl}
+          block={block}
+          agent={agent}
+          account={account}
+          working={working}
+          actions={actions}
+        />
       ),
   }));
   if (speech?.text.trim())

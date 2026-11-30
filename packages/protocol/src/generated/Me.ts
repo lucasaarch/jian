@@ -22,6 +22,11 @@ subject: string | null,
  */
 accountId: string | null, 
 /**
+ * The account what this caller writes is by. The owner of a local gateway has no account to
+ * sign in with, and writes as one all the same. `null` for a token that writes nothing.
+ */
+actsAs: string | null, 
+/**
  * What a signed-in member may do; `null` for the other kinds of token.
  */
 role: MemberRole | null, 

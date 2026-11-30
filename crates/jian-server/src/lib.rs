@@ -1161,6 +1161,7 @@ async fn me(principal: Principal) -> Json<Me> {
         kind: kind.to_owned(),
         subject,
         account_id: principal.account_id.as_ref().map(ToString::to_string),
+        acts_as: principal.workspace_account_id().map(|id| id.to_string()),
         role: principal.role.map(summary::role_summary),
         must_change_password: principal.must_change_password,
     })

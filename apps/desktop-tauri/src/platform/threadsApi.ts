@@ -1,6 +1,7 @@
 import type {
   AgentModelView,
   MessagesPage,
+  MessageView,
   ModelCatalog,
   ObjectiveView,
   PostedMessage,
@@ -83,6 +84,28 @@ export const postMessage = (
     `${thread(threadId)}/messages`,
     post({ parts: [{ type: 'text', text }], replyTo: null, clientKey, runAgent }),
   );
+
+const message = (threadId: string, id: string) =>
+  `${thread(threadId)}/messages/${encodeURIComponent(id)}`;
+
+/** Writes it again. Only who wrote it may. */
+export const editMessage = (
+  gatewayUrl: string,
+  threadId: string,
+  id: string,
+  text: string,
+): Promise<MessageView> =>
+  request(gatewayUrl, message(threadId, id), {
+    method: 'PATCH',
+    body: JSON.stringify({ parts: [{ type: 'text', text }] }),
+  });
+
+/** Takes it back: what it said is gone, and it comes back as deleted. */
+export const deleteMessage = (
+  gatewayUrl: string,
+  threadId: string,
+  id: string,
+): Promise<MessageView> => request(gatewayUrl, message(threadId, id), { method: 'DELETE' });
 
 /** The newest runs first. */
 export const listRuns = (gatewayUrl: string, threadId: string): Promise<RunsPage> =>
