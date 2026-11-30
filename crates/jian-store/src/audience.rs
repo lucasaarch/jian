@@ -11,7 +11,7 @@
 //!   still land, so nothing is remembered until it must have.
 //!
 //! So a change made by this process is in force by the time the call that made it returns. One
-//! made by another process is not heard of here, and what is remembered lasts [`MAX_AGE`] at most.
+//! made by another process is not heard of here, and what is remembered lasts `MAX_AGE` at most.
 //! A message, a run's state and everything else that is kept are announced to an audience read
 //! there and then.
 
@@ -205,7 +205,7 @@ impl Database {
     }
 
     /// [`thread_audience`](Self::thread_audience) for the pieces of an answer being written, and
-    /// nothing else: as of at most [`MAX_AGE`] ago, and never from before a change this process
+    /// nothing else: as of at most `MAX_AGE` ago, and never from before a change this process
     /// made. See the module's notes.
     pub async fn text_audience(
         &self,

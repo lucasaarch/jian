@@ -35,8 +35,8 @@ use jian_protocol::runs::RunDelta;
 pub use jian_runtime::RUN_KIND;
 use jian_runtime::{
     ARTIFACT_TOOLS, ArtifactEvent, MAX_SUBAGENT_DEPTH, MachineSlot, ModelRef, OBJECTIVE_TOOLS,
-    Outcome, RunConfig, RunEvent, RunEvents, Runner, SUBAGENT_TOOLS, WAKE_TOOLS, standard_tools,
-    system_now_ms,
+    Outcome, RunConfig, RunEvent, RunEvents, Runner, SUBAGENT_TOOLS, WAKE_TOOLS,
+    queue_compaction_if_due, standard_tools, system_now_ms,
 };
 use jian_skills::Catalog;
 use jian_store::{
@@ -556,8 +556,8 @@ impl AgentRunner {
             Some(tier) => self.models.tier_for(tenant, chosen, tier).await,
             None => self.models.model_for(tenant, chosen).await,
         };
-        let finish = match model {
-            Some(model) => Box::pin(self.run(db, tenant, run, &model)).await,
+        let finish = match &model {
+            Some(model) => Box::pin(self.run(db, tenant, run, model)).await,
             None => Finish::Failed("no model is set up to answer with".to_owned()),
         };
         if let Err(error) = db.release_run_lease(tenant, lease).await {
@@ -578,6 +578,14 @@ impl AgentRunner {
                 channels.deliver_answer(tenant, run).await;
             }
             after_run(db, self.events.as_ref(), tenant, run).await;
+            // Last, as nobody waits for it: it reads the conversation as the next turn would.
+            if let Some(model) = &model {
+                let point = model_ref(model).point(&self.config);
+                let queued = queue_compaction_if_due(db, tenant, &run.thread, &run.agent, point);
+                if let Err(error) = queued.await {
+                    tracing::warn!(%error, "could not check whether the thread needs a summary");
+                }
+            }
         }
         if let Finish::Failed(why) = &finish {
             tell_the_agent_it_failed(db, tenant, run, why).await;

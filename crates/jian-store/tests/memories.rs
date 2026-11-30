@@ -7,7 +7,7 @@
 use jian_core::{ThreadKind, Visibility};
 use jian_store::{
     Agent, AgentId, Database, MAX_MEMORY_LINKS, MemoryQuery, MemoryWrite, NewAgent, NewThread,
-    OriginKind, RecallScope, StoreError, Thread, ThreadId, Viewer, Who,
+    OriginKind, PersonRole, RecallScope, StoreError, Thread, ThreadId, Viewer, Who,
 };
 use jian_testkit::{Side, TestDb, TwoTenants};
 
@@ -362,8 +362,8 @@ async fn a_direct_chat_memory_is_not_recalled_where_someone_who_was_not_there_is
         scope: RecallScope::Thread(thread.id.clone()),
         ..everything()
     };
-    // In the DM it was learned in, everything. In another person's DM, the private one is held
-    // back. In a group with the same people it came from (plus another), it is not.
+    // In the DM it was learned in, everything. In another person's DM the private one is held
+    // back, and so it is in a group with the same people and one more, who was not told.
     assert_eq!(
         keys(db, &side, &a.id, &recall(&dm_admin), T0).await,
         ["office", "private", "typed"]
@@ -374,7 +374,7 @@ async fn a_direct_chat_memory_is_not_recalled_where_someone_who_was_not_there_is
     );
     assert_eq!(
         keys(db, &side, &a.id, &recall(&group), T0).await,
-        ["office", "private", "typed"]
+        ["office", "typed"]
     );
     // Without a scope everything is there, marked with its origin.
     assert_eq!(keys(db, &side, &a.id, &everything(), T0).await.len(), 3);
@@ -396,7 +396,7 @@ async fn a_direct_chat_memory_is_not_recalled_where_someone_who_was_not_there_is
         .unwrap();
     assert_eq!(
         keys(db, &side, &a.id, &recall(&outsider), T0).await,
-        ["office", "typed"]
+        ["typed"]
     );
     // A search honours the scope too.
     let mut search = recall(&outsider);
@@ -409,6 +409,42 @@ async fn a_direct_chat_memory_is_not_recalled_where_someone_who_was_not_there_is
         db.write_memory(&side.ctx, &a.id, "ghost", &ghost, T0).await,
         Err(StoreError::InvalidWorkspace(_))
     ));
+    test.stop().await;
+}
+
+/// What was said of a person in private is told to whoever asks about them only where those
+/// present were there for it.
+#[tokio::test]
+async fn a_note_about_a_person_stays_where_those_present_heard_it() {
+    let test = TestDb::start(env!("CARGO_TARGET_TMPDIR")).await;
+    let sides = TwoTenants::seed(&test.db).await;
+    let (side, db) = (&sides.a, &test.db);
+    let a = agent(db, side).await;
+    let dm_admin = thread(db, side, &viewer(side, true), ThreadKind::Dm, &a).await;
+    let dm_member = thread(db, side, &viewer(side, false), ThreadKind::Dm, &a).await;
+    let ana = db
+        .create_person(&side.ctx, &a.id, "Ana", PersonRole::Known, &[], "test")
+        .await
+        .unwrap();
+    for (text, origin) in [("is being let go", &dm_admin), ("likes tea", &dm_member)] {
+        db.add_person_note(&side.ctx, &a.id, &ana.id, text, Some(origin.id.clone()), T0)
+            .await
+            .unwrap()
+            .unwrap();
+    }
+    for (asked, heard) in [(&dm_admin, "is being let go"), (&dm_member, "likes tea")] {
+        let notes = db
+            .person_notes(&side.ctx, &a.id, &ana.id, &asked.id, T0)
+            .await
+            .unwrap();
+        let notes: Vec<_> = notes.into_iter().map(|note| note.content).collect();
+        assert_eq!(notes, [heard]);
+    }
+    let crossed = db
+        .person_notes(&sides.b.ctx, &a.id, &ana.id, &dm_admin.id, T0)
+        .await
+        .unwrap();
+    assert!(crossed.is_empty());
     test.stop().await;
 }
 

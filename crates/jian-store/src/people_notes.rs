@@ -2,7 +2,8 @@
 //! limits, search and origin), linked to the person here, so nothing is stored twice and deleting
 //! the memory drops the note.
 
-use crate::memories::{Memory, MemoryWrite};
+use crate::memories::{COLUMNS, Memory, MemoryWrite, Row, at};
+use crate::memory_recall::recallable;
 use crate::people::PersonId;
 use crate::tokens::random_id;
 use crate::{AgentId, Database, StoreError, TenantCtx, ThreadId};
@@ -49,33 +50,33 @@ impl Database {
         Ok(Some(key))
     }
 
-    /// The live notes about a person, oldest first, at most [`MAX_PERSON_NOTES`].
+    /// The live notes about a person that may come into `thread`, as any memory may (see the
+    /// recall module), oldest first, at most [`MAX_PERSON_NOTES`].
     pub async fn person_notes(
         &self,
         ctx: &TenantCtx,
         agent: &AgentId,
         person: &PersonId,
+        thread: &ThreadId,
         now_ms: i64,
     ) -> Result<Vec<Memory>, StoreError> {
         let mut tx = self.begin(ctx).await?;
-        let keys: Vec<String> = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
-            "SELECT n.memory_key FROM person_notes n JOIN memories m \
+        let rows: Vec<Row> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
+            "SELECT {COLUMNS} FROM person_notes n JOIN memories m \
              ON m.agent_id = n.agent_id AND m.key = n.memory_key \
-             WHERE n.agent_id = $1 AND n.person_id = $2 ORDER BY m.created_at, m.key \
-             LIMIT {MAX_PERSON_NOTES}"
+             WHERE n.agent_id = $1 AND n.person_id = $2 \
+             AND (m.expires_at IS NULL OR m.expires_at > {}) AND {} \
+             ORDER BY m.created_at, m.key LIMIT {MAX_PERSON_NOTES}",
+            at("$4"),
+            recallable("$3")
         )))
         .bind(agent.as_str())
         .bind(person.as_str())
+        .bind(thread.as_str())
+        .bind(now_ms)
         .fetch_all(&mut *tx)
         .await
         .map_err(StoreError::query("read the notes about a person"))?;
-        drop(tx);
-        let mut notes = Vec::with_capacity(keys.len());
-        for key in keys {
-            if let Some(memory) = self.memory(ctx, agent, &key, now_ms).await? {
-                notes.push(memory);
-            }
-        }
-        Ok(notes)
+        rows.into_iter().map(Memory::try_from).collect()
     }
 }

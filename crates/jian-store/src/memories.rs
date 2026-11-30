@@ -26,8 +26,8 @@
 //!
 //! Each memory remembers the thread it was learned in, that thread's kind and who was in it
 //! (a snapshot: people come and go). The store does not judge what is safe to say; it exposes the
-//! origin and, through [`RecallScope`], withholds what was learned in a direct chat from other
-//! conversations where somebody who was not in that chat is present.
+//! origin and, through [`RecallScope`], withholds what was learned in a conversation from others
+//! where somebody who was not in it is present.
 
 use sqlx::AssertSqlSafe;
 
@@ -137,12 +137,8 @@ pub struct MemoryWrite {
 
 /// Which memories an agent may bring into a conversation.
 ///
-/// What was learned in a direct chat was told to the people in it. Repeating it somewhere else is
-/// the agent's call, but the default must not leak: with [`RecallScope::Thread`], a memory from a
-/// DM is returned only when it was learned in that same thread, or when everyone who was in that
-/// DM is in this thread now (so nobody hears what they were not told). Memories from groups,
-/// channels, `manual` and `imported` ones are always returned: their origin is on the memory for
-/// the agent to weigh.
+/// What was learned in a conversation was told to the people in it: [`RecallScope::Thread`] keeps
+/// to the rule of [`recallable_memory`](Database::recallable_memory), the one an agent is held to.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum RecallScope {
     /// Every memory, with its origin: for the agent's own owners and for management screens.
@@ -245,13 +241,7 @@ fn check_key(key: &str) -> Result<(), StoreError> {
 fn recall_sql(scope: &RecallScope, thread: &str) -> String {
     match scope {
         RecallScope::Everything => format!("({thread}::text IS NOT NULL)"),
-        RecallScope::Thread(_) => format!(
-            "(m.origin_kind <> 'dm' OR m.origin_thread_id = {thread} OR m.origin_participants <@ \
-             COALESCE((SELECT array_agg(CASE WHEN p.account_id IS NOT NULL THEN 'member:' || p.account_id \
-                 WHEN p.agent_id IS NOT NULL THEN 'agent:' || p.agent_id \
-                 ELSE 'external:' || p.external_id END) \
-               FROM thread_participants p WHERE p.thread_id = {thread} AND p.left_at IS NULL), '{{}}'))"
-        ),
+        RecallScope::Thread(_) => crate::memory_recall::recallable(thread),
     }
 }
 

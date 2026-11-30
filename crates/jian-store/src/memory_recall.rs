@@ -1,8 +1,7 @@
 //! Which of an agent's memories may come into a conversation by themselves, and which of those are
 //! about what is being said.
 //!
-//! [`RecallScope`](crate::RecallScope) is what a person managing an agent is shown. This is stricter,
-//! as what is found here goes into what a model is told and from there into an answer, with nobody
+//! What is found here goes into what a model is told and from there into an answer, with nobody
 //! looking at it first. A memory learned in a conversation is found there, and elsewhere only where
 //! everybody present was there when it was learned:
 //!
@@ -40,7 +39,7 @@ pub struct Recalled {
 
 /// The SQL condition of the module's rule over a memory `m`, in the thread of placeholder `t`.
 /// Constants only.
-fn recallable(t: &str) -> String {
+pub(crate) fn recallable(t: &str) -> String {
     let who = |p: &str| {
         format!(
             "CASE WHEN {p}.account_id IS NOT NULL THEN 'member:' || {p}.account_id \

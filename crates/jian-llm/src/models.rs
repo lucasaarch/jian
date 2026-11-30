@@ -1,7 +1,7 @@
 //! The models an account may call, as it says itself, with what the public models.dev catalog
 //! knows added where the account's own list is silent.
 //!
-//! Two caches, both in memory and both for [`TTL`]: one list per account, and models.dev as a
+//! Two caches, both in memory and both for `TTL`: one list per account, and models.dev as a
 //! whole. A failure is never cached and never papered over: an account that cannot be listed is
 //! an error, and models.dev being down only means no extra capabilities.
 //!
@@ -144,7 +144,7 @@ impl ModelCatalog {
 
     /// The list of `key` as it was last read, however long ago: what a run goes by. `None` when
     /// there is none, and then it has to be read first ([`models`](Self::models)). One past its
-    /// [`TTL`] comes with what reads it again, to whoever asks first and to nobody else until
+    /// `TTL` comes with what reads it again, to whoever asks first and to nobody else until
     /// that is done.
     #[must_use]
     pub fn held(&self, key: &str) -> Option<Held> {
@@ -200,7 +200,7 @@ impl ModelCatalog {
         Ok(models)
     }
 
-    /// models.dev, read once per [`TTL`]. `None` when it cannot be: the lists then simply have no
+    /// models.dev, read once per `TTL`. `None` when it cannot be: the lists then simply have no
     /// capabilities beyond what the accounts said.
     async fn capabilities(&self) -> Option<Arc<Capabilities>> {
         let now = (self.inner.clock)();
@@ -242,7 +242,7 @@ impl ModelCatalog {
 pub struct Held {
     /// The list, as it was last read.
     pub models: Vec<ModelInfo>,
-    /// It is past its [`TTL`].
+    /// It is past its `TTL`.
     pub old: bool,
     /// Reads it again, when it is old and nobody else is.
     pub refresh: Option<Refresh>,

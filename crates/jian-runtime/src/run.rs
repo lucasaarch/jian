@@ -184,6 +184,17 @@ pub struct Runner<'a> {
     pub now: fn() -> i64,
 }
 
+impl ModelRef<'_> {
+    /// The size, in tokens, at which a conversation with this model is summarized: where the model
+    /// leaves no more room, or before, where that was chosen.
+    #[must_use]
+    pub fn point(&self, config: &RunConfig) -> u64 {
+        let output = config.max_output_tokens.min(self.max_output);
+        let auto = compact_point(self.context_window, output);
+        self.compact_at.map_or(auto, |at| at.min(auto))
+    }
+}
+
 /// The most tokens a summary of the conversation may take.
 const SUMMARY_TOKENS: u32 = 32_000;
 /// What the model is told when its answer was cut at the most it may write.
@@ -410,11 +421,9 @@ impl Runner<'_> {
         self.config.max_output_tokens.min(self.model.max_output)
     }
 
-    /// The size at which the conversation is summarized: where the model leaves no more room, or
-    /// before, where that was chosen.
+    /// The size at which the conversation is summarized.
     fn point(&self) -> u64 {
-        let auto = compact_point(self.model.context_window, self.output());
-        self.model.compact_at.map_or(auto, |at| at.min(auto))
+        self.model.point(self.config)
     }
 
     /// The request of the next step.
@@ -632,7 +641,6 @@ impl Runner<'_> {
                 // Someone wrote while the model answered: it reads that before it is done.
                 return Ok(Ok(step));
             }
-            self.after(run).await;
             return Ok(Err(Outcome::Done));
         }
         Ok(Ok(step))
@@ -686,21 +694,5 @@ impl Runner<'_> {
             added += 1;
         }
         Ok(added)
-    }
-
-    /// What follows a finished run: queue a summary when the thread has grown long. A failure
-    /// to queue is no failure of the run.
-    async fn after(&self, run: &Run) {
-        if let Err(error) = crate::compact::queue_compaction_if_due(
-            self.db,
-            self.ctx,
-            &run.thread,
-            &run.agent,
-            self.point(),
-        )
-        .await
-        {
-            tracing::warn!(%error, "could not check whether the thread needs a summary");
-        }
     }
 }

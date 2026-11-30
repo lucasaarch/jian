@@ -186,7 +186,7 @@ impl Tool for Get {
                 .ok_or("you do not know that person")?;
             let notes = env
                 .db
-                .person_notes(env.ctx, env.agent, &id, env.now_ms)
+                .person_notes(env.ctx, env.agent, &id, env.thread, env.now_ms)
                 .await
                 .map_err(|e| failed(&e))?;
             let mut out = view(&person);
