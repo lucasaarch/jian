@@ -43,7 +43,7 @@ export function AgentList({
   return (
     <nav
       aria-label="Agents"
-      className="under-toolbar grid flex-1 grid-cols-1 content-start gap-0.5 overflow-y-auto overscroll-none px-2 pb-2 select-none [--under-toolbar:0.5rem]"
+      className="under-toolbar grid flex-1 grid-cols-1 content-start gap-1 overflow-y-auto overscroll-none px-2 pb-2 select-none [--under-toolbar:0.5rem]"
     >
       <p className="px-2 pt-1 pb-1.5 text-xs text-muted">Agents</p>
       {agents.map((agent) => (

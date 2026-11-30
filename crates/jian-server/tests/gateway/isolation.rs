@@ -21,7 +21,7 @@ use tokio_util::sync::CancellationToken;
 
 use super::accounts::open_settings;
 use super::shell;
-use super::support::{Client, Gateway, RawWorker, http_get, http_post};
+use super::support::{Client, Gateway, RawWorker, http_bytes, http_get, http_post};
 
 /// Not a fixed wait for something to happen: how long to watch for something that must not.
 const QUIET: Duration = Duration::from_millis(300);
@@ -104,6 +104,10 @@ const ROUTE_TESTS: &[(&str, &str)] = &[
     ("GET /", PANEL_TEST),
     #[cfg(feature = "web-panel")]
     ("GET /assets/{*path}", PANEL_TEST),
+    (
+        "GET /v1/artifact-frame.html",
+        "the_page_of_an_artifact_is_the_same_for_everyone_and_lets_nothing_out",
+    ),
     ("GET /v1/me", "a_token_names_only_its_own_tenant_over_http"),
     ("POST /v1/auth/login", "password_sessions_are_tenant_scoped"),
     (
@@ -678,6 +682,26 @@ async fn the_panel_is_the_same_public_files_for_every_caller() {
             assert_eq!(body, public, "{path}");
             assert!(!body.contains(side.id.as_str()), "{path}");
         }
+    }
+    gateway.stop().await;
+}
+
+#[tokio::test]
+async fn the_page_of_an_artifact_is_the_same_for_everyone_and_lets_nothing_out() {
+    let (gateway, tenants) = start().await;
+    let path = "/v1/artifact-frame.html";
+    let (status, public) = http_get(gateway.addr, path, None).await;
+    assert_eq!(status, 200, "{public}");
+    for side in [&tenants.a, &tenants.b] {
+        let token = &side.admin_session;
+        let (_, head, body) = http_bytes(gateway.addr, "GET", path, token, None).await;
+        assert_eq!(String::from_utf8(body).unwrap(), public);
+        let head = head.to_ascii_lowercase();
+        assert!(
+            head.contains("content-security-policy: sandbox allow-scripts; default-src 'none'")
+        );
+        assert!(head.contains("frame-src 'none'"));
+        assert!(!head.contains("set-cookie"));
     }
     gateway.stop().await;
 }

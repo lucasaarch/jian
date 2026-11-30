@@ -22,3 +22,14 @@ export function useTheme(): { theme: Theme } {
 
   return { theme };
 }
+
+const root = document.documentElement;
+const watch = (changed: () => void) => {
+  const observer = new MutationObserver(changed);
+  observer.observe(root, { attributeFilter: ['class'] });
+  return () => observer.disconnect();
+};
+
+/** The theme the page is in, for what is drawn apart from its styles. */
+export const useShownTheme = (): Theme =>
+  useSyncExternalStore(watch, () => (root.classList.contains('dark') ? 'dark' : 'light'));

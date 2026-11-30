@@ -306,6 +306,17 @@ async fn a_folder_is_changed_by_its_maker_or_an_admin_and_deleting_it_keeps_its_
         (&moved["folderId"], &moved["pinned"]),
         (&json!(id(&folder)), &json!(true))
     );
+    // In its folder, it is not among those that are in none.
+    let listed = async |query: &str| {
+        let path = format!("/v1/artifacts?{query}");
+        let (status, text) = call(&gateway, "GET", &path, admin, None).await;
+        assert_eq!(status, 200, "{text}");
+        text["items"].as_array().unwrap().len()
+    };
+    let here = format!("folderId={}", id(&folder));
+    assert_eq!(listed(&here).await, 1);
+    let loose = listed("unfiled=true").await;
+    assert_eq!(listed("unfiled=false").await, loose + 1);
     let into_nothing = json!({ "folderId": "afo_never" });
     assert_eq!(
         call(&gateway, "PATCH", &item, admin, Some(into_nothing))

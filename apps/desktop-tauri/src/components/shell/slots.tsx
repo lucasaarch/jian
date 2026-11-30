@@ -1,3 +1,4 @@
+import { useIsPresent } from 'motion/react';
 import { type ReactNode, useContext, useLayoutEffect } from 'react';
 import { createPortal } from 'react-dom';
 import { ColumnContext, type ToolbarPlacement, useShell } from './shellContext';
@@ -5,10 +6,11 @@ import { ColumnContext, type ToolbarPlacement, useShell } from './shellContext';
 function Column({ name, children }: { name: 'sidebar' | 'inspector'; children: ReactNode }) {
   const { columns, declare } = useShell();
   const target = columns[name].body;
+  const present = useIsPresent();
 
-  useLayoutEffect(() => declare(name), [declare, name]);
+  useLayoutEffect(() => (present ? declare(name) : undefined), [declare, name, present]);
 
-  return target
+  return target && present
     ? createPortal(<ColumnContext.Provider value={name}>{children}</ColumnContext.Provider>, target)
     : null;
 }
@@ -45,6 +47,8 @@ export function ToolbarItem({
   const { columns, navigation } = useShell();
   const column = columns[useContext(ColumnContext)];
   const target = placement === 'navigation' ? navigation : column[placement];
+  // What a page that leaves put there goes at once: it would stand beside the next one's.
+  const present = useIsPresent();
 
-  return target ? createPortal(children, target) : null;
+  return target && present ? createPortal(children, target) : null;
 }

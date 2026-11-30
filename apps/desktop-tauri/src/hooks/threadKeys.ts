@@ -9,6 +9,9 @@ export const keys = {
   objective: (url: string, id: string, agentId: string) =>
     ['gateway', url, 'threads', id, 'objective', agentId] as const,
   home: (url: string, agentId: string) => ['gateway', url, 'agents', agentId, 'home'] as const,
+  artifacts: (url: string) => ['gateway', url, 'artifacts'] as const,
+  artifact: (url: string, id: string, version: number | null) =>
+    ['gateway', url, 'artifacts', id, version ?? 'latest'] as const,
   models: (url: string) => ['gateway', url, 'models'] as const,
   // Under the models': which account an agent answers through changes as they do.
   model: (url: string, agentId: string) => ['gateway', url, 'models', agentId] as const,

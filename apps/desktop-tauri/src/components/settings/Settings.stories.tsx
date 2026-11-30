@@ -28,7 +28,13 @@ const more = async (group: HTMLElement, account: string) => {
   await userEvent.click(
     await within(group).findByRole('button', { name: `More about ${account}` }),
   );
-  await waitFor(() => expect(screen.getByRole('menu')).toBeVisible());
+  // Seen before it can be pressed: while it opens it takes no pointer.
+  await waitFor(() => {
+    const menu = screen.getByRole('menu');
+    expect(menu).toBeVisible();
+    for (let part: Element | null = menu; part; part = part.parentElement)
+      expect(getComputedStyle(part).pointerEvents).not.toBe('none');
+  });
 };
 
 const choose = async (group: HTMLElement, account: string, action: string) => {

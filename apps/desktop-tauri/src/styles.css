@@ -31,6 +31,11 @@
   --accent: #000;
   --good: oklch(0.55 0.16 150);
   --bad: oklch(0.56 0.19 25);
+  --code-word: oklch(0.5 0.19 295);
+  --code-name: oklch(0.5 0.15 250);
+  --code-text: oklch(0.49 0.12 155);
+  --code-value: oklch(0.54 0.15 45);
+  --code-tag: oklch(0.53 0.17 15);
   --glass: color-mix(in srgb, #fff 82%, transparent);
   --glass-edge: color-mix(in srgb, #000 8%, transparent);
   --glass-hover: color-mix(in srgb, #000 5%, transparent);
@@ -49,6 +54,11 @@
   --accent: #fff;
   --good: oklch(0.72 0.15 150);
   --bad: oklch(0.7 0.17 25);
+  --code-word: oklch(0.78 0.13 300);
+  --code-name: oklch(0.79 0.11 245);
+  --code-text: oklch(0.8 0.12 150);
+  --code-value: oklch(0.82 0.11 70);
+  --code-tag: oklch(0.76 0.13 15);
   --glass: color-mix(in srgb, #111 78%, transparent);
   --glass-edge: color-mix(in srgb, #fff 9%, transparent);
   --glass-hover: color-mix(in srgb, #fff 7%, transparent);
@@ -82,6 +92,10 @@
   box-shadow: var(--glass-shadow);
   -webkit-backdrop-filter: blur(24px);
   backdrop-filter: blur(24px);
+}
+[data-sonner-toaster] [data-sonner-toast].jian-toast [data-description] {
+  color: var(--muted);
+  overflow-wrap: anywhere;
 }
 [data-sonner-toaster] [data-sonner-toast].jian-toast[data-type="success"] [data-icon] {
   color: var(--good);
@@ -131,4 +145,52 @@ body.sb-show-main {
   margin-top: calc(var(--toolbar, 0px) * -1);
   padding-top: calc(var(--toolbar, 0px) + var(--under-toolbar, 0px));
   scroll-padding-top: var(--toolbar, 0px);
+}
+
+/* Code, wherever it is read. */
+.code {
+  font-size: 12px;
+  line-height: 1.25rem;
+  tab-size: 2;
+}
+.code :is(.hljs-keyword, .hljs-operator, .hljs-selector-tag, .hljs-doctag, .hljs-section) {
+  color: var(--code-word);
+}
+.code :is(.hljs-title, .hljs-property, .hljs-attribute, .hljs-selector-class, .hljs-selector-id) {
+  color: var(--code-name);
+}
+.code :is(.hljs-string, .hljs-regexp, .hljs-char, .hljs-addition, .hljs-link) {
+  color: var(--code-text);
+}
+.code :is(.hljs-number, .hljs-literal, .hljs-built_in, .hljs-type, .hljs-symbol, .hljs-variable) {
+  color: var(--code-value);
+}
+.code :is(.hljs-tag, .hljs-name, .hljs-attr, .hljs-deletion, .hljs-meta, .hljs-bullet) {
+  color: var(--code-tag);
+}
+.code .hljs-tag > .hljs-name,
+.code .hljs-tag.hljs-name {
+  color: var(--code-tag);
+}
+.code .hljs-tag.hljs-attr {
+  color: var(--code-value);
+}
+.code .hljs-tag.hljs-string {
+  color: var(--code-text);
+}
+.code :is(.hljs-comment, .hljs-quote) {
+  color: var(--muted);
+  font-style: italic;
+}
+.code .hljs-strong {
+  font-weight: 600;
+}
+.code .hljs-emphasis {
+  font-style: italic;
+}
+
+@keyframes preview-in {
+  from {
+    opacity: 0;
+  }
 }

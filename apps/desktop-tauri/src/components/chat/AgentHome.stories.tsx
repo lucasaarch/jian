@@ -3,6 +3,7 @@ import type { Meta, StoryObj } from '@storybook/react-vite';
 import { expect, fn, mocked, screen, userEvent, waitFor, within } from 'storybook/test';
 import { useLiveThreads } from '../../hooks/useThreads';
 import { refreshed, toolUses, unanswered, withRun } from '../../lib/thread';
+import { artifact, mockArtifacts } from '../../storybook/artifacts';
 import { message, mockThreads, run, THREAD } from '../../storybook/threads';
 import { AgentHome } from './AgentHome';
 
@@ -38,7 +39,7 @@ const meta = {
   title: 'Components/Chat/Agent Home',
   component: AgentHome,
   parameters: { layout: 'fullscreen' },
-  args: { gatewayUrl: '', agent, entering: false, onOpenThread: fn() },
+  args: { gatewayUrl: '', agent, entering: false, onOpenThread: fn(), onOpenArtifact: fn() },
   render: (args) => <Live {...args} />,
   beforeEach: ({ args }) => {
     gateways += 1;
@@ -491,6 +492,44 @@ export const CannotWorkThere: Story = {
     await waitFor(() =>
       expect(within(form).getByRole('button', { name: 'The gateway' })).toBeEnabled(),
     );
+  },
+};
+
+/** What it makes is a thing to open; changed again at once, it is still that one thing. */
+export const MakesAnArtifact: Story = {
+  beforeEach: () => {
+    const part = (id: string, name: string, input: unknown, text: string) => [
+      { type: 'toolCall' as const, id, name, input: JSON.stringify(input) },
+      { type: 'toolResult' as const, id, text, isError: false, ms: 40 },
+    ];
+    gateway = mockThreads(
+      [
+        ...talk,
+        message(3, 'agent', '', {
+          parts: [
+            ...part(
+              'a',
+              'create_artifact',
+              { kind: 'html', title: 'Page' },
+              'made the artifact `art-1` "Page" (version 1)',
+            ),
+            ...part(
+              'b',
+              'update_artifact',
+              { id: 'art-1', edits: [] },
+              'changed the artifact `art-1`: it is now version 2',
+            ),
+          ],
+        }),
+      ],
+      [run('done')],
+    );
+    mockArtifacts([artifact({ kind: 'html', title: 'Page', version: 2 })]);
+  },
+  play: async ({ args }) => {
+    const card = await screen.findByRole('button', { name: /Page, version 2/ });
+    await userEvent.click(card);
+    await expect(args.onOpenArtifact).toHaveBeenCalledWith('art-1');
   },
 };
 

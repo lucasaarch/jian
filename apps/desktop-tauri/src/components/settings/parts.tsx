@@ -1,34 +1,5 @@
 import { type ReactNode, useId } from 'react';
 
-/** One page of the settings: its name, and its groups under it. */
-export function SettingsPage({
-  title,
-  badge,
-  intro,
-  children,
-}: {
-  title: string;
-  /** Said beside the title. */
-  badge?: ReactNode;
-  intro?: string;
-  children: ReactNode;
-}) {
-  return (
-    <div className="under-toolbar min-h-0 flex-1 overflow-x-hidden overflow-y-auto overscroll-none">
-      <div className="mx-auto grid w-full max-w-2xl grid-cols-1 gap-9 px-6 pt-9 pb-16">
-        <header className="grid gap-1">
-          <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1.5">
-            <h1 className="min-w-0 text-2xl font-semibold tracking-tight wrap-anywhere">{title}</h1>
-            {badge}
-          </div>
-          {intro ? <p className="text-sm leading-relaxed text-muted">{intro}</p> : null}
-        </header>
-        {children}
-      </div>
-    </div>
-  );
-}
-
 /** Settings that belong together. */
 export function Group({
   title,
@@ -42,7 +13,7 @@ export function Group({
   const id = useId();
   return (
     <section aria-labelledby={id} className="grid min-w-0 grid-cols-1 gap-3">
-      <div className="grid gap-0.5 px-1">
+      <div className="grid gap-0.5">
         <h2 id={id} className="text-sm font-medium">
           {title}
         </h2>

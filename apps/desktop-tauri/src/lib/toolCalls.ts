@@ -1,9 +1,10 @@
+import { languageOf } from './highlight';
 import { toolLabel } from './thread';
 
 export type DiffLine = { sign: '+' | '-' | ' '; text: string };
 /** A piece of what a tool was given, as a person reads it. */
 export type ToolDetail =
-  | { kind: 'text'; title: string | null; text: string }
+  | { kind: 'text'; title: string | null; text: string; language: string }
   | { kind: 'diff'; title: string | null; lines: DiffLine[] };
 
 type Input = Record<string, unknown>;
@@ -95,10 +96,20 @@ export function toolDetails(name: string, input: string): ToolDetail[] {
   }
   const content = text(given.content);
   if (name === 'write_file' && content)
-    return [{ kind: 'text', title: text(given.path), text: content }];
+    return [
+      {
+        kind: 'text',
+        title: text(given.path),
+        text: content,
+        language: languageOf(text(given.path)),
+      },
+    ];
   const command = text(given.command) ?? text(given.script);
-  if (command) return [{ kind: 'text', title: null, text: command }];
+  if (command) {
+    const language = text(given.command) ? 'bash' : (text(given.language) ?? 'javascript');
+    return [{ kind: 'text', title: null, text: command, language }];
+  }
   return Object.keys(given).length > 0
-    ? [{ kind: 'text', title: null, text: JSON.stringify(given, null, 2) }]
+    ? [{ kind: 'text', title: null, text: JSON.stringify(given, null, 2), language: 'json' }]
     : [];
 }

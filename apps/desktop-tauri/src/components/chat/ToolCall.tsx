@@ -14,8 +14,10 @@ import {
 } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { took } from '../../lib/format';
+import { languageOf } from '../../lib/highlight';
 import type { ToolUse } from '../../lib/thread';
 import { type ToolDetail, toolDetails, toolSubject, toolTitle } from '../../lib/toolCalls';
+import { CodeViewer, DiffViewer } from '../code/CodeViewer';
 
 const icons: Record<string, LucideIcon> = {
   shell: SquareTerminal,
@@ -52,22 +54,21 @@ function Detail({ detail }: { detail: ToolDetail }) {
       {detail.title ? (
         <p className="truncate px-4 pt-3 text-xs text-muted">{detail.title}</p>
       ) : null}
-      <Scrolls>
-        {detail.kind === 'text' ? (
-          <code className="whitespace-pre-wrap [overflow-wrap:anywhere]">{detail.text}</code>
-        ) : (
-          detail.lines.map(({ sign, text }, at) => (
-            <code
-              // biome-ignore lint/suspicious/noArrayIndexKey: the lines of a change never move.
-              key={at}
-              className={`-mx-4 block min-w-max px-4 ${sign === '+' ? 'bg-good/12' : sign === '-' ? 'bg-bad/12' : 'text-muted'}`}
-            >
-              <span className="inline-block w-4 text-muted select-none">{sign}</span>
-              {text || ' '}
-            </code>
-          ))
-        )}
-      </Scrolls>
+      {detail.kind === 'text' ? (
+        <CodeViewer
+          text={detail.text}
+          language={detail.language}
+          numbers={false}
+          wraps
+          className="max-h-72 py-3"
+        />
+      ) : (
+        <DiffViewer
+          lines={detail.lines}
+          language={languageOf(detail.title)}
+          className="max-h-72 py-3"
+        />
+      )}
     </div>
   );
 }

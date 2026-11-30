@@ -92,8 +92,8 @@ export const Untrusted: Story = {
 /** While it is written a block is open: what is there of it is already shown as what it will be. */
 export const StillBeingWritten: Story = {
   args: { text: 'Here it is:\n\n```ts\nconst answer = 4' },
-  play: async ({ canvas }) => {
-    await expect(canvas.getByText('const answer = 4').tagName).toBe('CODE');
+  play: async ({ canvasElement }) => {
+    await expect(canvasElement.querySelector('pre code')).toHaveTextContent('const answer = 4');
   },
 };
 

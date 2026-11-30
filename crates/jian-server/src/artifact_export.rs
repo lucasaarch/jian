@@ -73,6 +73,8 @@ pub type Renderer = Arc<dyn ArtifactRenderer>;
 #[derive(Deserialize)]
 pub(crate) struct ExportQuery {
     format: Option<String>,
+    /// For a member: which version, the latest by default.
+    version: Option<i32>,
 }
 
 /// The files a kind is downloaded as, as the extension they take.
@@ -282,7 +284,7 @@ pub(crate) async fn export(
         .ok_or_else(|| not_found("artifact"))?;
     let version = app
         .db
-        .artifact_version(&ctx, ArtifactActor::Member(&viewer), &id, None)
+        .artifact_version(&ctx, ArtifactActor::Member(&viewer), &id, query.version)
         .await
         .map_err(|e| failure(&e))?
         .ok_or_else(|| not_found("artifact"))?;

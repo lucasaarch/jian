@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="referrer" content="no-referrer" />
+    <!-- The gateway says the same in a header. Here it also holds where the file is served alone. -->
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; font-src data:; media-src data: blob:; form-action 'none'; base-uri 'none'; frame-src 'none'; webrtc 'block'"
+    />
+    <title>Artifact</title>
+    <style>
+      html,
+      body {
+        height: 100%;
+        margin: 0;
+        overflow: hidden;
+        overscroll-behavior: none;
+        background: transparent;
+      }
+      iframe {
+        position: absolute;
+        inset: 0;
+        width: 100%;
+        height: 100%;
+        border: 0;
+        opacity: 0;
+      }
+    </style>
+  </head>
+  <body>
+    <script>
+      // What is drawn is in a frame of its own inside this one. Its document is given here and not
+      // fetched, and this page's policy is over it: it cannot take its frame anywhere else.
+      (() => {
+        let inner = null;
+        let next = null;
+        const show = () => {
+          if (inner) inner.remove();
+          inner = next;
+          next = null;
+          inner.style.opacity = '1';
+        };
+        addEventListener('message', ({ source, data }) => {
+          if (source === parent) {
+            if (!data) return;
+            if (data.picture && inner) inner.contentWindow.postMessage({ picture: data.picture }, '*');
+            if (typeof data.draw !== 'string') return;
+            if (next) next.remove();
+            next = document.createElement('iframe');
+            next.setAttribute('sandbox', 'allow-scripts');
+            next.title = 'Artifact';
+            next.style.colorScheme = data.theme === 'dark' ? 'dark' : 'light';
+            next.srcdoc = data.draw;
+            document.body.append(next);
+          } else if (next && source === next.contentWindow) {
+            // What was there stays until the other is: nothing blank is seen between them.
+            if (data && data.drawn) show();
+            parent.postMessage({ said: data }, '*');
+          } else if (inner && source === inner.contentWindow) {
+            parent.postMessage({ said: data }, '*');
+          }
+        });
+        parent.postMessage({ ready: true }, '*');
+      })();
+    </script>
+  </body>
+</html>

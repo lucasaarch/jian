@@ -1,9 +1,10 @@
 import type { AgentSummary } from '@jian/protocol';
 import type { Meta, StoryObj } from '@storybook/react-vite';
-import { expect, fireEvent, fn, mocked, userEvent, within } from 'storybook/test';
+import { expect, fireEvent, fn, mocked, screen, userEvent, waitFor, within } from 'storybook/test';
 import { mac } from '../lib/platform';
 import { loadGatewaySetup } from '../platform/gatewayApi';
 import { useShellStore } from '../stores/shellStore';
+import { artifact, mockArtifacts } from '../storybook/artifacts';
 import { mockTauri } from '../storybook/tauri';
 import { message, mockThreads, run } from '../storybook/threads';
 import { AppShell } from './AppShell';
@@ -192,5 +193,22 @@ export const ConfiguresAnAgent: Story = {
     await expect(canvas.getByRole('navigation', { name: 'Agents' })).toBeVisible();
     await userEvent.click(canvas.getByRole('button', { name: 'Back' }));
     await expect(await canvas.findByRole('textbox', { name: /^Message/ })).toBeVisible();
+  },
+};
+
+/** All of them from the sidebar, one alone, and back to where the person was. */
+export const Artifacts: Story = {
+  beforeEach: () => {
+    mockArtifacts([artifact({ title: 'Launch plan' })]);
+  },
+  play: async () => {
+    await userEvent.click(await screen.findByRole('button', { name: 'Artifacts' }));
+    await userEvent.click(await screen.findByRole('button', { name: 'Launch plan' }));
+    await expect(await screen.findByRole('article', { name: 'Launch plan' })).toBeVisible();
+    await expect(screen.queryByRole('button', { name: 'Open alone' })).toBeNull();
+    await userEvent.click(screen.getByRole('button', { name: 'Close artifact' }));
+    await expect(await screen.findByRole('searchbox')).toBeVisible();
+    // What was left is gone, and not only out of sight.
+    await waitFor(() => expect(screen.queryByRole('textbox', { name: /^Message/ })).toBeNull());
   },
 };

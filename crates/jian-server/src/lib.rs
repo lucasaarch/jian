@@ -64,6 +64,7 @@ mod agents;
 mod artifact_events;
 mod artifact_export;
 mod artifact_folders;
+mod artifact_frame;
 mod artifact_office;
 #[cfg(feature = "public-artifacts")]
 mod artifact_pass;
@@ -361,6 +362,7 @@ pub const ROUTES: &[&str] = &[
     "DELETE /v1/projects/{id}/files/{file_id} (its creator or an admin)",
     "GET /v1/threads/{id}/project (a member who sees it)",
     "PUT /v1/threads/{id}/project (a member in it)",
+    "GET /v1/artifact-frame.html (no token: the empty page an artifact is drawn in)",
     "GET /v1/artifacts (a member: the ones they own or are shared with)",
     "POST /v1/artifacts (a member in the thread, or who sees the project)",
     "GET /v1/artifacts/{id} (a member who sees it)",
@@ -685,6 +687,7 @@ pub fn router_with(state: AppState, extra: Router<AppState>) -> Router {
         .route("/v1/providers/{id}/activate", post(providers::activate))
         .route("/v1/providers/{id}/revoke", post(providers::revoke))
         .route("/v1/providers/{id}/usage", get(providers::usage))
+        .route("/v1/artifact-frame.html", get(artifact_frame::page))
         .route("/v1/agents/{id}/archive", post(agents::archive))
         .route("/v1/agents/{id}/threads", get(agents::threads))
         .route("/v1/agents/{id}/memories", get(memories::list))

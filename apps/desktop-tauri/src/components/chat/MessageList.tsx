@@ -5,6 +5,7 @@ import type { Block } from '../../lib/blocks';
 import type { MachineChoice } from '../../lib/machines';
 import { isAnswerKey } from '../../lib/questions';
 import type { Outgoing, Speech } from '../../stores/chatStore';
+import { ArtifactCard } from '../artifacts/ArtifactCard';
 import { MachineQuestion } from './MachineQuestion';
 
 import { Question } from './Question';
@@ -49,15 +50,18 @@ export interface ConversationActions {
   onRetry: (outgoing: Outgoing) => void;
   onAnswer: (text: string) => void;
   onChooseMachine: (machine: MachineChoice) => Promise<void>;
+  onOpenArtifact: (artifactId: string) => void;
   onOpenSubagent: (subagent: SubagentView) => void;
   onStopSubagent: (subagent: SubagentView) => void;
 }
 
 function Piece({
+  gatewayUrl,
   block,
   agent,
   actions,
 }: {
+  gatewayUrl: string;
   block: Exclude<Block, { type: 'text' }>;
   agent: Pick<AgentSummary, 'name' | 'avatar'>;
   actions: ConversationActions;
@@ -82,6 +86,15 @@ function Piece({
           onStop={() => actions.onStopSubagent(block.subagent)}
         />
       );
+    case 'artifact':
+      return (
+        <ArtifactCard
+          gatewayUrl={gatewayUrl}
+          work={block.work}
+          working={block.working}
+          onOpen={actions.onOpenArtifact}
+        />
+      );
     case 'question':
       return (
         <Question questions={block.questions} answer={block.answer} onAnswer={actions.onAnswer} />
@@ -99,6 +112,7 @@ function Piece({
 
 /** What was said and done, what is being said, and what is on its way. */
 export function MessageList({
+  gatewayUrl,
   agent,
   blocks,
   arrived,
@@ -108,6 +122,7 @@ export function MessageList({
   onWriting,
   actions,
 }: {
+  gatewayUrl: string;
   agent: Pick<AgentSummary, 'name' | 'avatar'>;
   blocks: Block[];
   /** The keys of the messages the gateway has. */
@@ -129,7 +144,7 @@ export function MessageList({
       block.type === 'text' ? (
         <Spoken text={block.text} writing={false} onWriting={onWriting} />
       ) : (
-        <Piece block={block} agent={agent} actions={actions} />
+        <Piece gatewayUrl={gatewayUrl} block={block} agent={agent} actions={actions} />
       ),
   }));
   if (speech?.text.trim())

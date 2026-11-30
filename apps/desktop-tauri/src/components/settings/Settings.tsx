@@ -1,43 +1,41 @@
-import { Slide } from '../shell/Slide';
+import { contentPlace } from '../../lib/places';
+import { Pages } from '../shell/Pages';
 import { Sidebar, ToolbarItem } from '../shell/slots';
 import { GeneralPage } from './GeneralPage';
 import { ProvidersPage } from './ProvidersPage';
 import { SettingsNav } from './SettingsNav';
 
+/** One of the pages of the app's own settings. */
+export const SettingsContent = ({ gatewayUrl, page }: { gatewayUrl: string; page: string }) =>
+  page === 'providers' ? (
+    <ProvidersPage gatewayUrl={gatewayUrl} />
+  ) : (
+    <GeneralPage gatewayUrl={gatewayUrl} />
+  );
+
 /** The app's own settings, in the place of the agents and of what is said with them. */
 export function Settings({
   gatewayUrl,
   page,
-  moves = false,
   onGo,
   onBack,
 }: {
   gatewayUrl: string;
   page: string;
-  /** It comes in over something, and is not what the app opened with. */
-  moves?: boolean;
   onGo: (page: string) => void;
   onBack: () => void;
 }) {
-  const own = page === 'providers' ? page : 'general';
-
   return (
     <>
       <Sidebar>
-        <Slide from={moves ? 'right' : null}>
-          <SettingsNav page={own} onGo={onGo} onBack={onBack} />
-        </Slide>
+        <SettingsNav page={page} onGo={onGo} onBack={onBack} />
       </Sidebar>
       <ToolbarItem placement="principal">
         <span className="pointer-events-none truncate text-[13px] text-muted">Settings</span>
       </ToolbarItem>
-      <Slide from={moves ? 'right' : null}>
-        {own === 'providers' ? (
-          <ProvidersPage gatewayUrl={gatewayUrl} />
-        ) : (
-          <GeneralPage gatewayUrl={gatewayUrl} />
-        )}
-      </Slide>
+      <Pages place={contentPlace(`settings/${page}`, [])}>
+        <SettingsContent gatewayUrl={gatewayUrl} page={page} />
+      </Pages>
     </>
   );
 }

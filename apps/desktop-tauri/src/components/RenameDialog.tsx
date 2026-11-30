@@ -11,6 +11,8 @@ interface RenameDialogProps {
   name: string;
   placeholder?: string;
   maxLength: number;
+  /** What the button does, as it says it. */
+  action?: string;
   busy?: boolean;
   onRename: (name: string) => void;
   onOpenChange: (open: boolean) => void;
@@ -32,6 +34,7 @@ function NameForm({
   name,
   placeholder,
   maxLength,
+  action = 'Rename',
   busy = false,
   onRename,
   onOpenChange,
@@ -65,7 +68,7 @@ function NameForm({
           Cancel
         </Button>
         <Button type="submit" variant="primary" disabled={!wanted || busy}>
-          Rename
+          {action}
         </Button>
       </OverlayActions>
     </form>

@@ -9,6 +9,7 @@ export function ConfirmDialog({
   text,
   action,
   busy = false,
+  danger = true,
   onConfirm,
   onOpenChange,
 }: {
@@ -18,6 +19,8 @@ export function ConfirmDialog({
   /** What the button does, as it says it. */
   action: string;
   busy?: boolean;
+  /** It takes something away. */
+  danger?: boolean;
   onConfirm: () => void;
   onOpenChange: (open: boolean) => void;
 }) {
@@ -25,7 +28,7 @@ export function ConfirmDialog({
     <Dialog open={open} onOpenChange={onOpenChange} title={title} closeButton={false}>
       <div className="grid gap-2 p-7">
         <h2 className="text-lg font-semibold tracking-tight">{title}</h2>
-        <p className="text-sm leading-relaxed text-muted">{text}</p>
+        <p className="text-sm leading-relaxed text-muted wrap-anywhere">{text}</p>
         <OverlayActions>
           <Button type="button" variant="ghost" onClick={() => onOpenChange(false)}>
             Cancel
@@ -34,7 +37,8 @@ export function ConfirmDialog({
             type="button"
             disabled={busy}
             onClick={onConfirm}
-            className="border-transparent! bg-bad! text-canvas! hover:opacity-85"
+            variant={danger ? 'outline' : 'primary'}
+            className={danger ? 'border-transparent! bg-bad! text-canvas! hover:opacity-85' : ''}
           >
             {action}
           </Button>

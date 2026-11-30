@@ -11,7 +11,10 @@ import {
   useState,
 } from 'react';
 import { toast } from 'sonner';
+import { languageNamed } from '../../lib/highlight';
 import { openLink, webAddress } from '../../platform/openExternalUrl';
+
+import { CodeViewer } from '../code/CodeViewer';
 
 const entity = /&(?:#\d+|#x[\da-f]+|[a-z][\da-z]*);/gi;
 
@@ -87,10 +90,12 @@ function CodeBlock({ text, lang }: { text: string; lang: string | undefined }) {
           {copied ? <Check size={14} aria-hidden="true" /> : <Copy size={14} aria-hidden="true" />}
         </button>
       </div>
-      {/* biome-ignore lint/a11y/noNoninteractiveTabindex: what scrolls is reached by the keyboard. */}
-      <pre tabIndex={0} className="overflow-x-auto px-4 pt-1 pb-3.5 text-[13px] leading-relaxed">
-        <code>{text}</code>
-      </pre>
+      <CodeViewer
+        text={text}
+        language={languageNamed(lang)}
+        numbers={false}
+        className="pt-1 pb-3.5"
+      />
     </div>
   );
 }

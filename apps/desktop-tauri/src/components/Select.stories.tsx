@@ -64,11 +64,9 @@ export const ByKeyboard: Story = {
     await expect(args.onChange).not.toHaveBeenCalled();
     await userEvent.keyboard('{Enter}');
     await screen.findByRole('listbox');
-    // The keys start from what is picked, once the list is there to say so.
+    // The keys start from what is picked, which is highlighted a moment before it has them.
     await waitFor(() =>
-      expect(screen.getByRole('option', { name: 'Every 12 hours' })).toHaveAttribute(
-        'data-highlighted',
-      ),
+      expect(screen.getByRole('option', { name: 'Every 12 hours' })).toHaveFocus(),
     );
     await userEvent.keyboard('{ArrowDown}{Enter}');
     await expect(args.onChange).toHaveBeenCalledWith('24');

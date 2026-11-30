@@ -11,6 +11,8 @@ const config: StorybookConfig = {
   ],
   stories: ['../src/**/*.stories.@(ts|tsx)'],
   framework: '@storybook/react-vite',
+  // The page artifacts are drawn in, where the gateway would serve it.
+  staticDirs: [{ from: '../../../crates/jian-server/assets', to: '/v1' }],
 };
 
 export default config;

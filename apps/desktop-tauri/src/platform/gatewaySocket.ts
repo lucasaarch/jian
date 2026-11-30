@@ -2,6 +2,8 @@ import type { ClientMessage, DeltaPayload, Resume, ServerMessage } from '@jian/p
 
 /** The version of the socket's protocol this panel speaks. */
 const PROTOCOL_VERSION = 1;
+/** What is followed: conversations, and what is made in them. */
+const TOPICS = ['threads', 'artifacts'] as const;
 /** The gateway will not have this client, however often it comes back. */
 const REFUSALS = [4001, 4003];
 const FIRST_RETRY_MS = 500;
@@ -25,7 +27,7 @@ export function followThreads(gatewayUrl: string, listener: Listener): () => voi
   const url = new URL('/v1/ws', gatewayUrl);
   url.protocol = url.protocol === 'https:' ? 'wss:' : 'ws:';
   let socket: WebSocket | undefined;
-  let resume: Resume | null = null;
+  const resumes = new Map<string, Resume>();
   let retry = FIRST_RETRY_MS;
   let timer: number | undefined;
   let ended = false;
@@ -35,19 +37,21 @@ export function followThreads(gatewayUrl: string, listener: Listener): () => voi
   const hear = (message: ServerMessage) => {
     switch (message.type) {
       case 'welcome':
-        send({
-          type: 'request',
-          id: 'threads',
-          request: { method: 'subscribe', topic: 'threads', resume },
-        });
+        for (const topic of TOPICS)
+          send({
+            type: 'request',
+            id: topic,
+            request: { method: 'subscribe', topic, resume: resumes.get(topic) ?? null },
+          });
         break;
       case 'reply':
         if (message.response.type !== 'subscribed') break;
         retry = FIRST_RETRY_MS;
         listener.onConnection('live');
         // The first time there is nothing to replay, and what was read came before.
-        if (!resume || message.response.resync) {
-          resume = { epoch: message.response.epoch, seq: message.response.seq };
+        if (!resumes.has(String(message.id)) || message.response.resync) {
+          const { epoch, seq } = message.response;
+          resumes.set(String(message.id), { epoch, seq });
           listener.onResync();
         }
         break;
@@ -55,14 +59,16 @@ export function followThreads(gatewayUrl: string, listener: Listener): () => voi
         // Not let in to the topic now, for the rate or for good: as if it had dropped.
         socket?.close();
         break;
-      case 'delta':
+      case 'delta': {
         // A replay may repeat what came live, and pieces of text must not be heard twice.
-        if (!resume || message.topic !== 'threads' || message.seq <= resume.seq) break;
-        resume = { ...resume, seq: message.seq };
+        const resume = resumes.get(message.topic);
+        if (!resume || message.seq <= resume.seq) break;
+        resumes.set(message.topic, { ...resume, seq: message.seq });
         listener.onDelta(message.payload);
         break;
+      }
       case 'resync':
-        resume = { epoch: message.epoch, seq: message.seq };
+        resumes.set(message.topic, { epoch: message.epoch, seq: message.seq });
         listener.onResync();
         break;
     }

@@ -1,4 +1,5 @@
 import type { MessageView, SubagentView } from '@jian/protocol';
+import { type ArtifactWork, artifactOf } from './artifacts';
 import { type MachineChoice, machinesOf } from './machines';
 import { isAnswerKey, type Question, questionsOf } from './questions';
 import { type ToolUse, textOf } from './thread';
@@ -8,6 +9,7 @@ export type Block =
   | { type: 'person' | 'system'; id: string; text: string }
   | { type: 'text'; id: string; text: string }
   | { type: 'tools'; id: string; uses: ToolUse[] }
+  | { type: 'artifact'; id: string; work: ArtifactWork; working: boolean }
   | { type: 'subagent'; id: string; use: ToolUse; subagent: SubagentView }
   | { type: 'question'; id: string; questions: Question[]; answer: string | null }
   | { type: 'machine'; id: string; machines: MachineChoice[]; answer: string | null };
@@ -34,6 +36,18 @@ export function blocksOf(
   const add = (block: Block) => {
     const last = blocks.at(-1);
     if (block.type === 'tools' && last?.type === 'tools') last.uses.push(...block.uses);
+    // Changed again at once, it is one thing that was made.
+    else if (
+      block.type === 'artifact' &&
+      last?.type === 'artifact' &&
+      last.work.id !== null &&
+      block.work.id === last.work.id
+    )
+      blocks[blocks.length - 1] = {
+        ...block,
+        id: last.id,
+        work: { ...last.work, version: block.work.version ?? last.work.version },
+      };
     else blocks.push(block);
   };
 
@@ -63,8 +77,11 @@ export function blocksOf(
       const subagent = byCall.get(use.id);
       const questions =
         use.name === 'ask' && use.outcome !== 'failed' ? questionsOf(use.input) : null;
+      const made = artifactOf(use);
       const machines = use.name === 'use_machine' ? machinesOf(use.result) : null;
       if (subagent) add({ type: 'subagent', id: block, use, subagent });
+      else if (made)
+        add({ type: 'artifact', id: block, work: made, working: use.outcome === 'working' });
       else if (questions) add({ type: 'question', id: block, questions, answer: null });
       else if (machines) add({ type: 'machine', id: block, machines, answer: null });
       else add({ type: 'tools', id: block, uses: [use] });

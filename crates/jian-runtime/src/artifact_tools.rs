@@ -124,7 +124,7 @@ impl Tool for Create {
             "create_artifact",
             "Makes an artifact beside the conversation: a page, component, document, diagram, \
              sheet or slides the person can open, edit and keep. `content` is its whole source. \
-             Change it afterwards with `update_artifact`.",
+             It is sealed: nothing is fetched or stored, so styles, scripts and pictures go inline, and a component imports only react. Change it afterwards with `update_artifact`.",
             json!({
                 "type": "object",
                 "properties": {

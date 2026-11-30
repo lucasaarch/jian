@@ -169,6 +169,12 @@ function apply(client: QueryClient, url: string, delta: DeltaPayload) {
       if (delta.restarted) chat.hush(delta.threadId);
       else chat.speak(delta.threadId, delta.text);
       break;
+    case 'artifact.created':
+    case 'artifact.updated':
+    case 'artifact.version':
+    case 'artifact.deleted':
+      void client.invalidateQueries({ queryKey: keys.artifacts(url) });
+      break;
     case 'agent.activity':
       if (delta.kind === 'doing') {
         chat.task(delta.threadId, delta.text);
@@ -218,6 +224,7 @@ export function useLiveThreads(gatewayUrl: string) {
           for (const threadId of Object.keys(chat.doing)) chat.note(threadId, null);
           for (const threadId of Object.keys(chat.tasks)) chat.task(threadId, null);
           void client.invalidateQueries({ queryKey: keys.threads(gatewayUrl) });
+          void client.invalidateQueries({ queryKey: keys.artifacts(gatewayUrl) });
         },
         onConnection: (connection) => useChatStore.getState().setConnection(connection),
       }),

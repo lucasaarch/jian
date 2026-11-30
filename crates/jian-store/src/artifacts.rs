@@ -209,6 +209,8 @@ pub struct ArtifactFilter {
     pub project: Option<ProjectId>,
     /// Only those in this folder.
     pub folder: Option<ArtifactFolderId>,
+    /// Only those in no folder.
+    pub unfiled: bool,
     /// Only the pinned, or only the rest.
     pub pinned: Option<bool>,
     /// Only this kind.
@@ -592,11 +594,11 @@ impl Database {
             "SELECT {ARTIFACT_COLUMNS} FROM artifacts a WHERE $1::text IS NULL AND {} AND a.seq < $4 \
              AND ($5::text IS NULL OR a.thread_id = $5) \
              AND ($6::text IS NULL OR a.project_id = $6) \
-             AND ($7::text IS NULL OR a.folder_id = $7) \
-             AND ($8::boolean IS NULL OR a.pinned = $8) \
-             AND ($9::text IS NULL OR a.kind = $9) \
-             AND ($10::text IS NULL OR strpos(lower(a.title), lower($10)) > 0) \
-             ORDER BY a.seq DESC LIMIT $11",
+             AND ($7::text IS NULL OR a.folder_id = $7) AND (NOT $8::boolean OR a.folder_id IS NULL) \
+             AND ($9::boolean IS NULL OR a.pinned = $9) \
+             AND ($10::text IS NULL OR a.kind = $10) \
+             AND ($11::text IS NULL OR strpos(lower(a.title), lower($11)) > 0) \
+             ORDER BY a.seq DESC LIMIT $12",
             artifact_visible_sql("a")
         )))
         .bind(Option::<&str>::None)
@@ -606,6 +608,7 @@ impl Database {
         .bind(filter.thread.as_ref().map(ThreadId::as_str))
         .bind(filter.project.as_ref().map(ProjectId::as_str))
         .bind(filter.folder.as_ref().map(ArtifactFolderId::as_str))
+        .bind(filter.unfiled)
         .bind(filter.pinned)
         .bind(filter.kind.map(ArtifactKind::as_str))
         .bind(filter.query.as_deref().filter(|q| !q.trim().is_empty()))

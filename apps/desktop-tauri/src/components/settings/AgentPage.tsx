@@ -1,21 +1,19 @@
 import { Collapsible } from '@base-ui/react/collapsible';
 import type { AgentSummary, UpdateAgentRequest } from '@jian/protocol';
 import { useId, useState } from 'react';
-import { useGatewayMutations } from '../../hooks/useGatewayApi';
-import { useChannels } from '../../hooks/useInspector';
 import { useAgentSettings, useProactivity } from '../../hooks/useSettings';
-import { listChannelAccounts, readChannelState } from '../../platform/gatewayApi';
 import { AgentFace } from '../AgentFace';
 import { Button } from '../Button';
 import { ConfirmDialog } from '../ConfirmDialog';
 import { unfolds } from '../chat/ToolCall';
-import { ChannelStep } from '../creation/ChannelStep';
 import { FaceActions } from '../FaceActions';
 import { GrowingTextarea } from '../GrowingTextarea';
 import { InputField } from '../InputField';
+import { Page } from '../Page';
 import { RoleBadge } from '../RoleBadge';
 import { Switch } from '../Switch';
-import { Group, Row, SettingsPage } from './parts';
+import { ChannelsGroup } from './ChannelsGroup';
+import { Group, Row } from './parts';
 
 /** Everything about one agent that the person may change. */
 export function AgentPage({
@@ -28,21 +26,20 @@ export function AgentPage({
   onArchived: () => void;
 }) {
   return agent.canManage ? (
-    <SettingsPage title={agent.name} badge={<RoleBadge role={agent.role} />}>
+    <Page title={agent.name} badge={<RoleBadge role={agent.role} />}>
       <Identity gatewayUrl={gatewayUrl} agent={agent} />
       <OnItsOwn gatewayUrl={gatewayUrl} agentId={agent.id} />
-
-      <Channels gatewayUrl={gatewayUrl} agentId={agent.id} />
+      <ChannelsGroup gatewayUrl={gatewayUrl} agentId={agent.id} />
       <Away gatewayUrl={gatewayUrl} agent={agent} onArchived={onArchived} />
-    </SettingsPage>
+    </Page>
   ) : (
-    <SettingsPage
+    <Page
       title={agent.name}
       badge={<RoleBadge role={agent.role} />}
       intro="Only who made it, or an admin, can change it."
     >
       {null}
-    </SettingsPage>
+    </Page>
   );
 }
 
@@ -162,24 +159,6 @@ function OnItsOwn({ gatewayUrl, agentId }: { gatewayUrl: string; agentId: string
       </div>
     </Group>
   );
-}
-
-function Channels({ gatewayUrl, agentId }: { gatewayUrl: string; agentId: string }) {
-  const mutations = useGatewayMutations(gatewayUrl);
-  // A build without channels has no route for them.
-  const { isSuccess } = useChannels(gatewayUrl, agentId);
-  return isSuccess ? (
-    <section aria-label="Channels" className="px-1">
-      <ChannelStep
-        gatewayUrl={gatewayUrl}
-        agentId={agentId}
-        listChannels={(signal) => listChannelAccounts(gatewayUrl, agentId, signal)}
-        createChannel={(request) => mutations.createChannel(agentId, request)}
-        pairChannel={mutations.pairChannel}
-        readChannel={(id, signal) => readChannelState(gatewayUrl, id, signal)}
-      />
-    </section>
-  ) : null;
 }
 
 function Away({

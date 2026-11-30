@@ -17,7 +17,8 @@ fn main() {
     tauri::Builder::default()
         .plugin(tauri_plugin_opener::init())
         .invoke_handler(tauri::generate_handler![
-            jian_desktop_tauri::commands::get_platform
+            jian_desktop_tauri::commands::get_platform,
+            jian_desktop_tauri::commands::save_download
         ])
         .setup(|app| {
             #[cfg(not(target_os = "macos"))]

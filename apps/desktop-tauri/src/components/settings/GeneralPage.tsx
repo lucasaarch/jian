@@ -1,6 +1,7 @@
 import { type ThemeChoice, useThemeStore } from '../../stores/themeStore';
+import { Page } from '../Page';
 import { Segmented } from '../Segmented';
-import { Group, Row, SettingsPage } from './parts';
+import { Group, Row } from './parts';
 
 const themes: { value: ThemeChoice; label: string }[] = [
   { value: 'system', label: 'System' },
@@ -13,7 +14,7 @@ export function GeneralPage({ gatewayUrl }: { gatewayUrl: string }) {
   const choose = useThemeStore((store) => store.choose);
 
   return (
-    <SettingsPage title="General">
+    <Page title="General">
       <Group title="Appearance">
         <Row title="Theme">
           <Segmented label="Theme" value={choice} options={themes} onChange={choose} />
@@ -22,6 +23,6 @@ export function GeneralPage({ gatewayUrl }: { gatewayUrl: string }) {
       <Group title="Gateway">
         <Row title="Address" note={gatewayUrl} />
       </Group>
-    </SettingsPage>
+    </Page>
   );
 }

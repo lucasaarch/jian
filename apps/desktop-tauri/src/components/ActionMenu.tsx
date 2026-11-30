@@ -11,14 +11,27 @@ export interface MenuAction {
 }
 
 /** What may be done to one thing, behind three dots beside it. */
-export function ActionMenu({ label, actions }: { label: string; actions: MenuAction[] }) {
+export function ActionMenu({
+  label,
+  actions,
+  icon: Sign = Ellipsis,
+  disabled,
+}: {
+  label: string;
+  actions: MenuAction[];
+  /** What it is for, where that is not everything else. */
+  icon?: LucideIcon;
+  disabled?: boolean;
+}) {
   return (
     <Menu.Root>
       <Menu.Trigger
         aria-label={label}
-        className="grid size-8 shrink-0 cursor-default place-items-center rounded-full text-muted outline-none transition-colors hover:bg-glass-hover hover:text-ink focus-visible:outline-2 focus-visible:outline-accent data-popup-open:bg-glass-press data-popup-open:text-ink"
+        title={label}
+        disabled={disabled}
+        className="grid size-8 shrink-0 cursor-default place-items-center rounded-full text-muted outline-none transition-colors hover:bg-glass-hover hover:text-ink focus-visible:outline-2 focus-visible:outline-accent data-popup-open:bg-glass-press data-popup-open:text-ink data-disabled:opacity-45"
       >
-        <Ellipsis size={16} aria-hidden="true" />
+        <Sign size={16} strokeWidth={Sign === Ellipsis ? 2 : 1.5} aria-hidden="true" />
       </Menu.Trigger>
       <Menu.Portal>
         <Menu.Positioner side="bottom" align="end" sideOffset={6} className="z-50">

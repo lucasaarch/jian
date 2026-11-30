@@ -52,6 +52,9 @@ model providers directly, and a server only if they choose to run one.
   asking. It suggests, or, where its managers allow that too, it acts. How often is the same for every
   agent and nobody sets it.
 - An agent's face is a **bot** made of parts. There are no pictures.
+- An **artifact** is a page, component, document, diagram, sheet or deck an agent makes. It opens
+  beside the conversation, and all of them are under Artifacts; each keeps every version it had. What
+  it draws is sealed: it fetches nothing and keeps nothing.
 - A **skill** is plain text, a `SKILL.md` file, that an agent reads when it fits the task. It
   is not a plugin and it runs nothing by itself. The workspace keeps a library of them (up to
   60) that members write or import from GitHub, and each agent uses the part of it that its

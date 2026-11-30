@@ -19,8 +19,9 @@ import {
   providerChoices,
   signsInWith,
 } from '../creation/providerCatalog';
+import { Page } from '../Page';
 import { RenameDialog } from '../RenameDialog';
-import { Group, Row, SettingsPage } from './parts';
+import { Group, Row } from './parts';
 
 /** The accounts that answer for the agents. Of each vendor one is in use. */
 export function ProvidersPage({ gatewayUrl }: { gatewayUrl: string }) {
@@ -46,7 +47,7 @@ export function ProvidersPage({ gatewayUrl }: { gatewayUrl: string }) {
   const unused = providerChoices.filter((choice) => !used.includes(choice));
 
   return (
-    <SettingsPage
+    <Page
       title="Providers"
       intro="The accounts your agents answer with. Of each provider, one is in use at a time."
     >
@@ -135,7 +136,7 @@ export function ProvidersPage({ gatewayUrl }: { gatewayUrl: string }) {
           if (chosen) revoke.mutate(chosen.id, { onSuccess: () => setAsking(null) });
         }}
       />
-    </SettingsPage>
+    </Page>
   );
 }
 

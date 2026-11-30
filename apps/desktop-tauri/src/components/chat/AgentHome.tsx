@@ -42,12 +42,14 @@ export function AgentHome({
   threadId,
   entering,
   onOpenThread,
+  onOpenArtifact,
 }: {
   gatewayUrl: string;
   agent: AgentSummary;
   threadId?: string;
   entering: boolean;
   onOpenThread: (threadId: string) => void;
+  onOpenArtifact: (artifactId: string) => void;
 }) {
   const home = useHome(gatewayUrl, agent.id);
   const shown = threadId ?? home.data?.id;
@@ -60,6 +62,7 @@ export function AgentHome({
       threadId={shown}
       entering={entering}
       onOpenThread={onOpenThread}
+      onOpenArtifact={onOpenArtifact}
     />
   ) : (
     <Empty
@@ -120,12 +123,14 @@ function Conversation({
   threadId,
   entering,
   onOpenThread,
+  onOpenArtifact,
 }: {
   gatewayUrl: string;
   agent: AgentSummary;
   threadId: string;
   entering: boolean;
   onOpenThread: (threadId: string) => void;
+  onOpenArtifact: (artifactId: string) => void;
 }) {
   const {
     query,
@@ -235,6 +240,7 @@ function Conversation({
             className="mx-auto flex min-h-full w-full max-w-3xl flex-col justify-end px-5 pt-9"
           >
             <MessageList
+              gatewayUrl={gatewayUrl}
               agent={agent}
               blocks={blocks}
               arrived={arrived}
@@ -252,6 +258,7 @@ function Conversation({
                   scrollToEnd();
                   return chooseMachine(machine);
                 },
+                onOpenArtifact,
                 onOpenSubagent: (subagent) => onOpenThread(subagent.threadId),
                 onStopSubagent: stopSubagent,
               }}
