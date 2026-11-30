@@ -11,7 +11,7 @@
     "core:window:allow-show",
     {
       "identifier": "opener:allow-open-url",
-      "allow": [{ "url": "https://auth.openai.com/**" }]
+      "allow": [{ "url": "https://**" }, { "url": "http://**" }, { "url": "mailto:*" }]
     }
   ]
 }

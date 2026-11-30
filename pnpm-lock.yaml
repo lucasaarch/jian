@@ -145,6 +145,9 @@ importers:
       lucide-react:
         specifier: ^0.577.0
         version: 0.577.0(react@19.3.0)
+      marked:
+        specifier: 18.2.1
+        version: 18.2.1
       motion:
         specifier: ^13.4.1
         version: 13.4.1(react-dom@19.3.0(react@19.3.0))(react@19.3.0)

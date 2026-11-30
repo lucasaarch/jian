@@ -3,9 +3,10 @@ import { Check, LoaderCircle, RotateCw, TriangleAlert } from 'lucide-react';
 import { useMemo } from 'react';
 import { type ToolUse, textOf, toolLabel, toolUses } from '../../lib/thread';
 import type { Outgoing } from '../../stores/chatStore';
+import { Markdown } from './Markdown';
 
-const said = 'max-w-full whitespace-pre-wrap text-[15px] leading-relaxed [overflow-wrap:anywhere]';
-const bubble = `${said} w-fit max-w-[85%] justify-self-end rounded-3xl bg-glass-press px-4 py-2`;
+const bubble =
+  'w-fit max-w-[85%] justify-self-end rounded-3xl bg-glass-press px-4 py-2 text-[15px] leading-relaxed whitespace-pre-wrap [overflow-wrap:anywhere]';
 
 function Tool({ name, outcome }: ToolUse) {
   return (
@@ -44,7 +45,7 @@ function Message({ message, uses }: { message: MessageView; uses: Map<string, To
   });
   return text || calls.length > 0 ? (
     <div className="grid gap-2">
-      {text ? <p className={said}>{text}</p> : null}
+      {text ? <Markdown text={text} /> : null}
       {calls.map((use) => (
         <Tool key={use.id} {...use} />
       ))}
@@ -74,7 +75,7 @@ export function MessageList({
       {messages.map((message) => (
         <Message key={message.id} message={message} uses={uses} />
       ))}
-      {speech.trim() ? <p className={said}>{speech.trimStart()}</p> : null}
+      {speech.trim() ? <Markdown text={speech.trimStart()} /> : null}
       {outgoing
         .filter(({ clientKey }) => !arrived.has(clientKey))
         .map((item) => (

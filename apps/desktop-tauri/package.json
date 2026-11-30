@@ -26,6 +26,7 @@
     "@tauri-apps/api": "^2.12.3",
     "@tauri-apps/plugin-opener": "^2.7.3",
     "lucide-react": "^0.577.0",
+    "marked": "18.2.1",
     "motion": "^13.4.1",
     "qrcode.react": "^4.2.0",
     "react": "19.3.0",
