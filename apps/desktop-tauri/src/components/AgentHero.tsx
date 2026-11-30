@@ -52,7 +52,7 @@ export function AgentHero({
               : undefined
           }
         >
-          <AgentFace agent={agent} className={faceClassName} />
+          <AgentFace agent={agent} pettable className={faceClassName} />
         </motion.div>
       </motion.div>
       <motion.div

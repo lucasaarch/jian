@@ -60,7 +60,7 @@ pub struct Agent {
     pub description: String,
     /// What it is told to be. Only the people who manage it read this.
     pub instructions: String,
-    /// A picture, as an address or a small data URL.
+    /// A picture, as an address or a small data URL, or a bot the panel draws (`bot:…`).
     pub avatar: Option<String>,
     /// Who may see and use it.
     pub visibility: Visibility,

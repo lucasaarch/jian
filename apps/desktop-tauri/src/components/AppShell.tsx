@@ -52,7 +52,7 @@ export function AppShell({
               <AgentHero
                 agent={selected}
                 place="shell"
-                faceClassName="size-24 text-4xl font-semibold"
+                faceClassName="size-32 text-5xl font-semibold"
               />
               <motion.p
                 className="max-w-md text-sm leading-relaxed text-muted"

@@ -13,6 +13,7 @@ import type {
 } from '@jian/protocol';
 import { useRef, useState } from 'react';
 import { toast } from 'sonner';
+import { defaultBot, encodeBot } from '../lib/botAvatar';
 import { Step, Stepper } from './Stepper';
 import { agentRoles } from './welcome/agentRoles';
 import { ChannelStep } from './welcome/ChannelStep';
@@ -87,11 +88,11 @@ export function Welcome({
   const [creatingNewAgent, setCreatingNewAgent] = useState(agents.length === 0);
   const [selectedAgentId, setSelectedAgentId] = useState(agents[0]?.id ?? '');
   const [currentStep, setCurrentStep] = useState(1);
-  const [draft, setDraft] = useState<IdentityDraft>({
+  const [draft, setDraft] = useState<IdentityDraft>(() => ({
     name: '',
-    avatar: null,
+    avatar: encodeBot(defaultBot),
     roleId: null,
-  });
+  }));
   const [agentBusy, setAgentBusy] = useState(false);
   const [channelBusy, setChannelBusy] = useState(false);
   const [agent, setAgent] = useState<AgentSummary | null>(null);

@@ -22,7 +22,8 @@ pub struct AgentSummary {
     pub name: String,
     /// What it is for.
     pub description: String,
-    /// A picture, as an address or a small data URL.
+    /// A picture, as an address or a small data URL, or a bot the panel draws (`bot:` and its
+    /// parts as a query string). The gateway keeps it as it came.
     pub avatar: Option<String>,
     /// `private` (its creator), `members` (its creator and the listed) or `workspace`.
     pub visibility: String,

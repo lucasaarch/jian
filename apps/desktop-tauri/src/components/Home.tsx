@@ -25,7 +25,7 @@ export function Home({ welcomeCompleted, onWelcomeCompleted, ...welcome }: HomeP
   );
 
   return (
-    <AnimatePresence initial={false}>
+    <AnimatePresence>
       <Scene key={phase.name}>
         {phase.name === 'welcome' ? (
           <div className="grid min-h-full place-items-center px-5 py-12 md:px-12">

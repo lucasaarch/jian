@@ -1,10 +1,13 @@
-import { Camera, Sparkles } from 'lucide-react';
+import { Bot, Camera, Dices, type LucideIcon, Palette } from 'lucide-react';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
-import { useId, useState } from 'react';
+import { type ButtonHTMLAttributes, useRef, useState } from 'react';
 import { toast } from 'sonner';
 import { agentNameSize } from '../../lib/agentName';
 import { AVATAR_TYPES, encodeAvatar } from '../../lib/avatar';
+import { decodeBot, defaultBot, encodeBot, randomBot } from '../../lib/botAvatar';
+import { AgentFace } from '../AgentFace';
 import { Button } from '../Button';
+import { BotStudio } from '../bot/BotStudio';
 import { type AgentRoleId, agentRoles } from './agentRoles';
 
 const settle = [0.23, 1, 0.32, 1] as const;
@@ -84,6 +87,24 @@ function AgentNameInput({
   );
 }
 
+function FaceAction({
+  icon: Icon,
+  children,
+  ...props
+}: { icon: LucideIcon } & ButtonHTMLAttributes<HTMLButtonElement>) {
+  return (
+    <Button
+      type="button"
+      size="sm"
+      variant="ghost"
+      className="text-muted hover:text-ink"
+      {...props}
+    >
+      <Icon size={14} aria-hidden="true" /> {children}
+    </Button>
+  );
+}
+
 export interface IdentityDraft {
   name: string;
   avatar: string | null;
@@ -103,9 +124,17 @@ function messageOf(error: unknown): string {
 
 export function IdentityStep({ draft, change, busy }: IdentityStepProps) {
   const [reading, setReading] = useState(false);
-  const uploadId = useId();
+  const [studioOpen, setStudioOpen] = useState(false);
+  const picker = useRef<HTMLInputElement>(null);
+  const bot = decodeBot(draft.avatar);
+  // The bot to come back to from a picture.
+  const lastBot = useRef<string | null>(null);
   const disabled = busy || reading;
   const still = useReducedMotion() ?? false;
+  const setAvatar = (avatar: string) => {
+    if (bot) lastBot.current = draft.avatar;
+    change({ ...draft, avatar });
+  };
   const upload = async (file: File | undefined) => {
     if (!file) return;
     if (!AVATAR_TYPES.includes(file.type)) {
@@ -114,7 +143,7 @@ export function IdentityStep({ draft, change, busy }: IdentityStepProps) {
     }
     setReading(true);
     try {
-      change({ ...draft, avatar: await encodeAvatar(file) });
+      setAvatar(await encodeAvatar(file));
     } catch (failure) {
       toast.error(messageOf(failure));
     } finally {
@@ -129,61 +158,68 @@ export function IdentityStep({ draft, change, busy }: IdentityStepProps) {
         initial={still ? false : { opacity: 0, y: 18 }}
         animate={{ opacity: 1, y: 0 }}
         transition={{ duration: still ? 0 : 0.6, delay: still ? 0 : 0.08, ease: settle }}
-        className="grid justify-items-center gap-5 text-center"
+        // The stepper clips its pane, and a hat rises above the face.
+        className="grid justify-items-center gap-5 pt-8 text-center"
       >
-        <label
-          htmlFor={uploadId}
-          aria-label={reading ? 'Preparing agent picture' : 'Choose agent picture'}
-          className="group relative grid size-32 cursor-pointer place-items-center rounded-full focus-within:outline-2 focus-within:outline-offset-4 focus-within:outline-ink"
-        >
+        <div className="grid justify-items-center gap-4">
           <motion.div
             layoutId="agent-face"
             layoutDependency="welcome"
             className="grid *:col-start-1 *:row-start-1"
           >
             <AnimatePresence initial={false}>
-              {draft.avatar ? (
-                <motion.img
-                  key={draft.avatar}
-                  src={draft.avatar}
-                  alt="Agent avatar preview"
-                  initial={still ? false : { opacity: 0, filter: 'blur(6px)' }}
-                  animate={{ opacity: 1, filter: 'blur(0px)' }}
-                  exit={{ opacity: 0, filter: still ? 'blur(0px)' : 'blur(6px)' }}
-                  transition={{ duration: still ? 0 : 0.45, ease: settle }}
-                  className="size-32 rounded-full border border-glass-edge object-cover"
-                />
-              ) : (
-                <motion.span
-                  key={draft.name.trim().charAt(0).toUpperCase() || 'empty'}
-                  initial={still ? false : { opacity: 0, filter: 'blur(6px)' }}
-                  animate={{ opacity: 1, filter: 'blur(0px)' }}
-                  exit={{ opacity: 0, filter: still ? 'blur(0px)' : 'blur(6px)' }}
-                  transition={{ duration: still ? 0 : 0.45, ease: settle }}
-                  className="grid size-32 place-items-center rounded-full border border-glass-edge bg-glass-press text-5xl font-semibold text-ink"
-                >
-                  {draft.name.trim().charAt(0).toUpperCase() || (
-                    <Sparkles size={32} aria-hidden="true" />
-                  )}
-                </motion.span>
-              )}
+              <motion.div
+                // One key for every bot: customizing it melts it, and does not swap it.
+                key={bot ? 'bot' : (draft.avatar ?? 'letter')}
+                initial={still ? false : { opacity: 0, filter: 'blur(6px)' }}
+                animate={{ opacity: 1, filter: 'blur(0px)', transitionEnd: { filter: 'none' } }}
+                exit={{ opacity: 0, filter: still ? 'blur(0px)' : 'blur(6px)' }}
+                transition={{ duration: still ? 0 : 0.45, ease: settle }}
+              >
+                <AgentFace agent={draft} pettable className="size-32 text-5xl font-semibold" />
+              </motion.div>
             </AnimatePresence>
           </motion.div>
-          <span className="absolute right-0 bottom-0 grid size-8 place-items-center rounded-full border border-glass-edge bg-surface text-muted shadow-glass transition-colors group-hover:text-ink">
-            <Camera size={15} aria-hidden="true" />
-          </span>
+          <div className="flex flex-wrap justify-center gap-1">
+            {bot ? (
+              <>
+                <FaceAction icon={Palette} disabled={disabled} onClick={() => setStudioOpen(true)}>
+                  Customize
+                </FaceAction>
+                <FaceAction
+                  icon={Dices}
+                  disabled={disabled}
+                  onClick={() => setAvatar(encodeBot(randomBot()))}
+                >
+                  Surprise me
+                </FaceAction>
+              </>
+            ) : (
+              <FaceAction
+                icon={Bot}
+                disabled={disabled}
+                onClick={() => setAvatar(lastBot.current ?? encodeBot(defaultBot))}
+              >
+                Use a bot
+              </FaceAction>
+            )}
+            <FaceAction icon={Camera} disabled={disabled} onClick={() => picker.current?.click()}>
+              {reading ? 'Preparing…' : bot ? 'Use a picture' : 'Change picture'}
+            </FaceAction>
+          </div>
           <input
-            id={uploadId}
+            ref={picker}
             type="file"
+            aria-label="Agent picture"
             accept={AVATAR_TYPES.join(',')}
-            className="sr-only"
+            className="hidden"
             disabled={disabled}
             onChange={(event) => {
               void upload(event.target.files?.[0]);
               event.target.value = '';
             }}
           />
-        </label>
+        </div>
         <AgentNameInput
           name={draft.name}
           change={(name) => change({ ...draft, name })}
@@ -223,6 +259,18 @@ export function IdentityStep({ draft, change, busy }: IdentityStepProps) {
           })}
         </div>
       </motion.fieldset>
+
+      {bot ? (
+        <BotStudio
+          open={studioOpen}
+          bot={bot}
+          onOpenChange={setStudioOpen}
+          onDone={(edited) => {
+            setAvatar(encodeBot(edited));
+            setStudioOpen(false);
+          }}
+        />
+      ) : null}
     </div>
   );
 }

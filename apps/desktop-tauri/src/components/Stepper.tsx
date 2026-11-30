@@ -13,6 +13,13 @@ import {
   useState,
 } from 'react';
 import { Button } from './Button';
+import {
+  motionEase,
+  prefersReducedMotion,
+  resizeViewport,
+  SPRING,
+  swapPanes,
+} from './stepper/paneTransition';
 import { StepperHeader } from './stepper/StepperHeader';
 import type { StepIndicatorProps, StepProps } from './stepper/types';
 
@@ -61,10 +68,6 @@ interface View {
   id: number;
 }
 
-const SPRING =
-  'linear(0, 0.0603, 0.2033, 0.3821, 0.5633, 0.7258, 0.8584, 0.9574, 1.0242, 1.0634, 1.0809, 1.0828, 1.0747, 1.0613, 1.046, 1.0313, 1.0186, 1.0085, 1.0012, 0.9965, 0.994, 0.9931, 0.9933, 0.9941, 0.9953, 0.9966, 0.9978, 0.9988, 1)';
-const SETTLE = 'cubic-bezier(0.22, 1, 0.36, 1)';
-const FALLBACK_SPRING = 'cubic-bezier(0.34, 1.4, 0.64, 1)';
 const useIsomorphicLayoutEffect = typeof window === 'undefined' ? useEffect : useLayoutEffect;
 const clamp = (value: number, min: number, max: number) => Math.min(max, Math.max(min, value));
 const cssSize = (value: number | string) => (typeof value === 'number' ? `${value}px` : value);
@@ -72,12 +75,6 @@ const cssSize = (value: number | string) => (typeof value === 'number' ? `${valu
 const VIEWPORT_CLASS = 'relative -my-1.5 mx-[calc(var(--stepper-bleed)*-1)] overflow-hidden';
 const PANE_CLASS = 'box-border px-[var(--stepper-bleed)] py-1.5 outline-none';
 const FOOTER_CLASS = 'flex items-center justify-center gap-3 pt-5';
-
-function motionEase(): string {
-  return typeof CSS !== 'undefined' && CSS.supports?.('transition-timing-function', 'linear(0, 1)')
-    ? SPRING
-    : FALLBACK_SPRING;
-}
 
 function errorMessage(error: unknown): string {
   if (error instanceof Error && error.message) return error.message;
@@ -258,16 +255,9 @@ export function Stepper({
     const pane = paneRef.current;
     const leaving = leavingRef.current;
     const id = view.id;
-    const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    const mode = transition === 'none' ? 'none' : reduced ? 'fade' : transition;
-    let finished = false;
-    let timeout: number | undefined;
-    const finish = () => {
-      if (finished) return;
-      finished = true;
-      if (timeout !== undefined) window.clearTimeout(timeout);
+    const mode = transition === 'none' ? 'none' : prefersReducedMotion() ? 'fade' : transition;
+    const finish = () =>
       setView((state) => (state.id === id ? { ...state, previous: null } : state));
-    };
     if (leaving && pane && leaving.contains(document.activeElement)) {
       pane.focus({ preventScroll: true });
     }
@@ -280,47 +270,15 @@ export function Stepper({
         animation.cancel();
       });
     }
-    const from = heightRef.current;
-    const to = viewport.offsetHeight;
-    const easing = motionEase();
-    if (Math.abs(from - to) > 0.5) {
-      viewport.animate([{ height: `${from}px` }, { height: `${to}px` }], {
-        duration: reduced ? 200 : 560,
-        easing: reduced ? SETTLE : easing,
-      });
-    }
-    const axis = vertical ? 'Y' : 'X';
-    const shift = mode === 'slide' ? 36 : 0;
-    if (pane) {
-      if (shift) {
-        pane.animate(
-          [{ transform: `translate${axis}(${view.direction * shift}px)` }, { transform: 'none' }],
-          { duration: 560, easing },
-        );
-      }
-      pane.animate([{ opacity: 0 }, { opacity: 0, offset: 0.25 }, { opacity: 1 }], {
-        duration: 420,
-        easing: 'ease-out',
-      });
-    }
-    if (leaving) {
-      leaving.animate([{ opacity: 1 }, { opacity: 0 }], {
-        duration: 140,
-        easing: 'cubic-bezier(0.2, 0, 0.4, 1)',
-        fill: 'forwards',
-      });
-      const exit = leaving.animate(
-        [{ transform: 'none' }, { transform: `translate${axis}(${-view.direction * shift}px)` }],
-        { duration: 200, easing: 'cubic-bezier(0.4, 0, 1, 1)', fill: 'forwards' },
-      );
-      timeout = window.setTimeout(finish, 700);
-      exit.onfinish = finish;
-    } else {
-      finish();
-    }
-    return () => {
-      if (timeout !== undefined) window.clearTimeout(timeout);
-    };
+    resizeViewport(viewport, heightRef.current, viewport.offsetHeight);
+    return swapPanes({
+      entering: pane,
+      leaving,
+      direction: view.direction,
+      slide: mode === 'slide',
+      axis: vertical ? 'Y' : 'X',
+      finish,
+    });
   }, [view.id, transition, vertical]);
 
   useIsomorphicLayoutEffect(() => {
@@ -339,7 +297,7 @@ export function Stepper({
       glider.style.height = `${segment.offsetHeight}px`;
       glider.style.opacity = completed ? '0' : '1';
     };
-    place(placedRef.current && !window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+    place(placedRef.current && !prefersReducedMotion());
     placedRef.current = true;
     if (typeof ResizeObserver === 'undefined') return;
     const observer = new ResizeObserver(() => place(false));
