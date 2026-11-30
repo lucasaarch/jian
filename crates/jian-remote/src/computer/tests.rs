@@ -19,10 +19,11 @@ const SCREEN: &str = r#"while IFS= read -r line; do
   esac
 done"#;
 
-/// Starts, and then never answers a screenshot.
+/// Starts, and then never answers a screenshot. It becomes the sleeper (`exec`): a child of its own
+/// would outlive it. Where it is stuck, it writes its pid to the file that is its `$0`.
 const STUCK: &str = r#"while IFS= read -r line; do
   case "$line" in
-    *'"cmd":"geometry"'*) sleep 5 ;;
+    *'"cmd":"geometry"'*) echo $$ > "$0"; exec sleep 30 ;;
     *) echo '{"ok":true}' ;;
   esac
 done"#;
@@ -132,17 +133,18 @@ async fn a_seat_is_refused_a_screen_another_one_changed() {
 
 #[tokio::test]
 async fn a_stuck_action_is_given_up_and_its_helper_killed() {
-    let session = session(STUCK);
+    let pid_file = std::env::temp_dir().join(format!("jian-stuck-{}", std::process::id()));
+    let mut session = session(STUCK);
+    if let Some(command) = &mut session.command {
+        command.args.push(pid_file.to_string_lossy().into_owned());
+    }
     let cancel = CancellationToken::new();
     let screenshot = task(ComputerAction::Screenshot, "a", None);
-    let result = run_computer_task(
-        "t1",
-        &screenshot,
-        Duration::from_millis(300),
-        &cancel,
-        &session,
-    )
-    .await;
+    let result =
+        run_computer_task("t1", &screenshot, Duration::from_secs(2), &cancel, &session).await;
+    let pid = std::fs::read_to_string(&pid_file).expect("the helper got as far as being stuck");
+    let _ = std::fs::remove_file(&pid_file);
+    let pid = rustix::process::Pid::from_raw(pid.trim().parse().unwrap()).unwrap();
     assert!(result.timed_out);
     assert_eq!(result.exit_code, None);
     let outcome = result.computer.unwrap();
@@ -151,6 +153,13 @@ async fn a_stuck_action_is_given_up_and_its_helper_killed() {
         (Some(ComputerErrorCode::Timeout), Some(Delivery::Uncertain))
     );
     assert!(!session.helper_running().await);
+    // Forgotten is not enough: alive, it could still press something.
+    let mut tries = 0;
+    while rustix::process::test_kill_process(pid).is_ok() {
+        tries += 1;
+        assert!(tries < 100, "the helper is still alive");
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
 
     cancel.cancel();
     let result = run_computer_task(

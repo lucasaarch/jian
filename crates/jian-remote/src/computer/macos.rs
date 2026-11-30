@@ -42,7 +42,8 @@ pub fn hold_worker_awake() -> Option<std::process::Child> {
 
 /// A moment of declared user activity: wakes a sleeping display. Blocks for about 3 s.
 fn wake_display() {
-    if MAC {
+    // Not in a test: its helper says nothing of the screen, and the wake would outlast its limits.
+    if MAC && !cfg!(test) {
         let _ = std::process::Command::new("/usr/bin/caffeinate")
             .args(["-u", "-t", "3"])
             .status();

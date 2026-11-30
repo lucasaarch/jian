@@ -100,7 +100,7 @@ struct Inner {
 /// The worker's Computer Use state: the helper process, started on demand, and the seats using it.
 pub struct ComputerSession {
     inner: Mutex<Inner>,
-    command: Option<HelperCommand>,
+    pub(super) command: Option<HelperCommand>,
     seat_idle: Duration,
 }
 
