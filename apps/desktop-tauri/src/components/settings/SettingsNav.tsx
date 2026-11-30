@@ -43,7 +43,7 @@ export function SettingsNav({
   return (
     <nav
       aria-label="Settings"
-      className="grid flex-1 grid-cols-1 content-start gap-0.5 overflow-y-auto overscroll-none p-2 select-none"
+      className="under-toolbar grid flex-1 grid-cols-1 content-start gap-0.5 overflow-y-auto overscroll-none px-2 pb-2 select-none [--under-toolbar:0.5rem]"
     >
       <button type="button" onClick={onBack} className={`${row} mb-3`}>
         <ArrowLeft size={16} strokeWidth={1.75} aria-hidden="true" className="shrink-0" />

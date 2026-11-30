@@ -64,6 +64,8 @@ pub enum MessagePart {
         text: String,
         /// The call failed or was refused; the model is told so.
         is_error: bool,
+        /// How long it took, in milliseconds. `None` where that was not counted.
+        ms: Option<u64>,
     },
     /// Content of the old Jian that the core has no part for yet (an attachment, a reaction),
     /// kept as it was so nothing is lost. `kind` names what it was; `json` is its JSON text.
@@ -240,12 +242,14 @@ mod tests {
             id: "c1".into(),
             text: kept,
             is_error: false,
+            ms: None,
         };
         assert!(MessageParts::new(vec![part]).is_ok());
         let over = MessagePart::ToolResult {
             id: "c1".into(),
             text: "x".repeat(MAX_TOOL_RESULT_BYTES + 1),
             is_error: false,
+            ms: None,
         };
         assert_eq!(MessageParts::new(vec![over]), Err(PartsError::TooLong));
     }

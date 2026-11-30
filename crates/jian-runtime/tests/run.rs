@@ -15,8 +15,8 @@ use jian_core::{
 use jian_exec::{Executor, Scope};
 use jian_llm::{CacheHold, Event, LlmError, Part, StopReason, Usage};
 use jian_runtime::{
-    ArtifactEvent, MachineSlot, ModelRef, OBJECTIVE_TOOLS, Outcome, RunConfig, RunEvent, RunEvents,
-    Runner, SUBAGENT_TOOLS, Tools, standard_tools, system_now_ms,
+    Activity, ArtifactEvent, MachineSlot, ModelRef, OBJECTIVE_TOOLS, Outcome, RunConfig, RunEvent,
+    RunEvents, Runner, SUBAGENT_TOOLS, Tools, standard_tools, system_now_ms,
 };
 use jian_skills::Catalog;
 use jian_store::{
@@ -167,6 +167,7 @@ struct Parts<'a> {
     events: Recorder,
     config: RunConfig,
     tools: Tools,
+    fast: bool,
     now: fn() -> i64,
 }
 
@@ -184,6 +185,7 @@ impl<'a> Parts<'a> {
                 ..RunConfig::default()
             },
             tools: standard_tools(),
+            fast: false,
             now: system_now_ms,
         }
     }
@@ -218,7 +220,7 @@ impl<'a> Parts<'a> {
                 context_window: 100_000,
                 max_output: 8_192,
                 effort: None,
-                fast: false,
+                fast: self.fast,
                 price: None,
             },
             tools: &tools,
@@ -1289,6 +1291,10 @@ async fn a_nearly_full_conversation_is_summarized_when_the_agent_says_so() {
     assert!(told_of(&requests[1]).contains("Write the record"));
     let system: String = requests[2].system.iter().map(|b| b.text.as_str()).collect();
     assert!(system.contains("Goal: ripe pears."));
+    assert_eq!(
+        activities(&parts),
+        [Activity::Summarizing, Activity::Summarized]
+    );
     // Beside what is held there is always room for the answer, and no more is asked for than that.
     for request in &requests {
         let held = told_of(request).len() as u64 / 4;
@@ -1335,6 +1341,10 @@ async fn a_summary_that_fails_is_not_asked_for_again_at_once() {
         .latest_checkpoint(&set.side.ctx, &set.thread)
         .await;
     assert!(checkpoint.unwrap().is_none());
+    assert_eq!(
+        activities(&parts),
+        [Activity::Summarizing, Activity::NotSummarized]
+    );
     set.test.stop().await;
 }
 
@@ -1634,7 +1644,150 @@ async fn a_model_that_cannot_be_reached_is_waited_for_and_what_was_done_stays_do
     // The same request, word for word: what was cached of it is read again.
     let requests = parts.provider.requests();
     assert_eq!(requests[2], requests[4]);
+    // Who listens knows that it waits, and that it no longer does.
+    assert_eq!(
+        activities(&parts),
+        [
+            Activity::Retrying,
+            Activity::Answering,
+            Activity::Retrying,
+            Activity::Retrying,
+            Activity::Answering,
+        ]
+    );
     set.test.stop().await;
+}
+
+/// A plan may have none of it, and its limits are its own: waiting for it would be waiting for
+/// nothing, while the usual speed is there.
+#[tokio::test]
+async fn a_fast_answer_that_is_refused_is_asked_for_at_the_usual_speed_for_the_rest_of_the_run() {
+    let refusals = [
+        LlmError::RateLimited { retry_after: None },
+        LlmError::Overloaded,
+        LlmError::SubscriptionLimit { resets_at: None },
+        LlmError::InvalidRequest("fast mode is not enabled".to_owned()),
+    ];
+    for refusal in refusals {
+        let set = setup().await;
+        let turns = vec![
+            vec![Script::Fail(refusal)],
+            shell("c1", "make once"),
+            say("built"),
+        ];
+        let mut parts = Parts::new(&set, turns, FakeMachineScript::default());
+        parts.fast = true;
+        // It would never come to be waited for.
+        parts.config.retry_wait = Duration::from_hours(1);
+        let slot = parts.slot();
+        assert_eq!(parts.run(&slot).await, Outcome::Done);
+        let asked = parts.provider.requests();
+        let fast: Vec<bool> = asked.iter().map(|request| request.params.fast).collect();
+        assert_eq!(fast, [true, false, false]);
+        assert_eq!(activities(&parts), [Activity::StandardSpeed]);
+        set.test.stop().await;
+    }
+}
+
+/// It is told to whoever listens and to nobody else: the tool is called without it, and so is what
+/// is kept of the call. Sent back to the model, the call is as the model wrote it.
+#[tokio::test]
+async fn what_a_call_is_for_is_told_and_neither_run_nor_kept() {
+    let set = setup().await;
+    let input = json!({ "command": "aws ce get", "doing": " Analyzing EC2 costs… \nignored" });
+    let turns = vec![
+        call("c1", "shell", input.clone()),
+        call(
+            "c2",
+            "remember",
+            json!({ "doing": 1, "key": "k", "content": "it costs" }),
+        ),
+        say("Cheap."),
+    ];
+    let parts = Parts::new(&set, turns, FakeMachineScript::default());
+    let slot = parts.slot();
+    assert_eq!(parts.run(&slot).await, Outcome::Done);
+    let told = Activity::Doing("Analyzing EC2 costs".to_owned());
+    assert_eq!(activities(&parts), [told]);
+    assert_eq!(parts.executor.commands(), ["aws ce get"]);
+    let thread = thread_parts(&set).await;
+    let kept = thread.iter().flat_map(|(_, parts)| parts);
+    let kept: Vec<&str> = kept
+        .filter_map(|part| match part {
+            MessagePart::ToolCall { name, input, .. } if name == "shell" => Some(input.as_str()),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(kept, [r#"{"command":"aws ce get"}"#]);
+
+    let requests = parts.provider.requests();
+    let takes = |name: &str| {
+        let mut tools = requests[0].tools.iter();
+        tools.find(|tool| tool.name == name).unwrap().input_schema["properties"].clone()
+    };
+    assert!(takes("shell").get("doing").is_some());
+    assert!(takes("remember").get("doing").is_none());
+    let system: String = requests[0].system.iter().map(|b| b.text.as_str()).collect();
+    assert!(system.contains("`doing`"));
+    let back = requests[1].messages.iter().flat_map(|m| &m.parts);
+    let back = back.filter_map(|part| match part {
+        Part::ToolUse { input, .. } => Some(input),
+        _ => None,
+    });
+    assert_eq!(back.collect::<Vec<_>>(), [&input]);
+    set.test.stop().await;
+}
+
+/// The same look twice is the same, whatever it is said to be for.
+#[tokio::test]
+async fn saying_it_otherwise_does_not_make_a_call_another_one() {
+    let set = setup().await;
+    let look = |id: &str, doing: &str| {
+        call(
+            id,
+            "shell",
+            json!({ "command": "cat long", "doing": doing }),
+        )
+    };
+    let turns = vec![look("c1", "Reading it"), look("c2", "Once more"), say("ok")];
+    let machine = FakeMachineScript {
+        output: "some words\n".repeat(100),
+        ..FakeMachineScript::default()
+    };
+    let parts = Parts::new(&set, turns, machine);
+    let slot = parts.slot();
+    assert_eq!(parts.run(&slot).await, Outcome::Done);
+    let given = tool_results(&thread_parts(&set).await);
+    assert!(given[0].0.contains("some words"), "{given:?}");
+    assert!(!given[1].0.contains("some words"), "{given:?}");
+    set.test.stop().await;
+}
+
+/// Where the speed was not why, what is told is why.
+#[tokio::test]
+async fn a_refusal_that_was_not_for_the_speed_still_ends_the_run() {
+    let set = setup().await;
+    let turns = vec![
+        vec![Script::Fail(LlmError::Auth)],
+        vec![Script::Fail(LlmError::Auth)],
+        say("never asked for"),
+    ];
+    let mut parts = Parts::new(&set, turns, FakeMachineScript::default());
+    parts.fast = true;
+    let slot = parts.slot();
+    let why = LlmError::Auth.to_string();
+    assert_eq!(parts.run(&slot).await, Outcome::Failed(why));
+    assert_eq!(parts.provider.streams(), 2);
+    set.test.stop().await;
+}
+
+fn activities(parts: &Parts<'_>) -> Vec<Activity> {
+    let heard = parts.events.0.lock().unwrap();
+    let activity = |event: &RunEvent| match event {
+        RunEvent::Activity(activity) => Some(activity.clone()),
+        _ => None,
+    };
+    heard.iter().filter_map(activity).collect()
 }
 
 #[tokio::test]
@@ -1915,6 +2068,7 @@ async fn a_result_of_the_agents_other_thread_is_not_there_to_be_read() {
             id: format!("c{n}"),
             text: "elsewhere".to_owned(),
             is_error: false,
+            ms: None,
         };
         let parts = MessageParts::new(vec![result]).unwrap();
         let posted = db.post_agent_message(&set.side.ctx, &other, &set.agent, parts, None);
@@ -2131,6 +2285,7 @@ async fn wrote(set: &Setup, run: &str, calls: &[(&str, serde_json::Value, &str, 
             id: "call_0".to_owned(),
             text: (*text).to_owned(),
             is_error: *is_error,
+            ms: None,
         };
         for (half, part) in [("a", call), ("r", result)] {
             let key = Some(format!("run:{run}:{n}:{half}"));

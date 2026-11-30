@@ -1,27 +1,39 @@
-import type { AgentSummary } from '@jian/protocol';
+import type { ActivityKind, AgentSummary } from '@jian/protocol';
 import { motion, useReducedMotion } from 'motion/react';
-import { useMemo } from 'react';
+import { useMemo, useState } from 'react';
 import { useContextFill } from '../../hooks/useInspector';
-import { useAgentModel, useCompact, useHome, useThread } from '../../hooks/useThreads';
+import { useAgentModel, useHome, useThread } from '../../hooks/useThreads';
 import { blocksOf, isAsking } from '../../lib/blocks';
 import { keepingPace, modelOf } from '../../lib/efforts';
 import { answerKey } from '../../lib/questions';
 import { activeRun, toolLabel, toolUses } from '../../lib/thread';
-import { useChatStore } from '../../stores/chatStore';
+import { isTalking, useChatStore } from '../../stores/chatStore';
 import { AgentFace } from '../AgentFace';
 import { AgentHero } from '../AgentHero';
 import { Button } from '../Button';
 import type { Mood } from '../bot/botLife';
+import { Veil } from '../Veil';
 import { Composer } from './Composer';
 import { ContextRing } from './ContextRing';
 import { EffortPicker } from './EffortPicker';
 import { FastToggle } from './FastToggle';
 import { MessageList } from './MessageList';
 import { ModelPicker } from './ModelPicker';
+import { useHeight } from './useHeight';
 import { useStickToEnd } from './useStickToEnd';
 
 const settle = [0.23, 1, 0.32, 1] as const;
 const NONE: never[] = [];
+
+/** What the agent is at, or just ended, besides answering. */
+const notes: Partial<Record<ActivityKind, string>> = {
+  summarizing: 'Summarizing the conversation…',
+  summarized: 'Conversation summarized',
+  nothing_to_summarize: 'Nothing to summarize yet',
+  not_summarized: 'The conversation could not be summarized',
+  retrying: 'The provider is busy. Trying again…',
+  standard_speed: 'Fast is not available now. Answering at the usual speed',
+};
 
 /** The agent's home: one conversation with it, which goes on. Or, of its work, the one opened. */
 export function AgentHome({
@@ -115,8 +127,18 @@ function Conversation({
   entering: boolean;
   onOpenThread: (threadId: string) => void;
 }) {
-  const { query, chooseMachine, subagents, stopSubagent, send, answer, stop, loadOlder } =
-    useThread(gatewayUrl, threadId, agent.id);
+  const {
+    query,
+    compacting,
+    compact,
+    chooseMachine,
+    subagents,
+    stopSubagent,
+    send,
+    answer,
+    stop,
+    loadOlder,
+  } = useThread(gatewayUrl, threadId, agent.id);
   const {
     accounts,
     failed: modelsFailed,
@@ -124,10 +146,16 @@ function Conversation({
     choose,
   } = useAgentModel(gatewayUrl, agent.id, agent.canManage);
   const { data: context } = useContextFill(gatewayUrl, threadId, agent.id);
-  const compact = useCompact(gatewayUrl, threadId, agent.id);
+
   const draft = useChatStore((store) => store.drafts[threadId] ?? '');
   const outgoing = useChatStore((store) => store.outbox[threadId]) ?? NONE;
-  const speech = useChatStore((store) => store.speech[threadId] ?? '');
+  const heard = useChatStore((store) => store.speech[threadId]);
+  const voiced = useChatStore((store) => store.voiced);
+  const noted = useChatStore((store) => store.doing[threadId]);
+  const task = useChatStore((store) => store.tasks[threadId]);
+  const [writing, setWriting] = useState(false);
+  const [footer, setFooter] = useState<HTMLElement | null>(null);
+  const footerHeight = useHeight(footer);
   const lost = useChatStore((store) => store.connection === 'lost');
   const setDraft = useChatStore((store) => store.setDraft);
 
@@ -151,26 +179,41 @@ function Conversation({
         .filter(({ name, outcome }) => outcome === 'working' && name !== 'ask')
         .at(-1)
     : undefined;
-  const talking = speech.trim() !== '';
-  const mood: Mood = run ? (talking ? 'talking' : 'thinking') : failed ? 'down' : 'idle';
+  const talking = isTalking(heard) || writing;
+  // Once the message it became is here, it is that one.
+  const speech = messages.some(({ id }) => id === heard?.messageId) ? undefined : heard;
+  const note = compacting ? 'summarizing' : noted;
+  const summarizing = note === 'summarizing';
+  // What it says is still being written a little after it was all heard.
+  const mood: Mood = talking
+    ? 'talking'
+    : summarizing || run
+      ? 'thinking'
+      : failed
+        ? 'down'
+        : 'idle';
   const doing = lost
     ? 'Reconnecting…'
-    : !run
-      ? isAsking(blocks)
-        ? 'Waiting for your answer'
-        : ''
-      : talking
-        ? ''
-        : run.state === 'waiting'
-          ? 'Waiting for its subagents…'
-          : tool
-            ? `${toolLabel(tool.name)}…`
-            : 'Thinking…';
+    : note
+      ? (notes[note] ?? '')
+      : !run
+        ? isAsking(blocks)
+          ? 'Waiting for your answer'
+          : ''
+        : talking
+          ? ''
+          : run.state === 'waiting'
+            ? 'Waiting for its subagents…'
+            : task
+              ? `${task}…`
+              : tool
+                ? `${toolLabel(tool.name)}…`
+                : 'Thinking…';
 
   const empty = messages.length === 0 && outgoing.length === 0 && !run && !failed;
 
   return (
-    <>
+    <div className="relative flex min-h-0 flex-1 flex-col">
       {empty ? (
         <Empty
           agent={agent}
@@ -185,11 +228,11 @@ function Conversation({
           onScroll={(event) => {
             if (event.currentTarget.scrollTop < 400 && query.data?.older) loadOlder();
           }}
-          className="min-h-0 flex-1 overflow-x-hidden overflow-y-auto overscroll-none [overflow-anchor:none]"
+          className="under-toolbar min-h-0 flex-1 overflow-x-hidden overflow-y-auto overscroll-none [overflow-anchor:none]"
         >
           <div
             ref={setContent}
-            className="mx-auto flex min-h-full w-full max-w-3xl flex-col justify-end px-5 pt-2 pb-8"
+            className="mx-auto flex min-h-full w-full max-w-3xl flex-col justify-end px-5 pt-9 pb-3"
           >
             <MessageList
               agent={agent}
@@ -197,6 +240,8 @@ function Conversation({
               arrived={arrived}
               outgoing={outgoing}
               speech={speech}
+              voiced={voiced}
+              onWriting={setWriting}
               actions={{
                 onRetry: ({ text, clientKey }) => void send(text, clientKey),
                 onAnswer: (text) => {
@@ -205,7 +250,7 @@ function Conversation({
                 },
                 onChooseMachine: (machine) => {
                   scrollToEnd();
-                  void chooseMachine(machine);
+                  return chooseMachine(machine);
                 },
                 onOpenSubagent: (subagent) => onOpenThread(subagent.threadId),
                 onStopSubagent: stopSubagent,
@@ -221,67 +266,85 @@ function Conversation({
                 </Button>
               </div>
             ) : null}
+            {/* What is last in it can be read over the composer, which floats over the rest. */}
+            <div aria-hidden="true" className="shrink-0" style={{ height: footerHeight }} />
           </div>
         </div>
       )}
       {query.data ? (
-        <div className="mx-auto w-full max-w-3xl px-5 pb-5">
-          {/* The agent itself, sat on what is written to it. */}
-          <div className="flex items-end gap-2 pl-3 select-none">
-            {empty ? null : (
-              <motion.div layoutId="agent-face" layoutDependency="seat">
-                <AgentFace
-                  agent={agent}
-                  pettable
-                  mood={mood}
-                  className="-mb-1.5 size-14 text-xl font-semibold"
+        <div
+          ref={setFooter}
+          className={empty ? '' : 'pointer-events-none absolute inset-x-0 bottom-0'}
+        >
+          {empty ? null : <Veil edge="bottom" className="-top-20 bottom-0" />}
+          <div className="relative mx-auto w-full max-w-3xl px-5 pb-5">
+            {/* The agent itself, sat on what is written to it. */}
+            <div className="flex items-end gap-2 pl-3 select-none">
+              {empty ? null : (
+                <motion.div
+                  layoutId="agent-face"
+                  layoutDependency="seat"
+                  className="pointer-events-auto"
+                >
+                  <AgentFace
+                    agent={agent}
+                    pettable
+                    mood={mood}
+                    className="-mb-1.5 size-14 text-xl font-semibold"
+                  />
+                </motion.div>
+              )}
+              <p
+                role="status"
+                className="min-w-0 truncate pb-2 text-[13px] text-muted first-letter:uppercase"
+              >
+                {doing}
+              </p>
+            </div>
+            <div className="pointer-events-auto">
+              <Composer
+                agentName={agent.name}
+                value={draft}
+                working={run !== undefined}
+                onChange={(text) => setDraft(threadId, text)}
+                onSend={(text) => {
+                  scrollToEnd();
+                  void send(text);
+                }}
+                onStop={() => {
+                  if (run) stop(run.id);
+                }}
+              >
+                <ContextRing
+                  context={context}
+                  working={working || summarizing}
+                  onSummarize={compact}
                 />
-              </motion.div>
-            )}
-            <p
-              role="status"
-              className="min-w-0 truncate pb-2 text-[13px] text-muted first-letter:uppercase"
-            >
-              {doing}
-            </p>
+                <ModelPicker
+                  accounts={accounts}
+                  failed={modelsFailed}
+                  chosen={chosen}
+                  onChoose={(choice) => choose(keepingPace(accounts, choice, chosen))}
+                />
+                <EffortPicker
+                  model={modelOf(accounts, chosen)}
+                  chosen={chosen}
+                  onChange={(effort) => {
+                    if (chosen) choose({ ...chosen, effort });
+                  }}
+                />
+                <FastToggle
+                  model={modelOf(accounts, chosen)}
+                  chosen={chosen}
+                  onChange={(fast) => {
+                    if (chosen) choose({ ...chosen, fast });
+                  }}
+                />
+              </Composer>
+            </div>
           </div>
-          <Composer
-            agentName={agent.name}
-            value={draft}
-            working={run !== undefined}
-            onChange={(text) => setDraft(threadId, text)}
-            onSend={(text) => {
-              scrollToEnd();
-              void send(text);
-            }}
-            onStop={() => {
-              if (run) stop(run.id);
-            }}
-          >
-            <ContextRing context={context} working={working} onSummarize={() => compact.mutate()} />
-            <ModelPicker
-              accounts={accounts}
-              failed={modelsFailed}
-              chosen={chosen}
-              onChoose={(choice) => choose(keepingPace(accounts, choice, chosen))}
-            />
-            <EffortPicker
-              model={modelOf(accounts, chosen)}
-              chosen={chosen}
-              onChange={(effort) => {
-                if (chosen) choose({ ...chosen, effort });
-              }}
-            />
-            <FastToggle
-              model={modelOf(accounts, chosen)}
-              chosen={chosen}
-              onChange={(fast) => {
-                if (chosen) choose({ ...chosen, fast });
-              }}
-            />
-          </Composer>
         </div>
       ) : null}
-    </>
+    </div>
   );
 }

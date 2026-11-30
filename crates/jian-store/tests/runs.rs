@@ -306,6 +306,7 @@ async fn result_in(test: &TestDb, side: &Side, thread: &ThreadId, agent: &AgentI
             id: "c1".to_owned(),
             text: "in a message".to_owned(),
             is_error: false,
+            ms: None,
         },
     ];
     let posted = test

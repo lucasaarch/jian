@@ -17,5 +17,14 @@ export const cost = (microUsd: number) =>
 /** A moment, in the person's own time. */
 export const when = (iso: string) => moment.format(new Date(iso));
 
+/** How long something took, as it is read at a glance: 0.4s, 12s, 3m 05s. */
+export function took(ms: number): string {
+  if (ms < 100) return '<0.1s';
+  if (ms < 9_950) return `${(ms / 1000).toFixed(1)}s`;
+  const seconds = Math.round(ms / 1000);
+  if (seconds < 60) return `${seconds}s`;
+  return `${Math.floor(seconds / 60)}m ${String(seconds % 60).padStart(2, '0')}s`;
+}
+
 export const percent = (part: number, whole: number) =>
   whole > 0 ? Math.min(100, Math.round((part * 100) / whole)) : 0;

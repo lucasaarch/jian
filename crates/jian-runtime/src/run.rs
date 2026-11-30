@@ -130,6 +130,27 @@ pub enum RunEvent {
     Subagent(Subagent),
     /// An artifact tool wrote or is writing an artifact of the run's thread.
     Artifact(ArtifactEvent),
+    /// It began or ended something else.
+    Activity(Activity),
+}
+
+/// What a run is at, besides writing and using tools.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Activity {
+    /// What its calls are for, in the model's own words.
+    Doing(String),
+    /// It turns the conversation into a summary.
+    Summarizing,
+    /// The summary is written.
+    Summarized,
+    /// The summary could not be written.
+    NotSummarized,
+    /// The model's provider did not answer: it waits, and asks again.
+    Retrying,
+    /// The provider answers again.
+    Answering,
+    /// The provider would not answer faster: it goes on at the usual speed.
+    StandardSpeed,
 }
 
 /// Whoever listens to a run. It must not fail the run: a listener that cannot deliver drops
@@ -263,14 +284,7 @@ impl Runner<'_> {
         } else {
             None
         };
-        let system = system_blocks(
-            &agent,
-            stranger,
-            self.tools,
-            project.as_ref(),
-            &skills,
-            context.summary.as_deref(),
-        );
+
         // A stranger's run has nothing to load, and is told nothing of what the agent has.
         let loads = if stranger {
             Vec::new()
@@ -280,6 +294,15 @@ impl Runner<'_> {
                 .await?
         };
         let catalog = ToolCatalog::new(self.tools, !loads.is_empty());
+        let system = system_blocks(
+            &agent,
+            stranger,
+            self.tools,
+            catalog.any_tells(),
+            project.as_ref(),
+            &skills,
+            context.summary.as_deref(),
+        );
         let mut loads = kept(loads, &catalog);
         let more = catalog.line();
         let mut session = Session::new(system, context.summary.is_some(), catalog);
@@ -439,7 +462,7 @@ impl Runner<'_> {
             params: Params {
                 max_tokens: session.answer_room(self.model.context_window, self.output()),
                 effort: self.model.effort,
-                fast: self.model.fast,
+                fast: self.model.fast && !session.slow,
                 cache: Some(Cache {
                     // A subagent's steps follow one another; a person goes away and comes back.
                     hold: if run.origin == RunOrigin::Subagent {
@@ -546,6 +569,9 @@ impl Runner<'_> {
             session.failed();
             return Ok(());
         }
+        self.events
+            .emit(RunEvent::Activity(Activity::Summarizing))
+            .await;
         let mut request = self.request(run, session);
         push(
             &mut request.messages,
@@ -555,9 +581,14 @@ impl Runner<'_> {
         let most = self.output().min(SUMMARY_TOKENS);
         request.params.max_tokens = session.answer_room(self.model.context_window, most);
         let Asked {
-            out, failed, plain, ..
+            out,
+            failed,
+            plain,
+            slow,
+            ..
         } = self.ask(run, &request, false, THREAD_COMPACT_KIND).await?;
         session.plain |= plain;
+        session.slow |= slow;
         let summary = out.text.trim();
         // Cut short or turned into a call, it is not a record to go on from.
         if failed.is_none() && out.stop == StopReason::EndTurn && !summary.is_empty() {
@@ -572,8 +603,14 @@ impl Runner<'_> {
             let names: Vec<String> = loads.into_iter().map(|load| load.name).collect();
             session.words = self.peoples_words(run, session.turn_from).await?;
             session.restart(summary, &names);
+            self.events
+                .emit(RunEvent::Activity(Activity::Summarized))
+                .await;
         } else {
             session.failed();
+            self.events
+                .emit(RunEvent::Activity(Activity::NotSummarized))
+                .await;
         }
         self.db.release_compaction(self.ctx, &run.thread).await
     }
@@ -606,12 +643,16 @@ impl Runner<'_> {
         if asked.too_long && session.too_long(window, output) {
             measured = session.measure();
             let first = asked.spent;
+            session.slow |= asked.slow;
+            let slow = asked.slow;
             asked = self
                 .ask(run, &self.request(run, session), true, RUN_KIND)
                 .await?;
             asked.spent += first;
+            asked.slow |= slow;
         }
         session.plain |= asked.plain;
+        session.slow |= asked.slow;
         let Asked {
             out, spent, failed, ..
         } = asked;
@@ -646,6 +687,7 @@ impl Runner<'_> {
             said.push(MessagePart::Text(step.text.clone()));
         }
         for call in &step.calls {
+            let (call, _) = session.catalog().apart(call);
             let input = call.input.to_string();
             let big = input.len() > MAX_TOOL_INPUT_BYTES;
             said.push(MessagePart::ToolCall {

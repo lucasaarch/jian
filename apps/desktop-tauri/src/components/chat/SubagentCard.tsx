@@ -1,6 +1,8 @@
 import { Collapsible } from '@base-ui/react/collapsible';
 import type { AgentSummary, SubagentView } from '@jian/protocol';
 import { ArrowUpRight, ChevronRight, Square } from 'lucide-react';
+import { took } from '../../lib/format';
+import { useChatStore } from '../../stores/chatStore';
 import { AgentFace } from '../AgentFace';
 import { Button } from '../Button';
 import type { Mood } from '../bot/botLife';
@@ -26,7 +28,9 @@ export function SubagentCard({
   onOpen: () => void;
   onStop: () => void;
 }) {
-  const { said, mood } = states[subagent.state];
+  const { said: state, mood } = states[subagent.state];
+  const task = useChatStore(({ tasks }) => tasks[subagent.threadId]);
+  const said = subagent.state === 'running' && task ? `${task}…` : state;
   const [title = ''] = subagent.brief.trim().split('\n');
 
   return (
@@ -43,6 +47,12 @@ export function SubagentCard({
             className={`text-xs ${subagent.state === 'failed' ? 'text-bad' : 'text-muted'}`}
           >
             {said}
+            {subagent.finishedAt ? (
+              <span className="tabular-nums">
+                {' in '}
+                {took(Date.parse(subagent.finishedAt) - Date.parse(subagent.createdAt))}
+              </span>
+            ) : null}
           </p>
         </div>
         {subagent.state === 'running' ? (

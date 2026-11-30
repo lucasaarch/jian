@@ -32,12 +32,12 @@ use jian_exec::{Executor, Scope};
 use jian_plugin_api::PluginRegistry;
 use jian_protocol::artifacts::ArtifactWriting;
 use jian_protocol::client::DeltaPayload;
-use jian_protocol::runs::RunDelta;
+use jian_protocol::runs::{ActivityKind, AgentActivity, RunDelta};
 pub use jian_runtime::RUN_KIND;
 use jian_runtime::{
-    ARTIFACT_TOOLS, ASK, ArtifactEvent, MAX_SUBAGENT_DEPTH, MachineSlot, ModelRef, OBJECTIVE_TOOLS,
-    Outcome, RunConfig, RunEvent, RunEvents, Runner, SUBAGENT_TOOLS, WAKE_TOOLS, machine_tool,
-    queue_compaction_if_due, standard_tools, system_now_ms,
+    ARTIFACT_TOOLS, ASK, Activity, ArtifactEvent, MAX_SUBAGENT_DEPTH, MachineSlot, ModelRef,
+    OBJECTIVE_TOOLS, Outcome, RunConfig, RunEvent, RunEvents, Runner, SUBAGENT_TOOLS, WAKE_TOOLS,
+    machine_tool, queue_compaction_if_due, standard_tools, system_now_ms,
 };
 use jian_skills::Catalog;
 use jian_store::{
@@ -362,6 +362,24 @@ impl RunEvents for Listener<'_> {
                         .await;
                 }
                 RunEvent::Artifact(event) => self.artifact(event).await,
+                RunEvent::Activity(activity) => {
+                    let (kind, text) = match activity {
+                        Activity::Doing(text) => (ActivityKind::Doing, Some(text)),
+                        Activity::Summarizing => (ActivityKind::Summarizing, None),
+                        Activity::Summarized => (ActivityKind::Summarized, None),
+                        Activity::NotSummarized => (ActivityKind::NotSummarized, None),
+                        Activity::Retrying => (ActivityKind::Retrying, None),
+                        Activity::Answering => (ActivityKind::Answering, None),
+                        Activity::StandardSpeed => (ActivityKind::StandardSpeed, None),
+                    };
+                    let activity = AgentActivity {
+                        agent_id: self.run.agent.to_string(),
+                        thread_id: self.run.thread.to_string(),
+                        kind,
+                        text,
+                    };
+                    self.send(DeltaPayload::AgentActivity(activity)).await;
+                }
             }
         })
     }

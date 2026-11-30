@@ -2,6 +2,7 @@
 //! the run on one that cannot answer yet.
 
 use std::sync::{Mutex, MutexGuard, PoisonError};
+use std::time::Instant;
 
 use jian_core::MessagePart;
 use jian_llm::{Part, Role, ToolCall};
@@ -10,7 +11,7 @@ use jian_store::{Run, RunOrigin, RunState, StoreError};
 use serde_json::{Value, json};
 
 use super::step::{Answered, Step};
-use super::{Outcome, RunEvent, Runner};
+use super::{Activity, Outcome, RunEvent, Runner};
 use crate::catalog::FIND;
 use crate::guard::{GuardState, Guarded, MAX_REFUSALS, refusal, ruled_out, shows_credentials};
 use crate::in_run::{Session, push, summary_from};
@@ -32,6 +33,11 @@ pub(super) enum Exec {
     /// The call cannot answer yet: the run parks on it until the job that goes on (queued by
     /// whatever ends the wait) finds it can.
     Park,
+}
+
+/// How long it has been since `began`, in milliseconds.
+pub(super) fn millis(began: Instant) -> u64 {
+    u64::try_from(began.elapsed().as_millis()).unwrap_or(u64::MAX)
 }
 
 /// What became of a call of a tool the run has.
@@ -75,14 +81,23 @@ impl Runner<'_> {
         let room = result_room(self.model.context_window);
         while step.results.len() < step.calls.len() {
             let at = step.results.len();
+            let (_, doing) = session.catalog().apart(&step.calls[at]);
+            if let Some(doing) = doing {
+                let doing = Activity::Doing(doing);
+                self.events.emit(RunEvent::Activity(doing)).await;
+            }
             let done = if step.too_big[at] {
                 let text = "the call's input is over 64 KiB".to_owned();
-                vec![Exec::Result(text, true)]
+                vec![(Exec::Result(text, true), None)]
             } else {
                 match self.together(step, at, session) {
                     0 | 1 => {
-                        let call = step.calls[at].clone();
-                        vec![self.execute(run, &call, step, skills, session).await?]
+                        let (call, _) = session.catalog().apart(&step.calls[at]);
+                        let began = Instant::now();
+                        // Gone on with after a wait, it would count from here and not from its start.
+                        let resumed = run.resume.is_some() && step.parts.is_empty();
+                        let exec = self.execute(run, &call, step, skills, session).await?;
+                        vec![(exec, (!resumed).then(|| millis(began)))]
                     }
                     many => {
                         self.side_by_side(run, step, at..at + many, skills, session)
@@ -90,8 +105,8 @@ impl Runner<'_> {
                     }
                 }
             };
-            for exec in done {
-                let call = step.calls[step.results.len()].clone();
+            for (exec, ms) in done {
+                let (call, _) = session.catalog().apart(&step.calls[step.results.len()]);
                 let (text, is_error, loads) = match exec {
                     Exec::Result(text, is_error) => (text, is_error, Vec::new()),
                     Exec::Loaded(text, names) => (text, false, names),
@@ -118,6 +133,7 @@ impl Runner<'_> {
                     full: text,
                     kept,
                     loads,
+                    ms,
                 });
             }
         }
@@ -143,6 +159,7 @@ impl Runner<'_> {
                 id: r.id.clone(),
                 text: r.text.clone(),
                 is_error: r.is_error,
+                ms: r.ms,
             });
             results.push(Part::ToolResult {
                 id: r.id.clone(),

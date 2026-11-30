@@ -19,6 +19,7 @@ const laptop: MachineChoice = {
   current: false,
 };
 const office: MachineChoice = { ...laptop, id: 'mch_2', name: 'Office PC', os: 'windows' };
+const rack: MachineChoice = { ...laptop, id: 'mch_3', name: 'Build box', os: 'linux' };
 
 const meta = {
   title: 'Components/Chat/Machine Question',
@@ -30,7 +31,7 @@ const meta = {
       </div>
     ),
   ],
-  args: { machines: [cloud, laptop, office], answer: null, onAnswer: fn() },
+  args: { machines: [cloud, laptop, office, rack], answer: null, onAnswer: fn(async () => {}) },
 } satisfies Meta<typeof MachineQuestion>;
 
 export default meta;
@@ -38,12 +39,9 @@ type Story = StoryObj<typeof meta>;
 
 export const Asks: Story = {
   play: async ({ canvas, args }) => {
-    const here = canvas.getByRole('button', { name: 'Work here' });
-    await expect(here).toBeDisabled();
     await expect(canvas.getByText('In the cloud, Linux. Where it works now')).toBeVisible();
     await expect(canvas.getByText('Connected, Windows')).toBeVisible();
-    await userEvent.click(canvas.getByRole('radio', { name: 'Ana’s laptop' }));
-    await userEvent.click(here);
+    await userEvent.click(canvas.getByRole('button', { name: 'Ana’s laptop' }));
     await expect(args.onAnswer).toHaveBeenCalledWith(laptop);
   },
 };
@@ -57,20 +55,21 @@ export const OnThisComputer: Story = {
 export const KeepsItsShape: Story = {
   render: function Answering(args) {
     const [answer, setAnswer] = useState<string | null>(null);
-    return <MachineQuestion {...args} answer={answer} onAnswer={(one) => setAnswer(workOn(one))} />;
+    return (
+      <MachineQuestion {...args} answer={answer} onAnswer={async (one) => setAnswer(workOn(one))} />
+    );
   },
   play: async ({ canvas }) => {
     const size = () => {
       const { width, height } = canvas.getByRole('form').getBoundingClientRect();
       return [width, height];
     };
-    await userEvent.click(canvas.getByRole('radio', { name: 'Office PC' }));
     const before = size();
-    await userEvent.click(canvas.getByRole('button', { name: 'Work here' }));
-    await expect(await canvas.findByText('Answered')).toBeVisible();
+    await userEvent.click(canvas.getByRole('button', { name: 'Office PC' }));
+    await expect(await canvas.findByText('Answered')).toBeInTheDocument();
     await expect(size()).toEqual(before);
-    await expect(canvas.getByRole('radio', { name: 'Office PC' })).toBeChecked();
-    await expect(canvas.getByRole('radio', { name: 'The gateway' })).toBeDisabled();
+    await expect(canvas.getByRole('button', { name: 'Office PC', pressed: true })).toBeDisabled();
+    await expect(canvas.getByRole('button', { name: 'The gateway' })).toBeDisabled();
   },
 };
 
@@ -78,7 +77,7 @@ export const KeepsItsShape: Story = {
 export const AnsweredElsewhere: Story = {
   args: { answer: 'wherever it is faster' },
   play: async ({ canvas }) => {
-    await expect(canvas.queryByRole('radio', { checked: true })).toBeNull();
+    await expect(canvas.queryByRole('button', { pressed: true })).toBeNull();
   },
 };
 

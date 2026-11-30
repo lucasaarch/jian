@@ -2,6 +2,7 @@ import type { AgentSummary } from '@jian/protocol';
 import { useChannels, useContextFill, useObjective, useSchedules } from '../../hooks/useInspector';
 import { useActivity, useCompact, useHome, useSubagents } from '../../hooks/useThreads';
 import { runsOf, workThreadsOf } from '../../lib/activity';
+import { useChatStore } from '../../stores/chatStore';
 import { useShellStore } from '../../stores/shellStore';
 import { AgentFace } from '../AgentFace';
 import { RoleBadge } from '../RoleBadge';
@@ -42,7 +43,7 @@ export function AgentInspector({ threadId, ...about }: About & { threadId?: stri
           onChange={(inspectorTab) => set({ inspectorTab })}
         />
       </ToolbarItem>
-      <div className="grid flex-1 grid-cols-1 content-start gap-7 overflow-y-auto overscroll-none px-4 pt-2 pb-8">
+      <div className="under-toolbar grid flex-1 grid-cols-1 content-start gap-7 overflow-y-auto overscroll-none px-4 pb-8 [--under-toolbar:0.5rem]">
         {tab === 'about' ? (
           <AgentFacts {...about} homeId={home.data?.id} />
         ) : shown ? (
@@ -62,6 +63,7 @@ function ConversationFacts({
   const { data: context, isError } = useContextFill(gatewayUrl, threadId, agent.id);
   const { objective, set, drop } = useObjective(gatewayUrl, threadId, agent.id);
   const compact = useCompact(gatewayUrl, threadId, agent.id);
+  const summarizing = useChatStore(({ doing }) => doing[threadId] === 'summarizing');
   const subagents = useSubagents(gatewayUrl, threadId);
   const activity = useActivity(gatewayUrl);
   const working =
@@ -70,7 +72,11 @@ function ConversationFacts({
   return (
     <>
       {context ? (
-        <ContextMeter context={context} working={working} onSummarize={() => compact.mutate()} />
+        <ContextMeter
+          context={context}
+          working={working || summarizing || compact.isPending}
+          onSummarize={() => compact.mutate()}
+        />
       ) : isError ? (
         <Section title="Context">
           <Nothing>It could not be read.</Nothing>

@@ -19,6 +19,8 @@ export const restPose: Pose = {
   gazeY: 0,
   blink: 0,
   joy: 0,
+  talk: 0,
+  round: 0,
   squeeze: 0,
   blush: 0,
   twirl: 0,

@@ -58,6 +58,19 @@ async fn overload_and_server_errors_before_the_first_byte_are_retried() {
     assert_eq!(fake.requests(), 3);
 }
 
+/// The usual speed is there meanwhile: the caller asks for that, and does not wait for this.
+#[tokio::test]
+async fn a_fast_answer_that_is_refused_is_not_asked_for_again_here() {
+    let body = r#"{"type":"error","error":{"type":"rate_limit_error","message":"no"}}"#;
+    let fake = Fake::start((0..3).map(|_| status(429, &[], body)).collect()).await;
+    let claude = provider(ProviderKind::Anthropic, &fake.url);
+    let mut request = ask();
+    request.params.fast = true;
+    let limited = LlmError::RateLimited { retry_after: None };
+    assert_eq!(claude.stream(&request).await.err(), Some(limited));
+    assert_eq!(fake.requests(), 1);
+}
+
 #[tokio::test]
 async fn retries_stop_after_the_configured_number() {
     let fake = Fake::start((0..5).map(|_| status(503, &[], "busy")).collect()).await;

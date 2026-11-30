@@ -31,7 +31,11 @@ text: string,
 /**
  * The call failed or was refused.
  */
-isError: boolean, } | { "type": "legacy", 
+isError: boolean, 
+/**
+ * How long it took, in milliseconds; `null` where that was not counted.
+ */
+ms: number | null, } | { "type": "legacy", 
 /**
  * What it was.
  */

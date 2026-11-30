@@ -5,7 +5,8 @@ import { type ToolUse, textOf } from './thread';
 
 /** What is shown of a conversation, one under the other. */
 export type Block =
-  | { type: 'person' | 'system' | 'text'; id: string; text: string }
+  | { type: 'person' | 'system'; id: string; text: string }
+  | { type: 'text'; id: string; text: string }
   | { type: 'tools'; id: string; uses: ToolUse[] }
   | { type: 'subagent'; id: string; use: ToolUse; subagent: SubagentView }
   | { type: 'question'; id: string; questions: Question[]; answer: string | null }

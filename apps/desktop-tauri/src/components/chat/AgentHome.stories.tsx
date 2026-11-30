@@ -1,4 +1,4 @@
-import type { AgentSummary, SubagentView } from '@jian/protocol';
+import type { ActivityKind, AgentSummary, SubagentView } from '@jian/protocol';
 import type { Meta, StoryObj } from '@storybook/react-vite';
 import { expect, fn, mocked, screen, userEvent, waitFor, within } from 'storybook/test';
 import { useLiveThreads } from '../../hooks/useThreads';
@@ -73,7 +73,9 @@ export const FirstMessage: Story = {
     await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('Thinking…'));
     gateway.hear({ type: 'run.delta', runId: 'run-1', threadId: THREAD, text: 'Hi, ' });
     gateway.hear({ type: 'run.delta', runId: 'run-1', threadId: THREAD, text: 'Mira is here.' });
-    await expect(await screen.findByText('Hi, Mira is here.')).toBeInTheDocument();
+    // Word by word, and not one that may go on.
+    const log = screen.getByRole('log');
+    await waitFor(() => expect(log).toHaveTextContent('Hi, Mira is'));
     gateway.hear({ type: 'message.created', ...message(91, 'agent', 'Hi, Mira is here.') });
     gateway.hear({
       type: 'run.updated',
@@ -83,7 +85,9 @@ export const FirstMessage: Story = {
       }),
     });
     // What was heard in pieces and what came whole are one message.
-    await waitFor(() => expect(screen.getAllByText('Hi, Mira is here.')).toHaveLength(1));
+    await waitFor(() => expect(screen.getAllByText('Hi, Mira is here.')).toHaveLength(1), {
+      timeout: 3000,
+    });
     // The answer was asked for with the message, and not again.
     await expect(mocked(gateway.api.postMessage).mock.calls[0][4]).toBe('agent-synthetic-1');
     await expect(gateway.api.startRun).not.toHaveBeenCalled();
@@ -169,8 +173,8 @@ export const ToolsAndReconnecting: Story = {
         }),
         message(5, 'agent', '', {
           parts: [
-            { type: 'toolResult', id: 'a', text: 'ok', isError: false },
-            { type: 'toolResult', id: 'b', text: 'no', isError: true },
+            { type: 'toolResult', id: 'a', text: 'ok', isError: false, ms: null },
+            { type: 'toolResult', id: 'b', text: 'no', isError: true, ms: null },
           ],
         }),
       ],
@@ -250,8 +254,7 @@ export const AsksAndIsAnswered: Story = {
   play: async () => {
     const form = await screen.findByRole('form', { name: 'Question' });
     await expect(screen.getByRole('status')).toHaveTextContent('Waiting for your answer');
-    await userEvent.click(within(form).getByRole('radio', { name: 'next' }));
-    await userEvent.click(within(form).getByRole('button', { name: 'Answer' }));
+    await userEvent.click(within(form).getByRole('button', { name: 'next' }));
     await expect(gateway.api.postMessage).toHaveBeenCalledWith(
       expect.any(String),
       expect.any(String),
@@ -262,7 +265,10 @@ export const AsksAndIsAnswered: Story = {
     // The card says it. Said again under it, it would be noise.
     await expect(screen.getAllByText('next')).toHaveLength(1);
     await expect(await within(form).findByText('Answered')).toBeVisible();
-    await expect(within(form).getByRole('radio', { name: 'next' })).toBeChecked();
+    await expect(within(form).getByRole('button', { name: 'next' })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
     // Asking is over, and is nothing the agent is at.
     await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('Thinking…'));
   },
@@ -284,7 +290,9 @@ export const AnsweredBefore: Story = {
     );
   },
   play: async () => {
-    await expect(await screen.findByRole('radio', { name: 'next' })).toBeChecked();
+    await expect(
+      await screen.findByRole('button', { name: 'next', pressed: true }),
+    ).toBeInTheDocument();
     await expect(screen.getAllByText('next')).toHaveLength(1);
     await expect(screen.getByText('An older answer')).toBeVisible();
   },
@@ -311,8 +319,7 @@ export const AnswerFailsAndIsSentAgain: Story = {
   },
   play: async () => {
     const form = await screen.findByRole('form', { name: 'Question' });
-    await userEvent.click(within(form).getByRole('radio', { name: 'next' }));
-    await userEvent.click(within(form).getByRole('button', { name: 'Answer' }));
+    await userEvent.click(within(form).getByRole('button', { name: 'next' }));
     await expect(await screen.findByText('The gateway is away.')).toBeVisible();
     await expect(screen.getAllByText('next')).toHaveLength(2);
     await userEvent.click(screen.getByRole('button', { name: 'Send again' }));
@@ -330,7 +337,7 @@ export const AnswersWithACommand: Story = {
   },
   play: async () => {
     const form = await screen.findByRole('form', { name: 'Question' });
-    await userEvent.click(within(form).getByRole('radio', { name: 'Something else' }));
+    await userEvent.click(within(form).getByRole('button', { name: /Something else/ }));
     await userEvent.type(await within(form).findByRole('textbox'), '/compact{Enter}');
     await waitFor(() => expect(gateway.api.postMessage).toHaveBeenCalled());
     await expect(gateway.api.compactThread).not.toHaveBeenCalled();
@@ -434,6 +441,7 @@ const whereTo = message(3, 'agent', '', {
       type: 'toolResult',
       id: 'where-1',
       isError: false,
+      ms: null,
       text: JSON.stringify({
         asked: 'The answer is the person’s next message.',
         machines: [
@@ -453,8 +461,7 @@ export const AsksWhereToWork: Story = {
   play: async ({ args }) => {
     const form = await screen.findByRole('form', { name: 'Where to work' });
     await expect(screen.getByRole('status')).toHaveTextContent('Waiting for your answer');
-    await userEvent.click(within(form).getByRole('radio', { name: 'Ana’s laptop' }));
-    await userEvent.click(within(form).getByRole('button', { name: 'Work here' }));
+    await userEvent.click(within(form).getByRole('button', { name: 'Ana’s laptop' }));
     await waitFor(() => expect(gateway.api.postMessage).toHaveBeenCalled());
     await expect(gateway.api.setThreadMachine).toHaveBeenCalledWith(
       args.gatewayUrl,
@@ -478,11 +485,12 @@ export const CannotWorkThere: Story = {
   },
   play: async () => {
     const form = await screen.findByRole('form', { name: 'Where to work' });
-    await userEvent.click(within(form).getByRole('radio', { name: 'The gateway' }));
-    await userEvent.click(within(form).getByRole('button', { name: 'Work here' }));
+    await userEvent.click(within(form).getByRole('button', { name: 'The gateway' }));
     await expect(await screen.findByText('that machine is gone')).toBeInTheDocument();
     await expect(gateway.api.postMessage).not.toHaveBeenCalled();
-    await expect(within(form).getByRole('button', { name: 'Work here' })).toBeEnabled();
+    await waitFor(() =>
+      expect(within(form).getByRole('button', { name: 'The gateway' })).toBeEnabled(),
+    );
   },
 };
 
@@ -501,6 +509,70 @@ export const Compacts: Story = {
     );
     await expect(gateway.api.postMessage).not.toHaveBeenCalled();
     await expect(field).toHaveValue('');
+  },
+};
+
+/** What it is at is said from when it begins, and how it ended for a while. */
+export const SaysWhatItIsAt: Story = {
+  beforeEach: () => {
+    gateway = mockThreads(talk, [run('running')]);
+  },
+  play: async () => {
+    const status = await screen.findByRole('status');
+    const at = (kind: ActivityKind) =>
+      gateway.hear({
+        type: 'agent.activity',
+        agentId: agent.id,
+        threadId: THREAD,
+        kind,
+        text: kind === 'doing' ? 'Analyzing EC2 costs' : null,
+      });
+    const says = (text: string) => waitFor(() => expect(status).toHaveTextContent(text));
+    await says('Thinking…');
+    at('retrying');
+    await says('The provider is busy. Trying again…');
+    at('answering');
+    await says('Thinking…');
+    // In its own words, also while it thinks of what to do next.
+    at('doing');
+    await says('Analyzing EC2 costs…');
+    at('standard_speed');
+    await says('Fast is not available now.');
+    at('summarizing');
+    await says('Summarizing the conversation…');
+    at('summarized');
+    await says('Conversation summarized');
+    // One that was stopped half way does not end by itself.
+    at('summarizing');
+    await says('Summarizing the conversation…');
+    gateway.hear({
+      type: 'run.updated',
+      ...run('stopped', { updatedAt: '2026-01-01T00:16:00.000Z' }),
+    });
+    await waitFor(() => expect(status).toBeEmptyDOMElement());
+  },
+};
+
+/** What is said goes on under the composer, and the last of it can still be read over it. */
+export const GoesUnderTheComposer: Story = {
+  beforeEach: () => {
+    const long = Array.from({ length: 14 }, (_, at) =>
+      message(at + 1, at % 2 ? 'agent' : 'member', `Line ${at + 1}. ${'More of it. '.repeat(40)}`),
+    );
+    gateway = mockThreads(long, [run('done')]);
+  },
+  play: async () => {
+    const log = await screen.findByRole('log');
+    const box = await field();
+    await waitFor(() =>
+      expect(log.getBoundingClientRect().bottom).toBeLessThan(box.getBoundingClientRect().top),
+    );
+    const scroller = log.parentElement?.parentElement as HTMLElement;
+    const floor = box.closest('form')?.getBoundingClientRect().bottom ?? 0;
+    await expect(scroller.getBoundingClientRect().bottom).toBeGreaterThanOrEqual(floor);
+    await expect(scroller.scrollTop + scroller.clientHeight).toBeGreaterThan(
+      scroller.scrollHeight - 2,
+    );
   },
 };
 

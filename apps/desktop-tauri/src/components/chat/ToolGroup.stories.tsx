@@ -10,6 +10,7 @@ const uses = (count: number, last: Partial<ToolUse> = {}): ToolUse[] =>
     outcome: 'done',
     input: JSON.stringify({ path: `src/file_${at}.rs` }),
     result: 'fn main() {}',
+    ms: 400,
     ...(at === count - 1 ? last : {}),
   }));
 
@@ -34,7 +35,7 @@ export const ManyOver: Story = {
   args: { uses: uses(8, { outcome: 'failed' }) },
   play: async ({ canvas }) => {
     await expect(canvas.queryByText('src/file_0.rs')).toBeNull();
-    const all = canvas.getByRole('button', { name: '8 steps 1 failed' });
+    const all = canvas.getByRole('button', { name: '8 steps 3.2s 1 failed' });
     await userEvent.click(all);
     await expect(await canvas.findByText('src/file_7.rs')).toBeInTheDocument();
   },

@@ -1,9 +1,11 @@
 import { motion, type Transition } from 'motion/react';
 import type { ReactNode } from 'react';
+import { Veil } from '../Veil';
 import { ColumnContext, type ColumnName, type ColumnSlots } from './shellContext';
 
 /**
- * One column: its toolbar, and under it whatever it holds. The window moves by the toolbar, so
+ * One column: its toolbar, and under it whatever it holds, which scrolls beneath it where it is
+ * told to (`under-toolbar`). The window moves by the toolbar, so
  * every empty part of it carries the drag region: Tauri looks only at the element pressed.
  */
 export function ShellColumn({
@@ -24,13 +26,17 @@ export function ShellColumn({
 }) {
   return (
     <>
+      <Veil
+        edge="top"
+        className={`top-0 z-10 ${name === 'content' ? 'h-20' : 'h-14 [--veil:var(--surface)]'}`}
+      />
       <motion.header
         data-toolbar={name}
         data-tauri-drag-region=""
         initial={false}
         animate={{ paddingLeft: insetStart, paddingRight: insetEnd }}
         transition={transition}
-        className="grid h-11 shrink-0 grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-2 text-ink select-none"
+        className="absolute inset-x-0 top-0 z-10 grid h-11 grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-2 text-ink select-none"
       >
         <div
           ref={slots.setStart}
@@ -48,7 +54,10 @@ export function ShellColumn({
           className="flex h-full min-w-0 items-center justify-end"
         />
       </motion.header>
-      <div ref={slots.setBody} className="relative flex min-h-0 flex-1 flex-col">
+      <div
+        ref={slots.setBody}
+        className="relative flex min-h-0 flex-1 flex-col pt-(--toolbar) [--toolbar:2.75rem]"
+      >
         <ColumnContext.Provider value={name}>{children}</ColumnContext.Provider>
       </div>
     </>

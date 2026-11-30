@@ -10,6 +10,7 @@ const use = (name: string, input: unknown, extra: Partial<ToolUse> = {}): ToolUs
   outcome: 'done',
   input: JSON.stringify(input),
   result: null,
+  ms: null,
   ...extra,
 });
 
@@ -30,11 +31,16 @@ type Story = StoryObj<typeof meta>;
 
 export const Command: Story = {
   args: {
-    use: use('shell', { command: 'cargo test -p jian-core' }, { result: '42 tests passed' }),
+    use: use(
+      'shell',
+      { command: 'cargo test -p jian-core' },
+      { result: '42 tests passed', ms: 12_400 },
+    ),
   },
   play: async ({ canvas }) => {
     const row = canvas.getByRole('button', { name: /Ran/ });
     await expect(row).toHaveTextContent('cargo test -p jian-core');
+    await expect(row).toHaveTextContent('12s');
     await expect(canvas.queryByText('42 tests passed')).toBeNull();
     await userEvent.click(row);
     await waitFor(() => expect(canvas.getByText('42 tests passed')).toBeVisible());

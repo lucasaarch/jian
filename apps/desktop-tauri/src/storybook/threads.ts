@@ -72,7 +72,15 @@ export const account = (...names: string[]): AccountModels => ({
 
 /** A gateway with one thread in it, whose events a story plays by hand. */
 export function mockThreads(messages: MessageView[] = [], runs: RunView[] = []) {
-  useChatStore.setState({ connection: 'connecting', drafts: {}, outbox: {}, speech: {} });
+  useChatStore.setState({
+    connection: 'connecting',
+    drafts: {},
+    outbox: {},
+    speech: {},
+    voiced: {},
+    doing: {},
+    tasks: {},
+  });
   let hear: (payload: DeltaPayload) => void = () => {};
   let connection: (state: 'live' | 'lost') => void = () => {};
   mocked(followThreads).mockImplementation((_url, listener) => {

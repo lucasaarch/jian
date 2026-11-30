@@ -84,14 +84,14 @@ impl Provider for Anthropic {
             if self.subscription {
                 subscription::with_identity(&mut body);
             }
-            self.http
-                .stream(
-                    &url,
-                    &self.headers(&bearer),
-                    &body,
-                    AnthropicDecoder::default(),
-                )
-                .await
+            let headers = self.headers(&bearer);
+            let decoder = AnthropicDecoder::default();
+            if request.params.fast {
+                // It has limits of its own, and the usual speed is there meanwhile.
+                self.http.stream_once(&url, &headers, &body, decoder).await
+            } else {
+                self.http.stream(&url, &headers, &body, decoder).await
+            }
         })
     }
 

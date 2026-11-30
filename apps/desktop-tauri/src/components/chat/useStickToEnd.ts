@@ -34,8 +34,12 @@ export function useStickToEnd(first: string | undefined) {
     const observer = new ResizeObserver(follow);
     observer.observe(content);
     observer.observe(scroller);
+    let top = scroller.scrollTop;
     const moved = () => {
-      stuck.current = scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight < NEAR_PX;
+      const near = scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight < NEAR_PX;
+      // Far from the end without having gone up, it is the end that went down.
+      if (near || scroller.scrollTop < top) stuck.current = near;
+      top = scroller.scrollTop;
     };
     scroller.addEventListener('scroll', moved, { passive: true });
     return () => {

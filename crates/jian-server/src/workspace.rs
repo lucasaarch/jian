@@ -154,10 +154,16 @@ pub(crate) fn part_view(part: &MessagePart) -> MessagePartView {
             name: name.clone(),
             input: input.clone(),
         },
-        MessagePart::ToolResult { id, text, is_error } => MessagePartView::ToolResult {
+        MessagePart::ToolResult {
+            id,
+            text,
+            is_error,
+            ms,
+        } => MessagePartView::ToolResult {
             id: id.clone(),
             text: text.clone(),
             is_error: *is_error,
+            ms: *ms,
         },
         MessagePart::Legacy { kind, json } => MessagePartView::Legacy {
             kind: kind.clone(),

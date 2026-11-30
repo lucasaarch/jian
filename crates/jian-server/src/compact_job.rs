@@ -10,10 +10,13 @@ use std::sync::Arc;
 use futures_util::future::BoxFuture;
 use jian_core::{ModelPrice, ProviderKind};
 use jian_llm::{Effort, LlmError, Provider};
+use jian_protocol::runs::ActivityKind;
 use jian_runtime::{CompactError, Compacted, Compactor};
-use jian_store::{AgentId, AgentModel, StoreError, SubagentTier, TenantCtx, ThreadId};
+use jian_store::{AgentId, AgentModel, Database, StoreError, SubagentTier, TenantCtx, ThreadId};
 
-use crate::workspace::now_ms;
+use crate::events::EventBus;
+use crate::runs::activity_of;
+use crate::workspace::{announce_with, now_ms};
 use crate::{JobContext, JobError, JobHandler};
 
 /// How many of a thread's newest messages stay out of a summary.
@@ -87,13 +90,30 @@ pub trait ModelSource: Send + Sync {
 /// Compacts the threads of the jobs it is given.
 pub struct ThreadCompactor {
     models: Arc<dyn ModelSource>,
+    events: Arc<dyn EventBus>,
 }
 
 impl ThreadCompactor {
-    /// A compactor that summarizes with the models `models` gives.
+    /// A compactor that summarizes with the models `models` gives, and tells `events` how it goes.
     #[must_use]
-    pub fn new(models: Arc<dyn ModelSource>) -> Self {
-        Self { models }
+    pub fn new(models: Arc<dyn ModelSource>, events: Arc<dyn EventBus>) -> Self {
+        Self { models, events }
+    }
+
+    /// Tells the thread what its agent is at. A job from before the payload said whose it is
+    /// tells nobody.
+    async fn tell(
+        &self,
+        db: &Database,
+        ctx: &TenantCtx,
+        agent: Option<&AgentId>,
+        thread: &ThreadId,
+        kind: ActivityKind,
+    ) {
+        if let Some(agent) = agent {
+            let activity = activity_of(agent, thread, kind);
+            announce_with(db, self.events.as_ref(), ctx, thread, None, activity).await;
+        }
     }
 }
 
@@ -103,6 +123,7 @@ impl JobHandler for ThreadCompactor {
             let JobContext { job, tenant, db } = context;
             let thread = job.payload["threadId"]
                 .as_str()
+                .map(ThreadId::new)
                 .ok_or_else(|| JobError::permanent("the payload has no threadId"))?;
             // The model of the agent whose conversation it is: another's may read less at once
             // than the thread holds, or cost more. A job from before the payload said so has none.
@@ -115,6 +136,14 @@ impl JobHandler for ThreadCompactor {
                 None => None,
             };
             let Some(model) = self.models.model_for(&tenant, chosen).await else {
+                self.tell(
+                    &db,
+                    &tenant,
+                    agent.as_ref(),
+                    &thread,
+                    ActivityKind::NotSummarized,
+                )
+                .await;
                 return Err(JobError::permanent("no model is set up to summarize with"));
             };
             let compactor = Compactor {
@@ -130,7 +159,17 @@ impl JobHandler for ThreadCompactor {
                     _ => KEEP_RECENT,
                 },
             };
-            match compactor.compact(&ThreadId::new(thread), now_ms()).await {
+            let tell = |kind| self.tell(&db, &tenant, agent.as_ref(), &thread, kind);
+            tell(ActivityKind::Summarizing).await;
+            let done = compactor.compact(&thread, now_ms()).await;
+            match &done {
+                Ok(Compacted::Done { .. }) => tell(ActivityKind::Summarized).await,
+                Ok(Compacted::NothingToDo) => tell(ActivityKind::NothingToSummarize).await,
+                // Whoever is at it says how that ends.
+                Ok(Compacted::Busy) => {}
+                Err(_) => tell(ActivityKind::NotSummarized).await,
+            }
+            match done {
                 Ok(Compacted::Done { .. } | Compacted::Busy | Compacted::NothingToDo) => Ok(()),
                 // Over its limit: trying again this month changes nothing.
                 Err(CompactError::Store(StoreError::QuotaExceeded(what))) => {

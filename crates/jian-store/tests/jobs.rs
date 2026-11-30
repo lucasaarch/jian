@@ -24,6 +24,12 @@ const FAST: RetryPolicy = RetryPolicy {
     cap: Duration::from_millis(150),
 };
 
+/// Long enough for a slow machine to look while the job still waits: the jitter takes up to half.
+const SEEN_WAITING: RetryPolicy = RetryPolicy {
+    base: Duration::from_secs(4),
+    cap: Duration::from_secs(4),
+};
+
 fn kinds() -> Vec<String> {
     vec!["test.echo".to_owned()]
 }
@@ -252,7 +258,7 @@ async fn a_failure_retries_with_backoff_then_dies_and_a_permanent_one_dies_at_on
     let long = "boom ".repeat(500);
     let attempt = claim_one(&db, &me, &held).await.unwrap();
     let state = db
-        .fail_job(&me, &attempt, Failure::Retry, &long, &FAST)
+        .fail_job(&me, &attempt, Failure::Retry, &long, &SEEN_WAITING)
         .await
         .unwrap();
     assert_eq!(state, Some(JobState::Queued));

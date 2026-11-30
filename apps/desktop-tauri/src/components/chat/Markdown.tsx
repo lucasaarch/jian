@@ -1,6 +1,15 @@
 import { Check, Copy, Square, SquareCheck } from 'lucide-react';
 import { lexer, type MarkedToken, type Token, type Tokens } from 'marked';
-import { type MouseEvent, memo, type ReactNode, useEffect, useMemo, useState } from 'react';
+import {
+  createContext,
+  type MouseEvent,
+  memo,
+  type ReactNode,
+  useContext,
+  useEffect,
+  useMemo,
+  useState,
+} from 'react';
 import { toast } from 'sonner';
 import { openLink, webAddress } from '../../platform/openExternalUrl';
 
@@ -12,6 +21,23 @@ const decoded = (text: string) =>
     entity,
     (code) => new DOMParser().parseFromString(code, 'text/html').body.textContent ?? code,
   );
+
+/** Whether it is being written: each word comes in as it is. */
+const Writing = createContext(false);
+
+function Words({ text }: { text: string }) {
+  if (!useContext(Writing)) return text;
+  // Every other one is the space between two of them.
+  return text.split(/(\s+)/).map((word, at) =>
+    at % 2 === 1 || !word ? (
+      word
+    ) : (
+      <span key={key(at)} className="word-in">
+        {word}
+      </span>
+    ),
+  );
+}
 
 function Link({ href, children }: { href: string; children: ReactNode }) {
   const address = webAddress(href);
@@ -131,7 +157,7 @@ function piece(token: MarkedToken): ReactNode {
     case 'escape':
       return token.text;
     case 'text':
-      return token.tokens ? inline(token.tokens) : decoded(token.text);
+      return token.tokens ? inline(token.tokens) : <Words text={decoded(token.text)} />;
     // HTML, among others, is shown as it was written and never made.
     default:
       return token.raw;
@@ -220,11 +246,11 @@ const Block = memo(
 );
 
 /** What an agent wrote, in Markdown. Nothing in it becomes HTML but what is made here. */
-export function Markdown({ text }: { text: string }) {
+export function Markdown({ text, writing = false }: { text: string; writing?: boolean }) {
   const tokens = useMemo(() => lexer(text, { gfm: true, breaks: true }), [text]);
   return (
     <div className="grid max-w-full min-w-0 grid-cols-1 gap-3 text-[15px] leading-relaxed [overflow-wrap:anywhere]">
-      {blocks(tokens)}
+      <Writing value={writing}>{blocks(tokens)}</Writing>
     </div>
   );
 }

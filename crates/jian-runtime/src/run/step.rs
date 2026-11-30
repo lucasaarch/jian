@@ -17,6 +17,8 @@ pub(super) struct Answered {
     pub(super) kept: Option<i64>,
     /// The tools it loaded.
     pub(super) loads: Vec<String>,
+    /// How long it took, in milliseconds. A call that waited on a subagent has none.
+    pub(super) ms: Option<u64>,
 }
 
 /// A model step whose calls are not all answered yet. It is all a run needs to go on after a
@@ -116,7 +118,7 @@ impl Step {
             }).collect::<Vec<_>>(),
             "results": self.results.iter().map(|r| {
                 serde_json::json!({ "id": r.id, "text": r.text, "isError": r.is_error, "kept": r.kept,
-                    "loads": r.loads })
+                    "loads": r.loads, "ms": r.ms })
             }).collect::<Vec<_>>(),
         })
         .to_string()
@@ -149,6 +151,7 @@ impl Step {
                     let names = names.iter().filter_map(|name| name.as_str());
                     names.map(str::to_owned).collect()
                 }),
+                ms: r["ms"].as_u64(),
             });
         }
         Some(Self {
@@ -177,6 +180,7 @@ mod tests {
             full: "ok".to_owned(),
             kept: None,
             loads: loads.iter().map(|name| (*name).to_owned()).collect(),
+            ms: Some(40),
         };
         let call = |id: &str| ToolCall {
             id: id.to_owned(),
@@ -204,5 +208,6 @@ mod tests {
         }
         let back = Step::from_resume(&old.to_string()).unwrap();
         assert!(back.results.iter().all(|r| r.loads.is_empty()));
+        assert!(back.results.iter().all(|r| r.ms == Some(40)));
     }
 }

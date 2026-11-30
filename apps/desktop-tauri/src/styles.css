@@ -114,3 +114,21 @@ body.sb-show-main {
   background-color: var(--canvas);
   color: var(--ink);
 }
+
+/* A word as it is written. Nothing is left of it once it is there: only the start is said. */
+@keyframes word-in {
+  from {
+    opacity: 0;
+    filter: blur(6px);
+  }
+}
+.word-in {
+  animation: word-in 520ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
+}
+
+/* What scrolls under the toolbar of its column, and begins below it. */
+.under-toolbar {
+  margin-top: calc(var(--toolbar, 0px) * -1);
+  padding-top: calc(var(--toolbar, 0px) + var(--under-toolbar, 0px));
+  scroll-padding-top: var(--toolbar, 0px);
+}

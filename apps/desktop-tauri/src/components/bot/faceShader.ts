@@ -15,6 +15,9 @@ export interface Expression {
   joy: number;
   squeeze: number;
   blush: number;
+  /** How far the mouth is open for a sound, and how round it is for it. */
+  talk: number;
+  round: number;
 }
 
 // The face, drawn on the skin as shapes by their distance: sharp at any size, with no thickness,
@@ -23,7 +26,7 @@ const FACE = `
 uniform vec3 ink, base, iris;
 uniform vec2 gaze;
 uniform int kind;
-uniform float blink, joy, squeeze, blush;
+uniform float blink, joy, squeeze, blush, talk, round_;
 varying vec3 vRest;
 
 float fill(float d) { float w = fwidth(d) * 0.75 + 1e-5; return 1.0 - smoothstep(-w, w, d); }
@@ -123,6 +126,13 @@ void drawFace(inout vec3 skin) {
   vec3 dark = vec3(0.05, 0.008, 0.016);
   if (squeeze > 0.5) {
     paint(c, dark, fill(oval(m - vec2(0.0, -0.02), vec2(0.06, 0.07))));
+  } else if (talk > 0.02 && joy < 0.5) {
+    // Drawn large: it has to be read on a face no bigger than a thumb.
+    vec2 size = vec2(mix(0.185, 0.105, round_) * mix(0.8, 1.0, talk), 0.028 + 0.165 * talk);
+    float mouth = oval(m - vec2(0.0, -0.035), size) - 0.012;
+    paint(c, dark, fill(mouth));
+    float tongue = oval(m - vec2(0.0, -0.035 - size.y * 0.75), vec2(size.x * 0.66, size.y * 0.5));
+    paint(c, vec3(1.0, 0.22, 0.34), min(fill(tongue), fill(mouth + 0.014)));
   } else if (joy > 0.04) {
     vec2 size = vec2(mix(0.11, 0.175, joy), 0.02 + 0.17 * joy);
     float mouth = max(oval(m - vec2(0.0, 0.03), size), m.y - 0.03) - 0.012;
@@ -148,6 +158,8 @@ export function skinMaterial() {
     joy: { value: 0 },
     squeeze: { value: 0 },
     blush: { value: 0 },
+    talk: { value: 0 },
+    round_: { value: 0 },
   };
   const material = new MeshToonMaterial({ gradientMap: ramp });
   material.onBeforeCompile = (shader) => {
@@ -178,7 +190,9 @@ export function skinMaterial() {
       uniforms.iris.value.set(irises[bot.iris]);
       uniforms.kind.value = KINDS.indexOf(bot.eyes);
     },
-    express({ gazeX, gazeY, blink, joy, squeeze, blush }: Expression) {
+    express({ gazeX, gazeY, blink, joy, squeeze, blush, talk, round }: Expression) {
+      uniforms.talk.value = talk;
+      uniforms.round_.value = round;
       uniforms.gaze.value.set(gazeX, gazeY);
       uniforms.blink.value = blink;
       uniforms.joy.value = joy;

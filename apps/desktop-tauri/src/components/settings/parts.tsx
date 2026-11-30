@@ -14,8 +14,8 @@ export function SettingsPage({
   children: ReactNode;
 }) {
   return (
-    <div className="min-h-0 flex-1 overflow-x-hidden overflow-y-auto overscroll-none">
-      <div className="mx-auto grid w-full max-w-2xl grid-cols-1 gap-9 px-6 pt-6 pb-16">
+    <div className="under-toolbar min-h-0 flex-1 overflow-x-hidden overflow-y-auto overscroll-none">
+      <div className="mx-auto grid w-full max-w-2xl grid-cols-1 gap-9 px-6 pt-9 pb-16">
         <header className="grid gap-1">
           <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1.5">
             <h1 className="min-w-0 text-2xl font-semibold tracking-tight wrap-anywhere">{title}</h1>

@@ -2,7 +2,7 @@ import type { AgentSummary, ThreadSummary } from '@jian/protocol';
 import { LoaderCircle, Plus, Settings2, TriangleAlert } from 'lucide-react';
 import { useActivity, useHomes } from '../../hooks/useThreads';
 import { type Activity, latestRun, runsOf, type Work, worksOf } from '../../lib/activity';
-import { useChatStore } from '../../stores/chatStore';
+import { isTalking, useChatStore } from '../../stores/chatStore';
 import { isUnread, useSeenStore } from '../../stores/seenStore';
 import { AgentFace } from '../AgentFace';
 import type { Mood } from '../bot/botLife';
@@ -43,7 +43,7 @@ export function AgentList({
   return (
     <nav
       aria-label="Agents"
-      className="grid flex-1 grid-cols-1 content-start gap-0.5 overflow-y-auto overscroll-none p-2 select-none"
+      className="under-toolbar grid flex-1 grid-cols-1 content-start gap-0.5 overflow-y-auto overscroll-none px-2 pb-2 select-none [--under-toolbar:0.5rem]"
     >
       <p className="px-2 pt-1 pb-1.5 text-xs text-muted">Agents</p>
       {agents.map((agent) => (
@@ -93,7 +93,10 @@ function AgentEntry({
   const seen = useSeenStore((store) => store.seen);
   const going = runsOf(activity, agent.id);
   const talking = useChatStore(({ speech }) =>
-    going.some(({ threadId }) => Boolean(speech[threadId]?.trim())),
+    going.some(({ threadId }) => isTalking(speech[threadId])),
+  );
+  const task = useChatStore(({ tasks }) =>
+    going.map(({ threadId }) => tasks[threadId]).find((text) => text !== undefined),
   );
   const unread = (thread: ThreadSummary) => isUnread({ since, seen }, thread);
   // As it is now: the home that was read is as it was then.
@@ -104,14 +107,17 @@ function AgentEntry({
   const atHome = selected && !openThreadId && !configuring;
   const news = !atHome && homeNow !== undefined && unread(homeNow);
   const failed = latestRun(activity, agent.id, home?.id)?.state === 'failed';
-  const mood: Mood = talking ? 'talking' : going.length > 0 ? 'thinking' : failed ? 'down' : 'idle';
+  // Only the one sat at the composer moves its mouth.
+  const mood: Mood = going.length > 0 ? 'thinking' : failed ? 'down' : 'idle';
   const doing = talking
     ? 'Writing…'
     : going.length === 0
       ? ''
       : going.every(({ state }) => state === 'waiting')
         ? 'Waiting for its subagents…'
-        : 'Working…';
+        : task
+          ? `${task}…`
+          : 'Working…';
 
   return (
     <div className="grid min-w-0 grid-cols-1 gap-0.5">

@@ -275,6 +275,10 @@ pub enum MessagePartView {
         text: String,
         /// The call failed or was refused.
         is_error: bool,
+        /// How long it took, in milliseconds; `null` where that was not counted.
+        #[serde(default)]
+        #[ts(type = "number | null")]
+        ms: Option<u64>,
     },
     /// Something of the old Jian that has no part yet, kept as it was. Read only: it cannot be
     /// sent.

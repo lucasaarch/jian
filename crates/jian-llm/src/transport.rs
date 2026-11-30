@@ -9,7 +9,7 @@ use serde_json::Value;
 use zeroize::Zeroizing;
 
 use crate::LlmError;
-use crate::classify::{refusal, retry_after, scrub};
+use crate::classify::{reason, refusal, retry_after, scrub};
 use crate::connections::Connections;
 use crate::decode::{Decoder, EventStream, event_stream};
 
@@ -117,7 +117,23 @@ impl Transport {
     ) -> Result<EventStream, LlmError> {
         let bytes = serde_json::to_vec(body)
             .map_err(|_| LlmError::InvalidRequest("the request cannot be written".to_owned()))?;
-        let response = self.open(url, headers, Some(&bytes)).await?;
+        let response = self
+            .open(url, headers, Some(&bytes), self.config.max_retries)
+            .await?;
+        Ok(event_stream(response, decoder, self.config.idle_timeout))
+    }
+
+    /// The same, asked once: what a caller has another way to ask for is not waited for here.
+    pub(crate) async fn stream_once(
+        &self,
+        url: &str,
+        headers: &[(&str, &str)],
+        body: &Value,
+        decoder: impl Decoder,
+    ) -> Result<EventStream, LlmError> {
+        let bytes = serde_json::to_vec(body)
+            .map_err(|_| LlmError::InvalidRequest("the request cannot be written".to_owned()))?;
+        let response = self.open(url, headers, Some(&bytes), 0).await?;
         Ok(event_stream(response, decoder, self.config.idle_timeout))
     }
 
@@ -130,7 +146,9 @@ impl Transport {
         headers: &[(&str, &str)],
         max_bytes: usize,
     ) -> Result<Value, LlmError> {
-        let mut response = self.open(url, headers, None).await?;
+        let mut response = self
+            .open(url, headers, None, self.config.max_retries)
+            .await?;
         let mut body = Vec::new();
         let read = async {
             while let Some(chunk) = response.chunk().await.map_err(|error| {
@@ -159,6 +177,7 @@ impl Transport {
         url: &str,
         headers: &[(&str, &str)],
         body: Option<&[u8]>,
+        retries: u32,
     ) -> Result<reqwest::Response, LlmError> {
         let mut attempt = 0;
         loop {
@@ -166,7 +185,7 @@ impl Transport {
                 Ok(response) => return Ok(response),
                 Err(error) => error,
             };
-            if !error.is_temporary() || attempt >= self.config.max_retries {
+            if !error.is_temporary() || attempt >= retries {
                 return Err(error);
             }
             let Some(wait) = self.wait_before_retry(attempt, &error) else {
@@ -226,6 +245,11 @@ impl Transport {
             return Err(error);
         }
         let text = self.error_body(&mut response).await;
+        if status.as_u16() == 429 {
+            // The error says only that there is a limit; which one is in the provider's words.
+            let why = reason(&text, self.key());
+            tracing::info!(%why, ?wait, "the provider limits the calls");
+        }
         Err(refusal(status.as_u16(), wait, &text, self.key()))
     }
 

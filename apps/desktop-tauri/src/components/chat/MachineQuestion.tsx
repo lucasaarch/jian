@@ -1,18 +1,14 @@
-import { Check, Cloud, Laptop, type LucideIcon, Monitor, Server } from 'lucide-react';
-import { type FormEvent, useId, useState } from 'react';
+import { Check, Cloud, Server } from 'lucide-react';
+import { useId, useState } from 'react';
 import { type MachineChoice, machineDetail, workOn } from '../../lib/machines';
-import { Button } from '../Button';
+import { hasPlatformLogo, PlatformLogo } from '../PlatformLogo';
 
-const iconOf = ({ kind, os }: MachineChoice): LucideIcon =>
-  kind === 'cloud'
-    ? Cloud
-    : os === 'macos'
-      ? Laptop
-      : os === 'windows'
-        ? Monitor
-        : kind === 'computer'
-          ? Monitor
-          : Server;
+/** A cloud is told by being one; any other machine by the system it runs. */
+function Sign({ machine: { kind, os } }: { machine: MachineChoice }) {
+  if (kind === 'cloud') return <Cloud size={18} strokeWidth={1.75} />;
+  if (hasPlatformLogo(os)) return <PlatformLogo os={os} />;
+  return <Server size={18} strokeWidth={1.75} />;
+}
 
 /** Where the agent asks to work. Answered, it stays as it was, and only shows. */
 export function MachineQuestion({
@@ -23,51 +19,50 @@ export function MachineQuestion({
   machines: MachineChoice[];
   /** The person's message that answers it; null while it waits for them. */
   answer: string | null;
-  onAnswer: (machine: MachineChoice) => void;
+  onAnswer: (machine: MachineChoice) => Promise<void>;
 }) {
   const id = useId();
+  // Sent, and not yet there: picked again it would be told twice.
   const [picked, setPicked] = useState<string | null>(null);
   const over = answer !== null;
   const chosen = machines.find((machine) =>
     over ? workOn(machine) === answer : machine.id === picked,
   );
-  const submit = (event: FormEvent) => {
-    event.preventDefault();
-    if (!over && chosen) onAnswer(chosen);
+  const pick = async (machine: MachineChoice) => {
+    setPicked(machine.id);
+    await onAnswer(machine);
+    setPicked(null);
   };
 
   return (
     <form
       aria-label="Where to work"
-      onSubmit={submit}
-      className="grid min-w-0 grid-cols-1 gap-4 rounded-3xl border border-glass-edge bg-surface p-4 shadow-glass"
+      className="grid min-w-0 grid-cols-1 rounded-3xl border border-glass-edge bg-surface p-4 shadow-glass"
     >
-      <fieldset disabled={over} className="m-0 grid min-w-0 grid-cols-1 gap-1 border-0 p-0">
+      <fieldset
+        disabled={over || picked !== null}
+        className="m-0 grid min-w-0 grid-cols-1 gap-1 border-0 p-0"
+      >
         <legend className="mb-2 px-1 text-[15px] leading-relaxed font-medium">
           Where should this be done?
         </legend>
         {machines.map((machine) => {
-          const Icon = iconOf(machine);
           const on = machine.id === chosen?.id;
           return (
-            <label
+            <button
               key={machine.id}
-              className="relative flex min-w-0 cursor-pointer items-center gap-3 rounded-2xl px-3 py-2.5 transition-colors select-none hover:bg-glass-hover has-checked:bg-glass-press has-disabled:cursor-default has-disabled:not-has-checked:bg-transparent has-focus-visible:outline-2 has-focus-visible:-outline-offset-2 has-focus-visible:outline-accent"
+              type="button"
+              aria-pressed={on}
+              aria-label={machine.name}
+              aria-describedby={`${id}-${machine.id}`}
+              onClick={() => void pick(machine)}
+              className="relative flex min-w-0 cursor-pointer items-center gap-3 rounded-2xl px-3 py-2.5 text-left outline-none transition-colors select-none hover:bg-glass-hover focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent disabled:cursor-default disabled:not-aria-pressed:bg-transparent aria-pressed:bg-glass-press"
             >
-              <input
-                type="radio"
-                name={id}
-                className="sr-only"
-                checked={on}
-                onChange={() => setPicked(machine.id)}
-                aria-label={machine.name}
-                aria-describedby={`${id}-${machine.id}`}
-              />
               <span
                 aria-hidden="true"
                 className={`grid size-9 shrink-0 place-items-center rounded-xl transition-colors ${on ? 'bg-accent text-canvas' : 'bg-glass-press text-ink'}`}
               >
-                <Icon size={17} strokeWidth={1.75} />
+                <Sign machine={machine} />
               </span>
               <span className="grid min-w-0 flex-1 grid-cols-1 leading-snug">
                 <span className="truncate text-sm">{machine.name}</span>
@@ -82,22 +77,11 @@ export function MachineQuestion({
               >
                 {on ? <Check size={12} strokeWidth={3} /> : null}
               </span>
-            </label>
+            </button>
           );
         })}
       </fieldset>
-      <div className="flex justify-end">
-        {over ? (
-          // As tall as the button it stands for.
-          <p className="flex h-9 items-center gap-1.5 px-1 text-xs text-muted">
-            <Check size={13} aria-hidden="true" /> Answered
-          </p>
-        ) : (
-          <Button type="submit" size="sm" variant="primary" disabled={!chosen}>
-            Work here
-          </Button>
-        )}
-      </div>
+      {over ? <p className="sr-only">Answered</p> : null}
     </form>
   );
 }

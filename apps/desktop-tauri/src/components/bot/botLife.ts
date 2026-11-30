@@ -136,6 +136,10 @@ export function enliven(
   const twirl = new Spring();
   const press = new Spring();
   const grin = new Spring();
+  const talk = new Spring();
+  const round = new Spring();
+  const speech = new Spring();
+  let sound = { open: 0, round: 0, until: 0 };
   const dent: Dent = { at: new Vector3(0, 0, 1), depth: 0, ripple: 0, age: 10 };
   let turns = 0;
   let held = false;
@@ -193,7 +197,10 @@ export function enliven(
         ? { x: calm ? 0.35 : Math.sin(now * 1.5) * 0.55, y: -0.62, share: sees * 0.3 }
         : mood === 'down'
           ? { x: wander.x * 0.4, y: 0.6, share: sees * 0.5 }
-          : { ...wander, share: sees };
+          : mood === 'talking'
+            ? // To whoever reads, with a nod to it.
+              { x: wander.x * 0.45, y: calm ? 0 : Math.sin(now * 3.1) * 0.16, share: sees * 0.5 }
+            : { ...wander, share: sees };
     gazeX.step((dx / reach) * mind.share + mind.x * (1 - mind.share), 110, 16, dt);
     gazeY.step((dy / reach) * mind.share + mind.y * (1 - mind.share), 110, 16, dt);
 
@@ -207,9 +214,18 @@ export function enliven(
     const breath = calm ? 0 : Math.sin(now * 2.1 + phase) * 0.016;
     const purr = calm ? 0 : Math.sin(now * 38) * 0.011 * joy * (stroked ? 1 : 0.3);
     const sway = calm ? 0 : Math.sin(now * 0.9 + phase) * 0.018;
-    roll.step(calm ? 0 : clamp(-strokeX, -0.24, 0.24), 90, 9, dt);
+    // As it talks, all of it does.
+    speech.step(mood === 'talking' && !held && !calm ? 1 : 0, 60, 14, dt);
+    const lean = Math.sin(now * 2.3 + phase) * 0.055 * speech.value;
+    const bounce = (talk.value - 0.45) * 0.07 * speech.value;
+    roll.step(calm ? 0 : clamp(-strokeX, -0.24, 0.24) + lean, 90, 9, dt);
     const slump = mood === 'down' ? 0.07 : 0;
-    squash.step(calm ? 1 : 1 + breath - slump - (held ? 0.13 : stroked ? 0.05 : 0), 230, 12, dt);
+    squash.step(
+      calm ? 1 : 1 + breath + bounce - slump - (held ? 0.13 : stroked ? 0.05 : 0),
+      230,
+      12,
+      dt,
+    );
     hop.step(0, 150, 11, dt);
     twirl.step(turns * Math.PI * 2, 46, 9.5, dt);
     press.step(held && !calm ? 0.3 : 0, held ? 260 : 340, held ? 24 : 11, dt);
@@ -231,14 +247,19 @@ export function enliven(
     const happy = !held && (joy > 0.5 || delighted);
     const busy = mood === 'thinking' ? 9 : mood === 'talking' ? 5 : 0;
     if (!calm) spin += dt * (4 + joy * 16 + busy + (delighted ? 18 : 0));
-    // Under half, a grin opens the mouth and leaves the eyes be: that is talking.
-    const word = calm ? 0.2 : 0.12 + 0.3 * Math.abs(Math.sin(now * 9) * Math.sin(now * 3.7 + 1));
-    grin.step(
-      happy ? 1 : mood === 'talking' && !held ? word : 0,
-      happy ? 190 : 420,
-      happy ? 20 : 30,
-      dt,
-    );
+
+    const speaks = mood === 'talking' && !held;
+    // A sound after another, each of its own shape, and now and then a breath between two words.
+    if (speaks && now > sound.until) {
+      sound =
+        Math.random() < 0.14
+          ? { open: 0.04, round: sound.round, until: now + between(0.08, 0.16) }
+          : { open: between(0.35, 1), round: between(0, 1), until: now + between(0.075, 0.15) };
+    }
+    const open = calm ? 0.35 : sound.open;
+    talk.step(speaks ? open : 0, 760, 42, dt);
+    round.step(calm ? 0.4 : sound.round, 420, 34, dt);
+    grin.step(happy ? 1 : 0, happy ? 190 : 420, happy ? 20 : 30, dt);
     const pose: Pose = {
       gazeX: gazeX.value,
       gazeY: gazeY.value,
@@ -250,6 +271,8 @@ export function enliven(
       joy: clamp(grin.value, 0, 1),
       // Screwed up under a finger, as anyone's eyes would be.
       squeeze: held ? 1 : 0,
+      talk: clamp(talk.value, 0, 1),
+      round: clamp(round.value, 0, 1),
       blush: Math.max(joy, delighted ? 0.8 : 0),
       spin,
     };

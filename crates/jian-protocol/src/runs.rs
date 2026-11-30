@@ -74,6 +74,45 @@ pub struct RunDelta {
     pub restarted: bool,
 }
 
+/// What an agent is at in a thread, besides writing and using tools.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export)]
+#[serde(rename_all = "snake_case")]
+pub enum ActivityKind {
+    /// It makes calls: what for is in `text`, in its own words.
+    Doing,
+    /// It is turning the conversation into a summary.
+    Summarizing,
+    /// The summary is written.
+    Summarized,
+    /// There was nothing to summarize.
+    NothingToSummarize,
+    /// The summary could not be written.
+    NotSummarized,
+    /// The model's provider did not answer: it waits, and asks again.
+    Retrying,
+    /// The provider answers again.
+    Answering,
+    /// The provider would not answer faster, so it goes on at the usual speed.
+    StandardSpeed,
+}
+
+/// An agent began or ended something in a thread. Not kept: who was not there goes without it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export)]
+#[serde(rename_all = "camelCase")]
+pub struct AgentActivity {
+    /// The agent.
+    pub agent_id: String,
+    /// The thread.
+    pub thread_id: String,
+    /// What.
+    pub kind: ActivityKind,
+    /// In its own words, when it says so.
+    #[serde(default)]
+    pub text: Option<String>,
+}
+
 /// `POST /v1/threads/{id}/runs`: asks an agent of the thread to answer.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[ts(export)]

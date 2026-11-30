@@ -34,7 +34,8 @@ model providers directly, and a server only if they choose to run one.
   everyone present was in that chat; what is learned in a chat of an outside app stays in it. What a
   person wrote for the agent in Jian is told in every conversation and changed only by people.
 - A **subagent** is the same agent at work on a brief in a conversation of its own, on a smaller
-  model where the work is said to need less, never on one above the agent's own.
+  model where the work is said to need less, never on one above the agent's own. In Jian what it was
+  asked and what it reported are in the chat for people to open.
 - An agent may put a **question** with choices to the people of a chat in Jian. Its turn ends there,
   an open objective waits, and what they pick or write is their next message. A chat of an outside
   app has only text, so it has no such questions.
@@ -45,6 +46,8 @@ model providers directly, and a server only if they choose to run one.
 - A conversation is **summarized** between 80% and 85% of what its model reads: the agent says when, at
   a point where nothing is half done, and if it does not it is done at 85%. A person may ask for it
   before. It is the same for every agent and nobody sets another size.
+- While an agent works, the people of a chat in Jian see what it is at, in the words it writes in
+  `doing` with each call.
 - An agent may be **proactive**: it looks over its usual work now and then and speaks up with nobody
   asking. It suggests, or, where its managers allow that too, it acts. How often is the same for every
   agent and nobody sets it.

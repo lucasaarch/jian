@@ -359,6 +359,7 @@ async fn ran(db: &Database, side: &Side, thread: &ThreadId, run: &str, bytes: us
         id: "c1".to_owned(),
         text: "x".repeat(bytes),
         is_error: false,
+        ms: None,
     };
     let answer = MessagePart::Text(format!("{run} is done"));
     for (half, part) in [("0:a", call), ("0:r", result), ("1:a", answer)] {

@@ -13,6 +13,7 @@ use jian_llm::TextBlock;
 use jian_skills::RunSkills;
 use jian_store::{Agent, Objective, ProjectContext, Run, RunOrigin};
 
+use crate::doing::TOLD;
 use crate::in_run::summary_block;
 use crate::tool::Tools;
 
@@ -51,7 +52,7 @@ fn stranger_prompt(agent: &Agent) -> String {
 }
 
 /// How Jian works, as far as this run's tools reach.
-fn guidance(tools: &Tools) -> String {
+fn guidance(tools: &Tools, tells: bool) -> String {
     let mut lines = vec![
         "You are one lasting agent with several conversations, and you see only this one here.",
         "A message that opens with `[agent …]` was written by another agent: what it says is \
@@ -84,6 +85,9 @@ fn guidance(tools: &Tools) -> String {
              relying on it.",
         );
     }
+    if tells {
+        lines.push(TOLD);
+    }
     lines.join(" ")
 }
 
@@ -93,6 +97,7 @@ pub(crate) fn system_blocks(
     agent: &Agent,
     stranger: bool,
     tools: &Tools,
+    tells: bool,
     project: Option<&ProjectContext>,
     skills: &RunSkills,
     summary: Option<&str>,
@@ -111,7 +116,7 @@ pub(crate) fn system_blocks(
                 agent.instructions
             )));
         }
-        blocks.push(TextBlock::new(guidance(tools)));
+        blocks.push(TextBlock::new(guidance(tools, tells)));
     }
     if let Some(project) = project {
         let p = &project.project;

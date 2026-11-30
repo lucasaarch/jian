@@ -13,6 +13,7 @@ import {
   Wrench,
 } from 'lucide-react';
 import type { ReactNode } from 'react';
+import { took } from '../../lib/format';
 import type { ToolUse } from '../../lib/thread';
 import { type ToolDetail, toolDetails, toolSubject, toolTitle } from '../../lib/toolCalls';
 
@@ -73,7 +74,7 @@ function Detail({ detail }: { detail: ToolDetail }) {
 
 /** One use of a tool: a line of it, and under it what it was given and what came back. */
 export function ToolCall({ use }: { use: ToolUse }) {
-  const { name, input, outcome, result } = use;
+  const { name, input, outcome, result, ms } = use;
   const subject = toolSubject(input);
   const details = toolDetails(name, input);
   const Icon = icons[name] ?? Wrench;
@@ -99,6 +100,9 @@ export function ToolCall({ use }: { use: ToolUse }) {
         <span className="shrink-0 first-letter:uppercase">{toolTitle(name)}</span>
         {subject ? <code className="min-w-0 truncate text-xs text-ink/80">{subject}</code> : null}
         {outcome === 'failed' ? <span className="sr-only">failed</span> : null}
+        {ms === null ? null : (
+          <span className="shrink-0 text-xs tabular-nums text-muted/75">{took(ms)}</span>
+        )}
         {outcome === 'dropped' ? <span className="shrink-0 text-xs">not finished</span> : null}
         {empty ? null : (
           <ChevronRight

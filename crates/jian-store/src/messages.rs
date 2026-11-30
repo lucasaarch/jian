@@ -203,11 +203,17 @@ pub(crate) fn encode_parts(parts: &[MessagePart]) -> String {
                 "input": serde_json::from_str::<serde_json::Value>(input)
                     .unwrap_or_else(|_| serde_json::Value::String(input.clone())),
             }),
-            MessagePart::ToolResult { id, text, is_error } => serde_json::json!({
+            MessagePart::ToolResult {
+                id,
+                text,
+                is_error,
+                ms,
+            } => serde_json::json!({
                 "type": "tool_result",
                 "id": id,
                 "text": text,
                 "is_error": is_error,
+                "ms": ms,
             }),
             MessagePart::Legacy { kind, json } => serde_json::json!({
                 "type": "legacy",
@@ -243,6 +249,7 @@ pub(crate) fn decode_parts(text: &str) -> Result<Vec<MessagePart>, StoreError> {
                     .get("is_error")
                     .and_then(serde_json::Value::as_bool)
                     .unwrap_or(false),
+                ms: part.get("ms").and_then(serde_json::Value::as_u64),
             }),
             Some("legacy") => Ok(MessagePart::Legacy {
                 kind: part

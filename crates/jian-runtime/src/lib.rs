@@ -17,6 +17,7 @@ mod code_tests;
 mod code_tools;
 mod compact;
 mod context;
+mod doing;
 mod families;
 mod file_ops;
 mod guard;
@@ -56,7 +57,9 @@ pub use families::{ARTIFACTS, BROWSER, LATER, PEOPLE, SHARING};
 pub use guard::Guarded;
 pub use machine_tools::{USE_MACHINE, machine_tool};
 pub use objective_tools::{OBJECTIVE_TOOLS, is_objective_tool};
-pub use run::{ModelRef, Outcome, RUN_KIND, RunConfig, RunEvent, RunEvents, Runner, system_now_ms};
+pub use run::{
+    Activity, ModelRef, Outcome, RUN_KIND, RunConfig, RunEvent, RunEvents, Runner, system_now_ms,
+};
 pub use subagent_tools::{
     MAX_RUNNING_SUBAGENTS, MAX_SUBAGENT_DEPTH, SUBAGENT_TOOLS, queue_resume, queue_run,
 };

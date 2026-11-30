@@ -41,10 +41,8 @@ type Story = StoryObj<typeof meta>;
 
 export const One: Story = {
   play: async ({ canvas, args }) => {
-    await expect(canvas.getByRole('button', { name: 'Answer' })).toBeDisabled();
     await userEvent.click(canvas.getByText('Redis'));
-    await expect(canvas.getByRole('radio', { name: 'Redis' })).toBeChecked();
-    await userEvent.click(canvas.getByRole('button', { name: 'Answer' }));
+    await expect(args.onAnswer).toHaveBeenCalledTimes(1);
     await expect(args.onAnswer).toHaveBeenCalledWith('Redis');
   },
 };
@@ -66,11 +64,13 @@ export const SeveralQuestions: Story = {
   args: { questions: [database, checks] },
   play: async ({ canvas, args }) => {
     await expect(canvas.getByText('1 of 2')).toBeVisible();
+    // Picking one goes on to the next, where the keys go on too.
     await userEvent.click(canvas.getByText('Postgres'));
-    await userEvent.click(canvas.getByRole('button', { name: 'Next' }));
+    await expect(canvas.getByText('2 of 2')).toBeVisible();
+    await expect(canvas.getByRole('checkbox', { name: 'Formatting' })).toHaveFocus();
     await userEvent.click(canvas.getByText('Tests'));
     await userEvent.click(canvas.getByRole('button', { name: 'Back' }));
-    await expect(canvas.getByRole('radio', { name: 'Postgres' })).toBeChecked();
+    await expect(canvas.getByRole('button', { name: 'Postgres', pressed: true })).toBeVisible();
     await userEvent.click(canvas.getByRole('button', { name: 'Next' }));
     await expect(canvas.getByRole('checkbox', { name: 'Tests' })).toBeChecked();
     await userEvent.click(canvas.getByRole('button', { name: 'Answer' }));
@@ -82,11 +82,9 @@ export const SeveralQuestions: Story = {
 
 export const SomethingElse: Story = {
   play: async ({ canvas, args }) => {
-    await userEvent.click(canvas.getByText('Postgres'));
-    await userEvent.click(canvas.getByRole('radio', { name: 'Something else' }));
-    await expect(canvas.getByRole('radio', { name: 'Postgres' })).not.toBeChecked();
+    await userEvent.click(canvas.getByRole('button', { name: /Something else/ }));
     const own = await canvas.findByRole('textbox', { name: 'Your answer' });
-    await expect(canvas.getByRole('button', { name: 'Answer' })).toBeDisabled();
+    await expect(canvas.getByRole('button', { name: 'Send answer' })).toBeDisabled();
     // A number is one of what is written here, and not the option it stands before.
     await userEvent.type(own, 'SQLite 2{Enter}');
     await expect(args.onAnswer).toHaveBeenCalledWith('SQLite 2');
@@ -95,10 +93,8 @@ export const SomethingElse: Story = {
 
 export const ByKeyboard: Story = {
   play: async ({ canvas, args }) => {
-    canvas.getByRole('radio', { name: 'Postgres' }).focus();
+    canvas.getByRole('button', { name: 'Postgres' }).focus();
     await userEvent.keyboard('3');
-    await expect(canvas.getByRole('radio', { name: 'In memory' })).toBeChecked();
-    await userEvent.keyboard('{Enter}');
     await expect(args.onAnswer).toHaveBeenCalledWith('In memory');
   },
 };
@@ -107,11 +103,9 @@ export const ByKeyboard: Story = {
 export const Answered: Story = {
   args: { answer: 'Redis' },
   play: async ({ canvas }) => {
-    await expect(canvas.getByRole('radio', { name: 'Redis' })).toBeChecked();
-    await expect(canvas.getByRole('radio', { name: 'Postgres' })).not.toBeChecked();
-    await expect(canvas.getByRole('radio', { name: 'Postgres' })).toBeDisabled();
-    await expect(canvas.queryByRole('button', { name: 'Answer' })).toBeNull();
-    await expect(canvas.getByText('Answered')).toBeVisible();
+    await expect(canvas.getByRole('button', { name: 'Redis', pressed: true })).toBeDisabled();
+    await expect(canvas.getByRole('button', { name: 'Postgres', pressed: false })).toBeDisabled();
+    await expect(canvas.getByText('Answered')).toBeInTheDocument();
   },
 };
 
@@ -127,7 +121,6 @@ export const KeepsItsShape: Story = {
       return [width, height];
     };
     await userEvent.click(canvas.getByText('Redis'));
-    await userEvent.click(canvas.getByRole('button', { name: 'Next' }));
     await userEvent.click(canvas.getByText('Tests'));
     await userEvent.click(canvas.getByRole('checkbox', { name: 'Something else' }));
     await userEvent.type(await canvas.findByRole('textbox'), 'A spell check');
@@ -139,9 +132,27 @@ export const KeepsItsShape: Story = {
     await expect(canvas.getByRole('textbox')).toHaveValue('A spell check');
     // The other questions are still there to be read.
     await userEvent.click(canvas.getByRole('button', { name: 'Back' }));
-    await expect(canvas.getByRole('radio', { name: 'Redis' })).toBeChecked();
+    await expect(canvas.getByRole('button', { name: 'Redis', pressed: true })).toBeVisible();
     await userEvent.click(canvas.getByRole('button', { name: 'Next' }));
     await expect(canvas.getByText('Answered')).toBeVisible();
+  },
+};
+
+/** Of one of a few, the card is the same size before it is answered and after. */
+export const OneKeepsItsShape: Story = {
+  render: function Answering(args) {
+    const [answer, setAnswer] = useState<string | null>(null);
+    return <Question {...args} answer={answer} onAnswer={setAnswer} />;
+  },
+  play: async ({ canvas }) => {
+    const height = () => canvas.getByRole('form').getBoundingClientRect().height;
+    const before = height();
+    await userEvent.click(canvas.getByRole('button', { name: /Something else/ }));
+    await userEvent.type(await canvas.findByRole('textbox'), 'SQLite');
+    await expect(height()).toBe(before);
+    await userEvent.click(canvas.getByRole('button', { name: 'Send answer' }));
+    await expect(canvas.getByRole('textbox')).toHaveValue('SQLite');
+    await expect(height()).toBe(before);
   },
 };
 
@@ -149,7 +160,7 @@ export const AnsweredInOwnWords: Story = {
   args: { answer: 'Use whatever is already there' },
   play: async ({ canvas }) => {
     await expect(canvas.getByRole('textbox')).toHaveValue('Use whatever is already there');
-    await expect(canvas.getByRole('radio', { name: 'Something else' })).toBeChecked();
+    await expect(canvas.queryByRole('button', { name: 'Send answer' })).toBeNull();
   },
 };
 
@@ -157,7 +168,7 @@ export const AnsweredInOwnWords: Story = {
 export const AnsweredElsewhere: Story = {
   args: { questions: [database, checks], answer: 'Not now' },
   play: async ({ canvas }) => {
-    await expect(canvas.queryByRole('radio', { checked: true })).toBeNull();
+    await expect(canvas.queryByRole('button', { pressed: true })).toBeNull();
     await userEvent.click(canvas.getByRole('button', { name: 'Next' }));
     await expect(canvas.getByText('Answered')).toBeVisible();
   },

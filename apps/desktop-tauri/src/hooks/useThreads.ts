@@ -1,4 +1,10 @@
-import type { AgentModelView, DeltaPayload, RunView, SubagentView } from '@jian/protocol';
+import type {
+  ActivityKind,
+  AgentModelView,
+  DeltaPayload,
+  RunView,
+  SubagentView,
+} from '@jian/protocol';
 import {
   type QueryClient,
   useMutation,
@@ -40,9 +46,12 @@ import {
   stopRun,
   stopSubagent,
 } from '../platform/threadsApi';
-import { useChatStore } from '../stores/chatStore';
+import { isTalking, useChatStore } from '../stores/chatStore';
 import { useSeenStore } from '../stores/seenStore';
 import { keys, messageOf } from './threadKeys';
+
+/** What ends only by being told so. */
+const isGoingOn = (kind: ActivityKind | undefined) => kind === 'summarizing' || kind === 'retrying';
 
 /** How many deltas there have been at all, for the same reason. */
 let heardInAll = 0;
@@ -144,7 +153,7 @@ function apply(client: QueryClient, url: string, delta: DeltaPayload) {
         messages: withMessages(data.messages, [delta]),
       }));
       if (delta.author.kind === 'agent' && delta.type === 'message.created') {
-        chat.hush(delta.threadId);
+        chat.voice(delta.threadId, delta.id);
         // Each step of it was a call to the model.
         void client.invalidateQueries({
           queryKey: keys.context(url, delta.threadId, delta.author.id ?? ''),
@@ -160,6 +169,17 @@ function apply(client: QueryClient, url: string, delta: DeltaPayload) {
       if (delta.restarted) chat.hush(delta.threadId);
       else chat.speak(delta.threadId, delta.text);
       break;
+    case 'agent.activity':
+      if (delta.kind === 'doing') {
+        chat.task(delta.threadId, delta.text);
+        break;
+      }
+      chat.note(delta.threadId, delta.kind);
+      if (delta.kind === 'summarized')
+        void client.invalidateQueries({
+          queryKey: keys.context(url, delta.threadId, delta.agentId),
+        });
+      break;
     case 'objective.updated':
       client.setQueryData(keys.objective(url, delta.threadId, delta.agentId), delta);
       break;
@@ -167,7 +187,10 @@ function apply(client: QueryClient, url: string, delta: DeltaPayload) {
       void client.invalidateQueries({ queryKey: keys.context(url, delta.threadId, delta.agentId) });
       const data = putRun(client, url, delta);
       if (isActive(delta)) break;
-      chat.hush(delta.threadId);
+      // Stopped half way, what it was saying is no message, and what it was at does not end.
+      if (isTalking(chat.speech[delta.threadId])) chat.hush(delta.threadId);
+      chat.task(delta.threadId, null);
+      if (isGoingOn(chat.doing[delta.threadId])) chat.note(delta.threadId, null);
       // It ended just as someone wrote: the gateway gave that message to this run, unread.
       const missed = data && !activeRun(data) ? unanswered(data) : undefined;
       if (missed && !askedAgain.has(missed.id)) {
@@ -190,7 +213,10 @@ export function useLiveThreads(gatewayUrl: string) {
       followThreads(gatewayUrl, {
         onDelta: (delta) => apply(client, gatewayUrl, delta),
         onResync: () => {
-          useChatStore.getState().hush();
+          const chat = useChatStore.getState();
+          chat.hush();
+          for (const threadId of Object.keys(chat.doing)) chat.note(threadId, null);
+          for (const threadId of Object.keys(chat.tasks)) chat.task(threadId, null);
           void client.invalidateQueries({ queryKey: keys.threads(gatewayUrl) });
         },
         onConnection: (connection) => useChatStore.getState().setConnection(connection),
@@ -255,7 +281,6 @@ export function useLooking(gatewayUrl: string, agentId = '', openThreadId?: stri
 export const useCompact = (gatewayUrl: string, threadId: string, agentId: string) =>
   useMutation({
     mutationFn: () => compactThread(gatewayUrl, threadId, agentId),
-    onSuccess: () => toast.success('Summarizing the conversation'),
     onError: (error) => toast.error(messageOf(error)),
   });
 
@@ -348,6 +373,8 @@ export function useThread(gatewayUrl: string, threadId: string, agentId: string)
 
   return {
     query,
+    compacting: compact.isPending,
+    compact: () => compact.mutate(),
     chooseMachine,
     subagents,
     stopSubagent: (subagent: SubagentView) => stopOne.mutate(subagent),

@@ -1,5 +1,6 @@
 import { Collapsible } from '@base-ui/react/collapsible';
 import { ChevronRight } from 'lucide-react';
+import { took } from '../../lib/format';
 import type { ToolUse } from '../../lib/thread';
 import { ToolCall, unfolds } from './ToolCall';
 
@@ -16,6 +17,7 @@ export function ToolGroup({ uses }: { uses: ToolUse[] }) {
     </div>
   );
   if (uses.length <= SHOWN || uses.some(({ outcome }) => outcome === 'working')) return all;
+  const ms = uses.reduce((sum, use) => sum + (use.ms ?? 0), 0);
   const failed = uses.filter(({ outcome }) => outcome === 'failed').length;
 
   return (
@@ -27,6 +29,7 @@ export function ToolGroup({ uses }: { uses: ToolUse[] }) {
           className="shrink-0 transition-[rotate] duration-200 group-data-panel-open:rotate-90 motion-reduce:transition-none"
         />
         {uses.length} steps
+        {ms > 0 ? <span className="text-xs tabular-nums text-muted/75">{took(ms)}</span> : null}
         {failed > 0 ? <span className="text-bad">{failed} failed</span> : null}
       </Collapsible.Trigger>
       <Collapsible.Panel className={unfolds}>

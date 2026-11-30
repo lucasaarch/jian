@@ -629,6 +629,7 @@ async fn only_the_author_edits_or_deletes_and_a_deleted_message_keeps_its_place(
             id: "c1".into(),
             text: "a\nb".into(),
             is_error: true,
+            ms: Some(1_240),
         },
         jian_core::MessagePart::Legacy {
             kind: "reaction".into(),

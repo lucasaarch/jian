@@ -84,7 +84,7 @@ impl Tool for SpawnTool {
     fn spec(&self) -> ToolSpec {
         spec(
             SPAWN,
-            "Hands a task to a subagent that knows only your brief. With `wait` its report is this call's result; without, it arrives as a message.",
+            "Hands a task to a subagent that knows only your brief. With `wait` its report is this call's result; without, it arrives as a message. In Jian people read the report themselves: do not repeat or sum it up, say only what it lacks or gets wrong.",
             json!({
                 "type": "object",
                 "properties": {

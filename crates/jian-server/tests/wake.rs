@@ -698,7 +698,7 @@ async fn in_suggest_mode_a_wake_run_has_only_tools_that_read_and_a_forged_call_i
         .unwrap()
         .unwrap();
     let refused = page.items.iter().flat_map(|m| m.parts.iter()).any(|part| {
-        matches!(part, MessagePart::ToolResult { id, text, is_error: true }
+        matches!(part, MessagePart::ToolResult { id, text, is_error: true, .. }
             if id == "s1" && text.contains("there is no tool called `shell`"))
     });
     assert!(refused);

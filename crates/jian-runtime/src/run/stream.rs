@@ -9,7 +9,7 @@ use jian_llm::{EXAMPLES, Event, LlmError, Part, Request, StopReason, TextBlock, 
 use jian_store::{Run, StoreError, TokenCounts};
 use tokio::time::{Instant, sleep, timeout_at};
 
-use super::{RunEvent, Runner};
+use super::{Activity, RunEvent, Runner};
 
 /// Text deltas are held back until this many bytes or [`FLUSH_AFTER`], so a stream of one-token
 /// deltas does not become a flood of events.
@@ -33,6 +33,8 @@ pub(super) struct Asked {
     pub(super) too_long: bool,
     /// The provider refused the forms only its newest models take, and answered without them.
     pub(super) plain: bool,
+    /// The provider would not answer faster, and answered at the usual speed.
+    pub(super) slow: bool,
 }
 
 pub(super) struct StepOut {
@@ -56,6 +58,9 @@ impl Runner<'_> {
     /// Tools on demand and tool examples are written in forms a provider may not take: before the
     /// run is given up on for what one refuses, it is asked once more without them. Whatever that
     /// comes to, what is told is the first refusal.
+    ///
+    /// A fast answer has limits of its own, and some plans have none of it: one that is refused is
+    /// asked for at the usual speed at once, rather than waited for.
     pub(super) async fn ask(
         &self,
         run: &Run,
@@ -65,12 +70,17 @@ impl Runner<'_> {
     ) -> Result<Asked, StoreError> {
         let began = Instant::now();
         let (mut tries, mut broken) = (0, 0);
+        let (mut slow, mut waited) = (false, false);
         let mut spent = 0;
         let mut request = Cow::Borrowed(request);
         let mut refused: Option<LlmError> = None;
         loop {
             let (out, error, started) = self.stream(&request, aloud).await;
             spent += self.record(run, &out, what).await?;
+            if waited && (error.is_none() || started) {
+                waited = false;
+                self.told(Activity::Answering).await;
+            }
             let Some(error) = error else {
                 return Ok(Asked {
                     out,
@@ -78,8 +88,16 @@ impl Runner<'_> {
                     failed: None,
                     too_long: false,
                     plain: refused.is_some(),
+                    slow,
                 });
             };
+            if request.params.fast && !started && refuses_the_speed(&error) {
+                tracing::info!(%error, "a fast answer was refused; asking at the usual speed");
+                slow = true;
+                request.to_mut().params.fast = false;
+                self.told(Activity::StandardSpeed).await;
+                continue;
+            }
             let wait = if started {
                 broken += 1;
                 let again = error.is_temporary() || matches!(error, LlmError::Stream(_));
@@ -110,14 +128,21 @@ impl Runner<'_> {
                     failed: Some(over.unwrap_or_else(|| why.to_string())),
                     too_long,
                     plain: false,
+                    slow,
                 });
             };
             tracing::info!(%error, ?wait, "a model call failed; the run waits to ask again");
             if aloud && !out.text.is_empty() {
                 self.events.emit(RunEvent::Restarted).await;
             }
+            waited = true;
+            self.told(Activity::Retrying).await;
             sleep(wait).await;
         }
+    }
+
+    async fn told(&self, activity: Activity) {
+        self.events.emit(RunEvent::Activity(activity)).await;
     }
 
     /// How long to wait after a call the provider did not take, `tries` in a row; `None` when
@@ -258,4 +283,17 @@ impl Runner<'_> {
         let refusal = matches!(error, LlmError::InvalidRequest(_) | LlmError::Stream(_));
         newest && refusal && !request.params.plain && out.parts.is_empty()
     }
+}
+
+/// Whether the provider may have refused a call for the speed it was asked at. The usual speed is
+/// then worth asking for; where that was not why, the same refusal comes back.
+fn refuses_the_speed(error: &LlmError) -> bool {
+    matches!(
+        error,
+        LlmError::RateLimited { .. }
+            | LlmError::Overloaded
+            | LlmError::SubscriptionLimit { .. }
+            | LlmError::InvalidRequest(_)
+            | LlmError::Auth
+    )
 }

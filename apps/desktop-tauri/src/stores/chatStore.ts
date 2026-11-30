@@ -1,3 +1,4 @@
+import type { ActivityKind } from '@jian/protocol';
 import { create } from 'zustand';
 import type { Connection } from '../platform/gatewaySocket';
 
@@ -8,18 +9,49 @@ export interface Outgoing {
   error: string | null;
 }
 
+export interface Speech {
+  key: string;
+  text: string;
+  /** The message it became. */
+  messageId: string | null;
+}
+
+/** Whether something is being said, and is not a message yet. */
+export const isTalking = (speech: Speech | undefined) =>
+  speech?.messageId === null && speech.text.trim() !== '';
+
+/** What is over says so for a while, and goes. */
+const SAID_FOR_MS = 6_000;
+const passing: ActivityKind[] = [
+  'summarized',
+  'nothing_to_summarize',
+  'not_summarized',
+  'standard_speed',
+];
+const fading = new Map<string, number>();
+
 interface ChatStore {
   connection: Connection;
   drafts: Record<string, string>;
   outbox: Record<string, Outgoing[]>;
   /** What an agent is saying right now, before the whole message comes. By thread. */
-  speech: Record<string, string>;
+  speech: Record<string, Speech>;
+  /** The messages that were heard as they were said, and under what key. */
+  voiced: Record<string, string>;
+  /** What an agent began or ended in a thread, besides saying things. */
+  doing: Record<string, ActivityKind>;
+  /** What its calls are for, in its own words. By thread. */
+  tasks: Record<string, string>;
   setConnection: (connection: Connection) => void;
   setDraft: (threadId: string, text: string) => void;
   put: (threadId: string, outgoing: Outgoing) => void;
   take: (threadId: string, clientKey: string) => void;
   speak: (threadId: string, text: string) => void;
+  /** What was being said is a message now. */
+  voice: (threadId: string, messageId: string) => void;
   hush: (threadId?: string) => void;
+  note: (threadId: string, kind: ActivityKind | null) => void;
+  task: (threadId: string, text: string | null) => void;
 }
 
 const without = <Value>(record: Record<string, Value>, key: string) => {
@@ -33,6 +65,9 @@ export const useChatStore = create<ChatStore>()((set) => ({
   drafts: {},
   outbox: {},
   speech: {},
+  voiced: {},
+  doing: {},
+  tasks: {},
   setConnection: (connection) => set({ connection }),
   setDraft: (threadId, text) =>
     set(({ drafts }) => ({
@@ -59,7 +94,40 @@ export const useChatStore = create<ChatStore>()((set) => ({
       },
     })),
   speak: (threadId, text) =>
-    set(({ speech }) => ({ speech: { ...speech, [threadId]: (speech[threadId] ?? '') + text } })),
+    set(({ speech }) => {
+      const before = speech[threadId];
+      const now =
+        before?.messageId === null
+          ? { ...before, text: before.text + text }
+          : { key: crypto.randomUUID(), text, messageId: null };
+      return { speech: { ...speech, [threadId]: now } };
+    }),
+  voice: (threadId, messageId) =>
+    set(({ speech, voiced }) => {
+      const said = speech[threadId];
+      if (said?.messageId !== null) return {};
+      return {
+        speech: { ...speech, [threadId]: { ...said, messageId } },
+        voiced: { ...voiced, [messageId]: said.key },
+      };
+    }),
   hush: (threadId) =>
     set(({ speech }) => ({ speech: threadId === undefined ? {} : without(speech, threadId) })),
+  task: (threadId, text) =>
+    set(({ tasks }) => ({
+      tasks: text === null ? without(tasks, threadId) : { ...tasks, [threadId]: text },
+    })),
+  note: (threadId, kind) => {
+    window.clearTimeout(fading.get(threadId));
+    fading.delete(threadId);
+    set(({ doing }) => ({
+      doing:
+        kind === null || kind === 'answering'
+          ? without(doing, threadId)
+          : { ...doing, [threadId]: kind },
+    }));
+    if (!kind || !passing.includes(kind)) return;
+    const fade = () => set(({ doing }) => ({ doing: without(doing, threadId) }));
+    fading.set(threadId, window.setTimeout(fade, SAID_FOR_MS));
+  },
 }));

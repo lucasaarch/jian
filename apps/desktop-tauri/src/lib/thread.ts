@@ -61,6 +61,8 @@ export interface ToolUse {
   input: string;
   /** What came back, once it has. */
   result: string | null;
+  /** How long it took, where that was counted. */
+  ms: number | null;
 }
 
 /** How each tool call of these messages ended. One with no result only works while a run does. */
@@ -75,12 +77,14 @@ export function toolUses(messages: MessageView[], working: boolean): Map<string,
           outcome: working ? 'working' : 'dropped',
           input: part.input,
           result: null,
+          ms: null,
         });
       } else if (part.type === 'toolResult') {
         const use = uses.get(part.id);
         if (!use) continue;
         use.outcome = part.isError ? 'failed' : 'done';
         use.result = part.text;
+        use.ms = part.ms;
       }
     }
   }

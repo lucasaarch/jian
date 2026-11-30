@@ -19,6 +19,10 @@ async fn two_reads_of_a_step_are_in_flight_at_once_and_answer_in_their_order() {
     let given = results(&parts.provider.requests()[1]);
     let ids: Vec<&str> = given.iter().map(|(id, _, _)| id.as_str()).collect();
     assert_eq!(ids, ["c1", "c2"]);
+    // Each is told with how long it took.
+    let timed = thread_parts(&set).await.into_iter().flat_map(|(_, p)| p);
+    let timed = timed.filter(|p| matches!(p, MessagePart::ToolResult { ms: Some(_), .. }));
+    assert_eq!(timed.count(), 2);
     set.test.stop().await;
 }
 

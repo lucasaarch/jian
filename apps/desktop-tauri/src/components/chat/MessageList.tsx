@@ -1,23 +1,54 @@
 import type { AgentSummary, SubagentView } from '@jian/protocol';
 import { RotateCw } from 'lucide-react';
+import type { ReactNode } from 'react';
 import type { Block } from '../../lib/blocks';
 import type { MachineChoice } from '../../lib/machines';
 import { isAnswerKey } from '../../lib/questions';
-import type { Outgoing } from '../../stores/chatStore';
+import type { Outgoing, Speech } from '../../stores/chatStore';
 import { MachineQuestion } from './MachineQuestion';
-import { Markdown } from './Markdown';
+
 import { Question } from './Question';
+import { Spoken } from './Spoken';
 import { SubagentCard } from './SubagentCard';
 import { ToolGroup } from './ToolGroup';
 
 const bubble =
   'w-fit max-w-[85%] justify-self-end rounded-3xl bg-glass-press px-4 py-2 text-[15px] leading-relaxed whitespace-pre-wrap [overflow-wrap:anywhere]';
 
+/** Room before one, by what is before it: what goes together stands together. */
+function room(before: Block['type'] | undefined, kind: Block['type']) {
+  if (!before) return '';
+  if (before === 'person' && kind === 'person') return 'mt-1.5';
+  const agents = (type: Block['type']) => type === 'text' || type === 'tools';
+  if (agents(before) && agents(kind)) return before === kind ? 'mt-3' : 'mt-1.5';
+  return 'mt-5';
+}
+
+function Unsent({ item, onRetry }: { item: Outgoing; onRetry: () => void }) {
+  return (
+    <div className="grid gap-1">
+      <p className={`${bubble} ${item.error ? '' : 'opacity-60'}`}>{item.text}</p>
+      {item.error ? (
+        <p role="alert" className="flex items-center justify-end gap-2 text-xs text-bad">
+          {item.error}
+          <button
+            type="button"
+            className="flex items-center gap-1 rounded-full px-2 py-1 text-ink hover:bg-glass-hover"
+            onClick={onRetry}
+          >
+            <RotateCw size={12} aria-hidden="true" /> Send again
+          </button>
+        </p>
+      ) : null}
+    </div>
+  );
+}
+
 /** What can be done from within a conversation. */
 export interface ConversationActions {
   onRetry: (outgoing: Outgoing) => void;
   onAnswer: (text: string) => void;
-  onChooseMachine: (machine: MachineChoice) => void;
+  onChooseMachine: (machine: MachineChoice) => Promise<void>;
   onOpenSubagent: (subagent: SubagentView) => void;
   onStopSubagent: (subagent: SubagentView) => void;
 }
@@ -27,7 +58,7 @@ function Piece({
   agent,
   actions,
 }: {
-  block: Block;
+  block: Exclude<Block, { type: 'text' }>;
   agent: Pick<AgentSummary, 'name' | 'avatar'>;
   actions: ConversationActions;
 }) {
@@ -40,8 +71,6 @@ function Piece({
           {block.text}
         </p>
       );
-    case 'text':
-      return <Markdown text={block.text} />;
     case 'tools':
       return <ToolGroup uses={block.uses} />;
     case 'subagent':
@@ -75,6 +104,8 @@ export function MessageList({
   arrived,
   outgoing,
   speech,
+  voiced,
+  onWriting,
   actions,
 }: {
   agent: Pick<AgentSummary, 'name' | 'avatar'>;
@@ -82,38 +113,48 @@ export function MessageList({
   /** The keys of the messages the gateway has. */
   arrived: Set<string | null>;
   outgoing: Outgoing[];
-  speech: string;
+  /** What is being said and is no message yet. */
+  speech: Speech | undefined;
+  /** The keys of what was heard as it was said, by the message it became. */
+  voiced: Record<string, string>;
+  /** Words of it are coming in, or no longer are. */
+  onWriting: (writing: boolean) => void;
   actions: ConversationActions;
 }) {
+  const items: { key: string; kind: Block['type']; shown: ReactNode }[] = blocks.map((block) => ({
+    // What was heard as it was said goes on being written where it was.
+    key: voiced[block.id] ?? block.id,
+    kind: block.type,
+    shown:
+      block.type === 'text' ? (
+        <Spoken text={block.text} writing={false} onWriting={onWriting} />
+      ) : (
+        <Piece block={block} agent={agent} actions={actions} />
+      ),
+  }));
+  if (speech?.text.trim())
+    items.push({
+      key: speech.key,
+      kind: 'text',
+      shown: <Spoken text={speech.text.trimStart()} writing onWriting={onWriting} />,
+    });
+  // An answer on its way is in its card; one that could not go is here, to be sent again.
+  for (const item of outgoing) {
+    if (arrived.has(item.clientKey) || (!item.error && isAnswerKey(item.clientKey))) continue;
+    items.push({
+      key: item.clientKey,
+      kind: 'person',
+      shown: <Unsent item={item} onRetry={() => actions.onRetry(item)} />,
+    });
+  }
+
   return (
-    <div role="log" aria-label="Conversation" className="grid grid-cols-1 gap-5">
-      {blocks.map((block) => (
-        <Piece key={block.id} block={block} agent={agent} actions={actions} />
+    <div role="log" aria-label="Conversation" className="grid grid-cols-1">
+      {items.map(({ key, kind, shown }, at) => (
+        <div key={key} className={`grid min-w-0 grid-cols-1 ${room(items[at - 1]?.kind, kind)}`}>
+          {shown}
+        </div>
       ))}
-      {speech.trim() ? <Markdown text={speech.trimStart()} /> : null}
-      {outgoing
-        // An answer on its way is in its card; one that could not go is here, to be sent again.
-        .filter(
-          ({ clientKey, error }) =>
-            !arrived.has(clientKey) && (error !== null || !isAnswerKey(clientKey)),
-        )
-        .map((item) => (
-          <div key={item.clientKey} className="grid gap-1">
-            <p className={`${bubble} ${item.error ? '' : 'opacity-60'}`}>{item.text}</p>
-            {item.error ? (
-              <p role="alert" className="flex items-center justify-end gap-2 text-xs text-bad">
-                {item.error}
-                <button
-                  type="button"
-                  className="flex items-center gap-1 rounded-full px-2 py-1 text-ink hover:bg-glass-hover"
-                  onClick={() => actions.onRetry(item)}
-                >
-                  <RotateCw size={12} aria-hidden="true" /> Send again
-                </button>
-              </p>
-            ) : null}
-          </div>
-        ))}
     </div>
   );
 }

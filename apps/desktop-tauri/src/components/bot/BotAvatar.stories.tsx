@@ -29,6 +29,34 @@ type Story = StoryObj<typeof meta>;
 
 export const Alive: Story = {};
 
+/** As it is while its words come in, at the size it has over the composer and larger. */
+export const Talking: Story = {
+  args: { mood: 'talking', bot: { ...bot, hat: 'none' } },
+  render: (args) => (
+    <div className="flex items-end gap-10 p-6">
+      <div className="size-14">
+        <BotAvatar {...args} />
+      </div>
+      <div className="size-14">
+        <BotAvatar
+          {...args}
+          bot={{
+            ...bot,
+            shape: 'orb',
+            color: 'lemon',
+            eyes: 'cyclops',
+            hat: 'none',
+            glasses: 'goggles',
+          }}
+        />
+      </div>
+      <div className="size-40">
+        <BotAvatar {...args} />
+      </div>
+    </div>
+  ),
+};
+
 export const Shapes: Story = {
   render: (args) => (
     <div className="grid grid-cols-4 gap-10 p-6">

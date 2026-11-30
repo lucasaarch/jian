@@ -201,7 +201,9 @@ fn superseded(rows: &[HistoryRow], whole: &[String]) -> Vec<(usize, Vec<usize>)>
                     MessagePart::ToolCall { id, name, input } => {
                         asked.insert(id, (name, input));
                     }
-                    MessagePart::ToolResult { id, text, is_error } => {
+                    MessagePart::ToolResult {
+                        id, text, is_error, ..
+                    } => {
                         if let Some((name, input)) = asked.remove(id.as_str()) {
                             let says = !is_error && text != SAME;
                             gave.push((at, place, name, input, says));

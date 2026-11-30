@@ -9,9 +9,12 @@ use axum::Json;
 use axum::extract::{Path, State};
 use axum::http::StatusCode;
 use jian_protocol::client::DeltaPayload;
-use jian_protocol::runs::{RunStateView, RunView, RunsPage, StartRunRequest};
+use jian_protocol::runs::{
+    ActivityKind, AgentActivity, RunStateView, RunView, RunsPage, StartRunRequest,
+};
 use jian_store::{
-    AgentId, NewJob, Run, RunOrigin, RunState, StoreError, TenantCtx, ThreadId, Viewer, Who, Window,
+    AgentId, JobState, NewJob, Run, RunOrigin, RunState, StoreError, TenantCtx, ThreadId, Viewer,
+    Who, Window,
 };
 use serde_json::json;
 
@@ -156,9 +159,19 @@ pub(crate) async fn start(
     Ok((status, Json(run_view(&run))))
 }
 
+/// What an agent is at in a thread, as it is announced.
+pub(crate) fn activity_of(agent: &AgentId, thread: &ThreadId, kind: ActivityKind) -> DeltaPayload {
+    DeltaPayload::AgentActivity(AgentActivity {
+        agent_id: agent.to_string(),
+        thread_id: thread.to_string(),
+        kind,
+        text: None,
+    })
+}
+
 /// `POST /v1/threads/{id}/compact`: 202. What the agent was told so far, all but the last of it, is
 /// turned into a summary, with the agent's own model. Asked again with nothing new said, it is the
-/// same summary.
+/// same summary, unless that one failed. How it goes is announced in the thread.
 pub(crate) async fn compact(
     State(app): State<AppState>,
     principal: Principal,
@@ -178,12 +191,24 @@ pub(crate) async fn compact(
         .map_err(|e| failure(&e))?;
     let payload =
         json!({ "threadId": thread_id.as_str(), "agentId": agent.as_str(), "asked": true });
-    let job = NewJob::new(THREAD_COMPACT_KIND, payload)
-        .idempotent(format!("compact:{thread_id}:{last}:asked"));
-    app.db
-        .enqueue_job(&ctx, job)
-        .await
-        .map_err(|e| failure(&e))?;
+    let mut key = format!("compact:{thread_id}:{last}:asked");
+    let queued = loop {
+        let job = NewJob::new(THREAD_COMPACT_KIND, payload.clone()).idempotent(key);
+        let queued = app
+            .db
+            .enqueue_job(&ctx, job)
+            .await
+            .map_err(|e| failure(&e))?;
+        if queued.created || queued.job.state != JobState::Dead {
+            break queued;
+        }
+        key = format!("compact:{thread_id}:{last}:asked:{}", queued.job.id);
+    };
+    // The job says how it goes. One that is over says no more.
+    if !queued.created && queued.job.state == JobState::Done {
+        let nothing = activity_of(&agent, &thread_id, ActivityKind::NothingToSummarize);
+        announce(&app, &ctx, &thread_id, None, nothing).await;
+    }
     Ok(StatusCode::ACCEPTED)
 }
 

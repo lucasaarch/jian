@@ -48,6 +48,10 @@ pub(crate) const CHECKPOINT_TASK: &str = "This conversation no longer fits. Writ
      Next: the next concrete step, and what is owed to whom.";
 
 /// A run's conversation as it is sent.
+#[allow(
+    clippy::struct_excessive_bools,
+    reason = "each is a fact of its own, not a state among others"
+)]
 pub(crate) struct Session {
     /// What the model is told first, without the summary.
     base: Vec<TextBlock>,
@@ -87,6 +91,8 @@ pub(crate) struct Session {
     pub(crate) loads: Vec<Load>,
     /// The provider refused the forms only its newest models take.
     pub(crate) plain: bool,
+    /// The provider would not answer faster.
+    pub(crate) slow: bool,
     /// How many summaries the run went on from.
     restarts: u32,
 }
@@ -120,6 +126,7 @@ impl Session {
             deferred,
             loads: Vec::new(),
             plain: false,
+            slow: false,
             restarts: 0,
         }
     }

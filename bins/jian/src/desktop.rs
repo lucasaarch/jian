@@ -233,7 +233,7 @@ pub fn job_registry(
         )
         .register(
             THREAD_COMPACT_KIND,
-            Arc::new(ThreadCompactor::new(models.clone())),
+            Arc::new(ThreadCompactor::new(models.clone(), events.clone())),
         )
         .register(RUN_KIND, Arc::new(runner))
 }

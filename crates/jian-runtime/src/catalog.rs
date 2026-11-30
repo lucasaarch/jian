@@ -9,10 +9,11 @@
 //! What is sent is kept apart from what can be run: the run's `Tools` stay whole, and a tool that
 //! is not loaded is only not shown.
 
-use jian_llm::ToolSpec;
+use jian_llm::{ToolCall, ToolSpec};
 use serde_json::{Value, json};
 
-use crate::plan_tools::use_tools_spec;
+use crate::doing::{apart, tells, with_doing};
+use crate::plan_tools::{USE_TOOLS, use_tools_spec};
 use crate::search::Index;
 use crate::tool::{Family, Tools};
 
@@ -37,6 +38,8 @@ const MAX_NAMED: usize = 20;
 struct Entry {
     spec: ToolSpec,
     family: Family,
+    /// Its calls say what they are for.
+    tells: bool,
 }
 
 impl Entry {
@@ -85,7 +88,11 @@ impl ToolCatalog {
     fn of(tools: Vec<(ToolSpec, Family)>, loaded: bool) -> Self {
         let tools: Vec<Entry> = tools
             .into_iter()
-            .map(|(spec, family)| Entry { spec, family })
+            .map(|(spec, family)| Entry {
+                tells: tells(&spec.name, &family, &spec.input_schema),
+                spec,
+                family,
+            })
             .collect();
         let later = || tools.iter().filter(|tool| tool.family != Family::Core);
         let weight: usize = later().map(Entry::weight).sum();
@@ -106,14 +113,39 @@ impl ToolCatalog {
     /// What the model may read of each tool, in one order, with [`FIND`] when there is something
     /// to find.
     pub(crate) fn specs(&self) -> Vec<ToolSpec> {
-        let mut specs: Vec<ToolSpec> = self.tools.iter().map(|tool| tool.spec.clone()).collect();
+        let mut specs: Vec<ToolSpec> = self
+            .tools
+            .iter()
+            .map(|tool| {
+                if tool.tells {
+                    with_doing(tool.spec.clone())
+                } else {
+                    tool.spec.clone()
+                }
+            })
+            .collect();
         if self.on_demand {
             specs.push(find_spec());
         }
         if self.plans {
-            specs.push(use_tools_spec());
+            specs.push(with_doing(use_tools_spec()));
         }
         specs
+    }
+
+    /// The call as its tool is given it, and what the model says it is for.
+    pub(crate) fn apart(&self, call: &ToolCall) -> (ToolCall, Option<String>) {
+        let known = self.tools.iter().find(|tool| tool.spec.name == call.name);
+        if known.map_or(self.plans && call.name == USE_TOOLS, |tool| tool.tells) {
+            apart(call)
+        } else {
+            (call.clone(), None)
+        }
+    }
+
+    /// Whether any call of the run says what it is for.
+    pub(crate) fn any_tells(&self) -> bool {
+        self.plans || self.tools.iter().any(|tool| tool.tells)
     }
 
     /// Whether the run may call tools by a plan.
