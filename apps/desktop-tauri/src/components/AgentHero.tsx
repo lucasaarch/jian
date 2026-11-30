@@ -13,11 +13,14 @@ const travel = { duration: 1.05, ease: [0.23, 1, 0.32, 1] } as const;
 export function AgentHero({
   agent,
   place,
+  release,
   faceClassName,
 }: {
   agent: AgentSummary;
   /** Where it stands. Motion lets the hero travel only between places that differ. */
   place: 'arrival' | 'shell';
+  /** When the face, having drawn itself in, lets go, in seconds. Without it the face is still. */
+  release?: number;
   faceClassName: string;
 }) {
   const still = useReducedMotion() ?? false;
@@ -34,7 +37,23 @@ export function AgentHero({
         layoutCrossfade={false}
         transition={{ layout }}
       >
-        <AgentFace agent={agent} className={faceClassName} />
+        {/* Its own box: the travel belongs to the one around it, and both are transforms. */}
+        <motion.div
+          animate={release && !still ? { scale: [1, 1, 0.82, 1.08, 1] } : undefined}
+          transition={
+            release
+              ? {
+                  duration: release + 0.7,
+                  times: [0, release - 0.5, release, release + 0.16, release + 0.7].map(
+                    (at) => at / (release + 0.7),
+                  ),
+                  ease: ['linear', [0.5, 0, 0.3, 1], [0.2, 0, 0.2, 1], [0.3, 0, 0.2, 1]],
+                }
+              : undefined
+          }
+        >
+          <AgentFace agent={agent} className={faceClassName} />
+        </motion.div>
       </motion.div>
       <motion.div
         layoutId="agent-name"
