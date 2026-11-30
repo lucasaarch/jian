@@ -310,6 +310,11 @@ impl AccountModels {
             effort: effort_of(&first, wanted.choice()),
             fast,
             price: first.price.filter(|_| !fast),
+            tools: first.tools != Some(false),
+            compact_at: wanted
+                .choice()
+                .and_then(|choice| choice.compact_at)
+                .and_then(|at| u64::try_from(at).ok()),
             model: first.id,
         })
     }

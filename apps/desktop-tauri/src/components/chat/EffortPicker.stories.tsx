@@ -7,7 +7,13 @@ import { EffortPicker } from './EffortPicker';
 
 const [base] = account('Claude Opus Next').models;
 const model = base && { ...base, reasoningEfforts: ['low', 'medium', 'high', 'max'], fast: true };
-const chosen = { accountId: 'account-1', model: 'claude-opus-next', effort: null, fast: false };
+const chosen = {
+  accountId: 'account-1',
+  model: 'claude-opus-next',
+  effort: null,
+  fast: false,
+  compactAt: null,
+};
 
 const meta = {
   title: 'Components/Chat/Effort Picker',
@@ -75,6 +81,11 @@ export const Keeping: Story = {
     const before = { ...chosen, effort: 'max', fast: true };
     const to = (id: string) => keepingPace(accounts, { accountId: 'account-1', model: id }, before);
     await expect(to(model.id)).toMatchObject({ effort: 'max', fast: true });
-    await expect(to('plain')).toMatchObject({ model: 'plain', effort: null, fast: false });
+    await expect(to('plain')).toMatchObject({
+      model: 'plain',
+      effort: null,
+      fast: false,
+      compactAt: null,
+    });
   },
 };

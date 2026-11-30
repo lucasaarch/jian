@@ -15,7 +15,6 @@ use std::future::Future;
 use jian_core::MessagePart;
 use jian_store::{Checkpoint, Database, HistoryRow, StoreError, TenantCtx, ThreadId};
 
-use crate::in_run::compact_point;
 use crate::results::SAME;
 
 /// Bytes of text that stand for one token in every estimate.
@@ -241,17 +240,15 @@ fn path_of(input: &str) -> Option<String> {
     Some(input.get("path")?.as_str()?.to_owned())
 }
 
-/// Whether the conversation, as the next turn would be sent it, hardly fits any more a model that
-/// reads `window` tokens and writes up to `output` of them. What is stored and not sent does not
+/// Whether the conversation, as the next turn would be sent it, is about to reach the `point`, in
+/// tokens, at which it is summarized. What is stored and not sent does not
 /// count: a summary of it is paid for and shortens nothing.
 pub async fn should_compact(
     db: &Database,
     ctx: &TenantCtx,
     thread: &ThreadId,
-    window: u32,
-    output: u32,
+    point: u64,
 ) -> Result<bool, StoreError> {
-    let budget = compact_point(window, output);
-    let context = build_context(&StoreHistory { db, ctx }, thread, budget).await?;
-    Ok(context.dropped || context.tokens * 100 >= budget * DUE_PERCENT)
+    let context = build_context(&StoreHistory { db, ctx }, thread, point).await?;
+    Ok(context.dropped || context.tokens * 100 >= point * DUE_PERCENT)
 }

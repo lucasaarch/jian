@@ -38,6 +38,7 @@ mod tool;
 mod tools;
 mod wake;
 mod wake_tools;
+mod words;
 
 pub use artifact_tools::{ARTIFACT_TOOLS, ArtifactEvent};
 pub use compact::{

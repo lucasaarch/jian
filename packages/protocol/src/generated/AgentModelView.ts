@@ -20,4 +20,8 @@ effort: string | null,
 /**
  * Faster answers at the vendor's higher price, for a model that is `fast`.
  */
-fast: boolean, };
+fast: boolean, 
+/**
+ * At how many tokens its conversations are summarized. `null` leaves it to the gateway.
+ */
+compactAt: number | null, };

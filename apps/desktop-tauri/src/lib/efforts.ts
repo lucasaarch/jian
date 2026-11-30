@@ -46,5 +46,6 @@ export function keepingPace(
     model: choice.model,
     effort: keeps ? (before?.effort ?? null) : null,
     fast: Boolean(before?.fast && model?.fast),
+    compactAt: before?.compactAt ?? null,
   };
 }

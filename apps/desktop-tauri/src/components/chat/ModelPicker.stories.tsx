@@ -24,7 +24,13 @@ const meta = {
   args: {
     accounts: [retiring, other],
     failed: false,
-    chosen: { accountId: 'account-1', model: 'claude-opus-next', effort: null, fast: false },
+    chosen: {
+      accountId: 'account-1',
+      model: 'claude-opus-next',
+      effort: null,
+      fast: false,
+      compactAt: null,
+    },
     onChoose: fn(),
   },
   decorators: [
@@ -64,7 +70,15 @@ export const Models: Story = {
 };
 
 export const RetiringWhileChosen: Story = {
-  args: { chosen: { accountId: 'account-1', model: 'claude-opus-old', effort: null, fast: false } },
+  args: {
+    chosen: {
+      accountId: 'account-1',
+      model: 'claude-opus-old',
+      effort: null,
+      fast: false,
+      compactAt: null,
+    },
+  },
   play: async () => {
     await open('Claude Opus Old');
     await expect(screen.getAllByRole('option')).toHaveLength(4);
@@ -72,7 +86,15 @@ export const RetiringWhileChosen: Story = {
 };
 
 export const NoLongerOffered: Story = {
-  args: { chosen: { accountId: 'account-9', model: 'left-behind', effort: null, fast: false } },
+  args: {
+    chosen: {
+      accountId: 'account-9',
+      model: 'left-behind',
+      effort: null,
+      fast: false,
+      compactAt: null,
+    },
+  },
   play: async () => {
     await open('left-behind');
     await expect(screen.getByText('No longer offered')).toBeInTheDocument();
@@ -83,7 +105,13 @@ export const NoLongerOffered: Story = {
 export const AccountRefused: Story = {
   args: {
     accounts: [{ ...claude, models: [], error: 'the provider refused the credentials' }, other],
-    chosen: { accountId: 'account-2', model: 'llama-next', effort: null, fast: false },
+    chosen: {
+      accountId: 'account-2',
+      model: 'llama-next',
+      effort: null,
+      fast: false,
+      compactAt: null,
+    },
   },
   play: async () => {
     await open('Llama Next');

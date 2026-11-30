@@ -50,6 +50,7 @@ use crate::in_run::{CHECKPOINT_TASK, Session, compact_point, push};
 use crate::prompt::{system_blocks, turn_context};
 use crate::recall::memories_for_turn;
 use crate::tool::{MachineSlot, Tools};
+use crate::words::{words_room, words_text};
 use history::{lasting, mark_history, newest_turn, push_history, push_row};
 use loads::{Replay, kept};
 use step::Step;
@@ -79,6 +80,8 @@ pub struct ModelRef<'a> {
     pub fast: bool,
     /// What it costs, when that is known.
     pub price: Option<ModelPrice>,
+    /// At how many tokens the conversation is summarized, where that was chosen.
+    pub compact_at: Option<u64>,
 }
 
 /// How a run is limited.
@@ -284,10 +287,18 @@ impl Runner<'_> {
         }
         let me = run.agent.as_str();
         let newest = newest_turn(&context.messages, me);
+        session.turn_from = context
+            .messages
+            .get(newest)
+            .map_or(run.trigger_seq, |row| row.seq);
         let history = &context.messages[..newest];
         let lasting = lasting(history);
         let replay = Replay::of(history, &loads);
         replay.open(&mut session);
+        if context.summary.is_some() {
+            session.words = self.peoples_words(run, context.summarized_to + 1).await?;
+            session.tell_words();
+        }
         push_history(&mut session, history, 0..lasting, me, &replay);
         // Everything up to here is the same on the next turn, which reads it from the cache.
         mark_history(&mut session.conversation);
@@ -312,11 +323,14 @@ impl Runner<'_> {
         } else {
             None
         };
+        let coming = context.messages[newest..].iter().map(|row| row.text.len());
+        let full = session.fullness(coming.sum(), self.point());
         session.open(turn_context(
             run,
             objective.as_ref(),
             more.as_deref(),
             memories.as_deref(),
+            full.as_deref(),
             (self.now)(),
             &self.config.time_zone,
         ));
@@ -396,6 +410,13 @@ impl Runner<'_> {
         self.config.max_output_tokens.min(self.model.max_output)
     }
 
+    /// The size at which the conversation is summarized: where the model leaves no more room, or
+    /// before, where that was chosen.
+    fn point(&self) -> u64 {
+        let auto = compact_point(self.model.context_window, self.output());
+        self.model.compact_at.map_or(auto, |at| at.min(auto))
+    }
+
     /// The request of the next step.
     fn request(&self, run: &Run, session: &Session) -> Request {
         Request {
@@ -445,7 +466,7 @@ impl Runner<'_> {
                 thread: Some(&run.thread),
                 agent: Some(&run.agent),
                 run: Some(&run.id),
-                context_limit: Some(compact_point(self.model.context_window, self.output())),
+                context_limit: Some(self.point()),
                 price: self.model.price.as_ref(),
                 cache_write_hour: out.hour,
             };
@@ -454,6 +475,24 @@ impl Runner<'_> {
                 .await?;
         }
         Ok(spent)
+    }
+
+    /// What people wrote before `before_seq`, as far as there is room for it. Someone the agent
+    /// does not know is told nothing of it.
+    async fn peoples_words(
+        &self,
+        run: &Run,
+        before_seq: i64,
+    ) -> Result<Option<String>, StoreError> {
+        if run.origin == RunOrigin::Stranger {
+            return Ok(None);
+        }
+        let room = words_room(self.point());
+        let words = self
+            .db
+            .people_words(self.ctx, &run.thread, before_seq, room)
+            .await?;
+        Ok(words_text(&words))
     }
 
     /// Turns the conversation into a summary and goes on from it. It is asked for with the
@@ -493,6 +532,7 @@ impl Runner<'_> {
                 .await?;
             let loads = kept(loads, session.catalog());
             let names: Vec<String> = loads.into_iter().map(|load| load.name).collect();
+            session.words = self.peoples_words(run, session.turn_from).await?;
             session.restart(summary, &names);
         } else {
             session.failed();
@@ -513,7 +553,7 @@ impl Runner<'_> {
             return Ok(Err(Outcome::Failed(why)));
         }
         let (window, output) = (self.model.context_window, self.output());
-        if session.is_full(window, output) {
+        if session.is_full(self.point()) {
             self.summarize(run, session).await?;
         }
         session.shed(window, output);
@@ -656,8 +696,7 @@ impl Runner<'_> {
             self.ctx,
             &run.thread,
             &run.agent,
-            self.model.context_window,
-            self.output(),
+            self.point(),
         )
         .await
         {

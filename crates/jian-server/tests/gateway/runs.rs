@@ -2,7 +2,7 @@
 //! one, and what another tenant or a member outside the thread reaches. No test calls a model:
 //! the job that works a run is `tests/run_job.rs`.
 
-use jian_store::NewProviderAccount;
+use jian_store::{NewProviderAccount, ThreadId};
 use serde_json::{Value, json};
 
 use super::accounts::{open_settings, start};
@@ -79,12 +79,34 @@ async fn a_thread_has_one_active_run_per_agent_and_only_its_members_start_and_st
     let (_, listed) = call(&gateway, "GET", &runs, token, None).await;
     assert_eq!(listed["items"].as_array().unwrap().len(), 1);
 
+    // A summary asked for is one job, with the agent whose model writes it, and no more than one.
+    let compact = format!("/v1/threads/{}/compact", id(&thread));
+    for _ in 0..2 {
+        let (status, _) = call(&gateway, "POST", &compact, token, Some(body.clone())).await;
+        assert_eq!(status, 202);
+    }
+    let stranger = json!({ "agentId": "agt_none" });
+    assert_eq!(
+        call(&gateway, "POST", &compact, token, Some(stranger))
+            .await
+            .0,
+        400
+    );
+    let last = ThreadId::new(id(&thread));
+    let last = gateway.db.last_seq(&a.ctx, &last).await.unwrap();
+    let queued = jian_store::NewJob::new("thread.compact", json!({}))
+        .idempotent(format!("compact:{}:{last}:asked", id(&thread)));
+    let queued = gateway.db.enqueue_job(&a.ctx, queued).await.unwrap();
+    assert!(!queued.created, "the route had not queued it");
+    assert_eq!(queued.job.payload["agentId"], id(&agent));
+
     // The member who cannot see the thread, and the other tenant, meet a 404 on every route.
     let stop = format!("{runs}/{}/stop", id(&run));
     for outsider in [a.peer_session.as_str(), tenants.b.admin_session.as_str()] {
         for (method, path, body) in [
             ("GET", runs.clone(), None),
             ("POST", runs.clone(), Some(body.clone())),
+            ("POST", compact.clone(), Some(body.clone())),
             ("POST", stop.clone(), None),
         ] {
             let got = call(&gateway, method, &path, outsider, body).await;
@@ -153,8 +175,7 @@ async fn an_agents_model_is_out_of_reach_of_another_tenant() {
         )
         .await
         .unwrap();
-    let pick =
-        json!({ "accountId": account.id, "model": "big-1", "effort": "xhigh", "fast": true });
+    let pick = json!({ "accountId": account.id, "model": "big-1", "effort": "xhigh", "fast": true, "compactAt": 100_000 });
 
     // Nothing chosen: the workspace default.
     let (status, none) = call(&gateway, "GET", &path, token, None).await;
@@ -170,6 +191,7 @@ async fn an_agents_model_is_out_of_reach_of_another_tenant() {
         json!({ "accountId": null, "model": "big-1" }),
         json!({ "accountId": account.id, "model": "  " }),
         json!({ "accountId": account.id, "model": "big-1", "effort": "ultra" }),
+        json!({ "accountId": account.id, "model": "big-1", "compactAt": 49_999 }),
     ] {
         let got = call(&gateway, "PUT", &path, token, Some(bad)).await;
         assert_eq!(got.0, 400, "{}", got.1);
@@ -246,11 +268,11 @@ async fn an_agents_model_is_out_of_reach_of_another_tenant() {
     .await;
     assert_eq!(
         call(&gateway, "GET", &path, token, None).await.1,
-        json!({ "accountId": plan, "model": "big-1", "effort": "xhigh", "fast": true })
+        json!({ "accountId": plan, "model": "big-1", "effort": "xhigh", "fast": true, "compactAt": 100_000 })
     );
 
     // Both null takes the choice back.
-    let clear = json!({ "accountId": null, "model": null, "effort": null, "fast": false });
+    let clear = json!({ "accountId": null, "model": null, "effort": null, "fast": false, "compactAt": null });
     let (status, cleared) = call(&gateway, "PUT", &path, token, Some(clear.clone())).await;
     assert_eq!((status, cleared), (200, clear));
     gateway.stop().await;

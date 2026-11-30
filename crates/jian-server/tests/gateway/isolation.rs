@@ -376,6 +376,7 @@ const ROUTE_TESTS: &[(&str, &str)] = &[
     ),
     ("GET /v1/threads/{id}/runs", RUNS_TEST),
     ("POST /v1/threads/{id}/runs", RUNS_TEST),
+    ("POST /v1/threads/{id}/compact", RUNS_TEST),
     ("POST /v1/threads/{id}/runs/{run_id}/stop", RUNS_TEST),
     (
         "GET /v1/threads/{id}/agents/{agent_id}/objective",

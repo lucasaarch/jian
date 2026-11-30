@@ -160,15 +160,19 @@ impl AgentRunner {
         };
         let machine = MachineSlot::new(self.executor.clone(), scope)
             .with_base_ms(u64::try_from(run.machine_ms).unwrap_or(0));
-        let tools = tools_for(
-            db,
-            ctx,
-            run,
-            &self.plugins,
-            self.browser.as_ref(),
-            self.channels.as_ref(),
-        )
-        .await;
+        let tools = if model.tools {
+            tools_for(
+                db,
+                ctx,
+                run,
+                &self.plugins,
+                self.browser.as_ref(),
+                self.channels.as_ref(),
+            )
+            .await
+        } else {
+            jian_runtime::Tools::new()
+        };
         let listener = Listener {
             db,
             ctx,
@@ -241,6 +245,7 @@ fn model_ref(model: &Model) -> ModelRef<'_> {
         effort: model.effort,
         fast: model.fast,
         price: model.price,
+        compact_at: model.compact_at,
     }
 }
 

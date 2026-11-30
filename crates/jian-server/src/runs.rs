@@ -21,6 +21,7 @@ use crate::http::{Refusal, forbidden, not_found, refuse, tenant_ctx};
 use crate::run_job::RUN_KIND;
 use crate::subagents::report_back;
 use crate::workspace::{announce, failure, viewer};
+use jian_runtime::THREAD_COMPACT_KIND;
 
 /// How many runs the list shows.
 const LIST_LIMIT: u32 = 50;
@@ -153,6 +154,37 @@ pub(crate) async fn start(
         StatusCode::OK
     };
     Ok((status, Json(run_view(&run))))
+}
+
+/// `POST /v1/threads/{id}/compact`: 202. What the agent was told so far, all but the last of it, is
+/// turned into a summary, with the agent's own model. Asked again with nothing new said, it is the
+/// same summary.
+pub(crate) async fn compact(
+    State(app): State<AppState>,
+    principal: Principal,
+    Path(id): Path<String>,
+    Json(body): Json<StartRunRequest>,
+) -> Result<StatusCode, Refusal> {
+    let viewer = viewer(&principal)?;
+    let ctx = tenant_ctx(&app, &principal.tenant).await?;
+    let thread_id = ThreadId::new(id);
+    member(&app, &ctx, &viewer, &thread_id).await?;
+    let agent = AgentId::new(body.agent_id);
+    agent_in_thread(&app, &ctx, &viewer, &thread_id, &agent).await?;
+    let last = app
+        .db
+        .last_seq(&ctx, &thread_id)
+        .await
+        .map_err(|e| failure(&e))?;
+    let payload =
+        json!({ "threadId": thread_id.as_str(), "agentId": agent.as_str(), "asked": true });
+    let job = NewJob::new(THREAD_COMPACT_KIND, payload)
+        .idempotent(format!("compact:{thread_id}:{last}:asked"));
+    app.db
+        .enqueue_job(&ctx, job)
+        .await
+        .map_err(|e| failure(&e))?;
+    Ok(StatusCode::ACCEPTED)
 }
 
 /// Says that a run was made and puts it on the queue, in that order: what its worker says of it

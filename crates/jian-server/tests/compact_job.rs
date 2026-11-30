@@ -58,6 +58,8 @@ impl ModelSource for Source {
                 effort: None,
                 fast: false,
                 price: None,
+                tools: true,
+                compact_at: None,
             })
         })
     }
@@ -192,4 +194,21 @@ async fn a_compaction_job_runs_as_its_own_tenant_and_a_tenant_over_its_limit_cos
         handler.handle(empty).await,
         Err(JobError::Permanent(_))
     ));
+}
+
+/// What was said last is in front of whoever asks for a summary, and stays as it was said.
+#[tokio::test]
+async fn a_summary_a_person_asked_for_takes_in_all_but_the_last_two_messages() {
+    let test = TestDb::start(env!("CARGO_TARGET_TMPDIR")).await;
+    let a = TwoTenants::seed(&test.db).await.a;
+    let thread = thread_of(&test.db, &a, 8).await;
+    let fake = Arc::new(Fake::default());
+    let handler = ThreadCompactor::new(Arc::new(Source(fake.clone())));
+    let payload = json!({ "threadId": thread.as_str(), "asked": true });
+    handler
+        .handle(context(&test, &a, payload).await)
+        .await
+        .unwrap();
+    let saved = test.db.latest_checkpoint(&a.ctx, &thread).await.unwrap();
+    assert_eq!(saved.map(|c| c.upto_seq), Some(6));
 }

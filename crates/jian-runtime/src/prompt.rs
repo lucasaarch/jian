@@ -143,6 +143,7 @@ pub(crate) fn turn_context(
     objective: Option<&Objective>,
     more_tools: Option<&str>,
     memories: Option<&str>,
+    full: Option<&str>,
     now_ms: i64,
     zone: &str,
 ) -> String {
@@ -181,5 +182,6 @@ pub(crate) fn turn_context(
         ));
     }
     lines.extend(memories.map(str::to_owned));
+    lines.extend(full.map(str::to_owned));
     lines.join("\n")
 }

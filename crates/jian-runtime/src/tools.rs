@@ -61,7 +61,7 @@ impl Tool for Shell {
     fn spec(&self) -> ToolSpec {
         spec(
             "shell",
-            "Runs a shell command on the run's machine and returns what it printed. With `background: true` it starts a job and answers at once with its id: use it for a build or a test that takes long, and read it with process_output. To change files use edit_file or apply_patch, not a command.",
+            "Runs a command on the run's machine and returns its output. `background: true` returns a job id, for process_output. Change files with edit_file or apply_patch.",
             json!({
                 "type": "object",
                 "properties": {

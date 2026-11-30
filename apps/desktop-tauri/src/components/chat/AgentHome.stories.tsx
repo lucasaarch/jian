@@ -199,6 +199,7 @@ export const ChooseModel: Story = {
       model: 'claude-opus-next',
       effort: null,
       fast: false,
+      compactAt: null,
     });
     // Picking with Enter sends nothing.
     await expect(gateway.api.postMessage).not.toHaveBeenCalled();
@@ -217,6 +218,7 @@ export const StartsWithAModel: Story = {
       model: null,
       effort: null,
       fast: false,
+      compactAt: null,
     });
   },
   play: async () => {
@@ -225,6 +227,24 @@ export const StartsWithAModel: Story = {
     ).toBeVisible();
     await expect(gateway.api.saveAgentModel).toHaveBeenCalledTimes(1);
     await expect(screen.queryByText('Automatic')).toBeNull();
+  },
+};
+
+/** A command, and not a message: nothing is said to the agent. */
+export const Compacts: Story = {
+  beforeEach: () => {
+    gateway = mockThreads(talk, [run('done')]);
+  },
+  play: async () => {
+    const field = await screen.findByRole('textbox', { name: /^Message/ });
+    await userEvent.type(field, '/compact{Enter}');
+    await expect(gateway.api.compactThread).toHaveBeenCalledWith(
+      expect.any(String),
+      expect.any(String),
+      agent.id,
+    );
+    await expect(gateway.api.postMessage).not.toHaveBeenCalled();
+    await expect(field).toHaveValue('');
   },
 };
 

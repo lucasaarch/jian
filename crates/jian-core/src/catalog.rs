@@ -25,6 +25,8 @@ pub struct ModelInfo {
     pub line: Option<String>,
     /// Where it is in its life (`active`, `deprecated`...), when the vendor says.
     pub lifecycle: Option<String>,
+    /// Whether it calls tools, when that is said.
+    pub tools: Option<bool>,
     /// What its tokens cost, when that is known.
     pub price: Option<ModelPrice>,
 }

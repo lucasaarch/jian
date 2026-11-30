@@ -18,6 +18,8 @@ use crate::{JobContext, JobError, JobHandler};
 
 /// How many of a thread's newest messages stay out of a summary.
 const KEEP_RECENT: usize = 12;
+/// The same when a person asked for the summary: what was said last is still in front of them.
+const KEEP_ASKED: usize = 2;
 
 /// The model a tenant's compactions go to.
 pub struct Model {
@@ -37,6 +39,10 @@ pub struct Model {
     pub fast: bool,
     /// What it costs, when that is known: never of one that answers faster, whose price is another.
     pub price: Option<ModelPrice>,
+    /// Whether it calls tools: one that does not refuses a request that offers any.
+    pub tools: bool,
+    /// At how many tokens the conversation is summarized, where that was chosen.
+    pub compact_at: Option<u64>,
 }
 
 /// Where a tenant's summarizing model comes from. Agent runs use it too.
@@ -121,7 +127,10 @@ impl JobHandler for ThreadCompactor {
                 model: &model.model,
                 price: model.price.as_ref(),
                 agent: agent.as_ref(),
-                keep_recent: KEEP_RECENT,
+                keep_recent: match job.payload["asked"].as_bool() {
+                    Some(true) => KEEP_ASKED,
+                    _ => KEEP_RECENT,
+                },
             };
             match compactor.compact(&ThreadId::new(thread), now_ms()).await {
                 Ok(Compacted::Done { .. } | Compacted::Busy | Compacted::NothingToDo) => Ok(()),

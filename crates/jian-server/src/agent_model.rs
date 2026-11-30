@@ -10,7 +10,7 @@ use axum::extract::{Path, State};
 use axum::http::StatusCode;
 use jian_llm::Effort;
 use jian_protocol::agents::{AgentModelView, SetAgentModelRequest};
-use jian_store::{AgentModel, ProviderAccount};
+use jian_store::{AgentModel, COMPACT_AT, ProviderAccount};
 
 use crate::AppState;
 use crate::account_models::in_use;
@@ -28,6 +28,7 @@ fn view(accounts: &[ProviderAccount], chosen: Option<AgentModel>) -> AgentModelV
         account_id,
         effort: chosen.as_ref().and_then(|m| m.effort.clone()),
         fast: chosen.as_ref().is_some_and(|m| m.fast),
+        compact_at: chosen.as_ref().and_then(|m| m.compact_at),
         model: chosen.map(|m| m.model),
     }
 }
@@ -86,11 +87,15 @@ pub(crate) async fn put(
             {
                 return Err(bad("that is not a reasoning level"));
             }
+            if body.compact_at.is_some_and(|at| !COMPACT_AT.contains(&at)) {
+                return Err(bad("a conversation is summarized at 50,000 tokens or more"));
+            }
             Some(AgentModel {
                 account,
                 model,
                 effort: body.effort,
                 fast: body.fast,
+                compact_at: body.compact_at,
             })
         }
         _ => return Err(bad("give an account and a model, or neither")),

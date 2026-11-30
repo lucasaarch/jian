@@ -78,6 +78,13 @@ export const startRun = (gatewayUrl: string, threadId: string, agentId: string):
 export const stopRun = (gatewayUrl: string, threadId: string, runId: string): Promise<RunView> =>
   request(gatewayUrl, `${thread(threadId)}/runs/${encodeURIComponent(runId)}/stop`, post({}));
 
+/** Summarizes the conversation so far, with the agent's own model. */
+export const compactThread = (
+  gatewayUrl: string,
+  threadId: string,
+  agentId: string,
+): Promise<unknown> => request(gatewayUrl, `${thread(threadId)}/compact`, post({ agentId }));
+
 export const listModels = (gatewayUrl: string): Promise<ModelCatalog> =>
   request(gatewayUrl, '/v1/providers/models');
 

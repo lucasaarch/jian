@@ -2,6 +2,7 @@ import type { AgentSummary } from '@jian/protocol';
 import { useNavigation } from '../hooks/useNavigation';
 import { useLiveThreads } from '../hooks/useThreads';
 import { AgentFace } from './AgentFace';
+import { CompactAtField } from './CompactAtField';
 import { AgentHome } from './chat/AgentHome';
 import { HistoryButtons } from './shell/HistoryButtons';
 import { Shell } from './shell/Shell';
@@ -40,7 +41,7 @@ export function AppShell({
             </span>
           </ToolbarItem>
           <Inspector>
-            <AgentDetails agent={selected} />
+            <AgentDetails key={selected.id} gatewayUrl={gatewayUrl} agent={selected} />
           </Inspector>
           <AgentHome gatewayUrl={gatewayUrl} agent={selected} entering={entering} />
         </>
@@ -79,7 +80,7 @@ function AgentList({
   );
 }
 
-function AgentDetails({ agent }: { agent: AgentSummary }) {
+function AgentDetails({ gatewayUrl, agent }: { gatewayUrl: string; agent: AgentSummary }) {
   const role = agentRoles.find(({ id }) => id === agent.role);
 
   return (
@@ -105,6 +106,9 @@ function AgentDetails({ agent }: { agent: AgentSummary }) {
           </div>
         ) : null}
       </dl>
+      <div className="px-4 pb-5">
+        <CompactAtField gatewayUrl={gatewayUrl} agent={agent} />
+      </div>
     </>
   );
 }

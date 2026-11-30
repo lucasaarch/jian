@@ -18,6 +18,9 @@ pub struct AgentModelView {
     pub effort: Option<String>,
     /// Faster answers at the vendor's higher price, for a model that is `fast`.
     pub fast: bool,
+    /// At how many tokens its conversations are summarized. `null` leaves it to the gateway.
+    #[ts(type = "number | null")]
+    pub compact_at: Option<i64>,
 }
 
 /// `PUT /v1/agents/{id}/model`. Account and model, or both `null` to go back to the default.
@@ -35,6 +38,11 @@ pub struct SetAgentModelRequest {
     /// Faster answers at the vendor's higher price. Ignored by a model that is not `fast`.
     #[serde(default)]
     pub fast: bool,
+    /// At how many tokens its conversations are summarized, 50,000 at least. `null` leaves it to
+    /// the gateway.
+    #[serde(default)]
+    #[ts(type = "number | null")]
+    pub compact_at: Option<i64>,
 }
 
 /// Where an agent's runs execute their shell and file tools.

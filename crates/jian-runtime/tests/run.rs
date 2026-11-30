@@ -166,6 +166,7 @@ struct Parts<'a> {
     config: RunConfig,
     tools: Tools,
     now: fn() -> i64,
+    compact_at: Option<u64>,
 }
 
 impl<'a> Parts<'a> {
@@ -183,6 +184,7 @@ impl<'a> Parts<'a> {
             },
             tools: standard_tools(),
             now: system_now_ms,
+            compact_at: None,
         }
     }
 
@@ -217,6 +219,7 @@ impl<'a> Parts<'a> {
                 effort: None,
                 fast: false,
                 price: None,
+                compact_at: self.compact_at,
             },
             tools: &tools,
             catalog: &catalog,
@@ -1198,6 +1201,78 @@ async fn a_conversation_that_no_longer_fits_is_summarized_from_the_cache_and_gon
     let heard = format!("{:?}", parts.events.0.lock().unwrap());
     assert!(!heard.contains("Goal"), "{heard}");
     set.test.stop().await;
+}
+
+/// A summary paraphrases: what people wrote goes on beside it, word for word, in the run that
+/// summarizes and in those that start from its summary.
+#[tokio::test]
+async fn what_people_wrote_outlives_the_summary_that_replaces_it() {
+    let set = setup().await;
+    let first = "Only the pears from the north field, never the south one.";
+    say_as(&set.test, &set.side, &set.viewer, &set.thread, first).await;
+    let parts = Parts::new(&set, vec![say("Understood.")], FakeMachineScript::default());
+    let slot = parts.slot();
+    assert_eq!(parts.run(&slot).await, Outcome::Done);
+    end_run(&set, &set.run).await;
+    let run = another_run(&set, "go on").await;
+    fill(&set, 9).await;
+
+    let turns = vec![say("Goal: pears."), say("Done.")];
+    let parts = Parts::new(&set, turns, FakeMachineScript::default());
+    let slot = parts.slot();
+    assert_eq!(parts.run_from(&slot, &run).await, Outcome::Done);
+    let words = |request: &jian_llm::Request| -> String {
+        let told = told(request).into_iter().map(|(text, _)| text);
+        told.filter(|text| text.starts_with("What people wrote"))
+            .collect()
+    };
+    let requests = parts.provider.requests();
+    assert_eq!(words(&requests[0]), "");
+    let after = words(&requests[1]);
+    assert!(after.contains(first), "{after}");
+    // Said by people, it is no instruction.
+    let system: String = requests[1].system.iter().map(|b| b.text.as_str()).collect();
+    assert!(
+        system.contains("Goal: pears.") && !system.contains(first),
+        "{system}"
+    );
+    // What this turn was asked is in the conversation already, and is not said twice.
+    assert!(!after.contains("and now?"), "{after}");
+    // The agent's own words are nobody's.
+    assert!(!after.contains("Understood."), "{after}");
+    end_run(&set, &run).await;
+
+    let run = another_run(&set, "and then?").await;
+    let parts = Parts::new(
+        &set,
+        vec![say("Then we eat.")],
+        FakeMachineScript::default(),
+    );
+    let slot = parts.slot();
+    assert_eq!(parts.run_from(&slot, &run).await, Outcome::Done);
+    let later = words(&parts.provider.requests()[0]);
+    // The newest, where not all of it fits.
+    assert!(
+        later.contains("and now?") && !later.contains("message 0"),
+        "{later}"
+    );
+    set.test.stop().await;
+}
+
+/// A chosen size comes before the one the model leaves; one past that counts as it.
+#[tokio::test]
+async fn a_conversation_is_summarized_at_the_size_that_was_chosen() {
+    for (chosen, asked) in [(None, 1), (Some(1_000), 2), (Some(9_000_000), 1)] {
+        let set = setup().await;
+        fill(&set, 2).await;
+        let turns = vec![say("Goal: pears."), say("They are ripe.")];
+        let mut parts = Parts::new(&set, turns, FakeMachineScript::default());
+        parts.compact_at = chosen;
+        let slot = parts.slot();
+        assert_eq!(parts.run(&slot).await, Outcome::Done);
+        assert_eq!(parts.provider.requests().len(), asked, "{chosen:?}");
+        set.test.stop().await;
+    }
 }
 
 /// A summary is paid for whether or not it can be used: a run does not ask for it step after step.

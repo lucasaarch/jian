@@ -125,6 +125,20 @@ struct CheckpointRow {
     created_at: String,
 }
 
+/// Something a person wrote in a thread.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct PersonWords {
+    /// The words.
+    pub text: String,
+    /// They came through an outside channel, from someone who is no member of the workspace.
+    pub outside: bool,
+}
+
+/// How many messages of people are looked at for their words.
+const MAX_PEOPLE_MESSAGES: i64 = 200;
+/// How a message too long to keep ends.
+const CUT_WORDS: &str = "… (the rest was left out)";
+
 impl Database {
     /// The thread's latest checkpoint.
     pub async fn latest_checkpoint(
@@ -191,6 +205,63 @@ impl Database {
             });
         }
         Ok(out)
+    }
+
+    /// What people wrote in the thread before `before_seq`, oldest first: the newest of it that
+    /// fits `max_bytes`, one message at most an eighth of that: what someone pasted does not crowd
+    /// out what they asked for. What an agent or Jian wrote is nobody's
+    /// words, and a deleted message is not said any more.
+    pub async fn people_words(
+        &self,
+        ctx: &TenantCtx,
+        thread: &ThreadId,
+        before_seq: i64,
+        max_bytes: usize,
+    ) -> Result<Vec<PersonWords>, StoreError> {
+        let mut tx = self.begin(ctx).await?;
+        let rows: Vec<(String, String)> = sqlx::query_as(
+            "SELECT author_kind, parts::text FROM messages \
+             WHERE thread_id = $1 AND seq < $2 AND deleted_at IS NULL \
+               AND author_kind IN ('member', 'external') ORDER BY seq DESC LIMIT $3",
+        )
+        .bind(thread.as_str())
+        .bind(before_seq)
+        .bind(MAX_PEOPLE_MESSAGES)
+        .fetch_all(&mut *tx)
+        .await
+        .map_err(StoreError::query("read what people wrote"))?;
+        let mut room = max_bytes;
+        let mut words = Vec::new();
+        for (author, parts) in rows {
+            let parts = decode_parts(&parts)?;
+            let said = parts.iter().filter_map(|part| match part {
+                MessagePart::Text(text) => Some(text.trim()),
+                _ => None,
+            });
+            let mut text = said.collect::<Vec<_>>().join("\n\n");
+            if text.is_empty() {
+                continue;
+            }
+            let most = max_bytes / 8;
+            if text.len() > most {
+                let mut end = most.saturating_sub(CUT_WORDS.len());
+                while !text.is_char_boundary(end) {
+                    end -= 1;
+                }
+                text.truncate(end);
+                text.push_str(CUT_WORDS);
+            }
+            let Some(left) = room.checked_sub(text.len()) else {
+                break;
+            };
+            room = left;
+            words.push(PersonWords {
+                text,
+                outside: author == "external",
+            });
+        }
+        words.reverse();
+        Ok(words)
     }
 
     /// The `seq` of the thread's newest message, or 0.

@@ -215,19 +215,17 @@ impl<P: Provider + ?Sized> Compactor<'_, P> {
     }
 }
 
-/// Queues a `thread.compact` job, written with `agent`'s model, when the thread hardly fits its
-/// next turn. `window` and `output` are the tokens that model reads and writes at once. One job per
-/// thread and newest message (the key says both), so asking after every message queues it once.
+/// Queues a `thread.compact` job, written with `agent`'s model, when the thread is about to
+/// reach `point`, the tokens at which that agent's conversations are summarized. One job per thread and newest message (the key says both), so asking after every message queues it once.
 /// `true` when a job was queued by this call.
 pub async fn queue_compaction_if_due(
     db: &Database,
     ctx: &TenantCtx,
     thread: &ThreadId,
     agent: &AgentId,
-    window: u32,
-    output: u32,
+    point: u64,
 ) -> Result<bool, StoreError> {
-    if !crate::context::should_compact(db, ctx, thread, window, output).await? {
+    if !crate::context::should_compact(db, ctx, thread, point).await? {
         return Ok(false);
     }
     let last = db.last_seq(ctx, thread).await?;

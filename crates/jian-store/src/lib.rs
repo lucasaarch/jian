@@ -197,7 +197,7 @@ mod tool_results;
 mod usage;
 
 pub use accounts::{Account, NewAccount, default_name, normalize_email};
-pub use agent_config::{AgentMachine, AgentModel};
+pub use agent_config::{AgentMachine, AgentModel, COMPACT_AT};
 pub use agent_events::{
     AgentEvent, BUDGET_WINDOW_MS, BudgetKind, BudgetLimits, DEFAULT_PROACTIVE_RUNS_PER_DAY,
     DEFAULT_WAKES_PER_DAY, EXTERNAL_EVENT, MAX_BUDGET_PER_DAY, MAX_EVENT_PAYLOAD_BYTES,
@@ -229,7 +229,7 @@ pub use blobs::{BlobError, BlobKey, BlobStore, DiskBlobs};
 pub use channels::{
     ChannelAccount, ChannelAccountId, ChannelStatus, LegacyChannelAccount, channel_secret_owner,
 };
-pub use checkpoints::{Checkpoint, HistoryRow, MAX_HISTORY_PAGE};
+pub use checkpoints::{Checkpoint, HistoryRow, MAX_HISTORY_PAGE, PersonWords};
 pub use connectors::{
     ConnectorAccount, ConnectorAccountId, ConnectorAccountPatch, ConnectorScope, LegacyConnector,
     MAX_CONNECTOR_AGENTS, MAX_CONNECTOR_NAME_CHARS, NewConnectorAccount, can_manage_connector,

@@ -45,6 +45,7 @@ fn dev_page() -> Value {
             "gpt-x": {
                 "name": "GPT X",
                 "limit": { "context": 1_050_000, "output": 128_000 },
+                "tool_call": false,
                 "cost": { "input": 1.25, "output": 10, "cache_read": 0.125 },
                 "modalities": { "input": ["text", "image", "hologram"], "output": ["text"] },
                 "reasoning_options": [{ "type": "effort", "values": ["low", "high", "bogus"] }]
@@ -164,6 +165,7 @@ async fn models_dev_fills_gaps_and_both_lists_are_kept_until_the_ttl() {
         ..jian_core::BilledTokens::default()
     };
     assert_eq!(x.price.map(|price| price.cost(&call)), Some(2_250));
+    assert_eq!((x.tools, first[1].tools), (Some(false), None));
     assert!(first[1].price.is_none() && first[2].price.is_none());
     // The odd entry and the unknown model are listed, with nothing added.
     assert_eq!(first.len(), 3);
@@ -283,4 +285,24 @@ async fn a_run_goes_by_the_list_there_is_and_one_of_those_that_find_it_old_reads
     refresh.run(kind, openai.as_ref()).await;
     assert!(catalog.held("tenant/acct").is_none());
     assert_eq!(account.requests(), 6);
+}
+
+/// A router says what each model takes. One that calls no tools refuses a request that offers any.
+#[tokio::test]
+async fn a_router_says_which_models_call_tools() {
+    let account = Fake::start(vec![ok(&json!({ "data": [
+        { "id": "with", "supported_parameters": ["tools", "max_tokens"] },
+        { "id": "without", "supported_parameters": ["max_tokens"] },
+        { "id": "unsaid" }
+    ]}))])
+    .await;
+    let router = provider(ProviderKind::OpenRouter, &account.url);
+    let tools: Vec<_> = router
+        .list_models()
+        .await
+        .unwrap()
+        .into_iter()
+        .map(|m| m.tools)
+        .collect();
+    assert_eq!(tools, [Some(true), Some(false), None]);
 }

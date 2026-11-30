@@ -97,6 +97,11 @@ pub(crate) async fn openai_style(
             if efforts {
                 info.reasoning_efforts = ["low", "medium", "high"].map(str::to_owned).to_vec();
             }
+            // A router lists what each model takes; a server that lists nothing says nothing.
+            let takes = items(model, "supported_parameters");
+            if !takes.is_empty() {
+                info.tools = Some(takes.iter().any(|name| name.as_str() == Some("tools")));
+            }
             Some(info)
         })
         .collect())

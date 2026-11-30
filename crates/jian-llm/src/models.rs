@@ -40,6 +40,7 @@ struct Extra {
     output_modalities: Vec<String>,
     reasoning_efforts: Vec<String>,
     price: Option<ModelPrice>,
+    tools: Option<bool>,
 }
 
 /// models.dev's id of each vendor it describes, and none for the ones whose models are the
@@ -286,6 +287,7 @@ fn fill(model: &mut ModelInfo, extra: &Extra) {
     model.context_window = model.context_window.or(extra.context_window);
     model.max_output_tokens = model.max_output_tokens.or(extra.max_output_tokens);
     model.price = model.price.or(extra.price);
+    model.tools = model.tools.or(extra.tools);
     for (have, add) in [
         (&mut model.input_modalities, &extra.input_modalities),
         (&mut model.output_modalities, &extra.output_modalities),
@@ -362,6 +364,7 @@ fn parse(page: &Value) -> Capabilities {
                     input_modalities: words(modalities, "input", &MODALITIES),
                     output_modalities: words(modalities, "output", &MODALITIES),
                     reasoning_efforts: efforts,
+                    tools: entry.get("tool_call").and_then(Value::as_bool),
                     price: ModelPrice::read(|path| {
                         entry
                             .pointer(&format!("/cost/{path}"))

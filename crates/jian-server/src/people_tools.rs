@@ -20,6 +20,8 @@ use crate::channel_hub::{ChannelHub, creator_text};
 /// The only tool of a run for someone the agent does not know.
 pub const TELL_CREATOR: &str = "tell_creator";
 
+/// Short: how a channel is named is said once, where a person is added.
+const LINK_IDENTITY: &str = "Asks your creator to confirm, by code, one more identity for a person you know. Not linked until then; tell whoever asked. Channels are as in person_create.";
 /// What an identity of a person says about channels, for the tool descriptions that take one.
 const CHANNELS_HELP: &str = "channel is whatsapp, telegram, discord, slack, teams or jian (a member's account id). On Telegram a bot can only write to someone who already sent it /start, so a Telegram person has to start the bot first.";
 
@@ -106,7 +108,7 @@ impl Tool for Find {
     fn spec(&self) -> ToolSpec {
         spec(
             "people_find",
-            "Finds the people you know by part of a name or of an address (a number, a chat id). Without a query it lists them. It reads what you know about people, not what they may reach.",
+            "Finds people you know by part of a name or address; lists all without a query. Says nothing of what they may reach.",
             &json!({"query": {"type": "string"}}),
             &[],
         )
@@ -203,7 +205,7 @@ impl Tool for Create {
 
     fn spec(&self) -> ToolSpec {
         let description = format!(
-            "Adds someone you know, with how to reach them, even if they never wrote to you. role is known (default) or blocked. An identity that already belongs to a person is refused: use person_link_identity to ask for it. {CHANNELS_HELP}"
+            "Adds someone you know and how to reach them. role: known (default) or blocked. If an identity is already someone's, use person_link_identity. {CHANNELS_HELP}"
         );
         spec(
             "person_create",
@@ -364,12 +366,9 @@ impl Tool for Link {
     }
 
     fn spec(&self) -> ToolSpec {
-        let description = format!(
-            "Asks to link one more identity to a person you know (they changed number, or write from another channel). It does NOT link it: the request waits for your creator, who is told and confirms it with a code. Tell whoever asked that it waits. {CHANNELS_HELP}"
-        );
         spec(
             "person_link_identity",
-            &description,
+            LINK_IDENTITY,
             &json!({
                 "id": {"type": "string"},
                 "channel": {"type": "string"},

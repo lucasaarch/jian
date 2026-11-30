@@ -14,6 +14,7 @@ import {
 } from '../lib/thread';
 import { followThreads } from '../platform/gatewaySocket';
 import {
+  compactThread,
   listMessages,
   listModels,
   listRuns,
@@ -156,6 +157,11 @@ export function useThread(gatewayUrl: string, threadId: string, agentId: string)
     onSuccess: (run) => putRun(client, gatewayUrl, run),
     onError: fail,
   });
+  const compact = useMutation({
+    mutationFn: () => compactThread(gatewayUrl, threadId, agentId),
+    onSuccess: () => toast.success('Summarizing the conversation'),
+    onError: fail,
+  });
   const older = useMutation({
     mutationFn: async () => {
       const cursor = client.getQueryData<ThreadData>(keys.thread(gatewayUrl, threadId))?.older;
@@ -174,6 +180,7 @@ export function useThread(gatewayUrl: string, threadId: string, agentId: string)
 
   /** Sends what was written, or sends again what did not go: with its key it is one message. */
   const send = async (text: string, clientKey: string = crypto.randomUUID()) => {
+    if (text === '/compact') return compact.mutate();
     const { put, take } = useChatStore.getState();
     put(threadId, { clientKey, text, error: null });
     let asked: RunView | null;
@@ -235,7 +242,8 @@ export function useAgentModel(gatewayUrl: string, agentId: string, canManage: bo
       : undefined;
   const { accountId, model } = first ?? {};
   useEffect(() => {
-    if (accountId && model) choose({ accountId, model, effort: null, fast: false });
+    if (accountId && model)
+      choose({ accountId, model, effort: null, fast: false, compactAt: null });
   }, [accountId, model, choose]);
 
   return {

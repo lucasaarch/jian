@@ -18,7 +18,12 @@ pub struct AgentModel {
     pub effort: Option<String>,
     /// Faster answers, at the vendor's higher price, from a model that offers them.
     pub fast: bool,
+    /// At how many tokens its conversations are summarized; `None` leaves it to the gateway.
+    pub compact_at: Option<i64>,
 }
+
+/// The least and the most [`AgentModel::compact_at`] may be.
+pub const COMPACT_AT: std::ops::RangeInclusive<i64> = 50_000..=20_000_000;
 
 /// Where an agent's runs execute their shell and file tools.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -32,7 +37,13 @@ pub enum AgentMachine {
 }
 
 /// The account, the model, its level and whether it is fast.
-type ModelRow = (Option<String>, Option<String>, Option<String>, bool);
+type ModelRow = (
+    Option<String>,
+    Option<String>,
+    Option<String>,
+    bool,
+    Option<i64>,
+);
 
 impl Database {
     /// The model `agent` was given, if any.
@@ -43,7 +54,7 @@ impl Database {
     ) -> Result<Option<AgentModel>, StoreError> {
         let mut tx = self.begin(ctx).await?;
         let row: Option<ModelRow> = sqlx::query_as(
-            "SELECT model_account, model, model_effort, model_fast FROM agent_config \
+            "SELECT model_account, model, model_effort, model_fast, compact_at FROM agent_config \
              WHERE agent_id = $1",
         )
         .bind(agent.as_str())
@@ -51,11 +62,12 @@ impl Database {
         .await
         .map_err(StoreError::query("read an agent's model"))?;
         Ok(match row {
-            Some((Some(account), Some(model), effort, fast)) => Some(AgentModel {
+            Some((Some(account), Some(model), effort, fast, compact_at)) => Some(AgentModel {
                 account,
                 model,
                 effort,
                 fast,
+                compact_at,
             }),
             _ => None,
         })
@@ -72,16 +84,18 @@ impl Database {
         const ACTION: &str = "set an agent's model";
         let mut tx = self.begin(ctx).await?;
         sqlx::query(
-            "INSERT INTO agent_config (agent_id, model_account, model, model_effort, model_fast) \
-             VALUES ($1, $2, $3, $4, $5) ON CONFLICT (agent_id) DO UPDATE \
+            "INSERT INTO agent_config \
+               (agent_id, model_account, model, model_effort, model_fast, compact_at) \
+             VALUES ($1, $2, $3, $4, $5, $6) ON CONFLICT (agent_id) DO UPDATE \
              SET model_account = $2, model = $3, model_effort = $4, model_fast = $5, \
-                 updated_at = now()",
+                 compact_at = $6, updated_at = now()",
         )
         .bind(agent.as_str())
         .bind(model.map(|m| m.account.as_str()))
         .bind(model.map(|m| m.model.as_str()))
         .bind(model.and_then(|m| m.effort.as_deref()))
         .bind(model.is_some_and(|m| m.fast))
+        .bind(model.and_then(|m| m.compact_at))
         .execute(&mut *tx)
         .await
         .map_err(StoreError::query(ACTION))?;

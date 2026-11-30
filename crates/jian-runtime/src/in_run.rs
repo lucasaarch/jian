@@ -27,6 +27,12 @@ const MAX_FAILURES: u8 = 2;
 /// How much of what people asked is kept word for word beside a summary, in bytes.
 const KEPT_ASKED_BYTES: usize = 80_000;
 
+/// From what share of the size at which it is summarized an agent is told how full it is.
+const WORTH_TELLING_PERCENT: u64 = 50;
+/// The tools that change files, and how many of the files they changed are named after a summary.
+const CHANGING: [&str; 3] = ["edit_file", "write_file", "apply_patch"];
+const MAX_CHANGED: usize = 20;
+
 /// What the model is told, as the newest message, when its conversation has to be summarized.
 pub(crate) const CHECKPOINT_TASK: &str = "This conversation no longer fits. Write the record you \
      will go on from: everything above is about to be replaced by it, and nothing else of it will \
@@ -51,6 +57,12 @@ pub(crate) struct Session {
     turn: String,
     /// What people asked in this run, oldest first.
     asked: Vec<String>,
+    /// What people wrote in the part that is summarized.
+    pub(crate) words: Option<String>,
+    /// Where in the thread the turn this run answers begins.
+    pub(crate) turn_from: i64,
+    /// The files the run changed, the last changed last.
+    changed: Vec<String>,
     tools: u64,
     scale: f64,
     failures: u8,
@@ -84,6 +96,9 @@ impl Session {
             seen: 0,
             turn: String::new(),
             asked: Vec::new(),
+            words: None,
+            turn_from: 0,
+            changed: Vec::new(),
             tools: sent.map(tool_tokens).sum(),
             scale: FIRST_SCALE,
             failures: 0,
@@ -261,11 +276,10 @@ impl Session {
         self.estimate()
     }
 
-    /// Whether to summarize before the next step, for a model that reads `window` tokens and
-    /// writes up to `output` of them.
-    pub(crate) fn is_full(&self, window: u32, output: u32) -> bool {
+    /// Whether to summarize before the next step, which is done at `point` tokens.
+    pub(crate) fn is_full(&self, point: u64) -> bool {
         let size = self.size();
-        size >= compact_point(window, output)
+        size >= point
             && self.failures < MAX_FAILURES
             && size * 100 >= self.failed_at * (100 + RETRY_GROWTH_PERCENT)
     }
@@ -279,11 +293,13 @@ impl Session {
     /// of this run.
     pub(crate) fn restart(&mut self, summary: &str, loaded: &[String]) {
         self.summary = Some(summary_block(summary));
+        self.note_changed();
         self.conversation.clear();
         self.given.clear();
         self.loads.clear();
         self.restarts += 1;
         self.reopen(loaded);
+        self.tell_words();
         self.failures = 0;
         self.failed_at = 0;
         let mut room = KEPT_ASKED_BYTES;
@@ -305,7 +321,53 @@ impl Session {
             "You were already working on this: the record in your instructions says how far you \
              got. Go on from there, without starting over.",
         )));
+        if !self.changed.is_empty() {
+            parts.push(Part::Text(TextBlock::new(format!(
+                "Files you changed in this run, the last one last: {}. Read one again before you \
+                 rely on what it holds.",
+                self.changed.join(", ")
+            ))));
+        }
         push(&mut self.conversation, Role::User, parts);
+    }
+
+    /// Tells the model what people wrote in the part that is summarized: before everything else,
+    /// where it stays the same from one turn to the next.
+    pub(crate) fn tell_words(&mut self) {
+        if let Some(words) = &self.words {
+            let part = Part::Text(TextBlock::new(words.clone()));
+            push(&mut self.conversation, Role::User, vec![part]);
+        }
+    }
+
+    /// Takes down the files the steps in front of the model changed, before they are gone.
+    fn note_changed(&mut self) {
+        for part in self.conversation.iter().flat_map(|message| &message.parts) {
+            if let Part::ToolUse { name, input, .. } = part
+                && CHANGING.contains(&name.as_str())
+            {
+                for path in paths(input) {
+                    self.changed.retain(|known| *known != path);
+                    self.changed.push(path);
+                }
+            }
+        }
+        let over = self.changed.len().saturating_sub(MAX_CHANGED);
+        self.changed.drain(..over);
+    }
+
+    /// How near the conversation is to being summarized, once it is worth knowing: an agent that
+    /// cannot see it fill up cannot choose to finish something first. `more` are the bytes of what
+    /// the turn still adds.
+    pub(crate) fn fullness(&self, more: usize, point: u64) -> Option<String> {
+        let more = scaled(more as u64 / BYTES_PER_TOKEN, self.scale);
+        let share = (self.size() + more) * 100 / point.max(1);
+        (share >= WORTH_TELLING_PERCENT).then(|| {
+            format!(
+                "This conversation is at about {}% of the size at which Jian summarizes it.",
+                share.min(100)
+            )
+        })
     }
 
     /// The provider says the request does not fit: what was reckoned is too little. Cuts older
@@ -349,6 +411,20 @@ impl Session {
         }
         cut
     }
+}
+
+/// The files a call that changes files names.
+fn paths(input: &serde_json::Value) -> Vec<String> {
+    let patched = input["patch"].as_str().unwrap_or_default();
+    let patched = patched
+        .lines()
+        .filter_map(|line| line.strip_prefix("+++ "))
+        .map(|path| path.trim().strip_prefix("b/").unwrap_or(path.trim()));
+    let files = input["files"].as_array().into_iter().flatten();
+    let named = files
+        .chain([input])
+        .filter_map(|file| file["path"].as_str());
+    patched.chain(named).map(str::to_owned).collect()
 }
 
 /// Where the conversation is summarized: a share of what is left beside the answer.
@@ -451,5 +527,59 @@ mod tests {
         assert_eq!(thoughts(&session), 0);
         let last = session.conversation.last().map(|m| &m.parts[0]);
         assert!(matches!(last, Some(Part::ToolResult { text, .. }) if text.len() == 80_000));
+    }
+
+    fn session() -> Session {
+        let catalog = ToolCatalog::new(&crate::tool::Tools::new(), false);
+        Session::new(Vec::new(), false, catalog)
+    }
+
+    #[test]
+    fn the_files_a_run_changed_are_named_after_a_summary_the_last_one_last() {
+        let mut session = session();
+        let call = |name: &str, input| Part::ToolUse {
+            id: "c".to_owned(),
+            name: name.to_owned(),
+            input,
+        };
+        let path = |path: &str| json!({ "path": path });
+        session.conversation = vec![LlmMessage {
+            role: Role::Assistant,
+            parts: vec![
+                call("write_file", path("a.rs")),
+                call("read_file", path("read.rs")),
+                call(
+                    "edit_file",
+                    json!({ "files": [{ "path": "b.rs" }, { "path": "c.rs" }] }),
+                ),
+                call(
+                    "apply_patch",
+                    json!({ "patch": "--- a/d.rs\n+++ b/d.rs\n@@" }),
+                ),
+                call("write_file", path("a.rs")),
+            ],
+        }];
+        session.restart("Goal: pears.", &[]);
+        let told = format!("{:?}", session.conversation);
+        assert!(
+            told.contains("the last one last: b.rs, c.rs, d.rs, a.rs."),
+            "{told}"
+        );
+        // Those of before the last summary are still known after the next one.
+        session.restart("Goal: pears.", &[]);
+        assert!(format!("{:?}", session.conversation).contains("b.rs, c.rs, d.rs, a.rs."));
+    }
+
+    #[test]
+    fn an_agent_is_told_how_full_its_conversation_is_once_it_is_worth_knowing() {
+        let mut session = session();
+        assert_eq!(session.fullness(0, 72_000), None);
+        session.conversation = step("a", 160_000);
+        let told = session.fullness(0, 72_000).unwrap();
+        assert!(told.contains("63%") || told.contains("64%"), "{told}");
+        // What the turn is about to add counts.
+        session.conversation = step("a", 80_000);
+        assert_eq!(session.fullness(0, 72_000), None);
+        assert!(session.fullness(80_000, 72_000).is_some());
     }
 }

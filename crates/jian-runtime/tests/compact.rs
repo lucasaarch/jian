@@ -388,7 +388,8 @@ async fn agent_of(db: &Database, side: &Side, thread: &ThreadId) -> AgentId {
 
 async fn due(db: &Database, side: &Side, thread: &ThreadId, window: u32, output: u32) -> bool {
     let agent = AgentId::new("agt_any");
-    queue_compaction_if_due(db, &side.ctx, thread, &agent, window, output)
+    let point = u64::from(window - output) * 80 / 100;
+    queue_compaction_if_due(db, &side.ctx, thread, &agent, point)
         .await
         .unwrap()
 }

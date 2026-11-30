@@ -209,10 +209,7 @@ impl Tool for Update {
     fn spec(&self) -> ToolSpec {
         spec(
             "update_artifact",
-            "Changes an artifact of this conversation or its project by exact-text edits, as a \
-             new version. Each `find` must occur exactly once in the text the edits before it \
-             left; if one does not, nothing is changed. Read the artifact first if you do not \
-             have its latest source.",
+            "Edits an artifact of this conversation or its project into a new version. Each `find` must match once, in order, or nothing changes. Read its latest source first.",
             json!({
                 "type": "object",
                 "properties": {
@@ -367,9 +364,7 @@ impl Tool for ReadSharing {
     fn spec(&self) -> ToolSpec {
         spec(
             "read_artifact_sharing",
-            "Says who may open an artifact of this conversation or its project: its visibility \
-             (owner, members, workspace or external), the members it is shared with and whether \
-             its external link has a password.",
+            "An artifact's visibility, its members and whether its link has a password, in this conversation or its project.",
             json!({
                 "type": "object",
                 "properties": { "id": { "type": "string" } },
@@ -445,10 +440,7 @@ impl Tool for Share {
     fn spec(&self) -> ToolSpec {
         spec(
             "share_artifact",
-            "Changes who may open an artifact of this conversation or its project. `owner`: \
-             only its owner; `members`: the owner and the `members` listed (account ids); \
-             `workspace`: every member; `external`: anyone with its link (a server only). \
-             Leaving `external` deletes the link's password. Do this only when the person asked.",
+            "Sets who may open an artifact of this conversation or its project, only when asked: owner; members (owner and `members`, account ids); workspace; external (anyone with the link; server only). Leaving external deletes its password.",
             json!({
                 "type": "object",
                 "properties": {
@@ -512,9 +504,7 @@ impl Tool for SetPassword {
     fn spec(&self) -> ToolSpec {
         spec(
             "set_artifact_password",
-            "Sets the password of an `external` artifact's link (4 to 128 characters), or takes \
-             it away when `password` is left out. Readers who had unlocked it must unlock it \
-             again. Only for an artifact that is `external`.",
+            "Sets (4 to 128 characters) or, without `password`, removes an external artifact's link password. Readers must unlock again.",
             json!({
                 "type": "object",
                 "properties": {

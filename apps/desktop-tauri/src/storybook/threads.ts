@@ -108,11 +108,13 @@ export function mockThreads(messages: MessageView[] = [], runs: RunView[] = []) 
   mocked(api.stopRun).mockImplementation(async () =>
     run('stopped', { createdAt: at(901), updatedAt: at(990) }),
   );
+  mocked(api.compactThread).mockResolvedValue(undefined);
   mocked(api.readAgentModel).mockResolvedValue({
     accountId: 'account-1',
     model: 'model-a',
     effort: null,
     fast: false,
+    compactAt: null,
   });
   mocked(api.saveAgentModel).mockImplementation(async (_url, _id, model) => ({ ...model }));
   mocked(api.listModels).mockResolvedValue({ accounts: [account('Model A', 'Claude Opus Next')] });

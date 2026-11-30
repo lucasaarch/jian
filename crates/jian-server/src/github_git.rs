@@ -123,10 +123,7 @@ impl Tool for GitTool {
     fn spec(&self) -> ToolSpec {
         ToolSpec {
             name: NAME.to_owned(),
-            description: "Clone, fetch, pull or push a GitHub repository the connected GitHub \
-                installation reaches, on this agent's machine. The installation's token is lent to \
-                the command; it is never written to disk or shown. Use plain git for everything \
-                else (status, commit, branch)."
+            description: "Clones, fetches, pulls or pushes a repository the GitHub installation reaches, on this agent's machine, with a token never stored or shown. Use plain git for the rest."
                 .to_owned(),
             input_schema: json!({
                 "type": "object",

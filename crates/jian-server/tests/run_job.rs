@@ -69,6 +69,8 @@ impl ModelSource for Source {
                 effort: None,
                 fast: false,
                 price: None,
+                tools: true,
+                compact_at: None,
             })
         })
     }
@@ -747,6 +749,7 @@ async fn an_agents_chosen_model_reaches_its_run_and_without_one_the_default_is_u
         model: "big-1".to_owned(),
         effort: None,
         fast: false,
+        compact_at: None,
     };
     test.db
         .set_agent_model(&a.ctx, &picked.run.agent, Some(&model))
@@ -1198,5 +1201,49 @@ async fn an_objective_that_never_ends_waits_for_a_person_in_the_end() {
         counts.push(db.continuations(ctx, thread, agent).await.unwrap());
     }
     assert_eq!(counts, [1, 2, 3, 0, 1]);
+    test.stop().await;
+}
+
+/// The same models, none of which calls tools.
+struct NoTools(Source);
+
+impl ModelSource for NoTools {
+    fn model(&self, tenant: &TenantCtx) -> BoxFuture<'_, Option<Model>> {
+        let model = self.0.model(tenant);
+        Box::pin(async move {
+            let mut model = model.await?;
+            model.tools = false;
+            Some(model)
+        })
+    }
+}
+
+/// Such a model refuses a request that offers any, and is told of none it does not have.
+#[tokio::test]
+async fn a_model_that_calls_no_tools_is_offered_none_and_answers() {
+    let test = TestDb::start(env!("CARGO_TARGET_TMPDIR")).await;
+    let a = TwoTenants::seed(&test.db).await.a;
+    let w = world(&test, &a).await;
+    let fake = FakeProvider::new(vec![say("hi")]);
+    let mut models = Source::default();
+    let provider: Arc<dyn Provider> = Arc::new(Shared(fake.clone()));
+    models.0.insert(a.id.to_string(), provider);
+    let runner = AgentRunner::new(
+        Arc::new(NoTools(models)),
+        FakeExecutor::new(FakeMachineScript::default()),
+        Arc::new(MemoryEventBus::new()),
+    );
+    runner
+        .handle(context(&test, &a, &w.run).await)
+        .await
+        .unwrap();
+    assert_eq!(state(&test, &a, &w.run).await.state, RunState::Done);
+    let request = fake.requests()[0].clone();
+    assert!(request.tools.is_empty());
+    let prompt: String = request.system.iter().map(|b| b.text.as_str()).collect();
+    assert!(
+        prompt.contains("You are pear") && !prompt.contains("`remember`"),
+        "{prompt}"
+    );
     test.stop().await;
 }

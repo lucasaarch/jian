@@ -65,7 +65,7 @@ impl Tool for Open {
     fn spec(&self) -> ToolSpec {
         ToolSpec {
             name: OPEN.to_owned(),
-            description: "Opens a web page in this run's own browser and returns its final address, title and the text on it. The browser keeps its cookies between calls of this run, so a later call is signed in as the earlier one. It runs the page's scripts; a page that needs a login you do not have, or a private network address, is refused.".to_owned(),
+            description: "Opens a page in this run's browser, scripts and cookies included; returns its final address, title and text. Pages needing a login you lack and private addresses are refused.".to_owned(),
             input_schema: json!({
                 "type": "object",
                 "properties": { "url": { "type": "string", "description": "An http or https address." } },
