@@ -564,8 +564,12 @@ export const GoesUnderTheComposer: Story = {
   play: async () => {
     const log = await screen.findByRole('log');
     const box = await field();
+    // At its end, nothing of it is out of focus.
+    const veil = box.closest('form')?.closest('.absolute')?.firstElementChild as HTMLElement;
     await waitFor(() =>
-      expect(log.getBoundingClientRect().bottom).toBeLessThan(box.getBoundingClientRect().top),
+      expect(log.getBoundingClientRect().bottom).toBeLessThanOrEqual(
+        veil.getBoundingClientRect().top + 0.5,
+      ),
     );
     const scroller = log.parentElement?.parentElement as HTMLElement;
     const floor = box.closest('form')?.getBoundingClientRect().bottom ?? 0;

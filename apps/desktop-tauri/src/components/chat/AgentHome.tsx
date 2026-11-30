@@ -232,7 +232,7 @@ function Conversation({
         >
           <div
             ref={setContent}
-            className="mx-auto flex min-h-full w-full max-w-3xl flex-col justify-end px-5 pt-9 pb-3"
+            className="mx-auto flex min-h-full w-full max-w-3xl flex-col justify-end px-5 pt-9"
           >
             <MessageList
               agent={agent}
@@ -266,7 +266,8 @@ function Conversation({
                 </Button>
               </div>
             ) : null}
-            {/* What is last in it can be read over the composer, which floats over the rest. */}
+            {/* What is last in it ends where the veil of the composer begins: it is never under it. */}
+            <div aria-hidden="true" className="h-11 shrink-0" />
             <div aria-hidden="true" className="shrink-0" style={{ height: footerHeight }} />
           </div>
         </div>
@@ -276,7 +277,7 @@ function Conversation({
           ref={setFooter}
           className={empty ? '' : 'pointer-events-none absolute inset-x-0 bottom-0'}
         >
-          {empty ? null : <Veil edge="bottom" className="-top-20 bottom-0" />}
+          {empty ? null : <Veil edge="bottom" className="-top-11 bottom-0" />}
           <div className="relative mx-auto w-full max-w-3xl px-5 pb-5">
             {/* The agent itself, sat on what is written to it. */}
             <div className="flex items-end gap-2 pl-3 select-none">
