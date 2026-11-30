@@ -1,6 +1,9 @@
 import type { AgentSummary } from '@jian/protocol';
 import type { Meta, StoryObj } from '@storybook/react-vite';
-import { expect, userEvent } from 'storybook/test';
+import { expect, fireEvent, userEvent } from 'storybook/test';
+import { mac } from '../lib/platform';
+import { useShellStore } from '../stores/shellStore';
+import { mockTauri } from '../storybook/tauri';
 import { AppShell } from './AppShell';
 
 const mira: AgentSummary = {
@@ -22,6 +25,14 @@ const meta = {
   title: 'Components/App Shell',
   component: AppShell,
   parameters: { layout: 'fullscreen' },
+  beforeEach: () => {
+    useShellStore.setState({
+      sidebarOpen: true,
+      inspectorOpen: false,
+      sidebarWidth: null,
+      inspectorWidth: null,
+    });
+  },
   render: (args) => (
     <div className="h-dvh bg-canvas text-ink">
       <AppShell {...args} />
@@ -50,4 +61,45 @@ export const SwitchAgent: Story = {
   },
 };
 
+export const BackAndForward: Story = {
+  args: {
+    agents: ['Mira', 'Theo', 'Nova'].map((name, index) => ({
+      ...mira,
+      id: `agent-${index}`,
+      name,
+    })),
+  },
+  play: async ({ canvas }) => {
+    const button = (name: string | RegExp) => canvas.getByRole('button', { name });
+    const shows = (name: string) =>
+      expect(canvas.getByRole('heading', { name })).toBeInTheDocument();
+    await expect(button('Back')).toBeDisabled();
+    // Still there with the sidebar away.
+    await userEvent.click(button('Hide sidebar'));
+    await expect(button('Back')).toBeVisible();
+    await userEvent.click(button('Show sidebar'));
+    await userEvent.click(button(/Theo/));
+    // Where it already is, it does not go again.
+    await userEvent.click(button(/Theo/));
+    await userEvent.click(button('Back'));
+    await shows('Mira');
+    await expect(button('Back')).toBeDisabled();
+    await userEvent.click(button('Forward'));
+    await shows('Theo');
+    await expect(button('Forward')).toBeDisabled();
+    await userEvent.click(button('Back'));
+    await userEvent.click(button(/Nova/));
+    // Somewhere new from the past: Theo is no longer ahead.
+    await expect(button('Forward')).toBeDisabled();
+    fireEvent.keyDown(
+      document,
+      mac ? { key: '[', metaKey: true } : { key: 'ArrowLeft', altKey: true },
+    );
+    await shows('Mira');
+  },
+};
+
 export const Entering: Story = { args: { entering: true } };
+
+export const MacOS: Story = { beforeEach: () => void mockTauri('macos') };
+export const Windows: Story = { beforeEach: () => void mockTauri('windows') };

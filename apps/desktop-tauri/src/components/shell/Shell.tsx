@@ -11,6 +11,7 @@ import {
   useState,
 } from 'react';
 import { useTauri } from '../../hooks/useTauri';
+import { mac } from '../../lib/platform';
 import { useShellStore } from '../../stores/shellStore';
 import { WINDOW_CONTROLS_WIDTH } from '../TauriWindowControls';
 import { ToolbarButton } from '../ToolbarButton';
@@ -21,13 +22,11 @@ import { INSPECTOR, SIDEBAR, shareOut } from './shellLayout';
 
 const settle = [0.23, 1, 0.32, 1] as const;
 const SETTLE_S = 0.34;
-/** Room for the traffic lights, which macOS draws over the window's top left. */
-const TRAFFIC_LIGHTS = 76;
+/** Where a toolbar may begin beside the traffic lights macOS draws, with air between them. */
+const TRAFFIC_LIGHTS = 82;
 const EDGE = 12;
 const BUTTON = 28;
 const GAP = 8;
-
-const mac = /Mac|iPhone|iPad/.test(navigator.platform);
 
 /**
  * The app's frame: a sidebar, the content and an inspector, each with its own toolbar. It holds
@@ -53,6 +52,8 @@ export function Shell({
   const sidebarSlots = useColumnSlots();
   const contentSlots = useColumnSlots();
   const inspectorSlots = useColumnSlots();
+  const [navigation, setNavigation] = useState<HTMLElement | null>(null);
+  const [navigationWidth, setNavigationWidth] = useState(0);
 
   useLayoutEffect(() => {
     const element = root.current;
@@ -63,6 +64,13 @@ export function Shell({
     observer.observe(element);
     return () => observer.disconnect();
   }, []);
+
+  useLayoutEffect(() => {
+    if (!navigation) return;
+    const observer = new ResizeObserver(() => setNavigationWidth(navigation.offsetWidth));
+    observer.observe(navigation);
+    return () => observer.disconnect();
+  }, [navigation]);
 
   const declare = useCallback((column: 'sidebar' | 'inspector') => {
     const count = (by: number) =>
@@ -125,6 +133,7 @@ export function Shell({
 
   const value = useMemo<ShellValue>(
     () => ({
+      navigation,
       columns: { sidebar: sidebarSlots, content: contentSlots, inspector: inspectorSlots },
       declare,
       sidebar: { declared: hasSidebar, shown: sidebarShown, toggle: toggleSidebar },
@@ -132,6 +141,7 @@ export function Shell({
       compact,
     }),
     [
+      navigation,
       sidebarSlots,
       contentSlots,
       inspectorSlots,
@@ -146,16 +156,19 @@ export function Shell({
     ],
   );
 
-  // The two buttons stay put as columns come and go under them; toolbars keep clear of them.
+  // The sidebar's button rides on its right edge, and waits after the navigation while it is away.
+  // The navigation and the inspector's button stay put. Toolbars keep clear of both.
   const desktop = tauri !== null;
   const lights =
     desktop && (platform === 'macos' || platform === 'unknown') ? TRAFFIC_LIGHTS : EDGE;
   const controls =
     desktop && platform !== 'macos' && platform !== 'unknown' ? WINDOW_CONTROLS_WIDTH : EDGE;
-  const startRoom = lights + (hasSidebar ? BUTTON + GAP : 0);
+  const afterNavigation = lights + navigationWidth;
+  const startRoom = afterNavigation + (hasSidebar ? BUTTON + GAP : 0);
+  const sidebarButton = sidebarShown ? layout.sidebar - EDGE - BUTTON : afterNavigation;
   const endRoom = controls + (hasInspector ? BUTTON + GAP : 0);
   const contentEnd = inspectorShown ? EDGE : endRoom;
-  const contentStart = Math.max(EDGE, startRoom - sidebarTakes);
+  const contentStart = sidebarTakes > 0 ? EDGE : startRoom;
 
   return (
     <ShellContext.Provider value={value}>
@@ -177,8 +190,8 @@ export function Shell({
             <ShellColumn
               name="sidebar"
               slots={sidebarSlots}
-              insetStart={startRoom}
-              insetEnd={EDGE}
+              insetStart={afterNavigation}
+              insetEnd={EDGE + BUTTON + GAP}
               transition={transition}
             />
           </div>
@@ -254,8 +267,14 @@ export function Shell({
           )}
         </motion.aside>
 
+        <div ref={setNavigation} className="absolute top-2 z-30 flex" style={{ left: lights }} />
         {hasSidebar ? (
-          <div className="absolute top-2 z-30" style={{ left: lights }}>
+          <motion.div
+            className="absolute top-2 left-0 z-30"
+            initial={entering && !still ? { x: afterNavigation } : false}
+            animate={{ x: sidebarButton }}
+            transition={transition}
+          >
             <ToolbarButton
               icon={PanelLeft}
               label={sidebarShown ? 'Hide sidebar' : 'Show sidebar'}
@@ -263,7 +282,7 @@ export function Shell({
               expanded={sidebarShown}
               onClick={toggleSidebar}
             />
-          </div>
+          </motion.div>
         ) : null}
         {hasInspector ? (
           <div className="absolute top-2 z-30" style={{ right: controls }}>

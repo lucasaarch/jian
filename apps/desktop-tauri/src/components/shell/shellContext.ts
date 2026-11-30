@@ -17,6 +17,8 @@ export function useColumnSlots() {
 export type ColumnSlots = ReturnType<typeof useColumnSlots>;
 
 export interface ShellValue {
+  /** Beside the window's own buttons, over whichever column is there. */
+  navigation: HTMLElement | null;
   columns: Record<ColumnName, ColumnSlots>;
   /** A view declared a column's content. Returns what takes it back. */
   declare: (column: 'sidebar' | 'inspector') => () => void;

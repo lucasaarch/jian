@@ -35,17 +35,17 @@ export function ShellColumn({
         <div
           ref={slots.setStart}
           data-tauri-drag-region=""
-          className="flex h-full min-w-0 items-center gap-1"
+          className="flex h-full min-w-0 items-center"
         />
         <div
           ref={slots.setPrincipal}
           data-tauri-drag-region=""
-          className="flex h-full min-w-0 items-center justify-center gap-1"
+          className="flex h-full min-w-0 items-center justify-center"
         />
         <div
           ref={slots.setEnd}
           data-tauri-drag-region=""
-          className="flex h-full min-w-0 items-center justify-end gap-1"
+          className="flex h-full min-w-0 items-center justify-end"
         />
       </motion.header>
       <div ref={slots.setBody} className="relative flex min-h-0 flex-1 flex-col">

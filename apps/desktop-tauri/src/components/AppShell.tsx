@@ -1,8 +1,9 @@
 import type { AgentSummary } from '@jian/protocol';
 import { motion, useReducedMotion } from 'motion/react';
-import { useState } from 'react';
+import { useNavigation } from '../hooks/useNavigation';
 import { AgentFace } from './AgentFace';
 import { AgentHero } from './AgentHero';
+import { HistoryButtons } from './shell/HistoryButtons';
 import { Shell } from './shell/Shell';
 import { Inspector, Sidebar, ToolbarItem } from './shell/slots';
 
@@ -18,14 +19,17 @@ export function AppShell({
   /** Whether it opens around an agent that just arrived, and not on a plain start. */
   entering?: boolean;
 }) {
-  const [selectedId, setSelectedId] = useState(initialAgentId);
-  const selected = agents.find((agent) => agent.id === selectedId) ?? agents[0];
+  const navigation = useNavigation(initialAgentId ?? agents[0]?.id ?? '');
+  const selected = agents.find((agent) => agent.id === navigation.place) ?? agents[0];
 
   return (
     <Shell entering={entering}>
       <Sidebar>
-        <AgentList agents={agents} selectedId={selected?.id} onSelect={setSelectedId} />
+        <AgentList agents={agents} selectedId={selected?.id} onSelect={navigation.go} />
       </Sidebar>
+      <ToolbarItem placement="navigation">
+        <HistoryButtons navigation={navigation} />
+      </ToolbarItem>
       {selected ? <AgentHome agent={selected} entering={entering} /> : null}
     </Shell>
   );

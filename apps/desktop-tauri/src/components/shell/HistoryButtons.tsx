@@ -1,0 +1,44 @@
+import { ChevronLeft, ChevronRight } from 'lucide-react';
+import { useEffect, useEffectEvent } from 'react';
+import type { Navigation } from '../../hooks/useNavigation';
+import { mac } from '../../lib/platform';
+import { ToolbarButton } from '../ToolbarButton';
+
+/** Back and forward, with the keys each system's browsers use for them. */
+export function HistoryButtons({
+  navigation: { back, forward, canBack, canForward },
+}: {
+  navigation: Pick<Navigation, 'back' | 'forward' | 'canBack' | 'canForward'>;
+}) {
+  const onKey = useEffectEvent((event: KeyboardEvent) => {
+    if (event.defaultPrevented || (mac ? !event.metaKey : !event.altKey)) return;
+    if (event.key === (mac ? '[' : 'ArrowLeft')) back();
+    else if (event.key === (mac ? ']' : 'ArrowRight')) forward();
+    else return;
+    event.preventDefault();
+  });
+  useEffect(() => {
+    const keys = (event: KeyboardEvent) => onKey(event);
+    document.addEventListener('keydown', keys);
+    return () => document.removeEventListener('keydown', keys);
+  }, []);
+
+  return (
+    <>
+      <ToolbarButton
+        icon={ChevronLeft}
+        label="Back"
+        shortcut={mac ? '⌘[' : 'Alt+←'}
+        disabled={!canBack}
+        onClick={back}
+      />
+      <ToolbarButton
+        icon={ChevronRight}
+        label="Forward"
+        shortcut={mac ? '⌘]' : 'Alt+→'}
+        disabled={!canForward}
+        onClick={forward}
+      />
+    </>
+  );
+}

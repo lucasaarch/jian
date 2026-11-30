@@ -31,17 +31,20 @@ export function Inspector({ children }: { children: ReactNode }) {
 
 /**
  * Something for the toolbar of the column it is declared in: the content's, or the sidebar's or
- * the inspector's when inside one. Items of one placement stand in the order they were mounted.
+ * the inspector's when inside one. `navigation` is the window's instead: at its top left, over the
+ * sidebar, and still there when the sidebar is away. Items of one placement stand in the order
+ * they were mounted.
  */
 export function ToolbarItem({
   placement = 'end',
   children,
 }: {
-  placement?: ToolbarPlacement;
+  placement?: ToolbarPlacement | 'navigation';
   children: ReactNode;
 }) {
-  const { columns } = useShell();
-  const target = columns[useContext(ColumnContext)][placement];
+  const { columns, navigation } = useShell();
+  const column = columns[useContext(ColumnContext)];
+  const target = placement === 'navigation' ? navigation : column[placement];
 
   return target ? createPortal(children, target) : null;
 }
