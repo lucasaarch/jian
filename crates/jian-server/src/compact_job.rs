@@ -41,8 +41,6 @@ pub struct Model {
     pub price: Option<ModelPrice>,
     /// Whether it calls tools: one that does not refuses a request that offers any.
     pub tools: bool,
-    /// At how many tokens the conversation is summarized, where that was chosen.
-    pub compact_at: Option<u64>,
 }
 
 /// Where a tenant's summarizing model comes from. Agent runs use it too.

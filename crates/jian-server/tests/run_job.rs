@@ -70,7 +70,6 @@ impl ModelSource for Source {
                 fast: false,
                 price: None,
                 tools: true,
-                compact_at: None,
             })
         })
     }
@@ -749,7 +748,6 @@ async fn an_agents_chosen_model_reaches_its_run_and_without_one_the_default_is_u
         model: "big-1".to_owned(),
         effort: None,
         fast: false,
-        compact_at: None,
     };
     test.db
         .set_agent_model(&a.ctx, &picked.run.agent, Some(&model))

@@ -92,6 +92,18 @@ export const listRuns = (gatewayUrl: string, threadId: string): Promise<RunsPage
 export const startRun = (gatewayUrl: string, threadId: string, agentId: string): Promise<RunView> =>
   request(gatewayUrl, `${thread(threadId)}/runs`, post({ agentId }));
 
+/** Where the agent works in a conversation, from its next turn on. */
+export const setThreadMachine = (
+  gatewayUrl: string,
+  threadId: string,
+  agentId: string,
+  machine: string,
+): Promise<unknown> =>
+  request(gatewayUrl, `${thread(threadId)}/agents/${encodeURIComponent(agentId)}/machine`, {
+    method: 'PUT',
+    body: JSON.stringify({ machine }),
+  });
+
 /** The subagents a conversation asked for, newest first. */
 export const listSubagents = (gatewayUrl: string, threadId: string): Promise<SubagentsPage> =>
   request(gatewayUrl, `${thread(threadId)}/subagents`);

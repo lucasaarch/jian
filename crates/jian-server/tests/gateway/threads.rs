@@ -107,7 +107,7 @@ async fn agent_names_allow_at_most_one_space() {
 
 #[tokio::test]
 async fn an_agent_at_every_limit_is_accepted_and_a_larger_avatar_is_refused() {
-    const PREFIX: &str = "data:image/jpeg;base64,";
+    const PREFIX: &str = "bot:shape=";
     let (gateway, tenants) = start(open_settings()).await;
     let admin = tenants.a.admin_session.as_str();
     let avatar = format!("{PREFIX}{}", "A".repeat(100_000 - PREFIX.len()));
@@ -130,6 +130,18 @@ async fn an_agent_at_every_limit_is_accepted_and_a_larger_avatar_is_refused() {
     let (status, answer) = call(&gateway, "POST", "/v1/agents", admin, Some(larger)).await;
     assert_eq!(status, 400, "{answer}");
     assert_eq!(answer["message"], "the avatar is too large");
+
+    // A bot is the only face an agent has.
+    for picture in ["data:image/png;base64,AAAA", "https://example.com/face.png"] {
+        let body = json!({ "name": "Mira", "avatar": picture });
+        let (status, answer) =
+            call(&gateway, "POST", "/v1/agents", admin, Some(body.clone())).await;
+        assert_eq!(status, 400, "{answer}");
+        assert_eq!(
+            call(&gateway, "PATCH", &path, admin, Some(body)).await.0,
+            400
+        );
+    }
     gateway.stop().await;
 }
 
@@ -139,7 +151,7 @@ async fn a_page_of_heavy_agents_is_cut_short_and_the_cursor_reaches_them_all() {
     let admin = tenants.a.admin_session.as_str();
     let (_, seeded) = call(&gateway, "GET", "/v1/agents?limit=100", admin, None).await;
     let mut expected: Vec<String> = seeded["items"].as_array().unwrap().iter().map(id).collect();
-    let avatar = format!("data:image/jpeg;base64,{}", "A".repeat(99_000));
+    let avatar = format!("bot:shape={}", "A".repeat(99_000));
     for n in 0..15 {
         let body = json!({ "name": format!("Heavy{n}"), "avatar": avatar });
         expected.push(id(&made(&gateway, admin, "/v1/agents", body).await));

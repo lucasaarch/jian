@@ -1,5 +1,5 @@
 import type { AgentSummary, ThreadSummary } from '@jian/protocol';
-import { LoaderCircle, TriangleAlert } from 'lucide-react';
+import { LoaderCircle, Plus, Settings2, TriangleAlert } from 'lucide-react';
 import { useActivity, useHomes } from '../../hooks/useThreads';
 import { type Activity, latestRun, runsOf, type Work, worksOf } from '../../lib/activity';
 import { useChatStore } from '../../stores/chatStore';
@@ -17,14 +17,22 @@ export function AgentList({
   agents,
   selectedId,
   openThreadId,
+  configuring,
   onSelect,
+  onConfigure,
+  onCreate,
 }: {
   gatewayUrl: string;
   agents: AgentSummary[];
   selectedId: string | undefined;
   /** The conversation that is open, when it is not the agent's home. */
   openThreadId: string | undefined;
+  /** What is open is how the selected agent is set up. */
+  configuring: boolean;
+
   onSelect: (agentId: string, threadId?: string) => void;
+  onConfigure: (agentId: string) => void;
+  onCreate: () => void;
 }) {
   const activity = useActivity(gatewayUrl) ?? NOTHING;
   const homes = useHomes(
@@ -37,6 +45,7 @@ export function AgentList({
       aria-label="Agents"
       className="grid flex-1 grid-cols-1 content-start gap-0.5 overflow-y-auto overscroll-none p-2 select-none"
     >
+      <p className="px-2 pt-1 pb-1.5 text-xs text-muted">Agents</p>
       {agents.map((agent) => (
         <AgentEntry
           key={agent.id}
@@ -45,9 +54,18 @@ export function AgentList({
           home={homes.get(agent.id)}
           selected={agent.id === selectedId}
           openThreadId={openThreadId}
+          configuring={configuring}
           onSelect={onSelect}
+          onConfigure={onConfigure}
         />
       ))}
+      <button type="button" onClick={onCreate} className={`${row} h-10 gap-2.5 px-2 text-sm`}>
+        {/* As wide as a face, so it stands under them. */}
+        <span className="grid w-7 shrink-0 place-items-center">
+          <Plus size={16} strokeWidth={1.75} aria-hidden="true" />
+        </span>
+        New agent
+      </button>
     </nav>
   );
 }
@@ -58,14 +76,18 @@ function AgentEntry({
   home,
   selected,
   openThreadId,
+  configuring,
   onSelect,
+  onConfigure,
 }: {
   agent: AgentSummary;
   activity: Activity;
   home: ThreadSummary | undefined;
   selected: boolean;
   openThreadId: string | undefined;
+  configuring: boolean;
   onSelect: (agentId: string, threadId?: string) => void;
+  onConfigure: (agentId: string) => void;
 }) {
   const since = useSeenStore((store) => store.since);
   const seen = useSeenStore((store) => store.seen);
@@ -78,7 +100,8 @@ function AgentEntry({
   const homeNow = activity.threads.find(({ id }) => id === home?.id) ?? home;
   // Until the home is known, it could be taken for something apart from it.
   const works = home ? worksOf(activity, agent.id, home.id, openThreadId, unread) : [];
-  const atHome = selected && !openThreadId;
+  const configured = selected && configuring;
+  const atHome = selected && !openThreadId && !configuring;
   const news = !atHome && homeNow !== undefined && unread(homeNow);
   const failed = latestRun(activity, agent.id, home?.id)?.state === 'failed';
   const mood: Mood = talking ? 'talking' : going.length > 0 ? 'thinking' : failed ? 'down' : 'idle';
@@ -92,20 +115,49 @@ function AgentEntry({
 
   return (
     <div className="grid min-w-0 grid-cols-1 gap-0.5">
-      <button
-        type="button"
-        aria-current={atHome ? 'page' : undefined}
-        onClick={() => onSelect(agent.id)}
-        // Room for what it is doing, so the list does not move each time one starts.
-        className={`${row} min-h-12 gap-2.5 px-2 text-sm`}
+      {/* The row is what is pointed at, and not one of the two buttons in it. */}
+      <div
+        className={`group/agent relative rounded-xl transition-colors hover:bg-glass-hover has-aria-[current=page]:bg-glass-press`}
       >
-        <AgentFace agent={agent} mood={mood} className="size-7 text-xs" />
-        <span className="grid min-w-0 flex-1 grid-cols-1">
-          <span className={`truncate ${news ? 'font-medium text-ink' : ''}`}>{agent.name}</span>
-          {doing ? <span className="truncate text-xs text-muted">{doing}</span> : null}
-        </span>
-        {news ? <Unread /> : null}
-      </button>
+        <button
+          type="button"
+          aria-current={atHome ? 'page' : undefined}
+          onClick={() => onSelect(agent.id)}
+          // Room for what it is doing, so the list does not move each time one starts.
+          className={`flex min-h-12 w-full min-w-0 items-center gap-2.5 rounded-xl px-2 text-left text-sm transition-colors group-hover/agent:text-ink focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent ${selected && !openThreadId ? 'text-ink' : 'text-muted'}`}
+        >
+          <AgentFace agent={agent} mood={mood} className="size-7 text-xs" />
+          <span
+            className={`grid min-w-0 flex-1 grid-cols-1 ${agent.canManage ? 'group-focus-within/agent:pr-8 group-hover/agent:pr-8 pointer-coarse:pr-8' : ''}`}
+          >
+            <span className={`truncate ${news ? 'font-medium text-ink' : ''}`}>{agent.name}</span>
+            {doing ? <span className="truncate text-xs text-muted">{doing}</span> : null}
+          </span>
+          {news ? (
+            <span
+              className={
+                agent.canManage
+                  ? 'group-focus-within/agent:hidden group-hover/agent:hidden pointer-coarse:mr-8'
+                  : ''
+              }
+            >
+              <Unread />
+            </span>
+          ) : null}
+        </button>
+        {agent.canManage ? (
+          <button
+            type="button"
+            aria-label={`Settings of ${agent.name}`}
+            title="Settings"
+            aria-current={configured ? 'page' : undefined}
+            onClick={() => onConfigure(agent.id)}
+            className="absolute top-1/2 right-2 grid size-7 -translate-y-1/2 place-items-center rounded-full text-muted opacity-0 transition-[opacity,background-color,color] group-focus-within/agent:opacity-100 group-hover/agent:opacity-100 hover:bg-glass-press hover:text-ink focus-visible:outline-2 focus-visible:outline-accent aria-[current=page]:text-ink aria-[current=page]:opacity-100 pointer-coarse:opacity-100"
+          >
+            <Settings2 size={15} strokeWidth={1.75} aria-hidden="true" />
+          </button>
+        ) : null}
+      </div>
       {works.length > 0 ? (
         <ul aria-label={`What ${agent.name} works on`} className="grid grid-cols-1 gap-0.5 pl-9">
           {works.map((work) => (

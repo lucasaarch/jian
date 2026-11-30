@@ -240,6 +240,9 @@ fn clean_avatar(avatar: Option<String>) -> Result<Option<String>, StoreError> {
         Some(a) if a.len() > MAX_AGENT_AVATAR_BYTES => {
             Err(StoreError::InvalidWorkspace("the avatar is too large"))
         }
+        Some(a) if !a.starts_with("bot:") => Err(StoreError::InvalidWorkspace(
+            "an agent's avatar is a bot, and not a picture",
+        )),
         other => Ok(other),
     }
 }

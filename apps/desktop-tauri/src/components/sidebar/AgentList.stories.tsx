@@ -72,7 +72,11 @@ const meta = {
     agents: [agent('agent-synthetic-1', 'Mira'), agent('agent-synthetic-2', 'Theo')],
     selectedId: 'agent-synthetic-2',
     openThreadId: undefined,
+    configuring: false,
+
     onSelect: fn(),
+    onConfigure: fn(),
+    onCreate: fn(),
   },
 } satisfies Meta<typeof AgentList>;
 
@@ -179,5 +183,37 @@ export const OneCannotBeRead: Story = {
   },
   play: async () => {
     await waitFor(() => expect(row('Mira')).toHaveTextContent('Working…'));
+  },
+};
+
+/** In each row, for whoever may change the agent, the way to its settings. */
+export const Configures: Story = {
+  args: {
+    agents: [agent('agent-synthetic-1', 'Mira'), { ...agent('b', 'Theo'), canManage: false }],
+  },
+  beforeEach: () => holds([home]),
+  play: async ({ args }) => {
+    const gear = await screen.findByRole('button', { name: 'Settings of Mira' });
+    await expect(gear).toHaveStyle({ opacity: '0' });
+    // Reached by the keyboard it shows itself, as it does under the pointer.
+    row('Mira').focus();
+    await waitFor(() => expect(gear).toHaveStyle({ opacity: '1' }));
+    await userEvent.click(gear);
+    await expect(args.onConfigure).toHaveBeenCalledWith('agent-synthetic-1');
+    await expect(args.onSelect).not.toHaveBeenCalled();
+    await expect(screen.queryByRole('button', { name: 'Settings of Theo' })).toBeNull();
+    await userEvent.click(screen.getByRole('button', { name: 'New agent' }));
+    await expect(args.onCreate).toHaveBeenCalledOnce();
+  },
+};
+
+export const Configuring: Story = {
+  args: { selectedId: 'agent-synthetic-1', configuring: true },
+  beforeEach: () => holds([home]),
+  play: async () => {
+    const gear = await screen.findByRole('button', { name: 'Settings of Mira' });
+    await expect(gear).toHaveAttribute('aria-current', 'page');
+    await expect(gear).toHaveStyle({ opacity: '1' });
+    await expect(row('Mira')).not.toHaveAttribute('aria-current');
   },
 };

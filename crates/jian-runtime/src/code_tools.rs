@@ -74,7 +74,8 @@ macro_rules! machine_call {
             $env: &'a ToolEnv<'a>,
         ) -> BoxFuture<'a, Result<String, String>> {
             Box::pin(async move {
-                let $machine = $env.machine.get().await.map_err(|e| e.to_string())?;
+                let machine = $env.machine.get().await.map_err(|e| e.to_string())?;
+                let $machine = machine.as_ref();
                 $body.await
             })
         }

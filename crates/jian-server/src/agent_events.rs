@@ -5,10 +5,9 @@
 //! owner's, or an admin's or the agent's creator's) writes an event into one agent's box and the
 //! agent's next wake looks at it. It is also the place a plugin (M4) hooks in: a plugin turns
 //! what it hears into an event, through this route or, in the gateway, through
-//! [`jian_store::Database::add_event`], which is all that route does. The mode and the budget
-//! are read by whoever sees the agent and changed by whoever manages it. The same settings say
-//! how often the agent's round comes (`roundEveryHours`, 0 for never) and when the last one was
-//! queued: a round is the agent looking over its usual work on its own, with no event.
+//! [`jian_store::Database::add_event`], which is all that route does. The mode is
+//! read by whoever sees the agent and changed by whoever manages it. How often it wakes and makes its
+//! round (it looks over its usual work on its own, with no event) is the gateway's to say.
 
 use axum::Json;
 use axum::extract::{Path, State};
@@ -17,8 +16,7 @@ use jian_protocol::wake::{
     SetAgentProactivityRequest,
 };
 use jian_store::{
-    AgentId, BudgetKind, BudgetLimits, EXTERNAL_EVENT, NewEvent, Proactivity, ProactivityConfig,
-    TenantCtx, ThreadId,
+    AgentId, EXTERNAL_EVENT, NewEvent, Proactivity, ProactivityConfig, TenantCtx, ThreadId,
 };
 
 use crate::AppState;
@@ -89,31 +87,12 @@ async fn proactivity_view(
         .agent_proactivity(ctx, agent)
         .await
         .map_err(|e| failure(&e))?;
-    let ProactivityConfig { mode, limits, .. } = config;
-    let last_round_at = app
-        .db
-        .last_round_at(ctx, agent)
-        .await
-        .map_err(|e| failure(&e))?;
-    let now = now_ms();
-    let used = |kind| async move {
-        app.db
-            .budget_used(ctx, agent, kind, now)
-            .await
-            .map_err(|e| failure(&e))
-    };
     Ok(AgentProactivityView {
-        mode: match mode {
+        mode: match config.mode {
             Proactivity::Off => ProactivityModeView::Off,
             Proactivity::Suggest => ProactivityModeView::Suggest,
             Proactivity::Act => ProactivityModeView::Act,
         },
-        max_wakes_per_day: limits.wakes_per_day(),
-        max_proactive_runs_per_day: limits.runs_per_day(),
-        wakes_used: used(BudgetKind::Wake).await?,
-        runs_used: used(BudgetKind::Run).await?,
-        round_every_hours: config.round_hours(),
-        last_round_at,
     })
 }
 
@@ -148,11 +127,7 @@ pub(crate) async fn put_proactivity(
             ProactivityModeView::Suggest => Proactivity::Suggest,
             ProactivityModeView::Act => Proactivity::Act,
         },
-        limits: BudgetLimits {
-            wakes: body.max_wakes_per_day,
-            runs: body.max_proactive_runs_per_day,
-        },
-        round_every_hours: body.round_every_hours,
+        ..ProactivityConfig::default()
     };
     app.db
         .set_agent_proactivity(&ctx, &agent, config)

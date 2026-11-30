@@ -29,7 +29,6 @@ const meta = {
       model: 'claude-opus-next',
       effort: null,
       fast: false,
-      compactAt: null,
     },
     onChoose: fn(),
   },
@@ -76,7 +75,6 @@ export const RetiringWhileChosen: Story = {
       model: 'claude-opus-old',
       effort: null,
       fast: false,
-      compactAt: null,
     },
   },
   play: async () => {
@@ -92,7 +90,6 @@ export const NoLongerOffered: Story = {
       model: 'left-behind',
       effort: null,
       fast: false,
-      compactAt: null,
     },
   },
   play: async () => {
@@ -110,7 +107,6 @@ export const AccountRefused: Story = {
       model: 'llama-next',
       effort: null,
       fast: false,
-      compactAt: null,
     },
   },
   play: async () => {

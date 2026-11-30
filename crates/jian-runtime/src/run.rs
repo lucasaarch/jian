@@ -46,9 +46,11 @@ use crate::artifact_tools::ArtifactEvent;
 use crate::catalog::ToolCatalog;
 use crate::compact::{CLAIM_TTL_MS, THREAD_COMPACT_KIND};
 use crate::context::{StoreHistory, build_context};
-use crate::in_run::{CHECKPOINT_TASK, Session, compact_point, push};
+use crate::in_run::{CHECKPOINT_TASK, Session, compact_point, push, summary_from};
+use crate::machine_tools::USE_MACHINE;
 use crate::prompt::{system_blocks, turn_context};
 use crate::recall::memories_for_turn;
+use crate::summary_tools::SUMMARIZE;
 use crate::tool::{MachineSlot, Tools};
 use crate::words::{words_room, words_text};
 use history::{lasting, mark_history, newest_turn, push_history, push_row};
@@ -80,8 +82,6 @@ pub struct ModelRef<'a> {
     pub fast: bool,
     /// What it costs, when that is known.
     pub price: Option<ModelPrice>,
-    /// At how many tokens the conversation is summarized, where that was chosen.
-    pub compact_at: Option<u64>,
 }
 
 /// How a run is limited.
@@ -187,13 +187,10 @@ pub struct Runner<'a> {
 }
 
 impl ModelRef<'_> {
-    /// The size, in tokens, at which a conversation with this model is summarized: where the model
-    /// leaves no more room, or before, where that was chosen.
+    /// The size, in tokens, at which a conversation with this model is summarized at the latest.
     #[must_use]
-    pub fn point(&self, config: &RunConfig) -> u64 {
-        let output = config.max_output_tokens.min(self.max_output);
-        let auto = compact_point(self.context_window, output);
-        self.compact_at.map_or(auto, |at| at.min(auto))
+    pub fn point(&self) -> u64 {
+        compact_point(self.context_window)
     }
 }
 
@@ -202,6 +199,10 @@ const SUMMARY_TOKENS: u32 = 32_000;
 /// What the model is told when its answer was cut at the most it may write.
 const GO_ON: &str = "Your answer was cut at the most you may write at once. Go on from exactly \
      where it stopped, without repeating any of it.";
+/// What it is told once, when it may have the conversation summarized.
+const NEARLY_FULL: &str = "This conversation is nearly full. Go on, and call `summarize` at the \
+     next point where nothing is half done. A little further on it is done for you, wherever you \
+     are.";
 /// What it is told when the run may take no more steps.
 const CLOSE: &str = "You have used every step this run may take. Call no tool. Say what was done, \
      what is left, and what the next step is.";
@@ -243,7 +244,7 @@ impl Runner<'_> {
         } else {
             self.db.project_context(self.ctx, &run.thread).await?
         };
-        let budget = compact_point(self.model.context_window, self.output());
+        let budget = self.point();
         let mut context = build_context(
             &StoreHistory {
                 db: self.db,
@@ -338,12 +339,12 @@ impl Runner<'_> {
         };
         let coming = context.messages[newest..].iter().map(|row| row.text.len());
         let full = session.fullness(coming.sum(), self.point());
+        let places = self.places().await;
         session.open(turn_context(
             run,
             objective.as_ref(),
             more.as_deref(),
-            memories.as_deref(),
-            full.as_deref(),
+            [memories, full, places],
             (self.now)(),
             &self.config.time_zone,
         ));
@@ -425,7 +426,7 @@ impl Runner<'_> {
 
     /// The size at which the conversation is summarized.
     fn point(&self) -> u64 {
-        self.model.point(self.config)
+        self.model.point()
     }
 
     /// The request of the next step.
@@ -436,7 +437,7 @@ impl Runner<'_> {
             messages: session.conversation.clone(),
             tools: session.specs().to_vec(),
             params: Params {
-                max_tokens: self.output(),
+                max_tokens: session.answer_room(self.model.context_window, self.output()),
                 effort: self.model.effort,
                 fast: self.model.fast,
                 cache: Some(Cache {
@@ -506,6 +507,31 @@ impl Runner<'_> {
         Ok(words_text(&words))
     }
 
+    /// Where the run may work, for a run that can move and has somewhere else to go.
+    async fn places(&self) -> Option<String> {
+        self.tools.get(USE_MACHINE)?;
+        let places = self.machine.places().await;
+        if places.len() < 2 {
+            return None;
+        }
+        let names: Vec<String> = places
+            .iter()
+            .map(|place| {
+                let os = place
+                    .os
+                    .as_deref()
+                    .map_or(String::new(), |os| format!(", {os}"));
+                let current = if place.current {
+                    ", where you work now"
+                } else {
+                    ""
+                };
+                format!("`{}` ({}{os}{current})", place.id, place.name)
+            })
+            .collect();
+        Some(format!("Machines you can work on: {}.", names.join(", ")))
+    }
+
     /// Turns the conversation into a summary and goes on from it. It is asked for with the
     /// conversation's own request, so all of that is read from the cache. A summary that fails
     /// costs the run nothing but the try: it goes on as it was.
@@ -526,7 +552,8 @@ impl Runner<'_> {
             Role::User,
             vec![Part::Text(TextBlock::new(CHECKPOINT_TASK))],
         );
-        request.params.max_tokens = self.output().min(SUMMARY_TOKENS);
+        let most = self.output().min(SUMMARY_TOKENS);
+        request.params.max_tokens = session.answer_room(self.model.context_window, most);
         let Asked {
             out, failed, plain, ..
         } = self.ask(run, &request, false, THREAD_COMPACT_KIND).await?;
@@ -563,9 +590,13 @@ impl Runner<'_> {
         if let Some(why) = self.over_quota().await? {
             return Ok(Err(Outcome::Failed(why)));
         }
-        let (window, output) = (self.model.context_window, self.output());
+        let window = self.model.context_window;
+        // What an answer needs at least: the rest of its room shrinks as the conversation fills.
+        let output = self.output().min(window / 10);
         if session.is_full(self.point()) {
             self.summarize(run, session).await?;
+        } else if self.tools.get(SUMMARIZE).is_some() && session.nearly_full(summary_from(window)) {
+            session.note(NEARLY_FULL);
         }
         session.shed(window, output);
         let mut measured = session.measure();

@@ -1,8 +1,10 @@
 import type { AgentSummary, SubagentView } from '@jian/protocol';
 import { RotateCw } from 'lucide-react';
 import type { Block } from '../../lib/blocks';
+import type { MachineChoice } from '../../lib/machines';
 import { isAnswerKey } from '../../lib/questions';
 import type { Outgoing } from '../../stores/chatStore';
+import { MachineQuestion } from './MachineQuestion';
 import { Markdown } from './Markdown';
 import { Question } from './Question';
 import { SubagentCard } from './SubagentCard';
@@ -15,6 +17,7 @@ const bubble =
 export interface ConversationActions {
   onRetry: (outgoing: Outgoing) => void;
   onAnswer: (text: string) => void;
+  onChooseMachine: (machine: MachineChoice) => void;
   onOpenSubagent: (subagent: SubagentView) => void;
   onStopSubagent: (subagent: SubagentView) => void;
 }
@@ -53,6 +56,14 @@ function Piece({
     case 'question':
       return (
         <Question questions={block.questions} answer={block.answer} onAnswer={actions.onAnswer} />
+      );
+    case 'machine':
+      return (
+        <MachineQuestion
+          machines={block.machines}
+          answer={block.answer}
+          onAnswer={actions.onChooseMachine}
+        />
       );
   }
 }

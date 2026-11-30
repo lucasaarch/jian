@@ -261,6 +261,26 @@ impl Database {
         self.vault().read(ctx, &provider_secret_owner(id)).await
     }
 
+    /// Calls the account something else. `None` when the tenant has no such live account.
+    pub async fn rename_provider_account(
+        &self,
+        ctx: &TenantCtx,
+        id: &str,
+        label: &str,
+    ) -> Result<Option<ProviderAccount>, StoreError> {
+        const ACTION: &str = "rename a provider account";
+        let label = clean_label(label)?;
+        let mut tx = self.begin(ctx).await?;
+        sqlx::query("UPDATE provider_accounts SET label = $2 WHERE id = $1 AND revoked_at IS NULL")
+            .bind(id)
+            .bind(&label)
+            .execute(&mut *tx)
+            .await
+            .map_err(StoreError::query(ACTION))?;
+        tx.commit().await.map_err(StoreError::query(ACTION))?;
+        self.provider_account(ctx, id).await
+    }
+
     /// Makes the account the active one of its vendor, and the one that was not. `None`
     /// when the tenant has no such live account.
     pub async fn activate_provider_account(

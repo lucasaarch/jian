@@ -37,7 +37,7 @@ export function AgentHero({
         layoutCrossfade={false}
         transition={{ layout }}
       >
-        {/* Its own box: the travel belongs to the one around it, and both are transforms. */}
+        {/* Its own box: the travel belongs to the surrounding one, and both are transforms. */}
         <motion.div
           animate={release && !still ? { scale: [1, 1, 0.82, 1.08, 1] } : undefined}
           transition={
@@ -61,7 +61,7 @@ export function AgentHero({
         layoutDependency={place}
         layoutCrossfade={false}
         transition={{ layout }}
-        className="w-full max-w-3xl [container-type:inline-size]"
+        className="w-full max-w-3xl @container"
       >
         <h1
           ref={heading}

@@ -70,7 +70,7 @@ export function StepperHeader({
 
   if (kind === 'dots') {
     return (
-      <div className="flex justify-center gap-[2px]">
+      <div className="flex justify-center gap-0.5">
         {steps.map((entry, index) => {
           const number = index + 1;
           const status =
@@ -142,7 +142,7 @@ export function StepperHeader({
           number < currentStep ? 'complete' : number === currentStep ? 'active' : 'upcoming';
         const title = entry.props.title;
         const text = title && !(tight && !rail) && (
-          <span className={`flex min-w-0 flex-col gap-[2px] text-left ${rail ? 'pt-[3px]' : ''}`}>
+          <span className={`flex min-w-0 flex-col gap-0.5 text-left ${rail ? 'pt-0.75' : ''}`}>
             <span
               ref={(element) => setTitleRef(index, element)}
               className={`${TITLE_CLASS} ${status === 'upcoming' ? 'text-muted' : 'text-ink'}`}

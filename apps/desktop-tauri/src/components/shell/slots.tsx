@@ -31,7 +31,7 @@ export function Inspector({ children }: { children: ReactNode }) {
 
 /**
  * Something for the toolbar of the column it is declared in: the content's, or the sidebar's or
- * the inspector's when inside one. `navigation` is the window's instead: at its top left, over the
+ * the inspectors when inside one. `navigation` is the window's instead: at its top left, over the
  * sidebar, and still there when the sidebar is away. Items of one placement stand in the order
  * they were mounted.
  */

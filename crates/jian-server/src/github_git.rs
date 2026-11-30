@@ -62,6 +62,7 @@ impl GitTool {
         let config = Config::parse(&account.config).map_err(|e| e.to_string())?;
         let base = git::web_base(&config.api_base);
         let machine = env.machine.get().await.map_err(|e| e.to_string())?;
+        let machine = machine.as_ref();
 
         let mut urls = Vec::new();
         if !request.is_clone() {

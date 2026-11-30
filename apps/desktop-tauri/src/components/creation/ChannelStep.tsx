@@ -89,12 +89,11 @@ export function ChannelStep({
     try {
       let account = accounts.find((item) => item.provider === 'whatsapp');
       if (!account) {
-        const created = await createChannel({
+        account = await createChannel({
           provider: 'whatsapp',
           ownerAddress: null,
           token: null,
         });
-        account = created;
       }
       const state =
         account.status === 'connected'
@@ -161,12 +160,13 @@ export function ChannelStep({
             <SelectField
               label="Pairing method"
               value={pairingMethod}
-              onChange={(event) => setPairingMethod(event.target.value as 'qr' | 'code')}
+              options={[
+                { value: 'qr', label: 'Scan a QR code' },
+                { value: 'code', label: 'Use a phone number' },
+              ]}
+              onChange={(method) => setPairingMethod(method as 'qr' | 'code')}
               disabled={busy}
-            >
-              <option value="qr">Scan a QR code</option>
-              <option value="code">Use a phone number</option>
-            </SelectField>
+            />
             {pairingMethod === 'code' ? (
               <InputField
                 label="Phone number with country code"

@@ -1,4 +1,5 @@
 import type {
+  AgentProactivityView,
   AgentSummary,
   AgentsPage,
   ApiError,
@@ -14,7 +15,11 @@ import type {
   PairChannelRequest,
   ProviderAccountSummary,
   ProvidersPage,
+  SetAgentProactivityRequest,
   StartCodexDeviceLogin,
+  SubscriptionUsage,
+  UpdateAgentRequest,
+  UpdateProviderRequest,
 } from '@jian/protocol';
 
 export interface GatewaySetup {
@@ -179,6 +184,30 @@ export async function activateProvider(
   );
 }
 
+export const renameProvider = (
+  gatewayUrl: string,
+  providerId: string,
+  label: string,
+): Promise<ProviderAccountSummary> =>
+  request(gatewayUrl, `/v1/providers/${encodeURIComponent(providerId)}`, {
+    method: 'PATCH',
+    body: JSON.stringify({ label } satisfies UpdateProviderRequest),
+  });
+
+/** Forgets the account and its key. */
+export const revokeProvider = (gatewayUrl: string, providerId: string): Promise<unknown> =>
+  request(gatewayUrl, `/v1/providers/${encodeURIComponent(providerId)}/revoke`, {
+    method: 'POST',
+    body: '{}',
+  });
+
+/** How much of a Claude plan is spent, as its last answers said. */
+export const readProviderUsage = (
+  gatewayUrl: string,
+  providerId: string,
+): Promise<SubscriptionUsage> =>
+  request(gatewayUrl, `/v1/providers/${encodeURIComponent(providerId)}/usage`);
+
 export async function saveProvider(
   gatewayUrl: string,
   body: CreateProviderRequest,
@@ -211,6 +240,39 @@ export function readCodexDeviceLoginStatus(
     { signal },
   );
 }
+
+const agent = (id: string) => `/v1/agents/${encodeURIComponent(id)}`;
+
+/** Changes an agent. What is null stays as it was. */
+export const updateAgent = (
+  gatewayUrl: string,
+  id: string,
+  changes: Partial<UpdateAgentRequest>,
+): Promise<AgentSummary> => {
+  const body: UpdateAgentRequest = {
+    name: null,
+    description: null,
+    instructions: null,
+    avatar: null,
+    visibility: null,
+    viewers: null,
+    ...changes,
+  };
+  return request(gatewayUrl, agent(id), { method: 'PATCH', body: JSON.stringify(body) });
+};
+
+export const archiveAgent = (gatewayUrl: string, id: string): Promise<AgentSummary> =>
+  request(gatewayUrl, `${agent(id)}/archive`, { method: 'POST', body: '{}' });
+
+export const readProactivity = (gatewayUrl: string, id: string): Promise<AgentProactivityView> =>
+  request(gatewayUrl, `${agent(id)}/proactivity`);
+
+export const saveProactivity = (
+  gatewayUrl: string,
+  id: string,
+  body: SetAgentProactivityRequest,
+): Promise<AgentProactivityView> =>
+  request(gatewayUrl, `${agent(id)}/proactivity`, { method: 'PUT', body: JSON.stringify(body) });
 
 export async function createAgent(
   gatewayUrl: string,

@@ -59,7 +59,6 @@
 mod account_models;
 mod accounts;
 mod agent_events;
-mod agent_machine;
 mod agent_model;
 mod agents;
 mod artifact_events;
@@ -148,6 +147,7 @@ mod slack;
 mod slots;
 mod subagents;
 mod summary;
+mod thread_machine;
 mod thread_messages;
 mod threads;
 mod usage;
@@ -272,6 +272,7 @@ pub const ROUTES: &[&str] = &[
     "DELETE /v1/settings/mail (an admin)",
     "GET /v1/providers (an admin)",
     "POST /v1/providers (an admin)",
+    "PATCH /v1/providers/{id} (an admin)",
     "POST /v1/providers/{id}/activate (an admin)",
     "POST /v1/providers/{id}/revoke (an admin)",
     "GET /v1/providers/{id}/usage (an admin)",
@@ -286,8 +287,6 @@ pub const ROUTES: &[&str] = &[
     "PATCH /v1/agents/{id} (its creator or an admin)",
     "POST /v1/agents/{id}/archive (its creator or an admin)",
     "GET /v1/agents/{id}/threads (a member who sees it)",
-    "GET /v1/agents/{id}/machine (a member who sees the agent)",
-    "PUT /v1/agents/{id}/machine (a member who manages the agent)",
     "GET /v1/agents/{id}/model (a member who sees the agent)",
     "PUT /v1/agents/{id}/model (a member who manages the agent)",
     "POST /v1/agents/{id}/events (the owner token, an admin, or the member who manages the agent)",
@@ -439,6 +438,7 @@ pub const ROUTES: &[&str] = &[
     "GET /v1/threads/{id}/agents/{agent_id}/objective (a member who sees the thread)",
     "PUT /v1/threads/{id}/agents/{agent_id}/objective (a member of the thread)",
     "DELETE /v1/threads/{id}/agents/{agent_id}/objective (a member of the thread)",
+    "PUT /v1/threads/{id}/agents/{agent_id}/machine (who made the agent, where nobody else is)",
     "GET /v1/threads/{id}/subagents (a member who sees it)",
     "POST /v1/threads/{id}/subagents/{child_id}/stop (a member of the thread)",
     "POST /v1/threads/{id}/messages (a member in it)",
@@ -681,6 +681,7 @@ pub fn router_with(state: AppState, extra: Router<AppState>) -> Router {
             "/v1/providers/codex/device/{id}",
             get(codex_login::device_status),
         )
+        .route("/v1/providers/{id}", patch(providers::update))
         .route("/v1/providers/{id}/activate", post(providers::activate))
         .route("/v1/providers/{id}/revoke", post(providers::revoke))
         .route("/v1/providers/{id}/usage", get(providers::usage))
@@ -782,10 +783,6 @@ pub fn router_with(state: AppState, extra: Router<AppState>) -> Router {
         )
         .route("/v1/skills/{name}/versions", get(skills::versions))
         .route(
-            "/v1/agents/{id}/machine",
-            get(agent_machine::get).put(agent_machine::put),
-        )
-        .route(
             "/v1/agents/{id}/model",
             get(agent_model::get).put(agent_model::put),
         )
@@ -839,6 +836,10 @@ pub fn router_with(state: AppState, extra: Router<AppState>) -> Router {
             get(objectives::get)
                 .put(objectives::put)
                 .delete(objectives::cancel),
+        )
+        .route(
+            "/v1/threads/{id}/agents/{agent_id}/machine",
+            put(thread_machine::put),
         )
         .route("/v1/threads/{id}/subagents", get(subagents::list))
         .route(

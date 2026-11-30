@@ -102,7 +102,7 @@ export const defaultBot = Object.fromEntries(
 export const encodeBot = (bot: Bot): string => `${PREFIX}${new URLSearchParams(bot)}`;
 
 /**
- * The bot in an avatar, or null when it is a picture or nothing. A part this build does not know
+ * The bot in an avatar, or null when it is none. A part this build does not know
  * (from a newer one, or written by hand) falls back to the default's.
  */
 export function decodeBot(avatar: string | null | undefined): Bot | null {
@@ -113,6 +113,24 @@ export function decodeBot(avatar: string | null | undefined): Bot | null {
     return id !== null && Object.hasOwn(botParts[slot], id) ? id : defaultBot[slot];
   };
   return Object.fromEntries(botSlots.map((slot) => [slot, part(slot)])) as Bot;
+}
+
+/** The bot of an agent that has none of its own: one picked by its name, the same every time. */
+export function botOf({ avatar, name }: { avatar: string | null; name: string }): Bot {
+  const own = decodeBot(avatar);
+  if (own) return own;
+  let hash = 0;
+  for (const letter of name) hash = (hash * 31 + (letter.codePointAt(0) ?? 0)) >>> 0;
+  const pick = <Slot extends BotSlot>(slot: Slot, by: number): Bot[Slot] => {
+    const ids = optionsOf(slot).map(([id]) => id);
+    return ids[Math.floor(hash / by) % ids.length] as Bot[Slot];
+  };
+  return {
+    ...defaultBot,
+    shape: pick('shape', 1),
+    color: pick('color', 7),
+    eyes: pick('eyes', 101),
+  };
 }
 
 /** A bot nobody chose: dressed lightly, so most of them still look like themselves. */

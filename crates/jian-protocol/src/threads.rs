@@ -392,3 +392,12 @@ pub struct ParticipantChange {
     /// Who.
     pub participant: ParticipantView,
 }
+
+/// `PUT /v1/threads/{id}/agents/{agent_id}/machine`: where the agent works in this conversation.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export)]
+#[serde(rename_all = "camelCase")]
+pub struct SetThreadMachineRequest {
+    /// `gateway`, or the id of a connected machine of the workspace.
+    pub machine: String,
+}

@@ -139,7 +139,6 @@ async fn a_run_does_not_wait_for_a_vendor_to_list_its_models_again() {
             model: model.to_owned(),
             effort: None,
             fast: false,
-            compact_at: None,
         })
     };
     let first = models.model_for(&a.ctx, chosen("first")).await.unwrap();

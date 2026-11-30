@@ -38,7 +38,7 @@ const connectedState: ChannelStateView = {
 };
 
 const meta = {
-  title: 'Components/Welcome/Channel Step',
+  title: 'Components/Agent Creation/Channel Step',
   component: ChannelStep,
   args: {
     gatewayUrl: 'http://example.test',

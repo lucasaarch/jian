@@ -164,6 +164,7 @@ const ROUTE_TESTS: &[(&str, &str)] = &[
     ("DELETE /v1/settings/mail", MAGIC_LINK_TEST),
     ("GET /v1/providers", PROVIDERS_TEST),
     ("POST /v1/providers", PROVIDERS_TEST),
+    ("PATCH /v1/providers/{id}", PROVIDERS_TEST),
     ("POST /v1/providers/{id}/activate", PROVIDERS_TEST),
     ("POST /v1/providers/{id}/revoke", PROVIDERS_TEST),
     ("GET /v1/providers/{id}/usage", PROVIDERS_TEST),
@@ -279,8 +280,10 @@ const ROUTE_TESTS: &[(&str, &str)] = &[
     ("PUT /v1/skills/{name}", SKILLS_TEST),
     ("DELETE /v1/skills/{name}", SKILLS_TEST),
     ("GET /v1/skills/{name}/versions", SKILLS_TEST),
-    ("GET /v1/agents/{id}/machine", AGENT_MACHINE_TEST),
-    ("PUT /v1/agents/{id}/machine", AGENT_MACHINE_TEST),
+    (
+        "PUT /v1/threads/{id}/agents/{agent_id}/machine",
+        THREAD_MACHINE_TEST,
+    ),
     ("GET /v1/agents/{id}/model", AGENT_MODEL_TEST),
     ("PUT /v1/agents/{id}/model", AGENT_MODEL_TEST),
     ("POST /v1/agents/{id}/events", WAKE_TEST),
@@ -427,10 +430,10 @@ const MEMORIES_TEST: &str = "memories_and_projects_of_the_other_tenant_are_out_o
 
 /// The test that shows tenant B reaches no skill of tenant A's library, nor its agents' skills.
 /// The test that shows tenant B reads and changes no model of tenant A's agents.
-/// The test that shows tenant B reads and changes no machine choice of tenant A's agents, and
-/// cannot point one at its own machine.
-const AGENT_MACHINE_TEST: &str =
-    "an_agents_machine_is_chosen_by_its_manager_and_is_out_of_reach_of_another_tenant";
+/// The test that shows tenant B does not say where an agent of tenant A works, nor on a machine of
+/// its own.
+const THREAD_MACHINE_TEST: &str =
+    "where_an_agent_works_is_said_by_its_maker_and_is_out_of_reach_of_another_tenant";
 const AGENT_MODEL_TEST: &str = "an_agents_model_is_out_of_reach_of_another_tenant";
 const CONNECTORS_TEST: &str = "connector_accounts_of_the_other_tenant_are_out_of_reach";
 const SKILLS_TEST: &str = "skills_of_the_other_tenant_are_out_of_reach";

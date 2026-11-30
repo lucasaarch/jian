@@ -26,14 +26,9 @@ export function ExistingAgentStep({
         <SelectField
           label="Your agents"
           value={selected?.id ?? ''}
-          onChange={(event) => onSelectAgent(event.target.value)}
-        >
-          {agents.map((agent) => (
-            <option key={agent.id} value={agent.id}>
-              {agent.name}
-            </option>
-          ))}
-        </SelectField>
+          options={agents.map(({ id, name }) => ({ value: id, label: name }))}
+          onChange={onSelectAgent}
+        />
       ) : null}
 
       {selected ? (

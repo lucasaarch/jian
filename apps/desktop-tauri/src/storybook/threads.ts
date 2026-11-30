@@ -6,7 +6,7 @@ import type {
   RunView,
 } from '@jian/protocol';
 import { mocked } from 'storybook/test';
-import { listChannelAccounts } from '../platform/gatewayApi';
+import { listChannelAccounts, readProactivity, saveProactivity } from '../platform/gatewayApi';
 import { followThreads } from '../platform/gatewaySocket';
 import * as api from '../platform/threadsApi';
 import { useChatStore } from '../stores/chatStore';
@@ -114,6 +114,9 @@ export function mockThreads(messages: MessageView[] = [], runs: RunView[] = []) 
   mocked(api.readObjective).mockResolvedValue(null);
   mocked(api.listSchedules).mockResolvedValue({ items: [], nextCursor: null });
   mocked(listChannelAccounts).mockResolvedValue([]);
+  mocked(readProactivity).mockResolvedValue({ mode: 'suggest' });
+  mocked(saveProactivity).mockImplementation(async (_url, _id, { mode }) => ({ mode }));
+  mocked(api.setThreadMachine).mockResolvedValue(null);
   mocked(api.listThreads).mockResolvedValue({ items: [], nextCursor: null });
   mocked(api.listCurrentRuns).mockResolvedValue({ items: [] });
   mocked(api.listMessages).mockImplementation(async (_url, id) => ({
@@ -139,7 +142,6 @@ export function mockThreads(messages: MessageView[] = [], runs: RunView[] = []) 
     model: 'model-a',
     effort: null,
     fast: false,
-    compactAt: null,
   });
   mocked(api.saveAgentModel).mockImplementation(async (_url, _id, model) => ({ ...model }));
   mocked(api.listModels).mockResolvedValue({ accounts: [account('Model A', 'Claude Opus Next')] });

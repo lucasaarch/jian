@@ -82,7 +82,7 @@ export function Objective({
       ) : objective ? (
         <>
           <p
-            className={`text-sm leading-relaxed whitespace-pre-wrap [overflow-wrap:anywhere] ${live ? '' : 'text-muted'}`}
+            className={`text-sm leading-relaxed whitespace-pre-wrap wrap-anywhere ${live ? '' : 'text-muted'}`}
           >
             {objective.text}
           </p>

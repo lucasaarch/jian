@@ -1,7 +1,8 @@
 import type { AgentSummary } from '@jian/protocol';
 import type { Meta, StoryObj } from '@storybook/react-vite';
-import { expect, fireEvent, mocked, userEvent } from 'storybook/test';
+import { expect, fireEvent, fn, mocked, userEvent, within } from 'storybook/test';
 import { mac } from '../lib/platform';
+import { loadGatewaySetup } from '../platform/gatewayApi';
 import { useShellStore } from '../stores/shellStore';
 import { mockTauri } from '../storybook/tauri';
 import { message, mockThreads, run } from '../storybook/threads';
@@ -42,6 +43,7 @@ const meta = {
     </div>
   ),
   args: {
+    onCreateAgent: fn(),
     gatewayUrl: 'http://example.test',
     agents: [
       mira,
@@ -56,9 +58,9 @@ type Story = StoryObj<typeof meta>;
 
 export const SwitchAgent: Story = {
   play: async ({ canvas }) => {
-    await userEvent.click(canvas.getByRole('button', { name: /Theo/ }));
+    await userEvent.click(canvas.getByRole('button', { name: /^Theo/ }));
     await expect(await canvas.findByRole('heading', { name: 'Theo' })).toBeInTheDocument();
-    await expect(canvas.getByRole('button', { name: /Theo/ })).toHaveAttribute(
+    await expect(canvas.getByRole('button', { name: /^Theo/ })).toHaveAttribute(
       'aria-current',
       'page',
     );
@@ -82,9 +84,9 @@ export const BackAndForward: Story = {
     await userEvent.click(button('Hide sidebar'));
     await expect(button('Back')).toBeVisible();
     await userEvent.click(button('Show sidebar'));
-    await userEvent.click(button(/Theo/));
+    await userEvent.click(button(/^Theo/));
     // Where it already is, it does not go again.
-    await userEvent.click(button(/Theo/));
+    await userEvent.click(button(/^Theo/));
     await userEvent.click(button('Back'));
     await shows('Mira');
     await expect(button('Back')).toBeDisabled();
@@ -92,10 +94,10 @@ export const BackAndForward: Story = {
     await shows('Theo');
     await expect(button('Forward')).toBeDisabled();
     await userEvent.click(button('Back'));
-    await userEvent.click(button(/Nova/));
+    await userEvent.click(button(/^Nova/));
     // Somewhere new from the past: Theo is no longer ahead.
     await expect(button('Forward')).toBeDisabled();
-    fireEvent.keyDown(
+    await fireEvent.keyDown(
       document,
       mac ? { key: '[', metaKey: true } : { key: 'ArrowLeft', altKey: true },
     );
@@ -145,5 +147,50 @@ export const OpensWork: Story = {
     await expect(canvas.getByText('Mira › Fix the import')).toBeVisible();
     await userEvent.click(canvas.getByRole('button', { name: 'Back' }));
     await expect(await canvas.findByRole('heading', { name: 'Mira' })).toBeVisible();
+  },
+};
+
+/** Back leads to what was open, however many pages of the settings were seen. */
+export const SettingsAndBack: Story = {
+  beforeEach: () => {
+    mocked(loadGatewaySetup).mockResolvedValue({ agents: [mira], providers: [] });
+  },
+  play: async ({ canvas }) => {
+    await userEvent.click(canvas.getByRole('button', { name: /^Theo/ }));
+    await userEvent.click(canvas.getByRole('button', { name: 'Settings' }));
+    const nav = await canvas.findByRole('navigation', { name: 'Settings' });
+    await userEvent.click(within(nav).getByRole('button', { name: 'Providers' }));
+    await expect(await canvas.findByRole('heading', { name: 'Providers' })).toBeVisible();
+    await userEvent.click(within(nav).getByRole('button', { name: 'Back' }));
+    await expect(await canvas.findByRole('heading', { name: 'Theo' })).toBeVisible();
+    await userEvent.keyboard(mac ? '{Meta>},{/Meta}' : '{Control>},{/Control}');
+    await expect(await canvas.findByRole('heading', { name: 'General' })).toBeVisible();
+  },
+};
+
+/** With every agent put away there is still a way to make one. */
+export const Nobody: Story = {
+  args: { agents: [] },
+  beforeEach: () => {
+    mocked(loadGatewaySetup).mockResolvedValue({ agents: [], providers: [] });
+  },
+  play: async ({ canvas, args }) => {
+    await userEvent.click(await canvas.findByRole('button', { name: 'Make an agent' }));
+    await expect(args.onCreateAgent).toHaveBeenCalledOnce();
+  },
+};
+
+/** An agent's settings are where its conversation was, beside the agents. */
+export const ConfiguresAnAgent: Story = {
+  beforeEach: () => {
+    mocked(loadGatewaySetup).mockResolvedValue({ agents: [mira], providers: [] });
+  },
+  play: async ({ canvas }) => {
+    await userEvent.click(canvas.getByRole('button', { name: 'Settings of Theo' }));
+    await expect(await canvas.findByRole('textbox', { name: 'Name' })).toHaveValue('Theo');
+    await expect(canvas.getByText('Theo › Settings')).toBeInTheDocument();
+    await expect(canvas.getByRole('navigation', { name: 'Agents' })).toBeVisible();
+    await userEvent.click(canvas.getByRole('button', { name: 'Back' }));
+    await expect(await canvas.findByRole('textbox', { name: /^Message/ })).toBeVisible();
   },
 };

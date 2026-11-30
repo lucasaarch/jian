@@ -1,9 +1,9 @@
 import type { AccountModels, AgentModelView } from '@jian/protocol';
 import { Server } from 'lucide-react';
 import { modelChoices } from '../../lib/models';
+import { providerChoices } from '../creation/providerCatalog';
 import { Picker, type PickerOption } from '../Picker';
 import { hasLogo, ProviderLogo } from '../ProviderLogo';
-import { providerChoices } from '../welcome/providerCatalog';
 
 const nameOf = (provider: string) =>
   providerChoices.find(({ id }) => id === provider)?.name ?? provider;

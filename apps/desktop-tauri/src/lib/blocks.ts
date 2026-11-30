@@ -1,4 +1,5 @@
 import type { MessageView, SubagentView } from '@jian/protocol';
+import { type MachineChoice, machinesOf } from './machines';
 import { isAnswerKey, type Question, questionsOf } from './questions';
 import { type ToolUse, textOf } from './thread';
 
@@ -7,10 +8,11 @@ export type Block =
   | { type: 'person' | 'system' | 'text'; id: string; text: string }
   | { type: 'tools'; id: string; uses: ToolUse[] }
   | { type: 'subagent'; id: string; use: ToolUse; subagent: SubagentView }
-  | { type: 'question'; id: string; questions: Question[]; answer: string | null };
+  | { type: 'question'; id: string; questions: Question[]; answer: string | null }
+  | { type: 'machine'; id: string; machines: MachineChoice[]; answer: string | null };
 
-const isOpenQuestion = (block: Block): block is Extract<Block, { type: 'question' }> =>
-  block.type === 'question' && block.answer === null;
+const isOpenQuestion = (block: Block): block is Extract<Block, { type: 'question' | 'machine' }> =>
+  (block.type === 'question' || block.type === 'machine') && block.answer === null;
 
 /** What the gateway writes in a thread when a subagent nobody waited for ends. */
 const report = /^(?:Report from the|The) subagent in conversation (\S+) /;
@@ -60,8 +62,10 @@ export function blocksOf(
       const subagent = byCall.get(use.id);
       const questions =
         use.name === 'ask' && use.outcome !== 'failed' ? questionsOf(use.input) : null;
+      const machines = use.name === 'use_machine' ? machinesOf(use.result) : null;
       if (subagent) add({ type: 'subagent', id: block, use, subagent });
       else if (questions) add({ type: 'question', id: block, questions, answer: null });
+      else if (machines) add({ type: 'machine', id: block, machines, answer: null });
       else add({ type: 'tools', id: block, uses: [use] });
     }
   }

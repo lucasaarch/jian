@@ -25,12 +25,11 @@ pub const PAGE: u32 = 50;
 /// start of it, which says what was done and what the rest is read back by. One: what is whole
 /// this turn and cut the next is paid for and not read from the cache again.
 pub const WHOLE_RUNS: usize = 1;
-/// The share of the model's input at which a conversation is summarized, in percent.
-pub const COMPACT_AT_PERCENT: u64 = 80;
-/// How much of the history a turn may be sent has to be filled for a summary to be due once the
-/// run is over, in percent. Late on purpose: a run that fills its context summarizes it by itself
-/// and reads it from the cache, which the job cannot.
-const DUE_PERCENT: u64 = 90;
+/// How full of its model a conversation is when the agent may have it summarized, in percent: it
+/// knows where it is, and what would be cut in two.
+pub const SUMMARY_FROM_PERCENT: u64 = 80;
+/// How full it is when it is summarized whether or not the agent said so.
+pub const SUMMARY_AT_PERCENT: u64 = 85;
 
 /// Tokens a text is estimated to take.
 #[must_use]
@@ -240,8 +239,9 @@ fn path_of(input: &str) -> Option<String> {
     Some(input.get("path")?.as_str()?.to_owned())
 }
 
-/// Whether the conversation, as the next turn would be sent it, is about to reach the `point`, in
-/// tokens, at which it is summarized. What is stored and not sent does not
+/// Whether the conversation, as the next turn would be sent it, has reached the `point`, in tokens,
+/// at which it is summarized. Not before: a run summarizes it by itself and reads it from the cache,
+/// which the job cannot. What is stored and not sent does not
 /// count: a summary of it is paid for and shortens nothing.
 pub async fn should_compact(
     db: &Database,
@@ -250,5 +250,5 @@ pub async fn should_compact(
     point: u64,
 ) -> Result<bool, StoreError> {
     let context = build_context(&StoreHistory { db, ctx }, thread, point).await?;
-    Ok(context.dropped || context.tokens * 100 >= point * DUE_PERCENT)
+    Ok(context.dropped || context.tokens >= point)
 }

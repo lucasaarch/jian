@@ -190,6 +190,7 @@ mod subagents;
 mod subjects;
 mod tenant;
 mod tenants;
+mod thread_machines;
 mod threads;
 mod tokens;
 mod tool_loads;
@@ -197,7 +198,7 @@ mod tool_results;
 mod usage;
 
 pub use accounts::{Account, NewAccount, default_name, normalize_email};
-pub use agent_config::{AgentMachine, AgentModel, COMPACT_AT};
+pub use agent_config::AgentModel;
 pub use agent_events::{
     AgentEvent, BUDGET_WINDOW_MS, BudgetKind, BudgetLimits, DEFAULT_PROACTIVE_RUNS_PER_DAY,
     DEFAULT_WAKES_PER_DAY, EXTERNAL_EVENT, MAX_BUDGET_PER_DAY, MAX_EVENT_PAYLOAD_BYTES,
@@ -323,6 +324,7 @@ pub use slots::{
 pub use subagents::{NewSubagent, Spawn, Subagent, SubagentLimits, SubagentState, SubagentTier};
 pub use tenant::{TenantCtx, TenantId};
 pub use tenants::TenantStatus;
+pub use thread_machines::ThreadMachine;
 pub use threads::{
     ChannelOrigin, MAX_PARTICIPANTS, MAX_THREAD_TITLE_CHARS, NewThread, Participant, Thread,
     ThreadId, Who,

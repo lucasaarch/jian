@@ -19,9 +19,4 @@ effort: string | null,
 /**
  * Faster answers at the vendor's higher price. Ignored by a model that is not `fast`.
  */
-fast: boolean, 
-/**
- * At how many tokens its conversations are summarized, 50,000 at least. `null` leaves it to
- * the gateway.
- */
-compactAt: number | null, };
+fast: boolean, };

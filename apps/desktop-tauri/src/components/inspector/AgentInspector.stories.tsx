@@ -240,6 +240,5 @@ export const NothingToShow: Story = {
     await expect(await screen.findByText('None. Ask it to do something later.')).toBeVisible();
     await expect(screen.queryByText('Channels')).toBeNull();
     await expect(screen.queryByText('Other conversations')).toBeNull();
-    await expect(screen.queryByRole('combobox')).toBeNull();
   },
 };

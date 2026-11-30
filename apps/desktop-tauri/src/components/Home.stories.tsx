@@ -1,7 +1,7 @@
 import type { AgentSummary, ProviderAccountSummary } from '@jian/protocol';
 import type { Meta, StoryObj } from '@storybook/react-vite';
 import { useState } from 'react';
-import { expect, fn, screen, userEvent, waitFor } from 'storybook/test';
+import { expect, fn, screen, userEvent, waitFor, within } from 'storybook/test';
 import { mockThreads } from '../storybook/threads';
 import { Home, type HomeProps } from './Home';
 
@@ -119,4 +119,60 @@ export const OpenExistingAgent: Story = {
 
 export const Returning: Story = {
   args: { agents: [mira], welcomeCompleted: true },
+};
+
+const nova: AgentSummary = { ...mira, id: 'agent-synthetic-2', name: 'Nova' };
+
+/** Another agent is made and arrives just as the first one did, and opens in its own home. */
+export const CreatesAnotherAgent: Story = {
+  args: { agents: [mira], welcomeCompleted: true, onCreateAgent: fn(async () => nova) },
+  play: async ({ args }) => {
+    await userEvent.click(await screen.findByRole('button', { name: 'New agent' }));
+    // With an account in use there is nothing to connect: it starts with who it is.
+    await userEvent.type(await screen.findByRole('textbox', { name: 'Agent name' }), 'Nova');
+    await userEvent.click(screen.getByRole('button', { name: 'Developer' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Create agent' }));
+    await expect(await screen.findByText('This is the beginning.')).toBeInTheDocument();
+    await expect(args.onCreateAgent).toHaveBeenCalledWith(
+      expect.objectContaining({ name: 'Nova', role: 'developer', visibility: 'private' }),
+    );
+    // Its own home first: the shell it was made from takes a moment to be gone.
+    await screen.findByRole('textbox', { name: 'Message Nova' }, { timeout: 7_000 });
+    await waitFor(() => {
+      const agents = screen.getByRole('navigation', { name: 'Agents' });
+      return expect(within(agents).getByRole('button', { name: 'Nova' })).toHaveAttribute(
+        'aria-current',
+        'page',
+      );
+    });
+    // It is not the first time here.
+    await expect(args.onWelcomeCompleted).not.toHaveBeenCalled();
+  },
+};
+
+/** Given up, it leads back to where the person was, and no agent was made. */
+export const CancelsAnotherAgent: Story = {
+  args: { agents: [mira, nova], welcomeCompleted: true },
+  play: async ({ args }) => {
+    await userEvent.click(await screen.findByRole('button', { name: 'Nova' }));
+    await userEvent.click(screen.getByRole('button', { name: 'New agent' }));
+    await userEvent.click(await screen.findByRole('button', { name: 'Cancel' }));
+    const back = () => screen.findByRole('textbox', { name: 'Message Nova' });
+    await expect(await back()).toBeInTheDocument();
+    await userEvent.click(await screen.findByRole('button', { name: 'New agent' }));
+    await screen.findByRole('textbox', { name: 'Agent name' });
+    await userEvent.keyboard('{Escape}');
+    await expect(await back()).toBeInTheDocument();
+    await expect(args.onCreateAgent).not.toHaveBeenCalled();
+  },
+};
+
+/** With no account in use there is one to connect first, as in the welcome. */
+export const NeedsAProvider: Story = {
+  args: { agents: [mira], welcomeCompleted: true, providers: [] },
+  play: async () => {
+    await userEvent.click(await screen.findByRole('button', { name: 'New agent' }));
+    await expect(await screen.findByText('Bring your own model')).toBeInTheDocument();
+    await expect(screen.getByRole('button', { name: 'Continue' })).toBeDisabled();
+  },
 };

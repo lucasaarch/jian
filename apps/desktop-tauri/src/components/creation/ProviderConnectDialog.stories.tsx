@@ -25,7 +25,7 @@ const connectedAccount: ProviderAccountSummary = {
 };
 
 const meta = {
-  title: 'Components/Welcome/Provider Connect Dialog',
+  title: 'Components/Agent Creation/Provider Connect Dialog',
   component: ProviderConnectDialog,
   beforeEach: () => {
     mocked(readCodexDeviceLoginStatus).mockResolvedValue({

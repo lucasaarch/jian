@@ -4,9 +4,10 @@
 
 use std::time::Duration;
 
+use jian_core::ThreadKind;
 use jian_exec::{Executor, Scope};
 use jian_server::{AgentMachines, Settings};
-use jian_store::{AgentId, AgentMachine, MachineId};
+use jian_store::{AgentId, MachineId, NewThread, ThreadId, ThreadMachine, Viewer};
 use jian_testkit::Side;
 use serde_json::{Value, json};
 
@@ -39,20 +40,36 @@ pub(super) async fn agent_of(gateway: &Gateway, side: &Side) -> AgentId {
     AgentId::new(agent["id"].as_str().unwrap())
 }
 
-pub(super) fn scope(side: &Side, agent: &AgentId) -> Scope {
+/// A run of the agent in a conversation of its maker's with it.
+pub(super) async fn scope(gateway: &Gateway, side: &Side, agent: &AgentId) -> Scope {
+    let by = Viewer {
+        account: side.admin.account_id.clone(),
+        admin: true,
+    };
+    let new = NewThread {
+        kind: ThreadKind::Dm,
+        title: None,
+        members: Vec::new(),
+        agents: vec![agent.clone()],
+    };
+    let thread = gateway.db.create_thread(&side.ctx, &by, &new).await;
     Scope {
         tenant: side.id.to_string(),
         agent: agent.to_string(),
         run: "r1".to_owned(),
+        thread: thread.unwrap().unwrap().id.to_string(),
     }
 }
 
-pub(super) async fn choose(gateway: &Gateway, side: &Side, agent: &AgentId, choice: AgentMachine) {
-    gateway
+pub(super) async fn choose(gateway: &Gateway, side: &Side, scope: &Scope, choice: ThreadMachine) {
+    let (thread, agent) = (
+        ThreadId::new(scope.thread.clone()),
+        AgentId::new(scope.agent.clone()),
+    );
+    let told = gateway
         .db
-        .set_agent_machine(&side.ctx, agent, Some(&choice))
-        .await
-        .unwrap();
+        .set_thread_machine(&side.ctx, &thread, &agent, &choice);
+    told.await.unwrap();
 }
 
 async fn open_error(executor: &AgentMachines, scope: &Scope) -> String {
@@ -79,78 +96,142 @@ fn file_in(dir: &tempfile::TempDir, name: &str) -> String {
 }
 
 #[tokio::test]
-async fn an_agents_machine_is_chosen_by_its_manager_and_is_out_of_reach_of_another_tenant() {
+async fn where_an_agent_works_is_said_by_its_maker_and_is_out_of_reach_of_another_tenant() {
     let (gateway, tenants) = start(open_settings()).await;
-    let mine = agent_of(&gateway, &tenants.a).await;
-    let path = format!("/v1/agents/{mine}/machine");
-    let admin = tenants.a.admin_session.as_str();
-    let peer = tenants.a.peer_session.as_str();
+    let (a, b) = (&tenants.a, &tenants.b);
+    let agent = agent_of(&gateway, a).await;
+    let mine = scope(&gateway, a, &agent).await;
+    let path = |thread: &str| format!("/v1/threads/{thread}/agents/{agent}/machine");
+    let own = || json!({ "machine": a.machine.id });
+    let said = async || {
+        let thread = ThreadId::new(mine.thread.clone());
+        gateway
+            .db
+            .thread_machine(&a.ctx, &thread, &agent)
+            .await
+            .unwrap()
+    };
+    let put = async |path: &str, token: &str, body: Value| {
+        call(&gateway, "PUT", path, token, Some(body)).await
+    };
 
-    // No choice yet: report whether this build permits the gateway's own machine.
-    let (status, view) = call(&gateway, "GET", &path, peer, None).await;
-    assert_eq!(status, 200, "{view}");
-    assert_eq!(view["target"], Value::Null);
-    assert_eq!(view["gatewayAllowed"], cfg!(feature = "local-process"));
+    assert_eq!(said().await, None);
+    let (status, answer) = put(&path(&mine.thread), &a.admin_session, own()).await;
+    assert_eq!(status, 204, "{answer}");
+    assert_eq!(said().await, Some(ThreadMachine::Machine(a.machine_id())));
 
-    // Only a manager chooses, and a build without local-process refuses the gateway target.
-    let gateway_choice = json!({ "target": "gateway" });
-    let (status, _) = call(&gateway, "PUT", &path, peer, Some(gateway_choice.clone())).await;
-    assert_eq!(status, 403);
-    let (status, view) = call(&gateway, "PUT", &path, admin, Some(gateway_choice)).await;
-    if cfg!(feature = "local-process") {
-        assert_eq!(
-            (status, &view["target"]),
-            (200, &json!("gateway")),
-            "{view}"
-        );
-    } else {
-        assert_eq!(status, 400, "{view}");
+    // Nothing that is not the workspace's, nor the gateway's own where the build has none.
+    for machine in [b.machine.id.as_str(), "mch_never", ""] {
+        let body = json!({ "machine": machine });
+        let (status, answer) = put(&path(&mine.thread), &a.admin_session, body).await;
+        assert_eq!(status, 400, "{machine}: {answer}");
     }
+    let gateways = json!({ "machine": "gateway" });
+    let (status, _) = put(&path(&mine.thread), &a.admin_session, gateways).await;
+    assert_eq!(
+        status,
+        if cfg!(feature = "local-process") {
+            204
+        } else {
+            400
+        }
+    );
+    put(&path(&mine.thread), &a.admin_session, own()).await;
 
-    // A machine of the workspace, and nothing in another shape or another workspace's.
-    let own = json!({ "target": "machine", "machineId": tenants.a.machine.id });
-    let (status, view) = call(&gateway, "PUT", &path, admin, Some(own)).await;
-    assert_eq!(status, 200, "{view}");
-    assert_eq!(view["machineId"], json!(tenants.a.machine.id));
-    for body in [
-        json!({ "target": "machine", "machineId": tenants.b.machine.id }),
-        json!({ "target": "machine", "machineId": "mch_never" }),
-        json!({ "target": "machine" }),
-        json!({ "target": "none", "machineId": tenants.a.machine.id }),
-        json!({ "machineId": tenants.a.machine.id }),
-    ] {
-        let (status, got) = call(&gateway, "PUT", &path, admin, Some(body.clone())).await;
-        assert_eq!(status, 400, "{body}: {got}");
+    // Whoever is not in the conversation finds none, in the workspace and out of it.
+    for outsider in [&a.peer_session, &b.admin_session, &b.member_session] {
+        assert_eq!(put(&path(&mine.thread), outsider, own()).await.0, 404);
     }
-    // The refusals changed nothing.
-    let (_, view) = call(&gateway, "GET", &path, admin, None).await;
-    assert_eq!(view["machineId"], json!(tenants.a.machine.id));
-    let (_, view) = call(
+    // Somebody else's conversation with it is not theirs to move, and a conversation with somebody
+    // else in it is nobody's: what they write would be done on that machine.
+    let theirs = call(
         &gateway,
-        "PUT",
-        &path,
-        admin,
-        Some(json!({ "target": null })),
+        "POST",
+        "/v1/threads",
+        &a.peer_session,
+        Some(json!({ "kind": "dm", "agents": [agent.to_string()] })),
     )
-    .await;
-    assert_eq!(view["target"], Value::Null);
+    .await
+    .1;
+    let theirs = path(theirs["id"].as_str().unwrap());
+    assert_eq!(put(&theirs, &a.peer_session, own()).await.0, 403);
+    let shared = call(
+        &gateway,
+        "POST",
+        "/v1/threads",
+        &a.admin_session,
+        Some(json!({
+            "kind": "group",
+            "members": [a.peer.account_id.to_string()],
+            "agents": [agent.to_string()],
+        })),
+    )
+    .await
+    .1;
+    let shared = path(shared["id"].as_str().unwrap());
+    assert_eq!(put(&shared, &a.admin_session, own()).await.0, 403);
+    // The refusals changed nothing.
+    assert_eq!(said().await, Some(ThreadMachine::Machine(a.machine_id())));
+    gateway.stop().await;
+}
 
-    // Another workspace finds no such agent, whatever its token.
-    for token in [
-        tenants.b.admin_session.as_str(),
-        tenants.b.member_session.as_str(),
-    ] {
-        assert_eq!(call(&gateway, "GET", &path, token, None).await.0, 404);
-        let put = call(
-            &gateway,
-            "PUT",
-            &path,
-            token,
-            Some(json!({ "target": "none" })),
-        )
-        .await;
-        assert_eq!(put.0, 404);
-    }
+/// A run moves, and so does its conversation, and no other one.
+#[tokio::test]
+async fn a_run_sees_what_is_on_and_moves_its_own_conversation_there() {
+    let (gateway, tenants) = start(open_settings()).await;
+    let (a, b) = (&tenants.a, &tenants.b);
+    let agent = agent_of(&gateway, a).await;
+    let here = scope(&gateway, a, &agent).await;
+    let elsewhere = scope(&gateway, a, &agent).await;
+    let work = tempfile::tempdir().unwrap();
+    let executor = AgentMachines::from_settings(
+        gateway.db.clone(),
+        gateway.state.hub.clone(),
+        &gateway.state.settings,
+        work.path(),
+    );
+    let own = usize::from(cfg!(feature = "local-process"));
+    let places = async |scope: &Scope| executor.places(scope).await;
+
+    // Off, a machine is none to work on; but that there is one is known, on or off.
+    assert_eq!(places(&here).await.len(), own);
+    assert_eq!(executor.several(&here).await, own == 1);
+    assert!(
+        executor
+            .use_place(&here, a.machine.id.as_str())
+            .await
+            .is_err()
+    );
+
+    let worker = RealWorker::start(&gateway.url(), &a.machine_token);
+    online(&gateway, a).await;
+    let seen = places(&here).await;
+    assert_eq!(seen.len(), own + 1);
+    let machine = seen.last().unwrap();
+    assert_eq!(machine.id, a.machine.id);
+    // With nowhere else to work the only machine there is needs no choosing.
+    assert_eq!(machine.current, own == 0);
+
+    executor
+        .use_place(&here, a.machine.id.as_str())
+        .await
+        .unwrap();
+    assert!(places(&here).await.last().unwrap().current);
+    assert_eq!(places(&elsewhere).await.last().unwrap().current, own == 0);
+    let opened = executor.open(&here).await.unwrap();
+    let said = opened.shell("echo moved", 20_000).await.unwrap();
+    assert!(said.output.contains("moved"));
+
+    // Another workspace's machine is on too, and is none of these.
+    let _theirs = RawWorker::welcomed(gateway.addr, &b.machine_token, &["shell"]).await;
+    assert_eq!(places(&here).await.len(), own + 1);
+    assert!(
+        executor
+            .use_place(&here, b.machine.id.as_str())
+            .await
+            .is_err()
+    );
+    worker.stop().await;
     gateway.stop().await;
 }
 
@@ -160,10 +241,10 @@ async fn a_run_reaches_the_machine_its_agent_chose_and_never_another_tenants() {
     let (a, b) = (&tenants.a, &tenants.b);
     let agent = agent_of(&gateway, a).await;
     let executor = AgentMachines::new(gateway.db.clone(), gateway.state.hub.clone(), None);
-    let scope = scope(a, &agent);
+    let scope = scope(&gateway, a, &agent).await;
 
     // Chosen but not connected: a clear refusal, not a hang.
-    choose(&gateway, a, &agent, AgentMachine::Machine(a.machine_id())).await;
+    choose(&gateway, a, &scope, ThreadMachine::Machine(a.machine_id())).await;
     assert!(open_error(&executor, &scope).await.contains("offline"));
 
     // Connected: the shell and the files are the worker's.
@@ -187,7 +268,7 @@ async fn a_run_reaches_the_machine_its_agent_chose_and_never_another_tenants() {
     // B's machine is connected too. A's agent, told to use it, reaches nothing of B: the
     // machine is not in A's workspace, and the hub keys connections by tenant.
     let mut theirs = RawWorker::welcomed(gateway.addr, &b.machine_token, &["shell"]).await;
-    choose(&gateway, a, &agent, AgentMachine::Machine(b.machine_id())).await;
+    choose(&gateway, a, &scope, ThreadMachine::Machine(b.machine_id())).await;
     assert!(
         open_error(&executor, &scope)
             .await
@@ -210,8 +291,8 @@ async fn a_run_reaches_the_machine_its_agent_chose_and_never_another_tenants() {
     choose(
         &gateway,
         a,
-        &agent,
-        AgentMachine::Machine(MachineId::new("mch_never")),
+        &scope,
+        ThreadMachine::Machine(MachineId::new("mch_never")),
     )
     .await;
     assert!(
@@ -219,9 +300,6 @@ async fn a_run_reaches_the_machine_its_agent_chose_and_never_another_tenants() {
             .await
             .contains("no longer exists")
     );
-    // And "none" is no machine, in words the model can read.
-    choose(&gateway, a, &agent, AgentMachine::None).await;
-    assert!(open_error(&executor, &scope).await.contains("no machine"));
     worker.stop().await;
     gateway.stop().await;
 }
@@ -241,7 +319,10 @@ async fn the_gateways_own_machine_runs_only_where_the_deploy_allows_it() {
     );
     let folder = work.path().join(a.id.as_str()).join(agent.as_str());
     if cfg!(feature = "local-process") {
-        let machine = allowed.open(&scope(a, &agent)).await.unwrap();
+        let machine = allowed
+            .open(&scope(&gateway, a, &agent).await)
+            .await
+            .unwrap();
         machine.write_file("here.txt", "x").await.unwrap();
         assert_eq!(machine.read_file("here.txt").await.unwrap(), "x");
         let listed = machine.shell("echo ok", 20_000).await.unwrap();
@@ -249,7 +330,7 @@ async fn the_gateways_own_machine_runs_only_where_the_deploy_allows_it() {
         assert!(folder.join("here.txt").exists());
     } else {
         assert!(
-            open_error(&allowed, &scope(a, &agent))
+            open_error(&allowed, &scope(&gateway, a, &agent).await)
                 .await
                 .contains("no machine")
         );
@@ -272,9 +353,9 @@ async fn the_gateways_own_machine_runs_only_where_the_deploy_allows_it() {
         &cloud.state.settings,
         work.path(),
     );
-    let scope = scope(a, &agent);
+    let scope = scope(&cloud, a, &agent).await;
     assert!(open_error(&denied, &scope).await.contains("no machine"));
-    choose(&cloud, a, &agent, AgentMachine::Gateway).await;
+    choose(&cloud, a, &scope, ThreadMachine::Gateway).await;
     assert!(
         open_error(&denied, &scope)
             .await
@@ -284,21 +365,12 @@ async fn the_gateways_own_machine_runs_only_where_the_deploy_allows_it() {
     let (status, got) = call(
         &cloud,
         "PUT",
-        &format!("/v1/agents/{agent}/machine"),
+        &format!("/v1/threads/{}/agents/{agent}/machine", scope.thread),
         &a.admin_session,
-        Some(json!({ "target": "gateway" })),
+        Some(json!({ "machine": "gateway" })),
     )
     .await;
     assert_eq!(status, 400, "{got}");
-    let (_, view) = call(
-        &cloud,
-        "GET",
-        &format!("/v1/agents/{agent}/machine"),
-        &a.admin_session,
-        None,
-    )
-    .await;
-    assert_eq!(view["gatewayAllowed"], false);
     cloud.stop().await;
     gateway.stop().await;
 }

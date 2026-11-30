@@ -326,7 +326,7 @@ async fn the_embedded_migrations_apply_to_the_platform_and_to_each_tenant() {
         [
             "1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13", "14", "15", "16",
             "17", "18", "19", "20", "21", "22", "23", "24", "25", "26", "27", "28", "29", "30",
-            "31", "32", "33", "34", "35", "36", "37", "38", "39"
+            "31", "32", "33", "34", "35", "36", "37", "38", "39", "40", "41"
         ]
     );
     // After a restart the tenant is migrated again with nothing to do.
@@ -419,7 +419,9 @@ async fn tool_approval_is_dropped_and_a_run_that_waited_on_one_ends_failed() {
         .map(|entry| entry.unwrap().file_name().into_string().unwrap())
         .collect::<Vec<_>>();
     shipped.sort();
-    // The release before: everything up to 0016 (0017 is under test; 0018 to 0039 come after).
+    // The release before: everything up to 0016 (0017 is under test; 0018 to 0041 come after).
+    assert!(shipped.pop().unwrap().starts_with("0041_"));
+    assert!(shipped.pop().unwrap().starts_with("0040_"));
     assert!(shipped.pop().unwrap().starts_with("0039_"));
     assert!(shipped.pop().unwrap().starts_with("0038_"));
     assert!(shipped.pop().unwrap().starts_with("0037_"));
@@ -535,7 +537,9 @@ async fn proactivity_defaults_to_suggest_and_an_hourly_limit_resets_except_off()
         .map(|entry| entry.unwrap().file_name().into_string().unwrap())
         .collect::<Vec<_>>();
     shipped.sort();
-    // The release before: everything up to 0018 (0019 to 0039 come after it).
+    // The release before: everything up to 0018 (0019 to 0041 come after it).
+    assert!(shipped.pop().unwrap().starts_with("0041_"));
+    assert!(shipped.pop().unwrap().starts_with("0040_"));
     assert!(shipped.pop().unwrap().starts_with("0039_"));
     assert!(shipped.pop().unwrap().starts_with("0038_"));
     assert!(shipped.pop().unwrap().starts_with("0037_"));
@@ -596,7 +600,8 @@ async fn proactivity_defaults_to_suggest_and_an_hourly_limit_resets_except_off()
         Migrator::new(real.as_path()).await.unwrap(),
     ));
     assert!(db.migrate().await.unwrap().failed.is_empty());
-    // Every agent is in `suggest`; a number of the hour is the default now, a 0 stays 0.
+    // A number of the hour is the default now, as every number is; whoever spent nothing (a 0) has an
+    // agent that does nothing by itself, and the others are in `suggest`.
     assert_eq!(
         texts(
             &db,
@@ -606,7 +611,7 @@ async fn proactivity_defaults_to_suggest_and_an_hourly_limit_resets_except_off()
              FROM agent_config ORDER BY agent_id"
         )
         .await,
-        ["agt_1/suggest/-/0", "agt_2/suggest/0/-", "agt_3/suggest/-/-"]
+        ["agt_1/off/-/-", "agt_2/off/-/-", "agt_3/suggest/-/-"]
     );
     db.close().await.unwrap();
     server.stop().await;
@@ -622,7 +627,9 @@ async fn what_the_owner_decided_about_a_contact_becomes_a_person_and_a_pending_o
         .map(|entry| entry.unwrap().file_name().into_string().unwrap())
         .collect::<Vec<_>>();
     shipped.sort();
-    // The release before: everything up to 0029 (0030 is under test; 0031 to 0039 came later).
+    // The release before: everything up to 0029 (0030 is under test; 0031 to 0041 came later).
+    assert!(shipped.pop().unwrap().starts_with("0041_"));
+    assert!(shipped.pop().unwrap().starts_with("0040_"));
     assert!(shipped.pop().unwrap().starts_with("0039_"));
     assert!(shipped.pop().unwrap().starts_with("0038_"));
     assert!(shipped.pop().unwrap().starts_with("0037_"));

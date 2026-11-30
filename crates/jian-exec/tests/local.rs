@@ -12,6 +12,7 @@ fn scope(tenant: &str, agent: &str) -> Scope {
         tenant: tenant.to_owned(),
         agent: agent.to_owned(),
         run: "r1".to_owned(),
+        thread: "thr_test".to_owned(),
     }
 }
 

@@ -14,7 +14,7 @@ use jian_llm::{Load, Message as LlmMessage, Part, Role, TextBlock, ToolCall, Too
 use serde_json::json;
 
 use crate::catalog::{FIND, ToolCatalog};
-use crate::context::{BYTES_PER_TOKEN, COMPACT_AT_PERCENT, estimate_tokens};
+use crate::context::{BYTES_PER_TOKEN, SUMMARY_AT_PERCENT, SUMMARY_FROM_PERCENT, estimate_tokens};
 use crate::guard::GuardState;
 use crate::plan::kept::Kept;
 
@@ -27,6 +27,9 @@ const MAX_FAILURES: u8 = 2;
 /// How much of what people asked is kept word for word beside a summary, in bytes.
 const KEPT_ASKED_BYTES: usize = 80_000;
 
+/// The least a model is given to write, whatever is left, and what is spared beside it.
+const LEAST_ANSWER: u32 = 4_096;
+const ANSWER_MARGIN: u64 = 1_000;
 /// From what share of the size at which it is summarized an agent is told how full it is.
 const WORTH_TELLING_PERCENT: u64 = 50;
 /// The tools that change files, and how many of the files they changed are named after a summary.
@@ -57,6 +60,10 @@ pub(crate) struct Session {
     turn: String,
     /// What people asked in this run, oldest first.
     asked: Vec<String>,
+    /// The agent said to summarize before the next step.
+    summary_wanted: bool,
+    /// The agent was told that it may.
+    told_nearly_full: bool,
     /// What people wrote in the part that is summarized.
     pub(crate) words: Option<String>,
     /// Where in the thread the turn this run answers begins.
@@ -96,6 +103,8 @@ impl Session {
             seen: 0,
             turn: String::new(),
             asked: Vec::new(),
+            summary_wanted: false,
+            told_nearly_full: false,
             words: None,
             turn_from: 0,
             changed: Vec::new(),
@@ -276,15 +285,41 @@ impl Session {
         self.estimate()
     }
 
-    /// Whether to summarize before the next step, which is done at `point` tokens.
+    /// Whether to summarize before the next step: at `point` tokens, or before it when the agent
+    /// said so.
     pub(crate) fn is_full(&self, point: u64) -> bool {
         let size = self.size();
-        size >= point
+        (size >= point || self.summary_wanted)
             && self.failures < MAX_FAILURES
             && size * 100 >= self.failed_at * (100 + RETRY_GROWTH_PERCENT)
     }
 
+    /// The agent wants the conversation summarized, which holds `from` tokens or more. Whether it
+    /// will be.
+    pub(crate) fn want_summary(&mut self, from: u64) -> bool {
+        self.summary_wanted = self.size() >= from;
+        self.summary_wanted
+    }
+
+    /// Whether the agent has to be told now that it may have the conversation summarized: once, as
+    /// it comes to hold `from` tokens.
+    pub(crate) fn nearly_full(&mut self, from: u64) -> bool {
+        let now = !self.told_nearly_full && self.size() >= from;
+        self.told_nearly_full |= now;
+        now
+    }
+
+    /// How much of what a model reads, `window` tokens, is left for what it writes, at most `most`.
+    /// What is counted before the provider has counted anything is an estimate, so some is spared.
+    pub(crate) fn answer_room(&self, window: u32, most: u32) -> u32 {
+        let held = self.size() * 105 / 100 + ANSWER_MARGIN;
+        let left = u64::from(window).saturating_sub(held);
+        most.min(u32::try_from(left).unwrap_or(u32::MAX))
+            .max(most.min(LEAST_ANSWER))
+    }
+
     pub(crate) fn failed(&mut self) {
+        self.summary_wanted = false;
         self.failures += 1;
         self.failed_at = self.size();
     }
@@ -302,6 +337,8 @@ impl Session {
         self.tell_words();
         self.failures = 0;
         self.failed_at = 0;
+        self.summary_wanted = false;
+        self.told_nearly_full = false;
         let mut room = KEPT_ASKED_BYTES;
         let mut kept: Vec<&str> = Vec::new();
         for text in self.asked.iter().rev() {
@@ -427,9 +464,14 @@ fn paths(input: &serde_json::Value) -> Vec<String> {
     patched.chain(named).map(str::to_owned).collect()
 }
 
-/// Where the conversation is summarized: a share of what is left beside the answer.
-pub(crate) fn compact_point(window: u32, output: u32) -> u64 {
-    u64::from(window.saturating_sub(output)) * COMPACT_AT_PERCENT / 100
+/// Where a conversation with a model that reads `window` tokens is summarized at the latest.
+pub(crate) fn compact_point(window: u32) -> u64 {
+    u64::from(window) * SUMMARY_AT_PERCENT / 100
+}
+
+/// Where the agent may have it summarized.
+pub(crate) fn summary_from(window: u32) -> u64 {
+    u64::from(window) * SUMMARY_FROM_PERCENT / 100
 }
 
 /// How a summary is told to the model.
@@ -581,5 +623,21 @@ mod tests {
         session.conversation = step("a", 80_000);
         assert_eq!(session.fullness(0, 72_000), None);
         assert!(session.fullness(80_000, 72_000).is_some());
+    }
+
+    /// Beside a conversation that fills 85% of what a model reads there is room for an answer and
+    /// for a summary, and never more is asked for than the model would take.
+    #[test]
+    fn what_a_model_may_write_shrinks_as_the_conversation_fills() {
+        let mut session = session();
+        assert_eq!(session.answer_room(200_000, 50_000), 50_000);
+        session.conversation = step("a", 680_000);
+        let room = session.answer_room(200_000, 50_000);
+        let held = u32::try_from(session.size()).unwrap();
+        assert!(room < 50_000 && held + room <= 200_000, "{held} and {room}");
+        // Full to the brim it is still asked: the provider says whether it fits.
+        session.conversation = step("a", 900_000);
+        assert_eq!(session.answer_room(200_000, 50_000), 4_096);
+        assert_eq!(session.answer_room(200_000, 1_000), 1_000);
     }
 }

@@ -63,6 +63,15 @@ pub struct CreateProviderRequest {
     pub api_key: Option<String>,
 }
 
+/// `PATCH /v1/providers/{id}`: what to call an account from now on.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export)]
+#[serde(rename_all = "camelCase")]
+pub struct UpdateProviderRequest {
+    /// What to call it, 1 to 60 characters.
+    pub label: String,
+}
+
 impl std::fmt::Debug for CreateProviderRequest {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("CreateProviderRequest")

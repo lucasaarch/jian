@@ -33,6 +33,8 @@ interface StepperProps
   onStepChange?: (step: number) => void;
   onNext?: (step: number) => boolean | undefined | Promise<boolean | undefined>;
   onFinalStepCompleted?: () => void;
+  /** Leaves the stepper from its first step, which then has a button for it. */
+  onCancel?: () => void;
   indicator?: 'numbers' | 'dots' | 'bars';
   indicatorPosition?: 'top' | 'bottom';
   orientation?: 'horizontal' | 'vertical';
@@ -92,6 +94,7 @@ export function Stepper({
   onStepChange,
   onNext,
   onFinalStepCompleted,
+  onCancel,
   indicator = 'numbers',
   indicatorPosition = 'top',
   orientation = 'horizontal',
@@ -364,9 +367,9 @@ export function Stepper({
 
   return (
     <section
+      aria-label="Welcome setup"
       {...rest}
       ref={rootRef}
-      aria-label="Welcome setup"
       className={`relative box-border flex w-[min(100%,var(--stepper-width))] max-w-full min-w-0 text-ink [-webkit-tap-highlight-color:transparent] ${rail ? 'flex-row items-stretch' : 'flex-col'} ${frame ? 'border border-glass-edge bg-glass p-2 shadow-glass backdrop-blur-xl' : ''} ${stepCircleContainerClassName} ${className}`
         .replace(/\s+/g, ' ')
         .trim()}
@@ -413,7 +416,7 @@ export function Stepper({
               <footer
                 className={`${centeredFooter ? 'grid grid-cols-[1fr_auto_1fr] items-center gap-3 pt-5' : FOOTER_CLASS} ${footerClassName}`.trim()}
               >
-                {currentStep > 1 ? (
+                {currentStep > 1 || onCancel ? (
                   <Button
                     type="button"
                     variant="ghost"
@@ -423,11 +426,13 @@ export function Stepper({
                     tabIndex={completed ? -1 : backRest.tabIndex}
                     onClick={(event) => {
                       onBackClick?.(event);
-                      if (!event.defaultPrevented) moveTo(currentStep - 1);
+                      if (event.defaultPrevented) return;
+                      if (currentStep > 1) moveTo(currentStep - 1);
+                      else onCancel?.();
                     }}
                   >
                     <ArrowLeft size={16} aria-hidden="true" />
-                    <span>{backButtonText}</span>
+                    <span>{currentStep > 1 ? backButtonText : 'Cancel'}</span>
                   </Button>
                 ) : null}
                 <div
@@ -462,7 +467,8 @@ export function Stepper({
           </div>
         ) : null}
       </div>
-      {!completed && indicatorPosition === 'bottom' ? (
+      {/* Of one step alone there is nothing to tell. */}
+      {!completed && indicatorPosition === 'bottom' && total > 1 ? (
         <div
           className={`mx-auto mt-5 w-full max-w-32 px-[var(--stepper-inset)] ${stepContainerClassName}`
             .replace(/\s+/g, ' ')

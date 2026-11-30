@@ -5,7 +5,7 @@ import { type IdentityDraft, IdentityStep } from './IdentityStep';
 const emptyDraft: IdentityDraft = { name: '', avatar: null, roleId: null };
 
 const meta = {
-  title: 'Components/Welcome/Identity Step',
+  title: 'Components/Agent Creation/Identity Step',
   component: IdentityStep,
   args: {
     draft: emptyDraft,

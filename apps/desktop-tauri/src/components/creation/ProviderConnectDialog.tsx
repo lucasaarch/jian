@@ -355,7 +355,7 @@ export function ProviderConnectDialog({
                   hint={
                     anotherAccount
                       ? 'Such as Work or Personal. Runs move to this account once it is added; switch back any time.'
-                      : 'Such as Work or Personal. Left empty, it is numbered.'
+                      : 'Such as Work or Personal. Left empty, it goes by how it signs in.'
                   }
                   maxLength={60}
                   autoComplete="off"

@@ -7,7 +7,7 @@ use jian_protocol::providers::{
 use serde_json::{Value, json};
 
 use super::accounts::{open_settings, start};
-use super::support::{Gateway, http_get, http_post};
+use super::support::{Gateway, http_get, http_post, http_request};
 
 const KEY_A: &str = "sk-workspace-a-PLAINTEXT-0001";
 
@@ -80,7 +80,32 @@ async fn provider_accounts_of_the_other_tenant_are_out_of_reach() {
     let (status, text) = http_post(gateway.addr, &revoke, Some(&b.admin_session), &json!({})).await;
     assert_eq!(status, 404);
     assert_eq!(text, other);
+    // Nor name it: not B, not a member of A, not a caller with no token.
+    let rename = async |id: &str, token: Option<&str>, label: &str| {
+        let path = format!("/v1/providers/{id}");
+        let body = json!({ "label": label }).to_string();
+        http_request(gateway.addr, "PATCH", &path, token, Some(&body)).await
+    };
+    let refused = rename(&made.id, Some(&b.admin_session), "Mine now").await;
+    assert_eq!(refused.0, 404);
+    assert_eq!(
+        refused,
+        rename("prv_nothing", Some(&b.admin_session), "Mine now").await
+    );
+    for token in [Some(a.member_session.as_str()), None] {
+        let (status, _) = rename(&made.id, token, "Mine now").await;
+        assert!(matches!(status, 401 | 403), "{status}");
+    }
+    let long = "x".repeat(61);
+    for bad in ["  ", "two\nlines", long.as_str()] {
+        let (status, text) = rename(&made.id, Some(&a.admin_session), bad).await;
+        assert_eq!(status, 400, "{bad:?}: {text}");
+    }
+    assert_eq!(listed(&gateway, &a.admin_session).await[0].label, "fake");
+    let (status, text) = rename(&made.id, Some(&a.admin_session), " Work ").await;
+    assert_eq!(status, 200, "{text}");
     let theirs = listed(&gateway, &a.admin_session).await;
+    assert_eq!(theirs[0].label, "Work");
     assert_eq!(theirs.len(), 1);
     assert!(theirs[0].has_key && !theirs[0].active);
 
@@ -186,6 +211,9 @@ async fn provider_accounts_of_the_other_tenant_are_out_of_reach() {
     let (status, _) = http_post(gateway.addr, &revoke, Some(&a.admin_session), &json!({})).await;
     assert_eq!(status, 204);
     assert!(listed(&gateway, &a.admin_session).await.is_empty());
+    // What was revoked has no name to change.
+    let (status, _) = rename(&made.id, Some(&a.admin_session), "Again").await;
+    assert_eq!(status, 404);
 
     let (status, _) = http_get(gateway.addr, "/v1/providers/models", None).await;
     assert_eq!(status, 401);

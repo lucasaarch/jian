@@ -10,7 +10,7 @@ import { toast } from 'sonner';
 import { Button } from '../Button';
 import { Card } from '../Card';
 import { ProviderConnectDialog } from './ProviderConnectDialog';
-import { type ProviderChoice, ProviderMark, providerChoices } from './providerCatalog';
+import { accountName, type ProviderChoice, ProviderMark, providerChoices } from './providerCatalog';
 
 function messageOf(error: unknown, fallback: string): string {
   if (error instanceof Error) return error.message;
@@ -105,7 +105,9 @@ export function ProviderStep({
                     key={account.id}
                     className="flex items-center justify-between gap-3 border-t border-glass-edge py-1 pr-1.5 pl-14"
                   >
-                    <span className="min-w-0 truncate text-xs text-muted">{account.label}</span>
+                    <span className="min-w-0 truncate text-xs text-muted">
+                      {accountName(account)}
+                    </span>
                     <Button
                       type="button"
                       size="sm"
@@ -113,7 +115,7 @@ export function ProviderStep({
                       disabled={busy}
                       onClick={() => void activateExisting(account.id)}
                     >
-                      Use this<span className="sr-only"> account, {account.label}</span>
+                      Use this<span className="sr-only"> account, {accountName(account)}</span>
                     </Button>
                   </div>
                 ))}

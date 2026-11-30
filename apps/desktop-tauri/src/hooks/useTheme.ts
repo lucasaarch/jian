@@ -1,33 +1,24 @@
-import { useLayoutEffect, useState } from 'react';
+import { useEffect, useSyncExternalStore } from 'react';
+import { useThemeStore } from '../stores/themeStore';
 
 export type Theme = 'light' | 'dark';
 
-function readTheme(): Theme {
-  const appliedTheme = document.documentElement.dataset.theme;
-  if (appliedTheme === 'light' || appliedTheme === 'dark') return appliedTheme;
+const system = window.matchMedia('(prefers-color-scheme: dark)');
+const follow = (changed: () => void) => {
+  system.addEventListener('change', changed);
+  return () => system.removeEventListener('change', changed);
+};
 
-  try {
-    const savedTheme = window.localStorage.getItem('jian-theme');
-    if (savedTheme === 'light' || savedTheme === 'dark') return savedTheme;
-  } catch {
-    // The system preference remains available when storage is disabled.
-  }
+/** The theme the app is in, kept on the page: the one chosen, or the system's as it is now. */
+export function useTheme(): { theme: Theme } {
+  const choice = useThemeStore((store) => store.choice);
+  const dark = useSyncExternalStore(follow, () => system.matches);
+  const theme: Theme = choice === 'system' ? (dark ? 'dark' : 'light') : choice;
 
-  return window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
-}
-
-export function useTheme() {
-  const [theme, setTheme] = useState<Theme>(readTheme);
-
-  useLayoutEffect(() => {
+  useEffect(() => {
     document.documentElement.classList.toggle('dark', theme === 'dark');
     document.documentElement.dataset.theme = theme;
-    try {
-      window.localStorage.setItem('jian-theme', theme);
-    } catch {
-      // The selected theme still applies for this session when storage is disabled.
-    }
   }, [theme]);
 
-  return { theme, setTheme };
+  return { theme };
 }

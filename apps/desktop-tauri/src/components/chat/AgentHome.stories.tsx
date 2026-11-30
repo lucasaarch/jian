@@ -199,7 +199,6 @@ export const ChooseModel: Story = {
       model: 'claude-opus-next',
       effort: null,
       fast: false,
-      compactAt: null,
     });
     // Picking with Enter sends nothing.
     await expect(gateway.api.postMessage).not.toHaveBeenCalled();
@@ -218,7 +217,6 @@ export const StartsWithAModel: Story = {
       model: null,
       effort: null,
       fast: false,
-      compactAt: null,
     });
   },
   play: async () => {
@@ -426,6 +424,65 @@ export const StopsASubagent: Story = {
     await userEvent.click(within(card).getByRole('button', { name: 'Stop' }));
     await waitFor(() => expect(within(card).getByRole('status')).toHaveTextContent('Stopped'));
     await expect(within(card).queryByRole('button', { name: 'Stop' })).toBeNull();
+  },
+};
+
+const whereTo = message(3, 'agent', '', {
+  parts: [
+    { type: 'toolCall', id: 'where-1', name: 'use_machine', input: '{}' },
+    {
+      type: 'toolResult',
+      id: 'where-1',
+      isError: false,
+      text: JSON.stringify({
+        asked: 'The answer is the person’s next message.',
+        machines: [
+          { id: 'gateway', name: 'The gateway', kind: 'cloud', os: 'linux', current: true },
+          { id: 'mch_1', name: 'Ana’s laptop', kind: 'connected', os: 'macos', current: false },
+        ],
+      }),
+    },
+  ],
+});
+
+/** Told first where to work, and then that it was: the other way round it would begin elsewhere. */
+export const AsksWhereToWork: Story = {
+  beforeEach: () => {
+    gateway = mockThreads([...talk, whereTo], [run('done')]);
+  },
+  play: async ({ args }) => {
+    const form = await screen.findByRole('form', { name: 'Where to work' });
+    await expect(screen.getByRole('status')).toHaveTextContent('Waiting for your answer');
+    await userEvent.click(within(form).getByRole('radio', { name: 'Ana’s laptop' }));
+    await userEvent.click(within(form).getByRole('button', { name: 'Work here' }));
+    await waitFor(() => expect(gateway.api.postMessage).toHaveBeenCalled());
+    await expect(gateway.api.setThreadMachine).toHaveBeenCalledWith(
+      args.gatewayUrl,
+      THREAD,
+      agent.id,
+      'mch_1',
+    );
+    const told = mocked(gateway.api.setThreadMachine).mock.invocationCallOrder[0] ?? 0;
+    const said = mocked(gateway.api.postMessage).mock.invocationCallOrder[0] ?? 0;
+    await expect(told).toBeLessThan(said);
+    await expect(await within(form).findByText('Answered')).toBeVisible();
+    await expect(screen.queryByText('Work on Ana’s laptop.')).toBeNull();
+  },
+};
+
+/** Where it could not be told, nothing is said to the agent, and the choice is still there. */
+export const CannotWorkThere: Story = {
+  beforeEach: () => {
+    gateway = mockThreads([...talk, whereTo], [run('done')]);
+    mocked(gateway.api.setThreadMachine).mockRejectedValue(new Error('that machine is gone'));
+  },
+  play: async () => {
+    const form = await screen.findByRole('form', { name: 'Where to work' });
+    await userEvent.click(within(form).getByRole('radio', { name: 'The gateway' }));
+    await userEvent.click(within(form).getByRole('button', { name: 'Work here' }));
+    await expect(await screen.findByText('that machine is gone')).toBeInTheDocument();
+    await expect(gateway.api.postMessage).not.toHaveBeenCalled();
+    await expect(within(form).getByRole('button', { name: 'Work here' })).toBeEnabled();
   },
 };
 

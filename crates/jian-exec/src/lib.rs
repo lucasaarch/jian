@@ -42,6 +42,8 @@ pub struct Scope {
     pub agent: String,
     /// The run.
     pub run: String,
+    /// The conversation it runs in, which says where it works.
+    pub thread: String,
 }
 
 /// What a command printed and how it ended.
@@ -53,8 +55,71 @@ pub struct ShellOutput {
     pub exit_code: Option<i32>,
 }
 
-/// Where a run's tools execute. It wakes a machine only when asked, and one per run.
+/// What the gateway's own machine is called among the places a run may work on.
+pub const GATEWAY: &str = "gateway";
+
+/// What kind of place a run may work on.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PlaceKind {
+    /// The gateway's own machine, which is the computer in front of the person.
+    Computer,
+    /// The gateway's own machine, somewhere on the network.
+    Cloud,
+    /// A machine connected to the gateway.
+    Connected,
+}
+
+impl PlaceKind {
+    /// As it is told to the panel.
+    #[must_use]
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Computer => "computer",
+            Self::Cloud => "cloud",
+            Self::Connected => "connected",
+        }
+    }
+}
+
+/// A place a run may work on now.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Place {
+    /// [`GATEWAY`], or a connected machine's id.
+    pub id: String,
+    /// What people call it.
+    pub name: String,
+    /// What it is.
+    pub kind: PlaceKind,
+    /// `macos`, `linux` or `windows`, when it is known.
+    pub os: Option<String>,
+    /// The run works here.
+    pub current: bool,
+}
+
+/// Where a run's tools execute. It wakes a machine only when asked, and one per run unless the run
+/// moves to another.
 pub trait Executor: Send + Sync {
+    /// Whether there is more than one machine the run could be told to work on, on or not.
+    fn several<'a>(&'a self, _scope: &'a Scope) -> BoxFuture<'a, bool> {
+        Box::pin(std::future::ready(false))
+    }
+
+    /// The places the run may work on now.
+    fn places<'a>(&'a self, _scope: &'a Scope) -> BoxFuture<'a, Vec<Place>> {
+        Box::pin(std::future::ready(Vec::new()))
+    }
+
+    /// Has the run's conversation work on the place `id`, from the next [`open`](Executor::open).
+    fn use_place<'a>(
+        &'a self,
+        _scope: &'a Scope,
+        _id: &'a str,
+    ) -> BoxFuture<'a, Result<(), ExecError>> {
+        Box::pin(std::future::ready(Err(ExecError::Unavailable(
+            "there is no other machine".to_owned(),
+        ))))
+    }
+
     /// Wakes a machine for the run in `scope`.
     fn open<'a>(&'a self, scope: &'a Scope) -> BoxFuture<'a, Result<Box<dyn Machine>, ExecError>>;
 }

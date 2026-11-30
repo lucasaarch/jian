@@ -11,7 +11,7 @@ use jian_core::{AccountMode, ModelInfo, ProviderKind};
 use jian_llm::CodexTokens;
 use jian_protocol::providers::{
     AccountModels, CreateProviderRequest, ModelCatalog, ModelSummary, ProviderAccountSummary,
-    ProvidersPage, SubscriptionUsage, UsageWindow,
+    ProvidersPage, SubscriptionUsage, UpdateProviderRequest, UsageWindow,
 };
 use jian_store::secrets::Secret;
 use jian_store::{NewProviderAccount, ProviderAccount, StoreError, TenantCtx};
@@ -139,6 +139,24 @@ pub(crate) async fn create(
         StatusCode::CREATED,
         Json(summary(&app, &ctx, account).await),
     ))
+}
+
+/// `PATCH /v1/providers/{id}`: it is called something else. Its key and what it is used for stay.
+pub(crate) async fn update(
+    State(app): State<AppState>,
+    principal: Principal,
+    Path(id): Path<String>,
+    Json(body): Json<UpdateProviderRequest>,
+) -> Result<Json<ProviderAccountSummary>, Refusal> {
+    require_admin(&principal, WHAT)?;
+    let ctx = tenant_ctx(&app, &principal.tenant).await?;
+    let account = app
+        .db
+        .rename_provider_account(&ctx, &id, &body.label)
+        .await
+        .map_err(|e| failure(&e))?
+        .ok_or_else(|| not_found("provider account"))?;
+    Ok(Json(summary(&app, &ctx, account).await))
 }
 
 /// `POST /v1/providers/{id}/activate`: it takes the place of the active account of its vendor.

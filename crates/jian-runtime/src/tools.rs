@@ -16,6 +16,7 @@ use crate::objective_tools::objective_tools;
 use crate::result_tools::result_tools;
 use crate::script_ops;
 use crate::subagent_tools::subagent_tools;
+use crate::summary_tools::summary_tool;
 use crate::tool::{Tool, ToolEnv, Tools};
 use crate::wake_tools::wake_tools;
 
@@ -35,6 +36,7 @@ pub fn standard_tools() -> Tools {
         .with_all(wake_tools())
         .with_all(artifact_tools())
         .with(ask_tool())
+        .with(summary_tool())
 }
 
 fn spec(name: &str, description: &str, schema: Value) -> ToolSpec {
@@ -91,6 +93,7 @@ impl Tool for Shell {
     ) -> BoxFuture<'a, Result<String, String>> {
         Box::pin(async move {
             let machine = env.machine.get().await.map_err(|e| e.to_string())?;
+            let machine = machine.as_ref();
             if input.get("background").and_then(Value::as_bool) == Some(true) {
                 script_ops::start(machine, env.machine, env.run, input).await
             } else {

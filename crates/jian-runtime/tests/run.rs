@@ -168,7 +168,6 @@ struct Parts<'a> {
     config: RunConfig,
     tools: Tools,
     now: fn() -> i64,
-    compact_at: Option<u64>,
 }
 
 impl<'a> Parts<'a> {
@@ -186,7 +185,6 @@ impl<'a> Parts<'a> {
             },
             tools: standard_tools(),
             now: system_now_ms,
-            compact_at: None,
         }
     }
 
@@ -198,6 +196,7 @@ impl<'a> Parts<'a> {
                 tenant: self.set.side.ctx.id().to_string(),
                 agent: self.set.agent.to_string(),
                 run: self.set.run.id.clone(),
+                thread: "thr_test".to_owned(),
             },
         )
     }
@@ -221,7 +220,6 @@ impl<'a> Parts<'a> {
                 effort: None,
                 fast: false,
                 price: None,
-                compact_at: self.compact_at,
             },
             tools: &tools,
             catalog: &catalog,
@@ -416,7 +414,8 @@ async fn a_chat_is_answered_in_the_thread_with_the_tools_and_the_instructions_in
             "share_artifact",
             "set_artifact_password",
             "rotate_artifact_link",
-            "ask"
+            "ask",
+            "summarize"
         ]
     );
     assert!(
@@ -1262,20 +1261,58 @@ async fn what_people_wrote_outlives_the_summary_that_replaces_it() {
     set.test.stop().await;
 }
 
-/// A chosen size comes before the one the model leaves; one past that counts as it.
+/// The whole of what the model reads counts, and not what is left beside an answer: between 80% and
+/// 85% of it is the agent's to say when, and then it is done.
 #[tokio::test]
-async fn a_conversation_is_summarized_at_the_size_that_was_chosen() {
-    for (chosen, asked) in [(None, 1), (Some(1_000), 2), (Some(9_000_000), 1)] {
-        let set = setup().await;
-        fill(&set, 2).await;
-        let turns = vec![say("Goal: pears."), say("They are ripe.")];
-        let mut parts = Parts::new(&set, turns, FakeMachineScript::default());
-        parts.compact_at = chosen;
-        let slot = parts.slot();
-        assert_eq!(parts.run(&slot).await, Outcome::Done);
-        assert_eq!(parts.provider.requests().len(), asked, "{chosen:?}");
-        set.test.stop().await;
+async fn a_nearly_full_conversation_is_summarized_when_the_agent_says_so() {
+    let set = setup().await;
+    let words = "word ".repeat(5_600);
+    say_as(&set.test, &set.side, &set.viewer, &set.thread, &words).await;
+    fill(&set, 6).await;
+    let mut step = call("c1", "summarize", json!({}));
+    // As much as the provider would count of it.
+    step[1] = Script::Event(Event::Usage(Usage {
+        input_tokens: 81_500,
+        ..Usage::default()
+    }));
+    let turns = vec![step, say("Goal: ripe pears."), say("They are ripe.")];
+    let parts = Parts::new(&set, turns, FakeMachineScript::default());
+    let slot = parts.slot();
+    assert_eq!(parts.run(&slot).await, Outcome::Done);
+    let requests = parts.provider.requests();
+    assert_eq!(requests.len(), 3);
+    let told_of = |request: &jian_llm::Request| format!("{:?}", request.messages);
+    assert!(
+        told_of(&requests[0]).contains("nearly full"),
+        "it was not told"
+    );
+    assert!(told_of(&requests[1]).contains("Write the record"));
+    let system: String = requests[2].system.iter().map(|b| b.text.as_str()).collect();
+    assert!(system.contains("Goal: ripe pears."));
+    // Beside what is held there is always room for the answer, and no more is asked for than that.
+    for request in &requests {
+        let held = told_of(request).len() as u64 / 4;
+        assert!(
+            held + u64::from(request.params.max_tokens) <= 100_000,
+            "{held}"
+        );
     }
+    set.test.stop().await;
+}
+
+#[tokio::test]
+async fn a_conversation_with_room_left_is_not_summarized_and_nothing_is_said_of_it() {
+    let set = setup().await;
+    fill(&set, 2).await;
+    let turns = vec![call("c1", "summarize", json!({})), say("Done.")];
+    let parts = Parts::new(&set, turns, FakeMachineScript::default());
+    let slot = parts.slot();
+    assert_eq!(parts.run(&slot).await, Outcome::Done);
+    assert_eq!(parts.provider.requests().len(), 2);
+    assert!(!format!("{:?}", parts.provider.requests()[0].messages).contains("nearly full"));
+    let told = format!("{:?}", results(&parts));
+    assert!(told.contains("room left"), "{told}");
+    set.test.stop().await;
 }
 
 /// A summary is paid for whether or not it can be used: a run does not ask for it step after step.
@@ -2001,7 +2038,7 @@ async fn a_result_that_changed_and_changed_back_is_sent_whole() {
 #[tokio::test]
 async fn a_result_is_sent_again_after_the_one_before_it_was_summarized_away() {
     let set = setup().await;
-    fill(&set, 2).await;
+    fill(&set, 3).await;
     let long = "w".repeat(7_000);
     let answers = (0..4).map(|_| Ok(long.clone())).collect();
     let says = |id: &str| call(id, "says", json!({}));

@@ -35,7 +35,7 @@ const inactiveAnthropic: ProviderAccountSummary = {
 };
 
 const meta = {
-  title: 'Components/Welcome/Provider Step',
+  title: 'Components/Agent Creation/Provider Step',
   component: ProviderStep,
   beforeEach: () => {
     mocked(readCodexDeviceLoginStatus).mockResolvedValue({

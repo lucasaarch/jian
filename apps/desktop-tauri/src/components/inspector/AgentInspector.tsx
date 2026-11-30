@@ -4,10 +4,9 @@ import { useActivity, useCompact, useHome, useSubagents } from '../../hooks/useT
 import { runsOf, workThreadsOf } from '../../lib/activity';
 import { useShellStore } from '../../stores/shellStore';
 import { AgentFace } from '../AgentFace';
-import { CompactAtField } from '../CompactAtField';
+import { RoleBadge } from '../RoleBadge';
 import { Segmented } from '../Segmented';
 import { ToolbarItem } from '../shell/slots';
-import { agentRoles } from '../welcome/agentRoles';
 import { ContextMeter } from './ContextMeter';
 import { ChannelList, ScheduleList, SubagentList, WorkList } from './lists';
 import { Objective } from './Objective';
@@ -91,7 +90,6 @@ function AgentFacts({
   homeId,
   onOpenThread,
 }: About & { homeId: string | undefined }) {
-  const role = agentRoles.find(({ id }) => id === agent.role);
   const schedules = useSchedules(gatewayUrl, agent.id);
   const channels = useChannels(gatewayUrl, agent.id);
   const activity = useActivity(gatewayUrl);
@@ -103,19 +101,19 @@ function AgentFacts({
         <AgentFace agent={agent} className="size-12 text-lg font-semibold" />
         <div className="grid min-w-0 grid-cols-1">
           <p className="truncate font-medium">{agent.name}</p>
-          {role ? <p className="truncate text-[13px] text-muted">{role.name}</p> : null}
         </div>
+        <RoleBadge role={agent.role} />
       </div>
       <Section title="Description">
         {agent.description ? (
-          <p className="text-sm leading-relaxed [overflow-wrap:anywhere]">{agent.description}</p>
+          <p className="text-sm leading-relaxed wrap-anywhere">{agent.description}</p>
         ) : (
           <Nothing>None yet.</Nothing>
         )}
       </Section>
       {agent.instructions ? (
         <Section title="Instructions">
-          <p className="text-sm leading-relaxed whitespace-pre-line [overflow-wrap:anywhere]">
+          <p className="text-sm leading-relaxed whitespace-pre-line wrap-anywhere">
             {agent.instructions}
           </p>
         </Section>
@@ -123,7 +121,6 @@ function AgentFacts({
       {schedules.data ? <ScheduleList schedules={schedules.data} /> : null}
       {channels.data ? <ChannelList channels={channels.data} /> : null}
       <WorkList threads={works} onOpen={onOpenThread} />
-      <CompactAtField gatewayUrl={gatewayUrl} agent={agent} />
     </>
   );
 }

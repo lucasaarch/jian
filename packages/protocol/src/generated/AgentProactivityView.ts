@@ -2,35 +2,10 @@
 import type { ProactivityModeView } from "./ProactivityModeView";
 
 /**
- * How much an agent may do on its own, and how much of its budget for the day is spent.
+ * How much an agent may do on its own. How often is the gateway's to say.
  */
 export type AgentProactivityView = { 
 /**
  * The mode.
  */
-mode: ProactivityModeView, 
-/**
- * The most wakes (one short model call each) per day.
- */
-maxWakesPerDay: number, 
-/**
- * The most runs a wake may start per day.
- */
-maxProactiveRunsPerDay: number, 
-/**
- * Wakes spent in the last day.
- */
-wakesUsed: number, 
-/**
- * Proactive runs spent in the last day.
- */
-runsUsed: number, 
-/**
- * Hours between the agent's rounds (it looks over its usual work and brings one suggestion
- * to its creator); 0 is never.
- */
-roundEveryHours: number, 
-/**
- * When its last round was queued, ISO 8601; `null` before the first.
- */
-lastRoundAt: string | null, };
+mode: ProactivityModeView, };

@@ -8,7 +8,7 @@ use jian_protocol::machine::{
     SearchOutput, Task, TaskResult, TaskSpec, WorkerMessage,
 };
 use jian_server::AgentMachines;
-use jian_store::AgentMachine;
+use jian_store::ThreadMachine;
 use serde_json::Value;
 use tokio_tungstenite::tungstenite::Message;
 
@@ -151,7 +151,7 @@ async fn the_same_script_gives_the_same_answers_on_the_gateways_machine_and_a_co
     let (gateway, tenants) = start(open_settings()).await;
     let a = &tenants.a;
     let agent = agent_of(&gateway, a).await;
-    let scope = scope(a, &agent);
+    let scope = scope(&gateway, a, &agent).await;
 
     // The gateway's own machine: relative paths start in the agent's folder.
     let work = tempfile::tempdir().unwrap();
@@ -166,7 +166,7 @@ async fn the_same_script_gives_the_same_answers_on_the_gateways_machine_and_a_co
 
     // A connected machine: the same script, in a folder of its own.
     let executor = AgentMachines::new(gateway.db.clone(), gateway.state.hub.clone(), None);
-    choose(&gateway, a, &agent, AgentMachine::Machine(a.machine_id())).await;
+    choose(&gateway, a, &scope, ThreadMachine::Machine(a.machine_id())).await;
     let worker = RealWorker::start(&gateway.url(), &a.machine_token);
     online(&gateway, a).await;
     let hub = executor.open(&scope).await.unwrap();
@@ -277,9 +277,9 @@ async fn a_machine_says_where_it_starts_once_for_each_time_it_connects() {
     let (gateway, tenants) = start(open_settings()).await;
     let (a, b) = (&tenants.a, &tenants.b);
     let agent = agent_of(&gateway, a).await;
-    let scope = scope(a, &agent);
+    let scope = scope(&gateway, a, &agent).await;
     let executor = AgentMachines::new(gateway.db.clone(), gateway.state.hub.clone(), None);
-    choose(&gateway, a, &agent, AgentMachine::Machine(a.machine_id())).await;
+    choose(&gateway, a, &scope, ThreadMachine::Machine(a.machine_id())).await;
     let path = |asked: &[TaskSpec]| match asked.last() {
         Some(TaskSpec::Files(FilesOp::Read { path, .. })) => path.clone(),
         other => panic!("not a read: {other:?}"),
@@ -299,9 +299,15 @@ async fn a_machine_says_where_it_starts_once_for_each_time_it_connects() {
 
     // Another workspace's machine is asked for itself.
     let theirs = agent_of(&gateway, b).await;
-    choose(&gateway, b, &theirs, AgentMachine::Machine(b.machine_id())).await;
+    let scope_b = super::machines::scope(&gateway, b, &theirs).await;
+    choose(
+        &gateway,
+        b,
+        &scope_b,
+        ThreadMachine::Machine(b.machine_id()),
+    )
+    .await;
     let mut other = RawWorker::welcomed(gateway.addr, &b.machine_token, &["shell", "files"]).await;
-    let scope_b = super::machines::scope(b, &theirs);
     let crossed = read_notes(&executor, &scope_b, &mut other, "/home/b").await;
     assert_eq!(path(&crossed), "/home/b/notes.txt");
 

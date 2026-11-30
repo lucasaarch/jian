@@ -12,7 +12,6 @@ const chosen = {
   model: 'claude-opus-next',
   effort: null,
   fast: false,
-  compactAt: null,
 };
 
 const meta = {
@@ -26,9 +25,9 @@ const meta = {
         <EffortPicker
           {...args}
           chosen={value}
-          onChange={(pace) => {
-            args.onChange(pace);
-            setValue((before) => before && { ...before, ...pace });
+          onChange={(effort) => {
+            args.onChange(effort);
+            setValue((before) => before && { ...before, effort });
           }}
         />
       </div>
@@ -41,27 +40,13 @@ export default meta;
 type Story = StoryObj<typeof meta>;
 
 /** With none chosen it is low, which is what the gateway answers at. */
-export const LevelAndSpeed: Story = {
+export const Level: Story = {
   play: async ({ args }) => {
     await userEvent.click(screen.getByRole('button', { name: 'Effort: Low' }));
     await expect(await screen.findByRole('menuitemradio', { name: 'Low' })).toBeChecked();
-    await userEvent.click(screen.getByRole('menuitemcheckbox', { name: /Fast/ }));
-    await expect(args.onChange).toHaveBeenLastCalledWith({ effort: 'low', fast: true });
-    // The switch stays open: a level is chosen in the same go, and keeps the speed.
     await userEvent.click(screen.getByRole('menuitemradio', { name: 'High' }));
-    await expect(args.onChange).toHaveBeenLastCalledWith({ effort: 'high', fast: true });
-    await expect(
-      await screen.findByRole('button', { name: 'Effort: High · Fast' }),
-    ).toBeInTheDocument();
-  },
-};
-
-export const NoFastMode: Story = {
-  args: { model: model && { ...model, fast: false }, chosen: { ...chosen, fast: true } },
-  play: async () => {
-    await userEvent.click(screen.getByRole('button', { name: 'Effort: Low' }));
-    await screen.findByRole('menuitemradio', { name: 'Low' });
-    await expect(screen.queryByRole('menuitemcheckbox')).toBeNull();
+    await expect(args.onChange).toHaveBeenLastCalledWith('high');
+    await expect(await screen.findByRole('button', { name: 'Effort: High' })).toBeInTheDocument();
   },
 };
 
@@ -85,7 +70,6 @@ export const Keeping: Story = {
       model: 'plain',
       effort: null,
       fast: false,
-      compactAt: null,
     });
   },
 };

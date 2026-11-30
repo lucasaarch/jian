@@ -9,12 +9,11 @@ use std::sync::{Arc, Mutex};
 use std::time::Instant;
 
 use futures_util::future::BoxFuture;
-use jian_exec::{ExecError, Executor, Machine, Scope};
+use jian_exec::{ExecError, Executor, Machine, Place, Scope};
 use jian_llm::ToolSpec;
 use jian_skills::RunSkills;
 use jian_store::{AgentId, Database, TenantCtx, ThreadId};
 use serde_json::Value;
-use tokio::sync::OnceCell;
 
 use crate::guard::Guarded;
 use crate::run::RunEvents;
@@ -26,7 +25,7 @@ use crate::run::RunEvents;
 pub struct MachineSlot {
     executor: Arc<dyn Executor>,
     scope: Scope,
-    machine: OnceCell<Box<dyn Machine>>,
+    machine: tokio::sync::Mutex<Option<Arc<dyn Machine>>>,
     woke_at: Mutex<Option<Instant>>,
     /// Machine time the run spent in earlier jobs (it was parked on a subagent and resumed):
     /// each job has its own slot, and the run's recorded time must only ever grow.
@@ -47,6 +46,8 @@ pub(crate) struct Job {
     pub(crate) group: String,
     /// Where it prints, and where it leaves its exit code (`<log>.exit`).
     pub(crate) log: String,
+    /// It runs on the machine the run works on, and not on one it left.
+    pub(crate) here: bool,
 }
 
 impl MachineSlot {
@@ -56,7 +57,7 @@ impl MachineSlot {
         Self {
             executor,
             scope,
-            machine: OnceCell::new(),
+            machine: tokio::sync::Mutex::new(None),
             woke_at: Mutex::new(None),
             base_ms: 0,
             versions: Mutex::default(),
@@ -81,6 +82,7 @@ impl MachineSlot {
             id: format!("job-{}", jobs.len() + 1),
             group,
             log,
+            here: true,
         };
         jobs.push(job.clone());
         Some(job)
@@ -91,7 +93,7 @@ impl MachineSlot {
             .lock()
             .ok()?
             .iter()
-            .find(|job| job.id == id)
+            .find(|job| job.here && job.id == id)
             .cloned()
     }
 
@@ -103,18 +105,43 @@ impl MachineSlot {
     }
 
     /// The machine, waking it on the first call. Two tools asking at once wake one.
-    pub async fn get(&self) -> Result<&dyn Machine, ExecError> {
-        let machine = self
-            .machine
-            .get_or_try_init(|| async {
-                let machine = self.executor.open(&self.scope).await?;
-                if let Ok(mut at) = self.woke_at.lock() {
-                    *at = Some(Instant::now());
-                }
-                Ok::<_, ExecError>(machine)
-            })
-            .await?;
-        Ok(machine.as_ref())
+    pub async fn get(&self) -> Result<Arc<dyn Machine>, ExecError> {
+        let mut awake = self.machine.lock().await;
+        if let Some(machine) = awake.as_ref() {
+            return Ok(Arc::clone(machine));
+        }
+        let machine: Arc<dyn Machine> = self.executor.open(&self.scope).await?.into();
+        if let Ok(mut at) = self.woke_at.lock() {
+            at.get_or_insert_with(Instant::now);
+        }
+        *awake = Some(Arc::clone(&machine));
+        Ok(machine)
+    }
+
+    /// Whether there is more than one machine to work on, on or not.
+    pub async fn several(&self) -> bool {
+        self.executor.several(&self.scope).await
+    }
+
+    /// The places the run may work on now.
+    pub async fn places(&self) -> Vec<Place> {
+        self.executor.places(&self.scope).await
+    }
+
+    /// Moves the run, and its conversation, to the place `id`. What was read and what was started
+    /// on the other is not here.
+    pub(crate) async fn use_place(&self, id: &str) -> Result<(), ExecError> {
+        self.executor.use_place(&self.scope, id).await?;
+        *self.machine.lock().await = None;
+        if let Ok(mut versions) = self.versions.lock() {
+            versions.clear();
+        }
+        if let Ok(mut jobs) = self.jobs.lock() {
+            for job in jobs.iter_mut() {
+                job.here = false;
+            }
+        }
+        Ok(())
     }
 
     /// How long the run's machine has been awake in milliseconds, earlier jobs included, at

@@ -9,8 +9,9 @@ import {
 import { useEffect } from 'react';
 import { toast } from 'sonner';
 import { type Activity, refreshedActivity, withMessage, withThread } from '../lib/activity';
+import { type MachineChoice, workOn } from '../lib/machines';
 import { preferredModel } from '../lib/models';
-import { isAnswerKey } from '../lib/questions';
+import { answerKey, isAnswerKey } from '../lib/questions';
 import {
   activeRun,
   isActive,
@@ -34,6 +35,7 @@ import {
   readAgentModel,
   readThreadSummary,
   saveAgentModel,
+  setThreadMachine,
   startRun,
   stopRun,
   stopSubagent,
@@ -333,8 +335,20 @@ export function useThread(gatewayUrl: string, threadId: string, agentId: string)
     else answer.mutate();
   };
 
+  /** Has the agent work on a machine, and tells it so. Not told, it would go on where it was. */
+  const chooseMachine = async (machine: MachineChoice) => {
+    try {
+      await setThreadMachine(gatewayUrl, threadId, agentId, machine.id);
+    } catch (error) {
+      fail(error);
+      return;
+    }
+    await send(workOn(machine), answerKey());
+  };
+
   return {
     query,
+    chooseMachine,
     subagents,
     stopSubagent: (subagent: SubagentView) => stopOne.mutate(subagent),
     send,
@@ -349,6 +363,14 @@ export function useThread(gatewayUrl: string, threadId: string, agentId: string)
 /** Reads the models again: another account is the one in use. */
 export const refreshModels = (client: QueryClient, url: string) =>
   client.invalidateQueries({ queryKey: keys.models(url) });
+
+/** What each account in use offers, or why it would not say. */
+export const useAccountModels = (gatewayUrl: string) =>
+  useQuery({
+    queryKey: keys.models(gatewayUrl),
+    queryFn: () => listModels(gatewayUrl),
+    staleTime: 5 * 60_000,
+  }).data?.accounts;
 
 /** The models the accounts in use offer, and the one this agent answers with. */
 export function useAgentModel(gatewayUrl: string, agentId: string, canManage: boolean) {
@@ -376,8 +398,7 @@ export function useAgentModel(gatewayUrl: string, agentId: string, canManage: bo
       : undefined;
   const { accountId, model } = first ?? {};
   useEffect(() => {
-    if (accountId && model)
-      choose({ accountId, model, effort: null, fast: false, compactAt: null });
+    if (accountId && model) choose({ accountId, model, effort: null, fast: false });
   }, [accountId, model, choose]);
 
   return {

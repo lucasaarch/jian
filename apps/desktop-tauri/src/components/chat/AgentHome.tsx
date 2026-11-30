@@ -1,7 +1,8 @@
 import type { AgentSummary } from '@jian/protocol';
 import { motion, useReducedMotion } from 'motion/react';
 import { useMemo } from 'react';
-import { useAgentModel, useHome, useThread } from '../../hooks/useThreads';
+import { useContextFill } from '../../hooks/useInspector';
+import { useAgentModel, useCompact, useHome, useThread } from '../../hooks/useThreads';
 import { blocksOf, isAsking } from '../../lib/blocks';
 import { keepingPace, modelOf } from '../../lib/efforts';
 import { answerKey } from '../../lib/questions';
@@ -12,7 +13,9 @@ import { AgentHero } from '../AgentHero';
 import { Button } from '../Button';
 import type { Mood } from '../bot/botLife';
 import { Composer } from './Composer';
+import { ContextRing } from './ContextRing';
 import { EffortPicker } from './EffortPicker';
+import { FastToggle } from './FastToggle';
 import { MessageList } from './MessageList';
 import { ModelPicker } from './ModelPicker';
 import { useStickToEnd } from './useStickToEnd';
@@ -112,17 +115,16 @@ function Conversation({
   entering: boolean;
   onOpenThread: (threadId: string) => void;
 }) {
-  const { query, subagents, stopSubagent, send, answer, stop, loadOlder } = useThread(
-    gatewayUrl,
-    threadId,
-    agent.id,
-  );
+  const { query, chooseMachine, subagents, stopSubagent, send, answer, stop, loadOlder } =
+    useThread(gatewayUrl, threadId, agent.id);
   const {
     accounts,
     failed: modelsFailed,
     chosen,
     choose,
   } = useAgentModel(gatewayUrl, agent.id, agent.canManage);
+  const { data: context } = useContextFill(gatewayUrl, threadId, agent.id);
+  const compact = useCompact(gatewayUrl, threadId, agent.id);
   const draft = useChatStore((store) => store.drafts[threadId] ?? '');
   const outgoing = useChatStore((store) => store.outbox[threadId]) ?? NONE;
   const speech = useChatStore((store) => store.speech[threadId] ?? '');
@@ -201,6 +203,10 @@ function Conversation({
                   scrollToEnd();
                   void send(text, answerKey());
                 },
+                onChooseMachine: (machine) => {
+                  scrollToEnd();
+                  void chooseMachine(machine);
+                },
                 onOpenSubagent: (subagent) => onOpenThread(subagent.threadId),
                 onStopSubagent: stopSubagent,
               }}
@@ -252,6 +258,7 @@ function Conversation({
               if (run) stop(run.id);
             }}
           >
+            <ContextRing context={context} working={working} onSummarize={() => compact.mutate()} />
             <ModelPicker
               accounts={accounts}
               failed={modelsFailed}
@@ -261,8 +268,15 @@ function Conversation({
             <EffortPicker
               model={modelOf(accounts, chosen)}
               chosen={chosen}
-              onChange={(pace) => {
-                if (chosen) choose({ ...chosen, ...pace });
+              onChange={(effort) => {
+                if (chosen) choose({ ...chosen, effort });
+              }}
+            />
+            <FastToggle
+              model={modelOf(accounts, chosen)}
+              chosen={chosen}
+              onChange={(fast) => {
+                if (chosen) choose({ ...chosen, fast });
               }}
             />
           </Composer>

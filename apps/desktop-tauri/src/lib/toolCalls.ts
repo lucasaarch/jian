@@ -42,6 +42,8 @@ const done: Record<string, string> = {
   use_tools: 'Ran a plan',
   find_tools: 'Looked for tools',
   browser_open: 'Opened',
+  use_machine: 'Moved to',
+  summarize: 'Asked for a summary',
 };
 
 export const toolTitle = (name: string) => done[name] ?? toolLabel(name);
@@ -54,6 +56,7 @@ export function toolSubject(input: string): string | null {
   const said =
     text(given.command) ??
     text(given.path) ??
+    text(given.machine) ??
     text(path) ??
     text(file?.path) ??
     text(given.pattern) ??

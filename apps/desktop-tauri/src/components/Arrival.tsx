@@ -33,7 +33,7 @@ export function Arrival({
     <div className="relative isolate grid min-h-full place-items-center overflow-hidden px-5 py-12">
       {still ? null : <Ripple source={face} delay={RELEASE_S} />}
       <div className="relative grid w-full justify-items-center gap-6 text-center">
-        {/* Where the face comes to rest, measured apart from it: it is still travelling here. */}
+        {/* Where the face comes to rest, measured apart from it: it is still traveling here. */}
         <div
           ref={face}
           aria-hidden="true"
@@ -42,7 +42,7 @@ export function Arrival({
         {still ? null : (
           <motion.span
             aria-hidden="true"
-            className="pointer-events-none absolute top-16 left-1/2 -z-10 size-[34rem] rounded-full bg-[radial-gradient(circle,var(--glass-press),transparent_65%)]"
+            className="pointer-events-none absolute top-16 left-1/2 -z-10 size-136 rounded-full bg-[radial-gradient(circle,var(--glass-press),transparent_65%)]"
             style={{ x: '-50%', y: '-50%' }}
             initial={{ opacity: 0, scale: 0.4 }}
             animate={{ opacity: [0, 0.3, 1, 0.5], scale: [0.4, 0.5, 1, 1] }}

@@ -13,12 +13,13 @@ use super::step::{Answered, Step};
 use super::{Outcome, RunEvent, Runner};
 use crate::catalog::FIND;
 use crate::guard::{GuardState, Guarded, MAX_REFUSALS, refusal, ruled_out, shows_credentials};
-use crate::in_run::{Session, push};
+use crate::in_run::{Session, push, summary_from};
 use crate::objective_tools::is_objective_tool;
 use crate::plan_tools::USE_TOOLS;
 use crate::result_tools::READ_RESULT;
 use crate::results::{SAME, SHOWN, WORTH_A_LINE, fit, result_room, step_room};
 use crate::subagent_tools::{SPAWN, queue_resume};
+use crate::summary_tools::SUMMARIZE;
 use crate::tool::{Tool, ToolEnv};
 use crate::tools::SKILL;
 
@@ -216,6 +217,19 @@ impl Runner<'_> {
     ) -> Result<Exec, StoreError> {
         if let Some(answer) = self.loaded_for(run, call, step, session).await? {
             return Ok(answer);
+        }
+        if call.name == SUMMARIZE && self.tools.get(SUMMARIZE).is_some() {
+            self.db.record_run_call(self.ctx, &run.id).await?;
+            return Ok(
+                if session.want_summary(summary_from(self.model.context_window)) {
+                    Exec::Result("It is summarized before your next step.".to_owned(), false)
+                } else {
+                    Exec::Result(
+                        "There is room left: you are told when there is not.".to_owned(),
+                        true,
+                    )
+                },
+            );
         }
         if call.name == USE_TOOLS && session.catalog().plans() {
             return self.plan(run, call, step, skills, session).await;

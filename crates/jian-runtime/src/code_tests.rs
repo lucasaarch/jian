@@ -22,6 +22,7 @@ fn slot(root: &tempfile::TempDir, run: &str) -> MachineSlot {
             tenant: "t1".to_owned(),
             agent: "bot".to_owned(),
             run: run.to_owned(),
+            thread: "thr_test".to_owned(),
         },
     )
 }
@@ -33,6 +34,7 @@ fn folder(root: &tempfile::TempDir) -> std::path::PathBuf {
 
 async fn put(slot: &MachineSlot, path: &str, content: &str) {
     let machine = slot.get().await.unwrap();
+    let machine = machine.as_ref();
     file_ops::write(machine, slot, &json!({ "path": path, "content": content }))
         .await
         .unwrap();
@@ -40,6 +42,7 @@ async fn put(slot: &MachineSlot, path: &str, content: &str) {
 
 async fn text_of(slot: &MachineSlot, path: &str) -> String {
     let machine = slot.get().await.unwrap();
+    let machine = machine.as_ref();
     machine.read_file(path).await.unwrap()
 }
 
@@ -50,6 +53,7 @@ async fn an_edit_that_cannot_apply_to_one_file_changes_none() {
     put(&slot, "a.txt", "one\ntwo\n").await;
     put(&slot, "b.txt", "red\nred\n").await;
     let machine = slot.get().await.unwrap();
+    let machine = machine.as_ref();
 
     let both = json!({ "files": [
         { "path": "a.txt", "replacements": [{ "old": "two", "new": "2" }] },
@@ -89,6 +93,7 @@ async fn a_file_that_changed_since_it_was_read_is_not_edited() {
     let slot = slot(&root, "r1");
     put(&slot, "a.txt", "one\n").await;
     let machine = slot.get().await.unwrap();
+    let machine = machine.as_ref();
     let shown = file_ops::read(machine, &slot, &json!({ "path": "a.txt" }), ROOM)
         .await
         .unwrap();
@@ -123,6 +128,7 @@ async fn reading_gives_a_range_and_several_files_in_one_call() {
     put(&slot, "ten.txt", ten).await;
     put(&slot, "two.txt", "a\nb\n").await;
     let machine = slot.get().await.unwrap();
+    let machine = machine.as_ref();
     let range = json!({ "path": "ten.txt", "offset": 4, "limit": 2 });
     let shown = file_ops::read(machine, &slot, &range, ROOM).await.unwrap();
     assert!(shown.starts_with("     4\tl4\n     5\tl5\n"), "{shown}");
@@ -153,6 +159,7 @@ async fn a_patch_applies_whole_or_not_at_all() {
     put(&slot, "a.txt", "one\ntwo\nthree\n").await;
     put(&slot, "b.txt", "x\ny\n").await;
     let machine = slot.get().await.unwrap();
+    let machine = machine.as_ref();
 
     let bad = "--- a/a.txt\n+++ b/a.txt\n@@ -1,3 +1,3 @@\n one\n-two\n+TWO\n three\n\
                --- a/b.txt\n+++ b/b.txt\n@@ -1,2 +1,2 @@\n x\n-nope\n+z\n";
@@ -180,6 +187,7 @@ async fn search_find_and_list_see_the_folder() {
     put(&slot, "src/lib.rs", "fn main() {}\n").await;
     put(&slot, "notes.md", "nothing\n").await;
     let machine = slot.get().await.unwrap();
+    let machine = machine.as_ref();
     let found = file_ops::search(machine, &json!({ "pattern": "fn main", "glob": "*.rs" }))
         .await
         .unwrap();
@@ -229,6 +237,7 @@ mod unix {
         let root = tempfile::tempdir().unwrap();
         let slot = slot(&root, "r1");
         let machine = slot.get().await.unwrap();
+        let machine = machine.as_ref();
         // Longer than the old 4000-character command limit, with quotes in it.
         let long = format!("echo 'it''s'; {}echo done", "echo -n x; ".repeat(1000));
         let out = script_ops::run_script(machine, &json!({ "script": long }))
@@ -256,6 +265,7 @@ mod unix {
         let mine = slot(&root, "r1");
         let other = slot(&root, "r2");
         let machine = mine.get().await.unwrap();
+        let machine = machine.as_ref();
         let quick =
             json!({ "command": "echo started; sleep 1; echo finished", "background": true });
         let said = script_ops::start(machine, &mine, "r1", &quick)
@@ -281,6 +291,7 @@ mod unix {
 
         // Another run, same machine: it has no such job, by id or by anything it could guess.
         let other_machine = other.get().await.unwrap();
+        let other_machine = other_machine.as_ref();
         let error = script_ops::output(other_machine, &other, &poll)
             .await
             .unwrap_err();
@@ -309,6 +320,7 @@ mod unix {
 
     async fn started(slot: &MachineSlot, command: &str) {
         let machine = slot.get().await.unwrap();
+        let machine = machine.as_ref();
         let input = json!({ "command": command, "background": true });
         script_ops::start(machine, slot, "r1", &input)
             .await
@@ -336,6 +348,7 @@ mod unix {
         let root = tempfile::tempdir().unwrap();
         let slot = slot(&root, "r1");
         let machine = slot.get().await.unwrap();
+        let machine = machine.as_ref();
         started(&slot, "echo up; sleep 60").await;
         let began = Instant::now();
         let stopped = script_ops::stop(machine, &slot, &json!({ "job": "job-1" }))
@@ -351,6 +364,7 @@ mod unix {
         let root = tempfile::tempdir().unwrap();
         let slot = slot(&root, "r1");
         let machine = slot.get().await.unwrap();
+        let machine = machine.as_ref();
         started(
             &slot,
             "trap '' TERM; sleep 60 & echo $$ $! > pids; while :; do sleep 1; done",
@@ -379,6 +393,7 @@ mod unix {
         let root = tempfile::tempdir().unwrap();
         let slot = slot(&root, "r1");
         let machine = slot.get().await.unwrap();
+        let machine = machine.as_ref();
         started(&slot, "sleep 1; echo finished").await;
         let began = Instant::now();
         let wait = json!({ "job": "job-1", "wait_ms": 60_000 });

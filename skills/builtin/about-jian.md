@@ -38,6 +38,17 @@ model providers directly, and a server only if they choose to run one.
 - An agent may put a **question** with choices to the people of a chat in Jian. Its turn ends there,
   an open objective waits, and what they pick or write is their next message. A chat of an outside
   app has only text, so it has no such questions.
+- An agent works on **machines**: the gateway's own, where it is allowed, and the computers connected
+  to it. It is the conversation that has one, and not the agent: the same bot may work in the cloud in
+  one and on somebody's laptop in another, and move between them. In a conversation of its maker's
+  alone, where there is more than one, it may move by itself or ask where something is to be done.
+- A conversation is **summarized** between 80% and 85% of what its model reads: the agent says when, at
+  a point where nothing is half done, and if it does not it is done at 85%. A person may ask for it
+  before. It is the same for every agent and nobody sets another size.
+- An agent may be **proactive**: it looks over its usual work now and then and speaks up with nobody
+  asking. It suggests, or, where its managers allow that too, it acts. How often is the same for every
+  agent and nobody sets it.
+- An agent's face is a **bot** made of parts. There are no pictures.
 - A **skill** is plain text, a `SKILL.md` file, that an agent reads when it fits the task. It
   is not a plugin and it runs nothing by itself. The workspace keeps a library of them (up to
   60) that members write or import from GitHub, and each agent uses the part of it that its

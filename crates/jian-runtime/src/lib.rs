@@ -21,6 +21,7 @@ mod families;
 mod file_ops;
 mod guard;
 mod in_run;
+mod machine_tools;
 mod memory_tools;
 mod objective_tools;
 mod patch;
@@ -35,6 +36,7 @@ mod script_ops;
 mod search;
 mod signature;
 mod subagent_tools;
+mod summary_tools;
 mod tool;
 mod tools;
 mod wake;
@@ -47,16 +49,18 @@ pub use compact::{
     CLAIM_TTL_MS, CompactError, Compacted, Compactor, THREAD_COMPACT_KIND, queue_compaction_if_due,
 };
 pub use context::{
-    BYTES_PER_TOKEN, COMPACT_AT_PERCENT, Context, History, PAGE, StoreHistory, build_context,
-    estimate_tokens, should_compact,
+    BYTES_PER_TOKEN, Context, History, PAGE, SUMMARY_AT_PERCENT, SUMMARY_FROM_PERCENT,
+    StoreHistory, build_context, estimate_tokens, should_compact,
 };
 pub use families::{ARTIFACTS, BROWSER, LATER, PEOPLE, SHARING};
 pub use guard::Guarded;
+pub use machine_tools::{USE_MACHINE, machine_tool};
 pub use objective_tools::{OBJECTIVE_TOOLS, is_objective_tool};
 pub use run::{ModelRef, Outcome, RUN_KIND, RunConfig, RunEvent, RunEvents, Runner, system_now_ms};
 pub use subagent_tools::{
     MAX_RUNNING_SUBAGENTS, MAX_SUBAGENT_DEPTH, SUBAGENT_TOOLS, queue_resume, queue_run,
 };
+pub use summary_tools::SUMMARIZE;
 pub use tool::{Family, MachineSlot, Tool, ToolEnv, Tools};
 pub use tools::standard_tools;
 pub use wake::{Decider, Decision, WAKE_KIND, WakeError};

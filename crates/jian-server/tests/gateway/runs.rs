@@ -182,7 +182,8 @@ async fn an_agents_model_is_out_of_reach_of_another_tenant() {
         )
         .await
         .unwrap();
-    let pick = json!({ "accountId": account.id, "model": "big-1", "effort": "xhigh", "fast": true, "compactAt": 100_000 });
+    let pick =
+        json!({ "accountId": account.id, "model": "big-1", "effort": "xhigh", "fast": true });
 
     // Nothing chosen: the workspace default.
     let (status, none) = call(&gateway, "GET", &path, token, None).await;
@@ -198,7 +199,6 @@ async fn an_agents_model_is_out_of_reach_of_another_tenant() {
         json!({ "accountId": null, "model": "big-1" }),
         json!({ "accountId": account.id, "model": "  " }),
         json!({ "accountId": account.id, "model": "big-1", "effort": "ultra" }),
-        json!({ "accountId": account.id, "model": "big-1", "compactAt": 49_999 }),
     ] {
         let got = call(&gateway, "PUT", &path, token, Some(bad)).await;
         assert_eq!(got.0, 400, "{}", got.1);
@@ -275,11 +275,11 @@ async fn an_agents_model_is_out_of_reach_of_another_tenant() {
     .await;
     assert_eq!(
         call(&gateway, "GET", &path, token, None).await.1,
-        json!({ "accountId": plan, "model": "big-1", "effort": "xhigh", "fast": true, "compactAt": 100_000 })
+        json!({ "accountId": plan, "model": "big-1", "effort": "xhigh", "fast": true })
     );
 
     // Both null takes the choice back.
-    let clear = json!({ "accountId": null, "model": null, "effort": null, "fast": false, "compactAt": null });
+    let clear = json!({ "accountId": null, "model": null, "effort": null, "fast": false });
     let (status, cleared) = call(&gateway, "PUT", &path, token, Some(clear.clone())).await;
     assert_eq!((status, cleared), (200, clear));
     gateway.stop().await;

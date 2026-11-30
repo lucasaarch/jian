@@ -137,13 +137,12 @@ pub(crate) fn system_blocks(
 }
 
 /// What this turn has that the next will not: the time, what started it, what else can be loaded
-/// (`more_tools`) and the objective.
+/// (`more_tools`), the objective, and whatever else holds just now (`facts`).
 pub(crate) fn turn_context(
     run: &Run,
     objective: Option<&Objective>,
     more_tools: Option<&str>,
-    memories: Option<&str>,
-    full: Option<&str>,
+    facts: [Option<String>; 3],
     now_ms: i64,
     zone: &str,
 ) -> String {
@@ -181,7 +180,6 @@ pub(crate) fn turn_context(
             objective.text
         ));
     }
-    lines.extend(memories.map(str::to_owned));
-    lines.extend(full.map(str::to_owned));
+    lines.extend(facts.into_iter().flatten());
     lines.join("\n")
 }

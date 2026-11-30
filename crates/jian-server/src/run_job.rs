@@ -36,7 +36,7 @@ use jian_protocol::runs::RunDelta;
 pub use jian_runtime::RUN_KIND;
 use jian_runtime::{
     ARTIFACT_TOOLS, ASK, ArtifactEvent, MAX_SUBAGENT_DEPTH, MachineSlot, ModelRef, OBJECTIVE_TOOLS,
-    Outcome, RunConfig, RunEvent, RunEvents, Runner, SUBAGENT_TOOLS, WAKE_TOOLS,
+    Outcome, RunConfig, RunEvent, RunEvents, Runner, SUBAGENT_TOOLS, WAKE_TOOLS, machine_tool,
     queue_compaction_if_due, standard_tools, system_now_ms,
 };
 use jian_skills::Catalog;
@@ -158,6 +158,7 @@ impl AgentRunner {
             tenant: ctx.id().to_string(),
             agent: run.agent.to_string(),
             run: run.id.clone(),
+            thread: run.thread.to_string(),
         };
         let machine = MachineSlot::new(self.executor.clone(), scope)
             .with_base_ms(u64::try_from(run.machine_ms).unwrap_or(0));
@@ -169,6 +170,7 @@ impl AgentRunner {
                 &self.plugins,
                 self.browser.as_ref(),
                 self.channels.as_ref(),
+                &machine,
             )
             .await
         } else {
@@ -247,7 +249,6 @@ fn model_ref(model: &Model) -> ModelRef<'_> {
         effort: model.effort,
         fast: model.fast,
         price: model.price,
-        compact_at: model.compact_at,
     }
 }
 
@@ -400,6 +401,7 @@ async fn tools_for(
     plugins: &Plugins,
     browser: Option<&Arc<Sessions>>,
     channels: Option<&ChannelHub>,
+    machine: &MachineSlot,
 ) -> jian_runtime::Tools {
     if run.origin == RunOrigin::Stranger {
         return stranger_tools(channels.cloned());
@@ -435,6 +437,16 @@ async fn tools_for(
     let chat = db.thread_kind(ctx, &run.thread).await;
     if !matches!(chat, Ok(Some(ThreadKind::Dm | ThreadKind::Group))) {
         tools = tools.without(&[ASK]);
+    }
+    // By what the workspace has, and not by what is on just now: a tool that comes and goes
+    // changes the request from its start, and none of it is read from the cache then.
+    if machine.several().await
+        && db
+            .only_its_maker_is_there(ctx, &run.thread, &run.agent)
+            .await
+            .unwrap_or(false)
+    {
+        tools = tools.with(machine_tool(depth == 0));
     }
     if depth >= MAX_SUBAGENT_DEPTH {
         tools = tools.without(&SUBAGENT_TOOLS);
@@ -592,7 +604,7 @@ impl AgentRunner {
             }
             // Last, as nobody waits for it: it reads the conversation as the next turn would.
             if let Some(model) = &model {
-                let point = model_ref(model).point(&self.config);
+                let point = model_ref(model).point();
                 let queued = queue_compaction_if_due(db, tenant, &run.thread, &run.agent, point);
                 if let Err(error) = queued.await {
                     tracing::warn!(%error, "could not check whether the thread needs a summary");
