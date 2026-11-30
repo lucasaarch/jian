@@ -230,6 +230,50 @@ async fn local_api_uses_internal_owner_without_a_bearer_token() {
     let (status, body) = http_get(gateway.addr, "/v1/providers", None).await;
     assert_eq!(status, 200, "{body}");
 
+    // A page whose name was pointed at this computer is not its owner, whatever token it makes up:
+    // it is asked under that name, and without an origin.
+    let port = gateway.addr.port();
+    let asked = async |host: String, bearer: Option<&str>| {
+        let request = client
+            .get(&providers_url)
+            .header(reqwest::header::HOST, host);
+        let request = match bearer {
+            Some(bearer) => request.bearer_auth(bearer),
+            None => request,
+        };
+        request.send().await.unwrap().status().as_u16()
+    };
+    for ours in ["127.0.0.1", "localhost", "LOCALHOST", "[::1]", "127.8.8.8"] {
+        assert_eq!(asked(format!("{ours}:{port}"), None).await, 200, "{ours}");
+        assert_eq!(asked(ours.to_owned(), None).await, 200, "{ours}");
+    }
+    for theirs in [
+        "evil.example",
+        "localhost.evil.example",
+        "127.0.0.1.evil.example",
+        "evil.localhost",
+        "0.0.0.0",
+        "192.168.0.2",
+        "[::2]",
+        "127.0.0.1@evil.example",
+    ] {
+        for bearer in [None, Some("made-up")] {
+            let status = asked(format!("{theirs}:{port}"), bearer).await;
+            assert!(matches!(status, 400 | 401), "{theirs}: {status}");
+        }
+    }
+    let socket = client
+        .get(format!("http://{}/v1/ws", gateway.addr))
+        .header(reqwest::header::HOST, "evil.example")
+        .header("connection", "upgrade")
+        .header("upgrade", "websocket")
+        .header("sec-websocket-version", "13")
+        .header("sec-websocket-key", "dGhlIHNhbXBsZSBub25jZQ==")
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(socket.status(), reqwest::StatusCode::UNAUTHORIZED);
+
     let agents_url = format!("http://{}/v1/agents", gateway.addr);
     let empty_agents = client
         .get(&agents_url)

@@ -157,6 +157,12 @@ impl FromRequestParts<AppState> for Principal {
     ) -> Result<Self, Self::Rejection> {
         #[cfg(feature = "local")]
         if let Some(owner_token) = &state.settings.local_owner_token {
+            // Whoever asks from this computer is the owner, with no token to show for it. A page of
+            // the web whose name was pointed here asks from it too, under that name, and a browser
+            // sends no origin with what a page reads from its own.
+            if !asks_this_computer(parts) {
+                return Err(AuthRejection::Unauthorized);
+            }
             return principal_for_token(state, owner_token.as_str(), parts.uri.path()).await;
         }
 
@@ -171,6 +177,22 @@ impl FromRequestParts<AppState> for Principal {
         let token = bearer(parts).ok_or(AuthRejection::Unauthorized)?;
         principal_for_token(state, token, parts.uri.path()).await
     }
+}
+
+/// Whether the request was made to this computer by a name that is only ever its own.
+#[cfg(feature = "local")]
+fn asks_this_computer(parts: &Parts) -> bool {
+    let authority = match parts.headers.get(axum::http::header::HOST) {
+        Some(host) => host.to_str().ok().and_then(|host| host.parse().ok()),
+        None => parts.uri.authority().cloned(),
+    };
+    authority.is_some_and(|authority: axum::http::uri::Authority| {
+        let host = authority.host().trim_matches(['[', ']']);
+        host.eq_ignore_ascii_case("localhost")
+            || host
+                .parse::<std::net::IpAddr>()
+                .is_ok_and(|address| address.is_loopback())
+    })
 }
 
 async fn principal_for_token(

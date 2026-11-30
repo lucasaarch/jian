@@ -364,8 +364,9 @@ pub async fn http_request(
         )
     });
     let end = if json.is_some() { "" } else { "\r\n" };
-    let request =
-        format!("{method} {path} HTTP/1.1\r\nHost: test\r\n{auth}Connection: close\r\n{body}{end}");
+    let request = format!(
+        "{method} {path} HTTP/1.1\r\nHost: {addr}\r\n{auth}Connection: close\r\n{body}{end}"
+    );
     stream.write_all(request.as_bytes()).await.unwrap();
     let mut answer = String::new();
     stream.read_to_string(&mut answer).await.unwrap();
