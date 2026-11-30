@@ -12,6 +12,7 @@ jian-protocol.workspace = true
 jian-llm.workspace = true
 jian-skills.workspace = true
 jian-store.workspace = true
+regex.workspace = true
 serde_json.workspace = true
 thiserror.workspace = true
 tokio = { workspace = true, features = ["sync", "time"] }
@@ -20,7 +21,7 @@ tracing.workspace = true
 [dev-dependencies]
 tempfile.workspace = true
 jian-testkit.workspace = true
-tokio = { workspace = true, features = ["macros", "rt-multi-thread"] }
+tokio = { workspace = true, features = ["macros", "rt-multi-thread", "test-util"] }
 
 [lints]
 workspace = true

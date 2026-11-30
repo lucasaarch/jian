@@ -16,6 +16,7 @@ use jian_store::{AgentId, Database, TenantCtx, ThreadId};
 use serde_json::Value;
 use tokio::sync::OnceCell;
 
+use crate::guard::Guarded;
 use crate::run::RunEvents;
 
 /// The machine of one run, woken the first time a tool asks for it and never twice.
@@ -149,9 +150,43 @@ pub struct ToolEnv<'a> {
     pub machine: &'a MachineSlot,
     /// Whoever listens to the run, for a tool that makes something the person should see now.
     pub events: &'a dyn RunEvents,
+    /// The most of a result the model is given, in bytes.
+    pub room: usize,
     /// Now, in Unix milliseconds.
     pub now_ms: i64,
 }
+
+/// What a tool belongs with, which decides whether a request has it from the start.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Family {
+    /// Every request has it: ordinary work needs it before it could be looked for.
+    Core,
+    /// One of a small set that is used together, and loaded together.
+    Group {
+        /// What the model reads of the set.
+        name: &'static str,
+        /// Words someone may look for it by that its tools do not say.
+        words: &'static str,
+    },
+    /// A tool of a connected account, loaded alone: an account may have a thousand.
+    Account(String),
+}
+
+/// Jian's own tools that may run beside one another. One that is not here, nor says so itself
+/// ([`Tool::parallel`]), runs alone, whatever it declares: a browser's page or a wait is read in
+/// order.
+const PARALLEL: [&str; 10] = [
+    "read_file",
+    "list_directory",
+    "find_files",
+    "search_files",
+    "skill",
+    "read_result",
+    "read_artifact",
+    "read_artifact_sharing",
+    "people_find",
+    "person_get",
+];
 
 /// A tool the model may call. The `Err` of a call is text for the model: it reads it as the
 /// tool's failure and may try something else.
@@ -170,6 +205,31 @@ pub trait Tool: Send + Sync {
     /// is no, so a new tool is out of such a run until someone says it is safe.
     fn read_only(&self) -> bool {
         false
+    }
+
+    /// How the guard rail takes the tool: every call of one that is not [`Guarded::No`] is
+    /// checked before it runs.
+    fn guarded(&self) -> Guarded {
+        Guarded::No
+    }
+
+    /// Whether a plan (`use_tools`) may call it. Its arguments and its result are then not read by
+    /// the model, so the default is no: a tool that runs commands, shows what the machine holds,
+    /// starts other work or waits stays out until someone says it is safe.
+    fn composable(&self) -> bool {
+        false
+    }
+
+    /// Whether it may run beside others of a step that may too. Only for a tool that reads, and
+    /// whose answer does not depend on when among them it is asked.
+    fn parallel(&self) -> bool {
+        self.read_only() && PARALLEL.contains(&self.name())
+    }
+
+    /// What it belongs with. The default is in every request: a tool is never out of reach
+    /// because nobody said where it goes.
+    fn family(&self) -> Family {
+        Family::Core
     }
 
     /// Runs the call.
@@ -229,6 +289,11 @@ impl Tools {
     pub fn read_only(mut self) -> Self {
         self.0.retain(|tool| tool.read_only());
         self
+    }
+
+    /// Whether a plan has anything to call.
+    pub(crate) fn any_composable(&self) -> bool {
+        self.0.iter().any(|tool| tool.composable())
     }
 
     /// One tool by name.

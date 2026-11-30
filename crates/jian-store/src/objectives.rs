@@ -224,6 +224,29 @@ impl Database {
         row.map(Objective::try_from).transpose()
     }
 
+    /// How many runs of `agent` in `thread` have gone on by themselves since something else started
+    /// one.
+    pub async fn continuations(
+        &self,
+        ctx: &TenantCtx,
+        thread: &ThreadId,
+        agent: &AgentId,
+    ) -> Result<i64, StoreError> {
+        let mut tx = self.begin(ctx).await?;
+        sqlx::query_scalar(
+            "SELECT count(*) FROM runs WHERE thread_id = $1 AND agent_id = $2 \
+               AND origin = 'continue' AND created_at > COALESCE( \
+                 (SELECT max(created_at) FROM runs \
+                  WHERE thread_id = $1 AND agent_id = $2 AND origin <> 'continue'), \
+                 '-infinity'::timestamptz)",
+        )
+        .bind(thread.as_str())
+        .bind(agent.as_str())
+        .fetch_one(&mut *tx)
+        .await
+        .map_err(StoreError::query("count an objective's continuations"))
+    }
+
     /// Counts one tool call of the run.
     pub async fn record_run_call(&self, ctx: &TenantCtx, run: &str) -> Result<(), StoreError> {
         const ACTION: &str = "count a run's tool call";

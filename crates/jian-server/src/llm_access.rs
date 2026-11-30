@@ -9,7 +9,7 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use jian_llm::{
     CODEX_AUTH_ORIGIN, CircuitBreakers, CodexAuth, CodexTokens, HttpConfig, LimitsBoard, LlmError,
-    ModelCatalog,
+    MODELS_DEV_URL, ModelCatalog,
 };
 use jian_protocol::providers::{CodexDeviceLoginStatus, ProviderAccountSummary};
 use jian_store::secrets::{RefreshError, Secret};
@@ -42,10 +42,11 @@ pub struct LlmAccess {
 
 impl Default for LlmAccess {
     fn default() -> Self {
+        let http = HttpConfig::default();
         Self {
-            http: HttpConfig::default(),
             limits: LimitsBoard::default(),
-            catalog: ModelCatalog::default(),
+            catalog: ModelCatalog::new(MODELS_DEV_URL, http.clone()),
+            http,
             codex_auth_origin: CODEX_AUTH_ORIGIN.to_owned(),
             logins: PendingLogins::default(),
             breakers: CircuitBreakers::default(),

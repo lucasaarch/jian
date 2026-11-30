@@ -33,7 +33,7 @@ async fn anthropic_streams_text_thinking_and_a_tool_call_in_pieces() {
     let body = sse(&[
         (
             "message_start",
-            r#"{"type":"message_start","message":{"id":"msg_1","usage":{"input_tokens":25,"output_tokens":1,"cache_read_input_tokens":10,"cache_creation_input_tokens":5}}}"#,
+            r#"{"type":"message_start","message":{"id":"msg_1","usage":{"input_tokens":25,"output_tokens":1,"cache_read_input_tokens":10,"cache_creation_input_tokens":5,"cache_creation":{"ephemeral_5m_input_tokens":2,"ephemeral_1h_input_tokens":3}}}}"#,
         ),
         (
             "content_block_start",
@@ -117,6 +117,8 @@ async fn anthropic_streams_text_thinking_and_a_tool_call_in_pieces() {
                 output_tokens: 42,
                 cache_read_tokens: 10,
                 cache_write_tokens: 5,
+                // Said once, at the start: what comes after does not erase it.
+                cache_write_hour_tokens: 3,
             }),
             Event::Done(StopReason::ToolUse),
         ]
@@ -238,6 +240,7 @@ async fn openai_responses_streams_text_and_a_call_with_cached_input() {
                 output_tokens: 20,
                 cache_read_tokens: 40,
                 cache_write_tokens: 0,
+                cache_write_hour_tokens: 0,
             }),
             Event::Done(StopReason::ToolUse),
         ]
@@ -326,6 +329,7 @@ async fn compatible_server_streams_a_call_over_many_deltas_and_usage() {
                 output_tokens: 8,
                 cache_read_tokens: 10,
                 cache_write_tokens: 0,
+                cache_write_hour_tokens: 0,
             }),
             Event::Done(StopReason::ToolUse),
         ]
@@ -370,13 +374,21 @@ async fn gemini_streams_text_thoughts_and_a_call() {
         .stream(&request)
         .await
         .unwrap();
+    let events = all_ok(drain(stream).await);
+    let made = events
+        .iter()
+        .find_map(|event| match event {
+            Event::ToolCall(call) => Some(call.id.clone()),
+            _ => None,
+        })
+        .unwrap();
     assert_eq!(
-        all_ok(drain(stream).await),
+        events,
         vec![
             Event::Thinking("Thinking.".to_owned()),
             Event::Text("Hel".to_owned()),
             Event::ToolCall(ToolCall {
-                id: "call_1".to_owned(),
+                id: made.clone(),
                 ..paris()
             }),
             Event::Usage(Usage {
@@ -384,6 +396,7 @@ async fn gemini_streams_text_thoughts_and_a_call() {
                 output_tokens: 8,
                 cache_read_tokens: 20,
                 cache_write_tokens: 0,
+                cache_write_hour_tokens: 0,
             }),
             Event::Done(StopReason::ToolUse),
         ]

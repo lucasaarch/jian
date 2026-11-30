@@ -2,6 +2,7 @@ import type { AgentSummary, ProviderAccountSummary } from '@jian/protocol';
 import type { Meta, StoryObj } from '@storybook/react-vite';
 import { useState } from 'react';
 import { expect, fn, screen, userEvent, waitFor } from 'storybook/test';
+import { mockThreads } from '../storybook/threads';
 import { Home, type HomeProps } from './Home';
 
 const provider: ProviderAccountSummary = {
@@ -24,6 +25,7 @@ const mira: AgentSummary = {
   visibility: 'private',
   createdBy: 'owner-synthetic',
   canManage: true,
+  role: 'developer',
   instructions: null,
   viewers: null,
   archived: false,
@@ -53,6 +55,7 @@ const meta = {
   title: 'Components/Home',
   component: Home,
   parameters: { layout: 'fullscreen' },
+  beforeEach: () => void mockThreads(),
   render: (args) => <LiveHome {...args} />,
   args: {
     gatewayUrl: 'http://example.test',
@@ -96,6 +99,10 @@ export const CreateFirstAgent: Story = {
       { timeout: 6_000 },
     );
     await expect(args.onCreateAgent).toHaveBeenCalledTimes(1);
+    // The role is chosen by name; what it is told is the gateway's, and nothing is added over it.
+    await expect(args.onCreateAgent).toHaveBeenCalledWith(
+      expect.objectContaining({ role: expect.any(String), instructions: null }),
+    );
     await expect(args.onWelcomeCompleted).toHaveBeenCalledTimes(1);
   },
 };

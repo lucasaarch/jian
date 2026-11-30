@@ -17,4 +17,9 @@ replyTo: string | null,
 /**
  * Makes sending it twice one message. Up to 200 bytes.
  */
-clientKey: string | null, };
+clientKey: string | null, 
+/**
+ * An agent of the thread to answer it, as `POST /v1/threads/{id}/runs` asks right after.
+ * Sent again with its `clientKey`, a message that was given a run is not given another.
+ */
+runAgent: string | null, };

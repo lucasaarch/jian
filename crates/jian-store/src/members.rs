@@ -354,7 +354,8 @@ impl Database {
         }
         revoke_sessions(&mut tx, account, Some(ctx.id().as_str()), None).await?;
         let member = member_in(&mut tx, ctx.id().as_str(), account).await?;
-        tx.commit().await.map_err(StoreError::query(ACTION))?;
+        self.commit_audience(Some(ctx.id()), ACTION, tx.commit())
+            .await?;
         Ok(member)
     }
 }

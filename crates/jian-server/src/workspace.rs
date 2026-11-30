@@ -104,6 +104,7 @@ pub(crate) fn agent_view(agent: &Agent, viewer: &Viewer) -> AgentSummary {
         visibility: agent.visibility.as_str().to_owned(),
         created_by: agent.created_by.to_string(),
         can_manage: manage,
+        role: agent.role.map(|role| role.as_str().to_owned()),
         instructions: manage.then(|| agent.instructions.clone()),
         viewers: manage.then(|| agent.viewers.iter().map(ToString::to_string).collect()),
         archived: agent.archived,
@@ -221,7 +222,13 @@ pub(crate) async fn announce_with(
     also: Option<&AccountId>,
     payload: DeltaPayload,
 ) {
-    let mut audience = match db.thread_audience(ctx, thread).await {
+    // Text being written is the one thing that comes faster than who hears it can be asked, and
+    // the one thing that is not kept: the message it becomes is announced like any other.
+    let audience = match &payload {
+        DeltaPayload::RunDelta(_) => db.text_audience(ctx, thread).await.map(|a| a.to_vec()),
+        _ => db.thread_audience(ctx, thread).await,
+    };
+    let mut audience = match audience {
         Ok(audience) => audience,
         Err(error) => {
             tracing::warn!(%error, "could not find who hears about a thread");

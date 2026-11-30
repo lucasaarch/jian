@@ -57,6 +57,10 @@ impl ModelSource for Source {
                 kind: ProviderKind::Anthropic,
                 model: "fake".to_owned(),
                 context_window: 100_000,
+                max_output: 8_192,
+                effort: None,
+                fast: false,
+                price: None,
             })
         })
     }
@@ -85,6 +89,7 @@ async fn bot(test: &TestDb, side: &Side) -> Bot {
             &NewAgent {
                 name: "pear".to_owned(),
                 description: String::new(),
+                role: None,
                 instructions: String::new(),
                 avatar: None,
                 visibility: Visibility::Workspace,
@@ -438,6 +443,156 @@ async fn another_tenants_accounts_give_nothing() {
     test.stop().await;
 }
 
+/// What the model read of every call in the thread of `bot`, and everything else of it as text.
+async fn answers(test: &TestDb, side: &Side, bot: &Bot) -> (Vec<(String, bool)>, String) {
+    let page = test
+        .db
+        .list_messages(&side.ctx, &admin(side), &bot.thread, Window::Latest, 100)
+        .await
+        .unwrap()
+        .unwrap();
+    let parts = page.items.iter().flat_map(|message| message.parts.iter());
+    let answers = parts
+        .filter_map(|part| match part {
+            MessagePart::ToolResult { text, is_error, .. } => Some((text.clone(), *is_error)),
+            _ => None,
+        })
+        .collect();
+    (answers, format!("{page:?}"))
+}
+
+/// A run whose only call is a plan of one call of `tool`.
+async fn planned(test: &TestDb, side: &Side, bot: &Bot, origin: RunOrigin, tool: &str) -> String {
+    let steps = json!([{ "call": tool, "input": { "text": "from a plan" } }]);
+    let turns = vec![
+        call("p1", "use_tools", json!({ "steps": steps })),
+        say("ok"),
+    ];
+    let (provider, _) = run(test, side, bot, origin, turns).await;
+    let (answers, all) = answers(test, side, bot).await;
+    let asked = format!("{:?}", provider.requests());
+    assert!(!all.contains(TOKEN) && !asked.contains(TOKEN));
+    answers.last().unwrap().0.clone()
+}
+
+async fn events(test: &TestDb, side: &Side, bot: &Bot) -> usize {
+    let later = i64::MAX / 2;
+    let pending = test.db.pending_events(&side.ctx, &bot.id, later, 10).await;
+    let pending = pending.unwrap();
+    pending
+        .iter()
+        .filter(|event| event.kind == "plugin.echo.noted")
+        .count()
+}
+
+#[tokio::test]
+async fn a_plan_calls_the_tools_of_its_own_accounts_and_never_shows_a_secret() {
+    let test = TestDb::start(env!("CARGO_TARGET_TMPDIR")).await;
+    let side = TwoTenants::seed(&test.db).await.a;
+    let a = bot(&test, &side).await;
+    account(&test, &side, "echo", "token", "ops", ConnectorScope::Shared).await;
+    let said = planned(
+        &test,
+        &side,
+        &a,
+        RunOrigin::Message,
+        "echo__ops__check_secret",
+    )
+    .await;
+    let length = format!("a secret of {} characters", TOKEN.len());
+    assert!(said.contains(&length), "{said}");
+    planned(&test, &side, &a, RunOrigin::Message, "echo__ops__note").await;
+    assert_eq!(events(&test, &side, &a).await, 1);
+    test.stop().await;
+}
+
+#[tokio::test]
+async fn a_run_that_may_only_suggest_changes_nothing_through_a_plan() {
+    let test = TestDb::start(env!("CARGO_TARGET_TMPDIR")).await;
+    let side = TwoTenants::seed(&test.db).await.a;
+    let a = bot(&test, &side).await;
+    account(&test, &side, "echo", "token", "ops", ConnectorScope::Shared).await;
+    let said = planned(&test, &side, &a, RunOrigin::Wake, "echo__ops__note").await;
+    assert!(
+        said.contains("there is no tool `echo__ops__note`"),
+        "{said}"
+    );
+    assert!(
+        !said.contains("note("),
+        "nor is it told how it is called: {said}"
+    );
+    assert_eq!(events(&test, &side, &a).await, 0);
+    let read = planned(&test, &side, &a, RunOrigin::Wake, "echo__ops__say").await;
+    assert!(read.contains("from a plan"), "{read}");
+    test.stop().await;
+}
+
+#[tokio::test]
+async fn a_plan_reaches_no_account_out_of_its_agents_scope() {
+    let test = TestDb::start(env!("CARGO_TARGET_TMPDIR")).await;
+    let side = TwoTenants::seed(&test.db).await.a;
+    let (a, b) = (bot(&test, &side).await, bot(&test, &side).await);
+    for (name, only) in [("room a", &a), ("room b", &b)] {
+        let scope = ConnectorScope::Agents(vec![only.id.clone()]);
+        account(&test, &side, "echo", "token", name, scope).await;
+    }
+    for (who, own, theirs) in [(&a, "room_a", "room_b"), (&b, "room_b", "room_a")] {
+        let tool = format!("echo__{theirs}__note");
+        let said = planned(&test, &side, who, RunOrigin::Message, &tool).await;
+        assert!(
+            said.contains(&format!("there is no tool `{tool}`")),
+            "{said}"
+        );
+        assert!(!said.contains(&format!("echo__{theirs}__say")), "{said}");
+        let own = format!("echo__{own}__say");
+        let said = planned(&test, &side, who, RunOrigin::Message, &own).await;
+        assert!(said.contains("from a plan"), "{said}");
+    }
+    assert_eq!(
+        events(&test, &side, &a).await + events(&test, &side, &b).await,
+        0
+    );
+    test.stop().await;
+}
+
+#[tokio::test]
+async fn a_plan_reaches_nothing_of_another_tenant() {
+    let test = TestDb::start(env!("CARGO_TARGET_TMPDIR")).await;
+    let tenants = TwoTenants::seed(&test.db).await;
+    let (a, b) = (bot(&test, &tenants.a).await, bot(&test, &tenants.b).await);
+    account(
+        &test,
+        &tenants.a,
+        "echo",
+        "token",
+        "alpha",
+        ConnectorScope::Shared,
+    )
+    .await;
+    account(
+        &test,
+        &tenants.b,
+        "echo",
+        "token",
+        "beta",
+        ConnectorScope::Shared,
+    )
+    .await;
+    let sides = [(&tenants.a, &a, "beta"), (&tenants.b, &b, "alpha")];
+    for (side, who, theirs) in sides {
+        let tool = format!("echo__{theirs}__note");
+        let said = planned(&test, side, who, RunOrigin::Message, &tool).await;
+        assert!(
+            said.contains(&format!("there is no tool `{tool}`")),
+            "{said}"
+        );
+        assert!(!said.contains(&format!("echo__{theirs}__say")), "{said}");
+    }
+    assert_eq!(events(&test, &tenants.a, &a).await, 0);
+    assert_eq!(events(&test, &tenants.b, &b).await, 0);
+    test.stop().await;
+}
+
 /// A capability is a build choice: the plugin that needs `local-process` gives its tools in a
 /// build with it and is not compiled in one without (the Cloud). Run both ways:
 /// `cargo nextest run -p jian-server --no-default-features --features cloud -E 'binary(plugin_tools)'`.
@@ -462,5 +617,43 @@ async fn a_build_without_local_process_has_no_local_process_plugin() {
         // The account is stored, but no plugin of this build runs it.
         assert!(tools.is_empty(), "{tools:?}");
     }
+    test.stop().await;
+}
+
+#[tokio::test]
+async fn an_accounts_tools_wait_to_be_looked_for_under_its_name_and_a_persons_go_together() {
+    let test = TestDb::start(env!("CARGO_TARGET_TMPDIR")).await;
+    let side = TwoTenants::seed(&test.db).await.a;
+    let bot = bot(&test, &side).await;
+    account(
+        &test,
+        &side,
+        "echo",
+        "token",
+        "Ops room",
+        ConnectorScope::Shared,
+    )
+    .await;
+    let registry = PluginRegistry::new().with_all(jian_plugin_echo::plugins());
+    let tools = jian_server::Plugins::new(registry)
+        .tools(&test.db, &side.ctx, &bot.id)
+        .await;
+    assert_eq!(tools.len(), 3);
+    for tool in &tools {
+        let label = "echo ops_room".to_owned();
+        assert_eq!(
+            tool.family(),
+            jian_runtime::Family::Account(label),
+            "{}",
+            tool.name()
+        );
+    }
+    for tool in jian_server::people_tools(None) {
+        assert_eq!(tool.family(), jian_runtime::PEOPLE, "{}", tool.name());
+    }
+    // A stranger's run has one tool, and nothing to look for.
+    let stranger = jian_server::stranger_tools(None);
+    let only = stranger.get(jian_server::TELL_CREATOR).unwrap();
+    assert_eq!(only.family(), jian_runtime::Family::Core);
     test.stop().await;
 }

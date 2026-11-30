@@ -23,6 +23,10 @@ use crate::{LlmError, Provider, Request, listing};
 /// Where ChatGPT's Codex backend is.
 pub const DEFAULT_BASE_URL: &str = "https://chatgpt.com/backend-api/codex";
 
+/// The same for a model whose instructions open the conversation (see
+/// [`openai::instructs_last`]): the model reads this after it, so it must not contradict them.
+const POINTER_INSTRUCTIONS: &str = "Follow the developer message that opens the conversation.";
+
 /// The Codex CLI version the model list is asked for. The backend hides every model whose
 /// minimum version is newer and refuses the request without one, so this must follow a current
 /// Codex CLI release: `0.0.0` would leave newer models out of an account that sees them.
@@ -84,7 +88,12 @@ impl Provider for Codex {
                 .collect();
             let url = format!("{}/responses", self.base_url);
             self.http
-                .stream(&url, &headers, &body(request), ResponsesDecoder::default())
+                .stream(
+                    &url,
+                    &headers,
+                    &body(request, self.base_url == DEFAULT_BASE_URL),
+                    ResponsesDecoder::default(),
+                )
                 .await
         })
     }
@@ -104,13 +113,18 @@ impl Provider for Codex {
 
 /// The Responses body, cut to what this backend takes: it stores nothing and always streams, and
 /// it refuses an output cap and a temperature.
-fn body(request: &Request) -> Value {
-    let mut body = openai::body(request);
+fn body(request: &Request, official: bool) -> Value {
+    let mut body = openai::body(request, official);
+    let instructions = if body["input"][0]["role"] == "developer" {
+        POINTER_INSTRUCTIONS
+    } else {
+        FALLBACK_INSTRUCTIONS
+    };
     if let Some(map) = body.as_object_mut() {
         map.remove("max_output_tokens");
         map.remove("temperature");
         map.entry("instructions")
-            .or_insert_with(|| json!(FALLBACK_INSTRUCTIONS));
+            .or_insert_with(|| json!(instructions));
     }
     body
 }

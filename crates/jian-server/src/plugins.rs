@@ -14,28 +14,32 @@
 //!
 //! Before the tools are listed, each reached account's plugin gets to [`prepare`] (an MCP server's
 //! catalog is read there), in parallel and within [`PREPARE_TIMEOUT`]; one that fails or is slow
-//! costs the run that account's tools, never the run.
+//! costs the run that account's tools, never the run. One that has what it needs and would only
+//! read it again does that behind the run ([`Plugins::refreshing`]).
 //!
 //! [`prepare`]: jian_plugin_api::Plugin::prepare
 
 use std::collections::HashSet;
-use std::sync::{Arc, Mutex, OnceLock};
+use std::sync::{Arc, Mutex, OnceLock, Weak};
 use std::time::Duration;
 
 use futures_util::future::{BoxFuture, join_all};
 use jian_llm::ToolSpec;
 use jian_plugin_api::{
     AccountContext, AccountId, AccountRef, AgentEvent, AgentId, HostError, HttpRequest,
-    HttpResponse, Plugin, PluginHost, PluginRegistry, ResolvedTool, Scope, ScopedAccount, Secret,
-    SecretChange,
+    HttpResponse, Plugin, PluginHost, PluginRegistry, Readiness, ResolvedTool, Scope,
+    ScopedAccount, Secret, SecretChange,
 };
-use jian_runtime::{Tool, ToolEnv, system_now_ms};
+use jian_runtime::{Family, Guarded, Tool, ToolEnv, system_now_ms};
 use jian_store::secrets::RefreshError;
 use jian_store::{
     ConnectorAccount, ConnectorAccountId, ConnectorScope, Database, NewEvent, TenantCtx,
     connector_secret_owner,
 };
 use serde_json::Value;
+use tokio_util::sync::CancellationToken;
+
+use crate::guard::spawn_catching;
 
 mod linear;
 
@@ -54,6 +58,8 @@ pub struct Plugins {
     registry: PluginRegistry,
     http: reqwest::Client,
     allow_internal: bool,
+    /// What reads again behind a run reads with, and what ends it.
+    behind: Option<(Weak<Database>, CancellationToken)>,
 }
 
 /// The plugins of this build. Real ones are added here, each behind the capability it needs:
@@ -85,7 +91,17 @@ impl Plugins {
             registry,
             http: crate::outbound::client(allow_internal, HTTP_TIMEOUT),
             allow_internal,
+            behind: None,
         }
+    }
+
+    /// The same with what an account's plugin only reads again (an MCP server's tools, while the
+    /// list there is still good) read behind the run instead of before it, until `closing`. Without
+    /// this every run waits for it. The database is not kept open by it.
+    #[must_use]
+    pub fn refreshing(mut self, db: &Arc<Database>, closing: CancellationToken) -> Self {
+        self.behind = Some((Arc::downgrade(db), closing));
+        self
     }
 
     /// The tools `agent` has in a run that starts now, from the accounts it reaches. A failure
@@ -166,28 +182,64 @@ impl Plugins {
             if !plugin.kinds().contains(&account.kind.as_str()) {
                 return None;
             }
-            Some(async move {
-                let host = ServerHost {
-                    db,
-                    ctx,
-                    plugin: plugin.id(),
-                    account: &account.id,
-                    http: &self.http,
-                    allow_internal: self.allow_internal,
-                };
-                let context = AccountContext::new(&host, account, plugin.permissions());
-                match tokio::time::timeout(PREPARE_TIMEOUT, plugin.prepare(&context)).await {
-                    Ok(Ok(())) => {}
-                    Ok(Err(why)) => {
+            match (plugin.readiness(account), &self.behind) {
+                (Readiness::Ready, _) => None,
+                (Readiness::Stale, Some((db, closing))) => {
+                    self.prepare_behind(db.clone(), closing.clone(), ctx, plugin, account);
+                    None
+                }
+                (Readiness::Stale | Readiness::Missing, _) => Some(async move {
+                    if let Err(why) = self.prepare_one(db, ctx, plugin, account).await {
                         tracing::warn!(plugin = plugin.id(), %why, "a connector account is not ready; its tools are left out");
                     }
-                    Err(_) => {
-                        tracing::warn!(plugin = plugin.id(), "a connector account was too slow to get ready; its tools are left out");
-                    }
-                }
-            })
+                }),
+            }
         });
         join_all(jobs).await;
+    }
+
+    /// [`prepare_one`](Self::prepare_one) in a task of its own, which the closing of the gateway
+    /// ends: it holds the database, and the gateway waits for whoever does.
+    fn prepare_behind(
+        &self,
+        db: Weak<Database>,
+        closing: CancellationToken,
+        ctx: &TenantCtx,
+        plugin: &Arc<dyn Plugin>,
+        account: &AccountRef,
+    ) {
+        let (plugins, ctx) = (self.clone(), ctx.clone());
+        let (plugin, account) = (plugin.clone(), account.clone());
+        spawn_catching(ctx.id().clone(), "connector account", async move {
+            let Some(db) = db.upgrade() else { return };
+            let ready = closing
+                .run_until_cancelled(plugins.prepare_one(&db, &ctx, &plugin, &account))
+                .await;
+            if let Some(Err(why)) = ready {
+                tracing::warn!(plugin = plugin.id(), %why, "a connector account could not be read again; what there is stays");
+            }
+        });
+    }
+
+    async fn prepare_one(
+        &self,
+        db: &Database,
+        ctx: &TenantCtx,
+        plugin: &Arc<dyn Plugin>,
+        account: &AccountRef,
+    ) -> Result<(), String> {
+        let host = ServerHost {
+            db,
+            ctx,
+            plugin: plugin.id(),
+            account: &account.id,
+            http: &self.http,
+            allow_internal: self.allow_internal,
+        };
+        let context = AccountContext::new(&host, account, plugin.permissions());
+        tokio::time::timeout(PREPARE_TIMEOUT, plugin.prepare(&context))
+            .await
+            .unwrap_or_else(|_| Err("the server did not answer in time".to_owned()))
     }
 
     /// Tries one account the way a run would, and says why it does not work: the check made when
@@ -208,18 +260,7 @@ impl Plugins {
             .get(&account.plugin)
             .filter(|plugin| plugin.kinds().contains(&account.kind.as_str()))
             .ok_or_else(|| "no plugin of this build runs this kind of account".to_owned())?;
-        let host = ServerHost {
-            db,
-            ctx,
-            plugin: plugin.id(),
-            account: &scoped.account.id,
-            http: &self.http,
-            allow_internal: self.allow_internal,
-        };
-        let context = AccountContext::new(&host, &scoped.account, plugin.permissions());
-        tokio::time::timeout(PREPARE_TIMEOUT, plugin.prepare(&context))
-            .await
-            .unwrap_or_else(|_| Err("the server did not answer in time".to_owned()))
+        self.prepare_one(db, ctx, plugin, &scoped.account).await
     }
 
     /// Starts the OAuth login of an MCP account and returns the address to send the person to.
@@ -513,11 +554,29 @@ impl Tool for PluginTool {
         self.spec.clone()
     }
 
+    fn family(&self) -> Family {
+        // `plugin__account__tool`, whose last part may hold a `__` of its own.
+        let label: Vec<&str> = self.name.splitn(3, "__").take(2).collect();
+        Family::Account(label.join(" "))
+    }
+
     fn needs_machine(&self) -> bool {
         false
     }
 
     fn read_only(&self) -> bool {
+        self.tool.def.read_only
+    }
+
+    fn guarded(&self) -> Guarded {
+        Guarded::Service
+    }
+
+    fn composable(&self) -> bool {
+        true
+    }
+
+    fn parallel(&self) -> bool {
         self.tool.def.read_only
     }
 

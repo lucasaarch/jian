@@ -138,7 +138,23 @@ async fn provider_accounts_of_the_other_tenant_are_out_of_reach() {
     .await;
     assert_eq!(status, 204);
 
-    // The models are read from each account of the workspace, as an admin. A's one account
+    // An account that is not in use is not called and offers no models.
+    let (status, text) =
+        http_get(gateway.addr, "/v1/providers/models", Some(&a.admin_session)).await;
+    assert_eq!(status, 200, "{text}");
+    let none: ModelCatalog = serde_json::from_str(&text).unwrap();
+    assert!(none.accounts.is_empty());
+    // The owner activates their own.
+    let (status, text) =
+        http_post(gateway.addr, &activate, Some(&a.admin_session), &json!({})).await;
+    assert_eq!(status, 200, "{text}");
+    assert!(
+        serde_json::from_str::<ProviderAccountSummary>(&text)
+            .unwrap()
+            .active
+    );
+
+    // The models are read from each active account of the workspace, as an admin. A's one account
     // points at a closed port: it is listed with a reason that names no key, and no list from
     // memory stands in. B has no accounts, so nothing of A's shows there.
     let (status, text) =
@@ -166,15 +182,7 @@ async fn provider_accounts_of_the_other_tenant_are_out_of_reach() {
     .await;
     assert!(matches!(status, 401 | 403), "{status}");
 
-    // The owner activates and revokes their own.
-    let (status, text) =
-        http_post(gateway.addr, &activate, Some(&a.admin_session), &json!({})).await;
-    assert_eq!(status, 200, "{text}");
-    assert!(
-        serde_json::from_str::<ProviderAccountSummary>(&text)
-            .unwrap()
-            .active
-    );
+    // The owner revokes their own.
     let (status, _) = http_post(gateway.addr, &revoke, Some(&a.admin_session), &json!({})).await;
     assert_eq!(status, 204);
     assert!(listed(&gateway, &a.admin_session).await.is_empty());

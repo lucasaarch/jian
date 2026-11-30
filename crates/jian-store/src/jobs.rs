@@ -255,6 +255,9 @@ pub enum Failure {
     /// Trying again cannot help (a payload that does not parse, a tenant that is gone): `dead`
     /// at once.
     Permanent,
+    /// It could not begin yet: `queued` again after this long, with the attempt given back, so a
+    /// job that only waits never runs out of them.
+    Later(Duration),
 }
 
 /// Checks what a caller gave before it reaches SQL.

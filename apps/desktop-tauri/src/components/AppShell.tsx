@@ -1,24 +1,26 @@
 import type { AgentSummary } from '@jian/protocol';
-import { motion, useReducedMotion } from 'motion/react';
 import { useNavigation } from '../hooks/useNavigation';
+import { useLiveThreads } from '../hooks/useThreads';
 import { AgentFace } from './AgentFace';
-import { AgentHero } from './AgentHero';
+import { AgentHome } from './chat/AgentHome';
 import { HistoryButtons } from './shell/HistoryButtons';
 import { Shell } from './shell/Shell';
 import { Inspector, Sidebar, ToolbarItem } from './shell/slots';
-
-const settle = [0.23, 1, 0.32, 1] as const;
+import { agentRoles } from './welcome/agentRoles';
 
 export function AppShell({
+  gatewayUrl,
   agents,
   initialAgentId,
   entering = false,
 }: {
+  gatewayUrl: string;
   agents: AgentSummary[];
   initialAgentId?: string;
   /** Whether it opens around an agent that just arrived, and not on a plain start. */
   entering?: boolean;
 }) {
+  useLiveThreads(gatewayUrl);
   const navigation = useNavigation(initialAgentId ?? agents[0]?.id ?? '');
   const selected = agents.find((agent) => agent.id === navigation.place) ?? agents[0];
 
@@ -30,7 +32,19 @@ export function AppShell({
       <ToolbarItem placement="navigation">
         <HistoryButtons navigation={navigation} />
       </ToolbarItem>
-      {selected ? <AgentHome agent={selected} entering={entering} /> : null}
+      {selected ? (
+        <>
+          <ToolbarItem placement="principal">
+            <span className="pointer-events-none truncate text-[13px] text-muted">
+              {selected.name}
+            </span>
+          </ToolbarItem>
+          <Inspector>
+            <AgentDetails agent={selected} />
+          </Inspector>
+          <AgentHome gatewayUrl={gatewayUrl} agent={selected} entering={entering} />
+        </>
+      ) : null}
     </Shell>
   );
 }
@@ -65,37 +79,9 @@ function AgentList({
   );
 }
 
-function AgentHome({ agent, entering }: { agent: AgentSummary; entering: boolean }) {
-  const still = useReducedMotion() ?? false;
-
-  return (
-    <>
-      <ToolbarItem placement="principal">
-        <span className="pointer-events-none truncate text-[13px] text-muted">{agent.name}</span>
-      </ToolbarItem>
-      <Inspector>
-        <AgentDetails agent={agent} />
-      </Inspector>
-      <motion.div layoutScroll className="flex-1 overflow-x-hidden overflow-y-auto overscroll-none">
-        <div className="grid min-h-full place-items-center px-5 pt-1 pb-12">
-          <div className="grid w-full justify-items-center gap-4 text-center">
-            <AgentHero agent={agent} place="shell" faceClassName="size-32 text-5xl font-semibold" />
-            <motion.p
-              className="max-w-md text-sm leading-relaxed text-muted select-none"
-              initial={entering && !still ? { opacity: 0, y: 10 } : false}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ duration: 0.7, delay: 0.55, ease: settle }}
-            >
-              {agent.description}
-            </motion.p>
-          </div>
-        </div>
-      </motion.div>
-    </>
-  );
-}
-
 function AgentDetails({ agent }: { agent: AgentSummary }) {
+  const role = agentRoles.find(({ id }) => id === agent.role);
+
   return (
     <>
       <ToolbarItem placement="start">
@@ -106,6 +92,12 @@ function AgentDetails({ agent }: { agent: AgentSummary }) {
           <dt>Description</dt>
           <dd>{agent.description || 'None yet.'}</dd>
         </div>
+        {role ? (
+          <div>
+            <dt>Role</dt>
+            <dd>{role.name}</dd>
+          </div>
+        ) : null}
         {agent.instructions ? (
           <div>
             <dt>Instructions</dt>

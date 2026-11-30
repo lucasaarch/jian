@@ -8,19 +8,27 @@
 use axum::Json;
 use axum::extract::{Path, State};
 use axum::http::StatusCode;
+use jian_llm::Effort;
 use jian_protocol::agents::{AgentModelView, SetAgentModelRequest};
-use jian_store::AgentModel;
+use jian_store::{AgentModel, ProviderAccount};
 
 use crate::AppState;
+use crate::account_models::in_use;
 use crate::auth::Principal;
 use crate::http::{Refusal, forbidden, refuse, tenant_ctx};
 use crate::skills::seen_agent;
 use crate::workspace::{failure, viewer};
 
-fn view(model: Option<AgentModel>) -> AgentModelView {
+/// The choice as it stands now: another account of the same vendor may be the active one since.
+fn view(accounts: &[ProviderAccount], chosen: Option<AgentModel>) -> AgentModelView {
+    let account_id = chosen
+        .as_ref()
+        .map(|m| in_use(accounts, &m.account).map_or_else(|| m.account.clone(), |a| a.id.clone()));
     AgentModelView {
-        account_id: model.as_ref().map(|m| m.account.clone()),
-        model: model.map(|m| m.model),
+        account_id,
+        effort: chosen.as_ref().and_then(|m| m.effort.clone()),
+        fast: chosen.as_ref().is_some_and(|m| m.fast),
+        model: chosen.map(|m| m.model),
     }
 }
 
@@ -38,7 +46,12 @@ pub(crate) async fn get(
         .agent_model(&ctx, &agent)
         .await
         .map_err(|e| failure(&e))?;
-    Ok(Json(view(model)))
+    let accounts = app
+        .db
+        .provider_accounts(&ctx)
+        .await
+        .map_err(|e| failure(&e))?;
+    Ok(Json(view(&accounts, model)))
 }
 
 /// `PUT /v1/agents/{id}/model`.
@@ -57,18 +70,28 @@ pub(crate) async fn put(
         ));
     }
     let bad = |why: &str| refuse(StatusCode::BAD_REQUEST, "invalid_input", why);
+    let accounts = app
+        .db
+        .provider_accounts(&ctx)
+        .await
+        .map_err(|e| failure(&e))?;
     let chosen = match (body.account_id, body.model) {
         (None, None) => None,
         (Some(account), Some(model)) if !model.trim().is_empty() => {
-            let accounts = app
-                .db
-                .provider_accounts(&ctx)
-                .await
-                .map_err(|e| failure(&e))?;
             if !accounts.iter().any(|a| a.id == account) {
                 return Err(bad("that provider account is not in this workspace"));
             }
-            Some(AgentModel { account, model })
+            if let Some(effort) = &body.effort
+                && Effort::parse(effort).is_none()
+            {
+                return Err(bad("that is not a reasoning level"));
+            }
+            Some(AgentModel {
+                account,
+                model,
+                effort: body.effort,
+                fast: body.fast,
+            })
         }
         _ => return Err(bad("give an account and a model, or neither")),
     };
@@ -76,5 +99,5 @@ pub(crate) async fn put(
         .set_agent_model(&ctx, &agent, chosen.as_ref())
         .await
         .map_err(|e| failure(&e))?;
-    Ok(Json(view(chosen)))
+    Ok(Json(view(&accounts, chosen)))
 }

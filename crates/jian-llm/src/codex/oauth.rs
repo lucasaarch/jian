@@ -70,7 +70,7 @@ impl CodexAuth {
         Ok(Self {
             client: client(http)?,
             origin: crate::clean_base_url(origin)?,
-            timeout: http.first_byte_timeout,
+            timeout: http.json_timeout,
         })
     }
 

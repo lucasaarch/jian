@@ -8,7 +8,9 @@ use jian_core::ModelInfo;
 use serde_json::{Value, json};
 
 use crate::decode::{Decoder, EventStream, count, cut_short, parse, stream_failure};
+use crate::deferral::{self, Form};
 use crate::listing;
+use crate::openrouter;
 use crate::sse::SseEvent;
 use crate::transport::{HttpConfig, Transport};
 use crate::{Event, LlmError, Part, Provider, Request, Role, StopReason, ToolCall, Usage};
@@ -18,6 +20,10 @@ use crate::{Event, LlmError, Part, Provider, Request, Role, StopReason, ToolCall
 pub struct Compatible {
     http: Transport,
     base_url: String,
+    /// The header that names the conversation, where the server asks for one.
+    affinity: Option<&'static str>,
+    /// Whether the server takes OpenRouter's cache marks; another may refuse the field.
+    marks: bool,
 }
 
 impl Compatible {
@@ -25,7 +31,22 @@ impl Compatible {
         Ok(Self {
             http: Transport::new(http, key)?,
             base_url,
+            affinity: None,
+            marks: false,
         })
+    }
+
+    /// The same marking what is to be cached, for the models that cache nothing else.
+    pub(crate) fn marking_caches(mut self) -> Self {
+        self.marks = true;
+        self
+    }
+
+    /// The same naming the conversation of each request in `header`. xAI reads its cache only
+    /// for one it can tell from the others.
+    pub(crate) fn with_affinity(mut self, header: &'static str) -> Self {
+        self.affinity = Some(header);
+        self
     }
 }
 
@@ -35,13 +56,26 @@ impl Provider for Compatible {
             let url = format!("{}/chat/completions", self.base_url);
             let authorization = format!("Bearer {}", self.http.key());
             // A local server has no key; a header with nothing after `Bearer` would be refused.
-            let headers: Vec<(&str, &str)> = if self.http.key().is_empty() {
+            let mut headers: Vec<(&str, &str)> = if self.http.key().is_empty() {
                 Vec::new()
             } else {
                 vec![("authorization", authorization.as_str())]
             };
+            if let (Some(header), Some(cache)) = (self.affinity, &request.params.cache) {
+                headers.push((header, &cache.key));
+            }
+            let held = if self.marks {
+                openrouter::held(request)
+            } else {
+                None
+            };
             self.http
-                .stream(&url, &headers, &body(request), ChatDecoder::default())
+                .stream(
+                    &url,
+                    &headers,
+                    &body(request, held.as_ref()),
+                    ChatDecoder::default(),
+                )
                 .await
         })
     }
@@ -61,7 +95,8 @@ impl Provider for Compatible {
     }
 }
 
-fn body(request: &Request) -> Value {
+/// The body, with cache marks when `held` says how those kept between turns are written.
+fn body(request: &Request, held: Option<&Value>) -> Value {
     let params = &request.params;
     let mut messages = Vec::new();
     let system: Vec<&str> = request.system.iter().map(|b| b.text.as_str()).collect();
@@ -69,7 +104,10 @@ fn body(request: &Request) -> Value {
         messages.push(json!({ "role": "system", "content": system.join("\n\n") }));
     }
     for message in &request.messages {
-        push_message(&mut messages, message);
+        push_message(&mut messages, message, held);
+    }
+    if let Some(held) = held {
+        openrouter::mark(&mut messages, request, held);
     }
     let mut body = json!({
         "model": request.model,
@@ -79,15 +117,15 @@ fn body(request: &Request) -> Value {
         "max_tokens": params.max_tokens,
         "messages": messages,
     });
-    if !request.tools.is_empty() {
-        body["tools"] = request
-            .tools
+    let tools = deferral::listed(request, Form::Narrow);
+    if !tools.is_empty() {
+        body["tools"] = tools
             .iter()
-            .map(|tool| {
+            .map(|(tool, _)| {
                 json!({ "type": "function", "function": {
                     "name": tool.name,
                     "description": tool.description,
-                    "parameters": tool.input_schema,
+                    "parameters": deferral::schema(tool),
                 }})
             })
             .collect();
@@ -102,18 +140,26 @@ fn body(request: &Request) -> Value {
 
 /// A neutral message as one or more chat messages: a result is a `tool` message of its own, and
 /// the calls of an assistant turn ride on that turn's message.
-fn push_message(messages: &mut Vec<Value>, message: &crate::Message) {
+fn push_message(messages: &mut Vec<Value>, message: &crate::Message, held: Option<&Value>) {
     let mut content = Vec::new();
     let mut calls = Vec::new();
     for part in &message.parts {
         match part {
             Part::Text(block) if block.text.is_empty() => {}
-            Part::Text(block) => content.push(json!({ "type": "text", "text": block.text })),
+            Part::Text(block) => {
+                let mut text = json!({ "type": "text", "text": block.text });
+                if block.cache
+                    && let Some(mark) = held
+                {
+                    text["cache_control"] = mark.clone();
+                }
+                content.push(text);
+            }
             Part::Image { media_type, data } => content.push(json!({
                 "type": "image_url",
                 "image_url": { "url": format!("data:{media_type};base64,{data}") },
             })),
-            Part::Thinking { .. } => {}
+            Part::Thinking { .. } | Part::RedactedThinking(_) => {}
             Part::ToolUse { id, name, input } => calls.push(json!({
                 "id": id,
                 "type": "function",
@@ -137,7 +183,9 @@ fn push_message(messages: &mut Vec<Value>, message: &crate::Message) {
     // plain text goes as a string, which the oldest servers need.
     let content = match (content.as_slice(), message.role) {
         ([], _) => Value::Null,
-        ([only], _) if only["type"] == "text" => only["text"].clone(),
+        ([only], _) if only["type"] == "text" && only.get("cache_control").is_none() => {
+            only["text"].clone()
+        }
         (_, _) => Value::Array(content),
     };
     let mut chat = json!({ "role": role, "content": content });
@@ -212,6 +260,7 @@ impl Decoder for ChatDecoder {
                 output_tokens: count(usage, "completion_tokens"),
                 cache_read_tokens: cached,
                 cache_write_tokens: 0,
+                cache_write_hour_tokens: 0,
             });
         }
         let Some(choice) = data["choices"].get(0) else {

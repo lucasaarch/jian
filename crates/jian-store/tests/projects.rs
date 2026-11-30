@@ -42,6 +42,7 @@ async fn agent(db: &Database, side: &Side) -> Agent {
         &NewAgent {
             name: "helper".to_owned(),
             description: String::new(),
+            role: None,
             instructions: String::new(),
             avatar: None,
             visibility: Visibility::Workspace,

@@ -21,6 +21,7 @@
 //! A run that ends `done` in the thread of a chat channel sends what it said to that chat
 //! ([`crate::ChannelHub::deliver_answer`]), once: the run is terminal after it.
 
+use std::future::pending;
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -33,16 +34,18 @@ use jian_protocol::client::DeltaPayload;
 use jian_protocol::runs::RunDelta;
 pub use jian_runtime::RUN_KIND;
 use jian_runtime::{
-    ArtifactEvent, MAX_SUBAGENT_DEPTH, MachineSlot, ModelRef, OBJECTIVE_TOOLS, Outcome, RunConfig,
-    RunEvent, RunEvents, Runner, SUBAGENT_TOOLS, standard_tools, system_now_ms,
+    ARTIFACT_TOOLS, ArtifactEvent, MAX_SUBAGENT_DEPTH, MachineSlot, ModelRef, OBJECTIVE_TOOLS,
+    Outcome, RunConfig, RunEvent, RunEvents, Runner, SUBAGENT_TOOLS, WAKE_TOOLS, standard_tools,
+    system_now_ms,
 };
 use jian_skills::Catalog;
 use jian_store::{
     Database, NewEvent, Proactivity, RUN_FAILED_EVENT, Run, RunLease, RunOrigin, RunState,
-    StoreError, TenantCtx,
+    StoreError, SubagentTier, TenantCtx,
 };
 
 use serde_json::json;
+use tokio::sync::broadcast;
 
 use crate::artifact_events::{announce_created_with, announce_reshared, announce_version};
 use crate::auto_continue::{after_run, still_wanted};
@@ -62,8 +65,12 @@ use crate::{JobContext, JobError, JobHandler, Model, ModelSource};
 /// given back when the run ends, and only a crash leaves it to expire.
 const LEASE_MS: i64 = 60 * 60 * 1000;
 
-/// How often a running run looks for a stop asked on another instance.
-const STOP_POLL: Duration = Duration::from_millis(150);
+/// How long a run over the concurrency limit waits before it asks for a place again.
+const LEASE_WAIT: Duration = Duration::from_millis(500);
+
+/// How often a running run looks for a stop nobody told it of. A stop is told at once, on any
+/// instance; this is how long one whose notice was lost takes to be found.
+const STOP_POLL: Duration = Duration::from_secs(2);
 
 /// Runs the agent runs of the jobs it is given.
 pub struct AgentRunner {
@@ -131,6 +138,13 @@ impl AgentRunner {
         self
     }
 
+    /// The same telling agents the time in this IANA zone.
+    #[must_use]
+    pub fn with_time_zone(mut self, zone: &str) -> Self {
+        zone.clone_into(&mut self.config.time_zone);
+        self
+    }
+
     /// The same with other limits.
     #[must_use]
     pub fn with_config(mut self, config: RunConfig) -> Self {
@@ -164,12 +178,7 @@ impl AgentRunner {
         let runner = Runner {
             db,
             ctx,
-            model: ModelRef {
-                provider: model.provider.as_ref(),
-                kind: model.kind,
-                model: &model.model,
-                context_window: model.context_window,
-            },
+            model: model_ref(model),
             tools: &tools,
             catalog: &self.catalog,
             machine: &machine,
@@ -177,12 +186,12 @@ impl AgentRunner {
             config: &self.config,
             now: system_now_ms,
         };
+        // Before the first look, so a stop asked between that and the waiting is heard.
+        let mut notices = db.run_stop_notices();
         let stopped = async {
-            loop {
-                tokio::time::sleep(STOP_POLL).await;
-                if db.run_stop_requested(ctx, &run.id).await.unwrap_or(false) {
-                    return;
-                }
+            while !db.run_stop_requested(ctx, &run.id).await.unwrap_or(false) {
+                // Either way the row is what says it: a notice is only a reason to look.
+                let _ = tokio::time::timeout(STOP_POLL, told_to_stop(&mut notices, &run.id)).await;
             }
         };
         let work = async {
@@ -206,6 +215,32 @@ impl AgentRunner {
             tracing::warn!(%error, "could not record a run's machine time");
         }
         finish
+    }
+}
+
+/// Waits for a notice that may be about `run`.
+async fn told_to_stop(notices: &mut broadcast::Receiver<String>, run: &str) {
+    loop {
+        match notices.recv().await {
+            Ok(id) if id == run => return,
+            Ok(_) => {}
+            // Some were missed: one of them may have been this run's.
+            Err(broadcast::error::RecvError::Lagged(_)) => return,
+            Err(broadcast::error::RecvError::Closed) => pending().await,
+        }
+    }
+}
+
+fn model_ref(model: &Model) -> ModelRef<'_> {
+    ModelRef {
+        provider: model.provider.as_ref(),
+        kind: model.kind,
+        model: &model.model,
+        context_window: model.context_window,
+        max_output: model.max_output,
+        effort: model.effort,
+        fast: model.fast,
+        price: model.price,
     }
 }
 
@@ -290,6 +325,16 @@ impl RunEvents for Listener<'_> {
                         run_id: self.run.id.clone(),
                         thread_id: self.run.thread.to_string(),
                         text,
+                        restarted: false,
+                    };
+                    self.send(DeltaPayload::RunDelta(delta)).await;
+                }
+                RunEvent::Restarted => {
+                    let delta = RunDelta {
+                        run_id: self.run.id.clone(),
+                        thread_id: self.run.thread.to_string(),
+                        text: String::new(),
+                        restarted: true,
                     };
                     self.send(DeltaPayload::RunDelta(delta)).await;
                 }
@@ -312,8 +357,24 @@ impl RunEvents for Listener<'_> {
     }
 }
 
-/// The tools a run has. A subagent's thread keeps no objective of its own (it works for another
-/// run's), and one at the deepest level hands nothing on. A run a wake started (`origin = wake`)
+/// The agent's own memory, which is told and kept in its conversations.
+const MEMORY_TOOLS: [&str; 3] = ["remember", "recall", "forget"];
+
+/// The same set with what a subagent's work needs: it answers the run that asked, so it keeps
+/// nothing of its own for later, meets no people and makes nothing for one to look at.
+fn for_a_subagent(tools: jian_runtime::Tools) -> jian_runtime::Tools {
+    let people = people_tools(None);
+    let people: Vec<&str> = people.iter().map(|tool| tool.name()).collect();
+    tools
+        .without(&OBJECTIVE_TOOLS)
+        .without(&MEMORY_TOOLS)
+        .without(&ARTIFACT_TOOLS)
+        .without(&WAKE_TOOLS)
+        .without(&people)
+}
+
+/// The tools a run has. A subagent has those its work may need (`for_a_subagent`), and one
+/// at the deepest level hands nothing on. A run a wake started (`origin = wake`)
 /// has every tool only when its agent is in `act` mode; otherwise it has the read-only ones, so
 /// what it says is a suggestion. This is a filter on the tool list, not a line in a prompt: a
 /// call to a tool outside it is refused as an unknown tool. What cannot be read is taken the
@@ -358,7 +419,7 @@ async fn tools_for(
         }
     }
     if depth > 0 {
-        tools = tools.without(&OBJECTIVE_TOOLS);
+        tools = for_a_subagent(tools);
     }
     if depth >= MAX_SUBAGENT_DEPTH {
         tools = tools.without(&SUBAGENT_TOOLS);
@@ -486,7 +547,11 @@ impl AgentRunner {
                 tracing::warn!(%error, "could not read an agent's model; using the default");
                 None
             });
-        let finish = match self.models.model_for(tenant, chosen).await {
+        let model = match subagent_tier(db, tenant, run).await {
+            Some(tier) => self.models.tier_for(tenant, chosen, tier).await,
+            None => self.models.model_for(tenant, chosen).await,
+        };
+        let finish = match model {
             Some(model) => Box::pin(self.run(db, tenant, run, &model)).await,
             None => Finish::Failed("no model is set up to answer with".to_owned()),
         };
@@ -526,6 +591,21 @@ impl AgentRunner {
     }
 }
 
+/// How much model a subagent's run was said to need; `None` for any other run. One that cannot be
+/// read is the middle one, which is never above what the agent itself answers with.
+async fn subagent_tier(db: &Database, tenant: &TenantCtx, run: &Run) -> Option<SubagentTier> {
+    if run.origin != RunOrigin::Subagent {
+        return None;
+    }
+    match db.subagent_of_run(tenant, &run.id).await {
+        Ok(sub) => sub.map(|sub| sub.tier),
+        Err(error) => {
+            tracing::warn!(%error, "could not read a subagent's tier");
+            Some(SubagentTier::Standard)
+        }
+    }
+}
+
 /// A scheduled run's end goes to the schedule's `last_error` (cleared when it went well).
 async fn say_on_schedule(db: &Database, tenant: &TenantCtx, run: &Run, error: Option<&str>) {
     let result = match db.run_schedule(tenant, &run.id).await {
@@ -557,14 +637,16 @@ async fn tell_the_agent_it_failed(db: &Database, tenant: &TenantCtx, run: &Run, 
     }
 }
 
-/// A place under the tenant's concurrency limit, or a job error that tries again.
+/// A place under the tenant's concurrency limit, or a job error that tries again: for as long as it
+/// takes when there is none, since a run whose job gave up would stay queued and keep its thread
+/// from ever having another.
 async fn lease(db: &Database, tenant: &TenantCtx) -> Result<RunLease, JobError> {
     match db
         .acquire_run_lease(tenant, LEASE_MS, system_now_ms())
         .await
     {
         Ok(lease) => Ok(lease),
-        Err(StoreError::QuotaExceeded(_)) => Err(JobError::retry("too many runs at once")),
+        Err(StoreError::QuotaExceeded(_)) => Err(JobError::Later(LEASE_WAIT)),
         Err(error) => Err(JobError::retry(error.to_string())),
     }
 }

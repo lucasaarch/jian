@@ -15,10 +15,11 @@ use axum::extract::{Path, State};
 use axum::http::StatusCode;
 use jian_core::{MessageParts, cap_tool_result};
 use jian_protocol::client::DeltaPayload;
-use jian_protocol::subagents::{SubagentStateView, SubagentView, SubagentsPage};
+use jian_protocol::subagents::{SubagentStateView, SubagentTierView, SubagentView, SubagentsPage};
 use jian_runtime::queue_resume;
 use jian_store::{
-    Database, Run, RunOrigin, RunState, StoreError, Subagent, SubagentState, TenantCtx, ThreadId,
+    Database, Run, RunOrigin, RunState, StoreError, Subagent, SubagentState, SubagentTier,
+    TenantCtx, ThreadId,
 };
 
 use crate::AppState;
@@ -50,6 +51,11 @@ pub(crate) fn subagent_view(sub: &Subagent) -> SubagentView {
         brief: sub.brief.clone(),
         depth: sub.depth,
         wait: sub.wait,
+        tier: match sub.tier {
+            SubagentTier::Light => SubagentTierView::Light,
+            SubagentTier::Standard => SubagentTierView::Standard,
+            SubagentTier::Deep => SubagentTierView::Deep,
+        },
         state: state_view(sub.state),
         report: sub.report.clone(),
         created_at: sub.created_at.clone(),

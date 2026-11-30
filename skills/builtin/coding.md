@@ -2,7 +2,7 @@
 name: coding
 description: Use when asked to read, search, change or run code or files on the machine you work on.
 license: Apache-2.0
-requires-tools: read_file, list_directory, find_files, search_files, edit_file, write_file, apply_patch, run_script, shell, process_output, stop_process
+requires-tools: read_file, list_directory, find_files, search_files, edit_file, write_file, apply_patch, run_script, shell, process_output, stop_process, read_result
 ---
 
 # Coding on a machine
@@ -15,7 +15,8 @@ paths start in your folder there.
 - `search_files` finds text by regular expression, `find_files` finds names by glob and
   `list_directory` shows a folder. Start with these; do not read whole trees.
 - `read_file` numbers the lines. Pass `offset` and `limit` for a range of a long file, or `paths`
-  to read several files in one call. The end of an answer says where to continue.
+  to read several files in one call. A long file is shown up to a line, and the
+  end of the answer says where to continue.
 
 ## Change
 
@@ -34,6 +35,13 @@ paths start in your folder there.
   `timeout_ms` (at most 120 000).
 - `shell` with `background: true` starts a job that outlives the call and answers with a job id.
   `process_output` shows its status and the end of its output; `stop_process` ends it. Jobs belong
-  to the run that started them.
-- Long output is cut for you from the start: the end is what you see. Print less, or filter it.
+  to the run that started them. When all that is left is to wait for a job, pass `wait_ms` (at most
+  120 000) to `process_output`: it answers as soon as the job ends.
+- Long output is cut for you. The cut says how much is missing and names a result: read the rest
+  with `read_result`, with `find` for a word or from an `offset`, instead of running the command
+  again. A result is kept for some days and the newest ones of a conversation; printing less is
+  still better.
+- The guard rail reads a command before it runs, and the script of this run that it names. Say
+  plainly what a command does: one that hides it, or runs a program straight from the network, is
+  refused. Files of credentials (`.env`, keys) are not shown.
 - Check what you changed: run the tests or the build before you say it works.

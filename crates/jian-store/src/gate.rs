@@ -32,8 +32,8 @@ pub struct TenantLimits {
     /// The longest a transaction may sit idle between statements before Postgres ends its
     /// connection: a request that died holding a transaction open frees its connection.
     pub idle_in_transaction_timeout: Duration,
-    /// How many connections the tenant may hold at once: half the pool, so one tenant can never
-    /// take it all.
+    /// How many connections the tenant may hold at once: never the whole pool, so one tenant
+    /// cannot keep the others out.
     pub max_connections: usize,
     /// How long a tenant already at its limit waits for one of its own connections to free up
     /// before [`StoreError::TenantBusy`].
@@ -45,7 +45,7 @@ impl Default for TenantLimits {
         Self {
             statement_timeout: Duration::from_secs(30),
             idle_in_transaction_timeout: Duration::from_secs(60),
-            max_connections: crate::database::MAX_CONNECTIONS as usize / 2,
+            max_connections: crate::database::TENANT_CONNECTIONS,
             wait: Duration::from_secs(5),
         }
     }

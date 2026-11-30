@@ -1,4 +1,5 @@
-//! Compaction: one provider call that turns the older part of a thread into a summary.
+//! Compaction: one provider call that turns the older part of a thread into a summary. It is sent
+//! what a turn would be sent of that part, not all that is stored of it.
 //!
 //! [`Compactor::compact`] keeps the newest `keep_recent` messages as they are and summarizes
 //! everything between the latest checkpoint and them, together with the previous summary, then
@@ -13,18 +14,20 @@
 //! recorded after, whatever the model's answer.
 
 use futures_util::StreamExt as _;
-use jian_core::ProviderKind;
+use jian_core::{ModelPrice, ProviderKind};
 use jian_llm::{Event, LlmError, Message, Params, Provider, Request, StopReason, TextBlock};
-use jian_store::{Database, NewJob, StoreError, TenantCtx, ThreadId, TokenCounts};
+use jian_store::{
+    AgentId, Database, NewJob, StoreError, TenantCtx, ThreadId, TokenCounts, UsageOf,
+};
 
-use crate::context::{History as _, PAGE, StoreHistory};
+use crate::context::{History as _, PAGE, Recalled, StoreHistory};
 
 /// The kind of job that compacts a thread.
 pub const THREAD_COMPACT_KIND: &str = "thread.compact";
 /// How long a compaction's claim holds before another may take it over, in milliseconds.
 pub const CLAIM_TTL_MS: i64 = 5 * 60 * 1000;
 /// The most tokens a summary may take.
-const SUMMARY_TOKENS: u32 = 1024;
+const SUMMARY_TOKENS: u32 = 8_192;
 
 const INSTRUCTIONS: &str = "You compress a conversation so that the assistant can go on with it \
      later. Write a summary of what is below, in the language it is in: the facts, decisions, \
@@ -71,6 +74,10 @@ pub struct Compactor<'a, P: Provider + ?Sized> {
     pub kind: ProviderKind,
     /// The provider's id of the model that writes the summary.
     pub model: &'a str,
+    /// What it costs, when that is known.
+    pub price: Option<&'a ModelPrice>,
+    /// The agent whose conversation it is, when the caller knows.
+    pub agent: Option<&'a AgentId>,
     /// How many of the newest messages stay out of the summary.
     pub keep_recent: usize,
 }
@@ -103,9 +110,13 @@ impl<P: Provider + ?Sized> Compactor<'_, P> {
         // The whole tail, newest first. It is bounded: the trigger fires when it reaches the
         // model's window, and this is the only place that reads it all.
         let mut tail = Vec::new();
+        let mut recalled = Recalled::default();
         let mut before = None;
         loop {
-            let page = history.page(thread, floor, before, PAGE).await?;
+            let mut page = history.page(thread, floor, before, PAGE).await?;
+            for row in &mut page {
+                recalled.render(row);
+            }
             let full = page.len() >= PAGE as usize;
             before = page.last().map(|r| r.seq);
             tail.extend(page);
@@ -174,12 +185,18 @@ impl<P: Provider + ?Sized> Compactor<'_, P> {
         }
         // The call was made and paid for, whatever came of it.
         self.db
-            .record_usage(
+            .record_usage_of(
                 self.ctx,
                 self.kind,
                 self.model,
                 counts,
-                Some(THREAD_COMPACT_KIND),
+                &UsageOf {
+                    source: Some(THREAD_COMPACT_KIND),
+                    thread: Some(thread),
+                    agent: self.agent,
+                    price: self.price,
+                    ..UsageOf::default()
+                },
             )
             .await?;
         let summary = summary.trim();
@@ -198,22 +215,25 @@ impl<P: Provider + ?Sized> Compactor<'_, P> {
     }
 }
 
-/// Queues a `thread.compact` job when the thread has grown to the compaction point. One job per
+/// Queues a `thread.compact` job, written with `agent`'s model, when the thread hardly fits its
+/// next turn. `window` and `output` are the tokens that model reads and writes at once. One job per
 /// thread and newest message (the key says both), so asking after every message queues it once.
 /// `true` when a job was queued by this call.
 pub async fn queue_compaction_if_due(
     db: &Database,
     ctx: &TenantCtx,
     thread: &ThreadId,
-    context_window: u32,
+    agent: &AgentId,
+    window: u32,
+    output: u32,
 ) -> Result<bool, StoreError> {
-    if !crate::context::should_compact(db, ctx, thread, context_window).await? {
+    if !crate::context::should_compact(db, ctx, thread, window, output).await? {
         return Ok(false);
     }
     let last = db.last_seq(ctx, thread).await?;
     let job = NewJob::new(
         THREAD_COMPACT_KIND,
-        serde_json::json!({ "threadId": thread.as_str() }),
+        serde_json::json!({ "threadId": thread.as_str(), "agentId": agent.as_str() }),
     )
     .idempotent(format!("compact:{thread}:{last}"));
     Ok(db.enqueue_job(ctx, job).await?.created)

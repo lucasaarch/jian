@@ -61,12 +61,18 @@ fn numbered(text: &str, first: usize) -> String {
     out
 }
 
+/// Room for the line that says where a read stopped.
+const READ_ON: usize = 96;
+
+/// One file from line `from`, up to `limit` lines, and as many whole lines of it as fit `room`
+/// bytes: a file cut at a line is read on from there, where one with its middle left out is not.
 async fn read_one(
     machine: &dyn Machine,
     slot: &MachineSlot,
     path: &str,
     from: usize,
     limit: usize,
+    room: usize,
 ) -> Result<String, String> {
     let op = FilesOp::Read {
         path: path.to_owned(),
@@ -88,8 +94,15 @@ async fn read_one(
     if total_lines == 0 {
         return Ok("(empty file)".to_owned());
     }
-    let shown = text.split_inclusive('\n').count();
-    let mut out = numbered(&text, first_line);
+    let (mut shown, mut out) = (0, String::new());
+    for line in numbered(&text, first_line).split_inclusive('\n') {
+        // The first line goes whole however long it is: nothing else would be read from there.
+        if shown > 0 && out.len() + line.len() + READ_ON > room {
+            break;
+        }
+        out.push_str(line);
+        shown += 1;
+    }
     if shown == 0 {
         let _ = write!(
             out,
@@ -107,11 +120,12 @@ async fn read_one(
 }
 
 /// `read_file`: one `path` or several `paths`, from line `offset` (1-based), at most `limit` lines
-/// each.
+/// each and as much of them as fits `room` bytes in all.
 pub async fn read(
     machine: &dyn Machine,
     slot: &MachineSlot,
     input: &Value,
+    room: usize,
 ) -> Result<String, String> {
     let mut paths: Vec<&str> = Vec::new();
     if let Some(path) = input.get("path").and_then(Value::as_str) {
@@ -128,11 +142,15 @@ pub async fn read(
     let from = number(input, "offset")?.unwrap_or(1).max(1);
     let limit = number(input, "limit")?.unwrap_or(READ_LINES).max(1);
     if let [path] = paths[..] {
-        return read_one(machine, slot, path, from, limit).await;
+        return read_one(machine, slot, path, from, limit, room).await;
     }
     let mut out = String::new();
-    for path in paths {
-        let body = read_one(machine, slot, path, from, limit)
+    let count = paths.len();
+    for (at, path) in paths.into_iter().enumerate() {
+        // What a short file leaves goes to the ones after it.
+        let share = room.saturating_sub(out.len()) / (count - at);
+        let share = share.saturating_sub(path.len() + 16);
+        let body = read_one(machine, slot, path, from, limit, share)
             .await
             .unwrap_or_else(|error| format!("error: {error}"));
         let _ = write!(out, "==> {path} <==\n{body}\n\n");

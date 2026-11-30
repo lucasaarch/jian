@@ -49,6 +49,10 @@ impl ModelSource for Source {
                 kind: ProviderKind::Anthropic,
                 model: "fake".to_owned(),
                 context_window: 100_000,
+                max_output: 8_192,
+                effort: None,
+                fast: false,
+                price: None,
             })
         })
     }
@@ -79,6 +83,7 @@ fn new_agent() -> NewAgent {
     NewAgent {
         name: "pear".to_owned(),
         description: String::new(),
+        role: None,
         instructions: "Be brief.".to_owned(),
         avatar: None,
         visibility: Visibility::Workspace,

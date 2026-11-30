@@ -4,6 +4,7 @@ import { expect, fireEvent, userEvent } from 'storybook/test';
 import { mac } from '../lib/platform';
 import { useShellStore } from '../stores/shellStore';
 import { mockTauri } from '../storybook/tauri';
+import { mockThreads } from '../storybook/threads';
 import { AppShell } from './AppShell';
 
 const mira: AgentSummary = {
@@ -14,6 +15,7 @@ const mira: AgentSummary = {
   visibility: 'private',
   createdBy: 'owner-synthetic',
   canManage: true,
+  role: 'developer',
   instructions: null,
   viewers: null,
   archived: false,
@@ -26,6 +28,7 @@ const meta = {
   component: AppShell,
   parameters: { layout: 'fullscreen' },
   beforeEach: () => {
+    mockThreads();
     useShellStore.setState({
       sidebarOpen: true,
       inspectorOpen: false,
@@ -39,6 +42,7 @@ const meta = {
     </div>
   ),
   args: {
+    gatewayUrl: 'http://example.test',
     agents: [
       mira,
       { ...mira, id: 'agent-synthetic-2', name: 'Theo', description: 'Keeps projects moving.' },
@@ -53,7 +57,7 @@ type Story = StoryObj<typeof meta>;
 export const SwitchAgent: Story = {
   play: async ({ canvas }) => {
     await userEvent.click(canvas.getByRole('button', { name: /Theo/ }));
-    await expect(canvas.getByRole('heading', { name: 'Theo' })).toBeInTheDocument();
+    await expect(await canvas.findByRole('heading', { name: 'Theo' })).toBeInTheDocument();
     await expect(canvas.getByRole('button', { name: /Theo/ })).toHaveAttribute(
       'aria-current',
       'page',
@@ -71,8 +75,8 @@ export const BackAndForward: Story = {
   },
   play: async ({ canvas }) => {
     const button = (name: string | RegExp) => canvas.getByRole('button', { name });
-    const shows = (name: string) =>
-      expect(canvas.getByRole('heading', { name })).toBeInTheDocument();
+    const shows = async (name: string) =>
+      expect(await canvas.findByRole('heading', { name })).toBeInTheDocument();
     await expect(button('Back')).toBeDisabled();
     // Still there with the sidebar away.
     await userEvent.click(button('Hide sidebar'));

@@ -9,6 +9,8 @@ import '../src/styles.css';
 sb.mock(import('../src/hooks/useTauri.ts'), { spy: true });
 sb.mock(import('../src/hooks/useGatewayConnection.ts'), { spy: true });
 sb.mock(import('../src/platform/gatewayApi.ts'), { spy: true });
+sb.mock(import('../src/platform/threadsApi.ts'), { spy: true });
+sb.mock(import('../src/platform/gatewaySocket.ts'), { spy: true });
 sb.mock(import('qrcode.react'), { spy: true });
 
 function ThemeWrapper({ theme, children }: { theme: 'light' | 'dark'; children?: ReactNode }) {

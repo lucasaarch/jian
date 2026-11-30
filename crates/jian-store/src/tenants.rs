@@ -3,7 +3,7 @@
 use sqlx::AssertSqlSafe;
 
 use crate::gate::TenantTx;
-use crate::platform::scope_to_tenant;
+use crate::platform::tenant_scope;
 use crate::{Database, StoreError, TenantCtx, TenantId};
 
 /// What [`Database::create_tenant`] found.
@@ -150,6 +150,7 @@ impl Database {
         self.verified.remove(id);
         self.deks.remove(id);
         self.gate.forget(id);
+        self.audiences.forget(id);
         tracing::info!(tenant = %id, "tenant deleted");
         Ok(())
     }
@@ -162,16 +163,12 @@ impl Database {
     /// still `RESET ROLE` (see the crate docs).
     pub async fn begin(&self, ctx: &TenantCtx) -> Result<TenantTx, StoreError> {
         let permit = self.gate.enter(ctx.id(), &self.limits).await?;
-        let mut tx = self
-            .pool
-            .begin()
-            .await
-            .map_err(StoreError::query("start a tenant transaction"))?;
-        scope_to_tenant(&mut tx, ctx.id()).await?;
-        sqlx::raw_sql(AssertSqlSafe(self.limits.settings_sql()))
-            .execute(&mut *tx)
-            .await
-            .map_err(StoreError::query("start a tenant transaction"))?;
+        let begin = format!(
+            "BEGIN; {}; {}",
+            tenant_scope(ctx.id()),
+            self.limits.settings_sql()
+        );
+        let mut tx = self.open_tx(&begin, "start a tenant transaction").await?;
         // Also here, not only in `tenant`: a context can outlive the migrations it was checked
         // against. A tenant already verified costs nothing.
         self.verify_in(&mut tx, ctx.id()).await?;

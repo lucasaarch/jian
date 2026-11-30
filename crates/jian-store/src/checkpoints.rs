@@ -44,15 +44,76 @@ pub struct HistoryRow {
     pub agent: Option<String>,
     /// The text of its text parts, joined by a blank line.
     pub text: String,
+    /// The run that wrote it, for a message a run wrote.
+    pub run: Option<String>,
+    /// The same text with what tools were given and returned cut short: how an older run is
+    /// remembered. What people and agents said is whole in both.
+    pub brief: String,
+    /// What it holds, part by part.
+    pub parts: Vec<MessagePart>,
 }
 
-/// How much of a thread is not yet in a checkpoint.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub struct TailSize {
-    /// Messages after the checkpoint.
-    pub messages: i64,
-    /// Their stored size in bytes.
-    pub bytes: i64,
+impl HistoryRow {
+    /// The text with only the parts at `places` cut short, as [`HistoryRow::brief`] has them.
+    #[must_use]
+    pub fn cut_at(&self, places: &[usize]) -> String {
+        as_text(&self.parts, self.seq, |at| places.contains(&at))
+    }
+}
+
+/// How much of a tool's input and of its result an older run keeps, in characters.
+const BRIEF_INPUT_CHARS: usize = 300;
+const BRIEF_RESULT_CHARS: usize = 400;
+
+/// Where `text` is cut to keep `chars` characters, if it is longer.
+fn cut_after(text: &str, chars: usize) -> Option<usize> {
+    text.char_indices().nth(chars).map(|(end, _)| end)
+}
+
+/// A message's seq, author's kind, agent, parts and key.
+type MessageRow = (i64, String, Option<String>, String, Option<String>);
+
+/// The run in a message's key, `run:<id>:<step>:<half>`.
+fn run_of(key: Option<&str>) -> Option<String> {
+    let id = key?.strip_prefix("run:")?.split(':').next()?;
+    Some(id.to_owned())
+}
+
+/// A message's parts as the plain text a model reads them in, with the tool parts `short` names
+/// cut. Tool parts are lines: a structured call kept in old history could lose its pair at the
+/// edge of the window. A result cut short says what it is read back by: `m`, the message's seq,
+/// and its place there.
+fn as_text(parts: &[MessagePart], seq: i64, short: impl Fn(usize) -> bool) -> String {
+    let cut = |at, text: &str, chars| cut_after(text, chars).filter(|_| short(at));
+    parts
+        .iter()
+        .enumerate()
+        .filter_map(|(at, part)| match part {
+            MessagePart::Text(text) => Some(text.clone()),
+            MessagePart::ToolCall { name, input, .. } => {
+                Some(match cut(at, input, BRIEF_INPUT_CHARS) {
+                    Some(end) => {
+                        let more = input.len() - end;
+                        format!("[tool call {name}({}… ({more} bytes more))]", &input[..end])
+                    }
+                    None => format!("[tool call {name}({input})]"),
+                })
+            }
+            MessagePart::ToolResult { text, is_error, .. } => {
+                let kind = if *is_error { "error" } else { "result" };
+                Some(match cut(at, text, BRIEF_RESULT_CHARS) {
+                    Some(end) => {
+                        let more = text.len() - end;
+                        let start = &text[..end];
+                        format!("[tool {kind}: {start}… ({more} bytes more: result m{seq}.{at})]")
+                    }
+                    None => format!("[tool {kind}: {text}]"),
+                })
+            }
+            MessagePart::Legacy { .. } => None,
+        })
+        .collect::<Vec<_>>()
+        .join("\n\n")
 }
 
 #[derive(sqlx::FromRow)]
@@ -104,8 +165,8 @@ impl Database {
     ) -> Result<Vec<HistoryRow>, StoreError> {
         let limit = i64::from(limit.clamp(1, MAX_HISTORY_PAGE));
         let mut tx = self.begin(ctx).await?;
-        let rows: Vec<(i64, String, Option<String>, String)> = sqlx::query_as(
-            "SELECT seq, author_kind, author_agent, parts::text FROM messages \
+        let rows: Vec<MessageRow> = sqlx::query_as(
+            "SELECT seq, author_kind, author_agent, parts::text, client_key FROM messages \
              WHERE thread_id = $1 AND seq > $2 AND seq < COALESCE($3, 9223372036854775807) \
                AND deleted_at IS NULL ORDER BY seq DESC LIMIT $4",
         )
@@ -117,54 +178,19 @@ impl Database {
         .await
         .map_err(StoreError::query("read the history"))?;
         let mut out = Vec::with_capacity(rows.len());
-        for (seq, author, agent, parts) in rows {
-            let text = decode_parts(&parts)?
-                .into_iter()
-                .filter_map(|part| match part {
-                    MessagePart::Text(text) => Some(text),
-                    // Tool parts reach the model as plain lines: a structured call kept in old
-                    // history could lose its pair at the edge of the window.
-                    MessagePart::ToolCall { name, input, .. } => {
-                        Some(format!("[tool call {name}({input})]"))
-                    }
-                    MessagePart::ToolResult { text, is_error, .. } => Some(if is_error {
-                        format!("[tool error: {text}]")
-                    } else {
-                        format!("[tool result: {text}]")
-                    }),
-                    MessagePart::Legacy { .. } => None,
-                })
-                .collect::<Vec<_>>()
-                .join("\n\n");
+        for (seq, author, agent, parts, key) in rows {
+            let parts = decode_parts(&parts)?;
             out.push(HistoryRow {
                 seq,
                 from_agent: author == "agent",
                 agent,
-                text,
+                text: as_text(&parts, seq, |_| false),
+                run: run_of(key.as_deref()),
+                brief: as_text(&parts, seq, |_| true),
+                parts,
             });
         }
         Ok(out)
-    }
-
-    /// How big the part of the thread after `after_seq` is, counted by the database without
-    /// reading the messages out.
-    pub async fn tail_size(
-        &self,
-        ctx: &TenantCtx,
-        thread: &ThreadId,
-        after_seq: i64,
-    ) -> Result<TailSize, StoreError> {
-        let mut tx = self.begin(ctx).await?;
-        let (messages, bytes): (i64, i64) = sqlx::query_as(
-            "SELECT count(*), COALESCE(sum(length(parts::text)), 0)::bigint FROM messages \
-             WHERE thread_id = $1 AND seq > $2 AND deleted_at IS NULL",
-        )
-        .bind(thread.as_str())
-        .bind(after_seq)
-        .fetch_one(&mut *tx)
-        .await
-        .map_err(StoreError::query("measure the history"))?;
-        Ok(TailSize { messages, bytes })
     }
 
     /// The `seq` of the thread's newest message, or 0.

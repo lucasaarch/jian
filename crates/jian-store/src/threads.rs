@@ -469,9 +469,9 @@ impl Database {
             return Err(StoreError::InvalidWorkspace("too many participants"));
         }
         insert_participant(&mut tx, thread.as_str(), who).await?;
-        tx.commit()
-            .await
-            .map_err(StoreError::query("add a participant"))?;
+        // An agent somebody in it does not see takes the thread from them.
+        self.commit_audience(Some(ctx.id()), "add a participant", tx.commit())
+            .await?;
         self.thread(ctx, viewer, thread).await
     }
 
@@ -536,7 +536,8 @@ impl Database {
         .await
         .map_err(StoreError::query(ACTION))?
         .rows_affected();
-        tx.commit().await.map_err(StoreError::query(ACTION))?;
+        self.commit_audience(Some(ctx.id()), ACTION, tx.commit())
+            .await?;
         Ok(done > 0)
     }
 
@@ -547,56 +548,55 @@ impl Database {
         ctx: &TenantCtx,
         thread: &ThreadId,
     ) -> Result<Vec<AccountId>, StoreError> {
+        // Nearly always the last statement too: only a channel thread is seen by people outside it.
+        let members = "SELECT p.account_id FROM thread_participants p \
+             WHERE p.thread_id = t.id AND p.account_id IS NOT NULL AND p.left_at IS NULL";
         let mut tx = self.begin(ctx).await?;
-        let mut candidates: Vec<String> = sqlx::query_scalar(
-            "SELECT account_id FROM thread_participants \
-             WHERE thread_id = $1 AND account_id IS NOT NULL AND left_at IS NULL",
-        )
-        .bind(thread.as_str())
-        .fetch_all(&mut *tx)
-        .await
-        .map_err(StoreError::query("read who is in a thread"))?;
-        let creator: Option<String> = sqlx::query_scalar(
-            "SELECT a.created_by FROM threads t JOIN agents a ON a.id = t.origin_agent_id \
-             WHERE t.id = $1 AND t.kind = 'channel'",
-        )
+        let found: Option<(bool, Vec<String>)> = sqlx::query_as(AssertSqlSafe(format!(
+            "SELECT t.kind = 'channel', ARRAY(SELECT c.account_id FROM ({members}) c \
+                WHERE {} ORDER BY 1) FROM threads t WHERE t.id = $1",
+            thread_visible_sql("t", "c.account_id", "false")
+        )))
         .bind(thread.as_str())
         .fetch_optional(&mut *tx)
         .await
-        .map_err(StoreError::query("read who manages a thread"))?;
+        .map_err(StoreError::query("read who sees a thread"))?;
         drop(tx);
-        let mut admins = Vec::new();
-        if let Some(creator) = creator {
-            candidates.push(creator);
-            let mut after = None;
-            loop {
-                let page = self.list_members(ctx, after, MAX_PAGE).await?;
-                admins.extend(
-                    page.items
-                        .into_iter()
-                        .filter(|m| m.role == Role::Admin && !m.disabled)
-                        .map(|m| m.account_id.as_str().to_owned()),
-                );
-                match page.next {
-                    Some(next) => after = Some(next),
-                    None => break,
+        let audience = match found {
+            None => Vec::new(),
+            Some((false, audience)) => audience,
+            Some((true, _)) => {
+                let mut admins = Vec::new();
+                let mut after = None;
+                loop {
+                    let page = self.list_members(ctx, after, MAX_PAGE).await?;
+                    admins.extend(
+                        page.items
+                            .into_iter()
+                            .filter(|m| m.role == Role::Admin && !m.disabled)
+                            .map(|m| m.account_id.as_str().to_owned()),
+                    );
+                    match page.next {
+                        Some(next) => after = Some(next),
+                        None => break,
+                    }
                 }
+                let mut tx = self.begin(ctx).await?;
+                sqlx::query_scalar(AssertSqlSafe(format!(
+                    "SELECT c.account_id FROM threads t CROSS JOIN LATERAL ({members} \
+                        UNION SELECT unnest($2::text[]) \
+                        UNION SELECT a.created_by FROM agents a WHERE a.id = t.origin_agent_id) c \
+                     WHERE t.id = $1 AND {} ORDER BY 1",
+                    thread_visible_sql("t", "c.account_id", "(c.account_id = ANY($2::text[]))")
+                )))
+                .bind(thread.as_str())
+                .bind(&admins)
+                .fetch_all(&mut *tx)
+                .await
+                .map_err(StoreError::query("read who sees a channel thread"))?
             }
-            candidates.extend(admins.iter().cloned());
-        }
-        candidates.sort();
-        candidates.dedup();
-        let mut audience = Vec::new();
-        for candidate in candidates {
-            let viewer = Viewer {
-                admin: admins.contains(&candidate),
-                account: AccountId::new(candidate),
-            };
-            if self.thread_access(ctx, &viewer, thread).await?.is_some() {
-                audience.push(viewer.account);
-            }
-        }
-        Ok(audience)
+        };
+        Ok(audience.into_iter().map(AccountId::new).collect())
     }
 }
 

@@ -1,16 +1,18 @@
 //! The tools every run has: `shell` and the programming tools (`code_tools`) on the run's
-//! machine, and `remember` and `skill`, which need none.
+//! machine, and those that need none: the agent's memory (`memory_tools`), `skill` and the rest.
 
 use std::sync::Arc;
 
 use futures_util::future::BoxFuture;
 use jian_llm::ToolSpec;
-use jian_store::MemoryWrite;
 use serde_json::{Value, json};
 
 use crate::artifact_tools::artifact_tools;
 use crate::code_tools::code_tools;
+use crate::guard::Guarded;
+use crate::memory_tools::memory_tools;
 use crate::objective_tools::objective_tools;
+use crate::result_tools::result_tools;
 use crate::script_ops;
 use crate::subagent_tools::subagent_tools;
 use crate::tool::{Tool, ToolEnv, Tools};
@@ -24,8 +26,9 @@ pub fn standard_tools() -> Tools {
     Tools::new()
         .with(Arc::new(Shell))
         .with_all(code_tools())
-        .with(Arc::new(Remember))
+        .with_all(memory_tools())
         .with(Arc::new(OpenSkill))
+        .with_all(result_tools())
         .with_all(objective_tools())
         .with_all(subagent_tools())
         .with_all(wake_tools())
@@ -75,6 +78,10 @@ impl Tool for Shell {
         true
     }
 
+    fn guarded(&self) -> Guarded {
+        Guarded::Command
+    }
+
     fn call<'a>(
         &'a self,
         input: &'a Value,
@@ -91,63 +98,19 @@ impl Tool for Shell {
     }
 }
 
-struct Remember;
-
-impl Tool for Remember {
-    fn name(&self) -> &'static str {
-        "remember"
-    }
-
-    fn spec(&self) -> ToolSpec {
-        spec(
-            "remember",
-            "Keeps a fact in the agent's memory under a key (lowercase letters, digits, `_`, `-`).",
-            json!({
-                "type": "object",
-                "properties": {
-                    "key": { "type": "string" },
-                    "content": { "type": "string" }
-                },
-                "required": ["key", "content"]
-            }),
-        )
-    }
-
-    fn needs_machine(&self) -> bool {
-        false
-    }
-
-    fn call<'a>(
-        &'a self,
-        input: &'a Value,
-        env: &'a ToolEnv<'a>,
-    ) -> BoxFuture<'a, Result<String, String>> {
-        Box::pin(async move {
-            let key = text(input, "key")?;
-            let write = MemoryWrite {
-                content: text(input, "content")?.to_owned(),
-                origin: Some(env.thread.clone()),
-                ..MemoryWrite::default()
-            };
-            env.db
-                .write_memory(env.ctx, env.agent, key, &write, env.now_ms)
-                .await
-                .map_err(|e| e.to_string())?;
-            Ok(format!("remembered `{key}`"))
-        })
-    }
-}
+/// The name of the tool that reads a skill.
+pub(crate) const SKILL: &str = "skill";
 
 struct OpenSkill;
 
 impl Tool for OpenSkill {
     fn name(&self) -> &'static str {
-        "skill"
+        SKILL
     }
 
     fn spec(&self) -> ToolSpec {
         spec(
-            "skill",
+            SKILL,
             "Reads the full instructions of one skill from the index in the system prompt.",
             json!({
                 "type": "object",

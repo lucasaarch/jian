@@ -214,7 +214,12 @@ impl Work<'_> {
             .agent_model(self.ctx, &self.agent)
             .await
             .map_err(|e| store(&e))?;
-        let Some(model) = self.waker.models.model_for(self.ctx, chosen).await else {
+        // Whether to act is a small question: a light model answers it where there is one.
+        let model = match self.waker.models.light_for(self.ctx, chosen.clone()).await {
+            Some(light) => Some(light),
+            None => self.waker.models.model_for(self.ctx, chosen).await,
+        };
+        let Some(model) = model else {
             self.defer_all(events, now + FAILED_RETRY_MS).await?;
             return Err(JobError::permanent("no model is set up to wake with"));
         };
@@ -232,6 +237,7 @@ impl Work<'_> {
             provider: model.provider.as_ref(),
             kind: model.kind,
             model: &model.model,
+            price: model.price.as_ref(),
         };
         match decider.decide(&agent, events, now).await {
             Ok(decision) => Ok(decision),

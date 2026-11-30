@@ -11,14 +11,14 @@ use std::time::Duration;
 
 use futures_util::future::BoxFuture;
 use futures_util::stream;
-use jian_core::{MessageParts, ModelInfo, ProviderKind, ThreadKind, Visibility};
+use jian_core::{MessagePart, MessageParts, ModelInfo, ProviderKind, ThreadKind, Visibility};
 use jian_llm::{Event, LlmError, Provider, Request, StopReason, Usage};
 use jian_runtime::{
     CompactError, Compacted, Compactor, History, PAGE, build_context, queue_compaction_if_due,
 };
 use jian_store::{
-    Checkpoint, Database, HistoryRow, NewAgent, NewMessage, NewThread, Quotas, StoreError,
-    ThreadId, Viewer,
+    AgentId, Checkpoint, Database, HistoryRow, NewAgent, NewMessage, NewThread, Quotas, StoreError,
+    ThreadId, Viewer, Who,
 };
 use jian_testkit::{Side, TestDb, TwoTenants};
 
@@ -46,6 +46,7 @@ impl Provider for Fake {
                     output_tokens: 5,
                     cache_read_tokens: 0,
                     cache_write_tokens: 0,
+                    cache_write_hour_tokens: 0,
                 })),
                 Ok(Event::Done(StopReason::EndTurn)),
             ];
@@ -82,6 +83,7 @@ async fn thread_of(db: &Database, side: &Side, count: usize) -> ThreadId {
             &NewAgent {
                 name: "pear".to_owned(),
                 description: String::new(),
+                role: None,
                 instructions: String::new(),
                 avatar: None,
                 visibility: Visibility::Workspace,
@@ -131,6 +133,8 @@ fn compactor<'a>(
         provider: fake,
         kind: ProviderKind::Anthropic,
         model: "m",
+        price: None,
+        agent: None,
         keep_recent,
     }
 }
@@ -165,6 +169,9 @@ impl History for Endless {
                 from_agent: false,
                 agent: None,
                 text: "forty bytes of text, more or less....".to_owned(),
+                run: None,
+                brief: "forty bytes of text, more or less....".to_owned(),
+                parts: Vec::new(),
             })
             .collect();
         self.served.fetch_add(rows.len(), Ordering::SeqCst);
@@ -340,28 +347,86 @@ async fn a_tenant_over_its_token_limit_costs_the_provider_nothing_and_the_other_
     assert_eq!(db.last_seq(&b.ctx, &thread_a).await.unwrap(), 0);
 }
 
+/// Puts a run of the thread's agent into it: a command that printed `bytes`, and its answer.
+async fn ran(db: &Database, side: &Side, thread: &ThreadId, run: &str, bytes: usize) {
+    let agent = agent_of(db, side, thread).await;
+    let call = MessagePart::ToolCall {
+        id: "c1".to_owned(),
+        name: "shell".to_owned(),
+        input: "{}".to_owned(),
+    };
+    let result = MessagePart::ToolResult {
+        id: "c1".to_owned(),
+        text: "x".repeat(bytes),
+        is_error: false,
+    };
+    let answer = MessagePart::Text(format!("{run} is done"));
+    for (half, part) in [("0:a", call), ("0:r", result), ("1:a", answer)] {
+        db.post_agent_message(
+            &side.ctx,
+            thread,
+            &agent,
+            MessageParts::new(vec![part]).unwrap(),
+            Some(format!("run:{run}:{half}")),
+        )
+        .await
+        .unwrap()
+        .unwrap();
+    }
+}
+
+async fn agent_of(db: &Database, side: &Side, thread: &ThreadId) -> AgentId {
+    let found = db.thread(&side.ctx, &viewer(side), thread).await.unwrap();
+    let mut agents = found.unwrap().participants.into_iter().map(|p| p.who);
+    agents
+        .find_map(|who| match who {
+            Who::Agent(agent) => Some(agent),
+            _ => None,
+        })
+        .unwrap()
+}
+
+async fn due(db: &Database, side: &Side, thread: &ThreadId, window: u32, output: u32) -> bool {
+    let agent = AgentId::new("agt_any");
+    queue_compaction_if_due(db, &side.ctx, thread, &agent, window, output)
+        .await
+        .unwrap()
+}
+
 #[tokio::test]
-async fn a_thread_that_grows_to_the_window_queues_one_compaction_and_a_short_one_none() {
+async fn a_thread_that_no_longer_fits_queues_one_compaction_and_a_short_one_none() {
     let test = TestDb::start(env!("CARGO_TARGET_TMPDIR")).await;
     let side = TwoTenants::seed(&test.db).await.a;
     let db = &test.db;
     let thread = thread_of(db, &side, 20).await;
 
     // Twenty short messages are far under a real window.
-    assert!(
-        !queue_compaction_if_due(db, &side.ctx, &thread, 200_000)
-            .await
-            .unwrap()
-    );
-    // And over a window of 100 tokens: queued once, however often it is asked.
-    assert!(
-        queue_compaction_if_due(db, &side.ctx, &thread, 100)
-            .await
-            .unwrap()
-    );
-    assert!(
-        !queue_compaction_if_due(db, &side.ctx, &thread, 100)
-            .await
-            .unwrap()
-    );
+    assert!(!due(db, &side, &thread, 200_000, 8_000).await);
+    // And do not fit one of 60 tokens: queued once, however often it is asked.
+    assert!(due(db, &side, &thread, 60, 0).await);
+    assert!(!due(db, &side, &thread, 60, 0).await);
+}
+
+/// What a turn is not sent is no reason to summarize, and the model that summarizes is not sent it
+/// either: both are the conversation as the next turn has it.
+#[tokio::test]
+async fn what_older_runs_printed_neither_makes_a_summary_due_nor_is_paid_for_in_one() {
+    let test = TestDb::start(env!("CARGO_TARGET_TMPDIR")).await;
+    let side = TwoTenants::seed(&test.db).await.a;
+    let db = &test.db;
+    let thread = thread_of(db, &side, 1).await;
+    for n in 0..8 {
+        ran(db, &side, &thread, &format!("run_{n}"), 30_000).await;
+    }
+    // 240,000 bytes are stored, some 60,000 tokens, and two runs of them are sent.
+    assert!(!due(db, &side, &thread, 64_000, 8_000).await);
+
+    let fake = Fake::default();
+    compactor(db, &side, &fake, 3)
+        .compact(&thread, wall_ms())
+        .await
+        .unwrap();
+    let asked = fake.asked.lock().unwrap()[0].clone();
+    assert!(asked.contains("run_0 is done") && asked.contains("run_6 is done"));
+    assert!(asked.len() < 60_000, "{} bytes were sent", asked.len());
 }

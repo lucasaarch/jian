@@ -184,18 +184,23 @@ impl HubMachine {
 
     /// Where the shell starts: the file operations of the worker take absolute paths only, and
     /// the agent writes relative ones as it does on the gateway's machine. The last line of
-    /// `pwd` is the folder in a POSIX shell and in PowerShell alike (which prints a table).
+    /// `pwd` is the folder in a POSIX shell and in PowerShell alike (which prints a table). Asked
+    /// once per connection of the machine, and kept for the run that asked.
     async fn home(&self) -> Result<&str, ExecError> {
         let home = self
             .home
             .get_or_try_init(|| async {
+                let asked = self.hub.home(&self.tenant, &self.machine);
+                if let Some((_, Some(home))) = asked {
+                    return Ok(home);
+                }
                 let spec = TaskSpec::Shell(ShellTask {
                     command: "pwd".to_owned(),
                     cwd: None,
                     env: BTreeMap::default(),
                 });
                 let result = self.run(spec, Duration::from_secs(10)).await?;
-                result
+                let home = result
                     .stdout
                     .lines()
                     .map(str::trim)
@@ -203,7 +208,11 @@ impl HubMachine {
                     .map(str::to_owned)
                     .ok_or_else(|| {
                         ExecError::Failed("cannot tell the machine's working folder".to_owned())
-                    })
+                    })?;
+                if let Some((conn, _)) = asked {
+                    self.hub.keep_home(&self.tenant, &self.machine, conn, &home);
+                }
+                Ok(home)
             })
             .await?;
         Ok(home.as_str())

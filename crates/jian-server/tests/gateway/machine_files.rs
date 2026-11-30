@@ -1,17 +1,20 @@
 //! The file operations on the gateway's machine and on a connected one: the same script gives the
 //! same answers. This is what lets an agent code the same way wherever its machine is.
 
+use futures_util::SinkExt;
 use jian_exec::{Executor, LocalExecutor, Machine, files_done};
 use jian_protocol::machine::{
-    FileEdit, FilesAnswer, FilesDone, FilesOp, FilesProblem, Replacement, SearchOutput,
+    FileEdit, FilesAnswer, FilesDone, FilesOp, FilesProblem, GatewayMessage, Replacement,
+    SearchOutput, Task, TaskResult, TaskSpec, WorkerMessage,
 };
 use jian_server::AgentMachines;
 use jian_store::AgentMachine;
 use serde_json::Value;
+use tokio_tungstenite::tungstenite::Message;
 
 use super::accounts::{open_settings, start};
 use super::machines::{agent_of, choose, online, scope};
-use super::support::RealWorker;
+use super::support::{RawWorker, RealWorker};
 
 /// A folder as both machines name it. Canonicalizing on Windows gives the `\\?\D:\` form, which
 /// takes no `/` (os error 123) and is not what either machine answers with.
@@ -220,5 +223,92 @@ async fn the_same_script_gives_the_same_answers_on_the_gateways_machine_and_a_co
         other @ FilesAnswer::Done(_) => panic!("the worker's own folder was read: {other:?}"),
     }
     worker.stop().await;
+    gateway.stop().await;
+}
+
+async fn next_task(worker: &mut RawWorker) -> Task {
+    loop {
+        if let GatewayMessage::Task(task) = worker.next().await {
+            return task;
+        }
+    }
+}
+
+async fn answer(worker: &mut RawWorker, task: &Task, stdout: &str) {
+    let result = WorkerMessage::Result(TaskResult {
+        id: task.id.clone(),
+        exit_code: Some(0),
+        stdout: stdout.to_owned(),
+        ..TaskResult::default()
+    });
+    let text = serde_json::to_string(&result).unwrap();
+    worker.socket.send(Message::text(text)).await.unwrap();
+}
+
+/// What a run that reads `notes.txt` asks of the machine, where its shell starts in `home`.
+async fn read_notes(
+    executor: &AgentMachines,
+    scope: &jian_exec::Scope,
+    worker: &mut RawWorker,
+    home: &str,
+) -> Vec<TaskSpec> {
+    let machine = executor.open(scope).await.unwrap();
+    let asking = async {
+        // No file comes back: what is looked at is what was asked.
+        let _ = machine.files(read("notes.txt", None, None)).await;
+    };
+    let answering = async {
+        let mut asked = Vec::new();
+        loop {
+            let task = next_task(worker).await;
+            let last = matches!(task.spec, TaskSpec::Files(_));
+            answer(worker, &task, home).await;
+            asked.push(task.spec);
+            if last {
+                return asked;
+            }
+        }
+    };
+    tokio::join!(asking, answering).1
+}
+
+#[tokio::test]
+async fn a_machine_says_where_it_starts_once_for_each_time_it_connects() {
+    let (gateway, tenants) = start(open_settings()).await;
+    let (a, b) = (&tenants.a, &tenants.b);
+    let agent = agent_of(&gateway, a).await;
+    let scope = scope(a, &agent);
+    let executor = AgentMachines::new(gateway.db.clone(), gateway.state.hub.clone(), None);
+    choose(&gateway, a, &agent, AgentMachine::Machine(a.machine_id())).await;
+    let path = |asked: &[TaskSpec]| match asked.last() {
+        Some(TaskSpec::Files(FilesOp::Read { path, .. })) => path.clone(),
+        other => panic!("not a read: {other:?}"),
+    };
+
+    let mut worker = RawWorker::welcomed(gateway.addr, &a.machine_token, &["shell", "files"]).await;
+    let first = read_notes(&executor, &scope, &mut worker, "/home/one").await;
+    assert!(matches!(
+        first[..],
+        [TaskSpec::Shell(_), TaskSpec::Files(_)]
+    ));
+    assert_eq!(path(&first), "/home/one/notes.txt");
+    // Another run on the same machine asks for the file alone.
+    let second = read_notes(&executor, &scope, &mut worker, "/elsewhere").await;
+    assert!(matches!(second[..], [TaskSpec::Files(_)]), "{second:?}");
+    assert_eq!(path(&second), "/home/one/notes.txt");
+
+    // Another workspace's machine is asked for itself.
+    let theirs = agent_of(&gateway, b).await;
+    choose(&gateway, b, &theirs, AgentMachine::Machine(b.machine_id())).await;
+    let mut other = RawWorker::welcomed(gateway.addr, &b.machine_token, &["shell", "files"]).await;
+    let scope_b = super::machines::scope(b, &theirs);
+    let crossed = read_notes(&executor, &scope_b, &mut other, "/home/b").await;
+    assert_eq!(path(&crossed), "/home/b/notes.txt");
+
+    // It came back, and starts somewhere else now.
+    drop(worker);
+    let mut worker = RawWorker::welcomed(gateway.addr, &a.machine_token, &["shell", "files"]).await;
+    let again = read_notes(&executor, &scope, &mut worker, "/home/two").await;
+    assert_eq!(path(&again), "/home/two/notes.txt");
     gateway.stop().await;
 }

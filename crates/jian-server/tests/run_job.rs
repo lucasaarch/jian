@@ -6,7 +6,7 @@
 
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use futures_util::future::BoxFuture;
 use jian_core::{MessageParts, ProviderKind, ThreadKind, Visibility};
@@ -65,6 +65,10 @@ impl ModelSource for Source {
                 kind: ProviderKind::Anthropic,
                 model: "fake".to_owned(),
                 context_window: 100_000,
+                max_output: 8_192,
+                effort: None,
+                fast: false,
+                price: None,
             })
         })
     }
@@ -88,6 +92,7 @@ async fn world(test: &TestDb, side: &Side) -> World {
             &NewAgent {
                 name: "pear".to_owned(),
                 description: String::new(),
+                role: None,
                 instructions: "Be brief.".to_owned(),
                 avatar: None,
                 visibility: Visibility::Workspace,
@@ -380,6 +385,7 @@ async fn a_member_hears_an_artifact_being_written_and_then_made() {
     test.stop().await;
 }
 
+/// The instance that runs these does not listen, so this is also a stop whose notice was lost.
 #[tokio::test]
 async fn a_stop_cuts_the_stream_and_the_running_tool() {
     let test = TestDb::start(env!("CARGO_TARGET_TMPDIR")).await;
@@ -456,6 +462,141 @@ async fn a_stop_cuts_the_stream_and_the_running_tool() {
     test.stop().await;
 }
 
+/// A run in hand of an instance, in the middle of its model's answer: the instance's own pool
+/// (no other one's calls reach it but through the database), and its job.
+async fn in_hand(
+    test: &TestDb,
+    side: &Side,
+) -> (
+    World,
+    Arc<Database>,
+    tokio::task::JoinHandle<Result<(), jian_server::JobError>>,
+) {
+    let w = world(test, side).await;
+    let gate = Gate::new();
+    let mut models = Source::default();
+    let slow: Arc<dyn Provider> = Arc::new(Shared(FakeProvider::new(vec![vec![
+        Script::Event(Event::Text("par".to_owned())),
+        Script::Gate(gate.clone()),
+    ]])));
+    models.0.insert(side.id.to_string(), slow);
+    let handler = runner(
+        models,
+        FakeExecutor::new(FakeMachineScript::default()),
+        Arc::new(MemoryEventBus::new()),
+    );
+    let context = context(test, side, &w.run).await;
+    let db = context.db.clone();
+    let job = tokio::spawn(async move { handler.handle(context).await });
+    gate.reached.notified().await;
+    (w, db, job)
+}
+
+/// What an instance's job runner does besides: it listens.
+fn listen(db: Arc<Database>) -> tokio::task::JoinHandle<()> {
+    tokio::spawn(async move {
+        let mut wakeups = db.job_wakeups().await.unwrap();
+        while wakeups.next().await.is_ok() {}
+    })
+}
+
+#[tokio::test]
+async fn a_stop_asked_of_another_instance_is_heard_at_once() {
+    let test = TestDb::start(env!("CARGO_TARGET_TMPDIR")).await;
+    let a = TwoTenants::seed(&test.db).await.a;
+    let (w, db, job) = in_hand(&test, &a).await;
+    let ear = listen(db);
+    // Its listening and the run's first look at its row are behind it: what ends it is the notice.
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    let asked = Instant::now();
+    test.db
+        .request_run_stop(&a.ctx, &w.thread, &w.run.id)
+        .await
+        .unwrap()
+        .unwrap();
+    tokio::time::timeout(Duration::from_secs(10), job)
+        .await
+        .expect("the stop was not heard")
+        .unwrap()
+        .unwrap();
+    let took = asked.elapsed();
+    assert_eq!(state(&test, &a, &w.run).await.state, RunState::Stopped);
+    assert!(took < Duration::from_millis(1000), "it took {took:?}");
+    ear.abort();
+    test.stop().await;
+}
+
+#[tokio::test]
+async fn a_notice_stops_no_run_that_its_own_tenant_did_not_ask_to_stop() {
+    let test = TestDb::start(env!("CARGO_TARGET_TMPDIR")).await;
+    let tenants = TwoTenants::seed(&test.db).await;
+    for (actor, victim) in tenants.crossings() {
+        let (w, db, job) = in_hand(&test, victim).await;
+        let ear = listen(db);
+        tokio::time::sleep(Duration::from_millis(300)).await;
+        // Through the store, in the victim's thread and by the victim's run.
+        let asked = test
+            .db
+            .request_run_stop(&actor.ctx, &w.thread, &w.run.id)
+            .await
+            .unwrap();
+        assert!(asked.is_none());
+        // And past it: the notice itself, made up.
+        jian_testkit::notify(&test.url, "jian_run_stop", &w.run.id).await;
+        tokio::time::sleep(Duration::from_millis(500)).await;
+        assert!(!job.is_finished(), "another tenant stopped the run");
+        assert_eq!(state(&test, victim, &w.run).await.state, RunState::Running);
+        job.abort();
+        ear.abort();
+    }
+    test.stop().await;
+}
+
+#[tokio::test]
+async fn a_run_over_the_limit_of_runs_waits_its_turn_however_long_that_is() {
+    let test = TestDb::start(env!("CARGO_TARGET_TMPDIR")).await;
+    let a = TwoTenants::seed(&test.db).await.a;
+    let one = jian_store::Quotas {
+        max_concurrent_runs: Some(1),
+        ..jian_store::Quotas::default()
+    };
+    test.db.set_quotas(&a.ctx, &one).await.unwrap();
+    let (first, _, job) = in_hand(&test, &a).await;
+
+    let second = world(&test, &a).await;
+    let mut models = Source::default();
+    models.0.insert(
+        a.id.to_string(),
+        Arc::new(Shared(FakeProvider::new(vec![say("here")]))),
+    );
+    let handler = runner(
+        models,
+        FakeExecutor::new(FakeMachineScript::default()),
+        Arc::new(MemoryEventBus::new()),
+    );
+    // More often than a job has attempts: it is told to come back, and the run is left to wait.
+    for _ in 0..7 {
+        let refused = handler.handle(context(&test, &a, &second.run).await).await;
+        assert!(
+            matches!(refused, Err(jian_server::JobError::Later(_))),
+            "{refused:?}"
+        );
+        assert_eq!(state(&test, &a, &second.run).await.state, RunState::Queued);
+    }
+    test.db
+        .request_run_stop(&a.ctx, &first.thread, &first.run.id)
+        .await
+        .unwrap()
+        .unwrap();
+    job.await.unwrap().unwrap();
+    handler
+        .handle(context(&test, &a, &second.run).await)
+        .await
+        .unwrap();
+    assert_eq!(state(&test, &a, &second.run).await.state, RunState::Done);
+    test.stop().await;
+}
+
 #[tokio::test]
 async fn an_open_breaker_fails_the_run_without_calling_the_provider() {
     let test = TestDb::start(env!("CARGO_TARGET_TMPDIR")).await;
@@ -469,11 +610,14 @@ async fn an_open_breaker_fails_the_run_without_calling_the_provider() {
         Arc::from(breakers.guard("fake:", Box::new(Shared(fake.clone()))));
     let mut models = Source::default();
     models.0.insert(a.id.to_string(), guarded);
-    let handler = runner(
-        models,
-        FakeExecutor::new(FakeMachineScript::default()),
-        Arc::new(MemoryEventBus::new()),
-    );
+    // Runs that wait for nothing: an outage longer than a run waits ends it.
+    let config = RunConfig {
+        retry_for: Duration::ZERO,
+        ..RunConfig::default()
+    };
+    let machine = FakeExecutor::new(FakeMachineScript::default());
+    let bus = Arc::new(MemoryEventBus::new());
+    let handler = Arc::new(AgentRunner::new(Arc::new(models), machine, bus).with_config(config));
 
     // The first run meets the failure that opens the breaker; the second is refused outright.
     let first = world(&test, &a).await;
@@ -495,6 +639,44 @@ async fn an_open_breaker_fails_the_run_without_calling_the_provider() {
         calls,
         "the provider was called with the breaker open"
     );
+    test.stop().await;
+}
+
+/// A run waits out an outage for minutes, and a stop does not wait with it.
+#[tokio::test]
+async fn a_run_that_waits_for_its_model_is_stopped_at_once() {
+    let test = TestDb::start(env!("CARGO_TARGET_TMPDIR")).await;
+    let a = TwoTenants::seed(&test.db).await.a;
+    let w = world(&test, &a).await;
+    let fake = FakeProvider::new(vec![vec![Script::Fail(LlmError::Overloaded)]]);
+    let mut models = Source::default();
+    models
+        .0
+        .insert(a.id.to_string(), Arc::new(Shared(fake.clone())));
+    let config = RunConfig {
+        retry_wait: Duration::from_mins(5),
+        ..RunConfig::default()
+    };
+    let machine = FakeExecutor::new(FakeMachineScript::default());
+    let bus = Arc::new(MemoryEventBus::new());
+    let handler = Arc::new(AgentRunner::new(Arc::new(models), machine, bus).with_config(config));
+    let ctx = context(&test, &a, &w.run).await;
+    let job = tokio::spawn(async move { handler.handle(ctx).await });
+    while fake.streams() == 0 {
+        tokio::time::sleep(Duration::from_millis(5)).await;
+    }
+    test.db
+        .request_run_stop(&a.ctx, &w.thread, &w.run.id)
+        .await
+        .unwrap()
+        .unwrap();
+    tokio::time::timeout(Duration::from_secs(10), job)
+        .await
+        .expect("the stop did not cut the wait")
+        .unwrap()
+        .unwrap();
+    assert_eq!(state(&test, &a, &w.run).await.state, RunState::Stopped);
+    assert_eq!(fake.streams(), 1);
     test.stop().await;
 }
 
@@ -563,6 +745,8 @@ async fn an_agents_chosen_model_reaches_its_run_and_without_one_the_default_is_u
     let model = AgentModel {
         account: "acct_one".to_owned(),
         model: "big-1".to_owned(),
+        effort: None,
+        fast: false,
     };
     test.db
         .set_agent_model(&a.ctx, &picked.run.agent, Some(&model))
@@ -697,8 +881,21 @@ async fn an_open_objective_continues_the_run_until_the_agent_completes_it() {
 
     // The continuation was told the objective, and why it was called again.
     let requests = o.model.requests();
-    let system: String = requests[1].system.iter().map(|b| b.text.clone()).collect();
-    assert!(system.contains("ship the report"), "{system}");
+    // With the turn, not in the part that is cached: an objective comes and goes.
+    let told: Vec<String> = requests[1]
+        .messages
+        .iter()
+        .flat_map(|message| &message.parts)
+        .filter_map(|part| match part {
+            jian_llm::Part::Text(block) => Some(block.text.clone()),
+            _ => None,
+        })
+        .collect();
+    assert!(
+        told.iter()
+            .any(|text| text.contains("Your objective in this conversation: ship the report")),
+        "{told:?}"
+    );
     let last = requests[1].messages.last().unwrap();
     assert!(format!("{last:?}").contains("Keep working on your objective: ship the report"));
     test.stop().await;
@@ -865,7 +1062,7 @@ async fn a_failed_or_stopped_run_does_not_continue_and_a_dropped_objective_is_no
     let test = TestDb::start(env!("CARGO_TARGET_TMPDIR")).await;
     let a = TwoTenants::seed(&test.db).await.a;
 
-    let failing = objective_world(&test, &a, vec![vec![Script::Fail(LlmError::Overloaded)]]).await;
+    let failing = objective_world(&test, &a, vec![vec![Script::Fail(LlmError::Auth)]]).await;
     failing.drain(&test, &a).await;
     let runs = failing.runs(&test, &a).await;
     assert_eq!(runs.len(), 1);
@@ -968,5 +1165,38 @@ async fn an_objective_of_one_tenant_neither_continues_nor_is_heard_in_the_other(
         1
     );
     assert!(drain(&mut hears_b).is_empty());
+    test.stop().await;
+}
+
+/// Every continuation is paid for: one that always has something to do still ends by itself.
+#[tokio::test]
+async fn an_objective_that_never_ends_waits_for_a_person_in_the_end() {
+    let test = TestDb::start(env!("CARGO_TARGET_TMPDIR")).await;
+    let a = TwoTenants::seed(&test.db).await.a;
+    let w = world(&test, &a).await;
+    let (db, ctx, thread, agent) = (&test.db, &a.ctx, &w.thread, &w.run.agent);
+    db.set_run_state(ctx, &w.run.id, RunState::Done, None)
+        .await
+        .unwrap();
+    let mut counts = Vec::new();
+    for origin in [
+        RunOrigin::Continue,
+        RunOrigin::Continue,
+        RunOrigin::Continue,
+        // Anything else that starts a run begins the count again.
+        RunOrigin::Schedule,
+        RunOrigin::Continue,
+    ] {
+        let (run, created) = db
+            .start_run(ctx, thread, agent, None, 1, origin)
+            .await
+            .unwrap();
+        assert!(created);
+        db.set_run_state(ctx, &run.id, RunState::Done, None)
+            .await
+            .unwrap();
+        counts.push(db.continuations(ctx, thread, agent).await.unwrap());
+    }
+    assert_eq!(counts, [1, 2, 3, 0, 1]);
     test.stop().await;
 }

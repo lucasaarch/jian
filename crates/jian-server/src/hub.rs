@@ -61,6 +61,9 @@ struct Entry {
     commands: mpsc::Sender<HubCommand>,
     capabilities: Vec<String>,
     pending: HashMap<TaskId, oneshot::Sender<TaskResult>>,
+    /// The folder the machine's shell starts in, once a run has asked. It goes with the
+    /// connection: a worker that comes back may start elsewhere.
+    home: Option<String>,
 }
 
 type Key = (TenantId, MachineId);
@@ -189,6 +192,29 @@ impl MachineHub {
         }
     }
 
+    /// The connection the machine has, and where its shell starts when that was asked already.
+    pub(crate) fn home(
+        &self,
+        tenant: &TenantId,
+        machine: &MachineId,
+    ) -> Option<(u64, Option<String>)> {
+        let machines = self.lock();
+        let entry = machines.get(&(tenant.clone(), machine.clone()))?;
+        Some((entry.conn, entry.home.clone()))
+    }
+
+    /// Keeps where the machine's shell starts, for as long as the connection `conn` that was
+    /// asked is the one the machine has.
+    pub(crate) fn keep_home(&self, tenant: &TenantId, machine: &MachineId, conn: u64, home: &str) {
+        if let Some(entry) = self
+            .lock()
+            .get_mut(&(tenant.clone(), machine.clone()))
+            .filter(|entry| entry.conn == conn)
+        {
+            entry.home = Some(home.to_owned());
+        }
+    }
+
     /// Asks the machine's connection, if any, to close with `code`: its token was revoked.
     pub fn disconnect(&self, tenant: &TenantId, machine: &MachineId, code: u16) {
         let commands = self
@@ -217,6 +243,7 @@ impl MachineHub {
                 commands,
                 capabilities,
                 pending: HashMap::new(),
+                home: None,
             },
         );
         if let Some(old) = old {

@@ -9,7 +9,7 @@ use sqlx::{AssertSqlSafe, Postgres, Transaction};
 
 use futures_util::{StreamExt, stream};
 
-use crate::database::MAX_MIGRATION_CONNECTIONS;
+use crate::database::{MAX_CONNECTIONS, MAX_MIGRATION_CONNECTIONS};
 use crate::schema_version::SchemaState;
 use crate::{Database, MigrateOptions, MigrationReport, StoreError, TenantId};
 
@@ -186,22 +186,54 @@ impl Database {
         &self,
         action: &'static str,
     ) -> Result<Transaction<'static, Postgres>, StoreError> {
-        let mut tx = self.pool.begin().await.map_err(StoreError::query(action))?;
-        scope_to_platform(&mut tx).await?;
-        Ok(tx)
+        self.open_tx(&format!("BEGIN; {PLATFORM_SCOPE}"), action)
+            .await
+    }
+
+    /// A transaction opened by `begin`: `BEGIN` and the settings it is scoped by, as one message,
+    /// so that being scoped costs no round trip of its own. Postgres stops at the first statement
+    /// that fails and leaves the transaction aborted, which is an error here: a transaction that
+    /// was handed out has every one of the settings.
+    ///
+    /// A connection the server closed while it sat in the pool is found out by this message, as
+    /// nothing asks after it before (see [`Database::open`]). Nothing has run by then, so the next
+    /// connection is tried, as many times as the pool can have closed ones.
+    pub(crate) async fn open_tx(
+        &self,
+        begin: &str,
+        action: &'static str,
+    ) -> Result<Transaction<'static, Postgres>, StoreError> {
+        let mut left = MAX_CONNECTIONS;
+        loop {
+            match self.pool.begin_with(AssertSqlSafe(begin.to_owned())).await {
+                Err(error) if left > 0 && is_closed(&error) => left -= 1,
+                opened => return opened.map_err(StoreError::query(action)),
+            }
+        }
     }
 }
 
+/// Whether the error is the server having closed the connection, and nothing the statement did.
+fn is_closed(error: &sqlx::Error) -> bool {
+    match error {
+        sqlx::Error::Io(_) => true,
+        // admin_shutdown and crash_shutdown: the last words of a backend that was ended.
+        sqlx::Error::Database(error) => {
+            matches!(error.code().as_deref(), Some("57P01" | "57P02"))
+        }
+        _ => false,
+    }
+}
+
+/// The statements that make a transaction the platform's.
+const PLATFORM_SCOPE: &str = "SET LOCAL ROLE jian_platform; SET LOCAL search_path TO platform";
+
 pub(crate) async fn scope_to_platform(tx: &mut sqlx::PgConnection) -> Result<(), StoreError> {
-    sqlx::query("SET LOCAL ROLE jian_platform")
+    sqlx::raw_sql(PLATFORM_SCOPE)
         .execute(&mut *tx)
         .await
-        .map_err(StoreError::query("act as the platform role"))?;
-    sqlx::query("SET LOCAL search_path TO platform")
-        .execute(&mut *tx)
-        .await
-        .map_err(StoreError::query("point the search path at platform"))?;
-    Ok(())
+        .map(drop)
+        .map_err(StoreError::query("act as the platform role"))
 }
 
 /// The two statements that make a transaction a tenant's: its role, and its schema as the only
@@ -209,18 +241,19 @@ pub(crate) async fn scope_to_platform(tx: &mut sqlx::PgConnection) -> Result<(),
 /// never carries one tenant's role into the next transaction.
 ///
 /// The text is a validated id behind a fixed prefix, quoted: no caller text reaches the SQL.
+pub(crate) fn tenant_scope(tenant: &TenantId) -> String {
+    let name = tenant.quoted();
+    format!("SET LOCAL ROLE {name}; SET LOCAL search_path TO {name}")
+}
+
+/// Puts [`tenant_scope`] on a transaction that is open already.
 pub(crate) async fn scope_to_tenant(
     tx: &mut sqlx::PgConnection,
     tenant: &TenantId,
 ) -> Result<(), StoreError> {
-    let name = tenant.quoted();
-    sqlx::query(AssertSqlSafe(format!("SET LOCAL ROLE {name}")))
+    sqlx::raw_sql(AssertSqlSafe(tenant_scope(tenant)))
         .execute(&mut *tx)
         .await
-        .map_err(StoreError::query("act as the tenant's role"))?;
-    sqlx::query(AssertSqlSafe(format!("SET LOCAL search_path TO {name}")))
-        .execute(&mut *tx)
-        .await
-        .map_err(StoreError::query("point the search path at the tenant"))?;
-    Ok(())
+        .map(drop)
+        .map_err(StoreError::query("act as the tenant's role"))
 }

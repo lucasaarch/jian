@@ -46,6 +46,7 @@ export function Home({ welcomeCompleted, onWelcomeCompleted, ...welcome }: HomeP
           />
         ) : (
           <AppShell
+            gatewayUrl={welcome.gatewayUrl}
             agents={welcome.agents}
             initialAgentId={phase.agent?.id}
             entering={phase.agent !== undefined}

@@ -9,6 +9,9 @@ use jian_exec::{Executor, LocalExecutor, Scope};
 use serde_json::json;
 
 use crate::tool::MachineSlot;
+
+/// Room for any file these tests read.
+const ROOM: usize = 16_000;
 use crate::{file_ops, standard_tools};
 
 fn slot(root: &tempfile::TempDir, run: &str) -> MachineSlot {
@@ -86,7 +89,7 @@ async fn a_file_that_changed_since_it_was_read_is_not_edited() {
     let slot = slot(&root, "r1");
     put(&slot, "a.txt", "one\n").await;
     let machine = slot.get().await.unwrap();
-    let shown = file_ops::read(machine, &slot, &json!({ "path": "a.txt" }))
+    let shown = file_ops::read(machine, &slot, &json!({ "path": "a.txt" }), ROOM)
         .await
         .unwrap();
     assert_eq!(shown, "     1\tone\n");
@@ -102,7 +105,7 @@ async fn a_file_that_changed_since_it_was_read_is_not_edited() {
     assert_eq!(text_of(&slot, "a.txt").await, "uno\n");
 
     // Read again and the edit goes through; a file never read needs no read first.
-    file_ops::read(machine, &slot, &json!({ "path": "a.txt" }))
+    file_ops::read(machine, &slot, &json!({ "path": "a.txt" }), ROOM)
         .await
         .unwrap();
     let again = json!({ "path": "a.txt", "old": "uno", "new": "1" });
@@ -121,14 +124,14 @@ async fn reading_gives_a_range_and_several_files_in_one_call() {
     put(&slot, "two.txt", "a\nb\n").await;
     let machine = slot.get().await.unwrap();
     let range = json!({ "path": "ten.txt", "offset": 4, "limit": 2 });
-    let shown = file_ops::read(machine, &slot, &range).await.unwrap();
+    let shown = file_ops::read(machine, &slot, &range, ROOM).await.unwrap();
     assert!(shown.starts_with("     4\tl4\n     5\tl5\n"), "{shown}");
     assert!(
         shown.contains("lines 4-5 of 10") && shown.contains("offset=6"),
         "{shown}"
     );
     let many = json!({ "paths": ["two.txt", "missing.txt"] });
-    let shown = file_ops::read(machine, &slot, &many).await.unwrap();
+    let shown = file_ops::read(machine, &slot, &many, ROOM).await.unwrap();
     assert!(
         shown.contains("==> two.txt <==\n     1\ta\n     2\tb\n"),
         "{shown}"
@@ -136,7 +139,11 @@ async fn reading_gives_a_range_and_several_files_in_one_call() {
     assert!(shown.contains("==> missing.txt <==\nerror:"), "{shown}");
     // Outside the folder is refused on this machine.
     let outside = json!({ "path": "../../../etc/hosts" });
-    assert!(file_ops::read(machine, &slot, &outside).await.is_err());
+    assert!(
+        file_ops::read(machine, &slot, &outside, ROOM)
+            .await
+            .is_err()
+    );
 }
 
 #[tokio::test]
@@ -212,6 +219,8 @@ fn a_run_that_may_only_suggest_gets_the_reads_and_no_tool_that_writes() {
 
 #[cfg(unix)]
 mod unix {
+    use std::time::{Duration, Instant};
+
     use super::*;
     use crate::script_ops;
 
@@ -296,5 +305,111 @@ mod unix {
             stopped.contains("killed") && stopped.contains("up"),
             "{stopped}"
         );
+    }
+
+    async fn started(slot: &MachineSlot, command: &str) {
+        let machine = slot.get().await.unwrap();
+        let input = json!({ "command": command, "background": true });
+        script_ops::start(machine, slot, "r1", &input)
+            .await
+            .unwrap();
+    }
+
+    async fn gone(pid: &str) -> bool {
+        for _ in 0..100 {
+            let alive = std::process::Command::new("kill")
+                .args(["-0", pid])
+                .stderr(std::process::Stdio::null())
+                .status()
+                .unwrap()
+                .success();
+            if !alive {
+                return true;
+            }
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+        false
+    }
+
+    #[tokio::test]
+    async fn a_job_that_ends_when_asked_is_not_waited_for_any_longer() {
+        let root = tempfile::tempdir().unwrap();
+        let slot = slot(&root, "r1");
+        let machine = slot.get().await.unwrap();
+        started(&slot, "echo up; sleep 60").await;
+        let began = Instant::now();
+        let stopped = script_ops::stop(machine, &slot, &json!({ "job": "job-1" }))
+            .await
+            .unwrap();
+        let took = began.elapsed();
+        assert!(stopped.contains("killed"), "{stopped}");
+        assert!(took < Duration::from_millis(1500), "it took {took:?}");
+    }
+
+    #[tokio::test]
+    async fn a_job_that_will_not_end_is_given_its_time_and_then_killed_with_all_it_started() {
+        let root = tempfile::tempdir().unwrap();
+        let slot = slot(&root, "r1");
+        let machine = slot.get().await.unwrap();
+        started(
+            &slot,
+            "trap '' TERM; sleep 60 & echo $$ $! > pids; while :; do sleep 1; done",
+        )
+        .await;
+        let pids = loop {
+            if let Ok(pids) = std::fs::read_to_string(folder(&root).join("pids"))
+                && pids.ends_with('\n')
+            {
+                break pids;
+            }
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        };
+        let began = Instant::now();
+        script_ops::stop(machine, &slot, &json!({ "job": "job-1" }))
+            .await
+            .unwrap();
+        assert!(began.elapsed() >= Duration::from_secs(2));
+        for pid in pids.split_whitespace() {
+            assert!(gone(pid).await, "{pid} of {pids} outlived the stop");
+        }
+    }
+
+    #[tokio::test]
+    async fn reading_a_job_waits_for_it_as_long_as_asked_and_no_longer_than_it_runs() {
+        let root = tempfile::tempdir().unwrap();
+        let slot = slot(&root, "r1");
+        let machine = slot.get().await.unwrap();
+        started(&slot, "sleep 1; echo finished").await;
+        let began = Instant::now();
+        let wait = json!({ "job": "job-1", "wait_ms": 60_000 });
+        let said = script_ops::output(machine, &slot, &wait).await.unwrap();
+        assert!(
+            said.contains("exited with code 0") && said.contains("finished"),
+            "{said}"
+        );
+        assert!(
+            began.elapsed() < Duration::from_secs(20),
+            "{:?}",
+            began.elapsed()
+        );
+
+        // Its time is up first: the job is told as running, and goes on.
+        started(&slot, "sleep 60").await;
+        let short = json!({ "job": "job-2", "wait_ms": 1000 });
+        let said = script_ops::output(machine, &slot, &short).await.unwrap();
+        assert!(said.contains("status: running"), "{said}");
+
+        // Giving the wait up (a stopped run) leaves the job as it was.
+        let long = json!({ "job": "job-2", "wait_ms": 60_000 });
+        let waiting = script_ops::output(machine, &slot, &long);
+        assert!(
+            tokio::time::timeout(Duration::from_millis(300), waiting)
+                .await
+                .is_err()
+        );
+        let at_once = json!({ "job": "job-2" });
+        let said = script_ops::output(machine, &slot, &at_once).await.unwrap();
+        assert!(said.contains("status: running"), "{said}");
+        script_ops::stop(machine, &slot, &at_once).await.unwrap();
     }
 }

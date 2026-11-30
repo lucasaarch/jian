@@ -3,7 +3,7 @@
 
 use std::collections::VecDeque;
 use std::convert::Infallible;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
@@ -12,6 +12,7 @@ use axum::body::{Body, Bytes};
 use axum::extract::State;
 use axum::http::{HeaderMap, StatusCode, Uri};
 use axum::response::Response;
+use axum::serve::ListenerExt as _;
 use futures_util::StreamExt;
 use futures_util::stream;
 use jian_core::ProviderKind;
@@ -79,6 +80,8 @@ struct Inner {
     seen: Mutex<Vec<Seen>>,
     /// Set when the connection of a stream was closed from the client's side.
     closed: Arc<AtomicBool>,
+    /// How many connections were opened to it.
+    connections: Arc<AtomicUsize>,
 }
 
 pub struct Fake {
@@ -92,14 +95,23 @@ impl Fake {
             replies: Mutex::new(replies.into()),
             seen: Mutex::new(Vec::new()),
             closed: Arc::new(AtomicBool::new(false)),
+            connections: Arc::default(),
         });
+        let opened = inner.connections.clone();
         let app = Router::new().fallback(handle).with_state(inner.clone());
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
         let url = format!("http://{}", listener.local_addr().unwrap());
+        let listener = listener.tap_io(move |_| {
+            opened.fetch_add(1, Ordering::SeqCst);
+        });
         tokio::spawn(async move {
             axum::serve(listener, app).await.unwrap();
         });
         Self { url, inner }
+    }
+
+    pub fn connections(&self) -> usize {
+        self.inner.connections.load(Ordering::SeqCst)
     }
 
     pub fn requests(&self) -> usize {

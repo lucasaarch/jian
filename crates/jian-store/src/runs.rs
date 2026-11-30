@@ -9,6 +9,7 @@
 //! Time is injected as `now_ms` (Unix milliseconds), as in memories.
 
 use sqlx::AssertSqlSafe;
+use tokio::sync::broadcast;
 
 use crate::machines::iso;
 use crate::threads::ThreadId;
@@ -226,11 +227,70 @@ impl TryFrom<RunRow> for Run {
 
 /// The states in which a run still counts as the thread's active one.
 pub(crate) const ACTIVE: &str = "('queued', 'running', 'waiting')";
+/// The channel a stop is notified on; the payload is the run's id.
+pub(crate) const STOP_CHANNEL: &str = "jian_run_stop";
+
 /// The longest reason or error kept, in characters.
 const MAX_REASON: usize = 500;
 
 fn clip(text: &str) -> String {
     text.chars().take(MAX_REASON).collect()
+}
+
+const START: &str = "start a run";
+
+/// Makes the run, or finds the active one, in the caller's transaction.
+async fn begin_run(
+    tx: &mut sqlx::PgConnection,
+    thread: &ThreadId,
+    agent: &AgentId,
+    started_by: Option<&AccountId>,
+    trigger_seq: i64,
+    origin: RunOrigin,
+) -> Result<(RunRow, bool), StoreError> {
+    let id = random_id("run_")?;
+    let made: Option<RunRow> = sqlx::query_as(AssertSqlSafe(format!(
+        "INSERT INTO runs (id, thread_id, agent_id, started_by, trigger_seq, seen_seq, origin) \
+         VALUES ($1, $2, $3, $4, $5, $5, $6) \
+         ON CONFLICT (thread_id, agent_id) WHERE state IN {ACTIVE} DO NOTHING \
+         RETURNING {RUN_COLUMNS}"
+    )))
+    .bind(&id)
+    .bind(thread.as_str())
+    .bind(agent.as_str())
+    .bind(started_by.map(AccountId::as_str))
+    .bind(trigger_seq)
+    .bind(origin.as_str())
+    .fetch_optional(&mut *tx)
+    .await
+    .map_err(StoreError::query(START))?;
+    let (row, created) = if let Some(row) = made {
+        (row, true)
+    } else {
+        let row: RunRow = sqlx::query_as(AssertSqlSafe(format!(
+            "SELECT {RUN_COLUMNS} FROM runs \
+             WHERE thread_id = $1 AND agent_id = $2 AND state IN {ACTIVE}"
+        )))
+        .bind(thread.as_str())
+        .bind(agent.as_str())
+        .fetch_one(&mut *tx)
+        .await
+        .map_err(StoreError::query(START))?;
+        (row, false)
+    };
+    if origin == RunOrigin::Message {
+        // A person is talking to the agent: a stalled objective gets its tries back.
+        sqlx::query(
+            "UPDATE objectives SET idle_runs = 0 \
+             WHERE thread_id = $1 AND agent_id = $2 AND state = 'open'",
+        )
+        .bind(thread.as_str())
+        .bind(agent.as_str())
+        .execute(&mut *tx)
+        .await
+        .map_err(StoreError::query(START))?;
+    }
+    Ok((row, created))
 }
 
 impl Database {
@@ -261,51 +321,47 @@ impl Database {
         trigger_seq: i64,
         origin: RunOrigin,
     ) -> Result<(Run, bool), StoreError> {
-        const ACTION: &str = "start a run";
-        let id = random_id("run_")?;
         let mut tx = self.begin(ctx).await?;
-        let made: Option<RunRow> = sqlx::query_as(AssertSqlSafe(format!(
-            "INSERT INTO runs (id, thread_id, agent_id, started_by, trigger_seq, seen_seq, origin) \
-             VALUES ($1, $2, $3, $4, $5, $5, $6) \
-             ON CONFLICT (thread_id, agent_id) WHERE state IN {ACTIVE} DO NOTHING \
-             RETURNING {RUN_COLUMNS}"
-        )))
-        .bind(&id)
-        .bind(thread.as_str())
-        .bind(agent.as_str())
-        .bind(started_by.map(AccountId::as_str))
-        .bind(trigger_seq)
-        .bind(origin.as_str())
-        .fetch_optional(&mut *tx)
-        .await
-        .map_err(StoreError::query(ACTION))?;
-        let (row, created) = if let Some(row) = made {
-            (row, true)
-        } else {
-            let row: RunRow = sqlx::query_as(AssertSqlSafe(format!(
-                "SELECT {RUN_COLUMNS} FROM runs \
-                 WHERE thread_id = $1 AND agent_id = $2 AND state IN {ACTIVE}"
-            )))
+        let (row, created) =
+            begin_run(&mut tx, thread, agent, started_by, trigger_seq, origin).await?;
+        tx.commit().await.map_err(StoreError::query(START))?;
+        Ok((Run::try_from(row)?, created))
+    }
+
+    /// The run that answers the member's message `seq`, for a caller that may ask more than once:
+    /// one that was made for it or has read it, whatever became of it since, or else what
+    /// [`start_run`](Self::start_run) gives. The thread's row is locked, so of callers that ask
+    /// together one makes the run and the rest are given it, even if it has ended by then.
+    pub async fn answer_message(
+        &self,
+        ctx: &TenantCtx,
+        thread: &ThreadId,
+        agent: &AgentId,
+        asked_by: &AccountId,
+        seq: i64,
+    ) -> Result<(Run, bool), StoreError> {
+        let mut tx = self.begin(ctx).await?;
+        sqlx::query("SELECT 1 FROM threads WHERE id = $1 FOR UPDATE")
             .bind(thread.as_str())
-            .bind(agent.as_str())
-            .fetch_one(&mut *tx)
-            .await
-            .map_err(StoreError::query(ACTION))?;
-            (row, false)
-        };
-        if origin == RunOrigin::Message {
-            // A person is talking to the agent: a stalled objective gets its tries back.
-            sqlx::query(
-                "UPDATE objectives SET idle_runs = 0 \
-                 WHERE thread_id = $1 AND agent_id = $2 AND state = 'open'",
-            )
-            .bind(thread.as_str())
-            .bind(agent.as_str())
             .execute(&mut *tx)
             .await
-            .map_err(StoreError::query(ACTION))?;
+            .map_err(StoreError::query(START))?;
+        let known: Option<RunRow> = sqlx::query_as(AssertSqlSafe(format!(
+            "SELECT {RUN_COLUMNS} FROM runs WHERE thread_id = $1 AND agent_id = $2 \
+               AND (trigger_seq >= $3 OR seen_seq >= $3) ORDER BY seq LIMIT 1"
+        )))
+        .bind(thread.as_str())
+        .bind(agent.as_str())
+        .bind(seq)
+        .fetch_optional(&mut *tx)
+        .await
+        .map_err(StoreError::query(START))?;
+        if let Some(row) = known {
+            return Ok((row.try_into()?, false));
         }
-        tx.commit().await.map_err(StoreError::query(ACTION))?;
+        let origin = RunOrigin::Message;
+        let (row, created) = begin_run(&mut tx, thread, agent, Some(asked_by), seq, origin).await?;
+        tx.commit().await.map_err(StoreError::query(START))?;
         Ok((Run::try_from(row)?, created))
     }
 
@@ -533,8 +589,29 @@ impl Database {
         .fetch_optional(&mut *tx)
         .await
         .map_err(StoreError::query(ACTION))?;
+        if row.is_some() {
+            // Delivered when the transaction commits, so whoever hears it finds the request.
+            sqlx::query("SELECT pg_notify($1, $2)")
+                .bind(STOP_CHANNEL)
+                .bind(id)
+                .execute(&mut *tx)
+                .await
+                .map_err(StoreError::query(ACTION))?;
+        }
         tx.commit().await.map_err(StoreError::query(ACTION))?;
+        if row.is_some() {
+            // The run may be this process's, which need not wait for its own notification.
+            let _ = self.stops.send(id.to_owned());
+        }
         row.map(Run::try_from).transpose()
+    }
+
+    /// Hears the id of each run a stop is asked for from now on: in this process at once, and on
+    /// any other instance while this one waits on [`JobWakeups`](crate::JobWakeups). It is a hint
+    /// and nothing else: it can be lost, and anyone who may notify can make one up, so a run looks
+    /// at [`run_stop_requested`](Self::run_stop_requested), as its own tenant, before it stops.
+    pub fn run_stop_notices(&self) -> broadcast::Receiver<String> {
+        self.stops.subscribe()
     }
 
     /// Whether a stop was asked for.

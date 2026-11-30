@@ -21,14 +21,39 @@ model providers directly, and a server only if they choose to run one.
 
 - A **workspace** is one installation's shared space. It has **members**, each an admin or a
   member, and everything below belongs to the workspace rather than to one person.
-- An **agent** is a bot of the workspace with its own instructions, memories and conversations.
-  Agents and people talk in the same **threads**: direct chats and groups.
+- An **agent** is a bot of the workspace with its own role, instructions, memories and
+  conversations. Agents and people talk in the same **threads**: direct chats and groups.
+- A **role** is chosen when the agent is made and never changes. The **instructions** are what the
+  people who manage the agent add over it, and they can change them at any time.
+- An agent answers with one model of one provider account. A provider has one account in use at a
+  time, which the owner chooses; an agent keeps its model when that changes. The model's effort
+  and, where it has one, its fast mode are chosen beside it. When the provider cannot be reached,
+  the agent waits and asks again, for up to fifteen minutes, before the turn ends as failed.
+- A **memory** is kept by the agent that learned it, and those that fit what is
+  said come with the turn. What was learned in a chat comes back there, and elsewhere only where
+  everyone present was in that chat; what is learned in a chat of an outside app stays in it. What a
+  person wrote for the agent in Jian is told in every conversation and changed only by people.
+- A **subagent** is the same agent at work on a brief in a conversation of its own, on a smaller
+  model where the work is said to need less, never on one above the agent's own.
 - A **skill** is plain text, a `SKILL.md` file, that an agent reads when it fits the task. It
   is not a plugin and it runs nothing by itself. The workspace keeps a library of them (up to
   60) that members write or import from GitHub, and each agent uses the part of it that its
   managers switched on, next to the built-in skills such as this one.
 
+## What an agent may do
+
+Agents act without asking first, and nobody approves each call. A **guard rail** inside Jian checks
+every command and every call to a service, always, and there is no mode without it. It refuses what
+cannot be undone (wiping data, disks, backups, infrastructure or shared history), what leaks or
+shows credentials, what lets someone into the machine and what changes Jian itself. In a run no
+person started it also refuses to publish, release or deploy. It is fixed logic and asks no model,
+so it takes no time and no tokens, and there is nothing to argue with. A refused action did not run: do not look for
+another way to do the same, and tell the person what you would do. A run refused three times ends.
+
 ## What not to claim
 
-Say only what you can see in this run. If asked about a feature that is not among your tools or
-skills, say that you do not have it here instead of describing it.
+Say only what you can see in this run. Not every tool you have is shown from the start: where the
+turn says that more of them can be loaded, look there first. The tool that runs a plan, where you
+have it, calls the tools of connected accounts by a plan and gives back only what the plan selects; its
+calls pass the same guard rail and count the same. If what is asked about is not among
+your tools or skills, say that you do not have it here instead of describing it.

@@ -18,8 +18,8 @@ use jian_server::{
 };
 use jian_store::{
     AgentId, AgentModel, Database, DatabaseSource, NewAgent, NewJob, NewMessage, NewSubagent,
-    NewThread, Run, RunOrigin, RunState, Spawn, Subagent, SubagentLimits, SubagentState, TenantCtx,
-    ThreadId, Viewer, Window,
+    NewThread, Run, RunOrigin, RunState, Spawn, Subagent, SubagentLimits, SubagentState,
+    SubagentTier, TenantCtx, ThreadId, Viewer, Window,
 };
 use jian_testkit::{
     FakeExecutor, FakeMachineScript, FakeProvider, Script, TestDb, TwoTenants, call, say,
@@ -50,6 +50,23 @@ impl ModelSource for Source {
         self.model(tenant)
     }
 
+    /// Named after its tier, so a request says which one it was asked for.
+    fn tier_for(
+        &self,
+        tenant: &TenantCtx,
+        _chosen: Option<AgentModel>,
+        tier: SubagentTier,
+    ) -> BoxFuture<'_, Option<Model>> {
+        let model = self.model(tenant);
+        Box::pin(async move {
+            let model = model.await?;
+            Some(Model {
+                model: format!("fake-{}", tier.as_str()),
+                ..model
+            })
+        })
+    }
+
     fn model(&self, tenant: &TenantCtx) -> BoxFuture<'_, Option<Model>> {
         let ours = tenant.id().to_string() == self.1;
         let provider = self.0.clone();
@@ -59,6 +76,10 @@ impl ModelSource for Source {
                 kind: ProviderKind::Anthropic,
                 model: "fake".to_owned(),
                 context_window: 100_000,
+                max_output: 8_192,
+                effort: None,
+                fast: false,
+                price: None,
             })
         })
     }
@@ -144,6 +165,7 @@ impl Rig {
                     agent: &self.agent,
                     brief: &brief,
                     wait: false,
+                    tier: SubagentTier::Deep,
                 },
                 SubagentLimits {
                     max_depth: MAX_SUBAGENT_DEPTH,
@@ -207,6 +229,7 @@ async fn rig(turns: Vec<Vec<Script>>, panics: bool) -> Rig {
             &NewAgent {
                 name: "pear".to_owned(),
                 description: String::new(),
+                role: None,
                 instructions: "Be brief.".to_owned(),
                 avatar: None,
                 visibility: Visibility::Workspace,
@@ -587,5 +610,152 @@ async fn a_subagent_that_crashes_fails_alone_and_its_parent_goes_on() {
     assert_eq!(rig.run(&rig.run.id).await.state, RunState::Done);
     let seen = format!("{:?}", rig.provider.requests().last().unwrap());
     assert!(seen.contains("the subagent failed"));
+    rig.test.stop().await;
+}
+
+/// The tier is said once, when the work is handed on, and holds each time the subagent is taken
+/// back up. The run that asked is not touched by it.
+#[tokio::test]
+async fn a_subagent_answers_with_the_model_of_its_tier_however_often_it_waits() {
+    let hand_on = |id: &str, tier: &str| {
+        call(
+            id,
+            "spawn_subagent",
+            json!({ "brief": "look into it", "tier": tier, "wait": true }),
+        )
+    };
+    let rig = rig(
+        vec![
+            hand_on("c1", "light"),
+            hand_on("g1", "deep"),
+            say("found"),
+            say("child is done"),
+            say("all done"),
+        ],
+        false,
+    )
+    .await;
+    rig.work(&rig.run.id).await;
+    let child = rig.child("c1").await;
+    assert_eq!(child.tier, SubagentTier::Light);
+    rig.work(&child.child_run).await;
+    let grand = rig
+        .test
+        .db
+        .subagent_by_call(rig.ctx(), &child.child_run, "g1")
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(grand.tier, SubagentTier::Deep);
+    rig.work(&grand.child_run).await;
+    rig.go_on(&child.child_run, "g1").await;
+    rig.go_on(&rig.run.id, "c1").await;
+    assert_eq!(rig.run(&rig.run.id).await.state, RunState::Done);
+    let asked: Vec<String> = rig
+        .provider
+        .requests()
+        .into_iter()
+        .map(|r| r.model)
+        .collect();
+    assert_eq!(
+        asked,
+        ["fake", "fake-light", "fake-deep", "fake-light", "fake"]
+    );
+    rig.test.stop().await;
+}
+
+#[tokio::test]
+async fn a_tier_left_out_is_the_middle_one_and_one_that_is_none_is_refused() {
+    let rig = rig(
+        vec![
+            call("c1", "spawn_subagent", json!({ "brief": "look into it" })),
+            call(
+                "c2",
+                "spawn_subagent",
+                json!({ "brief": "look into it", "tier": "premium" }),
+            ),
+            say("ok"),
+        ],
+        false,
+    )
+    .await;
+    rig.work(&rig.run.id).await;
+    assert_eq!(rig.child("c1").await.tier, SubagentTier::Standard);
+    let refused = rig
+        .test
+        .db
+        .subagent_by_call(rig.ctx(), &rig.run.id, "c2")
+        .await;
+    assert_eq!(refused.unwrap(), None);
+    let heard = format!("{:?}", rig.provider.requests()[2].messages);
+    assert!(
+        heard.contains("`tier` is light, standard or deep"),
+        "{heard}"
+    );
+    rig.test.stop().await;
+}
+
+#[tokio::test]
+async fn a_subagent_has_what_its_work_needs_and_nothing_to_keep_or_show() {
+    let rig = rig(
+        vec![
+            call("c1", "spawn_subagent", json!({ "brief": "look into it" })),
+            say("moving on"),
+            call("k1", "remember", json!({ "key": "k", "content": "v" })),
+            say("done"),
+        ],
+        false,
+    )
+    .await;
+    rig.work(&rig.run.id).await;
+    let child = rig.child("c1").await;
+    rig.work(&child.child_run).await;
+    let requests = rig.provider.requests();
+    let (parent, worker) = (tool_names(&requests[0]), tool_names(&requests[2]));
+    let gone: Vec<&String> = parent
+        .iter()
+        .filter(|name| !worker.contains(name))
+        .collect();
+    for name in [
+        "remember",
+        "recall",
+        "forget",
+        "create_artifact",
+        "read_artifact",
+        "share_artifact",
+        "wake_me_later",
+        "people_find",
+        "person_note",
+        "set_objective",
+    ] {
+        assert!(gone.iter().any(|left| *left == name), "{name}: {gone:?}");
+    }
+    for name in [
+        "shell",
+        "read_file",
+        "edit_file",
+        "read_result",
+        "skill",
+        "spawn_subagent",
+    ] {
+        assert!(worker.iter().any(|kept| kept == name), "{name}: {worker:?}");
+    }
+    assert!(
+        worker.iter().all(|name| parent.contains(name)),
+        "{worker:?}"
+    );
+    // It is refused as one that is not there, whatever the model was taught.
+    let heard = format!("{:?}", requests[3].messages);
+    assert!(
+        heard.contains("there is no tool called `remember`"),
+        "{heard}"
+    );
+    let kept = rig
+        .test
+        .db
+        .memory(rig.ctx(), &rig.agent, "k", 0)
+        .await
+        .unwrap();
+    assert_eq!(kept, None);
     rig.test.stop().await;
 }

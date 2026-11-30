@@ -35,7 +35,12 @@ createdBy: string,
  */
 canManage: boolean, 
 /**
- * What it is told to be. `null` unless the caller manages it.
+ * What it was made to be, as `CreateAgentRequest` names it; it never changes. `null` for one
+ * made without a role.
+ */
+role: string | null, 
+/**
+ * What is asked of it, over its role. `null` unless the caller manages it.
  */
 instructions: string | null, 
 /**

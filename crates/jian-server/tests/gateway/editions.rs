@@ -178,6 +178,14 @@ async fn desktop_webview_cors_is_limited_to_known_origins() {
             .unwrap(),
         "true"
     );
+    // The panel does not ask again before each request.
+    assert_eq!(
+        preflight
+            .headers()
+            .get(reqwest::header::ACCESS_CONTROL_MAX_AGE)
+            .unwrap(),
+        "600"
+    );
 
     let rejected = client
         .get(&url)

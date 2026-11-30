@@ -1,5 +1,5 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
-import { expect, fn, screen, userEvent } from 'storybook/test';
+import { expect, fn, screen, userEvent, waitFor } from 'storybook/test';
 import { BotStudio } from './BotStudio';
 
 const meta = {
@@ -38,7 +38,7 @@ export const EyeColor: Story = {
   play: async ({ args }) => {
     await userEvent.click(await screen.findByRole('button', { name: 'Eyes' }));
     await userEvent.click(await screen.findByRole('button', { name: 'Pills' }));
-    await expect(screen.queryByRole('button', { name: 'Blue eyes' })).toBeNull();
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'Blue eyes' })).toBeNull());
     await userEvent.click(screen.getByRole('button', { name: 'Cyclops' }));
     await userEvent.click(await screen.findByRole('button', { name: 'Blue eyes' }));
     await userEvent.click(screen.getByRole('button', { name: 'Done' }));

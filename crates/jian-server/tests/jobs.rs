@@ -596,3 +596,148 @@ async fn a_handler_that_panics_fails_its_own_job_and_another_tenants_job_still_r
     instance.stop().await;
     env.stop().await;
 }
+
+#[tokio::test]
+async fn a_full_house_of_jobs_each_holding_the_database_leaves_room_for_a_person() {
+    let env = Env::start().await;
+    let instance = Instance::start(&env).await;
+    let ctx = tenant(&instance.db, "alpha").await;
+    let places = 16;
+    // All at once or never: each holds a transaction of its tenant until every other does too, as
+    // runs do that wait for one sign-in to be refreshed.
+    let full = Arc::new(tokio::sync::Barrier::new(places + 1));
+    let open = Arc::new(tokio::sync::Barrier::new(places + 1));
+    let (held, go) = (full.clone(), open.clone());
+    let runner = instance
+        .runner(
+            registry(handler(move |context| {
+                let (held, go) = (held.clone(), go.clone());
+                Box::pin(async move {
+                    let tx = context
+                        .db
+                        .begin(&context.tenant)
+                        .await
+                        .map_err(|error| JobError::permanent(error.to_string()))?;
+                    held.wait().await;
+                    go.wait().await;
+                    drop(tx);
+                    Ok(())
+                })
+            })),
+            JobOptions::default(),
+        )
+        .await;
+    let mut ids = Vec::new();
+    for _ in 0..places {
+        let job = NewJob::new("test.work", json!({}));
+        ids.push(instance.db.enqueue_job(&ctx, job).await.unwrap().job.id);
+    }
+    tokio::time::timeout(Duration::from_secs(20), full.wait())
+        .await
+        .expect("the jobs did not all run at once");
+
+    // What a panel asks for on opening a conversation, with every place taken.
+    let began = Instant::now();
+    let asked = futures_util::future::join_all((0..4).map(|_| async {
+        let tx = instance.db.begin(&ctx).await?;
+        instance.db.tenant(ctx.id().clone()).await?;
+        drop(tx);
+        Ok::<_, jian_store::StoreError>(())
+    }))
+    .await;
+    for answer in asked {
+        answer.unwrap();
+    }
+    assert!(began.elapsed() < Duration::from_secs(2));
+    // And another tenant has its own.
+    let other = tenant(&instance.db, "beta").await;
+    drop(instance.db.begin(&other).await.unwrap());
+
+    open.wait().await;
+    for id in &ids {
+        assert_eq!(wait_for(&instance.db, id, JobState::Done).await, 1);
+    }
+    runner
+        .shutdown(Instant::now() + Duration::from_secs(5))
+        .await;
+    instance.stop().await;
+    env.stop().await;
+}
+
+#[tokio::test]
+async fn a_job_that_waits_for_its_turn_waits_as_long_as_it_takes_and_uses_up_no_attempt() {
+    let env = Env::start().await;
+    let instance = Instance::start(&env).await;
+    let ctx = tenant(&instance.db, "alpha").await;
+    let asked = Arc::new(AtomicUsize::new(0));
+    let counted = asked.clone();
+    let runner = instance
+        .runner(
+            registry(handler(move |_| {
+                // More often than the job has attempts.
+                let turn = counted.fetch_add(1, Ordering::SeqCst) >= 8;
+                Box::pin(async move {
+                    if turn {
+                        Ok(())
+                    } else {
+                        Err(JobError::Later(Duration::from_millis(20)))
+                    }
+                })
+            })),
+            options(),
+        )
+        .await;
+    let job = NewJob::new("test.work", json!({})).max_attempts(2);
+    let id = instance.db.enqueue_job(&ctx, job).await.unwrap().job.id;
+    assert_eq!(wait_for(&instance.db, &id, JobState::Done).await, 1);
+    assert_eq!(asked.load(Ordering::SeqCst), 9);
+    runner
+        .shutdown(Instant::now() + Duration::from_secs(5))
+        .await;
+    instance.stop().await;
+    env.stop().await;
+}
+
+#[tokio::test]
+async fn a_runner_that_could_not_listen_for_a_while_listens_again() {
+    let env = Env::start().await;
+    let instance = Instance::start(&env).await;
+    let ctx = tenant(&instance.db, "alpha").await;
+    let began: Arc<Mutex<HashMap<JobId, Instant>>> = Arc::default();
+    let seen = began.clone();
+    let runner = instance
+        .runner(
+            registry(handler(move |context| {
+                let seen = seen.clone();
+                Box::pin(async move {
+                    seen.lock().unwrap().insert(context.job.id, Instant::now());
+                    Ok(())
+                })
+            })),
+            JobOptions {
+                poll_every: Duration::from_secs(3),
+                ..options()
+            },
+        )
+        .await;
+    // Every connection is ended and none may be opened: the listener cannot come back by itself.
+    jian_testkit::shut_out(&env.url, Duration::from_millis(700)).await;
+
+    // Well past the next poll, which is when it listens again.
+    tokio::time::sleep(Duration::from_secs(4)).await;
+    let mut slow = 0;
+    for _ in 0..4 {
+        let job = NewJob::new("test.work", json!({}));
+        let id = instance.db.enqueue_job(&ctx, job).await.unwrap().job.id;
+        let enqueued = Instant::now();
+        wait_for(&instance.db, &id, JobState::Done).await;
+        let took = began.lock().unwrap()[&id].saturating_duration_since(enqueued);
+        slow += usize::from(took > Duration::from_secs(1));
+    }
+    assert_eq!(slow, 0, "jobs waited for the poll");
+    runner
+        .shutdown(Instant::now() + Duration::from_secs(5))
+        .await;
+    instance.stop().await;
+    env.stop().await;
+}

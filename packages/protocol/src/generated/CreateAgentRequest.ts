@@ -13,7 +13,12 @@ name: string,
  */
 description: string | null, 
 /**
- * What it is told to be.
+ * What it is, for good: `personal-assistant`, `developer`, `research-partner`,
+ * `creative-partner`, `writing-partner`, `project-planner` or `learning-companion`.
+ */
+role: string | null, 
+/**
+ * What is asked of it, over its role.
  */
 instructions: string | null, 
 /**

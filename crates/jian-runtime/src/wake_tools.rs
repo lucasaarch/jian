@@ -14,7 +14,8 @@ use jian_llm::ToolSpec;
 use jian_store::{MAX_PENDING_LATER, NewEvent, WAKE_LATER_EVENT};
 use serde_json::{Value, json};
 
-use crate::tool::{Tool, ToolEnv};
+use crate::families::LATER;
+use crate::tool::{Family, Tool, ToolEnv};
 
 /// The name of the tool.
 pub const WAKE_TOOLS: [&str; 1] = ["wake_me_later"];
@@ -53,6 +54,10 @@ impl Tool for WakeMeLater {
             }),
             cache: false,
         }
+    }
+
+    fn family(&self) -> Family {
+        LATER
     }
 
     fn needs_machine(&self) -> bool {

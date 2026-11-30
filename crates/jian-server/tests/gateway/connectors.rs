@@ -54,6 +54,7 @@ async fn agent(gateway: &Gateway, side: &Side, visibility: Visibility) -> AgentI
             &NewAgent {
                 name: "bot".to_owned(),
                 description: String::new(),
+                role: None,
                 instructions: String::new(),
                 avatar: None,
                 visibility,

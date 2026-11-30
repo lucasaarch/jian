@@ -62,7 +62,7 @@ function activateProvider(
     active:
       provider.id === active.id
         ? true
-        : provider.provider === active.provider && provider.mode === active.mode
+        : provider.provider === active.provider
           ? false
           : provider.active,
   }));
@@ -119,7 +119,8 @@ export function Welcome({
       const request: CreateAgentRequest = {
         name: draft.name.trim(),
         description: role.summary,
-        instructions: role.instructions,
+        role: role.id,
+        instructions: null,
         avatar: draft.avatar,
         visibility: 'private',
         viewers: [],

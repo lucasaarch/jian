@@ -24,6 +24,7 @@ async fn agent(test: &TestDb, side: &Side) -> Agent {
             &NewAgent {
                 name: "clock".to_owned(),
                 description: String::new(),
+                role: None,
                 instructions: String::new(),
                 avatar: None,
                 visibility: Visibility::Workspace,

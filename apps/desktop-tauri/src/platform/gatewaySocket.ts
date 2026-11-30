@@ -1,0 +1,104 @@
+import type { ClientMessage, DeltaPayload, Resume, ServerMessage } from '@jian/protocol';
+
+/** The version of the socket's protocol this panel speaks. */
+const PROTOCOL_VERSION = 1;
+/** The gateway will not have this client, however often it comes back. */
+const REFUSALS = [4001, 4003];
+const FIRST_RETRY_MS = 500;
+const LAST_RETRY_MS = 10_000;
+
+export type Connection = 'connecting' | 'live' | 'lost';
+
+interface Listener {
+  onDelta: (payload: DeltaPayload) => void;
+  /** Something may have been missed: what was read before has to be read again. */
+  onResync: () => void;
+  onConnection: (connection: Connection) => void;
+}
+
+/**
+ * What happens in the threads, as it happens. It comes back by itself when the connection drops,
+ * from where it was: the gateway replays what was missed, or says that it cannot. Returns what
+ * ends it.
+ */
+export function followThreads(gatewayUrl: string, listener: Listener): () => void {
+  const url = new URL('/v1/ws', gatewayUrl);
+  url.protocol = url.protocol === 'https:' ? 'wss:' : 'ws:';
+  let socket: WebSocket | undefined;
+  let resume: Resume | null = null;
+  let retry = FIRST_RETRY_MS;
+  let timer: number | undefined;
+  let ended = false;
+
+  const send = (message: ClientMessage) => socket?.send(JSON.stringify(message));
+
+  const hear = (message: ServerMessage) => {
+    switch (message.type) {
+      case 'welcome':
+        send({
+          type: 'request',
+          id: 'threads',
+          request: { method: 'subscribe', topic: 'threads', resume },
+        });
+        break;
+      case 'reply':
+        if (message.response.type !== 'subscribed') break;
+        retry = FIRST_RETRY_MS;
+        listener.onConnection('live');
+        // The first time there is nothing to replay, and what was read came before.
+        if (!resume || message.response.resync) {
+          resume = { epoch: message.response.epoch, seq: message.response.seq };
+          listener.onResync();
+        }
+        break;
+      case 'error':
+        // Not let in to the topic now, for the rate or for good: as if it had dropped.
+        socket?.close();
+        break;
+      case 'delta':
+        // A replay may repeat what came live, and pieces of text must not be heard twice.
+        if (!resume || message.topic !== 'threads' || message.seq <= resume.seq) break;
+        resume = { ...resume, seq: message.seq };
+        listener.onDelta(message.payload);
+        break;
+      case 'resync':
+        resume = { epoch: message.epoch, seq: message.seq };
+        listener.onResync();
+        break;
+    }
+  };
+
+  const connect = () => {
+    window.clearTimeout(timer);
+    const opened = new WebSocket(url);
+    socket = opened;
+    opened.onopen = () => send({ type: 'hello', protocolVersion: PROTOCOL_VERSION });
+    opened.onmessage = (event) => {
+      if (socket === opened) hear(JSON.parse(String(event.data)) as ServerMessage);
+    };
+    opened.onclose = (event) => {
+      if (ended || socket !== opened) return;
+      listener.onConnection('lost');
+      if (REFUSALS.includes(event.code)) return;
+      timer = window.setTimeout(connect, retry);
+      retry = Math.min(retry * 2, LAST_RETRY_MS);
+    };
+  };
+  // Back from sleep or from no network, there is no reason to sit out the wait.
+  const hurry = () => {
+    if (socket?.readyState === WebSocket.OPEN || socket?.readyState === WebSocket.CONNECTING)
+      return;
+    retry = FIRST_RETRY_MS;
+    connect();
+  };
+
+  listener.onConnection('connecting');
+  connect();
+  window.addEventListener('online', hurry);
+  return () => {
+    ended = true;
+    window.clearTimeout(timer);
+    window.removeEventListener('online', hurry);
+    socket?.close();
+  };
+}

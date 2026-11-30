@@ -51,6 +51,39 @@ impl SubagentState {
     }
 }
 
+/// How much model a subagent's work needs, as the agent that hands it on says. None is more than
+/// the agent's own model.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub enum SubagentTier {
+    /// A lookup, a summary, one file.
+    Light,
+    /// A bounded change.
+    Standard,
+    /// Hard or risky work: the agent's own model.
+    Deep,
+}
+
+impl SubagentTier {
+    /// Every one, least first.
+    pub const ALL: [Self; 3] = [Self::Light, Self::Standard, Self::Deep];
+
+    /// The name in the database, on the wire and to the model.
+    #[must_use]
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Light => "light",
+            Self::Standard => "standard",
+            Self::Deep => "deep",
+        }
+    }
+
+    /// The tier called `text`.
+    #[must_use]
+    pub fn parse(text: &str) -> Option<Self> {
+        Self::ALL.into_iter().find(|tier| tier.as_str() == text)
+    }
+}
+
 /// One subagent.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Subagent {
@@ -72,6 +105,8 @@ pub struct Subagent {
     pub depth: i32,
     /// Whether the parent run waits for it.
     pub wait: bool,
+    /// How much model it was given.
+    pub tier: SubagentTier,
     /// Where it is.
     pub state: SubagentState,
     /// What goes back to the parent, once it has ended.
@@ -96,6 +131,8 @@ pub struct NewSubagent<'a> {
     pub brief: &'a str,
     /// Whether the parent run waits for the report.
     pub wait: bool,
+    /// How much model the work needs.
+    pub tier: SubagentTier,
 }
 
 /// How many subagents a run may have, checked when one is started.
@@ -131,6 +168,7 @@ struct Row {
     brief: String,
     depth: i32,
     wait: bool,
+    tier: String,
     state: String,
     report: Option<String>,
     created_at: String,
@@ -139,7 +177,7 @@ struct Row {
 
 const COLUMNS: &str = concat!(
     "child_thread, parent_thread, parent_run, parent_call, child_run, agent_id, brief, depth, \
-     wait, state, report, ",
+     wait, tier, state, report, ",
     iso!("created_at"),
     " AS created_at, ",
     iso!("finished_at"),
@@ -163,6 +201,9 @@ impl TryFrom<Row> for Subagent {
             brief: row.brief,
             depth: row.depth,
             wait: row.wait,
+            tier: SubagentTier::parse(&row.tier).ok_or(StoreError::InvalidWorkspace(
+                "a stored subagent has no tier",
+            ))?,
             report: row.report,
             created_at: row.created_at,
             finished_at: row.finished_at,
@@ -301,8 +342,8 @@ impl Database {
         .map_err(StoreError::query(ACTION))?;
         let row: Row = sqlx::query_as(AssertSqlSafe(format!(
             "INSERT INTO subagents (child_thread, parent_thread, parent_run, parent_call, \
-                                    child_run, agent_id, brief, depth, wait) \
-             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9) RETURNING {COLUMNS}"
+                                    child_run, agent_id, brief, depth, wait, tier) \
+             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10) RETURNING {COLUMNS}"
         )))
         .bind(&thread)
         .bind(new.parent_thread.as_str())
@@ -313,6 +354,7 @@ impl Database {
         .bind(new.brief)
         .bind(parent_depth + 1)
         .bind(new.wait)
+        .bind(new.tier.as_str())
         .fetch_one(&mut *tx)
         .await
         .map_err(StoreError::query(ACTION))?;

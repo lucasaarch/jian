@@ -2,6 +2,7 @@
 
 use std::collections::HashMap;
 use std::sync::Arc;
+use std::time::Duration;
 
 use futures_util::future::BoxFuture;
 use jian_store::{Database, Failure, Job, TenantCtx};
@@ -30,6 +31,10 @@ pub enum JobError {
     /// The job is `dead` at once, kept for inspection.
     #[error("{0}")]
     Permanent(String),
+    /// Nothing failed: what the job needs is taken (a place under a limit). It is asked for again
+    /// after this long, as often as it takes, and the attempt is not counted.
+    #[error("waiting for its turn")]
+    Later(Duration),
 }
 
 impl JobError {
@@ -47,6 +52,7 @@ impl JobError {
         match self {
             Self::Retry(_) => Failure::Retry,
             Self::Permanent(_) => Failure::Permanent,
+            Self::Later(wait) => Failure::Later(*wait),
         }
     }
 }

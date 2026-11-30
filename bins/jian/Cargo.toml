@@ -63,6 +63,7 @@ axum.workspace = true
 anyhow.workspace = true
 clap.workspace = true
 directories.workspace = true
+jiff.workspace = true
 futures-util.workspace = true
 jian-auth.workspace = true
 jian-browser.workspace = true

@@ -6,7 +6,9 @@
 
 mod support;
 
-use jian_plugin_api::{Plugin, ToolDef};
+use std::time::Duration;
+
+use jian_plugin_api::{Plugin, Readiness, ToolDef};
 use jian_plugin_mcp::{McpPlugin, RETRY_AFTER};
 use serde_json::json;
 use support::{TestHost, account, context, http_config, serve, tool};
@@ -134,6 +136,45 @@ async fn is_error_becomes_a_tool_error_and_images_are_described_not_dumped() {
     assert!(shot.contains("[resource file:///a.txt]\nhello"));
     assert!(shot.contains("[resource file:///b.bin: binary, not shown]"));
     assert!(!shot.contains("QUJD"), "base64 must not reach the model");
+}
+
+/// What the model is shown of a result is cut by whoever shows it; a plan filters all of it.
+#[tokio::test]
+async fn a_large_answer_is_whole_up_to_its_ceiling_and_cut_past_it() {
+    let (fake, url) = serve().await;
+    let resource = "r".repeat(300_000);
+    {
+        let mut behaviour = fake.behaviour.lock().unwrap();
+        behaviour.pages = vec![vec![tool("large", Some(true)), tool("over", Some(true))]];
+        behaviour.results.insert(
+            "large".to_owned(),
+            json!({ "content": [
+                { "type": "text", "text": "é".repeat(300_000) },
+                { "type": "resource", "resource": { "uri": "file:///a.txt", "text": resource } },
+            ] }),
+        );
+        behaviour.results.insert(
+            "over".to_owned(),
+            json!({ "content": [{ "type": "text", "text": "é".repeat(700_000) }] }),
+        );
+    }
+    let plugin = McpPlugin::default();
+    let host = TestHost::new(None);
+    let account = account("cna_1", "docs", http_config(&url));
+    let ctx = context(&host, &account);
+    plugin.prepare(&ctx).await.unwrap();
+
+    let large = plugin.call(&ctx, "large", &json!({})).await.unwrap();
+    assert_eq!(
+        large,
+        format!(
+            "{}\n[resource file:///a.txt]\n{resource}",
+            "é".repeat(300_000)
+        )
+    );
+    let over = plugin.call(&ctx, "over", &json!({})).await.unwrap();
+    assert!(over.len() <= 1024 * 1024, "{}", over.len());
+    assert!(over.ends_with("bytes]") && over.starts_with("ééé"));
 }
 
 #[tokio::test]
@@ -299,4 +340,122 @@ async fn two_accounts_keep_their_own_tools_and_sessions() {
     plugin.prepare(&context(&host, &b)).await.unwrap();
     assert_eq!(names(&plugin.tools(&a)), ["alpha"]);
     assert_eq!(names(&plugin.tools(&b)), ["beta"]);
+}
+
+/// Anthropic refuses a whole request over one schema that is not an object at its top.
+#[tokio::test]
+async fn every_schema_is_offered_as_one_object_and_the_server_still_decides() {
+    let listed =
+        |name: &str, schema: serde_json::Value| json!({ "name": name, "inputSchema": schema });
+    let text = json!({ "type": "string" });
+    let number = json!({ "type": "integer" });
+    let (fake, url) = serve().await;
+    fake.behaviour.lock().unwrap().pages = vec![vec![
+        listed(
+            "either",
+            json!({ "anyOf": [
+                { "type": "object", "properties": { "id": text, "page": number }, "required": ["id", "page"] },
+                { "type": "object", "properties": { "id": text, "url": text }, "required": ["id"] },
+            ]}),
+        ),
+        listed(
+            "both",
+            json!({
+                "type": "object",
+                "properties": { "id": number }, "required": ["id"],
+                "allOf": [
+                    { "properties": { "id": text, "name": text }, "required": ["name"] },
+                    { "oneOf": [{ "properties": { "a": text }, "required": ["a"] }, { "properties": { "b": text } }] },
+                ],
+            }),
+        ),
+        listed(
+            "bare",
+            json!({ "properties": { "q": text }, "x-examples": [{ "q": 1 }] }),
+        ),
+        listed(
+            "nested",
+            json!({ "type": "object", "properties": { "v": { "anyOf": [text, number] } } }),
+        ),
+        listed("odd", json!("not a schema")),
+        json!({ "name": "none" }),
+    ]];
+    let plugin = McpPlugin::default();
+    let host = TestHost::new(None);
+    let account = account("cna_1", "docs", http_config(&url));
+    plugin.prepare(&context(&host, &account)).await.unwrap();
+
+    let schemas: Vec<_> = plugin
+        .tools(&account)
+        .into_iter()
+        .map(|tool| tool.input_schema)
+        .collect();
+    assert_eq!(
+        schemas,
+        [
+            json!({ "type": "object", "required": ["id"],
+                "properties": { "id": text, "page": number, "url": text } }),
+            json!({ "type": "object", "required": ["id", "name"],
+                "properties": { "id": number, "name": text, "a": text, "b": text } }),
+            json!({ "type": "object", "properties": { "q": text } }),
+            // A union below the top is one every provider takes.
+            json!({ "type": "object", "properties": { "v": { "anyOf": [text, number] } } }),
+            json!({ "type": "object" }),
+            json!({ "type": "object" }),
+        ]
+    );
+    // What the model sends under the looser schema reaches the server as it is.
+    let call = plugin
+        .call(&context(&host, &account), "either", &json!({ "url": "x" }))
+        .await;
+    assert!(call.unwrap().contains("url"));
+}
+
+#[tokio::test]
+async fn an_old_list_is_still_there_and_the_runs_that_find_it_old_make_one_listing() {
+    let (fake, url) = serve().await;
+    fake.behaviour.lock().unwrap().pages = vec![vec![tool("search", None)]];
+    let plugin = McpPlugin::with_ttl(Duration::from_millis(300));
+    let host = TestHost::new(None);
+    let account = account("cna_1", "docs", http_config(&url));
+    let ctx = context(&host, &account);
+    assert_eq!(plugin.readiness(&account), Readiness::Missing);
+    plugin.prepare(&ctx).await.unwrap();
+    assert_eq!(plugin.readiness(&account), Readiness::Ready);
+
+    tokio::time::sleep(Duration::from_millis(350)).await;
+    assert_eq!(plugin.readiness(&account), Readiness::Stale);
+    assert_eq!(names(&plugin.tools(&account)), ["search"]);
+    let all = (0..4).map(|_| plugin.prepare(&ctx));
+    for ready in futures_util::future::join_all(all).await {
+        ready.unwrap();
+    }
+    assert_eq!(fake.count("tools/list"), 2);
+    assert_eq!(plugin.readiness(&account), Readiness::Ready);
+}
+
+#[tokio::test]
+async fn an_edited_account_has_nothing_of_what_it_was() {
+    let (fake, url) = serve().await;
+    fake.behaviour.lock().unwrap().pages =
+        vec![vec![tool("search", None), tool("delete", Some(false))]];
+    let plugin = McpPlugin::default();
+    let host = TestHost::new(None);
+    let before = account("cna_1", "docs", http_config(&url));
+    plugin.prepare(&context(&host, &before)).await.unwrap();
+    assert_eq!(names(&plugin.tools(&before)), ["search", "delete"]);
+
+    // One of its tools is taken away: the list that still has it is not this account's.
+    let mut config = http_config(&url);
+    config["disabledTools"] = json!(["delete"]);
+    let after = account("cna_1", "docs", config);
+    assert_eq!(plugin.readiness(&after), Readiness::Missing);
+    assert!(plugin.tools(&after).is_empty());
+    plugin.prepare(&context(&host, &after)).await.unwrap();
+    assert_eq!(names(&plugin.tools(&after)), ["search"]);
+
+    // A wrong address that failed a moment ago does not answer for the one put in its place.
+    let wrong = account("cna_1", "docs", http_config("http://127.0.0.1:9/mcp"));
+    assert!(plugin.prepare(&context(&host, &wrong)).await.is_err());
+    plugin.prepare(&context(&host, &before)).await.unwrap();
 }

@@ -11,7 +11,7 @@ use axum::http::StatusCode;
 use jian_protocol::client::DeltaPayload;
 use jian_protocol::runs::{RunStateView, RunView, RunsPage, StartRunRequest};
 use jian_store::{
-    AgentId, NewJob, Run, RunOrigin, RunState, TenantCtx, ThreadId, Viewer, Who, Window,
+    AgentId, NewJob, Run, RunOrigin, RunState, StoreError, TenantCtx, ThreadId, Viewer, Who, Window,
 };
 use serde_json::json;
 
@@ -144,17 +144,54 @@ pub(crate) async fn start(
         )
         .await
         .map_err(|e| failure(&e))?;
-    if !created {
-        return Ok((StatusCode::OK, Json(run_view(&run))));
-    }
-    let job =
-        NewJob::new(RUN_KIND, json!({ "runId": run.id })).idempotent(format!("run:{}", run.id));
-    app.db
-        .enqueue_job(&ctx, job)
+    set_going(&app, &ctx, &run, created)
         .await
         .map_err(|e| failure(&e))?;
-    announce_run(&app, &ctx, &run).await;
-    Ok((StatusCode::ACCEPTED, Json(run_view(&run))))
+    let status = if created {
+        StatusCode::ACCEPTED
+    } else {
+        StatusCode::OK
+    };
+    Ok((status, Json(run_view(&run))))
+}
+
+/// Says that a run was made and puts it on the queue, in that order: what its worker says of it
+/// comes after. A queued run is put there whoever made it, since whoever did may have gone before
+/// they could, and a run nobody takes keeps its thread from ever having another. The job is one
+/// per run.
+async fn set_going(
+    app: &AppState,
+    ctx: &TenantCtx,
+    run: &Run,
+    created: bool,
+) -> Result<(), StoreError> {
+    if created {
+        announce_run(app, ctx, run).await;
+    }
+    if run.state == RunState::Queued {
+        let job =
+            NewJob::new(RUN_KIND, json!({ "runId": run.id })).idempotent(format!("run:{}", run.id));
+        app.db.enqueue_job(ctx, job).await?;
+    }
+    Ok(())
+}
+
+/// The run that answers the viewer's message `seq`: the one it was given before, the one at work
+/// in the thread, or a new one.
+pub(crate) async fn answer(
+    app: &AppState,
+    ctx: &TenantCtx,
+    viewer: &Viewer,
+    thread: &ThreadId,
+    agent: &AgentId,
+    seq: i64,
+) -> Result<Run, StoreError> {
+    let (run, created) = app
+        .db
+        .answer_message(ctx, thread, agent, &viewer.account, seq)
+        .await?;
+    set_going(app, ctx, &run, created).await?;
+    Ok(run)
 }
 
 /// `GET /v1/threads/{id}/runs`: the newest runs, to anyone who sees the thread.

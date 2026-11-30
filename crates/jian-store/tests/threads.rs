@@ -39,6 +39,7 @@ fn new_agent(name: &str, visibility: Visibility) -> NewAgent {
     NewAgent {
         name: name.to_owned(),
         description: String::new(),
+        role: None,
         instructions: "be brief".to_owned(),
         avatar: None,
         visibility,

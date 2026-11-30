@@ -41,6 +41,7 @@ mod projects;
 mod providers;
 mod runs;
 mod schedules;
+mod send;
 #[cfg(all(
     feature = "github-login",
     feature = "email-login",

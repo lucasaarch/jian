@@ -19,6 +19,19 @@ pub enum SubagentStateView {
     Stopped,
 }
 
+/// How much model a subagent was given.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export)]
+#[serde(rename_all = "snake_case")]
+pub enum SubagentTierView {
+    /// A small model.
+    Light,
+    /// A middle one.
+    Standard,
+    /// The agent's own.
+    Deep,
+}
+
 /// A thread an agent opened to work on a brief, and what came of it.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[ts(export)]
@@ -40,6 +53,8 @@ pub struct SubagentView {
     pub depth: i32,
     /// Whether the parent run waits for its report.
     pub wait: bool,
+    /// How much model it was given.
+    pub tier: SubagentTierView,
     /// Where it is.
     pub state: SubagentStateView,
     /// What went back to the parent, once it has ended.

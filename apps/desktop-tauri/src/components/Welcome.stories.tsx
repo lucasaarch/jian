@@ -35,6 +35,7 @@ const createdAgent: AgentSummary = {
   visibility: 'private',
   createdBy: 'owner-synthetic',
   canManage: true,
+  role: 'developer',
   instructions: 'Help me think clearly and follow through on what matters.',
   viewers: [],
   archived: false,

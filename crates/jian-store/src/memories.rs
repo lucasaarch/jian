@@ -175,8 +175,8 @@ pub struct MemoryPage {
 }
 
 #[derive(sqlx::FromRow)]
-struct Row {
-    key: String,
+pub(crate) struct Row {
+    pub(crate) key: String,
     content: String,
     version: i64,
     expires_at: Option<String>,
@@ -207,7 +207,7 @@ impl TryFrom<Row> for Memory {
     }
 }
 
-const COLUMNS: &str = concat!(
+pub(crate) const COLUMNS: &str = concat!(
     "m.key, m.content, m.version, ",
     iso!("m.expires_at"),
     " AS expires_at, m.origin_thread_id, m.origin_kind, m.origin_participants, ",

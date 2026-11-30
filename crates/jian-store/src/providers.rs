@@ -2,7 +2,7 @@
 //! of the tenant's vault under [`provider_secret_owner`], so reading the table shows no key and
 //! the key is sealed like every other secret.
 //!
-//! A vendor can have an account of each [`AccountMode`], many of each, and one active: the
+//! A vendor can have many accounts of each [`AccountMode`], and one active among them all: the
 //! partial unique index of the migration makes two active accounts impossible, and
 //! [`Database::activate_provider_account`] swaps them under a row lock.
 
@@ -41,7 +41,7 @@ pub struct ProviderAccount {
     pub label: String,
     /// Where the server is, when it is not the vendor's own.
     pub base_url: Option<String>,
-    /// The account runs use for its vendor and mode.
+    /// The account runs use for its vendor.
     pub active: bool,
     /// Whether the vault holds a key for it.
     pub has_key: bool,
@@ -232,19 +232,17 @@ impl Database {
         row.map(ProviderAccount::try_from).transpose()
     }
 
-    /// The account runs use for a vendor and mode, if one is active.
+    /// The account runs use for a vendor, if one is active.
     pub async fn active_provider_account(
         &self,
         ctx: &TenantCtx,
         provider: ProviderKind,
-        mode: AccountMode,
     ) -> Result<Option<ProviderAccount>, StoreError> {
         let mut tx = self.begin(ctx).await?;
         let row: Option<Row> = sqlx::query_as(AssertSqlSafe(format!(
-            "SELECT {COLUMNS} FROM provider_accounts WHERE provider = $1 AND mode = $2 AND active"
+            "SELECT {COLUMNS} FROM provider_accounts WHERE provider = $1 AND active"
         )))
         .bind(provider.as_str())
-        .bind(mode.as_str())
         .fetch_optional(&mut *tx)
         .await
         .map_err(StoreError::query("read the active provider account"))?;
@@ -263,7 +261,7 @@ impl Database {
         self.vault().read(ctx, &provider_secret_owner(id)).await
     }
 
-    /// Makes the account the active one of its vendor and mode, and the one that was not. `None`
+    /// Makes the account the active one of its vendor, and the one that was not. `None`
     /// when the tenant has no such live account.
     pub async fn activate_provider_account(
         &self,
@@ -277,20 +275,16 @@ impl Database {
         let mut tx = self.begin(ctx).await?;
         // The vendor's rows are locked together, so two switches take turns and each sees what
         // the other committed, instead of one failing on the unique index.
-        sqlx::query(
-            "SELECT id FROM provider_accounts WHERE provider = $1 AND mode = $2 FOR UPDATE",
-        )
-        .bind(account.provider.as_str())
-        .bind(account.mode.as_str())
-        .fetch_all(&mut *tx)
-        .await
-        .map_err(StoreError::query(ACTION))?;
+        sqlx::query("SELECT id FROM provider_accounts WHERE provider = $1 FOR UPDATE")
+            .bind(account.provider.as_str())
+            .fetch_all(&mut *tx)
+            .await
+            .map_err(StoreError::query(ACTION))?;
         sqlx::query(
             "UPDATE provider_accounts SET active = false \
-             WHERE provider = $1 AND mode = $2 AND active AND id <> $3",
+             WHERE provider = $1 AND active AND id <> $2",
         )
         .bind(account.provider.as_str())
-        .bind(account.mode.as_str())
         .bind(id)
         .execute(&mut *tx)
         .await
@@ -428,7 +422,7 @@ impl LegacyProvider {
 
 impl Database {
     /// Writes an old account, keeping its id. A row whose id is already there is left as it is.
-    /// It is active only if its vendor and mode have no active account yet, so a run after the
+    /// It is active only if its vendor has no active account yet, so a run after the
     /// owner chose another account does not take the choice back.
     pub async fn import_provider(
         &self,
@@ -441,7 +435,7 @@ impl Database {
             "INSERT INTO provider_accounts (id, provider, mode, label, base_url, active, created_at) \
              SELECT $1, $2, $3, $4, $5, \
                     $6 AND NOT EXISTS (SELECT 1 FROM provider_accounts \
-                                       WHERE provider = $2 AND mode = $3 AND active), \
+                                       WHERE provider = $2 AND active), \
                     $7::text::timestamptz \
              ON CONFLICT (id) DO NOTHING",
         )

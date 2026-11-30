@@ -153,7 +153,8 @@ async fn an_agents_model_is_out_of_reach_of_another_tenant() {
         )
         .await
         .unwrap();
-    let pick = json!({ "accountId": account.id, "model": "big-1" });
+    let pick =
+        json!({ "accountId": account.id, "model": "big-1", "effort": "xhigh", "fast": true });
 
     // Nothing chosen: the workspace default.
     let (status, none) = call(&gateway, "GET", &path, token, None).await;
@@ -168,6 +169,7 @@ async fn an_agents_model_is_out_of_reach_of_another_tenant() {
         json!({ "accountId": account.id, "model": null }),
         json!({ "accountId": null, "model": "big-1" }),
         json!({ "accountId": account.id, "model": "  " }),
+        json!({ "accountId": account.id, "model": "big-1", "effort": "ultra" }),
     ] {
         let got = call(&gateway, "PUT", &path, token, Some(bad)).await;
         assert_eq!(got.0, 400, "{}", got.1);
@@ -215,8 +217,40 @@ async fn an_agents_model_is_out_of_reach_of_another_tenant() {
     );
     assert_eq!(call(&gateway, "GET", &path, token, None).await.1, pick);
 
+    // Another account of the same vendor becomes the active one: the agent keeps its model and
+    // answers through that account. One of another vendor changes nothing.
+    let account_of = async |provider, mode| {
+        let made = gateway
+            .db
+            .create_provider_account(
+                &a.ctx,
+                &NewProviderAccount {
+                    provider,
+                    mode,
+                    label: "another".to_owned(),
+                    base_url: None,
+                    key: None,
+                },
+            )
+            .await
+            .unwrap();
+        let active = gateway.db.activate_provider_account(&a.ctx, &made.id).await;
+        active.unwrap().unwrap().id
+    };
+    account_of(jian_core::ProviderKind::Groq, jian_core::AccountMode::Api).await;
+    assert_eq!(call(&gateway, "GET", &path, token, None).await.1, pick);
+    let plan = account_of(
+        jian_core::ProviderKind::Anthropic,
+        jian_core::AccountMode::Subscription,
+    )
+    .await;
+    assert_eq!(
+        call(&gateway, "GET", &path, token, None).await.1,
+        json!({ "accountId": plan, "model": "big-1", "effort": "xhigh", "fast": true })
+    );
+
     // Both null takes the choice back.
-    let clear = json!({ "accountId": null, "model": null });
+    let clear = json!({ "accountId": null, "model": null, "effort": null, "fast": false });
     let (status, cleared) = call(&gateway, "PUT", &path, token, Some(clear.clone())).await;
     assert_eq!((status, cleared), (200, clear));
     gateway.stop().await;
@@ -353,6 +387,7 @@ async fn a_threads_subagents_are_seen_by_it_and_stopped_only_by_its_members() {
                 agent: &jian_store::AgentId::new(id(&agent)),
                 brief: "look into it",
                 wait: false,
+                tier: jian_store::SubagentTier::Deep,
             },
             jian_store::SubagentLimits {
                 max_depth: 2,

@@ -10,6 +10,7 @@ use serde_json::{Value, json};
 use crate::error::McpError;
 use crate::names::{exposed, interned};
 use crate::rpc::Rpc;
+use crate::schema::one_object;
 
 /// Pages of a tool list followed at most: real catalogs have a handful, and a server that keeps
 /// handing out cursors must not hold a run for ever.
@@ -19,10 +20,11 @@ const MAX_PAGES: usize = 100;
 const MAX_TOOLS: usize = 1_000;
 /// The longest description kept of a tool, in characters.
 const DESCRIPTION_CHARS: usize = 1_500;
-/// The longest answer of a call given to the model, in characters; the rest is cut and said so.
-const MAX_RESULT_CHARS: usize = 100_000;
-/// The longest text of an embedded resource shown in a result, in characters.
-const RESOURCE_CHARS: usize = 8_000;
+/// The longest answer of a call, in bytes; the rest is cut and said so. Far over what a model is
+/// shown of one result: whoever shows it cuts it again, and a plan reads all of it.
+const MAX_RESULT_BYTES: usize = 1024 * 1024;
+/// Room for the line that says an answer was cut.
+const NOTICE: usize = 64;
 
 /// One tool of a server as the plugin keeps it.
 #[derive(Clone, Debug)]
@@ -132,11 +134,7 @@ fn entry(tool: &Value, exposed: &'static str, original: &str) -> Entry {
         .and_then(Value::as_str)
         .or_else(|| tool.get("title").and_then(Value::as_str))
         .unwrap_or(original);
-    let schema = tool
-        .get("inputSchema")
-        .filter(|schema| schema.is_object())
-        .cloned()
-        .unwrap_or_else(|| json!({ "type": "object" }));
+    let schema = one_object(tool.get("inputSchema").unwrap_or(&Value::Null));
     Entry {
         exposed,
         original: original.to_owned(),
@@ -208,10 +206,7 @@ fn render(result: &Value) -> String {
                     .and_then(Value::as_str)
                     .unwrap_or_default();
                 match resource.get("text").and_then(Value::as_str) {
-                    Some(text) => parts.push(format!(
-                        "[resource {uri}]\n{}",
-                        text.chars().take(RESOURCE_CHARS).collect::<String>()
-                    )),
+                    Some(text) => parts.push(format!("[resource {uri}]\n{text}")),
                     None => parts.push(format!("[resource {uri}: binary, not shown]")),
                 }
             }
@@ -225,9 +220,12 @@ fn render(result: &Value) -> String {
     }
     let joined = parts.join("\n");
     let trimmed = joined.trim();
-    if trimmed.chars().count() > MAX_RESULT_CHARS {
-        let cut: String = trimmed.chars().take(MAX_RESULT_CHARS).collect();
-        return format!("{cut}\n[the answer was cut at {MAX_RESULT_CHARS} characters]");
+    if trimmed.len() > MAX_RESULT_BYTES {
+        let mut end = MAX_RESULT_BYTES - NOTICE;
+        while !trimmed.is_char_boundary(end) {
+            end -= 1;
+        }
+        return format!("{}\n[the answer was cut at {end} bytes]", &trimmed[..end]);
     }
     trimmed.to_owned()
 }

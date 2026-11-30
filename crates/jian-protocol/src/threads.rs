@@ -10,6 +10,8 @@
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
+use crate::runs::RunView;
+
 /// One agent, as the caller may see it. `instructions` and `viewers` are for the people who
 /// manage it; everyone else gets `null`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
@@ -31,7 +33,10 @@ pub struct AgentSummary {
     pub created_by: String,
     /// Whether the caller may change and archive it.
     pub can_manage: bool,
-    /// What it is told to be. `null` unless the caller manages it.
+    /// What it was made to be, as `CreateAgentRequest` names it; it never changes. `null` for one
+    /// made without a role.
+    pub role: Option<String>,
+    /// What is asked of it, over its role. `null` unless the caller manages it.
     pub instructions: Option<String>,
     /// The members who see it besides its creator. `null` unless the caller manages it.
     pub viewers: Option<Vec<String>>,
@@ -64,7 +69,11 @@ pub struct CreateAgentRequest {
     /// What it is for.
     #[serde(default)]
     pub description: Option<String>,
-    /// What it is told to be.
+    /// What it is, for good: `personal-assistant`, `developer`, `research-partner`,
+    /// `creative-partner`, `writing-partner`, `project-planner` or `learning-companion`.
+    #[serde(default)]
+    pub role: Option<String>,
+    /// What is asked of it, over its role.
     #[serde(default)]
     pub instructions: Option<String>,
     /// A picture.
@@ -78,7 +87,7 @@ pub struct CreateAgentRequest {
     pub viewers: Vec<String>,
 }
 
-/// `PATCH /v1/agents/{id}`: what is missing stays as it was.
+/// `PATCH /v1/agents/{id}`: what is missing stays as it was. An agent's role cannot change.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[ts(export)]
 #[serde(rename_all = "camelCase")]
@@ -342,6 +351,24 @@ pub struct PostMessageRequest {
     /// Makes sending it twice one message. Up to 200 bytes.
     #[serde(default)]
     pub client_key: Option<String>,
+    /// An agent of the thread to answer it, as `POST /v1/threads/{id}/runs` asks right after.
+    /// Sent again with its `clientKey`, a message that was given a run is not given another.
+    #[serde(default)]
+    pub run_agent: Option<String>,
+}
+
+/// What `POST /v1/threads/{id}/messages` answers: the message, and the run that answers it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export)]
+#[serde(rename_all = "camelCase")]
+pub struct PostedMessage {
+    /// The message.
+    #[serde(flatten)]
+    pub message: MessageView,
+    /// The run `runAgent` asked for, or the one that was already at work in the thread. Null when
+    /// none was asked for, or when it could not be started: the message is there either way, and
+    /// `POST /v1/threads/{id}/runs` says why.
+    pub run: Option<RunView>,
 }
 
 /// `PATCH /v1/threads/{id}/messages/{messageId}`: the author's, as a member.

@@ -353,6 +353,8 @@ const ROUTE_TESTS: &[(&str, &str)] = &[
     ),
     ("GET /v1/agents/{id}/inbox", SCHEDULES_TEST),
     ("GET /v1/usage", USAGE_TEST),
+    ("GET /v1/usage/daily", DAILY_TEST),
+    ("GET /v1/threads/{id}/context", CONTEXT_TEST),
     ("GET /v1/grants", THREADS_TEST),
     ("POST /v1/grants", THREADS_TEST),
     ("POST /v1/grants/revoke", THREADS_TEST),
@@ -501,6 +503,10 @@ const SCHEDULES_TEST: &str =
 
 /// The test that shows a workspace's usage and limits are its own and bind only it.
 const USAGE_TEST: &str = "usage_is_each_workspaces_own_and_a_workspace_over_its_limit_is_refused";
+
+/// The tests that show a workspace's spending, and a conversation's, are its own people's to see.
+const DAILY_TEST: &str = "what_was_spent_by_day_is_an_admins_to_see_and_of_their_own_workspace";
+const CONTEXT_TEST: &str = "how_full_a_conversation_is_shows_only_to_those_who_see_it";
 
 /// The test that shows tenant B reaches no agent, thread or message of tenant A.
 const RUNS_TEST: &str =

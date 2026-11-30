@@ -199,6 +199,19 @@ pub fn parse_instant_ms(text: &str) -> Option<i64> {
         .map(jiff::Timestamp::as_millisecond)
 }
 
+/// An instant as a person in `zone` would say it: `Monday, 30 November 2026, 14:05`. `None` for a
+/// zone the database does not have.
+#[must_use]
+pub fn local_time(now_ms: i64, zone: &str) -> Option<String> {
+    let zone = TimeZone::get(zone).ok()?;
+    let now = jiff::Timestamp::from_millisecond(now_ms).ok()?;
+    Some(
+        zone.to_datetime(now)
+            .strftime("%A, %-d %B %Y, %H:%M")
+            .to_string(),
+    )
+}
+
 /// Whether `zone` is a name the bundled database knows.
 #[must_use]
 pub fn is_time_zone(zone: &str) -> bool {
@@ -208,6 +221,21 @@ pub fn is_time_zone(zone: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn an_instant_is_said_in_its_zone() {
+        let now = at("2026-12-01T02:05:00Z");
+        let said = |zone| local_time(now, zone);
+        assert_eq!(
+            said("America/Sao_Paulo").as_deref(),
+            Some("Monday, 30 November 2026, 23:05")
+        );
+        assert_eq!(
+            said("UTC").as_deref(),
+            Some("Tuesday, 1 December 2026, 02:05")
+        );
+        assert_eq!(said("Nowhere/Land"), None);
+    }
 
     fn at(iso: &str) -> i64 {
         iso.parse::<jiff::Timestamp>().unwrap().as_millisecond()

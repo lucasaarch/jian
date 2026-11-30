@@ -271,3 +271,23 @@ async fn the_models_come_from_the_account_with_the_client_version_and_no_hidden_
     // A refusal is an error, never a list from memory.
     assert_eq!(provider.list_models().await.unwrap_err(), LlmError::Auth);
 }
+
+/// The backend demands instructions; a model that reads them last must not be told to be someone
+/// else than the prompt that opens the conversation says.
+#[tokio::test]
+async fn the_instructions_of_a_model_that_reads_them_last_only_point_at_the_prompt() {
+    for (model, leads) in [("gpt-6.2-sol", true), ("gpt-6.1-sol", false)] {
+        let fake = Fake::start(vec![Reply::sse(DONE, 64)]).await;
+        let mut request = ask();
+        request.model = model.to_owned();
+        let access = jwt(NOW + 3600, Some("acct-1"));
+        drain(codex(&fake.url, &access).stream(&request).await.unwrap()).await;
+        fake.seen(0, |seen| {
+            let said = seen.body["instructions"].as_str().unwrap();
+            let opens = seen.body["input"][0]["role"] == "developer";
+            assert_eq!(opens, leads, "{model}");
+            assert_eq!(said.contains("developer message"), leads);
+            assert_eq!(said == "Be brief.", !leads);
+        });
+    }
+}

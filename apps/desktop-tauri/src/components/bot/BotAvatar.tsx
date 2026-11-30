@@ -1,7 +1,7 @@
 import { useReducedMotion } from 'motion/react';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { type Bot, lovesBananas } from '../../lib/botAvatar';
-import type { BotHandle } from './botLife';
+import type { BotHandle, Mood } from './botLife';
 import { type BotLife, botLife, loadBotLife } from './loadBots';
 
 const FLOATS = [0, 1, 2, 3, 4, 5];
@@ -39,8 +39,10 @@ export function BotAvatar({
   bot,
   live = false,
   pettable = false,
+  mood = 'idle',
 }: {
   bot: Bot;
+  mood?: Mood;
   live?: boolean;
   /** Answers strokes and pokes. Not inside a button, whose press is not a poke. */
   pettable?: boolean;
@@ -50,6 +52,7 @@ export function BotAvatar({
   const touch = useRef<HTMLDivElement>(null);
   const handle = useRef<BotHandle>(undefined);
   const wanted = useRef(bot);
+  const feeling = useRef(mood);
   const calm = useReducedMotion() ?? false;
   const [failed, setFailed] = useState(false);
   const bananas = lovesBananas(bot);
@@ -58,6 +61,11 @@ export function BotAvatar({
     wanted.current = bot;
     handle.current?.dress(bot);
   }, [bot]);
+
+  useEffect(() => {
+    feeling.current = mood;
+    handle.current?.feel(mood);
+  }, [mood]);
 
   // Before the paint: a bot that takes another's place must not leave a blank frame between them.
   useLayoutEffect(() => {
@@ -77,6 +85,7 @@ export function BotAvatar({
             calm,
           )
         : portray(canvas.current, wanted.current);
+      handle.current.feel(feeling.current);
     };
     const ready = botLife();
     if (ready) {

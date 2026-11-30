@@ -107,6 +107,7 @@ mod jobs;
 mod linear;
 #[cfg(feature = "linear-webhooks")]
 mod linear_webhook;
+mod listener;
 mod llm_access;
 #[cfg(feature = "email-login")]
 mod login_link_job;
@@ -197,6 +198,7 @@ pub use jian_runtime::THREAD_COMPACT_KIND;
 pub use jobs::{JobContext, JobError, JobHandler, JobOptions, JobRegistry, JobRequeue, JobRunner};
 #[cfg(feature = "linear-webhooks")]
 pub use linear_webhook::{LINEAR_WEBHOOK_KIND, LinearWebhookHandler};
+pub use listener::prompt as prompt_listener;
 pub use llm_access::{LlmAccess, PendingLogins};
 #[cfg(feature = "email-login")]
 pub use login_link_job::{LOGIN_LINK_SEND_KIND, LoginLinkSender};
@@ -417,6 +419,8 @@ pub const ROUTES: &[&str] = &[
     #[cfg(feature = "channels")]
     "POST /v1/channels/{id}/disconnect (the agent's creator or an admin)",
     "GET /v1/usage (an admin)",
+    "GET /v1/usage/daily (an admin)",
+    "GET /v1/threads/{id}/context (whoever sees the thread and the agent)",
     "GET /v1/grants (an admin)",
     "POST /v1/grants (an admin)",
     "POST /v1/grants/revoke (an admin)",
@@ -786,6 +790,8 @@ pub fn router_with(state: AppState, extra: Router<AppState>) -> Router {
         .route("/v1/agents/{id}/skills", get(skills::agent_list))
         .route("/v1/agents/{id}/skills/{name}", put(skills::agent_set))
         .route("/v1/usage", get(usage::get))
+        .route("/v1/usage/daily", get(usage::daily))
+        .route("/v1/threads/{id}/context", get(usage::context))
         .route("/v1/projects", get(projects::list).post(projects::create))
         .route(
             "/v1/projects/{id}",
@@ -1044,8 +1050,14 @@ pub fn router_with(state: AppState, extra: Router<AppState>) -> Router {
         .with_state(state)
 }
 
+/// How long a panel may go without asking again whether it may call a route. Without it a browser
+/// asks before almost every request, a round trip more; `WebKit` keeps an answer no longer than
+/// this whatever it is told.
+const CORS_MAX_AGE: Duration = Duration::from_mins(10);
+
 fn desktop_cors() -> CorsLayer {
     CorsLayer::new()
+        .max_age(CORS_MAX_AGE)
         .allow_origin(AllowOrigin::list(desktop_origins()))
         .allow_methods([
             Method::GET,

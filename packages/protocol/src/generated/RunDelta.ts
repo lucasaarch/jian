@@ -15,4 +15,8 @@ threadId: string,
 /**
  * The text the model has just written. The message with it comes after, whole.
  */
-text: string, };
+text: string, 
+/**
+ * The answer broke off and is written again: the text since the last message is taken back.
+ */
+restarted?: boolean, };

@@ -129,6 +129,7 @@ mod artifact_folders;
 mod artifact_password;
 mod artifact_sharing;
 mod artifacts;
+mod audience;
 mod backup;
 mod blobs;
 mod channel_session;
@@ -160,6 +161,7 @@ mod machines;
 mod members;
 mod memories;
 mod memory_links;
+mod memory_recall;
 mod messages;
 mod migrate;
 mod objectives;
@@ -190,6 +192,8 @@ mod tenant;
 mod tenants;
 mod threads;
 mod tokens;
+mod tool_loads;
+mod tool_results;
 mod usage;
 
 pub use accounts::{Account, NewAccount, default_name, normalize_email};
@@ -225,7 +229,7 @@ pub use blobs::{BlobError, BlobKey, BlobStore, DiskBlobs};
 pub use channels::{
     ChannelAccount, ChannelAccountId, ChannelStatus, LegacyChannelAccount, channel_secret_owner,
 };
-pub use checkpoints::{Checkpoint, HistoryRow, MAX_HISTORY_PAGE, TailSize};
+pub use checkpoints::{Checkpoint, HistoryRow, MAX_HISTORY_PAGE};
 pub use connectors::{
     ConnectorAccount, ConnectorAccountId, ConnectorAccountPatch, ConnectorScope, LegacyConnector,
     MAX_CONNECTOR_AGENTS, MAX_CONNECTOR_NAME_CHARS, NewConnectorAccount, can_manage_connector,
@@ -266,6 +270,7 @@ pub use memories::{
     MAX_FLASH_HOURS, MAX_MEMORY_CHARS, MAX_MEMORY_KEY, MAX_MEMORY_LINKS, MAX_MEMORY_PAGE, Memory,
     MemoryOrigin, MemoryPage, MemoryQuery, MemoryWrite, OriginKind, RecallScope,
 };
+pub use memory_recall::{MAX_RECALLED, Recalled};
 pub use messages::{
     Author, MAX_CLIENT_KEY, Message, MessageAppended, MessageId, MessagePage, NewMessage,
     NoObserver, Posted, ThreadObserver, Window,
@@ -315,7 +320,7 @@ pub use skills::{
 pub use slots::{
     HeldSlot, InstanceId, SLOT_COUNT, SlotClaim, SlotId, SlotOptions, SlotRow, slot_of,
 };
-pub use subagents::{NewSubagent, Spawn, Subagent, SubagentLimits, SubagentState};
+pub use subagents::{NewSubagent, Spawn, Subagent, SubagentLimits, SubagentState, SubagentTier};
 pub use tenant::{TenantCtx, TenantId};
 pub use tenants::TenantStatus;
 pub use threads::{
@@ -325,4 +330,8 @@ pub use threads::{
 pub use tokens::{
     AccountId, Authenticated, DeviceId, MachineId, Subject, TokenHash, TokenKind, generate_token,
 };
-pub use usage::{DailyUsage, MAX_USAGE_DAYS, TokenCounts};
+pub use tool_loads::ToolLoad;
+pub use tool_results::{KEPT_DAYS, KEPT_PER_THREAD, MAX_KEPT_RESULT_BYTES};
+pub use usage::{
+    DailyUsage, LatestCall, MAX_USAGE_DAYS, RUN_USAGE, ThreadUsage, TokenCounts, UsageOf,
+};

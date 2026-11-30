@@ -34,6 +34,10 @@ outputModalities: Array<string>,
  */
 reasoningEfforts: Array<string>, 
 /**
+ * Whether it can answer faster for a higher price.
+ */
+fast: boolean, 
+/**
  * The family the vendor files it under.
  */
 line: string | null, 

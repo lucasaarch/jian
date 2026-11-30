@@ -24,6 +24,17 @@ pub enum Permission {
     Events,
 }
 
+/// How far an account is ready for a run: what [`Plugin::prepare`] would still do.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Readiness {
+    /// Nothing.
+    Ready,
+    /// It would read again what is there and can be used as it is.
+    Stale,
+    /// The account's tools are not there without it.
+    Missing,
+}
+
 /// A connector: one service Jian can reach for an agent, through accounts people add.
 ///
 /// A plugin holds no per-account or per-run state: the same value serves every tenant and every
@@ -52,6 +63,12 @@ pub trait Plugin: Send + Sync {
     /// The tools the account gives its agents. It may depend on the account's kind and
     /// settings; it is called when a run starts, so it does no IO.
     fn tools(&self, account: &AccountRef) -> Vec<ToolDef>;
+
+    /// Whether [`prepare`](Self::prepare) has anything to do for the account. It does no IO. The
+    /// default makes every run wait for it.
+    fn readiness(&self, _account: &AccountRef) -> Readiness {
+        Readiness::Missing
+    }
 
     /// Gets ready for a run that starts now: reads from the service what [`tools`](Self::tools)
     /// will list (an MCP server's catalog). It may do IO, and it may be slow, so the host bounds

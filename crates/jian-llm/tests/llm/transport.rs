@@ -5,7 +5,7 @@ use std::time::Duration;
 use jian_core::ProviderKind;
 use jian_llm::{Event, LlmError, StopReason, Usage};
 
-use crate::support::{Fake, KEY, Reply, all_ok, ask, drain, provider};
+use crate::support::{Fake, KEY, Reply, all_ok, ask, drain, http, provider};
 
 const OK: &str = "data: {\"choices\":[{\"delta\":{\"content\":\"ok\"},\"finish_reason\":\"stop\"}]}\n\ndata: [DONE]\n\n";
 
@@ -141,5 +141,99 @@ async fn dropping_the_stream_closes_the_request() {
     assert!(
         fake.closed().await,
         "the fake never saw the connection close"
+    );
+}
+
+#[tokio::test]
+async fn providers_made_one_after_another_share_a_connection_and_each_sends_its_own_key() {
+    let models = || status(200, &[], "{\"data\":[{\"id\":\"one\"}]}");
+    let fake = Fake::start(vec![models(), models(), Reply::sse(OK, 9), models()]).await;
+    // As a gateway does: a provider per run, with the run's account, from one config.
+    let config = http();
+    let account = |key: &str| {
+        jian_llm::connect(
+            ProviderKind::OpenAiCompatible,
+            key,
+            Some(&fake.url),
+            &config.clone(),
+        )
+        .unwrap()
+    };
+    account("sk-test-first").list_models().await.unwrap();
+    account("sk-test-second").list_models().await.unwrap();
+    let said = drain(account("sk-test-third").stream(&ask()).await.unwrap()).await;
+    assert_eq!(said[0], Ok(Event::Text("ok".to_owned())));
+    assert_eq!(fake.connections(), 1);
+    for (index, key) in ["first", "second", "third"].iter().enumerate() {
+        fake.seen(index, |seen| {
+            assert_eq!(
+                seen.headers["authorization"],
+                format!("Bearer sk-test-{key}")
+            );
+            assert!(!seen.headers.contains_key("cookie"));
+        });
+    }
+    // Another config has connections of its own.
+    let other = jian_llm::connect(
+        ProviderKind::OpenAiCompatible,
+        "sk-test-fourth",
+        Some(&fake.url),
+        &http(),
+    );
+    other.unwrap().list_models().await.unwrap();
+    assert_eq!(fake.connections(), 2);
+}
+
+#[tokio::test]
+async fn giving_one_answer_up_leaves_the_connections_good_for_the_next() {
+    use futures_util::StreamExt;
+
+    let fake = Fake::start(vec![
+        Reply::sse_then_hang("data: {\"choices\":[{\"delta\":{\"content\":\"Hel\"}}]}\n\n"),
+        Reply::sse(OK, 9),
+    ])
+    .await;
+    let config = http();
+    let account = || {
+        jian_llm::connect(
+            ProviderKind::OpenAiCompatible,
+            KEY,
+            Some(&fake.url),
+            &config,
+        )
+        .unwrap()
+    };
+    let mut cut = account().stream(&ask()).await.unwrap();
+    assert_eq!(cut.next().await, Some(Ok(Event::Text("Hel".to_owned()))));
+    drop(cut);
+    let said = all_ok(drain(account().stream(&ask()).await.unwrap()).await);
+    assert_eq!(said[0], Event::Text("ok".to_owned()));
+}
+
+/// A thought of minutes is not taken for a dead connection, and what no model thinks about does
+/// not wait as long.
+#[test]
+fn a_model_is_waited_for_longer_than_a_list() {
+    let http = jian_llm::HttpConfig::default();
+    assert!(http.idle_timeout >= Duration::from_mins(5));
+    assert!(http.first_byte_timeout >= Duration::from_mins(5));
+    assert!(http.json_timeout <= Duration::from_mins(1));
+}
+
+#[tokio::test]
+async fn a_list_that_is_never_answered_stops_at_its_own_limit() {
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let url = format!("http://{}", listener.local_addr().unwrap());
+    let http = jian_llm::HttpConfig {
+        json_timeout: Duration::from_millis(50),
+        max_retries: 0,
+        ..jian_llm::HttpConfig::default()
+    };
+    let provider =
+        jian_llm::connect(ProviderKind::OpenAiCompatible, KEY, Some(&url), &http).unwrap();
+    let listed = tokio::time::timeout(Duration::from_secs(10), provider.list_models()).await;
+    assert!(
+        matches!(listed, Ok(Err(LlmError::Network(_)))),
+        "{listed:?}"
     );
 }

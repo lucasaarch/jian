@@ -31,7 +31,7 @@ function isApiError(value: unknown): value is ApiError {
   );
 }
 
-async function request<T>(gatewayUrl: string, path: string, init?: RequestInit): Promise<T> {
+export async function request<T>(gatewayUrl: string, path: string, init?: RequestInit): Promise<T> {
   const baseUrl = gatewayUrl.endsWith('/') ? gatewayUrl : `${gatewayUrl}/`;
   const url = new URL(path.replace(/^\//, ''), baseUrl);
   const headers = new Headers(init?.headers);

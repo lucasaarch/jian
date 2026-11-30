@@ -6,7 +6,7 @@
 use axum::Json;
 use axum::extract::{Path, Query, State};
 use axum::http::StatusCode;
-use jian_core::Visibility;
+use jian_core::{AgentRole, Visibility};
 use jian_protocol::threads::{
     AgentSummary, AgentsPage, CreateAgentRequest, GrantRequest, GrantSummary, GrantsPage,
     ThreadsPage, UpdateAgentRequest,
@@ -31,6 +31,16 @@ pub(crate) fn visibility(text: &str) -> Result<Visibility, Refusal> {
             StatusCode::BAD_REQUEST,
             "invalid_input",
             "visibility is private, members or workspace",
+        )
+    })
+}
+
+fn role(text: &str) -> Result<AgentRole, Refusal> {
+    AgentRole::parse(text).ok_or_else(|| {
+        refuse(
+            StatusCode::BAD_REQUEST,
+            "invalid_input",
+            "that role is not one this gateway has",
         )
     })
 }
@@ -74,6 +84,7 @@ pub(crate) async fn create(
     let new = NewAgent {
         name: body.name,
         description: body.description.unwrap_or_default(),
+        role: body.role.as_deref().map(role).transpose()?,
         instructions: body.instructions.unwrap_or_default(),
         avatar: body.avatar.filter(|a| !a.is_empty()),
         visibility,

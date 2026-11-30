@@ -68,6 +68,10 @@ pub struct RunDelta {
     pub thread_id: String,
     /// The text the model has just written. The message with it comes after, whole.
     pub text: String,
+    /// The answer broke off and is written again: the text since the last message is taken back.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    #[ts(as = "Option<bool>", optional)]
+    pub restarted: bool,
 }
 
 /// `POST /v1/threads/{id}/runs`: asks an agent of the thread to answer.

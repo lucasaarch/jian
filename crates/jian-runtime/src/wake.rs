@@ -8,15 +8,18 @@
 //! usage recorded after. What an `act` does (the run, the thread, the budget) is the job's.
 
 use futures_util::StreamExt as _;
-use jian_core::ProviderKind;
+use jian_core::{ModelPrice, ProviderKind};
 use jian_llm::{Event, LlmError, Message, Params, Provider, Request, TextBlock, ToolSpec};
-use jian_store::{Agent, AgentEvent, Database, StoreError, TenantCtx, ThreadId, TokenCounts};
+use jian_store::{
+    Agent, AgentEvent, Database, StoreError, TenantCtx, ThreadId, TokenCounts, UsageOf,
+};
 use serde_json::{Value, json};
 
 /// The usage label of the step.
 pub const WAKE_KIND: &str = "agent.wake";
-/// The most tokens the decision may take.
-const DECISION_TOKENS: u32 = 512;
+/// The most tokens the decision may take, what the model thinks before it included: cut short, it
+/// is paid for and decides nothing.
+const DECISION_TOKENS: u32 = 2_048;
 /// How much of an event's payload the prompt shows, in bytes of its JSON text.
 const PAYLOAD_PREVIEW_BYTES: usize = 1500;
 
@@ -67,6 +70,8 @@ pub struct Decider<'a, P: Provider + ?Sized> {
     pub kind: ProviderKind,
     /// The provider's id of the model.
     pub model: &'a str,
+    /// What it costs, when that is known.
+    pub price: Option<&'a ModelPrice>,
 }
 
 fn spec() -> ToolSpec {
@@ -178,7 +183,18 @@ impl<P: Provider + ?Sized> Decider<'_, P> {
         }
         // The call was made and paid for, whatever came of it.
         self.db
-            .record_usage(self.ctx, self.kind, self.model, counts, Some(WAKE_KIND))
+            .record_usage_of(
+                self.ctx,
+                self.kind,
+                self.model,
+                counts,
+                &UsageOf {
+                    source: Some(WAKE_KIND),
+                    agent: Some(&agent.id),
+                    price: self.price,
+                    ..UsageOf::default()
+                },
+            )
             .await?;
         decision.ok_or(WakeError::NoDecision)
     }

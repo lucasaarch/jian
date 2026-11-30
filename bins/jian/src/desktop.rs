@@ -49,12 +49,13 @@ pub const MASTER_KEY_FILE: &str = "master.key";
 
 /// Installs the same filtered tracing and redacted `WhatsApp` logging for both gateway hosts.
 pub fn init_observability() {
-    tracing_subscriber::fmt()
-        .with_env_filter(
-            tracing_subscriber::EnvFilter::try_from_default_env()
-                .unwrap_or_else(|_| tracing_subscriber::EnvFilter::new("info")),
-        )
-        .init();
+    let filter = tracing_subscriber::EnvFilter::try_from_default_env()
+        .unwrap_or_else(|_| tracing_subscriber::EnvFilter::new("info"));
+    let format = tracing_subscriber::fmt().with_env_filter(filter);
+    match crate::log::Log::behind(std::io::stdout()) {
+        Ok(log) => format.with_writer(log).init(),
+        Err(_) => format.init(),
+    }
     #[cfg(feature = "channels")]
     if let Err(error) = jian_channel_whatsapp::install_log_redaction() {
         tracing::warn!(%error, "the WhatsApp log redaction was not installed");
@@ -174,6 +175,7 @@ pub fn job_registry(
     executor: &Arc<dyn Executor>,
     pages: Option<Arc<jian_browser::Sessions>>,
     chat: Option<&ChannelHub>,
+    plugins: jian_server::Plugins,
 ) -> JobRegistry {
     let registry = crate::debug_jobs::registry();
     #[cfg(feature = "slack-events-api")]
@@ -211,7 +213,8 @@ pub fn job_registry(
     #[cfg(not(any(feature = "email-invitations", feature = "email-login")))]
     let _ = settings;
     let mut runner = AgentRunner::new(models.clone(), executor.clone(), events.clone())
-        .with_plugins(jian_server::builtin_plugins());
+        .with_plugin_set(plugins)
+        .with_time_zone(&zone());
     if let Some(chat) = chat {
         runner = runner.with_channels(chat.clone());
     }
@@ -233,6 +236,14 @@ pub fn job_registry(
             Arc::new(ThreadCompactor::new(models.clone())),
         )
         .register(RUN_KIND, Arc::new(runner))
+}
+
+/// The zone agents are told the time in: this machine's. A machine that does not say is on UTC.
+fn zone() -> String {
+    jiff::tz::TimeZone::system()
+        .iana_name()
+        .unwrap_or("UTC")
+        .to_owned()
 }
 
 /// Serves until the supplied host signal resolves, then drains leases, channels, jobs, and sockets.
@@ -335,6 +346,9 @@ where
     if let Some(url) = &settings.public_url {
         chat.push_through(url.clone());
     }
+    let ticking = CancellationToken::new();
+    let plugins = jian_server::Plugins::new(jian_server::builtin_plugins())
+        .refreshing(database, ticking.clone());
     let runner = JobRunner::start(
         database.clone(),
         keeper.instance().clone(),
@@ -348,14 +362,16 @@ where
                 .as_ref()
                 .map(crate::browser_flags::Browsers::sessions),
             Some(&chat),
+            plugins.clone(),
         ),
         JobOptions::default(),
     )
     .await;
-    let ticking = CancellationToken::new();
     let ticker = tokio::spawn(jian_server::run_ticker(database.clone(), ticking.clone()));
     let mut state = AppState::new(database.clone(), slots, closing.clone(), settings);
     state.channels = chat;
+    // The same ones, so an account that was just tried is ready for its first run.
+    state.plugins = plugins;
     let channels = state.channels.clone();
     #[cfg(feature = "channels")]
     let reconciling = tokio::spawn({
@@ -383,7 +399,7 @@ where
     let (stop, stopped) = oneshot::channel::<()>();
     let mut server = tokio::spawn(
         axum::serve(
-            listener,
+            jian_server::prompt_listener(listener),
             jian_server::router(state).into_make_service_with_connect_info::<SocketAddr>(),
         )
         .with_graceful_shutdown(async {

@@ -17,6 +17,7 @@ import {
   startChannelPairing,
   startCodexDeviceLogin,
 } from '../platform/gatewayApi';
+import { prepareHome, refreshModels } from './useThreads';
 
 export const gatewayQueryKeys = {
   health: (gatewayUrl: string) => ['gateway', gatewayUrl, 'health'] as const,
@@ -56,6 +57,7 @@ export function useCodexDeviceLoginStatus(
   useEffect(() => {
     if (query.data?.status === 'connected') {
       void queryClient.invalidateQueries({ queryKey: gatewayQueryKeys.setup(gatewayUrl) });
+      void refreshModels(queryClient, gatewayUrl);
     }
   }, [gatewayUrl, query.data?.status, queryClient]);
 
@@ -67,20 +69,28 @@ export function useGatewayMutations(gatewayUrl: string) {
   const invalidateSetup = () =>
     queryClient.invalidateQueries({ queryKey: gatewayQueryKeys.setup(gatewayUrl) });
 
+  const providersChanged = () => {
+    void refreshModels(queryClient, gatewayUrl);
+    return invalidateSetup();
+  };
+
   const saveProviderMutation = useMutation({
     mutationFn: (request: CreateProviderRequest) => saveProvider(gatewayUrl, request),
-    onSuccess: invalidateSetup,
+    onSuccess: providersChanged,
   });
   const activateProviderMutation = useMutation({
     mutationFn: (providerId: string) => activateProvider(gatewayUrl, providerId),
-    onSuccess: invalidateSetup,
+    onSuccess: providersChanged,
   });
   const startCodexDeviceLoginMutation = useMutation({
     mutationFn: (request: StartCodexDeviceLogin) => startCodexDeviceLogin(gatewayUrl, request),
   });
   const createAgentMutation = useMutation({
     mutationFn: (request: CreateAgentRequest) => createAgent(gatewayUrl, request),
-    onSuccess: invalidateSetup,
+    onSuccess: (agent) => {
+      void prepareHome(queryClient, gatewayUrl, agent.id);
+      return invalidateSetup();
+    },
   });
   const createChannelMutation = useMutation({
     mutationFn: ({ agentId, request }: { agentId: string; request: CreateChannelAccountRequest }) =>

@@ -4,13 +4,16 @@
 //! Two caches, both in memory and both for [`TTL`]: one list per account, and models.dev as a
 //! whole. A failure is never cached and never papered over: an account that cannot be listed is
 //! an error, and models.dev being down only means no extra capabilities.
+//!
+//! A screen shows what the account says now ([`ModelCatalog::models`]). A run must not wait for
+//! that: it goes by the list there is ([`ModelCatalog::held`]) and has it read again behind it.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::fmt;
-use std::sync::{Arc, Mutex, PoisonError};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 
-use jian_core::{ModelInfo, ProviderKind};
+use jian_core::{ModelInfo, ModelPrice, ProviderKind};
 use serde_json::Value;
 
 use crate::listing::{EFFORTS, MAX_LISTING_BYTES, MAX_MODELS};
@@ -36,6 +39,7 @@ struct Extra {
     input_modalities: Vec<String>,
     output_modalities: Vec<String>,
     reasoning_efforts: Vec<String>,
+    price: Option<ModelPrice>,
 }
 
 /// models.dev's id of each vendor it describes, and none for the ones whose models are the
@@ -59,6 +63,8 @@ struct Inner {
     models_dev_url: String,
     clock: Clock,
     lists: Mutex<HashMap<String, (Duration, Vec<ModelInfo>)>>,
+    /// The accounts whose list is being read again behind a run.
+    refreshing: Mutex<HashSet<String>>,
     capabilities: Mutex<Option<(Duration, Arc<Capabilities>)>>,
 }
 
@@ -101,6 +107,7 @@ impl ModelCatalog {
                 models_dev_url: models_dev_url.to_owned(),
                 clock,
                 lists: Mutex::default(),
+                refreshing: Mutex::default(),
                 capabilities: Mutex::default(),
             }),
         }
@@ -108,11 +115,7 @@ impl ModelCatalog {
 
     /// Drops what is kept for `key`, when its account goes away.
     pub fn forget(&self, key: &str) {
-        self.inner
-            .lists
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .remove(key);
+        self.lists().remove(key);
     }
 
     /// The models of the account `key` names, through its `provider`. A fresh list is returned as
@@ -124,20 +127,60 @@ impl ModelCatalog {
         provider: &dyn Provider,
     ) -> Result<Vec<ModelInfo>, LlmError> {
         let now = (self.inner.clock)();
-        let kept = {
-            let lists = self
-                .inner
-                .lists
-                .lock()
-                .unwrap_or_else(PoisonError::into_inner);
-            lists
-                .get(key)
-                .filter(|(at, _)| now.saturating_sub(*at) < TTL)
-                .map(|(_, models)| models.clone())
-        };
+        let kept = self
+            .lists()
+            .get(key)
+            .filter(|(at, _)| now.saturating_sub(*at) < TTL)
+            .map(|(_, models)| models.clone());
         if let Some(models) = kept {
             return Ok(models);
         }
+        let models = self.read(kind, provider).await?;
+        self.lists()
+            .insert(key.to_owned(), ((self.inner.clock)(), models.clone()));
+        Ok(models)
+    }
+
+    /// The list of `key` as it was last read, however long ago: what a run goes by. `None` when
+    /// there is none, and then it has to be read first ([`models`](Self::models)). One past its
+    /// [`TTL`] comes with what reads it again, to whoever asks first and to nobody else until
+    /// that is done.
+    #[must_use]
+    pub fn held(&self, key: &str) -> Option<Held> {
+        let now = (self.inner.clock)();
+        let (at, models) = self.lists().get(key).cloned()?;
+        let old = now.saturating_sub(at) >= TTL;
+        let refresh = (old && self.refreshing().insert(key.to_owned())).then(|| Refresh {
+            catalog: self.clone(),
+            key: key.to_owned(),
+        });
+        Some(Held {
+            models,
+            old,
+            refresh,
+        })
+    }
+
+    fn lists(&self) -> MutexGuard<'_, HashMap<String, (Duration, Vec<ModelInfo>)>> {
+        self.inner
+            .lists
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+    }
+
+    fn refreshing(&self) -> MutexGuard<'_, HashSet<String>> {
+        self.inner
+            .refreshing
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// What the account says now, with what models.dev adds.
+    async fn read(
+        &self,
+        kind: ProviderKind,
+        provider: &dyn Provider,
+    ) -> Result<Vec<ModelInfo>, LlmError> {
         let mut models = provider.list_models().await?;
         models.truncate(MAX_MODELS);
         let dev = dev_id(kind);
@@ -153,11 +196,6 @@ impl ModelCatalog {
                 fill(model, extra);
             }
         }
-        self.inner
-            .lists
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .insert(key.to_owned(), ((self.inner.clock)(), models.clone()));
         Ok(models)
     }
 
@@ -198,6 +236,48 @@ impl ModelCatalog {
     }
 }
 
+/// An account's models as a run goes by them.
+#[derive(Debug)]
+pub struct Held {
+    /// The list, as it was last read.
+    pub models: Vec<ModelInfo>,
+    /// It is past its [`TTL`].
+    pub old: bool,
+    /// Reads it again, when it is old and nobody else is.
+    pub refresh: Option<Refresh>,
+}
+
+/// The reading of one account's list behind a run. While it is held, nobody else reads it.
+#[derive(Debug)]
+pub struct Refresh {
+    catalog: ModelCatalog,
+    key: String,
+}
+
+impl Refresh {
+    /// Reads the list through the account's `provider`. One that cannot be read changes nothing,
+    /// and one whose account went away meanwhile is not kept.
+    pub async fn run(self, kind: ProviderKind, provider: &dyn Provider) {
+        match self.catalog.read(kind, provider).await {
+            Ok(models) => {
+                let now = (self.catalog.inner.clock)();
+                if let Some(list) = self.catalog.lists().get_mut(&self.key) {
+                    *list = (now, models);
+                }
+            }
+            Err(error) => {
+                tracing::debug!(%error, "an account's models could not be read again; the list there is stays");
+            }
+        }
+    }
+}
+
+impl Drop for Refresh {
+    fn drop(&mut self) {
+        self.catalog.refreshing().remove(&self.key);
+    }
+}
+
 /// Fills what the account left empty. What the account said is never overwritten.
 fn fill(model: &mut ModelInfo, extra: &Extra) {
     if model.name.is_none() {
@@ -205,6 +285,7 @@ fn fill(model: &mut ModelInfo, extra: &Extra) {
     }
     model.context_window = model.context_window.or(extra.context_window);
     model.max_output_tokens = model.max_output_tokens.or(extra.max_output_tokens);
+    model.price = model.price.or(extra.price);
     for (have, add) in [
         (&mut model.input_modalities, &extra.input_modalities),
         (&mut model.output_modalities, &extra.output_modalities),
@@ -281,6 +362,11 @@ fn parse(page: &Value) -> Capabilities {
                     input_modalities: words(modalities, "input", &MODALITIES),
                     output_modalities: words(modalities, "output", &MODALITIES),
                     reasoning_efforts: efforts,
+                    price: ModelPrice::read(|path| {
+                        entry
+                            .pointer(&format!("/cost/{path}"))
+                            .and_then(Value::as_f64)
+                    }),
                 };
                 (id.clone(), extra)
             })

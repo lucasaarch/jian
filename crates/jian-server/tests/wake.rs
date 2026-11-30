@@ -52,6 +52,10 @@ impl ModelSource for Source {
                 kind: ProviderKind::Anthropic,
                 model: "fake".to_owned(),
                 context_window: 100_000,
+                max_output: 8_192,
+                effort: None,
+                fast: false,
+                price: None,
             })
         })
     }
@@ -84,6 +88,7 @@ fn new_agent(name: &str) -> NewAgent {
     NewAgent {
         name: name.to_owned(),
         description: String::new(),
+        role: None,
         instructions: "Be brief.".to_owned(),
         avatar: None,
         visibility: Visibility::Workspace,
@@ -635,14 +640,15 @@ async fn a_wake_run_calls_a_machine_tool_at_once_and_never_waits_for_a_person() 
     assert!(answered);
 }
 
-const READS: [&str; 5] = [
+const READS: [&str; 6] = [
     "read_file",
     "list_directory",
     "find_files",
     "search_files",
     "skill",
+    "recall",
 ];
-const CHANGES: [&str; 11] = [
+const CHANGES: [&str; 12] = [
     "shell",
     "edit_file",
     "write_file",
@@ -651,6 +657,7 @@ const CHANGES: [&str; 11] = [
     "process_output",
     "stop_process",
     "remember",
+    "forget",
     "spawn_subagent",
     "set_objective",
     "wake_me_later",

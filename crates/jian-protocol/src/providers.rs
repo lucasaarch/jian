@@ -21,7 +21,7 @@ pub struct ProviderAccountSummary {
     pub label: String,
     /// The server's address, when it is not the vendor's own.
     pub base_url: Option<String>,
-    /// Whether runs use it for its vendor and mode. At most one account per vendor and mode.
+    /// Whether runs use it for its vendor. At most one account per vendor.
     pub active: bool,
     /// Whether a key is stored. The key itself is never sent.
     pub has_key: bool,
@@ -94,6 +94,8 @@ pub struct ModelSummary {
     pub output_modalities: Vec<String>,
     /// The reasoning levels it takes, weakest first.
     pub reasoning_efforts: Vec<String>,
+    /// Whether it can answer faster for a higher price.
+    pub fast: bool,
     /// The family the vendor files it under.
     pub line: Option<String>,
     /// Where it is in its life (`active`, `deprecated`...).

@@ -101,6 +101,9 @@ pub enum Part {
         /// The signature the provider gave it (`Event::ThinkingSignature`).
         signature: Option<String>,
     },
+    /// Thinking the provider keeps to itself, sealed (`Event::RedactedThinking`). It goes back
+    /// where it was, to Anthropic alone: a block missing between others is refused.
+    RedactedThinking(String),
     /// A call the model made in an earlier turn.
     ToolUse {
         /// The call's id, as `Event::ToolCall` gave it.
@@ -128,13 +131,43 @@ pub struct ToolSpec {
     pub name: String,
     /// What it does, for the model.
     pub description: String,
-    /// The arguments as a JSON Schema object.
+    /// The arguments as a JSON Schema object. Under [`EXAMPLES`] it may carry calls that show how
+    /// the tool is used: the providers that take them are sent them in their own field, and no
+    /// provider reads the key.
     pub input_schema: Value,
     /// A cache breakpoint after the tools (Anthropic). Mark the last tool to cache all of them.
     pub cache: bool,
 }
 
-/// Sampling and limits.
+/// The key of a tool's schema that holds example inputs, an array of objects that fit the schema.
+/// They say what a schema cannot: which optional arguments go together and how a string is
+/// written. Each costs about what it weighs on every request that carries the tool.
+pub const EXAMPLES: &str = "x-examples";
+
+/// The tools of a request that are not shown to the model until a call loads them.
+///
+/// It says which and where; how that is written is each provider's: the ones that can add a
+/// definition inside the conversation keep the cached prefix whole, and the rest are sent only
+/// what was loaded, in the order it was.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct OnDemand {
+    /// The names, of those in [`Request::tools`], that start hidden.
+    pub deferred: Vec<String>,
+    /// What was loaded so far. The call of each is in the messages with its result: one whose
+    /// call is not there any more loads nothing.
+    pub loads: Vec<Load>,
+}
+
+/// The tools one call brought in.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Load {
+    /// The id of the call, as its [`Part::ToolUse`] and [`Part::ToolResult`] have it.
+    pub call: String,
+    /// The names it loaded, in order.
+    pub tools: Vec<String>,
+}
+
+/// Sampling, limits and how the request is sent.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Params {
     /// The most tokens the model may write, thinking included.
@@ -143,6 +176,36 @@ pub struct Params {
     pub temperature: Option<f32>,
     /// How hard the model thinks before answering, when it can.
     pub effort: Option<Effort>,
+    /// Answer faster, at the vendor's higher price. Only for a model that
+    /// [takes it](crate::takes_fast): another refuses the request.
+    pub fast: bool,
+    /// How to keep what this request repeats of the one before it. `None` for a request made once.
+    pub cache: Option<Cache>,
+    /// The tools the model is shown only once a call loads them.
+    pub on_demand: OnDemand,
+    /// Say it only in the forms every model of the provider takes: no deferred tools and no tool
+    /// examples. For a request sent again after the provider refused one of them.
+    pub plain: bool,
+}
+
+/// How a conversation's prefix is kept between requests. A provider reads a request from its
+/// cache as far as it is, byte for byte, the start of one it has seen.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Cache {
+    /// For how long. Anthropic is told; the others decide for themselves.
+    pub hold: CacheHold,
+    /// What requests that share a prefix have in common, for the providers that send those to the
+    /// same place (OpenAI, xAI). It names nothing a person would recognise.
+    pub key: String,
+}
+
+/// How long a prefix is kept after it was last read.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum CacheHold {
+    /// Five minutes: for agents that answer each other without a pause.
+    FiveMinutes,
+    /// An hour: for a conversation with a person, who goes away and comes back.
+    Hour,
 }
 
 impl Default for Params {
@@ -151,38 +214,71 @@ impl Default for Params {
             max_tokens: 4096,
             temperature: None,
             effort: None,
+            fast: false,
+            cache: None,
+            on_demand: OnDemand::default(),
+            plain: false,
         }
     }
 }
 
-/// How much thinking to ask for. Each provider turns it into its own knob: a token budget for
-/// Anthropic and Gemini, an effort name for OpenAI and the compatible servers.
+/// How much thinking to ask for. Each provider turns it into its own knob: a level for the
+/// Claudes that take one and for OpenAI, a token budget for the older Claudes and Gemini.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Effort {
+    /// Next to none.
+    Minimal,
     /// A little.
     Low,
     /// The usual.
     Medium,
     /// As much as the model wants.
     High,
+    /// More than that, for long work.
+    XHigh,
+    /// All it can.
+    Max,
 }
 
 impl Effort {
-    /// The word OpenAI-shaped APIs take.
-    pub(crate) fn as_str(self) -> &'static str {
+    /// Every level, weakest first.
+    const ALL: [Self; 6] = [
+        Self::Minimal,
+        Self::Low,
+        Self::Medium,
+        Self::High,
+        Self::XHigh,
+        Self::Max,
+    ];
+
+    /// The level's name, as the vendors have it.
+    #[must_use]
+    pub fn as_str(self) -> &'static str {
         match self {
+            Self::Minimal => "minimal",
             Self::Low => "low",
             Self::Medium => "medium",
             Self::High => "high",
+            Self::XHigh => "xhigh",
+            Self::Max => "max",
         }
+    }
+
+    /// The level written as [`as_str`](Self::as_str) says it.
+    #[must_use]
+    pub fn parse(text: &str) -> Option<Self> {
+        Self::ALL.into_iter().find(|level| level.as_str() == text)
     }
 
     /// The thinking budget, in tokens, of the APIs that take a number.
     pub(crate) fn budget(self) -> u32 {
         match self {
+            Self::Minimal => 1_024,
             Self::Low => 2_048,
             Self::Medium => 8_192,
             Self::High => 16_384,
+            Self::XHigh => 24_576,
+            Self::Max => 32_768,
         }
     }
 }

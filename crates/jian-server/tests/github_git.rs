@@ -71,6 +71,10 @@ impl ModelSource for Source {
                 kind: ProviderKind::Anthropic,
                 model: "fake".to_owned(),
                 context_window: 100_000,
+                max_output: 8_192,
+                effort: None,
+                fast: false,
+                price: None,
             })
         })
     }
@@ -237,6 +241,7 @@ async fn git_runs_with_the_token_on_the_one_command_and_refuses_the_wrong_reposi
             &NewAgent {
                 name: "pear".to_owned(),
                 description: String::new(),
+                role: None,
                 instructions: String::new(),
                 avatar: None,
                 visibility: Visibility::Workspace,

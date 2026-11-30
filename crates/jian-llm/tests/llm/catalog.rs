@@ -45,6 +45,7 @@ fn dev_page() -> Value {
             "gpt-x": {
                 "name": "GPT X",
                 "limit": { "context": 1_050_000, "output": 128_000 },
+                "cost": { "input": 1.25, "output": 10, "cache_read": 0.125 },
                 "modalities": { "input": ["text", "image", "hologram"], "output": ["text"] },
                 "reasoning_options": [{ "type": "effort", "values": ["low", "high", "bogus"] }]
             },
@@ -157,6 +158,13 @@ async fn models_dev_fills_gaps_and_both_lists_are_kept_until_the_ttl() {
     assert_eq!(x.max_output_tokens, Some(128_000));
     assert_eq!(x.input_modalities, ["text", "image"]);
     assert_eq!(x.reasoning_efforts, ["low", "high"]);
+    let call = jian_core::BilledTokens {
+        input: 1_000,
+        output: 100,
+        ..jian_core::BilledTokens::default()
+    };
+    assert_eq!(x.price.map(|price| price.cost(&call)), Some(2_250));
+    assert!(first[1].price.is_none() && first[2].price.is_none());
     // The odd entry and the unknown model are listed, with nothing added.
     assert_eq!(first.len(), 3);
     assert_eq!(first[1].name, None);
@@ -227,4 +235,52 @@ async fn a_list_over_the_byte_ceiling_is_refused_not_cut() {
         .await
         .unwrap_err();
     assert!(matches!(error, LlmError::Stream(_)), "{error:?}");
+}
+
+#[tokio::test]
+async fn a_run_goes_by_the_list_there_is_and_one_of_those_that_find_it_old_reads_it_again() {
+    let account = Fake::start(vec![
+        ok(&json!({ "data": [{ "id": "old" }] })),
+        down(),
+        down(),
+        down(),
+        ok(&json!({ "data": [{ "id": "new" }] })),
+        ok(&json!({ "data": [{ "id": "newer" }] })),
+    ])
+    .await;
+    let dev = Fake::start(vec![ok(&json!({})), ok(&json!({})), ok(&json!({}))]).await;
+    let (catalog, clock) = catalog(&dev.url);
+    let openai = provider(ProviderKind::OpenAi, &account.url);
+    let kind = ProviderKind::OpenAi;
+    let ids = || -> Vec<String> {
+        let held = catalog.held("tenant/acct").unwrap();
+        held.models.into_iter().map(|model| model.id).collect()
+    };
+    // Nothing was read of it: there is nothing to go by.
+    assert!(catalog.held("tenant/acct").is_none());
+    let read = catalog.models("tenant/acct", kind, openai.as_ref()).await;
+    read.unwrap();
+    let held = catalog.held("tenant/acct").unwrap();
+    assert!(!held.old && held.refresh.is_none());
+    assert!(catalog.held("other/acct").is_none());
+
+    clock.store(4 * 60 * 60, Ordering::SeqCst);
+    let first = catalog.held("tenant/acct").unwrap();
+    let second = catalog.held("tenant/acct").unwrap();
+    assert!(first.old && second.old && second.refresh.is_none());
+    // It cannot be read: what there is stays, and the next run tries again.
+    first.refresh.unwrap().run(kind, openai.as_ref()).await;
+    assert_eq!(ids(), ["old"]);
+    let refresh = catalog.held("tenant/acct").unwrap().refresh.unwrap();
+    refresh.run(kind, openai.as_ref()).await;
+    assert_eq!(ids(), ["new"]);
+    assert!(!catalog.held("tenant/acct").unwrap().old);
+
+    // Its account goes away while it is read: it is not put back.
+    clock.store(9 * 60 * 60, Ordering::SeqCst);
+    let refresh = catalog.held("tenant/acct").unwrap().refresh.unwrap();
+    catalog.forget("tenant/acct");
+    refresh.run(kind, openai.as_ref()).await;
+    assert!(catalog.held("tenant/acct").is_none());
+    assert_eq!(account.requests(), 6);
 }

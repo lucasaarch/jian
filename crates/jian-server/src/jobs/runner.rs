@@ -47,7 +47,10 @@ pub struct JobOptions {
 impl Default for JobOptions {
     fn default() -> Self {
         Self {
-            concurrency: 4,
+            // Runs hold their place for as long as they last, waiting on a model for nearly all of
+            // it, and every other kind of job needs one too. Below what a tenant may hold of the
+            // database's connections, as each job can be holding one.
+            concurrency: 16,
             poll_every: Duration::from_secs(1),
             visibility: Duration::from_secs(60),
             retry: RetryPolicy::default(),
@@ -100,13 +103,7 @@ impl JobRunner {
         registry: JobRegistry,
         options: JobOptions,
     ) -> Self {
-        let wakeups = match db.job_wakeups().await {
-            Ok(wakeups) => Some(wakeups),
-            Err(error) => {
-                tracing::warn!(%error, "cannot listen for new jobs; polling only");
-                None
-            }
-        };
+        let wakeups = listen(&db).await;
         let concurrency = options.concurrency.max(1);
         let capacity = u32::try_from(concurrency).unwrap_or(u32::MAX);
         let shared = Arc::new(Shared {
@@ -194,6 +191,9 @@ async fn poll(shared: Arc<Shared>, mut wakeups: Option<JobWakeups>, stop: Cancel
         };
         match event {
             Event::Tick => {
+                if wakeups.is_none() {
+                    wakeups = listen(&shared.db).await;
+                }
                 maintain(&shared, &mut last_purge).await;
                 fill(&shared).await;
             }
@@ -206,9 +206,20 @@ async fn poll(shared: Arc<Shared>, mut wakeups: Option<JobWakeups>, stop: Cancel
                 }
             }
             Event::NudgesFailed(error) => {
-                tracing::warn!(%error, "the job listener failed; polling only from now on");
+                tracing::warn!(%error, "the job listener failed; polling until it is back");
                 wakeups = None;
             }
+        }
+    }
+}
+
+/// Starts listening, or says why it polls for now: the next tick tries again.
+async fn listen(db: &Database) -> Option<JobWakeups> {
+    match db.job_wakeups().await {
+        Ok(wakeups) => Some(wakeups),
+        Err(error) => {
+            tracing::warn!(%error, "cannot listen for new jobs; polling for now");
+            None
         }
     }
 }
@@ -398,6 +409,9 @@ async fn record_failure(shared: &Shared, job: &Job, error: &JobError) {
         )
         .await;
     match recorded {
+        Ok(Some(JobState::Queued)) if matches!(error, JobError::Later(_)) => {
+            tracing::debug!("the job waits for its turn");
+        }
         Ok(Some(JobState::Dead)) => tracing::warn!(%error, "job failed for good"),
         Ok(Some(_)) => tracing::info!(%error, "job failed; it will be tried again"),
         Ok(None) => tracing::warn!(%error, "failed after the job was taken away; result dropped"),

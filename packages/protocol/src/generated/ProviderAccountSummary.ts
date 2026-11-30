@@ -26,7 +26,7 @@ label: string,
  */
 baseUrl: string | null, 
 /**
- * Whether runs use it for its vendor and mode. At most one account per vendor and mode.
+ * Whether runs use it for its vendor. At most one account per vendor.
  */
 active: boolean, 
 /**

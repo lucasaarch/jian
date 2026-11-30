@@ -39,6 +39,7 @@ async fn agent(db: &Database, side: &Side, name: &str) -> AgentId {
     let new = NewAgent {
         name: name.to_owned(),
         description: String::new(),
+        role: None,
         instructions: "Be brief.".to_owned(),
         avatar: None,
         visibility: Visibility::Workspace,

@@ -11,15 +11,18 @@
 //! Claude Code's own headers; [`LimitsBoard`] keeps what its answers say of the usage windows.
 //! [`Provider`] is the seam every one plugs into, and nothing assumes the credential is a key.
 //!
-//! Cancelling is dropping: the [`EventStream`] owns the connection, and so does the future of
-//! [`Provider::stream`] while it connects.
+//! Cancelling is dropping: the [`EventStream`] owns the request, and so does the future of
+//! [`Provider::stream`] while it connects. The connection under it is every account's
+//! ([`Connections`]) and goes on where the protocol lets it (HTTP/2 ends the one stream).
 
 mod anthropic;
 mod breaker;
 mod classify;
 mod codex;
 mod compatible;
+mod connections;
 mod decode;
+mod deferral;
 mod error;
 mod event;
 mod gemini;
@@ -27,6 +30,7 @@ mod limits;
 mod listing;
 mod models;
 mod openai;
+mod openrouter;
 mod request;
 mod sse;
 mod transport;
@@ -39,13 +43,28 @@ pub use codex::{
     AUTH_ORIGIN as CODEX_AUTH_ORIGIN, CodexAuth, DeviceLogin as CodexDeviceLogin,
     Login as CodexLogin, Tokens as CodexTokens,
 };
+pub use connections::Connections;
 pub use decode::EventStream;
 pub use error::LlmError;
 pub use event::{Event, StopReason, ToolCall, Usage};
 pub use limits::{LimitWindow, LimitsBoard, LimitsSink, SubscriptionLimits};
-pub use models::ModelCatalog;
-pub use request::{Effort, Message, Params, Part, Request, Role, TextBlock, ToolSpec};
+pub use models::{MODELS_DEV_URL, ModelCatalog};
+pub use request::{
+    Cache, CacheHold, EXAMPLES, Effort, Load, Message, OnDemand, Params, Part, Request, Role,
+    TextBlock, ToolSpec,
+};
 pub use transport::HttpConfig;
+
+/// Whether a model answers faster for a higher price: the Claudes with a fast mode, and OpenAI's
+/// GPT models, which call it the priority tier. Any other refuses a request that asks for it.
+#[must_use]
+pub fn takes_fast(provider: ProviderKind, model: &str) -> bool {
+    match provider {
+        ProviderKind::Anthropic => ["claude-opus-5-5", "claude-fable-5-2"].contains(&model),
+        ProviderKind::OpenAi => model.starts_with("gpt-"),
+        _ => false,
+    }
+}
 
 /// A model the caller can stream an answer from.
 pub trait Provider: Send + Sync {
@@ -122,21 +141,21 @@ pub fn connect_account(
             key,
             base(gemini::DEFAULT_BASE_URL)?,
         )?),
-        (ProviderKind::OpenRouter, AccountMode::Api) => Box::new(compatible::Compatible::new(
-            http,
-            key,
-            base("https://openrouter.ai/api/v1")?,
-        )?),
+        (ProviderKind::OpenRouter, AccountMode::Api) => Box::new(
+            compatible::Compatible::new(http, key, base("https://openrouter.ai/api/v1")?)?
+                // It keeps a conversation on the server that has it cached from its first request.
+                .with_affinity("x-session-id")
+                .marking_caches(),
+        ),
         (ProviderKind::Groq, AccountMode::Api) => Box::new(compatible::Compatible::new(
             http,
             key,
             base("https://api.groq.com/openai/v1")?,
         )?),
-        (ProviderKind::Xai, AccountMode::Api) => Box::new(compatible::Compatible::new(
-            http,
-            key,
-            base("https://api.x.ai/v1")?,
-        )?),
+        (ProviderKind::Xai, AccountMode::Api) => Box::new(
+            compatible::Compatible::new(http, key, base("https://api.x.ai/v1")?)?
+                .with_affinity("x-grok-conv-id"),
+        ),
         (ProviderKind::Ollama | ProviderKind::OpenAiCompatible, AccountMode::Api) => {
             Box::new(compatible::Compatible::new(http, key, base("")?)?)
         }

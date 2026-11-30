@@ -8,9 +8,10 @@
 use std::sync::Arc;
 
 use futures_util::future::BoxFuture;
-use jian_llm::ToolSpec;
+use jian_llm::{EXAMPLES, ToolSpec};
 use serde_json::{Value, json};
 
+use crate::guard::Guarded;
 use crate::tool::{Tool, ToolEnv};
 use crate::{file_ops, script_ops};
 
@@ -48,6 +49,15 @@ impl Tool for MachineTool {
         self.read_only
     }
 
+    fn guarded(&self) -> Guarded {
+        match self.name {
+            "run_script" => Guarded::Command,
+            "edit_file" | "write_file" | "apply_patch" => Guarded::Write,
+            "read_file" => Guarded::Read,
+            _ => Guarded::No,
+        }
+    }
+
     fn call<'a>(
         &'a self,
         input: &'a Value,
@@ -74,7 +84,8 @@ macro_rules! machine_call {
 machine_call!(read_call, |m, input, env| file_ops::read(
     m,
     env.machine,
-    input
+    input,
+    env.room
 ));
 machine_call!(list_call, |m, input, env| file_ops::list(m, input));
 machine_call!(find_call, |m, input, env| file_ops::find(m, input));
@@ -186,7 +197,12 @@ fn edit_schema() -> Value {
                     "path": { "type": "string" },
                     "replacements": { "type": "array", "items": replacement_schema() }
                 }, "required": ["path", "replacements"] } }
-        }
+        },
+        // `files` takes no `path` of the call's own, which the schema does not say.
+        EXAMPLES: [{ "files": [
+            { "path": "src/a.rs", "replacements": [{ "old": "old_name", "new": "new_name", "replace_all": true }] },
+            { "path": "src/b.rs", "replacements": [{ "old": "use a;", "new": "use b;" }] }
+        ] }]
     })
 }
 
@@ -227,6 +243,15 @@ fn job_schema() -> Value {
         },
         "required": ["job"]
     })
+}
+
+fn output_schema() -> Value {
+    let mut schema = job_schema();
+    schema["properties"]["wait_ms"] = json!({
+        "type": "integer",
+        "description": "Wait this long for the job to end before answering, and answer as soon as it does. At most 120000; without it the answer comes at once."
+    });
+    schema
 }
 
 /// The file tools and the script and job tools, besides `shell`.
@@ -300,8 +325,8 @@ pub fn code_tools() -> Vec<Arc<dyn Tool>> {
         ),
         tool(
             "process_output",
-            "Shows whether a background job (`shell` with background: true) still runs and the end of what it printed.",
-            job_schema,
+            "Shows whether a background job (`shell` with background: true) still runs and the end of what it printed. Give `wait_ms` to wait for it here instead of asking again and again.",
+            output_schema,
             false,
             output_call,
         ),

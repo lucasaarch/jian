@@ -10,16 +10,29 @@
 //! the loop itself ([`Runner`]).
 
 mod artifact_tools;
+mod catalog;
 #[cfg(test)]
 mod code_tests;
 mod code_tools;
 mod compact;
 mod context;
+mod families;
 mod file_ops;
+mod guard;
+mod in_run;
+mod memory_tools;
 mod objective_tools;
 mod patch;
+mod plan;
+mod plan_tools;
+mod prompt;
+mod recall;
+mod result_tools;
+mod results;
 mod run;
 mod script_ops;
+mod search;
+mod signature;
 mod subagent_tools;
 mod tool;
 mod tools;
@@ -34,12 +47,14 @@ pub use context::{
     BYTES_PER_TOKEN, COMPACT_AT_PERCENT, Context, History, PAGE, StoreHistory, build_context,
     estimate_tokens, should_compact,
 };
+pub use families::{ARTIFACTS, BROWSER, LATER, PEOPLE, SHARING};
+pub use guard::Guarded;
 pub use objective_tools::{OBJECTIVE_TOOLS, is_objective_tool};
 pub use run::{ModelRef, Outcome, RUN_KIND, RunConfig, RunEvent, RunEvents, Runner, system_now_ms};
 pub use subagent_tools::{
     MAX_RUNNING_SUBAGENTS, MAX_SUBAGENT_DEPTH, SUBAGENT_TOOLS, queue_resume, queue_run,
 };
-pub use tool::{MachineSlot, Tool, ToolEnv, Tools};
+pub use tool::{Family, MachineSlot, Tool, ToolEnv, Tools};
 pub use tools::standard_tools;
 pub use wake::{Decider, Decision, WAKE_KIND, WakeError};
 pub use wake_tools::WAKE_TOOLS;

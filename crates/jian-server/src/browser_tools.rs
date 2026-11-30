@@ -13,7 +13,7 @@ use futures_util::future::BoxFuture;
 use jian_browser::{Browser, Format, NetworkPolicy, Sessions};
 use jian_core::ArtifactKind;
 use jian_llm::ToolSpec;
-use jian_runtime::{Tool, ToolEnv};
+use jian_runtime::{BROWSER, Family, Tool, ToolEnv};
 use serde_json::{Value, json};
 use tokio::sync::Semaphore;
 
@@ -75,6 +75,10 @@ impl Tool for Open {
         }
     }
 
+    fn family(&self) -> Family {
+        BROWSER
+    }
+
     fn needs_machine(&self) -> bool {
         false
     }
@@ -118,6 +122,10 @@ impl Tool for Close {
             input_schema: json!({ "type": "object", "properties": {} }),
             cache: false,
         }
+    }
+
+    fn family(&self) -> Family {
+        BROWSER
     }
 
     fn needs_machine(&self) -> bool {

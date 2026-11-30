@@ -1,13 +1,13 @@
-//! Provider accounts and token usage against a real Postgres: one active account per vendor and
-//! mode, the key only in the vault, tenants apart, and an import that can run twice.
+//! Provider accounts and token usage against a real Postgres: one active account per vendor,
+//! the key only in the vault, tenants apart, and an import that can run twice.
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use jian_core::{AccountMode, ProviderKind};
 use jian_store::secrets::Secret;
 use jian_store::{
-    Database, ImportOutcome, LegacyProvider, NewProviderAccount, StoreError, TenantCtx,
-    TokenCounts, provider_secret_owner,
+    AgentId, Database, ImportOutcome, LegacyProvider, NewProviderAccount, RUN_USAGE, StoreError,
+    TenantCtx, ThreadId, TokenCounts, UsageOf, provider_secret_owner,
 };
 use jian_testkit::{TestDb, TwoTenants, sql_error_code};
 use sqlx::PgPool;
@@ -50,12 +50,11 @@ async fn active_labels(db: &Database, ctx: &TenantCtx) -> Vec<String> {
 }
 
 #[tokio::test]
-async fn a_vendor_and_mode_have_one_active_account_at_most() {
+async fn a_vendor_has_one_active_account_at_most_whichever_its_mode() {
     let test = TestDb::start(SCRATCH).await;
     let sides = TwoTenants::seed(&test.db).await;
     let (db, ctx) = (&test.db, &sides.a.ctx);
     let first = make(db, ctx, ProviderKind::OpenAi, "first").await;
-    let second = make(db, ctx, ProviderKind::OpenAi, "second").await;
     let other = make(db, ctx, ProviderKind::Anthropic, "claude").await;
     let subscription = db
         .create_provider_account(
@@ -73,31 +72,28 @@ async fn a_vendor_and_mode_have_one_active_account_at_most() {
     // Made inactive: nothing is chosen for the owner.
     assert!(active_labels(db, ctx).await.is_empty());
 
-    for id in [&first, &other, &subscription] {
+    for id in [&first, &other] {
         db.activate_provider_account(ctx, id)
             .await
             .unwrap()
             .unwrap();
     }
-    assert_eq!(active_labels(db, ctx).await, ["first", "claude", "chatgpt"]);
+    assert_eq!(active_labels(db, ctx).await, ["first", "claude"]);
 
-    // The same vendor and mode: the second takes it from the first, the others stay.
+    // The subscription takes it from the same vendor's key, and the other vendor stays.
     let switched = db
-        .activate_provider_account(ctx, &second)
+        .activate_provider_account(ctx, &subscription)
         .await
         .unwrap()
         .unwrap();
     assert!(switched.active);
-    assert_eq!(
-        active_labels(db, ctx).await,
-        ["second", "claude", "chatgpt"]
-    );
+    assert_eq!(active_labels(db, ctx).await, ["claude", "chatgpt"]);
     let active = db
-        .active_provider_account(ctx, ProviderKind::OpenAi, AccountMode::Api)
+        .active_provider_account(ctx, ProviderKind::OpenAi)
         .await
         .unwrap()
         .unwrap();
-    assert_eq!(active.id, second);
+    assert_eq!(active.id, subscription);
 
     // Whatever the store does, the index refuses a second one.
     let code = sql_error_code(
@@ -203,7 +199,7 @@ async fn the_key_is_only_in_the_vault_and_goes_with_the_account() {
             .is_none()
     );
     assert!(
-        db.active_provider_account(ctx, ProviderKind::Anthropic, AccountMode::Api)
+        db.active_provider_account(ctx, ProviderKind::Anthropic)
             .await
             .unwrap()
             .is_none()
@@ -429,10 +425,11 @@ async fn an_old_account_comes_over_once_and_never_takes_the_active_place_back() 
         Some("codex"),
         true,
     );
-    assert_eq!(
-        codex.into_import().unwrap().mode(),
-        AccountMode::Subscription
-    );
+    let codex = codex.into_import().unwrap();
+    assert_eq!(codex.mode(), AccountMode::Subscription);
+    // The vendor's key is already the active one, and an import does not take its place.
+    db.import_provider(ctx, &codex).await.unwrap();
+    assert_eq!(active_labels(db, ctx).await, ["Old openai", "groq"]);
     let mut claude = legacy(
         "dddddddd-dddd-4ddd-8ddd-dddddddddddd",
         "anthropic",
@@ -446,5 +443,47 @@ async fn an_old_account_comes_over_once_and_never_takes_the_active_place_back() 
     );
     assert!(legacy("e", "mistral", None, true).into_import().is_err());
     assert!(legacy(" ", "openai", None, true).into_import().is_err());
+    test.stop().await;
+}
+
+/// A conversation's use is its own: not another agent's in it, not another conversation's, and not
+/// another tenant's that has both ids.
+#[tokio::test]
+async fn a_conversations_use_is_the_agents_own_in_it() {
+    let test = TestDb::start(SCRATCH).await;
+    let sides = TwoTenants::seed(&test.db).await;
+    let db = &test.db;
+    let (thread, agent) = (ThreadId::new("thr_same"), AgentId::new("agt_same"));
+    let (elsewhere, other) = (ThreadId::new("thr_other"), AgentId::new("agt_other"));
+    let call = |input| TokenCounts {
+        input,
+        ..TokenCounts::default()
+    };
+    for (side, input) in [(&sides.a, 11), (&sides.b, 22)] {
+        for (thread, agent, input) in [
+            (&thread, &agent, input),
+            (&elsewhere, &agent, 1_000),
+            (&thread, &other, 2_000),
+        ] {
+            let of = UsageOf {
+                source: Some(RUN_USAGE),
+                thread: Some(thread),
+                agent: Some(agent),
+                run: Some("run_1"),
+                context_limit: Some(0),
+                ..UsageOf::default()
+            };
+            db.record_usage_of(&side.ctx, ProviderKind::OpenAi, "gpt-6", call(input), &of)
+                .await
+                .unwrap();
+        }
+    }
+    for (side, input) in [(&sides.a, 11), (&sides.b, 22)] {
+        let usage = db.thread_usage(&side.ctx, &thread, &agent).await.unwrap();
+        assert_eq!((usage.calls, usage.input, usage.unpriced), (1, input, 1));
+        let latest = usage.latest.unwrap();
+        // A limit of nothing is no limit that was said.
+        assert_eq!((latest.used, latest.context_limit), (input, None));
+    }
     test.stop().await;
 }

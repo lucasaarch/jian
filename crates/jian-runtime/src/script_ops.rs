@@ -26,8 +26,13 @@ pub const FOREGROUND_DEFAULT_MS: u64 = 30_000;
 /// What `process_output` shows of a log when the model says nothing, and the most it may ask.
 const TAIL_DEFAULT: usize = 12_000;
 const TAIL_MAX: usize = MAX_TOOL_RESULT_BYTES - 1_000;
-/// How long a job gets to end after it is asked to, before it is killed.
-const STOP_GRACE_SECS: u32 = 2;
+/// How long a job gets to end after it is asked to, before it is killed: this many looks, 50 ms
+/// apart.
+const STOP_LOOKS: u32 = 40;
+/// The longest `process_output` may wait for a job, in milliseconds.
+const WAIT_LIMIT_MS: u64 = 120_000;
+/// What reading a job may take besides waiting for it, in milliseconds.
+const REPORT_MS: u64 = 20_000;
 
 /// The mark a job's start prints, so the log's path and the group are found among whatever the
 /// shell's profile prints too.
@@ -180,11 +185,12 @@ pub async fn start(
          > \"$d/{name}.log\" 2>&1 < /dev/null &\n\
          else echo 'starting a background job needs setsid or perl'; exit 1; fi\n\
          p=$!; i=0\n\
-         while [ $i -lt 50 ] && [ ! -f \"$d/{name}.log.exit\" ] && kill -s 0 $p 2>/dev/null \
+         while [ $i -lt 250 ] && [ ! -f \"$d/{name}.log.exit\" ] && kill -s 0 $p 2>/dev/null \
                && [ \"$(ps -o pgid= -p $p 2>/dev/null | tr -d ' ')\" != \"$p\" ]; do \
-         sleep 0.1; i=$((i+1)); done\n\
+         {nap}; done\n\
          echo \"{MARK}$p $d/{name}.log\"\n",
-        cmd = quote(command)
+        cmd = quote(command),
+        nap = nap("0.02", 50)
     );
     let done = machine.shell(&script, 20_000).await.map_err(|e| exec(&e))?;
     let started = done
@@ -218,23 +224,56 @@ fn known(slot: &MachineSlot, input: &Value) -> Result<Job, String> {
         .ok_or_else(|| format!("this run has no job `{id}`"))
 }
 
+/// Shell that sleeps `seconds` and counts one in `i`. POSIX promises whole seconds only: where a
+/// fraction is refused it sleeps one, and counts the `per_second` looks that took.
+fn nap(seconds: &str, per_second: u32) -> String {
+    format!(
+        "if sleep {seconds} 2>/dev/null; then i=$((i+1)); else sleep 1; i=$((i+{per_second})); fi"
+    )
+}
+
+/// Shell that says whether `job` runs. The leader (the job's pid) lives until it has written the
+/// exit code, so its own pid says it; `ps -p` is the same on Linux and macOS, `-g` is not.
+fn alive(job: &Job) -> String {
+    let group = &job.group;
+    format!(
+        "kill -s 0 {group} 2>/dev/null && ! ps -o stat= -p {group} 2>/dev/null | grep -q '^ *Z'"
+    )
+}
+
+/// Shell that waits up to `ms` (rounded up to whole seconds) for `job` to end. By the clock and
+/// not by counting: each look runs programs of its own, which take as long as they take. The exit
+/// code's file is there a moment before the code is in it, so an empty one is not the end.
+fn wait_script(job: &Job, ms: u64) -> String {
+    if ms == 0 {
+        return String::new();
+    }
+    let log = quote(&job.log);
+    format!(
+        "i=0; end=$(($(date +%s)+{}))\n\
+         while [ ! -s {log}.exit ] && {} && [ \"$(date +%s)\" -lt \"$end\" ]; do {}; done\n",
+        ms.div_ceil(1000),
+        alive(job),
+        nap("0.05", 20)
+    )
+}
+
 /// The status line and the end of the log of `job`.
 fn report_script(job: &Job, tail: usize) -> String {
     let log = quote(&job.log);
-    let group = &job.group;
+    let alive = alive(job);
     format!(
-        // The leader (the job's pid) lives until it has written the exit code, so its own pid
-        // says whether the job runs; `ps -p` is the same on Linux and macOS, `-g` is not.
-        "if [ -f {log}.exit ]; then echo \"status: exited with code $(cat {log}.exit)\"; \
-         elif kill -s 0 {group} 2>/dev/null \
-              && ! ps -o stat= -p {group} 2>/dev/null | grep -q '^ *Z'; then echo 'status: running'; \
+        "if [ -s {log}.exit ]; then echo \"status: exited with code $(cat {log}.exit)\"; \
+         elif {alive}; then echo 'status: running'; \
          else echo 'status: ended without an exit code (killed)'; fi\n\
          echo '--- the last {tail} bytes of its output ---'\n\
          tail -c {tail} {log}\n"
     )
 }
 
-/// `process_output`: whether the job lives and the end of what it printed.
+/// `process_output`: whether the job lives and the end of what it printed, after waiting for it to
+/// end for as long as `wait_ms` says. Dropping the call stops the waiting and not the job, which
+/// leads a session of its own.
 pub async fn output(
     machine: &dyn Machine,
     slot: &MachineSlot,
@@ -248,8 +287,14 @@ pub async fn output(
             usize::try_from(n).unwrap_or(TAIL_MAX).min(TAIL_MAX)
         })
         .max(1);
+    let wait = input
+        .get("wait_ms")
+        .and_then(Value::as_u64)
+        .unwrap_or(0)
+        .min(WAIT_LIMIT_MS);
+    let script = wait_script(&job, wait) + &report_script(&job, tail);
     let done = machine
-        .shell(&report_script(&job, tail), 20_000)
+        .shell(&script, wait + REPORT_MS)
         .await
         .map_err(|e| exec(&e))?;
     Ok(tail_for_model(done.output))
@@ -266,13 +311,17 @@ pub async fn stop(
     let group = &job.group;
     let mut script = String::new();
     // Only a job that has not written its exit code: the group number of one that ended could
-    // have been given to something else since.
+    // have been given to something else since. For the same reason it is killed only while what
+    // was asked to end is still there, which is also when the waiting stops.
     let _ = writeln!(
         script,
-        "if [ ! -f {log}.exit ]; then \
+        "up() {{ kill -s 0 -- -{group} 2>/dev/null || kill -s 0 {group} 2>/dev/null; }}\n\
+         if [ ! -f {log}.exit ]; then \
          kill -s TERM -- -{group} 2>/dev/null || kill -s TERM {group} 2>/dev/null; \
-         sleep {STOP_GRACE_SECS}; \
-         kill -s KILL -- -{group} 2>/dev/null || kill -s KILL {group} 2>/dev/null; fi"
+         i=0; while [ $i -lt {STOP_LOOKS} ] && up; do {}; done; \
+         if up; then \
+         kill -s KILL -- -{group} 2>/dev/null || kill -s KILL {group} 2>/dev/null; fi; fi",
+        nap("0.05", 20)
     );
     script.push_str(&report_script(&job, TAIL_DEFAULT));
     let done = machine.shell(&script, 30_000).await.map_err(|e| exec(&e))?;

@@ -192,7 +192,12 @@ async fn sign_in_again(
     )
     .await;
     assert!(matches!(status, 200 | 201), "{text}");
-    (status, serde_json::from_str(&text).unwrap())
+    let account: ProviderAccountSummary = serde_json::from_str(&text).unwrap();
+    // Only an account in use lists its models.
+    let path = format!("/v1/providers/{}/activate", account.id);
+    let (active, text) = http_post(gateway.addr, &path, Some(session), &json!({})).await;
+    assert_eq!(active, 200, "{text}");
+    (status, account)
 }
 
 /// Signs in as `session` and returns the new account.

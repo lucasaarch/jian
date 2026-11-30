@@ -42,6 +42,31 @@ fn text(words: &str) -> Value {
 }
 
 #[tokio::test]
+async fn an_agents_role_is_set_when_it_is_made_and_never_after() {
+    let (gateway, tenants) = start(open_settings()).await;
+    let admin = tenants.a.admin_session.as_str();
+    let new = json!({ "name": "Pear", "role": "developer", "instructions": "Be brief." });
+    let agent = made(&gateway, admin, "/v1/agents", new).await;
+    // The role's own text is the gateway's: what is asked over it is all that is shown.
+    assert_eq!(agent["role"], "developer");
+    assert_eq!(agent["instructions"], "Be brief.");
+
+    let path = format!("/v1/agents/{}", id(&agent));
+    let other = json!({ "role": "writing-partner", "instructions": "Be thorough." });
+    let (status, changed) = call(&gateway, "PATCH", &path, admin, Some(other)).await;
+    assert_eq!(status, 200, "{changed}");
+    assert_eq!(changed["role"], "developer");
+    assert_eq!(changed["instructions"], "Be thorough.");
+
+    for bad in ["pirate", "", "Developer"] {
+        let new = json!({ "name": "Pear", "role": bad });
+        let (status, answer) = call(&gateway, "POST", "/v1/agents", admin, Some(new)).await;
+        assert_eq!(status, 400, "{bad}: {answer}");
+    }
+    gateway.stop().await;
+}
+
+#[tokio::test]
 async fn agent_names_allow_at_most_one_space() {
     let (gateway, tenants) = start(open_settings()).await;
     let admin = tenants.a.admin_session.as_str();

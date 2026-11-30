@@ -103,7 +103,8 @@ impl Database {
     }
 
     /// Records that the attempt `job` holds failed. A [`Failure::Retry`] with attempts left puts
-    /// the job back `queued` after the [`RetryPolicy`]'s backoff; anything else makes it `dead`.
+    /// the job back `queued` after the [`RetryPolicy`]'s backoff, and a [`Failure::Later`] after
+    /// its own wait, whatever attempts are left; anything else makes it `dead`.
     /// `error` is cut to [`MAX_ERROR_CHARS`] and must hold no secret. Returns the state the job
     /// went to, or `None` when the answer was not accepted (see
     /// [`complete_job`](Self::complete_job)).
@@ -116,6 +117,9 @@ impl Database {
         policy: &RetryPolicy,
     ) -> Result<Option<JobState>, StoreError> {
         const ACTION: &str = "fail a job";
+        if let Failure::Later(wait) = failure {
+            return self.put_back(me, job, wait).await;
+        }
         let error: String = error.chars().take(MAX_ERROR_CHARS).collect();
         let jitter = jitter()?;
         let mut tx = self.platform_tx(ACTION).await?;
@@ -139,6 +143,34 @@ impl Database {
         .bind(policy.cap.as_secs_f64())
         .bind(jitter)
         .bind(&error)
+        .fetch_optional(&mut *tx)
+        .await
+        .map_err(StoreError::query(ACTION))?;
+        tx.commit().await.map_err(StoreError::query(ACTION))?;
+        Ok(state.and_then(|state| JobState::from_row(&state)))
+    }
+
+    /// [`Failure::Later`]: the job goes back as if it had not been claimed. The same fence as any
+    /// answer; the number the attempt had is the next one's, whose answer this attempt, having
+    /// given its own, no longer sends.
+    async fn put_back(
+        &self,
+        me: &InstanceId,
+        job: &Job,
+        wait: Duration,
+    ) -> Result<Option<JobState>, StoreError> {
+        const ACTION: &str = "put a job back";
+        let mut tx = self.platform_tx(ACTION).await?;
+        let state: Option<String> = sqlx::query_scalar(AssertSqlSafe(format!(
+            "UPDATE jobs SET state = 'queued', attempts = GREATEST(attempts - 1, 0), \
+               run_at = now() + $4::float8 * interval '1 second', \
+               locked_by = NULL, locked_until = NULL, lease_epoch = NULL \
+             WHERE {FENCE} RETURNING state"
+        )))
+        .bind(job.id.as_str())
+        .bind(me.as_str())
+        .bind(job.attempts)
+        .bind(wait.as_secs_f64())
         .fetch_optional(&mut *tx)
         .await
         .map_err(StoreError::query(ACTION))?;

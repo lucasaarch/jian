@@ -11,7 +11,7 @@ use std::sync::Arc;
 
 use futures_util::future::BoxFuture;
 use jian_llm::ToolSpec;
-use jian_runtime::{Tool, ToolEnv, Tools};
+use jian_runtime::{Family, PEOPLE, Tool, ToolEnv, Tools};
 use jian_store::{Identity, Person, PersonId, PersonRole, StoreError};
 use serde_json::{Value, json};
 
@@ -112,6 +112,10 @@ impl Tool for Find {
         )
     }
 
+    fn family(&self) -> Family {
+        PEOPLE
+    }
+
     fn needs_machine(&self) -> bool {
         false
     }
@@ -151,6 +155,10 @@ impl Tool for Get {
             &json!({"id": {"type": "string"}}),
             &["id"],
         )
+    }
+
+    fn family(&self) -> Family {
+        PEOPLE
     }
 
     fn needs_machine(&self) -> bool {
@@ -213,6 +221,10 @@ impl Tool for Create {
         )
     }
 
+    fn family(&self) -> Family {
+        PEOPLE
+    }
+
     fn needs_machine(&self) -> bool {
         false
     }
@@ -267,6 +279,10 @@ impl Tool for Update {
         )
     }
 
+    fn family(&self) -> Family {
+        PEOPLE
+    }
+
     fn needs_machine(&self) -> bool {
         false
     }
@@ -304,6 +320,10 @@ impl Tool for Note {
             &json!({"id": {"type": "string"}, "note": {"type": "string"}}),
             &["id", "note"],
         )
+    }
+
+    fn family(&self) -> Family {
+        PEOPLE
     }
 
     fn needs_machine(&self) -> bool {
@@ -357,6 +377,10 @@ impl Tool for Link {
             }),
             &["id", "channel", "address"],
         )
+    }
+
+    fn family(&self) -> Family {
+        PEOPLE
     }
 
     fn needs_machine(&self) -> bool {

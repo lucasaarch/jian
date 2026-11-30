@@ -16,7 +16,7 @@ use jian_plugin_github::account::owner_of;
 use jian_plugin_github::config::Config;
 use jian_plugin_github::git::{self, Request};
 use jian_plugin_github::token;
-use jian_runtime::{Tool, ToolEnv};
+use jian_runtime::{Guarded, Tool, ToolEnv};
 use serde_json::{Value, json};
 
 use crate::plugins::ServerHost;
@@ -148,6 +148,10 @@ impl Tool for GitTool {
 
     fn needs_machine(&self) -> bool {
         true
+    }
+
+    fn guarded(&self) -> Guarded {
+        Guarded::Service
     }
 
     fn call<'a>(

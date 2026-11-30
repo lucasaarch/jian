@@ -23,6 +23,9 @@ use crate::workspace::announce_with;
 /// nobody else writing) before the objective is blocked and the agent waits for a person. A
 /// person's message gives the count back.
 pub const MAX_IDLE_CONTINUATIONS: i32 = 3;
+/// How many runs in a row may go on with an objective, whatever they did, before a person is
+/// waited for: each is paid for.
+pub const MAX_CONTINUATIONS: i64 = 25;
 
 /// Queues a continuation run of `agent` in `thread` unless one is active. `Some` is the run it
 /// made, whose job is queued.
@@ -96,6 +99,24 @@ async fn continue_after(
     if objective.state == ObjectiveState::Blocked {
         let payload = DeltaPayload::ObjectiveUpdated(objective_view(&objective));
         announce_with(db, events, ctx, &run.thread, None, payload).await;
+        return Ok(());
+    }
+    if db.continuations(ctx, &run.thread, &run.agent).await? >= MAX_CONTINUATIONS {
+        let note = format!("it went on by itself {MAX_CONTINUATIONS} times; waiting for a person");
+        let ended = db
+            .end_objective(
+                ctx,
+                &run.thread,
+                &run.agent,
+                &[ObjectiveState::Open],
+                ObjectiveState::Blocked,
+                Some(&note),
+            )
+            .await?;
+        if let Some(objective) = ended {
+            let payload = DeltaPayload::ObjectiveUpdated(objective_view(&objective));
+            announce_with(db, events, ctx, &run.thread, None, payload).await;
+        }
         return Ok(());
     }
     if let Some(next) = queue_continue(db, ctx, &run.thread, &run.agent).await? {

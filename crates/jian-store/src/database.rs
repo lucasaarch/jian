@@ -2,9 +2,11 @@ use std::fmt;
 use std::sync::Arc;
 use std::time::Duration;
 
-use sqlx::PgPool;
 use sqlx::postgres::PgPoolOptions;
+use sqlx::{Connection as _, PgPool};
+use tokio::sync::broadcast;
 
+use crate::audience::Audiences;
 use crate::embedded::{EmbeddedConfig, EmbeddedPostgres};
 use crate::gate::{TenantGate, TenantLimits};
 use crate::schema_version::VerifiedTenants;
@@ -17,11 +19,31 @@ const ACQUIRE_TIMEOUT: Duration = Duration::from_secs(5);
 /// The longest [`DatabaseHealth::is_up`] waits for an answer before saying no.
 const HEALTH_TIMEOUT: Duration = Duration::from_secs(2);
 
-pub(crate) const MAX_CONNECTIONS: u32 = 10;
+/// The pool. Two gateways on one server (an update that rolls over) stay well under the 100
+/// connections Postgres takes by default.
+pub(crate) const MAX_CONNECTIONS: u32 = 32;
 
-/// How many tenant migrations may hold a connection at once: the pool less the one the migration
-/// lock holds for the whole run and one spare for `/health` and the startup path.
-pub(crate) const MAX_MIGRATION_CONNECTIONS: usize = MAX_CONNECTIONS as usize - 2;
+/// How many of them one tenant may hold at once. More than the jobs a gateway runs at a time: each
+/// can be holding one through a call to someone else (a sign-in being refreshed under its lock),
+/// and the people of the tenant are served meanwhile. The rest is the other tenants'.
+pub(crate) const TENANT_CONNECTIONS: usize = 24;
+
+/// How many asked-for stops a run may be behind in hearing of. One that is further behind looks at
+/// its own row instead, so this bounds memory and loses nothing.
+const STOPS_HELD: usize = 64;
+
+/// How long a connection may have sat in the pool and still be used without asking the server
+/// whether it is there. Asking costs a round trip per transaction, and a run opens many in a row.
+const TRUSTED_IDLE: Duration = Duration::from_secs(30);
+
+/// How many connections stay open through a quiet time, so the first message after it does not
+/// wait for a login and a new backend.
+const MIN_CONNECTIONS: u32 = 2;
+
+/// How many tenant migrations may hold a connection at once. Well below the pool, which also has
+/// the one the migration lock holds for the whole run and what `/health` and the startup path
+/// take: past a few, migrations only compete for the same disk.
+pub(crate) const MAX_MIGRATION_CONNECTIONS: usize = 8;
 
 /// A connection URL. It carries the password, so it prints as a placeholder: logging or
 /// `{:?}`-ing one is safe, and only [`expose`](DatabaseUrl::expose) shows the text.
@@ -67,7 +89,10 @@ pub struct Database {
     pub(crate) blobs: Option<Arc<dyn BlobStore>>,
     pub(crate) limits: TenantLimits,
     pub(crate) gate: TenantGate,
+    pub(crate) audiences: Audiences,
     pub(crate) artifact_links: bool,
+    /// The ids of the runs a stop was asked for, as this process hears of them.
+    pub(crate) stops: broadcast::Sender<String>,
     embedded: Option<EmbeddedPostgres>,
 }
 
@@ -95,7 +120,9 @@ impl Database {
                 blobs: None,
                 limits: TenantLimits::default(),
                 gate: TenantGate::default(),
+                audiences: Audiences::default(),
                 artifact_links: false,
+                stops: broadcast::Sender::new(STOPS_HELD),
                 embedded,
             }),
             Err(error) => {
@@ -178,6 +205,16 @@ impl DatabaseHealth {
 async fn connect(url: &DatabaseUrl) -> Result<PgPool, StoreError> {
     let pool = PgPoolOptions::new()
         .max_connections(MAX_CONNECTIONS)
+        .min_connections(MIN_CONNECTIONS)
+        .test_before_acquire(false)
+        .before_acquire(|connection, meta| {
+            Box::pin(async move {
+                if meta.idle_for >= TRUSTED_IDLE {
+                    connection.ping().await?;
+                }
+                Ok(true)
+            })
+        })
         .acquire_timeout(ACQUIRE_TIMEOUT)
         .connect(url.expose())
         .await

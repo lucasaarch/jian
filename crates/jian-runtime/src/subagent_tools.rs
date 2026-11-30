@@ -16,7 +16,9 @@ use std::sync::Arc;
 
 use futures_util::future::BoxFuture;
 use jian_llm::ToolSpec;
-use jian_store::{Database, NewJob, NewSubagent, Spawn, SubagentLimits, SubagentState, TenantCtx};
+use jian_store::{
+    Database, NewJob, NewSubagent, Spawn, SubagentLimits, SubagentState, SubagentTier, TenantCtx,
+};
 use serde_json::{Value, json};
 
 use crate::run::RUN_KIND;
@@ -82,17 +84,23 @@ impl Tool for SpawnTool {
     fn spec(&self) -> ToolSpec {
         spec(
             SPAWN,
-            "Hands a task to a subagent: the same agent, in a conversation of its own, working \
-             only from your brief. Its last answer comes back to this conversation. With `wait` \
-             you stop here until it does and the answer is this call's result; without it you \
-             go on and the answer arrives as a message. Write the brief so it stands alone.",
+            "Hands a task to a subagent that knows only your brief: write it so it stands alone. \
+             With `wait` its report is this call's result; without, it arrives as a message while \
+             you go on.",
             json!({
                 "type": "object",
                 "properties": {
                     "brief": { "type": "string", "description": "What to do, self-contained." },
+                    "tier": {
+                        "type": "string",
+                        "enum": SubagentTier::ALL.map(SubagentTier::as_str),
+                        "description": "How much model it needs. light: a lookup, a summary, one \
+                            file. standard: a bounded change. deep: hard or risky work, on your \
+                            own model."
+                    },
                     "wait": { "type": "boolean", "description": "Wait for the answer." }
                 },
-                "required": ["brief"]
+                "required": ["brief", "tier"]
             }),
         )
     }
@@ -130,6 +138,13 @@ impl Tool for SpawnTool {
                 return Err(format!("the brief is over {MAX_BRIEF_BYTES} bytes"));
             }
             let wait = input.get("wait").and_then(Value::as_bool).unwrap_or(false);
+            // Left out, as in a call parked before there were tiers, it is the middle one.
+            let tier = match input.get("tier").and_then(Value::as_str) {
+                None => SubagentTier::Standard,
+                Some(tier) => {
+                    SubagentTier::parse(tier).ok_or("`tier` is light, standard or deep")?
+                }
+            };
             let spawned = env
                 .db
                 .spawn_subagent(
@@ -141,6 +156,7 @@ impl Tool for SpawnTool {
                         agent: env.agent,
                         brief,
                         wait,
+                        tier,
                     },
                     SubagentLimits {
                         max_depth: MAX_SUBAGENT_DEPTH,

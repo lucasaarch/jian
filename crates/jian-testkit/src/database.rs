@@ -154,3 +154,74 @@ pub async fn job_rows(url: &jian_store::DatabaseUrl, kind: &str) -> Vec<(String,
     conn.close().await.unwrap();
     rows
 }
+
+/// Sends a notification on `channel` past the store, as anyone with SQL could.
+pub async fn notify(url: &jian_store::DatabaseUrl, channel: &str, payload: &str) {
+    use sqlx::{Connection as _, PgConnection};
+    let mut conn = PgConnection::connect(url.expose()).await.unwrap();
+    sqlx::query("SELECT pg_notify($1, $2)")
+        .bind(channel)
+        .bind(payload)
+        .execute(&mut conn)
+        .await
+        .unwrap();
+    conn.close().await.unwrap();
+}
+
+/// Ends every connection to the database and lets none in for as long as `time`, as a server that
+/// restarts does.
+pub async fn shut_out(url: &DatabaseUrl, time: std::time::Duration) {
+    use sqlx::{Connection as _, PgConnection};
+    let name = url.expose().rsplit_once('/').unwrap().1;
+    let admin = crate::cluster::with_database(url, "postgres");
+    let mut conn = PgConnection::connect(admin.expose()).await.unwrap();
+    for sql in [
+        format!("ALTER DATABASE \"{name}\" ALLOW_CONNECTIONS false"),
+        format!(
+            "SELECT pg_terminate_backend(pid, 5000) FROM pg_stat_activity WHERE datname = '{name}'"
+        ),
+    ] {
+        sqlx::query(AssertSqlSafe(sql))
+            .execute(&mut conn)
+            .await
+            .unwrap();
+    }
+    tokio::time::sleep(time).await;
+    sqlx::query(AssertSqlSafe(format!(
+        "ALTER DATABASE \"{name}\" ALLOW_CONNECTIONS true"
+    )))
+    .execute(&mut conn)
+    .await
+    .unwrap();
+    conn.close().await.unwrap();
+}
+
+/// Keeps anybody from reading or writing one table of the tenant until it is let go of: a test
+/// that goes on with it held shows that nothing asks the table.
+pub struct Withheld(sqlx::PgConnection);
+
+impl Withheld {
+    /// Takes the table, once whoever reads it now is done.
+    pub async fn table(url: &DatabaseUrl, ctx: &TenantCtx, table: &str) -> Self {
+        use sqlx::Connection as _;
+        let mut conn = sqlx::PgConnection::connect(url.expose()).await.unwrap();
+        sqlx::raw_sql(AssertSqlSafe(format!(
+            "BEGIN; LOCK TABLE \"tenant_{}\".\"{table}\" IN ACCESS EXCLUSIVE MODE",
+            ctx.id()
+        )))
+        .execute(&mut conn)
+        .await
+        .unwrap();
+        Self(conn)
+    }
+
+    /// Gives the table back.
+    pub async fn release(mut self) {
+        use sqlx::Connection as _;
+        sqlx::raw_sql("ROLLBACK")
+            .execute(&mut self.0)
+            .await
+            .unwrap();
+        self.0.close().await.unwrap();
+    }
+}

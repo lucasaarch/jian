@@ -141,8 +141,7 @@ pub(crate) async fn create(
     ))
 }
 
-/// `POST /v1/providers/{id}/activate`: it takes the place of the active account of its vendor
-/// and mode.
+/// `POST /v1/providers/{id}/activate`: it takes the place of the active account of its vendor.
 pub(crate) async fn activate(
     State(app): State<AppState>,
     principal: Principal,
@@ -182,7 +181,7 @@ pub(crate) async fn revoke(
     }
 }
 
-/// `GET /v1/providers/models`: what each live account of the workspace says it may call. An
+/// `GET /v1/providers/models`: what each active account of the workspace says it may call. An
 /// account the provider refuses (a revoked key, a spent plan, a server that is down) is listed
 /// with the reason; it does not hide the others, and no older list stands in for it. An admin's
 /// call, because it opens the accounts' keys.
@@ -198,7 +197,7 @@ pub(crate) async fn catalog(
         .await
         .map_err(|e| internal(&e))?;
     let mut listed = Vec::with_capacity(accounts.len());
-    for account in accounts {
+    for account in accounts.into_iter().filter(|account| account.active) {
         let key = app
             .db
             .provider_key(&ctx, &account.id)
@@ -210,7 +209,13 @@ pub(crate) async fn catalog(
             list_account(&app, &principal, &ctx, &account, key.as_ref()).await
         };
         let (models, error) = match result {
-            Ok(models) => (models.into_iter().map(model).collect(), None),
+            Ok(models) => (
+                models
+                    .into_iter()
+                    .map(|info| model(account.provider, info))
+                    .collect(),
+                None,
+            ),
             Err(error) => (Vec::new(), Some(error)),
         };
         listed.push(AccountModels {
@@ -275,8 +280,9 @@ async fn list_account(
         .map_err(|error| error.to_string())
 }
 
-fn model(info: ModelInfo) -> ModelSummary {
+fn model(provider: ProviderKind, info: ModelInfo) -> ModelSummary {
     ModelSummary {
+        fast: jian_llm::takes_fast(provider, &info.id),
         id: info.id,
         name: info.name,
         context_window: info.context_window,

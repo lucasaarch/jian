@@ -65,7 +65,11 @@ class Spring {
   }
 }
 
+/** What a bot is about. `idle` is its own life; the others are what its agent is doing. */
+export type Mood = 'idle' | 'thinking' | 'talking' | 'down';
+
 export interface BotHandle {
+  feel: (mood: Mood) => void;
   dress: (bot: Bot) => void;
   stop: () => void;
 }
@@ -102,6 +106,7 @@ export function portray(canvas: HTMLCanvasElement, bot: Bot): BotHandle {
       model = new BotModel(next);
       draw();
     },
+    feel: () => {},
     stop: () => model.dispose(),
   };
 }
@@ -147,6 +152,7 @@ export function enliven(
   let skipped = false;
   let floating: { x: number; y: number; drift: number; born: number }[] = [];
   let time = 0;
+  let mood: Mood = 'idle';
 
   const launch = (count: number) => {
     for (let i = 0; i < count; i += 1) {
@@ -181,8 +187,15 @@ export function enliven(
       };
     }
     const reach = Math.max(away, size * 0.7);
-    gazeX.step((dx / reach) * sees + wander.x * (1 - sees), 110, 16, dt);
-    gazeY.step((dy / reach) * sees + wander.y * (1 - sees), 110, 16, dt);
+    // Thinking, it looks up and about, and only half minds the pointer. Down, it looks at its feet.
+    const mind =
+      mood === 'thinking'
+        ? { x: calm ? 0.35 : Math.sin(now * 1.5) * 0.55, y: -0.62, share: sees * 0.3 }
+        : mood === 'down'
+          ? { x: wander.x * 0.4, y: 0.6, share: sees * 0.5 }
+          : { ...wander, share: sees };
+    gazeX.step((dx / reach) * mind.share + mind.x * (1 - mind.share), 110, 16, dt);
+    gazeY.step((dy / reach) * mind.share + mind.y * (1 - mind.share), 110, 16, dt);
 
     // Affection: strokes add to it, and it fades once they stop.
     const stroked = now - strokedAt < 0.25 && !held;
@@ -195,7 +208,8 @@ export function enliven(
     const purr = calm ? 0 : Math.sin(now * 38) * 0.011 * joy * (stroked ? 1 : 0.3);
     const sway = calm ? 0 : Math.sin(now * 0.9 + phase) * 0.018;
     roll.step(calm ? 0 : clamp(-strokeX, -0.24, 0.24), 90, 9, dt);
-    squash.step(calm ? 1 : 1 + breath - (held ? 0.13 : stroked ? 0.05 : 0), 230, 12, dt);
+    const slump = mood === 'down' ? 0.07 : 0;
+    squash.step(calm ? 1 : 1 + breath - slump - (held ? 0.13 : stroked ? 0.05 : 0), 230, 12, dt);
     hop.step(0, 150, 11, dt);
     twirl.step(turns * Math.PI * 2, 46, 9.5, dt);
     press.step(held && !calm ? 0.3 : 0, held ? 260 : 340, held ? 24 : 11, dt);
@@ -215,8 +229,16 @@ export function enliven(
     const shut = now > blinkAt ? Math.sin(clamp((now - blinkAt) / 0.17, 0, 1) * Math.PI) : 0;
 
     const happy = !held && (joy > 0.5 || delighted);
-    if (!calm) spin += dt * (4 + joy * 16 + (delighted ? 18 : 0));
-    grin.step(happy ? 1 : 0, 190, 20, dt);
+    const busy = mood === 'thinking' ? 9 : mood === 'talking' ? 5 : 0;
+    if (!calm) spin += dt * (4 + joy * 16 + busy + (delighted ? 18 : 0));
+    // Under half, a grin opens the mouth and leaves the eyes be: that is talking.
+    const word = calm ? 0.2 : 0.12 + 0.3 * Math.abs(Math.sin(now * 9) * Math.sin(now * 3.7 + 1));
+    grin.step(
+      happy ? 1 : mood === 'talking' && !held ? word : 0,
+      happy ? 190 : 420,
+      happy ? 20 : 30,
+      dt,
+    );
     const pose: Pose = {
       gazeX: gazeX.value,
       gazeY: gazeY.value,
@@ -340,6 +362,9 @@ export function enliven(
         if (!calm) squash.velocity -= 2.4;
       }
       model.dress(next);
+    },
+    feel: (next) => {
+      mood = next;
     },
     stop: () => {
       leave();

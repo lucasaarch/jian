@@ -10,13 +10,15 @@ use jian_core::{MessagePart, MessageParts};
 use jian_protocol::client::DeltaPayload;
 use jian_protocol::threads::{
     EditMessageRequest, MessagePartView, MessageView, MessagesPage, PostMessageRequest,
+    PostedMessage,
 };
-use jian_store::{MessageId, NewMessage, ThreadId, Window};
+use jian_store::{AgentId, MessageId, NewMessage, ThreadId, Window};
 use serde::Deserialize;
 
 use crate::AppState;
 use crate::auth::Principal;
 use crate::http::{Refusal, not_found, refuse, tenant_ctx};
+use crate::runs::{agent_in_thread, answer, run_view};
 use crate::workspace::{
     DEFAULT_PAGE, announce, announce_thread, failure, message_view, number, viewer,
 };
@@ -85,13 +87,13 @@ pub(crate) async fn list(
 }
 
 /// `POST /v1/threads/{id}/messages`: 201 for a new message, 200 with the earlier one when the
-/// `clientKey` was already used.
+/// `clientKey` was already used. With `runAgent` it is also given a run, once.
 pub(crate) async fn post(
     State(app): State<AppState>,
     principal: Principal,
     Path(id): Path<String>,
     Json(body): Json<PostMessageRequest>,
-) -> Result<(StatusCode, Json<MessageView>), Refusal> {
+) -> Result<(StatusCode, Json<PostedMessage>), Refusal> {
     let viewer = viewer(&principal)?;
     let new = NewMessage {
         parts: parts(body.parts)?,
@@ -100,6 +102,11 @@ pub(crate) async fn post(
     };
     let thread = ThreadId::new(id);
     let ctx = tenant_ctx(&app, &principal.tenant).await?;
+    let asked = body.run_agent.map(AgentId::new);
+    if let Some(agent) = &asked {
+        // Before anything is written: a message for an agent that is not there is refused whole.
+        agent_in_thread(&app, &ctx, &viewer, &thread, agent).await?;
+    }
     let posted = app
         .db
         .post_message(&ctx, &viewer, &thread, new)
@@ -107,19 +114,27 @@ pub(crate) async fn post(
         .map_err(|e| failure(&e))?
         .ok_or_else(|| not_found("thread"))?;
     let view = message_view(&posted.message);
-    if !posted.created {
-        return Ok((StatusCode::OK, Json(view)));
+    if posted.created {
+        let payload = DeltaPayload::MessageCreated(view.clone());
+        announce(&app, &ctx, &thread, None, payload).await;
     }
-    announce(
-        &app,
-        &ctx,
-        &thread,
-        None,
-        DeltaPayload::MessageCreated(view.clone()),
-    )
-    .await;
-    announce_thread(&app, &ctx, &viewer, &thread).await;
-    Ok((StatusCode::CREATED, Json(view)))
+    let mut run = None;
+    if let Some(agent) = &asked {
+        match answer(&app, &ctx, &viewer, &thread, agent, view.seq).await {
+            Ok(begun) => run = Some(run_view(&begun)),
+            // The message is written, so this is no refusal of it: whoever sent it asks for the
+            // run by itself and is told why there.
+            Err(error) => tracing::warn!(%error, "a message was posted without its run"),
+        }
+    }
+    let status = if posted.created {
+        // Last: nobody waits for it to see the message or its answer.
+        announce_thread(&app, &ctx, &viewer, &thread).await;
+        StatusCode::CREATED
+    } else {
+        StatusCode::OK
+    };
+    Ok((status, Json(PostedMessage { message: view, run })))
 }
 
 /// `PATCH /v1/threads/{id}/messages/{message_id}`: the author edits.

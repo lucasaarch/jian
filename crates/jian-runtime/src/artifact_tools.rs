@@ -25,8 +25,9 @@ use jian_store::{
 };
 use serde_json::{Value, json};
 
+use crate::families::{ARTIFACTS, SHARING};
 use crate::run::RunEvent;
-use crate::tool::{Tool, ToolEnv};
+use crate::tool::{Family, Tool, ToolEnv};
 
 /// The names of the artifact tools.
 pub const ARTIFACT_TOOLS: [&str; 7] = [
@@ -131,7 +132,10 @@ impl Tool for Create {
                         "type": "string",
                         "enum": ArtifactKind::ALL.map(ArtifactKind::as_str),
                         "description": "html: a page; react: a component; markdown: a document; \
-                            mermaid: a diagram; deck: slides as JSON; sheet: a table; diagram: a drawing."
+                            mermaid: a diagram; deck: slides, as JSON {\"slides\": [html, ...]}; \
+                            sheet: a table, as CSV whose cells may be formulas (=SUM(B2:B3)); \
+                            diagram: a drawing, as JSON {\"nodes\": [{id, label}], \"edges\": \
+                            [{from, to, label?}]}."
                     },
                     "title": { "type": "string", "description": "A short name, at most 120 characters." },
                     "content": { "type": "string", "description": "The whole source." }
@@ -139,6 +143,10 @@ impl Tool for Create {
                 "required": ["kind", "title", "content"]
             }),
         )
+    }
+
+    fn family(&self) -> Family {
+        ARTIFACTS
     }
 
     fn needs_machine(&self) -> bool {
@@ -227,6 +235,10 @@ impl Tool for Update {
         )
     }
 
+    fn family(&self) -> Family {
+        ARTIFACTS
+    }
+
     fn needs_machine(&self) -> bool {
         false
     }
@@ -306,6 +318,10 @@ impl Tool for Read {
         )
     }
 
+    fn family(&self) -> Family {
+        ARTIFACTS
+    }
+
     fn needs_machine(&self) -> bool {
         false
     }
@@ -360,6 +376,10 @@ impl Tool for ReadSharing {
                 "required": ["id"]
             }),
         )
+    }
+
+    fn family(&self) -> Family {
+        SHARING
     }
 
     fn needs_machine(&self) -> bool {
@@ -444,6 +464,10 @@ impl Tool for Share {
         )
     }
 
+    fn family(&self) -> Family {
+        SHARING
+    }
+
     fn needs_machine(&self) -> bool {
         false
     }
@@ -502,6 +526,10 @@ impl Tool for SetPassword {
         )
     }
 
+    fn family(&self) -> Family {
+        SHARING
+    }
+
     fn needs_machine(&self) -> bool {
         false
     }
@@ -558,6 +586,10 @@ impl Tool for Rotate {
                 "required": ["id"]
             }),
         )
+    }
+
+    fn family(&self) -> Family {
+        SHARING
     }
 
     fn needs_machine(&self) -> bool {

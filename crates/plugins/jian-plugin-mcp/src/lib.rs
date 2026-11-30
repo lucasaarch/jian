@@ -11,7 +11,10 @@
 //! # Tools
 //!
 //! A server's tools are read in [`Plugin::prepare`], when a run starts, and kept for
-//! [`CATALOG_TTL`]; [`Plugin::tools`] answers from that copy without IO. The model sees
+//! [`CATALOG_TTL`]; [`Plugin::tools`] answers from that copy without IO. For [`STALE_FOR`] after
+//! that the copy is still good for a run to start with while it is read again behind it
+//! ([`Plugin::readiness`]). It is the copy of one set of settings: an account that was edited has
+//! none until it is read with the new ones. The model sees
 //! `mcp__<account>__<tool>` (see [`names`]). A tool is `read_only` only when the server marks it
 //! `readOnlyHint`. A server that is down costs a run its tools, never the run: the failure is
 //! remembered for [`RETRY_AFTER`] so the next runs do not each wait for it.
@@ -33,6 +36,7 @@ pub mod http;
 pub mod names;
 pub mod oauth;
 pub mod rpc;
+mod schema;
 #[cfg(feature = "mcp-stdio")]
 pub mod stdio;
 
@@ -44,7 +48,7 @@ use futures_util::future::BoxFuture;
 #[cfg(any(feature = "mcp-http", feature = "mcp-stdio"))]
 use jian_plugin_api::PluginError;
 use jian_plugin_api::{
-    AccountContext, AccountId, AccountRef, Permission, Plugin, ToolDef, ToolError,
+    AccountContext, AccountId, AccountRef, Permission, Plugin, Readiness, ToolDef, ToolError,
 };
 use serde_json::Value;
 
@@ -68,6 +72,10 @@ pub const MCP_ID: &str = "mcp";
 /// plugin read the list again at once.
 pub const CATALOG_TTL: Duration = Duration::from_secs(300);
 
+/// How long past [`CATALOG_TTL`] a run may start with the copy there is. Longer than people are
+/// away between two messages; a server that changed in the night is asked before the first run.
+pub const STALE_FOR: Duration = Duration::from_hours(1);
+
 /// How long after a failed listing the next run does not try again. Without it, a server that is
 /// down would make every run wait out the host's time limit for it.
 pub const RETRY_AFTER: Duration = Duration::from_secs(30);
@@ -76,8 +84,12 @@ pub const RETRY_AFTER: Duration = Duration::from_secs(30);
 struct AccountState {
     #[cfg(feature = "mcp-http")]
     session: Mutex<Option<Session>>,
-    catalog: Mutex<Option<Catalog>>,
-    failure: Mutex<Option<(Instant, String)>>,
+    /// The tools, and the settings they were read with.
+    catalog: Mutex<Option<(Value, Catalog)>>,
+    /// When a listing failed, with which settings, and why.
+    failure: Mutex<Option<(Instant, Value, String)>>,
+    /// Held by whoever lists: the runs that find the same copy old make one listing.
+    listing: futures_util::lock::Mutex<()>,
     /// The account's command process, when it has started one.
     #[cfg(feature = "mcp-stdio")]
     slot: Arc<stdio::Slot>,
@@ -91,6 +103,7 @@ impl AccountState {
             session: Mutex::default(),
             catalog: Mutex::default(),
             failure: Mutex::default(),
+            listing: futures_util::lock::Mutex::default(),
             #[cfg(feature = "mcp-stdio")]
             slot: Arc::new(stdio::Slot::new(idle)),
         }
@@ -100,13 +113,18 @@ impl AccountState {
 /// A listing in progress. The host gives up on a plugin that is too slow by dropping its
 /// future; this is how that still counts as a failure, so the next runs do not each wait the
 /// same time for a server that does not answer.
-struct Attempt<'a>(&'a AccountState, bool);
+struct Attempt<'a> {
+    state: &'a AccountState,
+    config: &'a Value,
+    answered: bool,
+}
 
 impl Drop for Attempt<'_> {
     fn drop(&mut self) {
-        if !self.1 {
-            *locked(&self.0.failure) = Some((
+        if !self.answered {
+            *locked(&self.state.failure) = Some((
                 Instant::now(),
+                self.config.clone(),
                 "the MCP server did not answer in time".to_owned(),
             ));
         }
@@ -124,12 +142,15 @@ pub struct McpPlugin {
     accounts: Mutex<HashMap<AccountId, Arc<AccountState>>>,
     /// How long a command server's process may sit unused.
     idle: Duration,
+    /// How long a tool list is trusted.
+    ttl: Duration,
 }
 
 impl Default for McpPlugin {
     fn default() -> Self {
         Self {
             accounts: Mutex::default(),
+            ttl: CATALOG_TTL,
             #[cfg(feature = "mcp-stdio")]
             idle: stdio::IDLE,
             #[cfg(not(feature = "mcp-stdio"))]
@@ -161,8 +182,17 @@ impl McpPlugin {
     #[must_use]
     pub fn with_idle(idle: Duration) -> Self {
         Self {
-            accounts: Mutex::default(),
             idle,
+            ..Self::default()
+        }
+    }
+
+    /// A plugin that trusts a tool list for `ttl`, for a test that cannot wait [`CATALOG_TTL`].
+    #[must_use]
+    pub fn with_ttl(ttl: Duration) -> Self {
+        Self {
+            ttl,
+            ..Self::default()
         }
     }
 
@@ -212,21 +242,26 @@ impl McpPlugin {
         let result = catalog::list(&link, &prepared.config.disabled_tools).await;
         match result {
             Ok(catalog) => {
-                *locked(&prepared.state.catalog) = Some(catalog);
+                let config = ctx.account().config.clone();
+                *locked(&prepared.state.catalog) = Some((config, catalog));
                 *locked(&prepared.state.failure) = None;
                 Ok(())
             }
             Err(error) => {
-                *locked(&prepared.state.failure) = Some((Instant::now(), error.to_string()));
+                let config = ctx.account().config.clone();
+                *locked(&prepared.state.failure) =
+                    Some((Instant::now(), config, error.to_string()));
                 Err(error)
             }
         }
     }
 
-    fn cached(&self, id: &AccountId, tool: &str) -> Option<catalog::Entry> {
-        let state = self.state(id);
+    fn cached(&self, account: &AccountRef, tool: &str) -> Option<catalog::Entry> {
+        let state = self.state(&account.id);
         locked(&state.catalog)
-            .as_ref()?
+            .as_ref()
+            .filter(|(config, _)| *config == account.config)?
+            .1
             .tools
             .iter()
             .find(|entry| entry.exposed == tool)
@@ -332,27 +367,49 @@ impl Plugin for McpPlugin {
         let catalog = locked(&state.catalog);
         catalog
             .as_ref()
-            .map(|catalog| catalog.tools.iter().map(catalog::Entry::def).collect())
+            .filter(|(config, _)| *config == account.config)
+            .map(|(_, catalog)| catalog.tools.iter().map(catalog::Entry::def).collect())
             .unwrap_or_default()
+    }
+
+    fn readiness(&self, account: &AccountRef) -> Readiness {
+        let state = self.state(&account.id);
+        let catalog = locked(&state.catalog);
+        match catalog.as_ref() {
+            Some((config, catalog)) if *config == account.config => match catalog.at.elapsed() {
+                age if age < self.ttl => Readiness::Ready,
+                age if age < self.ttl + STALE_FOR => Readiness::Stale,
+                _ => Readiness::Missing,
+            },
+            _ => Readiness::Missing,
+        }
     }
 
     fn prepare<'a>(&'a self, ctx: &'a AccountContext<'a>) -> BoxFuture<'a, Result<(), String>> {
         Box::pin(async move {
-            let state = self.state(&ctx.account().id);
-            let fresh = locked(&state.catalog)
-                .as_ref()
-                .is_some_and(|catalog| catalog.at.elapsed() < CATALOG_TTL);
-            if fresh {
+            let account = ctx.account();
+            if self.readiness(account) == Readiness::Ready {
                 return Ok(());
             }
-            if let Some((at, why)) = locked(&state.failure).as_ref()
+            let state = self.state(&account.id);
+            let _listing = state.listing.lock().await;
+            // Whoever held it may have read the list, or found that it cannot be.
+            if self.readiness(account) == Readiness::Ready {
+                return Ok(());
+            }
+            if let Some((at, config, why)) = locked(&state.failure).as_ref()
+                && *config == account.config
                 && at.elapsed() < RETRY_AFTER
             {
                 return Err(why.clone());
             }
-            let mut attempt = Attempt(&state, false);
+            let mut attempt = Attempt {
+                state: &state,
+                config: &account.config,
+                answered: false,
+            };
             let result = self.refresh(ctx).await.map_err(|error| error.to_string());
-            attempt.1 = true;
+            attempt.answered = true;
             result
         })
     }
@@ -364,11 +421,11 @@ impl Plugin for McpPlugin {
         input: &'a Value,
     ) -> BoxFuture<'a, Result<String, ToolError>> {
         Box::pin(async move {
-            let mut entry = self.cached(&ctx.account().id, tool);
+            let mut entry = self.cached(ctx.account(), tool);
             if entry.is_none() {
                 // Not listed (or the copy is gone): the server may have changed; look once.
                 self.refresh(ctx).await?;
-                entry = self.cached(&ctx.account().id, tool);
+                entry = self.cached(ctx.account(), tool);
             }
             let entry = entry.ok_or_else(|| {
                 ToolError::new("the MCP server does not offer this tool any more")

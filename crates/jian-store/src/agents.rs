@@ -10,7 +10,7 @@
 //! Who makes an agent is a rule too: an admin always, a member only with the `agents.create`
 //! grant (see `grants`).
 
-use jian_core::Visibility;
+use jian_core::{AgentRole, Visibility};
 use sqlx::AssertSqlSafe;
 
 use crate::machines::{MAX_PAGE, Page, iso};
@@ -58,7 +58,9 @@ pub struct Agent {
     pub name: String,
     /// What it is for, in a line or two; what other people see.
     pub description: String,
-    /// What it is told to be. Only the people who manage it read this.
+    /// What it was made to be. It never changes; `None` for one made without a role.
+    pub role: Option<AgentRole>,
+    /// What the people who manage it ask of it, over its role. Only they read this.
     pub instructions: String,
     /// A picture, as an address or a small data URL, or a bot the panel draws (`bot:…`).
     pub avatar: Option<String>,
@@ -84,7 +86,9 @@ pub struct NewAgent {
     pub name: String,
     /// What it is for.
     pub description: String,
-    /// What it is told to be.
+    /// What it is made to be, for good.
+    pub role: Option<AgentRole>,
+    /// What is asked of it, over its role.
     pub instructions: String,
     /// A picture.
     pub avatar: Option<String>,
@@ -94,7 +98,7 @@ pub struct NewAgent {
     pub viewers: Vec<AccountId>,
 }
 
-/// What to change of an agent; what is `None` stays.
+/// What to change of an agent; what is `None` stays. Its role is not here: it cannot change.
 #[derive(Clone, Debug, Default)]
 pub struct AgentPatch {
     /// A new name.
@@ -142,6 +146,7 @@ struct Row {
     seq: i64,
     name: String,
     description: String,
+    role: Option<String>,
     instructions: String,
     avatar: Option<String>,
     visibility: String,
@@ -168,6 +173,14 @@ impl TryFrom<Row> for Agent {
             visibility: Visibility::parse(&row.visibility).ok_or(StoreError::InvalidWorkspace(
                 "a stored agent has an unknown visibility",
             ))?,
+            role: row
+                .role
+                .map(|role| {
+                    AgentRole::parse(&role).ok_or(StoreError::InvalidWorkspace(
+                        "a stored agent has an unknown role",
+                    ))
+                })
+                .transpose()?,
             id: AgentId::new(row.id),
             seq: row.seq,
             name: row.name,
@@ -184,7 +197,7 @@ impl TryFrom<Row> for Agent {
 }
 
 pub(crate) const AGENT_COLUMNS: &str = concat!(
-    "a.id, a.seq, a.name, a.description, a.instructions, a.avatar, a.visibility, a.created_by, \
+    "a.id, a.seq, a.name, a.description, a.role, a.instructions, a.avatar, a.visibility, a.created_by, \
      COALESCE((SELECT array_agg(v.account_id ORDER BY v.account_id) FROM agent_viewers v \
                WHERE v.agent_id = a.id), '{}') AS viewers, ",
     iso!("a.created_at"),
@@ -287,12 +300,13 @@ impl Database {
         let id = random_id("agt_")?;
         let mut tx = self.begin(ctx).await?;
         sqlx::query(
-            "INSERT INTO agents (id, name, description, instructions, avatar, visibility, created_by) \
-             VALUES ($1, $2, $3, $4, $5, $6, $7)",
+            "INSERT INTO agents (id, name, description, role, instructions, avatar, visibility, created_by) \
+             VALUES ($1, $2, $3, $4, $5, $6, $7, $8)",
         )
         .bind(&id)
         .bind(&name)
         .bind(&description)
+        .bind(new.role.map(AgentRole::as_str))
         .bind(&instructions)
         .bind(&avatar)
         .bind(new.visibility.as_str())
@@ -474,7 +488,9 @@ impl Database {
         if let Some(list) = &viewers {
             write_viewers(&mut tx, id.as_str(), list).await?;
         }
-        tx.commit().await.map_err(StoreError::query(ACTION))?;
+        // Whoever no longer sees an agent no longer sees the threads it is in.
+        self.commit_audience(Some(ctx.id()), ACTION, tx.commit())
+            .await?;
         self.agent(ctx, viewer, id).await
     }
 

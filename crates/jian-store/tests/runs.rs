@@ -4,8 +4,11 @@
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
-use jian_core::{ThreadKind, Visibility};
-use jian_store::{NewAgent, NewThread, Quotas, RunOrigin, RunState, StoreError, Viewer};
+use jian_core::{MessagePart, MessageParts, ThreadKind, Visibility};
+use jian_store::{
+    AgentId, KEPT_PER_THREAD, MAX_KEPT_RESULT_BYTES, NewAgent, NewThread, Quotas, RunOrigin,
+    RunState, StoreError, ThreadId, Viewer,
+};
 use jian_testkit::{Side, TestDb, TwoTenants};
 
 async fn thread_and_agent(
@@ -24,6 +27,7 @@ async fn thread_and_agent(
             &NewAgent {
                 name: "pear".to_owned(),
                 description: String::new(),
+                role: None,
                 instructions: String::new(),
                 avatar: None,
                 visibility: Visibility::Workspace,
@@ -248,5 +252,123 @@ async fn machine_minutes_sum_the_month_per_tenant_and_refuse_only_past_the_limit
     db.check_machine_quota(&a.ctx, now, Some((&second, 10_000_000_000)))
         .await
         .unwrap();
+    test.stop().await;
+}
+
+#[tokio::test]
+async fn a_kept_result_is_read_back_whole_until_newer_ones_or_its_days_push_it_out() {
+    let test = TestDb::start(env!("CARGO_TARGET_TMPDIR")).await;
+    let side = TwoTenants::seed(&test.db).await.a;
+    let (db, ctx) = (&test.db, &side.ctx);
+    let (thread, _) = thread_and_agent(&test, &side).await;
+    let keep = |text: String| {
+        let thread = &thread;
+        async move { db.keep_result(ctx, thread, "shell", &text).await.unwrap() }
+    };
+    let first = keep("a log with a \0 in it".to_owned()).await;
+    let read = db.kept_result(ctx, &thread, first).await.unwrap();
+    assert_eq!(read.as_deref(), Some("a log with a \u{fffd} in it"));
+
+    // One too long is kept up to the limit, cut at a character, and says so.
+    let long = keep("é".repeat(MAX_KEPT_RESULT_BYTES)).await;
+    let read = db.kept_result(ctx, &thread, long).await.unwrap().unwrap();
+    assert!(read.len() <= MAX_KEPT_RESULT_BYTES && read.ends_with("[the rest was not kept]"));
+
+    // One of another thread is neither counted here nor pushed out from here.
+    let (other, _) = thread_and_agent(&test, &side).await;
+    let theirs = db.keep_result(ctx, &other, "shell", "other").await.unwrap();
+    for n in 2..KEPT_PER_THREAD {
+        keep(format!("log {n}")).await;
+    }
+    assert!(db.kept_result(ctx, &thread, first).await.unwrap().is_some());
+    keep("one more".to_owned()).await;
+    assert!(db.kept_result(ctx, &thread, first).await.unwrap().is_none());
+    assert!(db.kept_result(ctx, &thread, long).await.unwrap().is_some());
+    assert!(db.kept_result(ctx, &other, theirs).await.unwrap().is_some());
+
+    let mut tx = db.begin(ctx).await.unwrap();
+    sqlx::query("UPDATE tool_results SET created_at = now() - interval '15 days' WHERE id = $1")
+        .bind(theirs)
+        .execute(&mut *tx)
+        .await
+        .unwrap();
+    tx.commit().await.unwrap();
+    keep("and one".to_owned()).await;
+    assert!(db.kept_result(ctx, &other, theirs).await.unwrap().is_none());
+    test.stop().await;
+}
+
+/// A result in a message of the thread, by the seq and the place it is read back by.
+async fn result_in(test: &TestDb, side: &Side, thread: &ThreadId, agent: &AgentId) -> i64 {
+    let parts = vec![
+        MessagePart::Text("It printed:".to_owned()),
+        MessagePart::ToolResult {
+            id: "c1".to_owned(),
+            text: "in a message".to_owned(),
+            is_error: false,
+        },
+    ];
+    let posted = test
+        .db
+        .post_agent_message(
+            &side.ctx,
+            thread,
+            agent,
+            MessageParts::new(parts).unwrap(),
+            None,
+        )
+        .await
+        .unwrap();
+    posted.unwrap().message.seq
+}
+
+#[tokio::test]
+async fn a_result_is_read_only_in_its_own_thread_and_by_its_own_tenant() {
+    let test = TestDb::start(env!("CARGO_TARGET_TMPDIR")).await;
+    let tenants = TwoTenants::seed(&test.db).await;
+    let db = &test.db;
+    let mut kept = Vec::new();
+    for side in [&tenants.a, &tenants.b] {
+        let (thread, agent) = thread_and_agent(&test, side).await;
+        let id = db.keep_result(&side.ctx, &thread, "shell", "kept").await;
+        let seq = result_in(&test, side, &thread, &agent).await;
+        kept.push((thread, id.unwrap(), seq));
+        let (other, _) = thread_and_agent(&test, side).await;
+        let (thread, id, seq) = kept.last().unwrap();
+        let read = db.message_result(&side.ctx, thread, *seq, 1).await.unwrap();
+        assert_eq!(read.as_deref(), Some("in a message"));
+        for part in [0, 2] {
+            let read = db.message_result(&side.ctx, thread, *seq, part).await;
+            assert_eq!(read.unwrap(), None);
+        }
+        // Another thread of the same tenant, the same agent's even, has neither.
+        let read = db.kept_result(&side.ctx, &other, *id).await.unwrap();
+        assert_eq!(read, None);
+        let read = db.message_result(&side.ctx, &other, *seq, 1).await.unwrap();
+        assert_eq!(read, None);
+    }
+    // What a deleted message held is gone with it.
+    let (thread, _, seq) = &kept[0];
+    let mut tx = db.begin(&tenants.a.ctx).await.unwrap();
+    sqlx::query("UPDATE messages SET deleted_at = now() WHERE thread_id = $1 AND seq = $2")
+        .bind(thread.as_str())
+        .bind(seq)
+        .execute(&mut *tx)
+        .await
+        .unwrap();
+    tx.commit().await.unwrap();
+    let read = db.message_result(&tenants.a.ctx, thread, *seq, 1).await;
+    assert_eq!(read.unwrap(), None);
+    for (at, (actor, victim)) in tenants.crossings().into_iter().enumerate() {
+        let (thread, id, seq) = &kept[1 - at];
+        assert_eq!(db.kept_result(&actor.ctx, thread, *id).await.unwrap(), None);
+        let read = db.message_result(&actor.ctx, thread, *seq, 1).await;
+        assert_eq!(read.unwrap(), None);
+        // A thread of the other tenant takes nothing from this one.
+        let wrote = db.keep_result(&actor.ctx, thread, "shell", "planted").await;
+        assert!(wrote.is_err());
+        let read = db.kept_result(&victim.ctx, thread, *id).await.unwrap();
+        assert_eq!(read.as_deref(), Some("kept"));
+    }
     test.stop().await;
 }

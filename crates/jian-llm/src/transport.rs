@@ -10,6 +10,7 @@ use zeroize::Zeroizing;
 
 use crate::LlmError;
 use crate::classify::{refusal, retry_after, scrub};
+use crate::connections::Connections;
 use crate::decode::{Decoder, EventStream, event_stream};
 
 /// The most of an error body that is read; the rest is not a message.
@@ -18,14 +19,19 @@ const MAX_ERROR_BODY: usize = 64 * 1024;
 /// How long to wait for what, and how many times to try again.
 #[derive(Clone, Debug)]
 pub struct HttpConfig {
+    /// The connections the calls go out on: a copy of the config shares them.
+    pub connections: Connections,
     /// To open the connection (DNS, TCP, TLS).
     pub connect_timeout: Duration,
-    /// From sending the request to the provider's answer headers. A provider that accepted a
-    /// streaming request answers at once; one that does not has stalled.
+    /// From sending a streaming request to the provider's answer headers. Some providers answer
+    /// only once the model has thought, which takes minutes, so a short limit here throws away
+    /// thinking that was paid for.
     pub first_byte_timeout: Duration,
-    /// The longest the stream may say nothing once it runs. Thinking models pause; the provider
-    /// pings, so a silence this long is a dead connection.
+    /// The longest the stream may say nothing once it runs. Not every provider pings while the
+    /// model thinks, so this is longer than a thought.
     pub idle_timeout: Duration,
+    /// For what no model thinks about: a list of models, a sign-in, the body of a refusal.
+    pub json_timeout: Duration,
     /// How many times a temporary failure before the first byte is tried again.
     pub max_retries: u32,
     /// The wait before the first retry; it doubles each time.
@@ -40,9 +46,11 @@ pub struct HttpConfig {
 impl Default for HttpConfig {
     fn default() -> Self {
         Self {
+            connections: Connections::default(),
             connect_timeout: Duration::from_secs(10),
-            first_byte_timeout: Duration::from_secs(60),
-            idle_timeout: Duration::from_secs(60),
+            first_byte_timeout: Duration::from_mins(5),
+            idle_timeout: Duration::from_mins(5),
+            json_timeout: Duration::from_mins(1),
             max_retries: 3,
             backoff_base: Duration::from_millis(500),
             backoff_max: Duration::from_secs(20),
@@ -60,15 +68,7 @@ pub(crate) trait Inspect: Send + Sync {
 
 /// The one HTTP client every call of this crate is made with, sign-in requests included.
 pub(crate) fn client(config: &HttpConfig) -> Result<reqwest::Client, LlmError> {
-    // reqwest's rustls has no crypto provider of its own here (see the workspace manifest):
-    // ring is installed before the first client. An error only means one is installed.
-    drop(rustls::crypto::ring::default_provider().install_default());
-    reqwest::Client::builder()
-        .connect_timeout(config.connect_timeout)
-        // The key must reach only the address it was given for.
-        .redirect(reqwest::redirect::Policy::none())
-        .build()
-        .map_err(|_| LlmError::Config("the HTTP client could not be built"))
+    config.connections.client(config.connect_timeout)
 }
 
 /// A client bound to one account's key.
@@ -145,12 +145,9 @@ impl Transport {
             }
             Ok(())
         };
-        tokio::time::timeout(
-            self.config.idle_timeout.max(self.config.first_byte_timeout),
-            read,
-        )
-        .await
-        .map_err(|_| LlmError::Network("the provider stopped answering".to_owned()))??;
+        tokio::time::timeout(self.config.json_timeout, read)
+            .await
+            .map_err(|_| LlmError::Network("the provider stopped answering".to_owned()))??;
         serde_json::from_slice(&body)
             .map_err(|_| LlmError::Stream("the answer is not the provider's format".to_owned()))
     }
@@ -200,7 +197,12 @@ impl Transport {
         for (name, value) in headers {
             request = request.header(*name, *value);
         }
-        let sent = tokio::time::timeout(self.config.first_byte_timeout, request.send())
+        let limit = if body.is_some() {
+            self.config.first_byte_timeout
+        } else {
+            self.config.json_timeout
+        };
+        let sent = tokio::time::timeout(limit, request.send())
             .await
             .map_err(|_| LlmError::Network("the provider did not answer in time".to_owned()))?;
         let mut response = sent.map_err(|error| {
@@ -238,7 +240,7 @@ impl Transport {
             }
         };
         // A body that never ends costs only the explanation.
-        let _ = tokio::time::timeout(self.config.first_byte_timeout, read).await;
+        let _ = tokio::time::timeout(self.config.json_timeout, read).await;
         String::from_utf8_lossy(&text).into_owned()
     }
 
