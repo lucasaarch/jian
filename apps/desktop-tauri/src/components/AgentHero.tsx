@@ -30,7 +30,7 @@ export function AgentHero({
   useEffect(() => heading.current?.focus({ preventScroll: true }), []);
 
   return (
-    <div className="grid w-full justify-items-center gap-5">
+    <div className="grid w-full justify-items-center gap-5 select-none">
       <motion.div
         layoutId="agent-face"
         layoutDependency={place}

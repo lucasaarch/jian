@@ -4,6 +4,7 @@ import { Button } from './components/Button';
 import { prepareBots } from './components/bot/loadBots';
 import { Home } from './components/Home';
 import { StartupScreen } from './components/StartupScreen';
+import { TauriWindowControls } from './components/TauriWindowControls';
 import { Toolbar } from './components/Toolbar';
 import { useGatewayMutations, useGatewaySetup } from './hooks/useGatewayApi';
 import { useGatewayConnection } from './hooks/useGatewayConnection';
@@ -50,8 +51,14 @@ export default function App() {
   const retryGatewaySetup = () => void gatewaySetup.refetch();
 
   return (
-    <div data-theme={theme} className="flex h-dvh flex-col overflow-hidden bg-canvas text-ink">
-      <Toolbar />
+    <div
+      data-theme={theme}
+      className="relative flex h-dvh flex-col overflow-hidden bg-canvas text-ink"
+    >
+      {/* Over every screen, and still while they change. Nothing on macOS, which draws its own. */}
+      <div className="absolute top-0 right-0 z-30 flex h-11 items-center pr-4">
+        <TauriWindowControls />
+      </div>
       <main className="relative min-h-0 flex-1">
         <AnimatePresence mode="wait" initial={false}>
           {gateway.state === 'connected' && gatewaySetup.data && botsReady ? (
@@ -112,7 +119,7 @@ function Screen({ centered = false, children }: { centered?: boolean; children: 
 
   return (
     <motion.div
-      className={`absolute inset-0 ${centered ? 'grid place-items-center overflow-y-auto overscroll-none px-5 py-12 md:px-12' : ''}`}
+      className="absolute inset-0 flex flex-col"
       initial={{ opacity: 0, scale: still ? 1 : 1.02 }}
       animate={{ opacity: 1, scale: 1 }}
       exit={{
@@ -122,7 +129,16 @@ function Screen({ centered = false, children }: { centered?: boolean; children: 
       }}
       transition={{ duration: still ? 0.12 : 0.6, ease: settle }}
     >
-      {children}
+      {centered ? (
+        <>
+          <Toolbar />
+          <div className="grid min-h-0 flex-1 place-items-center overflow-y-auto overscroll-none px-5 py-12 md:px-12">
+            {children}
+          </div>
+        </>
+      ) : (
+        children
+      )}
     </motion.div>
   );
 }

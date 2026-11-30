@@ -3,6 +3,9 @@ import { useEffect, useState } from 'react';
 import { useTauri } from '../hooks/useTauri';
 import { ToolbarButton } from './ToolbarButton';
 
+/** What the three buttons take at the window's top right, with their margins, in pixels. */
+export const WINDOW_CONTROLS_WIDTH = 108;
+
 export function TauriWindowControls() {
   const { tauri, platform } = useTauri();
   const macOS = platform === 'macos';

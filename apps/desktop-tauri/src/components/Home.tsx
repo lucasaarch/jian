@@ -3,6 +3,7 @@ import { AnimatePresence, motion, useIsPresent, useReducedMotion } from 'motion/
 import { type ReactNode, useState } from 'react';
 import { AppShell } from './AppShell';
 import { Arrival } from './Arrival';
+import { Toolbar } from './Toolbar';
 import { Welcome, type WelcomeProps } from './Welcome';
 
 type Phase =
@@ -26,7 +27,7 @@ export function Home({ welcomeCompleted, onWelcomeCompleted, ...welcome }: HomeP
 
   return (
     <AnimatePresence>
-      <Scene key={phase.name}>
+      <Scene key={phase.name} bare={phase.name === 'shell'}>
         {phase.name === 'welcome' ? (
           <div className="grid min-h-full place-items-center px-5 py-12 md:px-12">
             <Welcome
@@ -55,21 +56,35 @@ export function Home({ welcomeCompleted, onWelcomeCompleted, ...welcome }: HomeP
   );
 }
 
-/** One phase over the whole pane. The one leaving fades under the next and takes no input. */
-function Scene({ children }: { children: ReactNode }) {
+/**
+ * One phase over the whole window. The one leaving fades under the next and takes no input. The
+ * shell comes `bare`: its columns have toolbars and scrolling of their own.
+ */
+function Scene({ bare, children }: { bare: boolean; children: ReactNode }) {
   const present = useIsPresent();
   const still = useReducedMotion() ?? false;
 
   return (
     <motion.div
-      layoutScroll
-      className="absolute inset-0 overflow-x-hidden overflow-y-auto overscroll-none"
+      className="absolute inset-0 flex flex-col"
       style={{ zIndex: present ? 1 : 0 }}
       inert={!present}
       exit={{ opacity: 0 }}
       transition={{ duration: still ? 0 : 0.2, ease: 'easeOut' }}
     >
-      {children}
+      {bare ? (
+        children
+      ) : (
+        <>
+          <Toolbar />
+          <motion.div
+            layoutScroll
+            className="min-h-0 flex-1 overflow-x-hidden overflow-y-auto overscroll-none"
+          >
+            {children}
+          </motion.div>
+        </>
+      )}
     </motion.div>
   );
 }

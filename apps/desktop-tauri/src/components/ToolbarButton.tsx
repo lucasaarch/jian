@@ -3,16 +3,27 @@ import type { LucideIcon } from 'lucide-react';
 interface ToolbarButtonProps {
   label: string;
   icon: LucideIcon;
+  /** Its keys as the system writes them, for the title. */
+  shortcut?: string;
+  /** Whether what it opens is open. */
+  expanded?: boolean;
   onClick: () => void;
 }
 
-export function ToolbarButton({ label, icon: Icon, onClick }: ToolbarButtonProps) {
+export function ToolbarButton({
+  label,
+  icon: Icon,
+  shortcut,
+  expanded,
+  onClick,
+}: ToolbarButtonProps) {
   return (
     <button
       aria-label={label}
+      aria-expanded={expanded}
       className="grid size-7 place-items-center rounded-full text-muted transition-colors hover:bg-hover hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
       onClick={onClick}
-      title={label}
+      title={shortcut ? `${label} (${shortcut})` : label}
       type="button"
     >
       <Icon aria-hidden="true" size={16} strokeWidth={1.5} />

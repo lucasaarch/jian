@@ -1,12 +1,16 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
 import type { Platform } from '../hooks/useTauri';
 import { mockTauri, mockWeb } from '../storybook/tauri';
+import { TauriWindowControls } from './TauriWindowControls';
 import { Toolbar } from './Toolbar';
 
 function ToolbarPreview({ showMacTrafficLights = false }: { showMacTrafficLights?: boolean }) {
   return (
     <div className="relative min-h-screen bg-canvas text-ink">
       <Toolbar />
+      <div className="absolute top-0 right-0 flex h-11 items-center pr-4">
+        <TauriWindowControls />
+      </div>
       {showMacTrafficLights ? (
         <div
           aria-label="Illustration of native macOS traffic lights"
