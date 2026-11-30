@@ -60,7 +60,7 @@ export function worksOf(
       ({ id, kind, parentThreadId, participants }) =>
         kind === 'dm' &&
         id !== homeId &&
-        !parentThreadId &&
+        (!parentThreadId || id === open) &&
         participants.some((who) => who.kind === 'agent' && who.id === agentId),
     )
     .map((thread): Work => {

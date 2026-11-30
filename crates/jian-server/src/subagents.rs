@@ -46,6 +46,7 @@ pub(crate) fn subagent_view(sub: &Subagent) -> SubagentView {
         thread_id: sub.child_thread.to_string(),
         parent_thread_id: sub.parent_thread.to_string(),
         parent_run_id: sub.parent_run.clone(),
+        parent_call_id: sub.parent_call.clone(),
         run_id: sub.child_run.clone(),
         agent_id: sub.agent.to_string(),
         brief: sub.brief.clone(),

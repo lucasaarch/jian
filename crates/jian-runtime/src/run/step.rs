@@ -3,6 +3,8 @@
 
 use jian_llm::{Part, TextBlock, ToolCall};
 
+use crate::ask_tools::ASK;
+
 /// One tool result of a step, as the model and the thread read it.
 pub(super) struct Answered {
     pub(super) id: String,
@@ -40,6 +42,12 @@ pub(super) struct Step {
 }
 
 impl Step {
+    /// Whether it put a question to the person.
+    pub(super) fn asked(&self) -> bool {
+        let mut answered = self.calls.iter().zip(&self.results);
+        answered.any(|(call, result)| call.name == ASK && !result.is_error)
+    }
+
     /// What the model wrote, as the conversation holds it.
     pub(super) fn assistant_parts(&self) -> Vec<Part> {
         if !self.parts.is_empty() {

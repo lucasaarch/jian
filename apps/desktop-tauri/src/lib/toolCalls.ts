@@ -1,0 +1,101 @@
+import { toolLabel } from './thread';
+
+export type DiffLine = { sign: '+' | '-' | ' '; text: string };
+/** A piece of what a tool was given, as a person reads it. */
+export type ToolDetail =
+  | { kind: 'text'; title: string | null; text: string }
+  | { kind: 'diff'; title: string | null; lines: DiffLine[] };
+
+type Input = Record<string, unknown>;
+
+const isRecord = (value: unknown): value is Input =>
+  typeof value === 'object' && value !== null && !Array.isArray(value);
+const text = (value: unknown) => (typeof value === 'string' && value ? value : null);
+const records = (value: unknown) => (Array.isArray(value) ? value.filter(isRecord) : []);
+
+function read(input: string): Input {
+  try {
+    const value: unknown = JSON.parse(input);
+    return isRecord(value) ? value : {};
+  } catch {
+    return {};
+  }
+}
+
+/** What is done by a tool of Jian's own, said as something that was done. */
+const done: Record<string, string> = {
+  shell: 'Ran',
+  run_script: 'Ran a script',
+  read_file: 'Read',
+  list_directory: 'Listed',
+  find_files: 'Looked for files',
+  search_files: 'Searched',
+  edit_file: 'Edited',
+  write_file: 'Wrote',
+  apply_patch: 'Changed files',
+  process_output: 'Read what it printed',
+  stop_process: 'Stopped',
+  remember: 'Remembered',
+  recall: 'Recalled',
+  forget: 'Forgot',
+  skill: 'Read a skill',
+  use_tools: 'Ran a plan',
+  find_tools: 'Looked for tools',
+  browser_open: 'Opened',
+};
+
+export const toolTitle = (name: string) => done[name] ?? toolLabel(name);
+
+/** What it was about, in one line: a command, a file, what was looked for. */
+export function toolSubject(input: string): string | null {
+  const given = read(input);
+  const [file] = records(given.files);
+  const [path] = Array.isArray(given.paths) ? given.paths : [];
+  const said =
+    text(given.command) ??
+    text(given.path) ??
+    text(path) ??
+    text(file?.path) ??
+    text(given.pattern) ??
+    text(given.query) ??
+    text(given.url) ??
+    text(given.key) ??
+    text(given.name) ??
+    text(given.title);
+  return said?.trim().split('\n')[0] ?? null;
+}
+
+const replaced = ({ old, new: next }: Input): DiffLine[] => [
+  ...(text(old)?.split('\n') ?? []).map((line): DiffLine => ({ sign: '-', text: line })),
+  ...(text(next)?.split('\n') ?? []).map((line): DiffLine => ({ sign: '+', text: line })),
+];
+
+const patched = (patch: string): DiffLine[] =>
+  patch.split('\n').map((line) => {
+    const sign = line.startsWith('+') ? '+' : line.startsWith('-') ? '-' : ' ';
+    return { sign, text: sign === ' ' ? line.replace(/^ /, '') : line.slice(1) };
+  });
+
+/** All it was given. A tool this panel does not know shows it as it was written. */
+export function toolDetails(name: string, input: string): ToolDetail[] {
+  const given = read(input);
+  const patch = text(given.patch);
+  if (name === 'apply_patch' && patch)
+    return [{ kind: 'diff', title: null, lines: patched(patch) }];
+  if (name === 'edit_file') {
+    const files = [...records(given.files), given].filter(({ path }) => text(path));
+    const details = files.flatMap((file): ToolDetail[] => {
+      const lines = [...records(file.replacements), file].flatMap(replaced);
+      return lines.length > 0 ? [{ kind: 'diff', title: text(file.path), lines }] : [];
+    });
+    if (details.length > 0) return details;
+  }
+  const content = text(given.content);
+  if (name === 'write_file' && content)
+    return [{ kind: 'text', title: text(given.path), text: content }];
+  const command = text(given.command) ?? text(given.script);
+  if (command) return [{ kind: 'text', title: null, text: command }];
+  return Object.keys(given).length > 0
+    ? [{ kind: 'text', title: null, text: JSON.stringify(given, null, 2) }]
+    : [];
+}

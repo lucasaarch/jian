@@ -1,0 +1,114 @@
+import type { Meta, StoryObj } from '@storybook/react-vite';
+import { expect, userEvent, waitFor } from 'storybook/test';
+import type { ToolUse } from '../../lib/thread';
+import { toolDetails, toolSubject } from '../../lib/toolCalls';
+import { ToolCall } from './ToolCall';
+
+const use = (name: string, input: unknown, extra: Partial<ToolUse> = {}): ToolUse => ({
+  id: 'call-1',
+  name,
+  outcome: 'done',
+  input: JSON.stringify(input),
+  result: null,
+  ...extra,
+});
+
+const meta = {
+  title: 'Components/Chat/Tool Call',
+  component: ToolCall,
+  decorators: [
+    (Story) => (
+      <div className="mx-auto w-full max-w-2xl min-w-80 p-6 text-ink sm:w-2xl">
+        <Story />
+      </div>
+    ),
+  ],
+} satisfies Meta<typeof ToolCall>;
+
+export default meta;
+type Story = StoryObj<typeof meta>;
+
+export const Command: Story = {
+  args: {
+    use: use('shell', { command: 'cargo test -p jian-core' }, { result: '42 tests passed' }),
+  },
+  play: async ({ canvas }) => {
+    const row = canvas.getByRole('button', { name: /Ran/ });
+    await expect(row).toHaveTextContent('cargo test -p jian-core');
+    await expect(canvas.queryByText('42 tests passed')).toBeNull();
+    await userEvent.click(row);
+    await waitFor(() => expect(canvas.getByText('42 tests passed')).toBeVisible());
+    await userEvent.click(row);
+    await waitFor(() => expect(canvas.queryByText('42 tests passed')).toBeNull());
+  },
+};
+
+export const Change: Story = {
+  args: {
+    use: use('edit_file', {
+      files: [
+        { path: 'src/a.rs', replacements: [{ old: 'let a = 1;', new: 'let a = 2;\nlet b = a;' }] },
+        { path: 'src/b.rs', replacements: [{ old: 'gone', new: '' }] },
+      ],
+    }),
+  },
+  play: async ({ canvas }) => {
+    await userEvent.click(canvas.getByRole('button', { name: /Edited/ }));
+    await expect(await canvas.findByText('let a = 2;')).toBeInTheDocument();
+    await expect(canvas.getAllByText('src/b.rs')).toHaveLength(1);
+  },
+};
+
+export const Working: Story = {
+  args: { use: use('search_files', { pattern: 'fn main' }, { outcome: 'working' }) },
+};
+
+export const Failed: Story = {
+  args: {
+    use: use('shell', { command: 'make' }, { outcome: 'failed', result: 'make: no target' }),
+  },
+  play: async ({ canvas }) => {
+    await userEvent.click(canvas.getByRole('button', { name: /failed/ }));
+    await waitFor(() => expect(canvas.getByText('make: no target')).toBeVisible());
+  },
+};
+
+/** A tool of a connected account is shown by its own name, with what it was given as it was. */
+export const OfAnAccount: Story = {
+  args: {
+    use: use('github__acme__create_issue', { title: 'It broke', labels: ['bug'] }),
+  },
+  play: async ({ canvas }) => {
+    await expect(canvas.getByRole('button')).toHaveTextContent('create issueIt broke');
+  },
+};
+
+export const NothingToShow: Story = {
+  args: { use: use('browser_close', {}, { outcome: 'dropped' }) },
+  play: async ({ canvas }) => {
+    await expect(canvas.getByRole('button')).toHaveAttribute('aria-disabled', 'true');
+    await expect(canvas.getByText('not finished')).toBeVisible();
+  },
+};
+
+/** Whatever a model writes as input, the row is there. */
+export const Unreadable: Story = {
+  args: { use: use('shell', null, { input: '{"command": "ls', result: 'a.rs' }) },
+  play: async ({ canvas }) => {
+    await expect(canvas.getByRole('button', { name: 'Ran' })).toBeEnabled();
+    await expect(toolSubject('[1, 2]')).toBeNull();
+    await expect(toolDetails('edit_file', '{"files": 3, "path": 7}')).toHaveLength(1);
+    await expect(toolDetails('apply_patch', '{"patch": "+++ b/a\\n-old\\n+new\\n same"}')).toEqual([
+      {
+        kind: 'diff',
+        title: null,
+        lines: [
+          { sign: '+', text: '++ b/a' },
+          { sign: '-', text: 'old' },
+          { sign: '+', text: 'new' },
+          { sign: ' ', text: 'same' },
+        ],
+      },
+    ]);
+  },
+};

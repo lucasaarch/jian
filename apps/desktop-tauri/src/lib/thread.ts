@@ -57,6 +57,10 @@ export interface ToolUse {
   id: string;
   name: string;
   outcome: 'working' | 'done' | 'failed' | 'dropped';
+  /** What it was given, as JSON text. */
+  input: string;
+  /** What came back, once it has. */
+  result: string | null;
 }
 
 /** How each tool call of these messages ended. One with no result only works while a run does. */
@@ -69,10 +73,14 @@ export function toolUses(messages: MessageView[], working: boolean): Map<string,
           id: part.id,
           name: part.name,
           outcome: working ? 'working' : 'dropped',
+          input: part.input,
+          result: null,
         });
       } else if (part.type === 'toolResult') {
         const use = uses.get(part.id);
-        if (use) use.outcome = part.isError ? 'failed' : 'done';
+        if (!use) continue;
+        use.outcome = part.isError ? 'failed' : 'done';
+        use.result = part.text;
       }
     }
   }

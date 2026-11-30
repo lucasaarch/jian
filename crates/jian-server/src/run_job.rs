@@ -27,6 +27,7 @@ use std::time::Duration;
 
 use futures_util::future::BoxFuture;
 use jian_browser::Sessions;
+use jian_core::ThreadKind;
 use jian_exec::{Executor, Scope};
 use jian_plugin_api::PluginRegistry;
 use jian_protocol::artifacts::ArtifactWriting;
@@ -34,7 +35,7 @@ use jian_protocol::client::DeltaPayload;
 use jian_protocol::runs::RunDelta;
 pub use jian_runtime::RUN_KIND;
 use jian_runtime::{
-    ARTIFACT_TOOLS, ArtifactEvent, MAX_SUBAGENT_DEPTH, MachineSlot, ModelRef, OBJECTIVE_TOOLS,
+    ARTIFACT_TOOLS, ASK, ArtifactEvent, MAX_SUBAGENT_DEPTH, MachineSlot, ModelRef, OBJECTIVE_TOOLS,
     Outcome, RunConfig, RunEvent, RunEvents, Runner, SUBAGENT_TOOLS, WAKE_TOOLS,
     queue_compaction_if_due, standard_tools, system_now_ms,
 };
@@ -206,6 +207,7 @@ impl AgentRunner {
         };
         let finish = match Box::pin(catching(ctx.id(), "agent run", work)).await {
             Some(Some(Ok(Outcome::Done))) => Finish::Done,
+            Some(Some(Ok(Outcome::Asked))) => Finish::Asked,
             Some(Some(Ok(Outcome::Waiting))) => Finish::Waiting,
             Some(Some(Ok(Outcome::Failed(why)))) => Finish::Failed(why),
             Some(Some(Err(error))) => Finish::Failed(format!("the run could not go on: {error}")),
@@ -251,6 +253,8 @@ fn model_ref(model: &Model) -> ModelRef<'_> {
 
 enum Finish {
     Done,
+    /// Done, with a question to the person: nothing goes on by itself before they answer.
+    Asked,
     /// Parked on a call: the run is `waiting` already and holds nothing.
     Waiting,
     Failed(String),
@@ -375,6 +379,7 @@ fn for_a_subagent(tools: jian_runtime::Tools) -> jian_runtime::Tools {
         .without(&MEMORY_TOOLS)
         .without(&ARTIFACT_TOOLS)
         .without(&WAKE_TOOLS)
+        .without(&[ASK])
         .without(&people)
 }
 
@@ -425,6 +430,11 @@ async fn tools_for(
     }
     if depth > 0 {
         tools = for_a_subagent(tools);
+    }
+    // A chat of an outside app has only text: nobody there could pick.
+    let chat = db.thread_kind(ctx, &run.thread).await;
+    if !matches!(chat, Ok(Some(ThreadKind::Dm | ThreadKind::Group))) {
+        tools = tools.without(&[ASK]);
     }
     if depth >= MAX_SUBAGENT_DEPTH {
         tools = tools.without(&SUBAGENT_TOOLS);
@@ -564,7 +574,7 @@ impl AgentRunner {
             tracing::warn!(%error, "could not give a run lease back");
         }
         match &finish {
-            Finish::Done => end(db, tenant, run, RunState::Done, None).await,
+            Finish::Done | Finish::Asked => end(db, tenant, run, RunState::Done, None).await,
             Finish::Waiting => {}
             Finish::Failed(why) => end(db, tenant, run, RunState::Failed, Some(why)).await,
             Finish::Stopped => end(db, tenant, run, RunState::Stopped, None).await,
@@ -573,11 +583,13 @@ impl AgentRunner {
         if !matches!(finish, Finish::Waiting) {
             report_back(db, self.events.as_ref(), tenant, run).await;
         }
-        if matches!(finish, Finish::Done) {
+        if matches!(finish, Finish::Done | Finish::Asked) {
             if let Some(channels) = &self.channels {
                 channels.deliver_answer(tenant, run).await;
             }
-            after_run(db, self.events.as_ref(), tenant, run).await;
+            if matches!(finish, Finish::Done) {
+                after_run(db, self.events.as_ref(), tenant, run).await;
+            }
             // Last, as nobody waits for it: it reads the conversation as the next turn would.
             if let Some(model) = &model {
                 let point = model_ref(model).point(&self.config);
@@ -592,7 +604,7 @@ impl AgentRunner {
         }
         if run.origin == RunOrigin::Schedule {
             let error = match &finish {
-                Finish::Done => Some(None),
+                Finish::Done | Finish::Asked => Some(None),
                 Finish::Failed(why) => Some(Some(why.as_str())),
                 Finish::Stopped => Some(Some("the run was stopped")),
                 Finish::Waiting => None,

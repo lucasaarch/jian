@@ -333,6 +333,21 @@ impl Database {
         Ok(assemble(&mut tx, rows).await?.pop())
     }
 
+    /// What kind of thread it is, for the gateway's own use: whoever asks is not checked.
+    pub async fn thread_kind(
+        &self,
+        ctx: &TenantCtx,
+        id: &ThreadId,
+    ) -> Result<Option<ThreadKind>, StoreError> {
+        let mut tx = self.begin(ctx).await?;
+        let kind: Option<String> = sqlx::query_scalar("SELECT kind FROM threads WHERE id = $1")
+            .bind(id.as_str())
+            .fetch_optional(&mut *tx)
+            .await
+            .map_err(StoreError::query("read a thread's kind"))?;
+        Ok(kind.as_deref().and_then(ThreadKind::parse))
+    }
+
     /// What the viewer may do in a thread: `None` when they do not see it, else its kind and
     /// whether they are in it (only those write).
     pub(crate) async fn thread_access(

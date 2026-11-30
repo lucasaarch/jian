@@ -58,6 +58,7 @@ export function AppShell({
             agent={selected}
             threadId={openThreadId}
             entering={entering}
+            onOpenThread={(id) => navigation.go(`${selected.id}/${id}`)}
           />
         </>
       ) : null}

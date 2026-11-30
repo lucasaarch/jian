@@ -1,4 +1,4 @@
-import type { AgentModelView, DeltaPayload, RunView } from '@jian/protocol';
+import type { AgentModelView, DeltaPayload, RunView, SubagentView } from '@jian/protocol';
 import {
   type QueryClient,
   useMutation,
@@ -26,6 +26,7 @@ import {
   listMessages,
   listModels,
   listRuns,
+  listSubagents,
   listThreads,
   openHome,
   postMessage,
@@ -34,6 +35,7 @@ import {
   saveAgentModel,
   startRun,
   stopRun,
+  stopSubagent,
 } from '../platform/threadsApi';
 import { useChatStore } from '../stores/chatStore';
 import { useSeenStore } from '../stores/seenStore';
@@ -41,6 +43,7 @@ import { useSeenStore } from '../stores/seenStore';
 const keys = {
   threads: (url: string) => ['gateway', url, 'threads'] as const,
   thread: (url: string, id: string) => ['gateway', url, 'threads', id] as const,
+  subagents: (url: string, id: string) => ['gateway', url, 'threads', id, 'subagents'] as const,
   activity: (url: string) => ['gateway', url, 'threads', 'activity'] as const,
   home: (url: string, agentId: string) => ['gateway', url, 'agents', agentId, 'home'] as const,
   models: (url: string) => ['gateway', url, 'models'] as const,
@@ -128,6 +131,16 @@ function putRun(client: QueryClient, url: string, run: RunView) {
   return change(client, url, run.threadId, (data) => ({ ...data, runs: withRun(data.runs, run) }));
 }
 
+function putSubagent(client: QueryClient, url: string, subagent: SubagentView) {
+  const key = keys.subagents(url, subagent.parentThreadId);
+  const held = client.setQueryData<SubagentView[]>(
+    key,
+    (all) => all && [subagent, ...all.filter(({ threadId }) => threadId !== subagent.threadId)],
+  );
+  // Heard before they were read: the reading under way may not have it.
+  if (!held) void client.invalidateQueries({ queryKey: key });
+}
+
 function apply(client: QueryClient, url: string, delta: DeltaPayload) {
   const chat = useChatStore.getState();
   noteActivity(client, url, delta);
@@ -143,6 +156,9 @@ function apply(client: QueryClient, url: string, delta: DeltaPayload) {
       if (delta.clientKey) chat.take(delta.threadId, delta.clientKey);
       break;
     }
+    case 'subagent.updated':
+      putSubagent(client, url, delta);
+      break;
     case 'run.delta':
       if (delta.restarted) chat.hush(delta.threadId);
       else chat.speak(delta.threadId, delta.text);
@@ -276,6 +292,17 @@ export function useThread(gatewayUrl: string, threadId: string, agentId: string)
     onError: fail,
   });
 
+  const { data: subagents } = useQuery({
+    queryKey: keys.subagents(gatewayUrl, threadId),
+    queryFn: async () => (await listSubagents(gatewayUrl, threadId)).items,
+    staleTime: Number.POSITIVE_INFINITY,
+  });
+  const stopOne = useMutation({
+    mutationFn: (subagent: SubagentView) => stopSubagent(gatewayUrl, subagent),
+    onSuccess: (subagent) => putSubagent(client, gatewayUrl, subagent),
+    onError: fail,
+  });
+
   /** Sends what was written, or sends again what did not go: with its key it is one message. */
   const send = async (text: string, clientKey: string = crypto.randomUUID()) => {
     if (text === '/compact') return compact.mutate();
@@ -301,6 +328,8 @@ export function useThread(gatewayUrl: string, threadId: string, agentId: string)
 
   return {
     query,
+    subagents,
+    stopSubagent: (subagent: SubagentView) => stopOne.mutate(subagent),
     send,
     answer: () => answer.mutate(),
     stop: (runId: string) => stop.mutate(runId),

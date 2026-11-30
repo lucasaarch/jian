@@ -1,6 +1,8 @@
 import type { AgentSummary } from '@jian/protocol';
 import { motion, useReducedMotion } from 'motion/react';
+import { useMemo } from 'react';
 import { useAgentModel, useHome, useThread } from '../../hooks/useThreads';
+import { blocksOf, isAsking } from '../../lib/blocks';
 import { keepingPace, modelOf } from '../../lib/efforts';
 import { activeRun, toolLabel, toolUses } from '../../lib/thread';
 import { useChatStore } from '../../stores/chatStore';
@@ -23,11 +25,13 @@ export function AgentHome({
   agent,
   threadId,
   entering,
+  onOpenThread,
 }: {
   gatewayUrl: string;
   agent: AgentSummary;
   threadId?: string;
   entering: boolean;
+  onOpenThread: (threadId: string) => void;
 }) {
   const home = useHome(gatewayUrl, agent.id);
   const shown = threadId ?? home.data?.id;
@@ -39,6 +43,7 @@ export function AgentHome({
       agent={agent}
       threadId={shown}
       entering={entering}
+      onOpenThread={onOpenThread}
     />
   ) : (
     <Empty
@@ -98,13 +103,19 @@ function Conversation({
   agent,
   threadId,
   entering,
+  onOpenThread,
 }: {
   gatewayUrl: string;
   agent: AgentSummary;
   threadId: string;
   entering: boolean;
+  onOpenThread: (threadId: string) => void;
 }) {
-  const { query, send, answer, stop, loadOlder } = useThread(gatewayUrl, threadId, agent.id);
+  const { query, subagents, stopSubagent, send, answer, stop, loadOlder } = useThread(
+    gatewayUrl,
+    threadId,
+    agent.id,
+  );
   const {
     accounts,
     failed: modelsFailed,
@@ -121,18 +132,28 @@ function Conversation({
   const run = query.data && activeRun(query.data);
   const latest = query.data?.runs[0];
   const failed = latest?.state === 'failed' ? latest : undefined;
-  const pending = outgoing.some(({ error }) => !error);
+  const onItsWay = outgoing.find(({ error }) => !error)?.text;
+  const pending = onItsWay !== undefined;
+  const working = run !== undefined;
+  const uses = useMemo(() => toolUses(messages, working), [messages, working]);
+  const blocks = useMemo(
+    () => blocksOf(messages, uses, subagents ?? NONE, onItsWay),
+    [messages, uses, subagents, onItsWay],
+  );
+  const arrived = useMemo(() => new Set(messages.map(({ clientKey }) => clientKey)), [messages]);
   const { setScroller, setContent, scrollToEnd } = useStickToEnd(messages[0]?.id);
 
   const tool = run
-    ? [...toolUses(messages, true).values()].filter(({ outcome }) => outcome === 'working').at(-1)
+    ? [...uses.values()].filter(({ outcome }) => outcome === 'working').at(-1)
     : undefined;
   const talking = speech.trim() !== '';
   const mood: Mood = run ? (talking ? 'talking' : 'thinking') : failed ? 'down' : 'idle';
   const doing = lost
     ? 'Reconnecting…'
     : !run
-      ? ''
+      ? isAsking(blocks)
+        ? 'Waiting for your answer'
+        : ''
       : talking
         ? ''
         : run.state === 'waiting'
@@ -166,11 +187,20 @@ function Conversation({
             className="mx-auto flex min-h-full w-full max-w-3xl flex-col justify-end px-5 pt-2 pb-8"
           >
             <MessageList
-              messages={messages}
+              agent={agent}
+              blocks={blocks}
+              arrived={arrived}
               outgoing={outgoing}
               speech={speech}
-              working={run !== undefined}
-              onRetry={({ text, clientKey }) => void send(text, clientKey)}
+              actions={{
+                onRetry: ({ text, clientKey }) => void send(text, clientKey),
+                onAnswer: (text) => {
+                  scrollToEnd();
+                  void send(text);
+                },
+                onOpenSubagent: (subagent) => onOpenThread(subagent.threadId),
+                onStopSubagent: stopSubagent,
+              }}
             />
             {failed && !run && !pending ? (
               <div role="alert" className="mt-5 flex flex-wrap items-center gap-3 text-sm text-bad">

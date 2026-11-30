@@ -144,6 +144,8 @@ pub trait RunEvents: Send + Sync {
 pub enum Outcome {
     /// The model answered.
     Done,
+    /// The model asked the person something: the run is over, and only they go on from here.
+    Asked,
     /// The run is parked on a call that has no answer yet, a subagent's report ([`Run::state`]
     /// is `waiting`). Nothing holds it: the answer queues the job that goes on, and
     /// [`Runner::run`] picks the run up again from that call.

@@ -1,6 +1,6 @@
-import type { AgentSummary } from '@jian/protocol';
+import type { AgentSummary, SubagentView } from '@jian/protocol';
 import type { Meta, StoryObj } from '@storybook/react-vite';
-import { expect, mocked, screen, userEvent, waitFor } from 'storybook/test';
+import { expect, fn, mocked, screen, userEvent, waitFor, within } from 'storybook/test';
 import { useLiveThreads } from '../../hooks/useThreads';
 import { refreshed, toolUses, unanswered, withRun } from '../../lib/thread';
 import { message, mockThreads, run, THREAD } from '../../storybook/threads';
@@ -38,7 +38,7 @@ const meta = {
   title: 'Components/Chat/Agent Home',
   component: AgentHome,
   parameters: { layout: 'fullscreen' },
-  args: { gatewayUrl: '', agent, entering: false },
+  args: { gatewayUrl: '', agent, entering: false, onOpenThread: fn() },
   render: (args) => <Live {...args} />,
   beforeEach: ({ args }) => {
     gateways += 1;
@@ -227,6 +227,131 @@ export const StartsWithAModel: Story = {
     ).toBeVisible();
     await expect(gateway.api.saveAgentModel).toHaveBeenCalledTimes(1);
     await expect(screen.queryByText('Automatic')).toBeNull();
+  },
+};
+
+const asked = message(3, 'agent', 'One thing first.', {
+  parts: [
+    { type: 'text', text: 'One thing first.' },
+    {
+      type: 'toolCall',
+      id: 'ask-1',
+      name: 'ask',
+      input: JSON.stringify({
+        questions: [{ question: 'Which branch?', options: [{ label: 'main' }, { label: 'next' }] }],
+      }),
+    },
+  ],
+});
+
+/** What is picked is the person's own message, and the agent goes on from it. */
+export const AsksAndIsAnswered: Story = {
+  beforeEach: () => {
+    gateway = mockThreads([...talk, asked], [run('done')]);
+  },
+  play: async () => {
+    const form = await screen.findByRole('form', { name: 'Question' });
+    await expect(screen.getByRole('status')).toHaveTextContent('Waiting for your answer');
+    await userEvent.click(within(form).getByRole('radio', { name: 'next' }));
+    await userEvent.click(within(form).getByRole('button', { name: 'Answer' }));
+    await expect(gateway.api.postMessage).toHaveBeenCalledWith(
+      expect.any(String),
+      expect.any(String),
+      'next',
+      expect.any(String),
+      agent.id,
+    );
+    await waitFor(() => expect(screen.queryByRole('form', { name: 'Question' })).toBeNull());
+    await expect(screen.getByRole('status')).not.toHaveTextContent('Waiting for your answer');
+  },
+};
+
+/** Writing is an answer too: the question is over, with none of its options picked. */
+export const AnswersByWriting: Story = {
+  beforeEach: () => {
+    gateway = mockThreads([...talk, asked], [run('done')]);
+  },
+  play: async () => {
+    await screen.findByRole('form', { name: 'Question' });
+    await userEvent.type(await field(), 'Neither, make a new one{Enter}');
+    await waitFor(() => expect(screen.queryByRole('form', { name: 'Question' })).toBeNull());
+    await expect(screen.queryByText('Picked:')).toBeNull();
+  },
+};
+
+const subagent: SubagentView = {
+  threadId: 'child',
+  parentThreadId: THREAD,
+  parentRunId: 'run-1',
+  parentCallId: 'spawn-1',
+  runId: 'run-2',
+  agentId: agent.id,
+  brief: 'Read the changelog',
+  depth: 1,
+  wait: false,
+  tier: 'light',
+  state: 'running',
+  report: null,
+  createdAt: '2026-01-01T00:00:00Z',
+  finishedAt: null,
+};
+
+/** Its report is in its own place, so the line the gateway writes of it is not said again. */
+export const Subagents: Story = {
+  beforeEach: () => {
+    const spawn = JSON.stringify({ brief: subagent.brief, tier: 'light' });
+    gateway = mockThreads(
+      [
+        ...talk,
+        message(3, 'agent', '', {
+          parts: [
+            { type: 'toolCall', id: 'spawn-1', name: 'spawn_subagent', input: spawn },
+            { type: 'toolCall', id: 'spawn-2', name: 'spawn_subagent', input: spawn },
+          ],
+        }),
+        message(4, 'system', 'Report from the subagent in conversation child (task: Read):\n\nOk'),
+        message(5, 'system', 'Report from the subagent in conversation else (task: Other):\n\nOk'),
+      ],
+      [run('done')],
+    );
+    mocked(gateway.api.listSubagents).mockResolvedValue({ items: [subagent] });
+  },
+  play: async ({ args }) => {
+    const card = await screen.findByRole('region', { name: 'Subagent: Read the changelog' });
+    await expect(within(card).getByRole('status')).toHaveTextContent('Working…');
+    await userEvent.click(within(card).getByRole('button', { name: 'Open' }));
+    await expect(args.onOpenThread).toHaveBeenCalledWith('child');
+    gateway.hear({
+      type: 'subagent.updated',
+      ...subagent,
+      state: 'done',
+      report: 'It has **nine** entries.',
+    });
+    await waitFor(() => expect(within(card).getByRole('status')).toHaveTextContent('Done'));
+    await userEvent.click(within(card).getByRole('button', { name: 'Brief and report' }));
+    await expect((await within(card).findByText('nine')).tagName).toBe('STRONG');
+    await expect(screen.queryByText(/conversation child/)).toBeNull();
+    await expect(screen.getByText(/conversation else/)).toBeInTheDocument();
+  },
+};
+
+export const StopsASubagent: Story = {
+  beforeEach: () => {
+    gateway = mockThreads(
+      [
+        message(3, 'agent', '', {
+          parts: [{ type: 'toolCall', id: 'spawn-1', name: 'spawn_subagent', input: '{}' }],
+        }),
+      ],
+      [run('running')],
+    );
+    mocked(gateway.api.listSubagents).mockResolvedValue({ items: [subagent] });
+  },
+  play: async () => {
+    const card = await screen.findByRole('region', { name: /^Subagent/ });
+    await userEvent.click(within(card).getByRole('button', { name: 'Stop' }));
+    await waitFor(() => expect(within(card).getByRole('status')).toHaveTextContent('Stopped'));
+    await expect(within(card).queryByRole('button', { name: 'Stop' })).toBeNull();
   },
 };
 

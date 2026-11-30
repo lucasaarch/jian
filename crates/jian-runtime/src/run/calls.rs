@@ -154,6 +154,10 @@ impl Runner<'_> {
             Ok(_) if held(&session.guard).refusals >= MAX_REFUSALS => Some(Outcome::Failed(
                 format!("the guard rail refused {MAX_REFUSALS} actions of this run"),
             )),
+            // Unless someone wrote meanwhile: it reads that before it waits for anyone.
+            Ok(_) if step.asked() && self.read_new(run, session).await? == 0 => {
+                Some(Outcome::Asked)
+            }
             Ok(_) => None,
             Err(why) => Some(Outcome::Failed(why)),
         })

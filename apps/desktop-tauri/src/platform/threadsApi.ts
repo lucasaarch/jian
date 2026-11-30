@@ -6,6 +6,8 @@ import type {
   RunsPage,
   RunView,
   SetAgentModelRequest,
+  SubagentsPage,
+  SubagentView,
   ThreadSummary,
   ThreadsPage,
 } from '@jian/protocol';
@@ -86,6 +88,20 @@ export const listRuns = (gatewayUrl: string, threadId: string): Promise<RunsPage
 /** Asks the agent to answer. While it already works, that is the run this answers with. */
 export const startRun = (gatewayUrl: string, threadId: string, agentId: string): Promise<RunView> =>
   request(gatewayUrl, `${thread(threadId)}/runs`, post({ agentId }));
+
+/** The subagents a conversation asked for, newest first. */
+export const listSubagents = (gatewayUrl: string, threadId: string): Promise<SubagentsPage> =>
+  request(gatewayUrl, `${thread(threadId)}/subagents`);
+
+export const stopSubagent = (
+  gatewayUrl: string,
+  { parentThreadId, threadId }: SubagentView,
+): Promise<SubagentView> =>
+  request(
+    gatewayUrl,
+    `${thread(parentThreadId)}/subagents/${encodeURIComponent(threadId)}/stop`,
+    post({}),
+  );
 
 export const stopRun = (gatewayUrl: string, threadId: string, runId: string): Promise<RunView> =>
   request(gatewayUrl, `${thread(threadId)}/runs/${encodeURIComponent(runId)}/stop`, post({}));

@@ -8,6 +8,7 @@ use jian_llm::ToolSpec;
 use serde_json::{Value, json};
 
 use crate::artifact_tools::artifact_tools;
+use crate::ask_tools::ask_tool;
 use crate::code_tools::code_tools;
 use crate::guard::Guarded;
 use crate::memory_tools::memory_tools;
@@ -33,6 +34,7 @@ pub fn standard_tools() -> Tools {
         .with_all(subagent_tools())
         .with_all(wake_tools())
         .with_all(artifact_tools())
+        .with(ask_tool())
 }
 
 fn spec(name: &str, description: &str, schema: Value) -> ToolSpec {

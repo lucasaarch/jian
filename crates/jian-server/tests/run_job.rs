@@ -904,6 +904,29 @@ async fn an_open_objective_continues_the_run_until_the_agent_completes_it() {
     test.stop().await;
 }
 
+/// Going on by itself would be to answer its own question.
+#[tokio::test]
+async fn an_open_objective_waits_for_the_answer_to_what_the_agent_asked() {
+    let test = TestDb::start(env!("CARGO_TARGET_TMPDIR")).await;
+    let a = TwoTenants::seed(&test.db).await.a;
+    let question = json!({
+        "question": "Ship it today?",
+        "options": [{ "label": "Yes" }, { "label": "No" }]
+    });
+    let turns = vec![call("c1", "ask", json!({ "questions": [question] }))];
+    let o = objective_world(&test, &a, turns).await;
+    o.drain(&test, &a).await;
+    let runs = o.runs(&test, &a).await;
+    assert_eq!(runs.len(), 1, "{runs:?}");
+    assert_eq!(runs[0].state, RunState::Done);
+    assert_eq!(o.model.streams(), 1);
+    assert_eq!(
+        o.objective(&test, &a).await.state,
+        jian_store::ObjectiveState::Open
+    );
+    test.stop().await;
+}
+
 #[tokio::test]
 async fn a_blocked_objective_does_not_continue_and_only_a_new_one_reopens_it() {
     let test = TestDb::start(env!("CARGO_TARGET_TMPDIR")).await;

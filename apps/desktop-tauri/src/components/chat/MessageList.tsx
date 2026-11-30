@@ -1,79 +1,82 @@
-import type { MessageView } from '@jian/protocol';
-import { Check, LoaderCircle, RotateCw, TriangleAlert } from 'lucide-react';
-import { useMemo } from 'react';
-import { type ToolUse, textOf, toolLabel, toolUses } from '../../lib/thread';
+import type { AgentSummary, SubagentView } from '@jian/protocol';
+import { RotateCw } from 'lucide-react';
+import type { Block } from '../../lib/blocks';
 import type { Outgoing } from '../../stores/chatStore';
 import { Markdown } from './Markdown';
+import { Question } from './Question';
+import { SubagentCard } from './SubagentCard';
+import { ToolGroup } from './ToolGroup';
 
 const bubble =
   'w-fit max-w-[85%] justify-self-end rounded-3xl bg-glass-press px-4 py-2 text-[15px] leading-relaxed whitespace-pre-wrap [overflow-wrap:anywhere]';
 
-function Tool({ name, outcome }: ToolUse) {
-  return (
-    <p className="flex items-center gap-2 text-[13px] text-muted">
-      {outcome === 'working' ? (
-        <LoaderCircle
-          size={13}
-          className="animate-spin motion-reduce:animate-none"
-          aria-hidden="true"
+/** What can be done from within a conversation. */
+export interface ConversationActions {
+  onRetry: (outgoing: Outgoing) => void;
+  onAnswer: (text: string) => void;
+  onOpenSubagent: (subagent: SubagentView) => void;
+  onStopSubagent: (subagent: SubagentView) => void;
+}
+
+function Piece({
+  block,
+  agent,
+  actions,
+}: {
+  block: Block;
+  agent: Pick<AgentSummary, 'name' | 'avatar'>;
+  actions: ConversationActions;
+}) {
+  switch (block.type) {
+    case 'person':
+      return <p className={bubble}>{block.text}</p>;
+    case 'system':
+      return (
+        <p className="mx-auto max-w-lg text-center text-xs leading-relaxed whitespace-pre-line text-muted [overflow-wrap:anywhere]">
+          {block.text}
+        </p>
+      );
+    case 'text':
+      return <Markdown text={block.text} />;
+    case 'tools':
+      return <ToolGroup uses={block.uses} />;
+    case 'subagent':
+      return (
+        <SubagentCard
+          agent={agent}
+          subagent={block.subagent}
+          onOpen={() => actions.onOpenSubagent(block.subagent)}
+          onStop={() => actions.onStopSubagent(block.subagent)}
         />
-      ) : outcome === 'done' ? (
-        <Check size={13} className="text-good" aria-hidden="true" />
-      ) : (
-        <TriangleAlert size={13} className="text-bad" aria-hidden="true" />
-      )}
-      <span className="first-letter:uppercase">{toolLabel(name)}</span>
-      {outcome === 'failed' ? <span className="sr-only">failed</span> : null}
-    </p>
-  );
-}
-
-function Message({ message, uses }: { message: MessageView; uses: Map<string, ToolUse> }) {
-  const text = textOf(message);
-  if (message.deleted) return null;
-  if (message.author.kind === 'system') {
-    return text ? (
-      <p className="mx-auto max-w-lg text-center text-xs leading-relaxed whitespace-pre-line text-muted [overflow-wrap:anywhere]">
-        {text}
-      </p>
-    ) : null;
+      );
+    case 'question':
+      return (
+        <Question questions={block.questions} answer={block.answer} onAnswer={actions.onAnswer} />
+      );
   }
-  if (message.author.kind !== 'agent') return <p className={bubble}>{text}</p>;
-  const calls = message.parts.flatMap((part) => {
-    const use = part.type === 'toolCall' ? uses.get(part.id) : undefined;
-    return use ? [use] : [];
-  });
-  return text || calls.length > 0 ? (
-    <div className="grid gap-2">
-      {text ? <Markdown text={text} /> : null}
-      {calls.map((use) => (
-        <Tool key={use.id} {...use} />
-      ))}
-    </div>
-  ) : null;
 }
 
-/** What was said, what is being said, and what is on its way. */
+/** What was said and done, what is being said, and what is on its way. */
 export function MessageList({
-  messages,
+  agent,
+  blocks,
+  arrived,
   outgoing,
   speech,
-  working,
-  onRetry,
+  actions,
 }: {
-  messages: MessageView[];
+  agent: Pick<AgentSummary, 'name' | 'avatar'>;
+  blocks: Block[];
+  /** The keys of the messages the gateway has. */
+  arrived: Set<string | null>;
   outgoing: Outgoing[];
   speech: string;
-  working: boolean;
-  onRetry: (outgoing: Outgoing) => void;
+  actions: ConversationActions;
 }) {
-  const uses = useMemo(() => toolUses(messages, working), [messages, working]);
-  const arrived = new Set(messages.map(({ clientKey }) => clientKey));
-
   return (
     <div role="log" aria-label="Conversation" className="grid grid-cols-1 gap-5">
-      {messages.map((message) => (
-        <Message key={message.id} message={message} uses={uses} />
+      {blocks.map((block) => (
+        <Piece key={block.id} block={block} agent={agent} actions={actions} />
       ))}
       {speech.trim() ? <Markdown text={speech.trimStart()} /> : null}
       {outgoing
@@ -87,7 +90,7 @@ export function MessageList({
                 <button
                   type="button"
                   className="flex items-center gap-1 rounded-full px-2 py-1 text-ink hover:bg-glass-hover"
-                  onClick={() => onRetry(item)}
+                  onClick={() => actions.onRetry(item)}
                 >
                   <RotateCw size={12} aria-hidden="true" /> Send again
                 </button>

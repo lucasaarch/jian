@@ -29,6 +29,8 @@ use jian_testkit::{
 };
 use serde_json::json;
 
+#[path = "run/asks.rs"]
+mod asks;
 #[path = "run/fakes.rs"]
 mod fakes;
 #[path = "run/memories.rs"]
@@ -413,7 +415,8 @@ async fn a_chat_is_answered_in_the_thread_with_the_tools_and_the_instructions_in
             "read_artifact_sharing",
             "share_artifact",
             "set_artifact_password",
-            "rotate_artifact_link"
+            "rotate_artifact_link",
+            "ask"
         ]
     );
     assert!(

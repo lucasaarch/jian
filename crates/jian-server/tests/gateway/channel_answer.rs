@@ -43,6 +43,8 @@ impl ModelSource for Scripted {
 
 /// A gateway with a connected fake channel, and the pieces a run in its chat needs.
 struct Chat {
+    /// The tools the models of its runs were given.
+    offered: std::sync::Mutex<Vec<String>>,
     gateway: Gateway,
     rig: Rig,
     fake: FakeChannel,
@@ -63,6 +65,7 @@ impl Chat {
             rig,
             fake,
             hub,
+            offered: std::sync::Mutex::default(),
         }
     }
 
@@ -105,6 +108,12 @@ impl Chat {
             .await
             .unwrap();
         let ended = db.run_by_id(ctx, &run.id).await.unwrap().unwrap();
+        self.offered.lock().unwrap().extend(
+            model
+                .requests()
+                .iter()
+                .flat_map(|request| request.tools.iter().map(|t| t.name.clone())),
+        );
         (ended, model.streams())
     }
 
@@ -120,6 +129,9 @@ async fn a_run_in_a_chat_thread_answers_the_chat_once_through_the_job() {
     let (run, asked) = chat.run(RunOrigin::Message, "on my way").await;
     assert_eq!(run.state, RunState::Done, "{run:?}");
     assert_eq!(asked, 1);
+    // It has no way to pick: whoever is there only writes.
+    let offered = chat.offered.lock().unwrap().clone();
+    assert!(offered.contains(&"shell".to_owned()) && !offered.contains(&"ask".to_owned()));
 
     let sent = chat.fake.sent();
     assert_eq!(sent.len(), 1, "{sent:?}");

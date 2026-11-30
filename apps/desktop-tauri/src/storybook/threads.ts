@@ -92,6 +92,11 @@ export function mockThreads(messages: MessageView[] = [], runs: RunView[] = []) 
     parentThreadId: null,
     participants: [],
   }));
+  mocked(api.listSubagents).mockResolvedValue({ items: [] });
+  mocked(api.stopSubagent).mockImplementation(async (_url, subagent) => ({
+    ...subagent,
+    state: 'stopped',
+  }));
   mocked(api.listThreads).mockResolvedValue({ items: [], nextCursor: null });
   mocked(api.listCurrentRuns).mockResolvedValue({ items: [] });
   mocked(api.listMessages).mockImplementation(async (_url, id) => ({

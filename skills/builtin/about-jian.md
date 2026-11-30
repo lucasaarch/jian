@@ -35,6 +35,9 @@ model providers directly, and a server only if they choose to run one.
   person wrote for the agent in Jian is told in every conversation and changed only by people.
 - A **subagent** is the same agent at work on a brief in a conversation of its own, on a smaller
   model where the work is said to need less, never on one above the agent's own.
+- An agent may put a **question** with choices to the people of a chat in Jian. Its turn ends there,
+  an open objective waits, and what they pick or write is their next message. A chat of an outside
+  app has only text, so it has no such questions.
 - A **skill** is plain text, a `SKILL.md` file, that an agent reads when it fits the task. It
   is not a plugin and it runs nothing by itself. The workspace keeps a library of them (up to
   60) that members write or import from GitHub, and each agent uses the part of it that its

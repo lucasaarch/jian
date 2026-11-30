@@ -10,6 +10,7 @@
 //! the loop itself ([`Runner`]).
 
 mod artifact_tools;
+mod ask_tools;
 mod catalog;
 #[cfg(test)]
 mod code_tests;
@@ -41,6 +42,7 @@ mod wake_tools;
 mod words;
 
 pub use artifact_tools::{ARTIFACT_TOOLS, ArtifactEvent};
+pub use ask_tools::ASK;
 pub use compact::{
     CLAIM_TTL_MS, CompactError, Compacted, Compactor, THREAD_COMPACT_KIND, queue_compaction_if_due,
 };

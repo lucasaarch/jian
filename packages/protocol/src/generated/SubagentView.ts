@@ -19,6 +19,10 @@ parentThreadId: string,
  */
 parentRunId: string, 
 /**
+ * The tool call of that run that asked.
+ */
+parentCallId: string, 
+/**
  * The run that works on the brief.
  */
 runId: string, 

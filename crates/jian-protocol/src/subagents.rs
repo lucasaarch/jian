@@ -43,6 +43,8 @@ pub struct SubagentView {
     pub parent_thread_id: String,
     /// The run that asked.
     pub parent_run_id: String,
+    /// The tool call of that run that asked.
+    pub parent_call_id: String,
     /// The run that works on the brief.
     pub run_id: String,
     /// The agent, the same as the parent's.

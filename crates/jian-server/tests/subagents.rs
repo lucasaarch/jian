@@ -726,6 +726,7 @@ async fn a_subagent_has_what_its_work_needs_and_nothing_to_keep_or_show() {
         "read_artifact",
         "share_artifact",
         "wake_me_later",
+        "ask",
         "people_find",
         "person_note",
         "set_objective",

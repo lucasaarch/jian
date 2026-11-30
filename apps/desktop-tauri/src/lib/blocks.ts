@@ -1,0 +1,68 @@
+import type { MessageView, SubagentView } from '@jian/protocol';
+import { type Question, questionsOf } from './questions';
+import { type ToolUse, textOf } from './thread';
+
+/** What is shown of a conversation, one under the other. */
+export type Block =
+  | { type: 'person' | 'system' | 'text'; id: string; text: string }
+  | { type: 'tools'; id: string; uses: ToolUse[] }
+  | { type: 'subagent'; id: string; use: ToolUse; subagent: SubagentView }
+  | { type: 'question'; id: string; questions: Question[]; answer: string | null };
+
+/** What the gateway writes in a thread when a subagent nobody waited for ends. */
+const report = /^(?:Report from the|The) subagent in conversation (\S+) /;
+
+/**
+ * The messages as blocks. Tools used one after another are one block, however many messages they
+ * were written in. `pending` is what the person wrote that is still on its way.
+ */
+export function blocksOf(
+  messages: MessageView[],
+  uses: Map<string, ToolUse>,
+  subagents: SubagentView[],
+  pending: string | undefined,
+): Block[] {
+  const byCall = new Map(subagents.map((subagent) => [subagent.parentCallId, subagent]));
+  const threads = new Set(subagents.map(({ threadId }) => threadId));
+  const blocks: Block[] = [];
+  const add = (block: Block) => {
+    const last = blocks.at(-1);
+    if (block.type === 'tools' && last?.type === 'tools') last.uses.push(...block.uses);
+    else blocks.push(block);
+  };
+
+  for (const message of messages) {
+    const { id, author, parts, deleted } = message;
+    if (deleted) continue;
+    if (author.kind !== 'agent') {
+      const text = textOf(message);
+      const reported = author.kind === 'system' ? report.exec(text)?.[1] : undefined;
+      // It is in the subagent's own block already.
+      if (!text || (reported && threads.has(reported))) continue;
+      const system = author.kind === 'system';
+      // Whatever a person writes after a question is their answer to it.
+      if (!system) for (const block of blocks) if (block.type === 'question') block.answer ??= text;
+      add({ type: system ? 'system' : 'person', id, text });
+      continue;
+    }
+    const text = textOf(message);
+    if (text) add({ type: 'text', id, text });
+    for (const part of parts) {
+      const use = part.type === 'toolCall' ? uses.get(part.id) : undefined;
+      if (!use) continue;
+      const block = `${id}:${use.id}`;
+      const subagent = byCall.get(use.id);
+      const questions =
+        use.name === 'ask' && use.outcome !== 'failed' ? questionsOf(use.input) : null;
+      if (subagent) add({ type: 'subagent', id: block, use, subagent });
+      else if (questions) add({ type: 'question', id: block, questions, answer: null });
+      else add({ type: 'tools', id: block, uses: [use] });
+    }
+  }
+  if (pending) for (const block of blocks) if (block.type === 'question') block.answer ??= pending;
+  return blocks;
+}
+
+/** Whether the conversation stands at a question nobody answered yet. */
+export const isAsking = (blocks: Block[]) =>
+  blocks.some((block) => block.type === 'question' && block.answer === null);

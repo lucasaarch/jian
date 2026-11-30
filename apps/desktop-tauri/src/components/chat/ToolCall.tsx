@@ -1,0 +1,130 @@
+import { Collapsible } from '@base-ui/react/collapsible';
+import {
+  BookOpen,
+  ChevronRight,
+  FilePen,
+  FileText,
+  Globe,
+  LoaderCircle,
+  type LucideIcon,
+  Search,
+  SquareTerminal,
+  TriangleAlert,
+  Wrench,
+} from 'lucide-react';
+import type { ReactNode } from 'react';
+import type { ToolUse } from '../../lib/thread';
+import { type ToolDetail, toolDetails, toolSubject, toolTitle } from '../../lib/toolCalls';
+
+const icons: Record<string, LucideIcon> = {
+  shell: SquareTerminal,
+  run_script: SquareTerminal,
+  process_output: SquareTerminal,
+  read_file: FileText,
+  list_directory: FileText,
+  find_files: Search,
+  search_files: Search,
+  find_tools: Search,
+  edit_file: FilePen,
+  write_file: FilePen,
+  apply_patch: FilePen,
+  skill: BookOpen,
+  browser_open: Globe,
+};
+
+/** What opens under a row, and closes back into it. */
+export const unfolds =
+  'h-(--collapsible-panel-height) overflow-hidden transition-[height,opacity] duration-250 ease-[cubic-bezier(0.23,1,0.32,1)] data-ending-style:h-0 data-ending-style:opacity-0 data-starting-style:h-0 data-starting-style:opacity-0 motion-reduce:transition-none';
+
+function Scrolls({ children }: { children: ReactNode }) {
+  return (
+    // biome-ignore lint/a11y/noNoninteractiveTabindex: what scrolls is reached by the keyboard.
+    <pre tabIndex={0} className="max-h-72 overflow-auto px-4 py-3 text-xs leading-relaxed">
+      {children}
+    </pre>
+  );
+}
+
+function Detail({ detail }: { detail: ToolDetail }) {
+  return (
+    <div className="grid min-w-0 grid-cols-1">
+      {detail.title ? (
+        <p className="truncate px-4 pt-3 text-xs text-muted">{detail.title}</p>
+      ) : null}
+      <Scrolls>
+        {detail.kind === 'text' ? (
+          <code className="whitespace-pre-wrap [overflow-wrap:anywhere]">{detail.text}</code>
+        ) : (
+          detail.lines.map(({ sign, text }, at) => (
+            <code
+              // biome-ignore lint/suspicious/noArrayIndexKey: the lines of a change never move.
+              key={at}
+              className={`-mx-4 block min-w-max px-4 ${sign === '+' ? 'bg-good/12' : sign === '-' ? 'bg-bad/12' : 'text-muted'}`}
+            >
+              <span className="inline-block w-4 text-muted select-none">{sign}</span>
+              {text || ' '}
+            </code>
+          ))
+        )}
+      </Scrolls>
+    </div>
+  );
+}
+
+/** One use of a tool: a line of it, and under it what it was given and what came back. */
+export function ToolCall({ use }: { use: ToolUse }) {
+  const { name, input, outcome, result } = use;
+  const subject = toolSubject(input);
+  const details = toolDetails(name, input);
+  const Icon = icons[name] ?? Wrench;
+  const empty = details.length === 0 && !result;
+
+  return (
+    <Collapsible.Root className="grid min-w-0 grid-cols-1">
+      <Collapsible.Trigger
+        disabled={empty}
+        className="group flex w-fit max-w-full min-w-0 items-center gap-2 -ml-2 rounded-full px-2 py-1 text-left text-[13px] text-muted transition-colors hover:text-ink focus-visible:outline-2 focus-visible:outline-accent aria-disabled:hover:text-muted"
+      >
+        {outcome === 'working' ? (
+          <LoaderCircle
+            size={14}
+            aria-hidden="true"
+            className="shrink-0 animate-spin motion-reduce:animate-none"
+          />
+        ) : outcome === 'failed' ? (
+          <TriangleAlert size={14} aria-hidden="true" className="shrink-0 text-bad" />
+        ) : (
+          <Icon size={14} aria-hidden="true" className="shrink-0" />
+        )}
+        <span className="shrink-0 first-letter:uppercase">{toolTitle(name)}</span>
+        {subject ? <code className="min-w-0 truncate text-xs text-ink/80">{subject}</code> : null}
+        {outcome === 'failed' ? <span className="sr-only">failed</span> : null}
+        {outcome === 'dropped' ? <span className="shrink-0 text-xs">not finished</span> : null}
+        {empty ? null : (
+          <ChevronRight
+            size={13}
+            aria-hidden="true"
+            className="shrink-0 opacity-0 transition-[rotate,opacity] duration-200 group-hover:opacity-100 group-focus-visible:opacity-100 group-data-panel-open:rotate-90 group-data-panel-open:opacity-100 motion-reduce:transition-none"
+          />
+        )}
+      </Collapsible.Trigger>
+      <Collapsible.Panel className={unfolds}>
+        <div className="mt-1.5 mb-2 grid min-w-0 grid-cols-1 divide-y divide-glass-edge overflow-hidden rounded-2xl border border-glass-edge bg-surface">
+          {details.map((detail, at) => (
+            // biome-ignore lint/suspicious/noArrayIndexKey: what it was given never changes.
+            <Detail key={at} detail={detail} />
+          ))}
+          {result ? (
+            <Scrolls>
+              <code
+                className={`whitespace-pre-wrap [overflow-wrap:anywhere] ${outcome === 'failed' ? 'text-bad' : 'text-muted'}`}
+              >
+                {result}
+              </code>
+            </Scrolls>
+          ) : null}
+        </div>
+      </Collapsible.Panel>
+    </Collapsible.Root>
+  );
+}
