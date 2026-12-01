@@ -30,6 +30,9 @@ pub const CORE_BUILTINS: &[BuiltinSkill] = &[
     },
 ];
 
+/// The most of a skill's description that the index tells, in characters.
+const MAX_INDEX_CHARS: usize = 1024;
+
 /// A skill one run offers to an agent.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct RunSkill {
@@ -64,12 +67,19 @@ impl RunSkills {
         self.0.iter().find(|s| s.name == name)
     }
 
-    /// The index the agent reads up front: one line per skill, its name and when to use it.
+    /// The index the agent reads up front: one line per skill, its name and when to use it. It goes
+    /// with every request, so one that goes on is told by its start.
     #[must_use]
     pub fn index(&self) -> String {
         self.0
             .iter()
-            .map(|s| format!("- {}: {}", s.name, s.description))
+            .map(|s| {
+                let mut told: String = s.description.chars().take(MAX_INDEX_CHARS).collect();
+                if told.len() < s.description.len() {
+                    told.push('…');
+                }
+                format!("- {}: {told}", s.name)
+            })
             .collect::<Vec<_>>()
             .join("\n")
     }

@@ -2266,6 +2266,66 @@ async fn a_skill_is_given_once_for_as_long_as_it_is_in_front_of_the_model() {
     set.test.stop().await;
 }
 
+/// Instructions with a hole in the middle are not followed: a long skill is read from its start, and
+/// says itself that there is more of it.
+#[tokio::test]
+async fn a_long_skill_is_read_from_its_start_and_to_its_end() {
+    let set = setup().await;
+    let lines: Vec<String> = (0..9_000).map(|n| format!("Step {n}: é.")).collect();
+    let whole = lines.join("\n");
+    let draft = jian_store::SkillDraft {
+        name: "long".to_owned(),
+        text: jian_store::SkillText {
+            description: "Use for long work.".to_owned(),
+            instructions: whole.clone(),
+            license: None,
+            requires_tools: Vec::new(),
+        },
+        source: jian_store::SkillSource::User,
+    };
+    let (db, ctx) = (&set.test.db, &set.side.ctx);
+    db.create_skill(ctx, &set.viewer.account, &draft)
+        .await
+        .unwrap();
+    db.set_agent_skill(ctx, &set.agent, "long", true)
+        .await
+        .unwrap();
+
+    let mut run = set.run.clone();
+    let (mut read, mut offset, mut pages) = (String::new(), 0, 0);
+    loop {
+        let input = if offset == 0 {
+            json!({ "name": "long" })
+        } else {
+            json!({ "name": "long", "offset": offset })
+        };
+        let turns = vec![call("c1", "skill", input), say("read")];
+        let parts = Parts::new(&set, turns, FakeMachineScript::default());
+        let slot = parts.slot();
+        assert_eq!(parts.run_from(&slot, &run).await, Outcome::Done);
+        let (text, error) = results(&parts).remove(0);
+        assert!(!error && !text.contains("were left out"), "{text}");
+        pages += 1;
+        let Some((page, more)) = text.rsplit_once("\n[") else {
+            read.push_str(&text);
+            break;
+        };
+        read.push_str(page);
+        let next = more.split("offset ").nth(1).unwrap();
+        offset = next
+            .split(|c: char| !c.is_ascii_digit())
+            .next()
+            .unwrap()
+            .parse()
+            .unwrap();
+        end_run(&set, &run).await;
+        run = another_run(&set, "go on").await;
+    }
+    assert!(pages > 2, "{pages}");
+    assert_eq!(read, whole);
+    set.test.stop().await;
+}
+
 /// Reads a thread's newest run as the next turn is sent it.
 async fn remembered(set: &Setup) -> String {
     let history = jian_runtime::StoreHistory {

@@ -6,6 +6,7 @@ import { useContextFill } from '../../hooks/useInspector';
 import { useAccount, useAgentModel, useHome, useThread } from '../../hooks/useThreads';
 import { blocksOf, isAsking } from '../../lib/blocks';
 import { keepingPace, modelOf } from '../../lib/efforts';
+import { sentence } from '../../lib/format';
 import { answerKey } from '../../lib/questions';
 import { activeRun, toolLabel, toolUses } from '../../lib/thread';
 import { isTalking, useChatStore } from '../../stores/chatStore';
@@ -288,7 +289,7 @@ function Conversation({
             {failed && !run && !pending ? (
               <div role="alert" className="mt-5 flex flex-wrap items-center gap-3 text-sm text-bad">
                 <span className="min-w-0 [overflow-wrap:anywhere]">
-                  {failed.error ?? `${agent.name} could not answer.`}
+                  {failed.error ? sentence(failed.error) : `${agent.name} could not answer.`}
                 </span>
                 <Button type="button" size="sm" onClick={answer}>
                   Try again

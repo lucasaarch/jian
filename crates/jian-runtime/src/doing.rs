@@ -2,7 +2,7 @@
 //! runs. It is a field of the call the model makes anyway, so knowing what an agent is at costs no
 //! call of its own. The tool never sees it, nothing keeps it, and no decision is made by it.
 
-use jian_llm::{ToolCall, ToolSpec};
+use jian_llm::{EXAMPLES, ToolCall, ToolSpec};
 use serde_json::{Value, json};
 
 use crate::tool::Family;
@@ -10,6 +10,8 @@ use crate::tool::Family;
 const DOING: &str = "doing";
 /// The most of it that is told, in characters.
 const MAX_CHARS: usize = 80;
+/// What an example says it is for. The words are the model's, so it is only their shape.
+const SAMPLE: &str = "Making the change everywhere";
 
 /// The tools of Jian's own whose calls take time, or begin something that does. What the others do
 /// is over before it could be read.
@@ -49,6 +51,11 @@ pub(crate) fn with_doing(mut spec: ToolSpec) -> ToolSpec {
     match spec.input_schema["required"].as_array_mut() {
         Some(required) => required.push(json!(DOING)),
         None => spec.input_schema["required"] = json!([DOING]),
+    }
+    // A provider refuses the whole request over an example without a field that is required.
+    let examples = spec.input_schema.get_mut(EXAMPLES);
+    for example in examples.and_then(Value::as_array_mut).into_iter().flatten() {
+        example[DOING] = json!(SAMPLE);
     }
     spec
 }

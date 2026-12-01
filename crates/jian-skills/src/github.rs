@@ -9,9 +9,9 @@ use crate::parse::SkillError;
 
 /// Where GitHub serves raw files. Tests and a mirror give another one.
 pub const DEFAULT_GITHUB_BASE: &str = "https://raw.githubusercontent.com";
-/// The largest `SKILL.md` taken, in bytes. The stored instructions are bound tighter still
-/// (12,000 characters); this only keeps a hostile or mistaken file out of memory.
-pub const MAX_SKILL_FILE_BYTES: usize = 256 * 1024;
+/// The largest `SKILL.md` taken, in bytes. How long a skill is, is for who wrote it: this only keeps
+/// a hostile or mistaken file out of memory.
+pub const MAX_SKILL_FILE_BYTES: usize = 1024 * 1024;
 /// The longest a fetch may take.
 const TIMEOUT: Duration = Duration::from_secs(15);
 

@@ -101,7 +101,6 @@ function Form({
       <InputField
         label="When to use it"
         autoComplete="off"
-        maxLength={1024}
         placeholder="Use when asked for the weekly report."
         hint="All an agent sees of it until a task calls for it."
         value={description}
@@ -109,7 +108,6 @@ function Form({
       />
       <TextareaField
         label="Instructions"
-        maxLength={12_000}
         placeholder="How it is done, step by step."
         value={instructions}
         onChange={(event) => setInstructions(event.target.value)}

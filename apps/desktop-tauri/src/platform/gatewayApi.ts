@@ -22,6 +22,7 @@ import type {
   UpdateAgentRequest,
   UpdateProviderRequest,
 } from '@jian/protocol';
+import { sentence } from '../lib/format';
 
 export interface GatewaySetup {
   agents: AgentSummary[];
@@ -43,7 +44,7 @@ export class GatewayError extends Error {
     message: string,
     readonly status: number,
   ) {
-    super(message);
+    super(sentence(message));
   }
 }
 

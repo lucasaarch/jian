@@ -6,6 +6,7 @@ import type {
   Resume,
   ServerMessage,
 } from '@jian/protocol';
+import { sentence } from '../lib/format';
 
 /** The version of the socket's protocol this panel speaks. */
 const PROTOCOL_VERSION = 1;
@@ -43,7 +44,7 @@ export function ask(gatewayUrl: string, request: ClientRequest): Promise<ClientR
       const message = JSON.parse(String(event.data)) as ServerMessage;
       if (message.type === 'welcome') return send({ type: 'request', id: 'ask', request });
       if (message.type === 'reply') resolve(message.response);
-      else if (message.type === 'error') reject(new Error(message.error.message));
+      else if (message.type === 'error') reject(new Error(sentence(message.error.message)));
       else return;
       socket.close();
     };

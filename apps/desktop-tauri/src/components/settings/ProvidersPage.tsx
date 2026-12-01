@@ -6,7 +6,7 @@ import { messageOf } from '../../hooks/threadKeys';
 import { useGatewayMutations, useGatewaySetup } from '../../hooks/useGatewayApi';
 import { useProviderUsage, useRenameProvider, useRevokeProvider } from '../../hooks/useSettings';
 import { useAccountModels } from '../../hooks/useThreads';
-import { when } from '../../lib/format';
+import { sentence, when } from '../../lib/format';
 import { openChatGptAuthorization } from '../../platform/openExternalUrl';
 import { ActionMenu } from '../ActionMenu';
 import { ConfirmDialog } from '../ConfirmDialog';
@@ -190,7 +190,7 @@ function Account({
           {needsLogin ? (
             <p className="text-bad">Sign in again: add the account once more.</p>
           ) : null}
-          {active && error ? <p className="text-bad">{error}</p> : null}
+          {active && error ? <p className="text-bad">{sentence(error)}</p> : null}
           {usage?.fiveHour ? <Window name="5 hours" window={usage.fiveHour} /> : null}
           {usage?.weekly ? <Window name="Week" window={usage.weekly} /> : null}
         </>

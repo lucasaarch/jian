@@ -64,7 +64,7 @@ const meta = {
         id: 'schedule-4',
         name: 'Weekly numbers',
         cron: '30 16 * * 5',
-        lastError: 'It had no model to answer with.',
+        lastError: 'no model is set up to answer with',
       }),
     ];
     mocked(listSchedules).mockImplementation(async () => ({ items: held, nextCursor: null }));
@@ -96,7 +96,7 @@ export const EachState: Story = {
     await expect(screen.getByText('Repeats on */30 8-18 * * 1-5. Off')).toBeVisible();
     await expect(screen.getByText(/It ran, and is over$/)).toBeVisible();
     await expect(screen.getByText(/^Every Friday at 16:30/)).toBeVisible();
-    await expect(screen.getByText('It had no model to answer with.')).toBeVisible();
+    await expect(screen.getByText('No model is set up to answer with.')).toBeVisible();
     // What is over does not come back on.
     await expect(screen.getByRole('switch', { name: 'Call the dentist' })).toHaveAttribute(
       'aria-disabled',

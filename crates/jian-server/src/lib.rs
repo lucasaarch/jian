@@ -706,24 +706,8 @@ pub fn router_with(state: AppState, extra: Router<AppState>) -> Router {
         .route("/v1/agents/{id}/threads", get(agents::threads))
         .route("/v1/agents/{id}/memories", get(memories::list))
         .route(
-            "/v1/agents/{id}/memories/{key}",
-            get(memories::get)
-                .put(memories::put)
-                .delete(memories::delete),
-        )
-        .route(
             "/v1/agents/{id}/memories/{key}/links/{other}",
             put(memories::link).delete(memories::unlink),
-        )
-        .route(
-            "/v1/agents/{id}/schedules",
-            get(schedules::list).post(schedules::create),
-        )
-        .route(
-            "/v1/agents/{id}/schedules/{scheduleId}",
-            get(schedules::get)
-                .patch(schedules::update)
-                .delete(schedules::delete),
         )
         .route("/v1/agents/{id}/inbox", get(schedules::inbox))
         .route(
@@ -792,12 +776,7 @@ pub fn router_with(state: AppState, extra: Router<AppState>) -> Router {
                 .patch(connector_accounts::update)
                 .delete(connector_accounts::delete),
         )
-        .route("/v1/skills", get(skills::list).post(skills::create))
         .route("/v1/skills/import", post(skills::import))
-        .route(
-            "/v1/skills/{name}",
-            get(skills::get).put(skills::put).delete(skills::delete),
-        )
         .route("/v1/skills/{name}/versions", get(skills::versions))
         .route(
             "/v1/agents/{id}/model",
@@ -932,7 +911,30 @@ pub fn router_with(state: AppState, extra: Router<AppState>) -> Router {
     let agent_records = Router::new()
         .route("/v1/agents", get(agents::list).post(agents::create))
         .route("/v1/agents/{id}", get(agents::get).patch(agents::update))
+        .route(
+            "/v1/agents/{id}/memories/{key}",
+            get(memories::get)
+                .put(memories::put)
+                .delete(memories::delete),
+        )
+        .route(
+            "/v1/agents/{id}/schedules",
+            get(schedules::list).post(schedules::create),
+        )
+        .route(
+            "/v1/agents/{id}/schedules/{scheduleId}",
+            get(schedules::get)
+                .patch(schedules::update)
+                .delete(schedules::delete),
+        )
         .layer(DefaultBodyLimit::max(MAX_AGENT_BODY));
+    let skill_texts = Router::new()
+        .route("/v1/skills", get(skills::list).post(skills::create))
+        .route(
+            "/v1/skills/{name}",
+            get(skills::get).put(skills::put).delete(skills::delete),
+        )
+        .layer(DefaultBodyLimit::max(MAX_SKILL_BODY));
     // A message may carry up to 64 KiB of text, which JSON escaping can double.
     let messages = Router::new()
         .route(
@@ -1050,6 +1052,7 @@ pub fn router_with(state: AppState, extra: Router<AppState>) -> Router {
         .route("/v1/me", get(me))
         .merge(accounts)
         .merge(agent_records)
+        .merge(skill_texts)
         .merge(messages)
         .merge(artifacts)
         .merge(public)
@@ -1122,9 +1125,13 @@ async fn local_origin_guard(request: Request, next: Next) -> Response {
 /// The most bytes the body of an account route may have.
 const MAX_ACCOUNT_BODY: usize = 16 * 1024;
 
-/// The most bytes the body that makes or changes an agent may have: its avatar (100 kB) and its
-/// 20,000 characters of instructions at their widest in UTF-8, with room for the other fields.
+/// The most bytes the body that makes or changes an agent, a memory or a schedule may have: an
+/// avatar (100 kB) and 20,000 characters of text at their widest in JSON, with room for the rest.
 const MAX_AGENT_BODY: usize = 256 * 1024;
+
+/// The most bytes the body of a skill may have: the largest file that is imported, each byte at its
+/// widest in JSON.
+const MAX_SKILL_BODY: usize = 6 * jian_skills::MAX_SKILL_FILE_BYTES + 64 * 1024;
 
 /// The most bytes the body of an artifact route may have: 2M characters of a deck at their
 /// widest in UTF-8, with room for the JSON around them.

@@ -3,7 +3,6 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use jian_skills::{SkillError, parse_skill};
-use jian_store::{MAX_SKILL_DESCRIPTION_CHARS, MAX_SKILL_INSTRUCTIONS_CHARS};
 
 const VALID: &str = "---\nname: brief-writer\ndescription: Use when asked to write a brief.\nlicense: MIT\n---\n\n# Brief\n\nAsk who reads it.\n";
 
@@ -97,25 +96,21 @@ fn a_tool_that_is_not_a_name_is_refused() {
     ));
 }
 
+/// How long a skill is, is for who wrote it. Only one that says nothing is refused.
 #[test]
-fn text_over_a_bound_is_refused_not_cut() {
-    let body = "x".repeat(MAX_SKILL_INSTRUCTIONS_CHARS + 1);
-    let markdown = format!("---\nname: x\ndescription: d\n---\n{body}\n");
-    assert!(matches!(
-        parse_skill(&markdown, None),
-        Err(SkillError::Text(_))
-    ));
-    let description = "d".repeat(MAX_SKILL_DESCRIPTION_CHARS + 1);
-    let markdown = format!("---\nname: x\ndescription: {description}\n---\nbody\n");
-    assert!(matches!(
-        parse_skill(&markdown, None),
-        Err(SkillError::Text(_))
-    ));
-    // Exactly at the bound is taken whole.
-    let body = "x".repeat(MAX_SKILL_INSTRUCTIONS_CHARS);
-    let markdown = format!("---\nname: x\ndescription: d\n---\n{body}\n");
-    assert_eq!(
-        parse_skill(&markdown, None).unwrap().1.instructions.len(),
-        MAX_SKILL_INSTRUCTIONS_CHARS
-    );
+fn a_skill_is_taken_whole_however_long() {
+    let (body, description) = ("é".repeat(100_000), "d".repeat(5_000));
+    let license = "l".repeat(500);
+    let markdown =
+        format!("---\nname: x\ndescription: {description}\nlicense: {license}\n---\n{body}\n");
+    let (_, text) = parse_skill(&markdown, None).unwrap();
+    assert_eq!(text.instructions, body);
+    assert_eq!(text.description, description);
+    assert_eq!(text.license, Some(license));
+    for empty in [
+        "---\nname: x\ndescription: d\n---\n \n",
+        "---\nname: x\ndescription: \" \"\n---\nbody\n",
+    ] {
+        assert!(parse_skill(empty, None).is_err(), "{empty}");
+    }
 }

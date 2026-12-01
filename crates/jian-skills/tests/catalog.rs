@@ -164,3 +164,27 @@ fn a_library_skill_with_a_builtin_name_is_not_offered() {
     assert_eq!(skills.skills().len(), 1);
     assert!(skills.skills()[0].builtin);
 }
+
+/// What a skill is for goes with every request, so one that goes on is told by its start there. The
+/// skill itself is whole.
+#[test]
+fn the_index_tells_a_long_description_by_its_start() {
+    let mut long = library_skill("long", &[]);
+    long.text.description = format!("Use for é work. {}", "é ".repeat(5_000));
+    let chosen = AgentSkills {
+        library: vec![long.clone()],
+        ..AgentSkills::default()
+    };
+    let skills = Catalog::core().select(&chosen, &[]);
+    let index = skills.index();
+    let line = index.lines().find(|l| l.starts_with("- long:")).unwrap();
+    assert!(
+        line.contains("Use for é work.") && line.ends_with('…'),
+        "{line}"
+    );
+    assert!(line.chars().count() < 1_100, "{}", line.chars().count());
+    assert_eq!(
+        skills.get("long").unwrap().description,
+        long.text.description
+    );
+}

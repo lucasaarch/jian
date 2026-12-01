@@ -28,3 +28,15 @@ export function took(ms: number): string {
 
 export const percent = (part: number, whole: number) =>
   whole > 0 ? Math.min(100, Math.round((part * 100) / whole)) : 0;
+
+/**
+ * What the gateway says, as a sentence. It speaks to programs too, and neither begins nor ends as
+ * one. What begins with no plain word, as a path or an id does, is left as it begins.
+ */
+export const sentence = (said: string) => {
+  const text = said.trim();
+  const begun = /^[a-z][a-z']*(?:[\s,;:]|$)/.test(text)
+    ? text[0]?.toUpperCase() + text.slice(1)
+    : text;
+  return begun === '' || /[.!?…:]["')\]]*$/.test(begun) ? begun : `${begun}.`;
+};

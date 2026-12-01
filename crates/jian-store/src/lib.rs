@@ -317,10 +317,9 @@ pub use schedules::{
 pub use schema_version::{SchemaState, TenantVersion};
 pub use sessions::{LoginCandidate, NewSession};
 pub use skills::{
-    AgentSkills, MAX_LIBRARY_SKILLS, MAX_SKILL_DESCRIPTION_CHARS, MAX_SKILL_INSTRUCTIONS_CHARS,
-    MAX_SKILL_LICENSE_CHARS, MAX_SKILL_NAME_CHARS, MAX_SKILL_REQUIRED_TOOLS, MAX_SKILL_TOOL_CHARS,
-    Skill, SkillDraft, SkillId, SkillSource, SkillText, SkillVersion, can_manage_skill,
-    text_problem as skill_text_problem, valid_skill_name,
+    AgentSkills, MAX_LIBRARY_SKILLS, MAX_SKILL_NAME_CHARS, MAX_SKILL_REQUIRED_TOOLS,
+    MAX_SKILL_TOOL_CHARS, Skill, SkillDraft, SkillId, SkillSource, SkillText, SkillVersion,
+    can_manage_skill, text_problem as skill_text_problem, valid_skill_name,
 };
 pub use slots::{
     HeldSlot, InstanceId, SLOT_COUNT, SlotClaim, SlotId, SlotOptions, SlotRow, slot_of,

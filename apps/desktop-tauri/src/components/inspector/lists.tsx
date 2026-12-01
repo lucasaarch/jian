@@ -1,7 +1,7 @@
 import type { ChannelAccountView, ScheduleView, SubagentView, ThreadSummary } from '@jian/protocol';
 import { ChevronRight } from 'lucide-react';
 import type { ReactNode } from 'react';
-import { when } from '../../lib/format';
+import { sentence, when } from '../../lib/format';
 import { nextOf } from '../../lib/schedules';
 import { Nothing, quiet, Section } from './Section';
 
@@ -147,7 +147,7 @@ export function ScheduleList({
             key={schedule.id}
             title={schedule.name}
             bad={schedule.lastError !== null}
-            note={schedule.lastError ?? nextOf(schedule)}
+            note={schedule.lastError ? sentence(schedule.lastError) : nextOf(schedule)}
           />
         ))}
       </List>

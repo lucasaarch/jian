@@ -75,7 +75,14 @@ async fn fake_github() -> (String, Brief) {
         )
         .route(
             "/acme/skills/HEAD/big/SKILL.md",
-            get(|| async { "x".repeat(300 * 1024) }),
+            get(|| async { "x".repeat(jian_skills::MAX_SKILL_FILE_BYTES + 1) }),
+        )
+        .route(
+            "/acme/skills/HEAD/long/SKILL.md",
+            get(|| async {
+                let body = "Step by step. ".repeat(20_000);
+                format!("---\ndescription: {}\n---\n{body}", "When. ".repeat(500))
+            }),
         )
         .route(
             "/acme/skills/HEAD/limited/SKILL.md",
@@ -542,5 +549,62 @@ async fn a_change_to_the_library_is_heard_by_every_member() {
         201
     );
     assert!(client.quiet(Duration::from_millis(300)).await);
+    gateway.stop().await;
+}
+
+/// A skill is as long as who wrote it made it: it is brought in, written, changed and kept whole.
+#[tokio::test]
+async fn a_long_skill_is_imported_written_and_changed_whole() {
+    let (gateway, tenants, _) = start_with_github().await;
+    let admin = &tenants.a.admin_session;
+    let from = json!({ "repo": "acme/skills", "path": "long" });
+    let brought = call(&gateway, "POST", "/v1/skills/import", admin, Some(from)).await;
+    assert_eq!(brought.0, 201, "{}", brought.1);
+    let text = brought.1["instructions"].as_str().unwrap();
+    assert_eq!(text.len(), "Step by step. ".repeat(20_000).trim().len());
+
+    // Every character of it may take six in the request.
+    let body = "\u{1}é".repeat(60_000);
+    assert_eq!(write(&gateway, admin, "mine", &body).await.0, 201);
+    let changed = format!("{body} and more");
+    let put = Some(markdown("mine", &changed));
+    let put = call(&gateway, "PUT", "/v1/skills/mine", admin, put).await;
+    assert_eq!(put.0, 200, "{}", put.1);
+    let (_, kept) = call(&gateway, "GET", "/v1/skills/mine", admin, None).await;
+    assert_eq!(kept["instructions"], changed);
+    let (_, versions) = call(&gateway, "GET", "/v1/skills/mine/versions", admin, None).await;
+    assert_eq!(versions["items"][1]["instructions"], body);
+    gateway.stop().await;
+}
+
+/// What a memory and a schedule may hold, the request that brings it may hold too.
+#[tokio::test]
+async fn the_longest_memory_and_schedule_are_taken() {
+    let (gateway, tenants) = start(open_settings()).await;
+    let admin = &tenants.a.admin_session;
+    let agent = call(
+        &gateway,
+        "POST",
+        "/v1/agents",
+        admin,
+        Some(json!({ "name": "a" })),
+    )
+    .await;
+    let base = format!("/v1/agents/{}", agent.1["id"].as_str().unwrap());
+    let long = "é".repeat(20_000);
+    let memory = json!({ "content": long });
+    let written = call(
+        &gateway,
+        "PUT",
+        &format!("{base}/memories/long"),
+        admin,
+        Some(memory),
+    )
+    .await;
+    assert_eq!(written.0, 200, "{}", written.1);
+    let schedule = json!({ "name": "long", "instruction": long, "cron": "0 9 * * *" });
+    let path = format!("{base}/schedules");
+    let made = call(&gateway, "POST", &path, admin, Some(schedule)).await;
+    assert_eq!(made.0, 201, "{}", made.1);
     gateway.stop().await;
 }

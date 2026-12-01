@@ -1,5 +1,5 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
-import { expect, fn, screen, userEvent } from 'storybook/test';
+import { expect, fireEvent, fn, mocked, screen, userEvent } from 'storybook/test';
 import { builtin, skill } from '../../storybook/skills';
 import { SkillDialog } from './SkillDialog';
 
@@ -84,6 +84,18 @@ export const CouldNotBeRead: Story = {
     await expect(await screen.findByRole('status')).toHaveTextContent('The gateway is away.');
     await userEvent.click(screen.getByRole('button', { name: 'Close' }));
     await expect(args.onOpenChange).toHaveBeenCalledWith(false);
+  },
+};
+
+/** It is as long as who writes it makes it. */
+export const VeryLong: Story = {
+  args: { skill: skill({ instructions: 'x'.repeat(60_000) }) },
+  play: async ({ args }) => {
+    const field = await screen.findByRole('textbox', { name: 'Instructions' });
+    await expect(field).not.toHaveAttribute('maxlength');
+    fireEvent.change(field, { target: { value: 'y'.repeat(90_000) } });
+    await userEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await expect(mocked(args.onUpdate).mock.lastCall?.[0].markdown).toContain('y'.repeat(90_000));
   },
 };
 

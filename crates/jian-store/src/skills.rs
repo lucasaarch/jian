@@ -41,13 +41,6 @@ subject_id! {
 pub const MAX_LIBRARY_SKILLS: usize = 60;
 /// The longest skill name, in characters.
 pub const MAX_SKILL_NAME_CHARS: usize = 64;
-/// The longest description, in characters.
-pub const MAX_SKILL_DESCRIPTION_CHARS: usize = 1024;
-/// The longest instructions (the body of the `SKILL.md`), in characters. Refused above it, never
-/// cut: half an instruction can say the opposite of the whole.
-pub const MAX_SKILL_INSTRUCTIONS_CHARS: usize = 12_000;
-/// The longest license text, in characters.
-pub const MAX_SKILL_LICENSE_CHARS: usize = 100;
 /// The most tool names a skill may require.
 pub const MAX_SKILL_REQUIRED_TOOLS: usize = 20;
 /// The longest tool name or pattern a skill may require, in characters.
@@ -166,22 +159,11 @@ fn valid_tool_pattern(tool: &str) -> bool {
 /// a `SKILL.md` before it reaches the store, with the store's own bounds.
 #[must_use]
 pub fn text_problem(text: &SkillText) -> Option<&'static str> {
-    if text.description.trim().is_empty()
-        || text.description.chars().count() > MAX_SKILL_DESCRIPTION_CHARS
-    {
-        return Some("a skill's description is 1 to 1024 characters");
+    if text.description.trim().is_empty() {
+        return Some("a skill has to say when it is used");
     }
-    if text.instructions.trim().is_empty()
-        || text.instructions.chars().count() > MAX_SKILL_INSTRUCTIONS_CHARS
-    {
-        return Some("a skill's instructions are 1 to 12000 characters");
-    }
-    if text
-        .license
-        .as_ref()
-        .is_some_and(|l| l.chars().count() > MAX_SKILL_LICENSE_CHARS)
-    {
-        return Some("a skill's license is at most 100 characters");
+    if text.instructions.trim().is_empty() {
+        return Some("a skill has to say what is done");
     }
     if text.requires_tools.len() > MAX_SKILL_REQUIRED_TOOLS
         || !text.requires_tools.iter().all(|t| valid_tool_pattern(t))

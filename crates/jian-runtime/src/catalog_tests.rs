@@ -571,10 +571,13 @@ fn fits(value: &Value, schema: &Value) -> bool {
             .is_none_or(|values| values.contains(value))
 }
 
+/// As a request carries them: a field the catalog adds to a tool is in its examples too.
 #[test]
 fn every_example_of_a_tool_fits_its_own_schema() {
     let mut seen = 0;
-    for (spec, _) in everything() {
+    let plain = everything().into_iter().map(|(spec, _)| spec);
+    let sent = ToolCatalog::of(everything(), false).specs();
+    for spec in plain.chain(sent) {
         let examples = spec.input_schema.get(EXAMPLES).and_then(Value::as_array);
         for example in examples.into_iter().flatten() {
             assert!(
@@ -585,7 +588,7 @@ fn every_example_of_a_tool_fits_its_own_schema() {
             seen += 1;
         }
     }
-    assert!(seen >= 1);
+    assert!(seen >= 2);
     assert!(!fits(
         &json!({ "path": 1 }),
         &spec("t", "", &["path"]).input_schema

@@ -14,6 +14,7 @@ use crate::guard::Guarded;
 use crate::memory_tools::memory_tools;
 use crate::objective_tools::objective_tools;
 use crate::result_tools::result_tools;
+use crate::results::floor;
 use crate::script_ops;
 use crate::subagent_tools::subagent_tools;
 use crate::summary_tools::summary_tool;
@@ -53,6 +54,35 @@ fn text<'a>(input: &'a Value, key: &str) -> Result<&'a str, String> {
         .get(key)
         .and_then(Value::as_str)
         .ok_or_else(|| format!("`{key}` is required and must be a string"))
+}
+
+/// Room for the line that says there is more.
+const MORE: usize = 160;
+
+/// The part of a skill from `offset` that fits in `room` bytes. Cut as any result is, from the middle,
+/// it would be followed with a hole in it: it is given from its start, and says where it goes on.
+fn part(text: &str, offset: usize, room: usize) -> String {
+    let rest = &text[floor(text, offset)..];
+    if rest.len() <= room {
+        return rest.to_owned();
+    }
+    let mut end = floor(rest, room.saturating_sub(MORE).max(1));
+    // On a line's end when one is near, so no step of it is broken in two.
+    if let Some(line) = rest[..end]
+        .rfind('\n')
+        .filter(|at| end - at < 400 && *at > 0)
+    {
+        end = line + 1;
+    }
+    if end == 0 {
+        end = rest.chars().next().map_or(0, char::len_utf8);
+    }
+    let next = text.len() - rest.len() + end;
+    format!(
+        "{}\n[This skill goes on: read it from offset {next} of {} before you follow it.]",
+        &rest[..end],
+        text.len()
+    )
 }
 
 struct Shell;
@@ -116,10 +146,14 @@ impl Tool for OpenSkill {
     fn spec(&self) -> ToolSpec {
         spec(
             SKILL,
-            "Reads the full instructions of one skill from the index in the system prompt.",
+            "Reads the full instructions of one skill from the index in the system prompt. A long \
+             one is given in parts: read on from the `offset` it names.",
             json!({
                 "type": "object",
-                "properties": { "name": { "type": "string" } },
+                "properties": {
+                    "name": { "type": "string" },
+                    "offset": { "type": "integer" }
+                },
                 "required": ["name"]
             }),
         )
@@ -140,10 +174,13 @@ impl Tool for OpenSkill {
     ) -> BoxFuture<'a, Result<String, String>> {
         Box::pin(async move {
             let name = text(input, "name")?;
-            env.skills
+            let skill = env
+                .skills
                 .get(name)
-                .map(|skill| skill.instructions.clone())
-                .ok_or_else(|| format!("no skill is offered under the name `{name}`"))
+                .ok_or_else(|| format!("no skill is offered under the name `{name}`"))?;
+            let offset = input["offset"].as_u64().unwrap_or(0);
+            let offset = usize::try_from(offset).unwrap_or(usize::MAX);
+            Ok(part(&skill.instructions, offset, env.room))
         })
     }
 }

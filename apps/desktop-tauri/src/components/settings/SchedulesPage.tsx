@@ -3,6 +3,7 @@ import { Pencil, Plus, Trash2 } from 'lucide-react';
 import { useState } from 'react';
 import { messageOf } from '../../hooks/threadKeys';
 import { useScheduleActions, useSchedules } from '../../hooks/useSchedules';
+import { sentence } from '../../lib/format';
 import { isOver, nextOf, timeOf } from '../../lib/schedules';
 import { ActionMenu } from '../ActionMenu';
 import { Button } from '../Button';
@@ -60,7 +61,7 @@ export function SchedulesPage({
                 note={
                   <>
                     <p>{[timeOf(schedule), nextOf(schedule)].filter(Boolean).join('. ')}</p>
-                    {lastError ? <p className="text-bad">{lastError}</p> : null}
+                    {lastError ? <p className="text-bad">{sentence(lastError)}</p> : null}
                   </>
                 }
               >
