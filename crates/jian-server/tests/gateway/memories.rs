@@ -1,6 +1,7 @@
 //! Memories and projects through the gateway: that tenant B reaches none of tenant A's, that a
-//! member who does not see an agent gets a 404 for its memories, that a write over a stale
-//! version is a 409, and that a thread's recall leaves out what a direct chat was told.
+//! member who does not see an agent gets a 404 for its memories, that one who sees it and does not
+//! manage it reads only what may come into a thread of theirs and changes nothing, that a write
+//! over a stale version is a 409, and that a thread's recall leaves out what a direct chat was told.
 
 use serde_json::{Value, json};
 
@@ -303,7 +304,7 @@ async fn recall_for_a_thread_leaves_out_what_a_direct_chat_was_told() {
     .await;
     assert!(keys(&other).is_empty(), "{other}");
     // Without a thread, everything is there and says where it came from.
-    let (_, all) = call(&gateway, "GET", &base, x, None).await;
+    let (_, all) = call(&gateway, "GET", &base, admin, None).await;
     assert_eq!(keys(&all), ["private"]);
     // A thread the caller does not see is a 404, not an empty list.
     let (status, _) = call(
@@ -315,5 +316,133 @@ async fn recall_for_a_thread_leaves_out_what_a_direct_chat_was_told() {
     )
     .await;
     assert_eq!(status, 404);
+    gateway.stop().await;
+}
+
+#[tokio::test]
+async fn who_does_not_manage_an_agent_reads_what_a_thread_of_theirs_may_have_and_changes_nothing() {
+    let (gateway, tenants) = start(open_settings()).await;
+    let side = &tenants.a;
+    let (admin, x) = (&side.admin_session, &side.member_session);
+    let agent = made(
+        &gateway,
+        admin,
+        "/v1/agents",
+        json!({ "name": "shared", "visibility": "workspace" }),
+    )
+    .await;
+    let dm = json!({ "kind": "dm", "agents": [id(&agent)] });
+    let dm_admin = made(&gateway, admin, "/v1/threads", dm.clone()).await;
+    let dm_member = made(&gateway, x, "/v1/threads", dm).await;
+    let base = format!("/v1/agents/{}/memories", id(&agent));
+    for (key, body) in [
+        (
+            "private",
+            json!({ "content": "moving house", "thread": id(&dm_admin) }),
+        ),
+        ("known", json!({ "content": "the office opens at nine" })),
+        ("open", json!({ "content": "closed on friday" })),
+    ] {
+        let path = format!("{base}/{key}");
+        assert_eq!(
+            call(&gateway, "PUT", &path, admin, Some(body)).await.0,
+            200,
+            "{key}"
+        );
+    }
+    for other in ["private", "open"] {
+        let path = format!("{base}/known/links/{other}");
+        assert_eq!(call(&gateway, "PUT", &path, admin, None).await.0, 200);
+    }
+
+    // Not without a thread; and what is there or not there answers the same.
+    for path in [
+        base.clone(),
+        format!("{base}?q=moving"),
+        format!("{base}/private"),
+        format!("{base}/known"),
+        format!("{base}/never"),
+    ] {
+        let got = call(&gateway, "GET", &path, x, None).await;
+        assert_eq!(got.0, 403, "{path}: {}", got.1);
+        assert!(!got.1.to_string().contains("moving"), "{}", got.1);
+    }
+    // In a thread of theirs: what may come into it, and no link to anything else.
+    let here = format!("thread={}", id(&dm_member));
+    let (_, list) = call(&gateway, "GET", &format!("{base}?{here}"), x, None).await;
+    let keys: Vec<_> = list["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|m| m["key"].as_str().unwrap())
+        .collect();
+    assert_eq!(keys, ["known", "open"]);
+    let known = call(&gateway, "GET", &format!("{base}/known?{here}"), x, None).await;
+    assert_eq!(known.0, 200, "{}", known.1);
+    assert_eq!(known.1["links"], json!(["open"]));
+    let private = call(&gateway, "GET", &format!("{base}/private?{here}"), x, None).await;
+    let never = call(&gateway, "GET", &format!("{base}/never?{here}"), x, None).await;
+    assert_eq!(private.0, 404);
+    assert_eq!(private, never);
+    // Somebody else's thread is none of theirs.
+    let theirs = format!("{base}/private?thread={}", id(&dm_admin));
+    assert_eq!(call(&gateway, "GET", &theirs, x, None).await.0, 404);
+
+    // Nothing is theirs to change, not even what they may read or what is not there.
+    let write = json!({ "content": "mine", "thread": id(&dm_member) });
+    for (method, path, body) in [
+        ("PUT", format!("{base}/known"), Some(write.clone())),
+        ("PUT", format!("{base}/new"), Some(write)),
+        (
+            "PUT",
+            format!("{base}/everywhere"),
+            Some(json!({ "content": "mine" })),
+        ),
+        ("DELETE", format!("{base}/known"), None),
+        ("DELETE", format!("{base}/private"), None),
+        ("PUT", format!("{base}/open/links/private"), None),
+        ("DELETE", format!("{base}/known/links/open"), None),
+    ] {
+        let got = call(&gateway, method, &path, x, body).await;
+        assert_eq!(got.0, 403, "{method} {path}: {}", got.1);
+    }
+    let (_, kept) = call(&gateway, "GET", &base, admin, None).await;
+    let kept: Vec<_> = kept["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|m| (m["key"].as_str().unwrap(), m["version"].as_i64().unwrap()))
+        .collect();
+    assert_eq!(kept, [("known", 1), ("open", 1), ("private", 1)]);
+    let (_, linked) = call(&gateway, "GET", &format!("{base}/known"), admin, None).await;
+    assert_eq!(linked["links"], json!(["open", "private"]));
+    gateway.stop().await;
+}
+
+/// Managing is the maker's as well as an admin's: a member keeps the memories of an agent of their
+/// own.
+#[tokio::test]
+async fn a_member_manages_the_memories_of_the_agent_they_made() {
+    let (gateway, tenants) = start(open_settings()).await;
+    let side = &tenants.a;
+    let x = &side.member_session;
+    let grant =
+        json!({ "accountId": side.member.account_id.to_string(), "grant": "agents.create" });
+    let granted = call(
+        &gateway,
+        "POST",
+        "/v1/grants",
+        &side.admin_session,
+        Some(grant),
+    )
+    .await;
+    assert!(matches!(granted.0, 200..=204), "{}", granted.1);
+    let agent = made(&gateway, x, "/v1/agents", json!({ "name": "mine" })).await;
+    let base = format!("/v1/agents/{}/memories", id(&agent));
+    let path = format!("{base}/likes");
+    let write = Some(json!({ "content": "tea" }));
+    assert_eq!(call(&gateway, "PUT", &path, x, write).await.0, 200);
+    assert_eq!(call(&gateway, "GET", &base, x, None).await.0, 200);
+    assert_eq!(call(&gateway, "DELETE", &path, x, None).await.0, 204);
     gateway.stop().await;
 }

@@ -32,7 +32,9 @@ model providers directly, and a server only if they choose to run one.
 - A **memory** is kept by the agent that learned it, and those that fit what is
   said come with the turn. What was learned in a chat comes back there, and elsewhere only where
   everyone present was in that chat; what is learned in a chat of an outside app stays in it. What a
-  person wrote for the agent in Jian is told in every conversation and changed only by people.
+  person wrote for the agent in Jian is told in every conversation and changed only by people. All
+  of them are read and changed by the people who manage the agent; anyone else who sees the agent
+  reads only what may come into a conversation of theirs.
 - A **subagent** is the same agent at work on a brief in a conversation of its own, on a smaller
   model where the work is said to need less, never on one above the agent's own. In Jian what it was
   asked and what it reported are in the chat for people to open.
