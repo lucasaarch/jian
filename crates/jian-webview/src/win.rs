@@ -16,6 +16,7 @@ use std::sync::OnceLock;
 use std::sync::atomic::{AtomicIsize, Ordering};
 
 use base64::Engine as _;
+use jian_browser::act::Input;
 use jian_browser::{BrowserError, VIEWPORT};
 use serde_json::{Value, json};
 use webview2_com::Microsoft::Web::WebView2::Win32::{
@@ -622,6 +623,40 @@ fn attempt(id: u64, script: String, reply: Reply<String>, left: u32) {
             },
         );
     });
+}
+
+/// A click or a key, as the browser makes them of the page alone.
+#[allow(
+    clippy::needless_pass_by_value,
+    reason = "as the other systems take it"
+)]
+pub fn input(id: u64, input: Input, reply: Reply<bool>) {
+    let mut steps = jian_browser::cdp_input(&input);
+    steps.reverse();
+    step(id, steps, reply);
+}
+
+/// One after another. The page is looked for at each: it may be gone by then.
+fn step(id: u64, mut steps: Vec<(&'static str, Value)>, reply: Reply<bool>) {
+    let Some(page) = find(id) else { return };
+    let Some((method, params)) = steps.pop() else {
+        let _ = reply.send(Ok(true));
+        return;
+    };
+    call(&page.web, method, &params, move |done| match done {
+        Ok(_) => step(id, steps, reply),
+        Err(error) => drop(reply.send(Err(error))),
+    });
+}
+
+/// A page opens no other here.
+pub fn follow(_: u64, reply: Reply<()>) {
+    let _ = reply.send(Ok(()));
+}
+
+/// What a page asks is answered by nobody here, and is not kept.
+pub fn rest(_: u64, reply: Reply<Option<String>>) {
+    let _ = reply.send(Ok(None));
 }
 
 pub fn screenshot(id: u64, reply: Reply<Vec<u8>>) {

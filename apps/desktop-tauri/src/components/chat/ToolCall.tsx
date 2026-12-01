@@ -8,6 +8,7 @@ import {
   Globe,
   LoaderCircle,
   type LucideIcon,
+  MousePointerClick,
   PanelRight,
   Search,
   SquareTerminal,
@@ -19,7 +20,13 @@ import { useTauri } from '../../hooks/useTauri';
 import { took } from '../../lib/format';
 import { languageOf } from '../../lib/highlight';
 import type { ToolUse } from '../../lib/thread';
-import { type ToolDetail, toolDetails, toolSubject, toolTitle } from '../../lib/toolCalls';
+import {
+  didInPage,
+  type ToolDetail,
+  toolDetails,
+  toolSubject,
+  toolTitle,
+} from '../../lib/toolCalls';
 import { useShellStore } from '../../stores/shellStore';
 import { CodeViewer, DiffViewer } from '../code/CodeViewer';
 
@@ -38,11 +45,16 @@ const icons: Record<string, LucideIcon> = {
   skill: BookOpen,
   browser_open: Globe,
   browser_read: Globe,
+  browser_look: Globe,
+  browser_act: MousePointerClick,
   browser_close: Globe,
   save_schedule: CalendarClock,
   list_schedules: CalendarClock,
   delete_schedule: CalendarClock,
 };
+
+/** Those whose page there is to be seen. */
+const inPage = new Set(['browser_open', 'browser_read', 'browser_look', 'browser_act']);
 
 /** What opens under a row, and closes back into it. */
 export const unfolds =
@@ -85,7 +97,8 @@ function Detail({ detail }: { detail: ToolDetail }) {
 /** One use of a tool: a line of it, and under it what it was given and what came back. */
 export function ToolCall({ use }: { use: ToolUse }) {
   const { name, input, outcome, result, ms } = use;
-  const subject = toolSubject(input);
+  const did = name === 'browser_act' && outcome === 'done' ? didInPage(result ?? '') : null;
+  const subject = did ? null : toolSubject(input);
   const details = toolDetails(name, input);
   const Icon = icons[name] ?? Wrench;
   const empty = details.length === 0 && !result;
@@ -109,7 +122,12 @@ export function ToolCall({ use }: { use: ToolUse }) {
           ) : (
             <Icon size={14} aria-hidden="true" className="shrink-0" />
           )}
-          <span className="shrink-0 first-letter:uppercase">{toolTitle(name)}</span>
+          <span
+            className={`${did ? 'min-w-0 truncate' : 'shrink-0'} first-letter:uppercase`}
+            title={did ?? undefined}
+          >
+            {did ?? toolTitle(name)}
+          </span>
           {subject ? <code className="min-w-0 truncate text-xs text-ink/80">{subject}</code> : null}
           {outcome === 'failed' ? <span className="sr-only">failed</span> : null}
           {ms === null ? null : (
@@ -124,7 +142,7 @@ export function ToolCall({ use }: { use: ToolUse }) {
             />
           )}
         </Collapsible.Trigger>
-        {name === 'browser_open' && platform === 'macos' ? (
+        {inPage.has(name) && platform === 'macos' ? (
           <button
             type="button"
             aria-label="Show browser"

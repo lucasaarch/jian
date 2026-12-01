@@ -13,6 +13,7 @@ use futures_util::future::BoxFuture;
 use serde_json::{Value, json};
 use tokio::task::JoinHandle;
 
+use crate::act::{Input, Key};
 use crate::cdp::{Cdp, CdpError};
 use crate::engine::{EngineConfig, Lease};
 use crate::read::{self, Evaluates};
@@ -251,6 +252,48 @@ impl Evaluates for CdpSession {
     }
 }
 
+/// What the protocol is asked for, for a click or a key.
+#[must_use]
+pub fn cdp_input(input: &Input) -> Vec<(&'static str, Value)> {
+    const MOUSE: &str = "Input.dispatchMouseEvent";
+    const KEY: &str = "Input.dispatchKeyEvent";
+    match input {
+        Input::Click { x, y } => {
+            let at = |kind: &str, clicks: u8| {
+                let button = if clicks == 0 { "none" } else { "left" };
+                json!({ "type": kind, "x": x, "y": y, "button": button, "clickCount": clicks })
+            };
+            vec![
+                (MOUSE, at("mouseMoved", 0)),
+                (MOUSE, at("mousePressed", 1)),
+                (MOUSE, at("mouseReleased", 1)),
+            ]
+        }
+        Input::Text(text) => vec![("Input.insertText", json!({ "text": text }))],
+        Input::Key(key) => {
+            let (code, text) = match key {
+                Key::Enter => (13, "\r"),
+                Key::Escape => (27, ""),
+                Key::Tab => (9, ""),
+                Key::Backspace => (8, ""),
+                Key::Space => (32, " "),
+                Key::Up => (38, ""),
+                Key::Down => (40, ""),
+                Key::Left => (37, ""),
+                Key::Right => (39, ""),
+            };
+            let name = key.name();
+            let of = |kind: &str, text: &str| {
+                json!({
+                    "type": kind, "key": name, "code": if name == " " { "Space" } else { name },
+                    "windowsVirtualKeyCode": code, "text": text
+                })
+            };
+            vec![(KEY, of("keyDown", text)), (KEY, of("keyUp", ""))]
+        }
+    }
+}
+
 fn string(value: &Value, key: &str) -> String {
     value[key].as_str().unwrap_or("").to_owned()
 }
@@ -285,6 +328,24 @@ impl Session for CdpSession {
 
     fn page(&mut self) -> BoxFuture<'_, Result<Page, BrowserError>> {
         Box::pin(async move { read::page(self).await })
+    }
+
+    fn evaluates(&self) -> &dyn Evaluates {
+        self
+    }
+
+    fn input(&mut self, input: Input) -> BoxFuture<'_, Result<bool, BrowserError>> {
+        Box::pin(async move {
+            for (method, params) in cdp_input(&input) {
+                match self.call(method, params).await {
+                    Ok(_) => {}
+                    // An engine that has none says so of the first it is asked.
+                    Err(BrowserError::Unsupported(_)) => return Ok(false),
+                    Err(error) => return Err(error),
+                }
+            }
+            Ok(true)
+        })
     }
 
     fn text(&mut self) -> BoxFuture<'_, Result<String, BrowserError>> {

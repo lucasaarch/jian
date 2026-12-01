@@ -44,6 +44,8 @@ const done: Record<string, string> = {
   find_tools: 'Looked for tools',
   browser_open: 'Opened',
   browser_read: 'Read the page',
+  browser_look: 'Looked at the page',
+  browser_act: 'Used the page',
   browser_close: 'Closed the page',
   use_machine: 'Moved to',
   save_schedule: 'Scheduled',
@@ -51,6 +53,12 @@ const done: Record<string, string> = {
   delete_schedule: 'Deleted a schedule',
   summarize: 'Asked for a summary',
 };
+
+/** What an agent did in a page, as the first line of what came back says it. */
+export function didInPage(result: string): string | null {
+  const [did] = /^(Pressed|Wrote in|Chose|Scrolled|Went) ?.*(?=\.$)/m.exec(result) ?? [];
+  return did ?? null;
+}
 
 export const toolTitle = (name: string) => done[name] ?? toolLabel(name);
 

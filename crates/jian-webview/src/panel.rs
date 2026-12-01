@@ -24,6 +24,8 @@ pub struct TabState {
     pub title: String,
     /// Whether it is on its way to somewhere.
     pub loading: bool,
+    /// Whether it is the one the agent works in.
+    pub agent: bool,
 }
 
 /// What is said of a conversation's browser.

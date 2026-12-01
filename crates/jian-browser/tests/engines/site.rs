@@ -130,6 +130,9 @@ fn page(path: &str) -> (&'static str, &'static str) {
              setTimeout(function(){window.open('/');document.getElementById('a').click()},200)\
              </script></body></html>",
         ),
+        // What there is to press and to write in, each saying in `log` what was done to it.
+        "/acts" => ("", ACTS),
+        "/bought" => ("", "<html><body>it was bought</body></html>"),
         "/missing" => (
             "",
             "<html><body><p>there is no such page, says the site</p></body></html>",
@@ -142,3 +145,36 @@ fn page(path: &str) -> (&'static str, &'static str) {
         _ => ("", "<html><body>pixel</body></html>"),
     }
 }
+
+const ACTS: &str = r#"<!doctype html><html><head><title>Acts</title></head><body style="height:4000px">
+<p id=log>nothing yet</p>
+<button onclick="say('pressed '+event.isTrusted)">Press me</button>
+<a href="/">Home</a> <a href="/" target="_blank">Another</a>
+<label>Email <input id=email value=old></label>
+<input placeholder="Search" oninput="say('wrote '+this.value)">
+<form onsubmit="say('sent '+this.q.value);return false"><input name=q aria-label=Query><button>Go</button></form>
+<form onsubmit="say('paid');return false"><input name=n aria-label="Name on it"><button>Pay now</button></form>
+<label><input type=checkbox onchange="say('checked '+this.checked)"> Remember me</label>
+<select aria-label=Size onchange="say('size '+this.value)"><option>S<option value=m>Medium<option disabled>L</select>
+<textarea aria-label=Notes></textarea>
+<div contenteditable aria-label=Draft style="height:20px" oninput="say('draft '+this.textContent)">was here</div>
+<input type=date aria-label=When onchange="say('when '+this.value)">
+<input type=password aria-label=Secret value=hunter2>
+<input aria-label="Card number" value="4111">
+<input type=file aria-label=Upload>
+<button onclick="say('bought')">Place your order</button>
+<button onclick="say('deleted')">Delete account</button>
+<button onclick="location.href='/bought'">Buy now</button>
+<button disabled>Cannot</button>
+<button style="display:none">Hidden</button>
+<button onclick="say('confirmed '+confirm('Are you sure?'))">Ask me</button>
+<button onclick="this.remove();say('gone')">Goes away</button>
+<div style="cursor:pointer" onclick="say('made of nothing')"><span>Made of nothing</span></div>
+<div style="position:relative;width:120px"><button onclick="say('covered')">Covered</button>
+<div style="position:absolute;inset:0;background:#fff"></div></div>
+<div id=host></div><iframe width=300 height=60 srcdoc="<button onclick=&quot;parent.say('in a frame '+event.isTrusted)&quot;>In a frame</button>"></iframe>
+<button id=far style="position:absolute;top:3600px" onclick="say('far '+event.isTrusted)">Far away</button>
+<script>function say(t){document.getElementById('log').textContent=t}
+document.getElementById('host').attachShadow({mode:'open'}).innerHTML='<button>In the shadow</button>';
+document.getElementById('host').shadowRoot.querySelector('button').onclick=function(){say('in the shadow')};
+</script></body></html>"#;

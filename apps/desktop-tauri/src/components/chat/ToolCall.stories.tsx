@@ -89,6 +89,40 @@ export const OfAnAccount: Story = {
   },
 };
 
+/** What was done in a page is said as it was done, and not by the number it was asked by. */
+export const InAPage: Story = {
+  args: {
+    use: use(
+      'browser_act',
+      { action: 'click', on: 12 },
+      {
+        result:
+          'https://atlas.example/\nAtlas\n\nPressed "Add to the list".\n[1] link "Pressed flowers"\n',
+      },
+    ),
+  },
+  play: async ({ canvas }) => {
+    await expect(canvas.getByRole('button')).toHaveTextContent('Pressed "Add to the list"');
+    await expect(canvas.queryByText('flowers')).not.toBeInTheDocument();
+  },
+};
+
+export const InAPageFailed: Story = {
+  args: {
+    use: use(
+      'browser_act',
+      { action: 'click', on: 12 },
+      {
+        outcome: 'failed',
+        result: '"Pay now" was not pressed: it may spend or move money, and that is the person\'s.',
+      },
+    ),
+  },
+  play: async ({ canvas }) => {
+    await expect(canvas.getByRole('button')).toHaveTextContent('Used the page');
+  },
+};
+
 export const NothingToShow: Story = {
   args: { use: use('browser_close', {}, { outcome: 'dropped' }) },
   play: async ({ canvas }) => {

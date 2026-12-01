@@ -1,9 +1,10 @@
-//! A page as the gateway holds it: its number, and what is asked of the thread it lives on.
+//! A page as the gateway holds it: it's number, and what is asked of the thread it lives on.
 
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Duration;
 
 use futures_util::future::BoxFuture;
+use jian_browser::act::Input;
 use jian_browser::read::{self, Evaluates};
 use jian_browser::{
     Browser, BrowserError, COMMAND_TIMEOUT_MS, NAVIGATION_TIMEOUT_MS, NetworkPolicy, Page, Session,
@@ -222,6 +223,41 @@ impl Session for WebSession {
 
     fn page(&mut self) -> BoxFuture<'_, Result<Page, BrowserError>> {
         Box::pin(async move { read::page(self).await })
+    }
+
+    fn evaluates(&self) -> &dyn Evaluates {
+        self
+    }
+
+    fn input(&mut self, input: Input) -> BoxFuture<'_, Result<bool, BrowserError>> {
+        Box::pin(async move {
+            // Until it rests: what comes of it has to be drawn, too.
+            self.awake = Some(self.awake());
+            let id = self.id;
+            self.ask(COMMAND, stuck, move |reply| {
+                system::input(id, input, reply);
+            })
+            .await
+        })
+    }
+
+    fn rest(&mut self) -> BoxFuture<'_, Option<String>> {
+        Box::pin(async move {
+            let id = self.id;
+            let asked = self
+                .ask(COMMAND, stuck, move |reply| system::rest(id, reply))
+                .await;
+            self.awake = None;
+            asked.ok().flatten()
+        })
+    }
+
+    fn follow(&mut self) -> BoxFuture<'_, Result<(), BrowserError>> {
+        Box::pin(async move {
+            let id = self.id;
+            self.ask(COMMAND, stuck, move |reply| system::follow(id, reply))
+                .await
+        })
     }
 
     fn text(&mut self) -> BoxFuture<'_, Result<String, BrowserError>> {

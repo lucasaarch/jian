@@ -1,4 +1,4 @@
-import { Globe, LoaderCircle, Plus, X } from 'lucide-react';
+import { Bot, Globe, LoaderCircle, Plus, X } from 'lucide-react';
 import { useEffect, useRef } from 'react';
 import { placeOf } from '../../lib/addresses';
 import { mac } from '../../lib/platform';
@@ -11,11 +11,13 @@ const nameOf = ({ title, url }: BrowserTab) => title || placeOf(url) || 'New tab
 export function BrowserTabs({
   tabs,
   active,
+  agentName,
   onSelect,
   onClose,
   onNew,
 }: {
   tabs: BrowserTab[];
+  agentName: string;
   active: number | null;
   onSelect: (tab: number) => void;
   onClose: (tab: number) => void;
@@ -55,6 +57,7 @@ export function BrowserTabs({
         {tabs.map((tab) => {
           const name = nameOf(tab);
           const selected = tab.id === active;
+          const Icon = tab.agent ? Bot : Globe;
           return (
             <div
               key={tab.id}
@@ -65,7 +68,9 @@ export function BrowserTabs({
                 role="tab"
                 aria-selected={selected}
                 tabIndex={selected ? 0 : -1}
-                title={tab.url ? `${name}\n${tab.url}` : name}
+                title={[name, tab.url, tab.agent ? `${agentName} works in this tab` : '']
+                  .filter(Boolean)
+                  .join('\n')}
                 onClick={() => onSelect(tab.id)}
                 onAuxClick={({ button }) => {
                   if (button === 1) onClose(tab.id);
@@ -79,7 +84,7 @@ export function BrowserTabs({
                     className="shrink-0 animate-spin motion-reduce:animate-none"
                   />
                 ) : (
-                  <Globe size={13} strokeWidth={1.5} aria-hidden="true" className="shrink-0" />
+                  <Icon size={13} strokeWidth={1.5} aria-hidden="true" className="shrink-0" />
                 )}
                 <span className="truncate">{name}</span>
               </button>

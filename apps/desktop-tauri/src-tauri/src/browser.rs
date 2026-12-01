@@ -34,6 +34,7 @@ mod here {
         url: String,
         title: String,
         loading: bool,
+        agent: bool,
     }
 
     #[derive(Serialize)]
@@ -115,6 +116,7 @@ mod here {
                     url: tab.url,
                     title: tab.title,
                     loading: tab.loading,
+                    agent: tab.agent,
                 })
                 .collect(),
             active: state.active,

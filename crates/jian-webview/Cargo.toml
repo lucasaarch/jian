@@ -17,8 +17,9 @@ url.workspace = true
 block2.workspace = true
 dispatch2 = { workspace = true, features = ["objc2"] }
 objc2.workspace = true
-objc2-app-kit = { workspace = true, features = ["NSAlert", "NSBitmapImageRep", "NSEvent", "NSImageRep", "NSOpenPanel", "NSPasteboard", "NSPrintInfo", "NSPrintOperation", "NSSavePanel", "block2"] }
-objc2-foundation = { workspace = true, features = ["NSDictionary", "NSError", "NSHTTPCookie", "NSSet", "NSURL", "NSURLRequest", "NSUUID"] }
+objc2-app-kit = { workspace = true, features = ["NSAlert", "NSBitmapImageRep", "NSEvent", "NSGraphicsContext", "NSImageRep", "NSOpenPanel", "NSPasteboard", "NSPrintInfo", "NSPrintOperation", "NSSavePanel", "block2"] }
+objc2-foundation = { workspace = true, features = ["NSDictionary", "NSError", "NSHTTPCookie", "NSProcessInfo", "NSRange", "NSSet", "NSURL", "NSURLRequest", "NSUUID"] }
+objc2-quartz-core = { workspace = true, features = ["objc2-core-graphics"] }
 objc2-web-kit.workspace = true
 serde.workspace = true
 tracing.workspace = true

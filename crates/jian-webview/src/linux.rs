@@ -12,6 +12,7 @@ use gtk::gio;
 use gtk::glib::object::ObjectType;
 use gtk::glib::{self, ControlFlow, Priority};
 use gtk::prelude::*;
+use jian_browser::act::Input;
 use jian_browser::{BrowserError, VIEWPORT};
 use webkit2gtk::{
     LoadEvent, NavigationPolicyDecision, NavigationPolicyDecisionExt, NetworkError,
@@ -247,6 +248,23 @@ pub fn evaluate(id: u64, script: &str, reply: Reply<String>) {
             });
         },
     );
+}
+
+/// The page's own script makes them: nothing here makes what a page takes for a hand's.
+pub fn input(id: u64, _: Input, reply: Reply<bool>) {
+    if find(id).is_some() {
+        let _ = reply.send(Ok(false));
+    }
+}
+
+/// A page opens no other here.
+pub fn follow(_: u64, reply: Reply<()>) {
+    let _ = reply.send(Ok(()));
+}
+
+/// What a page asks is answered by nobody here, and is not kept.
+pub fn rest(_: u64, reply: Reply<Option<String>>) {
+    let _ = reply.send(Ok(None));
 }
 
 pub fn screenshot(id: u64, reply: Reply<Vec<u8>>) {

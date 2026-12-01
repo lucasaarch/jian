@@ -11,6 +11,7 @@
 use std::sync::Arc;
 
 use futures_util::future::BoxFuture;
+use jian_browser::act::{Act, Look};
 use jian_browser::{Browser, Format, NetworkPolicy, Read, Sessions};
 use jian_core::ArtifactKind;
 use jian_llm::ToolSpec;
@@ -24,6 +25,10 @@ use crate::{ArtifactRenderer, RenderFormat};
 pub const OPEN: &str = "browser_open";
 /// Reads the page as it is.
 pub const READ: &str = "browser_read";
+/// Lists what there is to press and to write in.
+pub const LOOK: &str = "browser_look";
+/// Presses, writes, chooses, scrolls.
+pub const ACT: &str = "browser_act";
 /// Closes the page.
 pub const CLOSE: &str = "browser_close";
 
@@ -41,18 +46,21 @@ pub fn browser_policy() -> NetworkPolicy {
     }
 }
 
-/// The three tools, over `sessions`.
+/// The tools, over `sessions`. A run that nobody asked for (`asked`) only reads: the pages may be
+/// signed in as the person, who is not behind it.
 #[must_use]
-pub fn browser_tools(sessions: Arc<Sessions>) -> Vec<Arc<dyn Tool>> {
-    vec![
-        Arc::new(Open {
-            sessions: Arc::clone(&sessions),
-        }),
-        Arc::new(ReadPage {
-            sessions: Arc::clone(&sessions),
-        }),
-        Arc::new(Close { sessions }),
-    ]
+pub fn browser_tools(sessions: &Arc<Sessions>, asked: bool) -> Vec<Arc<dyn Tool>> {
+    let shared = || Arc::clone(sessions);
+    let mut tools: Vec<Arc<dyn Tool>> = vec![
+        Arc::new(Open { sessions: shared() }),
+        Arc::new(ReadPage { sessions: shared() }),
+        Arc::new(Close { sessions: shared() }),
+    ];
+    if asked {
+        tools.push(Arc::new(LookAt { sessions: shared() }));
+        tools.push(Arc::new(ActOn { sessions: shared() }));
+    }
+    tools
 }
 
 /// What the desktop app knows the page by as well.
@@ -62,6 +70,12 @@ fn name(env: &ToolEnv<'_>) -> String {
 
 fn key(env: &ToolEnv<'_>) -> String {
     format!("{}/{}", env.ctx.id(), name(env))
+}
+
+const NOTHING: &str = "no page is open";
+
+fn listed(look: &Look) -> String {
+    format!("{}\n{}\n\n{}", look.page.url, look.page.title, look.list)
 }
 
 fn told(read: &Read) -> String {
@@ -118,7 +132,7 @@ impl Tool for Open {
                 .ok_or("`url` is required and must be a string")?;
             let read = self
                 .sessions
-                .read(&key(env), &name(env), url)
+                .read(&key(env), &name(env), env.run, url)
                 .await
                 .map_err(|e| e.to_string())?;
             Ok(told(&read))
@@ -161,11 +175,113 @@ impl Tool for ReadPage {
         env: &'a ToolEnv<'a>,
     ) -> BoxFuture<'a, Result<String, String>> {
         Box::pin(async move {
-            let read = self.sessions.current(&key(env), &name(env)).await;
+            let read = self.sessions.current(&key(env), &name(env), env.run).await;
             match read.map_err(|e| e.to_string())? {
                 Some(read) => Ok(told(&read)),
-                None => Ok("no page is open".to_owned()),
+                None => Ok(NOTHING.to_owned()),
             }
+        })
+    }
+}
+
+struct LookAt {
+    sessions: Arc<Sessions>,
+}
+
+impl Tool for LookAt {
+    fn name(&self) -> &'static str {
+        LOOK
+    }
+
+    fn spec(&self) -> ToolSpec {
+        ToolSpec {
+            name: LOOK.to_owned(),
+            description: "Lists what can be pressed and written in on the open page, each with a \
+                          number for browser_act; what is in sight comes first."
+                .to_owned(),
+            input_schema: json!({
+                "type": "object",
+                "properties": { "find": { "type": "string", "description": "Only what has this in it." } }
+            }),
+            cache: false,
+        }
+    }
+
+    fn family(&self) -> Family {
+        BROWSER
+    }
+
+    fn needs_machine(&self) -> bool {
+        false
+    }
+
+    fn call<'a>(
+        &'a self,
+        input: &'a Value,
+        env: &'a ToolEnv<'a>,
+    ) -> BoxFuture<'a, Result<String, String>> {
+        Box::pin(async move {
+            let find = input.get("find").and_then(Value::as_str).unwrap_or("");
+            let (key, name) = (key(env), name(env));
+            let seen = self.sessions.look(&key, &name, env.run, find).await;
+            let seen = seen.map_err(|e| e.to_string())?;
+            Ok(seen.as_ref().map_or_else(|| NOTHING.to_owned(), listed))
+        })
+    }
+}
+
+struct ActOn {
+    sessions: Arc<Sessions>,
+}
+
+impl Tool for ActOn {
+    fn name(&self) -> &'static str {
+        ACT
+    }
+
+    fn spec(&self) -> ToolSpec {
+        ToolSpec {
+            name: ACT.to_owned(),
+            description:
+                "Does one thing on the open page and lists what there is then. Passwords, \
+                          codes, cards, files, paying and deleting an account are the person's."
+                    .to_owned(),
+            input_schema: json!({
+                "type": "object",
+                "properties": {
+                    "action": { "enum": ["click", "type", "select", "press", "scroll", "back", "forward"] },
+                    "on": { "type": "integer", "description": "Its number, from browser_look." },
+                    "text": { "type": "string", "description": "What to write in place of what is there, or the option to select." },
+                    "submit": { "type": "boolean", "description": "Press Enter after writing." },
+                    "key": { "enum": ["enter", "escape", "tab", "backspace", "space", "up", "down", "left", "right"] },
+                    "screens": { "type": "number", "description": "How far to scroll; up is negative." }
+                },
+                "required": ["action"]
+            }),
+            cache: false,
+        }
+    }
+
+    fn family(&self) -> Family {
+        BROWSER
+    }
+
+    fn needs_machine(&self) -> bool {
+        false
+    }
+
+    fn call<'a>(
+        &'a self,
+        input: &'a Value,
+        env: &'a ToolEnv<'a>,
+    ) -> BoxFuture<'a, Result<String, String>> {
+        Box::pin(async move {
+            let act: Act = serde_json::from_value(input.clone())
+                .map_err(|e| format!("that is not something to do on a page: {e}"))?;
+            let (key, name) = (key(env), name(env));
+            let done = self.sessions.act(&key, &name, env.run, &act).await;
+            let seen = done.map_err(|e| e.to_string())?;
+            Ok(seen.as_ref().map_or_else(|| NOTHING.to_owned(), listed))
         })
     }
 }

@@ -15,9 +15,11 @@ use std::fmt::Write as _;
 use std::path::Path;
 use std::ptr::NonNull;
 use std::rc::Rc;
+use std::time::Duration;
 
 use block2::RcBlock;
-use dispatch2::DispatchQueue;
+use dispatch2::{DispatchQueue, DispatchTime};
+use jian_browser::act::{Input, Key};
 use jian_browser::{BrowserError, VIEWPORT};
 use objc2::rc::Retained;
 use objc2::runtime::{AnyObject, Bool, NSObject, NSObjectProtocol, ProtocolObject};
@@ -27,8 +29,8 @@ use objc2::{
 };
 use objc2_app_kit::{
     NSAlert, NSAlertFirstButtonReturn, NSBackingStoreType, NSBitmapImageFileType, NSBitmapImageRep,
-    NSColor, NSEvent, NSEventMask, NSEventModifierFlags, NSFloatingWindowLevel, NSImage,
-    NSModalResponse, NSModalResponseOK, NSOpenPanel, NSPasteboard, NSPasteboardTypePNG,
+    NSColor, NSEvent, NSEventMask, NSEventModifierFlags, NSEventType, NSFloatingWindowLevel,
+    NSImage, NSModalResponse, NSModalResponseOK, NSOpenPanel, NSPasteboard, NSPasteboardTypePNG,
     NSPrintInfo, NSPrintJobSavingURL, NSPrintOperation, NSPrintSaveJob, NSPrintingPaginationMode,
     NSView, NSWindow, NSWindowCollectionBehavior, NSWindowOcclusionState, NSWindowSharingType,
     NSWindowStyleMask,
@@ -37,9 +39,10 @@ use objc2_foundation::{
     NSArray, NSData, NSDate, NSDictionary, NSError, NSHTTPCookie, NSHTTPCookieDomain,
     NSHTTPCookieExpires, NSHTTPCookieName, NSHTTPCookiePath, NSHTTPCookieSameSiteLax,
     NSHTTPCookieSameSitePolicy, NSHTTPCookieSameSiteStrict, NSHTTPCookieSecure, NSHTTPCookieValue,
-    NSMutableDictionary, NSNumber, NSPoint, NSRect, NSSet, NSSize, NSString, NSURL, NSURLRequest,
-    NSUUID,
+    NSMutableDictionary, NSNotFound, NSNumber, NSPoint, NSProcessInfo, NSRange, NSRect, NSSet,
+    NSSize, NSString, NSURL, NSURLRequest, NSUUID,
 };
+use objc2_quartz_core::CALayer;
 use objc2_web_kit::{
     WKAudiovisualMediaTypes, WKContentWorld, WKFrameInfo, WKInactiveSchedulingPolicy,
     WKMediaCaptureType, WKNavigation, WKNavigationAction, WKNavigationActionPolicy,
@@ -71,6 +74,9 @@ const SIZE: NSSize = NSSize {
     width: VIEWPORT.0 as f64,
     height: VIEWPORT.1 as f64,
 };
+
+/// How long it is shown where a page was pressed.
+const MARKED: Duration = Duration::from_millis(900);
 
 thread_local! {
     /// Only the main thread's has anything in these. What the gateway has open.
@@ -154,6 +160,116 @@ impl Page {
         }
     }
 
+    /// Does something to the view, and leaves the keys of its window with what had them.
+    fn keeping_keys(&self, work: impl FnOnce(&WKWebView)) {
+        let window = self.view.window();
+        let before = window.as_ref().and_then(|window| window.firstResponder());
+        work(&self.view);
+        if let (Some(window), Some(before)) = (window, before)
+            && window.firstResponder().as_ref() != Some(&before)
+        {
+            window.makeFirstResponder(Some(&before));
+        }
+    }
+
+    fn mouse(&self, kind: NSEventType, (x, y): (f64, f64)) {
+        let view = &self.view;
+        let tall = view.bounds().size.height;
+        let at = NSPoint::new(x, if view.isFlipped() { y } else { tall - y });
+        let moved = kind == NSEventType::MouseMoved;
+        let event = NSEvent::mouseEventWithType_location_modifierFlags_timestamp_windowNumber_context_eventNumber_clickCount_pressure(
+            kind,
+            view.convertPoint_toView(at, None),
+            NSEventModifierFlags::empty(),
+            NSProcessInfo::processInfo().systemUptime(),
+            view.window().map_or(0, |window| window.windowNumber()),
+            None,
+            0,
+            isize::from(!moved),
+            f32::from(u8::from(kind == NSEventType::LeftMouseDown)),
+        );
+        let Some(event) = event else { return };
+        self.keeping_keys(|view| match kind {
+            NSEventType::LeftMouseDown => view.mouseDown(&event),
+            NSEventType::LeftMouseUp => view.mouseUp(&event),
+            _ => view.mouseMoved(&event),
+        });
+    }
+
+    fn press(&self, key: Key) {
+        // What the system calls each, and what it writes.
+        let (code, writes) = match key {
+            Key::Enter => (36, "\r"),
+            Key::Escape => (53, "\u{1b}"),
+            Key::Tab => (48, "\t"),
+            Key::Backspace => (51, "\u{7f}"),
+            Key::Space => (49, " "),
+            Key::Up => (126, "\u{f700}"),
+            Key::Down => (125, "\u{f701}"),
+            Key::Left => (123, "\u{f702}"),
+            Key::Right => (124, "\u{f703}"),
+        };
+        let writes = NSString::from_str(writes);
+        for kind in [NSEventType::KeyDown, NSEventType::KeyUp] {
+            let event = NSEvent::keyEventWithType_location_modifierFlags_timestamp_windowNumber_context_characters_charactersIgnoringModifiers_isARepeat_keyCode(
+                kind,
+                NSPoint::ZERO,
+                NSEventModifierFlags::empty(),
+                NSProcessInfo::processInfo().systemUptime(),
+                self.view.window().map_or(0, |window| window.windowNumber()),
+                None,
+                &writes,
+                &writes,
+                false,
+                code,
+            );
+            let Some(event) = event else { continue };
+            self.keeping_keys(|view| {
+                if kind == NSEventType::KeyDown {
+                    view.keyDown(&event);
+                } else {
+                    view.keyUp(&event);
+                }
+            });
+        }
+    }
+
+    /// Shows who has the page in front of them where it was pressed, for a moment.
+    fn mark(&self, x: f64, y: f64) {
+        const SIZE: f64 = 28.0;
+        if self.shown.borrow().is_none() {
+            return;
+        }
+        let view = &self.view;
+        let tall = view.bounds().size.height;
+        let y = if view.isFlipped() { y } else { tall - y };
+        let ring = CALayer::layer();
+        ring.setFrame(NSRect::new(
+            NSPoint::new(x - SIZE / 2.0, y - SIZE / 2.0),
+            NSSize::new(SIZE, SIZE),
+        ));
+        ring.setCornerRadius(SIZE / 2.0);
+        ring.setBorderWidth(2.0);
+        let color = NSColor::controlAccentColor();
+        ring.setBorderColor(Some(&color.CGColor()));
+        let fill = color.colorWithAlphaComponent(0.25);
+        ring.setBackgroundColor(Some(&fill.CGColor()));
+        // Over what the page draws, which comes after it in the same layer.
+        ring.setZPosition(1000.0);
+        let Some(layer) = view.layer() else { return };
+        layer.addSublayer(&ring);
+        let Some(mtm) = MainThreadMarker::new() else {
+            return;
+        };
+        let ring = dispatch2::MainThreadBound::new(ring, mtm);
+        let when = DispatchTime::try_from(MARKED).unwrap_or(DispatchTime::NOW);
+        let _ = DispatchQueue::main().after(when, move || {
+            if let Some(mtm) = MainThreadMarker::new() {
+                ring.get(mtm).removeFromSuperlayer();
+            }
+        });
+    }
+
     /// Puts it before the person, or away from them.
     pub fn show(&self, place: Option<(Retained<NSWindow>, NSRect)>) {
         if place.is_none() && self.shown.borrow().is_none() {
@@ -219,6 +335,12 @@ struct Waiting {
     tab: RefCell<Option<(String, u64)>>,
     /// Whether it is going where the person did not send it.
     quiet: Cell<bool>,
+    /// Whether an agent is doing something in it. What the page asks then is not asked of anybody.
+    acting: Cell<bool>,
+    /// What it asked meanwhile.
+    asked: RefCell<Option<String>>,
+    /// What it opened meanwhile.
+    opened: RefCell<Option<Rc<Page>>>,
 }
 
 impl Waiting {
@@ -376,8 +498,14 @@ define_class!(
             _: &WKNavigationAction,
             _: &WKWindowFeatures,
         ) -> Option<Retained<WKWebView>> {
-            let tab = self.ivars().tab();
-            tab.map(|(name, _)| tabs::beside(MainThreadMarker::from(self), &name, how))
+            self.ivars().tab().map(|(name, id)| {
+                let page = tabs::beside(MainThreadMarker::from(self), &name, id, how);
+                let view = page.view();
+                if self.ivars().acting.get() {
+                    self.ivars().opened.replace(Some(page));
+                }
+                view
+            })
         }
 
         #[unsafe(method(webViewDidClose:))]
@@ -422,7 +550,8 @@ define_class!(
             _: &WKFrameInfo,
             answer: &block2::DynBlock<dyn Fn(*mut NSArray<NSURL>)>,
         ) {
-            let Some(window) = before_a_person(view) else {
+            let acting = self.ivars().acting.get();
+            let Some(window) = before_a_person(view).filter(|_| !acting) else {
                 answer.call((std::ptr::null_mut(),));
                 return;
             };
@@ -492,6 +621,10 @@ impl Delegate {
 
     /// What a page asks, of who has it in front of them. `no` when nobody has.
     fn ask(&self, view: &WKWebView, says: &NSString, no: bool, answer: impl Fn(bool) + 'static) {
+        if self.ivars().acting.get() {
+            self.ivars().asked.replace(Some(says.to_string()));
+            return answer(false);
+        }
         let Some(window) = before_a_person(view) else {
             return answer(false);
         };
@@ -775,6 +908,92 @@ pub fn evaluate(id: u64, script: &str, reply: Reply<String>) {
                 &WKContentWorld::defaultClientWorld(mtm),
                 Some(&done),
             );
+    }
+}
+
+/// How long the parts of a click are apart, as a hand's are.
+const CLICK_PARTS: Duration = Duration::from_millis(30);
+
+/// A click or a key as the system makes them, of the page alone: it takes the mouse from nobody, and
+/// the keys of the window stay where the person has them.
+pub fn input(id: u64, input: Input, reply: Reply<bool>) {
+    let Some((page, reply)) = page(id, reply) else {
+        return;
+    };
+    page.delegate.ivars().acting.set(true);
+    page.settle();
+    match input {
+        Input::Click { x, y } => {
+            page.mark(x, y);
+            let mut parts = vec![
+                NSEventType::LeftMouseUp,
+                NSEventType::LeftMouseDown,
+                NSEventType::MouseMoved,
+            ];
+            click(id, (x, y), move || parts.pop(), reply);
+        }
+        Input::Text(text) => {
+            page.keeping_keys(|view| {
+                let nowhere = NSRange::new(NSNotFound as usize, 0);
+                let text = NSString::from_str(&text);
+                // SAFETY: a web view is a client of what the system types, whose method this is.
+                let () = unsafe { msg_send![view, insertText: &*text, replacementRange: nowhere] };
+            });
+            let _ = reply.send(Ok(true));
+        }
+        Input::Key(key) => {
+            page.press(key);
+            let _ = reply.send(Ok(true));
+        }
+    }
+}
+
+/// The parts of a click, one after another. The page is looked for at each: it may be gone by then.
+fn click(
+    id: u64,
+    at: (f64, f64),
+    mut next: impl FnMut() -> Option<NSEventType> + Send + 'static,
+    reply: Reply<bool>,
+) {
+    let Some((page, reply)) = page(id, reply) else {
+        return;
+    };
+    let Some(kind) = next() else {
+        let _ = reply.send(Ok(true));
+        return;
+    };
+    page.mouse(kind, at);
+    let when = DispatchTime::try_from(CLICK_PARTS).unwrap_or(DispatchTime::NOW);
+    let _ = DispatchQueue::main().after(when, move || click(id, at, next, reply));
+}
+
+/// Goes on in the page that the one of that number opened, if it did.
+pub fn follow(id: u64, reply: Reply<()>) {
+    let Some((page, reply)) = page(id, reply) else {
+        return;
+    };
+    if let Some(opened) = page.delegate.ivars().opened.take() {
+        let to = opened.delegate.ivars();
+        to.acting.set(page.delegate.ivars().acting.take());
+        if let (Some((name, from)), Some((_, to))) = (page.delegate.ivars().tab(), to.tab()) {
+            tabs::moved(&name, from, to);
+        }
+        // What was awake of the one is of the other: each is let go of by the number.
+        opened.awake.set(page.awake.replace(0));
+        page.settle();
+        opened.settle();
+        PAGES.with_borrow_mut(|pages| pages.insert(id, opened));
+    }
+    let _ = reply.send(Ok(()));
+}
+
+/// What was done is over. What the page asked meanwhile.
+pub fn rest(id: u64, reply: Reply<Option<String>>) {
+    if let Some((page, reply)) = page(id, reply) {
+        let waiting = page.delegate.ivars();
+        waiting.acting.set(false);
+        waiting.opened.take();
+        let _ = reply.send(Ok(waiting.asked.take()));
     }
 }
 

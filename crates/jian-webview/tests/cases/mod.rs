@@ -1,5 +1,6 @@
 //! What a page of the system's web view must do.
 
+mod acts;
 #[cfg(target_os = "macos")]
 mod panel;
 
@@ -82,6 +83,16 @@ pub const ALL: &[(&str, Case)] = &[
         "a_page_that_cannot_be_opened_says_why_and_is_tried_again",
         || Box::pin(panel::fails()),
     ),
+    ("an_agent_presses_and_writes_what_it_is_told", || {
+        Box::pin(acts::does_what_it_is_told())
+    }),
+    ("an_agent_leaves_to_the_person_what_is_theirs", || {
+        Box::pin(acts::leaves_to_the_person_what_is_theirs())
+    }),
+    #[cfg(target_os = "macos")]
+    ("a_run_works_in_one_page", || {
+        Box::pin(acts::works_in_one_page())
+    }),
     ("what_waits_ends_when_the_app_does", || Box::pin(stopped())),
 ];
 

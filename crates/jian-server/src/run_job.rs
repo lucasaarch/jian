@@ -450,7 +450,8 @@ async fn tools_for(
         .with_all(plugins.tools(db, ctx, &run.agent).await)
         .with_all(people_tools(channels.cloned()));
     if let Some(sessions) = browser {
-        tools = tools.with_all(browser_tools(Arc::clone(sessions)));
+        let asked = run.origin != RunOrigin::Wake;
+        tools = tools.with_all(browser_tools(sessions, asked));
     }
     if run.origin == RunOrigin::Wake {
         let mode = db

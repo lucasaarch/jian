@@ -83,6 +83,7 @@ export function BrowserColumn({
         <BrowserTabs
           tabs={state?.tabs ?? []}
           active={state?.active ?? null}
+          agentName={agentName}
           onSelect={browser.select}
           onClose={browser.close}
           onNew={browser.newTab}

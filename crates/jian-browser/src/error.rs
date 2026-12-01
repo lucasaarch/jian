@@ -11,6 +11,9 @@ pub enum BrowserError {
     /// would not be allowed either.
     #[error("{0}")]
     Blocked(String),
+    /// What was asked was not done, for a reason that says what to do instead.
+    #[error("{0}")]
+    Refused(String),
     /// The site did not answer: DNS, a refused connection, a certificate, a timeout. Another
     /// engine would see the same.
     #[error("the site could not be reached: {0}")]

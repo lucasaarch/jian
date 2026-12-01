@@ -20,7 +20,7 @@ use objc2::MainThreadMarker;
 use objc2::rc::Retained;
 use objc2_app_kit::{NSView, NSWindow};
 use objc2_foundation::{NSPoint, NSRect, NSSize};
-use objc2_web_kit::{WKWebView, WKWebViewConfiguration};
+use objc2_web_kit::WKWebViewConfiguration;
 use serde::{Deserialize, Serialize};
 
 use crate::mac::{self, Page};
@@ -334,6 +334,7 @@ pub fn state(name: &str) -> State {
     });
     let now = active(name);
     out.active = now;
+    let agent = BOOK.with_borrow(|book| book.conversations.get(name)?.agent);
     for (id, page) in tabs {
         let live = page.as_ref().map(|page| page.now());
         // Where it got to without a load, and what it calls itself since.
@@ -367,6 +368,7 @@ pub fn state(name: &str) -> State {
                     url,
                     title,
                     loading: false,
+                    agent: false,
                 },
                 error,
                 favorite,
@@ -382,7 +384,12 @@ pub fn state(name: &str) -> State {
             out.back = live.as_ref().is_some_and(|live| live.back);
             out.forward = live.as_ref().is_some_and(|live| live.forward);
         }
-        out.tabs.push(TabState { loading, ..tab });
+        let agent = agent == Some(id);
+        out.tabs.push(TabState {
+            loading,
+            agent,
+            ..tab
+        });
     }
     out
 }
@@ -551,23 +558,36 @@ pub fn for_reading(mtm: MainThreadMarker, name: &str) -> Option<(Rc<Page>, Optio
     (somewhere == Some(true)).then(|| live(mtm, name, id))
 }
 
-/// A page asked for another beside it, which `WebKit` opens with what it gives to make it.
+/// A page asked for another beside it, which `WebKit` opens with what it gives to make it. It is in
+/// front when the one that asked is: what an agent does elsewhere takes nothing away from the person.
 pub fn beside(
     mtm: MainThreadMarker,
     name: &str,
+    from: u64,
     how: &WKWebViewConfiguration,
-) -> Retained<WKWebView> {
-    let id = add(name, "", true);
+) -> Rc<Page> {
+    let front = active(name) == Some(from);
+    let id = add(name, "", front);
     let tab = Some((name.to_owned(), id));
     let page = Rc::new(mac::make(mtm, tab, agent_of(name), Some(how)));
-    let view = page.view();
     put(name, id, &page);
     if !is_shown(name) {
-        keep(name, page);
+        keep(name, Rc::clone(&page));
     }
     // On a turn of its own: `WebKit` has yet to be given the view.
     DispatchQueue::main().exec_async(settle);
-    view
+    page
+}
+
+/// What an agent works in went on in another tab.
+pub fn moved(name: &str, from: u64, to: u64) {
+    change(|book| {
+        if let Some(conversation) = book.conversations.get_mut(name)
+            && conversation.agent == Some(from)
+        {
+            conversation.agent = Some(to);
+        }
+    });
 }
 
 /// A link opened in a tab behind the one it is in.

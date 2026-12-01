@@ -40,6 +40,8 @@ export interface BrowserTab {
   url: string;
   title: string;
   loading: boolean;
+  /** Whether it is the one the agent works in. */
+  agent: boolean;
 }
 
 /** A conversation's browser, and of its tab in front what can be done with it. */

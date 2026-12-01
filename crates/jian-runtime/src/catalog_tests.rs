@@ -239,6 +239,18 @@ fn everything() -> Vec<(ToolSpec, Family)> {
         ),
         BROWSER,
     ));
+    for (name, text) in [
+        (
+            "browser_look",
+            "Lists what can be pressed and written in on the open page, each with a number for browser_act; what is in sight comes first.",
+        ),
+        (
+            "browser_act",
+            "Does one thing on the open page and lists what there is then. Passwords, codes, cards, files, paying and deleting an account are the person's.",
+        ),
+    ] {
+        all.push((spec(name, text, &["on"]), BROWSER));
+    }
     all.push((
         spec(
             "browser_close",
@@ -370,6 +382,10 @@ fn a_set_that_goes_together_is_loaded_whole() {
         (
             "browse a website",
             &["browser_open", "browser_read", "browser_close"],
+        ),
+        (
+            "fill a form on a page and click a button",
+            &["browser_look", "browser_act"],
         ),
         (
             "note about a person I know",

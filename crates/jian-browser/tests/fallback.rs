@@ -8,7 +8,9 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use futures_util::future::BoxFuture;
+use jian_browser::read::Evaluates;
 use jian_browser::{Browser, BrowserError, Page, Session, Sessions, WithFallback};
+use serde_json::Value;
 
 #[derive(Clone, Copy)]
 enum Fails {
@@ -53,6 +55,12 @@ impl Browser for Fake {
     }
 }
 
+impl Evaluates for FakeSession {
+    fn evaluate<'a>(&'a self, _: &'a str) -> BoxFuture<'a, Result<Value, BrowserError>> {
+        Box::pin(async { Ok(Value::Null) })
+    }
+}
+
 impl Session for FakeSession {
     fn navigate<'a>(&'a mut self, url: &'a str) -> BoxFuture<'a, Result<Page, BrowserError>> {
         Box::pin(async move {
@@ -79,6 +87,10 @@ impl Session for FakeSession {
                 title: self.name.to_owned(),
             })
         })
+    }
+
+    fn evaluates(&self) -> &dyn Evaluates {
+        self
     }
 
     fn text(&mut self) -> BoxFuture<'_, Result<String, BrowserError>> {
@@ -184,15 +196,27 @@ async fn each_key_has_its_own_page_and_a_closed_one_is_made_again() {
     let (browser, log) = pair(Fails::Never, LONG, false);
     let pages = Sessions::new(Arc::new(browser), Duration::from_secs(60));
     let url = "https://site.example/";
-    pages.read("tenant-a/run-1", "name", url).await.unwrap();
-    pages.read("tenant-a/run-1", "name", url).await.unwrap();
+    pages
+        .read("tenant-a/run-1", "name", "run", url)
+        .await
+        .unwrap();
+    pages
+        .read("tenant-a/run-1", "name", "run", url)
+        .await
+        .unwrap();
     assert_eq!(count(&log, "obscura opened"), 1, "one key, one page");
-    pages.read("tenant-b/run-1", "name", url).await.unwrap();
+    pages
+        .read("tenant-b/run-1", "name", "run", url)
+        .await
+        .unwrap();
     assert_eq!(count(&log, "obscura opened"), 2, "a page is never shared");
     assert!(pages.close("tenant-a/run-1").await);
     assert!(!pages.close("tenant-a/run-1").await);
     assert_eq!(count(&log, "obscura closed"), 1);
-    pages.read("tenant-a/run-1", "name", url).await.unwrap();
+    pages
+        .read("tenant-a/run-1", "name", "run", url)
+        .await
+        .unwrap();
     assert_eq!(count(&log, "obscura opened"), 3);
 }
 
@@ -201,7 +225,7 @@ async fn a_page_nobody_uses_is_closed() {
     let (browser, log) = pair(Fails::Never, LONG, false);
     let pages = Sessions::new(Arc::new(browser), Duration::from_millis(100));
     pages
-        .read("k", "name", "https://site.example/")
+        .read("k", "name", "run", "https://site.example/")
         .await
         .unwrap();
     tokio::time::sleep(Duration::from_millis(600)).await;
@@ -212,14 +236,14 @@ async fn a_page_nobody_uses_is_closed() {
 async fn a_page_is_read_where_it_is_and_one_that_is_not_open_is_not_made() {
     let (browser, log) = pair(Fails::Never, LONG, false);
     let pages = Sessions::new(Arc::new(browser), Duration::from_secs(60));
-    assert_eq!(pages.current("k", "name").await.unwrap(), None);
+    assert_eq!(pages.current("k", "name", "run").await.unwrap(), None);
     assert!(log.lock().unwrap().is_empty());
     pages
-        .read("k", "name", "https://site.example/")
+        .read("k", "name", "run", "https://site.example/")
         .await
         .unwrap();
-    let read = pages.current("k", "name").await.unwrap().unwrap();
+    let read = pages.current("k", "name", "run").await.unwrap().unwrap();
     assert_eq!(read.page.url, "https://moved.example/");
     assert_eq!(read.text, LONG);
-    assert_eq!(pages.current("other", "other").await.unwrap(), None);
+    assert_eq!(pages.current("other", "other", "run").await.unwrap(), None);
 }

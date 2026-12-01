@@ -21,6 +21,7 @@
 //! with its own cookies and storage, and a context is never handed to a second caller, so two
 //! tenants never share a page.
 
+pub mod act;
 mod cdp;
 mod discover;
 mod engine;
@@ -41,6 +42,7 @@ pub use error::BrowserError;
 pub use fallback::WithFallback;
 pub use gate::NetworkPolicy;
 pub use render::{Format, render};
+pub use session::cdp_input;
 pub use sessions::{Read, Sessions};
 
 /// How long a page may take to load, in milliseconds. A site that has not fired its `load` event
@@ -118,6 +120,26 @@ pub trait Session: Send {
 
     /// Where the page is now, which is not where it was sent when it or the person moved it.
     fn page(&mut self) -> BoxFuture<'_, Result<Page, BrowserError>>;
+
+    /// The page as scripts of ours see it.
+    fn evaluates(&self) -> &dyn read::Evaluates;
+
+    /// A click or a key, made as a hand makes one. `false` where the engine has none to make, and
+    /// nothing was done.
+    fn input(&mut self, _input: act::Input) -> BoxFuture<'_, Result<bool, BrowserError>> {
+        Box::pin(async { Ok(false) })
+    }
+
+    /// What was done is over: the page may rest. What it asked meanwhile, of which nobody was told
+    /// and which was answered with no.
+    fn rest(&mut self) -> BoxFuture<'_, Option<String>> {
+        Box::pin(async { None })
+    }
+
+    /// Goes on in the page this one opened since it was last asked, if it did.
+    fn follow(&mut self) -> BoxFuture<'_, Result<(), BrowserError>> {
+        Box::pin(async { Ok(()) })
+    }
 
     /// The text a person would read on the page, at most [`MAX_TEXT_CHARS`] characters.
     fn text(&mut self) -> BoxFuture<'_, Result<String, BrowserError>>;

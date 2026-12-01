@@ -10,6 +10,7 @@ use std::collections::HashMap;
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
+use crate::act::{self, Act, Look};
 use crate::{Browser, BrowserError, Page, Session};
 
 /// The most pages open at once, over every key. A page is memory in the program.
@@ -30,6 +31,16 @@ struct Held {
     used: Mutex<Instant>,
 }
 
+/// The page a run works in: the one it opened, or what the person had in front of them when it first
+/// asked, however they go on in the meantime.
+struct Working {
+    run: String,
+    front: bool,
+}
+
+/// More runs than this are forgotten together: one that is asks again what is in front.
+const MAX_WORKING: usize = 512;
+
 type Table = Arc<tokio::sync::Mutex<HashMap<String, Arc<Held>>>>;
 
 /// The open pages of a [`Browser`].
@@ -37,6 +48,7 @@ pub struct Sessions {
     browser: Arc<dyn Browser>,
     ttl: Duration,
     table: Table,
+    working: Mutex<HashMap<String, Working>>,
 }
 
 impl Sessions {
@@ -47,15 +59,24 @@ impl Sessions {
             browser,
             ttl,
             table: Table::default(),
+            working: Mutex::default(),
         }
     }
 
-    /// Opens `url` in `key`'s page (made now if it has none) and reads it.
+    /// Opens `url` in `key`'s page (made now if it has none) and reads it. From here on `run` works
+    /// in it.
     ///
     /// # Errors
     /// What the browser says: see [`BrowserError`].
-    pub async fn read(&self, key: &str, name: &str, url: &str) -> Result<Read, BrowserError> {
+    pub async fn read(
+        &self,
+        key: &str,
+        name: &str,
+        run: &str,
+        url: &str,
+    ) -> Result<Read, BrowserError> {
         let held = self.held(key, name).await?;
+        self.works(key, run, false);
         let mut guard = held.session.lock().await;
         let session = guard.as_mut().ok_or(BrowserError::Closed)?;
         let result = async {
@@ -64,37 +85,140 @@ impl Sessions {
             Ok(Read { page, text })
         }
         .await;
-        *held.used.lock().unwrap_or_else(PoisonError::into_inner) = Instant::now();
+        held.used_now();
         result
     }
 
-    /// Reads what is open without loading it again: what the person has in front of them, or
-    /// `key`'s page. `None` when nothing is.
+    /// Reads the page `run` works in, without loading it again. `None` when nothing is open.
     ///
     /// # Errors
     /// What the browser says: see [`BrowserError`].
-    pub async fn current(&self, key: &str, name: &str) -> Result<Option<Read>, BrowserError> {
-        if let Some(mut front) = self.browser.front(name).await? {
-            let read = read_as_is(&mut *front).await;
-            front.close().await;
-            return read;
-        }
-        let Some(held) = self.table.lock().await.get(key).map(Arc::clone) else {
+    pub async fn current(
+        &self,
+        key: &str,
+        name: &str,
+        run: &str,
+    ) -> Result<Option<Read>, BrowserError> {
+        let Some(held) = self.target(key, name, run).await? else {
             return Ok(None);
         };
         let mut guard = held.session.lock().await;
         let session = guard.as_mut().ok_or(BrowserError::Closed)?;
-        let read = read_as_is(&mut **session).await;
-        *held.used.lock().unwrap_or_else(PoisonError::into_inner) = Instant::now();
-        read
+        let page = session.page().await?;
+        if is_nowhere(&page) {
+            return Ok(None);
+        }
+        let text = session.text().await?;
+        held.used_now();
+        Ok(Some(Read { page, text }))
+    }
+
+    /// What there is to press and to write in, on the page `run` works in. `None` when nothing is
+    /// open.
+    ///
+    /// # Errors
+    /// What the browser says: see [`BrowserError`].
+    pub async fn look(
+        &self,
+        key: &str,
+        name: &str,
+        run: &str,
+        find: &str,
+    ) -> Result<Option<Look>, BrowserError> {
+        let Some(held) = self.target(key, name, run).await? else {
+            return Ok(None);
+        };
+        let guard = held.session.lock().await;
+        let session = guard.as_ref().ok_or(BrowserError::Closed)?;
+        let seen = act::look(session.evaluates(), find).await?;
+        held.used_now();
+        Ok(Some(seen).filter(|seen| !is_nowhere(&seen.page)))
+    }
+
+    /// Does something on the page `run` works in, and says what there is then. `None` when nothing
+    /// is open.
+    ///
+    /// # Errors
+    /// What the browser says: see [`BrowserError`].
+    pub async fn act(
+        &self,
+        key: &str,
+        name: &str,
+        run: &str,
+        what: &Act,
+    ) -> Result<Option<Look>, BrowserError> {
+        let Some(held) = self.target(key, name, run).await? else {
+            return Ok(None);
+        };
+        let mut guard = held.session.lock().await;
+        let session = guard.as_mut().ok_or(BrowserError::Closed)?;
+        if is_nowhere(&session.page().await?) {
+            return Ok(None);
+        }
+        let seen = act::act(&mut **session, what).await;
+        held.used_now();
+        seen.map(Some)
+    }
+
+    fn works(&self, key: &str, run: &str, front: bool) {
+        let mut working = self.working.lock().unwrap_or_else(PoisonError::into_inner);
+        if working.len() >= MAX_WORKING {
+            working.clear();
+        }
+        let run = run.to_owned();
+        working.insert(key.to_owned(), Working { run, front });
+    }
+
+    /// The page `run` works in. The first that is asked of it, when it opened none, is what the
+    /// person has in front of them, and after that what it had open before.
+    async fn target(
+        &self,
+        key: &str,
+        name: &str,
+        run: &str,
+    ) -> Result<Option<Arc<Held>>, BrowserError> {
+        let front_key = front_key(key);
+        let known = self
+            .working
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .get(key)
+            .and_then(|working| (working.run == run).then_some(working.front));
+        let held = async |key: &str| self.table.lock().await.get(key).map(Arc::clone);
+        match known {
+            Some(false) => return Ok(held(key).await),
+            Some(true) => {
+                if let Some(held) = held(&front_key).await {
+                    return Ok(Some(held));
+                }
+            }
+            None => {}
+        }
+        let Some(front) = self.browser.front(name).await? else {
+            self.works(key, run, false);
+            return Ok(held(key).await);
+        };
+        let before = self.table.lock().await.remove(&front_key);
+        if let Some(before) = before {
+            close_held(before).await;
+        }
+        let mut table = self.table.lock().await;
+        let held = self.keep(&mut table, &front_key, front);
+        self.works(key, run, true);
+        Ok(Some(held))
     }
 
     /// Closes `key`'s page. `false` when it had none.
     pub async fn close(&self, key: &str) -> bool {
-        let taken = self.table.lock().await.remove(key);
-        let Some(held) = taken else { return false };
-        close_held(held).await;
-        true
+        let mut table = self.table.lock().await;
+        let taken = [table.remove(key), table.remove(&front_key(key))];
+        drop(table);
+        let mut any = false;
+        for held in taken.into_iter().flatten() {
+            close_held(held).await;
+            any = true;
+        }
+        any
     }
 
     async fn held(&self, key: &str, name: &str) -> Result<Arc<Held>, BrowserError> {
@@ -108,6 +232,15 @@ impl Sessions {
             ));
         }
         let session = self.browser.open_named(name).await?;
+        Ok(self.keep(&mut table, key, session))
+    }
+
+    fn keep(
+        &self,
+        table: &mut HashMap<String, Arc<Held>>,
+        key: &str,
+        session: Box<dyn Session>,
+    ) -> Arc<Held> {
         let held = Arc::new(Held {
             session: tokio::sync::Mutex::new(Some(session)),
             used: Mutex::new(Instant::now()),
@@ -119,17 +252,23 @@ impl Sessions {
             Arc::clone(&held),
             self.ttl,
         ));
-        Ok(held)
+        held
     }
 }
 
-async fn read_as_is(session: &mut dyn Session) -> Result<Option<Read>, BrowserError> {
-    let page = session.page().await?;
-    if matches!(page.url.as_str(), "" | "about:blank") {
-        return Ok(None);
+impl Held {
+    fn used_now(&self) {
+        *self.used.lock().unwrap_or_else(PoisonError::into_inner) = Instant::now();
     }
-    let text = session.text().await?;
-    Ok(Some(Read { page, text }))
+}
+
+/// Where what the person had in front of them is held, beside the page of its own.
+fn front_key(key: &str) -> String {
+    format!("{key}#front")
+}
+
+fn is_nowhere(page: &Page) -> bool {
+    matches!(page.url.as_str(), "" | "about:blank")
 }
 
 async fn close_held(held: Arc<Held>) {

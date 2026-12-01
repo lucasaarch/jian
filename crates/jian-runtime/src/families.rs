@@ -24,7 +24,8 @@ pub const PEOPLE: Family = Family::Group {
 /// The run's browser.
 pub const BROWSER: Family = Family::Group {
     name: "browser",
-    words: "web site url link visit read fetch internet online",
+    words: "web site url link visit read fetch internet online click type fill form press button \
+            sign up search page",
 };
 
 /// Being woken later, and what is done at its time.

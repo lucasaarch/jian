@@ -754,6 +754,91 @@ async fn in_act_mode_a_wake_run_has_every_tool() {
     );
 }
 
+/// Its pages are signed in as the person, who is not behind a run that an event started: it reads
+/// them, whatever mode it is in, and only does something there in a run somebody asked for.
+#[tokio::test]
+async fn what_is_done_on_a_page_is_only_done_where_somebody_asked() {
+    struct Nothing;
+    impl jian_browser::Browser for Nothing {
+        fn engine(&self) -> &'static str {
+            "nothing"
+        }
+
+        fn open(
+            &self,
+        ) -> futures_util::future::BoxFuture<
+            '_,
+            Result<Box<dyn jian_browser::Session>, jian_browser::BrowserError>,
+        > {
+            Box::pin(async { Err(jian_browser::BrowserError::Closed) })
+        }
+    }
+
+    let back = || json!({ "action": "back" });
+    let mut rig = Rig::new(vec![
+        decide("act", None),
+        call("b1", "browser_act", back()),
+        call("b2", "browser_look", json!({})),
+        call("b3", "browser_read", json!({})),
+        say("done"),
+        call("b4", "browser_act", back()),
+        say("done"),
+    ])
+    .await;
+    let sessions =
+        jian_browser::Sessions::new(Arc::new(Nothing), std::time::Duration::from_secs(60));
+    rig.runner = rig.runner.with_browser(Arc::new(sessions));
+    rig.proactivity(&rig.pear, Proactivity::Act, BudgetLimits::default())
+        .await;
+    rig.post(&rig.group, "the build is red").await;
+    let ready = rig.settled(&rig.pear).await;
+    rig.wake(&rig.pear, ready).await.unwrap();
+    let run = rig.runs(&rig.group, &rig.pear).await.remove(0);
+    rig.work(&run.id).await;
+    let (asked, _) = rig
+        .db()
+        .start_run(
+            rig.ctx(),
+            &rig.dm,
+            &rig.pear,
+            Some(&rig.who.account),
+            1,
+            RunOrigin::Message,
+        )
+        .await
+        .unwrap();
+    rig.work(&asked.id).await;
+
+    let mut results = Vec::new();
+    for thread in [&rig.group, &rig.dm] {
+        let page = rig
+            .db()
+            .list_messages(rig.ctx(), &rig.who, thread, Window::Latest, 100)
+            .await
+            .unwrap()
+            .unwrap();
+        for part in page.items.iter().flat_map(|m| m.parts.iter()) {
+            if let MessagePart::ToolResult { id, text, .. } = part {
+                results.push((id.clone(), text.clone()));
+            }
+        }
+    }
+    let said = |id: &str| {
+        let found = results.iter().find(|(of, _)| of == id);
+        found.map(|(_, text)| text.as_str()).unwrap_or_default()
+    };
+    assert!(
+        said("b1").contains("there is no tool called"),
+        "{results:?}"
+    );
+    assert!(
+        said("b2").contains("there is no tool called"),
+        "{results:?}"
+    );
+    assert_eq!(said("b3"), "no page is open");
+    assert_eq!(said("b4"), "no page is open");
+}
+
 #[tokio::test]
 async fn an_agent_that_is_off_is_not_woken_keeps_its_events_and_wakes_again_when_turned_on() {
     let rig = Rig::new(vec![

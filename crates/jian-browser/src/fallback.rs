@@ -123,6 +123,23 @@ impl Session for Fallback {
         self.current.page()
     }
 
+    fn evaluates(&self) -> &dyn crate::read::Evaluates {
+        self.current.evaluates()
+    }
+
+    // What was done in a page is of that page: nothing is done again in the second engine.
+    fn input(&mut self, input: crate::act::Input) -> BoxFuture<'_, Result<bool, BrowserError>> {
+        self.current.input(input)
+    }
+
+    fn rest(&mut self) -> BoxFuture<'_, Option<String>> {
+        self.current.rest()
+    }
+
+    fn follow(&mut self) -> BoxFuture<'_, Result<(), BrowserError>> {
+        self.current.follow()
+    }
+
     fn text(&mut self) -> BoxFuture<'_, Result<String, BrowserError>> {
         Box::pin(async move {
             let first = self.current.text().await;

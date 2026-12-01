@@ -78,10 +78,12 @@ model providers directly, and a server only if they choose to run one.
   itself; asleep, it runs nothing.
 - In the desktop app agents read pages with the system's own browser, WebKit on macOS and Linux and
   WebView2 on Windows. A page it cannot run is tried in the Chrome, Edge, Brave or Chromium that is
-  installed. An agent reads pages and does not click or type in them.
+  installed. An agent reads pages, and presses, writes, chooses and scrolls in them as a person does.
+  Passwords, codes, cards, choosing files, paying and deleting an account are left to the person. In a
+  run nobody asked for, an agent only reads.
 - On macOS the globe at the top of a conversation shows that browser beside it. Each conversation has
-  its tabs, which are there the next time the app is opened. An agent works in a tab of its own, and
-  asked to read what is open it reads the tab in front of the person. Logins, favorites and recent
+  its tabs, which are there the next time the app is opened. An agent works in a tab of its own, with
+  its mark on it, and asked about what is open it works in the tab in front of the person. Logins, favorites and recent
   pages are the agent's, in all its conversations; only pages the person went to are recent ones. Its
   menu copies a picture of the page, clears history, cookies or cache, and imports cookies from Chrome,
   Safari and the other browsers on the Mac, so the agent reads those sites signed in as the person.

@@ -19,10 +19,15 @@ const tab = (id: number, title: string, more: Partial<desktop.BrowserTab> = {}) 
   title,
   url: `https://${title.toLowerCase().replaceAll(' ', '-')}.example/`,
   loading: false,
+  agent: false,
   ...more,
 });
 const state: desktop.BrowserState = {
-  tabs: [tab(1, 'Atlas'), tab(2, 'Field notes'), tab(3, 'Weather', { loading: true })],
+  tabs: [
+    tab(1, 'Atlas'),
+    tab(2, 'Field notes', { agent: true }),
+    tab(3, 'Weather', { loading: true }),
+  ],
   active: 1,
   canGoBack: true,
   canGoForward: false,
@@ -136,6 +141,9 @@ export const Tabs: Story = {
     await expect(tabs().map((one) => one.textContent)).toEqual(['Atlas', 'Field notes', 'Weather']);
     await expect(tabs()[0]).toHaveAttribute('aria-selected', 'true');
     await expect(within(tabs()[2] as HTMLElement).getByLabelText('Loading')).toBeInTheDocument();
+    // The one the agent works in says so.
+    await expect(tabs()[1]).toHaveAttribute('title', expect.stringContaining('Mira works in this'));
+    await expect(tabs()[0]).not.toHaveAttribute('title', expect.stringContaining('works in'));
     await userEvent.click(tabs()[1] as HTMLElement);
     await expect(desktop.selectBrowserTab).toHaveBeenLastCalledWith(args.conversation, 2);
     await userEvent.click(button('Close Field notes'));

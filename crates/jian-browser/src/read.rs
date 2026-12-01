@@ -58,7 +58,7 @@ pub async fn text(page: &dyn Evaluates) -> Result<String, BrowserError> {
 /// Waits for a page its scripts write to be written: most are nearly empty when they have loaded.
 /// Until what is on it, and what it asked for, has been the same a while ([`QUIET`], or
 /// [`QUIET_AND_SHORT`] when it is a word or two), and no longer than [`MOST`].
-async fn settle(page: &dyn Evaluates) -> Result<(), BrowserError> {
+pub(crate) async fn settle(page: &dyn Evaluates) -> Result<(), BrowserError> {
     let start = Instant::now();
     let (mut before, mut since) = (Value::Null, start);
     loop {
