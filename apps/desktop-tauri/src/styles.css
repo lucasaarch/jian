@@ -79,6 +79,13 @@
   }
 }
 
+/* The page of the browser is under the document, and seen through a hole in the app. Both of these
+   would be in the hole, and the sheet of index.html outweighs a layer. */
+:root.page-under,
+:root.page-under body {
+  background-color: transparent;
+}
+
 /* Sonner injects its own sheet after this one; these selectors outweigh it. */
 [data-sonner-toaster] [data-sonner-toast].jian-toast {
   --normal-bg: var(--glass);

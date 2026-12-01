@@ -134,15 +134,14 @@ export const revealDownload = (id: number): Promise<boolean> =>
 export const forgetDownloads = (conversation: string): Promise<void> =>
   invoke('browser_forget_downloads', { conversation });
 
-/** Shows the page in front over a part of the window, and takes away any other that is shown. */
-export const showBrowser = (conversation: string, at: Spot): Promise<void> =>
-  invoke('browser_show', { conversation, at });
+/**
+ * Shows the page in front over a part of the window, and takes away any other that is shown. `under`
+ * the document, it is seen where that is transparent, and what is drawn there is over it.
+ */
+export const showBrowser = (conversation: string, at: Spot, under: boolean): Promise<void> =>
+  invoke('browser_show', { conversation, at, under });
 
 export const hideBrowser = (): Promise<void> => invoke('browser_hide');
-
-/** The page in front as it looks, as the address of a picture. */
-export const browserPicture = (conversation: string): Promise<string | null> =>
-  invoke('browser_picture', { conversation });
 
 /** Puts a picture of the page in front where it can be pasted from. Whether it could. */
 export const copyBrowserPicture = (conversation: string): Promise<boolean> =>

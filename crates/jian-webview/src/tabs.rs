@@ -23,7 +23,7 @@ use objc2_foundation::{NSPoint, NSRect, NSSize};
 use objc2_web_kit::WKWebViewConfiguration;
 use serde::{Deserialize, Serialize};
 
-use crate::mac::{self, Page};
+use crate::mac::{self, Page, Spot};
 use crate::panel::{Act, State, TabState};
 use crate::places::{Offered, Place, Places};
 
@@ -78,7 +78,7 @@ struct Book {
     writing: bool,
     /// The conversation in front of the person, and where in which window.
     #[serde(skip)]
-    shown: Option<(String, Retained<NSWindow>, NSRect)>,
+    shown: Option<(String, Spot)>,
 }
 
 thread_local! {
@@ -252,14 +252,14 @@ fn settle() {
         return;
     };
     let shown = BOOK.with_borrow(|book| book.shown.clone());
-    let front = shown.as_ref().and_then(|(name, window, frame)| {
+    let front = shown.as_ref().and_then(|(name, place)| {
         let id = active(name)?;
         let there = BOOK.with_borrow_mut(|book| {
             let tab = book.conversations.get_mut(name)?.tab(Some(id))?;
             // One that could not be opened has its reason in its place, and a new one the start.
             Some(tab.error.is_none() && (!tab.url.is_empty() || tab.page.strong_count() > 0))
         });
-        (there == Some(true)).then(|| (restored(mtm, name, id), window.clone(), *frame))
+        (there == Some(true)).then(|| (restored(mtm, name, id), place.clone()))
     });
     let others: Vec<Rc<Page>> = BOOK.with_borrow(|book| {
         let tabs = book.conversations.values().flat_map(|one| &one.tabs);
@@ -274,14 +274,14 @@ fn settle() {
     for other in others {
         other.show(None);
     }
-    if let Some((page, window, frame)) = front {
-        page.show(Some((window, frame)));
+    if let Some((page, place)) = front {
+        page.show(Some(place));
     }
 }
 
 /// # Safety
 /// `window` is an `NSWindow` that is alive.
-pub unsafe fn show(name: &str, window: *mut c_void, at: [f64; 4]) {
+pub unsafe fn show(name: &str, window: *mut c_void, at: [f64; 4], under: bool) {
     // SAFETY: the caller's.
     let Some(window) = (unsafe { Retained::retain(window.cast::<NSWindow>()) }) else {
         return;
@@ -298,7 +298,7 @@ pub unsafe fn show(name: &str, window: *mut c_void, at: [f64; 4]) {
     let top = if flipped { top } else { height - top - tall };
     let frame = NSRect::new(NSPoint::new(left, top), NSSize::new(wide, tall));
     BOOK.with_borrow_mut(|book| {
-        book.shown = Some((name.to_owned(), window, frame));
+        book.shown = Some((name.to_owned(), (window, frame, under)));
         if let Some(conversation) = book.conversations.get_mut(name) {
             conversation.turns += 1;
             conversation.held = conversation

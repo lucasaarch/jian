@@ -1,4 +1,5 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
+import { useState } from 'react';
 import { expect, fireEvent, fn, mocked, screen, userEvent, waitFor, within } from 'storybook/test';
 import { addressOf, placeOf, siteOf } from '../../lib/addresses';
 import { mac } from '../../lib/platform';
@@ -12,8 +13,6 @@ import { Toaster } from '../Toaster';
 import { BrowserColumn } from './BrowserColumn';
 
 let conversations = 0;
-const PICTURE =
-  'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
 const tab = (id: number, title: string, more: Partial<desktop.BrowserTab> = {}) => ({
   id,
   title,
@@ -77,7 +76,6 @@ const meta = {
     mocked(desktop.closeBrowserTab).mockClear().mockResolvedValue();
     mocked(desktop.showBrowser).mockClear().mockResolvedValue();
     mocked(desktop.hideBrowser).mockClear().mockResolvedValue();
-    mocked(desktop.browserPicture).mockResolvedValue(PICTURE);
     mocked(desktop.copyBrowserPicture).mockResolvedValue(true);
     mocked(desktop.browserPlaces).mockResolvedValue(places);
     mocked(desktop.setBrowserFavorite).mockClear().mockResolvedValue();
@@ -456,7 +454,7 @@ export const Downloads: Story = {
     await expect([height, top]).toEqual([28, button('Reload').getBoundingClientRect().top]);
     await userEvent.click(trigger);
     const list = await screen.findByRole('dialog', { name: 'Downloads' });
-    await waitFor(() => expect(desktop.hideBrowser).toHaveBeenCalled());
+    await waitFor(() => expect(mocked(desktop.showBrowser).mock.lastCall?.[2]).toBe(true));
     await expect(within(list).getByText(/31.4 MB of 125.6 MB/)).toBeVisible();
     await expect(within(list).getByText('The connection was lost.')).toBeVisible();
     await userEvent.click(within(list).getByTitle('Open report.pdf'));
@@ -473,28 +471,57 @@ export const Downloads: Story = {
   },
 };
 
-/** Under a dialog a picture stands in for it: the page itself would be over the dialog. */
+/** Under a dialog it is seen through a hole in the app: over the app, it would be over the dialog. */
 export const UnderADialog: Story = {
-  render: (args) => (
-    <div className="h-dvh bg-canvas text-ink">
-      <Shell>
-        <Inspector>
-          <BrowserColumn {...args} />
-        </Inspector>
-        <p className="p-6 text-sm text-muted">The conversation.</p>
-      </Shell>
-      <Dialog open title="Anything" onOpenChange={fn()}>
-        <p>It is read.</p>
-      </Dialog>
-    </div>
-  ),
-  play: async () => {
-    await waitFor(() =>
-      expect(
-        screen.getByRole('complementary', { name: 'Inspector', hidden: true }).querySelector('img'),
-      ).toHaveAttribute('src', PICTURE),
+  render: function Render(args) {
+    const [open, setOpen] = useState(false);
+    return (
+      <div className="h-dvh bg-canvas text-ink">
+        <Shell>
+          <Inspector>
+            <BrowserColumn {...args} />
+          </Inspector>
+          <button type="button" onClick={() => setOpen(true)}>
+            Ask
+          </button>
+        </Shell>
+        <Dialog open={open} title="Anything" onOpenChange={setOpen}>
+          <p>It is read.</p>
+        </Dialog>
+      </div>
     );
-    await waitFor(() => expect(desktop.hideBrowser).toHaveBeenCalled());
+  },
+  play: async ({ args, canvasElement }) => {
+    await loaded();
+    await waitFor(() => expect(desktop.showBrowser).toHaveBeenCalled());
+    const [, at] = mocked(desktop.showBrowser).mock.lastCall ?? [];
+    await expect(mocked(desktop.showBrowser).mock.lastCall?.[2]).toBe(false);
+    let app: HTMLElement = canvasElement;
+    while (app.parentElement && app.parentElement !== document.body) app = app.parentElement;
+    for (const _ of [1, 2]) {
+      await userEvent.click(button('Ask'));
+      const dialog = await screen.findByRole('dialog', { name: 'Anything' });
+      await waitFor(() =>
+        expect(desktop.showBrowser).toHaveBeenLastCalledWith(args.conversation, at, true),
+      );
+      // The hole is where the page is, and nothing of the document is in it but the dialog.
+      const [x, y] = [(at?.left ?? 0) + 4, (at?.top ?? 0) + (at?.height ?? 0) - 4];
+      await expect(app.style.clipPath).toContain(`${at?.left}px ${at?.top}px`);
+      await expect(getComputedStyle(document.body).backgroundColor).toBe('rgba(0, 0, 0, 0)');
+      await expect(
+        document.elementsFromPoint(x, y).filter((element) => app.contains(element)),
+      ).toEqual([]);
+      await expect(app).not.toContainElement(dialog);
+      await userEvent.keyboard('{Escape}');
+      await waitFor(() =>
+        expect(desktop.showBrowser).toHaveBeenLastCalledWith(args.conversation, at, false),
+      );
+      await waitFor(() => expect(app.style.clipPath).toBe(''));
+      await expect(document.documentElement).not.toHaveClass('page-under');
+      await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    }
+    // It never left, or it would have been drawn anew.
+    await expect(desktop.hideBrowser).toHaveBeenCalledTimes(1);
   },
 };
 

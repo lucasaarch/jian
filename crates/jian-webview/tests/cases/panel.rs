@@ -7,7 +7,7 @@ use std::time::{Duration, Instant};
 use dispatch2::DispatchQueue;
 use jian_webview::panel::{self, Act, Clear, Cookie, Download, Fetched, State};
 use objc2::{MainThreadMarker, MainThreadOnly, rc::Retained};
-use objc2_app_kit::{NSBackingStoreType, NSWindow, NSWindowStyleMask};
+use objc2_app_kit::{NSBackingStoreType, NSView, NSWindow, NSWindowStyleMask};
 use objc2_foundation::{NSPoint, NSRect, NSSize};
 
 use crate::site::Site;
@@ -91,12 +91,43 @@ impl Window {
     }
 
     fn show(&self, name: &str) {
+        self.put(name, false);
+    }
+
+    fn put(&self, name: &str, under: bool) {
         let window = self.0;
         main(|| {
             let window = window as *mut std::ffi::c_void;
             // SAFETY: the window is alive for the whole test.
-            unsafe { panel::show(name, window, [300.0, 40.0, 300.0, 360.0]) }
+            unsafe { panel::show(name, window, [300.0, 40.0, 300.0, 360.0], under) }
         });
+    }
+
+    /// Something of the window's own all over it, as the app's view is.
+    fn cover(&self) {
+        let window = self.0;
+        main(|| {
+            let mtm = MainThreadMarker::new().unwrap();
+            // SAFETY: the window is alive for the whole test, and this is its thread.
+            let content = unsafe { &*(window as *const NSWindow) }
+                .contentView()
+                .unwrap();
+            content.addSubview(&NSView::initWithFrame(NSView::alloc(mtm), content.bounds()));
+        });
+    }
+
+    /// Whether what a hand would press there is the page.
+    fn pressed(&self) -> bool {
+        let window = self.0;
+        main(|| {
+            // SAFETY: the window is alive for the whole test, and this is its thread.
+            let window = unsafe { &*(window as *const NSWindow) };
+            let hit = window
+                .contentView()
+                .unwrap()
+                .hitTest(NSPoint::new(450.0, 100.0));
+            hit.is_some_and(|hit| hit.class().name().to_string_lossy().contains("WKWebView"))
+        })
     }
 }
 
@@ -116,6 +147,23 @@ pub async fn shared() {
     // What the person has in front of them is read as they left it, and is not loaded again.
     go(NAME, &site.url("/set")).await;
     go(NAME, &site.url("/read")).await;
+
+    // Under what else is in the window it is pressed no more, and is neither away nor resized: it
+    // hears of nothing.
+    window.cover();
+    window.show(NAME);
+    let front = browser.front(NAME).await.unwrap().unwrap();
+    let heard = "(window.heard=[],['resize','visibilitychange','pagehide'].forEach(function(what){\
+                 addEventListener(what,function(){heard.push(what)},true)}),true)";
+    front.evaluates().evaluate(heard).await.unwrap();
+    for under in [true, false, true, false] {
+        window.put(NAME, under);
+        assert_eq!(window.pressed(), !under);
+    }
+    tokio::time::sleep(Duration::from_millis(200)).await;
+    let heard = front.evaluates().evaluate("window.heard").await.unwrap();
+    assert_eq!(heard, serde_json::json!([]));
+    front.close().await;
     let hits = site.hits().len();
     let mut front = browser.front(NAME).await.unwrap().unwrap();
     assert!(front.page().await.unwrap().url.ends_with("/read"));

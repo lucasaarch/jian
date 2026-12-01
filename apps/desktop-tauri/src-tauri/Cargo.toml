@@ -23,7 +23,6 @@ tracing.workspace = true
 tokio-util.workspace = true
 
 [target.'cfg(target_os = "macos")'.dependencies]
-base64.workspace = true
 mac-usernotifications.workspace = true
 
 [target.'cfg(not(target_os = "macos"))'.dependencies]

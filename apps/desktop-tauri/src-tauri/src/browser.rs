@@ -10,7 +10,6 @@ pub use nowhere::*;
 
 #[cfg(target_os = "macos")]
 mod here {
-    use base64::Engine as _;
     use jian_webview::panel::{self, Act, Clear, Fetched, Offered};
     use serde::{Deserialize, Serialize};
     use std::sync::atomic::{AtomicBool, Ordering};
@@ -231,27 +230,23 @@ mod here {
         panel::forget_downloads(conversation);
     }
 
-    /// Shows the page in front over that part of the window.
+    /// Shows the page in front over that part of the window, or under what the panel draws there.
     #[tauri::command]
-    pub fn browser_show(window: WebviewWindow, conversation: &str, at: Spot) {
+    pub fn browser_show(window: WebviewWindow, conversation: &str, at: Spot, under: bool) {
+        if under {
+            // What it is under is typed in, and the page would go on having the keys.
+            let _ = AsRef::<tauri::Webview>::as_ref(&window).set_focus();
+        }
         if let Ok(window) = window.ns_window() {
             let at = [at.left, at.top, at.width, at.height];
             // SAFETY: the window that asked, which is alive while it is answered.
-            unsafe { panel::show(conversation, window, at) };
+            unsafe { panel::show(conversation, window, at, under) };
         }
     }
 
     #[tauri::command]
     pub fn browser_hide() {
         panel::hide();
-    }
-
-    /// The page as it looks, as a `data:` address, to stand in for it under what is drawn over it.
-    #[tauri::command]
-    pub async fn browser_picture(conversation: String) -> Option<String> {
-        let png = panel::picture(conversation).await?;
-        let png = base64::engine::general_purpose::STANDARD.encode(png);
-        Some(format!("data:image/png;base64,{png}"))
     }
 
     #[tauri::command]
@@ -346,7 +341,6 @@ mod nowhere {
         browser_forget_downloads,
         browser_show,
         browser_hide,
-        browser_picture,
         browser_copy_picture,
         browser_places,
         browser_set_favorite,

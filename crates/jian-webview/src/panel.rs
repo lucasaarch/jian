@@ -173,13 +173,14 @@ pub fn act(name: &str, act: Act) {
 }
 
 /// Shows the conversation's page in `window`, and takes away any other that is shown. `at` is its
-/// left, top, width and height from the window's top left, in points.
+/// left, top, width and height from the window's top left, in points. `under` what else is in the
+/// window, which is drawn over it.
 ///
 /// # Safety
 /// `window` is an `NSWindow` that is alive.
-pub unsafe fn show(name: &str, window: *mut c_void, at: [f64; 4]) {
+pub unsafe fn show(name: &str, window: *mut c_void, at: [f64; 4], under: bool) {
     // SAFETY: the caller's.
-    unsafe { tabs::show(name, window, at) }
+    unsafe { tabs::show(name, window, at, under) }
 }
 
 /// Takes away the page that is shown. It goes on, where nobody sees it.
@@ -218,7 +219,7 @@ pub fn forget(name: &str, url: &str) {
     tabs::forget(name, url);
 }
 
-/// The page in front as it looks now, as a PNG, for what is to be drawn over it.
+/// The page in front as it looks now, as a PNG.
 pub async fn picture(name: String) -> Option<Vec<u8>> {
     let (reply, answer) = oneshot::channel();
     mac::on_main(move || {

@@ -8,7 +8,6 @@ import {
   type BrowserPlace,
   browserAct,
   browserGo,
-  browserPicture,
   browserPlaces,
   browserState,
   cancelDownload,
@@ -150,31 +149,66 @@ export function useTakesClose(can: boolean) {
   }, [taken]);
 }
 
+/** The part of the document that the app is drawn in. What opens over it is beside that part. */
+function appOf(element: HTMLElement): HTMLElement {
+  let app = element;
+  while (app.parentElement && app.parentElement !== document.body) app = app.parentElement;
+  return app;
+}
+
+/** Cuts a hole in the app, through which what is under the document is seen. */
+function cut(element: HTMLElement, { left, top, width, height }: Spot) {
+  const app = appOf(element);
+  const from = app.getBoundingClientRect();
+  const [x, y] = [left - from.left, top - from.top].map((at) => `${at}px`);
+  const [right, bottom] = [left - from.left + width, top - from.top + height].map(
+    (at) => `${at}px`,
+  );
+  app.style.clipPath = `polygon(evenodd, 0 0, 100% 0, 100% 100%, 0 100%, 0 0, ${x} ${y}, ${right} ${y}, ${right} ${bottom}, ${x} ${bottom}, ${x} ${y})`;
+  document.documentElement.classList.add('page-under');
+}
+
+function mend(app: HTMLElement) {
+  app.style.clipPath = '';
+  document.documentElement.classList.remove('page-under');
+}
+
 /**
- * Keeps the page in front over `element` while `shown`. Under a menu or a dialog a picture of it
- * takes its place, which is returned.
+ * Keeps the page in front over `element` while `shown`. What is open over the app would be drawn
+ * under it, so it goes under the app for as long, and is seen through a hole in it: as it is, and
+ * with nothing drawn anew.
  */
 export function usePageOver(
   element: RefObject<HTMLElement | null>,
   conversation: string,
   shown: boolean,
-): string | null {
-  const over = useOver();
-  const [picture, setPicture] = useState<string | null>(null);
+) {
+  const under = useOver() && shown;
 
   useLayoutEffect(() => {
     const target = element.current;
-    if (!shown || over || !target) return;
+    if (!shown || !target) return;
     let last = '';
     let frame = 0;
     let until = 0;
-    const follow = () => {
+    let current = true;
+    const spot = (): Spot => {
       const { left, top, width, height } = target.getBoundingClientRect();
-      const at: Spot = { left, top, width, height };
+      return { left, top, width, height };
+    };
+    const follow = () => {
+      const at = spot();
       const now = Object.values(at).join();
-      if (now !== last && width > 0 && height > 0) {
+      if (now !== last && at.width > 0 && at.height > 0) {
         last = now;
-        void showBrowser(conversation, at).catch(() => undefined);
+        if (under) cut(target, at);
+        void showBrowser(conversation, at, under).then(
+          () => {
+            // Once it is over the app again there is something in the hole.
+            if (!under) requestAnimationFrame(() => current && mend(appOf(target)));
+          },
+          () => undefined,
+        );
       }
       frame = performance.now() < until ? requestAnimationFrame(follow) : 0;
     };
@@ -182,49 +216,37 @@ export function usePageOver(
       until = performance.now() + SETTLING_MS;
       if (!frame) follow();
     };
-    settle();
-    // It stays under the page for the moment the page takes to be drawn again.
-    const gone = window.setTimeout(() => setPicture(null), 120);
-    const observer = new ResizeObserver(settle);
+    if (under) {
+      cut(target, spot());
+      // The hole is drawn first, or for a frame the page would be behind the app with no way to see it.
+      frame = requestAnimationFrame(() => {
+        frame = requestAnimationFrame(() => {
+          frame = 0;
+          settle();
+        });
+      });
+    } else settle();
+    const observer = new ResizeObserver(() => settle());
     observer.observe(target);
     window.addEventListener('resize', settle);
     return () => {
-      window.clearTimeout(gone);
+      current = false;
       cancelAnimationFrame(frame);
       observer.disconnect();
       window.removeEventListener('resize', settle);
     };
-  }, [element, conversation, shown, over]);
+  }, [element, conversation, shown, under]);
 
   useEffect(() => {
-    if (!shown) {
+    const target = element.current;
+    if (!shown || !target) {
       void hideBrowser().catch(() => undefined);
-      setPicture(null);
       return;
     }
-    if (!over) return;
-    let current = true;
-    void browserPicture(conversation)
-      .catch(() => null)
-      .then((drawn) => {
-        if (!current) return;
-        setPicture(drawn);
-        // Drawn first, or the column would be empty for a moment.
-        requestAnimationFrame(() => {
-          if (current) void hideBrowser().catch(() => undefined);
-        });
-      });
+    const app = appOf(target);
     return () => {
-      current = false;
-    };
-  }, [conversation, shown, over]);
-
-  useEffect(
-    () => () => {
+      mend(app);
       void hideBrowser().catch(() => undefined);
-    },
-    [],
-  );
-
-  return picture;
+    };
+  }, [element, shown]);
 }

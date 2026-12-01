@@ -34,7 +34,7 @@ export function BrowserColumn({
   const error = state?.error ?? null;
   const shown = open && Boolean(front?.url) && !error;
   useTakesClose(open && Boolean(front));
-  const picture = usePageOver(place, conversation, shown);
+  usePageOver(place, conversation, shown);
 
   // A toast is drawn under the page, so it is put beside it.
   useEffect(() => {
@@ -123,7 +123,6 @@ export function BrowserColumn({
             browser={browser}
           />
         ) : null}
-        {picture ? <img src={picture} alt="" className="absolute inset-0 size-full" /> : null}
       </div>
     </>
   );

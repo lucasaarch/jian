@@ -32,8 +32,8 @@ use objc2_app_kit::{
     NSColor, NSEvent, NSEventMask, NSEventModifierFlags, NSEventType, NSFloatingWindowLevel,
     NSImage, NSModalResponse, NSModalResponseOK, NSOpenPanel, NSPasteboard, NSPasteboardTypePNG,
     NSPrintInfo, NSPrintJobSavingURL, NSPrintOperation, NSPrintSaveJob, NSPrintingPaginationMode,
-    NSView, NSWindow, NSWindowCollectionBehavior, NSWindowOcclusionState, NSWindowSharingType,
-    NSWindowStyleMask,
+    NSView, NSWindow, NSWindowCollectionBehavior, NSWindowOcclusionState, NSWindowOrderingMode,
+    NSWindowSharingType, NSWindowStyleMask,
 };
 use objc2_foundation::{
     NSArray, NSData, NSDate, NSDictionary, NSError, NSHTTPCookie, NSHTTPCookieDomain,
@@ -103,9 +103,16 @@ pub struct Page {
     delegate: Retained<Delegate>,
     /// How many are reading it.
     awake: Cell<u32>,
-    /// Where the person has it in front of them: a window of the app's, and where in it.
-    shown: RefCell<Option<(Retained<NSWindow>, NSRect)>>,
+    /// Where the person has it in front of them.
+    shown: RefCell<Option<Spot>>,
+    /// Whether it is under what else is in that window.
+    under: Cell<bool>,
 }
+
+/// Where the person has a page: a window of the app's, where in it, and whether it is under what else
+/// is there. The app's own view is drawn through where it leaves a hole, so under it the page is as
+/// it was, and what the app draws is over it.
+pub type Spot = (Retained<NSWindow>, NSRect, bool);
 
 /// Where a page is, and what can be done with it.
 pub struct Now {
@@ -274,7 +281,7 @@ impl Page {
     }
 
     /// Puts it before the person, or away from them.
-    pub fn show(&self, place: Option<(Retained<NSWindow>, NSRect)>) {
+    pub fn show(&self, place: Option<Spot>) {
         if place.is_none() && self.shown.borrow().is_none() {
             return;
         }
@@ -292,17 +299,24 @@ impl Page {
                 .occlusionState()
                 .contains(NSWindowOcclusionState::Visible)
         };
-        let (window, frame) = match &*shown {
-            Some((window, frame)) if !awake || seen(window) => (window, *frame),
-            _ => (&self.window, NSRect::new(NSPoint::ZERO, SIZE)),
+        let (window, frame, under) = match &*shown {
+            Some((window, frame, under)) if !awake || seen(window) => (window, *frame, *under),
+            _ => (&self.window, NSRect::new(NSPoint::ZERO, SIZE), false),
         };
         let Some(content) = window.contentView() else {
             return;
         };
         // SAFETY: on the main thread, where the views are.
         let there = unsafe { self.view.superview() };
-        if there.is_none_or(|there| !std::ptr::eq(&raw const *there, &raw const *content)) {
-            content.addSubview(&self.view);
+        let moves = there.is_none_or(|there| !std::ptr::eq(&raw const *there, &raw const *content));
+        // One that only goes under, or comes back, stays in its window, and hears nothing of it.
+        if self.under.replace(under) != under || moves {
+            let order = if under {
+                NSWindowOrderingMode::Below
+            } else {
+                NSWindowOrderingMode::Above
+            };
+            content.addSubview_positioned_relativeTo(&self.view, order, None);
         }
         self.view.setFrame(frame);
         if awake && std::ptr::eq(&raw const **window, &raw const *self.window) {
@@ -881,6 +895,7 @@ pub fn make(
         delegate,
         awake: Cell::new(0),
         shown: RefCell::default(),
+        under: Cell::new(false),
     }
 }
 

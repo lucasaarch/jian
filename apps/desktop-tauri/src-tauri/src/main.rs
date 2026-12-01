@@ -49,7 +49,6 @@ fn main() {
             browser::browser_forget_downloads,
             browser::browser_show,
             browser::browser_hide,
-            browser::browser_picture,
             browser::browser_copy_picture,
             browser::browser_places,
             browser::browser_set_favorite,
