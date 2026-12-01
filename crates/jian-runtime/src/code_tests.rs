@@ -23,7 +23,6 @@ fn slot(root: &tempfile::TempDir, run: &str) -> MachineSlot {
             agent: "bot".to_owned(),
             run: run.to_owned(),
             thread: "thr_test".to_owned(),
-            confined: false,
         },
     )
 }

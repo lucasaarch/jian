@@ -11,7 +11,7 @@ The same tools work the same way on the gateway's own machine and on a connected
 paths start in your folder there. On a connected machine, and on somebody's own computer where the
 gateway is the desktop app, an absolute path reaches the rest of it, and there a path from `~` is in
 their home: work on a project where it is, and not on a copy. What the app keeps for itself is not
-available. Where a path is refused as outside your folder, it is.
+available.
 
 ## Find and read
 

@@ -6,8 +6,7 @@
 //!
 //! On somebody's own computer ([`LocalExecutor::with_whole_computer`]) the file tools reach what
 //! the shell does, save what the app keeps for itself: they are the better way to change a file, and
-//! held back they only send the agent to the worse one. A run without a shell is
-//! [confined](Scope::confined) there too.
+//! held back they only send the agent to the worse one.
 //!
 //! Elsewhere the file tools are confined to that folder: `..` is refused, and the real path (after links) must still be
 //! inside it, so a link the agent made cannot lead a read or a write out. The check and the use
@@ -57,8 +56,7 @@ impl LocalExecutor {
         }
     }
 
-    /// The same for somebody's own computer: the file tools of a run that has the shell reach all
-    /// of it, save `own`, what the app keeps for itself, in which an agent has only its folder.
+    /// The same for somebody's own computer: the file tools reach all of it, save `own`, what the app keeps for itself, in which an agent has only its folder.
     #[must_use]
     pub fn with_whole_computer(mut self, own: impl Into<PathBuf>) -> Self {
         self.own = Some(own.into());
@@ -103,11 +101,7 @@ impl Executor for LocalExecutor {
                 .map_err(|e| io_error("cannot open the working folder", &e))?;
             let machine: Box<dyn Machine> = Box::new(LocalMachine {
                 dir,
-                refused: self
-                    .own
-                    .as_ref()
-                    .filter(|_| !scope.confined)
-                    .map(|own| refused(own)),
+                refused: self.own.as_ref().map(|own| refused(own)),
             });
             Ok(machine)
         })

@@ -14,7 +14,6 @@ fn scope(tenant: &str, agent: &str) -> Scope {
         agent: agent.to_owned(),
         run: "r1".to_owned(),
         thread: "thr_test".to_owned(),
-        confined: false,
     }
 }
 
@@ -162,13 +161,10 @@ impl Computer {
         self.base.path().join(inner).to_string_lossy().into_owned()
     }
 
-    async fn open(&self, agent: &str, confined: bool) -> Box<dyn Machine> {
+    async fn open(&self, agent: &str) -> Box<dyn Machine> {
         LocalExecutor::new(self.base.path().join("data/work"))
             .with_whole_computer(self.base.path().join("data"))
-            .open(&Scope {
-                confined,
-                ..scope("a", agent)
-            })
+            .open(&scope("a", agent))
             .await
             .unwrap()
     }
@@ -213,7 +209,7 @@ fn edit(path: &str) -> FilesOp {
 #[tokio::test]
 async fn on_somebodys_computer_the_file_tools_reach_what_the_shell_does() {
     let computer = Computer::new();
-    let machine = computer.open("bot", false).await;
+    let machine = computer.open("bot").await;
     let there = computer.path("project/src/a.txt");
     for path in [there.as_str(), "../../../../project/src/a.txt"] {
         assert_eq!(machine.read_file(path).await.unwrap(), "plain words\n");
@@ -240,9 +236,9 @@ async fn on_somebodys_computer_the_file_tools_reach_what_the_shell_does() {
 #[tokio::test]
 async fn on_somebodys_computer_the_apps_own_data_is_out_of_reach() {
     let computer = Computer::new();
-    let other = computer.open("other", false).await;
+    let other = computer.open("other").await;
     other.write_file("theirs.txt", "their words").await.unwrap();
-    let machine = computer.open("bot", false).await;
+    let machine = computer.open("bot").await;
     let mut paths = vec![
         computer.path("data/owner.token"),
         computer.path("project/../data/owner.token"),
@@ -288,28 +284,13 @@ async fn on_somebodys_computer_the_apps_own_data_is_out_of_reach() {
 #[tokio::test]
 async fn an_agents_folder_is_its_own_wherever_the_app_keeps_it() {
     let computer = Computer::new();
-    for confined in [false, true] {
-        let machine = computer.open("bot", confined).await;
-        machine.write_file("a/b.txt", "my words").await.unwrap();
-        files_done(machine.as_ref(), read("a/b.txt")).await.unwrap();
-        let found = files_done(machine.as_ref(), search(".")).await.unwrap();
-        let FilesDone::Search { matches, .. } = found else {
-            panic!("another answer")
-        };
-        assert_eq!(matches.len(), 1, "{matches:?}");
-        files_done(machine.as_ref(), edit("a/b.txt")).await.unwrap();
-    }
-}
-
-/// A run with no shell reaches no more with its file tools than its own folder.
-#[tokio::test]
-async fn a_confined_run_stays_in_its_folder_on_somebodys_computer_too() {
-    let computer = Computer::new();
-    let machine = computer.open("bot", true).await;
-    for path in [computer.path("project/src/a.txt"), "~".to_owned()] {
-        assert!(machine.read_file(&path).await.is_err(), "{path}");
-        for op in [read(&path), search(&path)] {
-            assert!(files_done(machine.as_ref(), op).await.is_err(), "{path}");
-        }
-    }
+    let machine = computer.open("bot").await;
+    machine.write_file("a/b.txt", "my words").await.unwrap();
+    files_done(machine.as_ref(), read("a/b.txt")).await.unwrap();
+    let found = files_done(machine.as_ref(), search(".")).await.unwrap();
+    let FilesDone::Search { matches, .. } = found else {
+        panic!("another answer")
+    };
+    assert_eq!(matches.len(), 1, "{matches:?}");
+    files_done(machine.as_ref(), edit("a/b.txt")).await.unwrap();
 }
