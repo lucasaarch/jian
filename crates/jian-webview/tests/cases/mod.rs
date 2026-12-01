@@ -45,6 +45,9 @@ pub const ALL: &[(&str, Case)] = &[
     ("a_page_that_asks_something_is_read", || Box::pin(asks())),
     ("a_page_cannot_change_what_reads_it", || Box::pin(hostile())),
     ("a_page_that_never_answers_is_left", || Box::pin(stuck())),
+    ("a_page_is_closed_whatever_it_is_doing", || {
+        Box::pin(closed())
+    }),
     ("what_waits_ends_when_the_app_does", || Box::pin(stopped())),
 ];
 
@@ -320,6 +323,44 @@ async fn stuck() {
     assert!(start.elapsed() < Duration::from_secs(10));
     bad.close().await;
     good.close().await;
+}
+
+async fn closed() {
+    const SOON: Duration = Duration::from_millis(40);
+    let browser = browser();
+    let busy = html("<p>hi</p><script>setTimeout(function(){for(;;){}},50)</script>");
+    let calm = html("<p>a page that says enough to be read at once</p><script></script>");
+    for round in 0..4u64 {
+        // While it opens, at one moment or another.
+        let wait = Duration::from_millis(round * 60);
+        drop(tokio::time::timeout(wait, browser.open()).await);
+        // While it loads.
+        let mut page = browser.open().await.unwrap();
+        drop(tokio::time::timeout(Duration::from_millis(round), page.navigate(&calm)).await);
+        page.close().await;
+        // While it is asked for something it will never answer.
+        for what in 0..3 {
+            let mut page = browser.open().await.unwrap();
+            page.navigate(&busy).await.unwrap();
+            tokio::time::sleep(Duration::from_millis(100)).await;
+            match what {
+                0 => drop(tokio::time::timeout(SOON, page.text()).await),
+                1 => drop(tokio::time::timeout(SOON, page.screenshot()).await),
+                _ => drop(tokio::time::timeout(SOON, page.pdf()).await),
+            }
+            page.close().await;
+        }
+        // While it is asked for something it is about to.
+        let mut page = browser.open().await.unwrap();
+        page.navigate(&calm).await.unwrap();
+        drop(tokio::time::timeout(Duration::from_millis(round * 2), page.text()).await);
+        page.close().await;
+    }
+    let mut page = browser.open().await.unwrap();
+    page.navigate(&calm).await.unwrap();
+    assert!(page.text().await.unwrap().contains("says enough"));
+    page.close().await;
+    tokio::time::sleep(Duration::from_millis(300)).await;
 }
 
 async fn stopped() {

@@ -87,6 +87,8 @@ struct Page {
     awake: Cell<u32>,
 }
 
+/// Dropped by what takes it out of [`PAGES`], which is a turn of the thread of its own: nothing
+/// that the page itself calls holds it past its call.
 impl Drop for Page {
     fn drop(&mut self) {
         // SAFETY: a page is dropped on the thread it was made on, and nothing else has the window.
@@ -492,9 +494,10 @@ fn opened(id: u64, page: Page, reply: Option<Reply<()>>) {
         "Emulation.setDeviceMetricsOverride",
         &size,
         move |made| {
-            // Nobody waits for it any more.
+            // Nobody waits for it any more. Closed on a turn of its own and not here, which is the
+            // page's: `WebView2` does not bear being closed by what it is calling.
             if reply.send(made.map(|_| ())).is_err() {
-                close(id);
+                on_main(move || close(id));
             }
         },
     );
@@ -569,48 +572,55 @@ pub fn stop_loading(id: u64) {
 
 /// In a world of its own: the page can neither see the script nor change what it calls.
 pub fn evaluate(id: u64, script: &str, reply: Reply<String>) {
-    if let Some(page) = find(id) {
-        attempt(&page.web, script.to_owned(), reply, TRIES);
-    }
+    attempt(id, script.to_owned(), reply, TRIES);
 }
 
 /// The world is of the document that is there: one that comes in the middle takes it away, and the
 /// new one is asked.
-fn attempt(web: &ICoreWebView2, script: String, reply: Reply<String>, left: u32) {
-    let next = web.clone();
-    call(web, "Page.getFrameTree", &json!({}), move |tree| {
+///
+/// The page is looked for at every step. As it closes it answers what it still had to with an error,
+/// from inside that call, and is no longer there to be asked again: it must not be.
+fn attempt(id: u64, script: String, reply: Reply<String>, left: u32) {
+    let Some(page) = find(id) else { return };
+    call(&page.web, "Page.getFrameTree", &json!({}), move |tree| {
+        let Some(page) = find(id) else { return };
         let tree = match tree {
             Ok(tree) => tree,
             Err(error) => return drop(reply.send(Err(error))),
         };
         let world = json!({ "frameId": tree["frameTree"]["frame"]["id"], "worldName": "jian" });
-        let web = next.clone();
-        call(&next, "Page.createIsolatedWorld", &world, move |world| {
-            let world = match world {
-                Ok(world) => world["executionContextId"].clone(),
-                Err(_) if left > 1 => return attempt(&web, script, reply, left - 1),
-                Err(error) => return drop(reply.send(Err(error))),
-            };
-            let params = json!({ "expression": script, "contextId": world, "returnByValue": true });
-            let again = web.clone();
-            call(&web, "Runtime.evaluate", &params, move |said| {
-                let said = match said {
-                    Ok(said) => said,
-                    Err(_) if left > 1 => return attempt(&again, script, reply, left - 1),
+        call(
+            &page.web,
+            "Page.createIsolatedWorld",
+            &world,
+            move |world| {
+                let Some(page) = find(id) else { return };
+                let world = match world {
+                    Ok(world) => world["executionContextId"].clone(),
+                    Err(_) if left > 1 => return attempt(id, script, reply, left - 1),
                     Err(error) => return drop(reply.send(Err(error))),
                 };
-                let _ = reply.send(match said.get("exceptionDetails") {
-                    Some(details) => Err(unsupported(&format!(
-                        "the page's script failed: {}",
-                        details["text"].as_str().unwrap_or("an exception")
-                    ))),
-                    None => Ok(said["result"]["value"]
-                        .as_str()
-                        .unwrap_or("null")
-                        .to_owned()),
+                let params =
+                    json!({ "expression": script, "contextId": world, "returnByValue": true });
+                call(&page.web, "Runtime.evaluate", &params, move |said| {
+                    let said = match said {
+                        Ok(said) => said,
+                        Err(_) if left > 1 => return attempt(id, script, reply, left - 1),
+                        Err(error) => return drop(reply.send(Err(error))),
+                    };
+                    let _ = reply.send(match said.get("exceptionDetails") {
+                        Some(details) => Err(unsupported(&format!(
+                            "the page's script failed: {}",
+                            details["text"].as_str().unwrap_or("an exception")
+                        ))),
+                        None => Ok(said["result"]["value"]
+                            .as_str()
+                            .unwrap_or("null")
+                            .to_owned()),
+                    });
                 });
-            });
-        });
+            },
+        );
     });
 }
 
