@@ -233,7 +233,7 @@ fn find(id: u64) -> Option<Rc<Page>> {
     PAGES.with_borrow(|pages| pages.get(&id).cloned())
 }
 
-pub fn open(id: u64, reply: Reply<()>) {
+pub fn open(id: u64, _name: Option<String>, reply: Reply<()>) {
     let engine = ENGINE.with_borrow(|engine| match engine {
         Started::Yes(ready) => Some(ready.clone()),
         Started::Soon(_) | Started::No => None,

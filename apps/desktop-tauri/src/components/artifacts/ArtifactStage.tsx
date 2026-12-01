@@ -1,4 +1,4 @@
-import { ChevronLeft, ChevronRight, CodeXml, Expand, Eye, FileDiff, X } from 'lucide-react';
+import { ChevronLeft, ChevronRight, CodeXml, Eye, FileDiff, X } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { messageOf } from '../../hooks/threadKeys';
 import { useArtifact, useArtifactVersions } from '../../hooks/useArtifacts';
@@ -22,19 +22,16 @@ const languages: Record<string, string> = {
 
 const languageOfKind = (kind: string) => languages[kind] ?? '';
 
-/** An artifact and its versions, in the column it is put in: beside a conversation, or alone. */
+/** An artifact and its versions, in the column it is put in. */
 export function ArtifactStage({
   gatewayUrl,
   id,
   onOpen,
-  onExpand,
   onClose,
 }: {
   gatewayUrl: string;
   id: string;
   onOpen: (artifactId: string) => void;
-  /** Shows it alone, where it is beside something. */
-  onExpand?: () => void;
   onClose: () => void;
 }) {
   const [chosen, setChosen] = useState<number | null>(null);
@@ -86,9 +83,6 @@ export function ArtifactStage({
               />
             ) : null}
             {data ? <DownloadMenu gatewayUrl={gatewayUrl} detail={data} /> : null}
-            {onExpand ? (
-              <ToolbarButton icon={Expand} label="Open alone" onClick={onExpand} />
-            ) : null}
             <ArtifactMenu
               gatewayUrl={gatewayUrl}
               artifact={artifact}

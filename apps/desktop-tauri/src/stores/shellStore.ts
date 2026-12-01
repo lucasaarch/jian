@@ -4,7 +4,6 @@ import { persist } from 'zustand/middleware';
 interface ShellStore {
   sidebarOpen: boolean;
   inspectorOpen: boolean;
-  inspectorTab: 'now' | 'about';
   /** The person's own widths in pixels; null is the default. Only their resize writes them. */
   sidebarWidth: number | null;
   inspectorWidth: number | null;
@@ -16,7 +15,6 @@ export const useShellStore = create<ShellStore>()(
     (set) => ({
       sidebarOpen: true,
       inspectorOpen: false,
-      inspectorTab: 'now',
       sidebarWidth: null,
       inspectorWidth: null,
       set: (layout) => set(layout),

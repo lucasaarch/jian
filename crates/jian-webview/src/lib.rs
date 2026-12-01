@@ -15,6 +15,8 @@
 mod linux;
 #[cfg(target_os = "macos")]
 mod mac;
+#[cfg(target_os = "macos")]
+pub mod panel;
 mod session;
 #[cfg(windows)]
 mod win;

@@ -36,7 +36,7 @@ export function ShellColumn({
         initial={false}
         animate={{ paddingLeft: insetStart, paddingRight: insetEnd }}
         transition={transition}
-        className="absolute inset-x-0 top-0 z-10 grid h-11 grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-2 text-ink select-none"
+        className={`absolute inset-x-0 top-0 z-10 grid h-11 items-center gap-2 text-ink select-none ${name === 'inspector' ? 'grid-cols-[minmax(0,1fr)_auto_auto]' : 'grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)]'}`}
       >
         <div
           ref={slots.setStart}

@@ -160,7 +160,6 @@ export function mockThreads(messages: MessageView[] = [], runs: RunView[] = []) 
       unpricedCalls: 0,
     },
   });
-  mocked(api.readObjective).mockResolvedValue(null);
   mocked(api.listSchedules).mockResolvedValue({ items: [], nextCursor: null });
   mocked(listChannelAccounts).mockResolvedValue([]);
   mocked(listMachines).mockResolvedValue([]);

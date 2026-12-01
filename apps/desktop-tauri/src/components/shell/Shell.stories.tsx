@@ -91,19 +91,19 @@ export const CollapseAndResize: Story = {
     await expect(useShellStore.getState().sidebarWidth).toBeNull();
     await userEvent.keyboard('{Escape}');
     await waitFor(() => expect(screen.queryByText('Inspector body')).not.toBeVisible());
-    await userEvent.click(screen.getByRole('button', { name: 'Show inspector' }));
+    fireEvent.keyDown(document, { key: 'b', metaKey: true, ctrlKey: true, shiftKey: true });
     await waitFor(() => expect(screen.getByText('Inspector body')).toBeVisible());
   },
 };
 
-/** A view that declares no inspector has no button for one, and its choice is kept for the next. */
+/** A view that declares no inspector has none, and whether it was open is kept for the next. */
 export const InspectorComesFromTheView: Story = {
   play: async () => {
     const toggle = screen.getByRole('button', { name: 'Toggle having an inspector' });
     await userEvent.click(toggle);
-    await waitFor(() => expect(screen.queryByRole('button', { name: /inspector$/ })).toBe(toggle));
+    await waitFor(() => expect(screen.queryByText('Inspector body')).not.toBeInTheDocument());
     await userEvent.click(toggle);
-    await expect(await screen.findByRole('button', { name: 'Hide inspector' })).toBeVisible();
+    await waitFor(() => expect(screen.getByText('Inspector body')).toBeVisible());
   },
 };
 

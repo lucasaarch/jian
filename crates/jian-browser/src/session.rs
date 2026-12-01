@@ -283,6 +283,10 @@ impl Session for CdpSession {
         })
     }
 
+    fn page(&mut self) -> BoxFuture<'_, Result<Page, BrowserError>> {
+        Box::pin(async move { read::page(self).await })
+    }
+
     fn text(&mut self) -> BoxFuture<'_, Result<String, BrowserError>> {
         Box::pin(async move { read::text(self).await })
     }

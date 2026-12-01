@@ -230,11 +230,19 @@ fn everything() -> Vec<(ToolSpec, Family)> {
     ] {
         all.push((spec(name, text, &["query"]), PEOPLE));
     }
-    all.push((spec("browser_open", "Opens a web page in this run's own browser and returns its final address, title and the text on it.", &["url"]), BROWSER));
+    all.push((spec("browser_open", "Opens a web page in this conversation's browser and returns its final address, title and the text on it.", &["url"]), BROWSER));
+    all.push((
+        spec(
+            "browser_read",
+            "Reads the page open in this conversation's browser as it is now, without loading it again; the person may have moved it or signed in.",
+            &[],
+        ),
+        BROWSER,
+    ));
     all.push((
         spec(
             "browser_close",
-            "Closes this run's browser page and forgets its cookies.",
+            "Closes this conversation's browser page and forgets its cookies.",
             &[],
         ),
         BROWSER,
@@ -359,7 +367,10 @@ fn a_set_that_goes_together_is_loaded_whole() {
                 "delete_schedule",
             ],
         ),
-        ("browse a website", &["browser_open", "browser_close"]),
+        (
+            "browse a website",
+            &["browser_open", "browser_read", "browser_close"],
+        ),
         (
             "note about a person I know",
             &["people_find", "person_note"],

@@ -1,6 +1,6 @@
 import { type ReactNode, useId } from 'react';
 
-/** A part of the inspector, under its name. */
+/** A part of what a popup tells, under its name. */
 export function Section({
   title,
   action,

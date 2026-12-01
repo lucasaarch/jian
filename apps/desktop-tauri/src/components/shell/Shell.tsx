@@ -1,4 +1,4 @@
-import { PanelLeft, PanelRight } from 'lucide-react';
+import { PanelLeft } from 'lucide-react';
 import { motion, type Transition, useReducedMotion } from 'motion/react';
 import {
   type ReactNode,
@@ -157,7 +157,7 @@ export function Shell({
   );
 
   // The sidebar's button rides on its right edge, and waits after the navigation while it is away.
-  // The navigation and the inspector's button stay put. Toolbars keep clear of both.
+  // The navigation stays put. Toolbars keep clear of both.
   const desktop = tauri !== null;
   const lights =
     desktop && (platform === 'macos' || platform === 'unknown') ? TRAFFIC_LIGHTS : EDGE;
@@ -166,8 +166,7 @@ export function Shell({
   const afterNavigation = lights + navigationWidth;
   const startRoom = afterNavigation + (hasSidebar ? BUTTON + GAP : 0);
   const sidebarButton = sidebarShown ? layout.sidebar - EDGE - BUTTON : afterNavigation;
-  const endRoom = controls + (hasInspector ? BUTTON + GAP : 0);
-  const contentEnd = inspectorShown ? EDGE : endRoom;
+  const contentEnd = inspectorShown ? EDGE : controls;
   const contentStart = sidebarTakes > 0 ? EDGE : startRoom;
 
   return (
@@ -250,7 +249,7 @@ export function Shell({
               name="inspector"
               slots={inspectorSlots}
               insetStart={layout.full ? contentStart : EDGE}
-              insetEnd={endRoom}
+              insetEnd={controls}
               transition={transition}
             />
           </div>
@@ -283,17 +282,6 @@ export function Shell({
               onClick={toggleSidebar}
             />
           </motion.div>
-        ) : null}
-        {hasInspector ? (
-          <div className="absolute top-2 z-30" style={{ right: controls }}>
-            <ToolbarButton
-              icon={PanelRight}
-              label={inspectorShown ? 'Hide inspector' : 'Show inspector'}
-              shortcut={mac ? '⇧⌘B' : 'Ctrl+Shift+B'}
-              expanded={inspectorShown}
-              onClick={toggleInspector}
-            />
-          </div>
         ) : null}
       </div>
     </ShellContext.Provider>

@@ -72,6 +72,15 @@ impl Session for FakeSession {
         })
     }
 
+    fn page(&mut self) -> BoxFuture<'_, Result<Page, BrowserError>> {
+        Box::pin(async move {
+            Ok(Page {
+                url: "https://moved.example/".to_owned(),
+                title: self.name.to_owned(),
+            })
+        })
+    }
+
     fn text(&mut self) -> BoxFuture<'_, Result<String, BrowserError>> {
         Box::pin(async move { Ok(self.text.to_owned()) })
     }
@@ -175,15 +184,15 @@ async fn each_key_has_its_own_page_and_a_closed_one_is_made_again() {
     let (browser, log) = pair(Fails::Never, LONG, false);
     let pages = Sessions::new(Arc::new(browser), Duration::from_secs(60));
     let url = "https://site.example/";
-    pages.read("tenant-a/run-1", url).await.unwrap();
-    pages.read("tenant-a/run-1", url).await.unwrap();
+    pages.read("tenant-a/run-1", "name", url).await.unwrap();
+    pages.read("tenant-a/run-1", "name", url).await.unwrap();
     assert_eq!(count(&log, "obscura opened"), 1, "one key, one page");
-    pages.read("tenant-b/run-1", url).await.unwrap();
+    pages.read("tenant-b/run-1", "name", url).await.unwrap();
     assert_eq!(count(&log, "obscura opened"), 2, "a page is never shared");
     assert!(pages.close("tenant-a/run-1").await);
     assert!(!pages.close("tenant-a/run-1").await);
     assert_eq!(count(&log, "obscura closed"), 1);
-    pages.read("tenant-a/run-1", url).await.unwrap();
+    pages.read("tenant-a/run-1", "name", url).await.unwrap();
     assert_eq!(count(&log, "obscura opened"), 3);
 }
 
@@ -191,7 +200,26 @@ async fn each_key_has_its_own_page_and_a_closed_one_is_made_again() {
 async fn a_page_nobody_uses_is_closed() {
     let (browser, log) = pair(Fails::Never, LONG, false);
     let pages = Sessions::new(Arc::new(browser), Duration::from_millis(100));
-    pages.read("k", "https://site.example/").await.unwrap();
+    pages
+        .read("k", "name", "https://site.example/")
+        .await
+        .unwrap();
     tokio::time::sleep(Duration::from_millis(600)).await;
     assert_eq!(count(&log, "obscura closed"), 1);
+}
+
+#[tokio::test]
+async fn a_page_is_read_where_it_is_and_one_that_is_not_open_is_not_made() {
+    let (browser, log) = pair(Fails::Never, LONG, false);
+    let pages = Sessions::new(Arc::new(browser), Duration::from_secs(60));
+    assert_eq!(pages.current("k", "name").await.unwrap(), None);
+    assert!(log.lock().unwrap().is_empty());
+    pages
+        .read("k", "name", "https://site.example/")
+        .await
+        .unwrap();
+    let read = pages.current("k", "name").await.unwrap().unwrap();
+    assert_eq!(read.page.url, "https://moved.example/");
+    assert_eq!(read.text, LONG);
+    assert_eq!(pages.current("other", "other").await.unwrap(), None);
 }

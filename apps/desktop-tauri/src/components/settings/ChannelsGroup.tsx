@@ -1,7 +1,6 @@
 import { Plus } from 'lucide-react';
 import { useState } from 'react';
-import { useGatewayMutations } from '../../hooks/useGatewayApi';
-import { useChannels } from '../../hooks/useInspector';
+import { useChannels, useGatewayMutations } from '../../hooks/useGatewayApi';
 import { listChannelAccounts, readChannelState } from '../../platform/gatewayApi';
 import { Button } from '../Button';
 import { ChannelStep } from '../creation/ChannelStep';

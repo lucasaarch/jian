@@ -25,3 +25,42 @@ export const opensAtLogin = (): Promise<boolean> => invoke('plugin:autostart|is_
 
 export const openAtLogin = (open: boolean): Promise<void> =>
   invoke(`plugin:autostart|${open ? 'enable' : 'disable'}`);
+
+/** A part of the window, in its points. */
+export interface Place {
+  left: number;
+  top: number;
+  width: number;
+  height: number;
+}
+
+export interface PageState {
+  url: string;
+  title: string;
+  loading: boolean;
+  canGoBack: boolean;
+  canGoForward: boolean;
+}
+
+/** What there is to say of a conversation's page, when there is one. */
+export const pageState = (page: string): Promise<PageState | null> =>
+  invoke('page_state', { page });
+
+/** Sends it somewhere, and makes it when there is none. Whether it could. */
+export const goToPage = (page: string, url: string): Promise<boolean> =>
+  invoke('page_go', { page, url });
+
+export const actOnPage = (
+  page: string,
+  act: 'back' | 'forward' | 'reload' | 'stop',
+): Promise<void> => invoke('page_act', { page, act });
+
+/** Shows it over a part of the window, and takes away any other that is shown. */
+export const showPage = (page: string, at: Place): Promise<boolean> =>
+  invoke('page_show', { page, at });
+
+export const hidePage = (): Promise<void> => invoke('page_hide');
+
+/** It as it looks, as the address of a picture. */
+export const picturePage = (page: string): Promise<string | null> =>
+  invoke('page_picture', { page });

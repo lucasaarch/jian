@@ -2,8 +2,13 @@ import type { ActivityKind, AgentSummary } from '@jian/protocol';
 import { motion, useReducedMotion } from 'motion/react';
 import { useMemo, useState } from 'react';
 import { useFiles } from '../../hooks/useFiles';
-import { useContextFill } from '../../hooks/useInspector';
-import { useAccount, useAgentModel, useHome, useThread } from '../../hooks/useThreads';
+import {
+  useAccount,
+  useAgentModel,
+  useContextFill,
+  useHome,
+  useThread,
+} from '../../hooks/useThreads';
 import { blocksOf, isAsking } from '../../lib/blocks';
 import { keepingPace, modelOf } from '../../lib/efforts';
 import { sentence } from '../../lib/format';

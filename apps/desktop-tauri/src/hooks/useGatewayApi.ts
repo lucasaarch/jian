@@ -11,6 +11,7 @@ import {
   activateProvider,
   createAgent,
   createChannelAccount,
+  listChannelAccounts,
   loadGatewaySetup,
   readCodexDeviceLoginStatus,
   saveProvider,
@@ -37,6 +38,14 @@ export function useGatewaySetup(gatewayUrl: string, enabled: boolean) {
     enabled,
   });
 }
+
+export const useChannels = (gatewayUrl: string, agentId: string) =>
+  useQuery({
+    queryKey: gatewayQueryKeys.channels(gatewayUrl, agentId),
+    queryFn: ({ signal }) => listChannelAccounts(gatewayUrl, agentId, signal),
+    // A build without channels has no such route, and asking again does not make one.
+    retry: false,
+  });
 
 export function useCodexDeviceLoginStatus(
   gatewayUrl: string,

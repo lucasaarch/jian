@@ -9,14 +9,16 @@
 //! knows nothing of the app: it is not one of Tauri's windows, and has none of its commands.
 
 use std::cell::{Cell, RefCell};
-use std::collections::HashMap;
+use std::collections::{BTreeSet, HashMap};
 use std::ffi::c_void;
 use std::fmt::Write as _;
 use std::path::Path;
-use std::rc::Rc;
+use std::rc::{Rc, Weak};
+use std::sync::{Mutex, PoisonError};
+use std::time::Duration;
 
 use block2::RcBlock;
-use dispatch2::DispatchQueue;
+use dispatch2::{DispatchQueue, DispatchTime};
 use jian_browser::{BrowserError, VIEWPORT};
 use objc2::rc::Retained;
 use objc2::runtime::{AnyObject, Bool, NSObject, NSObjectProtocol, ProtocolObject};
@@ -26,8 +28,8 @@ use objc2::{
 use objc2_app_kit::{
     NSBackingStoreType, NSBitmapImageFileType, NSBitmapImageRep, NSColor, NSFloatingWindowLevel,
     NSImage, NSPrintInfo, NSPrintJobSavingURL, NSPrintOperation, NSPrintSaveJob,
-    NSPrintingPaginationMode, NSWindow, NSWindowCollectionBehavior, NSWindowSharingType,
-    NSWindowStyleMask,
+    NSPrintingPaginationMode, NSWindow, NSWindowCollectionBehavior, NSWindowOcclusionState,
+    NSWindowSharingType, NSWindowStyleMask,
 };
 use objc2_foundation::{
     NSDictionary, NSError, NSMutableDictionary, NSNumber, NSPoint, NSRect, NSSize, NSString, NSURL,
@@ -36,11 +38,12 @@ use objc2_foundation::{
 use objc2_web_kit::{
     WKAudiovisualMediaTypes, WKContentWorld, WKFrameInfo, WKInactiveSchedulingPolicy,
     WKMediaCaptureType, WKNavigation, WKNavigationAction, WKNavigationActionPolicy,
-    WKNavigationDelegate, WKNavigationResponse, WKNavigationResponsePolicy, WKPermissionDecision,
-    WKSecurityOrigin, WKSnapshotConfiguration, WKUIDelegate, WKWebView, WKWebViewConfiguration,
-    WKWebsiteDataStore,
+    WKNavigationDelegate, WKNavigationResponse, WKNavigationResponsePolicy, WKNavigationType,
+    WKPermissionDecision, WKSecurityOrigin, WKSnapshotConfiguration, WKUIDelegate, WKWebView,
+    WKWebViewConfiguration, WKWebsiteDataStore, WKWindowFeatures,
 };
 
+use crate::panel::{Act, State};
 use crate::session::{A_FILE, ONLY_WEB, Reply, may_open};
 
 /// What Safari adds to the name every web view says it has. Sites refuse one that says less.
@@ -55,9 +58,19 @@ const SIZE: NSSize = NSSize {
     height: VIEWPORT.1 as f64,
 };
 
+/// How long a page the person put away is kept, should they or the agent come back to it.
+const KEPT: Duration = Duration::from_mins(10);
+
+/// The names of the pages there are, for who is not on the main thread.
+static NAMES: Mutex<BTreeSet<String>> = Mutex::new(BTreeSet::new());
+
 thread_local! {
-    /// Only the main thread's has anything in it.
+    /// Only the main thread's has anything in these. The agents'.
     static PAGES: RefCell<HashMap<u64, Rc<Page>>> = RefCell::default();
+    /// Every page with a name, whoever holds it: the agent, the person or both.
+    static NAMED: RefCell<HashMap<String, Weak<Page>>> = RefCell::default();
+    /// The person's, with how often each was put away or shown.
+    static HELD: RefCell<HashMap<String, (Rc<Page>, u64)>> = RefCell::default();
     static PRINTING: RefCell<HashMap<u64, Printing>> = RefCell::default();
 }
 
@@ -75,10 +88,49 @@ struct Page {
     delegate: Retained<Delegate>,
     /// How many are reading it.
     awake: Cell<u32>,
+    name: Option<String>,
+    /// Where the person has it in front of them: a window of the app's, and where in it.
+    shown: RefCell<Option<(Retained<NSWindow>, NSRect)>>,
+}
+
+impl Page {
+    /// Puts the view where it belongs now. Before the person, unless it is being read and they do
+    /// not have it in sight, where it would be slowed as one nobody sees.
+    fn settle(&self) {
+        let shown = self.shown.borrow();
+        let awake = self.awake.get() > 0;
+        let seen = |window: &NSWindow| {
+            window
+                .occlusionState()
+                .contains(NSWindowOcclusionState::Visible)
+        };
+        let (window, frame) = match &*shown {
+            Some((window, frame)) if !awake || seen(window) => (window, *frame),
+            _ => (&self.window, NSRect::new(NSPoint::ZERO, SIZE)),
+        };
+        let Some(content) = window.contentView() else {
+            return;
+        };
+        // SAFETY: on the main thread, where the views are.
+        let there = unsafe { self.view.superview() };
+        if there.is_none_or(|there| !std::ptr::eq(&raw const *there, &raw const *content)) {
+            content.addSubview(&self.view);
+        }
+        self.view.setFrame(frame);
+        if awake && std::ptr::eq(&raw const **window, &raw const *self.window) {
+            // Without the app coming to the front, which is the person's.
+            self.window.orderFrontRegardless();
+        } else {
+            self.window.orderOut(None);
+        }
+    }
 }
 
 impl Drop for Page {
     fn drop(&mut self) {
+        if let Some(name) = &self.name {
+            names().remove(name);
+        }
         self.window.orderOut(None);
         // SAFETY: the view and the window live on the main thread, where every page is dropped.
         unsafe {
@@ -196,9 +248,27 @@ define_class!(
         }
     }
 
-    // SAFETY: the signatures are the protocol's. A page that asks for a window gets none, and what
-    // it says in a dialog is dismissed: that is what WebKit does when nobody implements them.
+    // SAFETY: the signatures are the protocol's. What a page says in a dialog is dismissed: that is
+    // what `WebKit` does when nobody implements them.
     unsafe impl WKUIDelegate for Delegate {
+        /// No window is made. What a person follows opens in the page they have.
+        #[unsafe(method_id(webView:createWebViewWithConfiguration:forNavigationAction:windowFeatures:))]
+        fn window(
+            &self,
+            view: &WKWebView,
+            _: &WKWebViewConfiguration,
+            action: &WKNavigationAction,
+            _: &WKWindowFeatures,
+        ) -> Option<Retained<WKWebView>> {
+            // SAFETY: both are WebKit's, alive for this call and on this thread.
+            unsafe {
+                if action.navigationType() == WKNavigationType::LinkActivated {
+                    view.loadRequest(&action.request());
+                }
+            }
+            None
+        }
+
         #[unsafe(method(webView:requestMediaCapturePermissionForOrigin:initiatedByFrame:type:decisionHandler:))]
         fn capture(
             &self,
@@ -251,11 +321,42 @@ fn page<T>(id: u64, reply: Reply<T>) -> Option<(Rc<Page>, Reply<T>)> {
     found.map(|page| (page, reply))
 }
 
-pub fn open(id: u64, reply: Reply<()>) {
+fn names() -> std::sync::MutexGuard<'static, BTreeSet<String>> {
+    NAMES.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+pub fn has(name: &str) -> bool {
+    names().contains(name)
+}
+
+fn named(name: &str) -> Option<Rc<Page>> {
+    NAMED.with_borrow(|named| named.get(name).and_then(Weak::upgrade))
+}
+
+/// The page of that name, made now if there is none.
+fn named_or_new(mtm: MainThreadMarker, name: String) -> Rc<Page> {
+    if let Some(page) = named(&name) {
+        return page;
+    }
+    let mut page = make(mtm);
+    page.name = Some(name.clone());
+    let page = Rc::new(page);
+    names().insert(name.clone());
+    NAMED.with_borrow_mut(|named| {
+        named.retain(|_, page| page.strong_count() > 0);
+        named.insert(name, Rc::downgrade(&page));
+    });
+    page
+}
+
+pub fn open(id: u64, name: Option<String>, reply: Reply<()>) {
     let Some(mtm) = MainThreadMarker::new() else {
         return;
     };
-    let page = Rc::new(make(mtm));
+    let page = match name {
+        Some(name) => named_or_new(mtm, name),
+        None => Rc::new(make(mtm)),
+    };
     PAGES.with_borrow_mut(|pages| pages.insert(id, page));
     let _ = reply.send(Ok(()));
 }
@@ -292,6 +393,8 @@ fn make(mtm: MainThreadMarker) -> Page {
         window,
         delegate,
         awake: Cell::new(0),
+        name: None,
+        shown: RefCell::default(),
     }
 }
 
@@ -337,11 +440,8 @@ pub fn awake(id: u64, one_more: bool) {
         before.saturating_sub(1)
     };
     page.awake.set(now);
-    if before == 0 && now > 0 {
-        // Without the app coming to the front, which is the person's.
-        page.window.orderFrontRegardless();
-    } else if before > 0 && now == 0 {
-        page.window.orderOut(None);
+    if (before == 0) != (now == 0) {
+        page.settle();
     }
 }
 
@@ -349,9 +449,7 @@ pub fn load(id: u64, url: &str, reply: Reply<()>) {
     let Some((page, reply)) = page(id, reply) else {
         return;
     };
-    // Parsed first, for a host in another alphabet, which is not percent-encoded.
-    let parsed = url::Url::parse(url).map_or_else(|_| url.to_owned(), String::from);
-    let Some(address) = NSURL::URLWithString(&NSString::from_str(&strict(&parsed))) else {
+    let Some(request) = request(url) else {
         let _ = reply.send(Err(BrowserError::Blocked("that is not an address".into())));
         return;
     };
@@ -359,10 +457,14 @@ pub fn load(id: u64, url: &str, reply: Reply<()>) {
     waiting.refused.set(None);
     waiting.load.set(Some(reply));
     // SAFETY: on the main thread, where the view lives.
-    unsafe {
-        page.view
-            .loadRequest(&NSURLRequest::requestWithURL(&address))
-    };
+    unsafe { page.view.loadRequest(&request) };
+}
+
+fn request(url: &str) -> Option<Retained<NSURLRequest>> {
+    // Parsed first, for a host in another alphabet, which is not percent-encoded.
+    let parsed = url::Url::parse(url).map_or_else(|_| url.to_owned(), String::from);
+    let address = NSURL::URLWithString(&NSString::from_str(&strict(&parsed)))?;
+    Some(NSURLRequest::requestWithURL(&address))
 }
 
 /// `url` with nothing in it that `NSURL` has to encode. Given one such character, some versions of
@@ -439,7 +541,18 @@ pub fn evaluate(id: u64, script: &str, reply: Reply<String>) {
 }
 
 pub fn screenshot(id: u64, reply: Reply<Vec<u8>>) {
-    let (Some((page, reply)), Some(mtm)) = (page(id, reply), MainThreadMarker::new()) else {
+    if let Some((page, reply)) = page(id, reply) {
+        draw(
+            &page,
+            Some(SIZE.width / page.window.backingScaleFactor()),
+            reply,
+        );
+    }
+}
+
+/// The page as it looks, `wide` points wide, or as wide as it is.
+fn draw(page: &Page, wide: Option<f64>, reply: Reply<Vec<u8>>) {
+    let Some(mtm) = MainThreadMarker::new() else {
         return;
     };
     let reply = Cell::new(Some(reply));
@@ -449,11 +562,10 @@ pub fn screenshot(id: u64, reply: Reply<Vec<u8>>) {
         let drawn = unsafe { image.as_ref() }.and_then(png);
         let _ = reply.send(drawn.ok_or_else(|| unsupported("the page could not be drawn")));
     });
-    let wide = SIZE.width / page.window.backingScaleFactor();
     // SAFETY: on the main thread; WebKit copies the block, and calls it there once.
     unsafe {
         let how = WKSnapshotConfiguration::new(mtm);
-        how.setSnapshotWidth(Some(&NSNumber::new_f64(wide)));
+        how.setSnapshotWidth(wide.map(NSNumber::new_f64).as_deref());
         page.view
             .takeSnapshotWithConfiguration_completionHandler(Some(&how), &done);
     }
@@ -539,8 +651,125 @@ pub fn close(id: u64) {
     }
 }
 
+/// What the person sees of a page, beside it.
+pub fn state(name: &str) -> Option<State> {
+    let page = named(name)?;
+    let view = &page.view;
+    // SAFETY: on the main thread, where the view lives.
+    unsafe {
+        Some(State {
+            url: view
+                .URL()
+                .and_then(|url| url.absoluteString())
+                .map_or_else(String::new, |url| url.to_string()),
+            title: view.title().map_or_else(String::new, |t| t.to_string()),
+            loading: view.isLoading(),
+            back: view.canGoBack(),
+            forward: view.canGoForward(),
+        })
+    }
+}
+
+/// Sends the page of that name somewhere, and makes it when there is none.
+pub fn go(name: &str, url: &str) -> bool {
+    let (Some(request), Some(mtm)) = (request(url), MainThreadMarker::new()) else {
+        return false;
+    };
+    let page = named_or_new(mtm, name.to_owned());
+    hold(name, &page);
+    // SAFETY: on the main thread, where the view lives.
+    unsafe { page.view.loadRequest(&request) };
+    true
+}
+
+pub fn act(name: &str, act: Act) {
+    let Some(page) = named(name) else { return };
+    let view = &page.view;
+    // SAFETY: on the main thread, where the view lives.
+    unsafe {
+        match act {
+            Act::Back => drop(view.goBack()),
+            Act::Forward => drop(view.goForward()),
+            Act::Reload => drop(view.reload()),
+            Act::Stop => view.stopLoading(),
+        }
+    }
+}
+
+/// The person's, and counted once more: what was to let go of it before no longer does.
+fn hold(name: &str, page: &Rc<Page>) -> u64 {
+    HELD.with_borrow_mut(|held| {
+        let count = held.get(name).map_or(0, |(_, count)| *count) + 1;
+        held.insert(name.to_owned(), (Rc::clone(page), count));
+        count
+    })
+}
+
+/// Shows the page of that name in a window of the app's and no other there. `at` is from the
+/// window's top left, in points.
+///
+/// # Safety
+/// `window` is an `NSWindow` that is alive.
+pub unsafe fn show(name: &str, window: *mut c_void, at: [f64; 4]) -> bool {
+    let Some(page) = named(name) else {
+        return false;
+    };
+    // SAFETY: the caller's.
+    let Some(window) = (unsafe { Retained::retain(window.cast::<NSWindow>()) }) else {
+        return false;
+    };
+    hide_others(Some(name));
+    hold(name, &page);
+    let [left, top, wide, tall] = at;
+    let content = window.contentView();
+    let height = content
+        .as_ref()
+        .map_or(0.0, |view| view.bounds().size.height);
+    let flipped = content.is_some_and(|view| view.isFlipped());
+    let top = if flipped { top } else { height - top - tall };
+    let frame = NSRect::new(NSPoint::new(left, top), NSSize::new(wide, tall));
+    page.shown.replace(Some((window, frame)));
+    page.settle();
+    true
+}
+
+/// Takes away whatever is shown.
+pub fn hide() {
+    hide_others(None);
+}
+
+fn hide_others(but: Option<&str>) {
+    let shown: Vec<(String, Rc<Page>)> = HELD.with_borrow(|held| {
+        held.iter()
+            .filter(|(name, (page, _))| Some(name.as_str()) != but && page.shown.borrow().is_some())
+            .map(|(name, (page, _))| (name.clone(), Rc::clone(page)))
+            .collect()
+    });
+    for (name, page) in shown {
+        page.shown.replace(None);
+        page.settle();
+        let count = hold(&name, &page);
+        let later = DispatchTime::try_from(KEPT).unwrap_or(DispatchTime::FOREVER);
+        let _ = DispatchQueue::main().after(later, move || {
+            let gone = HELD.with_borrow_mut(|held| {
+                let same = held.get(&name).is_some_and(|(_, now)| *now == count);
+                same.then(|| held.remove(&name)).flatten()
+            });
+            drop(gone);
+        });
+    }
+}
+
+/// The page as it looks, for what is to be drawn over it.
+pub fn picture(name: &str, reply: Reply<Vec<u8>>) {
+    if let Some(page) = named(name) {
+        draw(&page, None, reply);
+    }
+}
+
 /// Every page is closed, on the thread they live on.
 pub fn end() {
+    HELD.take();
     for page in PAGES.take().into_values() {
         page.delegate.ivars().loaded(Err(BrowserError::Closed));
     }

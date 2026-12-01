@@ -5,7 +5,7 @@ import { Nothing, quiet, Section } from './Section';
 const onAdd = fn();
 
 const meta = {
-  title: 'Components/Inspector/Section',
+  title: 'Components/Chat/Section',
   component: Section,
   args: { title: 'Schedules', children: <Nothing>Nothing is scheduled.</Nothing> },
   decorators: [

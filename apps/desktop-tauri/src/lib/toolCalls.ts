@@ -43,6 +43,8 @@ const done: Record<string, string> = {
   use_tools: 'Ran a plan',
   find_tools: 'Looked for tools',
   browser_open: 'Opened',
+  browser_read: 'Read the page',
+  browser_close: 'Closed the page',
   use_machine: 'Moved to',
   save_schedule: 'Scheduled',
   list_schedules: 'Looked at the schedules',

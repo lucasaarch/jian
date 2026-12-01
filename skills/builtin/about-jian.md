@@ -76,8 +76,11 @@ model providers directly, and a server only if they choose to run one.
   when it is quit, with Quit Jian in the menu bar or tray. Settings, General has Open at login. Quitting
   ends what agents are doing within seconds. While one works the computer does not go to sleep by
   itself; asleep, it runs nothing.
-- In the desktop app agents read pages with a browser nobody sees, which knows none of the person's
-  sign-ins: the system's own, WebKit on macOS and Linux and WebView2 on Windows. A page it cannot run
+- In the desktop app agents read pages with the system's own browser, WebKit on macOS and Linux and
+  WebView2 on Windows, which knows none of the person's sign-ins. Each conversation has one page, which
+  goes on from message to message and is gone some minutes after nobody uses it. On macOS the globe at
+  the top of a conversation shows that page beside it: the person can use it, sign in there and ask for
+  it to be read. An agent does not click or type in it. A page it cannot run
   is tried in the Chrome, Edge, Brave or Chromium that is installed. Commands find what the person's own shell finds; a change to that is in force the
   second time the app is opened after it.
 - While the desktop app is not in front, the system notifies of what an agent leaves there: its answer,

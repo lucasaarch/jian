@@ -6,7 +6,7 @@ export function Toaster() {
     <SonnerToaster
       position="top-right"
       // Below the 2.75rem toolbar, so a toast never covers the window controls.
-      offset={{ top: '3.5rem', right: '1rem' }}
+      offset={{ top: '3.5rem', right: 'calc(1rem + var(--beside, 0px))' }}
       mobileOffset={{ top: '3.5rem' }}
       containerAriaLabel="Notifications"
       closeButton

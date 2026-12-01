@@ -6,8 +6,6 @@ export const keys = {
   activity: (url: string) => ['gateway', url, 'threads', 'activity'] as const,
   context: (url: string, id: string, agentId: string) =>
     ['gateway', url, 'threads', id, 'context', agentId] as const,
-  objective: (url: string, id: string, agentId: string) =>
-    ['gateway', url, 'threads', id, 'objective', agentId] as const,
   home: (url: string, agentId: string) => ['gateway', url, 'agents', agentId, 'home'] as const,
   artifacts: (url: string) => ['gateway', url, 'artifacts'] as const,
   artifact: (url: string, id: string, version: number | null) =>

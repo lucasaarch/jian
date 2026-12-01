@@ -1,5 +1,6 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod browser;
 mod gateway;
 mod notices;
 #[cfg(unix)]
@@ -33,7 +34,13 @@ fn main() {
             jian_desktop_tauri::commands::save_download,
             window::drawn,
             notices::notifies,
-            notices::set_notifies
+            notices::set_notifies,
+            browser::page_state,
+            browser::page_go,
+            browser::page_act,
+            browser::page_show,
+            browser::page_hide,
+            browser::page_picture
         ])
         .setup(|app| {
             #[cfg(not(target_os = "macos"))]

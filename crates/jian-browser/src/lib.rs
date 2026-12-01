@@ -92,12 +92,28 @@ pub trait Browser: Send + Sync {
     /// A new page in a new browser context: its cookies, storage and cache are its own and are
     /// gone when it closes. Starts the program if it is not running.
     fn open(&self) -> BoxFuture<'_, Result<Box<dyn Session>, BrowserError>>;
+
+    /// The page of that name, where the engine has one a person sees too, and a new one otherwise.
+    fn open_named<'a>(
+        &'a self,
+        _name: &'a str,
+    ) -> BoxFuture<'a, Result<Box<dyn Session>, BrowserError>> {
+        self.open()
+    }
+
+    /// Whether there is a page of that name, which the person may have opened.
+    fn has(&self, _name: &str) -> bool {
+        false
+    }
 }
 
 /// One page in its own context.
 pub trait Session: Send {
     /// Loads `url` (http, https or a `data:` document) and waits for it to finish loading.
     fn navigate<'a>(&'a mut self, url: &'a str) -> BoxFuture<'a, Result<Page, BrowserError>>;
+
+    /// Where the page is now, which is not where it was sent when it or the person moved it.
+    fn page(&mut self) -> BoxFuture<'_, Result<Page, BrowserError>>;
 
     /// The text a person would read on the page, at most [`MAX_TEXT_CHARS`] characters.
     fn text(&mut self) -> BoxFuture<'_, Result<String, BrowserError>>;

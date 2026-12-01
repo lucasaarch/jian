@@ -47,18 +47,6 @@ export const runsOf = ({ runs }: Activity, agentId: string) =>
 export const latestRun = ({ runs }: Activity, agentId: string, threadId: string | undefined) =>
   runs.find((run) => run.agentId === agentId && run.threadId === threadId);
 
-/** The conversations an agent has with the person apart from its home, the newest first. */
-export const workThreadsOf = ({ threads }: Activity, agentId: string, homeId: string) =>
-  threads
-    .filter(
-      ({ id, kind, parentThreadId, participants }) =>
-        kind === 'dm' &&
-        id !== homeId &&
-        !parentThreadId &&
-        participants.some((who) => who.kind === 'agent' && who.id === agentId),
-    )
-    .sort((a, b) => b.seq - a.seq);
-
 /** What an agent has going apart from its home. `open` is there while it is looked at. */
 export function worksOf(
   activity: Activity,

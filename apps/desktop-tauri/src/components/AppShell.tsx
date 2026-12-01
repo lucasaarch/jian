@@ -5,12 +5,11 @@ import { useNavigation } from '../hooks/useNavigation';
 import { useActivity, useLiveThreads, useLooking, useNotices } from '../hooks/useThreads';
 import { contentPlace, whereOf } from '../lib/places';
 import { mac } from '../lib/platform';
-import { useShellStore } from '../stores/shellStore';
 import { ArtifactStage } from './artifacts/ArtifactStage';
 import { ArtifactsPage } from './artifacts/ArtifactsPage';
 import { Button } from './Button';
+import { ConversationBrowser } from './browser/ConversationBrowser';
 import { AgentHome } from './chat/AgentHome';
-import { AgentInspector } from './inspector/AgentInspector';
 import { AgentPage, type AgentPart } from './settings/AgentPage';
 import { AgentSkillsPage } from './settings/AgentSkillsPage';
 import { MemoriesPage } from './settings/MemoriesPage';
@@ -20,7 +19,7 @@ import { SettingsNav } from './settings/SettingsNav';
 import { HistoryButtons } from './shell/HistoryButtons';
 import { Pages } from './shell/Pages';
 import { Shell } from './shell/Shell';
-import { Inspector, Sidebar, ToolbarItem } from './shell/slots';
+import { Sidebar, ToolbarItem } from './shell/slots';
 import { AgentList } from './sidebar/AgentList';
 
 export function AppShell({
@@ -48,13 +47,6 @@ export function AppShell({
   const { root, agentId, part, folderId, page } = whereOf(navigation.place);
   const settingsOpen = root === 'settings';
   const artifactsOpen = root === 'artifacts';
-  // Beside what is being said, and gone with it.
-  const [beside, setBeside] = useState<{ place: string; id: string } | null>(null);
-  const besideId = beside?.place === navigation.place ? beside.id : null;
-  const openBeside = (id: string) => {
-    setBeside({ place: navigation.place, id });
-    useShellStore.getState().set({ inspectorOpen: true });
-  };
   const create = () => onCreateAgent(navigation.place);
   const configure = (id: string, to?: AgentPart) =>
     navigation.go(to ? `${id}/settings/${to}` : `${id}/settings`);
@@ -71,9 +63,9 @@ export function AppShell({
   // Where Back leads, however many pages of the settings were seen.
   const [before, setBefore] = useState(navigation.place);
   if (!settingsOpen && before !== navigation.place) setBefore(navigation.place);
-  // And where an artifact that is alone was opened from.
+  // And where an artifact was opened from: a conversation, or the list of them.
   const [list, setList] = useState('artifacts');
-  if (artifactsOpen && !part && list !== navigation.place) setList(navigation.place);
+  if (!(artifactsOpen && part) && list !== navigation.place) setList(navigation.place);
   const openArtifact = (id: string) => navigation.go(`artifacts/${id}`);
   const openSettings = useEffectEvent((event: KeyboardEvent) => {
     if (event.defaultPrevented || event.key !== ',' || !(mac ? event.metaKey : event.ctrlKey))
@@ -157,7 +149,7 @@ export function AppShell({
         threadId={openThreadId}
         entering={entering}
         onOpenThread={openThread}
-        onOpenArtifact={openBeside}
+        onOpenArtifact={openArtifact}
       />
     );
   };
@@ -222,36 +214,8 @@ export function AppShell({
           {title}
         </span>
       </ToolbarItem>
-      {selected && !settingsOpen && !configuring ? (
-        <Inspector>
-          <Pages
-            place={
-              besideId
-                ? { view: besideId, depth: 2, order: 0 }
-                : { view: selected.id, depth: 1, order: agents.indexOf(selected) }
-            }
-          >
-            {besideId ? (
-              <ArtifactStage
-                gatewayUrl={gatewayUrl}
-                id={besideId}
-                onOpen={openBeside}
-                onExpand={() => openArtifact(besideId)}
-                onClose={() => setBeside(null)}
-              />
-            ) : (
-              <AgentInspector
-                gatewayUrl={gatewayUrl}
-                agent={selected}
-                threadId={openThreadId}
-                onOpenThread={openThread}
-                onManageSchedules={
-                  selected.canManage ? () => configure(selected.id, 'schedules') : undefined
-                }
-              />
-            )}
-          </Pages>
-        </Inspector>
+      {selected && looking ? (
+        <ConversationBrowser gatewayUrl={gatewayUrl} agent={selected} threadId={openThreadId} />
       ) : null}
       <Pages place={place}>{content()}</Pages>
     </Shell>

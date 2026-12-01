@@ -59,18 +59,36 @@ impl Browser for WebView {
     }
 
     fn open(&self) -> BoxFuture<'_, Result<Box<dyn Session>, BrowserError>> {
+        self.make(None)
+    }
+
+    #[cfg(target_os = "macos")]
+    fn open_named<'a>(
+        &'a self,
+        name: &'a str,
+    ) -> BoxFuture<'a, Result<Box<dyn Session>, BrowserError>> {
+        self.make(Some(name.to_owned()))
+    }
+
+    #[cfg(target_os = "macos")]
+    fn has(&self, name: &str) -> bool {
+        system::has(name)
+    }
+}
+
+impl WebView {
+    fn make(&self, name: Option<String>) -> BoxFuture<'_, Result<Box<dyn Session>, BrowserError>> {
         Box::pin(async move {
             // Made before it is asked for: if nobody waits for the answer, its drop closes it.
             let session = WebSession {
                 id: NEXT.fetch_add(1, Ordering::Relaxed),
                 stop: self.stop.clone(),
-                at: None,
                 awake: None,
             };
             let id = session.id;
             let late = || BrowserError::Launch("the app did not open a page in time".to_owned());
             session
-                .ask(COMMAND, late, move |reply| system::open(id, reply))
+                .ask(COMMAND, late, move |reply| system::open(id, name, reply))
                 .await?;
             Ok(Box::new(session) as Box<dyn Session>)
         })
@@ -80,8 +98,6 @@ impl Browser for WebView {
 struct WebSession {
     id: u64,
     stop: CancellationToken,
-    /// The address it was last told to open, without its fragment.
-    at: Option<String>,
     /// From a page's load to the first thing asked of it: let go between the two, it would take a
     /// moment to draw itself again, and what reads it would find it still.
     awake: Option<Awake>,
@@ -162,14 +178,13 @@ impl Session for WebSession {
         Box::pin(async move {
             NetworkPolicy::AnyNetwork.check(url, false).await?;
             let awake = self.awake();
-            let (page, fragment) = match url.split_once('#') {
-                Some((page, _)) => (page, true),
-                None => (url, false),
-            };
-            if fragment && self.at.as_deref() == Some(page) {
-                self.load(BLANK).await?;
+            if let Some((page, _)) = url.split_once('#') {
+                // Asked, as the page may have moved, by itself or by the person.
+                let now = read::page(self).await?.url;
+                if now.split('#').next() == Some(page) {
+                    self.load(BLANK).await?;
+                }
             }
-            self.at = Some(page.to_owned());
             self.load(url).await?;
             let page = read::page(self).await?;
             // Some versions of macOS end a load that was refused with no page as one that went well.
@@ -181,6 +196,10 @@ impl Session for WebSession {
             self.awake = Some(awake);
             Ok(page)
         })
+    }
+
+    fn page(&mut self) -> BoxFuture<'_, Result<Page, BrowserError>> {
+        Box::pin(async move { read::page(self).await })
     }
 
     fn text(&mut self) -> BoxFuture<'_, Result<String, BrowserError>> {

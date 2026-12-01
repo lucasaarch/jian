@@ -1,5 +1,8 @@
 //! What a page of the system's web view must do.
 
+#[cfg(target_os = "macos")]
+mod panel;
+
 use std::path::Path;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
@@ -47,6 +50,10 @@ pub const ALL: &[(&str, Case)] = &[
     ("a_page_that_never_answers_is_left", || Box::pin(stuck())),
     ("a_page_is_closed_whatever_it_is_doing", || {
         Box::pin(closed())
+    }),
+    #[cfg(target_os = "macos")]
+    ("the_person_and_the_agent_have_one_page", || {
+        Box::pin(panel::shared())
     }),
     ("what_waits_ends_when_the_app_does", || Box::pin(stopped())),
 ];

@@ -46,6 +46,7 @@ import {
   openHome,
   postMessage,
   readAgentModel,
+  readContext,
   readThreadSummary,
   saveAgentModel,
   setThreadMachine,
@@ -197,9 +198,6 @@ function apply(client: QueryClient, url: string, delta: DeltaPayload) {
           queryKey: keys.context(url, delta.threadId, delta.agentId),
         });
       break;
-    case 'objective.updated':
-      client.setQueryData(keys.objective(url, delta.threadId, delta.agentId), delta);
-      break;
     case 'run.updated': {
       void client.invalidateQueries({ queryKey: keys.context(url, delta.threadId, delta.agentId) });
       const data = putRun(client, url, delta);
@@ -331,6 +329,13 @@ export const useCompact = (gatewayUrl: string, threadId: string, agentId: string
   useMutation({
     mutationFn: () => compactThread(gatewayUrl, threadId, agentId),
     onError: (error) => toast.error(messageOf(error)),
+  });
+
+/** How full a conversation is and what it took. Read again as the agent goes on. */
+export const useContextFill = (gatewayUrl: string, threadId: string, agentId: string) =>
+  useQuery({
+    queryKey: keys.context(gatewayUrl, threadId, agentId),
+    queryFn: () => readContext(gatewayUrl, threadId, agentId),
   });
 
 /** The subagents a conversation asked for, the newest first. */

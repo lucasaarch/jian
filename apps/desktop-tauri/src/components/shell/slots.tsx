@@ -24,8 +24,8 @@ export function Sidebar({ children }: { children: ReactNode }) {
 }
 
 /**
- * What the inspector holds. Declared by the view it is about, with that view's state at hand; a
- * view that declares none has no inspector, and no button for one.
+ * What the inspector holds. Declared by the view it is about, with that view's state at hand, and
+ * opened by a button of its own; a view that declares none has no inspector.
  */
 export function Inspector({ children }: { children: ReactNode }) {
   return <Column name="inspector">{children}</Column>;

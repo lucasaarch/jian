@@ -4,7 +4,6 @@ import type {
   MessagesPage,
   MessageView,
   ModelCatalog,
-  ObjectiveView,
   PostedMessage,
   RunsPage,
   RunView,
@@ -201,39 +200,6 @@ export const readContext = (
   agentId: string,
 ): Promise<ThreadContext> =>
   request(gatewayUrl, `${thread(threadId)}/context?${new URLSearchParams({ agent: agentId })}`);
-
-const objective = (threadId: string, agentId: string) =>
-  `${thread(threadId)}/agents/${encodeURIComponent(agentId)}/objective`;
-
-/** What the agent is after in the conversation, if it is after anything. */
-export const readObjective = (
-  gatewayUrl: string,
-  threadId: string,
-  agentId: string,
-): Promise<ObjectiveView | null> =>
-  request<ObjectiveView>(gatewayUrl, objective(threadId, agentId)).catch((error: unknown) => {
-    if (error instanceof GatewayError && error.status === 404) return null;
-    throw error;
-  });
-
-/** Sets it, or replaces it. An agent that is at nothing starts on it. */
-export const setObjective = (
-  gatewayUrl: string,
-  threadId: string,
-  agentId: string,
-  text: string,
-): Promise<ObjectiveView> =>
-  request(gatewayUrl, objective(threadId, agentId), {
-    method: 'PUT',
-    body: JSON.stringify({ text }),
-  });
-
-export const dropObjective = (
-  gatewayUrl: string,
-  threadId: string,
-  agentId: string,
-): Promise<ObjectiveView> =>
-  request(gatewayUrl, objective(threadId, agentId), { method: 'DELETE' });
 
 export const listSchedules = (gatewayUrl: string, agentId: string): Promise<SchedulesPage> =>
   request(gatewayUrl, `${agent(agentId)}/schedules?limit=100`);

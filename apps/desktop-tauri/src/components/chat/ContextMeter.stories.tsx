@@ -24,7 +24,7 @@ const context: ThreadContext = {
 };
 
 const meta = {
-  title: 'Components/Inspector/Context Meter',
+  title: 'Components/Chat/Context Meter',
   component: ContextMeter,
   decorators: [
     (Story) => (

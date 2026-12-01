@@ -36,8 +36,29 @@ impl Browser for WithFallback {
     }
 
     fn open(&self) -> BoxFuture<'_, Result<Box<dyn Session>, BrowserError>> {
+        self.first(self.primary.open())
+    }
+
+    fn open_named<'a>(
+        &'a self,
+        name: &'a str,
+    ) -> BoxFuture<'a, Result<Box<dyn Session>, BrowserError>> {
+        self.first(self.primary.open_named(name))
+    }
+
+    fn has(&self, name: &str) -> bool {
+        self.primary.has(name)
+    }
+}
+
+impl WithFallback {
+    /// The page `primary` opens, with the second engine behind it.
+    fn first<'a>(
+        &'a self,
+        primary: BoxFuture<'a, Result<Box<dyn Session>, BrowserError>>,
+    ) -> BoxFuture<'a, Result<Box<dyn Session>, BrowserError>> {
         Box::pin(async move {
-            let current = self.primary.open().await;
+            let current = primary.await;
             match (current, &self.fallback) {
                 (Ok(current), fallback) => Ok(Box::new(Fallback {
                     current,
@@ -93,6 +114,10 @@ impl Session for Fallback {
                 other => other,
             }
         })
+    }
+
+    fn page(&mut self) -> BoxFuture<'_, Result<Page, BrowserError>> {
+        self.current.page()
     }
 
     fn text(&mut self) -> BoxFuture<'_, Result<String, BrowserError>> {

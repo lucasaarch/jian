@@ -98,7 +98,7 @@ fn find(id: u64) -> Option<Rc<Page>> {
     PAGES.with_borrow(|pages| pages.get(&id).cloned())
 }
 
-pub fn open(id: u64, reply: Reply<()>) {
+pub fn open(id: u64, _name: Option<String>, reply: Reply<()>) {
     let page = Rc::new(make());
     PAGES.with_borrow_mut(|pages| pages.insert(id, page));
     let _ = reply.send(Ok(()));

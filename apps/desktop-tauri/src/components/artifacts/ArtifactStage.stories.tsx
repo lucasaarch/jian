@@ -14,7 +14,7 @@ const meta = {
   title: 'Components/Artifacts/Stage',
   component: ArtifactStage,
   parameters: { layout: 'fullscreen' },
-  args: { gatewayUrl: '', id: 'art-1', onOpen: fn(), onExpand: fn(), onClose: fn() },
+  args: { gatewayUrl: '', id: 'art-1', onOpen: fn(), onClose: fn() },
   render: (args) => (
     <div className="h-dvh bg-canvas text-ink">
       <Shell>
@@ -56,8 +56,6 @@ export const Versions: Story = {
     const changes = await screen.findByRole('region', { name: 'What changed in version 3' });
     await expect(within(changes).getByText('Draft 2.')).toBeVisible();
     await expect(within(changes).getByText('Draft 3.')).toBeVisible();
-    await userEvent.click(screen.getByRole('button', { name: 'Open alone' }));
-    await expect(args.onExpand).toHaveBeenCalledOnce();
     await userEvent.click(screen.getByRole('button', { name: 'Close artifact' }));
     await expect(args.onClose).toHaveBeenCalledOnce();
   },

@@ -1,8 +1,10 @@
-//! The pages the agents hold open between tool calls, one per key (a tenant and a run).
+//! The pages the agents hold open between tool calls, one per key (a tenant, and an agent in a
+//! conversation).
 //!
-//! A key's page is made on its first call and is its own context, so what one run logged in to
-//! is never seen by another. A page nobody uses for [`Sessions::new`]'s `ttl` is closed (a run
-//! that ended without saying so), which is also what lets the program stop when idle.
+//! A key's page is made on its first call and is its own context, so what one conversation logged
+//! in to is never seen by another. A page nobody uses for [`Sessions::new`]'s `ttl` is closed,
+//! which is also what lets the program stop when idle. The name is what an engine knows the page
+//! by when a person sees it too ([`Browser::open_named`]).
 
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex, PoisonError};
@@ -52,14 +54,38 @@ impl Sessions {
     ///
     /// # Errors
     /// What the browser says: see [`BrowserError`].
-    pub async fn read(&self, key: &str, url: &str) -> Result<Read, BrowserError> {
-        let held = self.held(key).await?;
+    pub async fn read(&self, key: &str, name: &str, url: &str) -> Result<Read, BrowserError> {
+        let held = self.held(key, name).await?;
         let mut guard = held.session.lock().await;
         let session = guard.as_mut().ok_or(BrowserError::Closed)?;
         let result = async {
             let page = session.navigate(url).await?;
             let text = session.text().await?;
             Ok(Read { page, text })
+        }
+        .await;
+        *held.used.lock().unwrap_or_else(PoisonError::into_inner) = Instant::now();
+        result
+    }
+
+    /// Reads `key`'s page as it is, without loading it again. `None` when nothing is open in it.
+    ///
+    /// # Errors
+    /// What the browser says: see [`BrowserError`].
+    pub async fn current(&self, key: &str, name: &str) -> Result<Option<Read>, BrowserError> {
+        if !self.table.lock().await.contains_key(key) && !self.browser.has(name) {
+            return Ok(None);
+        }
+        let held = self.held(key, name).await?;
+        let mut guard = held.session.lock().await;
+        let session = guard.as_mut().ok_or(BrowserError::Closed)?;
+        let result = async {
+            let page = session.page().await?;
+            if matches!(page.url.as_str(), "" | "about:blank") {
+                return Ok(None);
+            }
+            let text = session.text().await?;
+            Ok(Some(Read { page, text }))
         }
         .await;
         *held.used.lock().unwrap_or_else(PoisonError::into_inner) = Instant::now();
@@ -74,7 +100,7 @@ impl Sessions {
         true
     }
 
-    async fn held(&self, key: &str) -> Result<Arc<Held>, BrowserError> {
+    async fn held(&self, key: &str, name: &str) -> Result<Arc<Held>, BrowserError> {
         let mut table = self.table.lock().await;
         if let Some(held) = table.get(key) {
             return Ok(Arc::clone(held));
@@ -84,7 +110,7 @@ impl Sessions {
                 "too many pages are open; close one first".to_owned(),
             ));
         }
-        let session = self.browser.open().await?;
+        let session = self.browser.open_named(name).await?;
         let held = Arc::new(Held {
             session: tokio::sync::Mutex::new(Some(session)),
             used: Mutex::new(Instant::now()),

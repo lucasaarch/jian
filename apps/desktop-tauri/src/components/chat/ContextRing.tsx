@@ -1,8 +1,8 @@
 import { Popover } from '@base-ui/react/popover';
 import type { ThreadContext } from '@jian/protocol';
 import { percent } from '../../lib/format';
-import { ContextMeter } from '../inspector/ContextMeter';
 import { popupSurface } from '../popup';
+import { ContextMeter } from './ContextMeter';
 
 const RADIUS = 7;
 const AROUND = 2 * Math.PI * RADIUS;
