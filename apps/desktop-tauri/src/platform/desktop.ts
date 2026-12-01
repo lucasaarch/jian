@@ -6,8 +6,6 @@ import { listen } from '@tauri-apps/api/event';
 /** The page is there to be seen: the window is shown, unless the app was opened in the background. */
 export const drawn = (): Promise<void> => invoke('drawn');
 
-export const quit = (): Promise<void> => invoke('quit');
-
 /** Calls back when the window is closed for the first time, which leaves it open. */
 export const onFirstClose = (closed: () => void): Promise<() => void> =>
   listen('first-close', closed);

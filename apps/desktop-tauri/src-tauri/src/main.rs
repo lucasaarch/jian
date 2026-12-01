@@ -26,8 +26,7 @@ fn main() {
         .invoke_handler(tauri::generate_handler![
             jian_desktop_tauri::commands::get_platform,
             jian_desktop_tauri::commands::save_download,
-            window::drawn,
-            window::quit
+            window::drawn
         ])
         .setup(|app| {
             #[cfg(not(target_os = "macos"))]

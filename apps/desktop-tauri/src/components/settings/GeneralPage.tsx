@@ -1,10 +1,6 @@
-import { toast } from 'sonner';
-import { messageOf } from '../../hooks/threadKeys';
 import { useOpenAtLogin } from '../../hooks/useOpenAtLogin';
 import { useTauri } from '../../hooks/useTauri';
-import { quit } from '../../platform/desktop';
 import { type ThemeChoice, useThemeStore } from '../../stores/themeStore';
-import { Button } from '../Button';
 import { Page } from '../Page';
 import { Segmented } from '../Segmented';
 import { Switch } from '../Switch';
@@ -49,19 +45,6 @@ function Background() {
           disabled={open === undefined}
           onChange={set}
         />
-      </Row>
-      <Row title="Quit Jian" note="Agents stop, and schedules wait until it is open again.">
-        <Button
-          type="button"
-          size="sm"
-          onClick={() => {
-            quit().catch((error: unknown) => {
-              toast.error(messageOf(error));
-            });
-          }}
-        >
-          Quit
-        </Button>
       </Row>
     </Group>
   );

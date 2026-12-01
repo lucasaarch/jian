@@ -42,6 +42,6 @@ export const OutsideMacOS: Story = {
   play: async () => {
     await waitFor(() => expect(onFirstClose).toHaveBeenCalled());
     close();
-    await expect(await screen.findByText(/in the tray, or in Settings/)).toBeInTheDocument();
+    await expect(await screen.findByText(/Quit Jian in the tray/)).toBeInTheDocument();
   },
 };

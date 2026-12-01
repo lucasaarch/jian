@@ -73,9 +73,9 @@ model providers directly, and a server only if they choose to run one.
   conversation that is theirs alone; what an agent does with nobody asking makes none. A gateway that
   is off does a missed one once when it is back.
 - The desktop app goes on with its window closed: closing only hides it, and agents and schedules stop
-  when it is quit, with Quit Jian in the menu bar or tray or under Settings, General, where it can also
-  be set to open at login. Quitting ends what agents are doing within seconds. While one works the
-  computer does not go to sleep by itself; asleep, it runs nothing.
+  when it is quit, with Quit Jian in the menu bar or tray. Settings, General has Open at login. Quitting
+  ends what agents are doing within seconds. While one works the computer does not go to sleep by
+  itself; asleep, it runs nothing.
 - In the app an agent's memories, skills and schedules are under its settings, and the library of
   skills is under Settings, Skills.
 

@@ -39,7 +39,6 @@ export const InTheApp: Story = {
     mockTauri('macos');
     mocked(desktop.opensAtLogin).mockResolvedValue(false);
     mocked(desktop.openAtLogin).mockResolvedValue();
-    mocked(desktop.quit).mockResolvedValue();
   },
   play: async () => {
     const login = await screen.findByRole('switch', { name: 'Open at login' });
@@ -47,8 +46,6 @@ export const InTheApp: Story = {
     await userEvent.click(login);
     await waitFor(() => expect(login).toBeChecked());
     await expect(mocked(desktop.openAtLogin).mock.lastCall?.[0]).toBe(true);
-    await userEvent.click(screen.getByRole('button', { name: 'Quit' }));
-    await expect(desktop.quit).toHaveBeenCalledOnce();
   },
 };
 

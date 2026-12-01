@@ -72,8 +72,3 @@ pub fn drawn(window: WebviewWindow, drawn: tauri::State<'_, Drawn>) {
         let _ = window.show();
     }
 }
-
-#[tauri::command]
-pub fn quit(app: AppHandle) {
-    app.exit(0);
-}

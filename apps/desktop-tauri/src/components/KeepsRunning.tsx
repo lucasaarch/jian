@@ -24,7 +24,7 @@ export function KeepsRunning() {
       text={`Your agents and their schedules go on while the window is closed. ${
         platform === 'macos'
           ? 'To stop them, choose Quit Jian in the menu bar or press ⌘Q.'
-          : 'To stop them, choose Quit Jian in the tray, or in Settings.'
+          : 'To stop them, choose Quit Jian in the tray.'
       }`}
       action="Close window"
       danger={false}
