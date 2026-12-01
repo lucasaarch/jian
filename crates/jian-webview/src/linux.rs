@@ -18,7 +18,8 @@ use webkit2gtk::{
     LoadEvent, NavigationPolicyDecision, NavigationPolicyDecisionExt, NetworkError,
     PermissionRequestExt, PolicyDecisionExt, PolicyDecisionType, PrintOperation, PrintOperationExt,
     ResponsePolicyDecision, ResponsePolicyDecisionExt, SnapshotOptions, SnapshotRegion,
-    URIRequestExt, WebContext, WebView, WebViewExt,
+    URIRequestExt, UserContentInjectedFrames, UserContentManagerExt, UserScript,
+    UserScriptInjectionTime, WebContext, WebView, WebViewExt,
 };
 
 use crate::session::{A_FILE, ONLY_WEB, Reply, may_open};
@@ -109,6 +110,18 @@ fn make() -> Page {
     let view = WebView::builder()
         .web_context(&WebContext::new_ephemeral())
         .build();
+    // Without something that is of it, WebKit lets go of the world after each script, and of what
+    // the one before kept there for the next: which of the page's elements has which number.
+    if let Some(manager) = view.user_content_manager() {
+        manager.add_script(&UserScript::for_world(
+            ";",
+            UserContentInjectedFrames::TopFrame,
+            UserScriptInjectionTime::Start,
+            WORLD,
+            &[],
+            &[],
+        ));
+    }
     view.set_is_muted(true);
     view.set_size_request(WIDE, TALL);
     let waiting = Rc::new(Waiting::default());
