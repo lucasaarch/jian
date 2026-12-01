@@ -25,7 +25,8 @@
 //! # Origin and recall
 //!
 //! Each memory remembers the thread it was learned in, that thread's kind and who was in it
-//! (a snapshot: people come and go). The store does not judge what is safe to say; it exposes the
+//! (a snapshot: people come and go). A write that names no thread corrects the text: what was
+//! learned in a private chat stays of that chat, whoever puts it right. The store does not judge what is safe to say; it exposes the
 //! origin and, through [`RecallScope`], withholds what was learned in a conversation from others
 //! where somebody who was not in it is present.
 
@@ -317,9 +318,13 @@ impl Database {
                 $5, $6, $7, {now}, {now}) \
              ON CONFLICT (agent_id, key) DO UPDATE SET content = EXCLUDED.content, \
                 version = CASE WHEN {live} THEN memories.version + 1 ELSE 1 END, \
-                expires_at = EXCLUDED.expires_at, origin_thread_id = EXCLUDED.origin_thread_id, \
-                origin_kind = EXCLUDED.origin_kind, \
-                origin_participants = EXCLUDED.origin_participants, \
+                expires_at = EXCLUDED.expires_at, \
+                origin_thread_id = CASE WHEN $10 THEN memories.origin_thread_id \
+                    ELSE EXCLUDED.origin_thread_id END, \
+                origin_kind = CASE WHEN $10 THEN memories.origin_kind \
+                    ELSE EXCLUDED.origin_kind END, \
+                origin_participants = CASE WHEN $10 THEN memories.origin_participants \
+                    ELSE EXCLUDED.origin_participants END, \
                 created_at = CASE WHEN {live} THEN memories.created_at ELSE {now} END, \
                 updated_at = {now}",
             now = at("$8"),
@@ -334,6 +339,7 @@ impl Database {
         .bind(participants)
         .bind(now_ms)
         .bind(live.is_some())
+        .bind(live.is_some() && write.origin.is_none())
         .execute(&mut *tx)
         .await
         .map_err(StoreError::query(ACTION))?;

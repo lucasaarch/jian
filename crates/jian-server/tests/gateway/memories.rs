@@ -446,3 +446,44 @@ async fn a_member_manages_the_memories_of_the_agent_they_made() {
     assert_eq!(call(&gateway, "DELETE", &path, x, None).await.0, 204);
     gateway.stop().await;
 }
+
+/// A person who corrects what the agent learned in a private chat has not told it to everybody: it
+/// stays of that chat, with the people who were there.
+#[tokio::test]
+async fn a_memory_a_person_corrects_stays_where_it_was_learned() {
+    let (gateway, tenants) = start(open_settings()).await;
+    let side = &tenants.a;
+    let (admin, x) = (&side.admin_session, &side.member_session);
+    let agent = json!({ "name": "shared", "visibility": "workspace" });
+    let agent = made(&gateway, admin, "/v1/agents", agent).await;
+    let dm = json!({ "kind": "dm", "agents": [id(&agent)] });
+    let dm_admin = made(&gateway, admin, "/v1/threads", dm.clone()).await;
+    let dm_member = made(&gateway, x, "/v1/threads", dm).await;
+    let base = format!("/v1/agents/{}/memories", id(&agent));
+    let path = format!("{base}/private");
+    let put = async |body: Value| {
+        let (status, answer) = call(&gateway, "PUT", &path, admin, Some(body)).await;
+        assert_eq!(status, 200, "{answer}");
+        answer
+    };
+    let told = put(json!({ "content": "moving hose", "thread": id(&dm_admin) })).await;
+    let corrected = put(json!({ "content": "moving house", "expectedVersion": 1 })).await;
+    assert_eq!(corrected["content"], "moving house");
+    assert_eq!(corrected["version"], 2);
+    assert_eq!(corrected["origin"], told["origin"]);
+    assert_eq!(corrected["origin"]["kind"], "dm");
+    let here = format!("{path}?thread={}", id(&dm_member));
+    assert_eq!(call(&gateway, "GET", &here, x, None).await.0, 404);
+
+    // What a person wrote outside any chat is theirs still; and one of no more is not gone back to.
+    let path_of = |key: &str| format!("{base}/{key}");
+    let note = Some(json!({ "content": "open at nine" }));
+    for _ in 0..2 {
+        let written = call(&gateway, "PUT", &path_of("hours"), admin, note.clone()).await;
+        assert_eq!(written.1["origin"]["kind"], "manual", "{}", written.1);
+    }
+    assert_eq!(call(&gateway, "DELETE", &path, admin, None).await.0, 204);
+    let again = put(json!({ "content": "new" })).await;
+    assert_eq!(again["origin"]["kind"], "manual");
+    gateway.stop().await;
+}
