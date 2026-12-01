@@ -65,7 +65,15 @@ impl Tool for Open {
     fn spec(&self) -> ToolSpec {
         ToolSpec {
             name: OPEN.to_owned(),
-            description: "Opens a page in this run's browser, scripts and cookies included; returns its final address, title and text. Pages needing a login you lack and private addresses are refused.".to_owned(),
+            description: format!(
+                "Opens a page in this run's browser, scripts and cookies included; returns its \
+                 final address, title and text. {}",
+                if browser_policy() == NetworkPolicy::AnyNetwork {
+                    "A server on this machine or its network is opened too."
+                } else {
+                    "Private addresses are refused."
+                }
+            ),
             input_schema: json!({
                 "type": "object",
                 "properties": { "url": { "type": "string", "description": "An http or https address." } },

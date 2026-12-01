@@ -17,6 +17,8 @@ impl Gateway {
     pub fn start(working: Working) -> std::io::Result<Self> {
         let shutdown = CancellationToken::new();
         let task_shutdown = shutdown.clone();
+        // Its pages live on this thread, which waits for the gateway once it is told to end.
+        let browser = jian_webview::browser(shutdown.clone());
         let task = std::thread::Builder::new()
             .name("jian-local-gateway".into())
             .spawn(move || {
@@ -31,8 +33,11 @@ impl Gateway {
                         return;
                     }
                 };
-                let result =
-                    runtime.block_on(jian::desktop::run_desktop_gateway(task_shutdown, working));
+                let result = runtime.block_on(jian::desktop::run_desktop_gateway(
+                    task_shutdown,
+                    working,
+                    browser,
+                ));
                 if let Err(error) = result {
                     tracing::error!(%error, "the local Jian gateway stopped");
                 }

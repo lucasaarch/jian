@@ -68,6 +68,8 @@ jian = { path = "bins/jian", default-features = false }
 # Test fixtures only: a crate lists them under [dev-dependencies].
 jian-plugin-echo = { path = "crates/plugins/jian-plugin-echo", default-features = false }
 jian-testkit = { path = "crates/jian-testkit" }
+# The desktop app's browser, which is the system's web view: no server build has it.
+jian-webview = { path = "crates/jian-webview" }
 # Calendar and time zone arithmetic for cron schedules (DST-aware). The tz database is bundled,
 # so the next run never depends on the host's zoneinfo; no system or IO feature is on.
 jiff = { version = "1", default-features = false, features = ["std", "tz-fat", "tz-system", "tzdb-bundle-always"] }
@@ -138,6 +140,7 @@ zip = { version = "9.8", default-features = false, features = ["deflate-flate2-z
 # Computer Use helper, per platform. The macOS set is the AppKit and Quartz bindings the pointer
 # overlay and input need; the Linux one is pure Rust (no libxcb, no libX11) so the binary links
 # statically against musl; the Windows one is raw bindings through raw-dylib, no COM wrappers.
+block2 = "0.6.2"
 core-foundation = "0.10.1"
 core-graphics = { version = "0.25.0", features = ["highsierra"] }
 dispatch2 = "0.3.1"
@@ -146,6 +149,13 @@ objc2-core-foundation = { version = "0.3.2", features = ["CFCGTypes"] }
 objc2-core-graphics = { version = "0.3.2", features = ["CGColor"] }
 objc2-app-kit = { version = "0.3.2", features = ["NSApplication", "NSResponder", "NSWindow", "NSView", "NSScreen", "NSImage", "NSColor", "NSFont", "NSFontDescriptor", "NSGraphics", "NSRunningApplication", "objc2-core-graphics", "objc2-quartz-core"] }
 objc2-foundation = { version = "0.3.2", features = ["NSData", "NSDate", "NSRunLoop", "NSGeometry", "NSString", "NSValue", "NSObjCRuntime"] }
+# The system's web view, in the versions Tauri has, so there is one of each. `v2_40` is the first that
+# runs a script in a world of its own and says what it was worth.
+cairo = { package = "cairo-rs", version = "0.22", features = ["png"] }
+gtk = "0.19"
+javascriptcore = { package = "javascriptcore-rs", version = "2" }
+webkit2gtk = { version = "3", features = ["v2_40"] }
+objc2-web-kit = { version = "0.3.2", default-features = false, features = ["std", "WKFrameInfo", "WKContentWorld", "WKNavigation", "WKNavigationAction", "WKNavigationDelegate", "WKNavigationResponse", "WKPreferences", "WKSecurityOrigin", "WKSnapshotConfiguration", "WKUIDelegate", "WKWebView", "WKWebViewConfiguration", "WKWebsiteDataStore", "block2", "objc2-app-kit", "objc2-core-foundation"] }
 objc2-quartz-core = { version = "0.3.2", features = ["CALayer", "CATextLayer", "CAAnimation", "CAMediaTiming", "CATransaction", "CAMediaTimingFunction", "objc2-core-foundation", "objc2-core-graphics"] }
 png = "0.18.1"
 x11rb = { version = "0.14.0", features = ["dpms", "shape", "xfixes", "xtest"] }

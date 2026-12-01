@@ -1,0 +1,75 @@
+[package]
+name = "jian-webview"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+jian-browser.workspace = true
+tokio-util.workspace = true
+
+[target.'cfg(any(target_os = "macos", target_os = "linux"))'.dependencies]
+futures-util.workspace = true
+serde_json.workspace = true
+tempfile.workspace = true
+tokio = { workspace = true, features = ["fs", "sync", "time"] }
+url.workspace = true
+
+[target.'cfg(target_os = "macos")'.dependencies]
+block2.workspace = true
+dispatch2 = { workspace = true, features = ["objc2"] }
+objc2.workspace = true
+objc2-app-kit = { workspace = true, features = ["NSBitmapImageRep", "NSImageRep", "NSPrintInfo", "NSPrintOperation", "block2"] }
+objc2-foundation = { workspace = true, features = ["NSDictionary", "NSError", "NSURL", "NSURLRequest"] }
+objc2-web-kit.workspace = true
+
+[target.'cfg(target_os = "linux")'.dependencies]
+cairo.workspace = true
+gtk.workspace = true
+javascriptcore.workspace = true
+webkit2gtk.workspace = true
+
+# The web view answers on the thread that runs the windows, so the tests have a main of their own.
+[[test]]
+name = "pages"
+harness = false
+
+[dev-dependencies]
+jian-core.workspace = true
+tokio = { workspace = true, features = ["io-util", "macros", "rt-multi-thread", "time"] }
+
+# Not `workspace = true`: this crate talks to the OS through FFI, and Cargo cannot override
+# one inherited lint. Keep the rest of these tables equal to `[workspace.lints]`.
+[lints.rust]
+unsafe_code = "allow"
+missing_docs = "deny"
+unused_must_use = "deny"
+
+[lints.clippy]
+undocumented_unsafe_blocks = "deny"
+pedantic = { level = "warn", priority = -1 }
+# Errors are values: a library returns them, and only a test may unwrap one.
+unwrap_used = "deny"
+expect_used = "deny"
+panic = "deny"
+todo = "deny"
+unimplemented = "deny"
+dbg_macro = "deny"
+# Output goes through the log or the caller; only a binary's user interface may print.
+print_stdout = "deny"
+print_stderr = "deny"
+# Pedantic lints that are noise here, not rules:
+# a `jian_remote::remote::Worker` style name is how this code reads at the call site.
+module_name_repetitions = "allow"
+# `#[must_use]` on every getter hides the few that matter.
+must_use_candidate = "allow"
+# The `# Errors` and `# Panics` sections repeat the error type's own docs.
+missing_errors_doc = "allow"
+missing_panics_doc = "allow"
+# A request handler is one `match` over every kind of request; splitting it hides the list.
+too_many_lines = "allow"
+# Wire formats and OS APIs mix integer widths; each cast that matters is checked where it is made.
+cast_possible_truncation = "allow"
+cast_sign_loss = "allow"
+cast_possible_wrap = "allow"
+cast_precision_loss = "allow"

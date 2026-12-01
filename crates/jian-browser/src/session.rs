@@ -15,9 +15,10 @@ use tokio::task::JoinHandle;
 
 use crate::cdp::{Cdp, CdpError};
 use crate::engine::{EngineConfig, Lease};
+use crate::read::{self, Evaluates};
 use crate::{
-    BrowserError, COMMAND_TIMEOUT_MS, Engine, MAX_PDF_BYTES, MAX_SCREENSHOT_SIDE, MAX_TEXT_CHARS,
-    NAVIGATION_TIMEOUT_MS, NetworkPolicy, Page, Session, VIEWPORT,
+    BrowserError, COMMAND_TIMEOUT_MS, Engine, NAVIGATION_TIMEOUT_MS, NetworkPolicy, Page, Session,
+    VIEWPORT,
 };
 
 const COMMAND: Duration = Duration::from_millis(COMMAND_TIMEOUT_MS);
@@ -76,19 +77,6 @@ fn navigation_error(message: &str) -> BrowserError {
     } else {
         BrowserError::Unsupported(message.to_owned())
     }
-}
-
-/// The size a PNG says it has, from its header.
-fn png_size(png: &[u8]) -> Option<(u32, u32)> {
-    let word = |at: usize| {
-        png.get(at..at + 4)
-            .and_then(|b| <[u8; 4]>::try_from(b).ok())
-            .map(u32::from_be_bytes)
-    };
-    if png.get(..8)? != b"\x89PNG\r\n\x1a\n" {
-        return None;
-    }
-    Some((word(16)?, word(20)?))
 }
 
 impl CdpSession {
@@ -205,22 +193,6 @@ impl CdpSession {
         })
     }
 
-    async fn evaluate(&self, expression: &str) -> Result<Value, BrowserError> {
-        let answer = self
-            .call(
-                "Runtime.evaluate",
-                json!({ "expression": expression, "returnByValue": true }),
-            )
-            .await?;
-        if let Some(details) = answer.get("exceptionDetails") {
-            return Err(BrowserError::Unsupported(format!(
-                "the page's script failed: {}",
-                details["text"].as_str().unwrap_or("an exception")
-            )));
-        }
-        Ok(answer["result"]["value"].clone())
-    }
-
     async fn bytes(&self, method: &str, params: Value) -> Result<Vec<u8>, BrowserError> {
         let answer = self.call(method, params).await?;
         let data = answer["data"].as_str().unwrap_or("");
@@ -259,6 +231,26 @@ impl CdpSession {
     }
 }
 
+impl Evaluates for CdpSession {
+    fn evaluate<'a>(&'a self, expression: &'a str) -> BoxFuture<'a, Result<Value, BrowserError>> {
+        Box::pin(async move {
+            let answer = self
+                .call(
+                    "Runtime.evaluate",
+                    json!({ "expression": expression, "returnByValue": true }),
+                )
+                .await?;
+            if let Some(details) = answer.get("exceptionDetails") {
+                return Err(BrowserError::Unsupported(format!(
+                    "the page's script failed: {}",
+                    details["text"].as_str().unwrap_or("an exception")
+                )));
+            }
+            Ok(answer["result"]["value"].clone())
+        })
+    }
+}
+
 fn string(value: &Value, key: &str) -> String {
     value[key].as_str().unwrap_or("").to_owned()
 }
@@ -287,56 +279,29 @@ impl Session for CdpSession {
                 return Err(navigation_error(text));
             }
             self.wait_loaded(&mut events).await?;
-            let found = self
-                .evaluate("JSON.stringify({ url: location.href, title: document.title })")
-                .await?;
-            let found: Value =
-                serde_json::from_str(found.as_str().unwrap_or("{}")).unwrap_or_default();
-            Ok(Page {
-                url: string(&found, "url"),
-                title: string(&found, "title"),
-            })
+            read::page(self).await
         })
     }
 
     fn text(&mut self) -> BoxFuture<'_, Result<String, BrowserError>> {
-        Box::pin(async move {
-            let text = self
-                .evaluate("document.body ? document.body.innerText : ''")
-                .await?;
-            let text = text.as_str().unwrap_or("");
-            Ok(match text.char_indices().nth(MAX_TEXT_CHARS) {
-                Some((end, _)) => text[..end].to_owned(),
-                None => text.to_owned(),
-            })
-        })
+        Box::pin(async move { read::text(self).await })
     }
 
     fn screenshot(&mut self) -> BoxFuture<'_, Result<Vec<u8>, BrowserError>> {
         Box::pin(async move {
-            let png = self
-                .bytes("Page.captureScreenshot", json!({ "format": "png" }))
-                .await?;
-            match png_size(&png) {
-                Some((w, h)) if w <= MAX_SCREENSHOT_SIDE && h <= MAX_SCREENSHOT_SIDE => Ok(png),
-                _ => Err(BrowserError::Unsupported(
-                    "the screenshot is larger than the limit".to_owned(),
-                )),
-            }
+            read::checked_png(
+                self.bytes("Page.captureScreenshot", json!({ "format": "png" }))
+                    .await?,
+            )
         })
     }
 
     fn pdf(&mut self) -> BoxFuture<'_, Result<Vec<u8>, BrowserError>> {
         Box::pin(async move {
-            let pdf = self
-                .bytes("Page.printToPDF", json!({ "printBackground": true }))
-                .await?;
-            if pdf.is_empty() || pdf.len() > MAX_PDF_BYTES {
-                return Err(BrowserError::Unsupported(
-                    "the PDF is empty or too large".to_owned(),
-                ));
-            }
-            Ok(pdf)
+            read::checked_pdf(
+                self.bytes("Page.printToPDF", json!({ "printBackground": true }))
+                    .await?,
+            )
         })
     }
 

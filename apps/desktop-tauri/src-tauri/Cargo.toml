@@ -11,6 +11,7 @@ tauri-build.workspace = true
 
 [dependencies]
 jian = { workspace = true, features = ["local"] }
+jian-webview.workspace = true
 keepawake.workspace = true
 serde.workspace = true
 tauri = { workspace = true, features = ["tray-icon"] }

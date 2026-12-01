@@ -2963,6 +2963,7 @@ name = "jian-desktop-tauri"
 version = "0.1.0"
 dependencies = [
  "jian",
+ "jian-webview",
  "keepawake",
  "mac-usernotifications",
  "notify-rust",
@@ -3288,6 +3289,30 @@ dependencies = [
  "sqlx",
  "tempfile",
  "tokio",
+]
+
+[[package]]
+name = "jian-webview"
+version = "0.1.0"
+dependencies = [
+ "block2",
+ "cairo-rs",
+ "dispatch2",
+ "futures-util",
+ "gtk",
+ "javascriptcore-rs",
+ "jian-browser",
+ "jian-core",
+ "objc2",
+ "objc2-app-kit",
+ "objc2-foundation",
+ "objc2-web-kit",
+ "serde_json",
+ "tempfile",
+ "tokio",
+ "tokio-util",
+ "url",
+ "webkit2gtk",
 ]
 
 [[package]]

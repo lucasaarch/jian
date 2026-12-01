@@ -9,8 +9,8 @@
     "pnpm": ">=11 <12"
   },
   "scripts": {
-    "dev": "tauri dev",
-    "build": "tauri build",
+    "dev": "node scripts/tauri.mjs dev",
+    "build": "node scripts/tauri.mjs build",
     "storybook": "storybook dev --port 6006",
     "build-storybook": "storybook build --output-dir storybook-static",
     "dev:web": "vite --host 127.0.0.1",

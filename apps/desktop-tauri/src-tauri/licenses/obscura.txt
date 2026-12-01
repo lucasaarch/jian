@@ -1,0 +1,4 @@
+Jian carries Obscura, the browser its agents read pages with, as it was released and unchanged.
+
+https://github.com/h4ckf0r0day/obscura
+Licensed under the Apache License, Version 2.0: see Apache-2.0.txt.

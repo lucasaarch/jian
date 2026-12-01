@@ -79,6 +79,33 @@ fn page(path: &str) -> (&'static str, &'static str) {
             "<html><body style='margin:0'><div style='width:4000px;height:5000px;background:#36c;color:#fff'>\
              big page</div></body></html>",
         ),
+        // Written by a script a while after it loaded: short while it waits, in two goes with the
+        // first already long, and once it was answered.
+        "/later" => (
+            "",
+            "<html><body><p id=o>loading</p><script>setTimeout(function(){\
+             document.getElementById('o').textContent='all of it is here, after a while'},900)\
+             </script></body></html>",
+        ),
+        "/twice" => (
+            "",
+            "<html><body><nav>The menu of the site, which is there from the start</nav><p id=o></p>\
+             <script>setTimeout(function(){document.getElementById('o').textContent='Some of it';\
+             setTimeout(function(){document.getElementById('o').textContent='all of it is here'},300)\
+             },300)</script></body></html>",
+        ),
+        "/asked" => (
+            "",
+            "<html><body><div id=o></div><script>fetch('/').then(function(r){return r.text()})\
+             .then(function(t){document.getElementById('o').textContent='all of it is here: '\
+             +t.length})</script></body></html>",
+        ),
+        "/ticks" => (
+            "",
+            "<html><body><p id=o>a clock that never stops ticking</p><script>var n=0;\
+             setInterval(function(){document.getElementById('o').textContent=\
+             'a clock that never stops ticking '+new Array(n+=1).join('x')},100)</script></body></html>",
+        ),
         _ => ("", "<html><body>pixel</body></html>"),
     }
 }

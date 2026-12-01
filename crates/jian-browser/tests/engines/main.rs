@@ -119,6 +119,32 @@ async fn a_local_page_is_read_as_text() {
     }
 }
 
+/// What most pages say is written by their scripts, after they loaded.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_page_a_script_writes_is_read_once_it_is_written() {
+    let site = Site::start().await;
+    for (engine, binary) in engines() {
+        let browser = browser(engine, &binary, NetworkPolicy::AnyNetwork);
+        let mut session = browser.open().await.unwrap();
+        for page in ["/later", "/twice", "/asked"] {
+            session.navigate(&site.url(page)).await.unwrap();
+            let text = session.text().await.unwrap();
+            let name = engine.name();
+            assert!(text.contains("all of it is here"), "{name} {page}: {text}");
+        }
+        // One that never stops changing is read as it is, and one with no script at once.
+        for (page, most) in [("/ticks", 8), ("/", 2)] {
+            session.navigate(&site.url(page)).await.unwrap();
+            let start = std::time::Instant::now();
+            assert!(!session.text().await.unwrap().is_empty());
+            let took = start.elapsed();
+            assert!(took < Duration::from_secs(most), "{page}: {took:?}");
+        }
+        session.close().await;
+        browser.shutdown().await;
+    }
+}
+
 #[tokio::test(flavor = "multi_thread")]
 async fn a_screenshot_fits_the_limit_and_a_pdf_is_not_empty() {
     let site = Site::start().await;

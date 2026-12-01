@@ -29,7 +29,11 @@ impl NetworkPolicy {
     /// answer is internal. The engine resolves again when it connects, so on Chromium a name that
     /// answers differently the second time (DNS rebinding) is not caught here; Obscura checks at
     /// connect time itself.
-    pub(crate) async fn check(self, raw: &str, subresource: bool) -> Result<(), BrowserError> {
+    ///
+    /// # Errors
+    /// [`BrowserError::Blocked`] when it may not, and [`BrowserError::Network`] for a name that
+    /// does not resolve.
+    pub async fn check(self, raw: &str, subresource: bool) -> Result<(), BrowserError> {
         let blocked = |why: &str| BrowserError::Blocked(why.to_owned());
         let url = Url::parse(raw).map_err(|_| blocked("that is not an address"))?;
         match url.scheme() {
