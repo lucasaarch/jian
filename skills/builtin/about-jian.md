@@ -67,8 +67,9 @@ model providers directly, and a server only if they choose to run one.
   60) that members write or import from GitHub, and each agent uses the part of it that its
   managers switched on, next to the built-in skills such as this one.
 - A **schedule** is an instruction an agent carries out at its time, once or again and again, with
-  every tool it has, in the chat of whoever made it. People make them; a gateway that is off does a
-  missed one once when it is back.
+  every tool it has, in the chat of whoever made it. A person makes it, or asks the agent to in a
+  conversation that is theirs alone; what an agent does with nobody asking makes none. A gateway that
+  is off does a missed one once when it is back.
 - In the app an agent's memories, skills and schedules are under its settings, and the library of
   skills is under Settings, Skills.
 

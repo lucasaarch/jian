@@ -26,12 +26,39 @@ export interface Timing {
 }
 
 const two = (number: number) => String(number).padStart(2, '0');
+const clock = (hour: string, minute: string) => `${two(Number(hour))}:${two(Number(minute))}`;
 
 /** Tomorrow at nine: a time that is ahead, whenever it is asked. */
 export function firstTiming(now = new Date()): Timing {
   const next = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1);
   const date = `${next.getFullYear()}-${two(next.getMonth() + 1)}-${two(next.getDate())}`;
   return { repeat: 'day', moment: `${date}T09:00`, time: '09:00', day: 1, cron: '0 9 * * 1-5' };
+}
+
+const simple = /^(\d{1,2}) (\d{1,2}) \* \* (\*|1-5|[0-6])$/;
+
+/** When a schedule runs, as the fields have it. */
+export function timingOf({ at, cron }: ScheduleView): Timing {
+  const timing = firstTiming();
+  if (at) {
+    const own = new Date(at);
+    const date = `${own.getFullYear()}-${two(own.getMonth() + 1)}-${two(own.getDate())}`;
+    return {
+      ...timing,
+      repeat: 'once',
+      moment: `${date}T${two(own.getHours())}:${two(own.getMinutes())}`,
+    };
+  }
+  const [, minute = '', hour = '', days = ''] = simple.exec(cron?.trim() ?? '') ?? [];
+  if (!days) return { ...timing, repeat: 'cron', cron: cron ?? '' };
+  const repeat = days === '*' ? 'day' : days === '1-5' ? 'weekdays' : 'week';
+  return {
+    ...timing,
+    repeat,
+    time: clock(hour, minute),
+    day: repeat === 'week' ? Number(days) : timing.day,
+    cron: cron ?? '',
+  };
 }
 
 /** As the gateway is told it, or nothing while something is missing. */
@@ -47,17 +74,15 @@ export function askedOf(timing: Timing): { at: string } | { cron: string } | nul
   return { cron: `${minute} ${hour} * * ${days}` };
 }
 
-const clock = (hour: string, minute: string) => `${two(Number(hour))}:${two(Number(minute))}`;
-
 /** When it runs, as it is said. A repetition nobody chose from the list is shown as it is written. */
 export function timeOf({ at, cron, timeZone }: ScheduleView): string {
   if (at) return when(at);
   if (!cron) return '';
-  const simple = /^(\d{1,2}) (\d{1,2}) \* \* (\*|1-5|[0-6])$/.exec(cron.trim());
+  const found = simple.exec(cron.trim());
   const own = Intl.DateTimeFormat().resolvedOptions().timeZone;
   const zone = timeZone === own ? '' : `, ${timeZone} time`;
-  if (!simple) return `Repeats on ${cron}${zone}`;
-  const [, minute = '', hour = '', days = ''] = simple;
+  if (!found) return `Repeats on ${cron}${zone}`;
+  const [, minute = '', hour = '', days = ''] = found;
   const on =
     days === '*'
       ? 'Every day'
@@ -67,9 +92,13 @@ export function timeOf({ at, cron, timeZone }: ScheduleView): string {
   return `${on} at ${clock(hour, minute)}${zone}`;
 }
 
-/** Whether its one time is behind it: it cannot be turned on again. */
-export const isOver = ({ at, lastRunAt }: ScheduleView, now = Date.now()) =>
-  at !== null && (lastRunAt !== null || new Date(at).getTime() <= now);
+/** Whether its one time is behind it: it is on again only with another. */
+export const isOver = ({ at }: ScheduleView, now = Date.now()) =>
+  at !== null && new Date(at).getTime() <= now;
+
+/** The zone it is read in, where that is not the person's own. */
+export const otherZone = ({ cron, timeZone }: ScheduleView) =>
+  cron && timeZone !== Intl.DateTimeFormat().resolvedOptions().timeZone ? timeZone : null;
 
 /** What comes of it next. */
 export function nextOf(schedule: ScheduleView): string {

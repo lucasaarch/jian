@@ -15,6 +15,7 @@ use crate::memory_tools::memory_tools;
 use crate::objective_tools::objective_tools;
 use crate::result_tools::result_tools;
 use crate::results::floor;
+use crate::schedule_tools::schedule_tools;
 use crate::script_ops;
 use crate::subagent_tools::subagent_tools;
 use crate::summary_tools::summary_tool;
@@ -35,6 +36,7 @@ pub fn standard_tools() -> Tools {
         .with_all(objective_tools())
         .with_all(subagent_tools())
         .with_all(wake_tools())
+        .with_all(schedule_tools())
         .with_all(artifact_tools())
         .with(ask_tool())
         .with(summary_tool())

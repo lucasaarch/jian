@@ -27,8 +27,10 @@ pub const BROWSER: Family = Family::Group {
     words: "web site url link visit read fetch internet online",
 };
 
-/// Being woken later.
+/// Being woken later, and what is done at its time.
 pub const LATER: Family = Family::Group {
-    name: "waking later",
-    words: "remind reminder schedule timer alarm delay tomorrow wait",
+    name: "later and schedules",
+    words: "remind reminder schedule timer alarm delay tomorrow wait every daily weekly monthly day \
+            week month monday tuesday wednesday thursday friday saturday sunday recurring repeat \
+            routine cron",
 };

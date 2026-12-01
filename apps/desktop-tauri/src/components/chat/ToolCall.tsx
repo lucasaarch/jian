@@ -1,6 +1,7 @@
 import { Collapsible } from '@base-ui/react/collapsible';
 import {
   BookOpen,
+  CalendarClock,
   ChevronRight,
   FilePen,
   FileText,
@@ -33,6 +34,9 @@ const icons: Record<string, LucideIcon> = {
   apply_patch: FilePen,
   skill: BookOpen,
   browser_open: Globe,
+  save_schedule: CalendarClock,
+  list_schedules: CalendarClock,
+  delete_schedule: CalendarClock,
 };
 
 /** What opens under a row, and closes back into it. */

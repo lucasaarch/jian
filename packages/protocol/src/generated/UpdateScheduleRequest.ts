@@ -13,6 +13,18 @@ name: string | null,
  */
 instruction: string | null, 
 /**
+ * Another time, once: ISO 8601 with an offset, in the future. Not with `cron`.
+ */
+at: string | null, 
+/**
+ * Another time, repeating: a 5-field cron expression. Not with `at`.
+ */
+cron: string | null, 
+/**
+ * Another IANA zone for the cron to be read in.
+ */
+timeZone: string | null, 
+/**
  * Turn it on or off.
  */
 enabled: boolean | null, };

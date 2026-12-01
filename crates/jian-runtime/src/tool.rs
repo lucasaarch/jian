@@ -186,6 +186,8 @@ pub struct ToolEnv<'a> {
     pub room: usize,
     /// Now, in Unix milliseconds.
     pub now_ms: i64,
+    /// The IANA zone the agent is told the time in.
+    pub zone: &'a str,
 }
 
 /// What a tool belongs with, which decides whether a request has it from the start.

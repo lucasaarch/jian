@@ -254,3 +254,43 @@ async fn who_does_not_manage_an_agent_has_the_schedules_they_made_and_reads_thos
     }
     gateway.stop().await;
 }
+
+#[tokio::test]
+async fn a_schedule_is_given_another_time_through_the_gateway() {
+    let (gateway, tenants) = start(open_settings()).await;
+    let admin = &tenants.a.admin_session;
+    let agent = call(
+        &gateway,
+        "POST",
+        "/v1/agents",
+        admin,
+        Some(json!({ "name": "clock" })),
+    )
+    .await;
+    let base = format!("/v1/agents/{}/schedules", id(&agent.1));
+    let new = json!({ "name": "x", "instruction": "y", "cron": "0 9 * * *" });
+    let made = call(&gateway, "POST", &base, admin, Some(new)).await.1;
+    let path = format!("{base}/{}", id(&made));
+    let change = async |body: Value| call(&gateway, "PATCH", &path, admin, Some(body)).await;
+    let weekly = json!({ "cron": "30 8 * * 1", "timeZone": "America/Sao_Paulo" });
+    let (status, now) = change(weekly).await;
+    assert_eq!(status, 200, "{now}");
+    assert_eq!(
+        (&now["cron"], &now["timeZone"]),
+        (&json!("30 8 * * 1"), &json!("America/Sao_Paulo"))
+    );
+    let at = iso(now_ms() + 60 * 60 * 1000);
+    let (status, now) = change(json!({ "at": at })).await;
+    assert_eq!((status, &now["cron"]), (200, &Value::Null), "{now}");
+    assert_eq!(now["at"], now["nextRunAt"]);
+    for bad in [
+        json!({ "at": at, "cron": "0 9 * * *" }),
+        json!({ "at": "tomorrow" }),
+        json!({ "at": "2020-01-01T09:00:00Z" }),
+        json!({ "timeZone": "Nowhere/Here" }),
+    ] {
+        assert_eq!(change(bad.clone()).await.0, 400, "{bad}");
+    }
+    assert_eq!(change(json!({ "name": "z" })).await.1["at"], now["at"]);
+    gateway.stop().await;
+}

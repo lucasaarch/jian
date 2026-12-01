@@ -44,6 +44,8 @@ mod moves;
 mod on_demand;
 #[path = "run/plans.rs"]
 mod plans;
+#[path = "run/schedules.rs"]
+mod schedules;
 #[path = "run/together.rs"]
 mod together;
 
@@ -417,6 +419,9 @@ async fn a_chat_is_answered_in_the_thread_with_the_tools_and_the_instructions_in
             "spawn_subagent",
             "stop_subagent",
             "wake_me_later",
+            "save_schedule",
+            "list_schedules",
+            "delete_schedule",
             "create_artifact",
             "update_artifact",
             "read_artifact",

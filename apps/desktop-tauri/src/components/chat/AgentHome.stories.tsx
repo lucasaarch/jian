@@ -213,7 +213,7 @@ export const RunFails: Story = {
     gateway = mockThreads(talk.slice(0, 1), [run('failed', { error: 'over the monthly limit' })]);
   },
   play: async () => {
-    await expect(await screen.findByRole('alert')).toHaveTextContent('over the monthly limit');
+    await expect(await screen.findByRole('alert')).toHaveTextContent('Over the monthly limit.');
     await userEvent.click(screen.getByRole('button', { name: 'Try again' }));
     await expect(gateway.api.startRun).toHaveBeenCalledTimes(1);
     await waitFor(() => expect(screen.queryByRole('alert')).toBeNull());

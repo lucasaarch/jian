@@ -9,6 +9,7 @@ use std::sync::Arc;
 use futures_util::future::BoxFuture;
 use jian_core::{MessagePart, ProviderKind, ThreadKind, Visibility};
 use jian_llm::{EventStream, LlmError, Provider, Request};
+use jian_runtime::SCHEDULE_TOOLS;
 use jian_server::{
     AgentRunner, EventBus, JobContext, JobHandler, MemoryEventBus, Model, ModelSource, RUN_KIND,
     SCHEDULE_FIRE_KIND, SCHEDULE_RUN_KIND, ScheduleFirer, ScheduleRunner, dispatch_tick, wake_tick,
@@ -274,6 +275,58 @@ fn dm_of(agent: &AgentId) -> jian_store::NewThread {
         members: Vec::new(),
         agents: vec![agent.clone()],
     }
+}
+
+/// A person asks and the agent keeps the schedule; when it is due it runs in that conversation. What
+/// nobody asked for at the time makes none: a schedule would make others, with nobody there.
+#[tokio::test]
+async fn an_agent_keeps_a_schedule_when_a_person_asks_and_at_no_other_time() {
+    let rig = Rig::new(4).await;
+    let tools = |n: usize| -> Vec<String> {
+        let request = &rig.provider.requests()[n];
+        request.tools.iter().map(|t| t.name.clone()).collect()
+    };
+    let has = |tools: &[String]| SCHEDULE_TOOLS.map(|name| tools.iter().any(|t| t == name));
+    let ask = async |thread: &ThreadId, origin: RunOrigin| {
+        let latest = rig
+            .db()
+            .latest_message_seq(rig.ctx(), thread)
+            .await
+            .unwrap();
+        let run = rig
+            .db()
+            .start_run(rig.ctx(), thread, &rig.agent, None, latest, origin);
+        let run = run.await.unwrap().0;
+        rig.work(&run.id).await;
+    };
+    ask(&rig.dm, RunOrigin::Message).await;
+    assert_eq!(has(&tools(0)), [true; 3], "{:?}", tools(0));
+
+    let schedule = rig.schedule(Some(&rig.dm), "post the status").await;
+    let firing = rig.fire(&schedule).await;
+    rig.dispatch(rig.ctx(), &firing).await;
+    let due = rig.runs(&rig.dm).await;
+    let due = due
+        .iter()
+        .find(|r| r.origin == RunOrigin::Schedule)
+        .unwrap();
+    rig.work(&due.id).await;
+    assert_eq!(has(&tools(1)), [false; 3], "{:?}", tools(1));
+
+    rig.proactivity(Proactivity::Act).await;
+    ask(&rig.dm, RunOrigin::Wake).await;
+    assert_eq!(has(&tools(2)), [false; 3], "{:?}", tools(2));
+
+    // Nor where there are two people, of whom neither asked alone.
+    let group = jian_store::NewThread {
+        kind: ThreadKind::Group,
+        title: None,
+        members: vec![rig.other.account.clone()],
+        agents: vec![rig.agent.clone()],
+    };
+    let group = rig.db().create_thread(rig.ctx(), &rig.who, &group).await;
+    ask(&group.unwrap().unwrap().id, RunOrigin::Message).await;
+    assert_eq!(has(&tools(3)), [false; 3], "{:?}", tools(3));
 }
 
 /// The owner of a gateway on their own computer signs in nowhere, so they are no member of anything.

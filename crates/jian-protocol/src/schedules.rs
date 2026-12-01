@@ -80,6 +80,15 @@ pub struct UpdateScheduleRequest {
     /// A new instruction.
     #[serde(default)]
     pub instruction: Option<String>,
+    /// Another time, once: ISO 8601 with an offset, in the future. Not with `cron`.
+    #[serde(default)]
+    pub at: Option<String>,
+    /// Another time, repeating: a 5-field cron expression. Not with `at`.
+    #[serde(default)]
+    pub cron: Option<String>,
+    /// Another IANA zone for the cron to be read in.
+    #[serde(default)]
+    pub time_zone: Option<String>,
     /// Turn it on or off.
     #[serde(default)]
     pub enabled: Option<bool>,

@@ -34,6 +34,7 @@ mod recall;
 mod result_tools;
 mod results;
 mod run;
+mod schedule_tools;
 mod script_ops;
 mod search;
 mod signature;
@@ -62,6 +63,7 @@ pub use objective_tools::{OBJECTIVE_TOOLS, is_objective_tool};
 pub use run::{
     Activity, ModelRef, Outcome, RUN_KIND, RunConfig, RunEvent, RunEvents, Runner, system_now_ms,
 };
+pub use schedule_tools::SCHEDULE_TOOLS;
 pub use subagent_tools::{
     MAX_RUNNING_SUBAGENTS, MAX_SUBAGENT_DEPTH, SUBAGENT_TOOLS, queue_resume, queue_run,
 };

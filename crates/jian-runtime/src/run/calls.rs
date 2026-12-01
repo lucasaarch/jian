@@ -395,6 +395,7 @@ impl Runner<'_> {
             events: self.events,
             room: result_room(self.model.context_window),
             now_ms: (self.now)(),
+            zone: &self.config.time_zone,
         };
         let result = tool.settle(&call.input, &env).await;
         self.db.record_run_call(self.ctx, &run.id).await?;

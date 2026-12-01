@@ -248,3 +248,91 @@ async fn a_cron_that_is_too_frequent_or_has_a_bad_zone_is_refused_and_tenant_b_s
         1
     );
 }
+
+/// Another time is another time: it is next when the new one comes, and what was queued for the old
+/// one does nothing.
+#[tokio::test]
+async fn a_schedule_is_given_another_time() {
+    let test = TestDb::start(env!("CARGO_TARGET_TMPDIR")).await;
+    let side = TwoTenants::seed(&test.db).await.a;
+    let db = &test.db;
+    let a = agent(&test, &side).await;
+    let creator = &side.admin.account_id;
+    let once = new(When::Once(T0 + 10 * MINUTE), None);
+    let made = db.create_schedule(&side.ctx, creator, &a.id, &once, T0);
+    let id = made.await.unwrap().id;
+    let change = async |patch: SchedulePatch, now: i64| {
+        db.update_schedule(&side.ctx, &a.id, &id, &patch, now).await
+    };
+    let due = async |by: i64| -> Vec<i64> {
+        let due = db.due_schedules(&side.ctx, by, 10).await.unwrap();
+        due.iter().map(|one| one.due_ms).collect()
+    };
+    let at = |when: When| SchedulePatch {
+        when: Some(when),
+        ..SchedulePatch::default()
+    };
+
+    // From once to again and again, in a zone of its own: 09:00 in New York is 14:00 UTC.
+    let mut daily = at(When::Cron("0 9 * * *".to_owned()));
+    daily.time_zone = Some("America/New_York".to_owned());
+    let now = change(daily, T0).await.unwrap().unwrap();
+    assert!(now.enabled && now.run_at.is_none());
+    assert_eq!(
+        (now.cron.as_deref(), now.time_zone.as_str()),
+        (Some("0 9 * * *"), "America/New_York")
+    );
+    assert_eq!(due(T0 + DAY).await, [T0 + 6 * 60 * MINUTE]);
+    let stale = db.fire_schedule(&side.ctx, &id, T0 + 10 * MINUTE, T0 + DAY);
+    assert_eq!(stale.await.unwrap(), Fired::Stale);
+    // The zone alone: 09:00 in UTC is in an hour.
+    let zone = SchedulePatch {
+        time_zone: Some("UTC".to_owned()),
+        ..SchedulePatch::default()
+    };
+    change(zone, T0).await.unwrap();
+    assert_eq!(due(T0 + DAY).await, [T0 + 60 * MINUTE]);
+
+    // What is off stays off, and has its new time once it is on.
+    let off = SchedulePatch {
+        enabled: Some(false),
+        ..at(When::Once(T0 + 30 * MINUTE))
+    };
+    let now = change(off, T0).await.unwrap().unwrap();
+    assert!(!now.enabled && now.next_run_at.is_none());
+    change(at(When::Once(T0 + 20 * MINUTE)), T0).await.unwrap();
+    assert!(due(T0 + DAY).await.is_empty());
+    let on = SchedulePatch {
+        enabled: Some(true),
+        ..SchedulePatch::default()
+    };
+    change(on.clone(), T0).await.unwrap();
+    assert_eq!(due(T0 + DAY).await, [T0 + 20 * MINUTE]);
+
+    // One that ran is over, and another time brings it back, as often as it is given one.
+    for day in 1..=2 {
+        let was = due(T0 + 9 * DAY).await[0];
+        let fired = db.fire_schedule(&side.ctx, &id, was, was);
+        assert_eq!(fired.await.unwrap(), Fired::Yes);
+        assert!(change(on.clone(), was).await.is_err());
+        let again = change(at(When::Once(T0 + day * DAY)), was).await;
+        assert!(again.unwrap().unwrap().enabled);
+        assert_eq!(due(T0 + 9 * DAY).await, [T0 + day * DAY]);
+    }
+
+    // What could not be made cannot be changed to, and leaves it as it was.
+    let nowhere = SchedulePatch {
+        time_zone: Some("Nowhere/Here".to_owned()),
+        ..SchedulePatch::default()
+    };
+    for bad in [
+        at(When::Once(T0)),
+        at(When::Cron("* * * * *".to_owned())),
+        at(When::Cron("0 0 30 2 *".to_owned())),
+        nowhere,
+    ] {
+        let refused = change(bad, T0 + DAY).await;
+        assert!(matches!(refused, Err(StoreError::InvalidWorkspace(_))));
+    }
+    assert_eq!(due(T0 + 9 * DAY).await, [T0 + 2 * DAY]);
+}

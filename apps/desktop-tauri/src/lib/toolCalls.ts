@@ -44,6 +44,9 @@ const done: Record<string, string> = {
   find_tools: 'Looked for tools',
   browser_open: 'Opened',
   use_machine: 'Moved to',
+  save_schedule: 'Scheduled',
+  list_schedules: 'Looked at the schedules',
+  delete_schedule: 'Deleted a schedule',
   summarize: 'Asked for a summary',
 };
 

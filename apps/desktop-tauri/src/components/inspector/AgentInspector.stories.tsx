@@ -216,7 +216,7 @@ export const Agent: Story = {
     await expect(await screen.findByText('Developer')).toBeVisible();
     await expect(await screen.findByText(/Prefer small changes/)).toBeVisible();
     await expect(await screen.findByText(/^Next Jan 5/)).toBeVisible();
-    await expect(screen.getByText('the run was stopped')).toBeVisible();
+    await expect(screen.getByText('The run was stopped.')).toBeVisible();
     await expect(await screen.findByText('Signed out, +1 555 0100')).toBeVisible();
     const works = await screen.findByRole('region', { name: 'Other conversations' });
     const names = within(works)

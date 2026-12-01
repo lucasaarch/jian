@@ -151,6 +151,18 @@ pub(crate) async fn list(
     }))
 }
 
+/// The time that was given, if one was.
+fn when(at: Option<String>, cron: Option<String>) -> Result<Option<When>, Refusal> {
+    match (at, cron) {
+        (Some(at), None) => jian_core::parse_instant_ms(&at)
+            .map(|at| Some(When::Once(at)))
+            .ok_or_else(|| invalid("`at` is not an ISO 8601 time with an offset")),
+        (None, Some(cron)) => Ok(Some(When::Cron(cron))),
+        (None, None) => Ok(None),
+        _ => Err(invalid("give one of `at` and `cron`, and not both")),
+    }
+}
+
 /// `POST /v1/agents/{id}/schedules`.
 pub(crate) async fn create(
     State(app): State<AppState>,
@@ -159,14 +171,8 @@ pub(crate) async fn create(
     Json(body): Json<CreateScheduleRequest>,
 ) -> Result<(StatusCode, Json<ScheduleView>), Refusal> {
     let viewer = viewer(&principal)?;
-    let when = match (body.at, body.cron) {
-        (Some(at), None) => When::Once(
-            jian_core::parse_instant_ms(&at)
-                .ok_or_else(|| invalid("`at` is not an ISO 8601 time with an offset"))?,
-        ),
-        (None, Some(cron)) => When::Cron(cron),
-        _ => return Err(invalid("give exactly one of `at` and `cron`")),
-    };
+    let when =
+        when(body.at, body.cron)?.ok_or_else(|| invalid("give exactly one of `at` and `cron`"))?;
     let ctx = tenant_ctx(&app, &principal.tenant).await?;
     let (agent, _) = seen_agent(&app, &ctx, &viewer, id).await?;
     let thread = match body.thread {
@@ -227,6 +233,8 @@ pub(crate) async fn update(
             &SchedulePatch {
                 name: body.name,
                 instruction: body.instruction,
+                when: when(body.at, body.cron)?,
+                time_zone: body.time_zone,
                 enabled: body.enabled,
             },
             now_ms(),

@@ -202,6 +202,8 @@ function apply(client: QueryClient, url: string, delta: DeltaPayload) {
       void client.invalidateQueries({ queryKey: keys.context(url, delta.threadId, delta.agentId) });
       const data = putRun(client, url, delta);
       if (isActive(delta)) break;
+      // It may have kept one, or been one that ran.
+      void client.invalidateQueries({ queryKey: keys.schedules(url, delta.agentId) });
       // Stopped half way, what it was saying is no message, and what it was at does not end.
       if (isTalking(chat.speech[delta.threadId])) chat.hush(delta.threadId);
       chat.task(delta.threadId, null);

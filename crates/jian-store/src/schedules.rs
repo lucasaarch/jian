@@ -109,13 +109,18 @@ pub struct NewSchedule {
     pub thread: Option<ThreadId>,
 }
 
-/// What to change; `None` leaves a field as it is. To change the time, make a new schedule.
+/// What to change; `None` leaves a field as it is.
 #[derive(Clone, Debug, Default)]
 pub struct SchedulePatch {
     /// A new name.
     pub name: Option<String>,
     /// A new instruction.
     pub instruction: Option<String>,
+    /// Another time, counted from now. One that is off stays off; one that ran, and is over, is on
+    /// again.
+    pub when: Option<When>,
+    /// Another zone for the cron to be read in.
+    pub time_zone: Option<String>,
     /// Turn it on or off. Turning on a one-shot already past, or fired, is refused.
     pub enabled: Option<bool>,
 }
@@ -243,6 +248,40 @@ fn next_of(cron: &str, zone: &str, after_ms: i64) -> Result<Option<i64>, StoreEr
         .map_err(|_| StoreError::InvalidWorkspace("that cron expression cannot be scheduled"))
 }
 
+/// A [`When`] as it is kept.
+struct Timing {
+    run_at: Option<i64>,
+    cron: Option<String>,
+    /// When it is first due.
+    next: i64,
+}
+
+fn timing(when: &When, zone: &str, now_ms: i64) -> Result<Timing, StoreError> {
+    if !is_time_zone(zone) {
+        return Err(StoreError::InvalidWorkspace("that is not a time zone"));
+    }
+    match when {
+        When::Once(at_ms) if *at_ms > now_ms => Ok(Timing {
+            run_at: Some(*at_ms),
+            cron: None,
+            next: *at_ms,
+        }),
+        When::Once(_) => Err(StoreError::InvalidWorkspace(
+            "a one-shot schedule must be in the future",
+        )),
+        When::Cron(text) => {
+            let next = next_of(text, zone, now_ms)?.ok_or(StoreError::InvalidWorkspace(
+                "that cron expression never fires",
+            ))?;
+            Ok(Timing {
+                run_at: None,
+                cron: Some(text.trim().to_owned()),
+                next,
+            })
+        }
+    }
+}
+
 /// What firing reads of a schedule: agent, name, instruction, cron, zone, enabled, next time,
 /// thread.
 type FireRow = (
@@ -271,23 +310,7 @@ impl Database {
         let name = name_of(&new.name)?;
         let instruction = instruction_of(&new.instruction)?;
         let zone = new.time_zone.clone().unwrap_or_else(|| "UTC".to_owned());
-        if !is_time_zone(&zone) {
-            return Err(StoreError::InvalidWorkspace("that is not a time zone"));
-        }
-        let (run_at, cron, next) = match &new.when {
-            When::Once(at_ms) if *at_ms > now_ms => (Some(*at_ms), None, *at_ms),
-            When::Once(_) => {
-                return Err(StoreError::InvalidWorkspace(
-                    "a one-shot schedule must be in the future",
-                ));
-            }
-            When::Cron(text) => {
-                let next = next_of(text, &zone, now_ms)?.ok_or(StoreError::InvalidWorkspace(
-                    "that cron expression never fires",
-                ))?;
-                (None, Some(text.trim().to_owned()), next)
-            }
-        };
+        let Timing { run_at, cron, next } = timing(&new.when, &zone, now_ms)?;
         let id = random_id("sch_")?;
         let mut tx = self.begin(ctx).await?;
         let held: i64 = sqlx::query_scalar("SELECT count(*) FROM schedules WHERE agent_id = $1")
@@ -409,22 +432,33 @@ impl Database {
         let Some(current) = current else {
             return Ok(None);
         };
-        let enabled = patch.enabled.unwrap_or(current.enabled);
-        // Only a change to "on" recomputes the next time; anything else keeps what is there.
+        let zone = patch
+            .time_zone
+            .clone()
+            .unwrap_or_else(|| current.time_zone.clone());
+        // The zone alone moves a cron too. A one-shot is a moment, the same in every zone.
+        let when = patch.when.clone().or_else(|| {
+            let cron = current.cron.clone().filter(|_| patch.time_zone.is_some());
+            cron.map(When::Cron)
+        });
+        if !is_time_zone(&zone) {
+            return Err(StoreError::InvalidWorkspace("that is not a time zone"));
+        }
+        let timing = when.map(|when| timing(&when, &zone, now_ms)).transpose()?;
+        let over = current.run_at.is_some() && current.last_run_at.is_some();
+        let back = patch.when.is_some() && over && !current.enabled;
+        let enabled = patch.enabled.unwrap_or(current.enabled || back);
+        // Only a change to "on" or of the time computes the next time; the rest keeps what is there.
         let turned_on = enabled && !current.enabled;
-        let next: Option<i64> = if turned_on {
-            match &current.cron {
-                Some(cron) => next_of(cron, &current.time_zone, now_ms)?,
-                None => None,
-            }
-        } else {
-            None
+        let next: Option<i64> = match (&timing, &current.cron) {
+            (Some(timing), _) => Some(timing.next),
+            (None, Some(cron)) if turned_on => next_of(cron, &current.time_zone, now_ms)?,
+            _ => None,
         };
         if turned_on && next.is_none() {
             // A one-shot is turned on only while its time is still ahead.
             let ahead: bool = sqlx::query_scalar(AssertSqlSafe(format!(
-                "SELECT COALESCE(run_at > {now}, false) AND last_run_at IS NULL \
-                 FROM schedules WHERE id = $1",
+                "SELECT COALESCE(run_at > {now}, false) FROM schedules WHERE id = $1",
                 now = at("$2")
             )))
             .bind(id.as_str())
@@ -438,16 +472,23 @@ impl Database {
                 ));
             }
         }
+        let moved = timing.is_some();
+        let (run_at, cron) = timing.map_or((None, None), |timing| (timing.run_at, timing.cron));
         let row: Row = sqlx::query_as(AssertSqlSafe(format!(
             "UPDATE schedules s SET name = COALESCE($3, name), instruction = COALESCE($4, instruction), \
                 enabled = $5, \
+                run_at = CASE WHEN NOT $8 THEN run_at \
+                    WHEN $9::bigint IS NULL THEN NULL ELSE {run_at} END, \
+                cron = CASE WHEN $8 THEN $10 ELSE cron END, \
+                time_zone = $11, \
                 next_run_at = CASE WHEN NOT $5 THEN NULL \
                     WHEN $6::bigint IS NOT NULL THEN {next} \
                     WHEN $7 THEN run_at ELSE next_run_at END, \
-                last_error = CASE WHEN $7 THEN NULL ELSE last_error END, \
+                last_error = CASE WHEN $7 OR $8 THEN NULL ELSE last_error END, \
                 updated_at = now() \
              WHERE s.agent_id = $1 AND s.id = $2 RETURNING {COLUMNS}",
-            next = at("$6")
+            next = at("$6"),
+            run_at = at("$9"),
         )))
         .bind(agent.as_str())
         .bind(id.as_str())
@@ -456,6 +497,10 @@ impl Database {
         .bind(enabled)
         .bind(next)
         .bind(turned_on)
+        .bind(moved)
+        .bind(run_at)
+        .bind(cron)
+        .bind(zone)
         .fetch_one(&mut *tx)
         .await
         .map_err(StoreError::query(ACTION))?;

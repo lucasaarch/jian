@@ -1,6 +1,13 @@
 import type { CreateScheduleRequest, ScheduleView, UpdateScheduleRequest } from '@jian/protocol';
 import { useState } from 'react';
-import { askedOf, firstTiming, type Repeat, timeOf, weekdays } from '../../lib/schedules';
+import {
+  askedOf,
+  firstTiming,
+  otherZone,
+  type Repeat,
+  timingOf,
+  weekdays,
+} from '../../lib/schedules';
 import { Button } from '../Button';
 import { Dialog } from '../Dialog';
 import { InputField } from '../InputField';
@@ -47,27 +54,27 @@ function Form({
 }: Props & { title: string }) {
   const [name, setName] = useState(schedule?.name ?? '');
   const [instruction, setInstruction] = useState(schedule?.instruction ?? '');
-  const [timing, setTiming] = useState(firstTiming);
+  const [timing, setTiming] = useState(() => (schedule ? timingOf(schedule) : firstTiming()));
   const asked = askedOf(timing);
+  const before = schedule ? askedOf(timingOf(schedule)) : null;
+  const moved = JSON.stringify(asked) !== JSON.stringify(before);
+  const zone = schedule ? otherZone(schedule) : null;
   const said = name.trim() !== '' && instruction.trim() !== '';
-  const changed = schedule
-    ? name.trim() !== schedule.name || instruction.trim() !== schedule.instruction
-    : asked !== null;
+  const changed =
+    asked !== null &&
+    (moved || name.trim() !== schedule?.name || instruction.trim() !== schedule.instruction);
 
   return (
     <form
       className="grid grid-cols-1 gap-4 p-7"
       onSubmit={(event) => {
         event.preventDefault();
-        if (!said || !changed || busy) return;
+        if (!said || !changed || busy || !asked) return;
+        const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
         const what = { name: name.trim(), instruction: instruction.trim() };
-        if (schedule) onUpdate({ id: schedule.id, ...what });
-        else if (asked)
-          onCreate({
-            ...what,
-            ...asked,
-            timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
-          });
+        const when = moved ? { ...asked, timeZone } : {};
+        if (schedule) onUpdate({ id: schedule.id, ...what, ...when });
+        else onCreate({ ...what, ...when });
       }}
     >
       <h2 className="text-lg font-semibold tracking-tight">{title}</h2>
@@ -87,51 +94,50 @@ function Form({
         value={instruction}
         onChange={(event) => setInstruction(event.target.value)}
       />
-      {schedule ? (
-        <p className="text-[13px] leading-relaxed text-muted">
-          {timeOf(schedule)}. For another time, make another schedule.
-        </p>
-      ) : (
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-          <SelectField
-            label="When"
-            value={timing.repeat}
-            options={repeats}
-            onChange={(repeat) => setTiming({ ...timing, repeat: repeat as Repeat })}
+      <div className="grid grid-cols-1 items-start gap-4 sm:grid-cols-2">
+        <SelectField
+          label="When"
+          value={timing.repeat}
+          options={repeats}
+          onChange={(repeat) => setTiming({ ...timing, repeat: repeat as Repeat })}
+        />
+        {timing.repeat === 'once' ? (
+          <InputField
+            label="Day and time"
+            type="datetime-local"
+            value={timing.moment}
+            onChange={(event) => setTiming({ ...timing, moment: event.target.value })}
           />
-          {timing.repeat === 'once' ? (
-            <InputField
-              label="Day and time"
-              type="datetime-local"
-              value={timing.moment}
-              onChange={(event) => setTiming({ ...timing, moment: event.target.value })}
-            />
-          ) : timing.repeat === 'cron' ? (
-            <InputField
-              label="Cron expression"
-              autoComplete="off"
-              hint="Minute, hour, day, month and weekday. Every 5 minutes at most."
-              value={timing.cron}
-              onChange={(event) => setTiming({ ...timing, cron: event.target.value })}
-            />
-          ) : (
-            <InputField
-              label="Time"
-              type="time"
-              value={timing.time}
-              onChange={(event) => setTiming({ ...timing, time: event.target.value })}
-            />
-          )}
-          {timing.repeat === 'week' ? (
-            <SelectField
-              label="Day"
-              value={String(timing.day)}
-              options={weekdays.map((label, day) => ({ value: String(day), label }))}
-              onChange={(day) => setTiming({ ...timing, day: Number(day) })}
-            />
-          ) : null}
-        </div>
-      )}
+        ) : timing.repeat === 'cron' ? (
+          <InputField
+            label="Cron expression"
+            autoComplete="off"
+            hint="Minute, hour, day, month and weekday. Every 5 minutes at most."
+            value={timing.cron}
+            onChange={(event) => setTiming({ ...timing, cron: event.target.value })}
+          />
+        ) : (
+          <InputField
+            label="Time"
+            type="time"
+            value={timing.time}
+            onChange={(event) => setTiming({ ...timing, time: event.target.value })}
+          />
+        )}
+        {timing.repeat === 'week' ? (
+          <SelectField
+            label="Day"
+            value={String(timing.day)}
+            options={weekdays.map((label, day) => ({ value: String(day), label }))}
+            onChange={(day) => setTiming({ ...timing, day: Number(day) })}
+          />
+        ) : null}
+      </div>
+      {zone ? (
+        <p className="text-[13px] leading-relaxed text-muted">
+          It is read in {zone} time. Another time is read in yours.
+        </p>
+      ) : null}
       <OverlayActions>
         <Button type="button" variant="ghost" onClick={() => onOpenChange(false)}>
           Cancel

@@ -341,7 +341,24 @@ fn a_set_that_goes_together_is_loaded_whole() {
                 "rotate_artifact_link",
             ],
         ),
-        ("set a reminder for tomorrow", &["wake_me_later"]),
+        (
+            "set a reminder for tomorrow",
+            &[
+                "wake_me_later",
+                "save_schedule",
+                "list_schedules",
+                "delete_schedule",
+            ],
+        ),
+        (
+            "run this every friday",
+            &[
+                "wake_me_later",
+                "save_schedule",
+                "list_schedules",
+                "delete_schedule",
+            ],
+        ),
         ("browse a website", &["browser_open", "browser_close"]),
         (
             "note about a person I know",
@@ -489,7 +506,7 @@ fn a_run_with_little_to_load_is_given_everything() {
 fn the_line_names_the_sets_and_counts_the_accounts() {
     let line = catalog().line().unwrap();
     assert!(
-        line.contains("waking later, artifacts, sharing artifacts, people, browser; github acme (11), linear acme (13), mcp notion (2)"),
+        line.contains("later and schedules, artifacts, sharing artifacts, people, browser; github acme (11), linear acme (13), mcp notion (2)"),
         "{line}"
     );
     assert!(line.len() < 400, "{line}");

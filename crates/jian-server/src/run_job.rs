@@ -38,8 +38,8 @@ pub use jian_runtime::RUN_KIND;
 use jian_runtime::machine_tool;
 use jian_runtime::{
     ARTIFACT_TOOLS, ASK, Activity, ArtifactEvent, MAX_SUBAGENT_DEPTH, MachineSlot, ModelRef,
-    OBJECTIVE_TOOLS, Outcome, RunConfig, RunEvent, RunEvents, Runner, SUBAGENT_TOOLS, WAKE_TOOLS,
-    queue_compaction_if_due, standard_tools, system_now_ms,
+    OBJECTIVE_TOOLS, Outcome, RunConfig, RunEvent, RunEvents, Runner, SCHEDULE_TOOLS,
+    SUBAGENT_TOOLS, WAKE_TOOLS, queue_compaction_if_due, standard_tools, system_now_ms,
 };
 use jian_skills::Catalog;
 use jian_store::{
@@ -453,6 +453,12 @@ async fn tools_for(
     }
     if depth > 0 {
         tools = for_a_subagent(tools);
+    }
+    // A schedule is what a person asked for, and theirs: a run nobody asked for makes none, or one
+    // would make others, and where there are two people it is nobody's to say whose it is.
+    let asked = depth == 0 && matches!(run.origin, RunOrigin::Message | RunOrigin::Continue);
+    if !asked || !matches!(db.only_person_in(ctx, &run.thread).await, Ok(Some(_))) {
+        tools = tools.without(&SCHEDULE_TOOLS);
     }
     // A chat of an outside app has only text: nobody there could pick.
     let chat = db.thread_kind(ctx, &run.thread).await;

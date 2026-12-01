@@ -1,6 +1,6 @@
 import type { ScheduleView } from '@jian/protocol';
 import type { Meta, StoryObj } from '@storybook/react-vite';
-import { expect, fireEvent, fn, screen, userEvent, waitFor } from 'storybook/test';
+import { expect, fireEvent, fn, mocked, screen, userEvent, waitFor } from 'storybook/test';
 import { ScheduleDialog } from './ScheduleDialog';
 
 const schedule: ScheduleView = {
@@ -109,15 +109,16 @@ export const AsCron: Story = {
   },
 };
 
-/** What it does may be changed; when it does it may not, and that is said. */
+/** What is not changed is not told: the time it has is not counted again. */
 export const Changes: Story = {
   args: { schedule },
   play: async ({ args }) => {
-    await expect(await screen.findByText(/^Every weekday at 09:00\./)).toBeInTheDocument();
-    await expect(screen.queryByRole('combobox', { name: 'When' })).toBeNull();
-    await expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled();
+    const save = await screen.findByRole('button', { name: 'Save' });
+    await expect(screen.getByRole('combobox', { name: 'When' })).toHaveTextContent('Every weekday');
+    await expect(screen.getByLabelText('Time')).toHaveValue('09:00');
+    await expect(save).toBeDisabled();
     await userEvent.type(screen.getByRole('textbox', { name: 'What to do' }), ' In a line.');
-    await userEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await userEvent.click(save);
     await expect(args.onUpdate).toHaveBeenCalledWith({
       id: 'schedule-1',
       name: 'Morning summary',
@@ -126,12 +127,48 @@ export const Changes: Story = {
   },
 };
 
-/** One nobody here would have chosen is shown as it is, with the zone it is read in. */
+export const AnotherTime: Story = {
+  args: { schedule },
+  play: async ({ args }) => {
+    await pick('When', 'Every week');
+    fireEvent.change(screen.getByLabelText('Time'), { target: { value: '18:30' } });
+    await userEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await expect(args.onUpdate).toHaveBeenCalledWith({
+      id: 'schedule-1',
+      name: 'Morning summary',
+      instruction: 'Tell me what needs me.',
+      cron: '30 18 * * 1',
+      timeZone: what.timeZone,
+    });
+  },
+};
+
+/** One that is over is given another time, and starts from the one it had. */
+export const OnceMore: Story = {
+  args: {
+    schedule: { ...schedule, cron: null, at: new Date(2026, 0, 2, 9, 5).toISOString() },
+  },
+  play: async ({ args }) => {
+    const moment = await screen.findByLabelText('Day and time');
+    await expect(moment).toHaveValue('2026-01-02T09:05');
+    await expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled();
+    fireEvent.change(moment, { target: { value: '2031-01-02T10:00' } });
+    await userEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await expect(args.onUpdate).toHaveBeenCalledWith(
+      expect.objectContaining({ at: new Date(2031, 0, 2, 10, 0).toISOString() }),
+    );
+  },
+};
+
+/** One nobody here would have chosen is shown as it is written, with the zone it is read in. */
 export const FromElsewhere: Story = {
   args: { schedule: { ...schedule, cron: '*/20 8-18 * * *', timeZone: 'Pacific/Niue' } },
-  play: async () => {
-    await expect(
-      await screen.findByText(/Repeats on \*\/20 8-18 \* \* \*, Pacific\/Niue time/),
-    ).toBeInTheDocument();
+  play: async ({ args }) => {
+    const field = await screen.findByRole('textbox', { name: 'Cron expression' });
+    await expect(field).toHaveValue('*/20 8-18 * * *');
+    await expect(screen.getByText(/read in Pacific\/Niue time/)).toBeInTheDocument();
+    await userEvent.type(screen.getByRole('textbox', { name: 'What to do' }), '!');
+    await userEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await expect(mocked(args.onUpdate).mock.lastCall?.[0]).not.toHaveProperty('timeZone');
   },
 };

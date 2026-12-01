@@ -206,6 +206,29 @@ impl Database {
         self.can_see_agent(ctx, &viewer, agent).await
     }
 
+    /// The person a conversation is with, when there is one and no more: what is asked in it is asked
+    /// by them. A chat of an outside app is nobody's here.
+    pub async fn only_person_in(
+        &self,
+        ctx: &TenantCtx,
+        thread: &ThreadId,
+    ) -> Result<Option<AccountId>, StoreError> {
+        let mut tx = self.begin(ctx).await?;
+        let people: Vec<Option<String>> = sqlx::query_scalar(
+            "SELECT p.account_id FROM thread_participants p JOIN threads t ON t.id = p.thread_id \
+             WHERE p.thread_id = $1 AND t.kind <> 'channel' AND p.left_at IS NULL \
+               AND p.agent_id IS NULL LIMIT 2",
+        )
+        .bind(thread.as_str())
+        .fetch_all(&mut *tx)
+        .await
+        .map_err(StoreError::query("read who a conversation is with"))?;
+        Ok(match <[Option<String>; 1]>::try_from(people) {
+            Ok([Some(account)]) => Some(AccountId::new(account)),
+            _ => None,
+        })
+    }
+
     /// The direct chat between `member` and `agent`, if there is one. Reads only: see
     /// [`dm_with_agent`](Self::dm_with_agent) to make it, and [`dm_access`](Self::dm_access) for
     /// whether the person may have one.
