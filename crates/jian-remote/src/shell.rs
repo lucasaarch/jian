@@ -12,8 +12,8 @@ use crate::ends::OutputEnds;
 use crate::mask::Secrets;
 use crate::process::{Pipe, run_bounded};
 
-/// The PATH a command gets in front of the worker's own, which is thin under launchd and
-/// systemd: where the usual tools live, Homebrew's included.
+/// Where the usual tools live, Homebrew's included: what a command's PATH has whatever the worker's
+/// own is, which is thin under launchd and systemd.
 pub const MINIMAL_PATH: &str = "/usr/local/bin:/opt/homebrew/bin:/usr/bin:/bin:/usr/sbin:/sbin";
 
 /// The user's home directory, or the temp directory when none is set.
@@ -66,6 +66,24 @@ pub fn resolve_cwd(requested: Option<&str>, home: &Path) -> (PathBuf, Option<Str
     (fallback, Some(note))
 }
 
+/// `path` with the folders of the usual tools it lacks. A person's own keeps its order, which says
+/// which of two programs of one name is meant: theirs come last. One the system made has none of
+/// where people install, and there theirs come first.
+fn with_usual_tools(path: &str) -> String {
+    let given: Vec<&str> = path
+        .split(':')
+        .filter(|folder| !folder.is_empty())
+        .collect();
+    let lacks: Vec<&str> = MINIMAL_PATH
+        .split(':')
+        .filter(|folder| !given.contains(folder))
+        .collect();
+    let installs = ["/usr/local/bin", "/opt/homebrew/bin"];
+    let own = given.iter().any(|folder| installs.contains(folder));
+    let (first, last) = if own { (given, lacks) } else { (lacks, given) };
+    [first, last].concat().join(":")
+}
+
 /// What a child gets on top of the worker's environment: always a usable PATH and HOME.
 pub fn child_env(command: &mut Command) {
     let home = home_dir();
@@ -73,12 +91,7 @@ pub fn child_env(command: &mut Command) {
         command.env("USERPROFILE", &home);
     } else {
         let current = std::env::var("PATH").unwrap_or_default();
-        let path = if current.is_empty() {
-            MINIMAL_PATH.to_owned()
-        } else {
-            format!("{MINIMAL_PATH}:{current}")
-        };
-        command.env("PATH", path);
+        command.env("PATH", with_usual_tools(&current));
     }
     command.env("HOME", home);
 }
@@ -170,6 +183,20 @@ pub fn env_names(env: &BTreeMap<String, String>) -> String {
 #[cfg(all(test, unix))]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_persons_path_keeps_its_order_and_a_thin_one_is_filled() {
+        let thin = "/usr/bin:/bin:/usr/sbin:/sbin";
+        assert_eq!(with_usual_tools(""), MINIMAL_PATH);
+        assert_eq!(
+            with_usual_tools(thin),
+            format!("/usr/local/bin:/opt/homebrew/bin:{thin}")
+        );
+        assert_eq!(
+            with_usual_tools("/home/ana/.nvm/bin:/usr/local/bin:/usr/bin:/bin"),
+            "/home/ana/.nvm/bin:/usr/local/bin:/usr/bin:/bin:/opt/homebrew/bin:/usr/sbin:/sbin"
+        );
+    }
 
     #[test]
     fn a_missing_cwd_falls_back_with_a_note() {

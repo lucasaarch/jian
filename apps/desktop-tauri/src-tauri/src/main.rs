@@ -2,6 +2,8 @@
 
 mod gateway;
 mod notices;
+#[cfg(unix)]
+mod path;
 mod tray;
 mod window;
 
@@ -9,6 +11,8 @@ use jian::desktop::Working;
 use tauri::{Manager, RunEvent, WindowEvent};
 
 fn main() {
+    #[cfg(unix)]
+    path::take();
     jian::desktop::init_observability();
     tauri::Builder::default()
         // Before everything: a second instance ends here, and the one that is there is shown.
