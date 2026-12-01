@@ -32,7 +32,7 @@ use crate::runs::{ACTIVE, RUN_COLUMNS, Run, RunOrigin, RunRow};
 use crate::schedules::ScheduleId;
 use crate::threads::{ThreadId, Who, insert_participant};
 use crate::tokens::{AccountId, random_id};
-use crate::{AgentId, Database, Role, StoreError, TenantCtx};
+use crate::{AgentId, Database, LOCAL_OWNER, Role, StoreError, TenantCtx};
 use jian_core::ThreadKind;
 
 /// The most firings one tick dispatches for one tenant; the rest wait for the next tick.
@@ -192,14 +192,18 @@ impl Database {
         member: &AccountId,
         agent: &AgentId,
     ) -> Result<bool, StoreError> {
-        let Some(found) = self.member(ctx, member).await? else {
-            return Ok(false);
+        let admin = match self.member(ctx, member).await? {
+            Some(found) if found.disabled => return Ok(false),
+            Some(found) => found.role == Role::Admin,
+            // Nobody signs in to a gateway on their own computer, and its owner is no member.
+            None if member.as_str() == LOCAL_OWNER => true,
+            None => return Ok(false),
         };
         let viewer = Viewer {
             account: member.clone(),
-            admin: found.role == Role::Admin,
+            admin,
         };
-        Ok(!found.disabled && self.can_see_agent(ctx, &viewer, agent).await?)
+        self.can_see_agent(ctx, &viewer, agent).await
     }
 
     /// The direct chat between `member` and `agent`, if there is one. Reads only: see

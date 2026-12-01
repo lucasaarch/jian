@@ -18,6 +18,11 @@ use crate::sessions::revoke_sessions;
 use crate::tokens::AccountId;
 use crate::{Database, StoreError, TenantCtx};
 
+/// The account the owner of a gateway on their own computer acts as. They sign in nowhere, so there
+/// is no account and no member behind it, and no sign-in ever makes one of this name: those begin
+/// with `acc_`.
+pub const LOCAL_OWNER: &str = "jian_local_owner";
+
 /// What a member may do in the tenant.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Role {

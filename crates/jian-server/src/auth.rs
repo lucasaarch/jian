@@ -71,7 +71,7 @@ impl Principal {
 
         #[cfg(feature = "local")]
         if self.kind == TokenKind::Owner {
-            return Some(AccountId::new("jian_local_owner"));
+            return Some(AccountId::new(jian_store::LOCAL_OWNER));
         }
 
         None

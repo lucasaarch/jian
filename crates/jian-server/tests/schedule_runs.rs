@@ -14,9 +14,9 @@ use jian_server::{
     SCHEDULE_FIRE_KIND, SCHEDULE_RUN_KIND, ScheduleFirer, ScheduleRunner, dispatch_tick, wake_tick,
 };
 use jian_store::{
-    AgentId, AgentModel, BudgetKind, BudgetLimits, Database, DatabaseSource, NewAgent, NewJob,
-    NewSchedule, Proactivity, ProactivityConfig, Run, RunOrigin, RunState, ScheduleId, TenantCtx,
-    ThreadId, Viewer, When, Window,
+    AccountId, AgentId, AgentModel, BudgetKind, BudgetLimits, Database, DatabaseSource,
+    LOCAL_OWNER, NewAgent, NewJob, NewSchedule, Proactivity, ProactivityConfig, Run, RunOrigin,
+    RunState, ScheduleId, TenantCtx, ThreadId, Viewer, When, Window,
 };
 use jian_testkit::{FakeExecutor, FakeMachineScript, FakeProvider, TestDb, TwoTenants, say};
 use serde_json::{Value, json};
@@ -274,6 +274,57 @@ fn dm_of(agent: &AgentId) -> jian_store::NewThread {
         members: Vec::new(),
         agents: vec![agent.clone()],
     }
+}
+
+/// The owner of a gateway on their own computer signs in nowhere, so they are no member of anything.
+/// What they put in the diary is done all the same, in their own chat with the agent.
+#[tokio::test]
+async fn a_schedule_of_the_local_owner_runs_in_their_own_chat() {
+    let mut rig = Rig::new(1).await;
+    rig.who = Viewer {
+        account: AccountId::new(LOCAL_OWNER),
+        admin: true,
+    };
+    let mut private = new_agent();
+    private.visibility = Visibility::Private;
+    let made = rig.db().create_agent(rig.ctx(), &rig.who, &private).await;
+    rig.agent = made.unwrap().id;
+    let schedule = rig.schedule(None, "post the status").await;
+    let firing = rig.fire(&schedule).await;
+    rig.dispatch(rig.ctx(), &firing).await;
+    let chat = rig
+        .db()
+        .existing_dm(rig.ctx(), &rig.who.account, &rig.agent)
+        .await
+        .unwrap()
+        .expect("the firing made their chat");
+    let runs = rig.runs(&chat).await;
+    assert_eq!(runs.len(), 1);
+    assert_eq!(runs[0].origin, RunOrigin::Schedule);
+    rig.work(&runs[0].id).await;
+    let texts = rig.texts(&chat).await;
+    assert!(texts.iter().any(|t| t.contains("done")), "{texts:?}");
+
+    // It opens nothing else: not an agent that is somebody's own, and not for an account nobody has.
+    let secret = rig.other.clone();
+    let grant = rig
+        .db()
+        .grant(
+            rig.ctx(),
+            &rig.who.account,
+            &secret.account,
+            "agents.create",
+        )
+        .await;
+    grant.unwrap();
+    let theirs = rig.db().create_agent(rig.ctx(), &secret, &private).await;
+    let theirs = theirs.unwrap().id;
+    let access = async |who: &AccountId, agent: &AgentId| {
+        rig.db().dm_access(rig.ctx(), who, agent).await.unwrap()
+    };
+    assert!(access(&rig.who.account, &rig.agent).await);
+    assert!(!access(&rig.who.account, &theirs).await);
+    assert!(!access(&AccountId::new("acc_nobody"), &rig.agent).await);
 }
 
 #[tokio::test]

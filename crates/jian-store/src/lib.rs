@@ -270,7 +270,7 @@ pub use logins::{
     GithubLink, LiveLoginLink, LoginPurpose, MAX_LOGIN_VALUE_LEN, NewLoginState, UsedLoginState,
 };
 pub use machines::{MAX_PAGE, Machine, MachineReport, Page};
-pub use members::{AddedMember, Member, NewMember, Role};
+pub use members::{AddedMember, LOCAL_OWNER, Member, NewMember, Role};
 pub use memories::{
     MAX_FLASH_HOURS, MAX_MEMORY_CHARS, MAX_MEMORY_KEY, MAX_MEMORY_LINKS, MAX_MEMORY_PAGE, Memory,
     MemoryOrigin, MemoryPage, MemoryQuery, MemoryWrite, OriginKind, RecallScope,

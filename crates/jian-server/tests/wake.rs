@@ -17,9 +17,9 @@ use jian_server::{
     Model, ModelSource, RUN_KIND, SETTLE_MS, wake_tick,
 };
 use jian_store::{
-    AgentEvent, AgentId, AgentModel, BudgetLimits, Database, DatabaseSource, NewAgent, NewJob,
-    NewMessage, NewSchedule, NewThread, Proactivity, ProactivityConfig, Run, RunOrigin, RunState,
-    TenantCtx, ThreadId, Viewer, When, Window,
+    AccountId, AgentEvent, AgentId, AgentModel, BudgetLimits, Database, DatabaseSource,
+    LOCAL_OWNER, NewAgent, NewJob, NewMessage, NewSchedule, NewThread, Proactivity,
+    ProactivityConfig, Run, RunOrigin, RunState, TenantCtx, ThreadId, Viewer, When, Window,
 };
 use jian_testkit::{FakeExecutor, FakeMachineScript, FakeProvider, Script, TestDb, TwoTenants};
 use jian_testkit::{call, say};
@@ -947,6 +947,28 @@ async fn a_round_comes_once_per_window_and_never_when_off_or_at_zero() {
     assert_eq!(rig.tick_rounds(t0 + 1_000 * HOUR).await, 0);
     rig.set_round(&rig.pear, Proactivity::Act, Some(0)).await;
     assert_eq!(rig.tick_rounds(t0 + 1_000 * HOUR).await, 0);
+}
+
+/// The owner of a gateway on their own computer is no member of anything, and is looked after too.
+#[tokio::test]
+async fn a_round_of_the_local_owners_agent_lands_in_their_dm() {
+    let rig = Rig::new(vec![decide("act", None), say("Review the invoices")]).await;
+    let owner = Viewer {
+        account: AccountId::new(LOCAL_OWNER),
+        admin: true,
+    };
+    let new = new_agent("quince");
+    let made = rig.db().create_agent(rig.ctx(), &owner, &new).await;
+    let quince = made.unwrap().id;
+    for agent in [&rig.pear, &rig.plum] {
+        rig.set_round(agent, Proactivity::Suggest, Some(0)).await;
+    }
+    let at = tomorrow() + 15 * HOUR;
+    assert_eq!(rig.tick_rounds(at).await, 1);
+    rig.wake_round(&quince, at).await;
+    let chats = rig.dm_of(&quince, &owner).await;
+    assert_eq!(chats.len(), 1);
+    assert_eq!(rig.runs(&chats[0], &quince).await.len(), 1);
 }
 
 #[tokio::test]
