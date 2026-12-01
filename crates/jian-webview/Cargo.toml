@@ -5,14 +5,12 @@ edition.workspace = true
 license.workspace = true
 
 [dependencies]
-jian-browser.workspace = true
-tokio-util.workspace = true
-
-[target.'cfg(any(target_os = "macos", target_os = "linux"))'.dependencies]
 futures-util.workspace = true
+jian-browser.workspace = true
 serde_json.workspace = true
 tempfile.workspace = true
 tokio = { workspace = true, features = ["fs", "sync", "time"] }
+tokio-util.workspace = true
 url.workspace = true
 
 [target.'cfg(target_os = "macos")'.dependencies]
@@ -28,6 +26,12 @@ cairo.workspace = true
 gtk.workspace = true
 javascriptcore.workspace = true
 webkit2gtk.workspace = true
+
+[target.'cfg(windows)'.dependencies]
+base64.workspace = true
+tracing.workspace = true
+webview2-com.workspace = true
+windows.workspace = true
 
 # The web view answers on the thread that runs the windows, so the tests have a main of their own.
 [[test]]

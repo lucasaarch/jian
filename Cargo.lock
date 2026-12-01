@@ -3295,6 +3295,7 @@ dependencies = [
 name = "jian-webview"
 version = "0.1.0"
 dependencies = [
+ "base64 0.23.1",
  "block2",
  "cairo-rs",
  "dispatch2",
@@ -3311,8 +3312,11 @@ dependencies = [
  "tempfile",
  "tokio",
  "tokio-util",
+ "tracing",
  "url",
  "webkit2gtk",
+ "webview2-com",
+ "windows",
 ]
 
 [[package]]

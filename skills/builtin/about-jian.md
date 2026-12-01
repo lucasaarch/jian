@@ -77,8 +77,8 @@ model providers directly, and a server only if they choose to run one.
   ends what agents are doing within seconds. While one works the computer does not go to sleep by
   itself; asleep, it runs nothing.
 - In the desktop app agents read pages with a browser nobody sees, which knows none of the person's
-  sign-ins: the system's own, WebKit, on macOS and Linux, and one the app carries on Windows. A page it
-  cannot run is tried in the Chrome, Edge, Brave or Chromium that is installed. Commands find what the person's own shell finds; a change to that is in force the
+  sign-ins: the system's own, WebKit on macOS and Linux and WebView2 on Windows. A page it cannot run
+  is tried in the Chrome, Edge, Brave or Chromium that is installed. Commands find what the person's own shell finds; a change to that is in force the
   second time the app is opened after it.
 - While the desktop app is not in front, the system notifies of what an agent leaves there: its answer,
   its question, or why it could not go on. An objective is told of once it is over. Opening one leads to

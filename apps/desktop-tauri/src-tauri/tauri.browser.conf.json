@@ -1,9 +1,0 @@
-{
-  "bundle": {
-    "externalBin": ["binaries/obscura"],
-    "resources": {
-      "licenses/obscura.txt": "licenses/obscura.txt",
-      "../../../LICENSE": "licenses/Apache-2.0.txt"
-    }
-  }
-}

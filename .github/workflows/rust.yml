@@ -77,6 +77,29 @@ jobs:
           tool: cargo-machete
       - run: cargo machete
 
+  # The desktop app's browser, which is each system's own. Apart, as it takes minutes and on Linux
+  # needs a display: where the rest of the tests run there is none, and there it says it was skipped.
+  webview:
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    steps:
+      - uses: actions/checkout@v4
+      - name: System dependencies
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install --no-install-recommends -y libwebkit2gtk-4.1-dev build-essential xvfb
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: 1.98.0
+      - uses: Swatinem/rust-cache@v2
+      - uses: taiki-e/install-action@nextest
+      - if: runner.os == 'Linux'
+        run: xvfb-run -a cargo nextest run -p jian-webview --locked --no-fail-fast --no-capture
+      - if: runner.os != 'Linux'
+        run: cargo nextest run -p jian-webview --locked --no-fail-fast --no-capture
+
   # Code behind cfg(target_os) compiles, lints and tests only on its own OS, so each runs here.
   # The helper is pure Rust; the Tauri host needs WebKit2GTK on Linux, installed by each job below.
   test:
@@ -137,12 +160,6 @@ jobs:
         run: cargo clippy --workspace --all-targets --locked --no-default-features --features jian/local -- -D warnings
       - name: tests, local
         run: cargo nextest run --workspace --locked --no-default-features --features jian/local
-      # The system's web view on Linux, which has a display to be on only here.
-      - name: tests, the web view
-        if: runner.os == 'Linux'
-        run: |
-          sudo apt-get install --no-install-recommends -y xvfb
-          xvfb-run -a cargo nextest run -p jian-webview --locked --no-fail-fast
       # Cloud: no local process (so no stdio plugin; the fixture crate proves it with a doctest that
       # only runs without the capability) and no private network for a plugin.
       - if: runner.os == 'Linux'

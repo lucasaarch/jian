@@ -16,6 +16,8 @@ use tokio_util::sync::CancellationToken;
 use crate::linux as system;
 #[cfg(target_os = "macos")]
 use crate::mac as system;
+#[cfg(windows)]
+use crate::win as system;
 
 const LOAD: Duration = Duration::from_millis(NAVIGATION_TIMEOUT_MS);
 const COMMAND: Duration = Duration::from_millis(COMMAND_TIMEOUT_MS);
@@ -53,7 +55,7 @@ impl WebView {
 
 impl Browser for WebView {
     fn engine(&self) -> &'static str {
-        "webkit"
+        if cfg!(windows) { "webview2" } else { "webkit" }
     }
 
     fn open(&self) -> BoxFuture<'_, Result<Box<dyn Session>, BrowserError>> {

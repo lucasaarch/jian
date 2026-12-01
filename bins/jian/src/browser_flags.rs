@@ -3,13 +3,12 @@
 //! Obscura is the default and Chromium the fallback for a site Obscura cannot run. A path given
 //! here wins; without one the program is looked for on `PATH`, and a Chromium where its installer
 //! puts it, as on no desktop but Linux's is it on `PATH`. Chrome, Edge and Brave are all that engine.
-//! The desktop app brings its own: the system's web view in Obscura's place
-//! ([`BrowserFlags::with_own`]), or, where the system has none to use, an Obscura beside the app
-//! ([`BrowserFlags::carried`]). A gateway with none of them has no browser: the runs get no
-//! `browser_*` tool and PDF and PNG downloads answer 501.
+//! The desktop app has the system's web view in Obscura's place ([`BrowserFlags::with_own`]). A
+//! gateway with none of them has no browser: the runs get no `browser_*` tool and PDF and PNG
+//! downloads answer 501.
 
 use std::ffi::OsStr;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -116,15 +115,6 @@ fn installed(places: &[PathBuf]) -> Option<PathBuf> {
 }
 
 impl BrowserFlags {
-    /// The flags of an app that carries an Obscura in `folder`, when it does.
-    #[must_use]
-    pub fn carried(folder: &Path) -> Self {
-        Self {
-            obscura_path: discover(&["obscura"], folder.as_os_str()),
-            ..Self::default()
-        }
-    }
-
     /// The flags of an app that opens pages with `own`.
     #[must_use]
     pub fn with_own(own: Arc<dyn Browser>) -> Self {
@@ -181,6 +171,7 @@ mod tests {
     use super::*;
     use clap::Parser;
     use futures_util::future::BoxFuture;
+    use std::path::Path;
 
     #[derive(Parser)]
     struct Cli {
@@ -310,29 +301,5 @@ mod tests {
         let found = find();
         assert_eq!(found.browser.engine(), "own");
         assert_eq!(found.programs.len(), 1);
-    }
-
-    #[test]
-    fn the_browser_an_app_carries_comes_before_one_that_is_installed() {
-        let dir = tempfile::tempdir().unwrap();
-        let carries = |dir: &Path| BrowserFlags::carried(dir).obscura_path;
-        assert_eq!(carries(dir.path()), None);
-        let name = if cfg!(windows) {
-            "obscura.exe"
-        } else {
-            "obscura"
-        };
-        program(&dir.path().join(name));
-        assert_eq!(carries(dir.path()), Some(dir.path().join(name)));
-        program(&dir.path().join(if cfg!(windows) {
-            "chrome.exe"
-        } else {
-            "chrome"
-        }));
-        let found = BrowserFlags::carried(dir.path())
-            .find_in(dir.path().as_os_str(), &[], NetworkPolicy::AnyNetwork)
-            .unwrap();
-        assert_eq!(found.browser.engine(), "obscura");
-        assert_eq!(found.programs.len(), 2);
     }
 }

@@ -44,7 +44,8 @@ fn main() {
             let working = Working::default();
             tray::start(app.handle(), working.watch())?;
             notices::start(app.handle(), working.ends());
-            app.manage(gateway::Gateway::start(working)?);
+            let pages = app.path().app_cache_dir()?.join("pages");
+            app.manage(gateway::Gateway::start(working, &pages)?);
             Ok(())
         })
         .on_window_event(|window, event| match event {

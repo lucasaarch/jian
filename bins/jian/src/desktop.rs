@@ -474,11 +474,11 @@ where
 }
 
 /// Starts the local edition embedded by the desktop host and waits for its shutdown token. `working`
-/// is told which agents are at work, and `browser` is the host's own, where it has one.
+/// is told which agents are at work, and `browser` is the host's own.
 pub async fn run_desktop_gateway(
     shutdown: CancellationToken,
     working: jian_server::Working,
-    browser: Option<Arc<dyn jian_browser::Browser>>,
+    browser: Arc<dyn jian_browser::Browser>,
 ) -> anyhow::Result<()> {
     let data_dir = default_data_dir()?;
     let master_keys_json = std::env::var("JIAN_MASTER_KEYS").ok();
@@ -511,14 +511,7 @@ pub async fn run_desktop_gateway(
         working,
         ..Settings::default()
     };
-    let carried = || {
-        let app = std::env::current_exe().ok()?;
-        Some(crate::browser_flags::BrowserFlags::carried(app.parent()?))
-    };
-    let browser = match browser {
-        Some(own) => crate::browser_flags::BrowserFlags::with_own(own),
-        None => carried().unwrap_or_default(),
-    };
+    let browser = crate::browser_flags::BrowserFlags::with_own(browser);
     let served = match prepare(&database, &owner).await {
         Ok(_) => {
             serve(

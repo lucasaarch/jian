@@ -1,5 +1,6 @@
 //! What a page of the system's web view must do.
 
+use std::path::Path;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
@@ -33,13 +34,24 @@ pub const ALL: &[(&str, Case)] = &[
     ("the_same_page_at_another_place_is_loaded", || {
         Box::pin(fragment())
     }),
+    ("a_page_that_moves_by_itself_is_read_where_it_ends", || {
+        Box::pin(moved())
+    }),
+    ("a_page_that_is_not_there_is_read", || Box::pin(missing())),
+    ("a_file_is_no_page", || Box::pin(file())),
+    ("a_page_that_asks_something_is_read", || Box::pin(asks())),
     ("a_page_cannot_change_what_reads_it", || Box::pin(hostile())),
     ("a_page_that_never_answers_is_left", || Box::pin(stuck())),
     ("what_waits_ends_when_the_app_does", || Box::pin(stopped())),
 ];
 
-fn browser() -> Arc<dyn Browser> {
-    jian_webview::browser(CancellationToken::new()).unwrap()
+pub fn browser() -> Arc<dyn Browser> {
+    until(CancellationToken::new())
+}
+
+fn until(stop: CancellationToken) -> Arc<dyn Browser> {
+    let folder = format!("pages-{}", std::process::id());
+    jian_webview::browser(stop, &Path::new(env!("CARGO_TARGET_TMPDIR")).join(folder))
 }
 
 async fn open() -> Box<dyn Session> {
@@ -194,6 +206,56 @@ async fn fragment() {
     page.close().await;
 }
 
+async fn moved() {
+    let site = Site::start().await;
+    let mut page = open().await;
+    for path in ["/moves", "/moves-late"] {
+        page.navigate(&site.url(path)).await.unwrap();
+        let text = page.text().await.unwrap();
+        assert!(text.contains("Hello readable world"), "{path}: {text}");
+    }
+    page.close().await;
+}
+
+async fn missing() {
+    let site = Site::start().await;
+    let mut page = open().await;
+    page.navigate(&site.url("/missing")).await.unwrap();
+    let text = page.text().await.unwrap();
+    assert!(text.contains("there is no such page"), "{text}");
+    page.close().await;
+}
+
+async fn file() {
+    let site = Site::start().await;
+    let mut page = open().await;
+    let error = page.navigate(&site.url("/file")).await.unwrap_err();
+    assert!(matches!(error, BrowserError::Blocked(_)), "{error}");
+    page.navigate(&site.url("/")).await.unwrap();
+    assert!(page.text().await.unwrap().contains("Hello"));
+    page.close().await;
+}
+
+/// Nobody is there to answer: a dialog, a window or a password asked for holds nothing up.
+async fn asks() {
+    let site = Site::start().await;
+    let mut page = open().await;
+    page.navigate(&html(
+        "<p id=o>asking</p><script>alert(1);var sure=confirm('x');var name=prompt('y');\
+         var other=window.open('about:blank');\
+         document.getElementById('o').textContent='it went on '+sure+' '+name+' '+other;</script>",
+    ))
+    .await
+    .unwrap();
+    let text = page.text().await.unwrap();
+    assert!(text.contains("it went on false null null"), "{text}");
+    // A site that wants a password says so in its page, or is a site that cannot be reached.
+    let start = Instant::now();
+    let asked = page.navigate(&site.url("/password")).await;
+    assert!(start.elapsed() < Duration::from_secs(10), "{asked:?}");
+    page.close().await;
+}
+
 /// It is read in a world the page's scripts are not in.
 async fn hostile() {
     let mut page = open().await;
@@ -230,7 +292,7 @@ async fn stuck() {
 
 async fn stopped() {
     let stop = CancellationToken::new();
-    let browser = jian_webview::browser(stop.clone()).unwrap();
+    let browser = until(stop.clone());
     let mut page = browser.open().await.unwrap();
     page.navigate(&html(
         "<p>hi</p><script>setTimeout(function(){for(;;){}},50)</script>",

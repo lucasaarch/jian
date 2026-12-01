@@ -1,5 +1,6 @@
 //! The local gateway, which lives as long as the app and not as its window.
 
+use std::path::Path;
 use std::sync::Mutex;
 use std::thread::JoinHandle;
 
@@ -14,11 +15,13 @@ pub struct Gateway {
 }
 
 impl Gateway {
-    pub fn start(working: Working) -> std::io::Result<Self> {
+    /// On the thread of the windows. `folder` is where the system's web view may keep the pages of
+    /// the agents.
+    pub fn start(working: Working, folder: &Path) -> std::io::Result<Self> {
         let shutdown = CancellationToken::new();
         let task_shutdown = shutdown.clone();
         // Its pages live on this thread, which waits for the gateway once it is told to end.
-        let browser = jian_webview::browser(shutdown.clone());
+        let browser = jian_webview::browser(shutdown.clone(), folder);
         let task = std::thread::Builder::new()
             .name("jian-local-gateway".into())
             .spawn(move || {

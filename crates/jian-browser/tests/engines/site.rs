@@ -32,8 +32,14 @@ impl Site {
                     let path = head.split_whitespace().nth(1).unwrap_or("/").to_owned();
                     seen.lock().unwrap().push(path.clone());
                     let (headers, body) = page(&path);
+                    let (status, kind) = match path.as_str() {
+                        "/missing" => ("404 Not Found", "text/html; charset=utf-8"),
+                        "/password" => ("401 Unauthorized", "text/html; charset=utf-8"),
+                        "/file" => ("200 OK", "application/octet-stream"),
+                        _ => ("200 OK", "text/html; charset=utf-8"),
+                    };
                     let response = format!(
-                        "HTTP/1.1 200 OK\r\ncontent-type: text/html; charset=utf-8\r\ncontent-length: {}\r\nconnection: close\r\n{headers}\r\n{body}",
+                        "HTTP/1.1 {status}\r\ncontent-type: {kind}\r\ncontent-length: {}\r\nconnection: close\r\n{headers}\r\n{body}",
                         body.len()
                     );
                     drop(socket.write_all(response.as_bytes()).await);
@@ -106,6 +112,25 @@ fn page(path: &str) -> (&'static str, &'static str) {
              setInterval(function(){document.getElementById('o').textContent=\
              'a clock that never stops ticking '+new Array(n+=1).join('x')},100)</script></body></html>",
         ),
+        // Moves to another page: while it loads, and once it has.
+        "/moves" => (
+            "",
+            "<html><body><script>location.href='/'</script>not this one</body></html>",
+        ),
+        "/moves-late" => (
+            "",
+            "<html><body><p>a page that is not the one that will be read</p><script>\
+             setTimeout(function(){location.href='/'},200)</script></body></html>",
+        ),
+        "/missing" => (
+            "",
+            "<html><body><p>there is no such page, says the site</p></body></html>",
+        ),
+        "/password" => (
+            "www-authenticate: Basic realm=\"site\"\r\n",
+            "<html><body><p>a password is wanted</p></body></html>",
+        ),
+        "/file" => ("", "\u{1}\u{2}\u{3}\u{4} not a page \u{0}\u{0}"),
         _ => ("", "<html><body>pixel</body></html>"),
     }
 }
