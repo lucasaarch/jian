@@ -12,10 +12,10 @@ use jian_channel_api::Backoff;
 use jian_channel_api::ChannelKind;
 use jian_exec::Executor;
 use jian_server::{
-    AGENT_WAKE_KIND, AccountModels, AgentMachines, AgentRunner, AgentWaker, AppState, ChannelHub,
-    EventBus, JobOptions, JobRegistry, JobRequeue, JobRunner, LlmAccess, MachineHub,
-    MemoryEventBus, ModelSource, RUN_KIND, SCHEDULE_FIRE_KIND, SCHEDULE_RUN_KIND, ScheduleFirer,
-    ScheduleRunner, Settings, THREAD_COMPACT_KIND, ThreadCompactor,
+    AGENT_WAKE_KIND, AccountModels, AgentRunner, AgentWaker, AppState, ChannelHub, EventBus,
+    JobOptions, JobRegistry, JobRequeue, JobRunner, LlmAccess, MemoryEventBus, ModelSource,
+    RUN_KIND, SCHEDULE_FIRE_KIND, SCHEDULE_RUN_KIND, ScheduleFirer, ScheduleRunner, Settings,
+    THREAD_COMPACT_KIND, ThreadCompactor,
 };
 use jian_store::embedded::EmbeddedConfig;
 use jian_store::secrets::{LocalKeyring, MasterKeys as _};
@@ -296,13 +296,22 @@ where
     let llm = LlmAccess::default();
     let events: Arc<dyn EventBus> = Arc::new(MemoryEventBus::new());
     let models: Arc<dyn ModelSource> = Arc::new(AccountModels::new(database.clone(), llm.clone()));
-    let hub = MachineHub::new();
-    let executor: Arc<dyn Executor> = Arc::new(AgentMachines::from_settings(
+    #[cfg(feature = "machines")]
+    let hub = jian_server::MachineHub::new();
+    #[cfg(feature = "machines")]
+    let executor: Arc<dyn Executor> = Arc::new(jian_server::AgentMachines::from_settings(
         database.clone(),
         hub.clone(),
         &settings,
         &data_dir.join("work"),
     ));
+    // With no other machine there is one place to work: here, where the deploy allows it.
+    #[cfg(not(feature = "machines"))]
+    let executor: Arc<dyn Executor> = if settings.gateway_machine() {
+        Arc::new(jian_exec::LocalExecutor::new(data_dir.join("work")))
+    } else {
+        Arc::new(jian_exec::NoMachine)
+    };
     let browsers = browser.find(
         &std::env::var_os("PATH").unwrap_or_default(),
         jian_server::browser_policy(),
@@ -391,7 +400,10 @@ where
     #[cfg(not(feature = "channels"))]
     let reconciling = tokio::spawn(async {});
     state.events = events;
-    state.hub = hub;
+    #[cfg(feature = "machines")]
+    {
+        state.hub = hub;
+    }
     state.llm = llm;
     state.renderer = browsers
         .as_ref()

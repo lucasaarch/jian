@@ -3,13 +3,18 @@
 
 use std::time::Duration;
 
-use jian_protocol::client::{CLIENT_PATH, CLOSE_RECONNECT, ClientRequest, ClientResponse};
+use jian_protocol::client::{CLIENT_PATH, CLOSE_RECONNECT};
+#[cfg(feature = "machines")]
+use jian_protocol::client::{ClientRequest, ClientResponse};
+#[cfg(feature = "machines")]
 use jian_protocol::machine::CONNECT_PATH;
 use jian_server::Settings;
 use jian_store::{SLOT_COUNT, SlotId, SlotOptions, TenantId, slot_of};
 use tokio::time::Instant;
 
-use super::support::{Client, Gateway, RawWorker, closed_with, dial};
+#[cfg(feature = "machines")]
+use super::support::RawWorker;
+use super::support::{Client, Gateway, closed_with, dial};
 
 /// How long a test waits for something that must happen.
 const WAIT: Duration = Duration::from_secs(20);
@@ -85,17 +90,20 @@ async fn a_socket_of_a_tenant_another_instance_serves_is_told_to_reconnect() {
     assert_eq!(closed_with(&mut wrong).await, Some(CLOSE_RECONNECT));
 
     // The worker's socket too, before it has said a word.
-    let mut client = Client::open(first.addr, &mine_token).await;
-    let ClientResponse::MachineToken { token, .. } = client
-        .call(ClientRequest::IssueMachine { name: "box".into() })
-        .await
-        .unwrap()
-    else {
-        panic!("expected a machine token");
-    };
-    RawWorker::welcomed(first.addr, &token, &["shell"]).await;
-    let mut wrong = dial(second.addr, CONNECT_PATH, Some(&token)).await.unwrap();
-    assert_eq!(closed_with(&mut wrong).await, Some(CLOSE_RECONNECT));
+    #[cfg(feature = "machines")]
+    {
+        let mut client = Client::open(first.addr, &mine_token).await;
+        let ClientResponse::MachineToken { token, .. } = client
+            .call(ClientRequest::IssueMachine { name: "box".into() })
+            .await
+            .unwrap()
+        else {
+            panic!("expected a machine token");
+        };
+        RawWorker::welcomed(first.addr, &token, &["shell"]).await;
+        let mut wrong = dial(second.addr, CONNECT_PATH, Some(&token)).await.unwrap();
+        assert_eq!(closed_with(&mut wrong).await, Some(CLOSE_RECONNECT));
+    }
 
     second.stop().await;
     first.stop().await;

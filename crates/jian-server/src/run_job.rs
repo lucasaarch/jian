@@ -34,10 +34,12 @@ use jian_protocol::artifacts::ArtifactWriting;
 use jian_protocol::client::DeltaPayload;
 use jian_protocol::runs::{ActivityKind, AgentActivity, RunDelta};
 pub use jian_runtime::RUN_KIND;
+#[cfg(feature = "machines")]
+use jian_runtime::machine_tool;
 use jian_runtime::{
     ARTIFACT_TOOLS, ASK, Activity, ArtifactEvent, MAX_SUBAGENT_DEPTH, MachineSlot, ModelRef,
     OBJECTIVE_TOOLS, Outcome, RunConfig, RunEvent, RunEvents, Runner, SUBAGENT_TOOLS, WAKE_TOOLS,
-    machine_tool, queue_compaction_if_due, standard_tools, system_now_ms,
+    queue_compaction_if_due, standard_tools, system_now_ms,
 };
 use jian_skills::Catalog;
 use jian_store::{
@@ -459,6 +461,9 @@ async fn tools_for(
     }
     // By what the workspace has, and not by what is on just now: a tool that comes and goes
     // changes the request from its start, and none of it is read from the cache then.
+    #[cfg(not(feature = "machines"))]
+    let _ = machine;
+    #[cfg(feature = "machines")]
     if machine.several().await
         && db
             .only_its_maker_is_there(ctx, &run.thread, &run.agent)

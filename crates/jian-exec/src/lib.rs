@@ -55,9 +55,11 @@ pub struct ShellOutput {
     pub exit_code: Option<i32>,
 }
 
+#[cfg(feature = "machines")]
 /// What the gateway's own machine is called among the places a run may work on.
 pub const GATEWAY: &str = "gateway";
 
+#[cfg(feature = "machines")]
 /// What kind of place a run may work on.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum PlaceKind {
@@ -69,6 +71,7 @@ pub enum PlaceKind {
     Connected,
 }
 
+#[cfg(feature = "machines")]
 impl PlaceKind {
     /// As it is told to the panel.
     #[must_use]
@@ -81,6 +84,7 @@ impl PlaceKind {
     }
 }
 
+#[cfg(feature = "machines")]
 /// A place a run may work on now.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Place {
@@ -99,16 +103,19 @@ pub struct Place {
 /// Where a run's tools execute. It wakes a machine only when asked, and one per run unless the run
 /// moves to another.
 pub trait Executor: Send + Sync {
+    #[cfg(feature = "machines")]
     /// Whether there is more than one machine the run could be told to work on, on or not.
     fn several<'a>(&'a self, _scope: &'a Scope) -> BoxFuture<'a, bool> {
         Box::pin(std::future::ready(false))
     }
 
+    #[cfg(feature = "machines")]
     /// The places the run may work on now.
     fn places<'a>(&'a self, _scope: &'a Scope) -> BoxFuture<'a, Vec<Place>> {
         Box::pin(std::future::ready(Vec::new()))
     }
 
+    #[cfg(feature = "machines")]
     /// Has the run's conversation work on the place `id`, from the next [`open`](Executor::open).
     fn use_place<'a>(
         &'a self,

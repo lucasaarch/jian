@@ -44,12 +44,12 @@ model providers directly, and a server only if they choose to run one.
 - An agent may put a **question** with choices to the people of a chat in Jian. Its turn ends there,
   an open objective waits, and what they pick or write is their next message. A chat of an outside
   app has only text, so it has no such questions.
-- An agent works on **machines**: the gateway's own, where it is allowed, and the computers connected
-  to it. It is the conversation that has one, and not the agent: the same bot may work in the cloud in
-  one and on somebody's laptop in another, and move between them. In a conversation of its maker's
-  alone, where there is more than one, it may move by itself or ask where something is to be done.
-  Computers are under Settings, Machines: an admin connects one, gives it a new token or disconnects
-  it, and every member sees them.
+- An agent works on the machine its gateway runs on, where that is allowed. A gateway on a server may
+  have **machines** too, the computers connected to it under Settings, Machines: an admin connects one,
+  gives it a new token or disconnects it, and every member sees them. It is then the conversation that
+  has a machine, and not the agent: the same bot may work in the cloud in one and on somebody's laptop
+  in another. In a conversation of its maker's alone it may move by itself or ask where something is to
+  be done. The gateway of the desktop app has no other machine than the computer it is on.
 - A conversation is **summarized** between 80% and 85% of what its model reads: the agent says when, at
   a point where nothing is half done, and if it does not it is done at 85%. A person may ask for it
   before. It is the same for every agent and nobody sets another size.

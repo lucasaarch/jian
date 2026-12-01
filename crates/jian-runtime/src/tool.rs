@@ -9,7 +9,9 @@ use std::sync::{Arc, Mutex};
 use std::time::Instant;
 
 use futures_util::future::BoxFuture;
-use jian_exec::{ExecError, Executor, Machine, Place, Scope};
+#[cfg(feature = "machines")]
+use jian_exec::Place;
+use jian_exec::{ExecError, Executor, Machine, Scope};
 use jian_llm::ToolSpec;
 use jian_skills::RunSkills;
 use jian_store::{AgentId, Database, TenantCtx, ThreadId};
@@ -118,16 +120,19 @@ impl MachineSlot {
         Ok(machine)
     }
 
+    #[cfg(feature = "machines")]
     /// Whether there is more than one machine to work on, on or not.
     pub async fn several(&self) -> bool {
         self.executor.several(&self.scope).await
     }
 
+    #[cfg(feature = "machines")]
     /// The places the run may work on now.
     pub async fn places(&self) -> Vec<Place> {
         self.executor.places(&self.scope).await
     }
 
+    #[cfg(feature = "machines")]
     /// Moves the run, and its conversation, to the place `id`. What was read and what was started
     /// on the other is not here.
     pub(crate) async fn use_place(&self, id: &str) -> Result<(), ExecError> {

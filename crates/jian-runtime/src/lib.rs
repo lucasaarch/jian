@@ -22,6 +22,7 @@ mod families;
 mod file_ops;
 mod guard;
 mod in_run;
+#[cfg(feature = "machines")]
 mod machine_tools;
 mod memory_tools;
 mod objective_tools;
@@ -55,6 +56,7 @@ pub use context::{
 };
 pub use families::{ARTIFACTS, BROWSER, LATER, PEOPLE, SHARING};
 pub use guard::Guarded;
+#[cfg(feature = "machines")]
 pub use machine_tools::{USE_MACHINE, machine_tool};
 pub use objective_tools::{OBJECTIVE_TOOLS, is_objective_tool};
 pub use run::{

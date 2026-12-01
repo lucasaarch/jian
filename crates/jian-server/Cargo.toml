@@ -22,8 +22,10 @@ linear-webhooks = ["jian-plugin-api/webhook-routes", "jian-plugin-linear/webhook
 channel-webhooks = ["channels"]
 slack-events-api = ["channels"]
 multi-tenant = []
+# Computers that run Jian Remote and connect here. A gateway on somebody's desk is reached by none.
+machines = ["jian-exec/machines", "jian-runtime/machines"]
 # Editions: the desktop app, a self-hosted gateway and the Cloud. The local build intentionally
-# has no channels, extra users, public artifact links, or public webhook ingress.
+# has no channels, extra users, machines, public artifact links, or public webhook ingress.
 default = ["self-hosted"]
 local = ["mcp-http", "mcp-stdio"]
 self-hosted = [
@@ -39,6 +41,7 @@ self-hosted = [
     "linear-webhooks",
     "channel-webhooks",
     "slack-events-api",
+    "machines",
     "web-panel",
 ]
 cloud = [
@@ -53,6 +56,7 @@ cloud = [
     "linear-webhooks",
     "channel-webhooks",
     "slack-events-api",
+    "machines",
     "multi-tenant",
 ]
 

@@ -1,4 +1,4 @@
-import type { AgentSummary } from '@jian/protocol';
+import type { AgentSummary, GatewayMode } from '@jian/protocol';
 import { type LucideIcon, Settings2, Shapes } from 'lucide-react';
 import { useEffect, useEffectEvent, useState } from 'react';
 import { useNavigation } from '../hooks/useNavigation';
@@ -23,12 +23,15 @@ import { AgentList } from './sidebar/AgentList';
 
 export function AppShell({
   gatewayUrl,
+  mode,
   agents,
   initialPlace,
   entering = false,
   onCreateAgent,
 }: {
   gatewayUrl: string;
+  /** What the gateway is: one on this computer has less than one on a server. */
+  mode: GatewayMode;
   agents: AgentSummary[];
   /** Where it opens: an agent, or one of the places that has. */
   initialPlace?: string;
@@ -94,7 +97,8 @@ export function AppShell({
   );
 
   const content = () => {
-    if (settingsOpen) return <SettingsContent gatewayUrl={gatewayUrl} page={part ?? 'general'} />;
+    if (settingsOpen)
+      return <SettingsContent gatewayUrl={gatewayUrl} mode={mode} page={part ?? 'general'} />;
     if (artifactsOpen && part)
       return (
         <ArtifactStage
@@ -159,6 +163,7 @@ export function AppShell({
         >
           {settingsOpen ? (
             <SettingsNav
+              mode={mode}
               page={part ?? 'general'}
               onGo={(page) => navigation.go(`settings/${page}`)}
               onBack={() => navigation.go(before)}

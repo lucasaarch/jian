@@ -1,16 +1,20 @@
 //! What each client request does. Every call runs as the principal's own tenant context, which
 //! the session got from the token: nothing here reads a tenant from the request.
 
-use jian_protocol::client::{
-    ApiError, ClientRequest, ClientResponse, ErrorCode, MAX_PAGE_ITEMS, Page,
-};
+use jian_protocol::client::{ApiError, ClientRequest, ClientResponse, ErrorCode};
+#[cfg(feature = "machines")]
+use jian_protocol::client::{MAX_PAGE_ITEMS, Page};
+#[cfg(feature = "machines")]
 use jian_protocol::machine::CLOSE_TOKEN_REVOKED;
-use jian_store::{DeviceId, MachineId, StoreError, TenantCtx};
+#[cfg(feature = "machines")]
+use jian_store::MachineId;
+use jian_store::{DeviceId, StoreError, TenantCtx};
 
 use crate::AppState;
 use crate::auth::Principal;
 use crate::summary::device_summary;
 
+#[cfg(feature = "machines")]
 /// How many machines a page holds when the client does not say.
 const DEFAULT_PAGE_ITEMS: u32 = 50;
 
@@ -40,6 +44,7 @@ fn failed(error: &StoreError) -> ApiError {
     }
 }
 
+#[cfg(feature = "machines")]
 /// The page cursor is the store's, written as text so the client treats it as opaque.
 fn after(cursor: Option<&str>) -> Result<Option<i64>, ApiError> {
     cursor
@@ -61,6 +66,7 @@ pub(super) async fn handle(
     ctx: &TenantCtx,
     request: ClientRequest,
 ) -> Result<ClientResponse, ApiError> {
+    #[cfg(feature = "machines")]
     let tenant = &principal.tenant;
     let owner_only = || {
         if principal.is_admin() {
@@ -73,6 +79,7 @@ pub(super) async fn handle(
         }
     };
     match request {
+        #[cfg(feature = "machines")]
         ClientRequest::ListMachines { cursor, limit } => {
             let limit = limit.unwrap_or(DEFAULT_PAGE_ITEMS).clamp(1, MAX_PAGE_ITEMS);
             let page = app
@@ -89,6 +96,7 @@ pub(super) async fn handle(
                 next_cursor: page.next.map(|next| next.to_string()),
             }))
         }
+        #[cfg(feature = "machines")]
         ClientRequest::IssueMachine { name } => {
             owner_only()?;
             let (machine, token) = app
@@ -102,6 +110,7 @@ pub(super) async fn handle(
                 token: token.expose().to_owned(),
             })
         }
+        #[cfg(feature = "machines")]
         ClientRequest::RotateMachine { id } => {
             owner_only()?;
             let id = MachineId::new(id.as_str());
@@ -119,6 +128,7 @@ pub(super) async fn handle(
                 token: token.expose().to_owned(),
             })
         }
+        #[cfg(feature = "machines")]
         ClientRequest::RevokeMachine { id } => {
             owner_only()?;
             let id = MachineId::new(id.as_str());
@@ -132,6 +142,14 @@ pub(super) async fn handle(
             app.publish_machine(tenant, &machine).await;
             Ok(ClientResponse::Machine(app.summarize(tenant, &machine)))
         }
+        #[cfg(not(feature = "machines"))]
+        ClientRequest::ListMachines { .. }
+        | ClientRequest::IssueMachine { .. }
+        | ClientRequest::RotateMachine { .. }
+        | ClientRequest::RevokeMachine { .. } => Err(refuse(
+            ErrorCode::NotFound,
+            "no machine connects to this gateway",
+        )),
         ClientRequest::IssueDevice { name } => {
             owner_only()?;
             let (device, token) = app

@@ -91,8 +91,7 @@ impl Gateway {
     }
 
     #[cfg(feature = "local")]
-    /// `tenant` is the test's own: the tests share a server, and a tenant has a role in it.
-    pub async fn start_with_local_owner(tenant: &str, token: &str) -> Self {
+    pub async fn start_with_local_owner(token: &str) -> Self {
         let home = jian_testkit::TestDatabase::create(env!("CARGO_TARGET_TMPDIR")).await;
         let url = home.url.clone();
         let blobs = home.dir.path().join("blobs");
@@ -103,7 +102,7 @@ impl Gateway {
             .with_artifact_links(true)
             .with_blobs(Arc::new(jian_store::DiskBlobs::new(blobs.clone())));
         database.migrate().await.unwrap();
-        let tenant = TenantId::parse(tenant).unwrap();
+        let tenant = TenantId::self_hosted();
         database.create_tenant(&tenant).await.unwrap();
         let ctx = database.tenant(tenant).await.unwrap();
         database.set_owner_token(&ctx, token).await.unwrap();
@@ -159,6 +158,7 @@ impl Gateway {
         let stop = CancellationToken::new();
         let state = AppState {
             db: db.clone(),
+            #[cfg(feature = "machines")]
             hub: jian_server::MachineHub::new(),
             events: Arc::new(MemoryEventBus::new()),
             limiter: Arc::new(MemoryRateLimiter::new(clock.clone())),

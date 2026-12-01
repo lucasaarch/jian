@@ -4,6 +4,7 @@
 use jian_llm::{Part, TextBlock, ToolCall};
 
 use crate::ask_tools::ASK;
+#[cfg(feature = "machines")]
 use crate::machine_tools::{USE_MACHINE, asks};
 
 /// One tool result of a step, as the model and the thread read it.
@@ -49,8 +50,11 @@ impl Step {
     pub(super) fn asked(&self) -> bool {
         let mut answered = self.calls.iter().zip(&self.results);
         answered.any(|(call, result)| {
-            let asks = call.name == ASK || (call.name == USE_MACHINE && asks(&call.input));
-            asks && !result.is_error
+            #[cfg(feature = "machines")]
+            let where_to_work = call.name == USE_MACHINE && asks(&call.input);
+            #[cfg(not(feature = "machines"))]
+            let where_to_work = false;
+            (call.name == ASK || where_to_work) && !result.is_error
         })
     }
 

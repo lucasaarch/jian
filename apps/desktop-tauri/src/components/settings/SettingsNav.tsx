@@ -1,3 +1,4 @@
+import type { GatewayMode } from '@jian/protocol';
 import { ArrowLeft, type LucideIcon, Server, Settings2, Sparkles } from 'lucide-react';
 import type { ReactNode } from 'react';
 
@@ -32,10 +33,12 @@ function Item({
 
 /** The pages of the settings, where the agents were. */
 export function SettingsNav({
+  mode,
   page,
   onGo,
   onBack,
 }: {
+  mode: GatewayMode;
   page: string;
   onGo: (page: string) => void;
   onBack: () => void;
@@ -55,9 +58,12 @@ export function SettingsNav({
       <Item page="providers" current={page} icon={Sparkles} onGo={onGo}>
         Providers
       </Item>
-      <Item page="machines" current={page} icon={Server} onGo={onGo}>
-        Machines
-      </Item>
+      {/* No machine connects to the gateway of somebody's own computer. */}
+      {mode === 'server' ? (
+        <Item page="machines" current={page} icon={Server} onGo={onGo}>
+          Machines
+        </Item>
+      ) : null}
     </nav>
   );
 }

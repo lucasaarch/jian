@@ -5,7 +5,7 @@ import { SettingsNav } from './SettingsNav';
 const meta = {
   title: 'Components/Settings/Nav',
   component: SettingsNav,
-  args: { page: 'general', onGo: fn(), onBack: fn() },
+  args: { mode: 'local', page: 'general', onGo: fn(), onBack: fn() },
   decorators: [
     (Story) => (
       <div className="flex h-80 w-64 flex-col bg-surface text-ink">
@@ -32,8 +32,15 @@ export const OnGeneral: Story = {
 
 export const OnProviders: Story = { args: { page: 'providers' } };
 
+/** Only a gateway on a server has machines that connect to it. */
+export const NoMachinesHere: Story = {
+  play: async () => {
+    await expect(screen.queryByRole('button', { name: 'Machines' })).toBeNull();
+  },
+};
+
 export const OnMachines: Story = {
-  args: { page: 'machines' },
+  args: { mode: 'server', page: 'machines' },
   play: async ({ args }) => {
     const machines = screen.getByRole('button', { name: 'Machines' });
     await expect(machines).toHaveAttribute('aria-current', 'page');

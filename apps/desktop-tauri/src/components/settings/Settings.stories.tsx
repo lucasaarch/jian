@@ -2,6 +2,7 @@ import type { ProviderAccountSummary } from '@jian/protocol';
 import type { Meta, StoryObj } from '@storybook/react-vite';
 import { expect, fn, mocked, screen, userEvent, waitFor, within } from 'storybook/test';
 import * as gateway from '../../platform/gatewayApi';
+import { listMachines } from '../../platform/machinesApi';
 import { useShellStore } from '../../stores/shellStore';
 import { useThemeStore } from '../../stores/themeStore';
 import { mockThreads, account as models } from '../../storybook/threads';
@@ -49,6 +50,7 @@ const meta = {
   parameters: { layout: 'fullscreen' },
   args: {
     gatewayUrl: '',
+    mode: 'local',
     page: 'general',
     onGo: fn(),
     onBack: fn(),
@@ -65,6 +67,7 @@ const meta = {
     args.gatewayUrl = `http://settings-${gateways}.test`;
     useShellStore.setState({ sidebarOpen: true, sidebarWidth: null, inspectorWidth: null });
     mockThreads();
+    mocked(listMachines).mockClear();
     mocked(gateway.loadGatewaySetup).mockResolvedValue({
       agents: [],
       providers: [
@@ -191,8 +194,17 @@ export const UnnamedAccounts: Story = {
   },
 };
 
-export const Machines: Story = {
+/** Asked for where there is none, it is the first page. */
+export const NoMachinesHere: Story = {
   args: { page: 'machines' },
+  play: async () => {
+    await expect(await screen.findByRole('heading', { name: 'General' })).toBeVisible();
+    await expect(listMachines).not.toHaveBeenCalled();
+  },
+};
+
+export const Machines: Story = {
+  args: { mode: 'server', page: 'machines' },
   play: async () => {
     await expect(await screen.findByRole('heading', { name: 'Machines' })).toBeVisible();
     await expect(await screen.findByRole('button', { name: 'Connect a machine' })).toBeVisible();

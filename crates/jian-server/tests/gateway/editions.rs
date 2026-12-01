@@ -48,6 +48,11 @@ const CAPABILITY_ROUTES: &[(&str, bool)] = &[
         cfg!(feature = "slack-events-api"),
     ),
     ("/v1/members", cfg!(feature = "multi-user")),
+    ("/v1/machines/connect", cfg!(feature = "machines")),
+    (
+        "/v1/threads/{id}/agents/{agent_id}/machine",
+        cfg!(feature = "machines"),
+    ),
     ("/v1/mcp-servers/{id}/login", cfg!(feature = "mcp-http")),
 ];
 
@@ -202,59 +207,37 @@ async fn desktop_webview_cors_is_limited_to_known_origins() {
     gateway.stop().await;
 }
 
-/// On the desktop nobody signs in, and whoever shows no token is the owner. A machine shows its
-/// own, and is that machine and no more: not let in as the owner, and not refused for being one.
-#[cfg(feature = "local")]
+/// Without the capability nothing about machines is there to be asked for, not even by the owner.
+#[cfg(not(feature = "machines"))]
 #[tokio::test]
-async fn a_machine_connects_to_the_local_gateway_with_its_own_token_and_is_not_its_owner() {
-    use jian_store::{MachineId, TenantId};
+async fn a_gateway_without_machines_lists_makes_and_connects_none() {
+    use jian_protocol::client::{ClientRequest, ErrorCode};
 
-    let owner = "jo_test-local-owner-token-with-enough-entropy-123456";
-    let tenant = TenantId::parse("localmachine").unwrap();
-    let gateway = super::support::Gateway::start_with_local_owner(tenant.as_str(), owner).await;
-    let ctx = gateway.db.tenant(tenant).await.unwrap();
-    let (machine, token) = gateway.db.issue_machine(&ctx, "laptop").await.unwrap();
-    let token = token.expose();
-
-    let worker = super::support::RealWorker::start(&gateway.url(), token);
-    let id = MachineId::new(machine.id);
-    let until = std::time::Instant::now() + super::support::WAIT;
-    while !gateway.state.hub.is_online(ctx.id(), &id) {
-        assert!(std::time::Instant::now() < until, "it never connected");
-        tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+    let gateway = super::support::Gateway::start(jian_server::Settings::default()).await;
+    let (owner, ctx) = gateway
+        .tenant(&format!("alone{}", jian_testkit::unique()))
+        .await;
+    let mut client = super::support::Client::open(gateway.addr, &owner).await;
+    let id = || "mch_any".into();
+    for request in [
+        ClientRequest::ListMachines {
+            cursor: None,
+            limit: None,
+        },
+        ClientRequest::IssueMachine { name: "box".into() },
+        ClientRequest::RotateMachine { id: id() },
+        ClientRequest::RevokeMachine { id: id() },
+    ] {
+        let refused = client.call(request).await.unwrap_err();
+        assert_eq!(refused.code, ErrorCode::NotFound);
     }
-    worker.stop().await;
-
-    let me = http_get(gateway.addr, "/v1/me", Some(token)).await;
-    assert_eq!(me.0, 200, "{}", me.1);
-    let me: Value = serde_json::from_str(&me.1).unwrap();
-    assert_eq!(me["kind"], "machine");
-    let providers = http_get(gateway.addr, "/v1/providers", Some(token)).await;
-    assert_eq!(providers.0, 403, "{}", providers.1);
-    for wrong in ["made-up", "jrm_made-up"] {
-        assert_eq!(
-            http_get(gateway.addr, "/v1/me", Some(wrong)).await.0,
-            401,
-            "{wrong}"
-        );
-    }
-    // With none, and with the owner's, it is the owner.
-    for token in [None, Some(owner)] {
-        let (status, me) = http_get(gateway.addr, "/v1/me", token).await;
-        assert_eq!(status, 200, "{me}");
-        let me: Value = serde_json::from_str(&me).unwrap();
-        assert_eq!(me["kind"], "owner");
-    }
-    // A machine's token does not make another name this computer's.
-    let status = reqwest::Client::new()
-        .get(format!("http://{}/v1/me", gateway.addr))
-        .header(reqwest::header::HOST, "evil.example")
-        .bearer_auth(token)
-        .send()
-        .await
-        .unwrap()
-        .status();
-    assert_eq!(status, reqwest::StatusCode::UNAUTHORIZED);
+    let page = gateway.db.list_machines(&ctx, None, 10).await.unwrap();
+    assert!(page.items.is_empty());
+    // A token from before, as from an imported install, opens nothing.
+    let (_, token) = gateway.db.issue_machine(&ctx, "box").await.unwrap();
+    let path = jian_protocol::machine::CONNECT_PATH;
+    let dialled = super::support::dial(gateway.addr, path, Some(token.expose())).await;
+    assert_eq!(dialled.err(), Some(404));
     gateway.stop().await;
 }
 
@@ -262,7 +245,7 @@ async fn a_machine_connects_to_the_local_gateway_with_its_own_token_and_is_not_i
 #[tokio::test]
 async fn local_api_uses_internal_owner_without_a_bearer_token() {
     let token = "jo_test-local-owner-token-with-enough-entropy-123456";
-    let gateway = super::support::Gateway::start_with_local_owner("local", token).await;
+    let gateway = super::support::Gateway::start_with_local_owner(token).await;
     let client = reqwest::Client::new();
     let providers_url = format!("http://{}/v1/providers", gateway.addr);
 

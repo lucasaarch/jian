@@ -37,6 +37,9 @@ mod fakes;
 mod files;
 #[path = "run/memories.rs"]
 mod memories;
+#[cfg(feature = "machines")]
+#[path = "run/moves.rs"]
+mod moves;
 #[path = "run/on_demand.rs"]
 mod on_demand;
 #[path = "run/plans.rs"]

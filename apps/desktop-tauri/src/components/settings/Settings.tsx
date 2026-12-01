@@ -1,3 +1,4 @@
+import type { GatewayMode } from '@jian/protocol';
 import { contentPlace } from '../../lib/places';
 import { Pages } from '../shell/Pages';
 import { Sidebar, ToolbarItem } from '../shell/slots';
@@ -7,10 +8,18 @@ import { ProvidersPage } from './ProvidersPage';
 import { SettingsNav } from './SettingsNav';
 
 /** One of the pages of the app's own settings. */
-export const SettingsContent = ({ gatewayUrl, page }: { gatewayUrl: string; page: string }) =>
+export const SettingsContent = ({
+  gatewayUrl,
+  mode,
+  page,
+}: {
+  gatewayUrl: string;
+  mode: GatewayMode;
+  page: string;
+}) =>
   page === 'providers' ? (
     <ProvidersPage gatewayUrl={gatewayUrl} />
-  ) : page === 'machines' ? (
+  ) : page === 'machines' && mode === 'server' ? (
     <MachinesPage gatewayUrl={gatewayUrl} />
   ) : (
     <GeneralPage gatewayUrl={gatewayUrl} />
@@ -19,11 +28,13 @@ export const SettingsContent = ({ gatewayUrl, page }: { gatewayUrl: string; page
 /** The app's own settings, in the place of the agents and of what is said with them. */
 export function Settings({
   gatewayUrl,
+  mode,
   page,
   onGo,
   onBack,
 }: {
   gatewayUrl: string;
+  mode: GatewayMode;
   page: string;
   onGo: (page: string) => void;
   onBack: () => void;
@@ -31,13 +42,13 @@ export function Settings({
   return (
     <>
       <Sidebar>
-        <SettingsNav page={page} onGo={onGo} onBack={onBack} />
+        <SettingsNav mode={mode} page={page} onGo={onGo} onBack={onBack} />
       </Sidebar>
       <ToolbarItem placement="principal">
         <span className="pointer-events-none truncate text-[13px] text-muted">Settings</span>
       </ToolbarItem>
       <Pages place={contentPlace(`settings/${page}`, [])}>
-        <SettingsContent gatewayUrl={gatewayUrl} page={page} />
+        <SettingsContent gatewayUrl={gatewayUrl} mode={mode} page={page} />
       </Pages>
     </>
   );

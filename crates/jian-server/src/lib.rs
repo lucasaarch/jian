@@ -98,6 +98,7 @@ mod github_review;
 mod github_webhook;
 mod guard;
 mod http;
+#[cfg(feature = "machines")]
 mod hub;
 #[cfg(feature = "email-invitations")]
 mod invite_job;
@@ -112,6 +113,7 @@ mod listener;
 mod llm_access;
 #[cfg(feature = "email-login")]
 mod login_link_job;
+#[cfg(feature = "machines")]
 mod machine_exec;
 #[cfg(any(feature = "email-login", feature = "email-invitations"))]
 mod mail;
@@ -149,11 +151,13 @@ mod slack;
 mod slots;
 mod subagents;
 mod summary;
+#[cfg(feature = "machines")]
 mod thread_machine;
 mod thread_messages;
 mod threads;
 mod usage;
 mod wake_job;
+#[cfg(feature = "machines")]
 mod worker_ws;
 mod workspace;
 
@@ -193,6 +197,7 @@ pub use compact_job::{Model, ModelSource, ThreadCompactor};
 pub use events::{BUFFER_DELTAS, EventBus, MemoryEventBus, Scope, Subscription};
 #[cfg(feature = "github-app")]
 pub use github_webhook::{GITHUB_WEBHOOK_KIND, GithubWebhookHandler};
+#[cfg(feature = "machines")]
 pub use hub::{DispatchError, HubCommand, MachineHub};
 #[cfg(feature = "email-invitations")]
 pub use invite_job::{INVITE_SEND_KIND, InviteSender};
@@ -204,6 +209,7 @@ pub use listener::prompt as prompt_listener;
 pub use llm_access::{LlmAccess, PendingLogins};
 #[cfg(feature = "email-login")]
 pub use login_link_job::{LOGIN_LINK_SEND_KIND, LoginLinkSender};
+#[cfg(feature = "machines")]
 pub use machine_exec::AgentMachines;
 #[cfg(any(feature = "email-login", feature = "email-invitations"))]
 pub use mail::{DeployMail, MailConfig};
@@ -441,6 +447,7 @@ pub const ROUTES: &[&str] = &[
     "GET /v1/threads/{id}/agents/{agent_id}/objective (a member who sees the thread)",
     "PUT /v1/threads/{id}/agents/{agent_id}/objective (a member of the thread)",
     "DELETE /v1/threads/{id}/agents/{agent_id}/objective (a member of the thread)",
+    #[cfg(feature = "machines")]
     "PUT /v1/threads/{id}/agents/{agent_id}/machine (who made the agent, where nobody else is)",
     "GET /v1/threads/{id}/subagents (a member who sees it)",
     "POST /v1/threads/{id}/subagents/{child_id}/stop (a member of the thread)",
@@ -450,6 +457,7 @@ pub const ROUTES: &[&str] = &[
     "POST /v1/threads/{id}/attachments (someone in the thread)",
     "GET /v1/threads/{id}/attachments/{attachment_id}",
     "DELETE /v1/threads/{id}/attachments/{attachment_id} (who sent it, before its message)",
+    #[cfg(feature = "machines")]
     "GET /v1/machines/connect (WebSocket, a machine's token)",
     "GET /v1/ws (WebSocket, the owner's or a phone's token)",
 ];
@@ -601,6 +609,7 @@ impl Default for Settings {
 pub struct AppState {
     /// The database. The binary keeps its own `Arc` to close it after the server stops.
     pub db: Arc<Database>,
+    #[cfg(feature = "machines")]
     /// The machines connected here.
     pub hub: MachineHub,
     /// Where changes are published for clients.
@@ -644,6 +653,7 @@ impl AppState {
             ),
             db,
             slots,
+            #[cfg(feature = "machines")]
             hub: MachineHub::new(),
             events: Arc::new(MemoryEventBus::new()),
             limiter: Arc::new(MemoryRateLimiter::new(SystemClock::new())),
@@ -848,10 +858,6 @@ pub fn router_with(state: AppState, extra: Router<AppState>) -> Router {
                 .put(objectives::put)
                 .delete(objectives::cancel),
         )
-        .route(
-            "/v1/threads/{id}/agents/{agent_id}/machine",
-            put(thread_machine::put),
-        )
         .route("/v1/threads/{id}/subagents", get(subagents::list))
         .route(
             "/v1/threads/{id}/subagents/{child_id}/stop",
@@ -1048,12 +1054,18 @@ pub fn router_with(state: AppState, extra: Router<AppState>) -> Router {
         .merge(artifacts)
         .merge(public)
         .merge(files)
+        .route(jian_protocol::client::CLIENT_PATH, get(client_ws::connect))
+        .merge(extra);
+    #[cfg(feature = "machines")]
+    let router = router
         .route(
             jian_protocol::machine::CONNECT_PATH,
             get(worker_ws::connect),
         )
-        .route(jian_protocol::client::CLIENT_PATH, get(client_ws::connect))
-        .merge(extra);
+        .route(
+            "/v1/threads/{id}/agents/{agent_id}/machine",
+            put(thread_machine::put),
+        );
     #[cfg(feature = "web-panel")]
     let router = router.merge(panel::router());
     #[cfg(feature = "local")]

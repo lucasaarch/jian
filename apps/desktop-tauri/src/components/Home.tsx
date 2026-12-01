@@ -68,6 +68,7 @@ export function Home({ welcomeCompleted, onWelcomeCompleted, ...welcome }: HomeP
             />
           ) : (
             <AppShell
+              mode={welcome.mode}
               gatewayUrl={welcome.gatewayUrl}
               agents={agents}
               initialPlace={phase.place}

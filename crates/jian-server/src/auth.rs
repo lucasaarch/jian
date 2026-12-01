@@ -163,10 +163,7 @@ impl FromRequestParts<AppState> for Principal {
             if !asks_this_computer(parts) {
                 return Err(AuthRejection::Unauthorized);
             }
-            // What shows a token is who the token says: a machine that runs here connects with its own.
-            if parts.headers.get(AUTHORIZATION).is_none() {
-                return principal_for_token(state, owner_token.as_str(), parts.uri.path()).await;
-            }
+            return principal_for_token(state, owner_token.as_str(), parts.uri.path()).await;
         }
 
         // By address, when the server was started with connect info. Behind a reverse proxy that
