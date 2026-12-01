@@ -122,6 +122,14 @@ fn page(path: &str) -> (&'static str, &'static str) {
             "<html><body><p>a page that is not the one that will be read</p><script>\
              setTimeout(function(){location.href='/'},200)</script></body></html>",
         ),
+        // Opens another by itself, at once and later, by what it calls and by a link it presses.
+        "/opens" => (
+            "",
+            "<html><body><a id=a target=_blank href='/'>a link</a><script>\
+             window.open('/');document.getElementById('a').click();\
+             setTimeout(function(){window.open('/');document.getElementById('a').click()},200)\
+             </script></body></html>",
+        ),
         "/missing" => (
             "",
             "<html><body><p>there is no such page, says the site</p></body></html>",

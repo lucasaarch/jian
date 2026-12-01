@@ -27,40 +27,116 @@ export const openAtLogin = (open: boolean): Promise<void> =>
   invoke(`plugin:autostart|${open ? 'enable' : 'disable'}`);
 
 /** A part of the window, in its points. */
-export interface Place {
+export interface Spot {
   left: number;
   top: number;
   width: number;
   height: number;
 }
 
-export interface PageState {
+export interface BrowserTab {
+  id: number;
+  /** Empty before it was anywhere. */
   url: string;
   title: string;
   loading: boolean;
-  canGoBack: boolean;
-  canGoForward: boolean;
 }
 
-/** What there is to say of a conversation's page, when there is one. */
-export const pageState = (page: string): Promise<PageState | null> =>
-  invoke('page_state', { page });
+/** A conversation's browser, and of its tab in front what can be done with it. */
+export interface BrowserState {
+  tabs: BrowserTab[];
+  active: number | null;
+  canGoBack: boolean;
+  canGoForward: boolean;
+  favorite: boolean;
+  /** Why it could not be opened. */
+  error: string | null;
+}
 
-/** Sends it somewhere, and makes it when there is none. Whether it could. */
-export const goToPage = (page: string, url: string): Promise<boolean> =>
-  invoke('page_go', { page, url });
+/** A page to go back to. */
+export interface BrowserPlace {
+  url: string;
+  title: string;
+}
 
-export const actOnPage = (
-  page: string,
-  act: 'back' | 'forward' | 'reload' | 'stop',
-): Promise<void> => invoke('page_act', { page, act });
+export interface BrowserPlaces {
+  favorites: BrowserPlace[];
+  recents: BrowserPlace[];
+}
 
-/** Shows it over a part of the window, and takes away any other that is shown. */
-export const showPage = (page: string, at: Place): Promise<boolean> =>
-  invoke('page_show', { page, at });
+export interface CookieSource {
+  id: string;
+  name: string;
+}
 
-export const hidePage = (): Promise<void> => invoke('page_hide');
+export type BrowserAct = 'back' | 'forward' | 'reload' | 'reloadAll' | 'stop';
+export type BrowserClearing = 'history' | 'cookies' | 'cache';
 
-/** It as it looks, as the address of a picture. */
-export const picturePage = (page: string): Promise<string | null> =>
-  invoke('page_picture', { page });
+// A conversation is named by its agent and its thread, as the gateway names its page.
+
+export const browserState = (conversation: string): Promise<BrowserState> =>
+  invoke('browser_state', { conversation });
+
+/** Sends the tab in front somewhere, and makes one when there is none. Whether it could. */
+export const browserGo = (conversation: string, url: string): Promise<boolean> =>
+  invoke('browser_go', { conversation, url });
+
+export const browserAct = (conversation: string, act: BrowserAct): Promise<void> =>
+  invoke('browser_act', { conversation, act });
+
+export const newBrowserTab = (conversation: string): Promise<number> =>
+  invoke('browser_new_tab', { conversation });
+
+export const selectBrowserTab = (conversation: string, tab: number): Promise<void> =>
+  invoke('browser_select_tab', { conversation, tab });
+
+export const closeBrowserTab = (conversation: string, tab: number): Promise<void> =>
+  invoke('browser_close_tab', { conversation, tab });
+
+/** Shows the page in front over a part of the window, and takes away any other that is shown. */
+export const showBrowser = (conversation: string, at: Spot): Promise<void> =>
+  invoke('browser_show', { conversation, at });
+
+export const hideBrowser = (): Promise<void> => invoke('browser_hide');
+
+/** The page in front as it looks, as the address of a picture. */
+export const browserPicture = (conversation: string): Promise<string | null> =>
+  invoke('browser_picture', { conversation });
+
+/** Puts a picture of the page in front where it can be pasted from. Whether it could. */
+export const copyBrowserPicture = (conversation: string): Promise<boolean> =>
+  invoke('browser_copy_picture', { conversation });
+
+export const browserPlaces = (conversation: string): Promise<BrowserPlaces> =>
+  invoke('browser_places', { conversation });
+
+/** Of none, the page in front: as it is, and not as it was last heard of. */
+export const setBrowserFavorite = (
+  conversation: string,
+  place: BrowserPlace | null,
+  on: boolean,
+): Promise<void> => invoke('browser_set_favorite', { conversation, place, on });
+
+export const forgetBrowserPlace = (conversation: string, url: string): Promise<void> =>
+  invoke('browser_forget', { conversation, url });
+
+/** Throws something away, of all the conversations of the agent. */
+export const clearBrowser = (conversation: string, what: BrowserClearing): Promise<void> =>
+  invoke('browser_clear', { conversation, what });
+
+/** The browsers on this computer that cookies can be brought from. */
+export const cookieSources = (): Promise<CookieSource[]> => invoke('browser_cookie_sources');
+
+/** Brings them all, or those of one site. macOS may ask the person, and this waits. */
+export const importCookies = (
+  conversation: string,
+  source: string,
+  site: string | null,
+): Promise<{ imported: number; refused: number }> =>
+  invoke('browser_import_cookies', { conversation, source, site });
+
+/** Calls back with the app's own keys that were pressed in a page, which has them otherwise. */
+export const onBrowserKeys = (
+  pressed: (key: string, shift: boolean) => void,
+): Promise<() => void> =>
+  listen<[string, boolean]>('browser-keys', ({ payload: [key, shift] }) => pressed(key, shift));

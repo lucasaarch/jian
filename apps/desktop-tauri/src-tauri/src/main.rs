@@ -35,12 +35,22 @@ fn main() {
             window::drawn,
             notices::notifies,
             notices::set_notifies,
-            browser::page_state,
-            browser::page_go,
-            browser::page_act,
-            browser::page_show,
-            browser::page_hide,
-            browser::page_picture
+            browser::browser_state,
+            browser::browser_go,
+            browser::browser_act,
+            browser::browser_new_tab,
+            browser::browser_select_tab,
+            browser::browser_close_tab,
+            browser::browser_show,
+            browser::browser_hide,
+            browser::browser_picture,
+            browser::browser_copy_picture,
+            browser::browser_places,
+            browser::browser_set_favorite,
+            browser::browser_forget,
+            browser::browser_clear,
+            browser::browser_cookie_sources,
+            browser::browser_import_cookies
         ])
         .setup(|app| {
             #[cfg(not(target_os = "macos"))]
@@ -51,6 +61,7 @@ fn main() {
             let working = Working::default();
             tray::start(app.handle(), working.watch())?;
             notices::start(app.handle(), working.ends());
+            browser::start(app.handle())?;
             let pages = app.path().app_cache_dir()?.join("pages");
             app.manage(gateway::Gateway::start(working, &pages)?);
             Ok(())

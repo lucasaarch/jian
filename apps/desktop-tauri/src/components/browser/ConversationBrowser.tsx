@@ -40,7 +40,7 @@ export function ConversationBrowser({
       </ToolbarItem>
       <Inspector>
         <BrowserColumn
-          page={`${agent.id}/${thread}`}
+          conversation={`${agent.id}/${thread}`}
           agentName={agent.name}
           open={open}
           onClose={() => set(false)}

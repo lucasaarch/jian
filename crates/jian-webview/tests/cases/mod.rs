@@ -52,9 +52,36 @@ pub const ALL: &[(&str, Case)] = &[
         Box::pin(closed())
     }),
     #[cfg(target_os = "macos")]
-    ("the_person_and_the_agent_have_one_page", || {
+    ("the_person_and_the_agent_have_the_same_tabs", || {
         Box::pin(panel::shared())
     }),
+    #[cfg(target_os = "macos")]
+    ("tabs_are_opened_closed_and_there_the_next_time", || {
+        Box::pin(panel::tabs())
+    }),
+    #[cfg(target_os = "macos")]
+    ("a_page_a_person_opens_from_another_is_a_tab", || {
+        Box::pin(panel::beside())
+    }),
+    #[cfg(target_os = "macos")]
+    (
+        "what_a_person_went_to_is_kept_and_what_an_agent_did_is_not",
+        || Box::pin(panel::places()),
+    ),
+    #[cfg(target_os = "macos")]
+    (
+        "logins_are_of_the_agent_and_are_thrown_away_when_asked",
+        || Box::pin(panel::logins()),
+    ),
+    #[cfg(target_os = "macos")]
+    ("cookies_that_are_brought_reach_the_site", || {
+        Box::pin(panel::brought())
+    }),
+    #[cfg(target_os = "macos")]
+    (
+        "a_page_that_cannot_be_opened_says_why_and_is_tried_again",
+        || Box::pin(panel::fails()),
+    ),
     ("what_waits_ends_when_the_app_does", || Box::pin(stopped())),
 ];
 
@@ -316,11 +343,11 @@ async fn stuck() {
     let browser = browser();
     let mut bad = browser.open().await.unwrap();
     bad.navigate(&html(
-        "<p>hi</p><script>setTimeout(function(){for(;;){}},50)</script>",
+        "<p>hi</p><script>onload=function(){setTimeout(function(){for(;;){}},200)}</script>",
     ))
     .await
     .unwrap();
-    tokio::time::sleep(Duration::from_millis(300)).await;
+    tokio::time::sleep(Duration::from_millis(600)).await;
     let asked = tokio::time::timeout(Duration::from_secs(1), bad.text()).await;
     assert!(asked.is_err(), "the page answered: {asked:?}");
     let mut good = browser.open().await.unwrap();
@@ -335,7 +362,8 @@ async fn stuck() {
 async fn closed() {
     const SOON: Duration = Duration::from_millis(40);
     let browser = browser();
-    let busy = html("<p>hi</p><script>setTimeout(function(){for(;;){}},50)</script>");
+    let busy =
+        html("<p>hi</p><script>onload=function(){setTimeout(function(){for(;;){}},200)}</script>");
     let calm = html("<p>a page that says enough to be read at once</p><script></script>");
     for round in 0..4u64 {
         // While it opens, at one moment or another.
@@ -349,7 +377,7 @@ async fn closed() {
         for what in 0..3 {
             let mut page = browser.open().await.unwrap();
             page.navigate(&busy).await.unwrap();
-            tokio::time::sleep(Duration::from_millis(100)).await;
+            tokio::time::sleep(Duration::from_millis(400)).await;
             match what {
                 0 => drop(tokio::time::timeout(SOON, page.text()).await),
                 1 => drop(tokio::time::timeout(SOON, page.screenshot()).await),
@@ -375,11 +403,11 @@ async fn stopped() {
     let browser = until(stop.clone());
     let mut page = browser.open().await.unwrap();
     page.navigate(&html(
-        "<p>hi</p><script>setTimeout(function(){for(;;){}},50)</script>",
+        "<p>hi</p><script>onload=function(){setTimeout(function(){for(;;){}},200)}</script>",
     ))
     .await
     .unwrap();
-    tokio::time::sleep(Duration::from_millis(300)).await;
+    tokio::time::sleep(Duration::from_millis(600)).await;
     let start = Instant::now();
     let after = async {
         tokio::time::sleep(Duration::from_millis(300)).await;

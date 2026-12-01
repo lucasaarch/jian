@@ -68,28 +68,25 @@ impl Sessions {
         result
     }
 
-    /// Reads `key`'s page as it is, without loading it again. `None` when nothing is open in it.
+    /// Reads what is open without loading it again: what the person has in front of them, or
+    /// `key`'s page. `None` when nothing is.
     ///
     /// # Errors
     /// What the browser says: see [`BrowserError`].
     pub async fn current(&self, key: &str, name: &str) -> Result<Option<Read>, BrowserError> {
-        if !self.table.lock().await.contains_key(key) && !self.browser.has(name) {
-            return Ok(None);
+        if let Some(mut front) = self.browser.front(name).await? {
+            let read = read_as_is(&mut *front).await;
+            front.close().await;
+            return read;
         }
-        let held = self.held(key, name).await?;
+        let Some(held) = self.table.lock().await.get(key).map(Arc::clone) else {
+            return Ok(None);
+        };
         let mut guard = held.session.lock().await;
         let session = guard.as_mut().ok_or(BrowserError::Closed)?;
-        let result = async {
-            let page = session.page().await?;
-            if matches!(page.url.as_str(), "" | "about:blank") {
-                return Ok(None);
-            }
-            let text = session.text().await?;
-            Ok(Some(Read { page, text }))
-        }
-        .await;
+        let read = read_as_is(&mut **session).await;
         *held.used.lock().unwrap_or_else(PoisonError::into_inner) = Instant::now();
-        result
+        read
     }
 
     /// Closes `key`'s page. `false` when it had none.
@@ -124,6 +121,15 @@ impl Sessions {
         ));
         Ok(held)
     }
+}
+
+async fn read_as_is(session: &mut dyn Session) -> Result<Option<Read>, BrowserError> {
+    let page = session.page().await?;
+    if matches!(page.url.as_str(), "" | "about:blank") {
+        return Ok(None);
+    }
+    let text = session.text().await?;
+    Ok(Some(Read { page, text }))
 }
 
 async fn close_held(held: Arc<Held>) {

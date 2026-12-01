@@ -9,47 +9,61 @@
 //! knows nothing of the app: it is not one of Tauri's windows, and has none of its commands.
 
 use std::cell::{Cell, RefCell};
-use std::collections::{BTreeSet, HashMap};
+use std::collections::HashMap;
 use std::ffi::c_void;
 use std::fmt::Write as _;
 use std::path::Path;
-use std::rc::{Rc, Weak};
-use std::sync::{Mutex, PoisonError};
-use std::time::Duration;
+use std::ptr::NonNull;
+use std::rc::Rc;
 
 use block2::RcBlock;
-use dispatch2::{DispatchQueue, DispatchTime};
+use dispatch2::DispatchQueue;
 use jian_browser::{BrowserError, VIEWPORT};
 use objc2::rc::Retained;
 use objc2::runtime::{AnyObject, Bool, NSObject, NSObjectProtocol, ProtocolObject};
 use objc2::{
-    AnyThread, DefinedClass, MainThreadMarker, MainThreadOnly, define_class, msg_send, sel,
+    AnyThread, ClassType, DefinedClass, MainThreadMarker, MainThreadOnly, Message, define_class,
+    msg_send, sel,
 };
 use objc2_app_kit::{
-    NSBackingStoreType, NSBitmapImageFileType, NSBitmapImageRep, NSColor, NSFloatingWindowLevel,
-    NSImage, NSPrintInfo, NSPrintJobSavingURL, NSPrintOperation, NSPrintSaveJob,
-    NSPrintingPaginationMode, NSWindow, NSWindowCollectionBehavior, NSWindowOcclusionState,
-    NSWindowSharingType, NSWindowStyleMask,
+    NSAlert, NSAlertFirstButtonReturn, NSBackingStoreType, NSBitmapImageFileType, NSBitmapImageRep,
+    NSColor, NSEvent, NSEventMask, NSEventModifierFlags, NSFloatingWindowLevel, NSImage,
+    NSModalResponse, NSModalResponseOK, NSOpenPanel, NSPasteboard, NSPasteboardTypePNG,
+    NSPrintInfo, NSPrintJobSavingURL, NSPrintOperation, NSPrintSaveJob, NSPrintingPaginationMode,
+    NSView, NSWindow, NSWindowCollectionBehavior, NSWindowOcclusionState, NSWindowSharingType,
+    NSWindowStyleMask,
 };
 use objc2_foundation::{
-    NSDictionary, NSError, NSMutableDictionary, NSNumber, NSPoint, NSRect, NSSize, NSString, NSURL,
-    NSURLRequest,
+    NSArray, NSData, NSDate, NSDictionary, NSError, NSHTTPCookie, NSHTTPCookieDomain,
+    NSHTTPCookieExpires, NSHTTPCookieName, NSHTTPCookiePath, NSHTTPCookieSameSiteLax,
+    NSHTTPCookieSameSitePolicy, NSHTTPCookieSameSiteStrict, NSHTTPCookieSecure, NSHTTPCookieValue,
+    NSMutableDictionary, NSNumber, NSPoint, NSRect, NSSet, NSSize, NSString, NSURL, NSURLRequest,
+    NSUUID,
 };
 use objc2_web_kit::{
     WKAudiovisualMediaTypes, WKContentWorld, WKFrameInfo, WKInactiveSchedulingPolicy,
     WKMediaCaptureType, WKNavigation, WKNavigationAction, WKNavigationActionPolicy,
     WKNavigationDelegate, WKNavigationResponse, WKNavigationResponsePolicy, WKNavigationType,
-    WKPermissionDecision, WKSecurityOrigin, WKSnapshotConfiguration, WKUIDelegate, WKWebView,
-    WKWebViewConfiguration, WKWebsiteDataStore, WKWindowFeatures,
+    WKOpenPanelParameters, WKPermissionDecision, WKSecurityOrigin, WKSnapshotConfiguration,
+    WKUIDelegate, WKWebView, WKWebViewConfiguration, WKWebsiteDataStore, WKWebsiteDataTypeCookies,
+    WKWebsiteDataTypeDiskCache, WKWebsiteDataTypeFetchCache, WKWebsiteDataTypeIndexedDBDatabases,
+    WKWebsiteDataTypeLocalStorage, WKWebsiteDataTypeMemoryCache,
+    WKWebsiteDataTypeServiceWorkerRegistrations, WKWebsiteDataTypeSessionStorage, WKWindowFeatures,
 };
+use tokio::sync::oneshot;
 
-use crate::panel::{Act, State};
+use crate::cookies::Cookie;
+use crate::panel::Act;
 use crate::session::{A_FILE, ONLY_WEB, Reply, may_open};
+use crate::tabs;
 
 /// What Safari adds to the name every web view says it has. Sites refuse one that says less.
 const SAFARI: &str = "Version/18.5 Safari/605.1.15";
 /// `NSURLErrorCancelled`: the page moved on before it had loaded, and what it moved to follows.
 const CANCELLED: isize = -999;
+/// `WebKitErrorFrameLoadInterruptedByPolicyChange`: it went on somewhere else, as a link opened in a
+/// tab of its own does. When the load was refused, why was known before this.
+const INTERRUPTED: isize = 102;
 /// `WKErrorWebContentProcessTerminated` and `WKErrorWebViewInvalidated`.
 const GONE: [isize; 2] = [2, 3];
 /// The pixels are one per point in a picture, whatever the screen has.
@@ -58,19 +72,11 @@ const SIZE: NSSize = NSSize {
     height: VIEWPORT.1 as f64,
 };
 
-/// How long a page the person put away is kept, should they or the agent come back to it.
-const KEPT: Duration = Duration::from_mins(10);
-
-/// The names of the pages there are, for who is not on the main thread.
-static NAMES: Mutex<BTreeSet<String>> = Mutex::new(BTreeSet::new());
-
 thread_local! {
-    /// Only the main thread's has anything in these. The agents'.
+    /// Only the main thread's has anything in these. What the gateway has open.
     static PAGES: RefCell<HashMap<u64, Rc<Page>>> = RefCell::default();
-    /// Every page with a name, whoever holds it: the agent, the person or both.
-    static NAMED: RefCell<HashMap<String, Weak<Page>>> = RefCell::default();
-    /// The person's, with how often each was put away or shown.
-    static HELD: RefCell<HashMap<String, (Rc<Page>, u64)>> = RefCell::default();
+    /// The logins of those agents whose are not kept on disk.
+    static STORES: RefCell<HashMap<String, Retained<WKWebsiteDataStore>>> = RefCell::default();
     static PRINTING: RefCell<HashMap<u64, Printing>> = RefCell::default();
 }
 
@@ -82,18 +88,81 @@ struct Printing {
     _tells: Retained<Printed>,
 }
 
-struct Page {
+pub struct Page {
     view: Retained<WKWebView>,
     window: Retained<NSWindow>,
     delegate: Retained<Delegate>,
     /// How many are reading it.
     awake: Cell<u32>,
-    name: Option<String>,
     /// Where the person has it in front of them: a window of the app's, and where in it.
     shown: RefCell<Option<(Retained<NSWindow>, NSRect)>>,
 }
 
+/// Where a page is, and what can be done with it.
+pub struct Now {
+    pub url: String,
+    pub title: String,
+    pub loading: bool,
+    pub back: bool,
+    pub forward: bool,
+}
+
 impl Page {
+    pub fn view(&self) -> Retained<WKWebView> {
+        self.view.clone()
+    }
+
+    pub fn now(&self) -> Now {
+        let view = &self.view;
+        // SAFETY: on the main thread, where the view lives.
+        unsafe {
+            Now {
+                url: view
+                    .URL()
+                    .and_then(|url| url.absoluteString())
+                    .map_or_else(String::new, |url| url.to_string()),
+                title: view.title().map_or_else(String::new, |t| t.to_string()),
+                loading: view.isLoading(),
+                back: view.canGoBack(),
+                forward: view.canGoForward(),
+            }
+        }
+    }
+
+    /// `false` for what is no address. `quiet` when it is not the person who goes there.
+    pub fn go(&self, url: &str, quiet: bool) -> bool {
+        let Some(request) = request(url) else {
+            return false;
+        };
+        self.delegate.ivars().quiet.set(quiet);
+        // SAFETY: on the main thread, where the view lives.
+        unsafe { self.view.loadRequest(&request) };
+        true
+    }
+
+    pub fn act(&self, act: Act) {
+        let view = &self.view;
+        // SAFETY: on the main thread, where the view lives.
+        unsafe {
+            match act {
+                Act::Back => drop(view.goBack()),
+                Act::Forward => drop(view.goForward()),
+                Act::Reload => drop(view.reload()),
+                Act::ReloadAll => drop(view.reloadFromOrigin()),
+                Act::Stop => view.stopLoading(),
+            }
+        }
+    }
+
+    /// Puts it before the person, or away from them.
+    pub fn show(&self, place: Option<(Retained<NSWindow>, NSRect)>) {
+        if place.is_none() && self.shown.borrow().is_none() {
+            return;
+        }
+        self.shown.replace(place);
+        self.settle();
+    }
+
     /// Puts the view where it belongs now. Before the person, unless it is being read and they do
     /// not have it in sight, where it would be slowed as one nobody sees.
     fn settle(&self) {
@@ -128,9 +197,6 @@ impl Page {
 
 impl Drop for Page {
     fn drop(&mut self) {
-        if let Some(name) = &self.name {
-            names().remove(name);
-        }
         self.window.orderOut(None);
         // SAFETY: the view and the window live on the main thread, where every page is dropped.
         unsafe {
@@ -149,6 +215,10 @@ struct Waiting {
     load: Cell<Option<Reply<()>>>,
     /// Why the load was refused here, which `WebKit` reports as one that was interrupted.
     refused: Cell<Option<&'static str>>,
+    /// The tab it is of: the conversation, and which of its.
+    tab: RefCell<Option<(String, u64)>>,
+    /// Whether it is going where the person did not send it.
+    quiet: Cell<bool>,
 }
 
 impl Waiting {
@@ -159,12 +229,24 @@ impl Waiting {
     }
 
     fn failed(&self, error: &NSError) {
-        if let Some(why) = self.refused.take() {
+        self.quiet.set(false);
+        let why = if let Some(why) = self.refused.take() {
             self.loaded(Err(BrowserError::Blocked(why.to_owned())));
-        } else if error.code() != CANCELLED {
+            why.to_owned()
+        } else if error.code() == CANCELLED || error.code() == INTERRUPTED {
+            return;
+        } else {
             let why = error.localizedDescription().to_string();
-            self.loaded(Err(BrowserError::Network(why)));
+            self.loaded(Err(BrowserError::Network(why.clone())));
+            why
+        };
+        if let Some((name, id)) = self.tab() {
+            tabs::failed(&name, id, &why);
         }
+    }
+
+    fn tab(&self) -> Option<(String, u64)> {
+        self.tab.borrow().clone()
     }
 }
 
@@ -189,15 +271,25 @@ define_class!(
             answer: &block2::DynBlock<dyn Fn(WKNavigationActionPolicy)>,
         ) {
             // SAFETY: the action is WebKit's, alive for this call and on this thread.
-            let (url, main) = unsafe {
+            let (url, main, aside) = unsafe {
                 (
                     action.request().URL().and_then(|url| url.absoluteString()),
                     action
                         .targetFrame()
                         .is_some_and(|frame| frame.isMainFrame()),
+                    action.navigationType() == WKNavigationType::LinkActivated
+                        && action
+                            .modifierFlags()
+                            .contains(NSEventModifierFlags::Command),
                 )
             };
-            let allowed = url.is_some_and(|url| may_open(&url.to_string()));
+            let url = url.map_or_else(String::new, |url| url.to_string());
+            let allowed = may_open(&url);
+            if let (true, true, Some((name, _))) = (allowed, aside, self.ivars().tab()) {
+                tabs::behind(&name, &url);
+                answer.call((WKNavigationActionPolicy::Cancel,));
+                return;
+            }
             if !allowed && main {
                 self.ivars().refused.set(Some(ONLY_WEB));
             }
@@ -227,8 +319,28 @@ define_class!(
             },));
         }
 
+        #[unsafe(method(webView:didStartProvisionalNavigation:))]
+        fn started(&self, _: &WKWebView, _: Option<&WKNavigation>) {
+            if let Some((name, id)) = self.ivars().tab() {
+                tabs::started(&name, id);
+            }
+        }
+
         #[unsafe(method(webView:didFinishNavigation:))]
-        fn finished(&self, _: &WKWebView, _: Option<&WKNavigation>) {
+        fn finished(&self, view: &WKWebView, _: Option<&WKNavigation>) {
+            let quiet = self.ivars().quiet.take();
+            if let Some((name, id)) = self.ivars().tab() {
+                // SAFETY: the view is WebKit's, alive for this call and on this thread.
+                let (url, title) = unsafe {
+                    (
+                        view.URL().and_then(|url| url.absoluteString()),
+                        view.title(),
+                    )
+                };
+                let url = url.map_or_else(String::new, |url| url.to_string());
+                let title = title.map_or_else(String::new, |title| title.to_string());
+                tabs::finished(&name, id, &url, &title, quiet);
+            }
             self.ivars().loaded(Ok(()));
         }
 
@@ -245,28 +357,90 @@ define_class!(
         #[unsafe(method(webViewWebContentProcessDidTerminate:))]
         fn died(&self, _: &WKWebView) {
             self.ivars().loaded(Err(BrowserError::Closed));
+            if let Some((name, id)) = self.ivars().tab() {
+                tabs::failed(&name, id, "The page stopped working.");
+            }
         }
     }
 
-    // SAFETY: the signatures are the protocol's. What a page says in a dialog is dismissed: that is
-    // what `WebKit` does when nobody implements them.
+    // SAFETY: the signatures are the protocol's. What a page says in a dialog while nobody has it
+    // in front of them is dismissed.
     unsafe impl WKUIDelegate for Delegate {
-        /// No window is made. What a person follows opens in the page they have.
+        /// What a person has a page open is a tab beside it. `WebKit` asks for no other: a page that
+        /// opens one by itself is not let to.
         #[unsafe(method_id(webView:createWebViewWithConfiguration:forNavigationAction:windowFeatures:))]
         fn window(
             &self,
-            view: &WKWebView,
-            _: &WKWebViewConfiguration,
-            action: &WKNavigationAction,
+            _: &WKWebView,
+            how: &WKWebViewConfiguration,
+            _: &WKNavigationAction,
             _: &WKWindowFeatures,
         ) -> Option<Retained<WKWebView>> {
-            // SAFETY: both are WebKit's, alive for this call and on this thread.
-            unsafe {
-                if action.navigationType() == WKNavigationType::LinkActivated {
-                    view.loadRequest(&action.request());
-                }
+            let tab = self.ivars().tab();
+            tab.map(|(name, _)| tabs::beside(MainThreadMarker::from(self), &name, how))
+        }
+
+        #[unsafe(method(webViewDidClose:))]
+        fn closed(&self, _: &WKWebView) {
+            if let Some((name, id)) = self.ivars().tab() {
+                // Not from the page's own call, which closing it would end.
+                on_main(move || tabs::close(&name, id));
             }
-            None
+        }
+
+        #[unsafe(method(webView:runJavaScriptAlertPanelWithMessage:initiatedByFrame:completionHandler:))]
+        fn alert(
+            &self,
+            view: &WKWebView,
+            message: &NSString,
+            _: &WKFrameInfo,
+            answer: &block2::DynBlock<dyn Fn()>,
+        ) {
+            let answer = answer.copy();
+            self.ask(view, message, false, move |_| answer.call(()));
+        }
+
+        #[unsafe(method(webView:runJavaScriptConfirmPanelWithMessage:initiatedByFrame:completionHandler:))]
+        fn confirm(
+            &self,
+            view: &WKWebView,
+            message: &NSString,
+            _: &WKFrameInfo,
+            answer: &block2::DynBlock<dyn Fn(Bool)>,
+        ) {
+            let answer = answer.copy();
+            self.ask(view, message, true, move |yes| {
+                answer.call((Bool::new(yes),));
+            });
+        }
+
+        #[unsafe(method(webView:runOpenPanelWithParameters:initiatedByFrame:completionHandler:))]
+        fn choose_files(
+            &self,
+            view: &WKWebView,
+            how: &WKOpenPanelParameters,
+            _: &WKFrameInfo,
+            answer: &block2::DynBlock<dyn Fn(*mut NSArray<NSURL>)>,
+        ) {
+            let Some(window) = before_a_person(view) else {
+                answer.call((std::ptr::null_mut(),));
+                return;
+            };
+            let answer = answer.copy();
+            let panel = NSOpenPanel::openPanel(MainThreadMarker::from(self));
+            // SAFETY: the parameters are WebKit's, alive for this call and on this thread.
+            unsafe {
+                panel.setAllowsMultipleSelection(how.allowsMultipleSelection());
+                panel.setCanChooseDirectories(how.allowsDirectories());
+            }
+            let chosen = panel.clone();
+            let done = RcBlock::new(move |said: NSModalResponse| {
+                let urls = (said == NSModalResponseOK).then(|| chosen.URLs());
+                answer.call((urls.as_deref().map_or(std::ptr::null_mut(), |urls| {
+                    std::ptr::from_ref(urls).cast_mut()
+                }),));
+            });
+            panel.beginSheetModalForWindow_completionHandler(&window, &done);
         }
 
         #[unsafe(method(webView:requestMediaCapturePermissionForOrigin:initiatedByFrame:type:decisionHandler:))]
@@ -300,11 +474,40 @@ define_class!(
     }
 );
 
+/// The window a page is in, when that is one of the app's and somebody has it in sight.
+fn before_a_person(view: &WKWebView) -> Option<Retained<NSWindow>> {
+    let window = view.window()?;
+    (window.isVisible() && window.alphaValue() > 0.0).then_some(window)
+}
+
 impl Delegate {
-    fn new(mtm: MainThreadMarker) -> Retained<Self> {
-        let this = Self::alloc(mtm).set_ivars(Waiting::default());
+    fn new(mtm: MainThreadMarker, tab: Option<(String, u64)>) -> Retained<Self> {
+        let this = Self::alloc(mtm).set_ivars(Waiting {
+            tab: RefCell::new(tab),
+            ..Waiting::default()
+        });
         // SAFETY: NSObject's init, with the ivars set.
         unsafe { msg_send![super(this), init] }
+    }
+
+    /// What a page asks, of who has it in front of them. `no` when nobody has.
+    fn ask(&self, view: &WKWebView, says: &NSString, no: bool, answer: impl Fn(bool) + 'static) {
+        let Some(window) = before_a_person(view) else {
+            return answer(false);
+        };
+        let alert = NSAlert::new(MainThreadMarker::from(self));
+        // SAFETY: on the main thread, where the view lives.
+        let host = unsafe { view.URL() }.and_then(|url| url.host());
+        alert.setMessageText(&host.unwrap_or_else(|| NSString::from_str("This page says")));
+        alert.setInformativeText(says);
+        alert.addButtonWithTitle(&NSString::from_str("OK"));
+        if no {
+            alert.addButtonWithTitle(&NSString::from_str("Cancel"));
+        }
+        let done = RcBlock::new(move |said: NSModalResponse| {
+            answer(said == NSAlertFirstButtonReturn);
+        });
+        alert.beginSheetModalForWindow_completionHandler(&window, Some(&done));
     }
 }
 
@@ -321,57 +524,92 @@ fn page<T>(id: u64, reply: Reply<T>) -> Option<(Rc<Page>, Reply<T>)> {
     found.map(|page| (page, reply))
 }
 
-fn names() -> std::sync::MutexGuard<'static, BTreeSet<String>> {
-    NAMES.lock().unwrap_or_else(PoisonError::into_inner)
-}
-
-pub fn has(name: &str) -> bool {
-    names().contains(name)
-}
-
-fn named(name: &str) -> Option<Rc<Page>> {
-    NAMED.with_borrow(|named| named.get(name).and_then(Weak::upgrade))
-}
-
-/// The page of that name, made now if there is none.
-fn named_or_new(mtm: MainThreadMarker, name: String) -> Rc<Page> {
-    if let Some(page) = named(&name) {
-        return page;
-    }
-    let mut page = make(mtm);
-    page.name = Some(name.clone());
-    let page = Rc::new(page);
-    names().insert(name.clone());
-    NAMED.with_borrow_mut(|named| {
-        named.retain(|_, page| page.strong_count() > 0);
-        named.insert(name, Rc::downgrade(&page));
-    });
-    page
-}
-
 pub fn open(id: u64, name: Option<String>, reply: Reply<()>) {
     let Some(mtm) = MainThreadMarker::new() else {
         return;
     };
+    // Where the tab was is not where the agent is about to go.
     let page = match name {
-        Some(name) => named_or_new(mtm, name),
-        None => Rc::new(make(mtm)),
+        Some(name) => tabs::for_agent(mtm, &name).0,
+        None => Rc::new(make(mtm, None, "", None)),
     };
     PAGES.with_borrow_mut(|pages| pages.insert(id, page));
     let _ = reply.send(Ok(()));
 }
 
-fn make(mtm: MainThreadMarker) -> Page {
-    let delegate = Delegate::new(mtm);
+/// What the person has in front of them, if anything: where it has yet to go, as a page that was let
+/// go of is made again, or nothing more when it is there.
+pub fn front(id: u64, name: &str, reply: Reply<Option<String>>) {
+    let Some(mtm) = MainThreadMarker::new() else {
+        return;
+    };
+    let found = tabs::for_reading(mtm, name).map(|(page, url)| {
+        PAGES.with_borrow_mut(|pages| pages.insert(id, page));
+        url.unwrap_or_default()
+    });
+    let _ = reply.send(Ok(found));
+}
+
+/// An agent's id as the system names what it keeps of it: its 32 digits, in the groups of a UUID.
+fn store_id(agent: &str) -> Option<String> {
+    let digits = agent.rsplit('_').next()?;
+    let hex = digits.len() == 32 && digits.bytes().all(|byte| byte.is_ascii_hexdigit());
+    hex.then(|| {
+        [0..8, 8..12, 12..16, 16..20, 20..32]
+            .map(|part| &digits[part])
+            .join("-")
+    })
+}
+
+/// Where the logins of an agent are, and what sites keep. On disk, from macOS 14.
+fn store(mtm: MainThreadMarker, agent: &str) -> Retained<WKWebsiteDataStore> {
+    let able = WKWebsiteDataStore::class().class_method(sel!(dataStoreForIdentifier:));
+    let id = store_id(agent)
+        .filter(|_| able.is_some())
+        .and_then(|id| NSUUID::from_string(&NSString::from_str(&id)));
+    // SAFETY: on the main thread, and the one that is not of every macOS is there.
+    unsafe {
+        match id {
+            Some(id) => WKWebsiteDataStore::dataStoreForIdentifier(&id, mtm),
+            None => STORES.with_borrow_mut(|stores| {
+                let new = || WKWebsiteDataStore::nonPersistentDataStore(mtm);
+                stores.entry(agent.to_owned()).or_insert_with(new).clone()
+            }),
+        }
+    }
+}
+
+/// A page of a tab, whose logins are the agent's, or of none, which has none. `how` is `WebKit`'s,
+/// for one that another page opened.
+pub fn make(
+    mtm: MainThreadMarker,
+    tab: Option<(String, u64)>,
+    agent: &str,
+    how: Option<&WKWebViewConfiguration>,
+) -> Page {
+    let of_tab = tab.is_some();
+    let delegate = Delegate::new(mtm, tab);
     let frame = NSRect::new(NSPoint::ZERO, SIZE);
     // SAFETY: on the main thread; the configuration is whole before the view is made with it, and
     // the page keeps the delegate for as long as the view.
     let view = unsafe {
-        let how = WKWebViewConfiguration::new(mtm);
-        how.setWebsiteDataStore(&WKWebsiteDataStore::nonPersistentDataStore(mtm));
-        how.setApplicationNameForUserAgent(Some(&NSString::from_str(SAFARI)));
-        how.setMediaTypesRequiringUserActionForPlayback(WKAudiovisualMediaTypes::All);
+        let how = how.map_or_else(
+            || {
+                let how = WKWebViewConfiguration::new(mtm);
+                let store = if of_tab {
+                    store(mtm, agent)
+                } else {
+                    WKWebsiteDataStore::nonPersistentDataStore(mtm)
+                };
+                how.setWebsiteDataStore(&store);
+                how.setApplicationNameForUserAgent(Some(&NSString::from_str(SAFARI)));
+                how.setMediaTypesRequiringUserActionForPlayback(WKAudiovisualMediaTypes::All);
+                how
+            },
+            Message::retain,
+        );
         let likes = how.preferences();
+        likes.setJavaScriptCanOpenWindowsAutomatically(false);
         // From macOS 14.
         if likes.respondsToSelector(sel!(setInactiveSchedulingPolicy:)) {
             likes.setInactiveSchedulingPolicy(WKInactiveSchedulingPolicy::None);
@@ -393,7 +631,6 @@ fn make(mtm: MainThreadMarker) -> Page {
         window,
         delegate,
         awake: Cell::new(0),
-        name: None,
         shown: RefCell::default(),
     }
 }
@@ -455,6 +692,7 @@ pub fn load(id: u64, url: &str, reply: Reply<()>) {
     };
     let waiting = page.delegate.ivars();
     waiting.refused.set(None);
+    waiting.quiet.set(true);
     waiting.load.set(Some(reply));
     // SAFETY: on the main thread, where the view lives.
     unsafe { page.view.loadRequest(&request) };
@@ -551,7 +789,7 @@ pub fn screenshot(id: u64, reply: Reply<Vec<u8>>) {
 }
 
 /// The page as it looks, `wide` points wide, or as wide as it is.
-fn draw(page: &Page, wide: Option<f64>, reply: Reply<Vec<u8>>) {
+pub fn draw(page: &Page, wide: Option<f64>, reply: Reply<Vec<u8>>) {
     let Some(mtm) = MainThreadMarker::new() else {
         return;
     };
@@ -651,125 +889,167 @@ pub fn close(id: u64) {
     }
 }
 
-/// What the person sees of a page, beside it.
-pub fn state(name: &str) -> Option<State> {
-    let page = named(name)?;
-    let view = &page.view;
-    // SAFETY: on the main thread, where the view lives.
+/// Puts a picture where it can be pasted from.
+pub fn copy_png(png: &[u8]) -> bool {
+    let board = NSPasteboard::generalPasteboard();
+    board.clearContents();
+    // SAFETY: a constant of AppKit's.
+    board.setData_forType(Some(&NSData::with_bytes(png)), unsafe {
+        NSPasteboardTypePNG
+    })
+}
+
+/// Takes the logins and what else sites keep, or what is kept to load them faster.
+pub fn clear(name: &str, logins: bool, done: oneshot::Sender<()>) {
+    let Some(mtm) = MainThreadMarker::new() else {
+        return;
+    };
+    let agent = name.split('/').next().unwrap_or(name);
+    let done = Cell::new(Some(done));
+    let done = RcBlock::new(move || {
+        if let Some(done) = done.take() {
+            let _ = done.send(());
+        }
+    });
+    // SAFETY: on the main thread; the names are WebKit's, which copies the block and calls it there.
     unsafe {
-        Some(State {
-            url: view
-                .URL()
-                .and_then(|url| url.absoluteString())
-                .map_or_else(String::new, |url| url.to_string()),
-            title: view.title().map_or_else(String::new, |t| t.to_string()),
-            loading: view.isLoading(),
-            back: view.canGoBack(),
-            forward: view.canGoForward(),
-        })
+        let kinds = if logins {
+            NSSet::from_slice(&[
+                WKWebsiteDataTypeCookies,
+                WKWebsiteDataTypeSessionStorage,
+                WKWebsiteDataTypeLocalStorage,
+                WKWebsiteDataTypeIndexedDBDatabases,
+                WKWebsiteDataTypeServiceWorkerRegistrations,
+            ])
+        } else {
+            NSSet::from_slice(&[
+                WKWebsiteDataTypeDiskCache,
+                WKWebsiteDataTypeMemoryCache,
+                WKWebsiteDataTypeFetchCache,
+            ])
+        };
+        store(mtm, agent).removeDataOfTypes_modifiedSince_completionHandler(
+            &kinds,
+            &NSDate::distantPast(),
+            &done,
+        );
     }
 }
 
-/// Sends the page of that name somewhere, and makes it when there is none.
-pub fn go(name: &str, url: &str) -> bool {
-    let (Some(request), Some(mtm)) = (request(url), MainThreadMarker::new()) else {
-        return false;
+/// Puts cookies among the agent's. How many it took, and how many it would not.
+pub fn set_cookies(name: &str, cookies: &[Cookie], done: oneshot::Sender<(usize, usize)>) {
+    let Some(mtm) = MainThreadMarker::new() else {
+        return;
     };
-    let page = named_or_new(mtm, name.to_owned());
-    hold(name, &page);
-    // SAFETY: on the main thread, where the view lives.
-    unsafe { page.view.loadRequest(&request) };
-    true
-}
-
-pub fn act(name: &str, act: Act) {
-    let Some(page) = named(name) else { return };
-    let view = &page.view;
-    // SAFETY: on the main thread, where the view lives.
+    let agent = name.split('/').next().unwrap_or(name);
+    let made: Vec<_> = cookies.iter().filter_map(cookie).collect();
+    let (taken, refused) = (made.len(), cookies.len() - made.len());
+    let left = Cell::new(taken);
+    let done = Cell::new(Some(done));
+    let each = RcBlock::new(move || {
+        left.set(left.get().saturating_sub(1));
+        if left.get() == 0
+            && let Some(done) = done.take()
+        {
+            let _ = done.send((taken, refused));
+        }
+    });
+    if made.is_empty() {
+        each.call(());
+        return;
+    }
+    // SAFETY: on the main thread; WebKit copies the block and calls it there once for each.
     unsafe {
-        match act {
-            Act::Back => drop(view.goBack()),
-            Act::Forward => drop(view.goForward()),
-            Act::Reload => drop(view.reload()),
-            Act::Stop => view.stopLoading(),
+        let jar = store(mtm, agent).httpCookieStore();
+        for cookie in &made {
+            jar.setCookie_completionHandler(cookie, Some(&each));
         }
     }
 }
 
-/// The person's, and counted once more: what was to let go of it before no longer does.
-fn hold(name: &str, page: &Rc<Page>) -> u64 {
-    HELD.with_borrow_mut(|held| {
-        let count = held.get(name).map_or(0, |(_, count)| *count) + 1;
-        held.insert(name.to_owned(), (Rc::clone(page), count));
-        count
-    })
+fn cookie(cookie: &Cookie) -> Option<Retained<NSHTTPCookie>> {
+    // Foundation makes one of no host, which goes nowhere.
+    if cookie.host.is_empty() {
+        return None;
+    }
+    let text = |text: &str| -> Retained<AnyObject> { NSString::from_str(text).into() };
+    let how = NSMutableDictionary::<NSString, AnyObject>::new();
+    // SAFETY: the keys are Foundation's and each value is of the type its key asks for.
+    unsafe {
+        how.insert(NSHTTPCookieName, &*text(&cookie.name));
+        how.insert(NSHTTPCookieValue, &*text(&cookie.value));
+        how.insert(NSHTTPCookieDomain, &*text(&cookie.host));
+        let path = if cookie.path.is_empty() {
+            "/"
+        } else {
+            &cookie.path
+        };
+        how.insert(NSHTTPCookiePath, &*text(path));
+        if cookie.secure {
+            how.insert(NSHTTPCookieSecure, &*text("TRUE"));
+        }
+        if cookie.http_only {
+            how.insert(&*NSString::from_str("HttpOnly"), &*text("TRUE"));
+        }
+        if let Some(at) = cookie.expires {
+            let at: Retained<AnyObject> = NSDate::dateWithTimeIntervalSince1970(at).into();
+            how.insert(NSHTTPCookieExpires, &*at);
+        }
+        let same_site = match cookie.same_site {
+            Some("strict") => Some(NSHTTPCookieSameSiteStrict),
+            Some(_) => Some(NSHTTPCookieSameSiteLax),
+            None => None,
+        };
+        if let Some(same_site) = same_site {
+            how.insert(NSHTTPCookieSameSitePolicy, &*text(&same_site.to_string()));
+        }
+        NSHTTPCookie::cookieWithProperties(&how)
+    }
 }
 
-/// Shows the page of that name in a window of the app's and no other there. `at` is from the
-/// window's top left, in points.
-///
-/// # Safety
-/// `window` is an `NSWindow` that is alive.
-pub unsafe fn show(name: &str, window: *mut c_void, at: [f64; 4]) -> bool {
-    let Some(page) = named(name) else {
-        return false;
-    };
-    // SAFETY: the caller's.
-    let Some(window) = (unsafe { Retained::retain(window.cast::<NSWindow>()) }) else {
-        return false;
-    };
-    hide_others(Some(name));
-    hold(name, &page);
-    let [left, top, wide, tall] = at;
-    let content = window.contentView();
-    let height = content
-        .as_ref()
-        .map_or(0.0, |view| view.bounds().size.height);
-    let flipped = content.is_some_and(|view| view.isFlipped());
-    let top = if flipped { top } else { height - top - tall };
-    let frame = NSRect::new(NSPoint::new(left, top), NSSize::new(wide, tall));
-    page.shown.replace(Some((window, frame)));
-    page.settle();
-    true
-}
-
-/// Takes away whatever is shown.
-pub fn hide() {
-    hide_others(None);
-}
-
-fn hide_others(but: Option<&str>) {
-    let shown: Vec<(String, Rc<Page>)> = HELD.with_borrow(|held| {
-        held.iter()
-            .filter(|(name, (page, _))| Some(name.as_str()) != but && page.shown.borrow().is_some())
-            .map(|(name, (page, _))| (name.clone(), Rc::clone(page)))
-            .collect()
-    });
-    for (name, page) in shown {
-        page.shown.replace(None);
-        page.settle();
-        let count = hold(&name, &page);
-        let later = DispatchTime::try_from(KEPT).unwrap_or(DispatchTime::FOREVER);
-        let _ = DispatchQueue::main().after(later, move || {
-            let gone = HELD.with_borrow_mut(|held| {
-                let same = held.get(&name).is_some_and(|(_, now)| *now == count);
-                same.then(|| held.remove(&name)).flatten()
+/// The keys of the app's, pressed while a page has them.
+pub fn on_keys(pressed: impl Fn(&str, bool) -> bool + 'static) {
+    let seen = RcBlock::new(move |event: NonNull<NSEvent>| -> *mut NSEvent {
+        // SAFETY: the event is AppKit's, alive for this call.
+        let key = unsafe { event.as_ref() };
+        let flags = key.modifierFlags();
+        let ours = flags.contains(NSEventModifierFlags::Command)
+            && !flags.intersects(NSEventModifierFlags::Control | NSEventModifierFlags::Option)
+            && in_a_page(key);
+        let taken = ours
+            && key.charactersIgnoringModifiers().is_some_and(|key| {
+                let shift = flags.contains(NSEventModifierFlags::Shift);
+                pressed(&key.to_string().to_lowercase(), shift)
             });
-            drop(gone);
-        });
-    }
+        if taken {
+            std::ptr::null_mut()
+        } else {
+            event.as_ptr()
+        }
+    });
+    // SAFETY: the block gives back the event it was given, or none.
+    let monitor = unsafe {
+        NSEvent::addLocalMonitorForEventsMatchingMask_handler(NSEventMask::KeyDown, &seen)
+    };
+    // For as long as the app runs.
+    std::mem::forget(monitor);
 }
 
-/// The page as it looks, for what is to be drawn over it.
-pub fn picture(name: &str, reply: Reply<Vec<u8>>) {
-    if let Some(page) = named(name) {
-        draw(&page, None, reply);
-    }
+/// Whether what has the keys of the event's window is one of the pages.
+fn in_a_page(event: &NSEvent) -> bool {
+    let Some(mtm) = MainThreadMarker::new() else {
+        return false;
+    };
+    let has = event
+        .window(mtm)
+        .and_then(|window| window.firstResponder())
+        .and_then(|has| has.downcast::<NSView>().ok());
+    has.is_some_and(|has| tabs::is_page(&has))
 }
 
 /// Every page is closed, on the thread they live on.
 pub fn end() {
-    HELD.take();
+    tabs::end();
     for page in PAGES.take().into_values() {
         page.delegate.ivars().loaded(Err(BrowserError::Closed));
     }
@@ -777,7 +1057,21 @@ pub fn end() {
 
 #[cfg(test)]
 mod tests {
-    use super::strict;
+    use super::{store_id, strict};
+
+    #[test]
+    fn an_agents_logins_are_kept_by_its_id_and_by_nothing_that_is_not_one() {
+        let id = store_id("agt_ad3fcc1404831b9e671e0c9a4b4d327c").unwrap();
+        assert_eq!(id, "ad3fcc14-0483-1b9e-671e-0c9a4b4d327c");
+        for not in [
+            "",
+            "agent",
+            "agt_ad3f",
+            "agt_zd3fcc1404831b9e671e0c9a4b4d327c",
+        ] {
+            assert_eq!(store_id(not), None);
+        }
+    }
 
     #[test]
     fn an_address_is_encoded_once_and_only_where_it_must_be() {

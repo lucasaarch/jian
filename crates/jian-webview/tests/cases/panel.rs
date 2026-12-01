@@ -1,9 +1,11 @@
-//! The page a person has in front of them is the one the agent reads.
+//! A conversation's browser, as a person has it: the tabs its agent reads.
 
+use std::os::unix::fs::PermissionsExt as _;
+use std::path::PathBuf;
 use std::time::{Duration, Instant};
 
 use dispatch2::DispatchQueue;
-use jian_webview::panel::{self, Act, State};
+use jian_webview::panel::{self, Act, Clear, Cookie, State};
 use objc2::{MainThreadMarker, MainThreadOnly, rc::Retained};
 use objc2_app_kit::{NSBackingStoreType, NSWindow, NSWindowStyleMask};
 use objc2_foundation::{NSPoint, NSRect, NSSize};
@@ -17,94 +19,361 @@ fn main<T: Send>(work: impl FnOnce() -> T + Send) -> T {
     out.unwrap()
 }
 
-async fn until(name: &'static str, fine: impl Fn(&State) -> bool + Send + Sync + Copy) {
+fn state(name: &str) -> State {
+    main(|| panel::state(name))
+}
+
+/// The address of the tab in front.
+fn at(state: &State) -> &str {
+    let front = state.tabs.iter().find(|tab| Some(tab.id) == state.active);
+    front.map_or("", |tab| &tab.url)
+}
+
+fn loading(state: &State) -> bool {
+    state.tabs.iter().any(|tab| tab.loading)
+}
+
+async fn until(name: &str, what: &str, fine: impl Fn(&State) -> bool) {
     let start = Instant::now();
-    while !main(|| panel::state(name).is_some_and(|state| fine(&state))) {
+    loop {
+        let now = state(name);
+        if fine(&now) {
+            return;
+        }
+        let tabs: Vec<_> = now.tabs.iter().map(|tab| (&tab.url, tab.loading)).collect();
         assert!(
             start.elapsed() < Duration::from_secs(20),
-            "the page never got there"
+            "{what}: {tabs:?}, {:?} in front, {:?}",
+            now.active,
+            now.error
         );
         tokio::time::sleep(Duration::from_millis(50)).await;
     }
 }
 
-fn window() -> usize {
-    main(|| {
-        let mtm = MainThreadMarker::new().unwrap();
-        let frame = NSRect::new(NSPoint::new(40.0, 40.0), NSSize::new(600.0, 400.0));
-        // SAFETY: on the main thread, and it is never closed.
-        let window = unsafe {
-            let window = NSWindow::initWithContentRect_styleMask_backing_defer(
-                NSWindow::alloc(mtm),
-                frame,
-                NSWindowStyleMask::Titled,
-                NSBackingStoreType::Buffered,
-                false,
-            );
-            window.setReleasedWhenClosed(false);
-            window
-        };
-        window.orderFrontRegardless();
-        Retained::into_raw(window) as usize
-    })
+async fn go(name: &str, url: &str) {
+    assert!(main(|| panel::go(name, url)));
+    until(name, url, |state| at(state) == url && !loading(state)).await;
+}
+
+/// Where this test keeps its tabs.
+fn file() -> PathBuf {
+    PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join(format!("tabs-{}.json", std::process::id()))
+}
+
+struct Window(usize);
+
+impl Window {
+    fn new() -> Self {
+        Self(main(|| {
+            let mtm = MainThreadMarker::new().unwrap();
+            let frame = NSRect::new(NSPoint::new(40.0, 40.0), NSSize::new(600.0, 400.0));
+            // SAFETY: on the main thread, and it is never closed.
+            let window = unsafe {
+                let window = NSWindow::initWithContentRect_styleMask_backing_defer(
+                    NSWindow::alloc(mtm),
+                    frame,
+                    NSWindowStyleMask::Titled,
+                    NSBackingStoreType::Buffered,
+                    false,
+                );
+                window.setReleasedWhenClosed(false);
+                window
+            };
+            window.orderFrontRegardless();
+            Retained::into_raw(window) as usize
+        }))
+    }
+
+    fn show(&self, name: &str) {
+        let window = self.0;
+        main(|| {
+            let window = window as *mut std::ffi::c_void;
+            // SAFETY: the window is alive for the whole test.
+            unsafe { panel::show(name, window, [300.0, 40.0, 300.0, 360.0]) }
+        });
+    }
 }
 
 pub async fn shared() {
     const NAME: &str = "agent/thread";
     let site = Site::start().await;
     let browser = super::browser();
-    assert!(!browser.has(NAME) && main(|| panel::state(NAME).is_none()));
-    // Not shown before there is one, and not sent where no browser goes.
-    let shown = window();
-    let show = move || {
-        main(move || {
-            let window = shown as *mut std::ffi::c_void;
-            // SAFETY: the window is alive for the whole test.
-            unsafe { panel::show(NAME, window, [300.0, 40.0, 300.0, 360.0]) }
-        })
-    };
-    assert!(!show());
+    let window = Window::new();
+    assert!(state(NAME).tabs.is_empty());
+    assert!(browser.front(NAME).await.unwrap().is_none());
+    // Not sent where no browser goes.
+    window.show(NAME);
     assert!(!main(|| panel::go(NAME, "file:///etc/hosts")));
     assert!(!main(|| panel::go(NAME, "not an address")));
+    assert!(state(NAME).tabs.is_empty());
 
-    // The person opens it, and the agent reads it as they left it.
-    let url = site.url("/set");
-    assert!(main(|| panel::go(NAME, &url)));
-    until(NAME, |state| state.url.ends_with("/set") && !state.loading).await;
-    assert!(show() && browser.has(NAME));
-    let mut agent = browser.open_named(NAME).await.unwrap();
-    assert!(agent.page().await.unwrap().url.ends_with("/set"));
-
-    // The agent moves it, and it is the same one, with what the person had in it.
-    agent.navigate(&site.url("/read")).await.unwrap();
-    assert!(agent.text().await.unwrap().contains("js=1"));
-    until(NAME, |state| {
-        state.url.ends_with("/read") && state.back && !state.forward
-    })
-    .await;
+    // What the person has in front of them is read as they left it, and is not loaded again.
+    go(NAME, &site.url("/set")).await;
+    go(NAME, &site.url("/read")).await;
     let hits = site.hits().len();
+    let mut front = browser.front(NAME).await.unwrap().unwrap();
+    assert!(front.page().await.unwrap().url.ends_with("/read"));
+    assert!(front.text().await.unwrap().contains("js=1"));
+    front.close().await;
     main(panel::hide);
-    assert!(show());
+    window.show(NAME);
     let drawn = panel::picture(NAME.to_owned()).await.unwrap();
     assert!(drawn.starts_with(b"\x89PNG"));
-    assert!(agent.text().await.unwrap().contains("js=1"));
     assert_eq!(site.hits().len(), hits, "it was loaded again");
     main(|| panel::act(NAME, Act::Back));
-    until(NAME, |state| state.url.ends_with("/set") && state.forward).await;
+    until(NAME, "back", |now| at(now).ends_with("/set") && now.forward).await;
 
-    // The agent leaves it, and the person still has it.
+    // The agent works in a tab of its own, and what the person has stays in front of them.
+    let mut agent = browser.open_named(NAME).await.unwrap();
+    agent.navigate(&site.url("/read")).await.unwrap();
+    assert!(agent.text().await.unwrap().contains("js=1"));
+    until(NAME, "the agent's tab", |now| {
+        now.tabs.len() == 2 && now.tabs[1].url.ends_with("/read") && at(now).ends_with("/set")
+    })
+    .await;
+    // It goes on in that tab, whatever the person does with theirs.
+    let own = state(NAME).tabs[1].id;
+    main(|| panel::select(NAME, own));
+    main(|| panel::new_tab(NAME));
+    agent.navigate(&site.url("/")).await.unwrap();
+    until(NAME, "its own tab", |now| {
+        now.tabs.len() == 3 && now.tabs[1].url == site.url("/") && at(now).is_empty()
+    })
+    .await;
+    // A new tab is at nothing, so there the agent's own page is what there is to read.
+    assert!(browser.front(NAME).await.unwrap().is_none());
+    // It leaves it, and the person still has the tab.
     agent.close().await;
-    tokio::time::sleep(Duration::from_millis(200)).await;
-    assert!(browser.has(NAME));
-    let mut again = browser.open_named(NAME).await.unwrap();
-    assert!(again.page().await.unwrap().url.ends_with("/set"));
-    again.close().await;
+    main(|| panel::select(NAME, own));
+    until(NAME, "left", |now| at(now) == site.url("/")).await;
 
-    // Another conversation's is another, and one nobody holds is gone.
-    let mut other = browser.open_named("agent/other").await.unwrap();
-    other.navigate(&site.url("/read")).await.unwrap();
-    assert!(!other.text().await.unwrap().contains("js=1"));
-    other.close().await;
-    tokio::time::sleep(Duration::from_millis(200)).await;
-    assert!(!browser.has("agent/other"));
+    // Closed by the person, the next one it opens is another.
+    main(|| panel::close(NAME, own));
+    let mut agent = browser.open_named(NAME).await.unwrap();
+    agent.navigate(&site.url("/read")).await.unwrap();
+    until(NAME, "another", |now| {
+        now.tabs.iter().all(|tab| tab.id != own)
+    })
+    .await;
+    agent.close().await;
+}
+
+pub async fn tabs() {
+    const NAME: &str = "agent/tabs";
+    let site = Site::start().await;
+    main(|| panel::start(&file()));
+    let window = Window::new();
+    window.show(NAME);
+    go(NAME, &site.url("/")).await;
+    main(|| panel::new_tab(NAME));
+    // One that is at nothing is the new one.
+    main(|| panel::new_tab(NAME));
+    assert_eq!(state(NAME).tabs.len(), 2);
+    go(NAME, &site.url("/set")).await;
+    main(|| panel::new_tab(NAME));
+    go(NAME, &site.url("/read")).await;
+    let ids: Vec<u64> = state(NAME).tabs.iter().map(|tab| tab.id).collect();
+
+    // The one after the one that is closed comes to the front, and the last when there is none.
+    main(|| panel::select(NAME, ids[0]));
+    main(|| panel::close(NAME, ids[0]));
+    until(NAME, "the next", |now| at(now).ends_with("/set")).await;
+    main(|| panel::select(NAME, ids[2]));
+    main(|| panel::close(NAME, ids[2]));
+    until(NAME, "the last", |now| at(now).ends_with("/set")).await;
+    // Of a tab that is not there nothing is asked.
+    main(|| panel::select(NAME, 9999));
+    main(|| panel::close(NAME, 9999));
+    assert_eq!(state(NAME).active, Some(ids[1]));
+    main(|| panel::new_tab(NAME));
+    go(NAME, &site.url("/")).await;
+    main(|| panel::select(NAME, ids[1]));
+
+    // The app ends and starts again: they are where they were, and no page is loaded until it is
+    // in front.
+    tokio::time::sleep(Duration::from_millis(700)).await;
+    main(jian_webview::end);
+    let hits = site.hits().len();
+    main(|| panel::start(&file()));
+    let urls: Vec<String> = state(NAME).tabs.iter().map(|tab| tab.url.clone()).collect();
+    assert_eq!(urls, [site.url("/set"), site.url("/")]);
+    assert_eq!(state(NAME).tabs[1].title, "Home");
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    assert_eq!(site.hits().len(), hits);
+    window.show(NAME);
+    until(NAME, "made again", |now| {
+        at(now).ends_with("/set") && !loading(now)
+    })
+    .await;
+    assert_eq!(site.hits().len(), hits + 1);
+    // Read from a tab that nobody has brought back yet, it is.
+    main(panel::hide);
+    main(|| panel::select(NAME, state_id(NAME, 1)));
+    let mut front = super::browser().front(NAME).await.unwrap().unwrap();
+    assert!(front.text().await.unwrap().contains("Hello readable world"));
+    front.close().await;
+
+    // Nobody but this person reads where they have been.
+    let mode = std::fs::metadata(file()).unwrap().permissions().mode();
+    assert_eq!(mode & 0o777, 0o600);
+    std::fs::write(file(), "{ not a book").unwrap();
+    main(|| panel::start(&file()));
+    assert!(state(NAME).tabs.is_empty());
+}
+
+fn state_id(name: &str, at: usize) -> u64 {
+    panel::state(name).tabs[at].id
+}
+
+pub async fn beside() {
+    const NAME: &str = "agent/beside";
+    let site = Site::start().await;
+    Window::new().show(NAME);
+    // A page opens none by itself, however it asks.
+    go(NAME, &site.url("/opens")).await;
+    tokio::time::sleep(Duration::from_millis(600)).await;
+    assert_eq!(state(NAME).tabs.len(), 1);
+}
+
+pub async fn places() {
+    const NAME: &str = "agent/places";
+    let site = Site::start().await;
+    let window = Window::new();
+    window.show(NAME);
+    let offered = || main(|| panel::offered(NAME));
+    let urls = || -> Vec<String> { offered().recents.into_iter().map(|p| p.url).collect() };
+    go(NAME, &site.url("/")).await;
+    go(NAME, &site.url("/set")).await;
+    assert_eq!(urls(), [site.url("/set"), site.url("/")]);
+    assert_eq!(offered().recents[1].title, "Home");
+    // Of the agent's, in all its conversations, and of no other agent's.
+    assert_eq!(main(|| panel::offered("agent/else")).recents.len(), 2);
+    assert!(main(|| panel::offered("other/places")).recents.is_empty());
+
+    // Where the agent goes is not where the person was.
+    let browser = super::browser();
+    let mut agent = browser.open_named(NAME).await.unwrap();
+    agent.navigate(&site.url("/read")).await.unwrap();
+    agent.close().await;
+    assert_eq!(urls().len(), 2);
+
+    let home = site.url("/");
+    main(|| panel::set_favorite(NAME, &home, "Home", true));
+    main(|| panel::set_favorite(NAME, "javascript:alert(1)", "Not a page", true));
+    assert_eq!(offered().favorites.len(), 1);
+    assert_eq!(urls(), [site.url("/set")]);
+    let first = state(NAME).tabs[0].id;
+    main(|| panel::select(NAME, first));
+    main(|| panel::act(NAME, Act::Back));
+    until(NAME, "back", |now| at(now) == home && now.favorite).await;
+    main(|| panel::forget(NAME, &site.url("/set")));
+    assert!(urls().is_empty());
+    go(NAME, &site.url("/set")).await;
+    panel::clear(NAME.to_owned(), Clear::History).await;
+    assert!(urls().is_empty() && offered().favorites.len() == 1);
+    main(|| panel::set_favorite(NAME, &home, "", false));
+    assert!(offered().favorites.is_empty());
+    // The one in front is one as it is now.
+    main(|| panel::set_front_favorite(NAME, true));
+    assert_eq!(offered().favorites[0].url, site.url("/set"));
+    main(|| panel::set_front_favorite(NAME, false));
+    assert!(offered().favorites.is_empty());
+    main(|| panel::set_front_favorite("agent/nothing", true));
+    assert!(offered().favorites.is_empty());
+}
+
+pub async fn logins() {
+    let site = Site::start().await;
+    let browser = super::browser();
+    let read = async |name: &str| {
+        let mut page = browser.open_named(name).await.unwrap();
+        page.navigate(&site.url("/read")).await.unwrap();
+        let text = page.text().await.unwrap();
+        page.close().await;
+        text
+    };
+    let mut page = browser.open_named("ada/one").await.unwrap();
+    page.navigate(&site.url("/set")).await.unwrap();
+    page.close().await;
+    // Its other conversation is signed in as it is, and another agent is not.
+    let text = read("ada/two").await;
+    assert!(
+        text.contains("js=1") && text.contains("storage=A"),
+        "{text}"
+    );
+    let text = read("theo/one").await;
+    assert!(
+        !text.contains("js=1") && !text.contains("storage=A"),
+        "{text}"
+    );
+    panel::clear("ada/one".to_owned(), Clear::Cache).await;
+    assert!(read("ada/two").await.contains("js=1"));
+    panel::clear("ada/one".to_owned(), Clear::Cookies).await;
+    let text = read("ada/two").await;
+    assert!(
+        !text.contains("js=1") && !text.contains("storage=A"),
+        "{text}"
+    );
+}
+
+pub async fn brought() {
+    let site = Site::start().await;
+    let cookie = |host: &str, name: &str, over: bool| Cookie {
+        host: host.to_owned(),
+        name: name.to_owned(),
+        value: "brought".to_owned(),
+        path: "/".to_owned(),
+        secure: false,
+        http_only: false,
+        expires: Some(if over { 1.0 } else { 4_000_000_000.0 }),
+        same_site: Some("lax"),
+    };
+    let cookies = vec![
+        cookie("127.0.0.1", "mine", false),
+        cookie("other.test", "theirs", false),
+        // Of no host, it is none.
+        cookie("", "nowhere", false),
+    ];
+    let brought = panel::bring("mira/one".to_owned(), cookies).await;
+    assert_eq!(brought, Ok((2, 1)));
+    let mut page = super::browser().open_named("mira/two").await.unwrap();
+    page.navigate(&site.url("/read")).await.unwrap();
+    let text = page.text().await.unwrap();
+    assert!(
+        text.contains("mine=brought") && !text.contains("theirs"),
+        "{text}"
+    );
+    page.close().await;
+    assert_eq!(
+        panel::bring("mira/one".to_owned(), Vec::new()).await,
+        Ok((0, 0))
+    );
+}
+
+pub async fn fails() {
+    const NAME: &str = "agent/fails";
+    let site = Site::start().await;
+    Window::new().show(NAME);
+    go(NAME, &site.url("/")).await;
+    assert!(main(|| panel::go(NAME, "http://nowhere.invalid/")));
+    until(NAME, "fails", |now| now.error.is_some() && !loading(now)).await;
+    assert_eq!(at(&state(NAME)), "http://nowhere.invalid/");
+    // Tried again it fails again, and is not the page from before.
+    main(|| panel::act(NAME, Act::Reload));
+    until(NAME, "again", |now| now.error.is_some() && !loading(now)).await;
+    assert_eq!(at(&state(NAME)), "http://nowhere.invalid/");
+    // It is nowhere the person was, and from it they go on.
+    let offered = main(|| panel::offered(NAME));
+    assert!(
+        offered
+            .recents
+            .iter()
+            .all(|place| !place.url.contains("nowhere"))
+    );
+    go(NAME, &site.url("/set")).await;
+    assert!(state(NAME).error.is_none());
+    // A file is no page, and what was there stays there.
+    assert!(main(|| panel::go(NAME, &site.url("/file"))));
+    until(NAME, "a file", |now| now.error.is_some()).await;
 }

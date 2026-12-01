@@ -1,29 +1,53 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
-import { expect, fn, mocked, screen, userEvent, waitFor } from 'storybook/test';
-import { addressOf } from '../../lib/addresses';
+import { expect, fireEvent, fn, mocked, screen, userEvent, waitFor, within } from 'storybook/test';
+import { addressOf, placeOf, siteOf } from '../../lib/addresses';
+import { mac } from '../../lib/platform';
 import * as desktop from '../../platform/desktop';
+import { openLink } from '../../platform/openExternalUrl';
 import { useShellStore } from '../../stores/shellStore';
 import { Dialog } from '../Dialog';
 import { Shell } from '../shell/Shell';
 import { Inspector } from '../shell/slots';
+import { Toaster } from '../Toaster';
 import { BrowserColumn } from './BrowserColumn';
 
-let pages = 0;
+let conversations = 0;
 const PICTURE =
   'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
-const state: desktop.PageState = {
-  url: 'https://example.com/',
-  title: 'Example Domain',
+const tab = (id: number, title: string, more: Partial<desktop.BrowserTab> = {}) => ({
+  id,
+  title,
+  url: `https://${title.toLowerCase().replaceAll(' ', '-')}.example/`,
   loading: false,
+  ...more,
+});
+const state: desktop.BrowserState = {
+  tabs: [tab(1, 'Atlas'), tab(2, 'Field notes'), tab(3, 'Weather', { loading: true })],
+  active: 1,
   canGoBack: true,
   canGoForward: false,
+  favorite: false,
+  error: null,
+};
+const blank: desktop.BrowserState = {
+  ...state,
+  tabs: [...state.tabs, tab(4, '', { url: '' })],
+  active: 4,
+  canGoBack: false,
+};
+const places: desktop.BrowserPlaces = {
+  favorites: [{ url: 'https://atlas.example/', title: 'Atlas' }],
+  recents: [
+    { url: 'https://docs.example/guide/', title: 'The guide' },
+    { url: 'https://untitled.example/', title: '' },
+  ],
 };
 
 const meta = {
   title: 'Components/Browser/Column',
   component: BrowserColumn,
   parameters: { layout: 'fullscreen' },
-  args: { page: '', agentName: 'Mira', open: true, onClose: fn() },
+  args: { conversation: '', agentName: 'Mira', open: true as boolean, onClose: fn() },
   render: (args) => (
     <div className="h-dvh bg-canvas text-ink">
       <Shell>
@@ -32,77 +56,341 @@ const meta = {
         </Inspector>
         <p className="p-6 text-sm text-muted">The conversation.</p>
       </Shell>
+      <Toaster />
     </div>
   ),
   beforeEach: ({ args }) => {
-    pages += 1;
-    args.page = `agent/thread-${pages}`;
+    conversations += 1;
+    args.conversation = `agent/thread-${conversations}`;
     useShellStore.setState({ inspectorOpen: true, inspectorWidth: null, sidebarWidth: null });
-    mocked(desktop.pageState).mockResolvedValue(state);
-    mocked(desktop.goToPage).mockResolvedValue(true);
-    mocked(desktop.actOnPage).mockResolvedValue();
-    mocked(desktop.showPage).mockClear().mockResolvedValue(true);
-    mocked(desktop.hidePage).mockClear().mockResolvedValue();
-    mocked(desktop.picturePage).mockResolvedValue(PICTURE);
+    mocked(desktop.browserState).mockResolvedValue(state);
+    mocked(desktop.browserGo).mockClear().mockResolvedValue(true);
+    mocked(desktop.browserAct).mockClear().mockResolvedValue();
+    mocked(desktop.newBrowserTab).mockClear().mockResolvedValue(4);
+    mocked(desktop.selectBrowserTab).mockClear().mockResolvedValue();
+    mocked(desktop.closeBrowserTab).mockClear().mockResolvedValue();
+    mocked(desktop.showBrowser).mockClear().mockResolvedValue();
+    mocked(desktop.hideBrowser).mockClear().mockResolvedValue();
+    mocked(desktop.browserPicture).mockResolvedValue(PICTURE);
+    mocked(desktop.copyBrowserPicture).mockResolvedValue(true);
+    mocked(desktop.browserPlaces).mockResolvedValue(places);
+    mocked(desktop.setBrowserFavorite).mockClear().mockResolvedValue();
+    mocked(desktop.forgetBrowserPlace).mockClear().mockResolvedValue();
+    mocked(desktop.clearBrowser).mockClear().mockResolvedValue();
+    mocked(desktop.cookieSources).mockResolvedValue([
+      { id: 'chrome', name: 'Chrome' },
+      { id: 'safari', name: 'Safari' },
+    ]);
+    mocked(desktop.importCookies).mockClear().mockResolvedValue({ imported: 12, refused: 1 });
+    mocked(desktop.onBrowserKeys).mockResolvedValue(() => undefined);
+    mocked(openLink).mockClear().mockResolvedValue();
   },
 } satisfies Meta<typeof BrowserColumn>;
 
 export default meta;
-type Story = StoryObj<typeof meta>;
+type Story = Omit<StoryObj<typeof meta>, 'args'> & { args?: Partial<typeof meta.args> };
 
-const button = (name: string) => screen.getByRole('button', { name });
+const button = (name: string | RegExp) => screen.getByRole('button', { name });
 const address = () => screen.getByRole<HTMLInputElement>('textbox', { name: 'Address' });
+const loaded = () => waitFor(() => expect(address()).toHaveValue('https://atlas.example/'));
+const choose = async (item: string | RegExp) => {
+  await userEvent.click(button('Browser options'));
+  await userEvent.click(await screen.findByRole('menuitem', { name: item }));
+};
+const toast = async (text: RegExp) =>
+  expect(await screen.findByText(text, undefined, { timeout: 3000 })).toBeInTheDocument();
+const press = (key: string) =>
+  fireEvent.keyDown(document, { key, metaKey: mac, ctrlKey: !mac, bubbles: true });
 
-/** It is kept over its place in the column, under the bar, and goes with it. */
+/** It is kept over its place in the column, under its bar, and what acts on it does. */
 export const Shown: Story = {
   play: async ({ args }) => {
-    await waitFor(() => expect(address()).toHaveValue('https://example.com/'));
+    await loaded();
     await waitFor(() => {
-      const [page, at] = mocked(desktop.showPage).mock.lastCall ?? [];
+      const [conversation, at] = mocked(desktop.showBrowser).mock.lastCall ?? [];
       const column = screen.getByRole('complementary', { name: 'Inspector' });
       const { right, bottom } = column.getBoundingClientRect();
-      expect(page).toBe(args.page);
+      expect(conversation).toBe(args.conversation);
       expect(Math.round((at?.left ?? 0) + (at?.width ?? 0))).toBe(Math.round(right));
       expect(Math.round((at?.top ?? 0) + (at?.height ?? 0))).toBe(Math.round(bottom));
-      expect(at?.top).toBe(44);
+      // Its two rows, what is around them and the line under them.
+      expect(at?.top).toBe(81);
     });
     await userEvent.click(button('Back in the page'));
-    await expect(desktop.actOnPage).toHaveBeenCalledWith(args.page, 'back');
+    await expect(desktop.browserAct).toHaveBeenCalledWith(args.conversation, 'back');
     await expect(button('Forward in the page')).toBeDisabled();
     await userEvent.click(button('Reload'));
-    await expect(desktop.actOnPage).toHaveBeenLastCalledWith(args.page, 'reload');
+    await expect(desktop.browserAct).toHaveBeenLastCalledWith(args.conversation, 'reload');
+    await userEvent.click(button('Add to favorites'));
+    await expect(desktop.setBrowserFavorite).toHaveBeenCalledWith(args.conversation, null, true);
     await userEvent.click(button('Close browser'));
     await expect(args.onClose).toHaveBeenCalled();
   },
 };
 
-/** With no page there is nothing to show, and the first address makes one. */
-export const NothingOpen: Story = {
+/** Each is gone to and closed, by the pointer and by the keyboard. */
+export const Tabs: Story = {
+  play: async ({ args }) => {
+    await loaded();
+    const tabs = () => screen.getAllByRole('tab');
+    await expect(tabs().map((one) => one.textContent)).toEqual(['Atlas', 'Field notes', 'Weather']);
+    await expect(tabs()[0]).toHaveAttribute('aria-selected', 'true');
+    await expect(within(tabs()[2] as HTMLElement).getByLabelText('Loading')).toBeInTheDocument();
+    await userEvent.click(tabs()[1] as HTMLElement);
+    await expect(desktop.selectBrowserTab).toHaveBeenLastCalledWith(args.conversation, 2);
+    await userEvent.click(button('Close Field notes'));
+    await expect(desktop.closeBrowserTab).toHaveBeenLastCalledWith(args.conversation, 2);
+    fireEvent(tabs()[2] as HTMLElement, new MouseEvent('auxclick', { button: 1, bubbles: true }));
+    await expect(desktop.closeBrowserTab).toHaveBeenLastCalledWith(args.conversation, 3);
+    fireEvent.keyDown(screen.getByRole('tablist'), { key: 'ArrowLeft' });
+    await expect(desktop.selectBrowserTab).toHaveBeenLastCalledWith(args.conversation, 3);
+    await userEvent.click(button('New tab'));
+    await expect(desktop.newBrowserTab).toHaveBeenCalledWith(args.conversation);
+  },
+};
+
+/** Both rows begin and end at the same place, with as much between them as under them. */
+export const Aligned: Story = {
+  play: async () => {
+    await loaded();
+    const box = (element: Element | null) => (element as Element).getBoundingClientRect();
+    const column = box(screen.getByRole('complementary', { name: 'Inspector' }).firstElementChild);
+    const front = box(screen.getByRole('tab', { selected: true }).parentElement);
+    const [back, dots, close, plus] = [
+      box(button('Back in the page')),
+      box(button('Browser options')),
+      box(button('Close browser')),
+      box(button('New tab')),
+    ];
+    const bar = box(button('Back in the page').parentElement);
+    const apart = (a: number, b: number) => Math.round(a - b);
+    // The column's own line is a pixel.
+    await expect(apart(front.left, column.left) - 1).toBe(8);
+    await expect(apart(back.left, front.left)).toBe(0);
+    await expect(apart(column.right, close.right)).toBe(8);
+    await expect(apart(dots.right, close.right)).toBe(0);
+    await expect(apart(dots.left, close.left)).toBe(0);
+    await expect(apart(front.top, column.top)).toBe(8);
+    await expect(apart(back.top, front.bottom)).toBe(8);
+    await expect(apart(back.top, close.bottom)).toBe(8);
+    await expect(apart(bar.bottom, back.bottom) - 1).toBe(8);
+    await expect([front, plus, close, back, dots].map(({ height }) => height)).toEqual(
+      Array(5).fill(28),
+    );
+  },
+};
+
+/** However many there are, they stay in their place, and the one in front is in sight. */
+export const ManyTabs: Story = {
   beforeEach: () => {
-    mocked(desktop.pageState).mockResolvedValue(null);
+    const tabs = Array.from({ length: 30 }, (_, at) => tab(at + 1, `A page with a name ${at + 1}`));
+    mocked(desktop.browserState).mockResolvedValue({ ...state, tabs, active: 27 });
+  },
+  play: async () => {
+    await waitFor(() => expect(screen.getAllByRole('tab')).toHaveLength(30));
+    const list = screen.getByRole('tablist').getBoundingClientRect();
+    await waitFor(() => {
+      const front = screen.getByRole('tab', { selected: true }).getBoundingClientRect();
+      expect(front.left).toBeGreaterThanOrEqual(list.left - 1);
+      expect(front.right).toBeLessThanOrEqual(list.right + 1);
+      const close = button('Close A page with a name 27').getBoundingClientRect();
+      expect(close.right).toBeLessThanOrEqual(list.right + 1);
+    });
+    await expect(button('New tab').getBoundingClientRect().right).toBeLessThanOrEqual(
+      button('Close browser').getBoundingClientRect().left,
+    );
+  },
+};
+
+/** The keys of the app, pressed in it or in the page. */
+export const Keys: Story = {
+  play: async ({ args }) => {
+    await loaded();
+    press('t');
+    await expect(desktop.newBrowserTab).toHaveBeenCalledTimes(1);
+    press('r');
+    await expect(desktop.browserAct).toHaveBeenLastCalledWith(args.conversation, 'reload');
+    press('l');
+    await expect(address()).toHaveFocus();
+    const [pressed] = mocked(desktop.onBrowserKeys).mock.lastCall ?? [];
+    pressed?.('t', false);
+    await expect(desktop.newBrowserTab).toHaveBeenCalledTimes(2);
+    pressed?.('b', true);
+    await waitFor(() => expect(useShellStore.getState().inspectorOpen).toBe(false));
+  },
+};
+
+/** A new tab says where the person was, and what they keep. */
+export const NewTab: Story = {
+  beforeEach: () => {
+    mocked(desktop.browserState).mockResolvedValue(blank);
   },
   play: async ({ args }) => {
-    await expect(screen.getByText(/ask Mira to open one/)).toBeVisible();
-    await expect(button('Open in your browser')).toBeDisabled();
-    await expect(desktop.showPage).not.toHaveBeenCalled();
-    await userEvent.type(address(), 'example.com{Enter}');
-    await expect(desktop.goToPage).toHaveBeenCalledWith(args.page, 'https://example.com');
+    const field = await screen.findByRole('textbox', { name: 'Search or type an address' });
+    await waitFor(() => expect(field).toHaveFocus());
+    await expect(desktop.showBrowser).not.toHaveBeenCalled();
+    const favorites = await screen.findByRole('region', { name: 'Favorites' });
+    const recents = screen.getByRole('region', { name: 'Recents' });
+    await userEvent.click(within(favorites).getByText('Atlas'));
+    await expect(desktop.browserGo).toHaveBeenLastCalledWith(
+      args.conversation,
+      'https://atlas.example/',
+    );
+    await userEvent.click(button('Remove Atlas from favorites'));
+    await expect(desktop.setBrowserFavorite).toHaveBeenLastCalledWith(
+      args.conversation,
+      places.favorites[0],
+      false,
+    );
+    await userEvent.click(button('Add The guide to favorites'));
+    await expect(desktop.setBrowserFavorite).toHaveBeenLastCalledWith(
+      args.conversation,
+      places.recents[0],
+      true,
+    );
+    // One with no name goes by where it is.
+    await userEvent.click(
+      within(recents).getByRole('button', { name: /^Remove untitled.example/ }),
+    );
+    await expect(desktop.forgetBrowserPlace).toHaveBeenLastCalledWith(
+      args.conversation,
+      'https://untitled.example/',
+    );
+    await userEvent.type(field, 'how tall is it{Enter}');
+    await expect(desktop.browserGo).toHaveBeenLastCalledWith(
+      args.conversation,
+      'https://duckduckgo.com/?q=how%20tall%20is%20it',
+    );
+  },
+};
+
+/** With none open yet, and nowhere to go back to. */
+export const NothingYet: Story = {
+  beforeEach: () => {
+    mocked(desktop.browserState).mockResolvedValue({ ...state, tabs: [], active: null });
+    mocked(desktop.browserPlaces).mockResolvedValue({ favorites: [], recents: [] });
+  },
+  play: async ({ args }) => {
+    await expect(await screen.findByText(/Mira can open them too/)).toBeVisible();
+    await expect(button('Add to favorites')).toBeDisabled();
+    await userEvent.type(address(), 'atlas.example{Enter}');
+    await expect(desktop.browserGo).toHaveBeenCalledWith(
+      args.conversation,
+      'https://atlas.example',
+    );
   },
 };
 
 /** What is typed is not written over by where the page goes meanwhile. */
 export const Typing: Story = {
   play: async () => {
-    await waitFor(() => expect(address()).toHaveValue('https://example.com/'));
+    await loaded();
     await userEvent.clear(address());
     await userEvent.type(address(), 'elsew');
-    mocked(desktop.pageState).mockResolvedValue({ ...state, url: 'https://moved.example/' });
-    await new Promise((later) => setTimeout(later, 900));
+    mocked(desktop.browserState).mockResolvedValue({
+      ...state,
+      tabs: [tab(1, 'Moved'), ...state.tabs.slice(1)],
+    });
+    await waitFor(() => expect(screen.getByRole('tab', { name: 'Moved' })).toBeInTheDocument());
     await expect(address()).toHaveValue('elsew');
     await userEvent.keyboard('{Escape}');
     await waitFor(() => expect(address()).toHaveValue('https://moved.example/'));
     // Escape left the address, and not the column.
     await expect(useShellStore.getState().inspectorOpen).toBe(true);
+  },
+};
+
+/** What can be done with the page, behind the three dots. */
+export const Options: Story = {
+  play: async ({ args }) => {
+    await loaded();
+    await choose('Copy a picture of the page');
+    await expect(desktop.copyBrowserPicture).toHaveBeenCalledWith(args.conversation);
+    await toast(/picture of the page was copied/);
+    await choose('Open in your browser');
+    await expect(openLink).toHaveBeenCalledWith('https://atlas.example/');
+    await choose('Reload without the cache');
+    await expect(desktop.browserAct).toHaveBeenLastCalledWith(args.conversation, 'reloadAll');
+  },
+};
+
+/** What cannot be taken back is asked about first. */
+export const Clearing: Story = {
+  play: async ({ args }) => {
+    await loaded();
+    await choose(/Clear cookies/);
+    const dialog = await screen.findByRole('dialog', { name: 'Clear cookies' });
+    await expect(within(dialog).getByText(/signed out of every site/)).toBeInTheDocument();
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));
+    await expect(desktop.clearBrowser).not.toHaveBeenCalled();
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    for (const [item, what, done] of [
+      ['Clear browsing history', 'history', /history cleared/],
+      ['Clear cookies', 'cookies', /Cookies cleared/],
+      ['Clear cache', 'cache', /Cache cleared/],
+    ] as const) {
+      await choose(new RegExp(item));
+      await userEvent.click(await screen.findByRole('button', { name: item }));
+      await expect(desktop.clearBrowser).toHaveBeenLastCalledWith(args.conversation, what);
+      await toast(done);
+      await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    }
+  },
+};
+
+/** What the agent can do with the logins is said before they are brought. */
+export const ImportsCookies: Story = {
+  play: async ({ args }) => {
+    await loaded();
+    await choose('Import cookies from Chrome…');
+    const dialog = await screen.findByRole('dialog', { name: 'Import cookies from Chrome' });
+    await expect(within(dialog).getByText(/Mira can read those sites in your name/)).toBeVisible();
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Only atlas.example' }));
+    await expect(desktop.importCookies).toHaveBeenLastCalledWith(
+      args.conversation,
+      'chrome',
+      'atlas.example',
+    );
+    await toast(/12 cookies came from Chrome, and 1 could not/);
+    // Signed in from here on.
+    await expect(desktop.browserAct).toHaveBeenLastCalledWith(args.conversation, 'reload');
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+
+    mocked(desktop.importCookies).mockRejectedValue('Give Jian Full Disk Access.');
+    await choose('Import cookies from Safari…');
+    await userEvent.click(await screen.findByRole('button', { name: 'All sites' }));
+    await expect(desktop.importCookies).toHaveBeenLastCalledWith(args.conversation, 'safari', null);
+    await toast(/Full Disk Access/);
+  },
+};
+
+/** Where nothing is brought from, there is nothing to choose. */
+export const NoCookieSources: Story = {
+  beforeEach: () => {
+    mocked(desktop.cookieSources).mockResolvedValue([]);
+  },
+  play: async () => {
+    await loaded();
+    await userEvent.click(button('Browser options'));
+    await expect(await screen.findByRole('menuitem', { name: 'Copy address' })).toBeVisible();
+    await expect(screen.queryByRole('menuitem', { name: /Import/ })).not.toBeInTheDocument();
+  },
+};
+
+/** What could not be opened says why, in the page's place. */
+export const Failed: Story = {
+  beforeEach: () => {
+    mocked(desktop.browserState).mockResolvedValue({
+      ...state,
+      error: 'A server with the specified hostname could not be found.',
+    });
+  },
+  play: async ({ args }) => {
+    await expect(await screen.findByRole('alert')).toHaveTextContent('could not be found');
+    await expect(desktop.showBrowser).not.toHaveBeenCalled();
+    await expect(button('Add to favorites')).toBeDisabled();
+    await userEvent.click(button('Try again'));
+    await expect(desktop.browserAct).toHaveBeenLastCalledWith(args.conversation, 'reload');
   },
 };
 
@@ -127,7 +415,7 @@ export const UnderADialog: Story = {
         screen.getByRole('complementary', { name: 'Inspector', hidden: true }).querySelector('img'),
       ).toHaveAttribute('src', PICTURE),
     );
-    await waitFor(() => expect(desktop.hidePage).toHaveBeenCalled());
+    await waitFor(() => expect(desktop.hideBrowser).toHaveBeenCalled());
   },
 };
 
@@ -135,20 +423,33 @@ export const UnderADialog: Story = {
 export const Closed: Story = {
   args: { open: false },
   play: async () => {
-    await waitFor(() => expect(desktop.hidePage).toHaveBeenCalled());
-    await expect(desktop.showPage).not.toHaveBeenCalled();
+    await waitFor(() => expect(desktop.hideBrowser).toHaveBeenCalled());
+    await expect(desktop.showBrowser).not.toHaveBeenCalled();
+    // Its keys are not its while nobody sees it.
+    press('t');
+    await expect(desktop.newBrowserTab).not.toHaveBeenCalled();
   },
 };
 
 export const Addresses: Story = {
   play: async () => {
     for (const [typed, address] of [
-      ['example.com/a?b', 'https://example.com/a?b'],
-      ['  http://example.com ', 'http://example.com'],
+      ['atlas.example/a?b', 'https://atlas.example/a?b'],
+      ['  http://atlas.example ', 'http://atlas.example'],
       ['localhost:3000/x', 'http://localhost:3000/x'],
       ['127.0.0.1:8080', 'http://127.0.0.1:8080'],
+      ['[::1]:8080', 'http://[::1]:8080'],
       ['localhost.example', 'https://localhost.example'],
+      ['file:///etc/hosts', 'file:///etc/hosts'],
+      ['two words', 'https://duckduckgo.com/?q=two%20words'],
+      ['javascript:alert(1)', 'https://duckduckgo.com/?q=javascript%3Aalert(1)'],
+      ['word', 'https://duckduckgo.com/?q=word'],
     ] as const)
       await expect(addressOf(typed)).toBe(address);
+    await expect(placeOf('https://docs.example/guide/?a#b')).toBe('docs.example/guide');
+    await expect(placeOf('not one')).toBe('not one');
+    await expect(siteOf('https://app.docs.example/x')).toBe('app.docs.example');
+    await expect(siteOf('about:blank')).toBeNull();
+    await expect(siteOf('')).toBeNull();
   },
 };

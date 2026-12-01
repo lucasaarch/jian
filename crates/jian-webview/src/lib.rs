@@ -11,13 +11,19 @@
 //! others: it names a page by its number, sends what to do to that thread, and waits for the answer
 //! no longer than it would for any other engine. Nothing here waits on that thread for the gateway.
 
+#[cfg(target_os = "macos")]
+mod cookies;
 #[cfg(target_os = "linux")]
 mod linux;
 #[cfg(target_os = "macos")]
 mod mac;
 #[cfg(target_os = "macos")]
 pub mod panel;
+#[cfg(target_os = "macos")]
+mod places;
 mod session;
+#[cfg(target_os = "macos")]
+mod tabs;
 #[cfg(windows)]
 mod win;
 

@@ -46,8 +46,11 @@ impl Browser for WithFallback {
         self.first(self.primary.open_named(name))
     }
 
-    fn has(&self, name: &str) -> bool {
-        self.primary.has(name)
+    fn front<'a>(
+        &'a self,
+        name: &'a str,
+    ) -> BoxFuture<'a, Result<Option<Box<dyn Session>>, BrowserError>> {
+        self.primary.front(name)
     }
 }
 

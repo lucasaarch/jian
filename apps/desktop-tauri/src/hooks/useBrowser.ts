@@ -1,26 +1,116 @@
-import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { type RefObject, useEffect, useLayoutEffect, useState } from 'react';
-import { hidePage, type Place, pageState, picturePage, showPage } from '../platform/desktop';
+import { toast } from 'sonner';
+import { addressOf } from '../lib/addresses';
+import {
+  type BrowserAct,
+  type BrowserClearing,
+  type BrowserPlace,
+  browserAct,
+  browserGo,
+  browserPicture,
+  browserPlaces,
+  browserState,
+  clearBrowser,
+  closeBrowserTab,
+  cookieSources,
+  copyBrowserPicture,
+  forgetBrowserPlace,
+  hideBrowser,
+  importCookies,
+  newBrowserTab,
+  type Spot,
+  selectBrowserTab,
+  setBrowserFavorite,
+  showBrowser,
+} from '../platform/desktop';
+import { messageOf } from './threadKeys';
 
 /** What is drawn over the page is drawn under it: it is of the system, and not of this document. */
 const OVER = '[role=dialog], [role=alertdialog], [role=menu], [role=listbox]';
 /** For as long as a column takes to settle, its place is looked at on every frame. */
 const SETTLING_MS = 600;
+/** The pages go on by themselves and by the agent, and are asked rather than heard from. */
+const LOOK_EVERY_MS = 400;
 
-const key = (page: string) => ['page', page] as const;
+const keys = {
+  state: (conversation: string) => ['browser', conversation, 'state'] as const,
+  places: (conversation: string) => ['browser', conversation, 'places'] as const,
+};
 
-/** A conversation's page, as it goes on by itself, by the agent and by the person. */
-export function usePage(page: string, open: boolean) {
+const cleared: Record<BrowserClearing, string> = {
+  history: 'Browsing history cleared',
+  cookies: 'Cookies cleared',
+  cache: 'Cache cleared',
+};
+
+/** A conversation's browser, as it goes on by itself, by the agent and by the person. */
+export function useBrowser(conversation: string, open: boolean) {
   const client = useQueryClient();
-  const { data } = useQuery({
-    queryKey: key(page),
-    queryFn: () => pageState(page),
+  const { data: state } = useQuery({
+    queryKey: keys.state(conversation),
+    queryFn: () => browserState(conversation),
     enabled: open,
-    refetchInterval: 400,
+    refetchInterval: LOOK_EVERY_MS,
     retry: false,
   });
-  return { state: data ?? null, refresh: () => client.invalidateQueries({ queryKey: key(page) }) };
+  const refresh = () =>
+    client.invalidateQueries({ queryKey: ['browser', conversation], refetchType: 'active' });
+  const then = (done: Promise<unknown>) =>
+    void done.then(refresh, (error: unknown) => toast.error(messageOf(error)));
+
+  return {
+    state,
+    front: state?.tabs.find(({ id }) => id === state.active),
+    refresh,
+    go: (typed: string) =>
+      then(
+        browserGo(conversation, addressOf(typed)).then((went) => {
+          if (!went) toast.error('That is not a web address.');
+        }),
+      ),
+    act: (act: BrowserAct) => then(browserAct(conversation, act)),
+    newTab: () => then(newBrowserTab(conversation)),
+    select: (tab: number) => then(selectBrowserTab(conversation, tab)),
+    close: (tab: number) => then(closeBrowserTab(conversation, tab)),
+    setFavorite: (place: BrowserPlace | null, on: boolean) =>
+      then(setBrowserFavorite(conversation, place, on)),
+    forget: (url: string) => then(forgetBrowserPlace(conversation, url)),
+    copyPicture: () =>
+      then(
+        copyBrowserPicture(conversation).then((copied) =>
+          copied
+            ? toast.success('A picture of the page was copied')
+            : toast.error('No picture of the page could be taken'),
+        ),
+      ),
+    clear: (what: BrowserClearing) =>
+      then(clearBrowser(conversation, what).then(() => toast.success(cleared[what]))),
+  };
 }
+
+/** What a new tab offers. Read again each time there is one. */
+export const usePlaces = (conversation: string) =>
+  useQuery({
+    queryKey: keys.places(conversation),
+    queryFn: () => browserPlaces(conversation),
+    staleTime: 0,
+    gcTime: 0,
+  }).data;
+
+export const useCookieSources = () =>
+  useQuery({
+    queryKey: ['browser', 'cookie-sources'],
+    queryFn: cookieSources,
+    staleTime: 60_000,
+    retry: false,
+  }).data ?? [];
+
+export const useImportCookies = (conversation: string) =>
+  useMutation({
+    mutationFn: ({ source, site }: { source: string; site: string | null }) =>
+      importCookies(conversation, source, site),
+  });
 
 /** Whether something is open over the app, as a menu or a dialog. */
 function useOver(): boolean {
@@ -36,12 +126,12 @@ function useOver(): boolean {
 }
 
 /**
- * Keeps the page over `element` while `shown`. Under a menu or a dialog a picture of it takes its
- * place, which is returned.
+ * Keeps the page in front over `element` while `shown`. Under a menu or a dialog a picture of it
+ * takes its place, which is returned.
  */
 export function usePageOver(
   element: RefObject<HTMLElement | null>,
-  page: string,
+  conversation: string,
   shown: boolean,
 ): string | null {
   const over = useOver();
@@ -55,11 +145,11 @@ export function usePageOver(
     let until = 0;
     const follow = () => {
       const { left, top, width, height } = target.getBoundingClientRect();
-      const at: Place = { left, top, width, height };
+      const at: Spot = { left, top, width, height };
       const now = Object.values(at).join();
       if (now !== last && width > 0 && height > 0) {
         last = now;
-        void showPage(page, at).catch(() => undefined);
+        void showBrowser(conversation, at).catch(() => undefined);
       }
       frame = performance.now() < until ? requestAnimationFrame(follow) : 0;
     };
@@ -69,44 +159,44 @@ export function usePageOver(
     };
     settle();
     // It stays under the page for the moment the page takes to be drawn again.
-    const cleared = window.setTimeout(() => setPicture(null), 120);
+    const gone = window.setTimeout(() => setPicture(null), 120);
     const observer = new ResizeObserver(settle);
     observer.observe(target);
     window.addEventListener('resize', settle);
     return () => {
-      window.clearTimeout(cleared);
+      window.clearTimeout(gone);
       cancelAnimationFrame(frame);
       observer.disconnect();
       window.removeEventListener('resize', settle);
     };
-  }, [element, page, shown, over]);
+  }, [element, conversation, shown, over]);
 
   useEffect(() => {
     if (!shown) {
-      void hidePage().catch(() => undefined);
+      void hideBrowser().catch(() => undefined);
       setPicture(null);
       return;
     }
     if (!over) return;
     let current = true;
-    void picturePage(page)
+    void browserPicture(conversation)
       .catch(() => null)
       .then((drawn) => {
         if (!current) return;
         setPicture(drawn);
         // Drawn first, or the column would be empty for a moment.
         requestAnimationFrame(() => {
-          if (current) void hidePage().catch(() => undefined);
+          if (current) void hideBrowser().catch(() => undefined);
         });
       });
     return () => {
       current = false;
     };
-  }, [page, shown, over]);
+  }, [conversation, shown, over]);
 
   useEffect(
     () => () => {
-      void hidePage().catch(() => undefined);
+      void hideBrowser().catch(() => undefined);
     },
     [],
   );

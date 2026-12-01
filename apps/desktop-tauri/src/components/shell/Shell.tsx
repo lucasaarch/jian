@@ -25,6 +25,8 @@ const SETTLE_S = 0.34;
 /** Where a toolbar may begin beside the traffic lights macOS draws, with air between them. */
 const TRAFFIC_LIGHTS = 82;
 const EDGE = 12;
+/** The inspector's toolbar stands over a bar of its content, and begins and ends where that does. */
+const INSPECTOR_EDGE = 8;
 const BUTTON = 28;
 const GAP = 8;
 
@@ -248,8 +250,8 @@ export function Shell({
             <ShellColumn
               name="inspector"
               slots={inspectorSlots}
-              insetStart={layout.full ? contentStart : EDGE}
-              insetEnd={controls}
+              insetStart={layout.full ? contentStart : INSPECTOR_EDGE}
+              insetEnd={controls === EDGE ? INSPECTOR_EDGE : controls}
               transition={transition}
             />
           </div>

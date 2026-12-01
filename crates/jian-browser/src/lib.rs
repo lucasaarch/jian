@@ -101,9 +101,13 @@ pub trait Browser: Send + Sync {
         self.open()
     }
 
-    /// Whether there is a page of that name, which the person may have opened.
-    fn has(&self, _name: &str) -> bool {
-        false
+    /// What the person has in front of them in the conversation of that name, where the engine
+    /// shows them one and there is something there.
+    fn front<'a>(
+        &'a self,
+        _name: &'a str,
+    ) -> BoxFuture<'a, Result<Option<Box<dyn Session>>, BrowserError>> {
+        Box::pin(async { Ok(None) })
     }
 }
 

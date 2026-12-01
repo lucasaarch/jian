@@ -71,20 +71,42 @@ impl Browser for WebView {
     }
 
     #[cfg(target_os = "macos")]
-    fn has(&self, name: &str) -> bool {
-        system::has(name)
+    fn front<'a>(
+        &'a self,
+        name: &'a str,
+    ) -> BoxFuture<'a, Result<Option<Box<dyn Session>>, BrowserError>> {
+        Box::pin(async move {
+            let mut session = self.session();
+            let (id, name) = (session.id, name.to_owned());
+            let found = session
+                .ask(COMMAND, stuck, move |reply| system::front(id, &name, reply))
+                .await?;
+            let Some(to_load) = found else {
+                return Ok(None);
+            };
+            if !to_load.is_empty() {
+                let awake = session.awake();
+                session.load(&to_load).await?;
+                session.awake = Some(awake);
+            }
+            Ok(Some(Box::new(session) as Box<dyn Session>))
+        })
     }
 }
 
 impl WebView {
+    fn session(&self) -> WebSession {
+        WebSession {
+            id: NEXT.fetch_add(1, Ordering::Relaxed),
+            stop: self.stop.clone(),
+            awake: None,
+        }
+    }
+
     fn make(&self, name: Option<String>) -> BoxFuture<'_, Result<Box<dyn Session>, BrowserError>> {
         Box::pin(async move {
             // Made before it is asked for: if nobody waits for the answer, its drop closes it.
-            let session = WebSession {
-                id: NEXT.fetch_add(1, Ordering::Relaxed),
-                stop: self.stop.clone(),
-                awake: None,
-            };
+            let session = self.session();
             let id = session.id;
             let late = || BrowserError::Launch("the app did not open a page in time".to_owned());
             session

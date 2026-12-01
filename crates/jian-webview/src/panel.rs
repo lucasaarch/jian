@@ -1,27 +1,49 @@
-//! An agent's page as the person has it in front of them: the same one, in a window of the app's.
+//! A conversation's browser as the person has it in front of them: the tabs its agent reads, in a
+//! window of the app's.
 //!
-//! Everything here is called on the thread that runs the windows, but for [`picture`]. A page is
-//! known by the name the gateway opens it by ([`jian_browser::Browser::open_named`]).
+//! What is not `async` is called on the thread that runs the windows. A conversation is known by the
+//! name the gateway opens its page by ([`jian_browser::Browser::open_named`]): its agent and its
+//! thread, with a `/` between them.
 
 use std::ffi::c_void;
+use std::path::Path;
 
-use crate::mac as system;
+use tokio::sync::oneshot;
 
-/// What is said of a page beside it.
-pub struct State {
+pub use crate::cookies::{Cookie, Source};
+pub use crate::places::{Offered, Place};
+use crate::{cookies, mac, tabs};
+
+/// A tab, as it is told beside its page.
+pub struct TabState {
+    /// What it is known by among the others.
+    pub id: u64,
     /// Where it is; empty before it was anywhere.
     pub url: String,
     /// What it is called.
     pub title: String,
     /// Whether it is on its way to somewhere.
     pub loading: bool,
+}
+
+/// What is said of a conversation's browser.
+#[derive(Default)]
+pub struct State {
+    /// In the order they were opened.
+    pub tabs: Vec<TabState>,
+    /// The one in front.
+    pub active: Option<u64>,
     /// Whether there is somewhere to go back to.
     pub back: bool,
     /// Whether there is somewhere to go forward to.
     pub forward: bool,
+    /// Whether it is one of the favorites.
+    pub favorite: bool,
+    /// Why it could not be opened.
+    pub error: Option<String>,
 }
 
-/// What a person does to a page besides using it.
+/// What a person does to the page in front besides using it.
 #[derive(Clone, Copy)]
 pub enum Act {
     /// To where it was before.
@@ -30,47 +52,182 @@ pub enum Act {
     Forward,
     /// Loads it again.
     Reload,
+    /// Loads it again, with nothing of what is kept of it.
+    ReloadAll,
     /// Ends what it is loading.
     Stop,
 }
 
-/// What there is to say of the page of that name, when there is one.
-#[must_use]
-pub fn state(name: &str) -> Option<State> {
-    system::state(name)
+/// What is thrown away of an agent's browser.
+#[derive(Clone, Copy)]
+pub enum Clear {
+    /// The recent pages.
+    History,
+    /// The logins, and what else sites keep.
+    Cookies,
+    /// What is kept to load sites faster.
+    Cache,
 }
 
-/// Sends the page somewhere, and makes it when there is none. `false` for what is no web address.
+/// Where the tabs, the recent pages and the favorites are kept. Before anything else here.
+pub fn start(file: &Path) {
+    tabs::start(file);
+}
+
+/// What there is to say of the conversation's browser.
+#[must_use]
+pub fn state(name: &str) -> State {
+    tabs::state(name)
+}
+
+/// A new tab, in front.
+pub fn new_tab(name: &str) -> u64 {
+    tabs::new_tab(name)
+}
+
+/// Brings a tab to the front.
+pub fn select(name: &str, tab: u64) {
+    tabs::select(name, tab);
+}
+
+/// Closes a tab.
+pub fn close(name: &str, tab: u64) {
+    tabs::close(name, tab);
+}
+
+/// Sends the tab in front somewhere, and makes one when there is none. `false` for what is no web
+/// address.
 #[must_use]
 pub fn go(name: &str, url: &str) -> bool {
     url::Url::parse(url).is_ok_and(|url| matches!(url.scheme(), "http" | "https"))
-        && system::go(name, url)
+        && tabs::go(name, url)
 }
 
-/// Does `act` to the page.
+/// Does `act` to the page in front.
 pub fn act(name: &str, act: Act) {
-    system::act(name, act);
+    tabs::act(name, act);
 }
 
-/// Shows the page in `window`, and takes away any other that is shown. `at` is its left, top,
-/// width and height from the window's top left, in points. `false` when there is no such page.
+/// Shows the conversation's page in `window`, and takes away any other that is shown. `at` is its
+/// left, top, width and height from the window's top left, in points.
 ///
 /// # Safety
 /// `window` is an `NSWindow` that is alive.
-#[must_use]
-pub unsafe fn show(name: &str, window: *mut c_void, at: [f64; 4]) -> bool {
+pub unsafe fn show(name: &str, window: *mut c_void, at: [f64; 4]) {
     // SAFETY: the caller's.
-    unsafe { system::show(name, window, at) }
+    unsafe { tabs::show(name, window, at) }
 }
 
 /// Takes away the page that is shown. It goes on, where nobody sees it.
 pub fn hide() {
-    system::hide();
+    tabs::hide();
 }
 
-/// The page as it looks now, as a PNG, for what is to be drawn over it. From any thread.
+/// What a new tab of it offers.
+#[must_use]
+pub fn offered(name: &str) -> Offered {
+    tabs::offered(name)
+}
+
+/// Makes the page in front a favorite, or no longer one.
+pub fn set_front_favorite(name: &str, on: bool) {
+    let state = tabs::state(name);
+    let front = state
+        .tabs
+        .into_iter()
+        .find(|tab| Some(tab.id) == state.active);
+    if let Some(tab) = front {
+        set_favorite(name, &tab.url, &tab.title, on);
+    }
+}
+
+/// Makes a page a favorite, or no longer one.
+pub fn set_favorite(name: &str, url: &str, title: &str, on: bool) {
+    let web = url::Url::parse(url).is_ok_and(|url| matches!(url.scheme(), "http" | "https"));
+    if web || !on {
+        tabs::set_favorite(name, url, title, on);
+    }
+}
+
+/// Takes a page out of the recent ones.
+pub fn forget(name: &str, url: &str) {
+    tabs::forget(name, url);
+}
+
+/// The page in front as it looks now, as a PNG, for what is to be drawn over it.
 pub async fn picture(name: String) -> Option<Vec<u8>> {
-    let (reply, answer) = tokio::sync::oneshot::channel();
-    system::on_main(move || system::picture(&name, reply));
+    let (reply, answer) = oneshot::channel();
+    mac::on_main(move || {
+        if let Some(page) = tabs::front(&name) {
+            mac::draw(&page, None, reply);
+        }
+    });
     answer.await.ok()?.ok()
+}
+
+/// Puts a picture of the page in front where the person can paste it from. Whether it could.
+pub async fn copy_picture(name: String) -> bool {
+    let Some(png) = picture(name).await else {
+        return false;
+    };
+    let (reply, answer) = oneshot::channel();
+    mac::on_main(move || {
+        let _ = reply.send(mac::copy_png(&png));
+    });
+    answer.await.unwrap_or(false)
+}
+
+/// Throws something away, of all the conversations of the agent.
+pub async fn clear(name: String, what: Clear) {
+    let (reply, answer) = oneshot::channel();
+    mac::on_main(move || match what {
+        Clear::History => {
+            tabs::clear_recents(&name);
+            let _ = reply.send(());
+        }
+        Clear::Cookies | Clear::Cache => mac::clear(&name, matches!(what, Clear::Cookies), reply),
+    });
+    let _ = answer.await;
+}
+
+/// The browsers on this computer that cookies can be brought from.
+#[must_use]
+pub fn sources() -> Vec<Source> {
+    cookies::sources()
+}
+
+/// Brings the cookies of a browser into the agent's, all of them or those of one site. How many
+/// came, and how many could not. It asks the keychain, which asks the person and waits.
+///
+/// # Errors
+/// Why not, for the person.
+pub async fn import(
+    name: String,
+    source: String,
+    site: Option<String>,
+) -> Result<(usize, usize), String> {
+    let read = tokio::task::spawn_blocking(move || cookies::read(&source)).await;
+    let mut cookies = read.map_err(|error| error.to_string())??;
+    if let Some(site) = site {
+        cookies.retain(|cookie| cookies::belongs(&cookie.host, &site));
+    }
+    bring(name, cookies).await
+}
+
+/// Puts cookies among the agent's. How many it took, and how many it would not.
+///
+/// # Errors
+/// Why not, for the person.
+pub async fn bring(name: String, cookies: Vec<Cookie>) -> Result<(usize, usize), String> {
+    let (reply, answer) = oneshot::channel();
+    mac::on_main(move || mac::set_cookies(&name, &cookies, reply));
+    answer
+        .await
+        .map_err(|_| "The cookies could not be brought.".to_owned())
+}
+
+/// Calls `pressed` with the keys the app has for itself when they are pressed in a page, which would
+/// otherwise have them: the key, and whether Shift was down. `false` from it leaves them to the page.
+pub fn on_keys(pressed: impl Fn(&str, bool) -> bool + 'static) {
+    mac::on_keys(pressed);
 }
