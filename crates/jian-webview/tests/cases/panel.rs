@@ -5,7 +5,7 @@ use std::path::PathBuf;
 use std::time::{Duration, Instant};
 
 use dispatch2::DispatchQueue;
-use jian_webview::panel::{self, Act, Clear, Cookie, State};
+use jian_webview::panel::{self, Act, Clear, Cookie, Download, Fetched, State};
 use objc2::{MainThreadMarker, MainThreadOnly, rc::Retained};
 use objc2_app_kit::{NSBackingStoreType, NSWindow, NSWindowStyleMask};
 use objc2_foundation::{NSPoint, NSRect, NSSize};
@@ -59,6 +59,11 @@ async fn go(name: &str, url: &str) {
 /// Where this test keeps its tabs.
 fn file() -> PathBuf {
     PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join(format!("tabs-{}.json", std::process::id()))
+}
+
+/// Where this test's downloads go.
+fn folder() -> PathBuf {
+    PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join(format!("downloads-{}", std::process::id()))
 }
 
 struct Window(usize);
@@ -162,7 +167,7 @@ pub async fn shared() {
 pub async fn tabs() {
     const NAME: &str = "agent/tabs";
     let site = Site::start().await;
-    main(|| panel::start(&file()));
+    main(|| panel::start(&file(), &folder()));
     let window = Window::new();
     window.show(NAME);
     go(NAME, &site.url("/")).await;
@@ -182,6 +187,26 @@ pub async fn tabs() {
     main(|| panel::select(NAME, ids[2]));
     main(|| panel::close(NAME, ids[2]));
     until(NAME, "the last", |now| at(now).ends_with("/set")).await;
+    // What was closed is opened again, the last one first, and that of no address is not.
+    main(|| panel::new_tab(NAME));
+    let blank = state(NAME).active.unwrap();
+    main(|| panel::close(NAME, blank));
+    assert!(main(|| panel::reopen(NAME)));
+    until(NAME, "opened again", |now| {
+        at(now).ends_with("/read") && !loading(now)
+    })
+    .await;
+    assert!(main(|| panel::reopen(NAME)));
+    until(NAME, "the first", |now| {
+        at(now) == site.url("/") && !loading(now)
+    })
+    .await;
+    assert!(!main(|| panel::reopen(NAME)));
+    assert_eq!(state(NAME).tabs.len(), 3);
+    for _ in 0..2 {
+        let last = state(NAME).active.unwrap();
+        main(|| panel::close(NAME, last));
+    }
     // Of a tab that is not there nothing is asked.
     main(|| panel::select(NAME, 9999));
     main(|| panel::close(NAME, 9999));
@@ -195,7 +220,7 @@ pub async fn tabs() {
     tokio::time::sleep(Duration::from_millis(700)).await;
     main(jian_webview::end);
     let hits = site.hits().len();
-    main(|| panel::start(&file()));
+    main(|| panel::start(&file(), &folder()));
     let urls: Vec<String> = state(NAME).tabs.iter().map(|tab| tab.url.clone()).collect();
     assert_eq!(urls, [site.url("/set"), site.url("/")]);
     assert_eq!(state(NAME).tabs[1].title, "Home");
@@ -218,7 +243,7 @@ pub async fn tabs() {
     let mode = std::fs::metadata(file()).unwrap().permissions().mode();
     assert_eq!(mode & 0o777, 0o600);
     std::fs::write(file(), "{ not a book").unwrap();
-    main(|| panel::start(&file()));
+    main(|| panel::start(&file(), &folder()));
     assert!(state(NAME).tabs.is_empty());
 }
 
@@ -373,7 +398,103 @@ pub async fn fails() {
     );
     go(NAME, &site.url("/set")).await;
     assert!(state(NAME).error.is_none());
-    // A file is no page, and what was there stays there.
+    // With nowhere to put it, a file is not brought.
     assert!(main(|| panel::go(NAME, &site.url("/file"))));
     until(NAME, "a file", |now| now.error.is_some()).await;
+}
+
+/// How what the pages bring is doing, once that is so.
+async fn fetched(name: &str, what: &str, fine: impl Fn(&[Download]) -> bool) -> Vec<Download> {
+    let start = Instant::now();
+    loop {
+        let now = main(|| panel::fetched(name));
+        if fine(&now) {
+            return now;
+        }
+        let all: Vec<_> = now.iter().map(|one| (&one.name, &one.state)).collect();
+        assert!(start.elapsed() < Duration::from_secs(20), "{what}: {all:?}");
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+}
+
+/// The name macOS keeps for a file that came from the web.
+fn marked(path: &std::path::Path) -> bool {
+    let told = std::process::Command::new("xattr")
+        .args(["-p", "com.apple.quarantine"])
+        .arg(path)
+        .output()
+        .unwrap();
+    told.status.success()
+}
+
+pub async fn downloads() {
+    const NAME: &str = "agent/downloads";
+    let site = Site::start().await;
+    let to = folder();
+    drop(std::fs::remove_dir_all(&to));
+    main(|| panel::start(&file(), &to));
+    Window::new().show(NAME);
+    go(NAME, &site.url("/files")).await;
+    let done = |count: usize| {
+        move |all: &[Download]| {
+            all.len() == count && all.iter().all(|one| one.state == Fetched::Done)
+        }
+    };
+
+    // What the site says to keep is kept, though it could be shown, and the page stays.
+    assert!(main(|| panel::go(NAME, &site.url("/attached"))));
+    let all = fetched(NAME, "attached", done(1)).await;
+    assert_eq!(all[0].name, "report.html");
+    let first = to.join("report.html");
+    assert_eq!(std::fs::read_to_string(&first).unwrap(), "<p>a report</p>");
+    assert!(marked(&first));
+    until(NAME, "stays", |now| {
+        at(now) == site.url("/files") && !loading(now)
+    })
+    .await;
+    assert!(state(NAME).error.is_none());
+
+    // It is never put over another, nor where a link leads.
+    std::os::unix::fs::symlink(to.join("elsewhere"), to.join("report 2.html")).unwrap();
+    assert!(main(|| panel::go(NAME, &site.url("/attached"))));
+    let all = fetched(NAME, "again", done(2)).await;
+    assert_eq!(all[0].name, "report 3.html");
+    assert!(!to.join("elsewhere").exists());
+
+    // What cannot be shown is brought, and a tab that was nowhere is as good as new.
+    let files = state(NAME).active.unwrap();
+    let tab = main(|| panel::new_tab(NAME));
+    assert!(main(|| panel::go(NAME, &site.url("/file"))));
+    fetched(NAME, "in a new tab", done(3)).await;
+    until(NAME, "goes", |now| now.tabs.iter().all(|one| one.id != tab)).await;
+    assert_eq!(state(NAME).active, Some(files));
+    assert!(state(NAME).error.is_none());
+
+    // One that goes on is ended, and nothing of it is left.
+    assert!(main(|| panel::go(NAME, &site.url("/never"))));
+    let all = fetched(NAME, "the long one", |all| all[0].received > 0).await;
+    assert_eq!(
+        (all[0].total, &all[0].state),
+        (Some(5_000_000), &Fetched::Going)
+    );
+    main(|| panel::cancel_download(all[0].id));
+    fetched(NAME, "ended", |all| all[0].state == Fetched::Cancelled).await;
+    tokio::time::sleep(Duration::from_millis(500)).await;
+    assert!(!to.join(&all[0].name).exists(), "{}", all[0].name);
+
+    // It is the agent's list, and not another's. What is in it goes, and the files stay.
+    assert_eq!(main(|| panel::fetched("agent/other")).len(), 4);
+    assert!(main(|| panel::fetched("another/downloads")).is_empty());
+    main(|| panel::forget_downloads(NAME));
+    assert!(main(|| panel::fetched(NAME)).is_empty());
+    assert!(first.exists());
+    assert!(!main(|| panel::open_download(all[0].id)));
+
+    // Of what an agent only goes to, nothing is brought.
+    let browser = super::browser();
+    let mut page = browser.open_named(NAME).await.unwrap();
+    assert!(page.navigate(&site.url("/attached")).await.is_err());
+    page.close().await;
+    assert!(main(|| panel::fetched(NAME)).is_empty());
+    drop(std::fs::remove_dir_all(&to));
 }

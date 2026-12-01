@@ -130,8 +130,8 @@ pub trait Session: Send {
         Box::pin(async { Ok(false) })
     }
 
-    /// What was done is over: the page may rest. What it asked meanwhile, of which nobody was told
-    /// and which was answered with no.
+    /// What was done is over: the page may rest. What there is to tell of what came of it besides
+    /// the page, as that it asked something, or brings a file.
     fn rest(&mut self) -> BoxFuture<'_, Option<String>> {
         Box::pin(async { None })
     }

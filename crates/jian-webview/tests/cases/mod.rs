@@ -83,6 +83,14 @@ pub const ALL: &[(&str, Case)] = &[
         "a_page_that_cannot_be_opened_says_why_and_is_tried_again",
         || Box::pin(panel::fails()),
     ),
+    #[cfg(target_os = "macos")]
+    ("a_page_brings_a_person_what_they_asked_for", || {
+        Box::pin(panel::downloads())
+    }),
+    #[cfg(target_os = "macos")]
+    ("an_agent_that_presses_for_a_file_is_told_of_it", || {
+        Box::pin(acts::brings_a_file())
+    }),
     ("an_agent_presses_and_writes_what_it_is_told", || {
         Box::pin(acts::does_what_it_is_told())
     }),

@@ -332,3 +332,41 @@ pub async fn works_in_one_page() {
         None
     );
 }
+
+/// A page that an agent presses in may bring the person a file, and the agent is told its name.
+#[cfg(target_os = "macos")]
+pub async fn brings_a_file() {
+    use jian_webview::panel::{self, Fetched};
+
+    const NAME: &str = "agent/files";
+    let to = std::path::PathBuf::from(env!("CARGO_TARGET_TMPDIR"))
+        .join(format!("pressed-{}", std::process::id()));
+    drop(std::fs::remove_dir_all(&to));
+    let on_main =
+        |work: &mut (dyn FnMut() + Send)| dispatch2::DispatchQueue::main().exec_sync(work);
+    on_main(&mut || panel::start(&to.with_extension("json"), &to));
+    let site = Site::start().await;
+    let browser = super::browser();
+    let mut page = browser.open_named(NAME).await.unwrap();
+    page.navigate(&site.url("/files")).await.unwrap();
+    let told = click(&mut *page, "The report").await.unwrap();
+    assert!(told.contains("bringing \"report.html\""), "{told}");
+    // It is where it was.
+    assert!(told.contains("The long one"), "{told}");
+    let told = click(&mut *page, "Hello").await.unwrap();
+    assert!(told.contains("bringing \"hello.txt\""), "{told}");
+    for _ in 0..100 {
+        tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+        let mut all = Vec::new();
+        on_main(&mut || all = panel::fetched(NAME));
+        if all.iter().all(|one| one.state == Fetched::Done) {
+            break;
+        }
+    }
+    let read = |name: &str| std::fs::read_to_string(to.join(name)).unwrap();
+    assert_eq!(read("report.html"), "<p>a report</p>");
+    assert_eq!(read("hello.txt"), "hello");
+    page.close().await;
+    drop(std::fs::remove_dir_all(&to));
+    drop(std::fs::remove_file(to.with_extension("json")));
+}

@@ -31,6 +31,14 @@ impl Site {
                     let head = String::from_utf8_lossy(&buf[..n]).to_string();
                     let path = head.split_whitespace().nth(1).unwrap_or("/").to_owned();
                     seen.lock().unwrap().push(path.clone());
+                    // It begins, and goes on for as long as it is waited for.
+                    if path == "/never" {
+                        let head = "HTTP/1.1 200 OK\r\ncontent-type: application/octet-stream\r\n\
+                                    content-length: 5000000\r\n\r\nbegins";
+                        drop(socket.write_all(head.as_bytes()).await);
+                        drop(socket.read(&mut buf).await);
+                        return;
+                    }
                     let (headers, body) = page(&path);
                     let (status, kind) = match path.as_str() {
                         "/missing" => ("404 Not Found", "text/html; charset=utf-8"),
@@ -140,6 +148,16 @@ fn page(path: &str) -> (&'static str, &'static str) {
         "/password" => (
             "www-authenticate: Basic realm=\"site\"\r\n",
             "<html><body><p>a password is wanted</p></body></html>",
+        ),
+        "/attached" => (
+            "content-disposition: attachment; filename=\"report.html\"\r\n",
+            "<p>a report</p>",
+        ),
+        "/files" => (
+            "",
+            "<title>Files</title><a href='/attached'>The report</a> \
+             <a href='data:text/plain,hello' download='hello.txt'>Hello</a> \
+             <a href='/file' target=_blank>Another</a> <a href='/never'>The long one</a>",
         ),
         "/file" => ("", "\u{1}\u{2}\u{3}\u{4} not a page \u{0}\u{0}"),
         _ => ("", "<html><body>pixel</body></html>"),

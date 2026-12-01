@@ -39,12 +39,12 @@ use objc2_foundation::{
     NSArray, NSData, NSDate, NSDictionary, NSError, NSHTTPCookie, NSHTTPCookieDomain,
     NSHTTPCookieExpires, NSHTTPCookieName, NSHTTPCookiePath, NSHTTPCookieSameSiteLax,
     NSHTTPCookieSameSitePolicy, NSHTTPCookieSameSiteStrict, NSHTTPCookieSecure, NSHTTPCookieValue,
-    NSMutableDictionary, NSNotFound, NSNumber, NSPoint, NSProcessInfo, NSRange, NSRect, NSSet,
-    NSSize, NSString, NSURL, NSURLRequest, NSUUID,
+    NSHTTPURLResponse, NSMutableDictionary, NSNotFound, NSNumber, NSPoint, NSProcessInfo, NSRange,
+    NSRect, NSSet, NSSize, NSString, NSURL, NSURLRequest, NSUUID,
 };
 use objc2_quartz_core::CALayer;
 use objc2_web_kit::{
-    WKAudiovisualMediaTypes, WKContentWorld, WKFrameInfo, WKInactiveSchedulingPolicy,
+    WKAudiovisualMediaTypes, WKContentWorld, WKDownload, WKFrameInfo, WKInactiveSchedulingPolicy,
     WKMediaCaptureType, WKNavigation, WKNavigationAction, WKNavigationActionPolicy,
     WKNavigationDelegate, WKNavigationResponse, WKNavigationResponsePolicy, WKNavigationType,
     WKOpenPanelParameters, WKPermissionDecision, WKSecurityOrigin, WKSnapshotConfiguration,
@@ -53,12 +53,13 @@ use objc2_web_kit::{
     WKWebsiteDataTypeLocalStorage, WKWebsiteDataTypeMemoryCache,
     WKWebsiteDataTypeServiceWorkerRegistrations, WKWebsiteDataTypeSessionStorage, WKWindowFeatures,
 };
+use rustix::process::{Pid, Signal, kill_process};
 use tokio::sync::oneshot;
 
 use crate::cookies::Cookie;
 use crate::panel::Act;
 use crate::session::{A_FILE, ONLY_WEB, Reply, may_open};
-use crate::tabs;
+use crate::{downloads, tabs};
 
 /// What Safari adds to the name every web view says it has. Sites refuse one that says less.
 const SAFARI: &str = "Version/18.5 Safari/605.1.15";
@@ -75,6 +76,8 @@ const SIZE: NSSize = NSSize {
     height: VIEWPORT.1 as f64,
 };
 
+/// How long a page that was closed has to end by itself.
+const CLOSES: Duration = Duration::from_millis(500);
 /// How long it is shown where a page was pressed.
 const MARKED: Duration = Duration::from_millis(900);
 
@@ -311,6 +314,45 @@ impl Page {
     }
 }
 
+impl Page {
+    /// Whether it was anywhere yet. Its address does not say: it is that of where it is being sent.
+    pub fn was_somewhere(&self) -> bool {
+        // SAFETY: on the main thread, where the view is.
+        unsafe { self.view.backForwardList().currentItem() }.is_some()
+    }
+
+    /// The process the page runs in, or 0.
+    fn process(&self) -> i32 {
+        let of = sel!(_webProcessIdentifier);
+        if !self.view.respondsToSelector(of) {
+            return 0;
+        }
+        // SAFETY: the view has it, and it takes nothing and gives a `pid_t`.
+        unsafe { msg_send![&self.view, _webProcessIdentifier] }
+    }
+}
+
+/// A page that runs a script with no end goes on with it for ten seconds after it is closed, with a
+/// whole core, as its process only then notices. One that answers is gone, or at rest, long before.
+fn end_if_stuck(process: i32) {
+    let Some(process) = (process > 0).then(|| Pid::from_raw(process)).flatten() else {
+        return;
+    };
+    let when = DispatchTime::try_from(CLOSES).unwrap_or(DispatchTime::NOW);
+    let _ = DispatchQueue::main().after(when, move || {
+        // A page that another opened has its process too.
+        let mut open = PAGES.with_borrow(|pages| pages.values().cloned().collect::<Vec<_>>());
+        open.extend(tabs::pages());
+        if open
+            .iter()
+            .all(|page| page.process() != process.as_raw_pid())
+        {
+            // It is most often gone, which is no trouble.
+            let _ = kill_process(process, Signal::KILL);
+        }
+    });
+}
+
 impl Drop for Page {
     fn drop(&mut self) {
         self.window.orderOut(None);
@@ -337,8 +379,8 @@ struct Waiting {
     quiet: Cell<bool>,
     /// Whether an agent is doing something in it. What the page asks then is not asked of anybody.
     acting: Cell<bool>,
-    /// What it asked meanwhile.
-    asked: RefCell<Option<String>>,
+    /// What there is to tell of what came of it, a sentence each.
+    told: RefCell<Vec<String>>,
     /// What it opened meanwhile.
     opened: RefCell<Option<Rc<Page>>>,
 }
@@ -388,7 +430,7 @@ define_class!(
         #[unsafe(method(webView:decidePolicyForNavigationAction:decisionHandler:))]
         fn decide(
             &self,
-            _: &WKWebView,
+            view: &WKWebView,
             action: &WKNavigationAction,
             answer: &block2::DynBlock<dyn Fn(WKNavigationActionPolicy)>,
         ) {
@@ -407,6 +449,19 @@ define_class!(
             };
             let url = url.map_or_else(String::new, |url| url.to_string());
             let allowed = may_open(&url);
+            // SAFETY: as above. What a page says is to be kept, and not gone to.
+            if allowed && unsafe { action.shouldPerformDownload() } {
+                let may = self.may_fetch(view);
+                if !may && main {
+                    self.ivars().refused.set(Some(A_FILE));
+                }
+                answer.call((if may {
+                    WKNavigationActionPolicy::Download
+                } else {
+                    WKNavigationActionPolicy::Cancel
+                },));
+                return;
+            }
             if let (true, true, Some((name, _))) = (allowed, aside, self.ivars().tab()) {
                 tabs::behind(&name, &url);
                 answer.call((WKNavigationActionPolicy::Cancel,));
@@ -425,20 +480,48 @@ define_class!(
         #[unsafe(method(webView:decidePolicyForNavigationResponse:decisionHandler:))]
         fn decide_response(
             &self,
-            _: &WKWebView,
+            view: &WKWebView,
             response: &WKNavigationResponse,
             answer: &block2::DynBlock<dyn Fn(WKNavigationResponsePolicy)>,
         ) {
             // SAFETY: the response is WebKit's, alive for this call and on this thread.
-            let (shown, main) = unsafe { (response.canShowMIMEType(), response.isForMainFrame()) };
-            if !shown && main {
-                self.ivars().refused.set(Some(A_FILE));
-            }
-            answer.call((if shown {
+            let (shown, main, what) = unsafe {
+                (
+                    response.canShowMIMEType(),
+                    response.isForMainFrame(),
+                    response.response(),
+                )
+            };
+            let kept = what.downcast::<NSHTTPURLResponse>().is_ok_and(|http| {
+                let how = http.valueForHTTPHeaderField(&NSString::from_str("Content-Disposition"));
+                how.is_some_and(|how| {
+                    how.to_string()
+                        .trim_start()
+                        .to_lowercase()
+                        .starts_with("attachment")
+                })
+            });
+            let policy = if shown && !kept {
                 WKNavigationResponsePolicy::Allow
+            } else if self.may_fetch(view) {
+                WKNavigationResponsePolicy::Download
             } else {
+                if main {
+                    self.ivars().refused.set(Some(A_FILE));
+                }
                 WKNavigationResponsePolicy::Cancel
-            },));
+            };
+            answer.call((policy,));
+        }
+
+        #[unsafe(method(webView:navigationAction:didBecomeDownload:))]
+        fn fetches(&self, _: &WKWebView, _: &WKNavigationAction, download: &WKDownload) {
+            self.fetch(download);
+        }
+
+        #[unsafe(method(webView:navigationResponse:didBecomeDownload:))]
+        fn fetches_response(&self, _: &WKWebView, _: &WKNavigationResponse, download: &WKDownload) {
+            self.fetch(download);
         }
 
         #[unsafe(method(webView:didStartProvisionalNavigation:))]
@@ -619,10 +702,43 @@ impl Delegate {
         unsafe { msg_send![super(this), init] }
     }
 
+    /// Whether the page may bring a file: to who has it in front of them, or to who asked the agent
+    /// for what it is doing there. One that an agent or the app only went to brings nothing.
+    fn may_fetch(&self, view: &WKWebView) -> bool {
+        let of = self.ivars();
+        let person = before_a_person(view).is_some() && !of.quiet.get();
+        of.tab.borrow().is_some() && (of.acting.get() || person) && downloads::room()
+    }
+
+    fn fetch(&self, download: &WKDownload) {
+        let Some((name, id)) = self.ivars().tab() else {
+            return;
+        };
+        // SAFETY: the download is WebKit's, alive for this call and on this thread.
+        let from = unsafe { download.originalRequest() };
+        let from = from.and_then(|from| from.URL()?.absoluteString());
+        let from = from.map_or_else(String::new, |from| from.to_string());
+        let tell = self.ivars().acting.get().then(|| {
+            let told = self.retain();
+            Box::new(move |name: &str| {
+                let says = format!("It is bringing {name:?} into the person's downloads.");
+                told.ivars().told.borrow_mut().push(says);
+            }) as Box<dyn FnOnce(&str)>
+        });
+        let mtm = MainThreadMarker::from(self);
+        downloads::begin(mtm, download, tabs::agent_of(&name), &from, tell);
+        // Not from the page's own call, as it may be closed for it.
+        on_main(move || tabs::stayed(&name, id));
+    }
+
     /// What a page asks, of who has it in front of them. `no` when nobody has.
     fn ask(&self, view: &WKWebView, says: &NSString, no: bool, answer: impl Fn(bool) + 'static) {
         if self.ivars().acting.get() {
-            self.ivars().asked.replace(Some(says.to_string()));
+            let asked = format!(
+                "The page asked {:?}, and was answered no.",
+                says.to_string()
+            );
+            self.ivars().told.borrow_mut().push(asked);
             return answer(false);
         }
         let Some(window) = before_a_person(view) else {
@@ -993,7 +1109,8 @@ pub fn rest(id: u64, reply: Reply<Option<String>>) {
         let waiting = page.delegate.ivars();
         waiting.acting.set(false);
         waiting.opened.take();
-        let _ = reply.send(Ok(waiting.asked.take()));
+        let told = waiting.told.take().join("\n");
+        let _ = reply.send(Ok(Some(told).filter(|told| !told.is_empty())));
     }
 }
 
@@ -1104,7 +1221,8 @@ fn printed(id: u64, success: bool) {
 pub fn close(id: u64) {
     let page = PAGES.with_borrow_mut(|pages| pages.remove(&id));
     if let Some(page) = page {
-        page.delegate.ivars().loaded(Err(BrowserError::Closed));
+        // Here too: one that is being printed is let go of when that ends, which may be never.
+        end_if_stuck(page.process());
     }
 }
 
@@ -1227,18 +1345,17 @@ fn cookie(cookie: &Cookie) -> Option<Retained<NSHTTPCookie>> {
 }
 
 /// The keys of the app's, pressed while a page has them.
-pub fn on_keys(pressed: impl Fn(&str, bool) -> bool + 'static) {
+pub fn on_keys(pressed: impl Fn(&str, bool, bool) -> bool + 'static) {
     let seen = RcBlock::new(move |event: NonNull<NSEvent>| -> *mut NSEvent {
         // SAFETY: the event is AppKit's, alive for this call.
         let key = unsafe { event.as_ref() };
         let flags = key.modifierFlags();
         let ours = flags.contains(NSEventModifierFlags::Command)
-            && !flags.intersects(NSEventModifierFlags::Control | NSEventModifierFlags::Option)
-            && in_a_page(key);
+            && !flags.intersects(NSEventModifierFlags::Control | NSEventModifierFlags::Option);
         let taken = ours
-            && key.charactersIgnoringModifiers().is_some_and(|key| {
+            && key.charactersIgnoringModifiers().is_some_and(|letter| {
                 let shift = flags.contains(NSEventModifierFlags::Shift);
-                pressed(&key.to_string().to_lowercase(), shift)
+                pressed(&letter.to_string().to_lowercase(), shift, in_a_page(key))
             });
         if taken {
             std::ptr::null_mut()
@@ -1268,6 +1385,7 @@ fn in_a_page(event: &NSEvent) -> bool {
 
 /// Every page is closed, on the thread they live on.
 pub fn end() {
+    downloads::end();
     tabs::end();
     for page in PAGES.take().into_values() {
         page.delegate.ivars().loaded(Err(BrowserError::Closed));

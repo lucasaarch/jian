@@ -53,6 +53,22 @@ export interface BrowserState {
   favorite: boolean;
   /** Why it could not be opened. */
   error: string | null;
+  /** What the agent's pages brought, the last one first. */
+  downloads: BrowserDownload[];
+}
+
+/** A file that a page brings into the person's Downloads folder. */
+export interface BrowserDownload {
+  id: number;
+  /** What it is called there; empty until that is known. */
+  name: string;
+  /** In bytes, while it is on its way. */
+  received: number;
+  /** In bytes, where the site says. */
+  total: number | null;
+  state: 'going' | 'done' | 'failed' | 'cancelled';
+  /** Why it did not come. */
+  error: string | null;
 }
 
 /** A page to go back to. */
@@ -94,6 +110,29 @@ export const selectBrowserTab = (conversation: string, tab: number): Promise<voi
 
 export const closeBrowserTab = (conversation: string, tab: number): Promise<void> =>
   invoke('browser_close_tab', { conversation, tab });
+
+/** Opens the tab that was closed last again. Whether there was one. */
+export const reopenBrowserTab = (conversation: string): Promise<boolean> =>
+  invoke('browser_reopen_tab', { conversation });
+
+/** Whether the keys that close the window close a tab instead. */
+export const takeBrowserClose = (taken: boolean): Promise<void> =>
+  invoke('browser_take_close', { taken });
+
+export const cancelDownload = (id: number): Promise<void> =>
+  invoke('browser_cancel_download', { id });
+
+/** Opens a file that was downloaded. Whether it is still there. */
+export const openDownload = (id: number): Promise<boolean> =>
+  invoke('browser_open_download', { id });
+
+/** Shows a file that was downloaded in its folder. Whether it is still there. */
+export const revealDownload = (id: number): Promise<boolean> =>
+  invoke('browser_reveal_download', { id });
+
+/** Takes the downloads that ended out of the list. The files stay. */
+export const forgetDownloads = (conversation: string): Promise<void> =>
+  invoke('browser_forget_downloads', { conversation });
 
 /** Shows the page in front over a part of the window, and takes away any other that is shown. */
 export const showBrowser = (conversation: string, at: Spot): Promise<void> =>

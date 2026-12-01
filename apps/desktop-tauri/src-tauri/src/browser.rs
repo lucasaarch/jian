@@ -11,21 +11,26 @@ pub use nowhere::*;
 #[cfg(target_os = "macos")]
 mod here {
     use base64::Engine as _;
-    use jian_webview::panel::{self, Act, Clear, Offered};
+    use jian_webview::panel::{self, Act, Clear, Fetched, Offered};
     use serde::{Deserialize, Serialize};
+    use std::sync::atomic::{AtomicBool, Ordering};
     use tauri::{AppHandle, Emitter, Manager, WebviewWindow};
 
     /// Tells the panel of keys of its own that were pressed in a page.
     const KEYS: &str = "browser-keys";
     /// The keys the panel has for itself, with whether Shift goes with each.
-    const OURS: [(&str, bool); 6] = [
+    const OURS: [(&str, bool); 7] = [
         ("b", false),
         ("b", true),
         ("t", false),
+        ("t", true),
         ("l", false),
         ("r", false),
         (",", false),
     ];
+
+    /// Whether ⌘W closes a tab. The menu has it otherwise, and closes the window.
+    static TAKES_CLOSE: AtomicBool = AtomicBool::new(false);
 
     #[derive(Serialize)]
     #[serde(rename_all = "camelCase")]
@@ -45,6 +50,17 @@ mod here {
         can_go_back: bool,
         can_go_forward: bool,
         favorite: bool,
+        error: Option<String>,
+        downloads: Vec<Download>,
+    }
+
+    #[derive(Serialize)]
+    pub struct Download {
+        id: u64,
+        name: String,
+        received: u64,
+        total: Option<u64>,
+        state: &'static str,
         error: Option<String>,
     }
 
@@ -88,10 +104,15 @@ mod here {
 
     /// Where the tabs, the recent pages and the favorites are kept, and whose keys are whose.
     pub fn start(app: &AppHandle) -> tauri::Result<()> {
-        panel::start(&app.path().app_data_dir()?.join("browser.json"));
+        let path = app.path();
+        panel::start(
+            &path.app_data_dir()?.join("browser.json"),
+            &path.download_dir()?,
+        );
         let app = app.clone();
-        panel::on_keys(move |key, shift| {
-            if !OURS.contains(&(key, shift)) {
+        panel::on_keys(move |key, shift, in_page| {
+            let closes = (key, shift) == ("w", false) && TAKES_CLOSE.load(Ordering::Relaxed);
+            if !closes && !(in_page && OURS.contains(&(key, shift))) {
                 return false;
             }
             // What these lead to is typed in, and the page would go on having the keys.
@@ -124,6 +145,25 @@ mod here {
             can_go_forward: state.forward,
             favorite: state.favorite,
             error: state.error,
+            downloads: panel::fetched(conversation)
+                .into_iter()
+                .map(|one| {
+                    let (state, error) = match one.state {
+                        Fetched::Going => ("going", None),
+                        Fetched::Done => ("done", None),
+                        Fetched::Failed(why) => ("failed", Some(why)),
+                        Fetched::Cancelled => ("cancelled", None),
+                    };
+                    Download {
+                        id: one.id,
+                        name: one.name,
+                        received: one.received,
+                        total: one.total,
+                        state,
+                        error,
+                    }
+                })
+                .collect(),
         }
     }
 
@@ -158,6 +198,37 @@ mod here {
     #[tauri::command]
     pub fn browser_close_tab(conversation: &str, tab: u64) {
         panel::close(conversation, tab);
+    }
+
+    #[tauri::command]
+    pub fn browser_reopen_tab(conversation: &str) -> bool {
+        panel::reopen(conversation)
+    }
+
+    /// The panel says when ⌘W closes a tab of it.
+    #[tauri::command]
+    pub fn browser_take_close(taken: bool) {
+        TAKES_CLOSE.store(taken, Ordering::Relaxed);
+    }
+
+    #[tauri::command]
+    pub fn browser_cancel_download(id: u64) {
+        panel::cancel_download(id);
+    }
+
+    #[tauri::command]
+    pub fn browser_open_download(id: u64) -> bool {
+        panel::open_download(id)
+    }
+
+    #[tauri::command]
+    pub fn browser_reveal_download(id: u64) -> bool {
+        panel::reveal_download(id)
+    }
+
+    #[tauri::command]
+    pub fn browser_forget_downloads(conversation: &str) {
+        panel::forget_downloads(conversation);
     }
 
     /// Shows the page in front over that part of the window.
@@ -267,6 +338,12 @@ mod nowhere {
         browser_new_tab,
         browser_select_tab,
         browser_close_tab,
+        browser_reopen_tab,
+        browser_take_close,
+        browser_cancel_download,
+        browser_open_download,
+        browser_reveal_download,
+        browser_forget_downloads,
         browser_show,
         browser_hide,
         browser_picture,

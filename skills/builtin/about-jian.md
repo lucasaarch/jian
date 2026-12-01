@@ -87,7 +87,11 @@ model providers directly, and a server only if they choose to run one.
   pages are the agent's, in all its conversations; only pages the person went to are recent ones. Its
   menu copies a picture of the page, clears history, cookies or cache, and imports cookies from Chrome,
   Safari and the other browsers on the Mac, so the agent reads those sites signed in as the person.
-  Only the person can import them. A new tab searches with DuckDuckGo.
+  Only the person can import them. A new tab searches with DuckDuckGo. ⌘W closes the tab in front and
+  ⇧⌘T opens the last one that was closed.
+- What a page in that browser offers as a file goes to the person's Downloads folder, never over
+  another file, and a button beside the menu lists it. It is never opened by itself. An agent brings
+  one there only by pressing for it in a page, in a run the person asked for.
 - Commands find what the person's own shell finds; a change to that is in force the second time the
   app is opened after it.
 - While the desktop app is not in front, the system notifies of what an agent leaves there: its answer,

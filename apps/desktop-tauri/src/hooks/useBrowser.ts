@@ -11,18 +11,24 @@ import {
   browserPicture,
   browserPlaces,
   browserState,
+  cancelDownload,
   clearBrowser,
   closeBrowserTab,
   cookieSources,
   copyBrowserPicture,
   forgetBrowserPlace,
+  forgetDownloads,
   hideBrowser,
   importCookies,
   newBrowserTab,
+  openDownload,
+  reopenBrowserTab,
+  revealDownload,
   type Spot,
   selectBrowserTab,
   setBrowserFavorite,
   showBrowser,
+  takeBrowserClose,
 } from '../platform/desktop';
 import { messageOf } from './threadKeys';
 
@@ -42,6 +48,10 @@ const cleared: Record<BrowserClearing, string> = {
   history: 'Browsing history cleared',
   cookies: 'Cookies cleared',
   cache: 'Cache cleared',
+};
+
+const there = (found: boolean) => {
+  if (!found) toast.error('That file is not there any more.');
 };
 
 /** A conversation's browser, as it goes on by itself, by the agent and by the person. */
@@ -72,6 +82,11 @@ export function useBrowser(conversation: string, open: boolean) {
     act: (act: BrowserAct) => then(browserAct(conversation, act)),
     newTab: () => then(newBrowserTab(conversation)),
     select: (tab: number) => then(selectBrowserTab(conversation, tab)),
+    reopen: () => then(reopenBrowserTab(conversation)),
+    cancelDownload: (id: number) => then(cancelDownload(id)),
+    openDownload: (id: number) => then(openDownload(id).then(there)),
+    revealDownload: (id: number) => then(revealDownload(id).then(there)),
+    forgetDownloads: () => then(forgetDownloads(conversation)),
     close: (tab: number) => then(closeBrowserTab(conversation, tab)),
     setFavorite: (place: BrowserPlace | null, on: boolean) =>
       then(setBrowserFavorite(conversation, place, on)),
@@ -123,6 +138,16 @@ function useOver(): boolean {
     return () => observer.disconnect();
   }, []);
   return over;
+}
+
+/** While it can be, what closes the window closes the tab in front instead: of the app's keys or a page's. */
+export function useTakesClose(can: boolean) {
+  const taken = !useOver() && can;
+  useEffect(() => {
+    if (!taken) return;
+    void takeBrowserClose(true).catch(() => undefined);
+    return () => void takeBrowserClose(false).catch(() => undefined);
+  }, [taken]);
 }
 
 /**

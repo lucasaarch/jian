@@ -33,6 +33,8 @@ const KEPT: Duration = Duration::from_mins(10);
 const WRITE_AFTER: Duration = Duration::from_millis(500);
 /// The most conversations whose tabs are kept from one start of the app to the next.
 const KEPT_CONVERSATIONS: usize = 100;
+/// The most tabs of a conversation that were closed and can be opened again.
+const KEPT_CLOSED: usize = 20;
 
 #[derive(Default, Serialize, Deserialize)]
 struct Tab {
@@ -56,6 +58,9 @@ struct Conversation {
     /// What the person holds of it: the agent holds its own.
     #[serde(skip)]
     held: Vec<Rc<Page>>,
+    /// The addresses and the names of those that were closed, the last one last.
+    #[serde(skip)]
+    closed: Vec<(String, String)>,
     /// Counts how often it was shown and put away, which what lets go of it looks at.
     #[serde(skip)]
     turns: u64,
@@ -89,7 +94,7 @@ impl Conversation {
 }
 
 /// The agent a conversation is with, whose logins and places are its own.
-fn agent_of(name: &str) -> &str {
+pub fn agent_of(name: &str) -> &str {
     name.split('/').next().unwrap_or(name)
 }
 
@@ -125,7 +130,9 @@ fn save() {
             return;
         };
         book.conversations.retain(|_, conversation| {
-            !conversation.tabs.is_empty() || !conversation.held.is_empty()
+            !conversation.tabs.is_empty()
+                || !conversation.held.is_empty()
+                || !conversation.closed.is_empty()
         });
         while book.conversations.len() > KEPT_CONVERSATIONS {
             let oldest = book
@@ -425,7 +432,13 @@ pub fn close(name: &str, id: u64) {
     let gone = change(|book| {
         let conversation = book.conversations.get_mut(name)?;
         let at = conversation.tabs.iter().position(|tab| tab.id == id)?;
-        let page = conversation.tabs.remove(at).page.upgrade();
+        let gone = conversation.tabs.remove(at);
+        let page = gone.page.upgrade();
+        if !gone.url.is_empty() {
+            conversation.closed.push((gone.url, gone.title));
+            let over = conversation.closed.len().saturating_sub(KEPT_CLOSED);
+            conversation.closed.drain(..over);
+        }
         if conversation.active == Some(id) {
             // The one that comes after it, or the last there is.
             let next = conversation.tabs.get(at).or(conversation.tabs.last());
@@ -443,6 +456,47 @@ pub fn close(name: &str, id: u64) {
         page.show(None);
     }
     settle();
+}
+
+/// The tab that was closed last is opened again, in front. Whether there was one.
+pub fn reopen(name: &str) -> bool {
+    let last = BOOK.with_borrow_mut(|book| book.conversations.get_mut(name)?.closed.pop());
+    let Some((url, title)) = last else {
+        return false;
+    };
+    let id = add(name, &url, true);
+    change(|book| {
+        if let Some(tab) = book
+            .conversations
+            .get_mut(name)
+            .and_then(|one| one.tab(Some(id)))
+        {
+            tab.title = title;
+        }
+    });
+    settle();
+    true
+}
+
+/// What a page was sent to was a file, and it stayed where it was. One that was nowhere goes: it was
+/// opened for the file, or is as good as new.
+pub fn stayed(name: &str, id: u64) {
+    let Some(page) = page(name, id) else { return };
+    if page.was_somewhere() {
+        return;
+    }
+    let only = BOOK.with_borrow_mut(|book| {
+        let conversation = book.conversations.get_mut(name)?;
+        let tab = conversation.tab(Some(id))?;
+        tab.url.clear();
+        tab.title.clear();
+        Some(conversation.tabs.len() == 1)
+    });
+    if only == Some(false) {
+        close(name, id);
+    } else {
+        settle();
+    }
 }
 
 /// The tab in front goes there, or a new one does when there is none.
@@ -660,13 +714,17 @@ pub fn clear_recents(name: &str) {
     change(|book| book.places.clear_recents(agent_of(name)));
 }
 
-/// Whether a view is a page, or in one.
-pub fn is_page(view: &NSView) -> bool {
-    let pages: Vec<Rc<Page>> = BOOK.with_borrow(|book| {
+/// The pages of all tabs that have one.
+pub fn pages() -> Vec<Rc<Page>> {
+    BOOK.with_borrow(|book| {
         let tabs = book.conversations.values().flat_map(|one| &one.tabs);
         tabs.filter_map(|tab| tab.page.upgrade()).collect()
-    });
-    pages.iter().any(|page| view.isDescendantOf(&page.view()))
+    })
+}
+
+/// Whether a view is a page, or in one.
+pub fn is_page(view: &NSView) -> bool {
+    pages().iter().any(|page| view.isDescendantOf(&page.view()))
 }
 
 /// Every page is let go of, and what there is to keep is kept.

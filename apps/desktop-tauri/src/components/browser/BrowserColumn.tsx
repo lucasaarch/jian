@@ -1,6 +1,6 @@
 import { RotateCw, X } from 'lucide-react';
 import { useEffect, useEffectEvent, useRef } from 'react';
-import { useBrowser, usePageOver } from '../../hooks/useBrowser';
+import { useBrowser, usePageOver, useTakesClose } from '../../hooks/useBrowser';
 import { mac } from '../../lib/platform';
 import { onBrowserKeys } from '../../platform/desktop';
 import { Button } from '../Button';
@@ -33,6 +33,7 @@ export function BrowserColumn({
   const place = useRef<HTMLDivElement>(null);
   const error = state?.error ?? null;
   const shown = open && Boolean(front?.url) && !error;
+  useTakesClose(open && Boolean(front));
   const picture = usePageOver(place, conversation, shown);
 
   // A toast is drawn under the page, so it is put beside it.
@@ -62,10 +63,14 @@ export function BrowserColumn({
     return () => void off.then((stop) => stop()).catch(() => undefined);
   }, []);
   const onKey = useEffectEvent((event: KeyboardEvent) => {
-    if (!open || event.defaultPrevented || event.altKey || event.shiftKey) return;
+    if (!open || event.defaultPrevented || event.altKey) return;
     if (!(mac ? event.metaKey : event.ctrlKey)) return;
     const key = event.key.toLowerCase();
-    if (key === 't') browser.newTab();
+    if (event.shiftKey) {
+      if (key !== 't') return;
+      browser.reopen();
+    } else if (key === 't') browser.newTab();
+    else if (key === 'w' && front) browser.close(front.id);
     else if (key === 'l') address.current?.focus();
     else if (key === 'r' && front?.url) browser.act('reload');
     else return;

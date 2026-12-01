@@ -33,6 +33,7 @@ const state: desktop.BrowserState = {
   canGoForward: false,
   favorite: false,
   error: null,
+  downloads: [],
 };
 const blank: desktop.BrowserState = {
   ...state,
@@ -87,6 +88,12 @@ const meta = {
       { id: 'safari', name: 'Safari' },
     ]);
     mocked(desktop.importCookies).mockClear().mockResolvedValue({ imported: 12, refused: 1 });
+    mocked(desktop.reopenBrowserTab).mockClear().mockResolvedValue(true);
+    mocked(desktop.takeBrowserClose).mockClear().mockResolvedValue();
+    mocked(desktop.cancelDownload).mockClear().mockResolvedValue();
+    mocked(desktop.openDownload).mockClear().mockResolvedValue(true);
+    mocked(desktop.revealDownload).mockClear().mockResolvedValue(true);
+    mocked(desktop.forgetDownloads).mockClear().mockResolvedValue();
     mocked(desktop.onBrowserKeys).mockResolvedValue(() => undefined);
     mocked(openLink).mockClear().mockResolvedValue();
   },
@@ -223,6 +230,17 @@ export const Keys: Story = {
     const [pressed] = mocked(desktop.onBrowserKeys).mock.lastCall ?? [];
     pressed?.('t', false);
     await expect(desktop.newBrowserTab).toHaveBeenCalledTimes(2);
+    await expect(desktop.takeBrowserClose).toHaveBeenLastCalledWith(true);
+    pressed?.('w', false);
+    await expect(desktop.closeBrowserTab).toHaveBeenLastCalledWith(args.conversation, 1);
+    pressed?.('t', true);
+    await expect(desktop.reopenBrowserTab).toHaveBeenCalledWith(args.conversation);
+    await expect(desktop.newBrowserTab).toHaveBeenCalledTimes(2);
+    // Under a menu they are the menu's, and of the window once nobody sees a tab.
+    await userEvent.click(button('Browser options'));
+    await waitFor(() => expect(desktop.takeBrowserClose).toHaveBeenLastCalledWith(false));
+    await userEvent.keyboard('{Escape}');
+    await waitFor(() => expect(desktop.takeBrowserClose).toHaveBeenLastCalledWith(true));
     pressed?.('b', true);
     await waitFor(() => expect(useShellStore.getState().inspectorOpen).toBe(false));
   },
@@ -399,6 +417,59 @@ export const Failed: Story = {
     await expect(button('Add to favorites')).toBeDisabled();
     await userEvent.click(button('Try again'));
     await expect(desktop.browserAct).toHaveBeenLastCalledWith(args.conversation, 'reload');
+  },
+};
+
+const download = (id: number, name: string, more: Partial<desktop.BrowserDownload> = {}) => ({
+  id,
+  name,
+  received: 0,
+  total: null,
+  state: 'done' as const,
+  error: null,
+  ...more,
+});
+
+/** What the pages brought, and what can be done with it. */
+export const Downloads: Story = {
+  beforeEach: () => {
+    mocked(desktop.browserState).mockResolvedValue({
+      ...state,
+      downloads: [
+        download(4, 'a recording with a long name that does not fit in its row.mov', {
+          state: 'going',
+          received: 31_400_000,
+          total: 125_600_000,
+        }),
+        download(3, 'report.pdf'),
+        download(2, 'archive.zip', { state: 'failed', error: 'The connection was lost.' }),
+        download(1, 'song.mp3', { state: 'cancelled' }),
+      ],
+    });
+  },
+  play: async ({ args }) => {
+    await loaded();
+    const trigger = button('Downloads');
+    await expect(within(trigger).getByRole('progressbar')).toHaveAttribute('aria-valuenow', '25');
+    // It stands among the others, and takes nothing from them.
+    const { height, top } = trigger.getBoundingClientRect();
+    await expect([height, top]).toEqual([28, button('Reload').getBoundingClientRect().top]);
+    await userEvent.click(trigger);
+    const list = await screen.findByRole('dialog', { name: 'Downloads' });
+    await waitFor(() => expect(desktop.hideBrowser).toHaveBeenCalled());
+    await expect(within(list).getByText(/31.4 MB of 125.6 MB/)).toBeVisible();
+    await expect(within(list).getByText('The connection was lost.')).toBeVisible();
+    await userEvent.click(within(list).getByTitle('Open report.pdf'));
+    await expect(desktop.openDownload).toHaveBeenCalledWith(3);
+    await userEvent.click(within(list).getByRole('button', { name: 'Show report.pdf in Finder' }));
+    await expect(desktop.revealDownload).toHaveBeenCalledWith(3);
+    await userEvent.click(within(list).getByRole('button', { name: /^Cancel a recording/ }));
+    await expect(desktop.cancelDownload).toHaveBeenCalledWith(4);
+    await userEvent.click(within(list).getByRole('button', { name: 'Clear the list' }));
+    await expect(desktop.forgetDownloads).toHaveBeenCalledWith(args.conversation);
+    mocked(desktop.openDownload).mockResolvedValue(false);
+    await userEvent.click(within(list).getByTitle('Open report.pdf'));
+    await toast(/not there any more/);
   },
 };
 

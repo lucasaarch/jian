@@ -438,11 +438,11 @@ async fn run(
 /// [`BrowserError::Refused`] for what is not done and why, and what the engine says.
 pub async fn act(session: &mut dyn Session, act: &Act) -> Result<Look, BrowserError> {
     let done = done(session, act).await;
-    let asked = session.rest().await;
+    let told = session.rest().await;
     let (did, mut seen) = done?;
     seen.list.insert_str(0, &format!("{did}.\n"));
-    if let Some(asked) = asked {
-        let _ = writeln!(seen.list, "The page asked {asked:?}, and was answered no.");
+    if let Some(told) = told {
+        let _ = writeln!(seen.list, "{told}");
     }
     Ok(seen)
 }

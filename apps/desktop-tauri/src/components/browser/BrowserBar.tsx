@@ -22,6 +22,7 @@ import { openLink, webAddress } from '../../platform/openExternalUrl';
 import { ActionMenu } from '../ActionMenu';
 import { ConfirmDialog } from '../ConfirmDialog';
 import { ToolbarButton } from '../ToolbarButton';
+import { BrowserDownloads } from './BrowserDownloads';
 import { ImportCookies } from './ImportCookies';
 
 /** What each clearing asks before it is done: none can be taken back. */
@@ -113,6 +114,7 @@ export function BrowserBar({
           className={state?.favorite ? 'fill-current' : ''}
         />
       </button>
+      <BrowserDownloads browser={browser} />
       <ActionMenu
         small
         label="Browser options"

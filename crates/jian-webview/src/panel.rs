@@ -12,7 +12,7 @@ use tokio::sync::oneshot;
 
 pub use crate::cookies::{Cookie, Source};
 pub use crate::places::{Offered, Place};
-use crate::{cookies, mac, tabs};
+use crate::{cookies, downloads, mac, tabs};
 
 /// A tab, as it is told beside its page.
 pub struct TabState {
@@ -26,6 +26,33 @@ pub struct TabState {
     pub loading: bool,
     /// Whether it is the one the agent works in.
     pub agent: bool,
+}
+
+/// How a file that a page brings is doing.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Fetched {
+    /// It is on its way.
+    Going,
+    /// It is in the person's downloads.
+    Done,
+    /// It did not come, and why.
+    Failed(String),
+    /// The person ended it.
+    Cancelled,
+}
+
+/// A file that a page brings into the person's downloads.
+pub struct Download {
+    /// What it is known by among the others.
+    pub id: u64,
+    /// What it is called there; empty until that is known.
+    pub name: String,
+    /// How much of it there is, in bytes, while it is on its way.
+    pub received: u64,
+    /// How much there will be, when the site says.
+    pub total: Option<u64>,
+    /// How it is doing.
+    pub state: Fetched,
 }
 
 /// What is said of a conversation's browser.
@@ -71,9 +98,11 @@ pub enum Clear {
     Cache,
 }
 
-/// Where the tabs, the recent pages and the favorites are kept. Before anything else here.
-pub fn start(file: &Path) {
+/// Where the tabs, the recent pages and the favorites are kept, and the folder downloads go to.
+/// Before anything else here.
+pub fn start(file: &Path, folder: &Path) {
     tabs::start(file);
+    downloads::start(folder);
 }
 
 /// What there is to say of the conversation's browser.
@@ -95,6 +124,39 @@ pub fn select(name: &str, tab: u64) {
 /// Closes a tab.
 pub fn close(name: &str, tab: u64) {
     tabs::close(name, tab);
+}
+
+/// Opens the tab that was closed last, in front. `false` when none was.
+pub fn reopen(name: &str) -> bool {
+    tabs::reopen(name)
+}
+
+/// What the agent's pages brought, the last one first.
+#[must_use]
+pub fn fetched(name: &str) -> Vec<Download> {
+    downloads::told(tabs::agent_of(name))
+}
+
+/// Ends a download that goes on.
+pub fn cancel_download(id: u64) {
+    downloads::cancel(id);
+}
+
+/// Opens a file that was downloaded. `false` when it is not there any more.
+#[must_use]
+pub fn open_download(id: u64) -> bool {
+    downloads::open(id)
+}
+
+/// Shows a file that was downloaded where it is. `false` when it is not there any more.
+#[must_use]
+pub fn reveal_download(id: u64) -> bool {
+    downloads::reveal(id)
+}
+
+/// Takes the downloads that ended out of the list. The files stay.
+pub fn forget_downloads(name: &str) {
+    downloads::forget(tabs::agent_of(name));
 }
 
 /// Sends the tab in front somewhere, and makes one when there is none. `false` for what is no web
@@ -228,8 +290,9 @@ pub async fn bring(name: String, cookies: Vec<Cookie>) -> Result<(usize, usize),
         .map_err(|_| "The cookies could not be brought.".to_owned())
 }
 
-/// Calls `pressed` with the keys the app has for itself when they are pressed in a page, which would
-/// otherwise have them: the key, and whether Shift was down. `false` from it leaves them to the page.
-pub fn on_keys(pressed: impl Fn(&str, bool) -> bool + 'static) {
+/// Calls `pressed` with each key that is pressed with Command in the app: the key, whether Shift was
+/// down, and whether it is a page that has the keys, which would otherwise have it. `true` from it
+/// takes the key.
+pub fn on_keys(pressed: impl Fn(&str, bool, bool) -> bool + 'static) {
     mac::on_keys(pressed);
 }
