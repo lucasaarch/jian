@@ -44,6 +44,8 @@ pub struct Model {
     pub price: Option<ModelPrice>,
     /// Whether it calls tools: one that does not refuses a request that offers any.
     pub tools: bool,
+    /// Whether it reads images, as far as is known: one that does not is told of them in words.
+    pub images: bool,
 }
 
 /// Where a tenant's summarizing model comes from. Agent runs use it too.

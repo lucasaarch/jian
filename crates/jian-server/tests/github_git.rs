@@ -76,6 +76,7 @@ impl ModelSource for Source {
                 fast: false,
                 price: None,
                 tools: true,
+                images: true,
             })
         })
     }

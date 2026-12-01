@@ -36,6 +36,9 @@ model providers directly, and a server only if they choose to run one.
 - A **subagent** is the same agent at work on a brief in a conversation of its own, on a smaller
   model where the work is said to need less, never on one above the agent's own. In Jian what it was
   asked and what it reported are in the chat for people to open.
+- People may attach **files** to a message in Jian, up to 10 of 25 MB each. The agent is shown images
+  and text with the message that brings them, and later only that they were there, and reads one again
+  when it needs it. Of any other file it knows the name, the type and the size.
 - An agent may put a **question** with choices to the people of a chat in Jian. Its turn ends there,
   an open objective waits, and what they pick or write is their next message. A chat of an outside
   app has only text, so it has no such questions.

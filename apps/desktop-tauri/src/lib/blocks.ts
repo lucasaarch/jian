@@ -1,5 +1,6 @@
-import type { MessageView, SubagentView } from '@jian/protocol';
+import type { AttachmentView, MessageView, SubagentView } from '@jian/protocol';
 import { type ArtifactWork, artifactOf } from './artifacts';
+import { filesOf } from './files';
 import { type MachineChoice, machinesOf } from './machines';
 import { isAnswerKey, type Question, questionsOf } from './questions';
 import { type ToolUse, textOf } from './thread';
@@ -14,7 +15,8 @@ export type Block =
       /** The account that wrote it. */
       author: string | null;
       edited: boolean;
-      /** It is only text: what else it held would be lost if it were written again. */
+      files: AttachmentView[];
+      /** It is text and files: what else it held would be lost if it were written again. */
       plain: boolean;
     }
   | { type: 'text'; id: string; text: string }
@@ -66,9 +68,10 @@ export function blocksOf(
     if (deleted) continue;
     if (author.kind !== 'agent') {
       const text = textOf(message);
+      const files = filesOf(parts);
       const reported = author.kind === 'system' ? report.exec(text)?.[1] : undefined;
       // It is in the subagent's own block already.
-      if (!text || (reported && threads.has(reported))) continue;
+      if ((!text && files.length === 0) || (reported && threads.has(reported))) continue;
       const system = author.kind === 'system';
       // Whatever a person writes after a question is their answer to it.
       const answered = system ? [] : blocks.filter(isOpenQuestion);
@@ -83,7 +86,8 @@ export function blocksOf(
           text,
           author: author.kind === 'member' ? author.id : null,
           edited: message.editedAt !== null,
-          plain: parts.every(({ type }) => type === 'text'),
+          files,
+          plain: parts.every(({ type }) => type === 'text' || type === 'file'),
         });
       continue;
     }

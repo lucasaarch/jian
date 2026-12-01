@@ -21,7 +21,7 @@ pub use artifact::{
 pub use catalog::{BilledTokens, LONG_PROMPT, ModelInfo, ModelPrice, TokenRates};
 pub use cron::{Cron, CronError, MIN_CRON_INTERVAL_MS, is_time_zone, local_time, parse_instant_ms};
 pub use message::{
-    MAX_PARTS, MAX_TEXT_BYTES, MAX_TOOL_INPUT_BYTES, MAX_TOOL_RESULT_BYTES, MessagePart,
+    FileKind, MAX_PARTS, MAX_TEXT_BYTES, MAX_TOOL_INPUT_BYTES, MAX_TOOL_RESULT_BYTES, MessagePart,
     MessageParts, PartsError, ThreadKind, Visibility, cap_tool_result,
 };
 pub use net::is_internal;

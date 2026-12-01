@@ -55,6 +55,7 @@ impl ModelSource for One {
                 fast: false,
                 price: None,
                 tools: true,
+                images: true,
             })
         })
     }

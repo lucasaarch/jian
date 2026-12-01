@@ -6,6 +6,7 @@ import type { MachineChoice } from '../../lib/machines';
 import { isAnswerKey } from '../../lib/questions';
 import type { Outgoing, Speech } from '../../stores/chatStore';
 import { ArtifactCard } from '../artifacts/ArtifactCard';
+import { FileList } from './FileList';
 import { MachineQuestion } from './MachineQuestion';
 import { bubble, OwnMessage } from './OwnMessage';
 import { Question } from './Question';
@@ -22,10 +23,23 @@ function room(before: Block['type'] | undefined, kind: Block['type']) {
   return 'mt-5';
 }
 
-function Unsent({ item, onRetry }: { item: Outgoing; onRetry: () => void }) {
+function Unsent({
+  gatewayUrl,
+  threadId,
+  item,
+  onRetry,
+}: {
+  gatewayUrl: string;
+  threadId: string;
+  item: Outgoing;
+  onRetry: () => void;
+}) {
   return (
     <div className="grid gap-1">
-      <p className={`${bubble} ${item.error ? '' : 'opacity-60'}`}>{item.text}</p>
+      <FileList gatewayUrl={gatewayUrl} threadId={threadId} files={item.files} />
+      {item.text ? (
+        <p className={`${bubble} ${item.error ? '' : 'opacity-60'}`}>{item.text}</p>
+      ) : null}
       {item.error ? (
         <p role="alert" className="flex items-center justify-end gap-2 text-xs text-bad">
           {item.error}
@@ -56,6 +70,7 @@ export interface ConversationActions {
 
 function Piece({
   gatewayUrl,
+  threadId,
   block,
   agent,
   account,
@@ -63,6 +78,7 @@ function Piece({
   actions,
 }: {
   gatewayUrl: string;
+  threadId: string;
   block: Exclude<Block, { type: 'text' }>;
   agent: Pick<AgentSummary, 'name' | 'avatar'>;
   account: string | null;
@@ -81,7 +97,9 @@ function Piece({
           agentName={agent.name}
           onEdit={(text) => actions.onEdit(block.id, text)}
           onDelete={() => actions.onDelete(block.id)}
-        />
+        >
+          <FileList gatewayUrl={gatewayUrl} threadId={threadId} files={block.files} />
+        </OwnMessage>
       );
     case 'system':
       return (
@@ -127,6 +145,7 @@ function Piece({
 /** What was said and done, what is being said, and what is on its way. */
 export function MessageList({
   gatewayUrl,
+  threadId,
   agent,
   blocks,
   arrived,
@@ -139,6 +158,7 @@ export function MessageList({
   actions,
 }: {
   gatewayUrl: string;
+  threadId: string;
   agent: Pick<AgentSummary, 'name' | 'avatar'>;
   blocks: Block[];
   /** The keys of the messages the gateway has. */
@@ -166,6 +186,7 @@ export function MessageList({
       ) : (
         <Piece
           gatewayUrl={gatewayUrl}
+          threadId={threadId}
           block={block}
           agent={agent}
           account={account}
@@ -186,7 +207,14 @@ export function MessageList({
     items.push({
       key: item.clientKey,
       kind: 'person',
-      shown: <Unsent item={item} onRetry={() => actions.onRetry(item)} />,
+      shown: (
+        <Unsent
+          gatewayUrl={gatewayUrl}
+          threadId={threadId}
+          item={item}
+          onRetry={() => actions.onRetry(item)}
+        />
+      ),
     });
   }
 

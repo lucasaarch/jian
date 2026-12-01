@@ -7,9 +7,15 @@ import type { MessagePartView } from "./MessagePartView";
  */
 export type PostMessageRequest = { 
 /**
- * What it says: text parts, at most 64 and 64 KiB of text in all.
+ * What it says: text parts, at most 64 and 64 KiB of text in all. It may be empty when there
+ * are files.
  */
 parts: Array<MessagePartView>, 
+/**
+ * The ids of the files it has, at most 10, each sent by the caller to this thread and in no
+ * message yet.
+ */
+attachments: Array<string>, 
 /**
  * A message of the same thread it answers.
  */

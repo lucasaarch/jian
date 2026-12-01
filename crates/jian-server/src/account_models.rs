@@ -311,6 +311,8 @@ impl AccountModels {
             fast,
             price: first.price.filter(|_| !fast),
             tools: first.tools != Some(false),
+            images: first.input_modalities.is_empty()
+                || first.input_modalities.iter().any(|m| m == "image"),
 
             model: first.id,
         })

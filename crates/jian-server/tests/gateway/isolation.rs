@@ -374,6 +374,15 @@ const ROUTE_TESTS: &[(&str, &str)] = &[
         "DELETE /v1/threads/{id}/participants/{kind}/{who}",
         THREADS_TEST,
     ),
+    ("POST /v1/threads/{id}/attachments", THREADS_TEST),
+    (
+        "GET /v1/threads/{id}/attachments/{attachment_id}",
+        THREADS_TEST,
+    ),
+    (
+        "DELETE /v1/threads/{id}/attachments/{attachment_id}",
+        THREADS_TEST,
+    ),
     ("GET /v1/threads/{id}/messages", THREADS_TEST),
     ("POST /v1/threads/{id}/messages", THREADS_TEST),
     ("PATCH /v1/threads/{id}/messages/{message_id}", THREADS_TEST),

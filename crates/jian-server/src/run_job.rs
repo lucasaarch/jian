@@ -249,6 +249,7 @@ fn model_ref(model: &Model) -> ModelRef<'_> {
         effort: model.effort,
         fast: model.fast,
         price: model.price,
+        images: model.images,
     }
 }
 

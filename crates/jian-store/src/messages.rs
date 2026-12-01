@@ -19,7 +19,7 @@
 
 use std::sync::Arc;
 
-use jian_core::{MessagePart, MessageParts};
+use jian_core::{FileKind, MessagePart, MessageParts};
 use sqlx::AssertSqlSafe;
 
 use crate::agents::Viewer;
@@ -215,6 +215,20 @@ pub(crate) fn encode_parts(parts: &[MessagePart]) -> String {
                 "is_error": is_error,
                 "ms": ms,
             }),
+            MessagePart::File {
+                id,
+                name,
+                mime,
+                size,
+                kind,
+            } => serde_json::json!({
+                "type": "file",
+                "id": id,
+                "name": name,
+                "mime": mime,
+                "size": size,
+                "kind": kind.as_str(),
+            }),
             MessagePart::Legacy { kind, json } => serde_json::json!({
                 "type": "legacy",
                 "kind": kind,
@@ -250,6 +264,16 @@ pub(crate) fn decode_parts(text: &str) -> Result<Vec<MessagePart>, StoreError> {
                     .and_then(serde_json::Value::as_bool)
                     .unwrap_or(false),
                 ms: part.get("ms").and_then(serde_json::Value::as_u64),
+            }),
+            Some("file") => Ok(MessagePart::File {
+                id: str_field(part, "id").ok_or(BAD)?,
+                name: str_field(part, "name").ok_or(BAD)?,
+                mime: str_field(part, "mime").ok_or(BAD)?,
+                size: part
+                    .get("size")
+                    .and_then(serde_json::Value::as_u64)
+                    .ok_or(BAD)?,
+                kind: FileKind::parse(&str_field(part, "kind").ok_or(BAD)?),
             }),
             Some("legacy") => Ok(MessagePart::Legacy {
                 kind: part
@@ -590,6 +614,12 @@ impl Database {
         if let Some(posted) = &posted
             && posted.created
         {
+            let account = match author {
+                Author::Member(account) => Some(account),
+                _ => None,
+            };
+            let id = &posted.message.id;
+            crate::attachments::claim(&mut tx, thread, account, id, parts).await?;
             // In the message's transaction, so a message and the events it makes stand or fall
             // together.
             crate::agent_events::record_message_events(&mut tx, &posted.message, &agents).await?;
@@ -713,6 +743,23 @@ impl Database {
         if row.author_account.as_deref() != Some(viewer.account.as_str()) {
             return Err(StoreError::Denied("only the author changes a message"));
         }
+        // What is written again is the words: the files stay, unless all of it goes.
+        let parts = match parts {
+            Some(parts) => {
+                let mut all = parts.as_slice().to_vec();
+                let held = decode_parts(&row.parts)?;
+                all.extend(
+                    held.into_iter()
+                        .filter(|part| matches!(part, MessagePart::File { .. })),
+                );
+                Some(encode_parts(&all))
+            }
+            None => None,
+        };
+        let keys = match &parts {
+            Some(_) => Vec::new(),
+            None => crate::attachments::forget(&mut tx, id).await?,
+        };
         let updated: Row = sqlx::query_as(AssertSqlSafe(format!(
             "WITH m AS (UPDATE messages SET \
                 parts = CASE WHEN $2::text IS NULL THEN '[]'::jsonb ELSE $2::jsonb END, \
@@ -721,11 +768,12 @@ impl Database {
               WHERE id = $1 RETURNING *) SELECT {MESSAGE_COLUMNS} FROM m"
         )))
         .bind(id.as_str())
-        .bind(parts.map(|p| encode_parts(p.as_slice())))
+        .bind(parts)
         .fetch_one(&mut *tx)
         .await
         .map_err(StoreError::query(ACTION))?;
         tx.commit().await.map_err(StoreError::query(ACTION))?;
+        self.drop_blobs(ctx, &keys).await;
         Message::try_from(updated).map(Some)
     }
 }

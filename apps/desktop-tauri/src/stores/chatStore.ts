@@ -1,11 +1,13 @@
-import type { ActivityKind } from '@jian/protocol';
+import type { ActivityKind, AttachmentView } from '@jian/protocol';
 import { create } from 'zustand';
+import type { PendingFile } from '../lib/files';
 import type { Connection } from '../platform/gatewaySocket';
 
 /** A message on its way: what was written, until the gateway has it. */
 export interface Outgoing {
   clientKey: string;
   text: string;
+  files: AttachmentView[];
   error: string | null;
 }
 
@@ -34,6 +36,8 @@ interface ChatStore {
   connection: Connection;
   drafts: Record<string, string>;
   outbox: Record<string, Outgoing[]>;
+  /** The files of what is being written. By thread. */
+  files: Record<string, PendingFile[]>;
   /** What an agent is saying right now, before the whole message comes. By thread. */
   speech: Record<string, Speech>;
   /** The messages that were heard as they were said, and under what key. */
@@ -44,6 +48,8 @@ interface ChatStore {
   tasks: Record<string, string>;
   setConnection: (connection: Connection) => void;
   setDraft: (threadId: string, text: string) => void;
+  putFile: (threadId: string, file: PendingFile) => void;
+  takeFiles: (threadId: string, keys: string[]) => void;
   put: (threadId: string, outgoing: Outgoing) => void;
   take: (threadId: string, clientKey: string) => void;
   speak: (threadId: string, text: string) => void;
@@ -64,6 +70,7 @@ export const useChatStore = create<ChatStore>()((set) => ({
   connection: 'connecting',
   drafts: {},
   outbox: {},
+  files: {},
   speech: {},
   voiced: {},
   doing: {},
@@ -72,6 +79,26 @@ export const useChatStore = create<ChatStore>()((set) => ({
   setDraft: (threadId, text) =>
     set(({ drafts }) => ({
       drafts: text ? { ...drafts, [threadId]: text } : without(drafts, threadId),
+    })),
+  putFile: (threadId, file) =>
+    set(({ files }) => {
+      const list = files[threadId] ?? [];
+      const known = list.some(({ key }) => key === file.key);
+      return {
+        files: {
+          ...files,
+          [threadId]: known
+            ? list.map((item) => (item.key === file.key ? file : item))
+            : [...list, file],
+        },
+      };
+    }),
+  takeFiles: (threadId, keys) =>
+    set(({ files }) => ({
+      files: {
+        ...files,
+        [threadId]: (files[threadId] ?? []).filter(({ key }) => !keys.includes(key)),
+      },
     })),
   put: (threadId, outgoing) =>
     set(({ outbox }) => {

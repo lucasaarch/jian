@@ -32,17 +32,19 @@ pub(crate) struct ListQuery {
 
 /// Parts a client may send: text only. `legacy` parts are what the import keeps; tool parts are
 /// written by a run.
-fn parts(views: Vec<MessagePartView>) -> Result<MessageParts, Refusal> {
-    let list = views
+fn parts(views: Vec<MessagePartView>, files: Vec<MessagePart>) -> Result<MessageParts, Refusal> {
+    let mut list = views
         .into_iter()
         .map(|view| match view {
             MessagePartView::Text { text } => Ok(MessagePart::Text(text)),
-            MessagePartView::Legacy { .. }
+            MessagePartView::File { .. }
+            | MessagePartView::Legacy { .. }
             | MessagePartView::ToolCall { .. }
             | MessagePartView::ToolResult { .. } => Err("only text parts can be sent"),
         })
         .collect::<Result<Vec<_>, _>>()
         .map_err(bad)?;
+    list.extend(files);
     MessageParts::new(list).map_err(|e| bad(&e.to_string()))
 }
 
@@ -95,13 +97,27 @@ pub(crate) async fn post(
     Json(body): Json<PostMessageRequest>,
 ) -> Result<(StatusCode, Json<PostedMessage>), Refusal> {
     let viewer = viewer(&principal)?;
+    let thread = ThreadId::new(id);
+    let ctx = tenant_ctx(&app, &principal.tenant).await?;
+    let files = if body.attachments.is_empty() {
+        Vec::new()
+    } else {
+        // A thread they do not see is not there, whatever they attach.
+        app.db
+            .can_use_thread(&ctx, &viewer, &thread)
+            .await
+            .map_err(|e| failure(&e))?
+            .ok_or_else(|| not_found("thread"))?;
+        app.db
+            .attached_parts(&ctx, &viewer, &thread, &body.attachments)
+            .await
+            .map_err(|e| failure(&e))?
+    };
     let new = NewMessage {
-        parts: parts(body.parts)?,
+        parts: parts(body.parts, files)?,
         reply_to: body.reply_to.map(MessageId::new),
         client_key: body.client_key,
     };
-    let thread = ThreadId::new(id);
-    let ctx = tenant_ctx(&app, &principal.tenant).await?;
     let asked = body.run_agent.map(AgentId::new);
     if let Some(agent) = &asked {
         // Before anything is written: a message for an agent that is not there is refused whole.
@@ -145,7 +161,7 @@ pub(crate) async fn edit(
     Json(body): Json<EditMessageRequest>,
 ) -> Result<Json<MessageView>, Refusal> {
     let viewer = viewer(&principal)?;
-    let parts = parts(body.parts)?;
+    let parts = parts(body.parts, Vec::new())?;
     let thread = ThreadId::new(id);
     let ctx = tenant_ctx(&app, &principal.tenant).await?;
     let changed = app

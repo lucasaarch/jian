@@ -176,7 +176,7 @@ pub(crate) async fn delete(
 
 /// `attachment; filename="…"; filename*=UTF-8''…`: an ASCII fallback with nothing that can end
 /// the quotes, and the real name percent-encoded.
-fn disposition(name: &str) -> String {
+pub(crate) fn disposition(name: &str) -> String {
     let ascii: String = name
         .chars()
         .map(|c| {

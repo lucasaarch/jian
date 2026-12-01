@@ -23,6 +23,7 @@
 use std::time::Duration;
 
 mod calls;
+mod files;
 mod history;
 mod loads;
 mod plans;
@@ -82,6 +83,8 @@ pub struct ModelRef<'a> {
     pub fast: bool,
     /// What it costs, when that is known.
     pub price: Option<ModelPrice>,
+    /// Whether it reads images, as far as is known.
+    pub images: bool,
 }
 
 /// How a run is limited.
@@ -374,6 +377,7 @@ impl Runner<'_> {
         for row in &context.messages[newest..] {
             session.asked(&row.text);
             push_row(&mut session.conversation, row, me);
+            self.show_files(run, row, &mut session).await;
         }
         if run.origin == RunOrigin::Continue
             && let Some(objective) = &objective
@@ -766,6 +770,7 @@ impl Runner<'_> {
             }
             session.asked(&row.text);
             push_row(&mut session.conversation, row, run.agent.as_str());
+            self.show_files(run, row, session).await;
             added += 1;
         }
         Ok(added)

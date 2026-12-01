@@ -72,6 +72,7 @@ mod artifact_pass;
 mod artifact_public;
 mod artifact_share;
 mod artifacts;
+mod attachments;
 mod auth;
 mod auto_continue;
 mod browser_tools;
@@ -446,6 +447,9 @@ pub const ROUTES: &[&str] = &[
     "POST /v1/threads/{id}/messages (a member in it)",
     "PATCH /v1/threads/{id}/messages/{message_id} (its author)",
     "DELETE /v1/threads/{id}/messages/{message_id} (its author)",
+    "POST /v1/threads/{id}/attachments (someone in the thread)",
+    "GET /v1/threads/{id}/attachments/{attachment_id}",
+    "DELETE /v1/threads/{id}/attachments/{attachment_id} (who sent it, before its message)",
     "GET /v1/machines/connect (WebSocket, a machine's token)",
     "GET /v1/ws (WebSocket, the owner's or a phone's token)",
 ];
@@ -815,6 +819,10 @@ pub fn router_with(state: AppState, extra: Router<AppState>) -> Router {
             get(project_files::download).delete(project_files::delete),
         )
         .route(
+            "/v1/threads/{id}/attachments/{attachment_id}",
+            get(attachments::download).delete(attachments::delete),
+        )
+        .route(
             "/v1/threads/{id}/project",
             get(projects::of_thread).put(projects::set_for_thread),
         )
@@ -1029,6 +1037,7 @@ pub fn router_with(state: AppState, extra: Router<AppState>) -> Router {
             "/v1/projects/{id}/files",
             get(project_files::list).post(project_files::upload),
         )
+        .route("/v1/threads/{id}/attachments", post(attachments::upload))
         .layer(DefaultBodyLimit::disable());
     let router = Router::new()
         .route("/health", get(health))

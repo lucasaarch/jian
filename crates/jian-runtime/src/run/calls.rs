@@ -17,7 +17,7 @@ use crate::guard::{GuardState, Guarded, MAX_REFUSALS, refusal, ruled_out, shows_
 use crate::in_run::{Session, push, summary_from};
 use crate::objective_tools::is_objective_tool;
 use crate::plan_tools::USE_TOOLS;
-use crate::result_tools::READ_RESULT;
+use crate::result_tools::{IMAGE_BELOW, READ_RESULT};
 use crate::results::{SAME, SHOWN, WORTH_A_LINE, fit, result_room, step_room};
 use crate::subagent_tools::{SPAWN, queue_resume};
 use crate::summary_tools::SUMMARIZE;
@@ -166,6 +166,13 @@ impl Runner<'_> {
                 text: r.text.clone(),
                 is_error: r.is_error,
             });
+        }
+        // An image that was asked for again comes after what the calls returned: no result holds one.
+        for (call, r) in step.calls.iter().zip(&step.results) {
+            if call.name == READ_RESULT && !r.is_error && r.text.starts_with(IMAGE_BELOW) {
+                let id = call.input["id"].as_str().unwrap_or_default().trim();
+                results.push(self.image(run, id).await?);
+            }
         }
         push(&mut session.conversation, Role::User, results);
         Ok(match self.post(run, step.index, "r", stored).await? {

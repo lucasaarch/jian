@@ -110,6 +110,13 @@ fn as_text(parts: &[MessagePart], seq: i64, short: impl Fn(usize) -> bool) -> St
                     None => format!("[tool {kind}: {text}]"),
                 })
             }
+            MessagePart::File {
+                id,
+                name,
+                mime,
+                size,
+                ..
+            } => Some(format!("[file {id}: {name}, {mime}, {size} bytes]")),
             MessagePart::Legacy { .. } => None,
         })
         .collect::<Vec<_>>()

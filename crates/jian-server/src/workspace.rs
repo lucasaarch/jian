@@ -165,6 +165,19 @@ pub(crate) fn part_view(part: &MessagePart) -> MessagePartView {
             is_error: *is_error,
             ms: *ms,
         },
+        MessagePart::File {
+            id,
+            name,
+            mime,
+            size,
+            kind,
+        } => MessagePartView::File {
+            id: id.clone(),
+            name: name.clone(),
+            mime: mime.clone(),
+            size: *size,
+            kind: kind.as_str().to_owned(),
+        },
         MessagePart::Legacy { kind, json } => MessagePartView::Legacy {
             kind: kind.clone(),
             json: json.clone(),

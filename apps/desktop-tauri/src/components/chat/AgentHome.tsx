@@ -1,6 +1,7 @@
 import type { ActivityKind, AgentSummary } from '@jian/protocol';
 import { motion, useReducedMotion } from 'motion/react';
 import { useMemo, useState } from 'react';
+import { useFiles } from '../../hooks/useFiles';
 import { useContextFill } from '../../hooks/useInspector';
 import { useAccount, useAgentModel, useHome, useThread } from '../../hooks/useThreads';
 import { blocksOf, isAsking } from '../../lib/blocks';
@@ -15,6 +16,7 @@ import type { Mood } from '../bot/botLife';
 import { Veil } from '../Veil';
 import { Composer } from './Composer';
 import { ContextRing } from './ContextRing';
+import { DropZone } from './DropZone';
 import { EffortPicker } from './EffortPicker';
 import { FastToggle } from './FastToggle';
 import { MessageList } from './MessageList';
@@ -153,6 +155,14 @@ function Conversation({
     choose,
   } = useAgentModel(gatewayUrl, agent.id, agent.canManage);
   const account = useAccount(gatewayUrl);
+  const { files, add, remove: removeFile } = useFiles(gatewayUrl, threadId);
+  const model = modelOf(accounts, chosen);
+  // A model that says nothing of what it reads is taken to read them.
+  const blind =
+    model !== undefined &&
+    model.inputModalities.length > 0 &&
+    !model.inputModalities.includes('image') &&
+    files.some(({ sent }) => sent?.kind === 'image');
   const { data: context } = useContextFill(gatewayUrl, threadId, agent.id);
 
   const draft = useChatStore((store) => store.drafts[threadId] ?? '');
@@ -221,7 +231,11 @@ function Conversation({
   const empty = messages.length === 0 && outgoing.length === 0 && !run && !failed;
 
   return (
-    <div className="relative flex min-h-0 flex-1 flex-col">
+    <DropZone
+      label={`Drop to send to ${agent.name}`}
+      onDrop={add}
+      className="flex min-h-0 flex-1 flex-col"
+    >
       {empty ? (
         <Empty
           agent={agent}
@@ -244,6 +258,7 @@ function Conversation({
           >
             <MessageList
               gatewayUrl={gatewayUrl}
+              threadId={threadId}
               agent={agent}
               blocks={blocks}
               arrived={arrived}
@@ -254,7 +269,7 @@ function Conversation({
               working={working || pending}
               onWriting={setWriting}
               actions={{
-                onRetry: ({ text, clientKey }) => void send(text, clientKey),
+                onRetry: ({ text, clientKey, files: kept }) => void send(text, clientKey, kept),
                 onAnswer: (text) => {
                   scrollToEnd();
                   void send(text, answerKey());
@@ -322,9 +337,22 @@ function Conversation({
                 value={draft}
                 working={run !== undefined}
                 onChange={(text) => setDraft(threadId, text)}
+                files={files}
+                notice={
+                  blind
+                    ? `${model?.name ?? 'This model'} does not read images: it is only told that they are there.`
+                    : undefined
+                }
+                onAttach={add}
+                onRemoveFile={removeFile}
                 onSend={(text) => {
                   scrollToEnd();
-                  void send(text);
+                  const ready = files.flatMap(({ sent }) => (sent ? [sent] : []));
+                  useChatStore.getState().takeFiles(
+                    threadId,
+                    files.map(({ key }) => key),
+                  );
+                  void send(text, undefined, ready);
                 }}
                 onStop={() => {
                   if (run) stop(run.id);
@@ -360,6 +388,6 @@ function Conversation({
           </div>
         </div>
       ) : null}
-    </div>
+    </DropZone>
   );
 }

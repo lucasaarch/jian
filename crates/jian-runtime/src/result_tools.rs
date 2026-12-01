@@ -24,6 +24,18 @@ const HEADER: usize = 160;
 /// The longest piece of a line shown where it matches, in bytes. A result can be one line.
 const PIECE: usize = 400;
 
+/// How the id of a file someone attached begins.
+const ATTACHED: &str = "att_";
+/// What is answered for an image, which the run then shows.
+pub(crate) const IMAGE_BELOW: &str = "The image is after these results:";
+
+async fn is_image(id: &str, env: &ToolEnv<'_>) -> Result<bool, String> {
+    let image = env.db.attached_image(env.ctx, env.thread, id).await;
+    image
+        .map(|found| found.is_some())
+        .map_err(|e| e.to_string())
+}
+
 pub(crate) fn result_tools() -> Vec<Arc<dyn Tool>> {
     vec![Arc::new(ReadResult)]
 }
@@ -40,12 +52,13 @@ impl Tool for ReadResult {
             name: READ_RESULT.to_owned(),
             description: "Reads what was cut out of a tool's result, instead of running the tool \
                           again. `id` is what the cut names as `result`. With `find`, only where \
-                          that text is; else a page from `offset`."
+                          that text is; else a page from `offset`. Also reads a file someone attached, \
+                          text or image, by its att_ id."
                 .to_owned(),
             input_schema: json!({
                 "type": "object",
                 "properties": {
-                    "id": { "type": "string", "description": "Such as 812 or m41.0." },
+                    "id": { "type": "string", "description": "Such as 812, m41.0 or att_x." },
                     "find": { "type": "string", "description": "Text to look for, in any case." },
                     "offset": { "type": "integer", "description": "The byte to read from." }
                 },
@@ -74,6 +87,9 @@ impl Tool for ReadResult {
                 Value::Number(id) => id.to_string(),
                 _ => return Err("`id` is required: what the cut names as `result`".to_owned()),
             };
+            if id.starts_with(ATTACHED) && is_image(&id, env).await? {
+                return Ok(format!("{IMAGE_BELOW} {id}"));
+            }
             let text = whole(&id, env.db, env.ctx, env.thread)
                 .await?
                 .ok_or_else(|| {
@@ -107,6 +123,8 @@ pub(crate) async fn whole(
             return Ok(None);
         };
         db.message_result(ctx, thread, seq, part).await
+    } else if id.starts_with(ATTACHED) {
+        db.attached_text(ctx, thread, id).await
     } else if let Ok(number) = id.parse() {
         db.kept_result(ctx, thread, number).await
     } else {

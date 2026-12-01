@@ -129,6 +129,7 @@ mod artifact_folders;
 mod artifact_password;
 mod artifact_sharing;
 mod artifacts;
+mod attachments;
 mod audience;
 mod backup;
 mod blobs;
@@ -224,6 +225,9 @@ pub use artifact_sharing::{
 pub use artifacts::{
     Artifact, ArtifactActor, ArtifactAuthor, ArtifactFilter, ArtifactId, ArtifactVersion,
     ArtifactVersionInfo, MAX_ARTIFACT_TITLE_CHARS, NewArtifact,
+};
+pub use attachments::{
+    AttachedImage, Attachment, AttachmentId, MAX_ATTACHMENT_BYTES, MAX_MESSAGE_FILES,
 };
 pub use backup::tenant_dump_args;
 pub use blobs::{BlobError, BlobKey, BlobStore, DiskBlobs};

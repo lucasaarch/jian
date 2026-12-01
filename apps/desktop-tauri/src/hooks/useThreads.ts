@@ -1,6 +1,7 @@
 import type {
   ActivityKind,
   AgentModelView,
+  AttachmentView,
   DeltaPayload,
   MessageView,
   RunView,
@@ -379,13 +380,25 @@ export function useThread(gatewayUrl: string, threadId: string, agentId: string)
   });
 
   /** Sends what was written, or sends again what did not go: with its key it is one message. */
-  const send = async (text: string, clientKey: string = crypto.randomUUID()) => {
-    if (text === '/compact' && !isAnswerKey(clientKey)) return compact.mutate();
+  const send = async (
+    text: string,
+    clientKey: string = crypto.randomUUID(),
+    files: AttachmentView[] = [],
+  ) => {
+    if (text === '/compact' && files.length === 0 && !isAnswerKey(clientKey))
+      return compact.mutate();
     const { put, take } = useChatStore.getState();
-    put(threadId, { clientKey, text, error: null });
+    put(threadId, { clientKey, text, files, error: null });
     let asked: RunView | null;
     try {
-      const { run, ...message } = await postMessage(gatewayUrl, threadId, text, clientKey, agentId);
+      const { run, ...message } = await postMessage(
+        gatewayUrl,
+        threadId,
+        text,
+        clientKey,
+        agentId,
+        files.map(({ id }) => id),
+      );
       asked = run;
       change(client, gatewayUrl, threadId, (data) => ({
         ...data,
@@ -393,7 +406,7 @@ export function useThread(gatewayUrl: string, threadId: string, agentId: string)
       }));
       take(threadId, clientKey);
     } catch (error) {
-      put(threadId, { clientKey, text, error: messageOf(error) });
+      put(threadId, { clientKey, text, files, error: messageOf(error) });
       return;
     }
     if (asked) putRun(client, gatewayUrl, asked);

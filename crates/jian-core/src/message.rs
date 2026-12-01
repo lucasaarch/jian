@@ -39,9 +39,8 @@ pub fn cap_tool_result(text: &str) -> (String, bool) {
 
 /// One piece of a message's content.
 ///
-/// Text and the two halves of a tool call are written today. Images and files will be new
-/// variants, so a stored message is a list of typed parts and never a bare string; code that
-/// reads one must not assume the list is only text.
+/// A stored message is a list of typed parts and never a bare string; code that reads one must not
+/// assume the list is only text.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum MessagePart {
     /// Plain text.
@@ -67,6 +66,19 @@ pub enum MessagePart {
         /// How long it took, in milliseconds. `None` where that was not counted.
         ms: Option<u64>,
     },
+    /// A file someone attached. Its bytes are not here: the store keeps them by `id`.
+    File {
+        /// The file's id.
+        id: String,
+        /// The name it was given, a label and never a path.
+        name: String,
+        /// Its media type.
+        mime: String,
+        /// How many bytes it has.
+        size: u64,
+        /// What its bytes are.
+        kind: FileKind,
+    },
     /// Content of the old Jian that the core has no part for yet (an attachment, a reaction),
     /// kept as it was so nothing is lost. `kind` names what it was; `json` is its JSON text.
     /// Nothing new is written as this.
@@ -76,6 +88,39 @@ pub enum MessagePart {
         /// The old content as JSON text.
         json: String,
     },
+}
+
+/// What a model can do with a file someone attached.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum FileKind {
+    /// An image of a type models read.
+    Image,
+    /// Text in UTF-8.
+    Text,
+    /// Anything else: only its name, its type and its size are known.
+    Other,
+}
+
+impl FileKind {
+    /// `image`, `text` or `other`.
+    #[must_use]
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Image => "image",
+            Self::Text => "text",
+            Self::Other => "other",
+        }
+    }
+
+    /// The kind `as_str` named; anything else is [`FileKind::Other`].
+    #[must_use]
+    pub fn parse(text: &str) -> Self {
+        match text {
+            "image" => Self::Image,
+            "text" => Self::Text,
+            _ => Self::Other,
+        }
+    }
 }
 
 /// Why a message's parts were refused.

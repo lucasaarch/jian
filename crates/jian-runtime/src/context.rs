@@ -209,7 +209,9 @@ fn superseded(rows: &[HistoryRow], whole: &[String]) -> Vec<(usize, Vec<usize>)>
                             gave.push((at, place, name, input, says));
                         }
                     }
-                    MessagePart::Text(_) | MessagePart::Legacy { .. } => {}
+                    MessagePart::Text(_)
+                    | MessagePart::File { .. }
+                    | MessagePart::Legacy { .. } => {}
                 }
             }
         }

@@ -35,7 +35,27 @@ isError: boolean,
 /**
  * How long it took, in milliseconds; `null` where that was not counted.
  */
-ms: number | null, } | { "type": "legacy", 
+ms: number | null, } | { "type": "file", 
+/**
+ * The file's id.
+ */
+id: string, 
+/**
+ * The name it was given.
+ */
+name: string, 
+/**
+ * Its media type.
+ */
+mime: string, 
+/**
+ * How many bytes it has.
+ */
+size: number, 
+/**
+ * What the gateway found it to be: `image`, `text` or `other`.
+ */
+kind: string, } | { "type": "legacy", 
 /**
  * What it was.
  */

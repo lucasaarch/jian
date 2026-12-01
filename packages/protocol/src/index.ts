@@ -29,6 +29,7 @@ export type { ArtifactView } from "./generated/ArtifactView";
 export type { ArtifactWriting } from "./generated/ArtifactWriting";
 export type { ArtifactsPage } from "./generated/ArtifactsPage";
 export type { AttachRepositoryRequest } from "./generated/AttachRepositoryRequest";
+export type { AttachmentView } from "./generated/AttachmentView";
 export type { AuthorView } from "./generated/AuthorView";
 export type { AuthorizeUrlResponse } from "./generated/AuthorizeUrlResponse";
 export type { BudgetLimitView } from "./generated/BudgetLimitView";

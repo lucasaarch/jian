@@ -1,5 +1,6 @@
 import type {
   AccountModels,
+  AttachmentView,
   DeltaPayload,
   MessageView,
   RunStateView,
@@ -15,6 +16,14 @@ import {
 import { followThreads } from '../platform/gatewaySocket';
 import * as api from '../platform/threadsApi';
 import { useChatStore } from '../stores/chatStore';
+
+/** A small image. */
+export const picture = (type = 'image/png') => {
+  const bytes = atob(
+    'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==',
+  );
+  return new File([Uint8Array.from(bytes, (char) => char.charCodeAt(0))], 'shot.png', { type });
+};
 
 export const THREAD = 'thread-synthetic';
 const at = (second: number) => new Date(Date.UTC(2026, 0, 1, 0, 0, second)).toISOString();
@@ -81,6 +90,7 @@ export function mockThreads(messages: MessageView[] = [], runs: RunView[] = []) 
     connection: 'connecting',
     drafts: {},
     outbox: {},
+    files: {},
     speech: {},
     voiced: {},
     doing: {},
@@ -139,8 +149,35 @@ export function mockThreads(messages: MessageView[] = [], runs: RunView[] = []) 
   mocked(api.listRuns).mockImplementation(async (_url, id) => ({
     items: id === THREAD ? runs : [],
   }));
-  mocked(api.postMessage).mockImplementation(async (_url, _id, text, clientKey) => ({
-    ...message(90, 'member', text, { clientKey }),
+  const sentFiles: AttachmentView[] = [];
+  mocked(api.sendFile).mockImplementation(async (_url, _id, file) => {
+    const kind = file.type.startsWith('image/')
+      ? 'image'
+      : file.type.startsWith('text/')
+        ? 'text'
+        : 'other';
+    const sent = {
+      id: `att-${sentFiles.length + 1}`,
+      name: file.name,
+      mime: file.type,
+      size: file.size,
+      kind,
+    };
+    sentFiles.push(sent);
+    return sent;
+  });
+  mocked(api.dropFile).mockResolvedValue(null);
+  mocked(api.readFile).mockImplementation(async () => picture());
+  mocked(api.postMessage).mockImplementation(async (_url, _id, text, clientKey, _agent, ids) => ({
+    ...message(90, 'member', text, {
+      clientKey,
+      parts: [
+        ...(text ? [{ type: 'text' as const, text }] : []),
+        ...sentFiles
+          .filter(({ id }) => ids?.includes(id))
+          .map((file) => ({ type: 'file' as const, ...file })),
+      ],
+    }),
     run: run('queued', { createdAt: at(901), updatedAt: at(901) }),
   }));
   mocked(readMe).mockResolvedValue({

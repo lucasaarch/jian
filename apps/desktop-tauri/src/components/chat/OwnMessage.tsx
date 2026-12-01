@@ -1,13 +1,16 @@
 import { Pencil, Trash2 } from 'lucide-react';
-import { type KeyboardEvent, useEffect, useRef, useState } from 'react';
+import { type KeyboardEvent, type ReactNode, useEffect, useRef, useState } from 'react';
 import { ActionMenu } from '../ActionMenu';
 import { Button } from '../Button';
 import { ConfirmDialog } from '../ConfirmDialog';
 import { GrowingTextarea } from '../GrowingTextarea';
 
 /** What a message says is in. */
-export const bubble =
-  'w-fit max-w-[85%] justify-self-end rounded-3xl bg-glass-press px-4 py-2 text-[15px] leading-relaxed whitespace-pre-wrap [overflow-wrap:anywhere]';
+const wide =
+  'w-fit max-w-full rounded-3xl bg-glass-press px-4 py-2 text-[15px] leading-relaxed whitespace-pre-wrap [overflow-wrap:anywhere]';
+
+/** The same, where it is what limits itself. */
+export const bubble = `${wide} justify-self-end max-w-[85%]!`;
 
 /** What the person wrote, which they may write again or take back while nobody works on it. */
 export function OwnMessage({
@@ -18,6 +21,7 @@ export function OwnMessage({
   agentName,
   onEdit,
   onDelete,
+  children,
 }: {
   text: string;
   edited: boolean;
@@ -26,6 +30,8 @@ export function OwnMessage({
   agentName: string;
   onEdit: (text: string) => Promise<unknown>;
   onDelete: () => Promise<unknown>;
+  /** Its files, over what it says. */
+  children?: ReactNode;
 }) {
   const [draft, setDraft] = useState<string | null>(null);
   const [asking, setAsking] = useState(false);
@@ -101,20 +107,23 @@ export function OwnMessage({
     );
 
   const actions = [
-    ...(canEdit ? [{ label: 'Edit', icon: Pencil, onSelect: () => setDraft(text) }] : []),
+    ...(canEdit && text ? [{ label: 'Edit', icon: Pencil, onSelect: () => setDraft(text) }] : []),
     ...(canDelete
       ? [{ label: 'Delete', icon: Trash2, danger: true, onSelect: () => setAsking(true) }]
       : []),
   ];
   return (
     <div className="group/own grid min-w-0 grid-cols-1 gap-0.5">
-      <div className="flex min-w-0 items-center justify-end gap-1">
+      <div className="flex max-w-[85%] min-w-0 items-center justify-end gap-1 justify-self-end">
         {actions.length > 0 ? (
           <span className="opacity-0 transition-opacity group-focus-within/own:opacity-100 group-hover/own:opacity-100 has-data-popup-open:opacity-100 pointer-coarse:opacity-100">
             <ActionMenu label="More about this message" actions={actions} />
           </span>
         ) : null}
-        <p className={bubble}>{text}</p>
+        <div className="grid min-w-0 grid-cols-1 justify-items-end gap-1.5">
+          {children}
+          {text ? <p className={wide}>{text}</p> : null}
+        </div>
       </div>
       {edited ? <p className="pr-3 text-right text-[11px] text-muted">Edited</p> : null}
       <ConfirmDialog

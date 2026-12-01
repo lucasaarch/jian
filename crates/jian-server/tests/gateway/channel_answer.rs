@@ -35,6 +35,7 @@ impl ModelSource for Scripted {
                 fast: false,
                 price: None,
                 tools: true,
+                images: true,
             })
         })
     }

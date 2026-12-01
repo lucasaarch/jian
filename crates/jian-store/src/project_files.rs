@@ -99,7 +99,7 @@ const COLUMNS: &str = concat!(
     " AS created_at, storage_key"
 );
 
-fn name_of(name: &str) -> Result<String, StoreError> {
+pub(crate) fn name_of(name: &str) -> Result<String, StoreError> {
     const WHAT: &str = "a file's name is 1 to 255 characters, with no control characters";
     let last = name.rsplit(['/', '\\']).next().unwrap_or_default().trim();
     if last.is_empty()
@@ -114,7 +114,7 @@ fn name_of(name: &str) -> Result<String, StoreError> {
 }
 
 /// `type/subtype` without parameters, lowercase; anything else is a download of unknown type.
-fn mime_of(mime: Option<&str>) -> String {
+pub(crate) fn mime_of(mime: Option<&str>) -> String {
     let essence = mime
         .and_then(|m| m.split(';').next())
         .map(|m| m.trim().to_ascii_lowercase())
@@ -135,7 +135,7 @@ fn mime_of(mime: Option<&str>) -> String {
 /// thread would hold it for tens of milliseconds, and every tenant's requests share those threads.
 const HASH_OFF_THREAD_BYTES: usize = 256 * 1024;
 
-async fn sha256_hex(bytes: &[u8]) -> Result<String, StoreError> {
+pub(crate) async fn sha256_hex(bytes: &[u8]) -> Result<String, StoreError> {
     if bytes.len() <= HASH_OFF_THREAD_BYTES {
         return Ok(format!("{:x}", Sha256::digest(bytes)));
     }
@@ -151,7 +151,7 @@ async fn sha256_hex(bytes: &[u8]) -> Result<String, StoreError> {
 }
 
 impl Database {
-    fn blob_store(&self) -> Result<&dyn crate::BlobStore, StoreError> {
+    pub(crate) fn blob_store(&self) -> Result<&dyn crate::BlobStore, StoreError> {
         self.blobs.as_deref().ok_or(StoreError::NoFileStorage)
     }
 
@@ -351,7 +351,7 @@ impl Database {
                 Err(error) => Err(error),
             };
             if let Err(error) = gone {
-                tracing::warn!(%error, tenant = %ctx.id(), "a project file's bytes were left behind");
+                tracing::warn!(%error, tenant = %ctx.id(), "a file's bytes were left behind");
             }
         }
     }

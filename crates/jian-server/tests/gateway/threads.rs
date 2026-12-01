@@ -10,7 +10,7 @@ use jian_protocol::threads::MessageView;
 use serde_json::{Value, json};
 
 use super::accounts::{open_settings, start};
-use super::support::{Client, Gateway, http_request};
+use super::support::{Client, Gateway, http_bytes, http_request};
 
 const QUIET: std::time::Duration = std::time::Duration::from_millis(300);
 
@@ -211,6 +211,19 @@ async fn agents_threads_and_messages_of_the_other_tenant_are_out_of_reach() {
         )
         .await;
 
+        let files = format!("/v1/threads/{}/attachments", id(&thread));
+        let (status, _, sent) = http_bytes(
+            gateway.addr,
+            "POST",
+            &format!("{files}?name=a.txt"),
+            &victim.admin_session,
+            Some(b"secret"),
+        )
+        .await;
+        assert_eq!(status, 201);
+        let sent: Value = serde_json::from_slice(&sent).unwrap();
+        let file = format!("{files}/{}", id(&sent));
+
         let admin = actor.admin_session.as_str();
         // Every way in is a 404, word for word what an id that never existed gets.
         let message = format!("/v1/threads/{}/messages/{}", id(&thread), id(&posted));
@@ -237,12 +250,22 @@ async fn agents_threads_and_messages_of_the_other_tenant_are_out_of_reach() {
             ),
             ("PATCH", message.clone(), Some(text("hi"))),
             ("DELETE", message, None),
+            (
+                "POST",
+                format!("/v1/threads/{}/attachments?name=x", id(&thread)),
+                Some(text("hi")),
+            ),
+            ("GET", file.clone(), None),
+            ("DELETE", file, None),
         ];
         for (method, path, body) in aimed {
+            // Each is one more of the address's attempts: let it earn them back.
+            gateway.clock.advance(std::time::Duration::from_secs(2));
             let never = path
                 .replace(&id(&agent), "agt_never")
                 .replace(&id(&thread), "thr_never")
-                .replace(&id(&posted), "msg_never");
+                .replace(&id(&posted), "msg_never")
+                .replace(&id(&sent), "att_never");
             let got = call(&gateway, method, &path, admin, body.clone()).await;
             assert_eq!(got.0, 404, "{method} {path}: {}", got.1);
             assert_eq!(got, call(&gateway, method, &never, admin, body).await);
@@ -640,5 +663,61 @@ async fn a_body_over_a_routes_ceiling_is_refused_with_413_before_it_is_read() {
     )
     .await;
     assert_eq!(status, 413);
+    gateway.stop().await;
+}
+
+#[tokio::test]
+async fn a_file_is_sent_then_attached_and_read_as_a_download() {
+    let (gateway, tenants) = start(open_settings()).await;
+    let (x, y) = (
+        tenants.a.member_session.as_str(),
+        tenants.a.peer_session.as_str(),
+    );
+    let thread = json!({ "kind": "group", "members": [tenants.a.peer.account_id.to_string()] });
+    let thread = made(&gateway, x, "/v1/threads", thread).await;
+    let files = format!("/v1/threads/{}/attachments", id(&thread));
+    let messages = format!("/v1/threads/{}/messages", id(&thread));
+    let raw = async |method: &str, path: &str, token: &str, body: Option<&[u8]>| {
+        gateway.clock.advance(std::time::Duration::from_secs(1));
+        http_bytes(gateway.addr, method, path, token, body).await
+    };
+    let page = b"<script>alert(1)</script>";
+    let (status, _, sent) = raw("POST", &format!("{files}?name=a.html"), x, Some(page)).await;
+    assert_eq!(status, 201);
+    let sent: Value = serde_json::from_slice(&sent).unwrap();
+    assert_eq!((&sent["kind"], &sent["size"]), (&json!("text"), &json!(25)));
+    let one = format!("{files}/{}", id(&sent));
+    // Not sent, it is whoever sent it who has it.
+    assert_eq!(raw("GET", &one, y, None).await.0, 404);
+    assert_eq!(raw("DELETE", &one, y, None).await.0, 404);
+    let with = json!({ "parts": [], "attachments": [id(&sent)] });
+    let (status, _) = call(&gateway, "POST", &messages, y, Some(with.clone())).await;
+    assert_eq!(status, 400);
+
+    let posted = made(&gateway, x, &messages, with.clone()).await;
+    let part = &posted["parts"][0];
+    assert_eq!((&part["type"], &part["id"]), (&json!("file"), &sent["id"]));
+    assert_eq!(part["name"], "a.html");
+    let (status, head, body) = raw("GET", &one, y, None).await;
+    let head = head.to_lowercase();
+    assert_eq!((status, body.as_slice()), (200, page.as_slice()));
+    assert!(head.contains("content-disposition: attachment"), "{head}");
+    assert!(head.contains("nosniff") && head.contains("content-security-policy: sandbox"));
+    // In one message only, and gone with it.
+    let (status, _) = call(&gateway, "POST", &messages, x, Some(with)).await;
+    assert_eq!(status, 400);
+    assert_eq!(raw("DELETE", &one, x, None).await.0, 404);
+    let own = format!("{messages}/{}", id(&posted));
+    assert_eq!(call(&gateway, "DELETE", &own, x, None).await.0, 200);
+    assert_eq!(raw("GET", &one, x, None).await.0, 404);
+
+    // A part that says it is a file is not one, and a message of nothing is not one either.
+    for body in [json!({ "parts": [part] }), json!({ "parts": [] })] {
+        let (status, answer) = call(&gateway, "POST", &messages, x, Some(body)).await;
+        assert_eq!(status, 400, "{answer}");
+    }
+    let over = vec![0_u8; 25 * 1024 * 1024 + 1];
+    let (status, _, answer) = raw("POST", &format!("{files}?name=b"), x, Some(&over)).await;
+    assert_eq!(status, 413, "{}", String::from_utf8_lossy(&answer));
     gateway.stop().await;
 }

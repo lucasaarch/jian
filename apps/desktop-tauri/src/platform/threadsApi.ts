@@ -1,5 +1,6 @@
 import type {
   AgentModelView,
+  AttachmentView,
   MessagesPage,
   MessageView,
   ModelCatalog,
@@ -78,12 +79,54 @@ export const postMessage = (
   text: string,
   clientKey: string,
   runAgent: string,
+  attachments: string[] = [],
 ): Promise<PostedMessage> =>
   request(
     gatewayUrl,
     `${thread(threadId)}/messages`,
-    post({ parts: [{ type: 'text', text }], replyTo: null, clientKey, runAgent }),
+    post({
+      parts: text ? [{ type: 'text', text }] : [],
+      attachments,
+      replyTo: null,
+      clientKey,
+      runAgent,
+    }),
   );
+
+const attachment = (threadId: string, id: string) =>
+  `${thread(threadId)}/attachments/${encodeURIComponent(id)}`;
+
+/** Sends a file, for a message that is sent after it. */
+export const sendFile = (
+  gatewayUrl: string,
+  threadId: string,
+  file: File,
+  signal?: AbortSignal,
+): Promise<AttachmentView> =>
+  request(
+    gatewayUrl,
+    `${thread(threadId)}/attachments?${new URLSearchParams({ name: file.name })}`,
+    {
+      method: 'POST',
+      body: file,
+      headers: { 'Content-Type': file.type || 'application/octet-stream' },
+      signal,
+    },
+  );
+
+/** Takes back a file that is in no message yet. */
+export const dropFile = (gatewayUrl: string, threadId: string, id: string): Promise<unknown> =>
+  request(gatewayUrl, attachment(threadId, id), { method: 'DELETE' });
+
+/** What is in a file. */
+export async function readFile(gatewayUrl: string, threadId: string, id: string): Promise<Blob> {
+  const response = await fetch(
+    new URL(attachment(threadId, id), gatewayUrl.endsWith('/') ? gatewayUrl : `${gatewayUrl}/`),
+    { cache: 'no-store' },
+  );
+  if (!response.ok) throw new GatewayError('The file could not be read.', response.status);
+  return response.blob();
+}
 
 const message = (threadId: string, id: string) =>
   `${thread(threadId)}/messages/${encodeURIComponent(id)}`;

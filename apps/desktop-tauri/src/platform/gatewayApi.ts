@@ -55,7 +55,7 @@ export async function request<T>(gatewayUrl: string, path: string, init?: Reques
   const url = new URL(path.replace(/^\//, ''), baseUrl);
   const headers = new Headers(init?.headers);
   headers.set('Accept', 'application/json');
-  if (init?.body) headers.set('Content-Type', 'application/json');
+  if (init?.body && !headers.has('Content-Type')) headers.set('Content-Type', 'application/json');
 
   const response = await fetch(url, { ...init, headers, cache: 'no-store' });
   const body: unknown = await response.json().catch(() => null);

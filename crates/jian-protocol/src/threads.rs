@@ -4,8 +4,8 @@
 //! Lists are pages with a `nextCursor`. Agents are listed oldest first; threads newest first
 //! (the cursor is the last thread's number, pass it back for older ones); messages come oldest
 //! first within a page, and `before` or `after` (a message's `seq`) says which way to read from
-//! it. A message is a list of typed parts so that images and files can come later; only text is
-//! written today.
+//! it. A message is a list of typed parts: text, the files someone attached, and what an agent's
+//! tools were given and returned.
 
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
@@ -280,6 +280,21 @@ pub enum MessagePartView {
         #[ts(type = "number | null")]
         ms: Option<u64>,
     },
+    /// A file someone attached, read at `GET /v1/threads/{id}/attachments/{attachmentId}`. A
+    /// message is given its files by `PostMessageRequest.attachments`, not by this part.
+    File {
+        /// The file's id.
+        id: String,
+        /// The name it was given.
+        name: String,
+        /// Its media type.
+        mime: String,
+        /// How many bytes it has.
+        #[ts(type = "number")]
+        size: u64,
+        /// What the gateway found it to be: `image`, `text` or `other`.
+        kind: String,
+    },
     /// Something of the old Jian that has no part yet, kept as it was. Read only: it cannot be
     /// sent.
     Legacy {
@@ -349,8 +364,13 @@ pub struct MessagesPage {
 #[ts(export)]
 #[serde(rename_all = "camelCase")]
 pub struct PostMessageRequest {
-    /// What it says: text parts, at most 64 and 64 KiB of text in all.
+    /// What it says: text parts, at most 64 and 64 KiB of text in all. It may be empty when there
+    /// are files.
     pub parts: Vec<MessagePartView>,
+    /// The ids of the files it has, at most 10, each sent by the caller to this thread and in no
+    /// message yet.
+    #[serde(default)]
+    pub attachments: Vec<String>,
     /// A message of the same thread it answers.
     #[serde(default)]
     pub reply_to: Option<String>,
@@ -361,6 +381,25 @@ pub struct PostMessageRequest {
     /// Sent again with its `clientKey`, a message that was given a run is not given another.
     #[serde(default)]
     pub run_agent: Option<String>,
+}
+
+/// What `POST /v1/threads/{id}/attachments?name=` answers: a file that is in no message yet. The
+/// body is the file's bytes, at most 25 MiB, and its `Content-Type` the type it is said to have.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export)]
+#[serde(rename_all = "camelCase")]
+pub struct AttachmentView {
+    /// Its id, to give to the message.
+    pub id: String,
+    /// The name it was given.
+    pub name: String,
+    /// Its media type.
+    pub mime: String,
+    /// How many bytes it has.
+    #[ts(type = "number")]
+    pub size: u64,
+    /// What the gateway found it to be: `image`, `text` or `other`.
+    pub kind: String,
 }
 
 /// What `POST /v1/threads/{id}/messages` answers: the message, and the run that answers it.

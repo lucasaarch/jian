@@ -130,7 +130,7 @@ export const SendFailsAndIsSentAgain: Story = {
 };
 
 const change = async (text: string, action: string) => {
-  const row = (await screen.findByText(text)).closest('div') as HTMLElement;
+  const row = (await screen.findByText(text)).closest('.group\\/own') as HTMLElement;
   await userEvent.click(within(row).getByRole('button', { name: 'More about this message' }));
   await userEvent.click(await screen.findByRole('menuitem', { name: action }));
 };
@@ -341,6 +341,7 @@ export const AsksAndIsAnswered: Story = {
       'next',
       expect.stringMatching(/^answer:/),
       agent.id,
+      [],
     );
     // The card says it. Said again under it, it would be noise.
     await expect(screen.getAllByText('next')).toHaveLength(1);

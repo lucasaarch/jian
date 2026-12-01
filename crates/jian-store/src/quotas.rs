@@ -331,14 +331,18 @@ impl Database {
         Ok(())
     }
 
-    /// The bytes the tenant takes: its schema (tables, indexes and TOAST) and its project files.
+    /// The bytes the tenant takes: its schema (tables, indexes and TOAST), its project files and
+    /// the files of its messages.
     pub async fn disk_bytes(&self, ctx: &TenantCtx) -> Result<u64, StoreError> {
         let files: i64 = {
             let mut tx = self.begin(ctx).await?;
-            sqlx::query_scalar("SELECT COALESCE(sum(size_bytes), 0)::bigint FROM project_files")
-                .fetch_one(&mut *tx)
-                .await
-                .map_err(StoreError::query("measure the disk"))?
+            sqlx::query_scalar(
+                "SELECT (COALESCE((SELECT sum(size_bytes) FROM project_files), 0) \
+                  + COALESCE((SELECT sum(size_bytes) FROM attachments), 0))::bigint",
+            )
+            .fetch_one(&mut *tx)
+            .await
+            .map_err(StoreError::query("measure the disk"))?
         };
         Ok(self
             .schema_bytes(ctx)

@@ -33,6 +33,8 @@ use serde_json::json;
 mod asks;
 #[path = "run/fakes.rs"]
 mod fakes;
+#[path = "run/files.rs"]
+mod files;
 #[path = "run/memories.rs"]
 mod memories;
 #[path = "run/on_demand.rs"]
@@ -168,6 +170,7 @@ struct Parts<'a> {
     config: RunConfig,
     tools: Tools,
     fast: bool,
+    images: bool,
     now: fn() -> i64,
 }
 
@@ -186,6 +189,7 @@ impl<'a> Parts<'a> {
             },
             tools: standard_tools(),
             fast: false,
+            images: true,
             now: system_now_ms,
         }
     }
@@ -222,6 +226,7 @@ impl<'a> Parts<'a> {
                 effort: None,
                 fast: self.fast,
                 price: None,
+                images: self.images,
             },
             tools: &tools,
             catalog: &catalog,
