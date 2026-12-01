@@ -18,7 +18,6 @@ import type {
   ProvidersPage,
   SetAgentProactivityRequest,
   StartCodexDeviceLogin,
-  SubscriptionUsage,
   UpdateAgentRequest,
   UpdateProviderRequest,
 } from '@jian/protocol';
@@ -205,13 +204,6 @@ export const revokeProvider = (gatewayUrl: string, providerId: string): Promise<
     method: 'POST',
     body: '{}',
   });
-
-/** How much of a Claude plan is spent, as its last answers said. */
-export const readProviderUsage = (
-  gatewayUrl: string,
-  providerId: string,
-): Promise<SubscriptionUsage> =>
-  request(gatewayUrl, `/v1/providers/${encodeURIComponent(providerId)}/usage`);
 
 export async function saveProvider(
   gatewayUrl: string,

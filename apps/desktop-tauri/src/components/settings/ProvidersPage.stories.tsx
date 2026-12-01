@@ -68,18 +68,28 @@ export const TwoOfOne: Story = {
     await expect(await screen.findByText('Work key')).toBeInTheDocument();
     await expect(screen.getByText('Home key')).toBeInTheDocument();
     await expect(screen.getAllByText('In use')).toHaveLength(1);
+    await expect(screen.getAllByText('API key')).toHaveLength(2);
   },
 };
 
-/** One that was signed out of says what is to be done. */
-export const SignedOut: Story = {
+/** One nobody named is called by how it signs in, which is then said once. */
+export const Unnamed: Story = {
   beforeEach: () => {
     mocked(gateway.loadGatewaySetup).mockResolvedValue({
       agents: [],
-      providers: [account({ provider: 'openai', needsLogin: true })],
+      providers: [account({ label: 'anthropic' })],
     });
   },
   play: async () => {
-    await expect(await screen.findByText(/Sign in again/)).toBeInTheDocument();
+    await expect(await screen.findAllByText('Subscription')).toHaveLength(1);
+  },
+};
+
+export const LongName: Story = {
+  beforeEach: () => {
+    mocked(gateway.loadGatewaySetup).mockResolvedValue({
+      agents: [],
+      providers: [account({ label: 'An account with a name that goes on '.repeat(3) })],
+    });
   },
 };

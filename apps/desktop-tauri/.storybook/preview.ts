@@ -21,6 +21,14 @@ sb.mock(import('../src/platform/gatewaySocket.ts'), { spy: true });
 sb.mock(import('../src/platform/openExternalUrl.ts'), { spy: true });
 sb.mock(import('qrcode.react'), { spy: true });
 
+// In Chromium a window behind another gives no focus events, and what userEvent types into a field
+// it did not see focused never reaches React.
+const { focus } = HTMLElement.prototype;
+HTMLElement.prototype.focus = function (options) {
+  focus.call(this, options);
+  if (!document.hasFocus()) this.dispatchEvent(new FocusEvent('focus'));
+};
+
 function ThemeWrapper({ theme, children }: { theme: 'light' | 'dark'; children?: ReactNode }) {
   useLayoutEffect(() => {
     const root = document.documentElement;

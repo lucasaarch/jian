@@ -453,14 +453,6 @@ export function useThread(gatewayUrl: string, threadId: string, agentId: string)
 export const refreshModels = (client: QueryClient, url: string) =>
   client.invalidateQueries({ queryKey: keys.models(url) });
 
-/** What each account in use offers, or why it would not say. */
-export const useAccountModels = (gatewayUrl: string) =>
-  useQuery({
-    queryKey: keys.models(gatewayUrl),
-    queryFn: () => listModels(gatewayUrl),
-    staleTime: 5 * 60_000,
-  }).data?.accounts;
-
 /** The models the accounts in use offer, and the one this agent answers with. */
 export function useAgentModel(gatewayUrl: string, agentId: string, canManage: boolean) {
   const client = useQueryClient();

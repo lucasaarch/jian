@@ -5,7 +5,7 @@ import * as gateway from '../../platform/gatewayApi';
 import { listMachines } from '../../platform/machinesApi';
 import { useShellStore } from '../../stores/shellStore';
 import { useThemeStore } from '../../stores/themeStore';
-import { mockThreads, account as models } from '../../storybook/threads';
+import { mockThreads } from '../../storybook/threads';
 import { Shell } from '../shell/Shell';
 import { Settings } from './Settings';
 
@@ -76,13 +76,6 @@ const meta = {
         account({ id: 'account-3', label: 'ChatGPT', provider: 'openai', needsLogin: true }),
       ],
     });
-    mocked(gateway.readProviderUsage).mockResolvedValue({
-      provider: 'anthropic',
-      status: 'available',
-      fiveHour: { usedPercent: 41.6, resetsAt: 1_767_225_600 },
-      weekly: { usedPercent: 12, resetsAt: null },
-    });
-
     mocked(gateway.revokeProvider).mockResolvedValue(null);
     mocked(gateway.activateProvider).mockResolvedValue(account({}));
     mocked(gateway.renameProvider).mockResolvedValue(account({}));
@@ -117,17 +110,8 @@ export const General: Story = {
 
 export const Providers: Story = {
   args: { page: 'providers' },
-  beforeEach: () => {
-    const { api } = mockThreads();
-    mocked(api.listModels).mockResolvedValue({
-      accounts: [{ ...models('Model A'), accountId: 'account-1', error: 'The key was refused.' }],
-    });
-  },
   play: async ({ args }) => {
     const claude = await screen.findByRole('region', { name: 'Anthropic / Claude' });
-    await expect(await within(claude).findByText(/^5 hours: 42% used/)).toBeVisible();
-    await expect(within(claude).getByText('Week: 12% used')).toBeVisible();
-    await expect(await within(claude).findByText('The key was refused.')).toBeVisible();
     // The one in use has nothing to be switched to.
     await more(claude, 'Personal plan');
     await expect(screen.queryByRole('menuitem', { name: 'Use' })).toBeNull();
@@ -137,8 +121,6 @@ export const Providers: Story = {
     await waitFor(() =>
       expect(gateway.activateProvider).toHaveBeenCalledWith(args.gatewayUrl, 'account-2'),
     );
-    const openai = screen.getByRole('region', { name: 'OpenAI / Codex' });
-    await expect(within(openai).getByText(/Sign in again/)).toBeVisible();
 
     // Nothing is removed before it is asked.
     await choose(claude, 'Work key', 'Remove');

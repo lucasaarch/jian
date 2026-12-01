@@ -4,10 +4,12 @@ import { Button } from '../Button';
 
 /** Settings that belong together. */
 export function Group({
+  icon,
   title,
   note,
   children,
 }: {
+  icon?: ReactNode;
   title: string;
   note?: string;
   children: ReactNode;
@@ -16,7 +18,8 @@ export function Group({
   return (
     <section aria-labelledby={id} className="grid min-w-0 grid-cols-1 gap-3">
       <div className="grid gap-0.5">
-        <h2 id={id} className="text-sm font-medium">
+        <h2 id={id} className="flex items-center gap-2 text-sm font-medium">
+          {icon}
           {title}
         </h2>
         {note ? <p className="text-[13px] leading-relaxed text-muted">{note}</p> : null}

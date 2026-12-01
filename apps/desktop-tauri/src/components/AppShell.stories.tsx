@@ -146,10 +146,11 @@ export const OpensWork: Story = {
   },
   play: async ({ canvas }) => {
     await userEvent.click(await canvas.findByRole('button', { name: /Fix the import/ }));
-    await expect(await canvas.findByText('At it.')).toBeVisible();
-    await expect(canvas.getByText('Mira › Fix the import')).toBeVisible();
+    // It comes in from nothing: found is not yet seen.
+    await waitFor(() => expect(canvas.getByText('At it.')).toBeVisible());
+    await waitFor(() => expect(canvas.getByText('Mira › Fix the import')).toBeVisible());
     await userEvent.click(canvas.getByRole('button', { name: 'Back' }));
-    await expect(await canvas.findByRole('heading', { name: 'Mira' })).toBeVisible();
+    await waitFor(() => expect(canvas.getByRole('heading', { name: 'Mira' })).toBeVisible());
   },
 };
 

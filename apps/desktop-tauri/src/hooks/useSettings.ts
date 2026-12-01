@@ -4,7 +4,6 @@ import { toast } from 'sonner';
 import {
   archiveAgent,
   readProactivity,
-  readProviderUsage,
   renameProvider,
   revokeProvider,
   saveProactivity,
@@ -74,11 +73,3 @@ export function useRenameProvider(gatewayUrl: string) {
     onError,
   });
 }
-
-export const useProviderUsage = (gatewayUrl: string, providerId: string, enabled: boolean) =>
-  useQuery({
-    queryKey: ['gateway', gatewayUrl, 'providers', providerId, 'usage'],
-    queryFn: () => readProviderUsage(gatewayUrl, providerId),
-    enabled,
-    staleTime: 30_000,
-  }).data;
