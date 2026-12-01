@@ -58,9 +58,10 @@ export const Change: Story = {
       ],
     }),
   },
-  play: async ({ canvas }) => {
+  play: async ({ canvas, canvasElement }) => {
     await userEvent.click(canvas.getByRole('button', { name: /Edited/ }));
-    await expect(await canvas.findByText('let a = 2;')).toBeInTheDocument();
+    // Its words are apart once it is colored, which takes a moment.
+    await waitFor(() => expect(canvasElement).toHaveTextContent('let a = 2;'));
     await expect(canvas.getAllByText('src/b.rs')).toHaveLength(1);
   },
 };

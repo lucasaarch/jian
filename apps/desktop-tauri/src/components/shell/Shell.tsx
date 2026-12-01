@@ -115,6 +115,11 @@ export function Shell({
   const transition: Transition =
     settling && !still ? { duration: arriving ? 0.8 : SETTLE_S, ease: settle } : { duration: 0 };
 
+  // Following a drag, a column is as wide as what is in it in the same frame: by itself `motion` is
+  // there a frame later, and the page of the browser would be put aside and back at each step.
+  const atOnce = (shown: boolean, width: number) =>
+    shown && !settling ? { minWidth: width, maxWidth: width } : undefined;
+
   const onKey = useEffectEvent((event: KeyboardEvent) => {
     if (event.defaultPrevented) return;
     if (event.key.toLowerCase() === 'b' && (mac ? event.metaKey : event.ctrlKey) && !event.altKey) {
@@ -180,7 +185,10 @@ export function Shell({
           initial={entering && !still ? { width: 0 } : false}
           animate={{ width: sidebarShown ? layout.sidebar : 0 }}
           transition={transition}
-          style={{ display: sidebarShown || settling ? undefined : 'none' }}
+          style={{
+            display: sidebarShown || settling ? undefined : 'none',
+            ...atOnce(sidebarShown, layout.sidebar),
+          }}
           className={`h-full shrink-0 overflow-hidden ${compact ? 'absolute inset-y-0 left-0 z-20 shadow-glass' : 'relative'}`}
         >
           {/* As wide as it will be all along: it is uncovered, and does not squeeze. */}
@@ -240,7 +248,10 @@ export function Shell({
           initial={false}
           animate={{ width: inspectorShown ? layout.inspector : 0 }}
           transition={transition}
-          style={{ display: inspectorShown || settling ? undefined : 'none' }}
+          style={{
+            display: inspectorShown || settling ? undefined : 'none',
+            ...atOnce(inspectorShown, layout.inspector),
+          }}
           className="relative h-full shrink-0 overflow-hidden"
         >
           <div

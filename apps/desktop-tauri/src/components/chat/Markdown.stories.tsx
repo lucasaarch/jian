@@ -56,13 +56,16 @@ type Story = StoryObj<typeof meta>;
 
 export const Everything: Story = {
   args: { text: everything },
-  play: async ({ canvas }) => {
+  play: async ({ canvas, canvasElement }) => {
     await expect(canvas.getByRole('heading', { name: 'A heading' })).toBeVisible();
     await expect(canvas.getByText('bold').tagName).toBe('STRONG');
     await expect(canvas.getByText(/after it & one more/)).toBeVisible();
     await expect(canvas.getByRole('columnheader', { name: 'Lines' })).toBeVisible();
     await expect(canvas.getByLabelText('Done')).toBeVisible();
-    await expect(canvas.getByText(/fn main/)).not.toHaveTextContent('```');
+    // Its words are apart once it is colored, which takes a moment.
+    const code = canvasElement.querySelector('pre');
+    await expect(code).toHaveTextContent('fn main');
+    await expect(code).not.toHaveTextContent('```');
     await userEvent.click(canvas.getByRole('link', { name: 'a link' }));
     await expect(openLink).toHaveBeenCalledWith('https://example.com/page');
   },

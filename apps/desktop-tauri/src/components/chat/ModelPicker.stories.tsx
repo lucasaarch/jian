@@ -1,5 +1,5 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
-import { expect, fn, screen, userEvent } from 'storybook/test';
+import { expect, fn, screen, userEvent, waitFor } from 'storybook/test';
 import { preferredModel } from '../../lib/models';
 import { account } from '../../storybook/threads';
 import { ModelPicker } from './ModelPicker';
@@ -59,8 +59,8 @@ export const Models: Story = {
       'Llama Next',
     ]);
     // A vendor's models are found by its name.
-    await userEvent.keyboard('ollama');
-    await expect(await screen.findAllByRole('option')).toHaveLength(1);
+    await userEvent.type(screen.getByRole('combobox', { name: 'Search models' }), 'ollama');
+    await waitFor(() => expect(screen.getAllByRole('option')).toHaveLength(1));
     await userEvent.click(screen.getByRole('option', { name: 'Llama Next' }));
     await expect(args.onChoose).toHaveBeenCalledWith(
       expect.objectContaining({ accountId: 'account-2', model: 'llama-next' }),

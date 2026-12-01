@@ -36,7 +36,6 @@ function ThemeWrapper({ theme, children }: { theme: 'light' | 'dark'; children?:
     root.classList.toggle('dark', theme === 'dark');
     root.dataset.theme = theme;
     body.dataset.theme = theme;
-    body.style.backgroundColor = 'var(--canvas)';
     body.style.color = 'var(--ink)';
   }, [theme]);
 

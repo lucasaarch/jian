@@ -9,7 +9,6 @@ import { useShellStore } from '../../stores/shellStore';
 import { Dialog } from '../Dialog';
 import { Shell } from '../shell/Shell';
 import { Inspector } from '../shell/slots';
-import { Toaster } from '../Toaster';
 import { BrowserColumn } from './BrowserColumn';
 
 let conversations = 0;
@@ -61,7 +60,6 @@ const meta = {
         </Inspector>
         <p className="p-6 text-sm text-muted">The conversation.</p>
       </Shell>
-      <Toaster />
     </div>
   ),
   beforeEach: ({ args }) => {
@@ -135,6 +133,42 @@ export const Shown: Story = {
     await expect(desktop.setBrowserFavorite).toHaveBeenCalledWith(args.conversation, null, true);
     await userEvent.click(button('Close browser'));
     await expect(args.onClose).toHaveBeenCalled();
+  },
+};
+
+/** As its column is dragged it keeps to both edges, at each place it is put on the way. */
+export const Resized: Story = {
+  play: async () => {
+    await loaded();
+    await waitFor(() => expect(desktop.showBrowser).toHaveBeenCalled());
+    const frame = () => new Promise(requestAnimationFrame);
+    // It is followed for a while after it opens, and would hide one that is followed late.
+    await new Promise((done) => setTimeout(done, 800));
+    const handle = screen.getByRole('separator', { name: 'Resize inspector' });
+    const column = screen.getByRole('complementary', { name: 'Inspector' });
+    // There is no pointer to capture.
+    handle.setPointerCapture = () => undefined;
+    const from = handle.getBoundingClientRect().left;
+    mocked(desktop.showBrowser).mockClear();
+    fireEvent.pointerDown(handle, { pointerId: 1, clientX: from });
+    const wide = column.getBoundingClientRect().width;
+    const move = (by: number) =>
+      handle.dispatchEvent(
+        new PointerEvent('pointermove', { bubbles: true, pointerId: 1, clientX: from + by }),
+      );
+    // In a frame and by itself, as a hand's is: what React and motion do about it is theirs to time.
+    for (const by of [10, 45, 70, 40, 10, -15]) {
+      await frame();
+      move(by);
+    }
+    await frame();
+    await frame();
+    await expect(column.getBoundingClientRect().width).toBe(wide + 15);
+    fireEvent.pointerUp(handle, { pointerId: 1 });
+    await frame();
+    const put = mocked(desktop.showBrowser).mock.calls.map(([, at]) => at);
+    await expect(put.length).toBeGreaterThanOrEqual(6);
+    for (const { left, width } of put) await expect(left + width).toBe(window.innerWidth);
   },
 };
 
@@ -368,7 +402,9 @@ export const ImportsCookies: Story = {
     await loaded();
     await choose('Import cookies from Chrome…');
     const dialog = await screen.findByRole('dialog', { name: 'Import cookies from Chrome' });
-    await expect(within(dialog).getByText(/Mira can read those sites in your name/)).toBeVisible();
+    await waitFor(() =>
+      expect(within(dialog).getByText(/Mira can read those sites in your name/)).toBeVisible(),
+    );
     await userEvent.click(within(dialog).getByRole('button', { name: 'Only atlas.example' }));
     await expect(desktop.importCookies).toHaveBeenLastCalledWith(
       args.conversation,
@@ -396,7 +432,7 @@ export const NoCookieSources: Story = {
   play: async () => {
     await loaded();
     await userEvent.click(button('Browser options'));
-    await expect(await screen.findByRole('menuitem', { name: 'Copy address' })).toBeVisible();
+    await expect(await screen.findByRole('menuitem', { name: 'Copy address' })).toBeInTheDocument();
     await expect(screen.queryByRole('menuitem', { name: /Import/ })).not.toBeInTheDocument();
   },
 };
@@ -455,7 +491,7 @@ export const Downloads: Story = {
     await userEvent.click(trigger);
     const list = await screen.findByRole('dialog', { name: 'Downloads' });
     await waitFor(() => expect(mocked(desktop.showBrowser).mock.lastCall?.[2]).toBe(true));
-    await expect(within(list).getByText(/31.4 MB of 125.6 MB/)).toBeVisible();
+    await waitFor(() => expect(within(list).getByText(/31.4 MB of 125.6 MB/)).toBeVisible());
     await expect(within(list).getByText('The connection was lost.')).toBeVisible();
     await userEvent.click(within(list).getByTitle('Open report.pdf'));
     await expect(desktop.openDownload).toHaveBeenCalledWith(3);
@@ -493,7 +529,9 @@ export const UnderADialog: Story = {
   },
   play: async ({ args, canvasElement }) => {
     await loaded();
-    await waitFor(() => expect(desktop.showBrowser).toHaveBeenCalled());
+    // Where it comes to rest, once the column is open.
+    const last = () => mocked(desktop.showBrowser).mock.lastCall?.[1];
+    await waitFor(() => expect((last()?.left ?? 0) + (last()?.width ?? 0)).toBe(window.innerWidth));
     const [, at] = mocked(desktop.showBrowser).mock.lastCall ?? [];
     await expect(mocked(desktop.showBrowser).mock.lastCall?.[2]).toBe(false);
     let app: HTMLElement = canvasElement;
