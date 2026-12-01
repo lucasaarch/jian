@@ -6,6 +6,7 @@ import { GeneralPage } from './GeneralPage';
 import { MachinesPage } from './MachinesPage';
 import { ProvidersPage } from './ProvidersPage';
 import { SettingsNav } from './SettingsNav';
+import { SkillsPage } from './SkillsPage';
 
 /** One of the pages of the app's own settings. */
 export const SettingsContent = ({
@@ -19,6 +20,8 @@ export const SettingsContent = ({
 }) =>
   page === 'providers' ? (
     <ProvidersPage gatewayUrl={gatewayUrl} />
+  ) : page === 'skills' ? (
+    <SkillsPage gatewayUrl={gatewayUrl} />
   ) : page === 'machines' && mode === 'server' ? (
     <MachinesPage gatewayUrl={gatewayUrl} />
   ) : (

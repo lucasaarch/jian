@@ -31,7 +31,7 @@
 //! # The two sockets
 //!
 //! - `/v1/machines/connect` is where Jian Remote's worker connects (`worker_ws`): it says hello,
-//!   is welcomed, and then takes tasks the [`MachineHub`] sends it. Its protocol is
+//!   is welcomed, and then takes tasks the `MachineHub` sends it. Its protocol is
 //!   `jian_protocol::machine`.
 //! - `/v1/ws` is the client's (`client_ws`): requests with ids, paged lists, and subscriptions to
 //!   topics fed by the [`EventBus`]. Its protocol is `jian_protocol::client`.

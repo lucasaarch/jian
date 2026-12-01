@@ -2,7 +2,8 @@ import type { ChannelAccountView, ScheduleView, SubagentView, ThreadSummary } fr
 import { ChevronRight } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { when } from '../../lib/format';
-import { Nothing, Section } from './Section';
+import { nextOf } from '../../lib/schedules';
+import { Nothing, quiet, Section } from './Section';
 
 const states: Record<SubagentView['state'], string> = {
   running: 'Working…',
@@ -120,20 +121,33 @@ export function WorkList({
 }
 
 /** What it does by itself, and when next. */
-export function ScheduleList({ schedules }: { schedules: ScheduleView[] }) {
+export function ScheduleList({
+  schedules,
+  onManage,
+}: {
+  schedules: ScheduleView[];
+  /** Leads to where they are made, for who may. */
+  onManage?: () => void;
+}) {
   return (
-    <Section title="Schedules">
-      {schedules.length === 0 ? <Nothing>None. Ask it to do something later.</Nothing> : null}
+    <Section
+      title="Schedules"
+      action={
+        onManage ? (
+          <button type="button" aria-label="Manage schedules" onClick={onManage} className={quiet}>
+            Manage
+          </button>
+        ) : undefined
+      }
+    >
+      {schedules.length === 0 ? <Nothing>Nothing is scheduled.</Nothing> : null}
       <List>
-        {schedules.map(({ id, name, enabled, nextRunAt, lastError }) => (
+        {schedules.map((schedule) => (
           <Row
-            key={id}
-            title={name}
-            bad={lastError !== null}
-            note={
-              lastError ??
-              (!enabled ? 'Off' : nextRunAt ? `Next ${when(nextRunAt)}` : 'It ran, and is over')
-            }
+            key={schedule.id}
+            title={schedule.name}
+            bad={schedule.lastError !== null}
+            note={schedule.lastError ?? nextOf(schedule)}
           />
         ))}
       </List>

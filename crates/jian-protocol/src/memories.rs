@@ -29,6 +29,7 @@ pub struct MemoryView {
     /// The text.
     pub content: String,
     /// Grows with each write; send it back as `expectedVersion` to write only over what you read.
+    #[ts(type = "number")]
     pub version: i64,
     /// When a flash memory ends, UTC ISO 8601; `null` for a permanent one.
     pub expires_at: Option<String>,
@@ -62,6 +63,7 @@ pub struct WriteMemoryRequest {
     pub content: String,
     /// The version read: the write fails with 409 if it changed since. `0` means "create only".
     #[serde(default)]
+    #[ts(type = "number | null")]
     pub expected_version: Option<i64>,
     /// Makes it a flash memory of 1 to 24 hours. Left out, it is permanent (and a permanent one
     /// never becomes flash).

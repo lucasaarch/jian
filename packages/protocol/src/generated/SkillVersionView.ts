@@ -7,7 +7,7 @@ export type SkillVersionView = {
 /**
  * Its version.
  */
-version: bigint, 
+version: number, 
 /**
  * When to use it, then.
  */

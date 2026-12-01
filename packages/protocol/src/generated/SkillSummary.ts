@@ -20,7 +20,7 @@ origin: SkillOriginView,
 /**
  * Grows with each change to what it says; `0` for a built-in skill.
  */
-version: bigint, 
+version: number, 
 /**
  * The tools a run must have for the skill to be offered; empty when it needs none.
  */

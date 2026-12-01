@@ -42,6 +42,7 @@ pub struct SkillSummary {
     /// Where it came from.
     pub origin: SkillOriginView,
     /// Grows with each change to what it says; `0` for a built-in skill.
+    #[ts(type = "number")]
     pub version: i64,
     /// The tools a run must have for the skill to be offered; empty when it needs none.
     pub requires_tools: Vec<String>,
@@ -91,6 +92,7 @@ pub struct WriteSkillRequest {
     pub markdown: String,
     /// `PUT` only: the version read; the write fails with 409 if it changed since.
     #[serde(default)]
+    #[ts(type = "number | null")]
     pub expected_version: Option<i64>,
 }
 
@@ -116,6 +118,7 @@ pub struct ImportSkillRequest {
 #[serde(rename_all = "camelCase")]
 pub struct SkillVersionView {
     /// Its version.
+    #[ts(type = "number")]
     pub version: i64,
     /// When to use it, then.
     pub description: String,

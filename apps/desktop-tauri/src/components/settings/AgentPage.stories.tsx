@@ -29,7 +29,7 @@ const meta = {
   title: 'Components/Settings/Agent Page',
   component: AgentPage,
   parameters: { layout: 'fullscreen' },
-  args: { gatewayUrl: '', agent: mira, onArchived: fn() },
+  args: { gatewayUrl: '', agent: mira, onGo: fn(), onArchived: fn() },
   render: (args) => (
     <div className="flex h-dvh flex-col bg-canvas text-ink">
       <AgentPage {...args} />
@@ -156,5 +156,19 @@ export const NotYours: Story = {
     await expect(await screen.findByText(/Only who made it/)).toBeVisible();
     await expect(screen.queryByRole('textbox')).toBeNull();
     await expect(screen.queryByRole('button', { name: 'Archive' })).toBeNull();
+  },
+};
+
+/** What is a page of its own is one step further. */
+export const LeadsOn: Story = {
+  play: async ({ args }) => {
+    for (const [name, part] of [
+      [/^Memories/, 'memories'],
+      [/^Skills/, 'skills'],
+      [/^Schedules/, 'schedules'],
+    ] as const) {
+      await userEvent.click(await screen.findByRole('button', { name }));
+      await expect(args.onGo).toHaveBeenLastCalledWith(part);
+    }
   },
 };

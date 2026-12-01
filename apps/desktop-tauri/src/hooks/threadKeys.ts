@@ -14,6 +14,11 @@ export const keys = {
     ['gateway', url, 'artifacts', id, version ?? 'latest'] as const,
   file: (url: string, threadId: string, id: string) =>
     ['gateway', url, 'files', threadId, id] as const,
+  memories: (url: string, agentId: string) =>
+    ['gateway', url, 'agents', agentId, 'memories'] as const,
+  schedules: (url: string, agentId: string) =>
+    ['gateway', url, 'agents', agentId, 'schedules'] as const,
+  skills: (url: string) => ['gateway', url, 'skills'] as const,
   machines: (url: string) => ['gateway', url, 'machines'] as const,
   me: (url: string) => ['gateway', url, 'me'] as const,
   models: (url: string) => ['gateway', url, 'models'] as const,

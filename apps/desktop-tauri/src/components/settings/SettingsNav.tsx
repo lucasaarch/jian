@@ -1,5 +1,5 @@
 import type { GatewayMode } from '@jian/protocol';
-import { ArrowLeft, type LucideIcon, Server, Settings2, Sparkles } from 'lucide-react';
+import { ArrowLeft, BookOpen, type LucideIcon, Server, Settings2, Sparkles } from 'lucide-react';
 import type { ReactNode } from 'react';
 
 const row =
@@ -57,6 +57,9 @@ export function SettingsNav({
       </Item>
       <Item page="providers" current={page} icon={Sparkles} onGo={onGo}>
         Providers
+      </Item>
+      <Item page="skills" current={page} icon={BookOpen} onGo={onGo}>
+        Skills
       </Item>
       {/* No machine connects to the gateway of somebody's own computer. */}
       {mode === 'server' ? (

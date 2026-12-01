@@ -1,5 +1,6 @@
 import type { AgentSummary } from '@jian/protocol';
-import { useChannels, useContextFill, useObjective, useSchedules } from '../../hooks/useInspector';
+import { useChannels, useContextFill, useObjective } from '../../hooks/useInspector';
+import { useSchedules } from '../../hooks/useSchedules';
 import { useActivity, useCompact, useHome, useSubagents } from '../../hooks/useThreads';
 import { runsOf, workThreadsOf } from '../../lib/activity';
 import { useChatStore } from '../../stores/chatStore';
@@ -22,6 +23,8 @@ interface About {
   gatewayUrl: string;
   agent: AgentSummary;
   onOpenThread: (threadId: string) => void;
+  /** Leads to the agent's schedules, for who may change them. */
+  onManageSchedules?: () => void;
 }
 
 /** All there is to know of the conversation in front of the person, and of who it is with. */
@@ -95,6 +98,7 @@ function AgentFacts({
   agent,
   homeId,
   onOpenThread,
+  onManageSchedules,
 }: About & { homeId: string | undefined }) {
   const schedules = useSchedules(gatewayUrl, agent.id);
   const channels = useChannels(gatewayUrl, agent.id);
@@ -124,7 +128,9 @@ function AgentFacts({
           </p>
         </Section>
       ) : null}
-      {schedules.data ? <ScheduleList schedules={schedules.data} /> : null}
+      {schedules.data ? (
+        <ScheduleList schedules={schedules.data} onManage={onManageSchedules} />
+      ) : null}
       {channels.data ? <ChannelList channels={channels.data} /> : null}
       <WorkList threads={works} onOpen={onOpenThread} />
     </>

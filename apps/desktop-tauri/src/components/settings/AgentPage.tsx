@@ -1,33 +1,55 @@
 import { Collapsible } from '@base-ui/react/collapsible';
 import type { AgentSummary, UpdateAgentRequest } from '@jian/protocol';
-import { useId, useState } from 'react';
+import { useState } from 'react';
 import { useAgentSettings, useProactivity } from '../../hooks/useSettings';
 import { AgentFace } from '../AgentFace';
 import { Button } from '../Button';
 import { ConfirmDialog } from '../ConfirmDialog';
 import { unfolds } from '../chat/ToolCall';
 import { FaceActions } from '../FaceActions';
-import { GrowingTextarea } from '../GrowingTextarea';
 import { InputField } from '../InputField';
 import { Page } from '../Page';
 import { RoleBadge } from '../RoleBadge';
 import { Switch } from '../Switch';
+import { TextareaField } from '../TextareaField';
 import { ChannelsGroup } from './ChannelsGroup';
-import { Group, Row } from './parts';
+import { Group, Row, RowLink } from './parts';
+
+/** Pages of an agent's settings that are their own. */
+export type AgentPart = 'memories' | 'skills' | 'schedules';
 
 /** Everything about one agent that the person may change. */
 export function AgentPage({
   gatewayUrl,
   agent,
+  onGo,
   onArchived,
 }: {
   gatewayUrl: string;
   agent: AgentSummary;
+  onGo: (part: AgentPart) => void;
   onArchived: () => void;
 }) {
   return agent.canManage ? (
     <Page title={agent.name} badge={<RoleBadge role={agent.role} />}>
       <Identity gatewayUrl={gatewayUrl} agent={agent} />
+      <Group title="What it knows and does">
+        <RowLink
+          title="Memories"
+          note="What it remembers of what was said."
+          onGo={() => onGo('memories')}
+        />
+        <RowLink
+          title="Skills"
+          note="What it may read when a task calls for it."
+          onGo={() => onGo('skills')}
+        />
+        <RowLink
+          title="Schedules"
+          note="What it does at its time."
+          onGo={() => onGo('schedules')}
+        />
+      </Group>
       <OnItsOwn gatewayUrl={gatewayUrl} agentId={agent.id} />
       <ChannelsGroup gatewayUrl={gatewayUrl} agentId={agent.id} />
       <Away gatewayUrl={gatewayUrl} agent={agent} onArchived={onArchived} />
@@ -45,7 +67,6 @@ export function AgentPage({
 
 function Identity({ gatewayUrl, agent }: { gatewayUrl: string; agent: AgentSummary }) {
   const { update } = useAgentSettings(gatewayUrl, agent.id);
-  const instructions = useId();
   const now = {
     name: agent.name,
     description: agent.description,
@@ -94,18 +115,12 @@ function Identity({ gatewayUrl, agent }: { gatewayUrl: string; agent: AgentSumma
             hint="What it is for, in a line."
             onChange={(event) => setEdited({ ...edited, description: event.target.value })}
           />
-          <div className="grid grid-cols-1 gap-1.5">
-            <label htmlFor={instructions} className="text-[13px] font-medium">
-              Instructions
-            </label>
-            <GrowingTextarea
-              id={instructions}
-              value={draft.instructions}
-              placeholder="How it should work, over what its role already says."
-              onChange={(event) => setEdited({ ...edited, instructions: event.target.value })}
-              className="max-h-96 min-h-28 w-full resize-none rounded-xl border border-glass-edge bg-glass-hover px-3.5 py-2.5 text-sm leading-relaxed font-normal outline-none transition-colors placeholder:text-muted/70 hover:bg-glass-press focus:border-ink/25 focus:bg-glass-press"
-            />
-          </div>
+          <TextareaField
+            label="Instructions"
+            value={draft.instructions}
+            placeholder="How it should work, over what its role already says."
+            onChange={(event) => setEdited({ ...edited, instructions: event.target.value })}
+          />
         </div>
         {changed ? (
           <div className="flex justify-end gap-1 px-5 py-3">

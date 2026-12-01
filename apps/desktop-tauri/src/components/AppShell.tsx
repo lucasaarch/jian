@@ -11,8 +11,10 @@ import { ArtifactsPage } from './artifacts/ArtifactsPage';
 import { Button } from './Button';
 import { AgentHome } from './chat/AgentHome';
 import { AgentInspector } from './inspector/AgentInspector';
-import { AgentPage } from './settings/AgentPage';
-
+import { AgentPage, type AgentPart } from './settings/AgentPage';
+import { AgentSkillsPage } from './settings/AgentSkillsPage';
+import { MemoriesPage } from './settings/MemoriesPage';
+import { SchedulesPage } from './settings/SchedulesPage';
 import { SettingsContent } from './settings/Settings';
 import { SettingsNav } from './settings/SettingsNav';
 import { HistoryButtons } from './shell/HistoryButtons';
@@ -42,7 +44,7 @@ export function AppShell({
 }) {
   useLiveThreads(gatewayUrl);
   const navigation = useNavigation<string>(initialPlace ?? agents[0]?.id ?? '');
-  const { root, agentId, part, folderId } = whereOf(navigation.place);
+  const { root, agentId, part, folderId, page } = whereOf(navigation.place);
   const settingsOpen = root === 'settings';
   const artifactsOpen = root === 'artifacts';
   // Beside what is being said, and gone with it.
@@ -53,6 +55,8 @@ export function AppShell({
     useShellStore.getState().set({ inspectorOpen: true });
   };
   const create = () => onCreateAgent(navigation.place);
+  const configure = (id: string, to?: AgentPart) =>
+    navigation.go(to ? `${id}/settings/${to}` : `${id}/settings`);
   const found = agents.find(({ id }) => id === agentId);
   const selected = artifactsOpen ? undefined : (found ?? agents[0]);
   // Of an agent that is not there any more, what came after it is of no other.
@@ -128,14 +132,23 @@ export function AppShell({
           </div>
         </div>
       );
-    if (configuring)
+    if (configuring) {
+      const about = { gatewayUrl, agent: selected, onBack: () => configure(selected.id) };
+      // Only who manages the agent has these, and the first page says so to anyone else.
+      const own = selected.canManage ? page : undefined;
+      if (own === 'memories') return <MemoriesPage {...about} />;
+      if (own === 'schedules') return <SchedulesPage {...about} />;
+      if (own === 'skills')
+        return <AgentSkillsPage {...about} onManage={() => navigation.go('settings/skills')} />;
       return (
         <AgentPage
           gatewayUrl={gatewayUrl}
           agent={selected}
+          onGo={(to) => configure(selected.id, to)}
           onArchived={() => navigation.go(agents.find(({ id }) => id !== selected.id)?.id ?? '')}
         />
       );
+    }
     return (
       <AgentHome
         gatewayUrl={gatewayUrl}
@@ -177,7 +190,7 @@ export function AppShell({
                 openThreadId={openThreadId}
                 configuring={configuring}
                 onSelect={(id, threadId) => navigation.go(threadId ? `${id}/${threadId}` : id)}
-                onConfigure={(id) => navigation.go(`${id}/settings`)}
+                onConfigure={configure}
                 onCreate={create}
               />
               <div className="grid grid-cols-1 gap-1 p-2">
@@ -231,6 +244,9 @@ export function AppShell({
                 agent={selected}
                 threadId={openThreadId}
                 onOpenThread={openThread}
+                onManageSchedules={
+                  selected.canManage ? () => configure(selected.id, 'schedules') : undefined
+                }
               />
             )}
           </Pages>

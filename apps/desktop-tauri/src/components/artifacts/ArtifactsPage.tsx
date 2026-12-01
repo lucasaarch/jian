@@ -1,5 +1,5 @@
 import type { ArtifactFolderView } from '@jian/protocol';
-import { Folder, FolderPlus, Search } from 'lucide-react';
+import { Folder, FolderPlus } from 'lucide-react';
 import { useDeferredValue, useState } from 'react';
 import { messageOf } from '../../hooks/threadKeys';
 import {
@@ -11,6 +11,7 @@ import {
 import { Button } from '../Button';
 import { Page } from '../Page';
 import { RenameDialog } from '../RenameDialog';
+import { SearchField } from '../SearchField';
 import { Select } from '../Select';
 import { ArtifactTile } from './ArtifactTile';
 import { FolderMenu } from './FolderMenu';
@@ -117,17 +118,7 @@ export function ArtifactsPage({
       }
       toolbar={
         <>
-          <label className="flex h-9 min-w-0 flex-1 items-center gap-2 rounded-full border border-glass-edge bg-glass-hover px-3.5 text-muted transition-colors focus-within:border-ink/25">
-            <Search size={14} aria-hidden="true" className="shrink-0" />
-            <input
-              type="search"
-              aria-label="Search artifacts"
-              placeholder="Search"
-              value={typed}
-              onChange={(event) => setTyped(event.target.value)}
-              className="min-w-0 flex-1 bg-transparent text-[13px] text-ink outline-none placeholder:text-muted"
-            />
-          </label>
+          <SearchField label="Search artifacts" value={typed} onChange={setTyped} />
           <Select label="Show" value={choice} options={choices} onChange={setChoice} />
         </>
       }

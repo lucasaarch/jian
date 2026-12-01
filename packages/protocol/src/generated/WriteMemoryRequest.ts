@@ -11,7 +11,7 @@ content: string,
 /**
  * The version read: the write fails with 409 if it changed since. `0` means "create only".
  */
-expectedVersion: bigint | null, 
+expectedVersion: number | null, 
 /**
  * Makes it a flash memory of 1 to 24 hours. Left out, it is permanent (and a permanent one
  * never becomes flash).

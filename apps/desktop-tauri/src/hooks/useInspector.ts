@@ -2,13 +2,7 @@ import type { ObjectiveView } from '@jian/protocol';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import { listChannelAccounts } from '../platform/gatewayApi';
-import {
-  dropObjective,
-  listSchedules,
-  readContext,
-  readObjective,
-  setObjective,
-} from '../platform/threadsApi';
+import { dropObjective, readContext, readObjective, setObjective } from '../platform/threadsApi';
 import { keys, messageOf } from './threadKeys';
 
 /** How full a conversation is and what it took. Read again as the agent goes on. */
@@ -44,12 +38,6 @@ export function useObjective(gatewayUrl: string, threadId: string, agentId: stri
 
   return { objective: data, set: set.mutateAsync, drop: () => drop.mutate() };
 }
-
-export const useSchedules = (gatewayUrl: string, agentId: string) =>
-  useQuery({
-    queryKey: ['gateway', gatewayUrl, 'agents', agentId, 'schedules'],
-    queryFn: async () => (await listSchedules(gatewayUrl, agentId)).items,
-  });
 
 export const useChannels = (gatewayUrl: string, agentId: string) =>
   useQuery({

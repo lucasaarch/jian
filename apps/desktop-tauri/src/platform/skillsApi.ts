@@ -1,0 +1,43 @@
+import type { AgentSkillsList, AgentSkillView, SkillsList, SkillView } from '@jian/protocol';
+import type { SkillSource } from '../lib/skills';
+import { request } from './gatewayApi';
+
+const skill = (name: string) => `/v1/skills/${encodeURIComponent(name)}`;
+const ofAgent = (agentId: string) => `/v1/agents/${encodeURIComponent(agentId)}/skills`;
+
+export const listSkills = (gatewayUrl: string): Promise<SkillsList> =>
+  request(gatewayUrl, '/v1/skills');
+
+export const readSkill = (gatewayUrl: string, name: string): Promise<SkillView> =>
+  request(gatewayUrl, skill(name));
+
+export const createSkill = (gatewayUrl: string, markdown: string): Promise<SkillView> =>
+  request(gatewayUrl, '/v1/skills', { method: 'POST', body: JSON.stringify({ markdown }) });
+
+export const updateSkill = (
+  gatewayUrl: string,
+  name: string,
+  change: { markdown: string; expectedVersion: number },
+): Promise<SkillView> =>
+  request(gatewayUrl, skill(name), { method: 'PUT', body: JSON.stringify(change) });
+
+export const deleteSkill = (gatewayUrl: string, name: string): Promise<null> =>
+  request(gatewayUrl, skill(name), { method: 'DELETE' });
+
+/** From a public repository. The same place again brings in what it says now. */
+export const importSkill = (gatewayUrl: string, source: SkillSource): Promise<SkillView> =>
+  request(gatewayUrl, '/v1/skills/import', { method: 'POST', body: JSON.stringify(source) });
+
+export const listAgentSkills = (gatewayUrl: string, agentId: string): Promise<AgentSkillsList> =>
+  request(gatewayUrl, ofAgent(agentId));
+
+export const setAgentSkill = (
+  gatewayUrl: string,
+  agentId: string,
+  name: string,
+  enabled: boolean,
+): Promise<AgentSkillView> =>
+  request(gatewayUrl, `${ofAgent(agentId)}/${encodeURIComponent(name)}`, {
+    method: 'PUT',
+    body: JSON.stringify({ enabled }),
+  });

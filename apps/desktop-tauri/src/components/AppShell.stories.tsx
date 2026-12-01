@@ -3,6 +3,7 @@ import type { Meta, StoryObj } from '@storybook/react-vite';
 import { expect, fireEvent, fn, mocked, screen, userEvent, waitFor, within } from 'storybook/test';
 import { mac } from '../lib/platform';
 import { loadGatewaySetup } from '../platform/gatewayApi';
+import { listMemories } from '../platform/memoriesApi';
 import { useShellStore } from '../stores/shellStore';
 import { artifact, mockArtifacts } from '../storybook/artifacts';
 import { mockTauri } from '../storybook/tauri';
@@ -194,6 +195,49 @@ export const ConfiguresAnAgent: Story = {
     await expect(canvas.getByRole('navigation', { name: 'Agents' })).toBeVisible();
     await userEvent.click(canvas.getByRole('button', { name: 'Back' }));
     await expect(await canvas.findByRole('textbox', { name: /^Message/ })).toBeVisible();
+  },
+};
+
+/** What an agent knows and does is a page each, of that agent, and Back leads to its settings. */
+export const WhatAnAgentKnowsAndDoes: Story = {
+  beforeEach: () => {
+    mocked(loadGatewaySetup).mockResolvedValue({ agents: [mira], providers: [] });
+  },
+  play: async ({ canvas, args }) => {
+    await userEvent.click(canvas.getByRole('button', { name: 'Settings of Theo' }));
+    for (const name of ['Memories', 'Skills', 'Schedules']) {
+      await userEvent.click(await canvas.findByRole('button', { name: new RegExp(`^${name}`) }));
+      const page = await canvas.findByRole('heading', { name });
+      // It comes in over what was there.
+      await waitFor(() => expect(page).toBeVisible());
+      // Out of the content of the page, and not out of the history.
+      const back = within(page.closest('header') as HTMLElement).getByRole('button', {
+        name: 'Theo',
+      });
+      await userEvent.click(back);
+      await waitFor(() => expect(canvas.queryByRole('heading', { name })).toBeNull());
+    }
+    await expect(listMemories).toHaveBeenCalledWith(
+      args.gatewayUrl,
+      'agent-synthetic-2',
+      expect.anything(),
+    );
+  },
+};
+
+/** From an agent's skills to all of them, which are the app's. */
+export const ManagesSkills: Story = {
+  play: async ({ canvas }) => {
+    await userEvent.click(canvas.getByRole('button', { name: 'Settings of Mira' }));
+    await userEvent.click(await canvas.findByRole('button', { name: /^Skills/ }));
+    await userEvent.click(await canvas.findByRole('button', { name: 'Manage skills' }));
+    const nav = await canvas.findByRole('navigation', { name: 'Settings' });
+    await expect(within(nav).getByRole('button', { name: 'Skills' })).toHaveAttribute(
+      'aria-current',
+      'page',
+    );
+    const make = await canvas.findByRole('button', { name: 'New skill' });
+    await waitFor(() => expect(make).toBeVisible());
   },
 };
 

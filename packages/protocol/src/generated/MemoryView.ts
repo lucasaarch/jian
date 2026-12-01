@@ -16,7 +16,7 @@ content: string,
 /**
  * Grows with each write; send it back as `expectedVersion` to write only over what you read.
  */
-version: bigint, 
+version: number, 
 /**
  * When a flash memory ends, UTC ISO 8601; `null` for a permanent one.
  */

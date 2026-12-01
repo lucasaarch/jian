@@ -12,4 +12,4 @@ markdown: string,
 /**
  * `PUT` only: the version read; the write fails with 409 if it changed since.
  */
-expectedVersion: bigint | null, };
+expectedVersion: number | null, };

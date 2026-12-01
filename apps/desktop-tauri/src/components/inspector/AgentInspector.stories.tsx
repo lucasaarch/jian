@@ -237,7 +237,7 @@ export const NothingToShow: Story = {
   },
   play: async () => {
     await expect(await screen.findByText('None yet.')).toBeVisible();
-    await expect(await screen.findByText('None. Ask it to do something later.')).toBeVisible();
+    await expect(await screen.findByText('Nothing is scheduled.')).toBeVisible();
     await expect(screen.queryByText('Channels')).toBeNull();
     await expect(screen.queryByText('Other conversations')).toBeNull();
   },

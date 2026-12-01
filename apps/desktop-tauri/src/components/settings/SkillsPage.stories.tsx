@@ -1,0 +1,183 @@
+import type { SkillView } from '@jian/protocol';
+import type { Meta, StoryObj } from '@storybook/react-vite';
+import { expect, mocked, screen, userEvent, waitFor, within } from 'storybook/test';
+import * as api from '../../platform/skillsApi';
+import { choose, closed, PageRoom } from '../../storybook/settings';
+import { builtin, imported, skill } from '../../storybook/skills';
+import { mockThreads } from '../../storybook/threads';
+import { SkillsPage } from './SkillsPage';
+
+let gateways = 0;
+let held: SkillView[] = [];
+
+const meta = {
+  title: 'Components/Settings/Skills Page',
+  component: SkillsPage,
+  args: { gatewayUrl: '' },
+  parameters: { layout: 'fullscreen' },
+  decorators: [
+    (Story) => (
+      <PageRoom>
+        <Story />
+      </PageRoom>
+    ),
+  ],
+  beforeEach: ({ args }) => {
+    gateways += 1;
+    args.gatewayUrl = `http://skills-${gateways}.test`;
+    mockThreads();
+    held = [builtin(), skill(), imported()];
+    mocked(api.listSkills).mockImplementation(async () => ({ items: held, limit: 60 }));
+    mocked(api.readSkill).mockReset();
+    mocked(api.readSkill).mockImplementation(async (_url, name) => {
+      const found = held.find((one) => one.name === name);
+      if (!found) throw new Error('there is no such skill');
+      return found;
+    });
+    mocked(api.createSkill).mockReset();
+    mocked(api.createSkill).mockImplementation(async () => {
+      held = [...held, skill({ name: 'release-notes' })];
+      return skill({ name: 'release-notes' });
+    });
+    mocked(api.updateSkill).mockReset();
+    mocked(api.updateSkill).mockImplementation(async () => skill({ version: 3 }));
+    mocked(api.importSkill).mockReset();
+    mocked(api.importSkill).mockImplementation(async () => {
+      const now = imported({ name: 'brought', instructions: 'Read me first.' });
+      held = [...held, now];
+      return now;
+    });
+    mocked(api.deleteSkill).mockReset();
+    mocked(api.deleteSkill).mockImplementation(async (_url, name) => {
+      held = held.filter((one) => one.name !== name);
+      return null;
+    });
+  },
+} satisfies Meta<typeof SkillsPage>;
+
+export default meta;
+type Story = StoryObj<typeof meta>;
+
+export const Some: Story = {
+  play: async () => {
+    const own = await screen.findByRole('region', { name: 'Yours' });
+    await expect(within(own).getByText('From example/skills on GitHub')).toBeVisible();
+    const come = screen.getByRole('region', { name: 'Built in' });
+    await expect(within(come).getByText('about-jian')).toBeVisible();
+  },
+};
+
+export const NoneOfTheirOwn: Story = {
+  beforeEach: () => {
+    held = [builtin()];
+  },
+  play: async () => {
+    await expect(await screen.findByText(/^None of your own yet/)).toBeVisible();
+  },
+};
+
+/** What comes with Jian is read, and is not changed or taken away. */
+export const BuiltIn: Story = {
+  play: async () => {
+    await userEvent.click(await screen.findByRole('button', { name: 'More about about-jian' }));
+    await expect(await screen.findByRole('menuitem', { name: 'Read' })).toBeInTheDocument();
+    await expect(screen.queryByRole('menuitem', { name: 'Edit' })).toBeNull();
+    await expect(screen.queryByRole('menuitem', { name: 'Delete' })).toBeNull();
+    await userEvent.keyboard('{Escape}');
+    await waitFor(() => expect(screen.queryByRole('menu', { hidden: true })).toBeNull());
+    await choose('about-jian', 'Read');
+    const dialog = await screen.findByRole('dialog');
+    await expect(await within(dialog).findByRole('button', { name: 'Done' })).toBeInTheDocument();
+  },
+};
+
+export const Makes: Story = {
+  play: async () => {
+    await userEvent.click(await screen.findByRole('button', { name: 'New skill' }));
+    await userEvent.type(await screen.findByRole('textbox', { name: 'Name' }), 'Release Notes');
+    await userEvent.type(screen.getByRole('textbox', { name: 'When to use it' }), 'At a release.');
+    await userEvent.type(screen.getByRole('textbox', { name: 'Instructions' }), 'Be brief.');
+    await userEvent.click(screen.getByRole('button', { name: 'Create' }));
+    await waitFor(() => expect(api.createSkill).toHaveBeenCalledOnce());
+    await closed();
+    await expect(await screen.findByText('release-notes')).toBeVisible();
+  },
+};
+
+export const CouldNotBeMade: Story = {
+  beforeEach: () => {
+    mocked(api.createSkill).mockRejectedValue(new Error('a built-in skill has the name coding'));
+  },
+  play: async () => {
+    await userEvent.click(await screen.findByRole('button', { name: 'New skill' }));
+    const name = await screen.findByRole('textbox', { name: 'Name' });
+    await userEvent.type(name, 'coding');
+    await userEvent.type(screen.getByRole('textbox', { name: 'When to use it' }), 'x');
+    await userEvent.type(screen.getByRole('textbox', { name: 'Instructions' }), 'x');
+    await userEvent.click(screen.getByRole('button', { name: 'Create' }));
+    await expect(await screen.findByText(/a built-in skill has the name/)).toBeInTheDocument();
+    await expect(name).toHaveValue('coding');
+  },
+};
+
+export const Changes: Story = {
+  play: async ({ args }) => {
+    await choose('weekly-report', 'Edit');
+    await userEvent.type(await screen.findByRole('textbox', { name: 'Instructions' }), ' More.');
+    await userEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await expect(api.updateSkill).toHaveBeenCalledWith(
+      args.gatewayUrl,
+      'weekly-report',
+      expect.objectContaining({ expectedVersion: 2 }),
+    );
+    await closed();
+  },
+};
+
+/** What somebody else wrote is put in front of the person as soon as it is here. */
+export const Imports: Story = {
+  play: async ({ args }) => {
+    await userEvent.click(await screen.findByRole('button', { name: 'Import' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Import a skill' });
+    await userEvent.type(
+      within(dialog).getByRole('textbox', { name: 'Where it is' }),
+      'example/skills',
+    );
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Import' }));
+    await expect(api.importSkill).toHaveBeenCalledWith(args.gatewayUrl, {
+      repo: 'example/skills',
+      path: null,
+      gitRef: null,
+    });
+    await waitFor(() =>
+      expect(screen.getByRole('textbox', { name: 'Instructions' })).toHaveValue('Read me first.'),
+    );
+  },
+};
+
+export const BringsInAgain: Story = {
+  beforeEach: () => {
+    mocked(api.importSkill).mockResolvedValue(imported({ version: 2 }));
+  },
+  play: async ({ args }) => {
+    await choose('changelog', 'Bring in again');
+    await expect(api.importSkill).toHaveBeenCalledWith(args.gatewayUrl, {
+      repo: 'example/skills',
+      path: 'changelog',
+      gitRef: 'main',
+    });
+    await expect(await screen.findByText('changelog has not changed.')).toBeInTheDocument();
+  },
+};
+
+export const Deletes: Story = {
+  play: async ({ args }) => {
+    await choose('weekly-report', 'Delete');
+    const ask = await screen.findByRole('dialog');
+    await expect(api.deleteSkill).not.toHaveBeenCalled();
+    await userEvent.click(within(ask).getByRole('button', { name: 'Delete' }));
+    await expect(api.deleteSkill).toHaveBeenCalledWith(args.gatewayUrl, 'weekly-report');
+    await closed();
+    await waitFor(() => expect(screen.queryByText('weekly-report')).toBeNull());
+  },
+};
