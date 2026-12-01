@@ -112,19 +112,30 @@ export function OwnMessage({
       ? [{ label: 'Delete', icon: Trash2, danger: true, onSelect: () => setAsking(true) }]
       : []),
   ];
+  const menu = (place: string) =>
+    actions.length > 0 ? (
+      <span
+        className={`rounded-full opacity-0 transition-opacity group-focus-within/own:opacity-100 group-hover/own:opacity-100 has-data-popup-open:opacity-100 pointer-coarse:opacity-100 ${place}`}
+      >
+        <ActionMenu label="More about this message" actions={actions} />
+      </span>
+    ) : null;
   return (
-    <div className="group/own grid min-w-0 grid-cols-1 gap-0.5">
-      <div className="flex max-w-[85%] min-w-0 items-center justify-end gap-1 justify-self-end">
-        {actions.length > 0 ? (
-          <span className="opacity-0 transition-opacity group-focus-within/own:opacity-100 group-hover/own:opacity-100 has-data-popup-open:opacity-100 pointer-coarse:opacity-100">
-            <ActionMenu label="More about this message" actions={actions} />
-          </span>
-        ) : null}
-        <div className="grid min-w-0 grid-cols-1 justify-items-end gap-1.5">
+    <div className="group/own grid min-w-0 grid-cols-1 justify-items-end gap-1.5">
+      {children ? (
+        <div className="relative max-w-[85%] min-w-0">
           {children}
-          {text ? <p className={wide}>{text}</p> : null}
+          {/* With nothing said it has no line to be on. The right end of the first one always has a
+              file, however many there are. */}
+          {text ? null : menu('absolute top-2 right-2 bg-canvas/75')}
         </div>
-      </div>
+      ) : null}
+      {text ? (
+        <div className="flex max-w-[calc(85%+2.25rem)] min-w-0 items-center justify-end gap-1">
+          {menu('')}
+          <p className={wide}>{text}</p>
+        </div>
+      ) : null}
       {edited ? <p className="pr-3 text-right text-[11px] text-muted">Edited</p> : null}
       <ConfirmDialog
         open={asking}

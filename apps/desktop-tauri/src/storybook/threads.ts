@@ -25,6 +25,29 @@ export const picture = (type = 'image/png') => {
   return new File([Uint8Array.from(bytes, (char) => char.charCodeAt(0))], 'shot.png', { type });
 };
 
+/** An image with something in it, as one that was sent comes back. */
+export const drawing = (width = 900, height = 560) =>
+  new Promise<Blob>((resolve, reject) => {
+    const canvas = document.createElement('canvas');
+    canvas.width = width;
+    canvas.height = height;
+    const pen = canvas.getContext('2d');
+    if (!pen) return reject(new Error('nothing to draw with'));
+    const sky = pen.createLinearGradient(0, 0, 0, height);
+    sky.addColorStop(0, '#2b1b5a');
+    sky.addColorStop(0.6, '#e0637a');
+    sky.addColorStop(1, '#ffb36b');
+    pen.fillStyle = sky;
+    pen.fillRect(0, 0, width, height);
+    pen.fillStyle = '#ffe3a6';
+    pen.beginPath();
+    pen.arc(width / 2, height * 0.66, height * 0.16, 0, Math.PI * 2);
+    pen.fill();
+    pen.fillStyle = '#1b1238';
+    pen.fillRect(0, height * 0.72, width, height);
+    canvas.toBlob((blob) => (blob ? resolve(blob) : reject(new Error('not drawn'))), 'image/png');
+  });
+
 export const THREAD = 'thread-synthetic';
 const at = (second: number) => new Date(Date.UTC(2026, 0, 1, 0, 0, second)).toISOString();
 
@@ -167,7 +190,7 @@ export function mockThreads(messages: MessageView[] = [], runs: RunView[] = []) 
     return sent;
   });
   mocked(api.dropFile).mockResolvedValue(null);
-  mocked(api.readFile).mockImplementation(async () => picture());
+  mocked(api.readFile).mockImplementation(async () => drawing());
   mocked(api.postMessage).mockImplementation(async (_url, _id, text, clientKey, _agent, ids) => ({
     ...message(90, 'member', text, {
       clientKey,

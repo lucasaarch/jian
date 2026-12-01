@@ -1,30 +1,10 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
 import { expect, fn, mocked, screen, userEvent, waitFor, within } from 'storybook/test';
 import * as api from '../../platform/artifactsApi';
-import { artifact, FRAMES, mockArtifacts } from '../../storybook/artifacts';
+import { artifact, FRAMES, mockArtifacts, sources } from '../../storybook/artifacts';
 import { ArtifactsPage } from './ArtifactsPage';
 
 let gateways = 0;
-
-const sources: Record<string, string> = {
-  html: '<!doctype html><style>body{margin:0;height:100vh;display:grid;place-items:center;background:linear-gradient(135deg,#0b1020,#2a4bd8);color:#fff;font:700 120px system-ui}</style>Jian',
-  markdown:
-    '# Launch plan\n\nWhat is **left**:\n\n- the page\n- the post\n\n> Nothing goes out on a Friday.',
-  sheet: 'Service,Hours,Total\nEC2,720,=B2*0.1\nRDS,720,=B3*0.2\nTotal,,=SUM(C2:C3)',
-  deck: JSON.stringify({
-    slides: [
-      '<div style="height:100%;display:grid;place-items:center;background:#f3e9d2;font-size:120px">Pitch</div>',
-    ],
-  }),
-  mermaid: 'graph LR\n A[Message] --> B{Asked?} --> C[Answer]',
-  diagram: JSON.stringify({
-    nodes: [{ id: 'Panel' }, { id: 'Gateway' }, { id: 'Store' }],
-    edges: [
-      { from: 'Panel', to: 'Gateway' },
-      { from: 'Gateway', to: 'Store' },
-    ],
-  }),
-};
 
 const meta = {
   title: 'Components/Artifacts/All',

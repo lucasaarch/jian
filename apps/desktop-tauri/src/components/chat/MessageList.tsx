@@ -98,7 +98,9 @@ function Piece({
           onEdit={(text) => actions.onEdit(block.id, text)}
           onDelete={() => actions.onDelete(block.id)}
         >
-          <FileList gatewayUrl={gatewayUrl} threadId={threadId} files={block.files} />
+          {block.files.length > 0 ? (
+            <FileList gatewayUrl={gatewayUrl} threadId={threadId} files={block.files} />
+          ) : null}
         </OwnMessage>
       );
     case 'system':

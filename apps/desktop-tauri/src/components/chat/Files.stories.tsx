@@ -217,24 +217,108 @@ export const ModelReadsNoImages: Story = {
   },
 };
 
-/** One that is only its files is not written again, and is deleted with them. */
+const held = (count: number) =>
+  Array.from({ length: count }, (_, at) => ({
+    type: 'file' as const,
+    id: `att-${at + 1}`,
+    ...(at % 2 === 0
+      ? { name: 'site.zip', size: 4_200_000, mime: 'application/zip', kind: 'other' }
+      : { name: 'shot.png', size: 481_000, mime: 'image/png', kind: 'image' }),
+  }));
+const box = (element: Element) => element.getBoundingClientRect();
+const more = () => screen.getByRole('button', { name: 'More about this message' });
+const tiles = async (count: number) => {
+  await waitFor(() => expect(screen.getAllByRole('img', { name: 'shot.png' })).not.toHaveLength(0));
+  const found = screen.getAllByRole('button', { name: /^Download/ });
+  await expect(found).toHaveLength(count);
+  return found.map(box);
+};
+
+/** All are of one size, and what can be done to them is on one of them: nothing floats beside. */
 export const InTheConversation: Story = {
   beforeEach: () => {
-    const file = { type: 'file' as const, mime: 'application/zip', kind: 'other' };
-    const parts = [
-      { ...file, id: 'att-8', name: 'site.zip', size: 4_200_000 },
-      { ...file, id: 'att-9', name: 'shot.png', size: 70, mime: 'image/png', kind: 'image' },
-    ];
     gateway = mockThreads(
-      [message(1, 'member', '', { parts }), message(2, 'agent', 'I see a picture and an archive.')],
+      [message(1, 'member', '', { parts: held(2) }), message(2, 'agent', 'I see both.')],
       [run('done')],
     );
   },
   play: async () => {
-    await expect(await screen.findByText('4.2 MB')).toBeVisible();
-    await userEvent.click(screen.getByRole('button', { name: 'More about this message' }));
+    const [first, second] = await tiles(2);
+    await expect([first?.width, first?.height, first?.top]).toEqual([
+      second?.width,
+      second?.height,
+      second?.top,
+    ]);
+    const menu = box(more());
+    await expect(menu.left).toBeGreaterThan(second?.left ?? Number.POSITIVE_INFINITY);
+    await expect(menu.right).toBeLessThan(second?.right ?? 0);
+    await expect(menu.top).toBeGreaterThan(second?.top ?? Number.POSITIVE_INFINITY);
+    await expect(menu.bottom).toBeLessThan(second?.bottom ?? 0);
+    // One that is only its files is not written again, and is deleted with them.
+    await userEvent.click(more());
     await waitFor(() => expect(screen.getByRole('menuitem', { name: 'Delete' })).toBeVisible());
     await expect(screen.queryByRole('menuitem', { name: 'Edit' })).toBeNull();
+  },
+};
+
+/** In as many lines as they take, each ends where what the person says does. */
+export const ManyInTheConversation: Story = {
+  beforeEach: () => {
+    gateway = mockThreads(
+      [message(1, 'member', '', { parts: held(7) }), message(2, 'agent', 'I see them all.')],
+      [run('done')],
+    );
+  },
+  play: async () => {
+    const all = await tiles(7);
+    await expect(new Set(all.map(({ width, height }) => `${width}x${height}`)).size).toBe(1);
+    const tops = [...new Set(all.map(({ top }) => top))];
+    await expect(tops.length).toBeGreaterThan(1);
+    const ends = tops.map((line) =>
+      Math.max(...all.filter(({ top }) => top === line).map(({ right }) => right)),
+    );
+    await expect(new Set(ends).size).toBe(1);
+    // It is on the last one of the first line.
+    const menu = box(more());
+    const last = all.find(({ top, right }) => top === all[0]?.top && right === ends[0]);
+    await expect(menu.left).toBeGreaterThan(last?.left ?? Number.POSITIVE_INFINITY);
+    await expect(menu.bottom).toBeLessThan(last?.bottom ?? 0);
+  },
+};
+
+/** With something said, it is on the line of that, as in a message with no files. */
+export const WithWords: Story = {
+  beforeEach: () => {
+    const parts = [...held(2), { type: 'text' as const, text: 'What do you make of these?' }];
+    gateway = mockThreads(
+      [message(1, 'member', '', { parts }), message(2, 'agent', 'I see both.')],
+      [run('done')],
+    );
+  },
+  play: async () => {
+    const [, second] = await tiles(2);
+    const words = box(screen.getByText('What do you make of these?'));
+    const menu = box(more());
+    const middle = ({ top, height }: DOMRect) => top + height / 2;
+    await expect(Math.abs(middle(menu) - middle(words))).toBeLessThan(1);
+    await expect(menu.right).toBeLessThanOrEqual(words.left);
+    await expect(words.right).toBe(second?.right);
+    await expect(words.top).toBeGreaterThan(second?.bottom ?? Number.POSITIVE_INFINITY);
+  },
+};
+
+/** One image by itself is as it is. */
+export const OneImage: Story = {
+  beforeEach: () => {
+    gateway = mockThreads(
+      [message(1, 'member', '', { parts: held(2).slice(1) }), message(2, 'agent', 'A sunset.')],
+      [run('done')],
+    );
+  },
+  play: async () => {
+    const [image] = await tiles(1);
+    await waitFor(() => expect(image?.width).toBeGreaterThan(176));
+    await expect(box(more()).right).toBeLessThan(image?.right ?? 0);
   },
 };
 
