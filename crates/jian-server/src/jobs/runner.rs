@@ -280,7 +280,7 @@ async fn fill(shared: &Arc<Shared>) {
             }
         }
         let asked = places.len();
-        let held = shared.ownership.held();
+        let (claim, held) = shared.ownership.claiming().await;
         if asked == 0 || held.is_empty() {
             return;
         }
@@ -294,6 +294,7 @@ async fn fill(shared: &Arc<Shared>) {
                 shared.options.visibility,
             )
             .await;
+        drop(claim);
         let jobs = match claimed {
             Ok(jobs) => jobs,
             Err(error) => {

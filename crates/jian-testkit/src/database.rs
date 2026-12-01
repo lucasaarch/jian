@@ -225,3 +225,62 @@ impl Withheld {
         self.0.close().await.unwrap();
     }
 }
+
+/// Keeps anybody from taking or changing a job until it is let go of, as a database that is slow to
+/// answer does: a claim that was sent waits, and what it takes is what is there once it goes on.
+pub struct SlowJobs(sqlx::PgConnection, DatabaseUrl);
+
+impl SlowJobs {
+    /// Takes the queue, once whoever is writing to it is done.
+    pub async fn hold(url: &DatabaseUrl) -> Self {
+        use sqlx::Connection as _;
+        let mut conn = sqlx::PgConnection::connect(url.expose()).await.unwrap();
+        sqlx::raw_sql("BEGIN; LOCK TABLE platform.jobs IN EXCLUSIVE MODE")
+            .execute(&mut conn)
+            .await
+            .unwrap();
+        Self(conn, url.clone())
+    }
+
+    /// Returns once somebody waits for it.
+    pub async fn wanted(&self) {
+        use sqlx::Connection as _;
+        let mut conn = sqlx::PgConnection::connect(self.1.expose()).await.unwrap();
+        let wait = async {
+            loop {
+                let waiting: bool = sqlx::query_scalar(
+                    "SELECT EXISTS (SELECT 1 FROM pg_locks WHERE NOT granted \
+                     AND relation = 'platform.jobs'::regclass)",
+                )
+                .fetch_one(&mut conn)
+                .await
+                .unwrap();
+                if waiting {
+                    return;
+                }
+                tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+            }
+        };
+        tokio::time::timeout(std::time::Duration::from_secs(30), wait)
+            .await
+            .expect("nobody asked for a job");
+        conn.close().await.unwrap();
+    }
+
+    /// Makes `job` ready to be taken, and gives the queue back.
+    pub async fn release_with_ready(mut self, job: &jian_store::JobId) {
+        sqlx::query("UPDATE platform.jobs SET run_at = now() WHERE id = $1::text::uuid")
+            .bind(job.as_str())
+            .execute(&mut self.0)
+            .await
+            .unwrap();
+        self.release().await;
+    }
+
+    /// Gives the queue back.
+    pub async fn release(mut self) {
+        use sqlx::Connection as _;
+        sqlx::raw_sql("COMMIT").execute(&mut self.0).await.unwrap();
+        self.0.close().await.unwrap();
+    }
+}

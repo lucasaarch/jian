@@ -59,6 +59,8 @@ mod fakes;
 mod tenants;
 
 pub use cluster::{TestDatabase, unique};
-pub use database::{TestDb, Withheld, job_rows, master_keys, notify, shut_out, sql_error_code};
+pub use database::{
+    SlowJobs, TestDb, Withheld, job_rows, master_keys, notify, shut_out, sql_error_code,
+};
 pub use fakes::{FakeExecutor, FakeMachineScript, FakeProvider, Gate, Script, call, say};
 pub use tenants::{JOB_KIND, PASSWORD, SECRET_OWNER, SHARED_KEY, Side, TwoTenants};

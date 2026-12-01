@@ -21,6 +21,8 @@ struct Inner {
     /// One entry per slot; `None` for a slot this instance does not serve.
     leases: RwLock<Vec<Option<Lease>>>,
     draining: AtomicBool,
+    /// Held for reading from when the slots are read to when what was taken from them is known.
+    claims: tokio::sync::RwLock<()>,
     /// Counts the changes that took a slot away, so a waiting connection looks again.
     lost: watch::Sender<u64>,
 }
@@ -46,6 +48,7 @@ impl SlotOwnership {
             inner: Arc::new(Inner {
                 leases: RwLock::new(vec![None; usize::from(SLOT_COUNT)]),
                 draining: AtomicBool::new(false),
+                claims: tokio::sync::RwLock::new(()),
                 lost: watch::channel(0).0,
             }),
         }
@@ -103,6 +106,20 @@ impl SlotOwnership {
                 })
             })
             .collect()
+    }
+
+    /// The slots to claim from, and what holds the drain until the claim is answered: read alone,
+    /// they are still claimed from by a statement that reaches the database after the drain began.
+    pub(crate) async fn claiming(&self) -> (tokio::sync::RwLockReadGuard<'_, ()>, Vec<HeldSlot>) {
+        // First, so a drain that begins after the slots are read waits for this.
+        let claim = self.inner.claims.read().await;
+        (claim, self.held())
+    }
+
+    /// Resolves once every claim that had read the slots is answered. After
+    /// [`begin_drain`](Self::begin_drain), that is the last of them.
+    pub(crate) async fn claims_answered(&self) {
+        drop(self.inner.claims.write().await);
     }
 
     /// Whether the instance has been told to stop: it serves nothing and takes nothing back.

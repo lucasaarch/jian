@@ -466,6 +466,70 @@ async fn a_drain_lets_a_quick_job_finish_and_hands_back_the_one_it_had_to_stop()
     env.stop().await;
 }
 
+/// The claim is sent, the database is slow to answer it, and the drain begins meanwhile.
+#[tokio::test]
+async fn a_claim_on_its_way_when_the_drain_begins_takes_nothing_after_it() {
+    let env = Env::start().await;
+    let instance = Instance::start(&env).await;
+    let ctx = tenant(&instance.db, "alpha").await;
+    let started = Arc::new(AtomicUsize::new(0));
+    let begun = started.clone();
+    let runner = instance
+        .runner(
+            registry(handler(move |_| {
+                begun.fetch_add(1, Ordering::SeqCst);
+                Box::pin(async { Ok(()) })
+            })),
+            JobOptions {
+                // It claims when it is nudged, and not because of the clock.
+                poll_every: Duration::from_mins(10),
+                ..options()
+            },
+        )
+        .await;
+    // The first poll is at once, and this is past it.
+    let first = NewJob::new("test.work", json!({}));
+    let first = instance.db.enqueue_job(&ctx, first).await.unwrap().job.id;
+    wait_for(&instance.db, &first, JobState::Done).await;
+    // Not ready until the drain has begun.
+    let later = NewJob::new("test.work", json!({})).delayed(Duration::from_hours(1));
+    let later = instance.db.enqueue_job(&ctx, later).await.unwrap().job.id;
+
+    let slow = jian_testkit::SlowJobs::hold(&env.url).await;
+    jian_testkit::notify(&env.url, "jian_jobs", "").await;
+    slow.wanted().await;
+    let mut keeper = instance.keeper;
+    {
+        let drain = keeper.begin_drain();
+        tokio::pin!(drain);
+        if tokio::time::timeout(Duration::from_millis(500), &mut drain)
+            .await
+            .is_ok()
+        {
+            // The drain began, whatever was on its way.
+            slow.release_with_ready(&later).await;
+        } else {
+            slow.release().await;
+            drain.await;
+            let slow = jian_testkit::SlowJobs::hold(&env.url).await;
+            slow.release_with_ready(&later).await;
+        }
+    }
+    jian_testkit::notify(&env.url, "jian_jobs", "").await;
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    let aborted = runner
+        .shutdown(Instant::now() + Duration::from_secs(5))
+        .await;
+    assert_eq!(aborted, 0);
+    assert_eq!(state_of(&instance.db, &later).await, (JobState::Queued, 0));
+    assert_eq!(started.load(Ordering::SeqCst), 1);
+    keeper
+        .finish_drain(&JobRequeue::new(instance.db.clone()))
+        .await
+        .unwrap();
+    env.stop().await;
+}
+
 /// What a handler saw of the world while it ran one job.
 struct Seen {
     job_tenant: TenantId,

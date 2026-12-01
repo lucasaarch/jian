@@ -76,10 +76,12 @@ impl SlotKeeper {
 
     /// First half of a drain: stops serving every slot (so each open connection is told to
     /// reconnect), stops renewing and taking, and tells the others this instance no longer
-    /// counts. Leases stay until [`finish_drain`](Self::finish_drain), so that nobody else
-    /// serves a slot while this instance's connections are still closing.
+    /// counts. Once it returns no job is taken: a claim already sent is waited for. Leases stay
+    /// until [`finish_drain`](Self::finish_drain), so that nobody else serves a slot while this
+    /// instance's connections are still closing.
     pub async fn begin_drain(&mut self) {
         self.ownership.begin_drain();
+        self.ownership.claims_answered().await;
         self.stop.cancel();
         if let Some(task) = self.task.take() {
             // The loop only ends by being told to; a join error means it panicked, which the
