@@ -43,8 +43,8 @@ use jian_runtime::{
 };
 use jian_skills::Catalog;
 use jian_store::{
-    Database, NewEvent, Proactivity, RUN_FAILED_EVENT, Run, RunLease, RunOrigin, RunState,
-    StoreError, SubagentTier, TenantCtx,
+    Database, NewEvent, ObjectiveState, Proactivity, RUN_FAILED_EVENT, Run, RunLease, RunOrigin,
+    RunState, StoreError, SubagentTier, TenantCtx,
 };
 
 use serde_json::json;
@@ -61,7 +61,7 @@ use crate::people_tools::{people_tools, stranger_tools};
 use crate::plugins::Plugins;
 use crate::runs::run_view;
 use crate::subagents::{report_back, subagent_view};
-use crate::working::Working;
+use crate::working::{Ended, Left, Working};
 use crate::workspace::{announce_with, message_view};
 use crate::{JobContext, JobError, JobHandler, Model, ModelSource};
 
@@ -643,7 +643,7 @@ impl AgentRunner {
             if matches!(finish, Finish::Done) {
                 after_run(db, self.events.as_ref(), tenant, run).await;
             }
-            // Last, as nobody waits for it: it reads the conversation as the next turn would.
+            // Nobody waits for it: it reads the conversation as the next turn would.
             if let Some(model) = &model {
                 let point = model_ref(model).point();
                 let queued = queue_compaction_if_due(db, tenant, &run.thread, &run.agent, point);
@@ -651,6 +651,11 @@ impl AgentRunner {
                     tracing::warn!(%error, "could not check whether the thread needs a summary");
                 }
             }
+        }
+        if self.working.heard()
+            && let Err(error) = self.tell_the_host(db, tenant, run, &finish).await
+        {
+            tracing::warn!(%error, "could not tell the host what a run left");
         }
         if let Finish::Failed(why) = &finish {
             tell_the_agent_it_failed(db, tenant, run, why).await;
@@ -666,6 +671,66 @@ impl AgentRunner {
                 say_on_schedule(db, tenant, run, error).await;
             }
         }
+    }
+}
+
+impl AgentRunner {
+    /// Says what a run that ended left for the person. Nothing of one that goes on by itself, that
+    /// works for another, that said nothing, or that is of a chat somewhere else.
+    async fn tell_the_host(
+        &self,
+        db: &Database,
+        tenant: &TenantCtx,
+        run: &Run,
+        finish: &Finish,
+    ) -> Result<(), StoreError> {
+        if matches!(run.origin, RunOrigin::Subagent | RunOrigin::Stranger)
+            || !matches!(
+                db.thread_kind(tenant, &run.thread).await?,
+                Some(ThreadKind::Dm | ThreadKind::Group)
+            )
+        {
+            return Ok(());
+        }
+        let (thread, agent) = (&run.thread, &run.agent);
+        let left = match finish {
+            Finish::Asked => db
+                .run_call(tenant, thread, agent, &run.id, ASK)
+                .await?
+                .and_then(|input| {
+                    let input: serde_json::Value = serde_json::from_str(&input).ok()?;
+                    let asked = input["questions"][0]["question"].as_str()?;
+                    Some(Left::Asked(asked.to_owned()))
+                }),
+            // The objective is still open: another run is on its way.
+            Finish::Done
+                if db
+                    .objective(tenant, thread, agent)
+                    .await?
+                    .is_some_and(|objective| objective.state == ObjectiveState::Open) =>
+            {
+                None
+            }
+            Finish::Done => db
+                .run_answer(tenant, thread, agent, &run.id)
+                .await?
+                .map(Left::Said),
+            // Nobody asked for it, and the agent is told.
+            Finish::Failed(_) if run.origin == RunOrigin::Wake => None,
+            Finish::Failed(why) => Some(Left::Failed(why.clone())),
+            Finish::Waiting | Finish::Stopped => None,
+        };
+        let Some(left) = left else { return Ok(()) };
+        let Some(known) = db.agent_for_run(tenant, agent).await? else {
+            return Ok(());
+        };
+        self.working.ended(Ended {
+            agent: agent.to_string(),
+            name: known.name,
+            thread: thread.to_string(),
+            left,
+        });
+        Ok(())
     }
 }
 

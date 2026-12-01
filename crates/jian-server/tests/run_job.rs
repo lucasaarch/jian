@@ -16,7 +16,8 @@ use jian_protocol::client::{Delta, DeltaPayload, Topic};
 use jian_protocol::runs::RunStateView;
 use jian_runtime::RunConfig;
 use jian_server::{
-    AgentRunner, EventBus, JobContext, JobHandler, MemoryEventBus, Model, ModelSource, RUN_KIND,
+    AgentRunner, Ended, EventBus, JobContext, JobHandler, Left, MemoryEventBus, Model, ModelSource,
+    RUN_KIND, Working,
 };
 use jian_store::{
     AgentModel, Database, DatabaseSource, NewAgent, NewJob, NewMessage, NewThread, Run, RunOrigin,
@@ -1268,4 +1269,98 @@ async fn a_model_that_calls_no_tools_is_offered_none_and_answers() {
         "{prompt}"
     );
     test.stop().await;
+}
+
+/// What the host of the gateway hears of the runs of one thread, one after another as the queue
+/// would run them, with an objective in it or not.
+async fn left_by(turns: Vec<Vec<Script>>, objective: bool, origin: RunOrigin) -> Vec<Ended> {
+    let test = TestDb::start(env!("CARGO_TARGET_TMPDIR")).await;
+    let a = TwoTenants::seed(&test.db).await.a;
+    let w = world(&test, &a).await;
+    if objective {
+        let by = Some(&a.admin.account_id);
+        test.db
+            .set_objective(&a.ctx, &w.thread, &w.run.agent, "ship it", by)
+            .await
+            .unwrap();
+    }
+    if origin != RunOrigin::Message {
+        test.db
+            .set_run_state(&a.ctx, &w.run.id, RunState::Stopped, None)
+            .await
+            .unwrap();
+        test.db
+            .start_run(&a.ctx, &w.thread, &w.run.agent, None, 1, origin)
+            .await
+            .unwrap();
+    }
+    let mut models = Source::default();
+    models.0.insert(
+        a.id.to_string(),
+        Arc::new(Shared(FakeProvider::new(turns))) as Arc<dyn Provider>,
+    );
+    let working = Working::default();
+    let mut ends = working.ends();
+    let runner = AgentRunner::new(
+        Arc::new(models),
+        FakeExecutor::new(FakeMachineScript::default()),
+        Arc::new(MemoryEventBus::new()),
+    )
+    .with_working(working.clone());
+    let queued = |runs: Vec<Run>| runs.into_iter().find(|run| run.state == RunState::Queued);
+    while let Some(run) = queued(test.db.list_runs(&a.ctx, &w.thread, 50).await.unwrap()) {
+        runner.handle(context(&test, &a, &run).await).await.unwrap();
+    }
+    drop((runner, working));
+    let mut heard = Vec::new();
+    while let Some(ended) = ends.next().await {
+        assert_eq!(ended.name, "pear");
+        assert_eq!(ended.agent, w.run.agent.to_string());
+        assert_eq!(ended.thread, w.thread.to_string());
+        heard.push(ended);
+    }
+    test.stop().await;
+    heard
+}
+
+fn refused() -> Vec<Vec<Script>> {
+    vec![vec![Script::Fail(LlmError::Auth)]]
+}
+
+#[tokio::test]
+async fn the_host_hears_what_a_run_left_for_the_person() {
+    let left = |ends: Vec<Ended>| ends.into_iter().map(|e| e.left).collect::<Vec<_>>();
+    let said = left(left_by(vec![say("It is **done**.")], false, RunOrigin::Message).await);
+    assert_eq!(said, [Left::Said("It is **done**.".to_owned())]);
+
+    let question = json!({
+        "question": "Ship it today?",
+        "options": [{ "label": "Yes" }, { "label": "No" }]
+    });
+    let asks = vec![call("c1", "ask", json!({ "questions": [question] }))];
+    let asked = left(left_by(asks, false, RunOrigin::Message).await);
+    assert_eq!(asked, [Left::Asked("Ship it today?".to_owned())]);
+
+    let failed = left(left_by(refused(), false, RunOrigin::Message).await);
+    assert!(matches!(failed[..], [Left::Failed(_)]), "{failed:?}");
+}
+
+/// Told of each run of an objective, the person would be told of nothing but that it goes on.
+#[tokio::test]
+async fn the_host_hears_of_an_objective_once_it_is_over() {
+    let turns = vec![
+        say("on it"),
+        call("c1", "complete_objective", json!({ "note": "sent" })),
+        say("all done"),
+    ];
+    let ends = left_by(turns, true, RunOrigin::Message).await;
+    let left: Vec<_> = ends.into_iter().map(|e| e.left).collect();
+    assert_eq!(left, [Left::Said("all done".to_owned())]);
+}
+
+#[tokio::test]
+async fn the_host_hears_no_failure_of_what_nobody_asked_for() {
+    assert_eq!(left_by(refused(), false, RunOrigin::Wake).await, []);
+    let failed = left_by(refused(), false, RunOrigin::Schedule).await;
+    assert!(matches!(failed[..], [_]), "{failed:?}");
 }

@@ -26,5 +26,10 @@ export const keys = {
   model: (url: string, agentId: string) => ['gateway', url, 'models', agentId] as const,
 };
 
+/** What went wrong, as it is said: the app's own commands fail with no more than that. */
 export const messageOf = (error: unknown) =>
-  error instanceof Error ? error.message : 'Something went wrong. Try again.';
+  error instanceof Error
+    ? error.message
+    : typeof error === 'string' && error
+      ? error
+      : 'Something went wrong. Try again.';

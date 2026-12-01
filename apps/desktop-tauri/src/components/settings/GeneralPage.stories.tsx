@@ -17,7 +17,11 @@ const meta = {
       </div>
     ),
   ],
-  beforeEach: mockWeb,
+  beforeEach: () => {
+    mockWeb();
+    mocked(desktop.notifies).mockResolvedValue(true);
+    mocked(desktop.setNotifies).mockReset();
+  },
 } satisfies Meta<typeof GeneralPage>;
 
 export default meta;
@@ -62,5 +66,43 @@ export const LoginRefused: Story = {
     await userEvent.click(login);
     await expect(await screen.findByText('The system did not allow it.')).toBeInTheDocument();
     await expect(login).not.toBeChecked();
+  },
+};
+
+export const TurnsNotificationsOff: Story = {
+  beforeEach: () => {
+    mockTauri('macos');
+    let on = true;
+    mocked(desktop.opensAtLogin).mockResolvedValue(false);
+    mocked(desktop.notifies).mockImplementation(async () => on);
+    mocked(desktop.setNotifies).mockImplementation(async (next) => {
+      on = next;
+    });
+  },
+  play: async () => {
+    const sign = await screen.findByRole('switch', { name: 'Notifications' });
+    await waitFor(() => expect(sign).toBeChecked());
+    await userEvent.click(sign);
+    await waitFor(() => expect(sign).not.toBeChecked());
+    await expect(mocked(desktop.setNotifies).mock.lastCall?.[0]).toBe(false);
+  },
+};
+
+/** The system's answer is what counts, and is said as it is. */
+export const NotificationsRefused: Story = {
+  beforeEach: () => {
+    mockTauri('macos');
+    mocked(desktop.opensAtLogin).mockResolvedValue(false);
+    mocked(desktop.notifies).mockResolvedValue(false);
+    mocked(desktop.setNotifies).mockRejectedValue(
+      "Notifications of Jian are off in the system's settings.",
+    );
+  },
+  play: async () => {
+    const sign = await screen.findByRole('switch', { name: 'Notifications' });
+    await waitFor(() => expect(sign).toBeEnabled());
+    await userEvent.click(sign);
+    await expect(await screen.findByText(/off in the system's settings/)).toBeInTheDocument();
+    await waitFor(() => expect(sign).not.toBeChecked());
   },
 };

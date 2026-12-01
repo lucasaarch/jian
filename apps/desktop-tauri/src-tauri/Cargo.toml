@@ -12,10 +12,17 @@ tauri-build.workspace = true
 [dependencies]
 jian = { workspace = true, features = ["local"] }
 keepawake.workspace = true
+serde.workspace = true
 tauri = { workspace = true, features = ["tray-icon"] }
 tauri-plugin-autostart.workspace = true
 tauri-plugin-opener.workspace = true
 tauri-plugin-single-instance.workspace = true
-tokio.workspace = true
+tokio = { workspace = true, features = ["sync", "time"] }
 tracing.workspace = true
 tokio-util.workspace = true
+
+[target.'cfg(target_os = "macos")'.dependencies]
+mac-usernotifications.workspace = true
+
+[target.'cfg(not(target_os = "macos"))'.dependencies]
+notify-rust.workspace = true

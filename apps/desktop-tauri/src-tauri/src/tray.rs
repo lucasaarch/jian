@@ -21,7 +21,10 @@ pub fn start(app: &AppHandle, working: WorkingWatch) -> tauri::Result<()> {
     }
     std::thread::Builder::new()
         .name("jian-working".into())
-        .spawn(move || tauri::async_runtime::block_on(follow(status, working)))?;
+        .spawn({
+            let app = app.clone();
+            move || tauri::async_runtime::block_on(follow(app, status, working))
+        })?;
     Ok(())
 }
 
@@ -76,10 +79,15 @@ fn said(agents: usize) -> String {
 
 /// Says who is at work and, while anybody is, keeps the computer from sleeping by itself. In a
 /// thread of its own: on Windows what keeps it awake belongs to the thread that asked.
-async fn follow(status: MenuItem<tauri::Wry>, mut working: WorkingWatch) {
+async fn follow(app: AppHandle, status: MenuItem<tauri::Wry>, mut working: WorkingWatch) {
     let mut awake: Option<KeepAwake> = None;
+    let mut agents = 0;
     loop {
-        let agents = working.agents();
+        let before = agents;
+        agents = working.agents();
+        if before == 0 && agents > 0 {
+            crate::notices::ask(&app);
+        }
         let _ = status.set_text(said(agents));
         if agents == 0 {
             awake = None;

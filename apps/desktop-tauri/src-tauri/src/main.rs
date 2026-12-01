@@ -1,6 +1,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod gateway;
+mod notices;
 mod tray;
 mod window;
 
@@ -26,7 +27,9 @@ fn main() {
         .invoke_handler(tauri::generate_handler![
             jian_desktop_tauri::commands::get_platform,
             jian_desktop_tauri::commands::save_download,
-            window::drawn
+            window::drawn,
+            notices::notifies,
+            notices::set_notifies
         ])
         .setup(|app| {
             #[cfg(not(target_os = "macos"))]
@@ -36,14 +39,17 @@ fn main() {
 
             let working = Working::default();
             tray::start(app.handle(), working.watch())?;
+            notices::start(app.handle(), working.ends());
             app.manage(gateway::Gateway::start(working)?);
             Ok(())
         })
-        .on_window_event(|window, event| {
-            if let WindowEvent::CloseRequested { api, .. } = event {
+        .on_window_event(|window, event| match event {
+            WindowEvent::CloseRequested { api, .. } => {
                 api.prevent_close();
                 window::close(window);
             }
+            WindowEvent::Focused(true) => notices::clear(),
+            _ => {}
         })
         .build(tauri::generate_context!())
         .expect("failed to start Jian Desktop")

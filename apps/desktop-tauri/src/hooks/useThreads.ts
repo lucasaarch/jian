@@ -14,7 +14,7 @@ import {
   useQuery,
   useQueryClient,
 } from '@tanstack/react-query';
-import { useEffect } from 'react';
+import { useEffect, useEffectEvent } from 'react';
 import { toast } from 'sonner';
 import { type Activity, refreshedActivity, withMessage, withThread } from '../lib/activity';
 import { type MachineChoice, workOn } from '../lib/machines';
@@ -30,6 +30,7 @@ import {
   withMessages,
   withRun,
 } from '../lib/thread';
+import { onOpenThread } from '../platform/desktop';
 import { readMe } from '../platform/gatewayApi';
 import { followThreads } from '../platform/gatewaySocket';
 import {
@@ -55,6 +56,7 @@ import {
 import { isTalking, useChatStore } from '../stores/chatStore';
 import { useSeenStore } from '../stores/seenStore';
 import { keys, messageOf } from './threadKeys';
+import { useTauri } from './useTauri';
 
 /** What ends only by being told so. */
 const isGoingOn = (kind: ActivityKind | undefined) => kind === 'summarizing' || kind === 'retrying';
@@ -265,6 +267,26 @@ export const useHomes = (gatewayUrl: string, agentIds: string[]) =>
     queries: agentIds.map((id) => homeQuery(gatewayUrl, id)),
     combine: (homes) => new Map(homes.map(({ data }, at) => [agentIds[at], data])),
   });
+
+/** Leads to the conversation the person asked for in what the system told of it. */
+export function useNotices(gatewayUrl: string, onOpen: (place: string) => void) {
+  const { tauri } = useTauri();
+  const client = useQueryClient();
+  const open = useEffectEvent(async (agentId: string, threadId: string) => {
+    // Its home goes by the agent alone. Not known to be it, it is found all the same.
+    const home = await client.fetchQuery(homeQuery(gatewayUrl, agentId)).catch(() => undefined);
+    onOpen(home?.id === threadId ? agentId : `${agentId}/${threadId}`);
+  });
+
+  useEffect(() => {
+    if (!tauri) return;
+    const listening = onOpenThread(({ agentId, threadId }) => void open(agentId, threadId));
+    listening.catch((error: unknown) => {
+      console.error('Could not hear of the notifications that are opened.', error);
+    });
+    return () => void listening.then((stop) => stop()).catch(() => {});
+  }, [tauri]);
+}
 
 /** What goes on in every conversation. Kept up to date by {@link useLiveThreads}. */
 export function useActivity(gatewayUrl: string) {

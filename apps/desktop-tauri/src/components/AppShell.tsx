@@ -2,7 +2,7 @@ import type { AgentSummary, GatewayMode } from '@jian/protocol';
 import { type LucideIcon, Settings2, Shapes } from 'lucide-react';
 import { useEffect, useEffectEvent, useState } from 'react';
 import { useNavigation } from '../hooks/useNavigation';
-import { useActivity, useLiveThreads, useLooking } from '../hooks/useThreads';
+import { useActivity, useLiveThreads, useLooking, useNotices } from '../hooks/useThreads';
 import { contentPlace, whereOf } from '../lib/places';
 import { mac } from '../lib/platform';
 import { useShellStore } from '../stores/shellStore';
@@ -44,6 +44,7 @@ export function AppShell({
 }) {
   useLiveThreads(gatewayUrl);
   const navigation = useNavigation<string>(initialPlace ?? agents[0]?.id ?? '');
+  useNotices(gatewayUrl, navigation.go);
   const { root, agentId, part, folderId, page } = whereOf(navigation.place);
   const settingsOpen = root === 'settings';
   const artifactsOpen = root === 'artifacts';

@@ -534,6 +534,23 @@ impl Database {
             .await
     }
 
+    /// What run `run` last called `tool` with in `thread`, as JSON text.
+    pub async fn run_call(
+        &self,
+        ctx: &TenantCtx,
+        thread: &ThreadId,
+        agent: &AgentId,
+        run: &str,
+        tool: &str,
+    ) -> Result<Option<String>, StoreError> {
+        let key = format!("run:{run}:");
+        let messages = self.newest_parts(ctx, thread, agent, &key).await?;
+        Ok(messages.into_iter().flatten().find_map(|part| match part {
+            MessagePart::ToolCall { name, input, .. } if name == tool => Some(input),
+            _ => None,
+        }))
+    }
+
     async fn answer_with_key(
         &self,
         ctx: &TenantCtx,
@@ -541,6 +558,29 @@ impl Database {
         agent: &AgentId,
         key_prefix: &str,
     ) -> Result<Option<String>, StoreError> {
+        for parts in self.newest_parts(ctx, thread, agent, key_prefix).await? {
+            let texts: Vec<String> = parts
+                .into_iter()
+                .filter_map(|part| match part {
+                    MessagePart::Text(text) if !text.trim().is_empty() => Some(text),
+                    _ => None,
+                })
+                .collect();
+            if !texts.is_empty() {
+                return Ok(Some(texts.join("\n\n")));
+            }
+        }
+        Ok(None)
+    }
+
+    /// The agent's newest messages in `thread` whose key starts with `key_prefix`, newest first.
+    async fn newest_parts(
+        &self,
+        ctx: &TenantCtx,
+        thread: &ThreadId,
+        agent: &AgentId,
+        key_prefix: &str,
+    ) -> Result<Vec<Vec<MessagePart>>, StoreError> {
         let mut tx = self.begin(ctx).await?;
         let rows: Vec<String> = sqlx::query_scalar(
             "SELECT parts::text FROM messages \
@@ -554,18 +594,8 @@ impl Database {
         .fetch_all(&mut *tx)
         .await
         .map_err(StoreError::query("read an agent's last answer"))?;
-        for parts in rows {
-            let texts: Vec<String> = decode_parts(&parts)?
-                .into_iter()
-                .filter_map(|part| match part {
-                    MessagePart::Text(text) if !text.trim().is_empty() => Some(text),
-                    _ => None,
-                })
-                .collect();
-            if !texts.is_empty() {
-                return Ok(Some(texts.join("\n\n")));
-            }
-        }
-        Ok(None)
+        rows.iter()
+            .map(|parts| Ok(decode_parts(parts)?.into_iter().collect()))
+            .collect()
     }
 }

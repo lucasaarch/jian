@@ -111,6 +111,9 @@ tauri-plugin-autostart = "2"
 tauri-plugin-opener = "2"
 tauri-plugin-single-instance = "2"
 # Keeps the computer from sleeping while an agent of the desktop app works.
+# The system's notices of the desktop app: the way of macOS that is not deprecated, and the others'.
+mac-usernotifications = { version = "0.3.1", default-features = false }
+notify-rust = "4.19"
 keepawake = { version = "0.6.1", default-features = false }
 tauri-build = "2"
 tracing = "0.1"

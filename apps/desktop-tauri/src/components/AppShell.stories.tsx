@@ -2,12 +2,13 @@ import type { AgentSummary } from '@jian/protocol';
 import type { Meta, StoryObj } from '@storybook/react-vite';
 import { expect, fireEvent, fn, mocked, screen, userEvent, waitFor, within } from 'storybook/test';
 import { mac } from '../lib/platform';
+import { onOpenThread } from '../platform/desktop';
 import { loadGatewaySetup } from '../platform/gatewayApi';
 import { listMemories } from '../platform/memoriesApi';
 import { useShellStore } from '../stores/shellStore';
 import { artifact, mockArtifacts } from '../storybook/artifacts';
 import { mockTauri } from '../storybook/tauri';
-import { message, mockThreads, run } from '../storybook/threads';
+import { message, mockThreads, run, THREAD } from '../storybook/threads';
 import { AppShell } from './AppShell';
 
 const mira: AgentSummary = {
@@ -151,6 +152,30 @@ export const OpensWork: Story = {
     await waitFor(() => expect(canvas.getByText('Mira › Fix the import')).toBeVisible());
     await userEvent.click(canvas.getByRole('button', { name: 'Back' }));
     await waitFor(() => expect(canvas.getByRole('heading', { name: 'Mira' })).toBeVisible());
+  },
+};
+
+let opened: (place: { agentId: string; threadId: string }) => void = () => {};
+
+/** What the system told of is where it leads: an agent's home by the agent, the rest by themselves. */
+export const OpensWhatWasTold: Story = {
+  beforeEach: () => {
+    mockTauri('macos');
+    mockThreads();
+    mocked(onOpenThread).mockImplementation(async (open) => {
+      opened = open;
+      return () => {};
+    });
+  },
+  play: async ({ canvas }) => {
+    await waitFor(() => expect(onOpenThread).toHaveBeenCalled());
+    const theo = 'agent-synthetic-2';
+    opened({ agentId: theo, threadId: `${THREAD}-${theo}` });
+    await waitFor(() =>
+      expect(canvas.getByRole('button', { name: /^Theo/ })).toHaveAttribute('aria-current', 'page'),
+    );
+    opened({ agentId: mira.id, threadId: 'elsewhere' });
+    await waitFor(() => expect(canvas.getByText('Mira › Untitled')).toBeVisible());
   },
 };
 

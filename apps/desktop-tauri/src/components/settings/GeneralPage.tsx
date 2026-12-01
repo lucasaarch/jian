@@ -1,3 +1,4 @@
+import { useNotifies } from '../../hooks/useNotifies';
 import { useOpenAtLogin } from '../../hooks/useOpenAtLogin';
 import { useTauri } from '../../hooks/useTauri';
 import { type ThemeChoice, useThemeStore } from '../../stores/themeStore';
@@ -35,9 +36,21 @@ export function GeneralPage({ gatewayUrl }: { gatewayUrl: string }) {
 /** How the app goes on without its window. */
 function Background() {
   const { open, set } = useOpenAtLogin();
+  const notices = useNotifies();
 
   return (
     <Group title="In the background" note="Closing the window leaves your agents working.">
+      <Row
+        title="Notifications"
+        note="When an agent answers, asks you something or fails while Jian is not in front."
+      >
+        <Switch
+          label="Notifications"
+          checked={notices.on ?? false}
+          disabled={notices.on === undefined}
+          onChange={notices.set}
+        />
+      </Row>
       <Row title="Open at login" note="Jian starts without its window when you sign in.">
         <Switch
           label="Open at login"

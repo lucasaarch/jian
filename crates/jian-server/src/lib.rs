@@ -225,7 +225,7 @@ pub use schedule_run_job::{SCHEDULE_RUN_KIND, ScheduleRunner, dispatch_tick};
 pub use slack::{SLACK_EVENT_KIND, SlackEventHandler};
 pub use slots::{DrainReport, NoRunQueue, RunRequeue, SlotKeeper, SlotOwnership};
 pub use wake_job::{AGENT_WAKE_KIND, AgentWaker, NowMs, SETTLE_MS, round_tick, tick as wake_tick};
-pub use working::{Working, WorkingWatch};
+pub use working::{Ended, EndedWatch, Left, Working, WorkingWatch};
 
 /// The routes `router` serves. Keep this in step with `router` and the edition capability tests.
 pub const ROUTES: &[&str] = &[

@@ -41,7 +41,7 @@ use jian_server::{SLACK_EVENT_KIND, SlackEventHandler};
 /// How long requests and jobs may drain after the host asks the gateway to stop.
 const DRAIN_DEADLINE: Duration = Duration::from_secs(8);
 
-pub use jian_server::{Working, WorkingWatch};
+pub use jian_server::{Ended, EndedWatch, Left, Working, WorkingWatch};
 
 /// Bound blocking work because a password hash holds tens of MiB while it runs.
 pub const MAX_BLOCKING_THREADS: usize = 32;

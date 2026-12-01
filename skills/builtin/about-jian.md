@@ -76,6 +76,9 @@ model providers directly, and a server only if they choose to run one.
   when it is quit, with Quit Jian in the menu bar or tray. Settings, General has Open at login. Quitting
   ends what agents are doing within seconds. While one works the computer does not go to sleep by
   itself; asleep, it runs nothing.
+- While the desktop app is not in front, the system notifies of what an agent leaves there: its answer,
+  its question, or why it could not go on. An objective is told of once it is over. Opening one leads to
+  the conversation. They are switched off under Settings, General.
 - In the app an agent's memories, skills and schedules are under its settings, and the library of
   skills is under Settings, Skills.
 
