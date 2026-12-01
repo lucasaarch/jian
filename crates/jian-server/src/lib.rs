@@ -390,12 +390,12 @@ pub const ROUTES: &[&str] = &[
     "POST /v1/artifact-folders (a member)",
     "PATCH /v1/artifact-folders/{id} (its maker or an admin)",
     "DELETE /v1/artifact-folders/{id} (its maker or an admin)",
-    "GET /v1/agents/{id}/schedules (a member who sees the agent)",
+    "GET /v1/agents/{id}/schedules (a member who sees the agent; their own and those of their threads, or all for who manages it)",
     "POST /v1/agents/{id}/schedules (a member who sees the agent)",
-    "GET /v1/agents/{id}/schedules/{scheduleId} (a member who sees the agent)",
-    "PATCH /v1/agents/{id}/schedules/{scheduleId} (a member who sees the agent)",
-    "DELETE /v1/agents/{id}/schedules/{scheduleId} (a member who sees the agent)",
-    "GET /v1/agents/{id}/inbox (a member who sees the agent)",
+    "GET /v1/agents/{id}/schedules/{scheduleId} (a member who sees the agent; as in the list)",
+    "PATCH /v1/agents/{id}/schedules/{scheduleId} (who made it, or who manages the agent)",
+    "DELETE /v1/agents/{id}/schedules/{scheduleId} (who made it, or who manages the agent)",
+    "GET /v1/agents/{id}/inbox (a member who manages the agent)",
     #[cfg(feature = "channels")]
     "GET /v1/agents/{id}/channels (a member who sees the agent)",
     #[cfg(feature = "channels")]

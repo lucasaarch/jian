@@ -1,6 +1,6 @@
 //! Schedules through the gateway: that tenant B reaches none of tenant A's schedules or inbox,
-//! that a due schedule is queued once and fires into its own agent's inbox once, and that a
-//! one-shot is done after it.
+//! that a due schedule is queued once and fires into its own agent's inbox once, that a one-shot is
+//! done after it, and that a member who does not manage the agent has their own schedules alone.
 
 use serde_json::{Value, json};
 
@@ -159,4 +159,98 @@ async fn a_schedule_fires_into_its_agents_inbox_once_and_never_into_another_tena
         0,
         "B's job was queued already"
     );
+}
+
+/// A schedule is an instruction the agent carries out with every tool it has, in the conversation of
+/// whoever made it: to read it is to read theirs, and to rewrite it is to speak for them.
+#[tokio::test]
+async fn who_does_not_manage_an_agent_has_the_schedules_they_made_and_reads_those_of_their_threads()
+{
+    let (gateway, tenants) = start(open_settings()).await;
+    let side = &tenants.a;
+    let (admin, x, y) = (
+        &side.admin_session,
+        &side.member_session,
+        &side.peer_session,
+    );
+    let post = async |path: &str, token: &str, body: Value| {
+        let (status, made) = call(&gateway, "POST", path, token, Some(body)).await;
+        assert!(matches!(status, 200 | 201), "{path}: {status} {made}");
+        id(&made)
+    };
+    let agent = json!({ "name": "clock", "visibility": "workspace" });
+    let agent = post("/v1/agents", admin, agent).await;
+    let base = format!("/v1/agents/{agent}");
+    let schedules = format!("{base}/schedules");
+    let group = json!({
+        "kind": "group", "title": "Both", "agents": [agent],
+        "members": [side.member.account_id.to_string()],
+    });
+    let group = post("/v1/threads", admin, group).await;
+    let new = |name: &str, thread: Option<&str>| json!({ "name": name, "instruction": format!("do {name}"), "cron": "0 9 * * *", "thread": thread });
+    let private = post(&schedules, admin, new("private", None)).await;
+    let shared = post(&schedules, admin, new("shared", Some(&group))).await;
+    let own = post(&schedules, x, new("own", None)).await;
+    let theirs = post(&schedules, y, new("theirs", None)).await;
+    let names = async |token: &str| -> Vec<String> {
+        let (status, page) = call(&gateway, "GET", &schedules, token, None).await;
+        assert_eq!(status, 200, "{page}");
+        let items = page["items"].as_array().unwrap();
+        items
+            .iter()
+            .map(|s| s["name"].as_str().unwrap().to_owned())
+            .collect()
+    };
+
+    // Who manages it has all of them.
+    assert_eq!(names(admin).await, ["private", "shared", "own", "theirs"]);
+    assert_eq!(names(x).await, ["shared", "own"]);
+    assert_eq!(names(y).await, ["theirs"]);
+
+    let at = |schedule: &str| format!("{schedules}/{schedule}");
+    let patch = Some(json!({ "instruction": "mine now" }));
+    // What is none of theirs is as if it were not there.
+    for method in ["GET", "PATCH", "DELETE"] {
+        let body = patch.clone().filter(|_| method == "PATCH");
+        let never = call(&gateway, method, &at("sch_never"), x, body.clone()).await;
+        assert_eq!(never.0, 404);
+        for other in [&private, &theirs] {
+            let got = call(&gateway, method, &at(other), x, body.clone()).await;
+            assert_eq!(got, never, "{method} {other}");
+        }
+    }
+    // One of a thread of theirs they read, and leave as it is.
+    let read = call(&gateway, "GET", &at(&shared), x, None).await;
+    assert_eq!((read.0, &read.1["instruction"]), (200, &json!("do shared")));
+    for (method, body) in [("PATCH", patch.clone()), ("DELETE", None)] {
+        let got = call(&gateway, method, &at(&shared), x, body).await;
+        assert_eq!(got.0, 403, "{method}: {}", got.1);
+    }
+    // Nor do they get one by making it, in a thread they do not see.
+    let dm = json!({ "kind": "dm", "agents": [agent] });
+    let dm = post("/v1/threads", admin, dm).await;
+    let made = call(&gateway, "POST", &schedules, x, Some(new("x", Some(&dm)))).await;
+    assert_eq!(made.0, 404, "{}", made.1);
+    // Their own is theirs to change, and the manager's too.
+    for token in [x, admin] {
+        let got = call(&gateway, "PATCH", &at(&own), token, patch.clone()).await;
+        assert_eq!((got.0, &got.1["instruction"]), (200, &json!("mine now")));
+    }
+    assert_eq!(call(&gateway, "DELETE", &at(&own), x, None).await.0, 204);
+
+    // The inbox holds what others told the agent: it is for who manages it.
+    let inbox = format!("{base}/inbox");
+    assert_eq!(call(&gateway, "GET", &inbox, x, None).await.0, 403);
+    assert_eq!(call(&gateway, "GET", &inbox, admin, None).await.0, 200);
+
+    // Nothing of the others' was touched.
+    for (schedule, name) in [
+        (&private, "private"),
+        (&shared, "shared"),
+        (&theirs, "theirs"),
+    ] {
+        let (_, kept) = call(&gateway, "GET", &at(schedule), admin, None).await;
+        assert_eq!(kept["instruction"], format!("do {name}"));
+    }
+    gateway.stop().await;
 }
