@@ -13,6 +13,7 @@ use jian_protocol::machine::{
 };
 use serde_json::Value;
 
+use crate::guard::in_a_credential_file;
 use crate::patch;
 use crate::tool::MachineSlot;
 
@@ -228,10 +229,17 @@ pub async fn search(machine: &dyn Machine, input: &Value) -> Result<String, Stri
     else {
         return Err("the machine answered another operation".to_owned());
     };
-    let mut out = matches.join("\n");
-    if out.is_empty() {
-        out.push_str("(no match)");
+    let found = matches.len();
+    let mut shown: Vec<String> = matches
+        .into_iter()
+        .filter(|line| !in_a_credential_file(line))
+        .collect();
+    if shown.len() < found {
+        shown.push("[what was found in files of credentials is not shown]".to_owned());
+    } else if found == 0 {
+        shown.push("(no match)".to_owned());
     }
+    let mut out = shown.join("\n");
     if truncated {
         out.push_str("\n[more results than shown; narrow the pattern, the glob or the path]");
     }

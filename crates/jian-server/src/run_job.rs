@@ -171,6 +171,7 @@ impl AgentRunner {
             agent: run.agent.to_string(),
             run: run.id.clone(),
             thread: run.thread.to_string(),
+            confined: false,
         };
         let machine = MachineSlot::new(self.executor.clone(), scope)
             .with_base_ms(u64::try_from(run.machine_ms).unwrap_or(0));
@@ -187,6 +188,11 @@ impl AgentRunner {
             .await
         } else {
             jian_runtime::Tools::new()
+        };
+        let machine = if tools.get("shell").is_some() {
+            machine
+        } else {
+            machine.confined()
         };
         let listener = Listener {
             db,

@@ -58,6 +58,7 @@ pub(super) async fn scope(gateway: &Gateway, side: &Side, agent: &AgentId) -> Sc
         agent: agent.to_string(),
         run: "r1".to_owned(),
         thread: thread.unwrap().unwrap().id.to_string(),
+        confined: false,
     }
 }
 

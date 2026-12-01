@@ -78,6 +78,7 @@ struct Rig {
     bus: Arc<MemoryEventBus>,
     waker: AgentWaker,
     runner: AgentRunner,
+    machine: Arc<FakeExecutor>,
     clock: Arc<AtomicI64>,
     who: Viewer,
     group: ThreadId,
@@ -153,7 +154,7 @@ impl Rig {
             Arc::new(move || ticking.load(Ordering::SeqCst)),
         );
         let machine = FakeExecutor::new(FakeMachineScript::default());
-        let runner = AgentRunner::new(source, machine, events);
+        let runner = AgentRunner::new(source, machine.clone(), events);
         Self {
             test,
             tenants,
@@ -161,6 +162,7 @@ impl Rig {
             bus,
             waker,
             runner,
+            machine,
             clock,
             who,
             group,
@@ -731,6 +733,35 @@ async fn in_suggest_mode_a_wake_run_has_only_tools_that_read_and_a_forged_call_i
     for name in READS.iter().chain(CHANGES.iter()) {
         assert!(full.iter().any(|t| t == name), "{name} missing in {full:?}");
     }
+}
+
+/// What reads a file reaches no more than the agent's folder where there is no shell that would.
+#[tokio::test]
+async fn a_run_that_may_only_suggest_is_confined_to_the_agents_folder() {
+    let read = |id| call(id, "read_file", json!({ "path": "notes.txt" }));
+    let turns = vec![
+        decide("act", None),
+        read("r1"),
+        say("I would"),
+        read("r2"),
+        say("hi"),
+    ];
+    let rig = Rig::new(turns).await;
+    rig.post(&rig.group, "the disk is full").await;
+    let ready = rig.settled(&rig.pear).await;
+    rig.wake(&rig.pear, ready).await.unwrap();
+    let run = rig.runs(&rig.group, &rig.pear).await.remove(0);
+    rig.work(&run.id).await;
+
+    let by = Some(&rig.who.account);
+    let (asked, _) = rig
+        .db()
+        .start_run(rig.ctx(), &rig.dm, &rig.pear, by, 1, RunOrigin::Message)
+        .await
+        .unwrap();
+    rig.work(&asked.id).await;
+    let confined: Vec<bool> = rig.machine.scopes().iter().map(|s| s.confined).collect();
+    assert_eq!(confined, [true, false]);
 }
 
 #[tokio::test]

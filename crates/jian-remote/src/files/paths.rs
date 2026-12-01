@@ -122,6 +122,7 @@ pub fn refused_roots(folders: &[PathBuf]) -> Vec<String> {
     roots
 }
 
+/// Whether a real path is one of `roots` or lies in one.
 pub fn is_refused(real: &Path, roots: &[String]) -> bool {
     let real = real.to_string_lossy();
     roots.iter().any(|root| inside(&real, root))

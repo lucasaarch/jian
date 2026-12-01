@@ -166,6 +166,10 @@ fn a_file_of_credentials_is_not_shown() {
         "app/.env.local",
         "/Users/ana/.ssh/id_ed25519",
         "~/.aws/credentials",
+        "/Users/ana/.ENV",
+        "~/.ssh/work_key",
+        "/Users/ana/Library/Application Support/jian/owner.token",
+        "config/master.key",
     ] {
         assert!(shows_credentials(&json!({ "path": path })), "{path}");
         assert!(
@@ -178,8 +182,67 @@ fn a_file_of_credentials_is_not_shown() {
         "src/env.rs",
         "/Users/ana/.ssh/id_ed25519.pub",
         ".npmrc.md",
+        "~/.ssh/config",
+        "~/.ssh/known_hosts",
     ] {
         assert!(!shows_credentials(&json!({ "path": path })), "{path}");
+    }
+}
+
+/// What a file tool may not write is what a command may not: the door, and what starts by itself.
+#[test]
+fn a_write_to_what_lets_someone_in_is_refused() {
+    for path in [
+        "~/.ssh/authorized_keys",
+        "/Users/ana/.ssh/../.ssh/authorized_keys",
+        "/Users/ana/Library/LaunchAgents/x.plist",
+        "/Library/LaunchDaemons/x.plist",
+        "/etc/sudoers",
+        "/private/etc/hosts",
+        "/etc/pam.d/sudo",
+        "/home/ana/.config/autostart/x.desktop",
+        "/home/ana/.config/systemd/user/x.service",
+        "C:\\Users\\ana\\AppData\\Roaming\\Microsoft\\Windows\\Start Menu\\Programs\\Startup\\x.bat",
+    ] {
+        assert!(lets_someone_in(&json!({ "path": path })), "{path}");
+        let files = json!({ "files": [{ "path": path }] });
+        assert!(lets_someone_in(&files), "{path}");
+        let patch = json!({ "patch": format!("--- a/x\n+++ {path}\n@@ -0,0 +1 @@\n+x\n") });
+        assert!(lets_someone_in(&patch), "{path}");
+        let patch = json!({ "patch": format!("+++ b/{path}\t2026-01-01\n+x\n") });
+        assert!(lets_someone_in(&patch), "{path}");
+    }
+    for path in [
+        "src/main.rs",
+        ".env",
+        "deploy/etc/hosts.template",
+        "/Users/ana/site/authorized_keys.md",
+        "/Users/ana/site/launchagents.md",
+    ] {
+        assert!(!lets_someone_in(&json!({ "path": path })), "{path}");
+    }
+}
+
+#[test]
+fn what_a_search_found_in_a_file_of_credentials_is_left_out() {
+    let line = |text: &str| in_a_credential_file(text);
+    for found in [
+        "/Users/ana/.ssh/id_ed25519:2:b3Blbn",
+        "/Users/ana/a-12-b/.env:3:KEY=x",
+        "app/.env-4-KEY=x",
+        "app/.env",
+        "app/.env:7",
+        "C:\\Users\\ana\\.aws\\credentials:1:x",
+    ] {
+        assert!(line(found), "{found}");
+    }
+    for found in [
+        "src/env.rs:3:let x = \".env\";",
+        "README.md:1:see .env",
+        "--",
+        "src/a.rs:4",
+    ] {
+        assert!(!line(found), "{found}");
     }
 }
 

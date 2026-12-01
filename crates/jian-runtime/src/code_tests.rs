@@ -23,6 +23,7 @@ fn slot(root: &tempfile::TempDir, run: &str) -> MachineSlot {
             agent: "bot".to_owned(),
             run: run.to_owned(),
             thread: "thr_test".to_owned(),
+            confined: false,
         },
     )
 }
@@ -199,6 +200,16 @@ async fn search_find_and_list_see_the_folder() {
         .await
         .unwrap();
     assert!(files.contains("lib.rs"), "{files}");
+    // What holds credentials is not shown by looking for what is in it.
+    put(&slot, "keys/id_ed25519", "fn main key\n").await;
+    for output in ["content", "files", "count"] {
+        let input = json!({ "pattern": "fn main", "path": "keys", "output": output });
+        let found = file_ops::search(machine, &input).await.unwrap();
+        assert!(
+            !found.contains("id_ed25519") && found.contains("credentials"),
+            "{found}"
+        );
+    }
     let listed = file_ops::list(machine, &json!({})).await.unwrap();
     assert!(
         listed.contains("src/") && listed.contains("notes.md"),

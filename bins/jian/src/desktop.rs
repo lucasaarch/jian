@@ -309,7 +309,7 @@ where
     // With no other machine there is one place to work: here, where the deploy allows it.
     #[cfg(not(feature = "machines"))]
     let executor: Arc<dyn Executor> = if settings.gateway_machine() {
-        Arc::new(jian_exec::LocalExecutor::new(data_dir.join("work")))
+        Arc::new(jian_exec::LocalExecutor::new(data_dir.join("work")).with_whole_computer(data_dir))
     } else {
         Arc::new(jian_exec::NoMachine)
     };

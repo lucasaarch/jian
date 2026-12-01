@@ -53,7 +53,7 @@ impl Tool for MachineTool {
         match self.name {
             "run_script" => Guarded::Command,
             "edit_file" | "write_file" | "apply_patch" => Guarded::Write,
-            "read_file" => Guarded::Read,
+            "read_file" | "search_files" => Guarded::Read,
             _ => Guarded::No,
         }
     }

@@ -44,6 +44,9 @@ pub struct Scope {
     pub run: String,
     /// The conversation it runs in, which says where it works.
     pub thread: String,
+    /// Its file tools stay in the agent's folder, on a machine where others reach more: a run with
+    /// no shell is not to have by them what the shell was taken away for.
+    pub confined: bool,
 }
 
 /// What a command printed and how it ended.

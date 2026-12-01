@@ -2,8 +2,14 @@
 //! agent, under one root (the data directory's `work`).
 //!
 //! The shell runs freely on the host (this is for a self-hosted or desktop install, where the
-//! owner's machine is the agent's by choice); only its cwd is the agent's folder. The file tools
-//! are confined to that folder: `..` is refused, and the real path (after links) must still be
+//! owner's machine is the agent's by choice); only its cwd is the agent's folder.
+//!
+//! On somebody's own computer ([`LocalExecutor::with_whole_computer`]) the file tools reach what
+//! the shell does, save what the app keeps for itself: they are the better way to change a file, and
+//! held back they only send the agent to the worse one. A run without a shell is
+//! [confined](Scope::confined) there too.
+//!
+//! Elsewhere the file tools are confined to that folder: `..` is refused, and the real path (after links) must still be
 //! inside it, so a link the agent made cannot lead a read or a write out. The check and the use
 //! of a path are two steps, so a link swapped in between could still win; the shell has no such
 //! confinement either, which is why the Cloud never turns this executor on.
@@ -17,9 +23,12 @@ use std::time::Duration;
 use futures_util::future::BoxFuture;
 use jian_core::MAX_TOOL_RESULT_BYTES;
 use jian_protocol::machine::{FilesAnswer, FilesOp};
-use jian_remote::files::{FilesConfig, SEARCH_TIMEOUT, answer};
+use jian_remote::files::{
+    FilesConfig, REFUSED_MESSAGE, SEARCH_TIMEOUT, answer, inside, is_refused, known_refused,
+    real_location, refused_roots,
+};
 use jian_remote::process::run_bounded;
-use jian_remote::shell::child_env;
+use jian_remote::shell::{child_env, home_dir};
 use tokio::process::Command;
 use tokio_util::sync::CancellationToken;
 
@@ -34,13 +43,26 @@ const READ_LIMIT: u64 = 1024 * 1024;
 #[derive(Clone, Debug)]
 pub struct LocalExecutor {
     root: PathBuf,
+    /// What the app keeps for itself, where the rest of the computer may be reached.
+    own: Option<PathBuf>,
 }
 
 impl LocalExecutor {
     /// An executor whose folders live under `root`, which is made when first needed.
     #[must_use]
     pub fn new(root: impl Into<PathBuf>) -> Self {
-        Self { root: root.into() }
+        Self {
+            root: root.into(),
+            own: None,
+        }
+    }
+
+    /// The same for somebody's own computer: the file tools of a run that has the shell reach all
+    /// of it, save `own`, what the app keeps for itself, in which an agent has only its folder.
+    #[must_use]
+    pub fn with_whole_computer(mut self, own: impl Into<PathBuf>) -> Self {
+        self.own = Some(own.into());
+        self
     }
 }
 
@@ -79,7 +101,14 @@ impl Executor for LocalExecutor {
             let dir = tokio::fs::canonicalize(&dir)
                 .await
                 .map_err(|e| io_error("cannot open the working folder", &e))?;
-            let machine: Box<dyn Machine> = Box::new(LocalMachine { dir });
+            let machine: Box<dyn Machine> = Box::new(LocalMachine {
+                dir,
+                refused: self
+                    .own
+                    .as_ref()
+                    .filter(|_| !scope.confined)
+                    .map(|own| refused(own)),
+            });
             Ok(machine)
         })
     }
@@ -87,6 +116,30 @@ impl Executor for LocalExecutor {
 
 struct LocalMachine {
     dir: PathBuf,
+    /// Where the file tools do not go, when they go beyond `dir`.
+    refused: Option<Vec<PathBuf>>,
+}
+
+/// What no file tool touches outside the agent's folder: `own`, and what Jian keeps elsewhere.
+fn refused(own: &Path) -> Vec<PathBuf> {
+    let mut all = known_refused();
+    all.push(own.to_path_buf());
+    if cfg!(target_os = "macos") {
+        // Every file is also under the volume it is on, and neither spelling leads to the other.
+        for root in refused_roots(&all) {
+            all.push(PathBuf::from(format!("/System/Volumes/Data{root}")));
+        }
+    }
+    all
+}
+
+/// A path as a shell would take it: one from `~` is in the person's home.
+fn from_home(path: &str) -> PathBuf {
+    match path.strip_prefix('~') {
+        Some("") => home_dir(),
+        Some(rest) if rest.starts_with(std::path::is_separator) => home_dir().join(&rest[1..]),
+        _ => PathBuf::from(path),
+    }
 }
 
 /// What a command printed, the last bytes up to a limit; the earlier ones are only counted. The
@@ -144,7 +197,7 @@ fn shell_command(command: &str) -> Command {
 impl LocalMachine {
     /// The real path `path` leads to, if it stays in the folder. A path that does not exist yet
     /// (a file about to be written) is judged by its nearest parent that does.
-    async fn inside(&self, path: &str) -> Result<PathBuf, ExecError> {
+    async fn within(&self, path: &str) -> Result<PathBuf, ExecError> {
         let outside = || {
             ExecError::Failed(format!(
                 "{path} is outside this agent's working folder; use a path inside it"
@@ -197,21 +250,56 @@ fn plain_path(real: &Path) -> String {
 }
 
 impl LocalMachine {
-    /// Puts every path of `op` through [`Self::inside`]: the operation then names real paths in
-    /// the folder, which the file code (the same the connected machines run) takes from there.
-    async fn confine(&self, op: &mut FilesOp) -> Result<(), ExecError> {
-        for path in op.paths_mut() {
-            *path = plain_path(&self.inside(path).await?);
-        }
-        Ok(())
+    /// Where `path` leads, when the file tools may go there.
+    async fn place(&self, path: &str) -> Result<PathBuf, ExecError> {
+        let Some(refused) = self.refused.clone() else {
+            return self.within(path).await;
+        };
+        let given = self.dir.join(from_home(path));
+        let dir = self.dir.clone();
+        tokio::task::spawn_blocking(move || {
+            let real = real_location(&given).map_err(|e| ExecError::Failed(e.message))?;
+            // What is written there would be where the link leads, and that was not looked at.
+            if std::fs::symlink_metadata(&real).is_ok_and(|meta| meta.is_symlink()) {
+                return Err(ExecError::Failed("that link leads nowhere".to_owned()));
+            }
+            if !is_in(&real, &dir) && is_refused(&real, &refused_roots(&refused)) {
+                return Err(ExecError::Failed(REFUSED_MESSAGE.to_owned()));
+            }
+            Ok(real)
+        })
+        .await
+        .unwrap_or_else(|error| Err(ExecError::Failed(error.to_string())))
     }
+
+    /// Puts every path of `op` through [`Self::place`]: the operation then names real paths the
+    /// file code (the same the connected machines run) takes from there. What that code is to
+    /// stay out of on its way: nothing in the agent's folder, which is in a place it would refuse.
+    async fn confine(&self, op: &mut FilesOp) -> Result<FilesConfig, ExecError> {
+        let mut beyond = false;
+        for path in op.paths_mut() {
+            let real = self.place(path).await?;
+            beyond |= !is_in(&real, &self.dir);
+            *path = plain_path(&real);
+        }
+        // An edit may name files on both sides, and goes to none but those.
+        let walks = beyond && !matches!(op, FilesOp::Edit { .. });
+        Ok(FilesConfig {
+            refused: self.refused.clone().filter(|_| walks).unwrap_or_default(),
+        })
+    }
+}
+
+/// Whether a real path is `dir` or in it, however the system spells either.
+fn is_in(real: &Path, dir: &Path) -> bool {
+    inside(&plain_path(real), &plain_path(dir))
 }
 
 impl Machine for LocalMachine {
     fn files(&self, mut op: FilesOp) -> BoxFuture<'_, Result<FilesAnswer, ExecError>> {
         Box::pin(async move {
-            self.confine(&mut op).await?;
-            Ok(answer(&op, &FilesConfig::default(), SEARCH_TIMEOUT).await)
+            let config = self.confine(&mut op).await?;
+            Ok(answer(&op, &config, SEARCH_TIMEOUT).await)
         })
     }
 
@@ -255,7 +343,7 @@ impl Machine for LocalMachine {
 
     fn read_file<'a>(&'a self, path: &'a str) -> BoxFuture<'a, Result<String, ExecError>> {
         Box::pin(async move {
-            let real = self.inside(path).await?;
+            let real = self.place(path).await?;
             let meta = tokio::fs::metadata(&real)
                 .await
                 .map_err(|e| io_error(&format!("cannot read {path}"), &e))?;
@@ -281,7 +369,7 @@ impl Machine for LocalMachine {
         content: &'a str,
     ) -> BoxFuture<'a, Result<(), ExecError>> {
         Box::pin(async move {
-            let real = self.inside(path).await?;
+            let real = self.place(path).await?;
             if let Some(parent) = real.parent() {
                 tokio::fs::create_dir_all(parent)
                     .await

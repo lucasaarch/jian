@@ -57,6 +57,7 @@ fn slot_on(set: &Setup, two: &Arc<Two>) -> MachineSlot {
         agent: set.agent.to_string(),
         run: set.run.id.clone(),
         thread: set.thread.to_string(),
+        confined: false,
     };
     MachineSlot::new(two.clone(), scope)
 }

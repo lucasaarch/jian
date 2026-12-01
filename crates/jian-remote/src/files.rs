@@ -20,7 +20,7 @@ use jian_protocol::machine::{
     FilesAnswer, FilesDone, FilesFailure, FilesOp, FilesProblem, RESULT_BUDGET_BYTES, TaskResult,
 };
 
-pub use paths::{REFUSED_MESSAGE, known_refused};
+pub use paths::{REFUSED_MESSAGE, inside, is_refused, known_refused, real_location, refused_roots};
 
 /// How long a find or a search runs, unless the task allows less.
 pub const SEARCH_TIMEOUT: Duration = Duration::from_secs(30);

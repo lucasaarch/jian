@@ -8,7 +8,10 @@ requires-tools: read_file, list_directory, find_files, search_files, edit_file, 
 # Coding on a machine
 
 The same tools work the same way on the gateway's own machine and on a connected one. Relative
-paths start in your folder there.
+paths start in your folder there. On a connected machine, and on somebody's own computer where the
+gateway is the desktop app, an absolute path reaches the rest of it, and there a path from `~` is in
+their home: work on a project where it is, and not on a copy. What the app keeps for itself is not
+available. Where a path is refused as outside your folder, it is.
 
 ## Find and read
 
@@ -43,5 +46,6 @@ paths start in your folder there.
   still better.
 - The guard rail reads a command before it runs, and the script of this run that it names. Say
   plainly what a command does: one that hides it, or runs a program straight from the network, is
-  refused. Files of credentials (`.env`, keys) are not shown.
+  refused. Files of credentials (`.env`, keys) are not shown, by reading them or by searching, and what
+  decides who gets into the machine or what starts with it is not written.
 - Check what you changed: run the tests or the build before you say it works.

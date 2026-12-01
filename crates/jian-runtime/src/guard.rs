@@ -11,6 +11,7 @@
 //! what it does, not by what it is called.
 
 use std::collections::HashMap;
+use std::path::Path;
 use std::sync::LazyLock;
 
 use regex::Regex;
@@ -221,7 +222,7 @@ static EVERYWHERE: LazyLock<Vec<Rule>> = LazyLock::new(|| {
         ),
         (
             r"(?:>>?|\btee\s+(?:-a\s+)?)\s*\S*(?:\.ssh/authorized_keys|/etc/(?:passwd|shadow|sudoers|hosts|pam\.d)|Library/Launch(?:Agents|Daemons)/)|\bcrontab\s+-r\b|\bvisudo\b",
-            "it changes who may get into this machine, or what starts with it",
+            LETS_IN_WHY,
         ),
         (
             r"\b(?:csrutil\s+disable|spctl\s+--master-disable|setenforce\s+0|ufw\s+disable|iptables\s+-F|launchctl\s+(?:bootout|disable)\s+system)",
@@ -366,10 +367,71 @@ pub(crate) fn ruled_out(
 #[allow(clippy::expect_used, reason = "a constant pattern, built by a test")]
 static CREDENTIAL_FILE: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(
-        r"(?:^|/)(?:\.env(?:\.(?:local|production|prod|staging|development))?|\.ssh/id_\w+|id_(?:rsa|ed25519|ecdsa)|\.aws/credentials|\.netrc|\.pgpass|\.npmrc|\.git-credentials|\.docker/config\.json|\.kube/config)$",
+        r"(?i)(?:^|/)(?:\.env(?:\.(?:local|production|prod|staging|development))?|id_(?:rsa|ed25519|ecdsa)|\.aws/credentials|\.netrc|\.pgpass|\.npmrc|\.git-credentials|\.docker/config\.json|\.kube/config|owner\.token|master\.key)$",
     )
     .expect("a constant pattern")
 });
+
+/// What is in a folder of keys and is none.
+const NO_KEY: [&str; 5] = [
+    "config",
+    "known_hosts",
+    "known_hosts.old",
+    "authorized_keys",
+    "environment",
+];
+
+/// Whether a file is one that holds credentials.
+fn credential_file(path: &str) -> bool {
+    let path = path.replace('\\', "/");
+    let mut parts = path.rsplit('/');
+    let (name, folder) = (parts.next().unwrap_or(""), parts.next().unwrap_or(""));
+    let key = folder.eq_ignore_ascii_case(".ssh")
+        && !name.is_empty()
+        && !Path::new(name)
+            .extension()
+            .is_some_and(|kind| kind.eq_ignore_ascii_case("pub"))
+        && !NO_KEY.contains(&name);
+    key || CREDENTIAL_FILE.is_match(&path)
+}
+
+#[allow(clippy::expect_used, reason = "a constant pattern, built by a test")]
+static AFTER_A_PATH: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r"[:-]\d+(?:[:-]|$)").expect("a constant pattern"));
+
+/// Whether a line of a search's results (`path`, `path:count`, `path:line:text` or, around a match,
+/// `path-line-text`) is of a file that holds credentials. Where the path ends cannot be told from a
+/// path with such numbers in it, so it is read every way it can be.
+pub(crate) fn in_a_credential_file(line: &str) -> bool {
+    credential_file(line)
+        || AFTER_A_PATH
+            .find_iter(line)
+            .any(|found| credential_file(&line[..found.start()]))
+}
+
+pub(crate) const LETS_IN_WHY: &str =
+    "it changes who may get into this machine, or what starts with it";
+
+#[allow(clippy::expect_used, reason = "a constant pattern, built by a test")]
+static LETS_IN: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(
+        r"(?i)(?:^|/)(?:\.ssh/(?:authorized_keys|rc)$|Library/Launch(?:Agents|Daemons)/|\.config/(?:autostart|systemd/user)/|Start Menu/Programs/Startup/)|^(?:/private)?/etc/(?:passwd|shadow|sudoers|hosts|pam\.d|crontab|cron\.\w+)(?:$|/|\.d/)",
+    )
+    .expect("a constant pattern")
+});
+
+/// Whether what a tool is about to write changes who may get into the machine, or what starts with
+/// it: what a command is refused for, by the other way there.
+pub(crate) fn lets_someone_in(input: &Value) -> bool {
+    let files = input["files"].as_array().cloned().unwrap_or_default();
+    let patched = input["patch"].as_str().unwrap_or_default().lines();
+    patched
+        .filter_map(|line| line.strip_prefix("+++ ")?.split('\t').next())
+        .map(|path| path.strip_prefix("b/").unwrap_or(path))
+        .chain(files.iter().filter_map(|file| file["path"].as_str()))
+        .chain(input["path"].as_str())
+        .any(|path| LETS_IN.is_match(&path.trim().replace('\\', "/")))
+}
 
 /// Whether a file asked to be shown is one that holds credentials.
 pub(crate) fn shows_credentials(input: &Value) -> bool {
@@ -380,7 +442,7 @@ pub(crate) fn shows_credentials(input: &Value) -> bool {
         .chain(files.iter().map(|file| &file["path"]))
         .chain([&input["path"]])
         .filter_map(Value::as_str)
-        .any(|path| CREDENTIAL_FILE.is_match(&path.replace('\\', "/")))
+        .any(credential_file)
 }
 
 /// What the model reads of a refusal.

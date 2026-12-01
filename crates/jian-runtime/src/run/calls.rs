@@ -13,7 +13,10 @@ use serde_json::{Value, json};
 use super::step::{Answered, Step};
 use super::{Activity, Outcome, RunEvent, Runner};
 use crate::catalog::FIND;
-use crate::guard::{GuardState, Guarded, MAX_REFUSALS, refusal, ruled_out, shows_credentials};
+use crate::guard::{
+    GuardState, Guarded, LETS_IN_WHY, MAX_REFUSALS, lets_someone_in, refusal, ruled_out,
+    shows_credentials,
+};
 use crate::in_run::{Session, push, summary_from};
 use crate::objective_tools::is_objective_tool;
 use crate::plan_tools::USE_TOOLS;
@@ -428,7 +431,7 @@ impl Runner<'_> {
             Guarded::Read => shows_credentials(input).then(|| "it shows credentials".to_owned()),
             Guarded::Write => {
                 guard.wrote(input);
-                None
+                lets_someone_in(input).then(|| LETS_IN_WHY.to_owned())
             }
             Guarded::Command | Guarded::Service => {
                 // A person's words, a schedule they made, or the objective and the brief that

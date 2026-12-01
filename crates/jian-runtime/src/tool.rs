@@ -106,6 +106,13 @@ impl MachineSlot {
         self
     }
 
+    /// The same slot for a run whose file tools stay in the agent's folder ([`Scope::confined`]).
+    #[must_use]
+    pub fn confined(mut self) -> Self {
+        self.scope.confined = true;
+        self
+    }
+
     /// The machine, waking it on the first call. Two tools asking at once wake one.
     pub async fn get(&self) -> Result<Arc<dyn Machine>, ExecError> {
         let mut awake = self.machine.lock().await;

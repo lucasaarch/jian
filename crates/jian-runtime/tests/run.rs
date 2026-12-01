@@ -208,6 +208,7 @@ impl<'a> Parts<'a> {
                 agent: self.set.agent.to_string(),
                 run: self.set.run.id.clone(),
                 thread: "thr_test".to_owned(),
+                confined: false,
             },
         )
     }
