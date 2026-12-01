@@ -14,6 +14,7 @@ import {
   saveProactivity,
 } from '../platform/gatewayApi';
 import { followThreads } from '../platform/gatewaySocket';
+import { listMachines } from '../platform/machinesApi';
 import * as api from '../platform/threadsApi';
 import { useChatStore } from '../stores/chatStore';
 
@@ -160,6 +161,7 @@ export function mockThreads(messages: MessageView[] = [], runs: RunView[] = []) 
   mocked(api.readObjective).mockResolvedValue(null);
   mocked(api.listSchedules).mockResolvedValue({ items: [], nextCursor: null });
   mocked(listChannelAccounts).mockResolvedValue([]);
+  mocked(listMachines).mockResolvedValue([]);
   mocked(readProactivity).mockResolvedValue({ mode: 'suggest' });
   mocked(saveProactivity).mockImplementation(async (_url, _id, { mode }) => ({ mode }));
   mocked(api.setThreadMachine).mockResolvedValue(null);

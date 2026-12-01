@@ -1,3 +1,5 @@
+import type { MachineSummary } from '@jian/protocol';
+
 /** A machine an agent could work on, as it was when it asked. */
 export interface MachineChoice {
   id: string;
@@ -42,3 +44,22 @@ const kinds = {
 
 export const machineDetail = ({ kind, os }: MachineChoice) =>
   [kinds[kind], os ? (systems[os] ?? os) : null].filter(Boolean).join(', ');
+
+/** What is run on a machine to connect it. The token is asked for, and stays out of its history. */
+export const installCommand = (gatewayUrl: string) =>
+  `jian-remote install --gateway ${gatewayUrl.replace(/\/+$/, '')} --token-prompt`;
+
+/** Jian Remote takes no gateway but one over https, or one on the machine itself. */
+export const isOnlyHere = (gatewayUrl: string) => new URL(gatewayUrl).protocol !== 'https:';
+
+/**
+ * Whether the machine connected with the token it was just given. Being online is not enough: one
+ * cut off by a new token is still told as online for a moment.
+ */
+export function cameWith(
+  made: { machine: MachineSummary } | null,
+  machines: MachineSummary[] | undefined,
+): boolean {
+  const now = machines?.find(({ id }) => id === made?.machine.id);
+  return now?.status === 'online' && now.lastSeenAt !== made?.machine.lastSeenAt;
+}

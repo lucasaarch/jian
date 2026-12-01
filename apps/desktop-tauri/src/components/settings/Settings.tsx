@@ -2,6 +2,7 @@ import { contentPlace } from '../../lib/places';
 import { Pages } from '../shell/Pages';
 import { Sidebar, ToolbarItem } from '../shell/slots';
 import { GeneralPage } from './GeneralPage';
+import { MachinesPage } from './MachinesPage';
 import { ProvidersPage } from './ProvidersPage';
 import { SettingsNav } from './SettingsNav';
 
@@ -9,6 +10,8 @@ import { SettingsNav } from './SettingsNav';
 export const SettingsContent = ({ gatewayUrl, page }: { gatewayUrl: string; page: string }) =>
   page === 'providers' ? (
     <ProvidersPage gatewayUrl={gatewayUrl} />
+  ) : page === 'machines' ? (
+    <MachinesPage gatewayUrl={gatewayUrl} />
   ) : (
     <GeneralPage gatewayUrl={gatewayUrl} />
   );

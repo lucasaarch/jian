@@ -31,3 +31,13 @@ export const OnGeneral: Story = {
 };
 
 export const OnProviders: Story = { args: { page: 'providers' } };
+
+export const OnMachines: Story = {
+  args: { page: 'machines' },
+  play: async ({ args }) => {
+    const machines = screen.getByRole('button', { name: 'Machines' });
+    await expect(machines).toHaveAttribute('aria-current', 'page');
+    await userEvent.click(machines);
+    await expect(args.onGo).toHaveBeenCalledWith('machines');
+  },
+};

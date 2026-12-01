@@ -1,13 +1,21 @@
-import type { ClientMessage, DeltaPayload, Resume, ServerMessage } from '@jian/protocol';
+import type {
+  ClientMessage,
+  ClientRequest,
+  ClientResponse,
+  DeltaPayload,
+  Resume,
+  ServerMessage,
+} from '@jian/protocol';
 
 /** The version of the socket's protocol this panel speaks. */
 const PROTOCOL_VERSION = 1;
-/** What is followed: conversations, and what is made in them. */
-const TOPICS = ['threads', 'artifacts'] as const;
+/** What is followed: conversations, what is made in them, and the machines. */
+const TOPICS = ['threads', 'artifacts', 'machines'] as const;
 /** The gateway will not have this client, however often it comes back. */
 const REFUSALS = [4001, 4003];
 const FIRST_RETRY_MS = 500;
 const LAST_RETRY_MS = 10_000;
+const ANSWER_MS = 10_000;
 
 export type Connection = 'connecting' | 'live' | 'lost';
 
@@ -18,14 +26,42 @@ interface Listener {
   onConnection: (connection: Connection) => void;
 }
 
+function socketUrl(gatewayUrl: string): URL {
+  const url = new URL('/v1/ws', gatewayUrl);
+  url.protocol = url.protocol === 'https:' ? 'wss:' : 'ws:';
+  return url;
+}
+
+/** Asks one thing of the gateway that only its socket answers, over a connection of its own. */
+export function ask(gatewayUrl: string, request: ClientRequest): Promise<ClientResponse> {
+  return new Promise((resolve, reject) => {
+    const socket = new WebSocket(socketUrl(gatewayUrl));
+    const send = (message: ClientMessage) => socket.send(JSON.stringify(message));
+    const timer = window.setTimeout(() => socket.close(), ANSWER_MS);
+    socket.onopen = () => send({ type: 'hello', protocolVersion: PROTOCOL_VERSION });
+    socket.onmessage = (event) => {
+      const message = JSON.parse(String(event.data)) as ServerMessage;
+      if (message.type === 'welcome') return send({ type: 'request', id: 'ask', request });
+      if (message.type === 'reply') resolve(message.response);
+      else if (message.type === 'error') reject(new Error(message.error.message));
+      else return;
+      socket.close();
+    };
+    // Closed after an answer, this changes nothing.
+    socket.onclose = () => {
+      window.clearTimeout(timer);
+      reject(new Error('The gateway did not answer. Try again.'));
+    };
+  });
+}
+
 /**
  * What happens in the threads, as it happens. It comes back by itself when the connection drops,
  * from where it was: the gateway replays what was missed, or says that it cannot. Returns what
  * ends it.
  */
 export function followThreads(gatewayUrl: string, listener: Listener): () => void {
-  const url = new URL('/v1/ws', gatewayUrl);
-  url.protocol = url.protocol === 'https:' ? 'wss:' : 'ws:';
+  const url = socketUrl(gatewayUrl);
   let socket: WebSocket | undefined;
   const resumes = new Map<string, Resume>();
   let retry = FIRST_RETRY_MS;

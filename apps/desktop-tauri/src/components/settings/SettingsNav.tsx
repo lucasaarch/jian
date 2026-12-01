@@ -1,4 +1,4 @@
-import { ArrowLeft, type LucideIcon, Settings2, Sparkles } from 'lucide-react';
+import { ArrowLeft, type LucideIcon, Server, Settings2, Sparkles } from 'lucide-react';
 import type { ReactNode } from 'react';
 
 const row =
@@ -54,6 +54,9 @@ export function SettingsNav({
       </Item>
       <Item page="providers" current={page} icon={Sparkles} onGo={onGo}>
         Providers
+      </Item>
+      <Item page="machines" current={page} icon={Server} onGo={onGo}>
+        Machines
       </Item>
     </nav>
   );

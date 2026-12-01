@@ -191,6 +191,14 @@ export const UnnamedAccounts: Story = {
   },
 };
 
+export const Machines: Story = {
+  args: { page: 'machines' },
+  play: async () => {
+    await expect(await screen.findByRole('heading', { name: 'Machines' })).toBeVisible();
+    await expect(await screen.findByRole('button', { name: 'Connect a machine' })).toBeVisible();
+  },
+};
+
 export const ConnectsAProvider: Story = {
   args: { page: 'providers' },
   play: async () => {

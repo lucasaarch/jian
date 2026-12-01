@@ -14,6 +14,7 @@ export const keys = {
     ['gateway', url, 'artifacts', id, version ?? 'latest'] as const,
   file: (url: string, threadId: string, id: string) =>
     ['gateway', url, 'files', threadId, id] as const,
+  machines: (url: string) => ['gateway', url, 'machines'] as const,
   me: (url: string) => ['gateway', url, 'me'] as const,
   models: (url: string) => ['gateway', url, 'models'] as const,
   // Under the models': which account an agent answers through changes as they do.

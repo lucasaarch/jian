@@ -20,7 +20,7 @@ export function whereOf(place: string): Where {
   return { root: 'agent', agentId: root, part, folderId: undefined };
 }
 
-const pages = ['general', 'providers'];
+const pages = ['general', 'providers', 'machines'];
 
 /** How the places of the content stand to each other, as they do in the sidebar. */
 export function contentPlace(place: string, agentIds: string[]): Place {
