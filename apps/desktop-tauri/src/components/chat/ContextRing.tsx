@@ -51,7 +51,14 @@ export function ContextRing({
         </svg>
       </Popover.Trigger>
       <Popover.Portal>
-        <Popover.Positioner side="top" align="end" sideOffset={8} className="z-50">
+        <Popover.Positioner
+          side="top"
+          align="start"
+          sideOffset={8}
+          // Short of room on the right it moves over, and does not turn to the left.
+          collisionAvoidance={{ align: 'shift' }}
+          className="z-50"
+        >
           <Popover.Popup
             aria-label="Context"
             className={`${popupSurface} w-80 max-w-[calc(100vw-2rem)] px-4 pt-3 pb-4`}

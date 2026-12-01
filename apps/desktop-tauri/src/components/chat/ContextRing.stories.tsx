@@ -34,9 +34,14 @@ type Story = StoryObj<typeof meta>;
 
 export const Opens: Story = {
   play: async ({ canvas, args }) => {
-    await userEvent.click(canvas.getByRole('button', { name: 'Context: 38% full' }));
+    const ring = canvas.getByRole('button', { name: 'Context: 38% full' });
+    await userEvent.click(ring);
     const popup = await screen.findByRole('dialog', { name: 'Context' });
     await waitFor(() => expect(screen.getByText('64.6K of 170K tokens')).toBeVisible());
+    // It opens to the right of the ring, from its left edge.
+    await waitFor(() =>
+      expect(popup.getBoundingClientRect().left).toBeCloseTo(ring.getBoundingClientRect().left, 0),
+    );
     await userEvent.click(screen.getByRole('button', { name: 'Summarize now' }));
     await expect(args.onSummarize).toHaveBeenCalledOnce();
     await userEvent.keyboard('{Escape}');
