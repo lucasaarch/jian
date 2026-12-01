@@ -3,6 +3,7 @@ import { type ReactNode, useEffect, useState } from 'react';
 import { Button } from './components/Button';
 import { prepareBots } from './components/bot/loadBots';
 import { Home } from './components/Home';
+import { KeepsRunning } from './components/KeepsRunning';
 import { StartupScreen } from './components/StartupScreen';
 import { TauriWindowControls } from './components/TauriWindowControls';
 import { Toolbar } from './components/Toolbar';
@@ -10,6 +11,7 @@ import { useGatewayMutations, useGatewaySetup } from './hooks/useGatewayApi';
 import { useGatewayConnection } from './hooks/useGatewayConnection';
 import { useTauri } from './hooks/useTauri';
 import { useTheme } from './hooks/useTheme';
+import { drawn } from './platform/desktop';
 import { listChannelAccounts, readChannelState } from './platform/gatewayApi';
 import { openChatGptAuthorization } from './platform/openExternalUrl';
 import { useAppStore } from './stores/appStore';
@@ -33,7 +35,7 @@ export default function App() {
 
   useEffect(() => {
     if (tauri) {
-      void tauri.show().catch((error: unknown) => {
+      void drawn().catch((error: unknown) => {
         console.error('Could not show the Jian Desktop window.', error);
       });
     }
@@ -59,6 +61,7 @@ export default function App() {
       <div className="absolute top-0 right-0 z-30 flex h-11 items-center pr-4">
         <TauriWindowControls />
       </div>
+      <KeepsRunning />
       <main className="relative min-h-0 flex-1">
         <AnimatePresence mode="wait" initial={false}>
           {gateway.state === 'connected' && gatewaySetup.data && botsReady ? (

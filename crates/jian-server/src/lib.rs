@@ -159,6 +159,7 @@ mod usage;
 mod wake_job;
 #[cfg(feature = "machines")]
 mod worker_ws;
+mod working;
 mod workspace;
 
 use std::sync::Arc;
@@ -224,6 +225,7 @@ pub use schedule_run_job::{SCHEDULE_RUN_KIND, ScheduleRunner, dispatch_tick};
 pub use slack::{SLACK_EVENT_KIND, SlackEventHandler};
 pub use slots::{DrainReport, NoRunQueue, RunRequeue, SlotKeeper, SlotOwnership};
 pub use wake_job::{AGENT_WAKE_KIND, AgentWaker, NowMs, SETTLE_MS, round_tick, tick as wake_tick};
+pub use working::{Working, WorkingWatch};
 
 /// The routes `router` serves. Keep this in step with `router` and the edition capability tests.
 pub const ROUTES: &[&str] = &[
@@ -541,6 +543,8 @@ pub struct Settings {
     /// without it (the Cloud) never has: there it would be the operator's machine shared by
     /// every tenant.
     pub local_machine: bool,
+    /// Told of the runs this process has going.
+    pub working: Working,
     /// How many password tries one reader may make on one public link: every try counts, right
     /// or wrong. Kept in this process, so each replica gives its own allowance.
     pub public_unlock: Limit,
@@ -596,6 +600,7 @@ impl Default for Settings {
             #[cfg(any(feature = "email-login", feature = "email-invitations"))]
             workspace_name: "Jian".to_owned(),
             local_machine: true,
+            working: Working::default(),
             public_unlock: Limit {
                 burst: 10,
                 per_second: 10.0 / 60.0,

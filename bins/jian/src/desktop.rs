@@ -41,6 +41,8 @@ use jian_server::{SLACK_EVENT_KIND, SlackEventHandler};
 /// How long requests and jobs may drain after the host asks the gateway to stop.
 const DRAIN_DEADLINE: Duration = Duration::from_secs(8);
 
+pub use jian_server::{Working, WorkingWatch};
+
 /// Bound blocking work because a password hash holds tens of MiB while it runs.
 pub const MAX_BLOCKING_THREADS: usize = 32;
 
@@ -210,10 +212,9 @@ pub fn job_registry(
             jian_server::builtin_plugins(),
         ))),
     );
-    #[cfg(not(any(feature = "email-invitations", feature = "email-login")))]
-    let _ = settings;
     let mut runner = AgentRunner::new(models.clone(), executor.clone(), events.clone())
         .with_plugin_set(plugins)
+        .with_working(settings.working.clone())
         .with_time_zone(&zone());
     if let Some(chat) = chat {
         runner = runner.with_channels(chat.clone());
@@ -472,8 +473,12 @@ where
     outcome
 }
 
-/// Starts the local edition embedded by the desktop host and waits for its shutdown token.
-pub async fn run_desktop_gateway(shutdown: CancellationToken) -> anyhow::Result<()> {
+/// Starts the local edition embedded by the desktop host and waits for its shutdown token. `working`
+/// is told which agents are at work.
+pub async fn run_desktop_gateway(
+    shutdown: CancellationToken,
+    working: jian_server::Working,
+) -> anyhow::Result<()> {
     let data_dir = default_data_dir()?;
     let master_keys_json = std::env::var("JIAN_MASTER_KEYS").ok();
     let active_key_id = std::env::var("JIAN_ACTIVE_KEY_ID").ok();
@@ -502,6 +507,7 @@ pub async fn run_desktop_gateway(shutdown: CancellationToken) -> anyhow::Result<
         gateway_version: Some(env!("CARGO_PKG_VERSION").to_owned()),
         #[cfg(feature = "local")]
         local_owner_token: Some(jian_server::LocalOwnerToken::new(owner.clone())),
+        working,
         ..Settings::default()
     };
     let browser = crate::browser_flags::BrowserFlags::default();

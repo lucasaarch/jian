@@ -11,8 +11,11 @@ tauri-build.workspace = true
 
 [dependencies]
 jian = { workspace = true, features = ["local"] }
-tauri.workspace = true
+keepawake.workspace = true
+tauri = { workspace = true, features = ["tray-icon"] }
+tauri-plugin-autostart.workspace = true
 tauri-plugin-opener.workspace = true
+tauri-plugin-single-instance.workspace = true
 tokio.workspace = true
 tracing.workspace = true
 tokio-util.workspace = true

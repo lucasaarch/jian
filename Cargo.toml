@@ -107,7 +107,11 @@ tokio = { version = "1", features = ["macros", "rt-multi-thread", "net"] }
 tokio-tungstenite = { version = "0.29", default-features = false, features = ["connect", "rustls-tls-webpki-roots"] }
 tokio-util = { version = "0.7.15", default-features = false }
 tauri = "2"
+tauri-plugin-autostart = "2"
 tauri-plugin-opener = "2"
+tauri-plugin-single-instance = "2"
+# Keeps the computer from sleeping while an agent of the desktop app works.
+keepawake = { version = "0.6.1", default-features = false }
 tauri-build = "2"
 tracing = "0.1"
 tracing-subscriber = { version = "0.3", default-features = false, features = ["ansi", "env-filter", "fmt"] }

@@ -61,6 +61,7 @@ use crate::people_tools::{people_tools, stranger_tools};
 use crate::plugins::Plugins;
 use crate::runs::run_view;
 use crate::subagents::{report_back, subagent_view};
+use crate::working::Working;
 use crate::workspace::{announce_with, message_view};
 use crate::{JobContext, JobError, JobHandler, Model, ModelSource};
 
@@ -88,6 +89,7 @@ pub struct AgentRunner {
     /// The chat connections this instance holds, when it holds any: where a run's answer goes
     /// in a channel thread.
     channels: Option<ChannelHub>,
+    working: Working,
 }
 
 impl AgentRunner {
@@ -108,6 +110,7 @@ impl AgentRunner {
             plugins: Plugins::new(PluginRegistry::new()),
             browser: None,
             channels: None,
+            working: Working::default(),
         }
     }
 
@@ -138,6 +141,13 @@ impl AgentRunner {
     #[must_use]
     pub fn with_browser(mut self, sessions: Arc<Sessions>) -> Self {
         self.browser = Some(sessions);
+        self
+    }
+
+    /// The same saying to `working` which agents are at work.
+    #[must_use]
+    pub fn with_working(mut self, working: Working) -> Self {
+        self.working = working;
         self
     }
 
@@ -590,6 +600,7 @@ impl AgentRunner {
 
     /// Runs a run this worker holds (`running`, with a lease) until it ends or parks.
     async fn drive(&self, db: &Database, tenant: &TenantCtx, run: &Run, lease: &RunLease) {
+        let _at_work = self.working.begin(tenant.id(), &run.agent);
         let listener = Listener {
             db,
             ctx: tenant,

@@ -1,80 +1,67 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
-use std::sync::Mutex;
-use std::sync::atomic::{AtomicBool, Ordering};
+mod gateway;
+mod tray;
+mod window;
 
-use tauri::{Manager, WindowEvent};
-use tokio_util::sync::CancellationToken;
-
-struct GatewayLifecycle {
-    shutdown: CancellationToken,
-    task: Mutex<Option<std::thread::JoinHandle<()>>>,
-    closing: AtomicBool,
-}
+use jian::desktop::Working;
+use tauri::{Manager, RunEvent, WindowEvent};
 
 fn main() {
     jian::desktop::init_observability();
     tauri::Builder::default()
+        // Before everything: a second instance ends here, and the one that is there is shown.
+        .plugin(tauri_plugin_single_instance::init(|app, args, _| {
+            if !args.iter().any(|arg| arg == window::HIDDEN) {
+                window::show(app);
+            }
+        }))
         .plugin(tauri_plugin_opener::init())
+        .plugin(
+            tauri_plugin_autostart::Builder::new()
+                .arg(window::HIDDEN)
+                .build(),
+        )
+        .manage(window::Drawn::default())
         .invoke_handler(tauri::generate_handler![
             jian_desktop_tauri::commands::get_platform,
-            jian_desktop_tauri::commands::save_download
+            jian_desktop_tauri::commands::save_download,
+            window::drawn,
+            window::quit
         ])
         .setup(|app| {
             #[cfg(not(target_os = "macos"))]
-            if let Some(window) = app.get_webview_window("main") {
+            if let Some(window) = app.get_webview_window(window::MAIN) {
                 window.set_decorations(false)?;
             }
 
-            let shutdown = CancellationToken::new();
-            let task_shutdown = shutdown.clone();
-            let task = std::thread::Builder::new()
-                .name("jian-local-gateway".into())
-                .spawn(move || {
-                    let runtime = match tokio::runtime::Builder::new_multi_thread()
-                        .enable_all()
-                        .max_blocking_threads(jian::desktop::MAX_BLOCKING_THREADS)
-                        .build()
-                    {
-                        Ok(runtime) => runtime,
-                        Err(error) => {
-                            tracing::error!(%error, "cannot start the local gateway runtime");
-                            return;
-                        }
-                    };
-                    let result =
-                        runtime.block_on(jian::desktop::run_desktop_gateway(task_shutdown));
-                    if let Err(error) = result {
-                        tracing::error!(%error, "the local Jian gateway stopped");
-                    }
-                })?;
-            app.manage(GatewayLifecycle {
-                shutdown,
-                task: Mutex::new(Some(task)),
-                closing: AtomicBool::new(false),
-            });
+            let working = Working::default();
+            tray::start(app.handle(), working.watch())?;
+            app.manage(gateway::Gateway::start(working)?);
             Ok(())
         })
         .on_window_event(|window, event| {
             if let WindowEvent::CloseRequested { api, .. } = event {
                 api.prevent_close();
-                let Some(state) = window.app_handle().try_state::<GatewayLifecycle>() else {
-                    return;
-                };
-                if state.closing.swap(true, Ordering::SeqCst) {
-                    return;
-                }
-                state.shutdown.cancel();
-                let task = state.task.lock().ok().and_then(|mut task| task.take());
-                let app = window.app_handle().clone();
-                std::thread::spawn(move || {
-                    if let Some(task) = task {
-                        let _ = task.join();
-                    }
-                    app.exit(0);
-                });
+                window::close(window);
             }
         })
-        .run(tauri::generate_context!())
-        .expect("failed to run Jian Desktop");
+        .build(tauri::generate_context!())
+        .expect("failed to start Jian Desktop")
+        .run(|app, event| match event {
+            RunEvent::Exit => {
+                // Gone at once, though the gateway takes a moment to end.
+                if let Some(window) = app.get_webview_window(window::MAIN) {
+                    let _ = window.hide();
+                }
+                if let Some(tray) = app.tray_by_id(tray::ID) {
+                    let _ = tray.set_visible(false);
+                }
+                gateway::stop(app);
+            }
+            // The Dock's icon.
+            #[cfg(target_os = "macos")]
+            RunEvent::Reopen { .. } => window::show(app),
+            _ => {}
+        });
 }

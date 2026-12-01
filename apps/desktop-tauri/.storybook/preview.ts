@@ -15,6 +15,7 @@ sb.mock(import('../src/platform/machinesApi.ts'), { spy: true });
 sb.mock(import('../src/platform/memoriesApi.ts'), { spy: true });
 sb.mock(import('../src/platform/schedulesApi.ts'), { spy: true });
 sb.mock(import('../src/platform/skillsApi.ts'), { spy: true });
+sb.mock(import('../src/platform/desktop.ts'), { spy: true });
 sb.mock(import('../src/platform/saveFile.ts'), { spy: true });
 sb.mock(import('../src/platform/gatewaySocket.ts'), { spy: true });
 sb.mock(import('../src/platform/openExternalUrl.ts'), { spy: true });
