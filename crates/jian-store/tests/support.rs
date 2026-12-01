@@ -22,7 +22,7 @@ pub struct Server {
 impl Server {
     pub async fn start() -> Self {
         let dir = tempfile::tempdir_in(env!("CARGO_TARGET_TMPDIR")).unwrap();
-        let server = EmbeddedPostgres::start(&EmbeddedConfig {
+        let server = EmbeddedPostgres::start_throwaway(&EmbeddedConfig {
             data_dir: dir.path().to_path_buf(),
             port: 0,
         })

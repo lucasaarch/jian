@@ -185,7 +185,7 @@ impl Drop for StartGuard {
 
 async fn start_in(scratch: &str) -> (EmbeddedPostgres, tempfile::TempDir) {
     let dir = tempfile::tempdir_in(Path::new(scratch)).unwrap();
-    let server = EmbeddedPostgres::start(&EmbeddedConfig {
+    let server = EmbeddedPostgres::start_throwaway(&EmbeddedConfig {
         data_dir: dir.path().to_path_buf(),
         port: 0,
     })

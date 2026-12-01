@@ -82,7 +82,7 @@ fn domain(report: &ImportReport, which: Domain) -> &jian_store::ImportResult {
 }
 
 async fn old_server(dir: &Path) -> EmbeddedPostgres {
-    let server = EmbeddedPostgres::start(&EmbeddedConfig {
+    let server = EmbeddedPostgres::start_throwaway(&EmbeddedConfig {
         data_dir: dir.join("old"),
         port: 0,
     })

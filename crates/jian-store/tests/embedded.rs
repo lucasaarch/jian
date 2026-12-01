@@ -57,6 +57,31 @@ fn snapshot(dir: &Path) -> Vec<(PathBuf, Vec<u8>)> {
     files
 }
 
+/// The library starts the server with its syncing off, with which a power cut can leave a cluster
+/// that does not open again. The database of an install is never started so.
+#[tokio::test]
+async fn what_an_install_commits_is_on_the_disk() {
+    let dir = scratch();
+    let db = open(dir.path()).await;
+    let ctx = tenant(&db).await;
+    for (setting, wanted) in [
+        ("SHOW fsync", "on"),
+        ("SHOW synchronous_commit", "on"),
+        ("SHOW full_page_writes", "on"),
+    ] {
+        let found = run(&db, &ctx, setting).await;
+        assert_eq!(found.as_deref(), Some(wanted), "{setting}");
+    }
+    // By default these two leave it in the disk's own cache.
+    let method = run(&db, &ctx, "SHOW wal_sync_method").await;
+    if cfg!(target_os = "macos") {
+        assert_eq!(method.as_deref(), Some("fsync_writethrough"));
+    } else if cfg!(windows) {
+        assert_eq!(method.as_deref(), Some("fsync"));
+    }
+    db.close().await.unwrap();
+}
+
 #[tokio::test]
 async fn data_written_before_a_clean_stop_is_there_after_the_next_start() {
     let dir = scratch();

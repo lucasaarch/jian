@@ -57,7 +57,7 @@ impl TestDb {
     /// and restarting the server or a `pg_dump` of the whole cluster.
     pub async fn start_isolated(scratch: &str) -> Self {
         let dir = tempfile::tempdir_in(Path::new(scratch)).unwrap();
-        let postgres = EmbeddedPostgres::start(&EmbeddedConfig {
+        let postgres = EmbeddedPostgres::start_throwaway(&EmbeddedConfig {
             data_dir: dir.path().to_path_buf(),
             port: 0,
         })

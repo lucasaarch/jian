@@ -84,7 +84,7 @@ impl Source {
             Self::Dump(path) => {
                 // A run that was killed leaves its scratch behind; it is ours to clear.
                 let _ = fs::remove_dir_all(scratch_dir);
-                let server = EmbeddedPostgres::start(&EmbeddedConfig {
+                let server = EmbeddedPostgres::start_throwaway(&EmbeddedConfig {
                     data_dir: scratch_dir.to_path_buf(),
                     port: 0,
                 })

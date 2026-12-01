@@ -66,6 +66,23 @@ impl EmbeddedPostgres {
     /// Fails with [`StoreError::UnsupportedMajor`] before touching any file when the directory
     /// holds a cluster of another major.
     pub async fn start(config: &EmbeddedConfig) -> Result<Self, StoreError> {
+        Self::start_with(
+            config,
+            server_options().into_iter().chain(durable()).collect(),
+        )
+        .await
+    }
+
+    /// The same, for a cluster nobody misses: a test's, or the scratch one an import reads from. It
+    /// does not wait for the disk, so a power cut may leave it unable to open again.
+    pub async fn start_throwaway(config: &EmbeddedConfig) -> Result<Self, StoreError> {
+        Self::start_with(config, server_options()).await
+    }
+
+    async fn start_with(
+        config: &EmbeddedConfig,
+        configuration: HashMap<String, String>,
+    ) -> Result<Self, StoreError> {
         let pgdata = config.data_dir.join("pgdata");
         check_major(&pgdata)?;
         fs::create_dir_all(&config.data_dir).map_err(|source| StoreError::Io {
@@ -87,7 +104,7 @@ impl EmbeddedPostgres {
             password,
             temporary: false,
             timeout: Some(COMMAND_TIMEOUT),
-            configuration: server_options(),
+            configuration,
             ..defaults
         };
         let mut server = PostgreSQL::new(settings);
@@ -221,6 +238,23 @@ fn server_options() -> HashMap<String, String> {
     #[cfg(unix)]
     options.insert("unix_socket_directories".to_owned(), String::new());
     options
+}
+
+/// What makes a commit stay through a power cut or a crash of the system. `postgresql_embedded`
+/// starts every server with `-F`, which is `fsync=off`; an option given after it wins. The default
+/// way of syncing the log leaves it in the disk's own cache on macOS and on Windows
+/// (<https://www.postgresql.org/docs/18/wal-reliability.html>).
+fn durable() -> impl Iterator<Item = (String, String)> {
+    let method = if cfg!(target_os = "macos") {
+        Some("fsync_writethrough")
+    } else if cfg!(windows) {
+        Some("fsync")
+    } else {
+        None
+    };
+    [("fsync", Some("on")), ("wal_sync_method", method)]
+        .into_iter()
+        .filter_map(|(key, value)| Some((key.to_owned(), value?.to_owned())))
 }
 
 /// Refuses a cluster written by another major. A directory with no cluster yet passes.

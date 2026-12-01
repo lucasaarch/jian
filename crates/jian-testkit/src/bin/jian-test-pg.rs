@@ -112,7 +112,7 @@ fn up() -> Result<(), String> {
 
 /// Keeps the server up until the run is over, then stops it and removes `dir`.
 async fn serve(dir: &Path, watching: Option<u32>) {
-    let server = EmbeddedPostgres::start(&EmbeddedConfig {
+    let server = EmbeddedPostgres::start_throwaway(&EmbeddedConfig {
         data_dir: dir.join("data"),
         port: 0,
     })
