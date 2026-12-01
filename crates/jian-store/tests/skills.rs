@@ -109,7 +109,7 @@ async fn the_library_holds_sixty_and_one_name_once_even_when_written_together() 
 }
 
 #[tokio::test]
-async fn bounds_are_refused_not_cut() {
+async fn a_skill_that_says_nothing_is_refused_and_a_long_one_is_kept_whole() {
     let test = TestDb::start(env!("CARGO_TARGET_TMPDIR")).await;
     let side = TwoTenants::seed(&test.db).await.a;
     let author = side.admin.account_id.clone();
@@ -117,7 +117,7 @@ async fn bounds_are_refused_not_cut() {
         draft("Bad Name", "x"),
         draft("", "x"),
         draft("ok", ""),
-        draft("ok", &"x".repeat(12_001)),
+        draft("ok", " \n"),
     ] {
         let made = test.db.create_skill(&side.ctx, &author, &bad).await;
         assert!(
@@ -126,11 +126,11 @@ async fn bounds_are_refused_not_cut() {
             bad.name
         );
     }
-    let mut long = draft("ok", "x");
-    long.text.description = "d".repeat(1025);
+    let mut unsaid = draft("ok", "x");
+    unsaid.text.description = " ".to_owned();
     assert!(
         test.db
-            .create_skill(&side.ctx, &author, &long)
+            .create_skill(&side.ctx, &author, &unsaid)
             .await
             .is_err()
     );
@@ -143,6 +143,11 @@ async fn bounds_are_refused_not_cut() {
             .is_err()
     );
     assert!(test.db.list_skills(&side.ctx).await.unwrap().is_empty());
+    let mut long = draft("long", &"é".repeat(200_000));
+    long.text.description = "d".repeat(5_000);
+    long.text.license = Some("l".repeat(500));
+    let made = test.db.create_skill(&side.ctx, &author, &long).await;
+    assert_eq!(made.unwrap().text, long.text);
     test.stop().await;
 }
 
