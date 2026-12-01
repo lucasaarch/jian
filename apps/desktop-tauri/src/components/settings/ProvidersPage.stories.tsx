@@ -93,3 +93,19 @@ export const LongName: Story = {
     });
   },
 };
+
+/** Only one whose sign-in ended says so. */
+export const SignedOut: Story = {
+  beforeEach: () => {
+    mocked(gateway.loadGatewaySetup).mockResolvedValue({
+      agents: [],
+      providers: [
+        account({ provider: 'openai', needsLogin: true }),
+        account({ id: 'account-2', provider: 'openai', label: 'Work', active: false }),
+      ],
+    });
+  },
+  play: async () => {
+    await expect(await screen.findAllByText('Sign in again')).toHaveLength(1);
+  },
+};

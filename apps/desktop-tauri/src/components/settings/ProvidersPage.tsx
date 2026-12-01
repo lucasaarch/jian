@@ -143,8 +143,18 @@ const Mark = ({ kind, className = 'size-6' }: { kind: string; className?: string
   </span>
 );
 
-const Badge = ({ className, children }: { className: string; children: string }) => (
-  <span className={`shrink-0 rounded-full px-2 py-0.5 text-[11px] ${className}`}>{children}</span>
+const Badge = ({
+  className,
+  title,
+  children,
+}: {
+  className: string;
+  title?: string;
+  children: string;
+}) => (
+  <span title={title} className={`shrink-0 rounded-full px-2 py-0.5 text-[11px] ${className}`}>
+    {children}
+  </span>
 );
 
 function Account({
@@ -170,6 +180,11 @@ function Account({
             <Badge className="bg-glass-press text-muted">{signsInWith(account.mode)}</Badge>
           ) : null}
           {account.active ? <Badge className="bg-good/15 text-good">In use</Badge> : null}
+          {account.needsLogin ? (
+            <Badge className="bg-bad/15 text-bad" title="Add the account once more to sign in.">
+              Sign in again
+            </Badge>
+          ) : null}
         </span>
       }
     >
