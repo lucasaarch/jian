@@ -47,7 +47,7 @@ threads-required = "num-test-threads"
 # once with every other core busy, so each runs alone, like the timing tests above. Being alone
 # does not make the first start of the machine fast; the launch deadline allows for that (45 s).
 [[profile.default.overrides]]
-filter = "package(jian-browser) & binary(engines)"
+filter = "(package(jian-browser) & binary(engines)) | (package(jian-webview) & binary(pages))"
 threads-required = "num-test-threads"
 
 [profile.default]

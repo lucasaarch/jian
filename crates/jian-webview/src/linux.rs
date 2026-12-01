@@ -9,14 +9,15 @@ use std::path::Path;
 use std::rc::Rc;
 
 use gtk::gio;
+use gtk::glib::object::ObjectType;
 use gtk::glib::{self, ControlFlow, Priority};
 use gtk::prelude::*;
 use jian_browser::{BrowserError, VIEWPORT};
 use webkit2gtk::{
-    AuthenticationRequestExt, LoadEvent, NavigationPolicyDecision, NavigationPolicyDecisionExt,
-    NetworkError, PermissionRequestExt, PolicyDecisionExt, PolicyDecisionType, PrintOperation,
-    PrintOperationExt, ResponsePolicyDecision, ResponsePolicyDecisionExt, SnapshotOptions,
-    SnapshotRegion, URIRequestExt, WebContext, WebView, WebViewExt,
+    LoadEvent, NavigationPolicyDecision, NavigationPolicyDecisionExt, NetworkError,
+    PermissionRequestExt, PolicyDecisionExt, PolicyDecisionType, PrintOperation, PrintOperationExt,
+    ResponsePolicyDecision, ResponsePolicyDecisionExt, SnapshotOptions, SnapshotRegion,
+    URIRequestExt, WebContext, WebView, WebViewExt,
 };
 
 use crate::session::{A_FILE, ONLY_WEB, Reply, may_open};
@@ -140,8 +141,16 @@ fn make() -> Page {
         true
     });
     view.connect_script_dialog(|_, _| true);
+    // With no password, the site's page for who has none is what is loaded.
     view.connect_authenticate(|_, request| {
-        request.cancel();
+        // SAFETY: the request is alive for this call, and no password is what null says. The safe
+        // bindings do not have it.
+        unsafe {
+            webkit2gtk::ffi::webkit_authentication_request_authenticate(
+                request.as_ptr(),
+                std::ptr::null_mut(),
+            );
+        }
         true
     });
     view.connect_create(|_, _| None);
@@ -318,6 +327,13 @@ pub fn print(id: u64, to: &Path, reply: Reply<()>) {
 pub fn close(id: u64) {
     let page = PAGES.with_borrow_mut(|pages| pages.remove(&id));
     if let Some(page) = page {
+        page.waiting.loaded(Err(BrowserError::Closed));
+    }
+}
+
+/// Every page is closed, on the thread they live on.
+pub fn end() {
+    for page in PAGES.take().into_values() {
         page.waiting.loaded(Err(BrowserError::Closed));
     }
 }

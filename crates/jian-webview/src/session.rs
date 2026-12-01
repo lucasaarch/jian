@@ -172,6 +172,12 @@ impl Session for WebSession {
             self.at = Some(page.to_owned());
             self.load(url).await?;
             let page = read::page(self).await?;
+            // Some versions of macOS end a load that was refused with no page as one that went well.
+            if page.url == BLANK && url != BLANK {
+                return Err(BrowserError::Network(
+                    "nothing came of the address".to_owned(),
+                ));
+            }
             self.awake = Some(awake);
             Ok(page)
         })

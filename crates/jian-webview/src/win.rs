@@ -675,3 +675,10 @@ pub fn close(id: u64) {
         page.waiting.loaded(Err(BrowserError::Closed));
     }
 }
+
+/// Every page is closed, on the thread they live on.
+pub fn end() {
+    for page in PAGES.take().into_values() {
+        page.waiting.loaded(Err(BrowserError::Closed));
+    }
+}

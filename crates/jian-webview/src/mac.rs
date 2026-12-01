@@ -10,15 +10,16 @@
 
 use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
+use std::ffi::c_void;
+use std::fmt::Write as _;
 use std::path::Path;
-use std::ptr::null_mut;
 use std::rc::Rc;
 
 use block2::RcBlock;
-use dispatch2::{DispatchQueue, MainThreadBound};
+use dispatch2::DispatchQueue;
 use jian_browser::{BrowserError, VIEWPORT};
 use objc2::rc::Retained;
-use objc2::runtime::{AnyObject, NSObject, NSObjectProtocol, ProtocolObject};
+use objc2::runtime::{AnyObject, Bool, NSObject, NSObjectProtocol, ProtocolObject};
 use objc2::{
     AnyThread, DefinedClass, MainThreadMarker, MainThreadOnly, define_class, msg_send, sel,
 };
@@ -57,6 +58,15 @@ const SIZE: NSSize = NSSize {
 thread_local! {
     /// Only the main thread's has anything in it.
     static PAGES: RefCell<HashMap<u64, Rc<Page>>> = RefCell::default();
+    static PRINTING: RefCell<HashMap<u64, Printing>> = RefCell::default();
+}
+
+/// A page while it is printed, with what must be there until it is: the operation keeps neither its
+/// window nor the one it tells.
+struct Printing {
+    reply: Reply<()>,
+    _page: Rc<Page>,
+    _tells: Retained<Printed>,
 }
 
 struct Page {
@@ -87,8 +97,6 @@ struct Waiting {
     load: Cell<Option<Reply<()>>>,
     /// Why the load was refused here, which `WebKit` reports as one that was interrupted.
     refused: Cell<Option<&'static str>>,
-    /// The page with it: the operation does not keep the one it tells when it is done.
-    print: RefCell<Option<(Reply<()>, Rc<Page>)>>,
 }
 
 impl Waiting {
@@ -132,7 +140,9 @@ define_class!(
             let (url, main) = unsafe {
                 (
                     action.request().URL().and_then(|url| url.absoluteString()),
-                    action.targetFrame().is_some_and(|frame| frame.isMainFrame()),
+                    action
+                        .targetFrame()
+                        .is_some_and(|frame| frame.isMainFrame()),
                 )
             };
             let allowed = url.is_some_and(|url| may_open(&url.to_string()));
@@ -201,25 +211,21 @@ define_class!(
             answer.call((WKPermissionDecision::Deny,));
         }
     }
+);
 
-    impl Delegate {
+define_class!(
+    // SAFETY: NSObject asks nothing of a subclass, and this one has no Drop.
+    #[unsafe(super(NSObject))]
+    #[name = "JianPrinted"]
+    struct Printed;
+
+    impl Printed {
+        /// On whichever thread the operation ran, so it only says which page it was: what is of a
+        /// page is of the main thread.
         #[unsafe(method(printOperationDidRun:success:contextInfo:))]
-        fn printed(
-            &self,
-            _: &NSPrintOperation,
-            success: objc2::runtime::Bool,
-            _: *mut std::ffi::c_void,
-        ) {
-            let Some((reply, page)) = self.ivars().print.take() else {
-                return;
-            };
-            let _ = reply.send(if success.as_bool() {
-                Ok(())
-            } else {
-                Err(unsupported("the page could not be printed"))
-            });
-            // The last to hold a page closes its window, which is not done under its operation.
-            later(page);
+        fn done(&self, _: &NSPrintOperation, success: Bool, page: *mut c_void) {
+            let (id, success) = (page.addr() as u64, success.as_bool());
+            on_main(move || printed(id, success));
         }
     }
 );
@@ -238,14 +244,6 @@ fn unsupported(why: &str) -> BrowserError {
 
 pub fn on_main(work: impl FnOnce() + Send + 'static) {
     DispatchQueue::main().exec_async(work);
-}
-
-/// Drops `page` on a later turn of this thread.
-fn later(page: Rc<Page>) {
-    if let Some(mtm) = MainThreadMarker::new() {
-        let page = MainThreadBound::new(page, mtm);
-        on_main(move || drop(page));
-    }
 }
 
 fn page<T>(id: u64, reply: Reply<T>) -> Option<(Rc<Page>, Reply<T>)> {
@@ -351,7 +349,9 @@ pub fn load(id: u64, url: &str, reply: Reply<()>) {
     let Some((page, reply)) = page(id, reply) else {
         return;
     };
-    let Some(address) = NSURL::URLWithString(&NSString::from_str(url)) else {
+    // Parsed first, for a host in another alphabet, which is not percent-encoded.
+    let parsed = url::Url::parse(url).map_or_else(|_| url.to_owned(), String::from);
+    let Some(address) = NSURL::URLWithString(&NSString::from_str(&strict(&parsed))) else {
         let _ = reply.send(Err(BrowserError::Blocked("that is not an address".into())));
         return;
     };
@@ -363,6 +363,37 @@ pub fn load(id: u64, url: &str, reply: Reply<()>) {
         page.view
             .loadRequest(&NSURLRequest::requestWithURL(&address))
     };
+}
+
+/// `url` with nothing in it that `NSURL` has to encode. Given one such character, some versions of
+/// macOS encode the whole address, what was encoded already included, and others refuse it: a
+/// browser takes far more than RFC 3986 allows, as `|` and `{`.
+fn strict(url: &str) -> String {
+    // Brackets are of the host, where an IPv6 address has them, and nowhere else.
+    let host = url.find("://").map_or(0, |at| {
+        let from = at + 3;
+        url[from..]
+            .find(['/', '?', '#'])
+            .map_or(url.len(), |end| from + end)
+    });
+    let (bytes, mut fragment) = (url.as_bytes(), false);
+    let mut out = String::with_capacity(url.len());
+    for (at, &byte) in bytes.iter().enumerate() {
+        let fine = match byte {
+            b'%' => bytes
+                .get(at + 1..at + 3)
+                .is_some_and(|two| two.iter().all(u8::is_ascii_hexdigit)),
+            b'[' | b']' => at < host,
+            b'#' => !std::mem::replace(&mut fragment, true),
+            _ => byte.is_ascii_alphanumeric() || b"-._~:/?@!$&'()*+,;=".contains(&byte),
+        };
+        if fine {
+            out.push(char::from(byte));
+        } else {
+            let _ = write!(out, "%{byte:02X}");
+        }
+    }
+    out
 }
 
 pub fn stop_loading(id: u64) {
@@ -441,14 +472,14 @@ pub fn print(id: u64, to: &Path, reply: Reply<()>) {
     let Some((page, reply)) = page(id, reply) else {
         return;
     };
-    let waiting = page.delegate.ivars();
-    if waiting.print.borrow().is_some() {
+    if PRINTING.with_borrow(|printing| printing.contains_key(&id)) {
         let _ = reply.send(Err(unsupported("the page is already being printed")));
         return;
     }
     let to = NSURL::fileURLWithPath(&NSString::from_str(&to.to_string_lossy()));
-    // SAFETY: the keys are AppKit's and each value is of the type its key asks for. The page, and
-    // with it the delegate and the window, is held until the selector, which is the delegate's.
+    // SAFETY: the keys are AppKit's and each value is of the type its key asks for. The page, its
+    // window and what the selector is of are held in PRINTING until it was called, and what it is
+    // given is a number.
     unsafe {
         let how = NSMutableDictionary::<NSString, AnyObject>::new();
         let url: &AnyObject = &to;
@@ -472,20 +503,77 @@ pub fn print(id: u64, to: &Path, reply: Reply<()>) {
         if let Some(view) = operation.view() {
             view.setFrame(NSRect::new(NSPoint::ZERO, info.paperSize()));
         }
-        waiting.print.replace(Some((reply, Rc::clone(&page))));
-        let delegate: &AnyObject = &page.delegate;
+        let tells: Retained<Printed> = msg_send![Printed::alloc(), init];
+        PRINTING.with_borrow_mut(|printing| {
+            let now = Printing {
+                reply,
+                _page: Rc::clone(&page),
+                _tells: tells.clone(),
+            };
+            printing.insert(id, now);
+        });
         operation.runOperationModalForWindow_delegate_didRunSelector_contextInfo(
             &page.window,
-            Some(delegate),
+            Some(&tells),
             Some(sel!(printOperationDidRun:success:contextInfo:)),
-            null_mut(),
+            std::ptr::without_provenance_mut(id as usize),
         );
     }
+}
+
+fn printed(id: u64, success: bool) {
+    let Some(done) = PRINTING.with_borrow_mut(|printing| printing.remove(&id)) else {
+        return;
+    };
+    let _ = done.reply.send(if success {
+        Ok(())
+    } else {
+        Err(unsupported("the page could not be printed"))
+    });
 }
 
 pub fn close(id: u64) {
     let page = PAGES.with_borrow_mut(|pages| pages.remove(&id));
     if let Some(page) = page {
         page.delegate.ivars().loaded(Err(BrowserError::Closed));
+    }
+}
+
+/// Every page is closed, on the thread they live on.
+pub fn end() {
+    for page in PAGES.take().into_values() {
+        page.delegate.ivars().loaded(Err(BrowserError::Closed));
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::strict;
+
+    #[test]
+    fn an_address_is_encoded_once_and_only_where_it_must_be() {
+        for (url, strictly) in [
+            (
+                "https://a.example/b%20c?d=%7C",
+                "https://a.example/b%20c?d=%7C",
+            ),
+            (
+                "https://a.example/b c?d=e|f{g}",
+                "https://a.example/b%20c?d=e%7Cf%7Bg%7D",
+            ),
+            (
+                "https://a.example/100%?x[0]=1#a#b",
+                "https://a.example/100%25?x%5B0%5D=1#a%23b",
+            ),
+            ("http://[::1]:80/[x]", "http://[::1]:80/%5Bx%5D"),
+            ("http://[::1]", "http://[::1]"),
+            (
+                "data:text/html,<b>%3C\u{e9}",
+                "data:text/html,%3Cb%3E%3C%C3%A9",
+            ),
+        ] {
+            assert_eq!(strict(url), strictly);
+            assert_eq!(strict(strictly), strictly);
+        }
     }
 }

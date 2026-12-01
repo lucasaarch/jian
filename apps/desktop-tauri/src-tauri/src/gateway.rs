@@ -60,6 +60,7 @@ pub fn stop(app: &AppHandle) {
         return;
     };
     gateway.shutdown.cancel();
+    jian_webview::end();
     let task = gateway.task.lock().ok().and_then(|mut task| task.take());
     if let Some(task) = task {
         let _ = task.join();

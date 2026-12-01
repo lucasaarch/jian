@@ -30,6 +30,9 @@ pub const ALL: &[(&str, Case)] = &[
     ("an_artifact_is_drawn_as_a_pdf_and_a_png", || {
         Box::pin(artifact())
     }),
+    ("pages_are_printed_at_once_and_one_after_the_other", || {
+        Box::pin(printed())
+    }),
     ("what_cannot_be_opened_is_said", || Box::pin(refused())),
     ("the_same_page_at_another_place_is_loaded", || {
         Box::pin(fragment())
@@ -172,6 +175,32 @@ async fn artifact() {
     assert!(doc.starts_with(b"%PDF") && doc.len() > 500);
 }
 
+/// A system may end a print on a thread of its own, while the page is being closed.
+async fn printed() {
+    let browser = browser();
+    let deck = r#"{"slides":["<h1>First slide</h1>","<h1>Second slide</h1>"]}"#;
+    for _ in 0..6 {
+        let print = || render(&*browser, ArtifactKind::Deck, "Deck", deck, Format::Pdf);
+        let (a, b, c) = tokio::join!(print(), print(), print());
+        for pdf in [a, b, c] {
+            assert!(pdf.unwrap().starts_with(b"%PDF"));
+        }
+    }
+    // Nobody waits for this one any more.
+    let mut page = browser.open().await.unwrap();
+    page.navigate(&html("<p>a page that is left while it is printed</p>"))
+        .await
+        .unwrap();
+    let _ = tokio::time::timeout(Duration::from_millis(5), page.pdf()).await;
+    page.close().await;
+    let mut page = browser.open().await.unwrap();
+    page.navigate(&html("<p>the one after it</p>"))
+        .await
+        .unwrap();
+    assert!(page.pdf().await.unwrap().starts_with(b"%PDF"));
+    page.close().await;
+}
+
 async fn refused() {
     let mut page = open().await;
     for url in ["file:///etc/hosts", "ftp://127.0.0.1/", "nothing"] {
@@ -179,8 +208,11 @@ async fn refused() {
         assert!(matches!(error, BrowserError::Blocked(_)), "{url}: {error}");
     }
     for url in ["http://127.0.0.1:9/", "http://nowhere.invalid/"] {
-        let error = page.navigate(url).await.unwrap_err();
-        assert!(matches!(error, BrowserError::Network(_)), "{url}: {error}");
+        let found = page.navigate(url).await;
+        assert!(
+            matches!(found, Err(BrowserError::Network(_))),
+            "{url}: {found:?}"
+        );
     }
     // And the page is of use after it.
     page.navigate(&html("<p>still here</p>")).await.unwrap();
@@ -191,7 +223,7 @@ async fn refused() {
 async fn fragment() {
     let site = Site::start().await;
     let mut page = open().await;
-    for path in ["/", "/#one", "/#two", "/"] {
+    for path in ["/", "/#one", "/#two", "/", "/?a=%7C%20b"] {
         let start = Instant::now();
         let found = page.navigate(&site.url(path)).await.unwrap();
         assert_eq!(found.url, site.url(path));
@@ -309,4 +341,7 @@ async fn stopped() {
     assert!(matches!(text, Err(BrowserError::Closed)), "{text:?}");
     assert!(start.elapsed() < Duration::from_secs(5));
     assert!(browser.open().await.is_err());
+    // Closed before this ends, or on Linux its script would go on after it.
+    page.close().await;
+    tokio::time::sleep(Duration::from_millis(300)).await;
 }

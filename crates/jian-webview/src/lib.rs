@@ -39,3 +39,14 @@ pub fn browser(stop: CancellationToken, folder: &Path) -> Arc<dyn Browser> {
     let _ = folder;
     Arc::new(session::WebView::new(stop))
 }
+
+/// Closes every page there is, as the app ends. On the thread that runs its windows, after `stop`:
+/// on Linux a page whose script never ends would outlive the app, and go on.
+pub fn end() {
+    #[cfg(target_os = "linux")]
+    linux::end();
+    #[cfg(target_os = "macos")]
+    mac::end();
+    #[cfg(windows)]
+    win::end();
+}
