@@ -129,6 +129,8 @@ pub struct AgentSkills {
     pub library: Vec<Skill>,
     /// The built-in skills switched off for it, by name.
     pub disabled_builtins: Vec<String>,
+    /// The skills switched off in the whole workspace, by name, whatever was chosen for it.
+    pub off: Vec<String>,
 }
 
 /// Whether the viewer may change or delete this skill: its creator, or an admin.
@@ -264,6 +266,14 @@ async fn by_name(tx: &mut PgConnection, name: &str) -> Result<Option<Skill>, Sto
     .await
     .map_err(StoreError::query("read a skill"))?;
     row.map(Skill::try_from).transpose()
+}
+
+/// The names switched off in the workspace.
+async fn off(tx: &mut PgConnection) -> Result<Vec<String>, StoreError> {
+    sqlx::query_scalar("SELECT name FROM skills_off ORDER BY name")
+        .fetch_all(tx)
+        .await
+        .map_err(StoreError::query("read the skills that are off"))
 }
 
 /// A superseded text, as `skill_versions` keeps it.
@@ -461,6 +471,12 @@ impl Database {
             .execute(&mut *tx)
             .await
             .map_err(StoreError::query(ACTION))?;
+        // Another made later of the same name is not this one.
+        sqlx::query("DELETE FROM skills_off WHERE name = $1")
+            .bind(name)
+            .execute(&mut *tx)
+            .await
+            .map_err(StoreError::query(ACTION))?;
         tx.commit().await.map_err(StoreError::query(ACTION))?;
         Ok(true)
     }
@@ -505,6 +521,59 @@ impl Database {
         Ok(Some(versions))
     }
 
+    /// The skills switched off in the workspace, by name.
+    pub async fn skills_off(&self, ctx: &TenantCtx) -> Result<Vec<String>, StoreError> {
+        let mut tx = self.begin(ctx).await?;
+        off(&mut tx).await
+    }
+
+    /// Switches a skill on or off in the workspace. `false` when it is not `builtin` and the
+    /// library has no such skill; [`StoreError::Denied`] when the viewer is neither an admin nor,
+    /// of one of the library's, its creator. The caller checks a built-in's name against its
+    /// catalog first, which the store does not know.
+    pub async fn switch_skill(
+        &self,
+        ctx: &TenantCtx,
+        viewer: &Viewer,
+        name: &str,
+        builtin: bool,
+        on: bool,
+    ) -> Result<bool, StoreError> {
+        const ACTION: &str = "switch a skill";
+        let mut tx = self.begin(ctx).await?;
+        let allowed = if builtin {
+            viewer.admin
+        } else {
+            // Held, so one that is being deleted leaves no name behind it.
+            sqlx::query("SELECT id FROM skills WHERE name = $1 FOR UPDATE")
+                .bind(name)
+                .execute(&mut *tx)
+                .await
+                .map_err(StoreError::query(ACTION))?;
+            let Some(held) = by_name(&mut tx, name).await? else {
+                return Ok(false);
+            };
+            can_manage_skill(&held, viewer)
+        };
+        if !allowed {
+            return Err(StoreError::Denied(
+                "only the skill's creator or an admin may switch it",
+            ));
+        }
+        let statement = if on {
+            "DELETE FROM skills_off WHERE name = $1"
+        } else {
+            "INSERT INTO skills_off (name) VALUES ($1) ON CONFLICT DO NOTHING"
+        };
+        sqlx::query(statement)
+            .bind(name)
+            .execute(&mut *tx)
+            .await
+            .map_err(StoreError::query(ACTION))?;
+        tx.commit().await.map_err(StoreError::query(ACTION))?;
+        Ok(true)
+    }
+
     /// What an agent uses: the library skills switched on for it and the built-in ones switched
     /// off. Trusts the caller to have checked the agent (the routes do; the runtime acts as it).
     pub async fn agent_skills(
@@ -536,6 +605,7 @@ impl Database {
                 .map(Skill::try_from)
                 .collect::<Result<_, _>>()?,
             disabled_builtins,
+            off: off(&mut tx).await?,
         })
     }
 

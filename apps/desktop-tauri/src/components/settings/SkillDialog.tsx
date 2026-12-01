@@ -3,7 +3,6 @@ import { useState } from 'react';
 import { keyOf } from '../../lib/keys';
 import { markdownOf } from '../../lib/skills';
 import { Button } from '../Button';
-import { Markdown } from '../chat/Markdown';
 import { Dialog } from '../Dialog';
 import { InputField } from '../InputField';
 import { OverlayActions } from '../Overlay';
@@ -21,26 +20,13 @@ interface Props {
   onOpenChange: (open: boolean) => void;
 }
 
-/** A skill: what it is for, and what an agent reads when it is called for. */
+/** A skill as it is written: what it is for, and what an agent reads when it is called for. */
 export function SkillDialog(props: Props) {
   const { open, skill, trouble, onOpenChange } = props;
   const title = skill ? skill.name : skill === null ? 'New skill' : 'Skill';
   return (
     <Dialog open={open} onOpenChange={onOpenChange} title={title} size="page" closeButton={false}>
-      {skill && !skill.canManage ? (
-        <div className="grid grid-cols-1 gap-4 p-7">
-          <h2 className="text-lg font-semibold tracking-tight">{title}</h2>
-          <p className="text-sm leading-relaxed text-muted">{skill.description}</p>
-          <div className="min-w-0 text-sm">
-            <Markdown text={skill.instructions} />
-          </div>
-          <OverlayActions>
-            <Button type="button" variant="primary" onClick={() => onOpenChange(false)}>
-              Done
-            </Button>
-          </OverlayActions>
-        </div>
-      ) : skill === undefined ? (
+      {skill === undefined ? (
         <div className="p-7">
           <p role="status" className={`text-sm ${trouble ? 'text-bad' : 'text-muted'}`}>
             {trouble ?? 'Reading it…'}

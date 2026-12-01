@@ -229,6 +229,7 @@ export type { SubagentView } from "./generated/SubagentView";
 export type { SubagentsPage } from "./generated/SubagentsPage";
 export type { Subscribed } from "./generated/Subscribed";
 export type { SubscriptionUsage } from "./generated/SubscriptionUsage";
+export type { SwitchSkillRequest } from "./generated/SwitchSkillRequest";
 export type { Task } from "./generated/Task";
 export type { TaskId } from "./generated/TaskId";
 export type { TaskOutput } from "./generated/TaskOutput";

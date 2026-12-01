@@ -352,6 +352,7 @@ pub const ROUTES: &[&str] = &[
     "POST /v1/skills/import (a member)",
     "GET /v1/skills/{name} (a member)",
     "PUT /v1/skills/{name} (its creator or an admin)",
+    "PATCH /v1/skills/{name} (its creator or an admin; a built-in, an admin)",
     "DELETE /v1/skills/{name} (its creator or an admin)",
     "GET /v1/skills/{name}/versions (a member)",
     "GET /v1/agents/{id}/skills (a member who sees the agent)",
@@ -937,7 +938,10 @@ pub fn router_with(state: AppState, extra: Router<AppState>) -> Router {
         .route("/v1/skills", get(skills::list).post(skills::create))
         .route(
             "/v1/skills/{name}",
-            get(skills::get).put(skills::put).delete(skills::delete),
+            get(skills::get)
+                .put(skills::put)
+                .patch(skills::switch)
+                .delete(skills::delete),
         )
         .layer(DefaultBodyLimit::max(MAX_SKILL_BODY));
     // A message may carry up to 64 KiB of text, which JSON escaping can double.

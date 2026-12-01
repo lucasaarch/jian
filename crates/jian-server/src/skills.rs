@@ -11,7 +11,7 @@ use jian_protocol::client::{DeltaPayload, Topic};
 use jian_protocol::skills::{
     AgentSkillView, AgentSkillsList, ImportSkillRequest, SetAgentSkillRequest, SkillGone,
     SkillOriginView, SkillSummary, SkillVersionView, SkillVersions, SkillView, SkillsList,
-    WriteSkillRequest,
+    SwitchSkillRequest, WriteSkillRequest,
 };
 use jian_skills::{GithubSource, RunSkill, SkillError, parse_skill};
 use jian_store::{
@@ -79,7 +79,7 @@ fn origin(source: &SkillSource) -> SkillOriginView {
     }
 }
 
-fn builtin_summary(skill: &RunSkill) -> SkillSummary {
+fn builtin_summary(skill: &RunSkill, off: &[String]) -> SkillSummary {
     SkillSummary {
         name: skill.name.clone(),
         description: skill.description.clone(),
@@ -87,11 +87,12 @@ fn builtin_summary(skill: &RunSkill) -> SkillSummary {
         version: 0,
         requires_tools: skill.requires_tools.clone(),
         can_manage: false,
+        available: !off.contains(&skill.name),
         updated_at: None,
     }
 }
 
-fn summary(skill: &Skill, viewer: &Viewer) -> SkillSummary {
+fn summary(skill: &Skill, viewer: &Viewer, off: &[String]) -> SkillSummary {
     SkillSummary {
         name: skill.name.clone(),
         description: skill.text.description.clone(),
@@ -99,13 +100,14 @@ fn summary(skill: &Skill, viewer: &Viewer) -> SkillSummary {
         version: skill.version,
         requires_tools: skill.text.requires_tools.clone(),
         can_manage: can_manage_skill(skill, viewer),
+        available: !off.contains(&skill.name),
         updated_at: Some(skill.updated_at.clone()),
     }
 }
 
-fn view(skill: &Skill, viewer: &Viewer) -> SkillView {
+fn view(skill: &Skill, viewer: &Viewer, off: &[String]) -> SkillView {
     SkillView {
-        summary: summary(skill, viewer),
+        summary: summary(skill, viewer, off),
         instructions: skill.text.instructions.clone(),
         license: skill.text.license.clone(),
         created_by: Some(skill.created_by.to_string()),
@@ -113,9 +115,9 @@ fn view(skill: &Skill, viewer: &Viewer) -> SkillView {
     }
 }
 
-fn builtin_view(skill: &RunSkill) -> SkillView {
+fn builtin_view(skill: &RunSkill, off: &[String]) -> SkillView {
     SkillView {
-        summary: builtin_summary(skill),
+        summary: builtin_summary(skill, off),
         instructions: skill.instructions.clone(),
         license: skill.license.clone(),
         created_by: None,
@@ -124,14 +126,27 @@ fn builtin_view(skill: &RunSkill) -> SkillView {
 }
 
 /// `skill.updated` to every member's clients.
-async fn announce(app: &AppState, ctx: &TenantCtx, skill: &Skill, viewer: &Viewer) {
+async fn announce(app: &AppState, ctx: &TenantCtx, skill: SkillSummary) {
     app.events
-        .publish(
-            ctx.id(),
-            Topic::Skills,
-            DeltaPayload::SkillUpdated(summary(skill, viewer)),
-        )
+        .publish(ctx.id(), Topic::Skills, DeltaPayload::SkillUpdated(skill))
         .await;
+}
+
+/// What a write answers with, once it is told to every member's clients.
+async fn written(
+    app: &AppState,
+    ctx: &TenantCtx,
+    skill: &Skill,
+    viewer: &Viewer,
+) -> Result<SkillView, Refusal> {
+    let view = view(skill, viewer, &off(app, ctx).await?);
+    announce(app, ctx, view.summary.clone()).await;
+    Ok(view)
+}
+
+/// The names switched off in the workspace.
+async fn off(app: &AppState, ctx: &TenantCtx) -> Result<Vec<String>, Refusal> {
+    app.db.skills_off(ctx).await.map_err(|e| failure(&e))
 }
 
 async fn found(app: &AppState, ctx: &TenantCtx, name: &str) -> Result<Skill, Refusal> {
@@ -150,12 +165,13 @@ pub(crate) async fn list(
     let viewer = viewer(&principal)?;
     let ctx = tenant_ctx(&app, &principal.tenant).await?;
     let library = app.db.list_skills(&ctx).await.map_err(|e| failure(&e))?;
+    let off = off(&app, &ctx).await?;
     let items = app
         .catalog
         .builtins()
         .iter()
-        .map(builtin_summary)
-        .chain(library.iter().map(|s| summary(s, &viewer)))
+        .map(|s| builtin_summary(s, &off))
+        .chain(library.iter().map(|s| summary(s, &viewer, &off)))
         .collect();
     Ok(Json(SkillsList {
         items,
@@ -171,10 +187,11 @@ pub(crate) async fn get(
 ) -> Result<Json<SkillView>, Refusal> {
     let viewer = viewer(&principal)?;
     let ctx = tenant_ctx(&app, &principal.tenant).await?;
+    let off = off(&app, &ctx).await?;
     if let Some(builtin) = app.catalog.builtins().iter().find(|s| s.name == name) {
-        return Ok(Json(builtin_view(builtin)));
+        return Ok(Json(builtin_view(builtin, &off)));
     }
-    Ok(Json(view(&found(&app, &ctx, &name).await?, &viewer)))
+    Ok(Json(view(&found(&app, &ctx, &name).await?, &viewer, &off)))
 }
 
 /// `POST /v1/skills`: adds a skill from its `SKILL.md`.
@@ -202,8 +219,8 @@ pub(crate) async fn create(
         )
         .await
         .map_err(|e| failure(&e))?;
-    announce(&app, &ctx, &skill, &viewer).await;
-    Ok((StatusCode::CREATED, Json(view(&skill, &viewer))))
+    let view = written(&app, &ctx, &skill, &viewer).await?;
+    Ok((StatusCode::CREATED, Json(view)))
 }
 
 /// `PUT /v1/skills/{name}`: replaces what it says, as a new version.
@@ -218,9 +235,8 @@ pub(crate) async fn put(
     if app.catalog.is_builtin(&name) {
         return Err(read_only());
     }
-    let (written, text) =
-        parse_skill(&body.markdown, Some(&name)).map_err(|e| skill_failure(&e))?;
-    if written != name {
+    let (said, text) = parse_skill(&body.markdown, Some(&name)).map_err(|e| skill_failure(&e))?;
+    if said != name {
         return Err(refuse(
             StatusCode::BAD_REQUEST,
             "invalid_input",
@@ -233,8 +249,34 @@ pub(crate) async fn put(
         .await
         .map_err(|e| failure(&e))?
         .ok_or_else(|| not_found("skill"))?;
-    announce(&app, &ctx, &skill, &viewer).await;
-    Ok(Json(view(&skill, &viewer)))
+    Ok(Json(written(&app, &ctx, &skill, &viewer).await?))
+}
+
+/// `PATCH /v1/skills/{name}`: on in the workspace, or off for every agent.
+pub(crate) async fn switch(
+    State(app): State<AppState>,
+    principal: Principal,
+    Path(name): Path<String>,
+    Json(body): Json<SwitchSkillRequest>,
+) -> Result<Json<SkillSummary>, Refusal> {
+    let viewer = viewer(&principal)?;
+    let ctx = tenant_ctx(&app, &principal.tenant).await?;
+    let builtin = app.catalog.builtins().iter().find(|s| s.name == name);
+    if !app
+        .db
+        .switch_skill(&ctx, &viewer, &name, builtin.is_some(), body.available)
+        .await
+        .map_err(|e| failure(&e))?
+    {
+        return Err(not_found("skill"));
+    }
+    let off = off(&app, &ctx).await?;
+    let skill = match builtin {
+        Some(builtin) => builtin_summary(builtin, &off),
+        None => summary(&found(&app, &ctx, &name).await?, &viewer, &off),
+    };
+    announce(&app, &ctx, skill.clone()).await;
+    Ok(Json(skill))
 }
 
 /// `DELETE /v1/skills/{name}`.
@@ -353,8 +395,7 @@ pub(crate) async fn import(
             ));
         }
     };
-    announce(&app, &ctx, &skill, &viewer).await;
-    Ok((status, Json(view(&skill, &viewer))))
+    Ok((status, Json(written(&app, &ctx, &skill, &viewer).await?)))
 }
 
 /// Whether two sources are the same repository and path (the ref may differ).
@@ -403,11 +444,11 @@ async fn agent_skills(
         .map_err(|e| failure(&e))?;
     let library = app.db.list_skills(ctx).await.map_err(|e| failure(&e))?;
     let builtin = app.catalog.builtins().iter().map(|s| AgentSkillView {
-        skill: builtin_summary(s),
+        skill: builtin_summary(s, &chosen.off),
         enabled: !chosen.disabled_builtins.contains(&s.name),
     });
     let own = library.iter().map(|s| AgentSkillView {
-        skill: summary(s, viewer),
+        skill: summary(s, viewer, &chosen.off),
         enabled: chosen.library.iter().any(|c| c.name == s.name),
     });
     Ok(builtin.chain(own).collect())

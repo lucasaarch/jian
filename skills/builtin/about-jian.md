@@ -66,6 +66,8 @@ model providers directly, and a server only if they choose to run one.
   is not a plugin and it runs nothing by itself. The workspace keeps a library of them (up to
   60) that members write or import from GitHub, and each agent uses the part of it that its
   managers switched on, next to the built-in skills such as this one.
+  One switched off under Settings, Skills is off for every agent, built-in ones too, and what was
+  chosen for each is kept.
 - A **schedule** is an instruction an agent carries out at its time, once or again and again, with
   every tool it has, in the chat of whoever made it. A person makes it, or asks the agent to in a
   conversation that is theirs alone; what an agent does with nobody asking makes none. A gateway that

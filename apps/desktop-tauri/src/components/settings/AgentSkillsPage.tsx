@@ -1,10 +1,12 @@
 import type { AgentSkillView, AgentSummary } from '@jian/protocol';
+import { useState } from 'react';
 import { messageOf } from '../../hooks/threadKeys';
-import { useAgentSkills } from '../../hooks/useSkills';
+import { useAgentSkills, useSkill } from '../../hooks/useSkills';
 import { Button } from '../Button';
 import { Page } from '../Page';
-import { Switch } from '../Switch';
-import { Empty, Group, Row, Trouble } from './parts';
+import { Empty, Group, Trouble } from './parts';
+import { SkillReader } from './SkillReader';
+import { SkillRow } from './SkillRow';
 
 /** Which of the skills there are one agent uses. */
 export function AgentSkillsPage({
@@ -20,20 +22,28 @@ export function AgentSkillsPage({
   onManage: () => void;
 }) {
   const { data: skills, error, refetch, set } = useAgentSkills(gatewayUrl, agent.id);
+  // The skill stays while its dialog leaves, so the words in it do too.
+  const [chosen, setChosen] = useState<string | null>(null);
+  const [reading, setReading] = useState(false);
+  const read = useSkill(gatewayUrl, chosen);
   const own = skills?.filter(({ origin }) => origin.kind !== 'builtin') ?? [];
   const builtin = skills?.filter(({ origin }) => origin.kind === 'builtin') ?? [];
 
-  const row = ({ name, description, enabled }: AgentSkillView) => {
+  const row = ({ name, enabled, available }: AgentSkillView) => {
     const turning = set.isPending && set.variables.name === name;
     return (
-      <Row key={name} title={name} note={<p className="line-clamp-2">{description}</p>}>
-        <Switch
-          label={name}
-          // While it is being kept it is as it was asked for.
-          checked={turning ? set.variables.enabled : enabled}
-          onChange={(on) => set.mutate({ name, enabled: on })}
-        />
-      </Row>
+      <SkillRow
+        key={name}
+        name={name}
+        // While it is being kept it is as it was asked for.
+        on={turning ? set.variables.enabled : enabled}
+        off={available ? undefined : 'It is off in Settings, under Skills.'}
+        onRead={() => {
+          setChosen(name);
+          setReading(true);
+        }}
+        onSwitch={(on) => set.mutate({ name, enabled: on })}
+      />
     );
   };
 
@@ -54,6 +64,12 @@ export function AgentSkillsPage({
       ) : null}
       {own.length > 0 ? <Group title="Yours">{own.map(row)}</Group> : null}
       {builtin.length > 0 ? <Group title="Built in">{builtin.map(row)}</Group> : null}
+      <SkillReader
+        open={reading}
+        skill={read.data}
+        trouble={read.error ? messageOf(read.error) : undefined}
+        onOpenChange={setReading}
+      />
     </Page>
   );
 }

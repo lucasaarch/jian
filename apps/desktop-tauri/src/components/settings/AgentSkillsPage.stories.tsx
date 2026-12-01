@@ -87,3 +87,15 @@ export const NoneOfTheirOwn: Story = {
     await expect(await screen.findByText(/^There are none of your own yet/)).toBeVisible();
   },
 };
+
+/** Off for every agent, it is not this one's to have, and what was chosen for it is kept. */
+export const OffForAll: Story = {
+  beforeEach: () => {
+    held = [{ ...builtin({ available: false }), enabled: true }];
+  },
+  play: async () => {
+    const sign = await screen.findByRole('switch', { name: 'about-jian' });
+    await expect(sign).not.toBeChecked();
+    await expect(sign).toHaveAttribute('aria-disabled', 'true');
+  },
+};

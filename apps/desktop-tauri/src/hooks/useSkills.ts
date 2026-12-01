@@ -1,3 +1,4 @@
+import type { SkillsList } from '@jian/protocol';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import type { SkillSource } from '../lib/skills';
@@ -9,6 +10,7 @@ import {
   listSkills,
   readSkill,
   setAgentSkill,
+  switchSkill,
   updateSkill,
 } from '../platform/skillsApi';
 import { keys, messageOf } from './threadKeys';
@@ -61,7 +63,31 @@ export function useSkillActions(gatewayUrl: string) {
     onError,
     onSettled,
   });
-  return { create, update, bring, remove };
+  const listKey = keys.skills(gatewayUrl);
+  const flipKey = [...listKey, 'flip'];
+  const flip = useMutation({
+    mutationKey: flipKey,
+    // One after another: two that crossed would leave the first as the last.
+    scope: { id: flipKey.join(' ') },
+    mutationFn: ({ name, available }: { name: string; available: boolean }) =>
+      switchSkill(gatewayUrl, name, available),
+    // As it was asked for, until the gateway says how it is.
+    onMutate: async ({ name, available }) => {
+      await client.cancelQueries({ queryKey: listKey, exact: true });
+      client.setQueryData<SkillsList>(
+        listKey,
+        (list) =>
+          list && {
+            ...list,
+            items: list.items.map((one) => (one.name === name ? { ...one, available } : one)),
+          },
+      );
+    },
+    onError,
+    // Read once the last is kept: before it, those that wait would be shown as they were.
+    onSettled: () => (client.isMutating({ mutationKey: flipKey }) > 1 ? undefined : onSettled()),
+  });
+  return { create, update, bring, remove, flip };
 }
 
 /** Every skill, and whether the agent may read it. */

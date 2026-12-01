@@ -8,6 +8,7 @@ export const skill = (extra: Partial<SkillView> = {}): SkillView => ({
   version: 2,
   requiresTools: [],
   canManage: true,
+  available: true,
   license: null,
   createdBy: 'owner-synthetic',
   createdAt: '2026-01-01T00:00:00Z',

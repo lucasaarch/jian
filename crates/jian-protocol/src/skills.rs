@@ -49,6 +49,9 @@ pub struct SkillSummary {
     /// Who may change or delete it, for the caller: the creator or an admin. Never for a
     /// built-in skill.
     pub can_manage: bool,
+    /// Switched on in the workspace. One that is off is offered to no agent, whatever was chosen
+    /// for it.
+    pub available: bool,
     /// When it was last changed, UTC ISO 8601; `null` for a built-in skill.
     pub updated_at: Option<String>,
 }
@@ -94,6 +97,15 @@ pub struct WriteSkillRequest {
     #[serde(default)]
     #[ts(type = "number | null")]
     pub expected_version: Option<i64>,
+}
+
+/// `PATCH /v1/skills/{name}`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export)]
+#[serde(rename_all = "camelCase")]
+pub struct SwitchSkillRequest {
+    /// On in the workspace, or off for every agent.
+    pub available: bool,
 }
 
 /// `POST /v1/skills/import`.

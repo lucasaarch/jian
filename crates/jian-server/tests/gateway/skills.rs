@@ -143,6 +143,11 @@ async fn skills_of_the_other_tenant_are_out_of_reach() {
         let aimed = [
             ("GET", "/v1/skills/theirs".to_owned(), None),
             ("PUT", "/v1/skills/theirs".to_owned(), Some(put)),
+            (
+                "PATCH",
+                "/v1/skills/theirs".to_owned(),
+                Some(json!({ "available": false })),
+            ),
             ("DELETE", "/v1/skills/theirs".to_owned(), None),
             ("GET", "/v1/skills/theirs/versions".to_owned(), None),
             ("GET", format!("/v1/agents/{agent}/skills"), None),
@@ -433,6 +438,52 @@ async fn an_agent_uses_the_skills_its_managers_switch_on() {
             ("people".to_owned(), true)
         ]
     );
+    gateway.stop().await;
+}
+
+#[tokio::test]
+async fn a_skill_is_switched_off_for_the_whole_workspace() {
+    let (gateway, tenants) = start(open_settings()).await;
+    let (admin, member) = (&tenants.a.admin_session, &tenants.a.member_session);
+    assert_eq!(write(&gateway, admin, "helper", "x").await.0, 201);
+    let body = json!({ "name": "bot", "visibility": "workspace" });
+    let agent = call(&gateway, "POST", "/v1/agents", admin, Some(body))
+        .await
+        .1["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let of_agent = format!("/v1/agents/{agent}/skills");
+    let on = Some(json!({ "enabled": true }));
+    let path = format!("{of_agent}/helper");
+    assert_eq!(call(&gateway, "PUT", &path, admin, on).await.0, 200);
+
+    let off = || Some(json!({ "available": false }));
+    for name in ["helper", "about-jian"] {
+        let path = format!("/v1/skills/{name}");
+        assert_eq!(call(&gateway, "PATCH", &path, member, off()).await.0, 403);
+        let done = call(&gateway, "PATCH", &path, admin, off()).await;
+        assert_eq!((done.0, &done.1["available"]), (200, &json!(false)));
+        let read = call(&gateway, "GET", &path, member, None).await.1;
+        assert_eq!(read["available"], json!(false));
+    }
+    let ghost = call(&gateway, "PATCH", "/v1/skills/ghost", admin, off()).await;
+    assert_eq!(ghost.0, 404);
+
+    // What was chosen for the agent is as it was; that it is off is said beside it.
+    let list = call(&gateway, "GET", &of_agent, admin, None).await.1;
+    let items = list["items"].as_array().unwrap();
+    for name in ["helper", "about-jian"] {
+        let one = items.iter().find(|s| s["name"] == name).unwrap();
+        assert_eq!(
+            (&one["enabled"], &one["available"]),
+            (&json!(true), &json!(false))
+        );
+    }
+    // Changing what it says does not switch it on.
+    let changed = markdown("helper", "y");
+    let put = call(&gateway, "PUT", "/v1/skills/helper", admin, Some(changed)).await;
+    assert_eq!((put.0, &put.1["available"]), (200, &json!(false)));
     gateway.stop().await;
 }
 

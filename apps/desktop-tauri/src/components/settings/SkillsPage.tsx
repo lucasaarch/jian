@@ -1,27 +1,28 @@
 import type { SkillSummary } from '@jian/protocol';
-import { Download, Eye, Pencil, Plus, RefreshCw, Trash2 } from 'lucide-react';
+import { Download, Pencil, Plus, RefreshCw, Trash2 } from 'lucide-react';
 import { useState } from 'react';
 import { toast } from 'sonner';
 import { messageOf } from '../../hooks/threadKeys';
 import { useSkill, useSkillActions, useSkills } from '../../hooks/useSkills';
 import { fromGithub } from '../../lib/skills';
-import { ActionMenu } from '../ActionMenu';
 import { Button } from '../Button';
 import { ConfirmDialog } from '../ConfirmDialog';
 import { Page } from '../Page';
 import { ImportSkillDialog } from './ImportSkillDialog';
-import { Empty, Group, Row, RowTitle, Trouble } from './parts';
+import { Empty, Group, Trouble } from './parts';
 import { SkillDialog } from './SkillDialog';
+import { SkillReader } from './SkillReader';
+import { SkillRow } from './SkillRow';
 
 /** The skills there are for agents to use. Which of them uses one is said where the agent is. */
 export function SkillsPage({ gatewayUrl }: { gatewayUrl: string }) {
   const { data, error, refetch } = useSkills(gatewayUrl);
-  const { create, update, bring, remove } = useSkillActions(gatewayUrl);
+  const { create, update, bring, remove, flip } = useSkillActions(gatewayUrl);
   // The skill stays while its dialog leaves, so the words in it do too.
   const [chosen, setChosen] = useState<string | null>(null);
-  const [asking, setAsking] = useState<'write' | 'import' | 'remove' | null>(null);
+  const [asking, setAsking] = useState<'read' | 'write' | 'import' | 'remove' | null>(null);
   const read = useSkill(gatewayUrl, chosen);
-  const ask = (name: string | null, what: 'write' | 'remove') => {
+  const ask = (name: string | null, what: 'read' | 'write' | 'remove') => {
     setChosen(name);
     setAsking(what);
   };
@@ -34,63 +35,49 @@ export function SkillsPage({ gatewayUrl }: { gatewayUrl: string }) {
 
   const row = (skill: SkillSummary) => {
     const source = fromGithub(skill.origin);
-    const { name, canManage } = skill;
+    const { name, available, canManage } = skill;
+    const again = source && {
+      label: 'Bring in again',
+      icon: RefreshCw,
+      onSelect: () =>
+        bring.mutate(source, {
+          onSuccess: ({ version }) =>
+            toast.success(
+              version === skill.version
+                ? `${name} has not changed.`
+                : `${name} is what it says on GitHub now.`,
+            ),
+        }),
+    };
     return (
-      <Row
+      <SkillRow
         key={name}
-        title={<RowTitle onOpen={() => ask(name, 'write')}>{name}</RowTitle>}
-        note={
-          <>
-            <p className="line-clamp-2">{skill.description}</p>
-            {source ? <p className="text-xs">From {source.repo} on GitHub</p> : null}
-          </>
+        name={name}
+        on={available}
+        actions={
+          canManage
+            ? [
+                { label: 'Edit', icon: Pencil, onSelect: () => ask(name, 'write') },
+                ...(again ? [again] : []),
+                {
+                  label: 'Delete',
+                  icon: Trash2,
+                  danger: true,
+                  onSelect: () => ask(name, 'remove'),
+                },
+              ]
+            : []
         }
-      >
-        <div className="-mr-2">
-          <ActionMenu
-            label={`More about ${name}`}
-            actions={[
-              canManage
-                ? { label: 'Edit', icon: Pencil, onSelect: () => ask(name, 'write') }
-                : { label: 'Read', icon: Eye, onSelect: () => ask(name, 'write') },
-              ...(canManage && source
-                ? [
-                    {
-                      label: 'Bring in again',
-                      icon: RefreshCw,
-                      onSelect: () =>
-                        bring.mutate(source, {
-                          onSuccess: ({ version }) =>
-                            toast.success(
-                              version === skill.version
-                                ? `${name} has not changed.`
-                                : `${name} is what it says on GitHub now.`,
-                            ),
-                        }),
-                    },
-                  ]
-                : []),
-              ...(canManage
-                ? [
-                    {
-                      label: 'Delete',
-                      icon: Trash2,
-                      danger: true,
-                      onSelect: () => ask(name, 'remove'),
-                    },
-                  ]
-                : []),
-            ]}
-          />
-        </div>
-      </Row>
+        onRead={() => ask(name, 'read')}
+        onSwitch={(on) => flip.mutate({ name, available: on })}
+      />
     );
   };
 
   return (
     <Page
       title="Skills"
-      intro="Instructions an agent reads when a task calls for them. Each agent uses those you choose for it."
+      intro="Instructions an agent reads when a task calls for them. One that is off here is off for every agent."
       actions={
         <>
           <Button type="button" size="sm" onClick={() => setAsking('import')}>
@@ -105,7 +92,9 @@ export function SkillsPage({ gatewayUrl }: { gatewayUrl: string }) {
       {error ? <Trouble error={messageOf(error)} onRetry={() => void refetch()} /> : null}
       {data ? (
         own.length > 0 ? (
-          <Group title="Yours">{own.map(row)}</Group>
+          <Group title="Yours" note="Each agent uses those you choose for it.">
+            {own.map(row)}
+          </Group>
         ) : (
           <Empty>None of your own yet. Write one, or import one from GitHub.</Empty>
         )
@@ -118,6 +107,13 @@ export function SkillsPage({ gatewayUrl }: { gatewayUrl: string }) {
           {builtin.map(row)}
         </Group>
       ) : null}
+      <SkillReader
+        open={asking === 'read'}
+        skill={read.data}
+        trouble={read.error ? messageOf(read.error) : undefined}
+        onEdit={() => setAsking('write')}
+        onOpenChange={onOpenChange}
+      />
       <SkillDialog
         open={asking === 'write'}
         skill={chosen === null ? null : read.data}
@@ -132,8 +128,10 @@ export function SkillsPage({ gatewayUrl }: { gatewayUrl: string }) {
         busy={bring.isPending}
         onImport={(source) =>
           bring.mutate(source, {
-            // What it says is shown at once: it is somebody else's, and has to be read.
-            onSuccess: ({ name }) => ask(name, 'write'),
+            onSuccess: ({ name }) => {
+              setAsking(null);
+              toast.success(`${name} was imported.`);
+            },
           })
         }
         onOpenChange={onOpenChange}

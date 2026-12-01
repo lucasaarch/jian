@@ -273,6 +273,7 @@ const ROUTE_TESTS: &[(&str, &str)] = &[
     ("POST /v1/skills/import", SKILLS_TEST),
     ("GET /v1/skills/{name}", SKILLS_TEST),
     ("PUT /v1/skills/{name}", SKILLS_TEST),
+    ("PATCH /v1/skills/{name}", SKILLS_TEST),
     ("DELETE /v1/skills/{name}", SKILLS_TEST),
     ("GET /v1/skills/{name}/versions", SKILLS_TEST),
     #[cfg(feature = "machines")]

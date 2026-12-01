@@ -47,6 +47,11 @@ const meta = {
       held = [...held, now];
       return now;
     });
+    mocked(api.switchSkill).mockReset();
+    mocked(api.switchSkill).mockImplementation(async (_url, name, available) => {
+      held = held.map((one) => (one.name === name ? { ...one, available } : one));
+      return skill({ name, available });
+    });
     mocked(api.deleteSkill).mockReset();
     mocked(api.deleteSkill).mockImplementation(async (_url, name) => {
       held = held.filter((one) => one.name !== name);
@@ -61,7 +66,9 @@ type Story = StoryObj<typeof meta>;
 export const Some: Story = {
   play: async () => {
     const own = await screen.findByRole('region', { name: 'Yours' });
-    await expect(within(own).getByText('From example/skills on GitHub')).toBeVisible();
+    await expect(within(own).getByText('changelog')).toBeVisible();
+    // Its name is all that is said of it here.
+    await expect(screen.queryByText(/^Use when/)).toBeNull();
     const come = screen.getByRole('region', { name: 'Built in' });
     await expect(within(come).getByText('about-jian')).toBeVisible();
   },
@@ -79,15 +86,54 @@ export const NoneOfTheirOwn: Story = {
 /** What comes with Jian is read, and is not changed or taken away. */
 export const BuiltIn: Story = {
   play: async () => {
-    await userEvent.click(await screen.findByRole('button', { name: 'More about about-jian' }));
-    await expect(await screen.findByRole('menuitem', { name: 'Read' })).toBeInTheDocument();
-    await expect(screen.queryByRole('menuitem', { name: 'Edit' })).toBeNull();
-    await expect(screen.queryByRole('menuitem', { name: 'Delete' })).toBeNull();
-    await userEvent.keyboard('{Escape}');
-    await waitFor(() => expect(screen.queryByRole('menu', { hidden: true })).toBeNull());
-    await choose('about-jian', 'Read');
-    const dialog = await screen.findByRole('dialog');
-    await expect(await within(dialog).findByRole('button', { name: 'Done' })).toBeInTheDocument();
+    await userEvent.click(await screen.findByRole('button', { name: 'Read about-jian' }));
+    const dialog = await screen.findByRole('dialog', { name: 'about-jian' });
+    await expect(await within(dialog).findByText('Comes with Jian')).toBeInTheDocument();
+    await expect(within(dialog).queryByRole('button', { name: 'Edit' })).toBeNull();
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Close' }));
+    await closed();
+    await expect(screen.queryByRole('button', { name: 'More about about-jian' })).toBeNull();
+  },
+};
+
+/** One's own is read by its name, and changed from there. */
+export const ReadsAndEdits: Story = {
+  play: async () => {
+    await userEvent.click(await screen.findByRole('button', { name: 'changelog' }));
+    const dialog = await screen.findByRole('dialog', { name: 'changelog' });
+    await expect(
+      await within(dialog).findByText('From example/skills on GitHub'),
+    ).toBeInTheDocument();
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Edit' }));
+    await expect(await screen.findByRole('textbox', { name: 'Instructions' })).toBeInTheDocument();
+  },
+};
+
+export const SwitchesOff: Story = {
+  play: async ({ args }) => {
+    const sign = (name: string) => screen.getByRole('switch', { name });
+    await waitFor(() => expect(sign('about-jian')).toBeChecked());
+    await userEvent.click(sign('about-jian'));
+    await userEvent.click(sign('weekly-report'));
+    await expect(sign('about-jian')).not.toBeChecked();
+    await waitFor(() =>
+      expect(api.switchSkill).toHaveBeenLastCalledWith(args.gatewayUrl, 'weekly-report', false),
+    );
+    await waitFor(() => expect(sign('weekly-report')).not.toBeChecked());
+    await expect(sign('changelog')).toBeChecked();
+  },
+};
+
+/** The gateway would not: it is as it was, and why is said. */
+export const StaysOn: Story = {
+  beforeEach: () => {
+    mocked(api.switchSkill).mockRejectedValue(new Error('It could not be kept.'));
+  },
+  play: async () => {
+    const sign = await screen.findByRole('switch', { name: 'weekly-report' });
+    await userEvent.click(sign);
+    await expect(await screen.findByText('It could not be kept.')).toBeInTheDocument();
+    await waitFor(() => expect(sign).toBeChecked());
   },
 };
 
@@ -134,7 +180,7 @@ export const Changes: Story = {
   },
 };
 
-/** What somebody else wrote is put in front of the person as soon as it is here. */
+/** It is in the list, and nothing is opened. */
 export const Imports: Story = {
   play: async ({ args }) => {
     await userEvent.click(await screen.findByRole('button', { name: 'Import' }));
@@ -149,9 +195,9 @@ export const Imports: Story = {
       path: null,
       gitRef: null,
     });
-    await waitFor(() =>
-      expect(screen.getByRole('textbox', { name: 'Instructions' })).toHaveValue('Read me first.'),
-    );
+    await closed();
+    await expect(await screen.findByText('brought was imported.')).toBeInTheDocument();
+    await expect(await screen.findByRole('button', { name: 'Read brought' })).toBeInTheDocument();
   },
 };
 

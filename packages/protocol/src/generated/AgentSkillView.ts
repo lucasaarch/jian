@@ -36,6 +36,11 @@ requiresTools: Array<string>,
  */
 canManage: boolean, 
 /**
+ * Switched on in the workspace. One that is off is offered to no agent, whatever was chosen
+ * for it.
+ */
+available: boolean, 
+/**
  * When it was last changed, UTC ISO 8601; `null` for a built-in skill.
  */
 updatedAt: string | null, };

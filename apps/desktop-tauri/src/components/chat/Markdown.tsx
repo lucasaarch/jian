@@ -251,8 +251,17 @@ const Block = memo(
 );
 
 /** What an agent wrote, in Markdown. Nothing in it becomes HTML but what is made here. */
-export function Markdown({ text, writing = false }: { text: string; writing?: boolean }) {
-  const tokens = useMemo(() => lexer(text, { gfm: true, breaks: true }), [text]);
+export function Markdown({
+  text,
+  writing = false,
+  wrapped = false,
+}: {
+  text: string;
+  writing?: boolean;
+  /** Its lines end where a file's are wrapped, and not where who wrote it wanted them to. */
+  wrapped?: boolean;
+}) {
+  const tokens = useMemo(() => lexer(text, { gfm: true, breaks: !wrapped }), [text, wrapped]);
   return (
     <div className="grid max-w-full min-w-0 grid-cols-1 gap-3 text-[15px] leading-relaxed [overflow-wrap:anywhere]">
       <Writing value={writing}>{blocks(tokens)}</Writing>

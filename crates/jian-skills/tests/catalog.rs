@@ -34,6 +34,7 @@ fn agent(library: Vec<Skill>, off: &[&str]) -> AgentSkills {
     AgentSkills {
         library,
         disabled_builtins: off.iter().map(|n| (*n).to_owned()).collect(),
+        off: Vec::new(),
     }
 }
 
@@ -155,6 +156,14 @@ fn a_run_offers_only_skills_whose_tools_it_has() {
     assert_eq!(names(&offered), ["web-help"]);
     assert_eq!(offered.index(), "- web-help: d");
     assert!(offered.get("any-help").is_none());
+
+    // Nor is what is off in the workspace, whatever was chosen for the agent.
+    let mut chosen = agent(
+        vec![library_skill("mine", &[]), library_skill("kept", &[])],
+        &[],
+    );
+    chosen.off = vec!["any-help".to_owned(), "mine".to_owned()];
+    assert_eq!(names(&catalog.select(&chosen, &[])), ["kept"]);
 }
 
 #[test]

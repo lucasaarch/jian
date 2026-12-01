@@ -44,7 +44,7 @@ export function Row({
   children?: ReactNode;
 }) {
   return (
-    <div className="flex min-h-15 min-w-0 flex-wrap items-center gap-x-4 gap-y-2 px-5 py-3">
+    <div className="group/row flex min-h-15 min-w-0 flex-wrap items-center gap-x-4 gap-y-2 px-5 py-3">
       {icon}
       <div className="grid min-w-40 flex-1 grid-cols-1">
         <p className="text-sm wrap-anywhere">{title}</p>

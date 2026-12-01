@@ -1,6 +1,6 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
 import { expect, fireEvent, fn, mocked, screen, userEvent } from 'storybook/test';
-import { builtin, skill } from '../../storybook/skills';
+import { skill } from '../../storybook/skills';
 import { SkillDialog } from './SkillDialog';
 
 const meta = {
@@ -57,17 +57,6 @@ export const Changes: Story = {
         'license: MIT\nrequires-tools: [shell, web_*]\n---\n\n' +
         '# Weekly report\n\nStart from the numbers. Then stop.\n',
     });
-  },
-};
-
-/** One that is not theirs to change is there to be read. */
-export const Reads: Story = {
-  args: { skill: builtin({ instructions: '# About Jian\n\nIt has **agents**.' }) },
-  play: async ({ args }) => {
-    await expect(await screen.findByText('agents')).toBeInTheDocument();
-    await expect(screen.queryByRole('textbox')).toBeNull();
-    await userEvent.click(screen.getByRole('button', { name: 'Done' }));
-    await expect(args.onOpenChange).toHaveBeenCalledWith(false);
   },
 };
 

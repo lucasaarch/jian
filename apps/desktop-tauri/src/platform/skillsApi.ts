@@ -1,4 +1,11 @@
-import type { AgentSkillsList, AgentSkillView, SkillsList, SkillView } from '@jian/protocol';
+import type {
+  AgentSkillsList,
+  AgentSkillView,
+  SkillSummary,
+  SkillsList,
+  SkillView,
+  SwitchSkillRequest,
+} from '@jian/protocol';
 import type { SkillSource } from '../lib/skills';
 import { request } from './gatewayApi';
 
@@ -20,6 +27,17 @@ export const updateSkill = (
   change: { markdown: string; expectedVersion: number },
 ): Promise<SkillView> =>
   request(gatewayUrl, skill(name), { method: 'PUT', body: JSON.stringify(change) });
+
+/** On in the workspace, or off for every agent. */
+export const switchSkill = (
+  gatewayUrl: string,
+  name: string,
+  available: boolean,
+): Promise<SkillSummary> =>
+  request(gatewayUrl, skill(name), {
+    method: 'PATCH',
+    body: JSON.stringify({ available } satisfies SwitchSkillRequest),
+  });
 
 export const deleteSkill = (gatewayUrl: string, name: string): Promise<null> =>
   request(gatewayUrl, skill(name), { method: 'DELETE' });

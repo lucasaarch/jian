@@ -159,8 +159,8 @@ impl Catalog {
     }
 
     /// The skills a run with `tools` offers an agent whose choices are `agent`: the built-in ones
-    /// not switched off and the library ones switched on, each only when every tool it requires
-    /// is among `tools`. A library skill that shares a built-in's name (made before that
+    /// not switched off and the library ones switched on, each only when it is on in the workspace
+    /// and every tool it requires is among `tools`. A library skill that shares a built-in's name (made before that
     /// built-in shipped) is left out: the built-in is the one offered.
     #[must_use]
     pub fn select(&self, agent: &AgentSkills, tools: &[&str]) -> RunSkills {
@@ -169,6 +169,7 @@ impl Catalog {
             .iter()
             .filter(|skill| {
                 !agent.disabled_builtins.contains(&skill.name)
+                    && !agent.off.contains(&skill.name)
                     && available(&skill.requires_tools, tools)
             })
             .cloned();
@@ -180,7 +181,7 @@ impl Catalog {
                     tracing::warn!(skill = %skill.name, "a library skill has a built-in skill's name; not offered");
                     return false;
                 }
-                available(&skill.text.requires_tools, tools)
+                !agent.off.contains(&skill.name) && available(&skill.text.requires_tools, tools)
             })
             .map(|skill| run_skill(skill.name.clone(), skill.text.clone(), false));
         RunSkills(builtin.chain(library).collect())

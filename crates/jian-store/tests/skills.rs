@@ -300,6 +300,51 @@ async fn an_agent_uses_what_was_switched_on_and_deleting_a_skill_takes_it_off() 
 }
 
 #[tokio::test]
+async fn one_switched_off_is_off_for_every_agent_and_keeps_what_was_chosen() {
+    let test = TestDb::start(env!("CARGO_TARGET_TMPDIR")).await;
+    let side = TwoTenants::seed(&test.db).await.a;
+    let (db, ctx) = (&test.db, &side.ctx);
+    let (admin, member) = (viewer(&side, true), viewer(&side, false));
+    let agent = agent(db, &side).await;
+    add(db, &side, "mine", false).await;
+    add(db, &side, "theirs", true).await;
+    assert!(db.set_agent_skill(ctx, &agent, "mine", true).await.unwrap());
+
+    for (name, builtin) in [("mine", false), ("about-jian", true)] {
+        for _ in 0..2 {
+            let done = db.switch_skill(ctx, &admin, name, builtin, false).await;
+            assert!(done.unwrap());
+        }
+    }
+    let chosen = db.agent_skills(ctx, &agent).await.unwrap();
+    assert_eq!(chosen.off, ["about-jian", "mine"]);
+    assert_eq!(chosen.library.len(), 1, "what was chosen is kept");
+
+    // Who made it may, and no other member.
+    assert!(
+        db.switch_skill(ctx, &member, "mine", false, true)
+            .await
+            .unwrap()
+    );
+    for (name, builtin) in [("theirs", false), ("about-jian", true)] {
+        let denied = db.switch_skill(ctx, &member, name, builtin, true).await;
+        assert!(matches!(denied, Err(StoreError::Denied(_))), "{denied:?}");
+    }
+    let ghost = db.switch_skill(ctx, &admin, "ghost", false, false).await;
+    assert!(!ghost.unwrap());
+    assert_eq!(db.skills_off(ctx).await.unwrap(), ["about-jian"]);
+
+    // Another made later of the same name is not the one that was off.
+    db.switch_skill(ctx, &admin, "mine", false, false)
+        .await
+        .unwrap();
+    assert!(db.delete_skill(ctx, &admin, "mine").await.unwrap());
+    add(db, &side, "mine", true).await;
+    assert_eq!(db.skills_off(ctx).await.unwrap(), ["about-jian"]);
+    test.stop().await;
+}
+
+#[tokio::test]
 async fn tenant_b_reaches_nothing_of_tenant_as_library() {
     let test = TestDb::start(env!("CARGO_TARGET_TMPDIR")).await;
     let tenants = TwoTenants::seed(&test.db).await;
@@ -329,6 +374,13 @@ async fn tenant_b_reaches_nothing_of_tenant_as_library() {
                 .is_none()
         );
         assert!(!db.delete_skill(&actor.ctx, &me, "theirs").await.unwrap());
+        let switched = db.switch_skill(&actor.ctx, &me, "theirs", false, false);
+        assert!(!switched.await.unwrap());
+        let switched = db.switch_skill(&actor.ctx, &me, "coding", true, false);
+        assert!(switched.await.unwrap());
+        assert!(db.skills_off(&victim.ctx).await.unwrap().is_empty());
+        let switched = db.switch_skill(&actor.ctx, &me, "coding", true, true);
+        assert!(switched.await.unwrap());
         // Their agent has none of the actor's skills, and the actor's switch finds no skill.
         assert!(
             !db.set_agent_skill(&actor.ctx, &agent, "theirs", true)
