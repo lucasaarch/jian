@@ -216,7 +216,10 @@ async fn a_huge_file_is_refused_before_it_fills_the_disk() {
     };
     let started = std::time::Instant::now();
     let got = fetch(&source(host.url("acme/skills"), "huge", None), &access).await;
-    assert!(matches!(got, Err(SkillError::TooLarge(_))), "{got:?}");
+    // The cap on what git writes, not the 1 MiB one on the file (which is what answers after the
+    // whole blob has been downloaded).
+    let cap = usize::try_from(MAX_FETCH_BYTES).unwrap();
+    assert_eq!(got.unwrap_err(), SkillError::TooLarge(cap));
     assert!(started.elapsed() < std::time::Duration::from_secs(30));
     // The scratch folder is gone, and git is not left writing into it.
     assert_eq!(std::fs::read_dir(scratch.path()).unwrap().count(), 0);

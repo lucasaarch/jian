@@ -20,6 +20,7 @@ use std::net::SocketAddr;
 use std::path::{Path, PathBuf};
 use std::process::{Output, Stdio};
 use std::time::Duration;
+use tokio::time::Instant;
 
 use jian_core::is_internal;
 use jian_store::SkillSource;
@@ -191,6 +192,7 @@ async fn public_addresses(url: &Url) -> Result<Option<String>, SkillError> {
 async fn git(
     dir: &Path,
     access: &GitAccess,
+    deadline: Instant,
     pin: Option<&str>,
     args: &[&str],
 ) -> Result<Output, SkillError> {
@@ -280,53 +282,109 @@ async fn git(
             unreachable("git could not run")
         }
     })?;
-    // Dropping this (an error, or the timeout dropping the fetch) kills git and its helpers.
-    let group = Group(child.id());
+    // Dropping this kills git and its helpers too, whatever way the function is left.
+    let group = Group::of(child.id());
     let mut done = std::pin::pin!(child.wait_with_output());
     let mut tick = tokio::time::interval(WATCH_EVERY);
-    let output = loop {
+    let limit = usize::try_from(MAX_FETCH_BYTES).unwrap_or(usize::MAX);
+    let stopped = loop {
         tokio::select! {
-            out = &mut done => break out,
-            _ = tick.tick() => {
-                if folder_bytes(dir) > MAX_FETCH_BYTES {
-                    drop(group);
-                    return Err(SkillError::TooLarge(usize::try_from(MAX_FETCH_BYTES).unwrap_or(usize::MAX)));
+            out = &mut done => {
+                // Whatever git wrote in the last tick counts too.
+                group.stop().await;
+                if folder_bytes(dir).await > MAX_FETCH_BYTES {
+                    return Err(SkillError::TooLarge(limit));
                 }
+                return out.map_err(|_| unreachable("git could not run"));
+            }
+            _ = tick.tick() => {
+                if folder_bytes(dir).await > MAX_FETCH_BYTES {
+                    break SkillError::TooLarge(limit);
+                }
+            }
+            () = tokio::time::sleep_until(deadline) => {
+                break unreachable("the fetch took too long");
             }
         }
     };
-    drop(group);
-    output.map_err(|_| unreachable("git could not run"))
+    // Past a bound: signal the group, reap git, and wait until nothing of it can still write.
+    group.kill();
+    drop(done.await);
+    group.stop().await;
+    Err(stopped)
 }
 
-/// The process group of a git command: killed when this is dropped.
-struct Group(Option<u32>);
+/// The process group of a git command, whose id is the leader's pid.
+#[cfg(unix)]
+struct Group(Option<rustix::process::Pid>);
 
-impl Drop for Group {
-    fn drop(&mut self) {
-        #[cfg(unix)]
+#[cfg(unix)]
+impl Group {
+    fn of(pid: Option<u32>) -> Self {
+        Self(
+            pid.and_then(|p| i32::try_from(p).ok())
+                .and_then(rustix::process::Pid::from_raw),
+        )
+    }
+
+    fn kill(&self) {
         if let Some(pid) = self.0 {
-            // A finished group is a no-op; the group id is the leader's pid.
-            drop(
-                std::process::Command::new("kill")
-                    .args(["-KILL", "--"])
-                    .arg(format!("-{pid}"))
-                    .stderr(Stdio::null())
-                    .status(),
-            );
+            // A group that is gone already answers ESRCH, which is what is wanted.
+            rustix::process::kill_process_group(pid, rustix::process::Signal::KILL).ok();
+        }
+    }
+
+    /// Kills what is left, then waits (a second at most) until the group has no process, so
+    /// nothing of it writes into the scratch folder once the folder is removed.
+    async fn stop(&self) {
+        self.kill();
+        let Some(pid) = self.0 else { return };
+        for _ in 0..100 {
+            if rustix::process::test_kill_process_group(pid) == Err(rustix::io::Errno::SRCH) {
+                return;
+            }
+            tokio::time::sleep(Duration::from_millis(10)).await;
         }
     }
 }
 
+#[cfg(unix)]
+impl Drop for Group {
+    fn drop(&mut self) {
+        self.kill();
+    }
+}
+
+#[cfg(not(unix))]
+struct Group;
+
+#[cfg(not(unix))]
+impl Group {
+    fn of(_: Option<u32>) -> Self {
+        Self
+    }
+
+    fn kill(&self) {}
+
+    async fn stop(&self) {}
+}
+
 /// The bytes under `dir`.
-fn folder_bytes(dir: &Path) -> u64 {
+async fn folder_bytes(dir: &Path) -> u64 {
+    let dir = dir.to_path_buf();
+    tokio::task::spawn_blocking(move || walk(&dir))
+        .await
+        .unwrap_or(0)
+}
+
+fn walk(dir: &Path) -> u64 {
     let Ok(entries) = std::fs::read_dir(dir) else {
         return 0;
     };
     entries
         .flatten()
         .map(|entry| match entry.metadata() {
-            Ok(meta) if meta.is_dir() => folder_bytes(&entry.path()),
+            Ok(meta) if meta.is_dir() => walk(&entry.path()),
             Ok(meta) => meta.len(),
             Err(_) => 0,
         })
@@ -334,8 +392,12 @@ fn folder_bytes(dir: &Path) -> u64 {
 }
 
 /// Refuses a git that has no `http.curloptResolve`, which the Cloud's address pinning needs.
-async fn check_git_version(dir: &Path, access: &GitAccess) -> Result<(), SkillError> {
-    let out = git(dir, access, None, &["--version"]).await?;
+async fn check_git_version(
+    dir: &Path,
+    access: &GitAccess,
+    deadline: Instant,
+) -> Result<(), SkillError> {
+    let out = git(dir, access, deadline, None, &["--version"]).await?;
     let text = String::from_utf8_lossy(&out.stdout).into_owned();
     let mut numbers = text
         .split_whitespace()
@@ -373,12 +435,14 @@ fn fetch_failure(stderr: &[u8]) -> SkillError {
 async fn blob_of(
     dir: &Path,
     access: &GitAccess,
+    deadline: Instant,
     pin: Option<&str>,
     file: &str,
 ) -> Result<String, SkillError> {
     let listed = git(
         dir,
         access,
+        deadline,
         pin,
         &["ls-tree", "-z", "FETCH_HEAD", "--", file],
     )
@@ -401,15 +465,16 @@ async fn blob_of(
 async fn fetch_into(
     dir: &Path,
     access: &GitAccess,
+    deadline: Instant,
     pin: Option<&str>,
     url: &Url,
     reference: &str,
     file: &str,
 ) -> Result<String, SkillError> {
     if pin.is_some() {
-        check_git_version(dir, access).await?;
+        check_git_version(dir, access, deadline).await?;
     }
-    let started = git(dir, access, None, &["init", "--quiet"]).await?;
+    let started = git(dir, access, deadline, None, &["init", "--quiet"]).await?;
     if !started.status.success() {
         return Err(unreachable("git could not make a scratch repository"));
     }
@@ -417,6 +482,7 @@ async fn fetch_into(
     git(
         dir,
         access,
+        deadline,
         None,
         &["remote", "add", "origin", url.as_str()],
     )
@@ -424,6 +490,7 @@ async fn fetch_into(
     let fetched = git(
         dir,
         access,
+        deadline,
         pin,
         &[
             "fetch",
@@ -440,8 +507,8 @@ async fn fetch_into(
     if !fetched.status.success() {
         return Err(fetch_failure(&fetched.stderr));
     }
-    let oid = blob_of(dir, access, pin, file).await?;
-    let size = git(dir, access, pin, &["cat-file", "-s", &oid]).await?;
+    let oid = blob_of(dir, access, deadline, pin, file).await?;
+    let size = git(dir, access, deadline, pin, &["cat-file", "-s", &oid]).await?;
     let size: usize = String::from_utf8_lossy(&size.stdout)
         .trim()
         .parse()
@@ -449,7 +516,7 @@ async fn fetch_into(
     if size > MAX_SKILL_FILE_BYTES {
         return Err(SkillError::TooLarge(MAX_SKILL_FILE_BYTES));
     }
-    let blob = git(dir, access, pin, &["cat-file", "blob", &oid]).await?;
+    let blob = git(dir, access, deadline, pin, &["cat-file", "blob", &oid]).await?;
     if !blob.status.success() {
         return Err(unreachable("the file could not be read"));
     }
@@ -480,19 +547,16 @@ pub async fn fetch(source: &GitSource, access: &GitAccess) -> Result<FetchedSkil
         None => tempfile::Builder::new().prefix("jian-skill-").tempdir(),
     }
     .map_err(|_| unreachable("a scratch folder could not be made"))?;
-    let markdown = tokio::time::timeout(
-        TIMEOUT,
-        fetch_into(
-            scratch.path(),
-            access,
-            pin.as_deref(),
-            &url,
-            &reference,
-            &file,
-        ),
+    let markdown = fetch_into(
+        scratch.path(),
+        access,
+        Instant::now() + TIMEOUT,
+        pin.as_deref(),
+        &url,
+        &reference,
+        &file,
     )
-    .await
-    .map_err(|_| unreachable("the fetch took too long"))??;
+    .await?;
     Ok(FetchedSkill {
         source: SkillSource::Git {
             url: url.to_string(),
