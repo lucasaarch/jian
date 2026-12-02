@@ -147,6 +147,23 @@ async fn recall_is_one_time() {
 }
 
 #[tokio::test]
+async fn signing_in_again_is_refused_by_a_host_that_does_not_support_it() {
+    let host = MemoryHost::default();
+    let ctx = ConnectContext::new(&host, &[Permission::Accounts]);
+    let id = AccountId::new("acc-1");
+    assert!(ctx.account(&id).await.unwrap().is_none());
+    assert!(matches!(
+        ctx.replace_secret(&id, Secret::new("s")).await,
+        Err(PluginError::Host(HostError::Refused(_)))
+    ));
+    let shut = ConnectContext::new(&host, &[]);
+    assert!(matches!(
+        shut.replace_secret(&id, Secret::new("s")).await,
+        Err(PluginError::NotPermitted(Permission::Accounts))
+    ));
+}
+
+#[tokio::test]
 async fn a_plugin_without_connect_answers_unsupported() {
     let host = MemoryHost::default();
     let ctx = ConnectContext::new(&host, &[]);

@@ -26,8 +26,8 @@ pub struct NewServer {
     pub args: Vec<String>,
     /// Environment variables to give it; the values are credentials.
     pub env: BTreeMap<String, String>,
-    /// The server signs people in with OAuth, so the account is made empty and the login comes
-    /// after (see [`crate::oauth`]). HTTP only, and instead of headers.
+    /// The server signs people in with OAuth, so the settings say so and the tokens come from
+    /// the login (see [`crate::McpPlugin`]'s connect flow). HTTP only, and instead of headers.
     pub oauth: bool,
     /// A client id registered by hand, for an authorization server that cannot register one.
     pub oauth_client_id: Option<String>,

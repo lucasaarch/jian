@@ -274,10 +274,6 @@ pub const ROUTES: &[&str] = &[
     "POST /v1/public/slack/events (no token; Slack request signature; queued to workspace slot owner)",
     #[cfg(any(feature = "mcp-http", feature = "mcp-stdio"))]
     "POST /v1/mcp-servers (whoever is signed in)",
-    #[cfg(feature = "mcp-http")]
-    "POST /v1/mcp-servers/{id}/login (whoever is signed in)",
-    #[cfg(feature = "mcp-http")]
-    "POST /v1/mcp-servers/{id}/login/finish (whoever is signed in)",
     "POST /v1/plugins/{plugin}/connect (owner only; return_to must sit under the public URL)",
     "POST /v1/plugins/{plugin}/connect/finish (owner only; one-time account_ref, 404 once used or expired)",
     "GET /v1/connector-accounts (whoever is signed in)",
@@ -779,13 +775,6 @@ pub fn router_with(state: AppState, extra: Router<AppState>) -> Router {
         .route(
             "/v1/channels/{id}/disconnect",
             post(channel_routes::disconnect),
-        );
-    #[cfg(feature = "mcp-http")]
-    let small = small
-        .route("/v1/mcp-servers/{id}/login", post(mcp_servers::login_start))
-        .route(
-            "/v1/mcp-servers/{id}/login/finish",
-            post(mcp_servers::login_finish),
         );
     #[cfg(feature = "mcp-http")]
     let small = small.route("/v1/mcp-servers", post(mcp_servers::create));

@@ -1,6 +1,6 @@
 import type { AgentSummary, ConnectorScopeView, CreateMcpServerRequest } from '@jian/protocol';
 import { useState } from 'react';
-import { emptyForm, type McpForm, requestOf } from '../../lib/mcp';
+import { emptyForm, type McpForm, requestOf, type SignIn } from '../../lib/mcp';
 import { Button } from '../Button';
 import { Dialog } from '../Dialog';
 import { InputField } from '../InputField';
@@ -17,6 +17,8 @@ interface Props {
   stdio: boolean;
   busy: boolean;
   onAdd: (made: CreateMcpServerRequest) => void;
+  /** The server signs people in: it is made once the person has. */
+  onSignIn: (start: SignIn) => void;
   onOpenChange: (open: boolean) => void;
 }
 
@@ -35,7 +37,7 @@ export function McpDialog(props: Props) {
 }
 
 /** Made anew each time the dialog opens, so it starts empty. */
-function Form({ only, stdio, busy, onAdd, onOpenChange }: Props) {
+function Form({ only, stdio, busy, onAdd, onSignIn, onOpenChange }: Props) {
   const [form, setForm] = useState<McpForm>(emptyForm);
   const [problem, setProblem] = useState<string | null>(null);
   const edit = (change: Partial<McpForm>) => {
@@ -52,6 +54,7 @@ function Form({ only, stdio, busy, onAdd, onOpenChange }: Props) {
         if (busy) return;
         const made = requestOf(form, who);
         if ('problem' in made) setProblem(made.problem);
+        else if ('signIn' in made) onSignIn(made.signIn);
         else onAdd(made.request);
       }}
     >

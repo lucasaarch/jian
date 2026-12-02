@@ -511,6 +511,23 @@ impl Database {
         self.vault().read(ctx, &connector_secret_owner(id)).await
     }
 
+    /// Puts a new secret in an account's place in the vault, for a sign-in done again. `false`
+    /// when there is no such account.
+    pub async fn replace_connector_secret(
+        &self,
+        ctx: &TenantCtx,
+        id: &ConnectorAccountId,
+        secret: &Secret,
+    ) -> Result<bool, StoreError> {
+        if self.connector_account(ctx, id).await?.is_none() {
+            return Ok(false);
+        }
+        self.vault()
+            .put(ctx, &connector_secret_owner(id), secret)
+            .await?;
+        Ok(true)
+    }
+
     /// Imports one MCP server of the old Jian as a `shared` account made by `owner`, and brings
     /// the secret the `secrets` import left under `mcp:<name>` to the account. A second run
     /// writes no second account; it only brings a secret that was not there yet.

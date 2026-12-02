@@ -218,103 +218,192 @@ async fn a_server_that_is_down_or_wrongly_written_is_refused_with_a_reason_and_n
 }
 
 #[cfg(not(feature = "multi-tenant"))]
-#[tokio::test]
-async fn an_oauth_server_is_kept_unsigned_then_signed_in_with_the_state_it_was_given() {
-    let (gateway, tenants) = start(jian_server::Settings::default()).await;
-    let token = tenants.a.session.as_str();
-    let other = tenants.b.session.as_str();
-    let base = serve().await.trim_end_matches("/mcp").to_owned();
-    let redirect = "http://localhost:3000/oauth/done";
+const PUBLIC: &str = "http://localhost:3000";
+#[cfg(not(feature = "multi-tenant"))]
+const REDIRECT: &str = "http://localhost:3000/oauth/done";
 
-    // It cannot answer before someone signs in, so it is kept without being tried.
-    let made = call(
-        &gateway,
+/// A gateway whose public URL is the page the sign-in returns to.
+#[cfg(not(feature = "multi-tenant"))]
+async fn start_public() -> (Gateway, jian_testkit::TwoTenants) {
+    start(jian_server::Settings {
+        public_url: Some(jian_server::PublicUrl::parse(PUBLIC).unwrap()),
+        ..jian_server::Settings::default()
+    })
+    .await
+}
+
+/// Starts signing in to the OAuth server at `{base}/oauth/mcp`; the answer is the status, the
+/// address to approve at and the reference to finish with.
+#[cfg(not(feature = "multi-tenant"))]
+async fn connect(gateway: &Gateway, token: &str, base: &str, settings: Value) -> (u16, Value) {
+    let mut settings = settings;
+    if settings.get("accountId").is_none() {
+        settings["url"] = json!(format!("{base}/oauth/mcp"));
+        settings["transport"] = json!("http");
+    }
+    call(
+        gateway,
         "POST",
-        "/v1/mcp-servers",
+        "/v1/plugins/mcp/connect",
         token,
-        Some(json!({ "name": "wiki", "transport": "http", "oauth": true,
-                     "url": format!("{base}/oauth/mcp") })),
+        Some(json!({ "name": "wiki", "returnTo": REDIRECT, "settings": settings })),
     )
-    .await;
-    assert_eq!(made.0, 201, "{}", made.1);
-    let id = made.1["id"].as_str().unwrap().to_owned();
-    let login = format!("/v1/mcp-servers/{id}/login");
-    let finish = format!("/v1/mcp-servers/{id}/login/finish");
+    .await
+}
 
-    // Another workspace does not even see it.
-    let hidden = call(
-        &gateway,
-        "POST",
-        &login,
-        other,
-        Some(json!({ "redirectUri": redirect })),
-    )
-    .await;
-    assert_eq!(hidden.0, 404);
-
-    let started = call(
-        &gateway,
-        "POST",
-        &login,
-        token,
-        Some(json!({ "redirectUri": redirect })),
-    )
-    .await;
-    assert_eq!(started.0, 200, "{}", started.1);
-    let address = started.1["authorizationUrl"].as_str().unwrap();
-    assert!(
-        address.starts_with(&format!("{base}/authorize?")),
-        "{address}"
-    );
-    let state = url::Url::parse(address)
+#[cfg(not(feature = "multi-tenant"))]
+fn state_of(address: &str) -> String {
+    url::Url::parse(address)
         .unwrap()
         .query_pairs()
         .find(|(key, _)| key == "state")
         .unwrap()
         .1
-        .into_owned();
+        .into_owned()
+}
+
+#[cfg(not(feature = "multi-tenant"))]
+async fn finish(gateway: &Gateway, token: &str, account_ref: &str, state: &str) -> (u16, Value) {
+    call(
+        gateway,
+        "POST",
+        "/v1/plugins/mcp/connect/finish",
+        token,
+        Some(json!({ "accountRef": account_ref, "params": { "code": "code-1", "state": state } })),
+    )
+    .await
+}
+
+#[cfg(not(feature = "multi-tenant"))]
+#[tokio::test]
+async fn an_oauth_server_is_made_by_signing_in_with_the_state_it_was_given() {
+    let (gateway, tenants) = start_public().await;
+    let token = tenants.a.session.as_str();
+    let other = tenants.b.session.as_str();
+    let base = serve().await.trim_end_matches("/mcp").to_owned();
+
+    // Nothing is kept until someone has signed in: the server cannot answer before.
+    let started = connect(&gateway, token, &base, json!({})).await;
+    assert_eq!(started.0, 200, "{}", started.1);
+    assert!(names(&gateway, token).await.is_empty());
+    let address = started.1["openUrl"].as_str().unwrap();
+    assert!(
+        address.starts_with(&format!("{base}/authorize?")),
+        "{address}"
+    );
+    let account_ref = started.1["accountRef"].as_str().unwrap();
+    let state = state_of(address);
+
+    // Another workspace does not even see it.
+    let hidden = finish(&gateway, other, account_ref, &state).await;
+    assert_eq!(hidden.0, 404);
 
     // A code with a state this login never made is refused, and nothing is stored.
-    let forged = call(
-        &gateway,
-        "POST",
-        &finish,
-        token,
-        Some(json!({ "code": "code-1", "state": "forged" })),
-    )
-    .await;
+    let forged = finish(&gateway, token, account_ref, "forged").await;
     assert_eq!(forged.0, 400);
-    assert_eq!(forged.1["error"], "login_failed");
+    assert_eq!(forged.1["error"], "refused");
+    assert!(names(&gateway, token).await.is_empty());
 
-    // The right state trades the code for tokens, and the server is then tried with them.
-    let done = call(
-        &gateway,
-        "POST",
-        &finish,
-        token,
-        Some(json!({ "code": "code-1", "state": state })),
-    )
-    .await;
-    assert_eq!(done.0, 200, "{}", done.1);
+    // A refused attempt is spent: signing in starts over, and the right state then makes the
+    // account with the tokens the code was traded for.
+    let started = connect(&gateway, token, &base, json!({})).await;
+    let address = started.1["openUrl"].as_str().unwrap();
+    let account_ref = started.1["accountRef"].as_str().unwrap();
+    let state = state_of(address);
+    let done = finish(&gateway, token, account_ref, &state).await;
+    assert_eq!(done.0, 201, "{}", done.1);
     assert_eq!(done.1["name"], "wiki");
+    assert_eq!(done.1["plugin"], "mcp");
+    assert_eq!(names(&gateway, token).await, ["wiki"]);
     // A login finishes once.
-    let again = call(
-        &gateway,
-        "POST",
-        &finish,
-        token,
-        Some(json!({ "code": "code-1", "state": state })),
-    )
-    .await;
-    assert_eq!(again.0, 400);
+    let again = finish(&gateway, token, account_ref, &state).await;
+    assert_eq!(again.0, 404);
+    assert_eq!(names(&gateway, token).await, ["wiki"]);
 
     let everything = format!(
-        "{made:?}{started:?}{forged:?}{done:?}{:?}",
+        "{started:?}{forged:?}{done:?}{:?}",
         call(&gateway, "GET", "/v1/connector-accounts", token, None).await
     );
     for secret in ["at-1", "rt-1"] {
         assert!(!everything.contains(secret), "{everything}");
     }
+    // The token it got is the one the server accepts.
+    let id = done.1["id"].as_str().unwrap();
+    let ctx = &tenants.a.ctx;
+    let vault = gateway
+        .db
+        .connector_account_secret(ctx, &jian_store::ConnectorAccountId::new(id))
+        .await
+        .unwrap()
+        .unwrap();
+    assert!(vault.expose().contains("at-1"));
+    gateway.stop().await;
+}
+
+#[cfg(not(feature = "multi-tenant"))]
+#[tokio::test]
+async fn signing_in_again_to_an_account_keeps_the_account_and_replaces_its_tokens() {
+    let (gateway, tenants) = start_public().await;
+    let token = tenants.a.session.as_str();
+    let other = tenants.b.session.as_str();
+    let base = serve().await.trim_end_matches("/mcp").to_owned();
+    let ctx = &tenants.a.ctx;
+
+    let started = connect(&gateway, token, &base, json!({})).await;
+    let state = state_of(started.1["openUrl"].as_str().unwrap());
+    let made = finish(
+        &gateway,
+        token,
+        started.1["accountRef"].as_str().unwrap(),
+        &state,
+    )
+    .await;
+    let id = made.1["id"].as_str().unwrap().to_owned();
+    let account_id = jian_store::ConnectorAccountId::new(id.as_str());
+    // The tokens lapsed for good: the vault now holds something the server refuses.
+    gateway
+        .db
+        .replace_connector_secret(
+            ctx,
+            &account_id,
+            &jian_store::secrets::Secret::new(r#"{"oauth":{"access_token":"stale"}}"#),
+        )
+        .await
+        .unwrap();
+
+    // The same account, signed in again through the same routes.
+    let again = connect(&gateway, token, &base, json!({ "accountId": id })).await;
+    assert_eq!(again.0, 200, "{}", again.1);
+    let address = again.1["openUrl"].as_str().unwrap();
+    assert!(
+        address.starts_with(&format!("{base}/authorize?")),
+        "{address}"
+    );
+    let state = state_of(address);
+    let done = finish(
+        &gateway,
+        token,
+        again.1["accountRef"].as_str().unwrap(),
+        &state,
+    )
+    .await;
+    assert_eq!(done.0, 201, "{}", done.1);
+    assert_eq!(done.1["id"], id);
+    assert_eq!(names(&gateway, token).await, ["wiki"]);
+    let vault = gateway
+        .db
+        .connector_account_secret(ctx, &account_id)
+        .await
+        .unwrap()
+        .unwrap();
+    assert!(vault.expose().contains("at-1") && !vault.expose().contains("stale"));
+
+    // Someone else's account, or one that is not an MCP server's, is not theirs to sign in to.
+    let theirs = connect(&gateway, other, &base, json!({ "accountId": id })).await;
+    assert_eq!(theirs.0, 400, "{}", theirs.1);
+    let missing = connect(&gateway, token, &base, json!({ "accountId": "cna_nope" })).await;
+    assert_eq!(missing.0, 400, "{}", missing.1);
+    gateway.stop().await;
 }
 
 async fn new_agent(gateway: &Gateway, token: &str) -> String {

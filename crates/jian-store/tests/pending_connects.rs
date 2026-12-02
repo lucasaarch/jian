@@ -45,7 +45,7 @@ async fn a_pending_connect_is_taken_with_its_verifier_and_sealed_at_rest() {
     );
 
     let taken = db
-        .take_pending_connect(ctx, "ref-1")
+        .take_pending_connect(ctx, "echo", "ref-1")
         .await
         .unwrap()
         .unwrap();
@@ -64,13 +64,13 @@ async fn taking_a_pending_connect_twice_gives_none() {
         .unwrap();
 
     assert!(
-        db.take_pending_connect(ctx, "ref-1")
+        db.take_pending_connect(ctx, "echo", "ref-1")
             .await
             .unwrap()
             .is_some()
     );
     assert!(
-        db.take_pending_connect(ctx, "ref-1")
+        db.take_pending_connect(ctx, "echo", "ref-1")
             .await
             .unwrap()
             .is_none()
@@ -102,9 +102,14 @@ async fn a_pending_connect_expires_after_ten_minutes() {
         .unwrap();
     }
 
-    assert!(db.take_pending_connect(ctx, "old").await.unwrap().is_none());
     assert!(
-        db.take_pending_connect(ctx, "fresh")
+        db.take_pending_connect(ctx, "echo", "old")
+            .await
+            .unwrap()
+            .is_none()
+    );
+    assert!(
+        db.take_pending_connect(ctx, "echo", "fresh")
             .await
             .unwrap()
             .is_some()
@@ -134,14 +139,37 @@ async fn a_pending_connect_of_one_tenant_is_invisible_to_another() {
         .unwrap();
 
     assert!(
-        db.take_pending_connect(&sides.b.ctx, "ref-1")
+        db.take_pending_connect(&sides.b.ctx, "echo", "ref-1")
             .await
             .unwrap()
             .is_none()
     );
     // And B's attempt did not spend A's.
     assert!(
-        db.take_pending_connect(&sides.a.ctx, "ref-1")
+        db.take_pending_connect(&sides.a.ctx, "echo", "ref-1")
+            .await
+            .unwrap()
+            .is_some()
+    );
+}
+
+#[tokio::test]
+async fn another_plugin_cannot_take_a_pending_connect_and_it_stays() {
+    let test = TestDb::start(env!("CARGO_TARGET_TMPDIR")).await;
+    let sides = TwoTenants::seed(&test.db).await;
+    let (db, ctx) = (&test.db, &sides.a.ctx);
+    db.put_pending_connect(ctx, &pending("ref-1"))
+        .await
+        .unwrap();
+
+    assert!(
+        db.take_pending_connect(ctx, "mcp", "ref-1")
+            .await
+            .unwrap()
+            .is_none()
+    );
+    assert!(
+        db.take_pending_connect(ctx, "echo", "ref-1")
             .await
             .unwrap()
             .is_some()

@@ -8,7 +8,7 @@
 use futures_util::future::BoxFuture;
 use serde_json::Value;
 
-use crate::account::AccountRef;
+use crate::account::{AccountId, AccountRef};
 use crate::error::{HostError, PluginError};
 use crate::host::{HttpRequest, HttpResponse};
 use crate::plugin::Permission;
@@ -89,6 +89,29 @@ pub trait ConnectHost: Send + Sync {
 
     /// Sends a request and reads the answer.
     fn http(&self, request: HttpRequest) -> BoxFuture<'_, Result<HttpResponse, HostError>>;
+
+    /// One of this plugin's accounts in the tenant, to sign in to again. `None` when there is no
+    /// such account, or it is another plugin's. The default knows none.
+    fn account<'a>(
+        &'a self,
+        _id: &'a AccountId,
+    ) -> BoxFuture<'a, Result<Option<AccountRef>, HostError>> {
+        Box::pin(async { Ok(None) })
+    }
+
+    /// Replaces the secret of one of this plugin's accounts, keeping the account. Refused for an
+    /// account that is not the plugin's. The default refuses every one.
+    fn replace_secret<'a>(
+        &'a self,
+        _id: &'a AccountId,
+        _secret: Secret,
+    ) -> BoxFuture<'a, Result<(), HostError>> {
+        Box::pin(async {
+            Err(HostError::Refused(
+                "this host does not sign in to an account again".to_owned(),
+            ))
+        })
+    }
 }
 
 /// The doors a plugin may use while connecting: the host's, narrowed to the plugin's declared
@@ -127,6 +150,19 @@ impl<'a> ConnectContext<'a> {
     /// Takes the pending connect for `account_ref`; a second call finds `None`.
     pub async fn recall(&self, account_ref: &str) -> Result<Option<PendingConnect>, PluginError> {
         Ok(self.host.recall(account_ref).await?)
+    }
+
+    /// One of the plugin's own accounts, to sign in to again; `None` when there is none such.
+    /// Needs [`Permission::Accounts`].
+    pub async fn account(&self, id: &AccountId) -> Result<Option<AccountRef>, PluginError> {
+        self.allow(Permission::Accounts)?;
+        Ok(self.host.account(id).await?)
+    }
+
+    /// Replaces the secret of one of the plugin's own accounts. Needs [`Permission::Accounts`].
+    pub async fn replace_secret(&self, id: &AccountId, secret: Secret) -> Result<(), PluginError> {
+        self.allow(Permission::Accounts)?;
+        Ok(self.host.replace_secret(id, secret).await?)
     }
 
     /// Sends an outbound request. Needs [`Permission::Http`].

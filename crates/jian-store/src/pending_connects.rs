@@ -99,20 +99,23 @@ impl Database {
         tx.commit().await.map_err(StoreError::query(ACTION))
     }
 
-    /// Takes the pending connect under `account_ref`: deletes it and returns it. `None` when
-    /// there is none, when it expired, or when it was taken already.
+    /// Takes the pending connect `plugin` kept under `account_ref`: deletes it and returns it.
+    /// `None` when there is none, when it expired, when it was taken already, or when another
+    /// plugin kept it (which leaves it where it is).
     pub async fn take_pending_connect(
         &self,
         ctx: &TenantCtx,
+        plugin: &str,
         account_ref: &str,
     ) -> Result<Option<PendingConnect>, StoreError> {
         const ACTION: &str = "take a pending connect";
         let mut tx = self.begin(ctx).await?;
         let row: Option<TakenRow> = sqlx::query_as(
-            "DELETE FROM pending_connects WHERE account_ref = $1 \
+            "DELETE FROM pending_connects WHERE account_ref = $1 AND plugin = $2 \
              RETURNING plugin, verifier, return_to, data, expires_at > now()",
         )
         .bind(account_ref)
+        .bind(plugin)
         .fetch_optional(&mut *tx)
         .await
         .map_err(StoreError::query(ACTION))?;

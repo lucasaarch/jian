@@ -3,8 +3,8 @@ import type {
   AgentMcpServerView,
   ConnectorAccountsPage,
   ConnectorAccountView,
+  ConnectStartedView,
   CreateMcpServerRequest,
-  McpLoginStart,
   McpToolsList,
   UpdateConnectorAccountRequest,
 } from '@jian/protocol';
@@ -14,7 +14,6 @@ import { request } from './gatewayApi';
 const PLUGIN = 'mcp';
 
 const account = (id: string) => `/v1/connector-accounts/${encodeURIComponent(id)}`;
-const server = (id: string) => `/v1/mcp-servers/${encodeURIComponent(id)}`;
 
 /** Every MCP server the caller sees: a page of accounts holds other plugins' too. */
 export async function listMcpServers(gatewayUrl: string): Promise<ConnectorAccountView[]> {
@@ -89,23 +88,28 @@ export const updateMcpServer = (
 export const deleteMcpServer = (gatewayUrl: string, id: string): Promise<null> =>
   request(gatewayUrl, account(id), { method: 'DELETE' });
 
-/** The address to open, where the person approves. */
+/**
+ * Starts signing in to an OAuth server through the generic connect route: a new one by its
+ * address, or one that exists by its id (to sign in again). The answer has the address to open,
+ * where the person approves, and the reference that finishes it.
+ */
 export const startMcpLogin = (
   gatewayUrl: string,
-  id: string,
-  redirectUri: string,
-): Promise<McpLoginStart> =>
-  request(gatewayUrl, `${server(id)}/login`, {
+  start: { name: string; settings: { url: string; transport: 'http' } | { accountId: string } },
+  returnTo: string,
+): Promise<ConnectStartedView> =>
+  request(gatewayUrl, `/v1/plugins/${PLUGIN}/connect`, {
     method: 'POST',
-    body: JSON.stringify({ redirectUri }),
+    body: JSON.stringify({ name: start.name, returnTo, settings: start.settings }),
   });
 
+/** What the authorization server sent back, with the reference the start gave. */
 export const finishMcpLogin = (
   gatewayUrl: string,
-  id: string,
-  answer: { code: string; state: string },
+  accountRef: string,
+  params: { code: string; state: string },
 ): Promise<ConnectorAccountView> =>
-  request(gatewayUrl, `${server(id)}/login/finish`, {
+  request(gatewayUrl, `/v1/plugins/${PLUGIN}/connect/finish`, {
     method: 'POST',
-    body: JSON.stringify(answer),
+    body: JSON.stringify({ accountRef, params }),
   });

@@ -207,10 +207,6 @@ const ROUTE_TESTS: &[(&str, &str)] = &[
     ),
     #[cfg(any(feature = "mcp-http", feature = "mcp-stdio"))]
     ("POST /v1/mcp-servers", MCP_CREATE_TEST),
-    #[cfg(feature = "mcp-http")]
-    ("POST /v1/mcp-servers/{id}/login", MCP_LOGIN_TEST),
-    #[cfg(feature = "mcp-http")]
-    ("POST /v1/mcp-servers/{id}/login/finish", MCP_LOGIN_TEST),
     ("GET /v1/skills", SKILLS_TEST),
     ("POST /v1/skills", SKILLS_TEST),
     ("POST /v1/skills/import", SKILLS_TEST),
@@ -442,10 +438,6 @@ const GITHUB_WEBHOOK_TEST: &str =
 /// The test that shows a server tenant A adds is not listed for tenant B.
 #[cfg(any(feature = "mcp-http", feature = "mcp-stdio"))]
 const MCP_CREATE_TEST: &str = "a_server_that_answers_is_kept_renamed_and_never_shows_its_headers";
-/// The test that shows tenant B gets a 404 when it tries to sign in to tenant A's server.
-#[cfg(feature = "mcp-http")]
-const MCP_LOGIN_TEST: &str =
-    "an_oauth_server_is_kept_unsigned_then_signed_in_with_the_state_it_was_given";
 
 /// The test that shows tenant B reaches no file or repository of tenant A's projects.
 const PROJECTS_TEST: &str =

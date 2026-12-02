@@ -1,4 +1,4 @@
-import type { AgentSummary, ConnectorAccountView } from '@jian/protocol';
+import type { AgentSummary, ConnectorAccountView, ConnectorScopeView } from '@jian/protocol';
 import { LogIn, Pencil, Trash2 } from 'lucide-react';
 import { type ReactNode, useState } from 'react';
 import { toast } from 'sonner';
@@ -37,19 +37,32 @@ export function McpFlow({
   const [chosen, setChosen] = useState<ConnectorAccountView | null>(null);
   const [only, setOnly] = useState<AgentSummary | undefined>();
   const [asking, setAsking] = useState<'add' | 'edit' | 'remove' | 'login' | null>(null);
+  // A sign-in under way: the reference that finishes it, and who the server is for once made.
+  const [login, setLogin] = useState<{
+    accountRef: string;
+    name: string;
+    scope: ConnectorScopeView | null;
+  } | null>(null);
   const onOpenChange = (open: boolean) => {
     if (!open) setAsking(null);
   };
 
-  const signIn = (server: ConnectorAccountView) =>
-    startLogin.mutate(server.id, {
-      onSuccess: ({ authorizationUrl }) => {
-        const address = webAddress(authorizationUrl);
-        if (address) void openLink(address);
-        setChosen(server);
-        setAsking('login');
+  const signIn = (
+    name: string,
+    settings: { url: string; transport: 'http' } | { accountId: string },
+    scope: ConnectorScopeView | null,
+  ) =>
+    startLogin.mutate(
+      { name, settings },
+      {
+        onSuccess: ({ openUrl, accountRef }) => {
+          const address = webAddress(openUrl);
+          if (address) void openLink(address);
+          setLogin({ accountRef, name, scope });
+          setAsking('login');
+        },
       },
-    });
+    );
   const ask = (server: ConnectorAccountView, what: 'edit' | 'remove') => {
     setChosen(server);
     setAsking(what);
@@ -63,7 +76,11 @@ export function McpFlow({
     actionsOf: (server, extra = []) => [
       { label: 'Edit', icon: Pencil, onSelect: () => ask(server, 'edit') },
       ...extra,
-      { label: 'Sign in', icon: LogIn, onSelect: () => signIn(server) },
+      {
+        label: 'Sign in',
+        icon: LogIn,
+        onSelect: () => signIn(server.name, { accountId: server.id }, null),
+      },
       {
         label: 'Delete',
         icon: Trash2,
@@ -80,16 +97,16 @@ export function McpFlow({
         open={asking === 'add'}
         only={only}
         stdio={stdio}
-        busy={add.isPending}
+        busy={add.isPending || startLogin.isPending}
         onAdd={(made) =>
           add.mutate(made, {
             onSuccess: (server) => {
               setAsking(null);
-              if (made.oauth) signIn(server);
-              else toast.success(`${server.name} was added.`);
+              toast.success(`${server.name} was added.`);
             },
           })
         }
+        onSignIn={({ name, url, scope }) => signIn(name, { url, transport: 'http' }, scope)}
         onOpenChange={onOpenChange}
       />
       <McpEditDialog
@@ -103,16 +120,20 @@ export function McpFlow({
       />
       <McpLoginDialog
         open={asking === 'login'}
-        name={chosen?.name ?? ''}
+        name={login?.name ?? ''}
         busy={finishLogin.isPending}
         onFinish={(answer) =>
-          chosen &&
+          login &&
           finishLogin.mutate(
-            { id: chosen.id, ...answer },
+            { accountRef: login.accountRef, ...answer },
             {
-              onSuccess: () => {
+              onSuccess: (server) => {
                 setAsking(null);
-                toast.success(`Signed in to ${chosen.name}.`);
+                // The account is made for the workspace; one added for an agent alone is narrowed.
+                if (login.scope && login.scope.type !== 'shared') {
+                  change.mutate({ id: server.id, name: null, scope: login.scope });
+                }
+                toast.success(`Signed in to ${login.name}.`);
               },
             },
           )

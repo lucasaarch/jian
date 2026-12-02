@@ -30,6 +30,8 @@
 pub mod account;
 pub mod catalog;
 pub mod config;
+#[cfg(feature = "mcp-http")]
+mod connect;
 pub mod error;
 #[cfg(feature = "mcp-http")]
 pub mod http;
@@ -50,6 +52,8 @@ use jian_plugin_api::PluginError;
 use jian_plugin_api::{
     AccountContext, AccountId, AccountRef, Permission, Plugin, Readiness, ToolDef, ToolError,
 };
+#[cfg(feature = "mcp-http")]
+use jian_plugin_api::{ConnectContext, ConnectFinish, ConnectStart, Started};
 use serde_json::Value;
 
 use crate::catalog::Catalog;
@@ -356,6 +360,7 @@ impl Plugin for McpPlugin {
             Permission::Secret,
             Permission::SecretWrite,
             Permission::Http,
+            Permission::Accounts,
         ];
         #[cfg(not(feature = "mcp-http"))]
         let permissions = &[Permission::Secret, Permission::SecretWrite];
@@ -412,6 +417,24 @@ impl Plugin for McpPlugin {
             attempt.answered = true;
             result
         })
+    }
+
+    #[cfg(feature = "mcp-http")]
+    fn connect_start<'a>(
+        &'a self,
+        ctx: &'a ConnectContext<'a>,
+        request: ConnectStart,
+    ) -> BoxFuture<'a, Result<Started, PluginError>> {
+        Box::pin(connect::start(ctx, request))
+    }
+
+    #[cfg(feature = "mcp-http")]
+    fn connect_finish<'a>(
+        &'a self,
+        ctx: &'a ConnectContext<'a>,
+        request: ConnectFinish,
+    ) -> BoxFuture<'a, Result<AccountRef, PluginError>> {
+        Box::pin(connect::finish(ctx, request))
     }
 
     fn call<'a>(

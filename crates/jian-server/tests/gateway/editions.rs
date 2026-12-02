@@ -41,7 +41,6 @@ const CAPABILITY_ROUTES: &[(&str, bool)] = &[
         "/v1/threads/{id}/agents/{agent_id}/machine",
         cfg!(feature = "machines"),
     ),
-    ("/v1/mcp-servers/{id}/login", cfg!(feature = "mcp-http")),
 ];
 
 #[cfg(feature = "web-panel")]

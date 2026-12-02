@@ -1,11 +1,11 @@
-//! OAuth sign-in for servers that ask for it: discovery, dynamic client registration, the
-//! authorization-code flow with PKCE, and refreshing the access token.
+//! What an OAuth server needs besides the sign-in itself (see [`crate::connect`], which starts
+//! and finishes it): discovery, dynamic client registration, the token endpoint, and refreshing
+//! the access token.
 //!
-//! Everything the login needs to remember is in the account's one vault secret (see
-//! [`crate::config::Credentials`]): the registered client, the tokens, and the login in progress.
-//! All requests go through the account's context, so the host's limits and its refusal of
-//! private addresses cover the authorization server too, which is an address the MCP server
-//! named.
+//! What a login leaves is in the account's one vault secret (see
+//! [`crate::config::Credentials`]): the registered client and the tokens. All requests go through
+//! the host's door, so its limits and its refusal of private addresses cover the authorization
+//! server too, which is an address the MCP server named.
 //!
 //! # Concurrency
 //!
@@ -21,18 +21,44 @@
 //! `WWW-Authenticate` header of a 401, and a client secret is used when registration returns one
 //! but never asked for. No scope is requested: the server decides what the token may do.
 
+#![cfg_attr(
+    not(feature = "mcp-http"),
+    allow(dead_code, reason = "only the HTTP transport signs in")
+)]
+
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use base64::Engine as _;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
-use jian_plugin_api::{AccountContext, HttpRequest, HttpResponse, Secret};
+use futures_util::future::BoxFuture;
+use jian_plugin_api::{
+    AccountContext, ConnectContext, HttpRequest, HttpResponse, PluginError, Secret,
+};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
-use sha2::{Digest, Sha256};
 use url::Url;
 
-use crate::config::{Auth, Credentials, ServerConfig, Transport};
+use crate::config::Credentials;
 use crate::error::McpError;
+
+/// Where a request to an authorization server is sent from: the account's context once there is
+/// an account, the connect context while there is not yet.
+pub(crate) trait Fetch: Sync {
+    /// Sends `request` and reads the answer.
+    fn fetch(&self, request: HttpRequest) -> BoxFuture<'_, Result<HttpResponse, PluginError>>;
+}
+
+impl Fetch for AccountContext<'_> {
+    fn fetch(&self, request: HttpRequest) -> BoxFuture<'_, Result<HttpResponse, PluginError>> {
+        Box::pin(self.http(request))
+    }
+}
+
+impl Fetch for ConnectContext<'_> {
+    fn fetch(&self, request: HttpRequest) -> BoxFuture<'_, Result<HttpResponse, PluginError>> {
+        Box::pin(self.http(request))
+    }
+}
 
 /// A token is renewed this many seconds before it expires, so one that is about to lapse does not
 /// fail a request on the way.
@@ -40,17 +66,6 @@ const EARLY: u64 = 60;
 
 /// How long a token lives when the server does not say.
 const DEFAULT_LIFETIME: u64 = 3600;
-
-/// A login that was started and not finished.
-#[derive(Clone, Default, Deserialize, Serialize)]
-pub struct Pending {
-    /// The `state` sent to the authorization server; the callback must bring it back.
-    pub state: String,
-    /// The PKCE verifier whose hash was sent as the challenge.
-    pub verifier: String,
-    /// Where the authorization server sends the person back to.
-    pub redirect_uri: String,
-}
 
 /// What the vault keeps of an OAuth login. Prints no token.
 #[derive(Clone, Default, Deserialize, Serialize)]
@@ -74,9 +89,6 @@ pub struct OAuthState {
     /// When the access token lapses, in seconds since the Unix epoch.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub expires_at: Option<u64>,
-    /// The login in progress.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub pending: Option<Pending>,
 }
 
 impl std::fmt::Debug for OAuthState {
@@ -89,15 +101,10 @@ impl OAuthState {
     /// The values a message must never show.
     #[must_use]
     pub fn secret_values(&self) -> Vec<&str> {
-        let mut values: Vec<&str> = [&self.client_secret, &self.access_token, &self.refresh_token]
+        [&self.client_secret, &self.access_token, &self.refresh_token]
             .into_iter()
             .filter_map(|value| value.as_deref())
-            .collect();
-        if let Some(pending) = &self.pending {
-            values.push(&pending.verifier);
-            values.push(&pending.state);
-        }
-        values
+            .collect()
     }
 }
 
@@ -114,14 +121,14 @@ fn fresh(credentials: &Credentials) -> Option<String> {
     (oauth.expires_at.unwrap_or(0) > now() + EARLY).then(|| token.clone())
 }
 
-fn random(bytes: usize) -> Result<String, String> {
+pub(crate) fn random(bytes: usize) -> Result<String, String> {
     let mut buffer = vec![0_u8; bytes];
     getrandom::fill(&mut buffer).map_err(|_| "no random source is available".to_owned())?;
     Ok(URL_SAFE_NO_PAD.encode(buffer))
 }
 
 /// Equal without stopping at the first difference, so a guess learns nothing from the time.
-fn same(a: &str, b: &str) -> bool {
+pub(crate) fn same(a: &str, b: &str) -> bool {
     a.len() == b.len()
         && a.bytes()
             .zip(b.bytes())
@@ -130,7 +137,7 @@ fn same(a: &str, b: &str) -> bool {
 }
 
 async fn send(
-    ctx: &AccountContext<'_>,
+    ctx: &dyn Fetch,
     method: &str,
     url: &str,
     content_type: Option<&str>,
@@ -140,7 +147,7 @@ async fn send(
     if let Some(kind) = content_type {
         headers.push(("content-type".to_owned(), kind.to_owned()));
     }
-    ctx.http(HttpRequest {
+    ctx.fetch(HttpRequest {
         method: method.to_owned(),
         url: url.to_owned(),
         headers,
@@ -151,7 +158,7 @@ async fn send(
 }
 
 /// A JSON document the server publishes, or `None` when it is not there.
-async fn document(ctx: &AccountContext<'_>, url: &str) -> Option<Value> {
+async fn document(ctx: &dyn Fetch, url: &str) -> Option<Value> {
     let response = send(ctx, "GET", url, None, None).await.ok()?;
     if !(200..300).contains(&response.status) {
         return None;
@@ -159,10 +166,11 @@ async fn document(ctx: &AccountContext<'_>, url: &str) -> Option<Value> {
     serde_json::from_slice(&response.body).ok()
 }
 
-struct Endpoints {
-    authorization: String,
-    token: String,
-    registration: Option<String>,
+/// Where an authorization server is reached.
+pub(crate) struct Endpoints {
+    pub authorization: String,
+    pub token: String,
+    pub registration: Option<String>,
 }
 
 fn text(value: &Value, key: &str) -> Option<String> {
@@ -171,7 +179,7 @@ fn text(value: &Value, key: &str) -> Option<String> {
 
 /// Finds the authorization server of the MCP server at `server_url` (RFC 9728, then RFC 8414 and
 /// `OpenID` Connect discovery).
-async fn discover(ctx: &AccountContext<'_>, server_url: &str) -> Result<Endpoints, String> {
+pub(crate) async fn discover(ctx: &dyn Fetch, server_url: &str) -> Result<Endpoints, String> {
     let server =
         Url::parse(server_url).map_err(|_| "the server address is not a URL".to_owned())?;
     let origin = server.origin().ascii_serialization();
@@ -216,8 +224,8 @@ async fn discover(ctx: &AccountContext<'_>, server_url: &str) -> Result<Endpoint
 }
 
 /// Registers Jian as a client of the authorization server (RFC 7591).
-async fn register(
-    ctx: &AccountContext<'_>,
+pub(crate) async fn register(
+    ctx: &dyn Fetch,
     endpoint: &str,
     redirect_uri: &str,
 ) -> Result<(String, Option<String>), String> {
@@ -247,16 +255,16 @@ async fn register(
 }
 
 /// What a token request gave.
-struct Tokens {
-    access: String,
-    refresh: Option<String>,
-    lifetime: u64,
+pub(crate) struct Tokens {
+    pub access: String,
+    pub refresh: Option<String>,
+    pub lifetime: u64,
 }
 
 /// Asks the token endpoint for tokens. A refusal is told by its OAuth error code only: the
 /// description is the server's text and may echo what was sent.
-async fn token_request(
-    ctx: &AccountContext<'_>,
+pub(crate) async fn token_request(
+    ctx: &dyn Fetch,
     endpoint: &str,
     form: &[(&str, &str)],
 ) -> Result<Tokens, String> {
@@ -294,147 +302,13 @@ async fn token_request(
     })
 }
 
-fn apply(oauth: &mut OAuthState, tokens: Tokens) {
+pub(crate) fn apply(oauth: &mut OAuthState, tokens: Tokens) {
     oauth.access_token = Some(tokens.access);
     // A server that does not rotate the refresh token leaves the old one valid.
     if tokens.refresh.is_some() {
         oauth.refresh_token = tokens.refresh;
     }
     oauth.expires_at = Some(now() + tokens.lifetime);
-}
-
-fn oauth_config(ctx: &AccountContext<'_>) -> Result<ServerConfig, String> {
-    let config = ServerConfig::parse(&ctx.account().config).map_err(|error| error.to_string())?;
-    if config.transport != Transport::Http || config.auth != Auth::Oauth {
-        return Err("this server is not set up to sign in with OAuth".to_owned());
-    }
-    Ok(config)
-}
-
-/// Starts a login: finds the authorization server, registers Jian there when the account has no
-/// client yet, remembers the PKCE verifier and a `state` in the vault, and returns the address the
-/// person must open to approve. `redirect_uri` is where the authorization server will send them
-/// back, with `code` and `state`, for [`finish`].
-///
-/// # Errors
-///
-/// A sentence for the person, with no secret in it.
-pub async fn start<'a>(ctx: &'a AccountContext<'a>, redirect_uri: &str) -> Result<String, String> {
-    let config = oauth_config(ctx)?;
-    let redirect = Url::parse(redirect_uri)
-        .ok()
-        .filter(|url| matches!(url.scheme(), "http" | "https"))
-        .ok_or_else(|| "the redirect address must be an http or https URL".to_owned())?;
-    let server = config.url.as_deref().unwrap_or_default();
-    let endpoints = discover(ctx, server).await?;
-    let (client_id, client_secret) = match (&config.oauth_client_id, &endpoints.registration) {
-        (Some(id), _) => (id.clone(), None),
-        (None, Some(registration)) => register(ctx, registration, redirect.as_str()).await?,
-        (None, None) => {
-            return Err(
-                "this server's authorization server does not register clients by itself; \
-                        give the account a client id"
-                    .to_owned(),
-            );
-        }
-    };
-    let verifier = random(32)?;
-    let state = random(24)?;
-    let challenge = URL_SAFE_NO_PAD.encode(Sha256::digest(verifier.as_bytes()));
-    let mut address = Url::parse(&endpoints.authorization)
-        .map_err(|_| "the authorization address is not a URL".to_owned())?;
-    address
-        .query_pairs_mut()
-        .append_pair("response_type", "code")
-        .append_pair("client_id", &client_id)
-        .append_pair("redirect_uri", redirect.as_str())
-        .append_pair("code_challenge", &challenge)
-        .append_pair("code_challenge_method", "S256")
-        .append_pair("state", &state)
-        // RFC 8707: the token is for this server.
-        .append_pair("resource", server);
-    let pending = Pending {
-        state,
-        verifier,
-        redirect_uri: redirect.as_str().to_owned(),
-    };
-    let token_endpoint = endpoints.token;
-    let kept = ctx
-        .update_secret(Box::new(move |current: Secret| {
-            Box::pin(async move {
-                let mut credentials = Credentials::read(&current);
-                let oauth = credentials.oauth.get_or_insert_default();
-                oauth.client_id = Some(client_id);
-                oauth.client_secret = client_secret;
-                oauth.token_endpoint = Some(token_endpoint);
-                oauth.pending = Some(pending);
-                credentials.seal().map_err(|error| error.to_string())
-            })
-        }))
-        .await
-        .map_err(|error| error.to_string())?;
-    if !kept {
-        return Err("the account has no place in the vault for a login".to_owned());
-    }
-    Ok(address.into())
-}
-
-/// Finishes a login: checks `state` against the one [`start`] made, trades `code` for tokens and
-/// stores them. A login can be finished once.
-///
-/// # Errors
-///
-/// A sentence for the person, with no secret in it.
-pub async fn finish<'a>(
-    ctx: &'a AccountContext<'a>,
-    code: &str,
-    state: &str,
-) -> Result<(), String> {
-    oauth_config(ctx)?;
-    let (code, state) = (code.to_owned(), state.to_owned());
-    let kept = ctx
-        .update_secret(Box::new(move |current: Secret| {
-            Box::pin(async move {
-                let mut credentials = Credentials::read(&current);
-                let oauth = credentials
-                    .oauth
-                    .as_mut()
-                    .ok_or_else(|| "no sign-in was started for this server".to_owned())?;
-                let pending = oauth
-                    .pending
-                    .take()
-                    .filter(|pending| same(&pending.state, &state))
-                    .ok_or_else(|| {
-                        "this sign-in was not started here, or was already used".to_owned()
-                    })?;
-                let endpoint = oauth
-                    .token_endpoint
-                    .clone()
-                    .ok_or_else(|| "no sign-in was started for this server".to_owned())?;
-                let client_id = oauth.client_id.clone().unwrap_or_default();
-                let mut form = vec![
-                    ("grant_type", "authorization_code"),
-                    ("code", code.as_str()),
-                    ("redirect_uri", pending.redirect_uri.as_str()),
-                    ("client_id", client_id.as_str()),
-                    ("code_verifier", pending.verifier.as_str()),
-                ];
-                let secret = oauth.client_secret.clone();
-                if let Some(secret) = &secret {
-                    form.push(("client_secret", secret.as_str()));
-                }
-                let tokens = token_request(ctx, &endpoint, &form).await?;
-                apply(oauth, tokens);
-                credentials.seal().map_err(|error| error.to_string())
-            })
-        }))
-        .await
-        .map_err(|error| error.to_string())?;
-    if kept {
-        Ok(())
-    } else {
-        Err("the account has no place in the vault for a login".to_owned())
-    }
 }
 
 /// An access token to send, refreshed first when it is gone or about to lapse; `credentials` is

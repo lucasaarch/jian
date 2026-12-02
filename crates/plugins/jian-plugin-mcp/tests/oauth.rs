@@ -11,17 +11,141 @@
 mod support;
 
 use std::collections::HashMap;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 
+use futures_util::future::BoxFuture;
 use futures_util::future::join_all;
-use jian_plugin_api::{AccountRef, Plugin};
+use jian_plugin_api::{
+    AccountId, AccountRef, ConnectContext, ConnectFinish, ConnectHost, ConnectStart, HostError,
+    HttpRequest, HttpResponse, NewAccount, PendingConnect, Plugin, PluginError, PluginHost, Secret,
+};
 use jian_plugin_mcp::McpPlugin;
-use jian_plugin_mcp::oauth;
 use serde_json::{Value, json};
 use support::authserver::{AuthServer, serve_auth};
 use support::{Fake, TestHost, account, context, serve, tool};
 
 const REDIRECT: &str = "http://localhost:3000/oauth/done";
+const REF: &str = "ref-1";
+
+/// What the gateway does for a plugin that connects: keeps one pending connect, makes accounts
+/// (kept here, with their secrets), and sends real requests through the test host.
+struct Gateway<'a> {
+    host: &'a TestHost,
+    pending: Mutex<HashMap<String, PendingConnect>>,
+    created: Mutex<Vec<NewAccount>>,
+    /// The accounts a person may sign in to again, and the secret each was given last.
+    accounts: Mutex<HashMap<String, (AccountRef, Option<String>)>>,
+}
+
+impl<'a> Gateway<'a> {
+    fn new(host: &'a TestHost) -> Self {
+        Self {
+            host,
+            pending: Mutex::default(),
+            created: Mutex::default(),
+            accounts: Mutex::default(),
+        }
+    }
+
+    fn knows(&self, account: &AccountRef) {
+        self.accounts
+            .lock()
+            .unwrap()
+            .insert(account.id.to_string(), (account.clone(), None));
+    }
+
+    fn context(&self) -> ConnectContext<'_> {
+        ConnectContext::new(self, McpPlugin::default().permissions())
+    }
+}
+
+impl ConnectHost for Gateway<'_> {
+    fn create_account(&self, new: NewAccount) -> BoxFuture<'_, Result<AccountRef, HostError>> {
+        Box::pin(async move {
+            let made = AccountRef {
+                id: AccountId::new("cna_new"),
+                plugin: "mcp".to_owned(),
+                kind: new.kind.clone(),
+                name: new.name.clone(),
+                config: new.config.clone(),
+            };
+            self.created.lock().unwrap().push(new);
+            Ok(made)
+        })
+    }
+
+    fn remember(&self, pending: PendingConnect) -> BoxFuture<'_, Result<(), HostError>> {
+        Box::pin(async move {
+            self.pending
+                .lock()
+                .unwrap()
+                .insert(pending.account_ref.clone(), pending);
+            Ok(())
+        })
+    }
+
+    fn recall<'a>(
+        &'a self,
+        account_ref: &'a str,
+    ) -> BoxFuture<'a, Result<Option<PendingConnect>, HostError>> {
+        Box::pin(async move { Ok(self.pending.lock().unwrap().remove(account_ref)) })
+    }
+
+    fn http(&self, request: HttpRequest) -> BoxFuture<'_, Result<HttpResponse, HostError>> {
+        PluginHost::http(self.host, request)
+    }
+
+    fn account<'a>(
+        &'a self,
+        id: &'a AccountId,
+    ) -> BoxFuture<'a, Result<Option<AccountRef>, HostError>> {
+        Box::pin(async move {
+            Ok(self
+                .accounts
+                .lock()
+                .unwrap()
+                .get(id.as_str())
+                .map(|(account, _)| account.clone()))
+        })
+    }
+
+    fn replace_secret<'a>(
+        &'a self,
+        id: &'a AccountId,
+        secret: Secret,
+    ) -> BoxFuture<'a, Result<(), HostError>> {
+        Box::pin(async move {
+            let mut accounts = self.accounts.lock().unwrap();
+            let (_, kept) = accounts
+                .get_mut(id.as_str())
+                .ok_or_else(|| HostError::Refused("no such account".to_owned()))?;
+            *kept = Some(secret.expose().to_owned());
+            Ok(())
+        })
+    }
+}
+
+fn start_of(settings: Value) -> ConnectStart {
+    ConnectStart {
+        account_ref: REF.to_owned(),
+        name: "wiki".to_owned(),
+        return_to: REDIRECT.to_owned(),
+        settings,
+    }
+}
+
+fn finish_of(state: &str) -> ConnectFinish {
+    ConnectFinish {
+        account_ref: REF.to_owned(),
+        handle: None,
+        params: json!({ "code": "code-1", "state": state }),
+    }
+}
+
+/// What a person gets back when they refuse to say why.
+fn told(error: &PluginError) -> String {
+    error.to_string()
+}
 
 struct World {
     fake: Arc<Fake>,
@@ -53,19 +177,42 @@ async fn world(registers: bool, extra: Value) -> World {
     }
 }
 
-/// The login the person does: start, approve (the fake needs only the challenge), finish.
-async fn sign_in(world: &World) -> HashMap<String, String> {
-    let ctx = context(&world.host, &world.account);
-    let address = oauth::start(&ctx, REDIRECT).await.unwrap();
-    let query: HashMap<String, String> = url::Url::parse(&address)
+/// What the person types: the server's address, and a client id when the authorization server
+/// cannot register one.
+fn settings(world: &World) -> Value {
+    let mut settings = json!({ "url": world.url, "transport": "http" });
+    if let Some(id) = world.account.config.get("oauthClientId") {
+        settings["oauthClientId"] = id.clone();
+    }
+    settings
+}
+
+/// Starts a login and approves it (the fake needs only the challenge): the query of the address
+/// the person is sent to.
+async fn begin(world: &World, gateway: &Gateway<'_>) -> HashMap<String, String> {
+    let started = McpPlugin::default()
+        .connect_start(&gateway.context(), start_of(settings(world)))
+        .await
+        .unwrap();
+    let query: HashMap<String, String> = url::Url::parse(&started.open_url)
         .unwrap()
         .query_pairs()
         .into_owned()
         .collect();
     *world.auth.challenge.lock().unwrap() = Some(query["code_challenge"].clone());
-    oauth::finish(&ctx, "code-1", &query["state"])
+    query
+}
+
+/// The whole login, after which the vault holds what the account was made with.
+async fn sign_in(world: &World) -> HashMap<String, String> {
+    let gateway = Gateway::new(&world.host);
+    let query = begin(world, &gateway).await;
+    McpPlugin::default()
+        .connect_finish(&gateway.context(), finish_of(&query["state"]))
         .await
         .unwrap();
+    let created = gateway.created.lock().unwrap();
+    *world.host.secret.lock().unwrap() = created[0].secret.as_ref().map(|s| s.expose().to_owned());
     query
 }
 
@@ -83,9 +230,14 @@ fn expire(host: &TestHost) {
 #[tokio::test]
 async fn a_login_registers_the_client_proves_pkce_and_keeps_the_tokens_in_the_vault() {
     let world = world(true, json!({})).await;
-    let ctx = context(&world.host, &world.account);
+    let gateway = Gateway::new(&world.host);
+    let plugin = McpPlugin::default();
 
-    let address = oauth::start(&ctx, REDIRECT).await.unwrap();
+    let started = plugin
+        .connect_start(&gateway.context(), start_of(settings(&world)))
+        .await
+        .unwrap();
+    let address = started.open_url;
     assert!(address.starts_with(&format!("{}/authorize?", world.auth.base)));
     let query: HashMap<String, String> = url::Url::parse(&address)
         .unwrap()
@@ -97,21 +249,41 @@ async fn a_login_registers_the_client_proves_pkce_and_keeps_the_tokens_in_the_va
     assert_eq!(query["code_challenge_method"], "S256");
     assert_eq!(query["redirect_uri"], REDIRECT);
     assert_eq!(query["resource"], world.url);
+    // The state is the reference the gateway minted, so the page the person lands on has it.
+    assert_eq!(query["state"], REF);
     // Dynamic registration told the server where to send the person back.
     let registrations = world.auth.registrations.lock().unwrap().clone();
     assert_eq!(registrations.len(), 1);
     assert_eq!(registrations[0]["redirect_uris"][0], REDIRECT);
     *world.auth.challenge.lock().unwrap() = Some(query["code_challenge"].clone());
+    // Nothing is made until the person is back.
+    assert!(gateway.created.lock().unwrap().is_empty());
 
     // A callback that did not come from this login is refused and changes nothing.
-    let error = oauth::finish(&ctx, "code-1", "forged").await.unwrap_err();
-    assert!(error.contains("not started here"), "{error}");
-    assert!(!vault(&world.host).contains("at-1"));
+    let error = plugin
+        .connect_finish(&gateway.context(), finish_of("forged"))
+        .await
+        .unwrap_err();
+    assert!(told(&error).contains("not started here"), "{error}");
+    assert!(gateway.created.lock().unwrap().is_empty());
 
-    oauth::finish(&ctx, "code-1", &query["state"])
+    // The gateway took the attempt with that call, so the person starts again.
+    let again = begin(&world, &gateway).await;
+    let made = plugin
+        .connect_finish(&gateway.context(), finish_of(&again["state"]))
         .await
         .unwrap();
-    let stored = vault(&world.host);
+    assert_eq!(made.name, "wiki");
+    let stored = {
+        let created = gateway.created.lock().unwrap();
+        assert_eq!(created.len(), 1);
+        assert_eq!(created[0].kind, "server");
+        assert_eq!(
+            created[0].config,
+            json!({ "transport": "http", "url": world.url, "auth": "oauth", "headers": [] })
+        );
+        created[0].secret.as_ref().unwrap().expose().to_owned()
+    };
     assert!(
         stored.contains("at-1") && stored.contains("rt-1"),
         "{stored}"
@@ -120,16 +292,70 @@ async fn a_login_registers_the_client_proves_pkce_and_keeps_the_tokens_in_the_va
     assert!(!stored.contains("verifier"), "{stored}");
     // A login finishes once.
     assert!(
-        oauth::finish(&ctx, "code-1", &query["state"])
+        plugin
+            .connect_finish(&gateway.context(), finish_of(&again["state"]))
             .await
             .is_err()
     );
+    assert_eq!(gateway.created.lock().unwrap().len(), 1);
 
     // The token is what the server is asked with.
+    *world.host.secret.lock().unwrap() = Some(stored);
     world.fake.behaviour.lock().unwrap().require = Some("Bearer at-1".to_owned());
-    let plugin = McpPlugin::default();
+    let ctx = context(&world.host, &world.account);
     plugin.prepare(&ctx).await.unwrap();
     assert_eq!(plugin.tools(&world.account).len(), 1);
+}
+
+#[tokio::test]
+async fn signing_in_again_replaces_the_secret_of_the_account_and_makes_none() {
+    let world = world(true, json!({})).await;
+    let gateway = Gateway::new(&world.host);
+    gateway.knows(&world.account);
+    let plugin = McpPlugin::default();
+
+    let mut asked = settings(&world);
+    asked["accountId"] = json!("cna_1");
+    let started = plugin
+        .connect_start(&gateway.context(), start_of(asked))
+        .await
+        .unwrap();
+    let query: HashMap<String, String> = url::Url::parse(&started.open_url)
+        .unwrap()
+        .query_pairs()
+        .into_owned()
+        .collect();
+    *world.auth.challenge.lock().unwrap() = Some(query["code_challenge"].clone());
+    let made = plugin
+        .connect_finish(&gateway.context(), finish_of(&query["state"]))
+        .await
+        .unwrap();
+
+    assert_eq!(made.id.as_str(), "cna_1");
+    assert!(gateway.created.lock().unwrap().is_empty());
+    let accounts = gateway.accounts.lock().unwrap();
+    let kept = accounts["cna_1"].1.as_deref().unwrap();
+    assert!(kept.contains("at-1") && kept.contains("rt-1"), "{kept}");
+}
+
+#[tokio::test]
+async fn signing_in_again_to_what_is_not_an_oauth_server_of_the_plugin_is_refused() {
+    let (_, url) = serve().await;
+    let host = TestHost::new(None);
+    let gateway = Gateway::new(&host);
+    let plain = account("cna_plain", "plain", support::http_config(&url));
+    gateway.knows(&plain);
+    let plugin = McpPlugin::default();
+    for id in ["cna_plain", "cna_nobody"] {
+        let error = plugin
+            .connect_start(&gateway.context(), start_of(json!({ "accountId": id })))
+            .await
+            .unwrap_err();
+        assert!(
+            matches!(error, PluginError::Host(HostError::Refused(_))),
+            "{error}"
+        );
+    }
 }
 
 #[tokio::test]
@@ -191,27 +417,45 @@ async fn an_account_that_never_signed_in_has_no_tools_and_says_to_sign_in() {
 #[tokio::test]
 async fn without_dynamic_registration_the_account_needs_a_client_id() {
     let without = world(false, json!({})).await;
-    let ctx = context(&without.host, &without.account);
-    let error = oauth::start(&ctx, REDIRECT).await.unwrap_err();
-    assert!(error.contains("client id"), "{error}");
+    let gateway = Gateway::new(&without.host);
+    let error = McpPlugin::default()
+        .connect_start(&gateway.context(), start_of(settings(&without)))
+        .await
+        .unwrap_err();
+    assert!(told(&error).contains("client id"), "{error}");
 
     let given = world(false, json!({ "oauthClientId": "registered-by-hand" })).await;
-    let ctx = context(&given.host, &given.account);
-    let address = oauth::start(&ctx, REDIRECT).await.unwrap();
+    let gateway = Gateway::new(&given.host);
+    let started = McpPlugin::default()
+        .connect_start(&gateway.context(), start_of(settings(&given)))
+        .await
+        .unwrap();
     assert!(
-        address.contains("client_id=registered-by-hand"),
-        "{address}"
+        started.open_url.contains("client_id=registered-by-hand"),
+        "{}",
+        started.open_url
     );
     assert!(given.auth.registrations.lock().unwrap().is_empty());
 }
 
 #[tokio::test]
-async fn a_server_that_is_not_oauth_is_not_logged_in_to() {
-    let (_, url) = serve().await;
-    let host = TestHost::new(Some("{}"));
-    let account = account("cna_1", "plain", support::http_config(&url));
-    let error = oauth::start(&context(&host, &account), REDIRECT)
-        .await
-        .unwrap_err();
-    assert!(error.contains("not set up"), "{error}");
+async fn only_an_http_server_with_an_address_is_logged_in_to() {
+    let host = TestHost::new(None);
+    let gateway = Gateway::new(&host);
+    let plugin = McpPlugin::default();
+    for settings in [
+        json!({ "transport": "stdio", "url": "http://x.example/mcp" }),
+        json!({ "transport": "http" }),
+        json!({ "transport": "http", "url": "ftp://x.example/mcp" }),
+    ] {
+        let error = plugin
+            .connect_start(&gateway.context(), start_of(settings))
+            .await
+            .unwrap_err();
+        assert!(
+            matches!(error, PluginError::Host(HostError::Refused(_))),
+            "{error}"
+        );
+    }
+    assert!(gateway.pending.lock().unwrap().is_empty());
 }

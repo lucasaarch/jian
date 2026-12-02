@@ -228,3 +228,64 @@ async fn tenant_b_cannot_finish_the_connect_tenant_a_started() {
     }
     gateway.stop().await;
 }
+
+#[tokio::test]
+async fn finishing_with_another_plugins_account_ref_leaves_it_usable() {
+    let settings = Settings {
+        public_url: Some(PublicUrl::parse(PUBLIC).unwrap()),
+        ..Settings::default()
+    };
+    let gateway = Gateway::start_with_plugins(
+        settings,
+        PluginRegistry::new()
+            .with_all(jian_plugin_echo::plugins())
+            .with_all(jian_plugin_mcp::plugins()),
+    )
+    .await;
+    let tenants = jian_testkit::TwoTenants::seed(&gateway.db).await;
+    let side = &tenants.a;
+    let account_ref = begin(&gateway, side, "ops").await;
+
+    let (status, _) = post(
+        &gateway,
+        "/v1/plugins/mcp/connect/finish",
+        &side.owner_token,
+        json!({ "accountRef": account_ref }),
+    )
+    .await;
+    assert_eq!(status, 404);
+    assert_eq!(accounts(&gateway, side).await, 0);
+
+    let (status, _) = post(
+        &gateway,
+        "/v1/plugins/echo/connect/finish",
+        &side.owner_token,
+        json!({ "accountRef": account_ref }),
+    )
+    .await;
+    assert_eq!(status, 201);
+    gateway.stop().await;
+}
+
+#[tokio::test]
+async fn without_a_public_url_the_refusal_says_how_to_set_one() {
+    let gateway = Gateway::start_with_plugins(
+        Settings::default(),
+        PluginRegistry::new().with_all(jian_plugin_echo::plugins()),
+    )
+    .await;
+    let tenants = jian_testkit::TwoTenants::seed(&gateway.db).await;
+    let (status, body) = post(
+        &gateway,
+        "/v1/plugins/echo/connect",
+        &tenants.a.owner_token,
+        json!({ "name": "ops", "returnTo": "https://jian.example.com/settings" }),
+    )
+    .await;
+    assert_eq!(status, 400);
+    assert!(
+        body["message"].to_string().contains("JIAN_PUBLIC_URL"),
+        "{body}"
+    );
+    gateway.stop().await;
+}

@@ -81,12 +81,13 @@ export function useMcpActions(gatewayUrl: string) {
     ...shared,
   });
   const startLogin = useMutation({
-    mutationFn: (id: string) => startMcpLogin(gatewayUrl, id, LOGIN_REDIRECT),
+    mutationFn: (start: Parameters<typeof startMcpLogin>[1]) =>
+      startMcpLogin(gatewayUrl, start, LOGIN_REDIRECT),
     ...shared,
   });
   const finishLogin = useMutation({
-    mutationFn: ({ id, ...answer }: { id: string; code: string; state: string }) =>
-      finishMcpLogin(gatewayUrl, id, answer),
+    mutationFn: ({ accountRef, ...answer }: { accountRef: string; code: string; state: string }) =>
+      finishMcpLogin(gatewayUrl, accountRef, answer),
     ...shared,
   });
   return { add, change, remove, startLogin, finishLogin };

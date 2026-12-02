@@ -7,7 +7,8 @@
 //! asks for. Only the home's owner connects.
 //!
 //! A pending connect is taken, not read: a second `finish` for the same reference, an expired
-//! one, one for another plugin or another tenant's, is a 404 and creates nothing.
+//! one, one for another plugin (which leaves it usable by its own) or another tenant's, is a 404 and
+//! creates nothing.
 
 use std::sync::Mutex;
 
@@ -18,15 +19,15 @@ use base64::Engine;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use futures_util::future::BoxFuture;
 use jian_plugin_api::{
-    ConnectContext, ConnectFinish, ConnectHost, ConnectStart, HostError, HttpRequest, HttpResponse,
-    NewAccount, PendingConnect, Plugin, PluginError,
+    AccountId, ConnectContext, ConnectFinish, ConnectHost, ConnectStart, HostError, HttpRequest,
+    HttpResponse, NewAccount, PendingConnect, Plugin, PluginError,
 };
 use jian_protocol::connectors::{
     ConnectFinishRequest, ConnectStartRequest, ConnectStartedView, ConnectorAccountView,
 };
 use jian_store::{
-    ConnectorAccountId, ConnectorScope, Database, MAX_CONNECTOR_NAME_CHARS, NewConnectorAccount,
-    NewPendingConnect, TenantCtx,
+    ConnectorAccount, ConnectorAccountId, ConnectorScope, Database, MAX_CONNECTOR_NAME_CHARS,
+    NewConnectorAccount, NewPendingConnect, TenantCtx,
 };
 use url::Url;
 
@@ -147,6 +148,46 @@ impl ConnectHost for ServerConnect<'_> {
     fn http(&self, request: HttpRequest) -> BoxFuture<'_, Result<HttpResponse, HostError>> {
         Box::pin(async move { send(self.http, request, self.allow_internal).await })
     }
+
+    fn account<'a>(
+        &'a self,
+        id: &'a AccountId,
+    ) -> BoxFuture<'a, Result<Option<jian_plugin_api::AccountRef>, HostError>> {
+        Box::pin(async move { Ok(self.own_account(id).await?.map(|a| scoped(&a).account)) })
+    }
+
+    fn replace_secret<'a>(
+        &'a self,
+        id: &'a AccountId,
+        secret: jian_plugin_api::Secret,
+    ) -> BoxFuture<'a, Result<(), HostError>> {
+        Box::pin(async move {
+            let account = self.own_account(id).await?.ok_or_else(|| {
+                HostError::Refused("there is no such account to sign in to".to_owned())
+            })?;
+            self.db
+                .replace_connector_secret(
+                    self.ctx,
+                    &account.id,
+                    &jian_store::secrets::Secret::new(secret.expose()),
+                )
+                .await
+                .map_err(failed)?;
+            Ok(())
+        })
+    }
+}
+
+impl ServerConnect<'_> {
+    /// The tenant's account `id`, when it is the plugin's own.
+    async fn own_account(&self, id: &AccountId) -> Result<Option<ConnectorAccount>, HostError> {
+        Ok(self
+            .db
+            .connector_account(self.ctx, &ConnectorAccountId::new(id.as_str()))
+            .await
+            .map_err(failed)?
+            .filter(|account| account.plugin == self.plugin))
+    }
 }
 
 /// Whether the person may be sent back to `return_to`: an address under the gateway's own public
@@ -237,11 +278,12 @@ pub(crate) async fn start(
         ));
     }
     if !return_to_is_ours(&body.return_to, app.settings.public_url.as_ref()) {
-        return Err(refuse(
-            StatusCode::BAD_REQUEST,
-            "invalid_return_to",
-            "return_to must be an address of this gateway",
-        ));
+        let why = if app.settings.public_url.is_none() {
+            "this gateway has no public URL; set JIAN_PUBLIC_URL (or --public-url) to connect plugins"
+        } else {
+            "return_to must be an address of this gateway"
+        };
+        return Err(refuse(StatusCode::BAD_REQUEST, "invalid_return_to", why));
     }
     let ctx = tenant_ctx(&app, &principal.tenant).await?;
     let account_ref = new_account_ref()?;
@@ -288,10 +330,9 @@ pub(crate) async fn finish(
     // Taken here, before the plugin runs: whatever it answers, this reference is spent.
     let pending = app
         .db
-        .take_pending_connect(&ctx, &body.account_ref)
+        .take_pending_connect(&ctx, plugin.id(), &body.account_ref)
         .await
         .map_err(|e| failure(&e))?
-        .filter(|p| p.plugin == plugin.id())
         .ok_or_else(|| not_found("pending connect"))?;
     let (http, allow_internal) = app.plugins.outbound();
     let host = ServerConnect {

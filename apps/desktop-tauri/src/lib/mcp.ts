@@ -1,10 +1,11 @@
 import type { ConnectorScopeView, CreateMcpServerRequest } from '@jian/protocol';
 
 /**
- * Where the authorization server sends the person back to. Nothing of the app listens there: the
- * page does not load, and the address in the browser's bar, which has the code, is pasted back.
+ * Where the authorization server sends the person back to: an origin the gateway accepts for the
+ * app. Nothing answers there in a browser: the page does not load, and the address in the
+ * browser's bar, which has the code, is pasted back.
  */
-export const LOGIN_REDIRECT = 'http://127.0.0.1:1/jian/mcp';
+export const LOGIN_REDIRECT = 'http://tauri.localhost/jian/mcp';
 
 /** What the person typed to add a server. */
 export interface McpForm {
@@ -48,17 +49,25 @@ function pairs(text: string, separator: string): Record<string, string> | null {
   return out;
 }
 
-/** What is wrong with the form, or what to send. */
+/** A server that signs people in: it is made once the person has, not before. */
+export interface SignIn {
+  name: string;
+  url: string;
+  scope: ConnectorScopeView;
+}
+
+/** What is wrong with the form, or what to send: the server to add, or the one to sign in to. */
 export function requestOf(
   form: McpForm,
   scope: ConnectorScopeView,
-): { request: CreateMcpServerRequest } | { problem: string } {
+): { request: CreateMcpServerRequest } | { signIn: SignIn } | { problem: string } {
   const name = form.name.trim();
   if (!name) return { problem: 'Give it a name.' };
   if (form.transport === 'http') {
     const url = form.url.trim();
     if (!URL.canParse(url) || !/^https?:/.test(url)) return { problem: 'Give it a web address.' };
-    const headers = form.oauth ? {} : pairs(form.headers, ':');
+    if (form.oauth) return { signIn: { name, url, scope } };
+    const headers = pairs(form.headers, ':');
     if (!headers) return { problem: 'Write each header as Name: value.' };
     return {
       request: {
@@ -70,8 +79,6 @@ export function requestOf(
         command: null,
         args: [],
         env: {},
-        oauth: form.oauth,
-        oauthClientId: null,
       },
     };
   }
@@ -89,8 +96,6 @@ export function requestOf(
       command,
       args,
       env,
-      oauth: false,
-      oauthClientId: null,
     },
   };
 }
