@@ -343,6 +343,63 @@ pub async fn start(settings: Settings) -> (Gateway, jian_testkit::TwoTenants) {
     (gateway, tenants)
 }
 
+/// A connector account made as a relay connect would have made it: the plugin's own settings
+/// (with the `externalId` its deliveries are matched by) and, when there is one, its vault
+/// secret.
+pub async fn seed_account(
+    gateway: &Gateway,
+    side: &jian_testkit::Side,
+    (plugin, kind, name): (&str, &str, &str),
+    config: serde_json::Value,
+    secret: Option<&str>,
+) -> jian_store::ConnectorAccount {
+    seed_scoped_account(
+        gateway,
+        side,
+        (plugin, kind, name),
+        jian_store::ConnectorScope::Shared,
+        config,
+        secret,
+    )
+    .await
+}
+
+/// [`seed_account`], reached by the agents of `scope`.
+pub async fn seed_scoped_account(
+    gateway: &Gateway,
+    side: &jian_testkit::Side,
+    (plugin, kind, name): (&str, &str, &str),
+    scope: jian_store::ConnectorScope,
+    config: serde_json::Value,
+    secret: Option<&str>,
+) -> jian_store::ConnectorAccount {
+    gateway
+        .db
+        .create_connector_account(
+            &side.ctx,
+            &jian_store::NewConnectorAccount {
+                plugin: plugin.to_owned(),
+                kind: kind.to_owned(),
+                name: name.to_owned(),
+                scope,
+                config,
+            },
+            secret.map(jian_store::secrets::Secret::new).as_ref(),
+        )
+        .await
+        .unwrap()
+}
+
+/// A gateway that carries `registry`'s plugins, with two tenants seeded in its database.
+pub async fn start_with_registry(
+    settings: Settings,
+    registry: jian_plugin_api::PluginRegistry,
+) -> (Gateway, jian_testkit::TwoTenants) {
+    let gateway = Gateway::start_with_plugins(settings, registry).await;
+    let tenants = jian_testkit::TwoTenants::seed(&gateway.db).await;
+    (gateway, tenants)
+}
+
 pub async fn stop(gateway: Gateway, runner: JobRunner) {
     runner
         .shutdown(Instant::now() + Duration::from_secs(5))

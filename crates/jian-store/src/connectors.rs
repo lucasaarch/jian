@@ -45,7 +45,7 @@ pub struct ConnectorAccount {
     pub id: ConnectorAccountId,
     /// Where it sits in the tenant's list: a number that only grows, used as the page cursor.
     pub seq: i64,
-    /// The plugin that runs it (`github`, `mcp`).
+    /// The plugin that runs it (`mcp`, `linear`).
     pub plugin: String,
     /// Which way of signing in to that plugin's service it is.
     pub kind: String,
@@ -180,7 +180,7 @@ async fn fill(
     Ok(accounts)
 }
 
-/// A statement that wrote a name: the unique index on GitHub account names (migration 0024)
+/// A statement that wrote a name: the unique index on account names (per plugin, migrations 0024 and 0027)
 /// refusing it is a conflict the caller can say, not a failure of the store.
 fn name_clash(action: &'static str) -> impl FnOnce(sqlx::Error) -> StoreError {
     move |source| {

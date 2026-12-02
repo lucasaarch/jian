@@ -4,7 +4,10 @@
 //! and makes the account (or, for one that exists already, replaces its tokens).
 //!
 //! The settings of the start are `{ url, transport }`, plus `oauthClientId` for an authorization
-//! server that cannot register a client by itself. `{ accountId }` instead signs in again to an
+//! server that cannot register a client by itself.
+//! `{ url, borrowFrom, headers, disabledTools }` instead makes a server that calls with the token of
+//! another account of the home (see [`borrow`]): no sign-in, the account exists when the start
+//! answers. `{ accountId }` instead signs in again to an
 //! account that exists (its address and client id are the account's own): a token that can no
 //! longer be refreshed is mended without making a second account.
 //!
@@ -39,6 +42,14 @@ struct Settings {
     transport: Option<String>,
     oauth_client_id: Option<String>,
     account_id: Option<String>,
+    /// The id of another account of the home whose token the server is called with. No sign-in
+    /// is needed: the account is made at once.
+    borrow_from: Option<String>,
+    /// Headers the server is called with besides the borrowed `Authorization`; the values go to
+    /// the vault.
+    headers: std::collections::BTreeMap<String, String>,
+    /// Tools of the server the agents never get.
+    disabled_tools: Vec<String>,
 }
 
 /// What the start keeps for the finish, besides the secret. No secret is in it.
@@ -129,6 +140,9 @@ pub(crate) async fn start(
 ) -> Result<Started, PluginError> {
     let settings: Settings = serde_json::from_value(request.settings)
         .map_err(|_| refused("the settings are not an MCP server's"))?;
+    if settings.borrow_from.is_some() {
+        return borrow(ctx, request.name, request.return_to, settings).await;
+    }
     let redirect = Url::parse(&request.return_to)
         .ok()
         .filter(|url| matches!(url.scheme(), "http" | "https"))
@@ -183,6 +197,60 @@ pub(crate) async fn start(
     .await?;
     Ok(Started {
         open_url: address.into(),
+    })
+}
+
+/// Makes a server that calls with a token borrowed from another account (`borrowFrom`): the
+/// token is asked for at each use, so a renewed one is the one sent, and it is in neither the
+/// settings nor the vault, where only the other headers are. There is no sign-in to wait for, so
+/// the account exists when this answers and the person is sent straight back.
+async fn borrow(
+    ctx: &ConnectContext<'_>,
+    name: String,
+    return_to: String,
+    settings: Settings,
+) -> Result<Started, PluginError> {
+    let from = settings
+        .borrow_from
+        .as_deref()
+        .map(str::trim)
+        .filter(|id| !id.is_empty())
+        .ok_or_else(|| refused("borrowFrom names the account whose token the server uses"))?;
+    if settings
+        .headers
+        .keys()
+        .any(|header| header.eq_ignore_ascii_case("authorization"))
+    {
+        return Err(refused(
+            "the Authorization header is the borrowed token; do not set it",
+        ));
+    }
+    let server = NewServer {
+        transport: Transport::Http,
+        url: settings.url.clone(),
+        headers: settings.headers.clone(),
+        ..NewServer::default()
+    };
+    let (mut config, secret) = build(&server).map_err(refused)?;
+    // Named here with no value in the vault: the host adds the token when the server is called.
+    config["auth"] = json!("headers");
+    config["headers"] = json!(
+        std::iter::once("Authorization")
+            .chain(settings.headers.keys().map(String::as_str))
+            .map(|name| json!({ "name": name }))
+            .collect::<Vec<_>>()
+    );
+    config["disabledTools"] = json!(settings.disabled_tools);
+    config["borrowFrom"] = json!(from);
+    ctx.create_account(NewAccount {
+        name,
+        kind: "server".to_owned(),
+        config,
+        secret,
+    })
+    .await?;
+    Ok(Started {
+        open_url: return_to,
     })
 }
 

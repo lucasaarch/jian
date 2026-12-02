@@ -35,6 +35,7 @@ impl Plugin for LocalEcho {
                 "required": ["text"]
             }),
             read_only: true,
+            machine: false,
         }]
     }
 

@@ -16,8 +16,7 @@ use jian_server::{PublicUrl, Settings};
 use jian_store::{AgentId, ConnectorAccountId, ThreadId, Window};
 use serde_json::{Value, json};
 
-use super::github::{agent, call};
-use super::github_items::named_agent;
+use super::plugin_items::{agent, call, named_agent};
 use super::support::Gateway;
 use super::support::start;
 
@@ -403,7 +402,12 @@ async fn a_thread_started_from_an_issue_is_linked_both_ways_and_is_the_workspace
     // note, never the words of the issue or a token.
     let links = gateway
         .db
-        .linear_threads_of(&tenants.a.ctx, &ConnectorAccountId::new(&id), ISSUE)
+        .plugin_threads_of(
+            &tenants.a.ctx,
+            "linear",
+            &ConnectorAccountId::new(&id),
+            ("issue", ISSUE),
+        )
         .await
         .unwrap();
     assert_eq!(links.len(), 1);
@@ -497,7 +501,12 @@ async fn a_link_is_not_commented_by_a_gateway_with_no_public_address() {
     assert!(heard.comments.lock().unwrap().is_empty());
     let links = gateway
         .db
-        .linear_threads_of(&tenants.a.ctx, &ConnectorAccountId::new(&id), ISSUE)
+        .plugin_threads_of(
+            &tenants.a.ctx,
+            "linear",
+            &ConnectorAccountId::new(&id),
+            ("issue", ISSUE),
+        )
         .await
         .unwrap();
     assert!(links.is_empty());

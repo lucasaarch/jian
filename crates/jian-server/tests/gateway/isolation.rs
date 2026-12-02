@@ -32,8 +32,7 @@ const SKILLS_FILE: &str = include_str!("skills.rs");
 const THREADS_FILE: &str = include_str!("threads.rs");
 const USAGE_FILE: &str = include_str!("usage.rs");
 const MCP_FILE: &str = include_str!("mcp_servers.rs");
-const GITHUB_FILE: &str = include_str!("github.rs");
-const GITHUB_ITEMS_FILE: &str = include_str!("github_items.rs");
+const PLUGIN_ITEMS_FILE: &str = include_str!("plugin_items.rs");
 const LINEAR_FILE: &str = include_str!("linear.rs");
 const CHANNELS_FILE: &str = include_str!("channels.rs");
 const CHANNEL_PUSH_FILE: &str = include_str!("channel_push.rs");
@@ -65,8 +64,7 @@ fn is_a_test_here(name: &str) -> bool {
         || USAGE_FILE.contains(&declared)
         || THREADS_FILE.contains(&declared)
         || MCP_FILE.contains(&declared)
-        || GITHUB_FILE.contains(&declared)
-        || GITHUB_ITEMS_FILE.contains(&declared)
+        || PLUGIN_ITEMS_FILE.contains(&declared)
         || LINEAR_FILE.contains(&declared)
         || CHANNELS_FILE.contains(&declared)
         || CHANNEL_PUSH_FILE.contains(&declared)
@@ -121,15 +119,13 @@ const ROUTE_TESTS: &[(&str, &str)] = &[
     ("GET /v1/connector-accounts/{id}", CONNECTORS_TEST),
     ("PATCH /v1/connector-accounts/{id}", CONNECTORS_TEST),
     ("DELETE /v1/connector-accounts/{id}", CONNECTORS_TEST),
-    ("POST /v1/github/installations", GITHUB_CREATE_TEST),
-    ("POST /v1/github/reviews", GITHUB_REVIEW_TEST),
-    ("POST /v1/github/installations/{id}/mcp", GITHUB_MCP_TEST),
+    ("GET /v1/plugins/{plugin}/actions", ITEMS_ACTIONS_TEST),
     (
-        "PUT /v1/github/installations/{id}/review-agent",
-        GITHUB_REVIEW_AGENT_TEST,
+        "POST /v1/plugins/{plugin}/actions/{action}",
+        ITEMS_REVIEW_TEST,
     ),
-    ("POST /v1/github/threads", GITHUB_THREAD_TEST),
-    ("GET /v1/github/threads", GITHUB_THREAD_TEST),
+    ("POST /v1/plugins/{plugin}/threads", ITEMS_THREAD_TEST),
+    ("GET /v1/plugins/{plugin}/threads", ITEMS_THREAD_TEST),
     ("POST /v1/linear/accounts", LINEAR_ACCOUNT_TEST),
     ("POST /v1/linear/accounts/{id}/login", LINEAR_ACCOUNT_TEST),
     (
@@ -359,20 +355,12 @@ const SKILLS_TEST: &str = "skills_of_the_other_tenant_are_out_of_reach";
 /// The test that shows tenant B reads and chooses nothing about the MCP servers of tenant A's
 /// agents.
 const AGENT_MCP_TEST: &str = "the_mcp_servers_of_an_agent_of_the_other_tenant_are_out_of_reach";
-/// The test that shows an installation tenant A adds is not listed for tenant B, and that a
-/// name tenant A uses is free for tenant B.
-const GITHUB_CREATE_TEST: &str =
-    "installations_are_kept_with_unique_names_and_never_show_their_key_or_token";
-/// The test that shows tenant B cannot ask for a review with tenant A's installation or agent.
-const GITHUB_REVIEW_TEST: &str =
-    "a_review_is_asked_once_per_head_commit_and_never_with_the_words_of_the_pull_request";
-/// The test that shows tenant B cannot add GitHub's MCP server for tenant A's installation.
-const GITHUB_MCP_TEST: &str =
-    "the_github_mcp_server_borrows_the_installations_current_token_and_never_keeps_it";
-/// The test that shows tenant B cannot change who reviews for tenant A's installation.
-const GITHUB_REVIEW_AGENT_TEST: &str = "the_review_agent_is_changed_only_inside_its_workspace";
-/// The test that shows tenant B cannot start or find threads of tenant A's installation.
-const GITHUB_THREAD_TEST: &str =
+/// The test that shows an action lists what the plugin declares, and nothing else.
+const ITEMS_ACTIONS_TEST: &str = "an_unknown_action_is_a_404";
+/// The test that shows tenant B cannot ask for a review with tenant A's account or agent.
+const ITEMS_REVIEW_TEST: &str = "an_action_is_sent_once_per_version_and_never_with_the_items_words";
+/// The test that shows tenant B cannot start or find threads of tenant A's account.
+const ITEMS_THREAD_TEST: &str =
     "a_thread_started_from_an_item_is_linked_both_ways_and_is_the_workspaces_own";
 /// The test that shows tenant B cannot sign in to, nor use the name of, tenant A's Linear account.
 const LINEAR_ACCOUNT_TEST: &str =

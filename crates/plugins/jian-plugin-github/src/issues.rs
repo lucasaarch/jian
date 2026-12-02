@@ -53,6 +53,7 @@ pub fn defs() -> Vec<ToolDef> {
                 "query": { "type": "string", "description": "words to search for" },
                 "page": number } }),
             read_only: true,
+            machine: false,
         },
         ToolDef {
             name: "get_issue",
@@ -60,6 +61,7 @@ pub fn defs() -> Vec<ToolDef> {
             input_schema: json!({ "type": "object", "required": ["repo", "number"],
                 "properties": { "repo": repo, "number": number } }),
             read_only: true,
+            machine: false,
         },
         ToolDef {
             name: "create_issue",
@@ -68,6 +70,7 @@ pub fn defs() -> Vec<ToolDef> {
                 "repo": repo, "title": { "type": "string" }, "body": { "type": "string" },
                 "labels": texts, "assignees": texts } }),
             read_only: false,
+            machine: false,
         },
         ToolDef {
             name: "edit_issue",
@@ -77,6 +80,7 @@ pub fn defs() -> Vec<ToolDef> {
                 "body": { "type": "string" }, "labels": texts, "assignees": texts,
                 "state": { "enum": ["open", "closed"] } } }),
             read_only: false,
+            machine: false,
         },
         ToolDef {
             name: "comment",
@@ -84,6 +88,7 @@ pub fn defs() -> Vec<ToolDef> {
             input_schema: json!({ "type": "object", "required": ["repo", "number", "body"],
                 "properties": { "repo": repo, "number": number, "body": { "type": "string" } } }),
             read_only: false,
+            machine: false,
         },
         ToolDef {
             name: "close_issue",
@@ -92,6 +97,7 @@ pub fn defs() -> Vec<ToolDef> {
                 "repo": repo, "number": number,
                 "reason": { "enum": ["completed", "not_planned"] } } }),
             read_only: false,
+            machine: false,
         },
     ]
 }

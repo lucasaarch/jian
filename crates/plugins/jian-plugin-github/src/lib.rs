@@ -20,32 +20,38 @@
 //! installed on its owner ([`account::owner_of`]); each account's tools say which owner they
 //! are on, so an agent with several picks by the repository.
 //!
-//! # Editions
+//! # Deliveries, items and git
 //!
-//! Without `github-app` the plugin has no webhook and is set up from pasted values (App id,
-//! key, installation id). With it GitHub can call back: `webhook` believes a delivery only if
-//! its signature is right and turns it into what an agent is told, and `app` registers the App
-//! from a manifest and sets its webhook. A review (`review`) is asked of an agent the same way
-//! in both: by hand, or because a pull request was opened or pushed to.
+//! With `webhooks` a delivery the relay verified reaches [`Plugin::handle`]: it turns it into
+//! what an agent is told (`webhook`, `handle`) and, for a pull request that wants a review, asks
+//! the installation's review agent once per head commit (`review`). The plugin also answers the
+//! gateway's other questions about GitHub: what an item is called ([`Plugin::item`]), a review a
+//! person asks for ([`Plugin::review`]) and the git command a machine runs ([`machine`]).
 
 pub mod account;
 pub mod api;
-#[cfg(feature = "github-app")]
-pub mod app;
 pub mod config;
 pub mod error;
 pub mod git;
+#[cfg(feature = "webhooks")]
+mod handle;
 mod input;
 pub mod issues;
 pub mod jwt;
+pub mod machine;
 pub mod pulls;
 pub mod review;
 pub mod token;
-#[cfg(feature = "github-app")]
+#[cfg(feature = "webhooks")]
 pub mod webhook;
 
 use futures_util::future::BoxFuture;
-use jian_plugin_api::{AccountContext, AccountRef, Permission, Plugin, ToolDef, ToolError};
+#[cfg(feature = "webhooks")]
+use jian_plugin_api::WebhookRequest;
+use jian_plugin_api::{
+    AccountContext, AccountRef, ActionDef, ActionOutcome, ActionRequest, ItemInfo, ItemRef,
+    MachineCommand, Permission, Plugin, Secret, ToolDef, ToolError,
+};
 use serde_json::Value;
 use std::sync::Arc;
 
@@ -58,16 +64,13 @@ pub const GITHUB_ID: &str = "github";
 /// The kind of account: one installation of an App.
 pub const KIND_INSTALLATION: &str = "installation";
 
-/// The kind of account that only holds an App registered here, until it is installed: the
-/// source of installations, with no tools of its own.
-pub const KIND_APP: &str = "app";
-
 /// The GitHub plugin. One value serves every tenant and run; it keeps no state.
 #[derive(Default)]
 pub struct GithubPlugin;
 
-/// What the plugin may ask of the host: its own secret, HTTP, and events for its agents. The
-/// gateway's own flows (an App's registration, a review asked by hand) run with the same.
+/// What the plugin may ask of the host: its own secret, HTTP, events for its agents and the claims
+/// that make a review happen once per commit. The gateway's own flows (a review asked by hand) run
+/// with the same.
 #[must_use]
 pub fn permissions() -> &'static [Permission] {
     &[
@@ -75,6 +78,7 @@ pub fn permissions() -> &'static [Permission] {
         Permission::SecretWrite,
         Permission::Http,
         Permission::Events,
+        Permission::Claims,
     ]
 }
 
@@ -94,19 +98,17 @@ impl Plugin for GithubPlugin {
     }
 
     fn kinds(&self) -> &'static [&'static str] {
-        &[KIND_INSTALLATION, KIND_APP]
+        &[KIND_INSTALLATION]
     }
 
     fn permissions(&self) -> &'static [Permission] {
         permissions()
     }
 
-    fn tools(&self, account: &AccountRef) -> Vec<ToolDef> {
-        if account.kind == KIND_APP {
-            return Vec::new();
-        }
+    fn tools(&self, _account: &AccountRef) -> Vec<ToolDef> {
         let mut tools = pulls::defs();
         tools.extend(issues::defs());
+        tools.push(machine::def());
         tools
     }
 
@@ -114,12 +116,6 @@ impl Plugin for GithubPlugin {
     /// or an uninstalled App is told here, and the run goes on without the account's tools.
     fn prepare<'a>(&'a self, ctx: &'a AccountContext<'a>) -> BoxFuture<'a, Result<(), String>> {
         Box::pin(async move {
-            // An App with no installation has no token to get.
-            if ctx.account().kind == KIND_APP {
-                return config::AppConfig::parse(&ctx.account().config)
-                    .map(drop)
-                    .map_err(|e| e.to_string());
-            }
             let config = config::Config::parse(&ctx.account().config).map_err(|e| e.to_string())?;
             token::bearer(ctx, &config, None)
                 .await
@@ -135,10 +131,9 @@ impl Plugin for GithubPlugin {
         input: &'a Value,
     ) -> BoxFuture<'a, Result<String, ToolError>> {
         Box::pin(async move {
-            if ctx.account().kind == KIND_APP {
-                return Err(ToolError(
-                    "this account only holds an App: it has no tools until it is installed"
-                        .to_owned(),
+            if tool == machine::GIT_TOOL {
+                return Err(ToolError::new(
+                    "git runs on the agent's machine, not in the gateway",
                 ));
             }
             let api = Api::new(ctx)?;
@@ -152,5 +147,74 @@ impl Plugin for GithubPlugin {
             };
             Ok(answer?)
         })
+    }
+
+    fn item<'a>(
+        &'a self,
+        ctx: &'a AccountContext<'a>,
+        request: ItemRef,
+    ) -> BoxFuture<'a, Result<ItemInfo, ToolError>> {
+        Box::pin(async move { Ok(review::item(ctx, &request)?) })
+    }
+
+    fn borrow_token<'a>(
+        &'a self,
+        ctx: &'a AccountContext<'a>,
+    ) -> BoxFuture<'a, Result<Secret, ToolError>> {
+        Box::pin(async move {
+            let config = config::Config::parse(&ctx.account().config)?;
+            Ok(token::bearer(ctx, &config, None).await?)
+        })
+    }
+
+    fn actions(&self) -> Vec<ActionDef> {
+        review::actions()
+    }
+
+    fn run_action<'a>(
+        &'a self,
+        ctx: &'a AccountContext<'a>,
+        request: ActionRequest,
+    ) -> BoxFuture<'a, Result<ActionOutcome, ToolError>> {
+        Box::pin(async move { Ok(review::run_action(ctx, &request).await?) })
+    }
+
+    fn machine_command<'a>(
+        &'a self,
+        ctx: &'a AccountContext<'a>,
+        tool: &'a str,
+        input: &'a Value,
+    ) -> BoxFuture<'a, Result<MachineCommand, ToolError>> {
+        Box::pin(async move {
+            if tool != machine::GIT_TOOL {
+                return Err(ToolError::new(format!(
+                    "there is no GitHub tool `{tool}` that runs on a machine"
+                )));
+            }
+            Ok(machine::command(ctx, input).await?)
+        })
+    }
+
+    fn machine_failure(&self, _tool: &str, input: &Value, output: &str) -> Option<String> {
+        machine::failure(input, output)
+    }
+
+    #[cfg(feature = "webhooks")]
+    fn handle<'a>(
+        &'a self,
+        ctx: &'a AccountContext<'a>,
+        request: &'a WebhookRequest,
+    ) -> BoxFuture<'a, Result<(), ToolError>> {
+        Box::pin(handle::handle(ctx, request))
+    }
+
+    #[cfg(feature = "webhooks")]
+    fn external_id(&self, request: &WebhookRequest) -> Option<String> {
+        handle::external_id(request)
+    }
+
+    #[cfg(feature = "webhooks")]
+    fn delivery_id(&self, request: &WebhookRequest) -> Option<String> {
+        handle::delivery_id(request)
     }
 }

@@ -167,6 +167,8 @@ pub struct FakeMachineScript {
     pub panics: bool,
     /// It is a machine connected through Jian Remote: its time is not the gateway's.
     pub connected: bool,
+    /// Every command exits with status 1, after printing `output`.
+    pub fails: bool,
 }
 
 /// A machine that is a script. It counts how often it was woken and what ran on it.
@@ -312,7 +314,7 @@ impl Machine for FakeMachine {
             }
             Ok(ShellOutput {
                 output: self.script.output.clone(),
-                exit_code: Some(0),
+                exit_code: Some(i32::from(self.script.fails)),
             })
         })
     }

@@ -2651,6 +2651,7 @@ version = "0.1.0"
 dependencies = [
  "anyhow",
  "axum",
+ "base64 0.23.1",
  "clap",
  "directories",
  "futures-util",
@@ -2660,8 +2661,10 @@ dependencies = [
  "jian-channel-slack",
  "jian-channel-telegram",
  "jian-channel-whatsapp",
+ "jian-core",
  "jian-exec",
  "jian-import",
+ "jian-llm",
  "jian-server",
  "jian-store",
  "jian-testkit",

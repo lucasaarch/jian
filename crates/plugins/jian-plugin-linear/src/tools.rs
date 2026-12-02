@@ -21,6 +21,7 @@ fn tool(name: &'static str, description: &str, properties: &Value, read_only: bo
         description: description.to_owned(),
         input_schema: json!({ "type": "object", "properties": properties }),
         read_only,
+        machine: false,
     }
 }
 

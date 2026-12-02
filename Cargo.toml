@@ -44,7 +44,7 @@ jian-exec = { path = "crates/jian-exec" }
 jian-import = { path = "crates/jian-import" }
 jian-llm = { path = "crates/jian-llm" }
 jian-plugin-api = { path = "crates/plugins/jian-plugin-api" }
-# `github-app` is the plugin's own webhook feature, turned on by `jian-server`'s `plugin-webhooks`.
+# `webhooks` is the GitHub and Linear plugins' own delivery feature, turned on by `jian-server`'s `plugin-webhooks`.
 jian-plugin-github = { path = "crates/plugins/jian-plugin-github", default-features = false }
 # `webhooks` is the same for Linear.
 jian-plugin-linear = { path = "crates/plugins/jian-plugin-linear", default-features = false }

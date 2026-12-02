@@ -28,6 +28,7 @@ impl Plugins {
             account,
             http: &self.http,
             allow_internal: self.allow_internal,
+            registry: &self.registry,
         }
     }
 

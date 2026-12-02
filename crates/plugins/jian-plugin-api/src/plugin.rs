@@ -7,8 +7,12 @@ use crate::account::AccountRef;
 use crate::connect::{ConnectContext, ConnectFinish, ConnectStart, Started};
 use crate::error::{PluginError, ToolError};
 use crate::host::AccountContext;
+use crate::host::ItemRef;
+use crate::item::{ActionDef, ActionOutcome, ActionRequest, ItemInfo};
+use crate::machine::MachineCommand;
 #[cfg(feature = "webhook-routes")]
 use crate::route::{RouteDef, WebhookRequest};
+use crate::secret::Secret;
 use crate::tool::ToolDef;
 
 /// What a plugin may ask of Jian. A plugin lists the ones it needs in
@@ -137,5 +141,70 @@ pub trait Plugin: Send + Sync {
     #[cfg(feature = "webhook-routes")]
     fn delivery_id(&self, _request: &WebhookRequest) -> Option<String> {
         None
+    }
+
+    /// Says what an item of the service is, for a thread started about it: whether the account
+    /// can have such an item, how a message names it and where a person reads it. It is made from
+    /// the item's `kind` and `id` alone, with no IO, so nothing a stranger wrote is in it. The default answers
+    /// that the plugin has no items.
+    fn item<'a>(
+        &'a self,
+        _ctx: &'a AccountContext<'a>,
+        _item: ItemRef,
+    ) -> BoxFuture<'a, Result<ItemInfo, ToolError>> {
+        Box::pin(async { Err(ToolError::new("this plugin has no items to talk about")) })
+    }
+
+    /// The things a person can send to an agent from a button, about the items of the service.
+    /// The default has none.
+    fn actions(&self) -> Vec<ActionDef> {
+        Vec::new()
+    }
+
+    /// Runs one of its [`actions`](Self::actions): it sends something to the agent by emitting an
+    /// [`AgentEvent`](crate::AgentEvent) addressed to it and about the item, with ids and a brief
+    /// the plugin writes, never the item's title, body or comments. Work that must happen once
+    /// per version of the item takes a claim ([`AccountContext::claim_once`]); `sent` is `false`
+    /// when it was held. The default answers that the plugin has no such action.
+    fn run_action<'a>(
+        &'a self,
+        _ctx: &'a AccountContext<'a>,
+        _request: ActionRequest,
+    ) -> BoxFuture<'a, Result<ActionOutcome, ToolError>> {
+        Box::pin(async { Err(ToolError::new("this plugin has no such action")) })
+    }
+
+    /// The command that runs one of its [`machine`](ToolDef::machine) tools on the agent's
+    /// machine, with whatever credential it is lent (see [`MachineCommand`]). Answers `Err` for an
+    /// account the tool is not for: the host tries the agent's accounts of the plugin in order and
+    /// runs the first command it gets. The default answers that the plugin has no such tool.
+    fn machine_command<'a>(
+        &'a self,
+        _ctx: &'a AccountContext<'a>,
+        _tool: &'a str,
+        _input: &'a Value,
+    ) -> BoxFuture<'a, Result<MachineCommand, ToolError>> {
+        Box::pin(async {
+            Err(ToolError::new(
+                "this plugin has no tool that runs on a machine",
+            ))
+        })
+    }
+
+    /// What a failed machine command means, in words the model can act on, from what it printed
+    /// (already masked). `None` leaves the output as it is. The default knows none.
+    fn machine_failure(&self, _tool: &str, _input: &Value, _output: &str) -> Option<String> {
+        None
+    }
+
+    /// A bearer credential the account can lend to another account's calls to the same service
+    /// (the other account names this one as the account it borrows from). Asked at each use, so a
+    /// renewed credential is the one sent, and never stored by the borrower. The default lends
+    /// none.
+    fn borrow_token<'a>(
+        &'a self,
+        _ctx: &'a AccountContext<'a>,
+    ) -> BoxFuture<'a, Result<Secret, ToolError>> {
+        Box::pin(async { Err(ToolError::new("this plugin lends no credential")) })
     }
 }

@@ -229,6 +229,18 @@ impl PluginHost for BareHost {
     ) -> BoxFuture<'a, Result<(), HostError>> {
         Box::pin(async { Ok(()) })
     }
+
+    fn claim_once<'a>(
+        &'a self,
+        _account: &'a AccountId,
+        _key: &'a str,
+    ) -> BoxFuture<'a, Result<bool, HostError>> {
+        Box::pin(async { Err(HostError::Refused("this host keeps no claims".to_owned())) })
+    }
+
+    fn release_claim<'a>(&'a self, _account: &'a AccountId, _key: &'a str) -> BoxFuture<'a, ()> {
+        Box::pin(async {})
+    }
 }
 
 fn account() -> AccountRef {

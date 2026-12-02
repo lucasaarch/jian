@@ -5,11 +5,11 @@
 //! process. It runs nothing (the host does, on the run's machine) and keeps no state.
 //!
 //! The token never touches the machine's disk or the command line. It goes as `GIT_CONFIG_*`
-//! environment variables of that one process: a Basic `Authorization` header for the one origin,
-//! no credential helper (a login stored on the machine is not tried instead), and every URL the
-//! checkout's `origin` is known by rewritten to the HTTPS one for this command alone, which also
-//! beats an `insteadOf` of the machine's own that sends GitHub to SSH. Nothing is written to
-//! `.git/config`, and the remote URL stays as it was. The command line holds only checked names:
+//! environment variables of that one process: a Basic `Authorization` header for the one origin.
+//! What is no secret goes as `-c` options of that command: no credential helper (a login stored
+//! on the machine is not tried instead), and every URL the checkout's `origin` is known by
+//! rewritten to the HTTPS one, which also beats an `insteadOf` of the machine's own that sends
+//! GitHub to SSH. Nothing is written to `.git/config`, and the remote URL stays as it was. The command line holds only checked names:
 //! no option can come from the agent, and everything a shell could read specially is refused.
 //!
 //! The command line is plain enough to be read the same by `/bin/sh` and by PowerShell, so one
@@ -75,8 +75,8 @@ pub struct Request {
 /// One git process to run, and the values to keep out of what it prints.
 #[derive(Clone)]
 pub struct Plan {
-    /// The command line.
-    pub script: String,
+    /// The program and its arguments.
+    pub argv: Vec<String>,
     /// The environment of that command alone: it holds the token.
     pub env: BTreeMap<String, String>,
     /// Every form the token takes, for [`redact`].
@@ -86,7 +86,7 @@ pub struct Plan {
 impl std::fmt::Debug for Plan {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("Plan")
-            .field("script", &self.script)
+            .field("argv", &self.argv)
             .finish_non_exhaustive()
     }
 }
@@ -332,7 +332,7 @@ pub fn plan(request: &Request, base: &str, token: &str, urls: &[String]) -> Plan
     let https = https_url(base, &request.repo);
     let path = request.path.clone();
     let on = |verb: &str| vec!["-C".to_owned(), path.clone(), verb.to_owned()];
-    let mut args = match &request.action {
+    let verb_args = match &request.action {
         Action::Clone { depth, branch } => {
             let mut args = vec!["clone".to_owned()];
             if let Some(branch) = branch {
@@ -382,55 +382,48 @@ pub fn plan(request: &Request, base: &str, token: &str, urls: &[String]) -> Plan
             args
         }
     };
-    let script = line(&std::mem::take(&mut args));
-    let (env, secrets) = credential_env(&https, token, urls);
-    Plan {
-        script,
-        env,
-        secrets,
-    }
+    let mut argv = vec!["git".to_owned()];
+    argv.extend(config_args(&https, urls));
+    argv.extend(verb_args);
+    let (env, secrets) = credential_env(&https, token);
+    Plan { argv, env, secrets }
 }
 
-fn credential_env(
-    https: &str,
-    token: &str,
-    urls: &[String],
-) -> (BTreeMap<String, String>, Vec<String>) {
+/// The settings of this command that are no secret, as `-c` options: no credential helper (a
+/// login stored on the machine is not tried instead), and every URL the checkout's `origin` is
+/// known by rewritten to the HTTPS one, which also beats an `insteadOf` of the machine's own that
+/// sends GitHub to SSH. The URLs have passed [`check_origin`], so they are plain names.
+fn config_args(https: &str, urls: &[String]) -> Vec<String> {
+    let mut args = vec!["-c".to_owned(), "credential.helper=".to_owned()];
+    let mut known = vec![https.to_owned()];
+    known.extend(urls.iter().filter(|url| url.as_str() != https).cloned());
+    for url in known {
+        for key in ["insteadOf", "pushInsteadOf"] {
+            args.extend(["-c".to_owned(), format!("url.{https}.{key}={url}")]);
+        }
+    }
+    args
+}
+
+/// The environment of the command, which holds the token (the Basic header for the one origin),
+/// and every form the token takes.
+fn credential_env(https: &str, token: &str) -> (BTreeMap<String, String>, Vec<String>) {
     // `https` is `<origin>/<owner>/<name>.git`: the header is for the origin alone.
     let origin = url::Url::parse(https)
         .map_or_else(|_| String::new(), |url| url.origin().ascii_serialization());
     let encoded = STANDARD.encode(format!("x-access-token:{token}"));
     let header = format!("AUTHORIZATION: basic {encoded}");
-    let mut entries = vec![
-        (format!("http.{origin}/.extraheader"), header.clone()),
-        ("credential.helper".to_owned(), String::new()),
-    ];
-    let mut known = vec![https.to_owned()];
-    known.extend(urls.iter().filter(|url| url.as_str() != https).cloned());
-    for url in known {
-        entries.push((format!("url.{https}.insteadOf"), url.clone()));
-        entries.push((format!("url.{https}.pushInsteadOf"), url));
-    }
     let mut env = BTreeMap::new();
-    for (index, (key, value)) in entries.iter().enumerate() {
-        env.insert(format!("GIT_CONFIG_KEY_{index}"), key.clone());
-        env.insert(format!("GIT_CONFIG_VALUE_{index}"), value.clone());
-    }
-    env.insert("GIT_CONFIG_COUNT".to_owned(), entries.len().to_string());
+    env.insert("GIT_CONFIG_COUNT".to_owned(), "1".to_owned());
+    env.insert(
+        "GIT_CONFIG_KEY_0".to_owned(),
+        format!("http.{origin}/.extraheader"),
+    );
+    env.insert("GIT_CONFIG_VALUE_0".to_owned(), header.clone());
     // A refused token fails at once instead of waiting on a prompt nobody can answer.
     env.insert("GIT_TERMINAL_PROMPT".to_owned(), "0".to_owned());
     env.insert("GCM_INTERACTIVE".to_owned(), "never".to_owned());
     (env, vec![token.to_owned(), encoded, header])
-}
-
-/// `text` without the token in any of its forms.
-#[must_use]
-pub fn redact(text: &str, secrets: &[String]) -> String {
-    let mut clean = text.to_owned();
-    for secret in secrets.iter().filter(|s| !s.is_empty()) {
-        clean = clean.replace(secret.as_str(), "[redacted]");
-    }
-    clean
 }
 
 /// What a failed git command means, in words the agent can act on.
@@ -533,25 +526,29 @@ mod tests {
         };
         let plan = plan(&request, BASE, TOKEN, &[]);
         assert_eq!(
-            plan.script,
-            "git clone -- https://github.com/acme/web.git web"
+            plan.argv.join(" "),
+            "git -c credential.helper= -c url.https://github.com/acme/web.git.insteadOf=https://github.com/acme/web.git -c url.https://github.com/acme/web.git.pushInsteadOf=https://github.com/acme/web.git clone -- https://github.com/acme/web.git web"
         );
         let header = plan
             .env
             .values()
             .find(|v| v.starts_with("AUTHORIZATION: basic "));
         assert!(header.is_some());
-        assert!(!plan.script.contains(TOKEN));
+        assert!(!plan.argv.join(" ").contains(TOKEN));
         assert!(!format!("{plan:?}").contains(TOKEN));
         // A login stored on the machine is not tried, and nothing waits for a prompt.
-        assert!(plan.env.values().any(String::is_empty));
+        assert!(plan.argv.iter().any(|a| a == "credential.helper="));
         assert_eq!(
             plan.env.get("GIT_TERMINAL_PROMPT").map(String::as_str),
             Some("0")
         );
-        // Printed by git, in any of its forms, it is masked.
-        let leaked = plan.secrets.join(" and ");
-        assert!(!redact(&leaked, &plan.secrets).contains(TOKEN));
+        // Every form it takes is among the values to mask.
+        assert!(plan.secrets.iter().any(|s| s == TOKEN));
+        assert!(
+            plan.secrets
+                .iter()
+                .any(|s| s.starts_with("AUTHORIZATION: basic "))
+        );
     }
 
     #[test]

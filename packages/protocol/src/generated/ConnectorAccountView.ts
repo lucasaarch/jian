@@ -10,7 +10,7 @@ export type ConnectorAccountView = {
  */
 id: string, 
 /**
- * The plugin that runs it (`github`, `mcp`).
+ * The plugin that runs it (`mcp`, `linear`).
  */
 plugin: string, 
 /**

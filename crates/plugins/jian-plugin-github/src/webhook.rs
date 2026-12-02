@@ -1,5 +1,5 @@
-//! What GitHub's webhooks are worth: whether one is really GitHub's, and what it means for an
-//! agent.
+//! What GitHub's webhooks are worth: whether one is really GitHub's (the relay's job from now on:
+//! [`sign`] and [`verify`] stay until it takes them), and what it means for an agent.
 //!
 //! [`verify`] checks the `X-Hub-Signature-256` header, an HMAC-SHA256 of the raw body under the
 //! webhook secret, in constant time. A caller does nothing at all with a delivery that fails it.

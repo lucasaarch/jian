@@ -1,5 +1,5 @@
 //! What an installation account keeps: its settings (no secret) and its one
-//! vault secret (the App's key, the webhook secret, and the installation token between calls).
+//! vault secret (the App's key and the installation token between calls).
 
 use jian_plugin_api::Secret;
 use serde::{Deserialize, Serialize};
@@ -28,39 +28,6 @@ pub struct Config {
     /// pushed to (an id of the workspace). Without it nothing is reviewed on its own.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub review_agent: Option<String>,
-}
-
-/// The settings of an App that was registered here but is not installed anywhere yet: the
-/// account that holds its key, from which installations are made. It has no tools.
-#[derive(Clone, Debug, PartialEq, Eq, Deserialize, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct AppConfig {
-    /// The GitHub App's id.
-    pub app_id: String,
-    /// The API address, without a trailing `/`.
-    #[serde(default = "default_base")]
-    pub api_base: String,
-}
-
-impl AppConfig {
-    /// Reads the settings of an App account.
-    pub fn parse(config: &Value) -> Result<Self, GithubError> {
-        let parsed: Self = serde_json::from_value(config.clone())
-            .map_err(|_| GithubError::Config("the settings are missing the app"))?;
-        // The same checks as an installation's: the address and the id.
-        let checked = Config {
-            app_id: parsed.app_id,
-            installation_id: 1,
-            login: "app".to_owned(),
-            api_base: parsed.api_base,
-            review_agent: None,
-        }
-        .validated()?;
-        Ok(Self {
-            app_id: checked.app_id,
-            api_base: checked.api_base,
-        })
-    }
 }
 
 fn default_base() -> String {
@@ -117,9 +84,6 @@ pub(crate) fn is_name(text: &str) -> bool {
 pub struct Credentials {
     /// The App's private key, PEM. The same for every installation of the App.
     pub private_key: String,
-    /// The secret GitHub signs the App's webhooks with.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub webhook_secret: Option<String>,
     /// The installation token in use, kept so concurrent calls and runs share one.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub token: Option<String>,

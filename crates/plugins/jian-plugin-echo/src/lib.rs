@@ -78,18 +78,21 @@ impl Plugin for Echo {
                 description: "Says the text back, with the account's name.".to_owned(),
                 input_schema: text.clone(),
                 read_only: true,
+                machine: false,
             },
             ToolDef {
                 name: "check_secret",
                 description: "Says whether the account has a secret and how long it is.".to_owned(),
                 input_schema: json!({ "type": "object", "properties": {} }),
                 read_only: true,
+                machine: false,
             },
             ToolDef {
                 name: "note",
                 description: "Writes a note into the account (it changes something).".to_owned(),
                 input_schema: text,
                 read_only: false,
+                machine: false,
             },
         ]
     }

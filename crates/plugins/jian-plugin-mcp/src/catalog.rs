@@ -60,6 +60,7 @@ impl Entry {
             description: self.description.clone(),
             input_schema: self.schema.clone(),
             read_only: self.read_only,
+            machine: false,
         }
     }
 }

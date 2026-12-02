@@ -22,8 +22,6 @@ mod channels;
 mod codex;
 mod connectors;
 mod editions;
-mod github;
-mod github_items;
 mod isolation;
 mod linear;
 #[cfg(feature = "machines")]
@@ -39,6 +37,7 @@ mod mcp_servers;
 mod memories;
 mod people;
 mod plugin_connect;
+mod plugin_items;
 #[cfg(feature = "plugin-webhooks")]
 mod plugin_webhook;
 mod projects;

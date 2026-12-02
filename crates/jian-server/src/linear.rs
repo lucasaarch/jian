@@ -28,14 +28,13 @@ use jian_protocol::linear::{
 };
 use jian_store::secrets::Secret;
 use jian_store::{
-    ConnectorAccount, ConnectorAccountId, LinearThreadLink, NewConnectorAccount, TenantCtx,
+    ConnectorAccount, ConnectorAccountId, NewConnectorAccount, PluginThreadLink, TenantCtx,
 };
 use serde::Deserialize;
 
 use crate::AppState;
 use crate::auth::Principal;
-use crate::connector_accounts::view;
-use crate::github::scope_of;
+use crate::connector_accounts::{scope_of, view};
 use crate::http::{Refusal, not_found, require_owner, tenant_ctx};
 use crate::item_threads::{self, agent_of, bad, clean_note};
 use crate::workspace::failure;
@@ -153,6 +152,29 @@ pub(crate) async fn login_finish(
     Ok(Json(view(&account)))
 }
 
+/// A thread linked to a Linear issue, as the views show it. The links are rows of the generic
+/// item table: `kind` `issue`, `item_id` Linear's own id of the issue. The identifier is only
+/// known when the thread starts.
+struct LinearThreadLink {
+    thread: jian_store::ThreadId,
+    account: ConnectorAccountId,
+    agent: jian_store::AgentId,
+    issue: String,
+    identifier: Option<String>,
+}
+
+impl From<&PluginThreadLink> for LinearThreadLink {
+    fn from(link: &PluginThreadLink) -> Self {
+        Self {
+            thread: link.thread.clone(),
+            account: link.account.clone(),
+            agent: link.agent.clone(),
+            issue: link.item_id.clone(),
+            identifier: None,
+        }
+    }
+}
+
 fn link_view(link: &LinearThreadLink) -> LinearThreadView {
     LinearThreadView {
         thread_id: link.thread.to_string(),
@@ -224,8 +246,15 @@ pub(crate) async fn create_thread(
         issue: issue.id.clone(),
         identifier: issue.identifier.clone(),
     };
+    let row = PluginThreadLink {
+        thread: link.thread.clone(),
+        account: link.account.clone(),
+        agent: link.agent.clone(),
+        kind: "issue".to_owned(),
+        item_id: link.issue.clone(),
+    };
     app.db
-        .link_linear_thread(&ctx, &link)
+        .link_plugin_thread(&ctx, LINEAR_ID, &row)
         .await
         .map_err(|e| failure(&e))?;
     let text = opening(&account.name, &link, note.as_deref());
@@ -294,7 +323,7 @@ pub(crate) async fn list_threads(
     let account = workspace(&app, &ctx, &query.account_id).await?;
     let linked = app
         .db
-        .linear_threads_of(&ctx, &account.id, &query.issue)
+        .plugin_threads_of(&ctx, LINEAR_ID, &account.id, ("issue", &query.issue))
         .await
         .map_err(|e| failure(&e))?;
     let mut threads = Vec::new();
@@ -305,7 +334,7 @@ pub(crate) async fn list_threads(
             .await
             .map_err(|e| failure(&e))?;
         if seen.is_some() {
-            threads.push(link_view(link));
+            threads.push(link_view(&LinearThreadLink::from(link)));
         }
     }
     Ok(Json(LinearThreadsView { threads }))

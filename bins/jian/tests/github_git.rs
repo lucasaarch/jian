@@ -1,7 +1,9 @@
-//! `github_git` in a run, against a fake GitHub and a local bare repository served over HTTP by
+//! `github_git` in a run (the real server with the real GitHub plugin, so it lives where both are
+//! composed), against a fake GitHub and local bare repositories served over HTTP by
 //! `git http-backend` behind a server that wants the installation token: the token is on the one
-//! command and nowhere else, a checkout of another repository is refused before a token exists,
-//! and so is a repository no installation is on.
+//! command and nowhere else, each repository gets the token of the installation on its owner and
+//! never another's, a checkout of another repository is refused before a token exists, and so is
+//! a repository no installation is on.
 //!
 //! Needs `git` (with `http-backend`) on the PATH, as the machines that run it do.
 #![cfg(unix)]
@@ -34,8 +36,11 @@ use jian_store::{
 use jian_testkit::{FakeProvider, TestDb, TwoTenants, call, say};
 use serde_json::json;
 
-const KEY: &str = include_str!("../../plugins/jian-plugin-github/tests/fixtures/app-key-pkcs1.pem");
+const KEY: &str =
+    include_str!("../../../crates/plugins/jian-plugin-github/tests/fixtures/app-key-pkcs1.pem");
+/// The token of the installation on `acme`, and of the one on `other`.
 const TOKEN: &str = "ghs_synthetic-git-token";
+const OTHER_TOKEN: &str = "ghs_synthetic-other-token";
 
 struct Shared(Arc<FakeProvider>);
 
@@ -113,8 +118,14 @@ async fn backend(State(seen): State<Arc<Seen>>, request: Request<Body>) -> Respo
     let (parts, body) = request.into_parts();
     let path = parts.uri.path().to_owned();
     seen.paths.lock().unwrap().push(path.clone());
+    // Each owner's repositories take the token of the installation on that owner, and no other.
+    let token = if path.starts_with("/other/") {
+        OTHER_TOKEN
+    } else {
+        TOKEN
+    };
     let wanted =
-        base64::engine::general_purpose::STANDARD.encode(format!("x-access-token:{TOKEN}"));
+        base64::engine::general_purpose::STANDARD.encode(format!("x-access-token:{token}"));
     let header = parts
         .headers
         .get("authorization")
@@ -197,12 +208,15 @@ async fn serve(root: &Path) -> (String, Arc<Seen>) {
     let app = Router::new()
         .route(
             "/app/installations/{id}/access_tokens",
-            post(|| async {
-                (
-                    StatusCode::CREATED,
-                    axum::Json(json!({ "token": TOKEN, "expires_at": "2099-01-01T00:00:00Z" })),
-                )
-            }),
+            post(
+                |axum::extract::Path(id): axum::extract::Path<u64>| async move {
+                    let token = if id == 999 { OTHER_TOKEN } else { TOKEN };
+                    (
+                        StatusCode::CREATED,
+                        axum::Json(json!({ "token": token, "expires_at": "2099-01-01T00:00:00Z" })),
+                    )
+                },
+            ),
         )
         .fallback(backend)
         .with_state(seen.clone());
@@ -213,13 +227,17 @@ async fn serve(root: &Path) -> (String, Arc<Seen>) {
 }
 
 #[tokio::test]
-async fn git_runs_with_the_token_on_the_one_command_and_refuses_the_wrong_repository() {
+async fn github_git_never_uses_another_installations_token() {
     let tmp = tempfile::tempdir().unwrap();
     let srv = tmp.path().join("srv");
     let bare = srv.join("acme/web.git");
     std::fs::create_dir_all(&bare).unwrap();
     git(&bare, &["init", "--bare", "-b", "main"]);
     git(&bare, &["config", "http.receivepack", "true"]);
+    let other_bare = srv.join("other/web.git");
+    std::fs::create_dir_all(&other_bare).unwrap();
+    git(&other_bare, &["init", "--bare", "-b", "main"]);
+    git(&other_bare, &["config", "http.receivepack", "true"]);
     let starter = tmp.path().join("starter");
     std::fs::create_dir_all(&starter).unwrap();
     git(&starter, &["init", "-b", "main"]);
@@ -227,6 +245,7 @@ async fn git_runs_with_the_token_on_the_one_command_and_refuses_the_wrong_reposi
     git(&starter, &["add", "."]);
     git(&starter, &["commit", "-m", "first"]);
     git(&starter, &["push", bare.to_str().unwrap(), "main"]);
+    git(&starter, &["push", other_bare.to_str().unwrap(), "main"]);
     let (address, seen) = serve(&srv).await;
 
     let test = TestDb::start(env!("CARGO_TARGET_TMPDIR")).await;
@@ -270,6 +289,22 @@ async fn git_runs_with_the_token_on_the_one_command_and_refuses_the_wrong_reposi
                 scope: ConnectorScope::Shared,
                 config: json!({
                     "appId": "12345", "installationId": 678, "login": "acme", "apiBase": address,
+                }),
+            },
+            Some(&Secret::new(json!({ "privateKey": KEY }).to_string())),
+        )
+        .await
+        .unwrap();
+    test.db
+        .create_connector_account(
+            &side.ctx,
+            &NewConnectorAccount {
+                plugin: "github".to_owned(),
+                kind: "installation".to_owned(),
+                name: "Other".to_owned(),
+                scope: ConnectorScope::Shared,
+                config: json!({
+                    "appId": "12345", "installationId": 999, "login": "other", "apiBase": address,
                 }),
             },
             Some(&Secret::new(json!({ "privateKey": KEY }).to_string())),
@@ -320,6 +355,12 @@ async fn git_runs_with_the_token_on_the_one_command_and_refuses_the_wrong_reposi
             "c5",
             "github_git",
             json!({ "action": "clone", "repository": "zeta/web", "path": "nope" }),
+        ),
+        // The other owner's repository, through the installation on that owner.
+        call(
+            "c6",
+            "github_git",
+            json!({ "action": "clone", "repository": "other/web", "path": "theirs" }),
         ),
         say("done"),
     ];
@@ -387,36 +428,51 @@ async fn git_runs_with_the_token_on_the_one_command_and_refuses_the_wrong_reposi
             _ => None,
         })
         .collect();
-    assert_eq!(results.len(), 5, "{results:?}");
+    assert_eq!(results.len(), 6, "{results:?}");
     let errors: Vec<bool> = results.iter().map(|r| r.0).collect();
-    assert_eq!(errors, [false, false, false, true, true], "{results:?}");
+    assert_eq!(
+        errors,
+        [false, false, false, true, true, false],
+        "{results:?}"
+    );
+    assert!(home.join("theirs/README").exists());
 
     // The push reached the server's repository; the clone has the files.
     assert!(git(&bare, &["rev-parse", "refs/heads/work"]).trim().len() >= 40);
     assert!(home.join("fresh/README").exists());
 
-    // Every request had the right credential, and none was for the other repository.
+    // Every request had the credential of the installation on its owner, never the other's, and
+    // none was for a repository the agent did not name.
     assert_eq!(*seen.unauthorized.lock().unwrap(), 0);
     let paths = seen.paths.lock().unwrap().clone();
     assert!(
-        paths
-            .iter()
-            .all(|p| p.starts_with("/acme/web.git") || p.starts_with("/app/installations/")),
+        paths.iter().all(|p| p.starts_with("/acme/web.git")
+            || p.starts_with("/other/web.git")
+            || p.starts_with("/app/installations/")),
         "{paths:?}"
     );
+    assert!(paths.iter().any(|p| p.starts_with("/other/web.git")));
 
     // The token is in no checkout's settings, no answer, no message and nothing the model read.
     let encoded =
         base64::engine::general_purpose::STANDARD.encode(format!("x-access-token:{TOKEN}"));
     let mut everything = format!("{results:?}{:?}", provider.requests());
-    for name in ["mine", "fresh", "foreign"] {
+    for name in ["mine", "fresh", "foreign", "theirs"] {
         everything.push_str(&std::fs::read_to_string(home.join(name).join(".git/config")).unwrap());
         everything.push_str(&git(
             &home.join(name),
             &["log", "--all", "--format=%H %an %s"],
         ));
     }
-    for never in [TOKEN, encoded.as_str(), "extraheader"] {
+    let other_encoded =
+        base64::engine::general_purpose::STANDARD.encode(format!("x-access-token:{OTHER_TOKEN}"));
+    for never in [
+        TOKEN,
+        OTHER_TOKEN,
+        encoded.as_str(),
+        other_encoded.as_str(),
+        "extraheader",
+    ] {
         assert!(!everything.contains(never), "{never} in {everything}");
     }
     test.stop().await;

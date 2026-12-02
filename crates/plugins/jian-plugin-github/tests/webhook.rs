@@ -1,9 +1,8 @@
 //! What a webhook is worth and what it tells an agent: the signature, the notice with none of a
-//! stranger's words in it, the review brief, and the app conversion.
-#![cfg(feature = "github-app")]
+//! stranger's words in it, and the review brief.
+#![cfg(feature = "webhooks")]
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
-use jian_plugin_github::app::{app_name, conversion_url, parse_conversion};
 use jian_plugin_github::review::request;
 use jian_plugin_github::webhook::{sign, translate, verify};
 use serde_json::{Value, json};
@@ -121,27 +120,4 @@ fn a_review_brief_names_the_pull_request_and_holds_none_of_its_words() {
     ] {
         request("Acme", bad.0, bad.1, bad.2).unwrap_err();
     }
-}
-
-#[test]
-fn an_app_is_named_by_hash_and_a_conversion_needs_an_app_in_it() {
-    let name = app_name("seed");
-    assert!(
-        name.starts_with("Jian - ") && name.len() == "Jian - ".len() + 6,
-        "{name}"
-    );
-    assert_eq!(name, app_name("seed"));
-    assert_eq!(
-        conversion_url("https://api.github.com", "abc123").unwrap(),
-        "https://api.github.com/app-manifests/abc123/conversions"
-    );
-    conversion_url("https://api.github.com", "../x").unwrap_err();
-    let ok = json!({ "id": 5, "slug": "jian-abc", "pem": "KEY", "webhook_secret": "s" });
-    let converted = parse_conversion(201, &ok).unwrap();
-    assert_eq!(
-        (converted.app_id.as_str(), converted.slug.as_str()),
-        ("5", "jian-abc")
-    );
-    parse_conversion(404, &json!({ "message": "Not Found" })).unwrap_err();
-    parse_conversion(201, &json!({ "id": 5 })).unwrap_err();
 }

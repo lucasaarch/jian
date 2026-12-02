@@ -21,7 +21,8 @@ use serde::Deserialize;
 
 use crate::AppState;
 use crate::auth::Principal;
-use crate::http::{Refusal, not_found, require_owner, tenant_ctx};
+use crate::http::{Refusal, not_found, refuse, require_owner, tenant_ctx};
+use crate::item_threads::agent_of;
 use crate::plugins::scoped;
 use crate::workspace::{DEFAULT_PAGE, cursor, failure};
 
@@ -133,7 +134,44 @@ pub(crate) async fn get(
     Ok(Json(view_of(&app, &ctx, &account).await?))
 }
 
-/// `PATCH /v1/connector-accounts/{id}`: rename it or change its scope.
+/// The scope a request names, as the store keeps it.
+pub(crate) fn scope_of(scope: Option<ConnectorScopeView>) -> ConnectorScope {
+    match scope.unwrap_or(ConnectorScopeView::Shared) {
+        ConnectorScopeView::Shared => ConnectorScope::Shared,
+        ConnectorScopeView::Agents { agents } => {
+            ConnectorScope::Agents(agents.into_iter().map(AgentId::new).collect())
+        }
+    }
+}
+
+/// The `reviewAgent` a person set (`None` to stop reviews), when `settings` is that and nothing
+/// else. The agent must be one the home has and the account reaches.
+async fn review_agent(
+    app: &AppState,
+    ctx: &TenantCtx,
+    account: &ConnectorAccount,
+    settings: &serde_json::Value,
+) -> Result<Option<String>, Refusal> {
+    let only_review_agent = settings
+        .as_object()
+        .is_some_and(|map| map.len() == 1 && map.contains_key("reviewAgent"));
+    if !only_review_agent {
+        return Err(refuse(
+            StatusCode::BAD_REQUEST,
+            "invalid_input",
+            "the only setting that can be changed is reviewAgent",
+        ));
+    }
+    let Some(agent) = settings["reviewAgent"].as_str().filter(|id| !id.is_empty()) else {
+        return Ok(None);
+    };
+    agent_of(app, ctx, account, agent).await?;
+    Ok(Some(agent.to_owned()))
+}
+
+/// `PATCH /v1/connector-accounts/{id}`: rename it, change its scope, or change who reviews (the
+/// `reviewAgent` setting, `null` to stop). 404 for an agent the home does not have; 400 for one
+/// the account does not reach.
 pub(crate) async fn update(
     State(app): State<AppState>,
     principal: Principal,
@@ -143,20 +181,47 @@ pub(crate) async fn update(
     require_owner(&principal)?;
     let patch = ConnectorAccountPatch {
         name: body.name,
-        scope: body.scope.map(|scope| match scope {
-            ConnectorScopeView::Shared => ConnectorScope::Shared,
-            ConnectorScopeView::Agents { agents } => {
-                ConnectorScope::Agents(agents.into_iter().map(AgentId::new).collect())
-            }
-        }),
+        scope: body.scope.map(|scope| scope_of(Some(scope))),
     };
     let ctx = tenant_ctx(&app, &principal.tenant).await?;
-    let account = app
+    let id = ConnectorAccountId::new(id);
+    // Checked before anything changes, so a refused setting leaves the rename undone too.
+    let reviewer = match &body.settings {
+        Some(settings) => {
+            let account = app
+                .db
+                .connector_account(&ctx, &id)
+                .await
+                .map_err(|e| failure(&e))?
+                .ok_or_else(|| not_found("connector account"))?;
+            Some(review_agent(&app, &ctx, &account, settings).await?)
+        }
+        None => None,
+    };
+    let mut account = app
         .db
-        .update_connector_account(&ctx, &ConnectorAccountId::new(id), &patch)
+        .update_connector_account(&ctx, &id, &patch)
         .await
         .map_err(|e| failure(&e))?
         .ok_or_else(|| not_found("connector account"))?;
+    if let Some(reviewer) = reviewer {
+        let mut config = account.config.clone();
+        match (reviewer, config.as_object_mut()) {
+            (Some(agent), Some(map)) => {
+                map.insert("reviewAgent".to_owned(), agent.into());
+            }
+            (None, Some(map)) => {
+                map.remove("reviewAgent");
+            }
+            (_, None) => {}
+        }
+        account = app
+            .db
+            .set_connector_config(&ctx, &id, &config)
+            .await
+            .map_err(|e| failure(&e))?
+            .ok_or_else(|| not_found("connector account"))?;
+    }
     Ok(Json(view_of(&app, &ctx, &account).await?))
 }
 

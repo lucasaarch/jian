@@ -138,8 +138,6 @@ mod devices;
 pub mod embedded;
 mod error;
 mod gate;
-mod github_reviews;
-mod github_threads;
 mod identity_links;
 mod imports;
 mod jobs;
@@ -149,7 +147,6 @@ mod legacy_memories;
 mod legacy_schedules;
 mod legacy_skills;
 mod legacy_threads;
-mod linear_threads;
 mod machines;
 mod memories;
 mod memory_links;
@@ -163,6 +160,7 @@ mod pending_connects;
 mod people;
 mod people_notes;
 mod platform;
+mod plugin_items;
 mod project_files;
 mod project_repos;
 mod project_threads;
@@ -233,7 +231,6 @@ pub use database::{Database, DatabaseHealth, DatabaseSource, DatabaseUrl};
 pub use devices::Device;
 pub use error::StoreError;
 pub use gate::{TenantLimits, TenantTx};
-pub use github_threads::GithubThreadLink;
 pub use identity_links::{Asked, LinkRequest};
 pub use imports::{ImportMarker, ImportResult, ImportStatus};
 pub use jobs::{
@@ -248,7 +245,6 @@ pub use legacy_memories::{LegacyMemory, LegacyMemoryLink, LegacyProject};
 pub use legacy_schedules::LegacySchedule;
 pub use legacy_skills::LegacySkill;
 pub use legacy_threads::{LegacyAgent, LegacyChat, LegacyMessage, LegacyThread};
-pub use linear_threads::LinearThreadLink;
 pub use machines::{MAX_PAGE, Machine, MachineReport, Page};
 pub use memories::{
     MAX_FLASH_HOURS, MAX_MEMORY_CHARS, MAX_MEMORY_KEY, MAX_MEMORY_LINKS, MAX_MEMORY_PAGE, Memory,
@@ -266,6 +262,7 @@ pub use people::{
     IDENTITY_CHANNELS, Identity, MAX_PERSON_NAME, Person, PersonId, PersonRole, Sender,
 };
 pub use people_notes::MAX_PERSON_NOTES;
+pub use plugin_items::PluginThreadLink;
 pub use project_files::{
     MAX_PROJECT_FILE_BYTES, MAX_PROJECT_FILE_NAME_CHARS, MAX_PROJECT_FILES, ProjectFile,
     ProjectFileId,

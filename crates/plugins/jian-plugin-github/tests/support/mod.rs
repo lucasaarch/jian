@@ -31,6 +31,7 @@ pub const PERMISSIONS: &[Permission] = &[
     Permission::SecretWrite,
     Permission::Http,
     Permission::Events,
+    Permission::Claims,
 ];
 
 /// What the fake saw of one request.
@@ -205,18 +206,24 @@ pub struct TestHost {
     /// Held while a secret is being changed, as the vault holds its row.
     pub lock: tokio::sync::Mutex<()>,
     pub events: Mutex<Vec<AgentEvent>>,
+    /// The claims held, as `account/key`.
+    pub claims: Mutex<std::collections::HashSet<String>>,
+    /// Events of this kind cannot be written.
+    pub failing_kind: Mutex<Option<String>>,
 }
 
 impl TestHost {
     /// A host whose vault holds an installation's credentials: the key and no token yet.
     pub fn with_key(key: &str) -> Self {
         drop(rustls::crypto::ring::default_provider().install_default());
-        let secret = json!({ "privateKey": key, "webhookSecret": "whsec-synthetic" });
+        let secret = json!({ "privateKey": key });
         Self {
             secret: Mutex::new(Some(secret.to_string())),
             client: reqwest::Client::new(),
             lock: tokio::sync::Mutex::new(()),
             events: Mutex::default(),
+            claims: Mutex::default(),
+            failing_kind: Mutex::default(),
         }
     }
 
@@ -282,10 +289,47 @@ impl PluginHost for TestHost {
         event: AgentEvent,
     ) -> BoxFuture<'a, Result<(), HostError>> {
         Box::pin(async move {
-            self.events.lock().unwrap().push(event);
+            if self.failing_kind.lock().unwrap().as_deref() == Some(event.kind.as_str()) {
+                return Err(HostError::Failed("the inbox is not writable".to_owned()));
+            }
+            let mut events = self.events.lock().unwrap();
+            // As the store does: an event with a key already there counts once.
+            if event.key.is_none() || !events.iter().any(|e| e.key == event.key) {
+                events.push(event);
+            }
             Ok(())
         })
     }
+
+    fn claim_once<'a>(
+        &'a self,
+        account: &'a AccountId,
+        key: &'a str,
+    ) -> BoxFuture<'a, Result<bool, HostError>> {
+        Box::pin(async move {
+            Ok(self
+                .claims
+                .lock()
+                .unwrap()
+                .insert(format!("{account}/{key}")))
+        })
+    }
+
+    fn release_claim<'a>(&'a self, account: &'a AccountId, key: &'a str) -> BoxFuture<'a, ()> {
+        Box::pin(async move {
+            self.claims
+                .lock()
+                .unwrap()
+                .remove(&format!("{account}/{key}"));
+        })
+    }
+}
+
+/// An installation that hands pull requests to `agent` for review.
+pub fn reviewing_account(name: &str, login: &str, base: &str, agent: &str) -> AccountRef {
+    let mut account = account(name, login, base);
+    account.config["reviewAgent"] = json!(agent);
+    account
 }
 
 pub fn account(name: &str, login: &str, base: &str) -> AccountRef {

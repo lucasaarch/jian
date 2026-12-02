@@ -1,7 +1,7 @@
 //! What a plugin is to Jian: the trait it implements, what it may ask of Jian, and how the
 //! accounts an agent reaches become the tools of one run.
 //!
-//! A plugin (MCP, GitHub, Linear, X) connects the agent to a service. It never opens a database,
+//! A plugin connects the agent to a service. It never opens a database,
 //! never reads a secret by itself and never reaches into the runtime: it implements [`Plugin`]
 //! and, when it runs, gets an [`AccountContext`] whose only doors are the ones in
 //! [`PluginHost`] (the account's secret, outbound HTTP, an event for the agent's box), each
@@ -35,6 +35,8 @@ mod account;
 mod connect;
 mod error;
 mod host;
+mod item;
+mod machine;
 mod plugin;
 mod registry;
 #[cfg(feature = "webhook-routes")]
@@ -48,8 +50,11 @@ pub use connect::{
 };
 pub use error::{HostError, PluginError, ToolError};
 pub use host::{
-    AccountContext, AgentEvent, HttpRequest, HttpResponse, ItemRef, PluginHost, SecretChange,
+    AccountContext, AgentEvent, HttpRequest, HttpResponse, ItemRef, MAX_ITEM_ID_CHARS,
+    MAX_ITEM_KIND_CHARS, PluginHost, SecretChange,
 };
+pub use item::{ActionDef, ActionOutcome, ActionRequest, ItemInfo};
+pub use machine::{MACHINE_CHECK_KEY, MachineCommand};
 pub use plugin::{Permission, Plugin, Readiness};
 pub use registry::{MAX_TOOL_NAME_CHARS, PluginRegistry, ResolvedTool, shadows};
 #[cfg(feature = "webhook-routes")]

@@ -12,4 +12,10 @@ name: string | null,
 /**
  * A new scope, from the next run on.
  */
-scope: ConnectorScopeView | null, };
+scope: ConnectorScopeView | null, 
+/**
+ * Settings the person changes on the account itself. The only one taken is `reviewAgent`:
+ * the agent (an id of the home that reaches the account) that reviews what the service says
+ * was opened or pushed to, or `null` to stop reviews on their own. Others are refused.
+ */
+settings?: unknown, };

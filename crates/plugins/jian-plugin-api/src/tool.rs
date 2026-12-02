@@ -18,4 +18,9 @@ pub struct ToolDef {
     /// meaning as the runtime's `Tool::read_only`. The default of a tool is no; say yes only when
     /// it is true.
     pub read_only: bool,
+    /// It runs on the machine the agent works on, not in the gateway: the plugin builds the
+    /// command ([`Plugin::machine_command`](crate::Plugin::machine_command)) and the gateway runs
+    /// it there. One such tool is offered per plugin, named `{plugin}_{name}`, for all the
+    /// accounts the agent reaches.
+    pub machine: bool,
 }

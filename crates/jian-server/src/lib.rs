@@ -84,10 +84,6 @@ mod compact_job;
 mod computer_tools;
 mod connector_accounts;
 mod events;
-mod github;
-mod github_git;
-mod github_items;
-mod github_review;
 mod guard;
 mod http;
 #[cfg(feature = "machines")]
@@ -99,6 +95,7 @@ mod listener;
 mod llm_access;
 #[cfg(feature = "machines")]
 mod machine_exec;
+mod machine_tool;
 #[cfg(any(feature = "mcp-http", feature = "mcp-stdio"))]
 mod mcp_servers;
 mod memories;
@@ -109,6 +106,7 @@ mod panel;
 mod people_routes;
 mod people_tools;
 mod plugin_connect;
+mod plugin_items;
 #[cfg(feature = "plugin-webhooks")]
 mod plugin_webhook;
 mod plugins;
@@ -240,12 +238,6 @@ pub const ROUTES: &[&str] = &[
     "DELETE /v1/agents/{id}/memories/{key} (whoever is signed in)",
     "PUT /v1/agents/{id}/memories/{key}/links/{other} (whoever is signed in)",
     "DELETE /v1/agents/{id}/memories/{key}/links/{other} (whoever is signed in)",
-    "POST /v1/github/installations (whoever is signed in)",
-    "POST /v1/github/reviews (whoever is signed in)",
-    "POST /v1/github/installations/{id}/mcp (whoever is signed in)",
-    "PUT /v1/github/installations/{id}/review-agent (whoever is signed in; an agent of the home)",
-    "POST /v1/github/threads (whoever is signed in)",
-    "GET /v1/github/threads (whoever is signed in)",
     "POST /v1/linear/accounts (whoever is signed in)",
     "POST /v1/linear/accounts/{id}/login (whoever is signed in)",
     "POST /v1/linear/accounts/{id}/login/finish (whoever is signed in)",
@@ -259,6 +251,10 @@ pub const ROUTES: &[&str] = &[
     "POST /v1/mcp-servers (whoever is signed in)",
     "POST /v1/plugins/{plugin}/connect (owner only; return_to must sit under the public URL)",
     "POST /v1/plugins/{plugin}/connect/finish (owner only; one-time account_ref, 404 once used or expired)",
+    "POST /v1/plugins/{plugin}/threads (owner only; an account and agent of the home)",
+    "GET /v1/plugins/{plugin}/threads (owner only; an account of the home)",
+    "GET /v1/plugins/{plugin}/actions (owner only)",
+    "POST /v1/plugins/{plugin}/actions/{action} (owner only; an account and agent of the home)",
     "GET /v1/connector-accounts (whoever is signed in)",
     "GET /v1/connector-accounts/{id} (whoever is signed in)",
     "PATCH /v1/connector-accounts/{id} (whoever is signed in)",
@@ -638,20 +634,6 @@ pub fn router_with(state: AppState, extra: Router<AppState>) -> Router {
             "/v1/agents/{id}/proactivity",
             get(agent_events::get_proactivity).put(agent_events::put_proactivity),
         )
-        .route("/v1/github/installations", post(github::create))
-        .route("/v1/github/reviews", post(github_review::create))
-        .route(
-            "/v1/github/installations/{id}/mcp",
-            post(github_items::create_mcp),
-        )
-        .route(
-            "/v1/github/installations/{id}/review-agent",
-            put(github_items::set_review_agent),
-        )
-        .route(
-            "/v1/github/threads",
-            post(github_items::create_thread).get(github_items::list_threads),
-        )
         .route("/v1/linear/accounts", post(linear::create))
         .route("/v1/linear/accounts/{id}/login", post(linear::login_start))
         .route(
@@ -666,6 +648,18 @@ pub fn router_with(state: AppState, extra: Router<AppState>) -> Router {
         .route(
             "/v1/plugins/{plugin}/connect/finish",
             post(plugin_connect::finish),
+        )
+        .route(
+            "/v1/plugins/{plugin}/threads",
+            post(plugin_items::create_thread).get(plugin_items::list_threads),
+        )
+        .route(
+            "/v1/plugins/{plugin}/actions",
+            get(plugin_items::list_actions),
+        )
+        .route(
+            "/v1/plugins/{plugin}/actions/{action}",
+            post(plugin_items::run_action),
         )
         .route("/v1/connector-accounts", get(connector_accounts::list))
         .route(

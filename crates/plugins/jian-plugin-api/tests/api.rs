@@ -6,9 +6,9 @@ use std::sync::{Arc, Mutex};
 
 use futures_util::future::BoxFuture;
 use jian_plugin_api::{
-    AccountContext, AccountId, AccountRef, AgentEvent, AgentId, Choice, HostError, HttpRequest,
-    HttpResponse, Permission, Plugin, PluginError, PluginHost, PluginRegistry, Scope,
-    ScopedAccount, Secret, ToolDef, ToolError,
+    AccountContext, AccountId, AccountRef, ActionRequest, AgentEvent, AgentId, Choice, HostError,
+    HttpRequest, HttpResponse, ItemRef, Permission, Plugin, PluginError, PluginHost,
+    PluginRegistry, Scope, ScopedAccount, Secret, ToolDef, ToolError,
 };
 use serde_json::{Value, json};
 
@@ -39,12 +39,14 @@ impl Plugin for Probe {
                 description: "reads".to_owned(),
                 input_schema: json!({}),
                 read_only: true,
+                machine: false,
             },
             ToolDef {
                 name: "change",
                 description: "writes".to_owned(),
                 input_schema: json!({}),
                 read_only: false,
+                machine: false,
             },
         ]
     }
@@ -88,6 +90,7 @@ impl Plugin for Probe {
 #[derive(Default)]
 struct FakeHost {
     asked: Mutex<Vec<String>>,
+    claims: Mutex<std::collections::HashSet<String>>,
 }
 
 impl PluginHost for FakeHost {
@@ -124,6 +127,29 @@ impl PluginHost for FakeHost {
         Box::pin(async move {
             self.asked.lock().unwrap().push(format!("emit {account}"));
             Ok(())
+        })
+    }
+
+    fn claim_once<'a>(
+        &'a self,
+        account: &'a AccountId,
+        key: &'a str,
+    ) -> BoxFuture<'a, Result<bool, HostError>> {
+        Box::pin(async move {
+            Ok(self
+                .claims
+                .lock()
+                .unwrap()
+                .insert(format!("{account}/{key}")))
+        })
+    }
+
+    fn release_claim<'a>(&'a self, account: &'a AccountId, key: &'a str) -> BoxFuture<'a, ()> {
+        Box::pin(async move {
+            self.claims
+                .lock()
+                .unwrap()
+                .remove(&format!("{account}/{key}"));
         })
     }
 }
@@ -386,4 +412,65 @@ async fn a_refusal_reads_as_the_tools_failure() {
     let ctx = AccountContext::new(&host, &scoped.account, Probe.permissions());
     let error = Probe.call(&ctx, "http", &json!({})).await.unwrap_err();
     assert!(error.to_string().contains("Http"), "{error}");
+}
+
+#[tokio::test]
+async fn a_plugin_without_items_actions_or_machine_tools_says_so() {
+    let host = FakeHost::default();
+    let scoped = account("a1", "probe", "Docs", Scope::Shared);
+    let ctx = AccountContext::new(&host, &scoped.account, Probe.permissions());
+    let item = ItemRef {
+        kind: "note".to_owned(),
+        id: "a-1".to_owned(),
+    };
+    Probe.item(&ctx, item.clone()).await.unwrap_err();
+    let action = ActionRequest {
+        action: "review".to_owned(),
+        item: item.clone(),
+        agent: None,
+        params: json!({}),
+    };
+    Probe.run_action(&ctx, action).await.unwrap_err();
+    assert_eq!(Probe.actions(), []);
+    Probe.borrow_token(&ctx).await.unwrap_err();
+    Probe
+        .machine_command(&ctx, "look", &json!({}))
+        .await
+        .unwrap_err();
+    assert!(Probe.machine_failure("look", &json!({}), "out").is_none());
+}
+
+#[tokio::test]
+async fn claims_are_the_hosts_once_per_key_and_may_be_given_back() {
+    let host = FakeHost::default();
+    let scoped = account("a1", "probe", "Docs", Scope::Shared);
+    let granted = &[Permission::Claims];
+    let ctx = AccountContext::new(&host, &scoped.account, granted);
+    assert!(ctx.claim_once("k").await.unwrap());
+    assert!(!ctx.claim_once("k").await.unwrap());
+    ctx.release_claim("k").await;
+    assert!(ctx.claim_once("k").await.unwrap());
+}
+
+#[test]
+fn an_item_is_bounded_so_it_cannot_carry_free_text() {
+    let item = |kind: &str, id: &str| ItemRef {
+        kind: kind.to_owned(),
+        id: id.to_owned(),
+    };
+    item("note", "team/a#7").check().unwrap();
+    for bad in [
+        item("", "a"),
+        item("Note", "a"),
+        item("a-b", "a"),
+        item(&"k".repeat(33), "a"),
+        item("note", ""),
+        item("note", "two words"),
+        item("note", "line\nbreak"),
+        item("note", "caf\u{e9}"),
+        item("note", &"i".repeat(201)),
+    ] {
+        assert!(bad.check().is_err(), "{bad:?}");
+    }
+    item(&"k".repeat(32), &"i".repeat(200)).check().unwrap();
 }

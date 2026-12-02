@@ -35,14 +35,14 @@ pub struct HttpResponse {
 /// An event for the agents' box. A wake picks it up like any other event of the agent.
 #[derive(Clone, Debug, PartialEq)]
 pub struct AgentEvent {
-    /// What it is, in the plugin's words (`issue.opened`). The host prefixes it with the plugin's
+    /// What it is, in the plugin's words (`item.created`). The host prefixes it with the plugin's
     /// id, so two plugins do not share a kind.
     pub kind: String,
     /// What the agent reads of it. Never a secret.
     pub payload: Value,
     /// A key that makes the same event count once, even if the service sends it twice.
     pub key: Option<String>,
-    /// The issue or pull request it is about, so the host can route it to the agent that works
+    /// The item of the service it is about, so the host can route it to the agent that works
     /// on it.
     pub item: Option<ItemRef>,
     /// The agent it is addressed to, when the plugin knows; `None` goes to every agent that
@@ -50,15 +50,49 @@ pub struct AgentEvent {
     pub agent: Option<AgentId>,
 }
 
-/// An item of a service an event is about (a pull request, an issue).
+/// The longest `kind` of an item, in characters.
+pub const MAX_ITEM_KIND_CHARS: usize = 32;
+/// The longest `id` of an item, in characters.
+pub const MAX_ITEM_ID_CHARS: usize = 200;
+
+/// An item of a service: something an event is about, a thread is started about, or an action is
+/// run on. The gateway never reads inside it; the plugin defines what `id` holds and parses it
+/// itself.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ItemRef {
-    /// What it is, in the plugin's words (`pull_request`, `issue`).
+    /// What it is, in the plugin's words: lowercase letters, digits and `_`, up to
+    /// [`MAX_ITEM_KIND_CHARS`].
     pub kind: String,
-    /// Where it lives (`owner/repo`, a team key).
-    pub scope: String,
-    /// Its number in that scope.
-    pub number: u64,
+    /// Which one it is, as the plugin encodes it: visible ASCII with no space, up to
+    /// [`MAX_ITEM_ID_CHARS`]. Ids are matched without regard to case.
+    pub id: String,
+}
+
+impl ItemRef {
+    /// Whether `kind` and `id` stay within the bounds above, so that neither can carry free
+    /// text. The host checks every item it is given, from a person or from a plugin.
+    ///
+    /// # Errors
+    ///
+    /// What is wrong, in words for a person.
+    pub fn check(&self) -> Result<(), &'static str> {
+        let kind_ok = !self.kind.is_empty()
+            && self.kind.len() <= MAX_ITEM_KIND_CHARS
+            && self
+                .kind
+                .bytes()
+                .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'_');
+        if !kind_ok {
+            return Err("an item's kind is lowercase letters, digits and _, up to 32");
+        }
+        let id_ok = !self.id.is_empty()
+            && self.id.len() <= MAX_ITEM_ID_CHARS
+            && self.id.bytes().all(|b| b.is_ascii_graphic());
+        if !id_ok {
+            return Err("an item's id is visible characters with no space, up to 200");
+        }
+        Ok(())
+    }
 }
 
 /// What [`PluginHost::update_secret`] runs under the secret's lock: the current secret in, the new
@@ -100,19 +134,16 @@ pub trait PluginHost: Send + Sync {
     ) -> BoxFuture<'a, Result<(), HostError>>;
 
     /// Takes the claim `key` for the account, once: `true` for the first caller, `false` while
-    /// the claim is held. The default refuses, for hosts that keep no claims.
+    /// the claim is held. A host that keeps no claims says so with [`HostError::Refused`]; it
+    /// never grants one it cannot keep.
     fn claim_once<'a>(
         &'a self,
-        _account: &'a AccountId,
-        _key: &'a str,
-    ) -> BoxFuture<'a, Result<bool, HostError>> {
-        Box::pin(async { Err(HostError::Refused("claims are not supported".to_owned())) })
-    }
+        account: &'a AccountId,
+        key: &'a str,
+    ) -> BoxFuture<'a, Result<bool, HostError>>;
 
     /// Gives the claim `key` back, so that a retry may take it again.
-    fn release_claim<'a>(&'a self, _account: &'a AccountId, _key: &'a str) -> BoxFuture<'a, ()> {
-        Box::pin(async {})
-    }
+    fn release_claim<'a>(&'a self, account: &'a AccountId, key: &'a str) -> BoxFuture<'a, ()>;
 }
 
 /// The one account a plugin call runs for, and the doors it may use: the host's, narrowed to the

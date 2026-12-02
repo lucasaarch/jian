@@ -26,9 +26,10 @@ use std::time::Duration;
 use futures_util::future::{BoxFuture, join_all};
 use jian_llm::ToolSpec;
 use jian_plugin_api::{
-    AccountContext, AccountId, AccountRef, AgentEvent, AgentId, Choice, HostError, HttpRequest,
-    HttpResponse, Plugin, PluginHost, PluginRegistry, Readiness, ResolvedTool, Scope,
-    ScopedAccount, Secret, SecretChange,
+    AccountContext, AccountId, AccountRef, ActionOutcome, ActionRequest, AgentEvent, AgentId,
+    Choice, HostError, HttpRequest, HttpResponse, ItemInfo, ItemRef, Plugin, PluginHost,
+    PluginRegistry, Readiness, ResolvedTool, Scope, ScopedAccount, Secret, SecretChange, ToolDef,
+    ToolError,
 };
 use jian_runtime::{Family, Guarded, Tool, ToolEnv, system_now_ms};
 use jian_store::secrets::RefreshError;
@@ -40,6 +41,7 @@ use serde_json::Value;
 use tokio_util::sync::CancellationToken;
 
 use crate::guard::spawn_catching;
+use crate::machine_tool::MachineTool;
 
 mod linear;
 
@@ -105,6 +107,12 @@ impl Plugins {
     }
 
     /// The plugin with this id, if this build carries it.
+    /// The plugins this set carries.
+    #[cfg(feature = "plugin-webhooks")]
+    pub(crate) fn registry(&self) -> &PluginRegistry {
+        &self.registry
+    }
+
     pub(crate) fn plugin(&self, id: &str) -> Option<&Arc<dyn Plugin>> {
         self.registry.get(id)
     }
@@ -156,6 +164,7 @@ impl Plugins {
             .registry
             .resolve(&me, &scoped)
             .into_iter()
+            .filter(|tool| !tool.def.machine)
             .map(|tool| {
                 Arc::new(PluginTool {
                     spec: ToolSpec {
@@ -167,33 +176,47 @@ impl Plugins {
                     name: interned(&tool.name),
                     http: self.http.clone(),
                     allow_internal: self.allow_internal,
+                    registry: self.registry.clone(),
                     tool,
                 }) as Arc<dyn Tool>
             })
             .collect();
-        // Git is not a tool of the plugin: it runs on the run's machine, which a plugin's tool
-        // never reaches. One tool serves every installation the agent reaches.
-        let installations: Vec<AccountRef> = self
-            .registry
-            .offered(&me, &scoped)
-            .into_iter()
-            .filter(|(s, _)| {
-                s.account.plugin == jian_plugin_github::GITHUB_ID
-                    && s.account.kind == jian_plugin_github::KIND_INSTALLATION
-            })
-            .map(|(s, _)| s.account.clone())
-            .collect();
-        if !installations.is_empty()
-            && let Some(plugin) = self.registry.get(jian_plugin_github::GITHUB_ID)
-        {
-            tools.push(Arc::new(crate::github_git::GitTool::new(
-                Arc::clone(plugin),
-                installations,
-                self.http.clone(),
-                self.allow_internal,
-            )));
-        }
+        tools.extend(self.machine_tools(&me, &scoped));
         tools
+    }
+
+    /// The tools that run on the run's machine, which a plugin's own tool never reaches: one for
+    /// each such tool a plugin declares, serving every account of that plugin the agent reaches.
+    fn machine_tools(&self, agent: &AgentId, accounts: &[ScopedAccount]) -> Vec<Arc<dyn Tool>> {
+        let mut found: Vec<(Arc<dyn Plugin>, ToolDef, Vec<AccountRef>)> = Vec::new();
+        for (scoped, plugin) in self.registry.offered(agent, accounts) {
+            let account = &scoped.account;
+            for def in plugin
+                .tools(account)
+                .into_iter()
+                .filter(|def| def.machine && scoped.choice.allows(def.name))
+            {
+                match found
+                    .iter_mut()
+                    .find(|(p, d, _)| p.id() == plugin.id() && d.name == def.name)
+                {
+                    Some((_, _, list)) => list.push(account.clone()),
+                    None => found.push((Arc::clone(plugin), def, vec![account.clone()])),
+                }
+            }
+        }
+        found
+            .into_iter()
+            .map(|(plugin, def, list)| {
+                Arc::new(MachineTool::new(
+                    plugin,
+                    &def,
+                    list,
+                    (self.http.clone(), self.allow_internal),
+                    self.registry.clone(),
+                )) as Arc<dyn Tool>
+            })
+            .collect()
     }
 
     /// Lets each plugin get ready for the accounts `agent` reaches, all at once.
@@ -261,6 +284,7 @@ impl Plugins {
             account: &account.id,
             http: &self.http,
             allow_internal: self.allow_internal,
+            registry: &self.registry,
         };
         let context = AccountContext::new(&host, account, plugin.permissions());
         tokio::time::timeout(PREPARE_TIMEOUT, plugin.prepare(&context))
@@ -308,86 +332,73 @@ impl Plugins {
             .unwrap_or_default()
     }
 
-    /// One request the gateway itself makes for a plugin flow that has no account yet (an App
-    /// manifest's code turned into credentials), through the same client and the same address
-    /// rules as a plugin's own.
-    pub async fn fetch(&self, request: HttpRequest) -> Result<HttpResponse, HostError> {
-        send(&self.http, request, self.allow_internal).await
-    }
-
-    /// Writes `event` for the agents that reach `account`, as the plugin itself would from a
-    /// tool: the kind is prefixed with the plugin's id and the key makes it count once per agent.
-    /// With `only`, for that agent alone, and only when it reaches the account. Answers how many
-    /// agents it was written for.
-    pub async fn emit(
-        &self,
-        db: &Database,
-        ctx: &TenantCtx,
-        account: &ConnectorAccount,
-        only: Option<&jian_store::AgentId>,
-        event: AgentEvent,
-    ) -> Result<usize, HostError> {
-        deliver(db, ctx, &account.plugin, &account.id, (only, None), event).await
-    }
-
-    /// Writes `event` for `agent` in `thread`, as [`Self::emit`] does for an inbox: the agent
-    /// wakes in that thread. Answers how many agents it was written for (none when `agent` does
-    /// not reach the account).
-    pub async fn emit_in_thread(
-        &self,
-        db: &Database,
-        ctx: &TenantCtx,
-        account: &ConnectorAccount,
-        (agent, thread): (&jian_store::AgentId, &jian_store::ThreadId),
-        event: AgentEvent,
-    ) -> Result<usize, HostError> {
-        let target = (Some(agent), Some(thread));
-        deliver(db, ctx, &account.plugin, &account.id, target, event).await
-    }
-
-    /// The head commit of an open pull request, read through a GitHub installation: what a
-    /// review asked by hand is of.
+    /// What an item is called, from the plugin of `account`: the check made before a thread is
+    /// started about it.
     ///
     /// # Errors
     ///
     /// A sentence for a person, with no secret in it.
-    pub async fn github_head(
+    pub(crate) async fn item(
         &self,
         db: &Database,
         ctx: &TenantCtx,
         account: &ConnectorAccount,
-        repo: &str,
-        number: u64,
-    ) -> Result<String, String> {
+        request: ItemRef,
+    ) -> Result<ItemInfo, String> {
         let account = scoped(account).account;
-        let host = self.github_host(db, ctx, &account.id);
-        let context = AccountContext::new(&host, &account, jian_plugin_github::permissions());
-        tokio::time::timeout(
-            PREPARE_TIMEOUT,
-            jian_plugin_github::review::head(&context, repo, number),
-        )
-        .await
-        .unwrap_or_else(|_| {
-            Err(jian_plugin_github::error::GithubError::Transport(
-                "GitHub did not answer in time".to_owned(),
-            ))
-        })
-        .map_err(|e| e.to_string())
+        let plugin = self.plugin_of(&account)?;
+        let host = self.host(db, ctx, plugin, &account.id);
+        let context = AccountContext::new(&host, &account, plugin.permissions());
+        tokio::time::timeout(PREPARE_TIMEOUT, plugin.item(&context, request))
+            .await
+            .unwrap_or_else(|_| Err(ToolError::new("the service did not answer in time")))
+            .map_err(|error| error.0)
     }
 
-    fn github_host<'a>(
+    /// Runs an action of the plugin of `account` (send something about an item to an agent).
+    ///
+    /// # Errors
+    ///
+    /// A sentence for a person, with no secret in it.
+    pub(crate) async fn run_action(
+        &self,
+        db: &Database,
+        ctx: &TenantCtx,
+        account: &ConnectorAccount,
+        request: ActionRequest,
+    ) -> Result<ActionOutcome, String> {
+        let account = scoped(account).account;
+        let plugin = self.plugin_of(&account)?;
+        let host = self.host(db, ctx, plugin, &account.id);
+        let context = AccountContext::new(&host, &account, plugin.permissions());
+        tokio::time::timeout(PREPARE_TIMEOUT, plugin.run_action(&context, request))
+            .await
+            .unwrap_or_else(|_| Err(ToolError::new("the service did not answer in time")))
+            .map_err(|error| error.0)
+    }
+
+    fn plugin_of(&self, account: &AccountRef) -> Result<&Arc<dyn Plugin>, String> {
+        self.registry
+            .get(&account.plugin)
+            .filter(|plugin| plugin.kinds().contains(&account.kind.as_str()))
+            .ok_or_else(|| "no plugin of this build runs this kind of account".to_owned())
+    }
+
+    fn host<'a>(
         &'a self,
         db: &'a Database,
         ctx: &'a TenantCtx,
+        plugin: &'a Arc<dyn Plugin>,
         account: &'a AccountId,
     ) -> ServerHost<'a> {
         ServerHost {
             db,
             ctx,
-            plugin: jian_plugin_github::GITHUB_ID,
+            plugin: plugin.id(),
             account,
             http: &self.http,
             allow_internal: self.allow_internal,
+            registry: &self.registry,
         }
     }
 }
@@ -413,7 +424,7 @@ pub(crate) fn scoped(account: &ConnectorAccount) -> ScopedAccount {
 
 /// A tool name as a `&'static str`, which [`Tool::name`] returns. Each distinct name is leaked
 /// once, so what is held is bounded by the accounts and tools there are, not by the runs.
-fn interned(name: &str) -> &'static str {
+pub(crate) fn interned(name: &str) -> &'static str {
     static NAMES: OnceLock<Mutex<HashSet<&'static str>>> = OnceLock::new();
     let mut names = NAMES
         .get_or_init(Mutex::default)
@@ -433,6 +444,7 @@ struct PluginTool {
     tool: ResolvedTool,
     http: reqwest::Client,
     allow_internal: bool,
+    registry: PluginRegistry,
 }
 
 impl Tool for PluginTool {
@@ -483,6 +495,7 @@ impl Tool for PluginTool {
                 account: &self.tool.account.id,
                 http: &self.http,
                 allow_internal: self.allow_internal,
+                registry: &self.registry,
             };
             let plugin: &dyn Plugin = self.tool.plugin.as_ref();
             let context = AccountContext::new(&host, &self.tool.account, plugin.permissions());
@@ -503,57 +516,15 @@ pub struct ServerHost<'a> {
     pub(crate) account: &'a AccountId,
     pub(crate) http: &'a reqwest::Client,
     pub(crate) allow_internal: bool,
+    pub(crate) registry: &'a PluginRegistry,
 }
 
-fn failed(error: impl std::fmt::Display) -> HostError {
+pub(crate) fn failed(error: impl std::fmt::Display) -> HostError {
     HostError::Failed(error.to_string())
 }
 
 impl ServerHost<'_> {
-    /// The GitHub token an MCP server of the official GitHub server is called with, when the
-    /// account says (`borrowFrom`) which installation it borrows it from. It is asked for at each
-    /// use, so a renewed token is the one sent, and it is never stored in the MCP account.
-    async fn borrowed_token(&self, id: &ConnectorAccountId) -> Result<Option<String>, HostError> {
-        let own = self
-            .db
-            .plugin_connector_accounts(self.ctx, jian_plugin_mcp::MCP_ID)
-            .await
-            .map_err(failed)?;
-        let Some(from) = own
-            .iter()
-            .find(|a| &a.id == id)
-            .and_then(|a| a.config["borrowFrom"].as_str().map(str::to_owned))
-        else {
-            return Ok(None);
-        };
-        let installations = self
-            .db
-            .plugin_connector_accounts(self.ctx, jian_plugin_github::GITHUB_ID)
-            .await
-            .map_err(failed)?;
-        let installation = installations
-            .iter()
-            .find(|a| a.id.as_str() == from && a.kind == jian_plugin_github::KIND_INSTALLATION)
-            .ok_or_else(|| failed("the GitHub installation this server borrows from is gone"))?;
-        let reference = scoped(installation).account;
-        let config =
-            jian_plugin_github::config::Config::parse(&reference.config).map_err(failed)?;
-        let host = ServerHost {
-            db: self.db,
-            ctx: self.ctx,
-            plugin: jian_plugin_github::GITHUB_ID,
-            account: &reference.id,
-            http: self.http,
-            allow_internal: self.allow_internal,
-        };
-        let context = AccountContext::new(&host, &reference, jian_plugin_github::permissions());
-        let token = jian_plugin_github::token::bearer(&context, &config, None)
-            .await
-            .map_err(failed)?;
-        Ok(Some(token.expose().to_owned()))
-    }
-
-    fn own(&self, account: &AccountId) -> Result<ConnectorAccountId, HostError> {
+    pub(crate) fn own(&self, account: &AccountId) -> Result<ConnectorAccountId, HostError> {
         if account == self.account {
             Ok(ConnectorAccountId::new(account.as_str()))
         } else {
@@ -629,28 +600,87 @@ impl PluginHost for ServerHost<'_> {
     ) -> BoxFuture<'a, Result<(), HostError>> {
         Box::pin(async move {
             let id = self.own(account)?;
-            deliver(self.db, self.ctx, self.plugin, &id, (None, None), event)
+            deliver(self.db, self.ctx, self.plugin, &id, event)
                 .await
                 .map(drop)
         })
     }
+
+    fn claim_once<'a>(
+        &'a self,
+        account: &'a AccountId,
+        key: &'a str,
+    ) -> BoxFuture<'a, Result<bool, HostError>> {
+        Box::pin(self.claim(account, key))
+    }
+
+    fn release_claim<'a>(&'a self, account: &'a AccountId, key: &'a str) -> BoxFuture<'a, ()> {
+        Box::pin(self.unclaim(account, key))
+    }
 }
 
-/// Writes a plugin's event into the inbox of the agents that reach `account` (or of `only`, when
-/// it is one of them), kind prefixed with the plugin's id.
+/// Writes a plugin's event into the inbox of the agents that reach `account`, kind prefixed with
+/// the plugin's id.
+///
+/// An event addressed to an agent goes to that agent alone, and it is refused when the agent does
+/// not reach the account. One about an item goes to the threads linked to that item, and to every
+/// agent that reaches the account when none is linked (or none of those agents still reaches it).
 async fn deliver(
     db: &Database,
     ctx: &TenantCtx,
     plugin: &str,
     account: &ConnectorAccountId,
-    (only, thread): (Option<&jian_store::AgentId>, Option<&jian_store::ThreadId>),
     event: AgentEvent,
+) -> Result<usize, HostError> {
+    let kind = format!("plugin.{plugin}.{}", event.kind);
+    if event.agent.is_none()
+        && let Some(item) = &event.item
+    {
+        let mut told = 0;
+        for (agent, thread) in
+            crate::plugin_items::linked_threads(db, ctx, plugin, account, item).await?
+        {
+            let key = event.key.as_ref().map(|key| format!("{key}:{thread}"));
+            let target = (Some(&agent), Some(&thread));
+            told += write(db, ctx, account, target, (&kind, &event.payload, key)).await?;
+        }
+        if told > 0 {
+            return Ok(told);
+        }
+    }
+    let only = event
+        .agent
+        .as_ref()
+        .map(|agent| jian_store::AgentId::new(agent.as_str()));
+    let written = write(
+        db,
+        ctx,
+        account,
+        (only.as_ref(), None),
+        (&kind, &event.payload, event.key.clone()),
+    )
+    .await?;
+    if only.is_some() && written == 0 {
+        return Err(HostError::Refused(
+            "that agent does not reach this account".to_owned(),
+        ));
+    }
+    Ok(written)
+}
+
+/// One event in the inbox of each agent that reaches `account` (or of the one in `only`, when it
+/// is one of them), in `thread` when there is one.
+async fn write(
+    db: &Database,
+    ctx: &TenantCtx,
+    account: &ConnectorAccountId,
+    (only, thread): (Option<&jian_store::AgentId>, Option<&jian_store::ThreadId>),
+    (kind, payload, key): (&str, &Value, Option<String>),
 ) -> Result<usize, HostError> {
     let agents = db
         .connector_account_agents(ctx, account)
         .await
         .map_err(failed)?;
-    let kind = format!("plugin.{plugin}.{}", event.kind);
     let mut written = 0;
     for agent in agents
         .iter()
@@ -660,11 +690,11 @@ async fn deliver(
             ctx,
             agent,
             NewEvent {
-                kind: kind.clone(),
+                kind: kind.to_owned(),
                 thread: thread.cloned(),
-                payload: event.payload.clone(),
+                payload: payload.clone(),
                 available_ms: system_now_ms(),
-                key: event.key.clone(),
+                key: key.clone(),
             },
         )
         .await

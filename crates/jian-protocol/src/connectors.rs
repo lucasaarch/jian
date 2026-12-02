@@ -27,7 +27,7 @@ pub enum ConnectorScopeView {
 pub struct ConnectorAccountView {
     /// The account's id.
     pub id: String,
-    /// The plugin that runs it (`github`, `mcp`).
+    /// The plugin that runs it (`mcp`, `linear`).
     pub plugin: String,
     /// Its kind of sign-in for that plugin.
     pub kind: String,
@@ -66,6 +66,12 @@ pub struct UpdateConnectorAccountRequest {
     /// A new scope, from the next run on.
     #[serde(default)]
     pub scope: Option<ConnectorScopeView>,
+    /// Settings the person changes on the account itself. The only one taken is `reviewAgent`:
+    /// the agent (an id of the home that reaches the account) that reviews what the service says
+    /// was opened or pushed to, or `null` to stop reviews on their own. Others are refused.
+    #[serde(default)]
+    #[ts(type = "unknown", optional)]
+    pub settings: Option<serde_json::Value>,
 }
 
 /// `POST /v1/plugins/{plugin}/connect`: start connecting an account for a plugin.

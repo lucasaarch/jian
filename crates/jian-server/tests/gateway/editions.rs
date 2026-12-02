@@ -27,9 +27,7 @@ const CAPABILITY_ROUTES: &[(&str, bool)] = &[
     ("/v1/public/artifacts/", cfg!(feature = "public-artifacts")),
     // Providers have no route of their own: a verified delivery reaches `plugin.webhook` through
     // `deliver`, never through HTTP.
-    ("/v1/public/github/webhook/", false),
     ("/v1/public/linear/webhook/", false),
-    ("/v1/github/apps", false),
     ("/v1/agents/{id}/channels", cfg!(feature = "channels")),
     ("/v1/public/channels/", cfg!(feature = "channel-webhooks")),
     (

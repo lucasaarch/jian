@@ -227,6 +227,7 @@ impl PluginWebhookHandler {
             account: &account.id,
             http,
             allow_internal,
+            registry: self.plugins.registry(),
         };
         let context = AccountContext::new(&host, &account, plugin.permissions());
         let request = WebhookRequest {

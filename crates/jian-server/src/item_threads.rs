@@ -1,4 +1,4 @@
-//! What starting a thread from an item of another service (a GitHub issue, a Linear issue) has in
+//! What starting a thread from an item of another service (a task, a ticket) has in
 //! common: the agent must be one the person sees and one the account reaches, and the thread is a
 //! direct thread with that agent that opens with a message of ids and the person's own note.
 //!

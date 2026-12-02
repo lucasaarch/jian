@@ -46,6 +46,7 @@ pub fn defs() -> Vec<ToolDef> {
             input_schema: json!({ "type": "object", "required": ["repo"], "properties": {
                 "repo": repo, "state": { "enum": ["open", "closed", "all"] }, "page": number } }),
             read_only: true,
+            machine: false,
         },
         ToolDef {
             name: "get_pull",
@@ -55,6 +56,7 @@ pub fn defs() -> Vec<ToolDef> {
             input_schema: json!({ "type": "object", "required": ["repo", "number"],
                 "properties": { "repo": repo, "number": number } }),
             read_only: true,
+            machine: false,
         },
         ToolDef {
             name: "merge_pull",
@@ -67,6 +69,7 @@ pub fn defs() -> Vec<ToolDef> {
                 "commit_title": { "type": "string" },
                 "sha": { "type": "string", "description": "merge only if the head is still this commit" } } }),
             read_only: false,
+            machine: false,
         },
         ToolDef {
             name: "update_pull_branch",
@@ -76,6 +79,7 @@ pub fn defs() -> Vec<ToolDef> {
             input_schema: json!({ "type": "object", "required": ["repo", "number"],
                 "properties": { "repo": repo, "number": number } }),
             read_only: false,
+            machine: false,
         },
         ToolDef {
             name: "review_pull",
@@ -85,6 +89,7 @@ pub fn defs() -> Vec<ToolDef> {
                 "event": { "enum": ["APPROVE", "REQUEST_CHANGES", "COMMENT"] },
                 "body": { "type": "string" } } }),
             read_only: false,
+            machine: false,
         },
     ]
 }
