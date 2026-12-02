@@ -52,6 +52,7 @@ jian-plugin-linear = { path = "crates/plugins/jian-plugin-linear", default-featu
 # leaves it off.
 jian-plugin-mcp = { path = "crates/plugins/jian-plugin-mcp", default-features = false }
 jian-protocol = { path = "crates/jian-protocol" }
+jian-relay = { path = "crates/jian-relay" }
 jian-remote = { path = "crates/jian-remote" }
 jian-runtime = { path = "crates/jian-runtime" }
 # No default features: the edition is chosen by the binary (`bins/jian`'s features).

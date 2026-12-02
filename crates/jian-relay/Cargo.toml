@@ -1,0 +1,29 @@
+[package]
+name = "jian-relay"
+version.workspace = true
+edition.workspace = true
+description = "The Jian OAuth relay: holds the official app secrets, exchanges and refreshes tokens, delivers webhooks"
+license.workspace = true
+publish = false
+
+[dependencies]
+base64.workspace = true
+getrandom.workspace = true
+jian-protocol.workspace = true
+jian-store.workspace = true
+reqwest.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+sha2.workspace = true
+sqlx.workspace = true
+thiserror.workspace = true
+tokio.workspace = true
+tracing.workspace = true
+zeroize.workspace = true
+
+[dev-dependencies]
+jian-testkit.workspace = true
+rustls.workspace = true
+
+[lints]
+workspace = true
