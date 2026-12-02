@@ -17,6 +17,7 @@ use std::path::PathBuf;
 
 use jian_protocol::client::{ClientMessage, ServerMessage};
 use jian_protocol::machine::{GatewayMessage, WorkerMessage};
+use jian_protocol::relay::link::LinkFrame;
 use serde::Serialize;
 use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
@@ -180,19 +181,33 @@ fn examples_the_rust_side_wrote_satisfy_the_typescript_types() {
                              "agents": ["agt_1", "agt_2"] } }),
     ];
 
+    let link = [
+        json!({ "stream": 0, "type": "hello", "version": 1 }),
+        json!({ "stream": 0, "type": "event", "id": "evt_1", "provider": "acme", "tenant": "t1",
+                "headers": [["x-delivery", "d1"]], "body": "AJ//Cg==" }),
+        json!({ "stream": 0, "type": "ack", "id": "evt_1" }),
+        json!({ "stream": 0, "type": "ping", "nonce": 9 }),
+        json!({ "stream": 3, "type": "open", "route": "phone" }),
+        json!({ "stream": 3, "type": "data", "data": "AQID" }),
+        json!({ "stream": 3, "type": "close",
+                "reason": { "code": "not_bound", "message": "no" } }),
+    ];
+
     let check = format!(
         "{HEADER}\
          // Each message below was parsed and written back by the Rust types, then has to satisfy\n\
          // the generated TypeScript type: `tsc --noEmit -p packages/protocol` checks it.\n\
-         import type {{ ClientMessage, GatewayMessage, ServerMessage, WorkerMessage }} from \"./src/index\";\n\n\
+         import type {{ ClientMessage, GatewayMessage, LinkFrame, ServerMessage, WorkerMessage }} from \"./src/index\";\n\n\
          export const workerMessages = {} satisfies WorkerMessage[];\n\n\
          export const gatewayMessages = {} satisfies GatewayMessage[];\n\n\
          export const clientMessages = {} satisfies ClientMessage[];\n\n\
-         export const serverMessages = {} satisfies ServerMessage[];\n",
+         export const serverMessages = {} satisfies ServerMessage[];\n\n\
+         export const linkFrames = {} satisfies LinkFrame[];\n",
         list::<WorkerMessage>(&worker),
         list::<GatewayMessage>(&gateway),
         list::<ClientMessage>(&client),
         list::<ServerMessage>(&server),
+        list::<LinkFrame>(&link),
     );
     fs::write(package().join("check.ts"), check).unwrap();
 }

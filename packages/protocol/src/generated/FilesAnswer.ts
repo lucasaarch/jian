@@ -3,6 +3,6 @@ import type { FilesDone } from "./FilesDone";
 import type { FilesFailure } from "./FilesFailure";
 
 /**
- * The answer to a [`FilesOp`].
+ * The answer to a [`super::FilesOp`].
  */
 export type FilesAnswer = { "status": "done" } & FilesDone | { "status": "failed" } & FilesFailure;

@@ -22,6 +22,7 @@ pub mod memories;
 pub mod objectives;
 pub mod people;
 pub mod projects;
+pub mod relay;
 pub mod runs;
 pub mod schedules;
 pub mod skills;
