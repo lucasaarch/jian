@@ -3,6 +3,9 @@
 //! An agent belongs to the home, and whoever is signed in to the home sees, uses and changes
 //! every one of them.
 
+pub(crate) mod config;
+pub(crate) mod events;
+
 use jian_core::AgentRole;
 use sqlx::AssertSqlSafe;
 

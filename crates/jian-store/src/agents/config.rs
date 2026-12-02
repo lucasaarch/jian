@@ -1,7 +1,7 @@
 //! What an agent is set up with: the provider account and model it answers with,
 //! and the machine its runs execute on.
 //!
-//! No row, or no model in it, means the workspace default (the first active account's first
+//! No row, or no model in it, means the home default (the first active account's first
 //! model). Like the other calls a run makes, these take no caller: the routes check the agent is
 //! the home's. No machine choice means the deploy's default (see `AgentMachine`).
 

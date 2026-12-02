@@ -174,7 +174,7 @@ impl NewJob {
         }
     }
 
-    /// Lets the payload be up to [`MAX_BULKY_PAYLOAD_BYTES`] (a request received as it came), and
+    /// Lets the payload be up to `MAX_BULKY_PAYLOAD_BYTES` (a request received as it came), and
     /// removes `keys` from it for good once the job is finished: `done`, or `dead` because it was
     /// given up on. The row stays, with its idempotency key and whatever else the payload holds,
     /// so what is bulky must sit under those keys alone. Like any payload it still holds no secret.

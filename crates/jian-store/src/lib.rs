@@ -65,7 +65,7 @@
 //! [`Database::create_thread`], [`Database::post_message`]). Whoever is signed in to the home sees
 //! everything in it: nothing here is scoped to one person, and a tenant's schema is the only wall.
 //! A message written to a thread with an agent in it reaches the [`ThreadObserver`]; a group
-//! message also writes the agents' events (the `agent_events` module) in its own transaction.
+//! message also writes the agents' events (the `agents::events` module) in its own transaction.
 //!
 //! # Migrations and schema versions
 //!
@@ -116,13 +116,7 @@
 //! The embedded server's user is a superuser. An external one must be able to create roles
 //! (`CREATEROLE`) and own the database: it creates, grants and drops the tenant roles.
 
-mod agent_config;
-mod agent_events;
 mod agents;
-mod artifact_edits;
-mod artifact_folders;
-mod artifact_password;
-mod artifact_sharing;
 mod artifacts;
 mod attachments;
 mod backup;
@@ -142,15 +136,8 @@ mod identity_links;
 mod imports;
 mod jobs;
 mod legacy;
-mod legacy_artifacts;
-mod legacy_memories;
-mod legacy_schedules;
-mod legacy_skills;
-mod legacy_threads;
 mod machines;
 mod memories;
-mod memory_links;
-mod memory_recall;
 mod messages;
 mod migrate;
 mod objectives;
@@ -158,12 +145,8 @@ mod objectives;
 mod orphan;
 mod pending_connects;
 mod people;
-mod people_notes;
 mod platform;
 mod plugin_items;
-mod project_files;
-mod project_repos;
-mod project_threads;
 mod projects;
 mod providers;
 mod quotas;
@@ -184,12 +167,11 @@ mod tenants;
 mod thread_machines;
 mod threads;
 mod tokens;
-mod tool_loads;
-mod tool_results;
+mod tools;
 mod usage;
 
-pub use agent_config::AgentModel;
-pub use agent_events::{
+pub use agents::config::AgentModel;
+pub use agents::events::{
     AgentEvent, BUDGET_WINDOW_MS, BudgetKind, BudgetLimits, DEFAULT_PROACTIVE_RUNS_PER_DAY,
     DEFAULT_WAKES_PER_DAY, EXTERNAL_EVENT, MAX_BUDGET_PER_DAY, MAX_EVENT_PAYLOAD_BYTES,
     MAX_PENDING_LATER, MESSAGE_EVENT, NewEvent, Proactivity, ProactivityConfig, RUN_FAILED_EVENT,
@@ -199,14 +181,14 @@ pub use agents::{
     Agent, AgentId, AgentPatch, MAX_AGENT_AVATAR_BYTES, MAX_AGENT_DESCRIPTION_CHARS,
     MAX_AGENT_INSTRUCTIONS_CHARS, MAX_AGENT_NAME_CHARS, NewAgent,
 };
-pub use artifact_folders::{
+pub use artifacts::folders::{
     ArtifactFolder, ArtifactFolderId, MAX_ARTIFACT_FOLDER_NAME_CHARS, MAX_ARTIFACT_FOLDERS,
 };
-pub use artifact_password::{
+pub use artifacts::password::{
     MAX_PASSWORD_CHARS, MIN_PASSWORD_CHARS, artifact_password_matches, hash_artifact_password,
     is_artifact_password_hash,
 };
-pub use artifact_sharing::{
+pub use artifacts::sharing::{
     ArtifactShare, ArtifactVisibility, PUBLIC_TOKEN_LEN, PublicArtifact, PublicLink,
 };
 pub use artifacts::{
@@ -238,20 +220,20 @@ pub use jobs::{
     Enqueued, Failure, Job, JobId, JobState, JobWakeups, MAX_ATTEMPTS, MAX_ERROR_CHARS,
     MAX_PAYLOAD_BYTES, NewJob, PURGE_BATCH, RetryPolicy,
 };
-pub use legacy::{DeviceImport, ImportOutcome, LegacyDevice, LegacyMachine, MachineImport};
-pub use legacy_artifacts::{
+pub use legacy::artifacts::{
     LegacyArtifact, LegacyArtifactFolder, LegacyArtifactVersion, LegacyPasswordHash,
 };
-pub use legacy_memories::{LegacyMemory, LegacyMemoryLink, LegacyProject};
-pub use legacy_schedules::LegacySchedule;
-pub use legacy_skills::LegacySkill;
-pub use legacy_threads::{LegacyAgent, LegacyChat, LegacyMessage, LegacyThread};
+pub use legacy::memories::{LegacyMemory, LegacyMemoryLink, LegacyProject};
+pub use legacy::schedules::LegacySchedule;
+pub use legacy::skills::LegacySkill;
+pub use legacy::threads::{LegacyAgent, LegacyChat, LegacyMessage, LegacyThread};
+pub use legacy::{DeviceImport, ImportOutcome, LegacyDevice, LegacyMachine, MachineImport};
 pub use machines::{MAX_PAGE, Machine, MachineReport, Page};
+pub use memories::recall::{MAX_RECALLED, Recalled};
 pub use memories::{
     MAX_FLASH_HOURS, MAX_MEMORY_CHARS, MAX_MEMORY_KEY, MAX_MEMORY_LINKS, MAX_MEMORY_PAGE, Memory,
     MemoryOrigin, MemoryPage, MemoryQuery, MemoryWrite, OriginKind, RecallScope,
 };
-pub use memory_recall::{MAX_RECALLED, Recalled};
 pub use messages::{
     Author, MAX_CLIENT_KEY, Message, MessageAppended, MessageId, MessagePage, NewMessage,
     NoObserver, Posted, ThreadObserver, Window,
@@ -259,19 +241,19 @@ pub use messages::{
 pub use migrate::{MigrateOptions, MigrationReport, Migrations};
 pub use objectives::{Objective, ObjectiveState};
 pub use pending_connects::{NewPendingConnect, PENDING_CONNECT_TTL, PendingConnect};
+pub use people::notes::MAX_PERSON_NOTES;
 pub use people::{
     Identity, MAX_PERSON_NAME, Person, PersonId, PersonRole, Sender, is_identity_channel,
 };
-pub use people_notes::MAX_PERSON_NOTES;
 pub use plugin_items::PluginThreadLink;
-pub use project_files::{
+pub use projects::files::{
     MAX_PROJECT_FILE_BYTES, MAX_PROJECT_FILE_NAME_CHARS, MAX_PROJECT_FILES, ProjectFile,
     ProjectFileId,
 };
-pub use project_repos::{
+pub use projects::repos::{
     MAX_PROJECT_BRANCH_CHARS, MAX_PROJECT_REPOSITORIES, MAX_PROJECT_URL_CHARS, ProjectRepository,
 };
-pub use project_threads::ProjectContext;
+pub use projects::threads::ProjectContext;
 pub use projects::{
     MAX_PROJECT_DESCRIPTION_CHARS, MAX_PROJECT_INSTRUCTIONS_CHARS, MAX_PROJECT_NAME_CHARS,
     NewProject, Project, ProjectId, ProjectPatch, ThreadMove,
@@ -312,8 +294,8 @@ pub use threads::{
 pub use tokens::{
     Authenticated, DeviceId, MachineId, Subject, TokenHash, TokenKind, generate_token,
 };
-pub use tool_loads::ToolLoad;
-pub use tool_results::{KEPT_DAYS, KEPT_PER_THREAD, MAX_KEPT_RESULT_BYTES};
+pub use tools::loads::ToolLoad;
+pub use tools::results::{KEPT_DAYS, KEPT_PER_THREAD, MAX_KEPT_RESULT_BYTES};
 pub use usage::{
     DailyUsage, LatestCall, MAX_USAGE_DAYS, RUN_USAGE, ThreadUsage, TokenCounts, UsageOf,
 };

@@ -185,7 +185,7 @@ impl Database {
     }
 
     /// Takes the claim `key` of `plugin` for the account: `true` for the first to ask, `false`
-    /// while it is held. An account that is not this workspace's is an error, and claims nothing.
+    /// while it is held. An account that is not this home's is an error, and claims nothing.
     pub async fn claim_plugin_key(
         &self,
         ctx: &TenantCtx,

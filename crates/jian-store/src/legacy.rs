@@ -8,6 +8,12 @@
 //! that holds the old token keeps connecting. Importing a row twice is harmless: a row whose id
 //! is already there is left as it is, so the engine can be re-run.
 
+pub(crate) mod artifacts;
+pub(crate) mod memories;
+pub(crate) mod schedules;
+pub(crate) mod skills;
+pub(crate) mod threads;
+
 use sqlx::AssertSqlSafe;
 
 use crate::subjects::{MAX_NAME_CHARS, Table, clean_name, insert_token, into_platform};

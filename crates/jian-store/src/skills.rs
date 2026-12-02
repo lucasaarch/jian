@@ -1,4 +1,4 @@
-//! The workspace's skill library: `SKILL.md` text that an agent reads when it fits the task.
+//! The home's skill library: `SKILL.md` text that an agent reads when it fits the task.
 //!
 //! A skill is not a plugin and runs nothing. The built-in ones ship in the binary and are not
 //! here; this is what the owner wrote or imported. Parsing a `SKILL.md` and knowing the built-in
@@ -20,20 +20,23 @@
 //! A library skill is offered to an agent only once someone switched it on for that agent; a
 //! built-in one is offered unless it was switched off. The old Jian offered every skill to every
 //! agent except a few opt-in ones; an agent here is a bot with a job of its own, and the old
-//! default would put every skill of the workspace in the context of each of them.
+//! default would put every skill of the home in the context of each of them.
+
+mod agent;
+mod library;
 
 use sqlx::PgConnection;
 
+use crate::StoreError;
 use crate::machines::iso;
-use crate::tokens::{random_id, subject_id};
-use crate::{AgentId, Database, StoreError, TenantCtx};
+use crate::tokens::subject_id;
 
 subject_id! {
     /// A skill of a tenant's library.
     SkillId,
 }
 
-/// The most skills a workspace's library holds.
+/// The most skills a home's library holds.
 pub const MAX_LIBRARY_SKILLS: usize = 60;
 /// The longest skill name, in characters.
 pub const MAX_SKILL_NAME_CHARS: usize = 64;
@@ -119,7 +122,7 @@ pub struct AgentSkills {
     pub library: Vec<Skill>,
     /// The built-in skills switched off for it, by name.
     pub disabled_builtins: Vec<String>,
-    /// The skills switched off in the whole workspace, by name, whatever was chosen for it.
+    /// The skills switched off in the whole home, by name, whatever was chosen for it.
     pub off: Vec<String>,
 }
 
@@ -243,7 +246,7 @@ async fn by_name(tx: &mut PgConnection, name: &str) -> Result<Option<Skill>, Sto
     row.map(Skill::try_from).transpose()
 }
 
-/// The names switched off in the workspace.
+/// The names switched off in the home.
 async fn off(tx: &mut PgConnection) -> Result<Vec<String>, StoreError> {
     sqlx::query_scalar("SELECT name FROM skills_off ORDER BY name")
         .fetch_all(tx)
@@ -260,349 +263,4 @@ struct Old {
     license: Option<String>,
     requires_tools: Vec<String>,
     authored_at: String,
-}
-
-impl Database {
-    /// Adds a skill to the library.
-    ///
-    /// [`StoreError::Conflict`] when the name is taken or the library is full: both are decided
-    /// under a table lock, so two writers cannot pass the limit or take one name together.
-    pub async fn create_skill(
-        &self,
-        ctx: &TenantCtx,
-        draft: &SkillDraft,
-    ) -> Result<Skill, StoreError> {
-        const ACTION: &str = "add a skill";
-        if !valid_skill_name(&draft.name) {
-            return Err(StoreError::InvalidWorkspace(
-                "a skill's name is 1 to 64 lowercase letters, digits, hyphens or underscores",
-            ));
-        }
-        if let Some(problem) = text_problem(&draft.text) {
-            return Err(StoreError::InvalidWorkspace(problem));
-        }
-        let mut tx = self.begin(ctx).await?;
-        sqlx::query("LOCK TABLE skills IN SHARE ROW EXCLUSIVE MODE")
-            .execute(&mut *tx)
-            .await
-            .map_err(StoreError::query(ACTION))?;
-        let held: i64 = sqlx::query_scalar("SELECT count(*) FROM skills")
-            .fetch_one(&mut *tx)
-            .await
-            .map_err(StoreError::query(ACTION))?;
-        if usize::try_from(held).unwrap_or(usize::MAX) >= MAX_LIBRARY_SKILLS {
-            return Err(StoreError::Conflict(
-                "the skill library holds 60 skills already: remove one first",
-            ));
-        }
-        if by_name(&mut tx, &draft.name).await?.is_some() {
-            return Err(StoreError::Conflict("a skill with that name exists"));
-        }
-        let (kind, spec) = source_columns(&draft.source);
-        sqlx::query(
-            "INSERT INTO skills (id, name, description, instructions, license, requires_tools, \
-                source_kind, source_ref) \
-             VALUES ($1, $2, $3, $4, $5, $6, $7, $8)",
-        )
-        .bind(random_id("skl_")?)
-        .bind(&draft.name)
-        .bind(&draft.text.description)
-        .bind(&draft.text.instructions)
-        .bind(&draft.text.license)
-        .bind(&draft.text.requires_tools)
-        .bind(kind)
-        .bind(spec)
-        .execute(&mut *tx)
-        .await
-        .map_err(StoreError::query(ACTION))?;
-        let skill = by_name(&mut tx, &draft.name).await?;
-        tx.commit().await.map_err(StoreError::query(ACTION))?;
-        skill.ok_or(StoreError::Vanished)
-    }
-
-    /// One skill by name.
-    pub async fn skill(&self, ctx: &TenantCtx, name: &str) -> Result<Option<Skill>, StoreError> {
-        let mut tx = self.begin(ctx).await?;
-        by_name(&mut tx, name).await
-    }
-
-    /// Every skill of the library, in the order they were added (never more than
-    /// [`MAX_LIBRARY_SKILLS`]).
-    pub async fn list_skills(&self, ctx: &TenantCtx) -> Result<Vec<Skill>, StoreError> {
-        let mut tx = self.begin(ctx).await?;
-        let rows: Vec<Row> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
-            "SELECT {SKILL_COLUMNS} FROM skills s ORDER BY s.seq"
-        )))
-        .fetch_all(&mut *tx)
-        .await
-        .map_err(StoreError::query("list skills"))?;
-        rows.into_iter().map(Skill::try_from).collect()
-    }
-
-    /// Replaces what a skill says (and, for a new import, where it came from), keeping the old
-    /// text as a new version. `None` when there is no such skill;
-    /// [`StoreError::VersionConflict`] when `expected_version` is given and is not the stored one.
-    /// Saying what is already there changes nothing.
-    pub async fn update_skill(
-        &self,
-        ctx: &TenantCtx,
-        name: &str,
-        text: &SkillText,
-        source: Option<&SkillSource>,
-        expected_version: Option<i64>,
-    ) -> Result<Option<Skill>, StoreError> {
-        const ACTION: &str = "update a skill";
-        if let Some(problem) = text_problem(text) {
-            return Err(StoreError::InvalidWorkspace(problem));
-        }
-        let mut tx = self.begin(ctx).await?;
-        // Two writers of one skill take turns, so each version is kept once and in order.
-        sqlx::query("SELECT id FROM skills WHERE name = $1 FOR UPDATE")
-            .bind(name)
-            .execute(&mut *tx)
-            .await
-            .map_err(StoreError::query(ACTION))?;
-        let Some(held) = by_name(&mut tx, name).await? else {
-            return Ok(None);
-        };
-        if let Some(expected) = expected_version
-            && expected != held.version
-        {
-            return Err(StoreError::VersionConflict {
-                current: held.version,
-            });
-        }
-        let new_source = source.unwrap_or(&held.source);
-        if *text == held.text && *new_source == held.source {
-            return Ok(Some(held));
-        }
-        sqlx::query(
-            "INSERT INTO skill_versions (skill_id, version, description, instructions, license, \
-                requires_tools, authored_at) \
-             SELECT id, version, description, instructions, license, requires_tools, \
-                updated_at FROM skills WHERE id = $1",
-        )
-        .bind(held.id.as_str())
-        .execute(&mut *tx)
-        .await
-        .map_err(StoreError::query(ACTION))?;
-        let (kind, spec) = source_columns(new_source);
-        sqlx::query(
-            "UPDATE skills SET description = $2, instructions = $3, license = $4, \
-                requires_tools = $5, source_kind = $6, source_ref = $7, version = version + 1, updated_at = now() \
-             WHERE id = $1",
-        )
-        .bind(held.id.as_str())
-        .bind(&text.description)
-        .bind(&text.instructions)
-        .bind(&text.license)
-        .bind(&text.requires_tools)
-        .bind(kind)
-        .bind(spec)
-        .execute(&mut *tx)
-        .await
-        .map_err(StoreError::query(ACTION))?;
-        let skill = by_name(&mut tx, name).await?;
-        tx.commit().await.map_err(StoreError::query(ACTION))?;
-        Ok(skill)
-    }
-
-    /// Deletes a skill, its versions and every agent's switch for it. `false` when there is no
-    /// such skill.
-    pub async fn delete_skill(&self, ctx: &TenantCtx, name: &str) -> Result<bool, StoreError> {
-        const ACTION: &str = "delete a skill";
-        let mut tx = self.begin(ctx).await?;
-        let Some(held) = by_name(&mut tx, name).await? else {
-            return Ok(false);
-        };
-        sqlx::query("DELETE FROM skills WHERE id = $1")
-            .bind(held.id.as_str())
-            .execute(&mut *tx)
-            .await
-            .map_err(StoreError::query(ACTION))?;
-        // Another made later of the same name is not this one.
-        sqlx::query("DELETE FROM skills_off WHERE name = $1")
-            .bind(name)
-            .execute(&mut *tx)
-            .await
-            .map_err(StoreError::query(ACTION))?;
-        tx.commit().await.map_err(StoreError::query(ACTION))?;
-        Ok(true)
-    }
-
-    /// What a skill said, newest first, the current text on top. `None` for no such skill.
-    pub async fn skill_versions(
-        &self,
-        ctx: &TenantCtx,
-        name: &str,
-    ) -> Result<Option<Vec<SkillVersion>>, StoreError> {
-        const ACTION: &str = "read a skill's versions";
-        let mut tx = self.begin(ctx).await?;
-        let Some(held) = by_name(&mut tx, name).await? else {
-            return Ok(None);
-        };
-        let mut versions = vec![SkillVersion {
-            version: held.version,
-            text: held.text,
-            authored_at: held.updated_at,
-        }];
-        let old: Vec<Old> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
-            "SELECT version, description, instructions, license, requires_tools, {} \
-             AS authored_at FROM skill_versions WHERE skill_id = $1 ORDER BY version DESC",
-            iso!("authored_at")
-        )))
-        .bind(held.id.as_str())
-        .fetch_all(&mut *tx)
-        .await
-        .map_err(StoreError::query(ACTION))?;
-        versions.extend(old.into_iter().map(|o| SkillVersion {
-            version: o.version,
-            text: SkillText {
-                description: o.description,
-                instructions: o.instructions,
-                license: o.license,
-                requires_tools: o.requires_tools,
-            },
-            authored_at: o.authored_at,
-        }));
-        Ok(Some(versions))
-    }
-
-    /// The skills switched off in the workspace, by name.
-    pub async fn skills_off(&self, ctx: &TenantCtx) -> Result<Vec<String>, StoreError> {
-        let mut tx = self.begin(ctx).await?;
-        off(&mut tx).await
-    }
-
-    /// Switches a skill on or off in the workspace. `false` when it is not `builtin` and the
-    /// library has no such skill. The caller checks a built-in's name against its catalog first,
-    /// which the store does not know.
-    pub async fn switch_skill(
-        &self,
-        ctx: &TenantCtx,
-        name: &str,
-        builtin: bool,
-        on: bool,
-    ) -> Result<bool, StoreError> {
-        const ACTION: &str = "switch a skill";
-        let mut tx = self.begin(ctx).await?;
-        if !builtin {
-            // Held, so one that is being deleted leaves no name behind it.
-            sqlx::query("SELECT id FROM skills WHERE name = $1 FOR UPDATE")
-                .bind(name)
-                .execute(&mut *tx)
-                .await
-                .map_err(StoreError::query(ACTION))?;
-            if by_name(&mut tx, name).await?.is_none() {
-                return Ok(false);
-            }
-        }
-        let statement = if on {
-            "DELETE FROM skills_off WHERE name = $1"
-        } else {
-            "INSERT INTO skills_off (name) VALUES ($1) ON CONFLICT DO NOTHING"
-        };
-        sqlx::query(statement)
-            .bind(name)
-            .execute(&mut *tx)
-            .await
-            .map_err(StoreError::query(ACTION))?;
-        tx.commit().await.map_err(StoreError::query(ACTION))?;
-        Ok(true)
-    }
-
-    /// What an agent uses: the library skills switched on for it and the built-in ones switched
-    /// off. Trusts the caller to have checked the agent (the routes do; the runtime acts as it).
-    pub async fn agent_skills(
-        &self,
-        ctx: &TenantCtx,
-        agent: &AgentId,
-    ) -> Result<AgentSkills, StoreError> {
-        const ACTION: &str = "read an agent's skills";
-        let mut tx = self.begin(ctx).await?;
-        let rows: Vec<Row> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
-            "SELECT {SKILL_COLUMNS} FROM skills s \
-             WHERE EXISTS (SELECT 1 FROM agent_skills a WHERE a.skill_id = s.id AND a.agent_id = $1) \
-             ORDER BY s.seq"
-        )))
-        .bind(agent.as_str())
-        .fetch_all(&mut *tx)
-        .await
-        .map_err(StoreError::query(ACTION))?;
-        let disabled_builtins: Vec<String> = sqlx::query_scalar(
-            "SELECT name FROM agent_builtin_skills_off WHERE agent_id = $1 ORDER BY name",
-        )
-        .bind(agent.as_str())
-        .fetch_all(&mut *tx)
-        .await
-        .map_err(StoreError::query(ACTION))?;
-        Ok(AgentSkills {
-            library: rows
-                .into_iter()
-                .map(Skill::try_from)
-                .collect::<Result<_, _>>()?,
-            disabled_builtins,
-            off: off(&mut tx).await?,
-        })
-    }
-
-    /// Switches a library skill on or off for an agent. `false` when the library has no such
-    /// skill. Same trust in the caller as [`agent_skills`](Self::agent_skills).
-    pub async fn set_agent_skill(
-        &self,
-        ctx: &TenantCtx,
-        agent: &AgentId,
-        name: &str,
-        enabled: bool,
-    ) -> Result<bool, StoreError> {
-        const ACTION: &str = "switch a skill for an agent";
-        let mut tx = self.begin(ctx).await?;
-        let Some(held) = by_name(&mut tx, name).await? else {
-            return Ok(false);
-        };
-        let statement = if enabled {
-            "INSERT INTO agent_skills (agent_id, skill_id) VALUES ($1, $2) ON CONFLICT DO NOTHING"
-        } else {
-            "DELETE FROM agent_skills WHERE agent_id = $1 AND skill_id = $2"
-        };
-        sqlx::query(statement)
-            .bind(agent.as_str())
-            .bind(held.id.as_str())
-            .execute(&mut *tx)
-            .await
-            .map_err(StoreError::query(ACTION))?;
-        tx.commit().await.map_err(StoreError::query(ACTION))?;
-        Ok(true)
-    }
-
-    /// Switches a built-in skill on or off for an agent. The store does not know the built-in
-    /// names: the caller checks `name` against its catalog first.
-    pub async fn set_agent_builtin_skill(
-        &self,
-        ctx: &TenantCtx,
-        agent: &AgentId,
-        name: &str,
-        enabled: bool,
-    ) -> Result<(), StoreError> {
-        const ACTION: &str = "switch a built-in skill for an agent";
-        if !valid_skill_name(name) {
-            return Err(StoreError::InvalidWorkspace(
-                "a skill's name is 1 to 64 lowercase letters, digits, hyphens or underscores",
-            ));
-        }
-        let mut tx = self.begin(ctx).await?;
-        let statement = if enabled {
-            "DELETE FROM agent_builtin_skills_off WHERE agent_id = $1 AND name = $2"
-        } else {
-            "INSERT INTO agent_builtin_skills_off (agent_id, name) VALUES ($1, $2) \
-             ON CONFLICT DO NOTHING"
-        };
-        sqlx::query(statement)
-            .bind(agent.as_str())
-            .bind(name)
-            .execute(&mut *tx)
-            .await
-            .map_err(StoreError::query(ACTION))?;
-        tx.commit().await.map_err(StoreError::query(ACTION))
-    }
 }

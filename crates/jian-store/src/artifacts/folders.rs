@@ -15,7 +15,7 @@ subject_id! {
 /// The longest folder name, in characters.
 pub const MAX_ARTIFACT_FOLDER_NAME_CHARS: usize = 80;
 
-/// The most folders a workspace keeps. A folder is a label for a list, so the ceiling is a guard
+/// The most folders a home keeps. A folder is a label for a list, so the ceiling is a guard
 /// against a loop, not a plan.
 pub const MAX_ARTIFACT_FOLDERS: usize = 200;
 
@@ -82,7 +82,7 @@ impl Database {
         Ok(folder_of(row))
     }
 
-    /// The workspace's folders, oldest first.
+    /// The home's folders, oldest first.
     pub async fn list_artifact_folders(
         &self,
         ctx: &TenantCtx,

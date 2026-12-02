@@ -2,8 +2,8 @@
 //! limits, search and origin), linked to the person here, so nothing is stored twice and deleting
 //! the memory drops the note.
 
+use crate::memories::recall::recallable;
 use crate::memories::{COLUMNS, Memory, MemoryWrite, Row, at};
-use crate::memory_recall::recallable;
 use crate::people::PersonId;
 use crate::tokens::random_id;
 use crate::{AgentId, Database, StoreError, TenantCtx, ThreadId};

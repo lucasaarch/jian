@@ -9,7 +9,7 @@ use crate::{AgentId, Database, StoreError, TenantCtx, ThreadId};
 pub enum ThreadMachine {
     /// The gateway's own machine, where the deploy allows it.
     Gateway,
-    /// A connected machine of the workspace.
+    /// A connected machine of the home.
     Machine(MachineId),
 }
 

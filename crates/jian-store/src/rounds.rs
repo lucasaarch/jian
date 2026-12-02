@@ -9,7 +9,7 @@
 //!
 //! The interval is the agent's own, [`DEFAULT_ROUND_EVERY_HOURS`] when it has none, and 0 means
 //! never. Each agent's rounds are shifted by a stable part of the interval (up to a fifth of it,
-//! taken from its id), so the agents of a workspace do not all wake on the same tick. An agent
+//! taken from its id), so the agents of a home do not all wake on the same tick. An agent
 //! that has had no round counts from the day it was made, so a new agent does not open with one.
 //!
 //! The reads below are what the round shows the model of the agent's usual work. They are
