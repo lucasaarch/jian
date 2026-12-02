@@ -54,6 +54,32 @@ const done: Record<string, string> = {
   summarize: 'Asked for a summary',
 };
 
+/** What an agent did on the screen, by what it was asked to do. */
+const onScreen: Record<string, string> = {
+  screenshot: 'Looked at the screen',
+  left_click: 'Clicked',
+  right_click: 'Right-clicked',
+  double_click: 'Double-clicked',
+  mouse_move: 'Moved the pointer',
+  type: 'Typed',
+  key: 'Pressed',
+  scroll: 'Scrolled',
+  left_click_drag: 'Dragged',
+  wait: 'Waited',
+  end_session: 'Left the screen',
+};
+
+export function didOnScreen(input: string): string {
+  const { action } = read(input);
+  return onScreen[text(action) ?? ''] ?? 'Used the computer';
+}
+
+/** What it typed or pressed there. */
+export function screenSubject(input: string): string | null {
+  const given = read(input);
+  return text(given.text)?.split('\n')[0] ?? text(given.key) ?? null;
+}
+
 /** What an agent did in a page, as the first line of what came back says it. */
 export function didInPage(result: string): string | null {
   const [did] = /^(Pressed|Wrote in|Chose|Scrolled|Went) ?.*(?=\.$)/m.exec(result) ?? [];

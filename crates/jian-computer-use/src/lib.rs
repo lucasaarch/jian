@@ -23,9 +23,15 @@ use std::time::Duration;
 
 use serde_json::{Value, json};
 
-use cursor::Look;
+pub use cursor::Look;
+pub use motion::glide;
+#[cfg(target_os = "macos")]
+pub use platform::macos::drawn::{ACTIVE_ALPHA, Drawn, IDLE_ALPHA};
+#[cfg(target_os = "macos")]
+pub use platform::macos::person;
 use platform::{Need, Platform, Pointer, Presence};
-use protocol::{Envelope, Failure, Point, Request, click_count, error, ok};
+pub use protocol::Point;
+use protocol::{Envelope, Failure, Request, click_count, error, ok};
 
 /// A scroll longer than this is a mistake, not a wish: the worker's contract stops here too.
 const SCROLL_MAX_LINES: i64 = 100;

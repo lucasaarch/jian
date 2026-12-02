@@ -32,6 +32,7 @@ fn session(script: &str) -> ComputerSession {
     ComputerSession::new(Some(HelperCommand {
         program: "/bin/sh".into(),
         args: vec!["-c".into(), script.into()],
+        app: "Jian Remote",
     }))
 }
 

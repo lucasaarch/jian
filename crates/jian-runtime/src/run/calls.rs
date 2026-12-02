@@ -17,7 +17,7 @@ use crate::guard::{
     GuardState, Guarded, LETS_IN_WHY, MAX_REFUSALS, lets_someone_in, refusal, ruled_out,
     shows_credentials,
 };
-use crate::in_run::{Session, push, summary_from};
+use crate::in_run::{Session, forget_screens, push, summary_from};
 use crate::objective_tools::is_objective_tool;
 use crate::plan_tools::USE_TOOLS;
 use crate::result_tools::{IMAGE_BELOW, READ_RESULT};
@@ -177,7 +177,9 @@ impl Runner<'_> {
                 results.push(self.image(run, id).await?);
             }
         }
+        results.extend(self.machine.take_seen());
         push(&mut session.conversation, Role::User, results);
+        forget_screens(&mut session.conversation);
         Ok(match self.post(run, step.index, "r", stored).await? {
             Ok(_) if held(&session.guard).refusals >= MAX_REFUSALS => Some(Outcome::Failed(
                 format!("the guard rail refused {MAX_REFUSALS} actions of this run"),

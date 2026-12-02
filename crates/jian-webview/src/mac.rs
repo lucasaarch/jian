@@ -19,8 +19,10 @@ use std::time::Duration;
 
 use block2::RcBlock;
 use dispatch2::{DispatchQueue, DispatchTime};
+use jian_browser::Who;
 use jian_browser::act::{Input, Key};
 use jian_browser::{BrowserError, VIEWPORT};
+use jian_computer_use::{Look, Point};
 use objc2::rc::Retained;
 use objc2::runtime::{AnyObject, Bool, NSObject, NSObjectProtocol, ProtocolObject};
 use objc2::{
@@ -42,7 +44,6 @@ use objc2_foundation::{
     NSHTTPURLResponse, NSMutableDictionary, NSNotFound, NSNumber, NSPoint, NSProcessInfo, NSRange,
     NSRect, NSSet, NSSize, NSString, NSURL, NSURLRequest, NSUUID,
 };
-use objc2_quartz_core::CALayer;
 use objc2_web_kit::{
     WKAudiovisualMediaTypes, WKContentWorld, WKDownload, WKFrameInfo, WKInactiveSchedulingPolicy,
     WKMediaCaptureType, WKNavigation, WKNavigationAction, WKNavigationActionPolicy,
@@ -58,6 +59,7 @@ use tokio::sync::oneshot;
 
 use crate::cookies::Cookie;
 use crate::panel::Act;
+use crate::pointer::Pointer;
 use crate::session::{A_FILE, ONLY_WEB, Reply, may_open};
 use crate::{downloads, tabs};
 
@@ -78,8 +80,6 @@ const SIZE: NSSize = NSSize {
 
 /// How long a page that was closed has to end by itself.
 const CLOSES: Duration = Duration::from_millis(500);
-/// How long it is shown where a page was pressed.
-const MARKED: Duration = Duration::from_millis(900);
 
 thread_local! {
     /// Only the main thread's has anything in these. What the gateway has open.
@@ -107,6 +107,8 @@ pub struct Page {
     shown: RefCell<Option<Spot>>,
     /// Whether it is under what else is in that window.
     under: Cell<bool>,
+    /// The agent's, over what the page draws.
+    pointer: Pointer,
 }
 
 /// Where the person has a page: a window of the app's, where in it, and whether it is under what else
@@ -244,40 +246,9 @@ impl Page {
         }
     }
 
-    /// Shows who has the page in front of them where it was pressed, for a moment.
-    fn mark(&self, x: f64, y: f64) {
-        const SIZE: f64 = 28.0;
-        if self.shown.borrow().is_none() {
-            return;
-        }
-        let view = &self.view;
-        let tall = view.bounds().size.height;
-        let y = if view.isFlipped() { y } else { tall - y };
-        let ring = CALayer::layer();
-        ring.setFrame(NSRect::new(
-            NSPoint::new(x - SIZE / 2.0, y - SIZE / 2.0),
-            NSSize::new(SIZE, SIZE),
-        ));
-        ring.setCornerRadius(SIZE / 2.0);
-        ring.setBorderWidth(2.0);
-        let color = NSColor::controlAccentColor();
-        ring.setBorderColor(Some(&color.CGColor()));
-        let fill = color.colorWithAlphaComponent(0.25);
-        ring.setBackgroundColor(Some(&fill.CGColor()));
-        // Over what the page draws, which comes after it in the same layer.
-        ring.setZPosition(1000.0);
-        let Some(layer) = view.layer() else { return };
-        layer.addSublayer(&ring);
-        let Some(mtm) = MainThreadMarker::new() else {
-            return;
-        };
-        let ring = dispatch2::MainThreadBound::new(ring, mtm);
-        let when = DispatchTime::try_from(MARKED).unwrap_or(DispatchTime::NOW);
-        let _ = DispatchQueue::main().after(when, move || {
-            if let Some(mtm) = MainThreadMarker::new() {
-                ring.get(mtm).removeFromSuperlayer();
-            }
-        });
+    /// Where the agent's pointer is.
+    pub fn pointer_tip(&self) -> Option<(f64, f64)> {
+        self.pointer.tip().map(|at| (at.x, at.y))
     }
 
     /// Puts it before the person, or away from them.
@@ -896,6 +867,7 @@ pub fn make(
         awake: Cell::new(0),
         shown: RefCell::default(),
         under: Cell::new(false),
+        pointer: Pointer::default(),
     }
 }
 
@@ -1054,15 +1026,21 @@ pub fn input(id: u64, input: Input, reply: Reply<bool>) {
     page.delegate.ivars().acting.set(true);
     page.settle();
     match input {
-        Input::Click { x, y } => {
-            page.mark(x, y);
+        Input::Click { x, y } => moved(id, Point { x, y }, move || {
             let mut parts = vec![
                 NSEventType::LeftMouseUp,
                 NSEventType::LeftMouseDown,
                 NSEventType::MouseMoved,
             ];
+            flash(id);
             click(id, (x, y), move || parts.pop(), reply);
-        }
+        }),
+        Input::Point { x, y, press } => moved(id, Point { x, y }, move || {
+            if press {
+                flash(id);
+            }
+            let _ = reply.send(Ok(true));
+        }),
         Input::Text(text) => {
             page.keeping_keys(|view| {
                 let nowhere = NSRange::new(NSNotFound as usize, 0);
@@ -1080,6 +1058,56 @@ pub fn input(id: u64, input: Input, reply: Reply<bool>) {
 }
 
 /// The parts of a click, one after another. The page is looked for at each: it may be gone by then.
+/// Moves the page's pointer there, and goes on once it is.
+fn moved(id: u64, to: Point, then: impl FnOnce() + Send + 'static) {
+    let page = PAGES.with_borrow(|pages| pages.get(&id).cloned());
+    let (Some(page), Some(mtm)) = (page, MainThreadMarker::new()) else {
+        return;
+    };
+    let seen = page.shown.borrow().is_some();
+    let way = page.pointer.way(mtm, &page.view, to, seen);
+    walk(id, way.into_iter(), then);
+}
+
+fn walk(
+    id: u64,
+    mut way: impl Iterator<Item = (Point, Duration)> + Send + 'static,
+    then: impl FnOnce() + Send + 'static,
+) {
+    // Whoever waits is told by the drop of what they wait for, if the page is gone.
+    let Some(page) = PAGES.with_borrow(|pages| pages.get(&id).cloned()) else {
+        return;
+    };
+    let Some((at, rest)) = way.next() else {
+        then();
+        return;
+    };
+    page.pointer.place(at);
+    let when = DispatchTime::try_from(rest).unwrap_or(DispatchTime::NOW);
+    let _ = DispatchQueue::main().after(when, move || walk(id, way, then));
+}
+
+fn flash(id: u64) {
+    if let Some(page) = PAGES.with_borrow(|pages| pages.get(&id).cloned()) {
+        page.pointer.flash();
+    }
+}
+
+/// Whose pointer is over the page from here on.
+pub fn dress(id: u64, who: &Who) {
+    if let Some(page) = PAGES.with_borrow(|pages| pages.get(&id).cloned()) {
+        let look = Look::new(Some(&who.name), Some(&who.color));
+        page.pointer.dress(look);
+    }
+}
+
+/// The agent is done with the page: its pointer leaves it.
+pub fn leave(id: u64) {
+    if let Some(page) = PAGES.with_borrow(|pages| pages.get(&id).cloned()) {
+        page.pointer.leave();
+    }
+}
+
 fn click(
     id: u64,
     at: (f64, f64),
@@ -1111,6 +1139,7 @@ pub fn follow(id: u64, reply: Reply<()>) {
         }
         // What was awake of the one is of the other: each is let go of by the number.
         opened.awake.set(page.awake.replace(0));
+        page.pointer.follow(&opened.pointer);
         page.settle();
         opened.settle();
         PAGES.with_borrow_mut(|pages| pages.insert(id, opened));
@@ -1124,6 +1153,14 @@ pub fn rest(id: u64, reply: Reply<Option<String>>) {
         let waiting = page.delegate.ivars();
         waiting.acting.set(false);
         waiting.opened.take();
+        let of = Rc::downgrade(&page);
+        let of = dispatch2::MainThreadBound::new(of, MainThreadMarker::from(&*page.delegate));
+        page.pointer.rests(move |turn| {
+            let page = MainThreadMarker::new().and_then(|mtm| of.get(mtm).upgrade());
+            if let Some(page) = page {
+                page.pointer.faint(turn);
+            }
+        });
         let told = waiting.told.take().join("\n");
         let _ = reply.send(Ok(Some(told).filter(|told| !told.is_empty())));
     }

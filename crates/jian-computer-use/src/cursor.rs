@@ -52,6 +52,7 @@ const LABEL_MAX_CHARS: usize = 60;
 pub struct Look {
     /// Empty for a worker that names nobody: the dart alone.
     pub label: String,
+    /// The dart's body, in sRGB.
     pub color: [u8; 3],
 }
 

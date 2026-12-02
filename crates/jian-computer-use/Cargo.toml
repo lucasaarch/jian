@@ -20,13 +20,14 @@ serde.workspace = true
 serde_json.workspace = true
 
 [target.'cfg(target_os = "macos")'.dependencies]
+block2.workspace = true
 core-foundation.workspace = true
 core-graphics.workspace = true
 dispatch2.workspace = true
 objc2.workspace = true
 objc2-core-foundation.workspace = true
 objc2-core-graphics.workspace = true
-objc2-app-kit.workspace = true
+objc2-app-kit = { workspace = true, features = ["NSEvent", "NSWorkspace", "block2"] }
 objc2-foundation.workspace = true
 objc2-quartz-core.workspace = true
 # The pointer is drawn in Rust and handed to AppKit as an image.

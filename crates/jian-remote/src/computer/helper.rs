@@ -18,6 +18,8 @@ pub struct HelperCommand {
     pub program: PathBuf,
     /// The arguments that make that binary act as the helper.
     pub args: Vec<String>,
+    /// What the system's settings call the app that has to be allowed.
+    pub app: &'static str,
 }
 
 impl HelperCommand {
@@ -26,6 +28,7 @@ impl HelperCommand {
         Some(Self {
             program: std::env::current_exe().ok()?,
             args: vec!["computer-helper".into()],
+            app: "Jian Remote",
         })
     }
 }

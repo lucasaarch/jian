@@ -15,6 +15,18 @@ export const notifies = (): Promise<boolean> => invoke('notifies');
 
 export const setNotifies = (on: boolean): Promise<void> => invoke('set_notifies', { on });
 
+/** What the system lets agents do on this computer's screen: read it, and move and type. */
+export interface ComputerAllowed {
+  screen: boolean;
+  input: boolean;
+}
+
+export const computerAllowed = (): Promise<ComputerAllowed> => invoke('computer_allowed');
+
+/** Has the system ask the person, and shows them where they allow it. */
+export const askComputer = (permission: 'screen' | 'input'): Promise<void> =>
+  invoke('computer_ask', { permission });
+
 /** Calls back with the conversation the person asked for in what the system told. */
 export const onOpenThread = (
   opened: (place: { agentId: string; threadId: string }) => void,

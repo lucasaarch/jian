@@ -1,5 +1,5 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
-import { expect, mocked, screen, userEvent, waitFor } from 'storybook/test';
+import { expect, mocked, screen, userEvent, waitFor, within } from 'storybook/test';
 import * as desktop from '../../platform/desktop';
 import { useThemeStore } from '../../stores/themeStore';
 import { mockTauri, mockWeb } from '../../storybook/tauri';
@@ -21,6 +21,8 @@ const meta = {
     mockWeb();
     mocked(desktop.notifies).mockResolvedValue(true);
     mocked(desktop.setNotifies).mockReset();
+    mocked(desktop.computerAllowed).mockResolvedValue({ screen: true, input: false });
+    mocked(desktop.askComputer).mockClear().mockResolvedValue();
   },
 } satisfies Meta<typeof GeneralPage>;
 
@@ -104,5 +106,32 @@ export const NotificationsRefused: Story = {
     await userEvent.click(sign);
     await expect(await screen.findByText(/off in the system's settings/)).toBeInTheDocument();
     await waitFor(() => expect(sign).not.toBeChecked());
+  },
+};
+
+/** What agents may do on the screen is what the system allows, and what is missing is asked for. */
+export const UsingThisComputer: Story = {
+  beforeEach: () => {
+    mockTauri('macos');
+    mocked(desktop.opensAtLogin).mockResolvedValue(false);
+  },
+  play: async () => {
+    const group = await screen.findByRole('region', { name: 'Using this computer' });
+    await expect(within(group).getByText(/Press Esc to stop them/)).toBeVisible();
+    await waitFor(() => expect(within(group).getByText('Allowed')).toBeVisible());
+    await userEvent.click(within(group).getByRole('button', { name: 'Allow…' }));
+    await expect(desktop.askComputer).toHaveBeenCalledWith('input');
+  },
+};
+
+/** Elsewhere nothing has to be allowed, and nothing is said of it. */
+export const NothingToAllow: Story = {
+  beforeEach: () => {
+    mockTauri('windows');
+    mocked(desktop.opensAtLogin).mockResolvedValue(false);
+  },
+  play: async () => {
+    await screen.findByRole('switch', { name: 'Open at login' });
+    await expect(screen.queryByRole('region', { name: 'Using this computer' })).toBeNull();
   },
 };

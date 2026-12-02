@@ -273,10 +273,14 @@ pub async fn leaves_to_the_person_what_is_theirs() {
 /// A run works in the page it opened, or in what the person had in front of them when it first asked.
 #[cfg(target_os = "macos")]
 pub async fn works_in_one_page() {
-    use jian_browser::Sessions;
+    use jian_browser::{Sessions, Who};
     use jian_webview::panel;
 
     const NAME: &str = "agent/works";
+    let who = Who {
+        name: "Mira".to_owned(),
+        color: "#4fd6a6".to_owned(),
+    };
     let on_main =
         |work: &mut (dyn FnMut() + Send)| dispatch2::DispatchQueue::main().exec_sync(work);
     let site = Site::start().await;
@@ -284,7 +288,10 @@ pub async fn works_in_one_page() {
     let look = async |run: &str| sessions.look(NAME, NAME, run, "").await.unwrap();
     assert_eq!(look("run-1").await, None);
     assert_eq!(
-        sessions.act(NAME, NAME, "run-1", &Act::Back).await.unwrap(),
+        sessions
+            .act(NAME, NAME, "run-1", &Act::Back, &who)
+            .await
+            .unwrap(),
         None
     );
 
@@ -311,7 +318,7 @@ pub async fn works_in_one_page() {
         .unwrap();
     let another = line[1..line.find(']').unwrap()].parse().unwrap();
     let done = sessions
-        .act(NAME, NAME, "run-4", &Act::Click { on: another })
+        .act(NAME, NAME, "run-4", &Act::Click { on: another }, &who)
         .await;
     // What it opens is where it goes on, and takes nothing away from the person.
     assert_eq!(done.unwrap().unwrap().page.title, "Home");

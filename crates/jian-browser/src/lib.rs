@@ -113,6 +113,15 @@ pub trait Browser: Send + Sync {
     }
 }
 
+/// Who acts in a page, as its pointer says: a name, and a color as `#rrggbb`.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Who {
+    /// What it is called.
+    pub name: String,
+    /// The color it has.
+    pub color: String,
+}
+
 /// One page in its own context.
 pub trait Session: Send {
     /// Loads `url` (http, https or a `data:` document) and waits for it to finish loading.
@@ -129,6 +138,12 @@ pub trait Session: Send {
     fn input(&mut self, _input: act::Input) -> BoxFuture<'_, Result<bool, BrowserError>> {
         Box::pin(async { Ok(false) })
     }
+
+    /// Whose pointer is shown over the page, where somebody sees it.
+    fn dress(&mut self, _who: &Who) {}
+
+    /// The agent is done here for now: its pointer leaves the page, which stays as it is.
+    fn leave(&mut self) {}
 
     /// What was done is over: the page may rest. What there is to tell of what came of it besides
     /// the page, as that it asked something, or brings a file.

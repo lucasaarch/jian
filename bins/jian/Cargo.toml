@@ -9,7 +9,8 @@ license.workspace = true
 # features). The desktop app is `--no-default-features --features local`; the Cloud is
 # `--no-default-features --features cloud`.
 default = ["self-hosted"]
-local = ["jian-server/local", "mcp-http", "mcp-stdio"]
+local = ["jian-server/local", "mcp-http", "mcp-stdio", "computer-use"]
+computer-use = ["jian-server/computer-use"]
 self-hosted = [
     "jian-server/self-hosted",
     "mcp-http",

@@ -97,6 +97,8 @@ pub fn ui_state(helper: Option<&HelperCommand>, force: bool) -> UiState {
 /// outcome is worded with what that means.
 #[derive(Debug, Default, Clone)]
 pub struct Preparation {
+    /// What the system's settings call the app.
+    app: &'static str,
     /// The screen was locked when the action was prepared, even after the wake.
     pub locked: bool,
 }
@@ -112,6 +114,7 @@ pub fn prepare(helper: Option<&HelperCommand>) -> Preparation {
         state = ui_state(helper, true);
     }
     Preparation {
+        app: helper.map_or("", |helper| helper.app),
         locked: state == UiState::Locked,
     }
 }
@@ -138,10 +141,10 @@ impl Preparation {
             .any(|word| lower.contains(word));
         let hint = match error.permission {
             Some(Permission::ScreenRecording) => {
-                format!(" Allow Jian Remote under {SETTINGS} → Screen Recording, then try again.")
+                format!(" Allow {} under {SETTINGS} → Screen Recording, then try again.", self.app)
             }
             Some(Permission::Accessibility) => {
-                format!(" Allow Jian Remote under {SETTINGS} → Accessibility, then try again.")
+                format!(" Allow {} under {SETTINGS} → Accessibility, then try again.", self.app)
             }
             _ if action == ComputerAction::Screenshot && (worded || lower.contains("screen recording")) => {
                 " Jian Remote needs Screen Recording (and Accessibility for input) in System Settings.".into()
@@ -151,6 +154,11 @@ impl Preparation {
             }
             _ => String::new(),
         };
+        // The helper does not know whose it is, and is the worker's most often.
+        if !self.app.is_empty() {
+            error.message = error.message.replace("Jian Remote", self.app);
+        }
+        let hint = hint.replace("Jian Remote", self.app);
         let locked = if self.locked { LOCKED_ACTION_HINT } else { "" };
         format!("{}{hint}{locked}", error.message)
             .trim()

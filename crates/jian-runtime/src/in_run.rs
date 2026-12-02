@@ -521,6 +521,35 @@ fn part_tokens(part: &Part) -> u64 {
     }
 }
 
+/// What is before each picture of a screen.
+pub(crate) const THE_SCREEN: &str = "The screen:";
+/// What is in the place of one that is told no more.
+const A_SCREEN_BEFORE: &str = "(what the screen showed before)";
+/// A picture is dear and the last are what counts, but each time one goes, what is after it is not
+/// read from the cache: they go together, once there are this many.
+const MOST_SCREENS: usize = 12;
+const LAST_SCREENS: usize = 3;
+
+/// Takes the pictures of the screen out that are of no more use. What someone attached stays.
+pub(crate) fn forget_screens(conversation: &mut [LlmMessage]) {
+    let mut at = Vec::new();
+    for (message, one) in conversation.iter().enumerate() {
+        for (part, pair) in one.parts.windows(2).enumerate() {
+            if let [Part::Text(mark), Part::Image { .. }] = pair
+                && mark.text == THE_SCREEN
+            {
+                at.push((message, part + 1));
+            }
+        }
+    }
+    if at.len() < MOST_SCREENS {
+        return;
+    }
+    for &(message, part) in &at[..at.len() - LAST_SCREENS] {
+        conversation[message].parts[part] = Part::Text(TextBlock::new(A_SCREEN_BEFORE));
+    }
+}
+
 /// Adds `parts` to the conversation, joining the last message when it has the same role: a
 /// provider reads two messages in a row from one side as one.
 pub(crate) fn push(conversation: &mut Vec<LlmMessage>, role: Role, parts: Vec<Part>) {
@@ -617,6 +646,41 @@ mod tests {
         // Those of before the last summary are still known after the next one.
         session.restart("Goal: pears.", &[]);
         assert!(format!("{:?}", session.conversation).contains("b.rs, c.rs, d.rs, a.rs."));
+    }
+
+    #[test]
+    fn the_last_screens_stay_and_what_was_attached_always_does() {
+        let picture = || Part::Image {
+            media_type: "image/jpeg".to_owned(),
+            data: "x".to_owned(),
+        };
+        let mut all = vec![LlmMessage {
+            role: Role::User,
+            parts: vec![Part::Text(TextBlock::new("look at this")), picture()],
+        }];
+        let pictures = |all: &[LlmMessage]| {
+            let parts = all.iter().flat_map(|message| &message.parts);
+            parts
+                .filter(|part| matches!(part, Part::Image { .. }))
+                .count()
+        };
+        for taken in 1..MOST_SCREENS {
+            let screen = vec![Part::Text(TextBlock::new(THE_SCREEN)), picture()];
+            push(&mut all, Role::User, screen);
+            push(
+                &mut all,
+                Role::Assistant,
+                vec![Part::Text(TextBlock::new("ok"))],
+            );
+            forget_screens(&mut all);
+            assert_eq!(pictures(&all), taken + 1);
+        }
+        let screen = vec![Part::Text(TextBlock::new(THE_SCREEN)), picture()];
+        push(&mut all, Role::User, screen);
+        forget_screens(&mut all);
+        assert_eq!(pictures(&all), LAST_SCREENS + 1);
+        assert!(matches!(all[0].parts[1], Part::Image { .. }));
+        assert!(matches!(all.last().unwrap().parts[1], Part::Image { .. }));
     }
 
     #[test]

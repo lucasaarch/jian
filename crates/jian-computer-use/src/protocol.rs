@@ -92,7 +92,9 @@ pub enum Direction {
 /// A point in display points, top-left origin: what the worker maps a screenshot pixel to.
 #[derive(Debug, Clone, Copy)]
 pub struct Point {
+    /// From the left.
     pub x: f64,
+    /// From the top.
     pub y: f64,
 }
 

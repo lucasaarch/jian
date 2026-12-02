@@ -269,6 +269,8 @@ pub fn cdp_input(input: &Input) -> Vec<(&'static str, Value)> {
                 (MOUSE, at("mouseReleased", 1)),
             ]
         }
+        // Nobody sees the page.
+        Input::Point { .. } => Vec::new(),
         Input::Text(text) => vec![("Input.insertText", json!({ "text": text }))],
         Input::Key(key) => {
             let (code, text) = match key {

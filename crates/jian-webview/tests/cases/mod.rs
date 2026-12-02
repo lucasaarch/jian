@@ -84,6 +84,10 @@ pub const ALL: &[(&str, Case)] = &[
         || Box::pin(panel::fails()),
     ),
     #[cfg(target_os = "macos")]
+    ("an_agents_pointer_goes_where_it_acts", || {
+        Box::pin(panel::points())
+    }),
+    #[cfg(target_os = "macos")]
     ("a_page_brings_a_person_what_they_asked_for", || {
         Box::pin(panel::downloads())
     }),

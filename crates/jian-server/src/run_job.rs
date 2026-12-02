@@ -54,6 +54,8 @@ use crate::artifact_events::{announce_created_with, announce_reshared, announce_
 use crate::auto_continue::{after_run, still_wanted};
 use crate::browser_tools::browser_tools;
 use crate::channel_hub::ChannelHub;
+#[cfg(feature = "computer-use")]
+use crate::computer_tools::{Computer, computer_tool, seat};
 use crate::events::EventBus;
 use crate::guard::catching;
 use crate::objectives::objective_view;
@@ -90,6 +92,9 @@ pub struct AgentRunner {
     /// in a channel thread.
     channels: Option<ChannelHub>,
     working: Working,
+    /// The screen of this computer, where there is one to use.
+    #[cfg(feature = "computer-use")]
+    computer: Option<Arc<Computer>>,
 }
 
 impl AgentRunner {
@@ -111,6 +116,8 @@ impl AgentRunner {
             browser: None,
             channels: None,
             working: Working::default(),
+            #[cfg(feature = "computer-use")]
+            computer: None,
         }
     }
 
@@ -141,6 +148,14 @@ impl AgentRunner {
     #[must_use]
     pub fn with_browser(mut self, sessions: Arc<Sessions>) -> Self {
         self.browser = Some(sessions);
+        self
+    }
+
+    /// The same with the screen of this computer: a run that someone asked for gets `computer`.
+    #[cfg(feature = "computer-use")]
+    #[must_use]
+    pub fn with_computer(mut self, computer: Arc<Computer>) -> Self {
+        self.computer = Some(computer);
         self
     }
 
@@ -188,6 +203,13 @@ impl AgentRunner {
         } else {
             jian_runtime::Tools::new()
         };
+        #[cfg(feature = "computer-use")]
+        let tools = match &self.computer {
+            Some(computer) if model.tools && model.images && may_use_screen(db, ctx, run).await => {
+                tools.with(computer_tool(computer))
+            }
+            _ => tools,
+        };
         let listener = Listener {
             db,
             ctx,
@@ -217,6 +239,7 @@ impl AgentRunner {
             tokio::select! {
                 result = runner.run(run) => Some(result),
                 () = stopped => None,
+                () = self.interrupted(run) => None,
             }
         };
         let finish = match Box::pin(catching(ctx.id(), "agent run", work)).await {
@@ -228,6 +251,19 @@ impl AgentRunner {
             Some(Some(Ok(Outcome::Stopped)) | None) => Finish::Stopped,
             None => Finish::Failed("the run crashed".to_owned()),
         };
+        if let Some(sessions) = &self.browser
+            && !matches!(finish, Finish::Waiting)
+        {
+            let key = format!("{}/{}/{}", ctx.id(), run.agent, run.thread);
+            sessions.leave(&key, &run.id).await;
+        }
+        #[cfg(feature = "computer-use")]
+        if let Some(computer) = &self.computer
+            && !matches!(finish, Finish::Waiting)
+        {
+            let seat = seat(run.agent.as_str(), run.thread.as_str());
+            computer.leave(&run.id, &seat).await;
+        }
         // Read after the loop is gone, however it went: the slot outlives it.
         if let Some(ms) = machine.machine_ms()
             && let Err(error) = db.record_run_machine(ctx, &run.id, ms).await
@@ -236,6 +272,26 @@ impl AgentRunner {
         }
         finish
     }
+}
+
+impl AgentRunner {
+    /// Resolves when the person took back the screen `run` was using.
+    async fn interrupted(&self, run: &Run) {
+        #[cfg(feature = "computer-use")]
+        if let Some(computer) = &self.computer {
+            return computer.interrupted(&run.id).await;
+        }
+        let _ = run;
+        pending::<()>().await;
+    }
+}
+
+/// Whether the screen may be used by `run`: one that someone asked for, and not a subagent of it,
+/// as there is one screen and one pointer of the agent to follow.
+#[cfg(feature = "computer-use")]
+async fn may_use_screen(db: &Database, ctx: &TenantCtx, run: &Run) -> bool {
+    !matches!(run.origin, RunOrigin::Wake | RunOrigin::Stranger)
+        && matches!(db.subagent_depth(ctx, &run.thread).await, Ok(0))
 }
 
 /// Waits for a notice that may be about `run`.

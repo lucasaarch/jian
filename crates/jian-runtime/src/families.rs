@@ -28,6 +28,13 @@ pub const BROWSER: Family = Family::Group {
             sign up search page",
 };
 
+/// The screen of the computer the agent is on.
+pub const COMPUTER: Family = Family::Group {
+    name: "computer",
+    words: "screen screenshot desktop app application window mouse pointer click type keyboard press \
+            drag scroll menu open control see",
+};
+
 /// Being woken later, and what is done at its time.
 pub const LATER: Family = Family::Group {
     name: "later and schedules",

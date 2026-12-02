@@ -424,6 +424,60 @@ pub async fn brought() {
     );
 }
 
+/// An agent's pointer goes where it acts and no further than its page, and leaves with its run.
+pub async fn points() {
+    const NAME: &str = "agent/points";
+    let site = Site::start().await;
+    let window = Window::new();
+    window.show(NAME);
+    go(NAME, &site.url("/acts")).await;
+    let sessions = jian_browser::Sessions::new(super::browser(), Duration::from_secs(60));
+    let who = jian_browser::Who {
+        name: "Mira".to_owned(),
+        color: "#4fd6a6".to_owned(),
+    };
+    let at = || main(|| panel::pointer(NAME));
+    assert!(at().is_none());
+    let seen = sessions.look(NAME, NAME, "run", "Press me").await.unwrap();
+    let list = seen.unwrap().list;
+    let on = list[1..list.find(']').unwrap()].parse().unwrap();
+    let press = jian_browser::act::Act::Click { on };
+    let done = sessions.act(NAME, NAME, "run", &press, &who).await;
+    assert!(done.unwrap().unwrap().list.contains("Pressed \"Press me\""));
+    let mut front = super::browser().front(NAME).await.unwrap().unwrap();
+    let middle = "(function(){var r=[].find.call(document.querySelectorAll('button'),function(b){\
+                  return b.textContent=='Press me'}).getBoundingClientRect();\
+                  return [r.left+r.width/2,r.top+r.height/2]})()";
+    let middle = front.evaluates().evaluate(middle).await.unwrap();
+    let (x, y) = at().unwrap();
+    assert!(
+        (x - middle[0].as_f64().unwrap()).abs() < 1.0,
+        "{x} {middle}"
+    );
+    assert!(
+        (y - middle[1].as_f64().unwrap()).abs() < 1.0,
+        "{y} {middle}"
+    );
+    // It is only looked at: what is under it is pressed, and it is in no picture of the page.
+    assert!(window.pressed());
+    let scroll = jian_browser::act::Act::Scroll {
+        on: None,
+        screens: 1.0,
+    };
+    let done = sessions.act(NAME, NAME, "run", &scroll, &who).await;
+    assert!(done.unwrap().is_some());
+    assert_ne!(at().unwrap(), (x, y));
+    // The run of another takes nothing away.
+    sessions.leave(NAME, "another").await;
+    assert!(at().is_some());
+    sessions.leave(NAME, "run").await;
+    assert!(at().is_none());
+    assert_eq!(super::panel::at(&state(NAME)), site.url("/acts"));
+    front.text().await.unwrap();
+    front.close().await;
+    sessions.close(NAME).await;
+}
+
 pub async fn fails() {
     const NAME: &str = "agent/fails";
     let site = Site::start().await;

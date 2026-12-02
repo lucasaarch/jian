@@ -23,6 +23,8 @@ mod mac;
 pub mod panel;
 #[cfg(target_os = "macos")]
 mod places;
+#[cfg(target_os = "macos")]
+mod pointer;
 mod session;
 #[cfg(target_os = "macos")]
 mod tabs;

@@ -8,6 +8,7 @@ import {
   Globe,
   LoaderCircle,
   type LucideIcon,
+  MousePointer2,
   MousePointerClick,
   PanelRight,
   Search,
@@ -22,6 +23,8 @@ import { languageOf } from '../../lib/highlight';
 import type { ToolUse } from '../../lib/thread';
 import {
   didInPage,
+  didOnScreen,
+  screenSubject,
   type ToolDetail,
   toolDetails,
   toolSubject,
@@ -47,6 +50,7 @@ const icons: Record<string, LucideIcon> = {
   browser_read: Globe,
   browser_look: Globe,
   browser_act: MousePointerClick,
+  computer: MousePointer2,
   browser_close: Globe,
   save_schedule: CalendarClock,
   list_schedules: CalendarClock,
@@ -97,8 +101,13 @@ function Detail({ detail }: { detail: ToolDetail }) {
 /** One use of a tool: a line of it, and under it what it was given and what came back. */
 export function ToolCall({ use }: { use: ToolUse }) {
   const { name, input, outcome, result, ms } = use;
-  const did = name === 'browser_act' && outcome === 'done' ? didInPage(result ?? '') : null;
-  const subject = did ? null : toolSubject(input);
+  const did =
+    name === 'computer'
+      ? didOnScreen(input)
+      : name === 'browser_act' && outcome === 'done'
+        ? didInPage(result ?? '')
+        : null;
+  const subject = name === 'computer' ? screenSubject(input) : did ? null : toolSubject(input);
   const details = toolDetails(name, input);
   const Icon = icons[name] ?? Wrench;
   const empty = details.length === 0 && !result;

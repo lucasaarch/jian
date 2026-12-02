@@ -41,6 +41,8 @@ use jian_server::{SLACK_EVENT_KIND, SlackEventHandler};
 /// How long requests and jobs may drain after the host asks the gateway to stop.
 const DRAIN_DEADLINE: Duration = Duration::from_secs(8);
 
+#[cfg(feature = "computer-use")]
+pub use jian_server::{Computer, HelperCommand};
 pub use jian_server::{Ended, EndedWatch, Left, Working, WorkingWatch};
 
 /// Bound blocking work because a password hash holds tens of MiB while it runs.
@@ -222,6 +224,10 @@ pub fn job_registry(
     if let Some(pages) = pages {
         runner = runner.with_browser(pages);
     }
+    #[cfg(feature = "computer-use")]
+    if let Some(computer) = &settings.computer {
+        runner = runner.with_computer(Arc::clone(computer));
+    }
     registry
         .register(SCHEDULE_FIRE_KIND, Arc::new(ScheduleFirer))
         .register(
@@ -377,6 +383,11 @@ where
         JobOptions::default(),
     )
     .await;
+    #[cfg(feature = "computer-use")]
+    let screen = settings.computer.clone().map(|computer| {
+        let until = ticking.clone();
+        tokio::spawn(async move { computer.look_after(until).await })
+    });
     let ticker = tokio::spawn(jian_server::run_ticker(database.clone(), ticking.clone()));
     let mut state = AppState::new(database.clone(), slots, closing.clone(), settings);
     state.channels = chat;
@@ -451,6 +462,10 @@ where
     ticking.cancel();
     let _ = ticker.await;
     let _ = reconciling.await;
+    #[cfg(feature = "computer-use")]
+    if let Some(screen) = screen {
+        let _ = screen.await;
+    }
     channels.shutdown().await;
     let stopped = runner.shutdown(jobs_until).await;
     if let Some(browsers) = &browsers {
@@ -479,6 +494,7 @@ pub async fn run_desktop_gateway(
     shutdown: CancellationToken,
     working: jian_server::Working,
     browser: Arc<dyn jian_browser::Browser>,
+    #[cfg(feature = "computer-use")] computer: Arc<Computer>,
 ) -> anyhow::Result<()> {
     let data_dir = default_data_dir()?;
     let master_keys_json = std::env::var("JIAN_MASTER_KEYS").ok();
@@ -509,6 +525,8 @@ pub async fn run_desktop_gateway(
         #[cfg(feature = "local")]
         local_owner_token: Some(jian_server::LocalOwnerToken::new(owner.clone())),
         working,
+        #[cfg(feature = "computer-use")]
+        computer: Some(computer),
         ..Settings::default()
     };
     let browser = crate::browser_flags::BrowserFlags::with_own(browser);

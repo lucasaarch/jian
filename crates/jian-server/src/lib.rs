@@ -86,6 +86,8 @@ mod channel_session;
 mod client_ws;
 mod codex_login;
 mod compact_job;
+#[cfg(feature = "computer-use")]
+mod computer_tools;
 mod connector_accounts;
 mod events;
 mod github;
@@ -131,6 +133,7 @@ mod panel;
 mod people_routes;
 mod people_tools;
 mod plugins;
+mod pointer;
 mod project_events;
 mod project_files;
 mod project_repos;
@@ -195,6 +198,8 @@ pub use channel_intake::{
     CHANNEL_MESSAGE_EVENT, CHANNEL_UNKNOWN_SENDER_EVENT, Intake, ReplyError, receive, reply,
 };
 pub use compact_job::{Model, ModelSource, ThreadCompactor};
+#[cfg(feature = "computer-use")]
+pub use computer_tools::{Computer, HelperCommand, Uses};
 pub use events::{BUFFER_DELTAS, EventBus, MemoryEventBus, Scope, Subscription};
 #[cfg(feature = "github-app")]
 pub use github_webhook::{GITHUB_WEBHOOK_KIND, GithubWebhookHandler};
@@ -546,6 +551,9 @@ pub struct Settings {
     pub local_machine: bool,
     /// Told of the runs this process has going.
     pub working: Working,
+    /// The screen of this computer, where the host has one to give.
+    #[cfg(feature = "computer-use")]
+    pub computer: Option<Arc<Computer>>,
     /// How many password tries one reader may make on one public link: every try counts, right
     /// or wrong. Kept in this process, so each replica gives its own allowance.
     pub public_unlock: Limit,
@@ -602,6 +610,8 @@ impl Default for Settings {
             workspace_name: "Jian".to_owned(),
             local_machine: true,
             working: Working::default(),
+            #[cfg(feature = "computer-use")]
+            computer: None,
             public_unlock: Limit {
                 burst: 10,
                 per_second: 10.0 / 60.0,

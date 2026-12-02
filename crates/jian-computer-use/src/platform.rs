@@ -10,7 +10,7 @@ use crate::protocol::{Button, Direction, Failure, Point};
 use crate::screenshot::Frame;
 
 #[cfg(target_os = "macos")]
-mod macos;
+pub mod macos;
 #[cfg(target_os = "macos")]
 pub use macos::{Mac as Native, run};
 

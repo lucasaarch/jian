@@ -2936,6 +2936,7 @@ name = "jian-computer-use"
 version = "0.1.0"
 dependencies = [
  "base64 0.23.1",
+ "block2",
  "core-foundation",
  "core-graphics",
  "dispatch2",
@@ -2965,10 +2966,12 @@ name = "jian-desktop-tauri"
 version = "0.1.0"
 dependencies = [
  "jian",
+ "jian-computer-use",
  "jian-webview",
  "keepawake",
  "mac-usernotifications",
  "notify-rust",
+ "objc2",
  "serde",
  "tauri",
  "tauri-build",
@@ -3305,6 +3308,7 @@ dependencies = [
  "gtk",
  "javascriptcore-rs",
  "jian-browser",
+ "jian-computer-use",
  "jian-core",
  "objc2",
  "objc2-app-kit",

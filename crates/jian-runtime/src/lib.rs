@@ -55,7 +55,7 @@ pub use context::{
     BYTES_PER_TOKEN, Context, History, PAGE, SUMMARY_AT_PERCENT, SUMMARY_FROM_PERCENT,
     StoreHistory, build_context, estimate_tokens, should_compact,
 };
-pub use families::{ARTIFACTS, BROWSER, LATER, PEOPLE, SHARING};
+pub use families::{ARTIFACTS, BROWSER, COMPUTER, LATER, PEOPLE, SHARING};
 pub use guard::Guarded;
 #[cfg(feature = "machines")]
 pub use machine_tools::{USE_MACHINE, machine_tool};

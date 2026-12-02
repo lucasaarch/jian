@@ -11,7 +11,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
 use crate::act::{self, Act, Look};
-use crate::{Browser, BrowserError, Page, Session};
+use crate::{Browser, BrowserError, Page, Session, Who};
 
 /// The most pages open at once, over every key. A page is memory in the program.
 const MAX_OPEN: usize = 16;
@@ -146,6 +146,7 @@ impl Sessions {
         name: &str,
         run: &str,
         what: &Act,
+        who: &Who,
     ) -> Result<Option<Look>, BrowserError> {
         let Some(held) = self.target(key, name, run).await? else {
             return Ok(None);
@@ -155,6 +156,7 @@ impl Sessions {
         if is_nowhere(&session.page().await?) {
             return Ok(None);
         }
+        session.dress(who);
         let seen = act::act(&mut **session, what).await;
         held.used_now();
         seen.map(Some)
@@ -206,6 +208,28 @@ impl Sessions {
         let held = self.keep(&mut table, &front_key, front);
         self.works(key, run, true);
         Ok(Some(held))
+    }
+
+    /// `run` is over: its agent's pointer leaves the page it worked in.
+    pub async fn leave(&self, key: &str, run: &str) {
+        let front = {
+            let working = self.working.lock().unwrap_or_else(PoisonError::into_inner);
+            match working.get(key) {
+                Some(working) if working.run == run => working.front,
+                _ => return,
+            }
+        };
+        let key = if front {
+            front_key(key)
+        } else {
+            key.to_owned()
+        };
+        let held = self.table.lock().await.get(&key).map(Arc::clone);
+        if let Some(held) = held
+            && let Some(session) = &mut *held.session.lock().await
+        {
+            session.leave();
+        }
     }
 
     /// Closes `key`'s page. `false` when it had none.

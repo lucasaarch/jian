@@ -275,6 +275,12 @@ pub fn follow(_: u64, reply: Reply<()>) {
     let _ = reply.send(Ok(()));
 }
 
+/// Nobody sees the page, so nobody sees who acts in it.
+pub fn dress(_: u64, _: &jian_browser::Who) {}
+
+/// As `dress`.
+pub fn leave(_: u64) {}
+
 /// What a page asks is answered by nobody here, and is not kept.
 pub fn rest(_: u64, reply: Reply<Option<String>>) {
     let _ = reply.send(Ok(None));

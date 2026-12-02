@@ -37,6 +37,15 @@ pub enum Input {
         /// From its top.
         y: f64,
     },
+    /// The agent's pointer alone, at a point of the window: the page's script does the rest.
+    Point {
+        /// From its left.
+        x: f64,
+        /// From its top.
+        y: f64,
+        /// Whether it presses there.
+        press: bool,
+    },
     /// Text, where the page has the focus.
     Text(String),
     /// A key, where the page has the focus.
@@ -475,11 +484,20 @@ async fn done(session: &mut dyn Session, act: &Act) -> Result<(String, Look), Br
         }
         Act::Scroll { on, screens } => {
             let screens = screens.clamp(-20.0, 20.0);
-            let body = "var by=BY*innerHeight*0.85;var e=N?J.seen[N-1]:null;\
-                while(e&&!(e.scrollHeight>e.clientHeight+4&&/auto|scroll/.test(getComputedStyle(e).overflowY)))e=e.parentElement;\
-                (e||window).scrollBy({top:by,behavior:'instant'});return true";
+            let scrolls = "var e=N?J.seen[N-1]:null;\
+                while(e&&!(e.scrollHeight>e.clientHeight+4&&/auto|scroll/.test(getComputedStyle(e).overflowY)))e=e.parentElement;";
+            let at = "if(!e)return [innerWidth/2,innerHeight/2];var r=e.getBoundingClientRect(),o=offset(e);\
+                return [r.left+o[0]+r.width/2,r.top+o[1]+r.height/2]";
+            let by =
+                "(e||window).scrollBy({top:BY*innerHeight*0.85,behavior:'instant'});return true";
             let params = [("N", json!(on.unwrap_or(0))), ("BY", json!(screens))];
-            session.evaluates().evaluate(&script(body, &params)).await?;
+            let at = script(&format!("{scrolls}{at}"), &params);
+            let at = session.evaluates().evaluate(&at).await?;
+            if let (Some(x), Some(y)) = (at[0].as_f64(), at[1].as_f64()) {
+                points(session, x, y, false).await?;
+            }
+            let by = script(&format!("{scrolls}{by}"), &params);
+            session.evaluates().evaluate(&by).await?;
             "Scrolled".to_owned()
         }
         Act::Back | Act::Forward => {
@@ -496,13 +514,30 @@ async fn done(session: &mut dyn Session, act: &Act) -> Result<(String, Look), Br
     Ok((did, look(session.evaluates(), "").await?))
 }
 
+/// Shows where something is done that no hand does. An engine that shows nothing does nothing.
+async fn points(
+    session: &mut dyn Session,
+    x: f64,
+    y: f64,
+    press: bool,
+) -> Result<(), BrowserError> {
+    session.input(Input::Point { x, y, press }).await?;
+    Ok(())
+}
+
 async fn click(session: &mut dyn Session, on: u32, found: &Found) -> Result<(), BrowserError> {
     let at = Input::Click {
         x: found.x,
         y: found.y,
     };
     // A hand would press what covers it. The page's script presses what was meant.
-    if found.covered || !session.input(at).await? {
+    let pressed = if found.covered {
+        points(session, found.x, found.y, true).await?;
+        false
+    } else {
+        session.input(at).await?
+    };
+    if !pressed {
         run(
             session.evaluates(),
             on,
@@ -591,6 +626,7 @@ async fn select(session: &mut dyn Session, on: u32, text: &str) -> Result<String
     if found.kind != "select" {
         return Err(bad(format!("[{on}] has no options: press it.")));
     }
+    points(session, found.x, found.y, true).await?;
     let body = "var t=text(TEXT).toLowerCase();\
         var o=Array.prototype.find.call(e.options,function(o){return text(o.text).toLowerCase()===t})||\
         Array.prototype.find.call(e.options,function(o){return o.value.toLowerCase()===t});\

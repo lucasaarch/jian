@@ -24,10 +24,12 @@ slack-events-api = ["channels"]
 multi-tenant = []
 # Computers that run Jian Remote and connect here. A gateway on somebody's desk is reached by none.
 machines = ["jian-exec/machines", "jian-runtime/machines"]
+# The screen of the computer the gateway is on, for the agents: it has to be in front of somebody.
+computer-use = ["dep:jian-remote"]
 # Editions: the desktop app, a self-hosted gateway and the Cloud. The local build intentionally
 # has no channels, extra users, machines, public artifact links, or public webhook ingress.
 default = ["self-hosted"]
-local = ["mcp-http", "mcp-stdio"]
+local = ["mcp-http", "mcp-stdio", "computer-use"]
 self-hosted = [
     "mcp-http",
     "mcp-stdio",
@@ -79,6 +81,7 @@ jian-channel-slack = { workspace = true, optional = true }
 jian-plugin-linear.workspace = true
 jian-plugin-mcp.workspace = true
 jian-protocol.workspace = true
+jian-remote = { workspace = true, optional = true }
 jian-runtime.workspace = true
 jian-skills.workspace = true
 jian-store.workspace = true

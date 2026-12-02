@@ -1,6 +1,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod browser;
+mod computer;
 mod gateway;
 mod notices;
 #[cfg(unix)]
@@ -12,6 +13,9 @@ use jian::desktop::Working;
 use tauri::{Manager, RunEvent, WindowEvent};
 
 fn main() {
+    if computer::helps() {
+        return;
+    }
     #[cfg(unix)]
     path::take();
     jian::desktop::init_observability();
@@ -35,6 +39,8 @@ fn main() {
             window::drawn,
             notices::notifies,
             notices::set_notifies,
+            computer::computer_allowed,
+            computer::computer_ask,
             browser::browser_state,
             browser::browser_go,
             browser::browser_act,
@@ -68,7 +74,9 @@ fn main() {
             notices::start(app.handle(), working.ends());
             browser::start(app.handle())?;
             let pages = app.path().app_cache_dir()?.join("pages");
-            app.manage(gateway::Gateway::start(working, &pages)?);
+            let computer = computer::make()?;
+            computer::start(app.handle(), &computer);
+            app.manage(gateway::Gateway::start(working, &pages, computer)?);
             Ok(())
         })
         .on_window_event(|window, event| match event {

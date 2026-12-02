@@ -5,19 +5,20 @@
 //! the first such tool is called) and whether a person must allow the call.
 
 use std::collections::HashMap;
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Instant;
 
 use futures_util::future::BoxFuture;
 #[cfg(feature = "machines")]
 use jian_exec::Place;
 use jian_exec::{ExecError, Executor, Machine, Scope};
-use jian_llm::ToolSpec;
+use jian_llm::{Part, TextBlock, ToolSpec};
 use jian_skills::RunSkills;
 use jian_store::{AgentId, Database, TenantCtx, ThreadId};
 use serde_json::Value;
 
 use crate::guard::Guarded;
+use crate::in_run::THE_SCREEN;
 use crate::run::RunEvents;
 
 /// The machine of one run, woken the first time a tool asks for it and never twice.
@@ -38,6 +39,8 @@ pub struct MachineSlot {
     /// Background commands this run started. Only the run that started one can read or stop it:
     /// ids are numbered here and a log is named after the run's own counter and the clock.
     jobs: Mutex<Vec<Job>>,
+    /// Pictures a tool of this step took, for the model: a result holds none.
+    seen: Mutex<Vec<Part>>,
 }
 
 /// A command left running in the background of the run's machine.
@@ -64,7 +67,24 @@ impl MachineSlot {
             base_ms: 0,
             versions: Mutex::default(),
             jobs: Mutex::default(),
+            seen: Mutex::default(),
         }
+    }
+
+    /// Shows the model a picture of the screen, in base64, after what the calls of the step return.
+    pub fn show(&self, media_type: &str, data: String) {
+        if let Ok(mut seen) = self.seen.lock() {
+            seen.push(Part::Text(TextBlock::new(THE_SCREEN)));
+            seen.push(Part::Image {
+                media_type: media_type.to_owned(),
+                data,
+            });
+        }
+    }
+
+    pub(crate) fn take_seen(&self) -> Vec<Part> {
+        let mut seen = self.seen.lock().unwrap_or_else(PoisonError::into_inner);
+        std::mem::take(&mut *seen)
     }
 
     pub(crate) fn version(&self, path: &str) -> Option<f64> {

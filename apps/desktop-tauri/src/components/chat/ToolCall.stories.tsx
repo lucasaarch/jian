@@ -153,3 +153,20 @@ export const Unreadable: Story = {
     ]);
   },
 };
+
+/** On the screen it says what was done there, and what was typed or pressed. */
+export const OnTheScreen: Story = {
+  args: { use: use('computer', { action: 'type', text: 'Quarterly report\nsecond line' }) },
+  play: async ({ canvas }) => {
+    await expect(canvas.getByRole('button', { name: /Typed/ })).toHaveTextContent(
+      'TypedQuarterly report',
+    );
+  },
+};
+
+export const LookedAtTheScreen: Story = {
+  args: { use: use('computer', { action: 'screenshot' }, { result: '1470x956 pixels' }) },
+  play: async ({ canvas }) => {
+    await expect(canvas.getByRole('button', { name: /Looked at the screen/ })).toBeVisible();
+  },
+};

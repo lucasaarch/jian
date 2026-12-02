@@ -214,6 +214,12 @@ pub fn set_favorite(name: &str, url: &str, title: &str, on: bool) {
     }
 }
 
+/// Where the tip of the agent's pointer is over the page in front, from its top left, when it is there.
+#[must_use]
+pub fn pointer(name: &str) -> Option<(f64, f64)> {
+    tabs::front(name)?.pointer_tip()
+}
+
 /// Takes a page out of the recent ones.
 pub fn forget(name: &str, url: &str) {
     tabs::forget(name, url);

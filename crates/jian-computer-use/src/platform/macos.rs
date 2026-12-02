@@ -2,7 +2,9 @@
 //! wants the main thread and its run loop, so the requests are read on another thread and each
 //! one runs on the main thread, in order.
 
+pub mod drawn;
 mod input;
+pub mod person;
 mod pointer;
 
 use std::cell::RefCell;

@@ -1,10 +1,10 @@
 //! The local gateway, which lives as long as the app and not as its window.
 
 use std::path::Path;
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex};
 use std::thread::JoinHandle;
 
-use jian::desktop::Working;
+use jian::desktop::{Computer, Working};
 use tauri::{AppHandle, Manager};
 use tokio_util::sync::CancellationToken;
 
@@ -17,7 +17,11 @@ pub struct Gateway {
 impl Gateway {
     /// On the thread of the windows. `folder` is where the system's web view may keep the pages of
     /// the agents.
-    pub fn start(working: Working, folder: &Path) -> std::io::Result<Self> {
+    pub fn start(
+        working: Working,
+        folder: &Path,
+        computer: Arc<Computer>,
+    ) -> std::io::Result<Self> {
         let shutdown = CancellationToken::new();
         let task_shutdown = shutdown.clone();
         // Its pages live on this thread, which waits for the gateway once it is told to end.
@@ -40,6 +44,7 @@ impl Gateway {
                     task_shutdown,
                     working,
                     browser,
+                    computer,
                 ));
                 if let Err(error) = result {
                     tracing::error!(%error, "the local Jian gateway stopped");

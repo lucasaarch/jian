@@ -12,13 +12,14 @@ use std::sync::Arc;
 
 use futures_util::future::BoxFuture;
 use jian_browser::act::{Act, Look};
-use jian_browser::{Browser, Format, NetworkPolicy, Read, Sessions};
+use jian_browser::{Browser, Format, NetworkPolicy, Read, Sessions, Who};
 use jian_core::ArtifactKind;
 use jian_llm::ToolSpec;
 use jian_runtime::{BROWSER, Family, Tool, ToolEnv};
 use serde_json::{Value, json};
 use tokio::sync::Semaphore;
 
+use crate::pointer::AgentPointer;
 use crate::{ArtifactRenderer, RenderFormat};
 
 /// The names of the browser tools.
@@ -279,7 +280,12 @@ impl Tool for ActOn {
             let act: Act = serde_json::from_value(input.clone())
                 .map_err(|e| format!("that is not something to do on a page: {e}"))?;
             let (key, name) = (key(env), name(env));
-            let done = self.sessions.act(&key, &name, env.run, &act).await;
+            let pointer = AgentPointer::of(env.db, env.ctx, env.agent).await;
+            let who = Who {
+                name: pointer.name,
+                color: pointer.color,
+            };
+            let done = self.sessions.act(&key, &name, env.run, &act, &who).await;
             let seen = done.map_err(|e| e.to_string())?;
             Ok(seen.as_ref().map_or_else(|| NOTHING.to_owned(), listed))
         })

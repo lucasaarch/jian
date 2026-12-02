@@ -11,6 +11,7 @@ tauri-build.workspace = true
 
 [dependencies]
 jian = { workspace = true, features = ["local"] }
+jian-computer-use.workspace = true
 jian-webview.workspace = true
 keepawake.workspace = true
 serde.workspace = true
@@ -24,6 +25,7 @@ tokio-util.workspace = true
 
 [target.'cfg(target_os = "macos")'.dependencies]
 mac-usernotifications.workspace = true
+objc2.workspace = true
 
 [target.'cfg(not(target_os = "macos"))'.dependencies]
 notify-rust.workspace = true

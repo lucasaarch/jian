@@ -8,6 +8,7 @@ use jian_browser::act::Input;
 use jian_browser::read::{self, Evaluates};
 use jian_browser::{
     Browser, BrowserError, COMMAND_TIMEOUT_MS, NAVIGATION_TIMEOUT_MS, NetworkPolicy, Page, Session,
+    Who,
 };
 use serde_json::Value;
 use tokio::sync::oneshot;
@@ -239,6 +240,16 @@ impl Session for WebSession {
             })
             .await
         })
+    }
+
+    fn dress(&mut self, who: &Who) {
+        let (id, who) = (self.id, who.clone());
+        system::on_main(move || system::dress(id, &who));
+    }
+
+    fn leave(&mut self) {
+        let id = self.id;
+        system::on_main(move || system::leave(id));
     }
 
     fn rest(&mut self) -> BoxFuture<'_, Option<String>> {
