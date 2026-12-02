@@ -2918,6 +2918,7 @@ dependencies = [
  "futures-util",
  "jian-plugin-api",
  "serde_json",
+ "tokio",
 ]
 
 [[package]]

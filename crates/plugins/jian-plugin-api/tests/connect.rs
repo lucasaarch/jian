@@ -7,9 +7,9 @@ use std::sync::Mutex;
 
 use futures_util::future::BoxFuture;
 use jian_plugin_api::{
-    AccountContext, AccountId, AccountRef, ConnectContext, ConnectFinish, ConnectHost,
+    AccountContext, AccountId, AccountRef, AgentEvent, ConnectContext, ConnectFinish, ConnectHost,
     ConnectStart, HostError, HttpRequest, HttpResponse, NewAccount, PendingConnect, Permission,
-    Plugin, PluginError, Secret, ToolDef, ToolError,
+    Plugin, PluginError, PluginHost, Secret, SecretChange, ToolDef, ToolError,
 };
 use serde_json::{Value, json};
 
@@ -152,6 +152,121 @@ async fn a_plugin_without_connect_answers_unsupported() {
     let ctx = ConnectContext::new(&host, &[]);
     assert!(matches!(
         Bare.connect_start(&ctx, start()).await,
+        Err(PluginError::Unsupported)
+    ));
+}
+
+/// A plugin with connect-less defaults and exactly the permissions a test names.
+struct Plain(&'static [Permission]);
+
+impl Plugin for Plain {
+    fn id(&self) -> &'static str {
+        "plain"
+    }
+    fn name(&self) -> &'static str {
+        "Plain"
+    }
+    fn kinds(&self) -> &'static [&'static str] {
+        &["token"]
+    }
+    fn permissions(&self) -> &'static [Permission] {
+        self.0
+    }
+    fn tools(&self, _account: &AccountRef) -> Vec<ToolDef> {
+        Vec::new()
+    }
+    fn call<'a>(
+        &'a self,
+        _ctx: &'a AccountContext<'a>,
+        _tool: &'a str,
+        _input: &'a Value,
+    ) -> BoxFuture<'a, Result<String, ToolError>> {
+        Box::pin(async { Ok(String::new()) })
+    }
+}
+
+/// A plugin host that implements none of the optional doors (no claims).
+struct BareHost;
+
+impl PluginHost for BareHost {
+    fn secret<'a>(
+        &'a self,
+        _account: &'a AccountId,
+    ) -> BoxFuture<'a, Result<Option<Secret>, HostError>> {
+        Box::pin(async { Ok(None) })
+    }
+    fn update_secret<'a>(
+        &'a self,
+        _account: &'a AccountId,
+        _change: SecretChange<'a>,
+    ) -> BoxFuture<'a, Result<bool, HostError>> {
+        Box::pin(async { Ok(false) })
+    }
+    fn http(&self, _request: HttpRequest) -> BoxFuture<'_, Result<HttpResponse, HostError>> {
+        Box::pin(async { Err(HostError::Failed("no network".to_owned())) })
+    }
+    fn emit<'a>(
+        &'a self,
+        _account: &'a AccountId,
+        _event: AgentEvent,
+    ) -> BoxFuture<'a, Result<(), HostError>> {
+        Box::pin(async { Ok(()) })
+    }
+}
+
+fn account() -> AccountRef {
+    AccountRef {
+        id: AccountId::new("acc-1"),
+        plugin: "plain".to_owned(),
+        kind: "token".to_owned(),
+        name: "Mine".to_owned(),
+        config: json!({}),
+    }
+}
+
+#[tokio::test]
+async fn claim_once_without_the_permission_is_refused() {
+    let (host, account) = (BareHost, account());
+    let ctx = AccountContext::new(&host, &account, &[]);
+    assert!(matches!(
+        ctx.claim_once("k").await,
+        Err(PluginError::NotPermitted(Permission::Claims))
+    ));
+}
+
+#[tokio::test]
+async fn claim_once_on_a_host_without_claims_is_refused_never_granted() {
+    let (host, account) = (BareHost, account());
+    let ctx = AccountContext::new(&host, &account, &[Permission::Claims]);
+    assert!(matches!(
+        ctx.claim_once("k").await,
+        Err(PluginError::Host(HostError::Refused(_)))
+    ));
+}
+
+#[tokio::test]
+async fn connect_http_without_the_permission_is_refused() {
+    let host = MemoryHost::default();
+    let ctx = ConnectContext::new(&host, &[]);
+    let request = HttpRequest {
+        method: "GET".to_owned(),
+        url: "http://example.invalid/".to_owned(),
+        headers: Vec::new(),
+        body: None,
+    };
+    assert!(matches!(
+        ctx.http(request).await,
+        Err(PluginError::NotPermitted(Permission::Http))
+    ));
+}
+
+#[tokio::test]
+async fn the_connect_finish_default_answers_unsupported() {
+    let host = MemoryHost::default();
+    let plugin = Plain(&[]);
+    let ctx = ConnectContext::new(&host, plugin.permissions());
+    assert!(matches!(
+        plugin.connect_finish(&ctx, finish()).await,
         Err(PluginError::Unsupported)
     ));
 }

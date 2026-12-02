@@ -1,5 +1,6 @@
 //! The routes and webhooks a plugin declares. Only the declaration: `jian-server` mounts them,
-//! checks the verification (or takes the relay's word for it), and then hands the plugin the verified request.
+//! checks the verification (or takes the relay's word for it), and then hands the plugin the
+//! verified request.
 
 /// An HTTP method a plugin route answers.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

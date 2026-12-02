@@ -23,7 +23,7 @@
 //! The routes and webhooks a plugin declares (`RouteDef`, `WebhookRequest`, `Plugin::routes`,
 //! `Plugin::handle`) exist only with `webhook-routes`; products compose that capability only into
 //! editions that provide externally reachable ingress. Ingress is relay-verified: the Jian relay
-//! checks the service's signature and forwards the request ([`Verification::Relay`]), so a
+//! checks the service's signature and forwards the request (`Verification::Relay`), so a
 //! gateway holds no webhook secret.
 //!
 //! # Connecting
