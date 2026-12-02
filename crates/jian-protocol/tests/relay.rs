@@ -404,6 +404,19 @@ fn debug_never_prints_a_secret() {
             }
         ),
     ];
+    let tunnel = LinkKind::Data {
+        data: S.as_bytes().to_vec(),
+    };
+    let wrapped = LinkFrame {
+        stream: 3,
+        kind: tunnel.clone(),
+    };
+    let tunnel_text = format!("{tunnel:?} {wrapped:?}");
+    assert!(tunnel_text.contains("data_len"));
+    assert!(
+        !tunnel_text.contains(S) && !tunnel_text.contains("115"),
+        "{tunnel_text}"
+    );
     for text in &rendered {
         assert!(!text.contains(S), "{text}");
     }

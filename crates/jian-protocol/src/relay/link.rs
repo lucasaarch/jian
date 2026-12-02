@@ -18,7 +18,8 @@
 //!   never opens a stream. Either side ends one with [`LinkKind::Close`]; its bytes travel as
 //!   [`LinkKind::Data`].
 //! - The enum is exhaustive on purpose: a new kind is a deliberate change that bumps
-//!   [`LINK_PROTOCOL_VERSION`].
+//!   [`LINK_PROTOCOL_VERSION`]. Version 1 is unreleased, so the wire may still change until the
+//!   first release without a bump; the rule applies from then on.
 //! - [`LinkFrame`] flattens [`LinkKind`] next to `stream`, and the kind is tagged by `type`. So
 //!   no variant may have a field named `stream` or `type`: serde would silently let one shadow
 //!   the other.
@@ -70,8 +71,8 @@ pub struct LinkFrame {
     pub kind: LinkKind,
 }
 
-/// What a [`LinkFrame`] says.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+/// What a [`LinkFrame`] says. Its `Debug` prints the length of tunnelled bytes, never the bytes.
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[cfg_attr(feature = "ts-export", ts(export))]
 #[serde(
     tag = "type",
@@ -136,6 +137,36 @@ pub enum LinkKind {
         /// Why it ended.
         reason: CloseReason,
     },
+}
+
+impl fmt::Debug for LinkKind {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Hello { version } => f.debug_struct("Hello").field("version", version).finish(),
+            Self::Ping { nonce } => f.debug_struct("Ping").field("nonce", nonce).finish(),
+            Self::Pong { nonce } => f.debug_struct("Pong").field("nonce", nonce).finish(),
+            Self::Event(event) => f.debug_tuple("Event").field(event).finish(),
+            Self::Ack { id } => f.debug_struct("Ack").field("id", id).finish(),
+            Self::Unbound {
+                provider,
+                tenant,
+                external_id,
+                reason,
+            } => f
+                .debug_struct("Unbound")
+                .field("provider", provider)
+                .field("tenant", tenant)
+                .field("external_id", external_id)
+                .field("reason", reason)
+                .finish(),
+            Self::Open { route } => f.debug_struct("Open").field("route", route).finish(),
+            Self::Data { data } => f
+                .debug_struct("Data")
+                .field("data_len", &data.len())
+                .finish(),
+            Self::Close { reason } => f.debug_struct("Close").field("reason", reason).finish(),
+        }
+    }
 }
 
 /// What happened to a binding, as [`LinkKind::Unbound`] says it.

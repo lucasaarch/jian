@@ -5,7 +5,7 @@ import type { RelayEvent } from "./RelayEvent";
 import type { UnboundReason } from "./UnboundReason";
 
 /**
- * What a [`LinkFrame`] says.
+ * What a [`LinkFrame`] says. Its `Debug` prints the length of tunnelled bytes, never the bytes.
  */
 export type LinkKind = { "type": "hello", 
 /**
