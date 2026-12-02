@@ -13,7 +13,8 @@
 //! Every account of a plugin has a [`Scope`]: `shared` (every agent of the workspace) or
 //! `agents` (only those listed). [`PluginRegistry::resolve`] is the one place that decides, for
 //! one agent, which accounts it reaches and which tools they give. A tool of an account the
-//! agent does not reach is not in the list, under any name.
+//! agent does not reach is not in the list, under any name; nor is one the agent switched off,
+//! nor a tool it did not choose ([`Choice`]).
 //!
 //! # Capabilities
 //!
@@ -33,7 +34,7 @@ mod route;
 mod secret;
 mod tool;
 
-pub use account::{AccountId, AccountRef, AgentId, Scope, ScopedAccount};
+pub use account::{AccountId, AccountRef, AgentId, Choice, Scope, ScopedAccount};
 pub use error::{HostError, PluginError, ToolError};
 pub use host::{AccountContext, AgentEvent, HttpRequest, HttpResponse, PluginHost, SecretChange};
 pub use plugin::{Permission, Plugin, Readiness};

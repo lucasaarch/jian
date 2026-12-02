@@ -6,7 +6,7 @@ use std::sync::{Arc, Mutex};
 
 use futures_util::future::BoxFuture;
 use jian_plugin_api::{
-    AccountContext, AccountId, AccountRef, AgentEvent, AgentId, HostError, HttpRequest,
+    AccountContext, AccountId, AccountRef, AgentEvent, AgentId, Choice, HostError, HttpRequest,
     HttpResponse, Permission, Plugin, PluginError, PluginHost, PluginRegistry, Scope,
     ScopedAccount, Secret, ToolDef, ToolError,
 };
@@ -136,6 +136,7 @@ fn account(id: &str, plugin: &str, name: &str, scope: Scope) -> ScopedAccount {
             config: json!({}),
         },
         scope,
+        choice: Choice::default(),
     }
 }
 
@@ -275,6 +276,53 @@ fn two_workspace_accounts_of_the_same_name_still_get_a_suffix() {
             "probe__wiki_2__change",
         ]
     );
+}
+
+fn chosen(mut scoped: ScopedAccount, enabled: bool, tools: Option<&[&str]>) -> ScopedAccount {
+    scoped.choice = Choice {
+        enabled,
+        tools: tools.map(|list| list.iter().map(|t| (*t).to_owned()).collect()),
+    };
+    scoped
+}
+
+#[test]
+fn an_account_switched_off_gives_nothing_to_that_agent() {
+    let accounts = [chosen(
+        account("ws", "probe", "Docs", Scope::Shared),
+        false,
+        None,
+    )];
+    assert!(registry().resolve(&AgentId::new("a"), &accounts).is_empty());
+    assert!(registry().offered(&AgentId::new("a"), &accounts).is_empty());
+}
+
+#[test]
+fn an_own_account_switched_off_gives_the_workspaces_back() {
+    let accounts = [
+        account("ws", "probe", "Docs", Scope::Shared),
+        chosen(mine("own", "docs", &["a"]), false, None),
+    ];
+    let tools = registry().resolve(&AgentId::new("a"), &accounts);
+    assert_eq!(names(&tools), ["probe__docs__look", "probe__docs__change"]);
+    assert_eq!(owners(&tools), ["ws", "ws"]);
+}
+
+#[test]
+fn only_the_tools_chosen_are_given() {
+    let accounts = [chosen(
+        account("ws", "probe", "Docs", Scope::Shared),
+        true,
+        Some(&["look", "not-a-tool"]),
+    )];
+    let tools = registry().resolve(&AgentId::new("a"), &accounts);
+    assert_eq!(names(&tools), ["probe__docs__look"]);
+    let none = [chosen(
+        account("ws", "probe", "Docs", Scope::Shared),
+        true,
+        Some(&[]),
+    )];
+    assert!(registry().resolve(&AgentId::new("a"), &none).is_empty());
 }
 
 #[test]

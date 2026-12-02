@@ -2,7 +2,7 @@ import type { ConnectorAccountView } from '@jian/protocol';
 import type { Meta, StoryObj } from '@storybook/react-vite';
 import { expect, mocked, screen, userEvent, waitFor, within } from 'storybook/test';
 import * as api from '../../platform/mcpApi';
-import { server, theo, withReplacement } from '../../storybook/mcp';
+import { server, workspaceServers } from '../../storybook/mcp';
 import { choose, closed, mira, PageRoom, refusal } from '../../storybook/settings';
 import { mockThreads } from '../../storybook/threads';
 import { McpPage } from './McpPage';
@@ -13,7 +13,7 @@ let held: ConnectorAccountView[] = [];
 const meta = {
   title: 'Components/Settings/Mcp Page',
   component: McpPage,
-  args: { gatewayUrl: '', mode: 'local', agents: [mira, theo] },
+  args: { gatewayUrl: '', mode: 'local' },
   parameters: { layout: 'fullscreen' },
   decorators: [
     (Story) => (
@@ -26,7 +26,15 @@ const meta = {
     gateways += 1;
     args.gatewayUrl = `http://mcp-${gateways}.test`;
     mockThreads();
-    held = withReplacement();
+    // Mira's own is listed by the gateway too, and is not for this page.
+    held = [
+      ...workspaceServers(),
+      server({
+        id: 'account-wiki-mira',
+        name: 'Wiki',
+        scope: { type: 'agents', agents: [mira.id] },
+      }),
+    ];
     mocked(api.listMcpServers).mockImplementation(async () => held);
     mocked(api.createMcpServer).mockReset();
     mocked(api.createMcpServer).mockImplementation(async (_url, made) => {
@@ -47,13 +55,13 @@ const meta = {
 export default meta;
 type Story = StoryObj<typeof meta>;
 
-/** Mira's own Docs takes the place of the workspace's for Mira, and the page says so. */
-export const WithReplacement: Story = {
+/** Only the workspace's: what an agent has of its own is on the page of that agent. */
+export const OfTheWorkspace: Story = {
   play: async () => {
     const group = await screen.findByRole('region', { name: 'Servers' });
+    await expect(within(group).getByText('Docs')).toBeVisible();
     await expect(within(group).getByText('Tracker')).toBeVisible();
-    await expect(within(group).getByText('Mira')).toBeVisible();
-    await expect(within(group).getByText(/Takes the place of Docs/)).toBeVisible();
+    await expect(within(group).queryByText('Wiki')).toBeNull();
   },
 };
 
@@ -162,18 +170,13 @@ export const Renames: Story = {
   },
 };
 
-export const OnlySome: Story = {
-  play: async ({ args }) => {
+/** Who gets it is not asked: each agent switches it on or off for itself. */
+export const NoSayOnWho: Story = {
+  play: async () => {
     await choose('Tracker', 'Edit');
-    await userEvent.click(await screen.findByRole('button', { name: 'Only some' }));
-    await userEvent.click(screen.getByRole('switch', { name: 'Theo' }));
-    await userEvent.click(screen.getByRole('button', { name: 'Save' }));
-    await waitFor(() =>
-      expect(api.updateMcpServer).toHaveBeenCalledWith(args.gatewayUrl, 'account-tracker', {
-        name: null,
-        scope: { type: 'agents', agents: [theo.id] },
-      }),
-    );
+    await expect(await screen.findByRole('textbox', { name: 'Name' })).toBeVisible();
+    await expect(screen.queryByText('Who gets it')).toBeNull();
+    await expect(screen.queryByRole('button', { name: 'Only some' })).toBeNull();
   },
 };
 

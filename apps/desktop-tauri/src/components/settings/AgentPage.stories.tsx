@@ -31,9 +31,7 @@ const meta = {
   parameters: { layout: 'fullscreen' },
   args: {
     gatewayUrl: '',
-    mode: 'local',
     agent: mira,
-    agents: [mira, theo],
     onGo: fn(),
     onArchived: fn(),
   },
@@ -172,6 +170,7 @@ export const LeadsOn: Story = {
     for (const [name, part] of [
       [/^Memories/, 'memories'],
       [/^Skills/, 'skills'],
+      [/^MCP/, 'mcp'],
       [/^Schedules/, 'schedules'],
     ] as const) {
       await userEvent.click(await screen.findByRole('button', { name }));

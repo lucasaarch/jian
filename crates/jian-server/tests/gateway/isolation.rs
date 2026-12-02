@@ -288,6 +288,16 @@ const ROUTE_TESTS: &[(&str, &str)] = &[
     ("PUT /v1/agents/{id}/proactivity", WAKE_TEST),
     ("GET /v1/agents/{id}/skills", SKILLS_TEST),
     ("PUT /v1/agents/{id}/skills/{name}", SKILLS_TEST),
+    ("GET /v1/agents/{id}/mcp-servers", AGENT_MCP_TEST),
+    ("PUT /v1/agents/{id}/mcp-servers/{account}", AGENT_MCP_TEST),
+    (
+        "GET /v1/agents/{id}/mcp-servers/{account}/tools",
+        AGENT_MCP_TEST,
+    ),
+    (
+        "PUT /v1/agents/{id}/mcp-servers/{account}/tools",
+        AGENT_MCP_TEST,
+    ),
     (
         "PUT /v1/agents/{id}/memories/{key}/links/{other}",
         MEMORIES_TEST,
@@ -445,6 +455,9 @@ const THREAD_MACHINE_TEST: &str =
 const AGENT_MODEL_TEST: &str = "an_agents_model_is_out_of_reach_of_another_tenant";
 const CONNECTORS_TEST: &str = "connector_accounts_of_the_other_tenant_are_out_of_reach";
 const SKILLS_TEST: &str = "skills_of_the_other_tenant_are_out_of_reach";
+/// The test that shows tenant B reads and chooses nothing about the MCP servers of tenant A's
+/// agents.
+const AGENT_MCP_TEST: &str = "the_mcp_servers_of_an_agent_of_the_other_tenant_are_out_of_reach";
 /// The test that shows an installation tenant A adds is not listed for tenant B, and that a
 /// name tenant A uses is free for tenant B.
 const GITHUB_CREATE_TEST: &str =

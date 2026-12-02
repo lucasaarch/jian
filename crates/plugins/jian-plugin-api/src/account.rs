@@ -78,11 +78,43 @@ impl Scope {
     }
 }
 
-/// An account with the scope that says who reaches it.
+/// What the agent being resolved chose about an account it reaches. The default, no choice
+/// made, is the account on with every tool.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Choice {
+    /// Off: the agent gets nothing from the account, and it hides no other account.
+    pub enabled: bool,
+    /// The plugin's tool names the agent may have; `None` is every one. An empty list is none.
+    pub tools: Option<Vec<String>>,
+}
+
+impl Default for Choice {
+    fn default() -> Self {
+        Self {
+            enabled: true,
+            tools: None,
+        }
+    }
+}
+
+impl Choice {
+    /// Whether the agent may have the tool the plugin calls `tool`.
+    #[must_use]
+    pub fn allows(&self, tool: &str) -> bool {
+        self.tools
+            .as_ref()
+            .is_none_or(|list| list.iter().any(|name| name == tool))
+    }
+}
+
+/// An account with the scope that says who reaches it, and what the agent being resolved chose
+/// about it.
 #[derive(Clone, Debug, PartialEq)]
 pub struct ScopedAccount {
     /// The account.
     pub account: AccountRef,
     /// Who reaches it.
     pub scope: Scope,
+    /// What that agent chose: the choice is per agent, so a list is made for one agent.
+    pub choice: Choice,
 }

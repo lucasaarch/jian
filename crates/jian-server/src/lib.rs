@@ -59,6 +59,7 @@
 mod account_models;
 mod accounts;
 mod agent_events;
+mod agent_mcp;
 mod agent_model;
 mod agents;
 mod artifact_events;
@@ -362,6 +363,10 @@ pub const ROUTES: &[&str] = &[
     "GET /v1/skills/{name}/versions (a member)",
     "GET /v1/agents/{id}/skills (a member who sees the agent)",
     "PUT /v1/agents/{id}/skills/{name} (a member who manages the agent)",
+    "GET /v1/agents/{id}/mcp-servers (a member who sees the agent)",
+    "PUT /v1/agents/{id}/mcp-servers/{account} (a member who manages the agent)",
+    "GET /v1/agents/{id}/mcp-servers/{account}/tools (a member who manages the agent)",
+    "PUT /v1/agents/{id}/mcp-servers/{account}/tools (a member who manages the agent)",
     "GET /v1/projects (a member: the ones they see)",
     "POST /v1/projects (a member)",
     "GET /v1/projects/{id} (a member who sees it)",
@@ -800,6 +805,12 @@ pub fn router_with(state: AppState, extra: Router<AppState>) -> Router {
         )
         .route("/v1/agents/{id}/skills", get(skills::agent_list))
         .route("/v1/agents/{id}/skills/{name}", put(skills::agent_set))
+        .route("/v1/agents/{id}/mcp-servers", get(agent_mcp::list))
+        .route("/v1/agents/{id}/mcp-servers/{account}", put(agent_mcp::set))
+        .route(
+            "/v1/agents/{id}/mcp-servers/{account}/tools",
+            get(agent_mcp::tools).put(agent_mcp::set_tools),
+        )
         .route("/v1/usage", get(usage::get))
         .route("/v1/usage/daily", get(usage::daily))
         .route("/v1/threads/{id}/context", get(usage::context))

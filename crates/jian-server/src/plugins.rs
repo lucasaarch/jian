@@ -26,7 +26,7 @@ use std::time::Duration;
 use futures_util::future::{BoxFuture, join_all};
 use jian_llm::ToolSpec;
 use jian_plugin_api::{
-    AccountContext, AccountId, AccountRef, AgentEvent, AgentId, HostError, HttpRequest,
+    AccountContext, AccountId, AccountRef, AgentEvent, AgentId, Choice, HostError, HttpRequest,
     HttpResponse, Plugin, PluginHost, PluginRegistry, Readiness, ResolvedTool, Scope,
     ScopedAccount, Secret, SecretChange,
 };
@@ -119,7 +119,27 @@ impl Plugins {
                 return Vec::new();
             }
         };
-        let scoped: Vec<ScopedAccount> = accounts.iter().map(scoped).collect();
+        // Without the choices the run would get what the agent switched off: it gets nothing.
+        let choices = match db.agent_connector_choices(ctx, agent).await {
+            Ok(choices) => choices,
+            Err(error) => {
+                tracing::warn!(%error, "could not read a run's connector choices; giving it none");
+                return Vec::new();
+            }
+        };
+        let scoped: Vec<ScopedAccount> = accounts
+            .iter()
+            .map(|account| {
+                let mut item = scoped(account);
+                if let Some(choice) = choices.iter().find(|c| c.account == account.id) {
+                    item.choice = Choice {
+                        enabled: choice.enabled,
+                        tools: choice.tools.clone(),
+                    };
+                }
+                item
+            })
+            .collect();
         let me = AgentId::new(agent.as_str());
         self.prepare(db, ctx, &me, &scoped).await;
         let mut tools: Vec<Arc<dyn Tool>> = self
@@ -143,14 +163,15 @@ impl Plugins {
             .collect();
         // Git is not a tool of the plugin: it runs on the run's machine, which a plugin's tool
         // never reaches. One tool serves every installation the agent reaches.
-        let installations: Vec<AccountRef> = scoped
-            .iter()
-            .filter(|s| {
-                s.scope.reaches(&me)
-                    && s.account.plugin == jian_plugin_github::GITHUB_ID
+        let installations: Vec<AccountRef> = self
+            .registry
+            .offered(&me, &scoped)
+            .into_iter()
+            .filter(|(s, _)| {
+                s.account.plugin == jian_plugin_github::GITHUB_ID
                     && s.account.kind == jian_plugin_github::KIND_INSTALLATION
             })
-            .map(|s| s.account.clone())
+            .map(|(s, _)| s.account.clone())
             .collect();
         if !installations.is_empty()
             && let Some(plugin) = self.registry.get(jian_plugin_github::GITHUB_ID)
@@ -173,15 +194,10 @@ impl Plugins {
         agent: &AgentId,
         accounts: &[ScopedAccount],
     ) {
-        let jobs = accounts.iter().filter_map(|scoped| {
-            if !scoped.scope.reaches(agent) {
-                return None;
-            }
+        // Only what the agent will get: a server it switched off is not contacted for it.
+        let offered = self.registry.offered(agent, accounts);
+        let jobs = offered.into_iter().filter_map(|(scoped, plugin)| {
             let account = &scoped.account;
-            let plugin = self.registry.get(&account.plugin)?;
-            if !plugin.kinds().contains(&account.kind.as_str()) {
-                return None;
-            }
             match (plugin.readiness(account), &self.behind) {
                 (Readiness::Ready, _) => None,
                 (Readiness::Stale, Some((db, closing))) => {
@@ -261,6 +277,25 @@ impl Plugins {
             .filter(|plugin| plugin.kinds().contains(&account.kind.as_str()))
             .ok_or_else(|| "no plugin of this build runs this kind of account".to_owned())?;
         self.prepare_one(db, ctx, plugin, &scoped.account).await
+    }
+
+    /// The tools `account` offers, by the plugin's own names with what the model reads of each:
+    /// what a person picks from when choosing the ones an agent gets. Empty for an account whose
+    /// plugin is not in this build or whose list has not been read ([`probe`](Self::probe) reads
+    /// it).
+    #[must_use]
+    pub fn account_tools(&self, account: &ConnectorAccount) -> Vec<(String, String)> {
+        let account = scoped(account).account;
+        self.registry
+            .get(&account.plugin)
+            .map(|plugin| {
+                plugin
+                    .tools(&account)
+                    .into_iter()
+                    .map(|def| (def.name.to_owned(), def.description))
+                    .collect()
+            })
+            .unwrap_or_default()
     }
 
     /// Starts the OAuth login of an MCP account and returns the address to send the person to.
@@ -518,6 +553,7 @@ pub(crate) fn scoped(account: &ConnectorAccount) -> ScopedAccount {
                 Scope::Agents(list.iter().map(|a| AgentId::new(a.as_str())).collect())
             }
         },
+        choice: Choice::default(),
     }
 }
 

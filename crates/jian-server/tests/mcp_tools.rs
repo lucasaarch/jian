@@ -371,6 +371,71 @@ async fn a_server_gives_its_tools_only_to_the_agents_that_reach_it_and_a_call_re
 }
 
 #[tokio::test]
+async fn a_server_switched_off_or_a_tool_left_out_for_an_agent_never_reaches_its_run() {
+    let test = TestDb::start(env!("CARGO_TARGET_TMPDIR")).await;
+    let side = TwoTenants::seed(&test.db).await.a;
+    let (a, b) = (bot(&test, &side).await, bot(&test, &side).await);
+    let (fake, url) = serve().await;
+    let docs = mcp_account(
+        &test,
+        &side,
+        "docs",
+        http_config(&url),
+        ConnectorScope::Shared,
+    )
+    .await;
+    let all = ["mcp__docs__broken", "mcp__docs__lookup", "mcp__docs__write"];
+
+    // Off for `a`: no tool, and the server is not even asked for its list on its behalf.
+    assert!(
+        test.db
+            .set_agent_connector_enabled(&side.ctx, &a.id, &docs.id, false)
+            .await
+            .unwrap()
+    );
+    assert!(
+        tools_of(&test, &side, &a, RunOrigin::Message, true)
+            .await
+            .is_empty()
+    );
+    assert!(fake.authorizations.lock().unwrap().is_empty());
+    // `b` still has all of them: the choice is the agent's.
+    assert_eq!(
+        tools_of(&test, &side, &b, RunOrigin::Message, true).await,
+        all
+    );
+
+    // On again, but only `lookup`: the others are not offered to the model.
+    test.db
+        .set_agent_connector_enabled(&side.ctx, &a.id, &docs.id, true)
+        .await
+        .unwrap();
+    test.db
+        .set_agent_connector_tools(&side.ctx, &a.id, &docs.id, Some(&["lookup".to_owned()]))
+        .await
+        .unwrap();
+    assert_eq!(
+        tools_of(&test, &side, &a, RunOrigin::Message, true).await,
+        ["mcp__docs__lookup"]
+    );
+    assert_eq!(
+        tools_of(&test, &side, &b, RunOrigin::Message, true).await,
+        all
+    );
+
+    // Back to every tool.
+    test.db
+        .set_agent_connector_tools(&side.ctx, &a.id, &docs.id, None)
+        .await
+        .unwrap();
+    assert_eq!(
+        tools_of(&test, &side, &a, RunOrigin::Message, true).await,
+        all
+    );
+    test.stop().await;
+}
+
+#[tokio::test]
 async fn a_run_that_may_only_suggest_keeps_the_tools_that_say_they_only_read() {
     let test = TestDb::start(env!("CARGO_TARGET_TMPDIR")).await;
     let side = TwoTenants::seed(&test.db).await.a;

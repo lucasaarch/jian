@@ -76,34 +76,23 @@ impl PluginRegistry {
     /// renamed. Other agents still get the workspace's. Two accounts of the same level with the
     /// same name are both kept, the later as `name_2`. Which shadows which does not depend on the
     /// order of `accounts`.
+    ///
+    /// An account the agent switched off ([`Choice::enabled`](crate::Choice::enabled)) gives nothing and hides nothing:
+    /// the workspace's account of the same name is the agent's again. Of an account that is on,
+    /// only the tools its [`Choice::tools`](crate::Choice::tools) lists are given.
     #[must_use]
     pub fn resolve(&self, agent: &AgentId, accounts: &[ScopedAccount]) -> Vec<ResolvedTool> {
-        let usable: Vec<(&ScopedAccount, &Arc<dyn Plugin>)> = accounts
-            .iter()
-            .filter(|scoped| scoped.scope.reaches(agent))
-            .filter_map(|scoped| {
-                let plugin = self.get(&scoped.account.plugin)?;
-                plugin
-                    .kinds()
-                    .contains(&scoped.account.kind.as_str())
-                    .then_some((scoped, plugin))
-            })
-            .collect();
-        let own: Vec<&AccountRef> = usable
-            .iter()
-            .filter(|(scoped, _)| matches!(scoped.scope, Scope::Agents(_)))
-            .map(|(scoped, _)| &scoped.account)
-            .collect();
         let mut taken: Vec<String> = Vec::new();
         let mut resolved = Vec::new();
-        for (scoped, plugin) in usable {
+        for (scoped, plugin) in self.offered(agent, accounts) {
             let account = &scoped.account;
-            if scoped.scope == Scope::Shared && own.iter().any(|mine| shadows(mine, account)) {
-                continue;
-            }
             let slug = unique_slug(&account.name, plugin.id(), &taken);
             taken.push(format!("{}__{slug}", plugin.id()));
-            for def in plugin.tools(account) {
+            for def in plugin
+                .tools(account)
+                .into_iter()
+                .filter(|def| scoped.choice.allows(def.name))
+            {
                 let name = tool_name(plugin.id(), &slug, def.name);
                 if resolved.iter().any(|tool: &ResolvedTool| tool.name == name) {
                     continue;
@@ -117,6 +106,41 @@ impl PluginRegistry {
             }
         }
         resolved
+    }
+
+    /// The accounts `agent` gets something from, with their plugins, in the order of `accounts`:
+    /// the ones it reaches and has on, of a plugin this build carries and a kind it accepts,
+    /// less the workspace's that one of its own replaces. What [`resolve`](Self::resolve) gives
+    /// tools for, so a host that gets an account ready does so for these and no other.
+    #[must_use]
+    pub fn offered<'a>(
+        &'a self,
+        agent: &AgentId,
+        accounts: &'a [ScopedAccount],
+    ) -> Vec<(&'a ScopedAccount, &'a Arc<dyn Plugin>)> {
+        let usable: Vec<(&ScopedAccount, &Arc<dyn Plugin>)> = accounts
+            .iter()
+            .filter(|scoped| scoped.scope.reaches(agent) && scoped.choice.enabled)
+            .filter_map(|scoped| {
+                let plugin = self.get(&scoped.account.plugin)?;
+                plugin
+                    .kinds()
+                    .contains(&scoped.account.kind.as_str())
+                    .then_some((scoped, plugin))
+            })
+            .collect();
+        let own: Vec<&AccountRef> = usable
+            .iter()
+            .filter(|(scoped, _)| matches!(scoped.scope, Scope::Agents(_)))
+            .map(|(scoped, _)| &scoped.account)
+            .collect();
+        usable
+            .into_iter()
+            .filter(|(scoped, _)| {
+                scoped.scope != Scope::Shared
+                    || !own.iter().any(|mine| shadows(mine, &scoped.account))
+            })
+            .collect()
     }
 }
 

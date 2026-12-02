@@ -9,7 +9,7 @@ use std::collections::BTreeMap;
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
-use crate::connectors::ConnectorScopeView;
+use crate::connectors::{ConnectorAccountView, ConnectorScopeView};
 
 /// How a server is reached.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
@@ -89,4 +89,69 @@ pub struct FinishMcpLoginRequest {
     pub code: String,
     /// The `state` from the address the person came back to; it must be the one the login made.
     pub state: String,
+}
+
+/// A server an agent reaches, with what the agent chose about it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export)]
+#[serde(rename_all = "camelCase")]
+pub struct AgentMcpServerView {
+    /// The server: the workspace's, or one made for this agent.
+    #[serde(flatten)]
+    pub server: ConnectorAccountView,
+    /// The agent is offered it. A server nobody switched is on.
+    pub enabled: bool,
+    /// The tool names the agent may have from it; `null` is every one.
+    pub tools: Option<Vec<String>>,
+    /// For a workspace server: the id of the agent's own server that takes its place for the agent
+    /// (same name, switched on). `null` otherwise.
+    pub replaced_by: Option<String>,
+}
+
+/// `GET /v1/agents/{id}/mcp-servers`: the workspace's servers and the agent's own.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export)]
+#[serde(rename_all = "camelCase")]
+pub struct AgentMcpServersList {
+    /// The servers, oldest first.
+    pub items: Vec<AgentMcpServerView>,
+}
+
+/// `PUT /v1/agents/{id}/mcp-servers/{account}`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export)]
+#[serde(rename_all = "camelCase")]
+pub struct SetAgentMcpServerRequest {
+    /// Offer the server to the agent or not.
+    pub enabled: bool,
+}
+
+/// `PUT /v1/agents/{id}/mcp-servers/{account}/tools`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export)]
+#[serde(rename_all = "camelCase")]
+pub struct SetAgentMcpToolsRequest {
+    /// The tool names the agent may have; `null` or left out is every one.
+    #[serde(default)]
+    pub tools: Option<Vec<String>>,
+}
+
+/// A tool a server offers.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export)]
+#[serde(rename_all = "camelCase")]
+pub struct McpToolView {
+    /// The server's name for it, which a choice lists.
+    pub name: String,
+    /// What the model reads of it.
+    pub description: String,
+}
+
+/// `GET /v1/agents/{id}/mcp-servers/{account}/tools`: what the server offers.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export)]
+#[serde(rename_all = "camelCase")]
+pub struct McpToolsList {
+    /// The tools.
+    pub items: Vec<McpToolView>,
 }

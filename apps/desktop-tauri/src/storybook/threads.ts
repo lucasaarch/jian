@@ -15,7 +15,7 @@ import {
 } from '../platform/gatewayApi';
 import { followThreads } from '../platform/gatewaySocket';
 import { listMachines } from '../platform/machinesApi';
-import { listMcpServers } from '../platform/mcpApi';
+import { listAgentMcp, listMcpServers } from '../platform/mcpApi';
 import { listMemories } from '../platform/memoriesApi';
 import { listAgentSkills, listSkills } from '../platform/skillsApi';
 import * as api from '../platform/threadsApi';
@@ -166,6 +166,7 @@ export function mockThreads(messages: MessageView[] = [], runs: RunView[] = []) 
   mocked(listMachines).mockResolvedValue([]);
   mocked(listMemories).mockResolvedValue({ items: [], nextCursor: null });
   mocked(listMcpServers).mockResolvedValue([]);
+  mocked(listAgentMcp).mockResolvedValue({ items: [] });
   mocked(listSkills).mockResolvedValue({ items: [], limit: 60 });
   mocked(listAgentSkills).mockResolvedValue({ items: [] });
   mocked(readProactivity).mockResolvedValue({ mode: 'suggest' });

@@ -14,8 +14,11 @@ import { McpLoginDialog } from './McpLoginDialog';
 export interface Flow {
   /** Asks what a new server takes. For one agent alone when `only` is given. */
   add: (only?: AgentSummary) => void;
-  /** What the person may do to a server, which is nothing to one they may not manage. */
-  actionsOf: (server: ConnectorAccountView) => MenuAction[];
+  /**
+   * What the person may do to a server, which is nothing to one they may not manage. `extra` goes
+   * after Edit.
+   */
+  actionsOf: (server: ConnectorAccountView, extra?: MenuAction[]) => MenuAction[];
 }
 
 /**
@@ -24,12 +27,10 @@ export interface Flow {
  */
 export function McpFlow({
   gatewayUrl,
-  agents,
   stdio,
   children,
 }: {
   gatewayUrl: string;
-  agents: AgentSummary[];
   /** Whether a program may be run here: not in every gateway. */
   stdio: boolean;
   children: (flow: Flow) => ReactNode;
@@ -62,10 +63,11 @@ export function McpFlow({
       setOnly(agent);
       setAsking('add');
     },
-    actionsOf: (server) =>
+    actionsOf: (server, extra = []) =>
       server.canManage
         ? [
             { label: 'Edit', icon: Pencil, onSelect: () => ask(server, 'edit') },
+            ...extra,
             { label: 'Sign in', icon: LogIn, onSelect: () => signIn(server) },
             {
               label: 'Delete',
@@ -82,7 +84,6 @@ export function McpFlow({
       {children(flow)}
       <McpDialog
         open={asking === 'add'}
-        agents={agents}
         only={only}
         stdio={stdio}
         busy={add.isPending}
@@ -100,7 +101,6 @@ export function McpFlow({
       <McpEditDialog
         open={asking === 'edit'}
         server={chosen}
-        agents={agents}
         busy={change.isPending}
         onSave={(what) =>
           chosen && change.mutate({ id: chosen.id, ...what }, { onSuccess: () => setAsking(null) })

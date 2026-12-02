@@ -6,7 +6,11 @@ import {
   createMcpServer,
   deleteMcpServer,
   finishMcpLogin,
+  listAgentMcp,
   listMcpServers,
+  listMcpTools,
+  setAgentMcp,
+  setMcpTools,
   startMcpLogin,
   updateMcpServer,
 } from '../platform/mcpApi';
@@ -15,6 +19,44 @@ import { keys, messageOf } from './threadKeys';
 /** The MCP servers the person sees: the workspace's, and those of agents they see. */
 export const useMcpServers = (gatewayUrl: string) =>
   useQuery({ queryKey: keys.mcp(gatewayUrl), queryFn: () => listMcpServers(gatewayUrl) });
+
+/** The servers one agent reaches, and what it chose about each: on or off, and which tools. */
+export function useAgentMcp(gatewayUrl: string, agentId: string) {
+  const client = useQueryClient();
+  const queryKey = [...keys.mcp(gatewayUrl), 'agent', agentId];
+  const list = useQuery({
+    queryKey,
+    queryFn: async () => (await listAgentMcp(gatewayUrl, agentId)).items,
+  });
+  const shared = {
+    onError: (error: unknown) => {
+      toast.error(messageOf(error));
+    },
+    // Exact: the tools the server offers are not asked again for what was chosen.
+    onSettled: () => client.invalidateQueries({ queryKey, exact: true }),
+  };
+  const set = useMutation({
+    mutationFn: ({ id, enabled }: { id: string; enabled: boolean }) =>
+      setAgentMcp(gatewayUrl, agentId, id, enabled),
+    ...shared,
+  });
+  const saveTools = useMutation({
+    mutationFn: ({ id, tools }: { id: string; tools: string[] | null }) =>
+      setMcpTools(gatewayUrl, agentId, id, tools),
+    ...shared,
+  });
+  return { ...list, set, saveTools };
+}
+
+/** What a server offers, asked each time: it may have changed, or be away. */
+export const useMcpTools = (gatewayUrl: string, agentId: string, id: string | null) =>
+  useQuery({
+    queryKey: [...keys.mcp(gatewayUrl), 'agent', agentId, 'tools', id],
+    queryFn: async () => (await listMcpTools(gatewayUrl, agentId, id ?? '')).items,
+    enabled: id !== null,
+    retry: false,
+    gcTime: 0,
+  });
 
 export function useMcpActions(gatewayUrl: string) {
   const client = useQueryClient();

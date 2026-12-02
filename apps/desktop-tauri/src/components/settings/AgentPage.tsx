@@ -1,5 +1,5 @@
 import { Collapsible } from '@base-ui/react/collapsible';
-import type { AgentSummary, GatewayMode, UpdateAgentRequest } from '@jian/protocol';
+import type { AgentSummary, UpdateAgentRequest } from '@jian/protocol';
 import { useState } from 'react';
 import { useAgentSettings, useProactivity } from '../../hooks/useSettings';
 import { AgentFace } from '../AgentFace';
@@ -12,28 +12,21 @@ import { Page } from '../Page';
 import { RoleBadge } from '../RoleBadge';
 import { Switch } from '../Switch';
 import { TextareaField } from '../TextareaField';
-import { AgentMcpGroup } from './AgentMcpGroup';
 import { ChannelsGroup } from './ChannelsGroup';
 import { Group, Row, RowLink } from './parts';
 
 /** Pages of an agent's settings that are their own. */
-export type AgentPart = 'memories' | 'skills' | 'schedules';
+export type AgentPart = 'memories' | 'skills' | 'mcp' | 'schedules';
 
 /** Everything about one agent that the person may change. */
 export function AgentPage({
   gatewayUrl,
-  mode,
   agent,
-  agents,
   onGo,
   onArchived,
 }: {
   gatewayUrl: string;
-  /** What the gateway is: a program may be run only on the computer of the app. */
-  mode: GatewayMode;
   agent: AgentSummary;
-  /** All the agents, for who else may get an MCP server of this one's. */
-  agents: AgentSummary[];
   onGo: (part: AgentPart) => void;
   onArchived: () => void;
 }) {
@@ -51,13 +44,13 @@ export function AgentPage({
           note="What it may read when a task calls for it."
           onGo={() => onGo('skills')}
         />
+        <RowLink title="MCP" note="Servers that give it more tools." onGo={() => onGo('mcp')} />
         <RowLink
           title="Schedules"
           note="What it does at its time."
           onGo={() => onGo('schedules')}
         />
       </Group>
-      <AgentMcpGroup gatewayUrl={gatewayUrl} mode={mode} agent={agent} agents={agents} />
       <OnItsOwn gatewayUrl={gatewayUrl} agentId={agent.id} />
       <ChannelsGroup gatewayUrl={gatewayUrl} agentId={agent.id} />
       <Away gatewayUrl={gatewayUrl} agent={agent} onArchived={onArchived} />

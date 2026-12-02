@@ -1,8 +1,11 @@
 import type {
+  AgentMcpServersList,
+  AgentMcpServerView,
   ConnectorAccountsPage,
   ConnectorAccountView,
   CreateMcpServerRequest,
   McpLoginStart,
+  McpToolsList,
   UpdateConnectorAccountRequest,
 } from '@jian/protocol';
 import { request } from './gatewayApi';
@@ -29,6 +32,45 @@ export async function listMcpServers(gatewayUrl: string): Promise<ConnectorAccou
   } while (cursor);
   return servers;
 }
+
+const ofAgent = (agentId: string) => `/v1/agents/${encodeURIComponent(agentId)}/mcp-servers`;
+const ofAgentServer = (agentId: string, id: string) =>
+  `${ofAgent(agentId)}/${encodeURIComponent(id)}`;
+
+/** The servers one agent reaches, with whether each is on and which of its tools the agent has. */
+export const listAgentMcp = (gatewayUrl: string, agentId: string): Promise<AgentMcpServersList> =>
+  request(gatewayUrl, ofAgent(agentId));
+
+/** Switches a server on or off for one agent; nobody else's choice changes. */
+export const setAgentMcp = (
+  gatewayUrl: string,
+  agentId: string,
+  id: string,
+  enabled: boolean,
+): Promise<AgentMcpServerView> =>
+  request(gatewayUrl, ofAgentServer(agentId, id), {
+    method: 'PUT',
+    body: JSON.stringify({ enabled }),
+  });
+
+/** What the server offers. It is asked, so it fails when the server is away. */
+export const listMcpTools = (
+  gatewayUrl: string,
+  agentId: string,
+  id: string,
+): Promise<McpToolsList> => request(gatewayUrl, `${ofAgentServer(agentId, id)}/tools`);
+
+/** The tools the agent has from the server; `null` is every one. */
+export const setMcpTools = (
+  gatewayUrl: string,
+  agentId: string,
+  id: string,
+  tools: string[] | null,
+): Promise<AgentMcpServerView> =>
+  request(gatewayUrl, `${ofAgentServer(agentId, id)}/tools`, {
+    method: 'PUT',
+    body: JSON.stringify({ tools }),
+  });
 
 /** The gateway tries the server before it keeps it, and says why when it will not. */
 export const createMcpServer = (

@@ -10,6 +10,7 @@ import { ArtifactsPage } from './artifacts/ArtifactsPage';
 import { Button } from './Button';
 import { ConversationBrowser } from './browser/ConversationBrowser';
 import { AgentHome } from './chat/AgentHome';
+import { AgentMcpPage } from './settings/AgentMcpPage';
 import { AgentPage, type AgentPart } from './settings/AgentPage';
 import { AgentSkillsPage } from './settings/AgentSkillsPage';
 import { MemoriesPage } from './settings/MemoriesPage';
@@ -95,14 +96,7 @@ export function AppShell({
 
   const content = () => {
     if (settingsOpen)
-      return (
-        <SettingsContent
-          gatewayUrl={gatewayUrl}
-          mode={mode}
-          agents={agents}
-          page={part ?? 'general'}
-        />
-      );
+      return <SettingsContent gatewayUrl={gatewayUrl} mode={mode} page={part ?? 'general'} />;
     if (artifactsOpen && part)
       return (
         <ArtifactStage
@@ -138,14 +132,13 @@ export function AppShell({
       const own = selected.canManage ? page : undefined;
       if (own === 'memories') return <MemoriesPage {...about} />;
       if (own === 'schedules') return <SchedulesPage {...about} />;
+      if (own === 'mcp') return <AgentMcpPage {...about} mode={mode} />;
       if (own === 'skills')
         return <AgentSkillsPage {...about} onManage={() => navigation.go('settings/skills')} />;
       return (
         <AgentPage
           gatewayUrl={gatewayUrl}
-          mode={mode}
           agent={selected}
-          agents={agents}
           onGo={(to) => configure(selected.id, to)}
           onArchived={() => navigation.go(agents.find(({ id }) => id !== selected.id)?.id ?? '')}
         />

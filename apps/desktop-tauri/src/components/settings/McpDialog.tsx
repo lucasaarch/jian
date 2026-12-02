@@ -8,11 +8,9 @@ import { OverlayActions } from '../Overlay';
 import { Segmented } from '../Segmented';
 import { Switch } from '../Switch';
 import { TextareaField } from '../TextareaField';
-import { McpScopeField } from './McpScopeField';
 
 interface Props {
   open: boolean;
-  agents: AgentSummary[];
   /** The agent it is for, when it is added from the agent's page: no one else gets it. */
   only?: AgentSummary;
   /** Whether a program may be run here: not in every gateway. */
@@ -22,7 +20,7 @@ interface Props {
   onOpenChange: (open: boolean) => void;
 }
 
-/** What it takes to reach an MCP server, and who gets it. */
+/** What it takes to reach an MCP server, and who gets it: the workspace, or the one agent. */
 export function McpDialog(props: Props) {
   return (
     <Dialog
@@ -37,23 +35,21 @@ export function McpDialog(props: Props) {
 }
 
 /** Made anew each time the dialog opens, so it starts empty. */
-function Form({ agents, only, stdio, busy, onAdd, onOpenChange }: Props) {
+function Form({ only, stdio, busy, onAdd, onOpenChange }: Props) {
   const [form, setForm] = useState<McpForm>(emptyForm);
-  const [scope, setScope] = useState<ConnectorScopeView>({ type: 'shared' });
   const [problem, setProblem] = useState<string | null>(null);
   const edit = (change: Partial<McpForm>) => {
     setForm({ ...form, ...change });
     setProblem(null);
   };
-  const who: ConnectorScopeView = only ? { type: 'agents', agents: [only.id] } : scope;
-  const nobody = who.type === 'agents' && who.agents.length === 0;
+  const who: ConnectorScopeView = only ? { type: 'agents', agents: [only.id] } : { type: 'shared' };
 
   return (
     <form
       className="grid grid-cols-1 gap-4 p-7"
       onSubmit={(event) => {
         event.preventDefault();
-        if (busy || nobody) return;
+        if (busy) return;
         const made = requestOf(form, who);
         if ('problem' in made) setProblem(made.problem);
         else onAdd(made.request);
@@ -134,14 +130,11 @@ function Form({ agents, only, stdio, busy, onAdd, onOpenChange }: Props) {
           />
         </>
       )}
-      {only ? (
-        <p className="text-[13px] leading-relaxed text-muted">
-          Only {only.name} gets it. If the workspace has one of the same name, {only.name} uses this
-          one instead.
-        </p>
-      ) : (
-        <McpScopeField agents={agents} scope={scope} onChange={setScope} />
-      )}
+      <p className="text-[13px] leading-relaxed text-muted">
+        {only
+          ? `Only ${only.name} gets it. If the workspace has one of the same name, ${only.name} uses this one instead.`
+          : 'Every agent can get it. Each one switches it on or off for itself.'}
+      </p>
       {problem ? (
         <p role="alert" className="text-[13px] text-bad">
           {problem}
@@ -151,7 +144,7 @@ function Form({ agents, only, stdio, busy, onAdd, onOpenChange }: Props) {
         <Button type="button" variant="ghost" onClick={() => onOpenChange(false)}>
           Cancel
         </Button>
-        <Button type="submit" variant="primary" disabled={busy || nobody}>
+        <Button type="submit" variant="primary" disabled={busy}>
           {busy ? 'Trying it…' : 'Add'}
         </Button>
       </OverlayActions>

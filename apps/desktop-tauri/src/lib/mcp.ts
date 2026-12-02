@@ -1,55 +1,10 @@
-import type {
-  AgentSummary,
-  ConnectorAccountView,
-  ConnectorScopeView,
-  CreateMcpServerRequest,
-} from '@jian/protocol';
+import type { ConnectorScopeView, CreateMcpServerRequest } from '@jian/protocol';
 
 /**
  * Where the authorization server sends the person back to. Nothing of the app listens there: the
  * page does not load, and the address in the browser's bar, which has the code, is pasted back.
  */
 export const LOGIN_REDIRECT = 'http://127.0.0.1:1/jian/mcp';
-
-/** Whether `agent` gets the server: it is for the workspace, or lists the agent. */
-export const reaches = ({ scope }: ConnectorAccountView, agentId: string): boolean =>
-  scope.type === 'shared' || scope.agents.includes(agentId);
-
-/** What the servers an agent gets are, said once for the page of the agent. */
-export interface ForAgent {
-  server: ConnectorAccountView;
-  /** The agent's own server that takes its place: the one of the workspace is not used. */
-  replacedBy: ConnectorAccountView | null;
-  /** The workspace's servers this one of the agent's takes the place of. */
-  replaces: ConnectorAccountView[];
-}
-
-/** The servers an agent gets, the workspace's first. The gateway says which one replaces which. */
-export function forAgent(servers: ConnectorAccountView[], agentId: string): ForAgent[] {
-  const reached = servers.filter((one) => reaches(one, agentId));
-  const own = reached.filter(({ scope }) => scope.type === 'agents');
-  return [...reached.filter(({ scope }) => scope.type === 'shared'), ...own].map((server) => ({
-    server,
-    replacedBy: own.find(({ overrides }) => overrides.includes(server.id)) ?? null,
-    replaces: reached.filter(({ id }) => server.overrides.includes(id)),
-  }));
-}
-
-const list = (names: string[]) =>
-  names.length < 3
-    ? names.join(' and ')
-    : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`;
-
-/** Who gets a server, as it reads under its name. */
-export function whoGets(scope: ConnectorScopeView, agents: AgentSummary[]): string {
-  if (scope.type === 'shared') return 'Every agent';
-  const names = scope.agents.map((id) => agents.find((one) => one.id === id)?.name);
-  const known = names.filter((name): name is string => Boolean(name));
-  // The ones that are not named are agents the person does not see.
-  const hidden = names.length - known.length;
-  if (known.length === 0) return hidden === 1 ? 'One agent' : `${hidden} agents`;
-  return list(hidden > 0 ? [...known, `${hidden} more`] : known);
-}
 
 /** What the person typed to add a server. */
 export interface McpForm {

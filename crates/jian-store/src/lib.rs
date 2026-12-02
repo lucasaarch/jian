@@ -136,6 +136,7 @@ mod blobs;
 mod channel_session;
 mod channels;
 mod checkpoints;
+mod connector_choices;
 mod connectors;
 mod credentials;
 mod database;
@@ -235,6 +236,7 @@ pub use channels::{
     ChannelAccount, ChannelAccountId, ChannelStatus, LegacyChannelAccount, channel_secret_owner,
 };
 pub use checkpoints::{Checkpoint, HistoryRow, MAX_HISTORY_PAGE, PersonWords};
+pub use connector_choices::{ConnectorChoice, MAX_CHOSEN_TOOL_CHARS, MAX_CHOSEN_TOOLS};
 pub use connectors::{
     ConnectorAccount, ConnectorAccountId, ConnectorAccountPatch, ConnectorScope, LegacyConnector,
     MAX_CONNECTOR_AGENTS, MAX_CONNECTOR_NAME_CHARS, NewConnectorAccount, can_manage_connector,
