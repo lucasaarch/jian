@@ -9,6 +9,8 @@
 //! There is no sign-up. A member exists because an admin added them ([`Database::add_member`]),
 //! an invitation was accepted ([`Database::accept_invite`]), or they are the tenant's first
 //! admin ([`Database::add_first_admin`], which is what the import of the old Jian calls).
+//! A disabled member comes back only by accepting a new invitation: nothing turns them back on
+//! without them.
 
 use sqlx::AssertSqlSafe;
 
@@ -168,7 +170,8 @@ pub(crate) async fn member_in(
 }
 
 /// Writes the membership. [`StoreError::MemberExists`] when the account already has one here,
-/// disabled or not: a disabled member is not added again.
+/// disabled or not: a disabled member comes back only by accepting an invitation
+/// ([`reenable_member`]), never by being added.
 pub(crate) async fn insert_member(
     tx: &mut sqlx::PgConnection,
     tenant: &str,
@@ -192,6 +195,31 @@ pub(crate) async fn insert_member(
         return Err(StoreError::MemberExists);
     }
     Ok(())
+}
+
+/// Brings back the account's disabled membership here, with the role and inviter of the
+/// invitation it accepted. `false` when it has no disabled membership here: none, or an active
+/// one.
+pub(crate) async fn reenable_member(
+    tx: &mut sqlx::PgConnection,
+    tenant: &str,
+    account: &AccountId,
+    role: Role,
+    invited_by: Option<&AccountId>,
+) -> Result<bool, StoreError> {
+    let back = sqlx::query(
+        "UPDATE members SET disabled_at = NULL, role = $3, invited_by = $4 \
+         WHERE tenant_id = $1 AND account_id = $2 AND disabled_at IS NOT NULL",
+    )
+    .bind(tenant)
+    .bind(account.as_str())
+    .bind(role.as_str())
+    .bind(invited_by.map(AccountId::as_str))
+    .execute(&mut *tx)
+    .await
+    .map_err(StoreError::query("bring a member back"))?
+    .rows_affected();
+    Ok(back > 0)
 }
 
 impl Database {

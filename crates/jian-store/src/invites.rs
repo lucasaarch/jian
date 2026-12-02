@@ -9,6 +9,9 @@
 //! invitation per address and the old token dies. It works once. Issuing a new invitation for
 //! the same address in the same tenant revokes the first. A token that is unknown, used,
 //! revoked or expired is the same refusal, [`StoreError::InvalidInvite`].
+//!
+//! A member who was disabled here can be invited again; accepting brings their membership back
+//! with the invitation's role. An active member cannot be invited.
 
 use std::time::Duration;
 
@@ -16,7 +19,7 @@ use sqlx::AssertSqlSafe;
 
 use crate::accounts::{NewAccount, find_or_create_account, normalize_email};
 use crate::machines::iso;
-use crate::members::{Member, Role, insert_member, member_in};
+use crate::members::{Member, Role, insert_member, member_in, reenable_member};
 use crate::secrets::Secret;
 use crate::tokens::{AccountId, TokenHash, generate_prefixed, random_id};
 use crate::{Database, StoreError, TenantCtx, TenantId};
@@ -206,7 +209,7 @@ pub struct Accepted {
 impl Database {
     /// Makes an invitation for `email` to join the tenant as `role`, working once for `ttl`,
     /// and revokes any live one for the same address. [`StoreError::MemberExists`] when the
-    /// address is already a member here.
+    /// address is already an active member here; a disabled one may be invited back.
     pub async fn create_invite(
         &self,
         ctx: &TenantCtx,
@@ -222,7 +225,7 @@ impl Database {
         let mut tx = self.platform_tx(ACTION).await?;
         let member: bool = sqlx::query_scalar(
             "SELECT EXISTS (SELECT FROM members m JOIN accounts a ON a.id = m.account_id \
-             WHERE m.tenant_id = $1 AND a.email = $2)",
+             WHERE m.tenant_id = $1 AND a.email = $2 AND m.disabled_at IS NULL)",
         )
         .bind(ctx.id().as_str())
         .bind(&email)
@@ -429,7 +432,9 @@ impl Database {
     }
 
     /// Spends the invitation and makes its address a member of its tenant, in one transaction:
-    /// a failure leaves the invitation unused. Of two that race for one token, one wins.
+    /// a failure leaves the invitation unused. Of two that race for one token, one wins. A
+    /// disabled member of the tenant comes back, with the invitation's role and inviter;
+    /// [`StoreError::MemberExists`] for an active one.
     ///
     /// `new` is what a new account is made of; it is not used when the address already has an
     /// account, whose credentials are never touched here. [`StoreError::InvalidInvite`] for a
@@ -468,18 +473,16 @@ impl Database {
             (Some((id, false)), _) => (AccountId::new(id), false),
             (None, Some(new)) => find_or_create_account(&mut tx, &email, &new).await?,
         };
-        insert_member(
-            &mut tx,
-            tenant.as_str(),
-            &account,
-            role,
-            invited_by.as_ref(),
-        )
-        .await?;
-        let member = member_in(&mut tx, tenant.as_str(), &account)
+        let (id, invited_by) = (tenant.as_str(), invited_by.as_ref());
+        if !reenable_member(&mut tx, id, &account, role, invited_by).await? {
+            insert_member(&mut tx, id, &account, role, invited_by).await?;
+        }
+        let member = member_in(&mut tx, id, &account)
             .await?
             .ok_or(StoreError::Vanished)?;
-        tx.commit().await.map_err(StoreError::query(ACTION))?;
+        // Whoever comes in, new or back, may see the tenant's threads from now on.
+        self.commit_audience(Some(&tenant), ACTION, tx.commit())
+            .await?;
         Ok(Accepted {
             tenant,
             member,

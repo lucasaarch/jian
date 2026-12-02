@@ -24,7 +24,8 @@ pub struct AcceptInvite<'a> {
 impl Auth {
     /// Makes an invitation for `email` to join the workspace as `role`, and revokes the live one
     /// for the same address, if any (so "copy the link" and "send it again" always hand out a
-    /// new token and the old one dies). The token is in the answer, once.
+    /// new token and the old one dies). The token is in the answer, once. An active member is
+    /// [`StoreError::MemberExists`] (as [`AuthError::Store`]); a disabled one may be invited back.
     pub async fn invite(
         &self,
         db: &Database,
@@ -59,7 +60,8 @@ impl Auth {
     ///
     /// For a new address the account is made with the password given. For an address that
     /// already has an account the password must be that account's, and is never changed: the
-    /// invitation only adds the membership. A token that is unknown, used, revoked or expired is
+    /// invitation only adds the membership, or brings back a disabled one with the invitation's
+    /// role. A token that is unknown, used, revoked or expired is
     /// [`AuthError::InvalidInvite`], all the same; an existing account's wrong password is
     /// [`AuthError::InvalidCredentials`] and does not use the invitation up.
     pub async fn accept_invite(

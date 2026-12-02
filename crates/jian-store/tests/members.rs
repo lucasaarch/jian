@@ -1,12 +1,17 @@
 //! Roles and workspaces of an account against a real Postgres: that a workspace is never left
-//! without an active admin, and what an account's active memberships are.
+//! without an active admin, what an account's active memberships are, and how a disabled member
+//! comes back: only by accepting an invitation.
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 mod support;
 
-use jian_store::{AddedMember, Database, NewMember, Role, StoreError, TenantCtx};
+use std::time::Duration;
+
+use jian_store::{AddedMember, Database, NewMember, Role, StoreError, TenantCtx, TokenHash};
 use support::{Server, tenant};
+
+const TTL: Duration = Duration::from_secs(3600);
 
 async fn migrated(server: &Server) -> Database {
     let db = server.connect().await;
@@ -205,5 +210,101 @@ async fn account_tenants_lists_active_memberships_oldest_first() {
             (t2.id().clone(), Role::Member)
         ]
     );
+    server.stop().await;
+}
+
+#[tokio::test]
+async fn a_disabled_member_invited_again_comes_back_on_accepting_with_the_invitations_role() {
+    let server = Server::start().await;
+    let db = migrated(&server).await;
+    let ctx = tenant(&db, "alpha").await;
+    let ada = add(&db, &ctx, "ada@example.test", Role::Admin)
+        .await
+        .member
+        .account_id;
+    let pat = add(&db, &ctx, "pat@example.test", Role::Member)
+        .await
+        .member
+        .account_id;
+    db.disable_member(&ctx, &pat).await.unwrap().unwrap();
+
+    let invite = db
+        .create_invite(&ctx, "pat@example.test", Role::Admin, Some(&ada), TTL)
+        .await
+        .unwrap();
+    // The invitation alone brings nobody back: the person has to accept it.
+    assert!(db.member(&ctx, &pat).await.unwrap().unwrap().disabled);
+    assert_eq!(db.account_tenants(&pat).await.unwrap(), Vec::new());
+
+    let accepted = db
+        .accept_invite(&TokenHash::of(invite.token.expose()), None)
+        .await
+        .unwrap();
+    assert!(!accepted.account_created);
+    assert_eq!(accepted.tenant, *ctx.id());
+    assert_eq!(accepted.member.account_id, pat);
+    assert!(!accepted.member.disabled);
+    assert_eq!(accepted.member.role, Role::Admin);
+    assert_eq!(accepted.member.invited_by, Some(ada.clone()));
+    assert_eq!(db.member(&ctx, &pat).await.unwrap(), Some(accepted.member));
+    assert_eq!(
+        db.account_tenants(&pat).await.unwrap(),
+        vec![(ctx.id().clone(), Role::Admin)]
+    );
+    // Still one row: the member came back, nobody was added.
+    assert_eq!(
+        db.list_members(&ctx, None, 10).await.unwrap().items.len(),
+        2
+    );
+    let session = db.start_session(&ctx, &pat, TTL).await.unwrap();
+    assert!(
+        db.authenticate(session.token.expose())
+            .await
+            .unwrap()
+            .is_some()
+    );
+
+    // Active again, so another invitation is refused.
+    assert!(matches!(
+        db.create_invite(&ctx, "pat@example.test", Role::Member, None, TTL)
+            .await,
+        Err(StoreError::MemberExists)
+    ));
+    server.stop().await;
+}
+
+#[tokio::test]
+async fn an_active_member_is_not_invited_and_a_disabled_account_does_not_come_back() {
+    let server = Server::start().await;
+    let db = migrated(&server).await;
+    let ctx = tenant(&db, "alpha").await;
+    add(&db, &ctx, "ada@example.test", Role::Admin).await;
+    add(&db, &ctx, "bo@example.test", Role::Member).await;
+    assert!(matches!(
+        db.create_invite(&ctx, "BO@example.test", Role::Member, None, TTL)
+            .await,
+        Err(StoreError::MemberExists)
+    ));
+    assert_eq!(db.list_invites(&ctx).await.unwrap(), Vec::new());
+
+    // Disabled in the workspace and as an account: invited, but the account is still refused,
+    // and the invitation is not spent.
+    let kim = add(&db, &ctx, "kim@example.test", Role::Member)
+        .await
+        .member
+        .account_id;
+    db.disable_member(&ctx, &kim).await.unwrap().unwrap();
+    db.disable_account(&kim).await.unwrap().unwrap();
+    let invite = db
+        .create_invite(&ctx, "kim@example.test", Role::Member, None, TTL)
+        .await
+        .unwrap();
+    assert!(matches!(
+        db.accept_invite(&TokenHash::of(invite.token.expose()), None)
+            .await,
+        Err(StoreError::InvalidInvite)
+    ));
+    assert_eq!(db.list_invites(&ctx).await.unwrap().len(), 1);
+    assert!(db.member(&ctx, &kim).await.unwrap().unwrap().disabled);
     server.stop().await;
 }

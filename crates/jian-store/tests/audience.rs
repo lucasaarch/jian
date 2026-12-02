@@ -10,11 +10,13 @@ use std::time::Duration;
 
 use jian_core::{ThreadKind, Visibility};
 use jian_store::{
-    AccountId, Agent, AgentPatch, Database, NewAgent, NewThread, Role, ThreadId, Viewer, Who,
+    AccountId, Agent, AgentPatch, Database, NewAgent, NewThread, Role, ThreadId, TokenHash, Viewer,
+    Who,
 };
 use jian_testkit::{Side, TestDb, TwoTenants, Withheld};
 
 const SCRATCH: &str = env!("CARGO_TARGET_TMPDIR");
+const TTL: Duration = Duration::from_secs(3600);
 
 fn admin(side: &Side) -> Viewer {
     Viewer {
@@ -290,6 +292,59 @@ async fn an_admin_who_is_demoted_hears_nothing_more_of_the_chats_they_managed_at
                 .unwrap();
         })
         .await;
+        assert!(hears(&db, side, &thread, &maker.account).await);
+    }
+    home.remove().await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn an_admin_who_comes_back_by_invitation_hears_the_chats_they_manage_at_once() {
+    let (db, home, tenants) = shared().await;
+    for side in [&tenants.a, &tenants.b] {
+        let who = side.admin.account_id.clone();
+        db.set_member_role(&side.ctx, &side.peer.account_id, Role::Admin)
+            .await
+            .unwrap()
+            .unwrap();
+        // The member's agent: the admin sees its chats for being an admin, and for nothing else.
+        let maker = Viewer {
+            account: side.member.account_id.clone(),
+            admin: false,
+        };
+        let new = NewAgent {
+            name: "fig".to_owned(),
+            description: String::new(),
+            role: None,
+            instructions: String::new(),
+            avatar: None,
+            visibility: Visibility::Workspace,
+            viewers: Vec::new(),
+        };
+        let allowed = Viewer {
+            admin: true,
+            ..maker.clone()
+        };
+        let agent = db.create_agent(&side.ctx, &allowed, &new).await.unwrap();
+        let account = db
+            .create_channel_account(&side.ctx, &maker, &agent.id, "whatsapp", None)
+            .await
+            .unwrap();
+        let thread = db
+            .open_channel_thread(&side.ctx, &account, "chat-1", "Ann", ("u1", "Ann"))
+            .await
+            .unwrap();
+        db.disable_member(&side.ctx, &who).await.unwrap().unwrap();
+        // Remembered without them, so only the change itself can put them back at once.
+        assert!(!hears(&db, side, &thread, &who).await);
+
+        let invite = db
+            .create_invite(&side.ctx, &side.admin.email, Role::Admin, None, TTL)
+            .await
+            .unwrap();
+        let token = TokenHash::of(invite.token.expose());
+        let back = db.accept_invite(&token, None).await.unwrap();
+        assert_eq!(back.member.role, Role::Admin);
+        assert!(hears(&db, side, &thread, &who).await);
         assert!(hears(&db, side, &thread, &maker.account).await);
     }
     home.remove().await;
