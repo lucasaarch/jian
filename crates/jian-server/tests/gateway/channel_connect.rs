@@ -272,3 +272,53 @@ async fn a_declined_or_failed_connect_installs_nothing_and_spends_the_state() {
     }
     gateway.stop().await;
 }
+
+#[tokio::test]
+async fn an_expired_connect_state_is_refused_and_spent() {
+    let (gateway, tenants) = start(jian_server::Settings::default()).await;
+    register(&gateway);
+    let admin = tenants.a.session.as_str();
+    let id = account(&gateway, admin, CONNECTING).await;
+    let (_, started) = call(
+        &gateway,
+        "POST",
+        &format!("/v1/channels/{id}/connect"),
+        admin,
+        None,
+    )
+    .await;
+    let state = state_of(started["openUrl"].as_str().unwrap());
+    let account_id = ChannelAccountId::new(&id);
+    // The person came back after the state's ten minutes: the kept state is stamped 11 minutes ago.
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap()
+        .as_millis();
+    let eleven_minutes_ago = now - 11 * 60 * 1000;
+    gateway
+        .db
+        .put_channel_session(
+            &tenants.a.ctx,
+            &account_id,
+            "connect_state",
+            format!("{eleven_minutes_ago}|{state}").as_bytes(),
+        )
+        .await
+        .unwrap();
+    let (status, _) = callback(&gateway, CONNECTING, &format!("code=good&state={state}")).await;
+    assert_eq!(status, 404);
+    let kept = gateway
+        .db
+        .channel_session(&tenants.a.ctx, &account_id, "connect_state")
+        .await
+        .unwrap();
+    assert!(kept.is_none(), "an expired state is deleted");
+    let linked = gateway
+        .db
+        .channel_account(&tenants.a.ctx, &account_id)
+        .await
+        .unwrap()
+        .unwrap();
+    assert!(linked.provider_address.is_none());
+    gateway.stop().await;
+}

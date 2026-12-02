@@ -28,7 +28,7 @@ async fn agent(db: &Database, side: &Side, name: &str) -> AgentId {
 
 async fn account(db: &Database, side: &Side, name: &str) -> ChannelAccount {
     let bot = agent(db, side, name).await;
-    db.create_channel_account(&side.ctx, &bot, "whatsapp", None)
+    db.create_channel_account(&side.ctx, &bot, "fakechat", None)
         .await
         .unwrap()
 }

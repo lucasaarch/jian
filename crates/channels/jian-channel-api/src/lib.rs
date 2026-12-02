@@ -97,6 +97,8 @@ pub trait Channel: Send + Sync {
     /// Closes the connection. The event stream ends after the state change that says so.
     fn disconnect(&self, how: Disconnect) -> BoxFuture<'_, Result<(), ChannelError>>;
 
+    /// Switches the channel from fetching its deliveries to being pushed them at `url`.
+    ///
     /// Asks the provider to deliver what it receives to `url` instead of the channel fetching
     /// it. Called before [`connect`](Self::connect), and only by a gateway that can be reached
     /// from outside; a channel never told this polls. The default does nothing, for a provider

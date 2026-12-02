@@ -8,8 +8,8 @@ requires-tools: people_find, person_get, person_create, person_update, person_no
 # People you know
 
 You keep a list of people. It is knowledge about them, not permission: a person has a name, a
-role (`creator`, `known` or `blocked`), the identities they reach you by (a WhatsApp number, a
-Telegram chat, a Discord, Slack or Teams account, a Jian member) and notes you wrote about them.
+role (`creator`, `known` or `blocked`), the identities they reach you by (a phone number, a chat
+on a chat channel, a work-chat account, a Jian member) and notes you wrote about them.
 Only you see it: another agent, and another workspace, know none of these people.
 
 ## Who is who
@@ -26,8 +26,8 @@ Only you see it: another agent, and another workspace, know none of these people
 - Look someone up by name or by an address with `people_find`; read the person and their notes
   with `person_get`.
 - When the creator asks you to add someone, use `person_create`, even if that person never wrote.
-  On Telegram a bot can only write to someone who already sent it /start, so say so: a Telegram
-  person has to start the bot before you can message them.
+  Some channels only let you write to someone who wrote first; the description of
+  `person_create` says which. Tell the creator when that applies.
 - Keep what is worth remembering about a person with `person_note`. Change a name or a role
   with `person_update`.
 - A new number or account for a person you already know is NOT linked by you. Ask with

@@ -24,10 +24,12 @@ use crate::AppState;
 use crate::auth::Principal;
 use crate::channel_hub::HubError;
 use crate::http::{Refusal, not_found, refuse};
-use crate::workspace::failure;
+use crate::workspace::{failure, now_ms};
 
 const STATE_KEY: &str = "connect_state";
 const MAX_STATE_BYTES: usize = 512;
+/// How long a state may wait for the person to come back. It is a bearer secret in a public URL.
+const STATE_TTL_MS: i64 = 10 * 60 * 1000;
 
 #[derive(Deserialize)]
 pub(crate) struct Callback {
@@ -116,7 +118,12 @@ pub(crate) async fn start(
         })?;
     // Kept only once the channel has agreed to start, so a refusal leaves nothing behind.
     app.db
-        .put_channel_session(&ctx, &account.id, STATE_KEY, state.as_bytes())
+        .put_channel_session(
+            &ctx,
+            &account.id,
+            STATE_KEY,
+            format!("{}|{state}", now_ms()).as_bytes(),
+        )
         .await
         .map_err(|error| failure(&error))?;
     Ok(Json(ChannelConnectView {
@@ -172,14 +179,22 @@ pub(crate) async fn callback(
     let Ok(stored) = std::str::from_utf8(&stored) else {
         return Err(not_found("connect state"));
     };
-    if !same_state(stored, state) {
+    let kept = stored.split_once('|');
+    let matches = kept.is_some_and(|(_, kept)| same_state(kept, state));
+    let fresh = kept
+        .and_then(|(created, _)| created.parse::<i64>().ok())
+        .is_some_and(|created| now_ms().saturating_sub(created) <= STATE_TTL_MS);
+    if !matches {
         return Err(not_found("connect state"));
     }
-    // One time: whatever comes next, this state is spent.
+    // One time: whatever comes next, this state is spent, and so is one that has expired.
     app.db
         .delete_channel_session(&ctx, &account_id, STATE_KEY)
         .await
         .map_err(|error| failure(&error))?;
+    if !fresh {
+        return Err(not_found("connect state"));
+    }
     if query.error.is_some() {
         return Err(refuse(
             StatusCode::BAD_REQUEST,
@@ -192,9 +207,11 @@ pub(crate) async fn callback(
         .await
         .map_err(|error| match error {
             ChannelError::NotConfigured => not_configured(),
-            ChannelError::InvalidTarget(why) => {
-                refuse(StatusCode::BAD_REQUEST, "invalid_input", &why)
-            }
+            ChannelError::InvalidTarget(_) => refuse(
+                StatusCode::BAD_REQUEST,
+                "invalid_input",
+                "the provider returned nothing usable to link the account",
+            ),
             _ => refuse(
                 StatusCode::BAD_GATEWAY,
                 "oauth_failed",

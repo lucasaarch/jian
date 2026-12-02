@@ -200,7 +200,9 @@ impl ChannelHub {
     }
 
     /// Adds a channel, replacing one of the same name. The binary gives the hub its channels
-    /// when it builds it; this is for what is added to a running hub, which a test does.
+    /// when it builds it; this is for tests, which add one to a running hub from outside the
+    /// crate (so `cfg(test)` cannot reach it), hence hidden from the docs.
+    #[doc(hidden)]
     pub fn register(&self, provider: Arc<dyn ChannelProvider>) {
         let mut registry = self
             .inner
