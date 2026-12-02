@@ -86,11 +86,7 @@ zip.workspace = true
 jian-channel-api = { workspace = true, features = ["fake"] }
 jian-channel-whatsapp.workspace = true
 jian-plugin-echo.workspace = true
-# The real plugins, which the tests that go through the whole gateway use as the binary builds
-# them. The server itself does not depend on them.
-jian-plugin-github = { workspace = true, features = ["webhooks"] }
 jian-plugin-linear = { workspace = true, features = ["webhooks"] }
-jian-plugin-mcp = { workspace = true, features = ["mcp-http", "mcp-stdio"] }
 jian-remote.workspace = true
 jian-testkit.workspace = true
 tempfile.workspace = true

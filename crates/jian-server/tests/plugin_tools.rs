@@ -280,7 +280,7 @@ async fn a_change_of_scope_is_in_force_from_the_next_run() {
     let patch = |scope| jian_store::ConnectorAccountPatch {
         name: None,
         scope: Some(scope),
-        unique_name: false,
+        unique_name: None,
     };
     let move_to_b = patch(ConnectorScope::Agents(vec![b.id.clone()]));
     test.db

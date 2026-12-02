@@ -2,11 +2,11 @@
 import type { ConnectorScopeView } from "./ConnectorScopeView";
 
 /**
- * A server an agent reaches, with what the agent chose about it.
+ * A connector account an agent reaches, with what the agent chose about it.
  */
-export type AgentMcpServerView = { 
+export type AgentConnectorView = { 
 /**
- * The agent is offered it. A server nobody switched is on.
+ * The agent is offered it. An account nobody switched is on.
  */
 enabled: boolean, 
 /**
@@ -14,7 +14,7 @@ enabled: boolean,
  */
 tools: Array<string> | null, 
 /**
- * For a workspace server: the id of the agent's own server that takes its place for the agent
+ * For a workspace account: the id of the agent's own account that takes its place for the agent
  * (same name, switched on). `null` otherwise.
  */
 replacedBy: string | null, 
@@ -23,7 +23,7 @@ replacedBy: string | null,
  */
 id: string, 
 /**
- * The plugin that runs it (`mcp`, `linear`).
+ * The plugin that runs it (`echo`, `stub`).
  */
 plugin: string, 
 /**

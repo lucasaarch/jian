@@ -1,4 +1,5 @@
-import type { ConnectorScopeView, CreateMcpServerRequest } from '@jian/protocol';
+import type { ConnectorScopeView } from '@jian/protocol';
+import type { CreateMcpServerRequest } from './mcpServer';
 
 /**
  * Where the authorization server sends the person back to. Nothing of the app listens there: the

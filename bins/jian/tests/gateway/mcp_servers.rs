@@ -6,8 +6,12 @@ use std::time::Duration;
 
 use serde_json::{Value, json};
 
-use super::support::start;
-use super::support::{Gateway, http_request};
+use super::support::{Gateway, http_request, start_with_registry};
+
+/// The gateway with the plugins the binary builds, as the edition it was built as.
+async fn start(settings: jian_server::Settings) -> (Gateway, jian_testkit::TwoTenants) {
+    start_with_registry(settings, jian::plugins::builtin_plugins()).await
+}
 
 const KEY: &str = "Bearer sk-synthetic-header-value";
 
@@ -45,7 +49,7 @@ async fn call(
 /// A server that lists two tools and wants no more than that. `/mcp` is open; `/oauth/mcp` wants
 /// the access token the same origin's authorization server gives (discovery, registration and a
 /// token endpoint; the PKCE check is the plugin's own test).
-#[cfg(not(feature = "multi-tenant"))]
+#[cfg(not(feature = "cloud"))]
 async fn serve() -> String {
     use axum::http::{HeaderMap, StatusCode, header};
     use axum::response::IntoResponse;
@@ -134,7 +138,7 @@ async fn names(gateway: &Gateway, token: &str) -> Vec<String> {
 }
 
 // The fake listens on loopback: a gateway without `multi-tenant` reaches it, the Cloud must not.
-#[cfg(not(feature = "multi-tenant"))]
+#[cfg(not(feature = "cloud"))]
 #[tokio::test]
 async fn a_server_that_answers_is_kept_renamed_and_never_shows_its_headers() {
     let (gateway, tenants) = start(jian_server::Settings::default()).await;
@@ -186,7 +190,7 @@ async fn a_server_that_answers_is_kept_renamed_and_never_shows_its_headers() {
     assert!(names(&gateway, tenants.b.session.as_str()).await.is_empty());
 }
 
-#[cfg(not(feature = "multi-tenant"))]
+#[cfg(not(feature = "cloud"))]
 #[tokio::test]
 async fn a_server_that_is_down_or_wrongly_written_is_refused_with_a_reason_and_not_kept() {
     let (gateway, tenants) = start(jian_server::Settings::default()).await;
@@ -234,13 +238,13 @@ async fn a_server_that_is_down_or_wrongly_written_is_refused_with_a_reason_and_n
     assert!(names(&gateway, token).await.is_empty());
 }
 
-#[cfg(not(feature = "multi-tenant"))]
+#[cfg(not(feature = "cloud"))]
 const PUBLIC: &str = "http://localhost:3000";
-#[cfg(not(feature = "multi-tenant"))]
+#[cfg(not(feature = "cloud"))]
 const REDIRECT: &str = "http://localhost:3000/oauth/done";
 
 /// A gateway whose public URL is the page the sign-in returns to.
-#[cfg(not(feature = "multi-tenant"))]
+#[cfg(not(feature = "cloud"))]
 async fn start_public() -> (Gateway, jian_testkit::TwoTenants) {
     start(jian_server::Settings {
         public_url: Some(jian_server::PublicUrl::parse(PUBLIC).unwrap()),
@@ -251,7 +255,7 @@ async fn start_public() -> (Gateway, jian_testkit::TwoTenants) {
 
 /// Starts signing in to the OAuth server at `{base}/oauth/mcp`; the answer is the status, the
 /// address to approve at and the reference to finish with.
-#[cfg(not(feature = "multi-tenant"))]
+#[cfg(not(feature = "cloud"))]
 async fn connect(gateway: &Gateway, token: &str, base: &str, settings: Value) -> (u16, Value) {
     let mut settings = settings;
     if settings.get("accountId").is_none() {
@@ -268,7 +272,7 @@ async fn connect(gateway: &Gateway, token: &str, base: &str, settings: Value) ->
     .await
 }
 
-#[cfg(not(feature = "multi-tenant"))]
+#[cfg(not(feature = "cloud"))]
 fn state_of(address: &str) -> String {
     url::Url::parse(address)
         .unwrap()
@@ -279,7 +283,7 @@ fn state_of(address: &str) -> String {
         .into_owned()
 }
 
-#[cfg(not(feature = "multi-tenant"))]
+#[cfg(not(feature = "cloud"))]
 async fn finish(gateway: &Gateway, token: &str, account_ref: &str, state: &str) -> (u16, Value) {
     call(
         gateway,
@@ -291,7 +295,7 @@ async fn finish(gateway: &Gateway, token: &str, account_ref: &str, state: &str) 
     .await
 }
 
-#[cfg(not(feature = "multi-tenant"))]
+#[cfg(not(feature = "cloud"))]
 #[tokio::test]
 async fn an_oauth_server_is_made_by_signing_in_with_the_state_it_was_given() {
     let (gateway, tenants) = start_public().await;
@@ -357,7 +361,7 @@ async fn an_oauth_server_is_made_by_signing_in_with_the_state_it_was_given() {
     gateway.stop().await;
 }
 
-#[cfg(not(feature = "multi-tenant"))]
+#[cfg(not(feature = "cloud"))]
 #[tokio::test]
 async fn signing_in_again_to_an_account_keeps_the_account_and_replaces_its_tokens() {
     let (gateway, tenants) = start_public().await;
@@ -423,7 +427,7 @@ async fn signing_in_again_to_an_account_keeps_the_account_and_replaces_its_token
     gateway.stop().await;
 }
 
-#[cfg(not(feature = "multi-tenant"))]
+#[cfg(not(feature = "cloud"))]
 #[tokio::test]
 async fn signing_in_again_to_another_plugins_account_is_refused_and_changes_nothing() {
     use jian_plugin_api::PluginRegistry;
@@ -482,271 +486,7 @@ async fn signing_in_again_to_another_plugins_account_is_refused_and_changes_noth
     gateway.stop().await;
 }
 
-async fn new_agent(gateway: &Gateway, token: &str) -> String {
-    let made = call(
-        gateway,
-        "POST",
-        "/v1/agents",
-        token,
-        Some(json!({ "name": "pear" })),
-    )
-    .await;
-    assert_eq!(made.0, 201, "{}", made.1);
-    made.1["id"].as_str().unwrap().to_owned()
-}
-
-#[cfg(not(feature = "multi-tenant"))]
-async fn add_server(
-    gateway: &Gateway,
-    token: &str,
-    name: &str,
-    url: &str,
-    own: Option<&str>,
-) -> String {
-    let mut body = server(name, url);
-    if let Some(agent) = own {
-        body["scope"] = json!({ "type": "agents", "agents": [agent] });
-    }
-    let made = call(gateway, "POST", "/v1/mcp-servers", token, Some(body)).await;
-    assert_eq!(made.0, 201, "{}", made.1);
-    made.1["id"].as_str().unwrap().to_owned()
-}
-
-/// `(name, enabled, tools, replacedBy)` of the agent's servers, as the list says them.
-#[cfg(not(feature = "multi-tenant"))]
-async fn agent_servers(
-    gateway: &Gateway,
-    token: &str,
-    agent: &str,
-) -> Vec<(String, bool, Value, Value)> {
-    let path = format!("/v1/agents/{agent}/mcp-servers");
-    let list = call(gateway, "GET", &path, token, None).await;
-    assert_eq!(list.0, 200, "{}", list.1);
-    list.1["items"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .map(|s| {
-            (
-                s["name"].as_str().unwrap().to_owned(),
-                s["enabled"].as_bool().unwrap(),
-                s["tools"].clone(),
-                s["replacedBy"].clone(),
-            )
-        })
-        .collect()
-}
-
-#[cfg(not(feature = "multi-tenant"))]
-#[tokio::test]
-async fn an_agent_switches_a_workspace_server_off_and_chooses_its_tools_alone() {
-    let (gateway, tenants) = start(jian_server::Settings::default()).await;
-    let side = &tenants.a;
-    let admin = side.session.as_str();
-    let url = serve().await;
-    let docs = add_server(&gateway, admin, "docs", &url, None).await;
-    let (a, b) = (
-        new_agent(&gateway, admin).await,
-        new_agent(&gateway, admin).await,
-    );
-
-    // Nobody chose: on, every tool.
-    let all = ("docs".to_owned(), true, Value::Null, Value::Null);
-    assert_eq!(
-        agent_servers(&gateway, admin, &a).await,
-        std::slice::from_ref(&all)
-    );
-
-    // What the server offers, with what the model reads of each.
-    let tools = format!("/v1/agents/{a}/mcp-servers/{docs}/tools");
-    let offered = call(&gateway, "GET", &tools, admin, None).await;
-    assert_eq!(offered.0, 200, "{}", offered.1);
-    assert_eq!(
-        offered.1["items"],
-        json!([
-            { "name": "lookup", "description": "Finds a page" },
-            { "name": "write", "description": "Changes a page" },
-        ])
-    );
-
-    let only = call(
-        &gateway,
-        "PUT",
-        &tools,
-        admin,
-        Some(json!({ "tools": ["lookup"] })),
-    )
-    .await;
-    assert_eq!(only.0, 200, "{}", only.1);
-    assert_eq!(only.1["tools"], json!(["lookup"]));
-    let off = call(
-        &gateway,
-        "PUT",
-        &format!("/v1/agents/{a}/mcp-servers/{docs}"),
-        admin,
-        Some(json!({ "enabled": false })),
-    )
-    .await;
-    assert_eq!(off.0, 200, "{}", off.1);
-    // Off keeps the tools chosen; the server itself (its name, who made it) is not touched.
-    assert_eq!(
-        agent_servers(&gateway, admin, &a).await,
-        [("docs".to_owned(), false, json!(["lookup"]), Value::Null)]
-    );
-    assert_eq!(agent_servers(&gateway, admin, &b).await, [all]);
-    assert_eq!(names(&gateway, admin).await, ["docs"]);
-
-    // `null` is every tool again.
-    let every = call(
-        &gateway,
-        "PUT",
-        &tools,
-        admin,
-        Some(json!({ "tools": null })),
-    )
-    .await;
-    assert_eq!(every.1["tools"], Value::Null);
-
-    // Whoever is signed in to the home reads the list and chooses too.
-    let member = side.session.as_str();
-    assert_eq!(agent_servers(&gateway, member, &a).await.len(), 1);
-    let path = format!("/v1/agents/{a}/mcp-servers/{docs}");
-    let got = call(
-        &gateway,
-        "PUT",
-        &path,
-        member,
-        Some(json!({ "enabled": true })),
-    )
-    .await;
-    assert_eq!(got.0, 200, "{}", got.1);
-    // A server that is not there, or an agent that is not, is a 404.
-    for path in [
-        format!("/v1/agents/{a}/mcp-servers/cna_never"),
-        format!("/v1/agents/agt_never/mcp-servers/{docs}"),
-    ] {
-        let got = call(
-            &gateway,
-            "PUT",
-            &path,
-            admin,
-            Some(json!({ "enabled": false })),
-        )
-        .await;
-        assert_eq!(got.0, 404, "{path}");
-    }
-    // A name too long is refused and nothing is kept.
-    let long = call(
-        &gateway,
-        "PUT",
-        &tools,
-        admin,
-        Some(json!({ "tools": ["x".repeat(200)] })),
-    )
-    .await;
-    assert_eq!(long.0, 400, "{}", long.1);
-}
-
-#[cfg(not(feature = "multi-tenant"))]
-#[tokio::test]
-async fn an_agents_own_server_takes_the_workspaces_place_until_it_is_switched_off() {
-    let (gateway, tenants) = start(jian_server::Settings::default()).await;
-    let admin = tenants.a.session.as_str();
-    let url = serve().await;
-    add_server(&gateway, admin, "Docs", &url, None).await;
-    let (a, b) = (
-        new_agent(&gateway, admin).await,
-        new_agent(&gateway, admin).await,
-    );
-    let own = add_server(&gateway, admin, "docs", &url, Some(&a)).await;
-
-    let replaced = |servers: &[(String, bool, Value, Value)]| servers[0].3.clone();
-    let for_a = agent_servers(&gateway, admin, &a).await;
-    assert_eq!(for_a.len(), 2);
-    assert_eq!(replaced(&for_a), json!(own));
-    assert_eq!(for_a[1].3, Value::Null);
-    // The other agent has only the workspace's, and nothing replaces it.
-    let for_b = agent_servers(&gateway, admin, &b).await;
-    assert_eq!(for_b, [("Docs".to_owned(), true, Value::Null, Value::Null)]);
-
-    // Off, the agent's own hides nothing: the workspace's is the agent's again.
-    let off = call(
-        &gateway,
-        "PUT",
-        &format!("/v1/agents/{a}/mcp-servers/{own}"),
-        admin,
-        Some(json!({ "enabled": false })),
-    )
-    .await;
-    assert_eq!(off.0, 200, "{}", off.1);
-    let after = agent_servers(&gateway, admin, &a).await;
-    assert_eq!(replaced(&after), Value::Null);
-    assert!(!after[1].1);
-    // And another agent cannot choose about a server made for this one.
-    let foreign = call(
-        &gateway,
-        "PUT",
-        &format!("/v1/agents/{b}/mcp-servers/{own}"),
-        admin,
-        Some(json!({ "enabled": true })),
-    )
-    .await;
-    assert_eq!(foreign.0, 404);
-}
-
-#[tokio::test]
-async fn the_mcp_servers_of_an_agent_of_the_other_tenant_are_out_of_reach() {
-    let (gateway, tenants) = start(jian_server::Settings::default()).await;
-    for (actor, victim) in tenants.crossings() {
-        let agent = new_agent(&gateway, &victim.session).await;
-        let theirs = gateway
-            .db
-            .create_connector_account(
-                &victim.ctx,
-                &jian_store::NewConnectorAccount {
-                    unique_name: false,
-                    plugin: "mcp".to_owned(),
-                    kind: "server".to_owned(),
-                    name: "theirs".to_owned(),
-                    scope: jian_store::ConnectorScope::Shared,
-                    config: json!({ "transport": "http", "url": "http://127.0.0.1:9/mcp", "auth": "none" }),
-                },
-                None,
-            )
-            .await
-            .unwrap();
-        let base = format!("/v1/agents/{agent}/mcp-servers");
-        let token = actor.session.as_str();
-        // Naming their agent is the same 404 as naming one that never existed.
-        let aimed = [
-            ("GET", base.clone(), None),
-            (
-                "PUT",
-                format!("{base}/{}", theirs.id),
-                Some(json!({ "enabled": false })),
-            ),
-            ("GET", format!("{base}/{}/tools", theirs.id), None),
-            (
-                "PUT",
-                format!("{base}/{}/tools", theirs.id),
-                Some(json!({ "tools": [] })),
-            ),
-        ];
-        for (method, path, body) in aimed {
-            let never = path
-                .replace(&agent, "agt_never")
-                .replace(theirs.id.as_str(), "cna_never");
-            let got = call(&gateway, method, &path, token, body.clone()).await;
-            assert_eq!(got.0, 404, "{method} {path}: {}", got.1);
-            assert_eq!(got, call(&gateway, method, &never, token, body).await);
-        }
-        // The victim's choice was never written, and their own agent still lists the server on.
-        let kept = call(&gateway, "GET", &base, &victim.session, None).await;
-        assert_eq!(kept.1["items"][0]["enabled"], true, "{}", kept.1);
-    }
-}
-
-#[cfg(feature = "multi-tenant")]
+#[cfg(feature = "cloud")]
 #[tokio::test]
 async fn the_cloud_edition_refuses_a_private_address() {
     let (gateway, tenants) = start(jian_server::Settings::default()).await;

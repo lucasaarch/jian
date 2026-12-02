@@ -47,10 +47,8 @@ pub(crate) async fn create(
     let made = plugin
         .new_account(&name, &body.settings)
         .map_err(|error| match error {
-            PluginError::Host(jian_plugin_api::HostError::Refused(why)) => {
-                bad("invalid_input", &why)
-            }
-            _ => bad("unsupported", "this plugin cannot be added this way"),
+            PluginError::Unsupported => bad("unsupported", "this plugin cannot be added this way"),
+            other => bad("invalid_input", &other.to_string()),
         })?;
     if !plugin.kinds().contains(&made.kind.as_str()) {
         return Err(bad("unsupported", "this plugin cannot be added this way"));

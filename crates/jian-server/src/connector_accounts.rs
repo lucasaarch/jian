@@ -15,14 +15,14 @@ use jian_protocol::connectors::{
     ConnectorAccountView, ConnectorAccountsPage, ConnectorScopeView, UpdateConnectorAccountRequest,
 };
 use jian_store::{
-    AgentId, ConnectorAccount, ConnectorAccountId, ConnectorAccountPatch, ConnectorScope, TenantCtx,
+    AgentId, ConnectorAccount, ConnectorAccountId, ConnectorAccountPatch, ConnectorScope,
+    SettingsRefusal, TenantCtx,
 };
 use serde::Deserialize;
 
 use crate::AppState;
 use crate::auth::Principal;
 use crate::http::{Refusal, not_found, refuse, require_owner, tenant_ctx};
-use crate::item_threads::agent_of;
 use crate::plugin_tools::scoped;
 use crate::workspace::{DEFAULT_PAGE, cursor, failure};
 
@@ -144,25 +144,6 @@ pub(crate) fn scope_of(scope: Option<ConnectorScopeView>) -> ConnectorScope {
     }
 }
 
-/// What the plugin of `account` makes of the settings a person sent, and the agents they name,
-/// which must be agents of the home that the account reaches. The settings themselves are the
-/// plugin's: nothing here reads inside them.
-async fn changed_settings(
-    app: &AppState,
-    ctx: &TenantCtx,
-    account: &ConnectorAccount,
-    patch: &serde_json::Value,
-) -> Result<(), Refusal> {
-    let plugin = plugin_of(app, account)?;
-    let settings = plugin
-        .account_settings(&account.config, patch)
-        .map_err(|error| settings_refusal(&error))?;
-    for agent in &settings.agents {
-        agent_of(app, ctx, account, agent.as_str()).await?;
-    }
-    Ok(())
-}
-
 fn plugin_of<'a>(
     app: &'a AppState,
     account: &ConnectorAccount,
@@ -185,8 +166,9 @@ fn settings_refusal(error: &PluginError) -> Refusal {
 }
 
 /// `PATCH /v1/connector-accounts/{id}`: rename it, change its scope, or change its settings,
-/// which only its plugin reads. 404 for an agent the home does not have; 400 for one the account
-/// does not reach or a setting the plugin refuses.
+/// which only its plugin reads. One transaction: a setting the plugin refuses leaves the rename
+/// undone too. 404 for an agent the home does not have; 400 for one the account does not reach
+/// or a setting the plugin refuses.
 pub(crate) async fn update(
     State(app): State<AppState>,
     principal: Principal,
@@ -202,36 +184,45 @@ pub(crate) async fn update(
         .await
         .map_err(|e| failure(&e))?
         .ok_or_else(|| not_found("connector account"))?;
-    // Checked before anything changes, so a refused setting leaves the rename undone too.
-    if let Some(settings) = &body.settings {
-        changed_settings(&app, &ctx, &current, settings).await?;
-    }
     let patch = ConnectorAccountPatch {
         name: body.name,
         scope: body.scope.map(|scope| scope_of(Some(scope))),
-        unique_name: app.plugins.unique_names(&current.plugin),
+        unique_name: app
+            .plugins
+            .plugin(&current.plugin)
+            .map(|plugin| plugin.unique_account_names()),
     };
-    let mut account = app
+    let settings = match &body.settings {
+        Some(patch) => {
+            let plugin = plugin_of(&app, &current)?;
+            Some(move |config: &serde_json::Value| {
+                plugin.account_settings(config, patch).map(|made| {
+                    let agents = made
+                        .agents
+                        .iter()
+                        .map(|a| AgentId::new(a.as_str()))
+                        .collect();
+                    (made.config, agents)
+                })
+            })
+        }
+        None => None,
+    };
+    let account = app
         .db
-        .update_connector_account(&ctx, &id, &patch)
+        .update_connector_account_with(&ctx, &id, &patch, settings)
         .await
         .map_err(|e| failure(&e))?
-        .ok_or_else(|| not_found("connector account"))?;
-    if let Some(settings) = &body.settings {
-        // Read again under the row's lock, so two changes at once take turns.
-        let plugin = plugin_of(&app, &account)?;
-        account = app
-            .db
-            .change_connector_config(&ctx, &id, |current| {
-                plugin
-                    .account_settings(current, settings)
-                    .map(|made| made.config)
-            })
-            .await
-            .map_err(|e| failure(&e))?
-            .ok_or_else(|| not_found("connector account"))?
-            .map_err(|error| settings_refusal(&error))?;
-    }
+        .ok_or_else(|| not_found("connector account"))?
+        .map_err(|refusal| match refusal {
+            SettingsRefusal::Refused(error) => settings_refusal(&error),
+            SettingsRefusal::NoSuchAgent(_) => not_found("agent"),
+            SettingsRefusal::AgentNotReached(_) => refuse(
+                StatusCode::BAD_REQUEST,
+                "agent_not_reached",
+                "that agent does not reach this account",
+            ),
+        })?;
     Ok(Json(view_of(&app, &ctx, &account).await?))
 }
 

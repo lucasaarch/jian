@@ -31,7 +31,7 @@ const WAKE_FILE: &str = include_str!("wake.rs");
 const SKILLS_FILE: &str = include_str!("skills.rs");
 const THREADS_FILE: &str = include_str!("threads.rs");
 const USAGE_FILE: &str = include_str!("usage.rs");
-const MCP_FILE: &str = include_str!("mcp_servers.rs");
+const AGENT_CONNECTORS_FILE: &str = include_str!("agent_connectors.rs");
 const PLUGIN_ITEMS_FILE: &str = include_str!("plugin_items.rs");
 const LINEAR_FILE: &str = include_str!("linear.rs");
 const CHANNELS_FILE: &str = include_str!("channels.rs");
@@ -63,7 +63,7 @@ fn is_a_test_here(name: &str) -> bool {
         || SKILLS_FILE.contains(&declared)
         || USAGE_FILE.contains(&declared)
         || THREADS_FILE.contains(&declared)
-        || MCP_FILE.contains(&declared)
+        || AGENT_CONNECTORS_FILE.contains(&declared)
         || PLUGIN_ITEMS_FILE.contains(&declared)
         || LINEAR_FILE.contains(&declared)
         || CHANNELS_FILE.contains(&declared)
@@ -177,7 +177,7 @@ const ROUTE_TESTS: &[(&str, &str)] = &[
     ),
     #[cfg(feature = "slack-events-api")]
     ("POST /v1/public/slack/events", SLACK_EVENT_TEST),
-    ("POST /v1/plugins/{plugin}/accounts", MCP_CREATE_TEST),
+    ("POST /v1/plugins/{plugin}/accounts", PLUGIN_ACCOUNT_TEST),
     ("GET /v1/skills", SKILLS_TEST),
     ("POST /v1/skills", SKILLS_TEST),
     ("POST /v1/skills/import", SKILLS_TEST),
@@ -198,15 +198,18 @@ const ROUTE_TESTS: &[(&str, &str)] = &[
     ("PUT /v1/agents/{id}/proactivity", WAKE_TEST),
     ("GET /v1/agents/{id}/skills", SKILLS_TEST),
     ("PUT /v1/agents/{id}/skills/{name}", SKILLS_TEST),
-    ("GET /v1/agents/{id}/mcp-servers", AGENT_MCP_TEST),
-    ("PUT /v1/agents/{id}/mcp-servers/{account}", AGENT_MCP_TEST),
+    ("GET /v1/agents/{id}/connectors", AGENT_CONNECTORS_TEST),
     (
-        "GET /v1/agents/{id}/mcp-servers/{account}/tools",
-        AGENT_MCP_TEST,
+        "PUT /v1/agents/{id}/connectors/{account}",
+        AGENT_CONNECTORS_TEST,
     ),
     (
-        "PUT /v1/agents/{id}/mcp-servers/{account}/tools",
-        AGENT_MCP_TEST,
+        "GET /v1/agents/{id}/connectors/{account}/tools",
+        AGENT_CONNECTORS_TEST,
+    ),
+    (
+        "PUT /v1/agents/{id}/connectors/{account}/tools",
+        AGENT_CONNECTORS_TEST,
     ),
     (
         "PUT /v1/agents/{id}/memories/{key}/links/{other}",
@@ -353,7 +356,8 @@ const CONNECTORS_TEST: &str = "connector_accounts_of_the_other_tenant_are_out_of
 const SKILLS_TEST: &str = "skills_of_the_other_tenant_are_out_of_reach";
 /// The test that shows tenant B reads and chooses nothing about the MCP servers of tenant A's
 /// agents.
-const AGENT_MCP_TEST: &str = "the_mcp_servers_of_an_agent_of_the_other_tenant_are_out_of_reach";
+const AGENT_CONNECTORS_TEST: &str =
+    "the_connectors_of_an_agent_of_the_other_tenant_are_out_of_reach";
 /// The test that shows an action lists what the plugin declares, and nothing else.
 const ITEMS_ACTIONS_TEST: &str = "an_unknown_action_is_a_404";
 /// The test that shows tenant B cannot ask for a review with tenant A's account or agent.
@@ -386,8 +390,9 @@ const SLACK_EVENT_TEST: &str = "slack_events_are_queued_only_for_the_matching_wo
 /// reach none of its people or identity requests.
 const PEOPLE_TEST: &str =
     "the_people_of_an_agent_are_invisible_to_other_agents_and_other_workspaces";
-/// The test that shows a server tenant A adds is not listed for tenant B.
-const MCP_CREATE_TEST: &str = "a_server_that_answers_is_kept_renamed_and_never_shows_its_headers";
+/// The test that shows an account tenant A adds is not listed for tenant B.
+const PLUGIN_ACCOUNT_TEST: &str =
+    "a_plugin_that_wants_unique_names_gets_them_whatever_the_capitals";
 
 /// The test that shows tenant B reaches no file or repository of tenant A's projects.
 const PROJECTS_TEST: &str =

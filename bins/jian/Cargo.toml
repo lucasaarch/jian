@@ -80,11 +80,18 @@ tracing-subscriber.workspace = true
 
 [dev-dependencies]
 base64.workspace = true
+jian-channel-api = { workspace = true, features = ["fake"] }
 jian-core.workspace = true
 jian-llm.workspace = true
+jian-plugin-echo.workspace = true
+jian-protocol.workspace = true
+jian-remote.workspace = true
+jian-skills.workspace = true
 jian-testkit.workspace = true
 tempfile.workspace = true
 tokio = { workspace = true, features = ["io-util", "net", "process"] }
+tokio-tungstenite.workspace = true
+url.workspace = true
 
 [lints]
 workspace = true

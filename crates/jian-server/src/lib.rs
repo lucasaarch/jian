@@ -51,8 +51,8 @@
 //! gateway with several replicas can put a shared store behind them without touching a handler.
 
 mod account_models;
+mod agent_connectors;
 mod agent_events;
-mod agent_mcp;
 mod agent_model;
 mod agents;
 mod artifact_events;
@@ -269,10 +269,10 @@ pub const ROUTES: &[&str] = &[
     "GET /v1/skills/{name}/versions (whoever is signed in)",
     "GET /v1/agents/{id}/skills (whoever is signed in)",
     "PUT /v1/agents/{id}/skills/{name} (whoever is signed in)",
-    "GET /v1/agents/{id}/mcp-servers (whoever is signed in)",
-    "PUT /v1/agents/{id}/mcp-servers/{account} (whoever is signed in)",
-    "GET /v1/agents/{id}/mcp-servers/{account}/tools (whoever is signed in)",
-    "PUT /v1/agents/{id}/mcp-servers/{account}/tools (whoever is signed in)",
+    "GET /v1/agents/{id}/connectors (whoever is signed in)",
+    "PUT /v1/agents/{id}/connectors/{account} (whoever is signed in)",
+    "GET /v1/agents/{id}/connectors/{account}/tools (whoever is signed in)",
+    "PUT /v1/agents/{id}/connectors/{account}/tools (whoever is signed in)",
     "GET /v1/projects (whoever is signed in)",
     "POST /v1/projects (whoever is signed in)",
     "GET /v1/projects/{id} (whoever is signed in)",
@@ -678,11 +678,14 @@ pub fn router_with(state: AppState, extra: Router<AppState>) -> Router {
         )
         .route("/v1/agents/{id}/skills", get(skills::agent_list))
         .route("/v1/agents/{id}/skills/{name}", put(skills::agent_set))
-        .route("/v1/agents/{id}/mcp-servers", get(agent_mcp::list))
-        .route("/v1/agents/{id}/mcp-servers/{account}", put(agent_mcp::set))
+        .route("/v1/agents/{id}/connectors", get(agent_connectors::list))
         .route(
-            "/v1/agents/{id}/mcp-servers/{account}/tools",
-            get(agent_mcp::tools).put(agent_mcp::set_tools),
+            "/v1/agents/{id}/connectors/{account}",
+            put(agent_connectors::set),
+        )
+        .route(
+            "/v1/agents/{id}/connectors/{account}/tools",
+            get(agent_connectors::tools).put(agent_connectors::set_tools),
         )
         .route("/v1/usage", get(usage::get))
         .route("/v1/usage/daily", get(usage::daily))

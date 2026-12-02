@@ -9,6 +9,7 @@
 )]
 
 // Features that expose public links are exercised in builds that include their specific capability.
+mod agent_connectors;
 #[cfg(feature = "public-artifacts")]
 mod artifact_export;
 #[cfg(feature = "public-artifacts")]
@@ -32,7 +33,6 @@ mod machine_isolation;
 mod machine_sockets;
 #[cfg(feature = "machines")]
 mod machines;
-mod mcp_servers;
 mod memories;
 mod people;
 mod plugin_connect;

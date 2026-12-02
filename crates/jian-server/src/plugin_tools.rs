@@ -105,13 +105,6 @@ impl Plugins {
             .is_some_and(|plugin| plugin.service_tools())
     }
 
-    /// Whether the plugin wants the names of its accounts to be unique. `false` for one this
-    /// set does not carry.
-    pub(crate) fn unique_names(&self, plugin: &str) -> bool {
-        self.plugin(plugin)
-            .is_some_and(|plugin| plugin.unique_account_names())
-    }
-
     /// The client plugins send through, and whether it may reach private addresses.
     pub(crate) fn outbound(&self) -> (&reqwest::Client, bool) {
         (&self.http, self.allow_internal)

@@ -39,13 +39,9 @@ use tokio_util::sync::CancellationToken;
 /// Long enough for a loaded CI machine, short enough that a hang fails fast.
 pub const WAIT: Duration = Duration::from_secs(15);
 
-/// The plugins the binary builds, put together here for the tests that go through the whole
-/// gateway.
+/// The plugins a gateway of these tests has unless a test brings its own.
 pub fn real_plugins() -> jian_plugin_api::PluginRegistry {
-    jian_plugin_api::PluginRegistry::new()
-        .with_all(jian_plugin_mcp::plugins())
-        .with_all(jian_plugin_github::plugins())
-        .with_all(jian_plugin_linear::plugins())
+    jian_plugin_api::PluginRegistry::new().with_all(jian_plugin_linear::plugins())
 }
 
 fn builtin_plugins() -> jian_server::Plugins {

@@ -11,7 +11,7 @@
 use jian_store::secrets::Secret;
 use jian_store::{
     AgentId, ConnectorAccount, ConnectorAccountId, ConnectorAccountPatch, ConnectorScope, Database,
-    ImportOutcome, LegacyConnector, NewAgent, NewConnectorAccount, StoreError,
+    ImportOutcome, LegacyConnector, NewAgent, NewConnectorAccount, SettingsRefusal, StoreError,
     connector_secret_owner,
 };
 use jian_testkit::{Side, TestDb, TwoTenants};
@@ -353,7 +353,7 @@ async fn a_plugin_that_asks_for_unique_names_gets_them_and_others_may_repeat() {
     let spare = made(&two.a, "one", "Spare", true).await.unwrap();
     let rename = |name: &str| ConnectorAccountPatch {
         name: Some(name.to_owned()),
-        unique_name: true,
+        unique_name: Some(true),
         ..Default::default()
     };
     assert!(matches!(
@@ -375,26 +375,40 @@ async fn a_plugin_that_asks_for_unique_names_gets_them_and_others_may_repeat() {
     test.stop().await;
 }
 
+type Made = (serde_json::Value, Vec<AgentId>);
+
+async fn change(
+    db: &Database,
+    side: &Side,
+    id: &ConnectorAccountId,
+    patch: ConnectorAccountPatch,
+    settings: impl FnOnce(&serde_json::Value) -> Result<Made, &'static str>,
+) -> Option<Result<ConnectorAccount, SettingsRefusal<&'static str>>> {
+    db.update_connector_account_with(&side.ctx, id, &patch, Some(settings))
+        .await
+        .unwrap()
+}
+
 #[tokio::test]
 async fn changes_to_an_accounts_settings_read_the_latest_and_take_turns() {
     let test = TestDb::start(env!("CARGO_TARGET_TMPDIR")).await;
     let side = TwoTenants::seed(&test.db).await.a;
     let made = account(&test.db, &side, "keys", ConnectorScope::Shared).await;
     let add = |key: &'static str| {
-        let (db, ctx, id) = (&test.db, &side.ctx, &made.id);
-        async move {
-            db.change_connector_config::<()>(ctx, id, |current| {
+        change(
+            &test.db,
+            &side,
+            &made.id,
+            ConnectorAccountPatch::default(),
+            move |current| {
                 let mut next = current.clone();
                 next[key] = json!(true);
-                Ok(next)
-            })
-            .await
-            .unwrap()
-            .unwrap()
-            .unwrap()
-        }
+                Ok((next, Vec::new()))
+            },
+        )
     };
-    tokio::join!(add("a"), add("b"), add("c"), add("d"));
+    let all = tokio::join!(add("a"), add("b"), add("c"), add("d"));
+    assert!(matches!(all.0, Some(Ok(_))) && matches!(all.3, Some(Ok(_))));
     let stored = test
         .db
         .connector_account(&side.ctx, &made.id)
@@ -406,32 +420,79 @@ async fn changes_to_an_accounts_settings_read_the_latest_and_take_turns() {
         json!({ "a": true, "b": true, "c": true, "d": true })
     );
 
-    // A refusal from the change leaves the settings as they were.
-    let refused = test
-        .db
-        .change_connector_config(&side.ctx, &made.id, |_| Err("no"))
-        .await
-        .unwrap()
-        .unwrap();
-    assert_eq!(refused.unwrap_err(), "no");
+    // A refusal from the change keeps nothing of it, the rename that came with it included.
+    let rename = ConnectorAccountPatch {
+        name: Some("renamed".to_owned()),
+        ..Default::default()
+    };
+    let refused = change(&test.db, &side, &made.id, rename, |_| Err("no")).await;
+    assert_eq!(
+        refused.unwrap().unwrap_err(),
+        SettingsRefusal::Refused("no")
+    );
     let after = test
         .db
         .connector_account(&side.ctx, &made.id)
         .await
         .unwrap()
         .unwrap();
-    assert_eq!(after.config, stored.config);
-    // An account that is not there is nothing to change.
-    assert!(
-        test.db
-            .change_connector_config::<()>(
-                &side.ctx,
-                &ConnectorAccountId::new("cna_missing"),
-                |c| { Ok(c.clone()) }
-            )
-            .await
-            .unwrap()
-            .is_none()
+    assert_eq!(
+        (after.name.as_str(), &after.config),
+        ("keys", &stored.config)
     );
+
+    // The agents the settings name must exist and be reached by the account as changed.
+    let reached = agent(&test.db, &side).await;
+    let other = agent(&test.db, &side).await;
+    let narrow = ConnectorAccountPatch {
+        scope: Some(ConnectorScope::Agents(vec![reached.clone()])),
+        ..Default::default()
+    };
+    let naming = |agent: AgentId| move |c: &serde_json::Value| Ok((c.clone(), vec![agent]));
+    let not_reached = change(&test.db, &side, &made.id, narrow, naming(other.clone())).await;
+    assert_eq!(
+        not_reached.unwrap().unwrap_err(),
+        SettingsRefusal::AgentNotReached(other)
+    );
+    let still = test
+        .db
+        .connector_account(&side.ctx, &made.id)
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(still.scope, ConnectorScope::Shared);
+    let gone = AgentId::new("agt_never");
+    let unknown = change(
+        &test.db,
+        &side,
+        &made.id,
+        ConnectorAccountPatch::default(),
+        naming(gone.clone()),
+    )
+    .await;
+    assert_eq!(
+        unknown.unwrap().unwrap_err(),
+        SettingsRefusal::NoSuchAgent(gone)
+    );
+    let ok = change(
+        &test.db,
+        &side,
+        &made.id,
+        ConnectorAccountPatch::default(),
+        naming(reached),
+    )
+    .await;
+    assert!(matches!(ok, Some(Ok(_))));
+
+    // An account that is not there is nothing to change.
+    let missing = change(
+        &test.db,
+        &side,
+        &ConnectorAccountId::new("cna_missing"),
+        ConnectorAccountPatch::default(),
+        |c| Ok((c.clone(), Vec::new())),
+    )
+    .await;
+    assert!(missing.is_none());
     test.stop().await;
 }

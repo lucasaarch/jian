@@ -1,4 +1,4 @@
-import type { AgentMcpServerView, AgentSummary, ConnectorAccountView } from '@jian/protocol';
+import type { AgentConnectorView, AgentSummary, ConnectorAccountView } from '@jian/protocol';
 import { mira } from './settings';
 
 export const theo: AgentSummary = { ...mira, id: 'agent-synthetic-2', name: 'Theo' };
@@ -16,7 +16,7 @@ export const server = (extra: Partial<ConnectorAccountView> = {}): ConnectorAcco
 });
 
 /** A server as one agent has it: on, with every tool, unless said. */
-export const agentServer = (extra: Partial<AgentMcpServerView> = {}): AgentMcpServerView => ({
+export const agentServer = (extra: Partial<AgentConnectorView> = {}): AgentConnectorView => ({
   ...server(),
   enabled: true,
   tools: null,
@@ -34,7 +34,7 @@ export const workspaceServers = (): ConnectorAccountView[] => [
  * What Mira gets: Docs is on, Tracker is off, Search has two tools chosen, and Wiki of the
  * workspace is not used because Mira has a Wiki of its own.
  */
-export const miraServers = (): AgentMcpServerView[] => [
+export const miraServers = (): AgentConnectorView[] => [
   agentServer(),
   agentServer({ id: 'account-tracker', name: 'Tracker', enabled: false }),
   agentServer({ id: 'account-search', name: 'Search', tools: ['lookup', 'summarize'] }),
