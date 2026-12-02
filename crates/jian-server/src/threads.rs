@@ -2,6 +2,15 @@
 //! in it is fixed when it starts. Starting one with an agent that is not there is a 404 of the
 //! agent.
 
+pub(crate) mod attachments;
+pub(crate) mod messages;
+pub(crate) mod summary;
+
+use axum::extract::DefaultBodyLimit;
+use axum::{Router, routing};
+
+use crate::http::MAX_SMALL_BODY;
+
 use axum::Json;
 use axum::extract::{Path, Query, State};
 use axum::http::StatusCode;
@@ -12,9 +21,9 @@ use jian_store::{AgentId, NewThread, ThreadId};
 use serde::Deserialize;
 
 use crate::AppState;
-use crate::auth::Principal;
+use crate::http::auth::Principal;
+use crate::http::records::{DEFAULT_PAGE, announce, cursor, failure, thread_view};
 use crate::http::{Refusal, not_found, refuse, require_owner, tenant_ctx};
-use crate::workspace::{DEFAULT_PAGE, announce, cursor, failure, thread_view};
 
 #[derive(Deserialize)]
 pub(crate) struct ListQuery {
@@ -88,4 +97,38 @@ pub(crate) async fn get(
         .map_err(|e| failure(&e))?
         .ok_or_else(|| not_found("thread"))?;
     Ok(Json(thread_view(&thread)))
+}
+
+/// The most bytes the body of a message route may have. A message may carry up to 64 KiB of text,
+/// which JSON escaping can double.
+const MAX_MESSAGE_BODY: usize = 160 * 1024;
+
+/// The threads' routes, with their messages and attachments.
+pub(crate) fn routes() -> Router<AppState> {
+    let small = Router::new()
+        .route("/v1/threads", routing::get(list).post(create))
+        .route("/v1/threads/{id}", routing::get(get))
+        .route(
+            "/v1/threads/{id}/attachments/{attachment_id}",
+            routing::get(attachments::download).delete(attachments::delete),
+        )
+        .layer(DefaultBodyLimit::max(MAX_SMALL_BODY));
+    let texts = Router::new()
+        .route(
+            "/v1/threads/{id}/messages",
+            routing::get(messages::list).post(messages::post),
+        )
+        .route(
+            "/v1/threads/{id}/messages/{message_id}",
+            routing::patch(messages::edit).delete(messages::delete),
+        )
+        .layer(DefaultBodyLimit::max(MAX_MESSAGE_BODY));
+    // The upload's body is read by the handler, up to its own limit.
+    let uploads = Router::new()
+        .route(
+            "/v1/threads/{id}/attachments",
+            routing::post(attachments::upload),
+        )
+        .layer(DefaultBodyLimit::disable());
+    small.merge(texts).merge(uploads)
 }

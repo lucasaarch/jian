@@ -5,6 +5,15 @@
 //! that does not exist is a 404. A schedule that has an unsupported time (a past one-shot, a cron more often than every 5
 //! minutes, an unknown zone) is a 400. Firing is `schedule_job.rs`, not a route.
 
+pub(crate) mod job;
+pub(crate) mod run_job;
+
+use axum::extract::DefaultBodyLimit;
+use axum::{Router, routing};
+
+use crate::agents::MAX_AGENT_BODY;
+use crate::http::MAX_SMALL_BODY;
+
 use axum::Json;
 use axum::extract::{Path, Query, State};
 use axum::http::StatusCode;
@@ -18,9 +27,9 @@ use jian_store::{
 use serde::Deserialize;
 
 use crate::AppState;
-use crate::auth::Principal;
+use crate::http::auth::Principal;
+use crate::http::records::{DEFAULT_PAGE, cursor, failure, now_ms, seen_agent, seen_thread};
 use crate::http::{Refusal, not_found, refuse, require_owner, tenant_ctx};
-use crate::workspace::{DEFAULT_PAGE, cursor, failure, now_ms, seen_agent, seen_thread};
 
 #[derive(Deserialize)]
 pub(crate) struct ListQuery {
@@ -236,4 +245,19 @@ pub(crate) async fn inbox(
         next_cursor: page.next.map(|n| n.to_string()),
         items: page.items.into_iter().map(event_view).collect(),
     }))
+}
+
+/// The schedules' routes, and the inbox of what they fired.
+pub(crate) fn routes() -> Router<AppState> {
+    let small = Router::new()
+        .route("/v1/agents/{id}/inbox", routing::get(inbox))
+        .layer(DefaultBodyLimit::max(MAX_SMALL_BODY));
+    let records = Router::new()
+        .route("/v1/agents/{id}/schedules", routing::get(list).post(create))
+        .route(
+            "/v1/agents/{id}/schedules/{scheduleId}",
+            routing::get(get).patch(update).delete(delete),
+        )
+        .layer(DefaultBodyLimit::max(MAX_AGENT_BODY));
+    small.merge(records)
 }

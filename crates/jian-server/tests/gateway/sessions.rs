@@ -1,6 +1,6 @@
 //! How a home is opened now that the gateway knows no people: the owner token and a session the
 //! control plane asked for both act as the owner, and nothing signs anyone in with a password,
-//! an invitation, GitHub or an e-mailed link. Tenant against tenant is in `isolation.rs`.
+//! an invitation, a third-party sign-in or an e-mailed link. Tenant against tenant is in `isolation.rs`.
 
 use jian_protocol::auth::Me;
 use jian_protocol::client::{CLIENT_PATH, ClientRequest, ClientResponse, Topic};
@@ -31,6 +31,7 @@ const OWNER_ROUTES: [&str; 6] = [
 async fn there_is_no_password_sign_in() {
     let (gateway, tenants) = start(jian_server::Settings::default()).await;
     let body = json!({ "email": "owner@example.test", "password": "correct horse battery" });
+    // Routes of sign-in methods that were removed; the paths stay as data and must answer 404.
     for path in [
         "/v1/auth/login",
         "/v1/auth/password",

@@ -5,6 +5,17 @@
 //! queue ([`crate::RUN_KIND`]); these routes only record it and ask it to stop. Nothing in a
 //! run waits for a person to allow it.
 
+pub(crate) mod auto_continue;
+pub(crate) mod compact_job;
+pub(crate) mod run_job;
+pub(crate) mod wake_job;
+pub(crate) mod working;
+
+use axum::extract::DefaultBodyLimit;
+use axum::{Router, routing};
+
+use crate::http::MAX_SMALL_BODY;
+
 use axum::Json;
 use axum::extract::{Path, State};
 use axum::http::StatusCode;
@@ -18,11 +29,11 @@ use jian_store::{
 use serde_json::json;
 
 use crate::AppState;
-use crate::auth::Principal;
+use crate::agents::subagents::report_back;
+use crate::http::auth::Principal;
+use crate::http::records::{announce, failure};
 use crate::http::{Refusal, forbidden, not_found, refuse, require_owner, tenant_ctx};
-use crate::run_job::RUN_KIND;
-use crate::subagents::report_back;
-use crate::workspace::{announce, failure};
+use crate::runs::run_job::RUN_KIND;
 use jian_runtime::THREAD_COMPACT_KIND;
 
 /// How many runs the list shows.
@@ -289,4 +300,14 @@ pub(crate) async fn stop(
         report_back(&app.db, app.events.as_ref(), &ctx, &run).await;
     }
     Ok(Json(run_view(&run)))
+}
+
+/// The runs' routes.
+pub(crate) fn routes() -> Router<AppState> {
+    Router::new()
+        .route("/v1/runs", routing::get(current))
+        .route("/v1/threads/{id}/runs", routing::get(list).post(start))
+        .route("/v1/threads/{id}/compact", routing::post(compact))
+        .route("/v1/threads/{id}/runs/{run_id}/stop", routing::post(stop))
+        .layer(DefaultBodyLimit::max(MAX_SMALL_BODY))
 }
