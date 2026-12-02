@@ -13,7 +13,7 @@ use tokio::sync::broadcast;
 
 use crate::machines::iso;
 use crate::threads::ThreadId;
-use crate::tokens::{AccountId, random_id};
+use crate::tokens::random_id;
 use crate::{AgentId, Database, StoreError, TenantCtx};
 
 /// Where a run is.
@@ -128,8 +128,6 @@ pub struct Run {
     pub thread: ThreadId,
     /// The agent that runs.
     pub agent: AgentId,
-    /// Who started it, when a person did.
-    pub started_by: Option<AccountId>,
     /// The message that started it.
     pub trigger_seq: i64,
     /// The newest message it has read.
@@ -167,7 +165,6 @@ pub(crate) struct RunRow {
     seq: i64,
     thread_id: String,
     agent_id: String,
-    started_by: Option<String>,
     trigger_seq: i64,
     seen_seq: i64,
     state: String,
@@ -185,7 +182,7 @@ pub(crate) struct RunRow {
 }
 
 pub(crate) const RUN_COLUMNS: &str = concat!(
-    "id, seq, thread_id, agent_id, started_by, trigger_seq, seen_seq, state, steps, tokens, \
+    "id, seq, thread_id, agent_id, trigger_seq, seen_seq, state, steps, tokens, \
      used_machine, machine_ms, error, stop_requested, origin, resume::text AS resume, ",
     iso!("created_at"),
     " AS created_at, ",
@@ -206,7 +203,6 @@ impl TryFrom<RunRow> for Run {
             seq: row.seq,
             thread: ThreadId::new(row.thread_id),
             agent: AgentId::new(row.agent_id),
-            started_by: row.started_by.map(AccountId::new),
             trigger_seq: row.trigger_seq,
             seen_seq: row.seen_seq,
             steps: i64::from(row.steps),
@@ -246,21 +242,19 @@ async fn begin_run(
     tx: &mut sqlx::PgConnection,
     thread: &ThreadId,
     agent: &AgentId,
-    started_by: Option<&AccountId>,
     trigger_seq: i64,
     origin: RunOrigin,
 ) -> Result<(RunRow, bool), StoreError> {
     let id = random_id("run_")?;
     let made: Option<RunRow> = sqlx::query_as(AssertSqlSafe(format!(
-        "INSERT INTO runs (id, thread_id, agent_id, started_by, trigger_seq, seen_seq, origin) \
-         VALUES ($1, $2, $3, $4, $5, $5, $6) \
+        "INSERT INTO runs (id, thread_id, agent_id, trigger_seq, seen_seq, origin) \
+         VALUES ($1, $2, $3, $4, $4, $5) \
          ON CONFLICT (thread_id, agent_id) WHERE state IN {ACTIVE} DO NOTHING \
          RETURNING {RUN_COLUMNS}"
     )))
     .bind(&id)
     .bind(thread.as_str())
     .bind(agent.as_str())
-    .bind(started_by.map(AccountId::as_str))
     .bind(trigger_seq)
     .bind(origin.as_str())
     .fetch_optional(&mut *tx)
@@ -318,18 +312,16 @@ impl Database {
         ctx: &TenantCtx,
         thread: &ThreadId,
         agent: &AgentId,
-        started_by: Option<&AccountId>,
         trigger_seq: i64,
         origin: RunOrigin,
     ) -> Result<(Run, bool), StoreError> {
         let mut tx = self.begin(ctx).await?;
-        let (row, created) =
-            begin_run(&mut tx, thread, agent, started_by, trigger_seq, origin).await?;
+        let (row, created) = begin_run(&mut tx, thread, agent, trigger_seq, origin).await?;
         tx.commit().await.map_err(StoreError::query(START))?;
         Ok((Run::try_from(row)?, created))
     }
 
-    /// The run that answers the member's message `seq`, for a caller that may ask more than once:
+    /// The run that answers the owner's message `seq`, for a caller that may ask more than once:
     /// one that was made for it or has read it, whatever became of it since, or else what
     /// [`start_run`](Self::start_run) gives. The thread's row is locked, so of callers that ask
     /// together one makes the run and the rest are given it, even if it has ended by then.
@@ -338,7 +330,6 @@ impl Database {
         ctx: &TenantCtx,
         thread: &ThreadId,
         agent: &AgentId,
-        asked_by: &AccountId,
         seq: i64,
     ) -> Result<(Run, bool), StoreError> {
         let mut tx = self.begin(ctx).await?;
@@ -361,7 +352,7 @@ impl Database {
             return Ok((row.try_into()?, false));
         }
         let origin = RunOrigin::Message;
-        let (row, created) = begin_run(&mut tx, thread, agent, Some(asked_by), seq, origin).await?;
+        let (row, created) = begin_run(&mut tx, thread, agent, seq, origin).await?;
         tx.commit().await.map_err(StoreError::query(START))?;
         Ok((Run::try_from(row)?, created))
     }

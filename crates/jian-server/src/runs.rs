@@ -13,17 +13,16 @@ use jian_protocol::runs::{
     ActivityKind, AgentActivity, RunStateView, RunView, RunsPage, StartRunRequest,
 };
 use jian_store::{
-    AccountId, AgentId, JobState, NewJob, Run, RunOrigin, RunState, StoreError, TenantCtx,
-    ThreadId, Window,
+    AgentId, JobState, NewJob, Run, RunOrigin, RunState, StoreError, TenantCtx, ThreadId, Window,
 };
 use serde_json::json;
 
 use crate::AppState;
 use crate::auth::Principal;
-use crate::http::{Refusal, forbidden, not_found, refuse, tenant_ctx};
+use crate::http::{Refusal, forbidden, not_found, refuse, require_owner, tenant_ctx};
 use crate::run_job::RUN_KIND;
 use crate::subagents::report_back;
-use crate::workspace::{acting, announce, failure};
+use crate::workspace::{announce, failure};
 use jian_runtime::THREAD_COMPACT_KIND;
 
 /// How many runs the list shows.
@@ -113,7 +112,7 @@ pub(crate) async fn start(
     Path(id): Path<String>,
     Json(body): Json<StartRunRequest>,
 ) -> Result<(StatusCode, Json<RunView>), Refusal> {
-    let caller = acting(&principal)?;
+    require_owner(&principal)?;
     let ctx = tenant_ctx(&app, &principal.tenant).await?;
     let thread_id = ThreadId::new(id);
     writable(&app, &ctx, &thread_id).await?;
@@ -128,14 +127,7 @@ pub(crate) async fn start(
         .ok_or_else(|| bad("the thread has no message to answer"))?;
     let (run, created) = app
         .db
-        .start_run(
-            &ctx,
-            &thread_id,
-            &agent,
-            Some(&caller),
-            latest,
-            RunOrigin::Message,
-        )
+        .start_run(&ctx, &thread_id, &agent, latest, RunOrigin::Message)
         .await
         .map_err(|e| failure(&e))?;
     set_going(&app, &ctx, &run, created)
@@ -168,7 +160,7 @@ pub(crate) async fn compact(
     Path(id): Path<String>,
     Json(body): Json<StartRunRequest>,
 ) -> Result<StatusCode, Refusal> {
-    acting(&principal)?;
+    require_owner(&principal)?;
     let ctx = tenant_ctx(&app, &principal.tenant).await?;
     let thread_id = ThreadId::new(id);
     writable(&app, &ctx, &thread_id).await?;
@@ -228,15 +220,11 @@ async fn set_going(
 pub(crate) async fn answer(
     app: &AppState,
     ctx: &TenantCtx,
-    caller: &AccountId,
     thread: &ThreadId,
     agent: &AgentId,
     seq: i64,
 ) -> Result<Run, StoreError> {
-    let (run, created) = app
-        .db
-        .answer_message(ctx, thread, agent, caller, seq)
-        .await?;
+    let (run, created) = app.db.answer_message(ctx, thread, agent, seq).await?;
     set_going(app, ctx, &run, created).await?;
     Ok(run)
 }
@@ -247,7 +235,7 @@ pub(crate) async fn list(
     principal: Principal,
     Path(id): Path<String>,
 ) -> Result<Json<RunsPage>, Refusal> {
-    acting(&principal)?;
+    require_owner(&principal)?;
     let ctx = tenant_ctx(&app, &principal.tenant).await?;
     let thread = ThreadId::new(id);
     app.db
@@ -271,7 +259,7 @@ pub(crate) async fn current(
     State(app): State<AppState>,
     principal: Principal,
 ) -> Result<Json<RunsPage>, Refusal> {
-    acting(&principal)?;
+    require_owner(&principal)?;
     let ctx = tenant_ctx(&app, &principal.tenant).await?;
     let runs = app.db.current_runs(&ctx).await.map_err(|e| failure(&e))?;
     Ok(Json(RunsPage {
@@ -285,7 +273,7 @@ pub(crate) async fn stop(
     principal: Principal,
     Path((id, run_id)): Path<(String, String)>,
 ) -> Result<Json<RunView>, Refusal> {
-    acting(&principal)?;
+    require_owner(&principal)?;
     let ctx = tenant_ctx(&app, &principal.tenant).await?;
     let thread = ThreadId::new(id);
     writable(&app, &ctx, &thread).await?;

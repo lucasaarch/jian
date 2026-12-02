@@ -16,7 +16,6 @@ async fn agent(test: &TestDb, side: &Side) -> Agent {
     test.db
         .create_agent(
             &side.ctx,
-            &side.admin.account_id.clone(),
             &NewAgent {
                 name: "clock".to_owned(),
                 description: String::new(),
@@ -48,7 +47,6 @@ async fn many_workers_firing_one_due_time_write_one_event_and_a_one_shot_ends() 
     let made = db
         .create_schedule(
             &side.ctx,
-            &side.admin.account_id,
             &a.id,
             &new(When::Once(T0 + 10 * MINUTE), None),
             T0,
@@ -63,13 +61,7 @@ async fn many_workers_firing_one_due_time_write_one_event_and_a_one_shot_ends() 
             .is_empty()
     );
     let past = db
-        .create_schedule(
-            &side.ctx,
-            &side.admin.account_id,
-            &a.id,
-            &new(When::Once(T0 - MINUTE), None),
-            T0,
-        )
+        .create_schedule(&side.ctx, &a.id, &new(When::Once(T0 - MINUTE), None), T0)
         .await;
     assert!(matches!(past, Err(StoreError::InvalidWorkspace(_))));
 
@@ -119,7 +111,6 @@ async fn a_missed_repeating_schedule_fires_once_and_goes_on_from_now() {
     let made = db
         .create_schedule(
             &side.ctx,
-            &side.admin.account_id,
             &a.id,
             &new(When::Cron("0 9 * * *".to_owned()), Some("America/New_York")),
             T0,
@@ -195,15 +186,12 @@ async fn a_cron_that_is_too_frequent_or_has_a_bad_zone_is_refused_and_tenant_b_s
         new(When::Cron("* * * * *".to_owned()), None),
         new(When::Cron("0 9 * * *".to_owned()), Some("Mars/Base")),
     ] {
-        let got = db
-            .create_schedule(&tenants.a.ctx, &tenants.a.admin.account_id, &a.id, &bad, T0)
-            .await;
+        let got = db.create_schedule(&tenants.a.ctx, &a.id, &bad, T0).await;
         assert!(matches!(got, Err(StoreError::InvalidWorkspace(_))));
     }
     let made = db
         .create_schedule(
             &tenants.a.ctx,
-            &tenants.a.admin.account_id,
             &a.id,
             &new(When::Cron("*/10 * * * *".to_owned()), None),
             T0,
@@ -251,9 +239,8 @@ async fn a_schedule_is_given_another_time() {
     let side = TwoTenants::seed(&test.db).await.a;
     let db = &test.db;
     let a = agent(&test, &side).await;
-    let creator = &side.admin.account_id;
     let once = new(When::Once(T0 + 10 * MINUTE), None);
-    let made = db.create_schedule(&side.ctx, creator, &a.id, &once, T0);
+    let made = db.create_schedule(&side.ctx, &a.id, &once, T0);
     let id = made.await.unwrap().id;
     let change = async |patch: SchedulePatch, now: i64| {
         db.update_schedule(&side.ctx, &a.id, &id, &patch, now).await

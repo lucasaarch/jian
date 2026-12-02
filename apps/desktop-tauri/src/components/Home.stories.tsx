@@ -22,8 +22,6 @@ const mira: AgentSummary = {
   name: 'Mira',
   description: 'A thoughtful partner for everyday work.',
   avatar: null,
-  createdBy: 'owner-synthetic',
-  canManage: true,
   role: 'developer',
   instructions: null,
   archived: false,

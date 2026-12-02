@@ -3,7 +3,7 @@
 //! Every message has a `seq` that counts from 1 within its thread, with no hole and no repeat:
 //! whoever appends first locks the thread's row (`FOR UPDATE`), reads `next_seq`, writes the
 //! message and moves `next_seq`, all in one transaction, so two writers take turns. A message's
-//! author is kept as one of four kinds: a member, an agent, someone outside, or the system.
+//! author is kept as one of four kinds: the owner, an agent, someone outside, or the system.
 //!
 //! Sending the same `client_key` twice as the same author in a thread is one message: the
 //! second call returns the first with `created: false`. Deleting keeps the row and its `seq` and
@@ -24,7 +24,7 @@ use sqlx::AssertSqlSafe;
 
 use crate::machines::{MAX_PAGE, iso};
 use crate::threads::ThreadId;
-use crate::tokens::{AccountId, random_id, subject_id};
+use crate::tokens::{LOCAL_OWNER, random_id, subject_id};
 use crate::{AgentId, Database, StoreError, TenantCtx, TenantId};
 
 subject_id! {
@@ -38,8 +38,8 @@ pub const MAX_CLIENT_KEY: usize = 200;
 /// Who wrote a message.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Author {
-    /// A member of the workspace.
-    Member(AccountId),
+    /// The home's owner, whichever token they used. Stored as `member`.
+    Owner,
     /// An agent.
     Agent(AgentId),
     /// Someone outside the workspace, through a channel.
@@ -57,7 +57,7 @@ impl Author {
     /// `member`, `agent`, `external` or `system`.
     pub fn kind(&self) -> &'static str {
         match self {
-            Self::Member(_) => "member",
+            Self::Owner => "member",
             Self::Agent(_) => "agent",
             Self::External { .. } => "external",
             Self::System => "system",
@@ -66,7 +66,7 @@ impl Author {
 
     fn key(&self) -> String {
         match self {
-            Self::Member(a) => format!("member:{a}"),
+            Self::Owner => format!("member:{LOCAL_OWNER}"),
             Self::Agent(a) => format!("agent:{a}"),
             Self::External { id, .. } => format!("external:{id}"),
             Self::System => "system:".to_owned(),
@@ -302,7 +302,6 @@ struct Row {
     thread_id: String,
     seq: i64,
     author_kind: String,
-    author_account: Option<String>,
     author_agent: Option<String>,
     author_external_id: Option<String>,
     author_external_label: Option<String>,
@@ -315,7 +314,7 @@ struct Row {
 }
 
 const MESSAGE_COLUMNS: &str = concat!(
-    "m.id, m.thread_id, m.seq, m.author_kind, m.author_account, m.author_agent, \
+    "m.id, m.thread_id, m.seq, m.author_kind, m.author_agent, \
      m.author_external_id, m.author_external_label, m.parts::text AS parts, m.reply_to, \
      m.client_key, ",
     iso!("m.created_at"),
@@ -328,13 +327,9 @@ impl TryFrom<Row> for Message {
     type Error = StoreError;
 
     fn try_from(row: Row) -> Result<Self, StoreError> {
-        let author = match (
-            row.author_kind.as_str(),
-            row.author_account,
-            row.author_agent,
-        ) {
-            ("member", Some(account), _) => Author::Member(AccountId::new(account)),
-            ("agent", _, Some(agent)) => Author::Agent(AgentId::new(agent)),
+        let author = match (row.author_kind.as_str(), row.author_agent) {
+            ("member", _) => Author::Owner,
+            ("agent", Some(agent)) => Author::Agent(AgentId::new(agent)),
             ("external", ..) => Author::External {
                 id: row.author_external_id.unwrap_or_default(),
                 label: row.author_external_label.unwrap_or_default(),
@@ -421,7 +416,9 @@ pub(crate) async fn append(
         }
     }
     let (account, agent, external, label) = match new.author {
-        Author::Member(a) => (Some(a.as_str()), None, None, None),
+        // `author_account` is read by nothing; the owner's rows fill it only because a CHECK
+        // wants it until the column is dropped.
+        Author::Owner => (Some(LOCAL_OWNER), None, None, None),
         Author::Agent(a) => (None, Some(a.as_str()), None, None),
         Author::External { id, label } => (None, None, Some(id.as_str()), Some(label.as_str())),
         Author::System => (None, None, None, None),
@@ -477,12 +474,11 @@ fn clean_key(key: Option<String>) -> Result<Option<String>, StoreError> {
 }
 
 impl Database {
-    /// Writes a message by `author`, the person signed in. `None` when there is no such thread;
+    /// Writes a message by the owner. `None` when there is no such thread;
     /// [`StoreError::Denied`] for a channel's, which only its agent writes in.
     pub async fn post_message(
         &self,
         ctx: &TenantCtx,
-        author: &AccountId,
         thread: &ThreadId,
         new: NewMessage,
     ) -> Result<Option<Posted>, StoreError> {
@@ -498,7 +494,7 @@ impl Database {
         }
         self.write(
             ctx,
-            &Author::Member(author.clone()),
+            &Author::Owner,
             thread,
             new.parts.as_slice(),
             new.reply_to.as_ref(),
@@ -615,7 +611,7 @@ impl Database {
         if let Some(posted) = &posted
             && posted.created
         {
-            let by_person = matches!(author, Author::Member(_));
+            let by_person = matches!(author, Author::Owner);
             let id = &posted.message.id;
             crate::attachments::claim(&mut tx, thread, by_person, id, parts).await?;
             // In the message's transaction, so a message and the events it makes stand or fall
@@ -731,7 +727,7 @@ impl Database {
         let Some(row) = row else {
             return Ok(None);
         };
-        if row.author_account.is_none() {
+        if row.author_kind != "member" {
             return Err(StoreError::Denied(
                 "only a message a person wrote here is changed here",
             ));
@@ -793,8 +789,8 @@ mod tests {
 
     #[test]
     fn the_idempotency_key_tells_authors_apart() {
-        let a = Author::Member(AccountId::new("a"));
-        let b = Author::Agent(AgentId::new("a"));
+        let a = Author::Owner;
+        let b = Author::Agent(AgentId::new(LOCAL_OWNER));
         assert_ne!(a.key(), b.key());
     }
 }

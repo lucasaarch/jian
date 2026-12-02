@@ -12,7 +12,6 @@ import type {
   CreateChannelAccountRequest,
   CreateProviderRequest,
   GatewayHealth,
-  Me,
   PairChannelRequest,
   ProviderAccountSummary,
   ProvidersPage,
@@ -46,9 +45,6 @@ export class GatewayError extends Error {
     super(sentence(message));
   }
 }
-
-/** Who the panel is, for the gateway. */
-export const readMe = (gatewayUrl: string): Promise<Me> => request(gatewayUrl, '/v1/me');
 
 export async function request<T>(gatewayUrl: string, path: string, init?: RequestInit): Promise<T> {
   const baseUrl = gatewayUrl.endsWith('/') ? gatewayUrl : `${gatewayUrl}/`;

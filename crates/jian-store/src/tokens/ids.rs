@@ -35,21 +35,19 @@ subject_id! {
     MachineId,
     /// A phone of a tenant.
     DeviceId,
-    /// A person's account.
-    AccountId,
 }
 
 /// What a token acts as inside its tenant.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Subject {
-    /// The owner.
+    /// The owner, by the owner token.
     Owner,
+    /// The owner, by a session the control plane asked for.
+    Session,
     /// One machine.
     Machine(MachineId),
     /// One phone.
     Device(DeviceId),
-    /// An account, through a login session.
-    Account(AccountId),
 }
 
 impl Subject {
@@ -57,9 +55,9 @@ impl Subject {
     pub fn kind(&self) -> TokenKind {
         match self {
             Self::Owner => TokenKind::Owner,
+            Self::Session => TokenKind::Session,
             Self::Machine(_) => TokenKind::Machine,
             Self::Device(_) => TokenKind::Device,
-            Self::Account(_) => TokenKind::Session,
         }
     }
 
@@ -68,10 +66,15 @@ impl Subject {
             TokenKind::Owner => (id == OWNER_SUBJECT).then_some(Self::Owner),
             TokenKind::Machine => Some(Self::Machine(MachineId(id))),
             TokenKind::Device => Some(Self::Device(DeviceId(id))),
-            TokenKind::Session => Some(Self::Account(AccountId(id))),
+            TokenKind::Session => (id == OWNER_SUBJECT).then_some(Self::Session),
         }
     }
 }
 
-/// The `subject_id` of an owner token, which acts as no row of the tenant's.
+/// The `subject_id` of an owner token and of a session, which act as no row of the tenant's.
 pub(crate) const OWNER_SUBJECT: &str = "owner";
+
+/// The home's owner, as the columns that still name who wrote something (`created_by`, a
+/// message's `author_account`) record them until those columns are dropped. A home has one
+/// person, so this is the only value they are written with.
+pub const LOCAL_OWNER: &str = "jian_local_owner";

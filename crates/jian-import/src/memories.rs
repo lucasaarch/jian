@@ -9,7 +9,6 @@
 use jian_store::{Database, ImportOutcome, ImportResult, ImportStatus, StoreError, TenantCtx};
 
 use crate::ImportError;
-use crate::conversations::owner;
 use crate::outcome::{Tally, skipped};
 use crate::reader::LegacyReader;
 
@@ -72,12 +71,7 @@ pub(crate) async fn schedules(
     db: &Database,
     ctx: &TenantCtx,
     reader: &mut LegacyReader,
-    email: Option<&str>,
 ) -> Result<ImportResult, ImportError> {
-    let owner = match owner(db, ctx, email).await? {
-        Ok(owner) => owner,
-        Err(result) => return Ok(result),
-    };
     let agents_done = db
         .imports(ctx)
         .await?
@@ -98,7 +92,7 @@ pub(crate) async fn schedules(
             &mut tally,
             "schedule",
             &id,
-            db.import_schedule(ctx, &owner, &schedule).await,
+            db.import_schedule(ctx, &schedule).await,
         );
     }
     Ok(tally.finish(None))
@@ -108,12 +102,7 @@ pub(crate) async fn projects(
     db: &Database,
     ctx: &TenantCtx,
     reader: &mut LegacyReader,
-    email: Option<&str>,
 ) -> Result<ImportResult, ImportError> {
-    let owner = match owner(db, ctx, email).await? {
-        Ok(owner) => owner,
-        Err(result) => return Ok(result),
-    };
     if !reader.has_table("projects").await? {
         return Ok(Tally::default().finish(Some(NO_TABLE)));
     }
@@ -124,7 +113,7 @@ pub(crate) async fn projects(
             &mut tally,
             "project",
             &id,
-            db.import_project(ctx, &owner, &project).await,
+            db.import_project(ctx, &project).await,
         );
     }
     Ok(tally.finish(None))
@@ -134,12 +123,7 @@ pub(crate) async fn skills(
     db: &Database,
     ctx: &TenantCtx,
     reader: &mut LegacyReader,
-    email: Option<&str>,
 ) -> Result<ImportResult, ImportError> {
-    let owner = match owner(db, ctx, email).await? {
-        Ok(owner) => owner,
-        Err(result) => return Ok(result),
-    };
     let agents_done = db
         .imports(ctx)
         .await?
@@ -160,7 +144,7 @@ pub(crate) async fn skills(
             &mut tally,
             "skill",
             &name,
-            db.import_skill(ctx, &owner, &skill).await,
+            db.import_skill(ctx, &skill).await,
         );
     }
     Ok(tally.finish(None))

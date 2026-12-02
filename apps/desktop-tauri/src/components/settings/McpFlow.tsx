@@ -63,20 +63,17 @@ export function McpFlow({
       setOnly(agent);
       setAsking('add');
     },
-    actionsOf: (server, extra = []) =>
-      server.canManage
-        ? [
-            { label: 'Edit', icon: Pencil, onSelect: () => ask(server, 'edit') },
-            ...extra,
-            { label: 'Sign in', icon: LogIn, onSelect: () => signIn(server) },
-            {
-              label: 'Delete',
-              icon: Trash2,
-              danger: true,
-              onSelect: () => ask(server, 'remove'),
-            },
-          ]
-        : [],
+    actionsOf: (server, extra = []) => [
+      { label: 'Edit', icon: Pencil, onSelect: () => ask(server, 'edit') },
+      ...extra,
+      { label: 'Sign in', icon: LogIn, onSelect: () => signIn(server) },
+      {
+        label: 'Delete',
+        icon: Trash2,
+        danger: true,
+        onSelect: () => ask(server, 'remove'),
+      },
+    ],
   };
 
   return (

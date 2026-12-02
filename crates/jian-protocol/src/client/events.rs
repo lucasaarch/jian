@@ -85,7 +85,7 @@ pub enum DeltaPayload {
     /// An artifact's title, folder or pin changed: its state now.
     #[serde(rename = "artifact.updated")]
     ArtifactUpdated(ArtifactView),
-    /// An artifact got a new version, or a member's save rewrote the latest.
+    /// An artifact got a new version, or the owner's save rewrote the latest.
     #[serde(rename = "artifact.version")]
     ArtifactVersion(ArtifactVersioned),
     /// An artifact was deleted.

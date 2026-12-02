@@ -69,11 +69,9 @@ impl ModelSource for Source {
 }
 
 async fn thread_of(db: &Database, side: &Side, count: usize) -> ThreadId {
-    let who = side.admin.account_id.clone();
     let agent = db
         .create_agent(
             &side.ctx,
-            &who,
             &NewAgent {
                 name: "pear".to_owned(),
                 description: String::new(),
@@ -89,19 +87,14 @@ async fn thread_of(db: &Database, side: &Side, count: usize) -> ThreadId {
         title: None,
         agents: vec![agent.id],
     };
-    let thread = db
-        .create_thread(&side.ctx, &who, &new)
-        .await
-        .unwrap()
-        .unwrap()
-        .id;
+    let thread = db.create_thread(&side.ctx, &new).await.unwrap().unwrap().id;
     for n in 1..=count {
         let message = NewMessage {
             parts: MessageParts::text(format!("message {n}")).unwrap(),
             reply_to: None,
             client_key: None,
         };
-        db.post_message(&side.ctx, &who, &thread, message)
+        db.post_message(&side.ctx, &thread, message)
             .await
             .unwrap()
             .unwrap();

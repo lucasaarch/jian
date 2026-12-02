@@ -13,7 +13,7 @@ use jian_channel_api::{Channel, ChannelKind};
 use serde_json::{Value, json};
 
 #[cfg(feature = "channels")]
-use super::accounts::{open_settings, start};
+use super::support::start;
 use super::support::{Gateway, http_request};
 
 #[cfg(feature = "channels")]
@@ -53,10 +53,10 @@ async fn state_of(gateway: &Gateway, token: &str, id: &str) -> (u16, Value) {
 #[tokio::test]
 #[cfg(feature = "channels")]
 async fn a_channel_account_is_the_workspaces_own_and_paired_from_its_home() {
-    let (gateway, tenants) = start(open_settings()).await;
-    let admin = tenants.a.admin_session.as_str();
-    let member = tenants.a.member_session.as_str();
-    let other = tenants.b.admin_session.as_str();
+    let (gateway, tenants) = start(jian_server::Settings::default()).await;
+    let admin = tenants.a.session.as_str();
+    let member = tenants.a.session.as_str();
+    let other = tenants.b.session.as_str();
     let agent = named_agent(&gateway, admin, "pear").await;
     let accounts = format!("/v1/agents/{agent}/channels");
     let whatsapp = json!({ "provider": "whatsapp", "ownerAddress": "5511900000001" });

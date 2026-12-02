@@ -40,8 +40,8 @@ use crate::artifact_public::readable;
 use crate::auth::Principal;
 #[cfg(feature = "public-artifacts")]
 use crate::auth::{Address, AuthRejection};
-use crate::http::{Refusal, not_found, refuse, tenant_ctx};
-use crate::workspace::{acting, failure};
+use crate::http::{Refusal, not_found, refuse, require_owner, tenant_ctx};
+use crate::workspace::failure;
 
 /// A file only a browser can draw.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -273,18 +273,18 @@ pub(crate) async fn export(
     Path(id): Path<String>,
     Query(query): Query<ExportQuery>,
 ) -> Result<Response, Refusal> {
-    let caller = acting(&principal)?;
+    require_owner(&principal)?;
     let ctx = tenant_ctx(&app, &principal.tenant).await?;
     let id = ArtifactId::new(id);
     let artifact = app
         .db
-        .artifact(&ctx, ArtifactActor::Member(&caller), &id)
+        .artifact(&ctx, ArtifactActor::Owner, &id)
         .await
         .map_err(|e| failure(&e))?
         .ok_or_else(|| not_found("artifact"))?;
     let version = app
         .db
-        .artifact_version(&ctx, ArtifactActor::Member(&caller), &id, query.version)
+        .artifact_version(&ctx, ArtifactActor::Owner, &id, query.version)
         .await
         .map_err(|e| failure(&e))?
         .ok_or_else(|| not_found("artifact"))?;

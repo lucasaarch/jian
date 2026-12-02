@@ -17,8 +17,8 @@ use jian_runtime::{
     CompactError, Compacted, Compactor, History, PAGE, build_context, queue_compaction_if_due,
 };
 use jian_store::{
-    AccountId, AgentId, Checkpoint, Database, HistoryRow, NewAgent, NewMessage, NewThread, Quotas,
-    StoreError, ThreadId,
+    AgentId, Checkpoint, Database, HistoryRow, NewAgent, NewMessage, NewThread, Quotas, StoreError,
+    ThreadId,
 };
 use jian_testkit::{Side, TestDb, TwoTenants};
 
@@ -66,17 +66,11 @@ fn wall_ms() -> i64 {
     i64::try_from(since.as_millis()).unwrap()
 }
 
-fn owner(side: &Side) -> AccountId {
-    side.admin.account_id.clone()
-}
-
 /// A thread of `count` messages, "message 1" and so on, in `side`'s tenant.
 async fn thread_of(db: &Database, side: &Side, count: usize) -> ThreadId {
-    let who = owner(side);
     let agent = db
         .create_agent(
             &side.ctx,
-            &who,
             &NewAgent {
                 name: "pear".to_owned(),
                 description: String::new(),
@@ -90,7 +84,6 @@ async fn thread_of(db: &Database, side: &Side, count: usize) -> ThreadId {
     let thread = db
         .create_thread(
             &side.ctx,
-            &who,
             &NewThread {
                 kind: ThreadKind::Dm,
                 title: None,
@@ -107,7 +100,7 @@ async fn thread_of(db: &Database, side: &Side, count: usize) -> ThreadId {
             reply_to: None,
             client_key: None,
         };
-        db.post_message(&side.ctx, &who, &thread, new)
+        db.post_message(&side.ctx, &thread, new)
             .await
             .unwrap()
             .unwrap();

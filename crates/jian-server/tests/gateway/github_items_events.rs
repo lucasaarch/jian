@@ -6,12 +6,12 @@ use std::sync::{Arc, Mutex};
 
 use serde_json::json;
 
-use super::accounts::start;
 use super::github::{FIRST_HEAD, call, inbox, installation, serve_with};
 use super::github_items::named_agent;
 use super::github_webhook::{
     SECRET_A, deliver, kinds, pull_request, registry, settings, until_inbox,
 };
+use super::support::start;
 use super::support::stop;
 use jian_plugin_github::webhook::sign;
 
@@ -20,7 +20,7 @@ async fn a_pull_requests_news_goes_to_the_thread_linked_to_it_and_to_no_other() 
     let (gateway, tenants) = start(settings()).await;
     let runner = gateway.run_jobs(registry()).await;
     let base = serve_with(Arc::new(Mutex::new(FIRST_HEAD.to_owned()))).await;
-    let token = tenants.a.admin_session.as_str();
+    let token = tenants.a.session.as_str();
     let helper = named_agent(&gateway, token, "helper").await;
     let (status, account) = call(
         &gateway,
@@ -72,7 +72,7 @@ async fn the_next_review_goes_to_the_agent_chosen_last() {
     let (gateway, tenants) = start(settings()).await;
     let runner = gateway.run_jobs(registry()).await;
     let base = serve_with(Arc::new(Mutex::new(FIRST_HEAD.to_owned()))).await;
-    let token = tenants.a.admin_session.as_str();
+    let token = tenants.a.session.as_str();
     let (old, new) = (
         named_agent(&gateway, token, "old").await,
         named_agent(&gateway, token, "new").await,

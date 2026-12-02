@@ -2,13 +2,7 @@ import type { ActivityKind, AgentSummary } from '@jian/protocol';
 import { motion, useReducedMotion } from 'motion/react';
 import { useMemo, useState } from 'react';
 import { useFiles } from '../../hooks/useFiles';
-import {
-  useAccount,
-  useAgentModel,
-  useContextFill,
-  useHome,
-  useThread,
-} from '../../hooks/useThreads';
+import { useAgentModel, useContextFill, useHome, useThread } from '../../hooks/useThreads';
 import { blocksOf, isAsking } from '../../lib/blocks';
 import { keepingPace, modelOf } from '../../lib/efforts';
 import { sentence } from '../../lib/format';
@@ -154,13 +148,7 @@ function Conversation({
     stop,
     loadOlder,
   } = useThread(gatewayUrl, threadId, agent.id);
-  const {
-    accounts,
-    failed: modelsFailed,
-    chosen,
-    choose,
-  } = useAgentModel(gatewayUrl, agent.id, agent.canManage);
-  const account = useAccount(gatewayUrl);
+  const { accounts, failed: modelsFailed, chosen, choose } = useAgentModel(gatewayUrl, agent.id);
   const { files, add, remove: removeFile } = useFiles(gatewayUrl, threadId);
   const model = modelOf(accounts, chosen);
   // A model that says nothing of what it reads is taken to read them.
@@ -271,7 +259,6 @@ function Conversation({
               outgoing={outgoing}
               speech={speech}
               voiced={voiced}
-              account={account}
               working={working || pending}
               onWriting={setWriting}
               actions={{

@@ -2,7 +2,7 @@
 import type { MessagePartView } from "./MessagePartView";
 
 /**
- * `PATCH /v1/threads/{id}/messages/{messageId}`: the author's, as a member.
+ * `PATCH /v1/threads/{id}/messages/{messageId}`: a message the owner wrote.
  */
 export type EditMessageRequest = { 
 /**

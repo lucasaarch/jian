@@ -19,10 +19,8 @@ use url::Url;
 
 use crate::AppState;
 use crate::auth::Principal;
-use crate::http::{Refusal, not_found, refuse, require_admin, store_failure, tenant_ctx};
+use crate::http::{Refusal, not_found, refuse, require_owner, store_failure, tenant_ctx};
 use crate::providers::summary;
-
-const WHAT: &str = "manage model providers";
 
 fn invalid(message: &str) -> Refusal {
     refuse(StatusCode::BAD_REQUEST, "invalid_input", message)
@@ -49,7 +47,7 @@ pub(crate) async fn start(
     State(app): State<AppState>,
     principal: Principal,
 ) -> Result<Json<CodexLoginStarted>, Refusal> {
-    require_admin(&principal, WHAT)?;
+    require_owner(&principal)?;
     let login = app
         .llm
         .codex_auth()
@@ -72,7 +70,7 @@ pub(crate) async fn start_device(
     principal: Principal,
     axum::Json(body): axum::Json<StartCodexDeviceLogin>,
 ) -> Result<Json<CodexDeviceLoginStarted>, Refusal> {
-    require_admin(&principal, WHAT)?;
+    require_owner(&principal)?;
     let label = body
         .label
         .map(|label| label.trim().to_owned())
@@ -108,7 +106,7 @@ pub(crate) async fn device_status(
     principal: Principal,
     Path(login_id): Path<String>,
 ) -> Result<Json<CodexDeviceLoginStatus>, Refusal> {
-    require_admin(&principal, WHAT)?;
+    require_owner(&principal)?;
     app.llm
         .logins
         .device_status(&principal.tenant, &login_id)
@@ -269,7 +267,7 @@ pub(crate) async fn complete(
     principal: Principal,
     Json(body): Json<CompleteCodexLogin>,
 ) -> Result<(StatusCode, Json<ProviderAccountSummary>), Refusal> {
-    require_admin(&principal, WHAT)?;
+    require_owner(&principal)?;
     // Taken before anything else: a state is good for one try, whatever comes of it.
     let verifier = app
         .llm

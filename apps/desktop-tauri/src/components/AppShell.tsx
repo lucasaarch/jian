@@ -128,12 +128,10 @@ export function AppShell({
       );
     if (configuring) {
       const about = { gatewayUrl, agent: selected, onBack: () => configure(selected.id) };
-      // Only who manages the agent has these, and the first page says so to anyone else.
-      const own = selected.canManage ? page : undefined;
-      if (own === 'memories') return <MemoriesPage {...about} />;
-      if (own === 'schedules') return <SchedulesPage {...about} />;
-      if (own === 'mcp') return <AgentMcpPage {...about} mode={mode} />;
-      if (own === 'skills')
+      if (page === 'memories') return <MemoriesPage {...about} />;
+      if (page === 'schedules') return <SchedulesPage {...about} />;
+      if (page === 'mcp') return <AgentMcpPage {...about} mode={mode} />;
+      if (page === 'skills')
         return <AgentSkillsPage {...about} onManage={() => navigation.go('settings/skills')} />;
       return (
         <AgentPage

@@ -30,7 +30,7 @@ export function AgentPage({
   onGo: (part: AgentPart) => void;
   onArchived: () => void;
 }) {
-  return agent.canManage ? (
+  return (
     <Page title={agent.name} badge={<RoleBadge role={agent.role} />}>
       <Identity gatewayUrl={gatewayUrl} agent={agent} />
       <Group title="What it knows and does">
@@ -54,14 +54,6 @@ export function AgentPage({
       <OnItsOwn gatewayUrl={gatewayUrl} agentId={agent.id} />
       <ChannelsGroup gatewayUrl={gatewayUrl} agentId={agent.id} />
       <Away gatewayUrl={gatewayUrl} agent={agent} onArchived={onArchived} />
-    </Page>
-  ) : (
-    <Page
-      title={agent.name}
-      badge={<RoleBadge role={agent.role} />}
-      intro="Only who made it, or an admin, can change it."
-    >
-      {null}
     </Page>
   );
 }

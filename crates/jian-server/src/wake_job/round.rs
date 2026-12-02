@@ -5,14 +5,14 @@
 //! else, so the mode (`off` never gets here), the day's budget and the quotas bind it: it spends
 //! one wake, and one run if the agent opens one. Where it differs:
 //!
-//! - **Where it lands.** In the direct chat between the agent and the person who made it,
-//!   made when there is none and only once the agent has something to say. A creator who left
-//!   the workspace or can no longer see the agent has no chat: the round is consumed, no run.
+//! - **Where it lands.** In the owner's direct chat with the agent, made when there is none and
+//!   only once the agent has something to say. An archived agent has no chat: the round is
+//!   consumed, no run.
 //! - **What it shows the model.** The server builds it (the run of a `suggest` agent can only
 //!   read files): the schedules of the agent with their next time, its earlier round
 //!   suggestions and whether anyone answered, its open objectives and the last messages of the
-//!   threads it spoke in lately. Every list is short and every line is clipped. Only threads the
-//!   creator is in are read, because the suggestion lands where the creator can read it.
+//!   threads it spoke in lately. Every list is short and every line is clipped. Only the owner's
+//!   threads are read, because the suggestion lands where the owner reads it.
 //! - **Schedules are not anticipated.** The instruction says so: what a listed schedule will do
 //!   before its next run is not the round's to do or suggest. A schedule is authorised work and
 //!   runs on its own; the round brings something else.
@@ -142,13 +142,7 @@ impl Work<'_> {
         else {
             return Err(JobError::permanent("no such agent"));
         };
-        let creator = &agent.created_by;
-        if !self
-            .db
-            .dm_access(self.ctx, creator, &self.agent)
-            .await
-            .map_err(|e| store(&e))?
-        {
+        if agent.archived {
             return self.consume(&all).await;
         }
         let chat = self
@@ -196,7 +190,7 @@ impl Work<'_> {
         asked.payload = json!({ "text": text });
         match self.decide(&[asked], now).await? {
             Decision::Ignore => self.consume(&all).await,
-            Decision::Act { .. } => self.open_round(&all, creator, &text, now).await,
+            Decision::Act { .. } => self.open_round(&all, &text, now).await,
         }
     }
 
@@ -221,17 +215,11 @@ impl Work<'_> {
         ))
     }
 
-    /// Opens the round's run in the chat with the creator, made if need be.
-    async fn open_round(
-        &self,
-        all: &[&AgentEvent],
-        creator: &jian_store::AccountId,
-        text: &str,
-        now: i64,
-    ) -> Result<(), JobError> {
+    /// Opens the round's run in the owner's chat with the agent, made if need be.
+    async fn open_round(&self, all: &[&AgentEvent], text: &str, now: i64) -> Result<(), JobError> {
         let Some(chat) = self
             .db
-            .dm_with_agent(self.ctx, creator, &self.agent)
+            .dm_with_agent(self.ctx, &self.agent)
             .await
             .map_err(|e| store(&e))?
         else {
@@ -255,7 +243,7 @@ impl Work<'_> {
             .map_err(|e| store(&e))?;
         let (run, created) = self
             .db
-            .start_run(self.ctx, &chat, &self.agent, None, latest, RunOrigin::Wake)
+            .start_run(self.ctx, &chat, &self.agent, latest, RunOrigin::Wake)
             .await
             .map_err(|e| store(&e))?;
         if !created {

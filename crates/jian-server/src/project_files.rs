@@ -6,7 +6,7 @@
 //! gateway computes the SHA-256 and the size itself.
 //!
 //! A download is always an attachment, never shown by the browser, with `nosniff` and a sandbox
-//! policy: a member's HTML file is data here, not a page of the gateway's origin.
+//! policy: an uploaded HTML file is data here, not a page of the gateway's origin.
 
 use std::fmt::Write as _;
 
@@ -21,9 +21,9 @@ use serde::Deserialize;
 
 use crate::AppState;
 use crate::auth::Principal;
-use crate::http::{Refusal, internal, not_found, refuse, tenant_ctx};
+use crate::http::{Refusal, internal, not_found, refuse, require_owner, tenant_ctx};
 use crate::project_events::{announce_file, file_view};
-use crate::workspace::{acting, failure};
+use crate::workspace::failure;
 
 /// How many bytes the body of an upload may have: the file's limit.
 pub(crate) const MAX_UPLOAD_BODY: usize = MAX_PROJECT_FILE_BYTES as usize;
@@ -39,7 +39,7 @@ pub(crate) async fn list(
     principal: Principal,
     Path(id): Path<String>,
 ) -> Result<Json<ProjectFiles>, Refusal> {
-    acting(&principal)?;
+    require_owner(&principal)?;
     let ctx = tenant_ctx(&app, &principal.tenant).await?;
     let files = app
         .db
@@ -52,7 +52,7 @@ pub(crate) async fn list(
     }))
 }
 
-/// `POST /v1/projects/{id}/files?name=`: the project's creator or an admin.
+/// `POST /v1/projects/{id}/files?name=`: the owner.
 pub(crate) async fn upload(
     State(app): State<AppState>,
     principal: Principal,
@@ -61,7 +61,7 @@ pub(crate) async fn upload(
     headers: HeaderMap,
     body: Body,
 ) -> Result<(StatusCode, Json<ProjectFileView>), Refusal> {
-    let caller = acting(&principal)?;
+    require_owner(&principal)?;
     let ctx = tenant_ctx(&app, &principal.tenant).await?;
     let name = query.name.unwrap_or_default();
     let mime = headers
@@ -75,7 +75,7 @@ pub(crate) async fn upload(
     })?;
     let file = app
         .db
-        .add_project_file(&ctx, &caller, &ProjectId::new(id), &name, mime, &bytes)
+        .add_project_file(&ctx, &ProjectId::new(id), &name, mime, &bytes)
         .await
         .map_err(|e| failure(&e))?
         .ok_or_else(|| not_found("project"))?;
@@ -89,7 +89,7 @@ pub(crate) async fn download(
     principal: Principal,
     Path((id, file_id)): Path<(String, String)>,
 ) -> Result<Response, Refusal> {
-    acting(&principal)?;
+    require_owner(&principal)?;
     let ctx = tenant_ctx(&app, &principal.tenant).await?;
     let (file, bytes) = app
         .db
@@ -138,13 +138,13 @@ pub(crate) async fn download(
         .into_response())
 }
 
-/// `DELETE /v1/projects/{id}/files/{file_id}`: the project's creator or an admin.
+/// `DELETE /v1/projects/{id}/files/{file_id}`: the owner.
 pub(crate) async fn delete(
     State(app): State<AppState>,
     principal: Principal,
     Path((id, file_id)): Path<(String, String)>,
 ) -> Result<StatusCode, Refusal> {
-    acting(&principal)?;
+    require_owner(&principal)?;
     let ctx = tenant_ctx(&app, &principal.tenant).await?;
     let project = ProjectId::new(id);
     let file_id = ProjectFileId::new(file_id);

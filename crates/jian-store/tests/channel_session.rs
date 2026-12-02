@@ -4,17 +4,12 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use jian_store::{
-    AccountId, AgentId, ChannelAccount, Database, DatabaseSource, NewAgent, TenantCtx,
-    channel_secret_owner,
+    AgentId, ChannelAccount, Database, DatabaseSource, NewAgent, TenantCtx, channel_secret_owner,
 };
 use jian_testkit::{Side, TestDb, TwoTenants, master_keys};
 use sqlx::PgPool;
 
 const KEY: &str = "PRIVATE-IDENTITY-KEY-0123456789";
-
-fn owner(side: &Side) -> AccountId {
-    side.admin.account_id.clone()
-}
 
 async fn agent(db: &Database, side: &Side, name: &str) -> AgentId {
     let new = NewAgent {
@@ -24,15 +19,12 @@ async fn agent(db: &Database, side: &Side, name: &str) -> AgentId {
         instructions: String::new(),
         avatar: None,
     };
-    db.create_agent(&side.ctx, &owner(side), &new)
-        .await
-        .unwrap()
-        .id
+    db.create_agent(&side.ctx, &new).await.unwrap().id
 }
 
 async fn account(db: &Database, side: &Side, name: &str) -> ChannelAccount {
     let bot = agent(db, side, name).await;
-    db.create_channel_account(&side.ctx, &owner(side), &bot, "whatsapp", None)
+    db.create_channel_account(&side.ctx, &bot, "whatsapp", None)
         .await
         .unwrap()
 }

@@ -17,10 +17,6 @@ description: string,
  */
 instructions: string, 
 /**
- * Who wrote it.
- */
-authoredBy: string, 
-/**
  * When, UTC ISO 8601.
  */
 authoredAt: string, };

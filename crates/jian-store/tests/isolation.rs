@@ -15,8 +15,8 @@ use std::time::Duration;
 
 use jian_store::secrets::Secret;
 use jian_store::{
-    Database, InstanceId, Job, MachineReport, NewJob, NewMember, Role, SlotOptions, StoreError,
-    Subject, TokenHash, TokenKind,
+    Database, InstanceId, Job, MachineReport, NewJob, SlotOptions, StoreError, Subject, TokenHash,
+    TokenKind,
 };
 use jian_testkit::{JOB_KIND, SECRET_OWNER, SHARED_KEY, Side, TestDb, TwoTenants, sql_error_code};
 
@@ -196,20 +196,15 @@ async fn the_store_finds_and_changes_nothing_of_another_tenant_by_its_ids() {
         db.touch_machine(&actor.ctx, &machine).await.unwrap();
         db.touch_device(&actor.ctx, &device).await.unwrap();
 
-        // A member of another tenant is nobody's to promote.
-        assert!(
-            db.set_member_role(&actor.ctx, &victim.member.account_id, Role::Admin)
-                .await
-                .unwrap()
-                .is_none()
-        );
+        // Ending the actor's sessions leaves the victim's open.
+        let theirs = db
+            .start_session(&victim.ctx, Duration::from_secs(60))
+            .await
+            .unwrap();
+        db.revoke_sessions(&actor.id).await.unwrap();
         assert_eq!(
-            db.member(&victim.ctx, &victim.member.account_id)
-                .await
-                .unwrap()
-                .unwrap()
-                .role,
-            Role::Member
+            who(db, theirs.token.expose()).await.map(|found| found.0),
+            Some(victim.id.to_string())
         );
 
         // A listing is the actor's own, whatever the page size.
@@ -398,67 +393,6 @@ async fn jobs_carry_their_tenant_and_one_idempotency_key_is_two_jobs() {
         // What the runner builds the handler's context from is the row's tenant: it must be the
         // tenant whose payload it is.
         assert_eq!(job.payload["of"], job.tenant.as_str());
-    }
-    test.stop().await;
-}
-
-#[tokio::test]
-async fn an_invitation_brings_a_disabled_member_back_only_in_its_own_tenant() {
-    let (test, tenants) = start().await;
-    let db = &test.db;
-    for (actor, victim) in tenants.crossings() {
-        // The victim's peer is a member of both tenants, and disabled in both.
-        let who = &victim.peer;
-        db.add_member(
-            &actor.ctx,
-            NewMember {
-                email: &who.email,
-                name: None,
-                role: Role::Member,
-                invited_by: None,
-                password_hash: None,
-                must_change: false,
-            },
-        )
-        .await
-        .unwrap();
-        db.disable_member(&actor.ctx, &who.account_id)
-            .await
-            .unwrap()
-            .unwrap();
-        db.disable_member(&victim.ctx, &who.account_id)
-            .await
-            .unwrap()
-            .unwrap();
-        let before = db.member(&victim.ctx, &who.account_id).await.unwrap();
-
-        let invite = db
-            .create_invite(
-                &actor.ctx,
-                &who.email,
-                Role::Admin,
-                None,
-                Duration::from_secs(60),
-            )
-            .await
-            .unwrap();
-        let accepted = db
-            .accept_invite(&TokenHash::of(invite.token.expose()), None)
-            .await
-            .unwrap();
-        assert_eq!(accepted.tenant, actor.id);
-        assert!(!accepted.member.disabled);
-        assert_eq!(
-            db.member(&victim.ctx, &who.account_id).await.unwrap(),
-            before,
-            "{} brought back a member of {}",
-            actor.id,
-            victim.id
-        );
-        assert_eq!(
-            db.account_tenants(&who.account_id).await.unwrap(),
-            vec![(actor.id.clone(), Role::Admin)]
-        );
     }
     test.stop().await;
 }

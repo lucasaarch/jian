@@ -58,7 +58,7 @@ async fn what_was_written_meanwhile_is_read_before_anyone_is_waited_for() {
     let slot = parts.slot();
     let (outcome, ()) = tokio::join!(parts.run(&slot), async {
         gate.reached.notified().await;
-        say_as(&set.test, &set.side, &set.owner, &set.thread, "take A").await;
+        say_as(&set.test, &set.side, &set.thread, "take A").await;
         gate.release.notify_one();
     });
     assert_eq!(outcome, Outcome::Done);

@@ -17,9 +17,6 @@ license = "Apache-2.0"
 [workspace.dependencies]
 aes-gcm = { version = "0.10", default-features = false, features = ["aes", "alloc"] }
 anyhow = "1"
-# Password hashing: argon2id, in a PHC string. `std` for the error traits, `zeroize` wipes the
-# memory blocks. No `rand`: the salt comes from the OS random source the store already uses.
-argon2 = { version = "0.5.3", default-features = false, features = ["password-hash", "std", "zeroize"] }
 axum = "0.8"
 clap = { version = "4", features = ["derive", "env"] }
 clap_complete = "4"
@@ -30,7 +27,6 @@ futures-util = { version = "0.3.31", default-features = false, features = ["sink
 getrandom = "0.3"
 globset = { version = "0.4", default-features = false }
 include_dir = "0.7"
-jian-auth = { path = "crates/jian-auth" }
 jian-browser = { path = "crates/jian-browser" }
 # The `fake` feature (a test double) is turned on only by tests.
 jian-channel-api = { path = "crates/channels/jian-channel-api" }
@@ -47,7 +43,6 @@ jian-core = { path = "crates/jian-core" }
 jian-exec = { path = "crates/jian-exec" }
 jian-import = { path = "crates/jian-import" }
 jian-llm = { path = "crates/jian-llm" }
-jian-mail = { path = "crates/jian-mail" }
 jian-plugin-api = { path = "crates/plugins/jian-plugin-api" }
 # `github-app` enables the webhook routes for the GitHub App plugin.
 jian-plugin-github = { path = "crates/plugins/jian-plugin-github", default-features = false }
@@ -92,10 +87,8 @@ rustix = { version = "1", default-features = false, features = ["std"] }
 # ring, not aws-lc: no cmake or Go to build it, and the same provider for every TLS client.
 # `rustls-no-provider` is reqwest's rustls without a bundled provider (its `rustls` feature pulls
 # aws-lc); each place that builds a Client installs ring first. 0.13 is the version the embedded
-# Postgres and resend-rs already use, so one reqwest is compiled.
+# Postgres already uses, so one reqwest is compiled.
 reqwest = { version = "0.13.5", default-features = false, features = ["rustls-no-provider", "http2", "json", "form", "multipart", "stream"] }
-# No default features: its default is native-tls (OpenSSL), and its `rustls-tls` is aws-lc.
-resend-rs = { version = "0.38", default-features = false }
 rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
 scrypt = { version = "0.11", default-features = false }
 serde = { version = "1.0.229", features = ["derive"] }

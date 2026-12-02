@@ -1,9 +1,9 @@
-//! Where the panel is on the internet, which is what a link in an e-mail points at.
+//! Where the gateway is on the internet, which is what a link it hands out points at.
 
 use url::Url;
 
-/// The most of a token a link may carry; a real one is 46 bytes.
-const MAX_TOKEN_BYTES: usize = 128;
+/// The most of an id a link may carry.
+const MAX_ID_BYTES: usize = 128;
 
 /// The base URL of the panel, checked once at start-up so that a link built from it is never
 /// the first place a typo shows.
@@ -16,7 +16,7 @@ pub enum InvalidPublicUrl {
     /// Not an absolute URL.
     #[error("it is not a URL")]
     NotAUrl,
-    /// Only `http` and `https` open in a browser from an e-mail.
+    /// Only `http` and `https` open in a browser.
     #[error("it must start with http:// or https://")]
     Scheme,
     /// Credentials, a query or a fragment in a base URL are a mistake, and a credential in a link
@@ -41,30 +41,6 @@ impl PublicUrl {
             return Err(InvalidPublicUrl::Shape);
         }
         Ok(Self(url.as_str().trim_end_matches('/').to_owned()))
-    }
-
-    /// The page that accepts an invitation. The token is in the fragment: a browser does not
-    /// send it to the server, so it stays out of proxy and access logs and out of `Referer`
-    /// headers; the page reads it and posts it to `/v1/auth/invite/accept`. A token that is not
-    /// URL-safe (the store makes only URL-safe ones) is not put in a link.
-    #[must_use]
-    pub fn invite_link(&self, token: &str) -> Option<String> {
-        self.fragment_link("invite", token)
-    }
-
-    /// The page that signs somebody in from an e-mailed link, with the token in the fragment for
-    /// the same reasons as [`invite_link`](Self::invite_link). The page posts it to
-    /// `/v1/auth/magic-link/redeem`.
-    #[must_use]
-    pub fn login_link(&self, token: &str) -> Option<String> {
-        self.fragment_link("login/link", token)
-    }
-
-    /// Where GitHub sends the person back to: a page of the panel that hands the `code` and
-    /// `state` to `/v1/auth/github/callback`.
-    #[must_use]
-    pub fn github_callback(&self) -> String {
-        format!("{}/login/github", self.0)
     }
 
     /// Where GitHub delivers a workspace's webhooks. The workspace is in the path, so the
@@ -127,20 +103,11 @@ impl PublicUrl {
     /// `<base>/<path>/<id>`, for an id of URL-safe characters only.
     fn id_link(&self, path: &str, id: &str) -> Option<String> {
         let safe = !id.is_empty()
-            && id.len() <= MAX_TOKEN_BYTES
+            && id.len() <= MAX_ID_BYTES
             && id
                 .bytes()
                 .all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-');
         safe.then(|| format!("{}/{path}/{id}", self.0))
-    }
-
-    fn fragment_link(&self, page: &str, token: &str) -> Option<String> {
-        let safe = !token.is_empty()
-            && token.len() <= MAX_TOKEN_BYTES
-            && token
-                .bytes()
-                .all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-');
-        safe.then(|| format!("{}/{page}#token={token}", self.0))
     }
 }
 
@@ -149,35 +116,23 @@ mod tests {
     use super::*;
 
     #[test]
-    fn links_keep_the_token_in_the_fragment_under_one_base_with_or_without_a_trailing_slash() {
+    fn links_sit_under_one_base_with_or_without_a_trailing_slash() {
         for base in ["https://jian.example.com", "https://jian.example.com/"] {
-            let link = PublicUrl::parse(base).unwrap().invite_link("ji_abc-123");
+            let link = PublicUrl::parse(base).unwrap().github_webhook("tenant1");
             assert_eq!(
                 link.as_deref(),
-                Some("https://jian.example.com/invite#token=ji_abc-123")
+                Some("https://jian.example.com/v1/public/github/webhook/tenant1")
             );
         }
         let under_path = PublicUrl::parse(" http://localhost:3000/app ").unwrap();
         assert_eq!(
-            under_path.invite_link("ji_x").as_deref(),
-            Some("http://localhost:3000/app/invite#token=ji_x")
-        );
-
-        // The sign-in link and the callback sit under the same base.
-        let base = PublicUrl::parse("https://jian.example.com/").unwrap();
-        assert_eq!(
-            base.login_link("jll_x").as_deref(),
-            Some("https://jian.example.com/login/link#token=jll_x")
-        );
-        assert_eq!(base.login_link("a b"), None);
-        assert_eq!(
-            base.github_callback(),
-            "https://jian.example.com/login/github"
+            under_path.github_webhook("t").as_deref(),
+            Some("http://localhost:3000/app/v1/public/github/webhook/t")
         );
     }
 
     #[test]
-    fn bases_that_cannot_open_from_an_email_or_leak_are_refused() {
+    fn bases_that_cannot_open_in_a_browser_or_leak_are_refused() {
         assert_eq!(
             PublicUrl::parse("jian.example.com"),
             Err(InvalidPublicUrl::NotAUrl)
@@ -204,10 +159,10 @@ mod tests {
     }
 
     #[test]
-    fn a_token_that_is_not_url_safe_is_not_put_in_a_link() {
+    fn an_id_that_is_not_url_safe_is_not_put_in_a_link() {
         let base = PublicUrl::parse("https://jian.example.com").unwrap();
-        for token in ["", "a b", "a&b=c", "a#b", "a\r\nb", &"x".repeat(200)] {
-            assert_eq!(base.invite_link(token), None, "{token:?}");
+        for id in ["", "a b", "a&b=c", "a#b", "a\r\nb", &"x".repeat(200)] {
+            assert_eq!(base.github_webhook(id), None, "{id:?}");
         }
     }
 }

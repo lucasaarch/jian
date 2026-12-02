@@ -106,10 +106,6 @@ pub enum StoreError {
         /// The last migration this build ships.
         expected: i64,
     },
-    /// The change would leave the tenant with no active admin: an admin who is not disabled, in
-    /// an account that is not disabled.
-    #[error("a workspace must keep at least one active admin")]
-    LastAdmin,
     /// The tenant already holds all the connections it may and none freed up in time. Only that
     /// tenant is refused: the others keep their own share of the pool.
     #[error("tenant {0} is using all the database connections it may; try again shortly")]
@@ -198,29 +194,6 @@ pub enum StoreError {
     /// A provider account that cannot be made or read: what is wrong, in words with no value.
     #[error("invalid provider account: {0}")]
     InvalidProvider(&'static str),
-    /// An email address that is empty, too long, or has no `@` between a name and a domain.
-    #[error("that is not an email address")]
-    InvalidEmail,
-    /// The account is already a member of the tenant.
-    #[error("that account is already a member of the tenant")]
-    MemberExists,
-    /// The invitation is unknown, used, revoked, expired, or its account is disabled. Which one
-    /// is not said.
-    #[error("the invitation is not valid")]
-    InvalidInvite,
-    /// The tenant already has members, so there is no first one to make.
-    #[error("the tenant already has members")]
-    TenantHasMembers,
-    /// The account belongs to another workspace too, so a password reset from this one would
-    /// change what the person signs in with there.
-    #[error("the account is also a member of another workspace")]
-    AccountInOtherTenants,
-    /// That GitHub user is already the sign-in of another account.
-    #[error("that GitHub account is already linked to another person")]
-    GithubTaken,
-    /// The account has a different GitHub linked already: unlink it first.
-    #[error("this account already has a different GitHub account linked")]
-    GithubAlreadyLinked,
     /// A request about agents or threads that cannot be done as asked; the text says which part
     /// is wrong and never carries a value.
     #[error("invalid request: {0}")]

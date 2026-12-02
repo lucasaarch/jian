@@ -78,7 +78,7 @@ pub(super) async fn engage(
     }
     let (run, created) = inner
         .db
-        .start_run(ctx, thread, &account.agent, None, seq, RunOrigin::Stranger)
+        .start_run(ctx, thread, &account.agent, seq, RunOrigin::Stranger)
         .await?;
     if created {
         let job =

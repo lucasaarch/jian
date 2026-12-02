@@ -9,7 +9,7 @@
 //! and sends the pass back in its cookie. A token that is malformed, unknown or replaced is the
 //! same 404 as all of those.
 //!
-//! Every request spends the caller's address ([`Settings::login_per_address`]); an unlock also
+//! Every request spends the caller's address ([`Settings::public_per_address`]); an unlock also
 //! spends the link and the address together ([`Settings::public_unlock`]), right or wrong. Both
 //! buckets live in this process (the [`RateLimiter`](crate::RateLimiter) is in memory), so with
 //! several replicas each one lets through its own full allowance.
@@ -34,7 +34,6 @@ use crate::artifact_pass::{from_headers, issue, set_cookie, valid};
 use crate::artifact_share::link_path;
 use crate::auth::{Address, AuthRejection, Principal};
 use crate::http::{Refusal, not_found, refuse, throttle};
-use crate::workspace::acting;
 
 /// The seconds since the epoch, which is what a pass counts in.
 pub(crate) fn now_secs() -> u64 {
@@ -48,7 +47,7 @@ async fn find(app: &AppState, token: &str, from: &str) -> Result<PublicLink, Ref
     throttle(
         app,
         &format!("public-from:{from}"),
-        app.settings.login_per_address,
+        app.settings.public_per_address,
     )
     .await?;
     app.db
@@ -92,10 +91,12 @@ pub(crate) async fn readable(
         if principal.tenant != *link.tenant.id() {
             return Err(not_found("link"));
         }
-        let caller = acting(&principal).map_err(|_| not_found("link"))?;
+        if !principal.is_owner() {
+            return Err(not_found("link"));
+        }
         let sees = app
             .db
-            .artifact(&link.tenant, ArtifactActor::Member(&caller), &link.artifact)
+            .artifact(&link.tenant, ArtifactActor::Owner, &link.artifact)
             .await
             .map_err(|e| crate::http::internal(&e))?;
         if sees.is_none() {

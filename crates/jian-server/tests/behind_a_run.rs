@@ -17,8 +17,8 @@ use jian_plugin_api::PluginRegistry;
 use jian_plugin_mcp::McpPlugin;
 use jian_server::{AccountModels, LlmAccess, ModelSource, Plugins};
 use jian_store::{
-    AccountId, AgentId, AgentModel, ConnectorAccountPatch, ConnectorScope, Database,
-    DatabaseSource, NewAgent, NewConnectorAccount, NewProviderAccount,
+    AgentId, AgentModel, ConnectorAccountPatch, ConnectorScope, Database, DatabaseSource, NewAgent,
+    NewConnectorAccount, NewProviderAccount,
 };
 use jian_testkit::{Side, TestDatabase, TwoTenants};
 use serde_json::{Value, json};
@@ -91,10 +91,6 @@ async fn world() -> (Arc<Database>, TestDatabase, TwoTenants) {
     db.migrate().await.unwrap();
     let tenants = TwoTenants::seed(&db).await;
     (Arc::new(db), home, tenants)
-}
-
-fn admin(side: &Side) -> AccountId {
-    side.admin.account_id.clone()
 }
 
 #[tokio::test]
@@ -177,10 +173,7 @@ async fn bot(db: &Database, side: &Side) -> AgentId {
         instructions: String::new(),
         avatar: None,
     };
-    db.create_agent(&side.ctx, &admin(side), &new)
-        .await
-        .unwrap()
-        .id
+    db.create_agent(&side.ctx, &new).await.unwrap().id
 }
 
 #[tokio::test]
@@ -197,7 +190,7 @@ async fn a_run_does_not_wait_for_an_mcp_server_to_list_its_tools_again() {
         config: json!({ "transport": "http", "url": format!("{url}/mcp"), "auth": "none" }),
     };
     let account = db
-        .create_connector_account(&a.ctx, &admin(a), &new, None)
+        .create_connector_account(&a.ctx, &new, None)
         .await
         .unwrap();
     let closing = CancellationToken::new();

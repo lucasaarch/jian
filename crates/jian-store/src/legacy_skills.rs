@@ -18,7 +18,7 @@
 
 use crate::legacy::ImportOutcome;
 use crate::skills::{MAX_LIBRARY_SKILLS, SkillText, text_problem, valid_skill_name};
-use crate::tokens::{AccountId, random_id};
+use crate::tokens::{LOCAL_OWNER, random_id};
 use crate::{Database, StoreError, TenantCtx};
 
 /// A row of the old `skills`.
@@ -45,7 +45,6 @@ impl Database {
     pub async fn import_skill(
         &self,
         ctx: &TenantCtx,
-        owner: &AccountId,
         skill: &LegacySkill,
     ) -> Result<ImportOutcome, StoreError> {
         const ACTION: &str = "import a skill";
@@ -102,7 +101,7 @@ impl Database {
         .bind(&text.description)
         .bind(&text.instructions)
         .bind(&text.license)
-        .bind(owner.as_str())
+        .bind(LOCAL_OWNER)
         .bind(&skill.created_at)
         .bind(&skill.updated_at)
         .execute(&mut *tx)

@@ -7,7 +7,7 @@ use jian_store::{AgentId, Quotas, ThreadId, TokenCounts, UsageOf};
 use jian_testkit::Side;
 use serde_json::{Value, json};
 
-use super::accounts::{open_settings, start};
+use super::support::start;
 use super::support::{Gateway, http_request};
 
 async fn call(
@@ -32,7 +32,7 @@ fn now_ms() -> i64 {
 
 #[tokio::test]
 async fn usage_is_each_workspaces_own_and_a_workspace_over_its_limit_is_refused() {
-    let (gateway, tenants) = start(open_settings()).await;
+    let (gateway, tenants) = start(jian_server::Settings::default()).await;
     gateway
         .db
         .set_quotas(
@@ -55,7 +55,7 @@ async fn usage_is_each_workspaces_own_and_a_workspace_over_its_limit_is_refused(
             .unwrap();
     }
 
-    let (status, a) = call(&gateway, "GET", "/v1/usage", &tenants.a.admin_session, None).await;
+    let (status, a) = call(&gateway, "GET", "/v1/usage", &tenants.a.session, None).await;
     assert_eq!(status, 200, "{a}");
     assert_eq!(a["maxConcurrentRuns"], 2);
     assert_eq!(a["monthlyTokenLimit"], 5_000);
@@ -65,19 +65,12 @@ async fn usage_is_each_workspaces_own_and_a_workspace_over_its_limit_is_refused(
     assert_eq!(a["concurrentRuns"], 2);
     assert!(a["diskBytes"].as_u64().unwrap() > 0);
     // B's numbers are B's: no limits, no runs, whatever A holds.
-    let (_, b) = call(&gateway, "GET", "/v1/usage", &tenants.b.admin_session, None).await;
+    let (_, b) = call(&gateway, "GET", "/v1/usage", &tenants.b.session, None).await;
     assert_eq!(b["maxConcurrentRuns"], Value::Null);
     assert_eq!(b["machineMinuteLimit"], Value::Null);
     assert_eq!(b["concurrentRuns"], 0);
-    // A member is not an admin.
-    let (status, _) = call(
-        &gateway,
-        "GET",
-        "/v1/usage",
-        &tenants.a.member_session,
-        None,
-    )
-    .await;
+    // A phone's token is not the owner.
+    let (status, _) = call(&gateway, "GET", "/v1/usage", &tenants.a.device_token, None).await;
     assert_eq!(status, 403);
 
     // A is out of disk: its writes are refused with a 429, and B's go through.
@@ -91,7 +84,7 @@ async fn usage_is_each_workspaces_own_and_a_workspace_over_its_limit_is_refused(
             &gateway,
             "POST",
             "/v1/projects",
-            &side.admin_session,
+            &side.session,
             Some(json!({ "name": "site" })),
         )
         .await;
@@ -122,7 +115,7 @@ const COUNTS: TokenCounts = TokenCounts {
 
 /// An agent and a direct chat of the workspace's admin with it.
 async fn chat(gateway: &Gateway, side: &Side) -> (AgentId, ThreadId) {
-    let token = side.admin_session.as_str();
+    let token = side.session.as_str();
     let body = json!({ "name": "pear" });
     let (_, agent) = call(gateway, "POST", "/v1/agents", token, Some(body)).await;
     let body = json!({ "kind": "dm", "agents": [agent["id"]] });
@@ -153,8 +146,8 @@ async fn spent(gateway: &Gateway, side: &Side, at: &(AgentId, ThreadId), of: Usa
 }
 
 #[tokio::test]
-async fn what_was_spent_by_day_is_an_admins_to_see_and_of_their_own_workspace() {
-    let (gateway, tenants) = start(open_settings()).await;
+async fn what_was_spent_by_day_is_the_owners_to_see_and_of_their_own_home() {
+    let (gateway, tenants) = start(jian_server::Settings::default()).await;
     for (side, hour) in [(&tenants.a, 20_000), (&tenants.b, 0)] {
         let at = chat(&gateway, side).await;
         let price = price();
@@ -169,7 +162,7 @@ async fn what_was_spent_by_day_is_an_admins_to_see_and_of_their_own_workspace() 
     }
     for (side, cost) in [(&tenants.a, 374_000), (&tenants.b, 314_000)] {
         let path = "/v1/usage/daily?days=7";
-        let (status, body) = call(&gateway, "GET", path, &side.admin_session, None).await;
+        let (status, body) = call(&gateway, "GET", path, &side.session, None).await;
         assert_eq!(status, 200, "{body}");
         // One line, and nothing of the other workspace.
         let items = body["items"].as_array().unwrap();
@@ -183,7 +176,7 @@ async fn what_was_spent_by_day_is_an_admins_to_see_and_of_their_own_workspace() 
         assert_eq!(day["costMicrousd"], cost);
         assert_eq!(day["unpricedCalls"], 1);
         for path in ["/v1/usage/daily", path] {
-            let (status, _) = call(&gateway, "GET", path, &side.member_session, None).await;
+            let (status, _) = call(&gateway, "GET", path, &side.device_token, None).await;
             assert_eq!(status, 403);
         }
     }
@@ -193,7 +186,7 @@ async fn what_was_spent_by_day_is_an_admins_to_see_and_of_their_own_workspace() 
 
 #[tokio::test]
 async fn how_full_a_conversation_is_shows_only_inside_its_own_home() {
-    let (gateway, tenants) = start(open_settings()).await;
+    let (gateway, tenants) = start(jian_server::Settings::default()).await;
     let mut made = Vec::new();
     for side in [&tenants.a, &tenants.b] {
         let at = chat(&gateway, side).await;
@@ -220,7 +213,7 @@ async fn how_full_a_conversation_is_shows_only_inside_its_own_home() {
         format!("/v1/threads/{thread}/context?agent={agent}")
     };
     for (n, (at, side)) in made.iter().enumerate() {
-        let (status, body) = call(&gateway, "GET", &path(at), &side.admin_session, None).await;
+        let (status, body) = call(&gateway, "GET", &path(at), &side.session, None).await;
         assert_eq!(status, 200, "{body}");
         assert_eq!(body["latest"]["used"], 151_000);
         assert_eq!(body["latest"]["cached"], 100_000);
@@ -233,13 +226,13 @@ async fn how_full_a_conversation_is_shows_only_inside_its_own_home() {
         // Both ways between workspaces, with the thread or the agent of the other.
         let (other, _) = &made[1 - n];
         let mixed = [
-            (side.admin_session.as_str(), path(other)),
+            (side.session.as_str(), path(other)),
             (
-                side.admin_session.as_str(),
+                side.session.as_str(),
                 path(&(at.0.clone(), other.1.clone())),
             ),
             (
-                side.admin_session.as_str(),
+                side.session.as_str(),
                 path(&(other.0.clone(), at.1.clone())),
             ),
         ];
@@ -250,7 +243,7 @@ async fn how_full_a_conversation_is_shows_only_inside_its_own_home() {
     }
     // Before its first call a conversation holds nothing.
     let at = chat(&gateway, &tenants.a).await;
-    let (status, body) = call(&gateway, "GET", &path(&at), &tenants.a.admin_session, None).await;
+    let (status, body) = call(&gateway, "GET", &path(&at), &tenants.a.session, None).await;
     assert_eq!((status, &body["latest"]), (200, &Value::Null));
     assert_eq!(body["totals"]["calls"], 0);
 }

@@ -6,17 +6,13 @@
 
 use jian_core::ThreadKind;
 use jian_store::{
-    AccountId, Agent, AgentId, Database, MAX_MEMORY_LINKS, MemoryQuery, MemoryWrite, NewAgent,
-    NewThread, OriginKind, PersonRole, RecallScope, StoreError, Thread, ThreadId,
+    Agent, AgentId, Database, MAX_MEMORY_LINKS, MemoryQuery, MemoryWrite, NewAgent, NewThread,
+    OriginKind, PersonRole, RecallScope, StoreError, Thread, ThreadId,
 };
 use jian_testkit::{Side, TestDb, TwoTenants};
 
 const HOUR: i64 = 3_600_000;
 const T0: i64 = 1_750_000_000_000;
-
-fn owner(side: &Side) -> AccountId {
-    side.admin.account_id.clone()
-}
 
 async fn agent(db: &Database, side: &Side) -> Agent {
     named(db, side, "remembers").await
@@ -25,7 +21,6 @@ async fn agent(db: &Database, side: &Side) -> Agent {
 async fn named(db: &Database, side: &Side, name: &str) -> Agent {
     db.create_agent(
         &side.ctx,
-        &owner(side),
         &NewAgent {
             name: name.to_owned(),
             description: String::new(),
@@ -47,7 +42,6 @@ async fn thread(db: &Database, side: &Side, agents: &[&Agent]) -> Thread {
     };
     db.create_thread(
         &side.ctx,
-        &owner(side),
         &NewThread {
             kind,
             title: None,
@@ -566,9 +560,8 @@ async fn chats<const N: usize>(
     agent: &Agent,
     people: [&str; N],
 ) -> [ThreadId; N] {
-    let by = owner(side);
     let account = db
-        .create_channel_account(&side.ctx, &by, &agent.id, "whatsapp", None)
+        .create_channel_account(&side.ctx, &agent.id, "whatsapp", None)
         .await
         .unwrap();
     let mut made = Vec::new();

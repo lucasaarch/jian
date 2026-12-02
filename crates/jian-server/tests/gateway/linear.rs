@@ -16,10 +16,10 @@ use jian_server::{PublicUrl, Settings};
 use jian_store::{AgentId, ConnectorAccountId, ThreadId, Window};
 use serde_json::{Value, json};
 
-use super::accounts::{open_settings, start};
 use super::github::{agent, call};
 use super::github_items::named_agent;
 use super::support::Gateway;
+use super::support::start;
 
 /// Linear's id of the workspace, and of the two issues the fake has (`ENG-12` and `ENG-13`).
 pub(super) const ORG: &str = "org-synthetic-1";
@@ -131,7 +131,7 @@ pub(super) async fn serve() -> (String, Arc<Heard>) {
 pub(super) fn public_settings() -> Settings {
     Settings {
         public_url: Some(PublicUrl::parse("https://jian.example.test").unwrap()),
-        ..open_settings()
+        ..jian_server::Settings::default()
     }
 }
 
@@ -186,9 +186,9 @@ async fn listed(gateway: &Gateway, token: &str) -> Value {
 #[tokio::test]
 async fn a_workspace_of_linear_is_kept_once_per_name_signed_in_with_its_state_and_never_shows_a_secret()
  {
-    let (gateway, tenants) = start(open_settings()).await;
-    let token = tenants.a.admin_session.as_str();
-    let other = tenants.b.admin_session.as_str();
+    let (gateway, tenants) = start(jian_server::Settings::default()).await;
+    let token = tenants.a.session.as_str();
+    let other = tenants.b.session.as_str();
     let (base, heard) = serve().await;
     let path = "/v1/linear/accounts";
 
@@ -369,8 +369,8 @@ async fn first_message(gateway: &Gateway, side: &jian_testkit::Side, thread: &st
 #[tokio::test]
 async fn a_thread_started_from_an_issue_is_linked_both_ways_and_is_the_workspaces_own() {
     let (gateway, tenants) = start(public_settings()).await;
-    let token = tenants.a.admin_session.as_str();
-    let other = tenants.b.admin_session.as_str();
+    let token = tenants.a.session.as_str();
+    let other = tenants.b.session.as_str();
     let (base, heard) = serve().await;
     let id = signed_in(&gateway, token, &base, "Acme").await;
     let helper = agent(&gateway, token).await;
@@ -483,8 +483,8 @@ async fn a_thread_started_from_an_issue_is_linked_both_ways_and_is_the_workspace
 
 #[tokio::test]
 async fn a_link_is_not_commented_by_a_gateway_with_no_public_address() {
-    let (gateway, tenants) = start(open_settings()).await;
-    let token = tenants.a.admin_session.as_str();
+    let (gateway, tenants) = start(jian_server::Settings::default()).await;
+    let token = tenants.a.session.as_str();
     let (base, heard) = serve().await;
     let id = signed_in(&gateway, token, &base, "Acme").await;
     let helper = agent(&gateway, token).await;
@@ -505,8 +505,8 @@ async fn a_link_is_not_commented_by_a_gateway_with_no_public_address() {
 
 #[tokio::test]
 async fn an_account_for_some_agents_is_invisible_to_the_others_and_starts_no_thread_for_them() {
-    let (gateway, tenants) = start(open_settings()).await;
-    let token = tenants.a.admin_session.as_str();
+    let (gateway, tenants) = start(jian_server::Settings::default()).await;
+    let token = tenants.a.session.as_str();
     let (base, _) = serve().await;
     let (reach, other) = (
         named_agent(&gateway, token, "reach").await,

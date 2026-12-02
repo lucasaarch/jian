@@ -36,8 +36,8 @@ pub struct ObjectiveView {
     pub note: Option<String>,
     /// Runs in a row that ended with it open and nothing to show for it.
     pub idle_runs: i32,
-    /// The account that set it; `null` when the agent did.
-    pub set_by: Option<String>,
+    /// Whether the owner set it; `false` when the agent did.
+    pub set_by_owner: bool,
     /// When it last changed, UTC ISO 8601.
     pub updated_at: String,
 }

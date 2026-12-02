@@ -12,7 +12,6 @@
 use jian_store::{Database, ImportOutcome, ImportResult, TenantCtx};
 
 use crate::ImportError;
-use crate::conversations::owner;
 use crate::outcome::Tally;
 use crate::reader::LegacyReader;
 
@@ -20,19 +19,14 @@ pub(crate) async fn import(
     db: &Database,
     ctx: &TenantCtx,
     reader: &mut LegacyReader,
-    email: Option<&str>,
 ) -> Result<ImportResult, ImportError> {
-    let owner = match owner(db, ctx, email).await? {
-        Ok(owner) => owner,
-        Err(result) => return Ok(result),
-    };
     if !reader.has_table("mcp_servers").await? {
         return Ok(Tally::default().finish(Some("the old database has no such table")));
     }
     let mut tally = Tally::default();
     for server in reader.connectors().await? {
         let name = server.name.clone();
-        match db.import_connector(ctx, &owner, &server).await {
+        match db.import_connector(ctx, &server).await {
             Ok(ImportOutcome::Imported) => tally.imported(),
             Ok(ImportOutcome::AlreadyThere) => tally.already_there(),
             Err(error) => {

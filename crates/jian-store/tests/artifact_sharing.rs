@@ -7,15 +7,15 @@
 
 use jian_core::ArtifactKind;
 use jian_store::{
-    AccountId, Artifact, ArtifactActor, ArtifactVisibility, Database, NewArtifact, StoreError,
-    TenantCtx, hash_artifact_password,
+    Artifact, ArtifactActor, ArtifactVisibility, Database, NewArtifact, StoreError, TenantCtx,
+    hash_artifact_password,
 };
 use jian_testkit::{Side, TestDb, TwoTenants};
 
-async fn made(db: &Database, ctx: &TenantCtx, by: &AccountId, text: &str) -> Artifact {
+async fn made(db: &Database, ctx: &TenantCtx, text: &str) -> Artifact {
     db.create_artifact(
         ctx,
-        ArtifactActor::Member(by),
+        ArtifactActor::Owner,
         &NewArtifact {
             kind: ArtifactKind::Markdown,
             title: "Plan".to_owned(),
@@ -40,8 +40,8 @@ async fn columns(db: &Database, side: &Side, id: &str) -> (Option<String>, Optio
         .unwrap()
 }
 
-async fn token_of(db: &Database, side: &Side, by: &AccountId, artifact: &Artifact) -> String {
-    db.artifact_share(&side.ctx, ArtifactActor::Member(by), &artifact.id)
+async fn token_of(db: &Database, side: &Side, artifact: &Artifact) -> String {
+    db.artifact_share(&side.ctx, ArtifactActor::Owner, &artifact.id)
         .await
         .unwrap()
         .unwrap()
@@ -51,8 +51,8 @@ async fn token_of(db: &Database, side: &Side, by: &AccountId, artifact: &Artifac
         .to_owned()
 }
 
-async fn sees(db: &Database, side: &Side, by: &AccountId, artifact: &Artifact) -> bool {
-    db.artifact(&side.ctx, ArtifactActor::Member(by), &artifact.id)
+async fn sees(db: &Database, side: &Side, artifact: &Artifact) -> bool {
+    db.artifact(&side.ctx, ArtifactActor::Owner, &artifact.id)
         .await
         .unwrap()
         .is_some()
@@ -63,20 +63,19 @@ async fn every_artifact_has_a_link_found_by_its_hash_and_a_new_one_replaces_the_
     let test = TestDb::start(env!("CARGO_TARGET_TMPDIR")).await;
     let tenants = TwoTenants::seed(&test.db).await;
     let (db, side) = (&test.db, &tenants.a);
-    let member = side.member.account_id.clone();
-    let artifact = made(db, &side.ctx, &member, "hello").await;
+    let artifact = made(db, &side.ctx, "hello").await;
     assert_eq!(artifact.visibility, ArtifactVisibility::Owner);
     assert!(!artifact.has_password);
 
     // The token is there from the start; the tenant keeps its hash, never the token.
-    let token = token_of(db, side, &member, &artifact).await;
+    let token = token_of(db, side, &artifact).await;
     assert_eq!(token.len(), 43);
     let (stored, _) = columns(db, side, artifact.id.as_str()).await;
     let stored = stored.unwrap();
     assert_eq!(stored.len(), 64);
     assert!(!stored.contains(&token));
     // Asking again gives the same link (Copy Link).
-    assert_eq!(token_of(db, side, &member, &artifact).await, token);
+    assert_eq!(token_of(db, side, &artifact).await, token);
 
     let link = db.public_artifact_link(&token).await.unwrap().unwrap();
     assert_eq!(link.tenant.id(), &side.id);
@@ -97,22 +96,22 @@ async fn every_artifact_has_a_link_found_by_its_hash_and_a_new_one_replaces_the_
     }
 
     // A new link: the old token is a 404 at once, and the new one is what Copy Link gives.
-    db.rotate_artifact_link(&side.ctx, ArtifactActor::Member(&member), &artifact.id)
+    db.rotate_artifact_link(&side.ctx, ArtifactActor::Owner, &artifact.id)
         .await
         .unwrap()
         .unwrap();
-    let second = token_of(db, side, &member, &artifact).await;
+    let second = token_of(db, side, &artifact).await;
     assert_ne!(second, token);
     assert!(db.public_artifact_link(&token).await.unwrap().is_none());
     assert!(db.public_artifact_link(&second).await.unwrap().is_some());
 
     // A copy has a link of its own; deleting the artifact ends its link.
     let (copy, _) = db
-        .duplicate_artifact(&side.ctx, &member, &artifact.id)
+        .duplicate_artifact(&side.ctx, &artifact.id)
         .await
         .unwrap()
         .unwrap();
-    assert_ne!(token_of(db, side, &member, &copy).await, second);
+    assert_ne!(token_of(db, side, &copy).await, second);
     assert!(db.delete_artifact(&side.ctx, &artifact.id).await.unwrap());
     assert!(db.public_artifact_link(&second).await.unwrap().is_none());
     test.stop().await;
@@ -123,10 +122,9 @@ async fn external_opens_the_link_and_another_home_reaches_nothing() {
     let test = TestDb::start(env!("CARGO_TARGET_TMPDIR")).await;
     let tenants = TwoTenants::seed(&test.db).await;
     let (db, side) = (&test.db, &tenants.a);
-    let owner = side.member.account_id.clone();
-    let me = ArtifactActor::Member(&owner);
-    let artifact = made(db, &side.ctx, &owner, "x").await;
-    let token = token_of(db, side, &owner, &artifact).await;
+    let me = ArtifactActor::Owner;
+    let artifact = made(db, &side.ctx, "x").await;
+    let token = token_of(db, side, &artifact).await;
 
     let opened = db
         .set_artifact_visibility(&side.ctx, me, &artifact.id, ArtifactVisibility::External)
@@ -144,9 +142,8 @@ async fn external_opens_the_link_and_another_home_reaches_nothing() {
     assert_eq!(closed.visibility, ArtifactVisibility::Owner);
 
     // The other home reaches nothing of it, by id or by changing how it is shared.
-    let stranger = tenants.b.member.account_id.clone();
-    let them = ArtifactActor::Member(&stranger);
-    assert!(!sees(db, &tenants.b, &stranger, &artifact).await);
+    let them = ArtifactActor::Owner;
+    assert!(!sees(db, &tenants.b, &artifact).await);
     assert!(
         db.set_artifact_visibility(
             &tenants.b.ctx,
@@ -172,9 +169,8 @@ async fn a_password_is_only_for_external_and_leaving_it_deletes_the_password() {
     let test = TestDb::start(env!("CARGO_TARGET_TMPDIR")).await;
     let tenants = TwoTenants::seed(&test.db).await;
     let (db, side) = (&test.db, &tenants.a);
-    let owner = side.member.account_id.clone();
-    let me = ArtifactActor::Member(&owner);
-    let artifact = made(db, &side.ctx, &owner, "x").await;
+    let me = ArtifactActor::Owner;
+    let artifact = made(db, &side.ctx, "x").await;
     let hash = hash_artifact_password("hunter22").await.unwrap();
 
     // Not external: no password, and what is not a hash is refused.
@@ -198,7 +194,7 @@ async fn a_password_is_only_for_external_and_leaving_it_deletes_the_password() {
         .unwrap()
         .unwrap();
     assert!(protected.has_password);
-    let token = token_of(db, side, &owner, &artifact).await;
+    let token = token_of(db, side, &artifact).await;
     let link = db.public_artifact_link(&token).await.unwrap().unwrap();
     assert_eq!(link.visibility, ArtifactVisibility::External);
     assert_eq!(link.password_hash.as_deref(), Some(hash.as_str()));
@@ -220,7 +216,7 @@ async fn a_password_is_only_for_external_and_leaving_it_deletes_the_password() {
         .unwrap();
     assert!(!back.has_password);
     // The link is the same through all of it.
-    assert_eq!(token_of(db, side, &owner, &artifact).await, token);
+    assert_eq!(token_of(db, side, &artifact).await, token);
 
     test.stop().await;
 }
@@ -232,9 +228,8 @@ async fn where_there_are_no_links_there_is_no_token_and_no_external() {
         .with_artifact_links(false);
     let tenants = TwoTenants::seed(&test.db).await;
     let (db, side) = (&test.db, &tenants.a);
-    let owner = side.member.account_id.clone();
-    let me = ArtifactActor::Member(&owner);
-    let artifact = made(db, &side.ctx, &owner, "x").await;
+    let me = ArtifactActor::Owner;
+    let artifact = made(db, &side.ctx, "x").await;
     assert_eq!(columns(db, side, artifact.id.as_str()).await.0, None);
     let share = db
         .artifact_share(&side.ctx, me, &artifact.id)

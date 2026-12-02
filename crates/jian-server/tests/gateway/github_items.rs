@@ -12,9 +12,9 @@ use jian_core::MessagePart;
 use jian_store::{ConnectorAccountId, ThreadId, Window};
 use serde_json::{Value, json};
 
-use super::accounts::{open_settings, start};
 use super::github::{DESCRIPTION, TITLE, agent, call, installation, serve_with};
 use super::support::Gateway;
+use super::support::start;
 
 /// What the fake MCP server was called with, in order: `(authorization, toolsets)`.
 type Heard = Arc<Mutex<Vec<(String, String)>>>;
@@ -123,8 +123,8 @@ async fn made(gateway: &Gateway, token: &str, base: &str, route: &str) -> String
 
 #[tokio::test]
 async fn the_github_mcp_server_borrows_the_installations_current_token_and_never_keeps_it() {
-    let (gateway, tenants) = start(open_settings()).await;
-    let token = tenants.a.admin_session.as_str();
+    let (gateway, tenants) = start(jian_server::Settings::default()).await;
+    let token = tenants.a.session.as_str();
     let (base, heard) = serve_mcp().await;
     let id = made(&gateway, token, &base, "ok").await;
     let path = format!("/v1/github/installations/{id}/mcp");
@@ -194,7 +194,7 @@ async fn the_github_mcp_server_borrows_the_installations_current_token_and_never
     }
 
     // Another workspace cannot add it for this installation.
-    let other = tenants.b.admin_session.as_str();
+    let other = tenants.b.session.as_str();
     let theirs = call(&gateway, "POST", &path, other, Some(json!({ "url": url }))).await;
     assert_eq!(theirs.0, 404, "{}", theirs.1);
     // A server that does not answer is refused and not kept.
@@ -212,9 +212,9 @@ async fn the_github_mcp_server_borrows_the_installations_current_token_and_never
 
 #[tokio::test]
 async fn the_review_agent_is_changed_only_inside_its_workspace() {
-    let (gateway, tenants) = start(open_settings()).await;
-    let token = tenants.a.admin_session.as_str();
-    let other = tenants.b.admin_session.as_str();
+    let (gateway, tenants) = start(jian_server::Settings::default()).await;
+    let token = tenants.a.session.as_str();
+    let other = tenants.b.session.as_str();
     let base = serve_with(Arc::new(Mutex::new("a1b2c3d4e5f6".to_owned()))).await;
     let id = made(&gateway, token, &base, "ok").await;
     let first = agent(&gateway, token).await;
@@ -273,9 +273,9 @@ async fn the_review_agent_is_changed_only_inside_its_workspace() {
 
 #[tokio::test]
 async fn a_thread_started_from_an_item_is_linked_both_ways_and_is_the_workspaces_own() {
-    let (gateway, tenants) = start(open_settings()).await;
-    let token = tenants.a.admin_session.as_str();
-    let other = tenants.b.admin_session.as_str();
+    let (gateway, tenants) = start(jian_server::Settings::default()).await;
+    let token = tenants.a.session.as_str();
+    let other = tenants.b.session.as_str();
     let base = serve_with(Arc::new(Mutex::new("a1b2c3d4e5f6".to_owned()))).await;
     let id = made(&gateway, token, &base, "ok").await;
     let helper = agent(&gateway, token).await;

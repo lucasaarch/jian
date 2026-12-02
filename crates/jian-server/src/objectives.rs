@@ -14,9 +14,9 @@ use jian_store::{AgentId, Objective, ObjectiveState, ThreadId};
 use crate::AppState;
 use crate::auth::Principal;
 use crate::auto_continue::queue_continue;
-use crate::http::{Refusal, not_found, refuse, tenant_ctx};
+use crate::http::{Refusal, not_found, refuse, require_owner, tenant_ctx};
 use crate::runs::{agent_in_thread, announce_run, bad, writable};
-use crate::workspace::{acting, announce, failure};
+use crate::workspace::{announce, failure};
 
 /// The longest objective a person may set, in characters.
 const MAX_OBJECTIVE_CHARS: usize = 2000;
@@ -38,7 +38,7 @@ pub(crate) fn objective_view(objective: &Objective) -> ObjectiveView {
         state: state_view(objective.state),
         note: objective.note.clone(),
         idle_runs: objective.idle_runs,
-        set_by: objective.set_by.as_ref().map(ToString::to_string),
+        set_by_owner: objective.set_by_owner,
         updated_at: objective.updated_at.clone(),
     }
 }
@@ -49,7 +49,7 @@ pub(crate) async fn get(
     principal: Principal,
     Path((id, agent)): Path<(String, String)>,
 ) -> Result<Json<ObjectiveView>, Refusal> {
-    acting(&principal)?;
+    require_owner(&principal)?;
     let ctx = tenant_ctx(&app, &principal.tenant).await?;
     let thread = ThreadId::new(id);
     app.db
@@ -74,7 +74,7 @@ pub(crate) async fn put(
     Path((id, agent)): Path<(String, String)>,
     Json(body): Json<SetObjectiveRequest>,
 ) -> Result<Json<ObjectiveView>, Refusal> {
-    let caller = acting(&principal)?;
+    require_owner(&principal)?;
     let ctx = tenant_ctx(&app, &principal.tenant).await?;
     let thread = ThreadId::new(id);
     writable(&app, &ctx, &thread).await?;
@@ -86,7 +86,7 @@ pub(crate) async fn put(
     }
     let objective = app
         .db
-        .set_objective(&ctx, &thread, &agent, text, Some(&caller))
+        .set_objective(&ctx, &thread, &agent, text, true)
         .await
         .map_err(|e| failure(&e))?;
     let view = objective_view(&objective);
@@ -106,7 +106,7 @@ pub(crate) async fn cancel(
     principal: Principal,
     Path((id, agent)): Path<(String, String)>,
 ) -> Result<Json<ObjectiveView>, Refusal> {
-    acting(&principal)?;
+    require_owner(&principal)?;
     let ctx = tenant_ctx(&app, &principal.tenant).await?;
     let thread = ThreadId::new(id);
     writable(&app, &ctx, &thread).await?;

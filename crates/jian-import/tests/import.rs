@@ -57,15 +57,14 @@ fn keys(key: &str) -> LocalKeyring {
     LocalKeyring::for_reading_legacy(&serde_json::json!({ "local": key }).to_string()).unwrap()
 }
 
-fn options(dir: &Path, email: Option<&str>, keys: Option<LocalKeyring>) -> ImportOptions {
+fn options(dir: &Path, keys: Option<LocalKeyring>) -> ImportOptions {
     ImportOptions {
-        owner_email: email.map(str::to_owned),
         keys,
         scratch_dir: dir.join("scratch"),
     }
 }
 
-/// A fresh tenant with no members, as a new install has.
+/// A fresh tenant, as a new install has.
 async fn fresh(db: &Database) -> TenantCtx {
     let id = TenantId::parse(&format!("import{}", jian_testkit::unique())).unwrap();
     db.create_tenant(&id).await.unwrap();
@@ -114,7 +113,7 @@ async fn a_dump_of_the_old_desktop_database_comes_over_once() {
     let new = TestDb::start(SCRATCH).await;
     let ctx = fresh(&new.db).await;
     let dir = tempfile::tempdir_in(SCRATCH).unwrap();
-    let opts = options(dir.path(), Some("owner@example.test"), Some(keys(OLD_KEY)));
+    let opts = options(dir.path(), Some(keys(OLD_KEY)));
     let source = Source::parse(DUMP).unwrap();
 
     let first = Importer::new(&new.db, &ctx, &opts)
@@ -172,10 +171,6 @@ async fn a_dump_of_the_old_desktop_database_comes_over_once() {
     assert_eq!(machines.len(), 1);
     assert_eq!(machines[0].name, "Studio Mac");
     assert_eq!(machines[0].capabilities, ["shell", "computer"]);
-    let members = new.db.list_members(&ctx, None, 10).await.unwrap().items;
-    assert_eq!(members.len(), 1);
-    assert_eq!(members[0].email, "owner@example.test");
-    assert!(!members[0].has_password);
     // What has no table yet is listed, with its rows; what was imported is not.
     let left: Vec<&str> = first.not_imported.iter().map(|t| t.name.as_str()).collect();
     assert!(!left.contains(&"profiles") && !left.contains(&"sessions"));
@@ -187,12 +182,12 @@ async fn a_dump_of_the_old_desktop_database_comes_over_once() {
         threads.contains("1 sessions between two agents"),
         "{threads}"
     );
-    owners_chats_came_over(&new.db, &ctx, &members[0].account_id).await;
-    memories_and_projects_came_over(&new.db, &ctx, &first, &members[0].account_id).await;
-    skills_came_over(&new.db, &ctx, &first, &members[0].account_id).await;
-    connectors_came_over(&new.db, &ctx, &members[0].account_id).await;
+    owners_chats_came_over(&new.db, &ctx).await;
+    memories_and_projects_came_over(&new.db, &ctx, &first).await;
+    skills_came_over(&new.db, &ctx, &first).await;
+    connectors_came_over(&new.db, &ctx).await;
     channels_came_over(&new.db, &ctx, &first).await;
-    artifacts_came_over(&new.db, &ctx, &first, &members[0].account_id).await;
+    artifacts_came_over(&new.db, &ctx, &first).await;
     // The scratch server is gone with its directory.
     assert!(!dir.path().join("scratch").exists());
 
@@ -229,7 +224,7 @@ async fn a_dump_of_the_old_desktop_database_comes_over_once() {
         .unwrap();
     assert!(pending.domains.is_empty());
     let markers = new.db.imports(&ctx).await.unwrap();
-    assert_eq!(markers.len(), 15);
+    assert_eq!(markers.len(), 14);
     assert!(markers.iter().all(|m| m.status == ImportStatus::Done));
     new.stop().await;
 }
@@ -242,7 +237,7 @@ async fn reading_a_live_old_database_changes_nothing_in_it() {
     let old = old_server(dir.path()).await;
     let before = counts(&old).await;
     let source = Source::Postgres(old.url().clone());
-    let opts = options(dir.path(), None, Some(keys(OLD_KEY)));
+    let opts = options(dir.path(), Some(keys(OLD_KEY)));
 
     let mut reader = source.open(&opts.scratch_dir).await.unwrap();
     assert!(reader.is_read_only().await.unwrap());
@@ -261,12 +256,13 @@ async fn reading_a_live_old_database_changes_nothing_in_it() {
     assert_eq!(domain(&report, Domain::Devices).imported, 1);
     assert_eq!(domain(&report, Domain::Secrets).imported, 3);
     assert_eq!(domain(&report, Domain::Providers).imported, 3);
-    // No address was given: the owner is skipped, and a later run with one takes it.
-    assert_eq!(domain(&report, Domain::Owner).status, ImportStatus::Skipped);
+    // The home's owner needs no address: agents, threads and messages come over at once.
     for which in [Domain::Agents, Domain::Threads, Domain::Messages] {
-        let result = domain(&report, which);
-        assert_eq!(result.status, ImportStatus::Skipped, "{which:?}");
-        assert!(result.detail.as_deref().unwrap().contains("owner"));
+        assert_eq!(
+            domain(&report, which).status,
+            ImportStatus::Done,
+            "{which:?}"
+        );
     }
     assert_eq!(counts(&old).await, before);
     new.stop().await;
@@ -288,7 +284,6 @@ async fn a_run_that_stopped_or_lacked_a_key_is_finished_by_the_next() {
     // The wrong key: the secrets fail one by one and say so without their values.
     let wrong = options(
         dir.path(),
-        None,
         Some(keys("CAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAg=")),
     );
     let first = Importer::new(&new.db, &ctx, &wrong)
@@ -306,43 +301,20 @@ async fn a_run_that_stopped_or_lacked_a_key_is_finished_by_the_next() {
     assert_eq!(domain(&first, Domain::Machines).imported, 1);
 
     // The right key: only what is not done runs, and the failed secrets come over.
-    let right = options(dir.path(), None, Some(keys(OLD_KEY)));
+    let right = options(dir.path(), Some(keys(OLD_KEY)));
     let second = Importer::new(&new.db, &ctx, &right)
         .run(&source, Scope::Pending)
         .await
         .unwrap();
     let ran: Vec<Domain> = second.domains.iter().map(|d| d.domain).collect();
-    assert_eq!(
-        ran,
-        [
-            Domain::Owner,
-            Domain::Secrets,
-            Domain::Providers,
-            Domain::Connectors,
-            Domain::Agents,
-            Domain::Channels,
-            Domain::Threads,
-            Domain::Messages,
-            Domain::Memories,
-            Domain::Projects,
-            Domain::Schedules,
-            Domain::Skills,
-            Domain::Artifacts
-        ]
-    );
-    // No owner address was given, so the chats wait for one and say so.
-    for which in [
-        Domain::Connectors,
-        Domain::Agents,
-        Domain::Threads,
-        Domain::Messages,
-        Domain::Memories,
-        Domain::Projects,
-        Domain::Schedules,
-        Domain::Skills,
-        Domain::Artifacts,
-    ] {
-        assert_eq!(domain(&second, which).status, ImportStatus::Skipped);
+    assert_eq!(ran, [Domain::Secrets, Domain::Providers]);
+    // The chats needed no key and no address: they came over in the first run.
+    for which in [Domain::Agents, Domain::Threads, Domain::Messages] {
+        assert_eq!(
+            domain(&first, which).status,
+            ImportStatus::Done,
+            "{which:?}"
+        );
     }
     assert_eq!(domain(&second, Domain::Secrets).imported, 3);
     assert_eq!(
@@ -358,22 +330,15 @@ async fn a_run_that_stopped_or_lacked_a_key_is_finished_by_the_next() {
 }
 
 #[tokio::test]
-async fn another_tenant_is_never_touched_and_an_existing_owner_is_kept() {
+async fn another_tenant_is_never_touched() {
     let new = TestDb::start(SCRATCH).await;
     let two = TwoTenants::seed(&new.db).await;
     let dir = tempfile::tempdir_in(SCRATCH).unwrap();
-    let opts = options(dir.path(), Some("owner@example.test"), Some(keys(OLD_KEY)));
+    let opts = options(dir.path(), Some(keys(OLD_KEY)));
     let source = Source::parse(DUMP).unwrap();
     let b_machines = new
         .db
         .list_machines(&two.b.ctx, None, 10)
-        .await
-        .unwrap()
-        .items
-        .len();
-    let b_members = new
-        .db
-        .list_members(&two.b.ctx, None, 10)
         .await
         .unwrap()
         .items
@@ -389,22 +354,8 @@ async fn another_tenant_is_never_touched_and_an_existing_owner_is_kept() {
         .run(&source, Scope::All)
         .await
         .unwrap();
-    // A already has members: the owner is not added, and it says so.
-    let owner = domain(&report, Domain::Owner);
-    assert_eq!(owner.imported, 0);
-    assert!(
-        owner
-            .detail
-            .as_deref()
-            .unwrap()
-            .contains("already has members")
-    );
     assert_eq!(domain(&report, Domain::Machines).imported, 1);
-    // Their address is not a member of A, so there is no one to make the agents and chats.
-    assert_eq!(
-        domain(&report, Domain::Agents).status,
-        ImportStatus::Skipped
-    );
+    assert_eq!(domain(&report, Domain::Agents).status, ImportStatus::Done);
     assert_eq!(new.db.imports(&two.b.ctx).await.unwrap().len(), 0);
     let nothing = new.db.list_agents(&two.b.ctx, None, 10).await.unwrap();
     assert!(nothing.items.is_empty());
@@ -422,15 +373,6 @@ async fn another_tenant_is_never_touched_and_an_existing_owner_is_kept() {
             .items
             .len(),
         b_machines
-    );
-    assert_eq!(
-        new.db
-            .list_members(&two.b.ctx, None, 10)
-            .await
-            .unwrap()
-            .items
-            .len(),
-        b_members
     );
     assert_eq!(
         new.db
@@ -457,11 +399,10 @@ fn a_pglite_directory_and_a_missing_file_are_refused_with_the_way_out() {
 }
 
 /// What the fixture's profile, sessions and messages became, in order.
-async fn owners_chats_came_over(db: &Database, ctx: &TenantCtx, owner: &jian_store::AccountId) {
+async fn owners_chats_came_over(db: &Database, ctx: &TenantCtx) {
     let agents = db.list_agents(ctx, None, 10).await.unwrap().items;
     assert_eq!(agents.len(), 1);
     assert_eq!(agents[0].name, "Synthetic");
-    assert_eq!(&agents[0].created_by, owner);
 
     // Newest first: the WhatsApp group (a channel thread of the agent, with Ana outside), then
     // the first chat (a direct chat of the owner).
@@ -476,7 +417,6 @@ async fn owners_chats_came_over(db: &Database, ctx: &TenantCtx, owner: &jian_sto
     );
     let dm = &threads[1];
     assert_eq!(dm.title.as_deref(), Some("First chat"));
-    assert_eq!(dm.created_by.as_ref(), Some(owner));
     assert_eq!(dm.agents, [agents[0].id.clone()]);
 
     // The old order is kept as `seq`, whatever the clocks said; authors and times are kept.
@@ -501,7 +441,7 @@ async fn owners_chats_came_over(db: &Database, ctx: &TenantCtx, owner: &jian_sto
             (3, "third, with an old clock")
         ]
     );
-    assert!(matches!(page.items[0].author, Author::Member(_)));
+    assert!(matches!(page.items[0].author, Author::Owner));
     assert!(matches!(page.items[1].author, Author::Agent(_)));
     assert!(page.items[0].created_at.starts_with("2026-11-25T18:00:01"));
 
@@ -544,7 +484,7 @@ async fn a_chatgpt_sign_in_that_does_not_parse_is_skipped_and_leaves_nothing() {
         .unwrap();
     connection.close().await.unwrap();
     let source = Source::Postgres(old.url().clone());
-    let opts = options(dir.path(), None, Some(keys(OLD_KEY)));
+    let opts = options(dir.path(), Some(keys(OLD_KEY)));
 
     let report = Importer::new(&new.db, &ctx, &opts)
         .run(&source, Scope::All)
@@ -575,12 +515,7 @@ async fn a_chatgpt_sign_in_that_does_not_parse_is_skipped_and_leaves_nothing() {
     old.stop().await.unwrap();
 }
 
-async fn memories_and_projects_came_over(
-    db: &Database,
-    ctx: &TenantCtx,
-    report: &ImportReport,
-    owner: &jian_store::AccountId,
-) {
+async fn memories_and_projects_came_over(db: &Database, ctx: &TenantCtx, report: &ImportReport) {
     let agent = db.list_agents(ctx, None, 10).await.unwrap().items[0]
         .id
         .clone();
@@ -629,7 +564,6 @@ async fn memories_and_projects_came_over(
         .map(|r| r.url.as_str())
         .collect();
     assert_eq!(urls, ["https://example.test/synthetic/site"]);
-    assert_eq!(&projects[0].created_by, owner);
 
     // Schedules: the daily one is worked out from now and keeps its chat; the one far ahead stays
     // on; the one that already ran comes over off; the one every minute is left out, and says why.
@@ -642,7 +576,6 @@ async fn memories_and_projects_came_over(
     assert_eq!(names, ["Already done", "Morning note", "Far ahead"]);
     assert!(schedules[1].enabled && schedules[1].next_run_at.is_some());
     assert_eq!(schedules[1].time_zone, "America/Sao_Paulo");
-    assert!(schedules[1].thread_id.is_some() && &schedules[1].created_by == owner);
     assert!(schedules[2].enabled && schedules[2].next_run_at.is_some());
     assert!(!schedules[0].enabled && schedules[0].next_run_at.is_none());
     assert!(schedules[0].last_run_at.is_some());
@@ -655,7 +588,7 @@ async fn memories_and_projects_came_over(
 
 /// The old MCP server is one `shared` account of the `mcp` plugin, made by the owner. The second
 /// run of the test found it already there, so one is all there can be.
-async fn connectors_came_over(db: &Database, ctx: &TenantCtx, owner: &jian_store::AccountId) {
+async fn connectors_came_over(db: &Database, ctx: &TenantCtx) {
     let accounts = db
         .list_connector_accounts(ctx, None, 10)
         .await
@@ -667,7 +600,6 @@ async fn connectors_came_over(db: &Database, ctx: &TenantCtx, owner: &jian_store
         ("mcp", "docs")
     );
     assert_eq!(accounts[0].scope, jian_store::ConnectorScope::Shared);
-    assert_eq!(&accounts[0].created_by, owner);
     assert_eq!(
         accounts[0].config,
         serde_json::json!({"url": "https://docs.example.test/mcp"})
@@ -711,12 +643,7 @@ async fn channels_came_over(db: &Database, ctx: &TenantCtx, report: &ImportRepor
     assert!(!left.contains(&"channels"));
 }
 
-async fn skills_came_over(
-    db: &Database,
-    ctx: &TenantCtx,
-    report: &ImportReport,
-    owner: &jian_store::AccountId,
-) {
+async fn skills_came_over(db: &Database, ctx: &TenantCtx, report: &ImportReport) {
     let names: Vec<String> = db
         .list_skills(ctx)
         .await
@@ -728,7 +655,6 @@ async fn skills_came_over(
     assert_eq!(names, ["brief-writer", "night-owl"]);
     let brief = db.skill(ctx, "brief-writer").await.unwrap().unwrap();
     assert_eq!(brief.text.license.as_deref(), Some("MIT"));
-    assert_eq!(&brief.created_by, owner);
     assert_eq!(brief.created_at, "2026-11-20T10:00:00.000Z");
     // What was switched off in the old setting stays off for the agent; the rest is on.
     let agent = db.list_agents(ctx, None, 10).await.unwrap().items[0]
@@ -750,13 +676,8 @@ async fn skills_came_over(
     );
 }
 
-async fn artifacts_came_over(
-    db: &Database,
-    ctx: &TenantCtx,
-    report: &ImportReport,
-    owner: &jian_store::AccountId,
-) {
-    let actor = ArtifactActor::Member(owner);
+async fn artifacts_came_over(db: &Database, ctx: &TenantCtx, report: &ImportReport) {
+    let actor = ArtifactActor::Owner;
     // A folder and a markdown artifact; the whiteboard and the picture are counted, not failed.
     let detail = domain(report, Domain::Artifacts).detail.clone().unwrap();
     assert!(
@@ -820,7 +741,6 @@ async fn artifacts_came_over(
     let agent = db.list_agents(ctx, None, 10).await.unwrap().items[0]
         .id
         .clone();
-    assert_eq!(made.created_by, ArtifactAuthor::Agent(agent.clone()));
     // The old numbers had a gap (1, 3); the versions count from 1 with none skipped, and a
     // version a person saved is the owner's.
     let versions = db
@@ -836,7 +756,7 @@ async fn artifacts_came_over(
         seen,
         [
             (1, ArtifactAuthor::Agent(agent)),
-            (2, ArtifactAuthor::Member(owner.clone()))
+            (2, ArtifactAuthor::Owner)
         ]
     );
     assert_eq!(made.version, 2);

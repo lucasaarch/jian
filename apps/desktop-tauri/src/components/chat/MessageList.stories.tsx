@@ -4,11 +4,11 @@ import type { Block } from '../../lib/blocks';
 import { mockThreads } from '../../storybook/threads';
 import { MessageList } from './MessageList';
 
-const said = (id: string, text: string, author = 'member'): Block => ({
+const said = (id: string, text: string, mine = true): Block => ({
   type: 'person',
   id,
   text,
-  author,
+  mine,
   edited: false,
   files: [],
   plain: true,
@@ -29,7 +29,6 @@ const meta = {
     outgoing: [],
     speech: undefined,
     voiced: {},
-    account: 'member',
     working: false,
     onWriting: fn(),
     actions: {
@@ -60,7 +59,7 @@ type Story = StoryObj<typeof meta>;
 
 export const Talk: Story = {};
 
-export const SomebodyElses: Story = { args: { blocks: [said('1', 'Me too.', 'somebody-else')] } };
+export const SomeoneOutsides: Story = { args: { blocks: [said('1', 'Me too.', false)] } };
 
 /** One on its way is there at once; one that could not go says so, and is sent again. */
 export const OnTheirWay: Story = {

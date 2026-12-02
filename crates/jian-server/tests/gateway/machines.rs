@@ -11,7 +11,7 @@ use jian_store::{AgentId, MachineId, NewThread, ThreadId, ThreadMachine};
 use jian_testkit::Side;
 use serde_json::{Value, json};
 
-use super::accounts::{open_settings, start};
+use super::support::start;
 use super::support::{Gateway, RawWorker, RealWorker, WAIT, http_request};
 
 async fn call(
@@ -32,7 +32,7 @@ pub(super) async fn agent_of(gateway: &Gateway, side: &Side) -> AgentId {
         gateway,
         "POST",
         "/v1/agents",
-        &side.admin_session,
+        &side.session,
         Some(json!({ "name": "runner" })),
     )
     .await;
@@ -42,13 +42,12 @@ pub(super) async fn agent_of(gateway: &Gateway, side: &Side) -> AgentId {
 
 /// A run of the agent in a conversation of its maker's with it.
 pub(super) async fn scope(gateway: &Gateway, side: &Side, agent: &AgentId) -> Scope {
-    let by = side.admin.account_id.clone();
     let new = NewThread {
         kind: ThreadKind::Dm,
         title: None,
         agents: vec![agent.clone()],
     };
-    let thread = gateway.db.create_thread(&side.ctx, &by, &new).await;
+    let thread = gateway.db.create_thread(&side.ctx, &new).await;
     Scope {
         tenant: side.id.to_string(),
         agent: agent.to_string(),
@@ -93,7 +92,7 @@ fn file_in(dir: &tempfile::TempDir, name: &str) -> String {
 
 #[tokio::test]
 async fn where_an_agent_works_is_said_alone_with_it_and_is_out_of_reach_of_another_tenant() {
-    let (gateway, tenants) = start(open_settings()).await;
+    let (gateway, tenants) = start(jian_server::Settings::default()).await;
     let (a, b) = (&tenants.a, &tenants.b);
     let agent = agent_of(&gateway, a).await;
     let mine = scope(&gateway, a, &agent).await;
@@ -112,18 +111,18 @@ async fn where_an_agent_works_is_said_alone_with_it_and_is_out_of_reach_of_anoth
     };
 
     assert_eq!(said().await, None);
-    let (status, answer) = put(&path(&mine.thread), &a.admin_session, own()).await;
+    let (status, answer) = put(&path(&mine.thread), &a.session, own()).await;
     assert_eq!(status, 204, "{answer}");
     assert_eq!(said().await, Some(ThreadMachine::Machine(a.machine_id())));
 
     // Nothing that is not the workspace's, nor the gateway's own where the build has none.
     for machine in [b.machine.id.as_str(), "mch_never", ""] {
         let body = json!({ "machine": machine });
-        let (status, answer) = put(&path(&mine.thread), &a.admin_session, body).await;
+        let (status, answer) = put(&path(&mine.thread), &a.session, body).await;
         assert_eq!(status, 400, "{machine}: {answer}");
     }
     let gateways = json!({ "machine": "gateway" });
-    let (status, _) = put(&path(&mine.thread), &a.admin_session, gateways).await;
+    let (status, _) = put(&path(&mine.thread), &a.session, gateways).await;
     assert_eq!(
         status,
         if cfg!(feature = "local-process") {
@@ -132,10 +131,10 @@ async fn where_an_agent_works_is_said_alone_with_it_and_is_out_of_reach_of_anoth
             400
         }
     );
-    put(&path(&mine.thread), &a.admin_session, own()).await;
+    put(&path(&mine.thread), &a.session, own()).await;
 
     // Another tenant finds none.
-    for outsider in [&b.admin_session, &b.member_session] {
+    for outsider in [&b.session, &b.session] {
         assert_eq!(put(&path(&mine.thread), outsider, own()).await.0, 404);
     }
     // A conversation with another agent in it is not one where the agent alone is asked: what
@@ -144,7 +143,7 @@ async fn where_an_agent_works_is_said_alone_with_it_and_is_out_of_reach_of_anoth
         &gateway,
         "POST",
         "/v1/agents",
-        &a.admin_session,
+        &a.session,
         Some(json!({ "name": "other" })),
     )
     .await
@@ -153,7 +152,7 @@ async fn where_an_agent_works_is_said_alone_with_it_and_is_out_of_reach_of_anoth
         &gateway,
         "POST",
         "/v1/threads",
-        &a.admin_session,
+        &a.session,
         Some(json!({
             "kind": "group",
             "agents": [agent.to_string(), other["id"].as_str().unwrap()],
@@ -162,7 +161,7 @@ async fn where_an_agent_works_is_said_alone_with_it_and_is_out_of_reach_of_anoth
     .await
     .1;
     let shared = path(shared["id"].as_str().unwrap());
-    assert_eq!(put(&shared, &a.admin_session, own()).await.0, 403);
+    assert_eq!(put(&shared, &a.session, own()).await.0, 403);
     // The refusals changed nothing.
     assert_eq!(said().await, Some(ThreadMachine::Machine(a.machine_id())));
     gateway.stop().await;
@@ -171,7 +170,7 @@ async fn where_an_agent_works_is_said_alone_with_it_and_is_out_of_reach_of_anoth
 /// A run moves, and so does its conversation, and no other one.
 #[tokio::test]
 async fn a_run_sees_what_is_on_and_moves_its_own_conversation_there() {
-    let (gateway, tenants) = start(open_settings()).await;
+    let (gateway, tenants) = start(jian_server::Settings::default()).await;
     let (a, b) = (&tenants.a, &tenants.b);
     let agent = agent_of(&gateway, a).await;
     let here = scope(&gateway, a, &agent).await;
@@ -230,7 +229,7 @@ async fn a_run_sees_what_is_on_and_moves_its_own_conversation_there() {
 
 #[tokio::test]
 async fn a_run_reaches_the_machine_its_agent_chose_and_never_another_tenants() {
-    let (gateway, tenants) = start(open_settings()).await;
+    let (gateway, tenants) = start(jian_server::Settings::default()).await;
     let (a, b) = (&tenants.a, &tenants.b);
     let agent = agent_of(&gateway, a).await;
     let executor = AgentMachines::new(gateway.db.clone(), gateway.state.hub.clone(), None);
@@ -300,7 +299,7 @@ async fn a_run_reaches_the_machine_its_agent_chose_and_never_another_tenants() {
 #[tokio::test]
 async fn the_gateways_own_machine_runs_only_where_the_deploy_allows_it() {
     // Allowed: no choice means the gateway's machine, in a folder of the agent's own.
-    let (gateway, tenants) = start(open_settings()).await;
+    let (gateway, tenants) = start(jian_server::Settings::default()).await;
     let a = &tenants.a;
     let agent = agent_of(&gateway, a).await;
     let work = tempfile::tempdir().unwrap();
@@ -334,7 +333,7 @@ async fn the_gateways_own_machine_runs_only_where_the_deploy_allows_it() {
     // nothing there: no folder is even made.
     let forbidden_settings = Settings {
         local_machine: false,
-        ..open_settings()
+        ..jian_server::Settings::default()
     };
     let (cloud, tenants) = start(forbidden_settings).await;
     let a = &tenants.a;
@@ -359,7 +358,7 @@ async fn the_gateways_own_machine_runs_only_where_the_deploy_allows_it() {
         &cloud,
         "PUT",
         &format!("/v1/threads/{}/agents/{agent}/machine", scope.thread),
-        &a.admin_session,
+        &a.session,
         Some(json!({ "machine": "gateway" })),
     )
     .await;

@@ -4,13 +4,11 @@
 use std::time::Duration;
 
 use jian_store::secrets::Secret;
-use jian_store::{
-    AccountId, AgentId, ConnectorAccount, ConnectorScope, NewAgent, NewConnectorAccount,
-};
+use jian_store::{AgentId, ConnectorAccount, ConnectorScope, NewAgent, NewConnectorAccount};
 use jian_testkit::Side;
 use serde_json::{Value, json};
 
-use super::accounts::{open_settings, start};
+use super::support::start;
 use super::support::{Gateway, http_request};
 
 const TOKEN: &str = "ghp_synthetic_token_for_tests";
@@ -30,20 +28,11 @@ async fn call(
     (status, serde_json::from_str(&answer).unwrap_or(Value::Null))
 }
 
-fn admin(side: &Side) -> AccountId {
-    side.admin.account_id.clone()
-}
-
-fn member(side: &Side) -> AccountId {
-    side.member.account_id.clone()
-}
-
 async fn agent(gateway: &Gateway, side: &Side) -> AgentId {
     gateway
         .db
         .create_agent(
             &side.ctx,
-            &admin(side),
             &NewAgent {
                 name: "bot".to_owned(),
                 description: String::new(),
@@ -60,7 +49,6 @@ async fn agent(gateway: &Gateway, side: &Side) -> AgentId {
 async fn account(
     gateway: &Gateway,
     side: &Side,
-    by: &AccountId,
     name: &str,
     scope: ConnectorScope,
 ) -> ConnectorAccount {
@@ -68,7 +56,6 @@ async fn account(
         .db
         .create_connector_account(
             &side.ctx,
-            by,
             &NewConnectorAccount {
                 plugin: "echo".to_owned(),
                 kind: "token".to_owned(),
@@ -93,18 +80,11 @@ fn names(list: &Value) -> Vec<String> {
 
 #[tokio::test]
 async fn connector_accounts_of_the_other_tenant_are_out_of_reach() {
-    let (gateway, tenants) = start(open_settings()).await;
+    let (gateway, tenants) = start(jian_server::Settings::default()).await;
     for (actor, victim) in tenants.crossings() {
-        let theirs = account(
-            &gateway,
-            victim,
-            &admin(victim),
-            "theirs",
-            ConnectorScope::Shared,
-        )
-        .await;
+        let theirs = account(&gateway, victim, "theirs", ConnectorScope::Shared).await;
         let id = theirs.id.to_string();
-        let token = actor.admin_session.as_str();
+        let token = actor.session.as_str();
 
         let list = call(&gateway, "GET", "/v1/connector-accounts", token, None)
             .await
@@ -125,7 +105,7 @@ async fn connector_accounts_of_the_other_tenant_are_out_of_reach() {
             &gateway,
             "GET",
             &format!("/v1/connector-accounts/{id}"),
-            &victim.admin_session,
+            &victim.session,
             None,
         )
         .await;
@@ -136,28 +116,20 @@ async fn connector_accounts_of_the_other_tenant_are_out_of_reach() {
 
 #[tokio::test]
 async fn whoever_is_signed_in_sees_and_changes_every_account_of_the_home() {
-    let (gateway, tenants) = start(open_settings()).await;
+    let (gateway, tenants) = start(jian_server::Settings::default()).await;
     let side = &tenants.a;
-    let shared = account(
-        &gateway,
-        side,
-        &admin(side),
-        "shared",
-        ConnectorScope::Shared,
-    )
-    .await;
+    let shared = account(&gateway, side, "shared", ConnectorScope::Shared).await;
     let open = agent(&gateway, side).await;
     account(
         &gateway,
         side,
-        &admin(side),
         "open",
         ConnectorScope::Agents(vec![open.clone()]),
     )
     .await;
-    let own = account(&gateway, side, &member(side), "own", ConnectorScope::Shared).await;
+    let own = account(&gateway, side, "own", ConnectorScope::Shared).await;
 
-    for session in [&side.admin_session, &side.member_session] {
+    for session in [&side.owner_token, &side.session] {
         let list = call(&gateway, "GET", "/v1/connector-accounts", session, None)
             .await
             .1;
@@ -166,39 +138,31 @@ async fn whoever_is_signed_in_sees_and_changes_every_account_of_the_home() {
 
     let path = format!("/v1/connector-accounts/{}", shared.id);
     let only_open = json!({ "scope": { "type": "agents", "agents": [open.to_string()] } });
-    let got = call(
-        &gateway,
-        "PATCH",
-        &path,
-        &side.member_session,
-        Some(only_open),
-    )
-    .await;
+    let got = call(&gateway, "PATCH", &path, &side.session, Some(only_open)).await;
     assert_eq!(got.0, 200, "{}", got.1);
     assert_eq!(
         got.1["scope"],
         json!({ "type": "agents", "agents": [open.to_string()] })
     );
-    assert_eq!(got.1["canManage"], true);
 
     let own_path = format!("/v1/connector-accounts/{}", own.id);
     let got = call(
         &gateway,
         "PATCH",
         &own_path,
-        &side.admin_session,
+        &side.session,
         Some(json!({ "name": "renamed" })),
     )
     .await;
     assert_eq!((got.0, got.1["name"].clone()), (200, json!("renamed")));
     assert_eq!(
-        call(&gateway, "DELETE", &own_path, &side.admin_session, None)
+        call(&gateway, "DELETE", &own_path, &side.session, None)
             .await
             .0,
         204
     );
     assert_eq!(
-        call(&gateway, "GET", &own_path, &side.member_session, None)
+        call(&gateway, "GET", &own_path, &side.session, None)
             .await
             .0,
         404
@@ -208,7 +172,7 @@ async fn whoever_is_signed_in_sees_and_changes_every_account_of_the_home() {
         &gateway,
         "PATCH",
         &path,
-        &side.admin_session,
+        &side.session,
         Some(json!({ "scope": { "type": "agents", "agents": [] } })),
     )
     .await;
@@ -217,16 +181,9 @@ async fn whoever_is_signed_in_sees_and_changes_every_account_of_the_home() {
 
 #[tokio::test]
 async fn no_connector_account_body_carries_the_secret_or_the_settings() {
-    let (gateway, tenants) = start(open_settings()).await;
+    let (gateway, tenants) = start(jian_server::Settings::default()).await;
     let side = &tenants.a;
-    let made = account(
-        &gateway,
-        side,
-        &admin(side),
-        "token",
-        ConnectorScope::Shared,
-    )
-    .await;
+    let made = account(&gateway, side, "token", ConnectorScope::Shared).await;
     let path = format!("/v1/connector-accounts/{}", made.id);
     let mut seen = Vec::new();
     for (method, p, body) in [
@@ -234,7 +191,7 @@ async fn no_connector_account_body_carries_the_secret_or_the_settings() {
         ("GET", path.clone(), None),
         ("PATCH", path.clone(), Some(json!({ "name": "again" }))),
     ] {
-        let (status, body) = call(&gateway, method, &p, &side.admin_session, body).await;
+        let (status, body) = call(&gateway, method, &p, &side.session, body).await;
         assert_eq!(status, 200);
         seen.push(body.to_string());
     }
@@ -248,29 +205,21 @@ async fn no_connector_account_body_carries_the_secret_or_the_settings() {
 
 #[tokio::test]
 async fn an_account_of_agents_says_which_workspace_account_it_replaces() {
-    let (gateway, tenants) = start(open_settings()).await;
+    let (gateway, tenants) = start(jian_server::Settings::default()).await;
     let side = &tenants.a;
-    let shared = account(&gateway, side, &admin(side), "Docs", ConnectorScope::Shared).await;
-    let wiki = account(&gateway, side, &admin(side), "Wiki", ConnectorScope::Shared).await;
+    let shared = account(&gateway, side, "Docs", ConnectorScope::Shared).await;
+    let wiki = account(&gateway, side, "Wiki", ConnectorScope::Shared).await;
     let open = agent(&gateway, side).await;
     let own = account(
         &gateway,
         side,
-        &admin(side),
         "docs",
         ConnectorScope::Agents(vec![open.clone()]),
     )
     .await;
-    let other = account(
-        &gateway,
-        side,
-        &admin(side),
-        "Notes",
-        ConnectorScope::Agents(vec![open]),
-    )
-    .await;
+    let other = account(&gateway, side, "Notes", ConnectorScope::Agents(vec![open])).await;
 
-    for session in [&side.admin_session, &side.member_session] {
+    for session in [&side.owner_token, &side.session] {
         let list = call(&gateway, "GET", "/v1/connector-accounts", session, None)
             .await
             .1;
@@ -300,7 +249,7 @@ async fn an_account_of_agents_says_which_workspace_account_it_replaces() {
         &gateway,
         "GET",
         &format!("/v1/connector-accounts/{}", own.id),
-        &side.member_session,
+        &side.session,
         None,
     )
     .await;

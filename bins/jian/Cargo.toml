@@ -16,11 +16,7 @@ self-hosted = [
     "mcp-http",
     "mcp-stdio",
     "channels",
-    "multi-user",
     "public-artifacts",
-    "email-login",
-    "email-invitations",
-    "github-login",
     "github-app",
     "linear-webhooks",
     "channel-webhooks",
@@ -31,22 +27,14 @@ cloud = [
     "jian-server/cloud",
     "mcp-http",
     "channels",
-    "multi-user",
     "public-artifacts",
-    "email-login",
-    "email-invitations",
-    "github-login",
     "github-app",
     "linear-webhooks",
     "channel-webhooks",
     "slack-events-api",
     "machines",
 ]
-email-login = ["jian-server/email-login"]
-email-invitations = ["jian-server/email-invitations", "multi-user"]
-multi-user = ["jian-server/multi-user"]
 public-artifacts = ["jian-server/public-artifacts"]
-github-login = ["jian-server/github-login"]
 github-app = ["jian-server/github-app"]
 linear-webhooks = ["jian-server/linear-webhooks"]
 channel-webhooks = ["jian-server/channel-webhooks"]
@@ -69,7 +57,6 @@ clap.workspace = true
 directories.workspace = true
 jiff.workspace = true
 futures-util.workspace = true
-jian-auth.workspace = true
 jian-browser.workspace = true
 jian-exec.workspace = true
 jian-channel-api.workspace = true
@@ -78,7 +65,6 @@ jian-channel-slack = { workspace = true, optional = true }
 jian-channel-telegram = { workspace = true, optional = true }
 jian-channel-whatsapp = { workspace = true, optional = true }
 jian-import.workspace = true
-jian-mail.workspace = true
 jian-server.workspace = true
 jian-store.workspace = true
 serde_json.workspace = true

@@ -1,4 +1,4 @@
-//! Model provider accounts, for an admin: `/v1/providers`. The key goes into the tenant's vault
+//! Model provider accounts, for the owner: `/v1/providers`. The key goes into the tenant's vault
 //! and is never sent back. Every call runs as the caller's own tenant, so another workspace's
 //! account id is a 404, word for word what one that never existed gets.
 
@@ -17,10 +17,8 @@ use jian_store::secrets::Secret;
 use jian_store::{NewProviderAccount, ProviderAccount, StoreError, TenantCtx};
 
 use crate::auth::Principal;
-use crate::http::{Refusal, internal, not_found, refuse, require_admin, store_failure, tenant_ctx};
+use crate::http::{Refusal, internal, not_found, refuse, require_owner, store_failure, tenant_ctx};
 use crate::{AppState, LlmAccess};
-
-const WHAT: &str = "manage model providers";
 
 /// An account as listed. A ChatGPT sign-in says whether it must be done again, read from its
 /// vault entry; an entry that cannot be read says nothing rather than failing the list.
@@ -85,7 +83,7 @@ pub(crate) async fn list(
     State(app): State<AppState>,
     principal: Principal,
 ) -> Result<Json<ProvidersPage>, Refusal> {
-    require_admin(&principal, WHAT)?;
+    require_owner(&principal)?;
     let ctx = tenant_ctx(&app, &principal.tenant).await?;
     let accounts = app
         .db
@@ -105,7 +103,7 @@ pub(crate) async fn create(
     principal: Principal,
     Json(body): Json<CreateProviderRequest>,
 ) -> Result<(StatusCode, Json<ProviderAccountSummary>), Refusal> {
-    require_admin(&principal, WHAT)?;
+    require_owner(&principal)?;
     let provider =
         ProviderKind::parse(&body.provider).ok_or_else(|| invalid("unknown provider"))?;
     let mode = match body.mode.as_deref() {
@@ -148,7 +146,7 @@ pub(crate) async fn update(
     Path(id): Path<String>,
     Json(body): Json<UpdateProviderRequest>,
 ) -> Result<Json<ProviderAccountSummary>, Refusal> {
-    require_admin(&principal, WHAT)?;
+    require_owner(&principal)?;
     let ctx = tenant_ctx(&app, &principal.tenant).await?;
     let account = app
         .db
@@ -165,7 +163,7 @@ pub(crate) async fn activate(
     principal: Principal,
     Path(id): Path<String>,
 ) -> Result<Json<ProviderAccountSummary>, Refusal> {
-    require_admin(&principal, WHAT)?;
+    require_owner(&principal)?;
     let ctx = tenant_ctx(&app, &principal.tenant).await?;
     let account = app
         .db
@@ -182,7 +180,7 @@ pub(crate) async fn revoke(
     principal: Principal,
     Path(id): Path<String>,
 ) -> Result<StatusCode, Refusal> {
-    require_admin(&principal, WHAT)?;
+    require_owner(&principal)?;
     let ctx = tenant_ctx(&app, &principal.tenant).await?;
     if app
         .db
@@ -201,13 +199,13 @@ pub(crate) async fn revoke(
 
 /// `GET /v1/providers/models`: what each active account of the workspace says it may call. An
 /// account the provider refuses (a revoked key, a spent plan, a server that is down) is listed
-/// with the reason; it does not hide the others, and no older list stands in for it. An admin's
+/// with the reason; it does not hide the others, and no older list stands in for it. The owner's
 /// call, because it opens the accounts' keys.
 pub(crate) async fn catalog(
     State(app): State<AppState>,
     principal: Principal,
 ) -> Result<Json<ModelCatalog>, Refusal> {
-    require_admin(&principal, WHAT)?;
+    require_owner(&principal)?;
     let ctx = tenant_ctx(&app, &principal.tenant).await?;
     let accounts = app
         .db
@@ -327,7 +325,7 @@ pub(crate) async fn usage(
     principal: Principal,
     Path(id): Path<String>,
 ) -> Result<Json<SubscriptionUsage>, Refusal> {
-    require_admin(&principal, WHAT)?;
+    require_owner(&principal)?;
     let ctx = tenant_ctx(&app, &principal.tenant).await?;
     let account = app
         .db

@@ -8,7 +8,7 @@ use super::*;
 async fn private_chat(set: &Setup) -> ThreadId {
     let db = &set.test.db;
     let account = db
-        .create_channel_account(&set.side.ctx, &set.owner, &set.agent, "whatsapp", None)
+        .create_channel_account(&set.side.ctx, &set.agent, "whatsapp", None)
         .await
         .unwrap();
     let chat = db.open_channel_thread(
@@ -169,14 +169,14 @@ async fn what_is_written_over_in_private_stays_there() {
         instructions: String::new(),
         avatar: None,
     };
-    let other = set.test.db.create_agent(&set.side.ctx, &set.owner, &other);
+    let other = set.test.db.create_agent(&set.side.ctx, &other);
     let other = other.await.unwrap().id;
     let new = NewThread {
         kind: ThreadKind::Group,
         title: None,
         agents: vec![set.agent.clone(), other],
     };
-    let made = set.test.db.create_thread(&set.side.ctx, &set.owner, &new);
+    let made = set.test.db.create_thread(&set.side.ctx, &new);
     let group = made.await.unwrap().unwrap().id;
     keep(&set, "trip", "to Lisbon", Some(&group)).await;
     let change = json!({ "key": "trip", "content": "to Lisbon, and it is a surprise" });
@@ -201,7 +201,6 @@ async fn the_memory_tools_reach_no_memory_of_another_tenant() {
     let Setup {
         test,
         side,
-        owner,
         agent,
         thread,
         run,
@@ -225,7 +224,6 @@ async fn the_memory_tools_reach_no_memory_of_another_tenant() {
     let one = Setup {
         test: two.test,
         side,
-        owner,
         agent,
         thread,
         run,

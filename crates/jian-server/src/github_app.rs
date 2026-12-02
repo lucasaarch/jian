@@ -40,9 +40,9 @@ use crate::AppState;
 use crate::auth::Principal;
 use crate::connector_accounts::view;
 use crate::github::{check_review_agent, keep_installation, scope_of};
-use crate::http::{Refusal, not_found, refuse, tenant_ctx};
+use crate::http::{Refusal, not_found, refuse, require_owner, tenant_ctx};
 use crate::public_url::PublicUrl;
-use crate::workspace::{acting, failure};
+use crate::workspace::failure;
 
 fn bad(code: &str, why: &str) -> Refusal {
     refuse(StatusCode::BAD_REQUEST, code, why)
@@ -103,7 +103,7 @@ async fn app_account(
     principal: &Principal,
     id: &str,
 ) -> Result<(TenantCtx, ConnectorAccount), Refusal> {
-    acting(principal)?;
+    require_owner(principal)?;
     let ctx = tenant_ctx(app, &principal.tenant).await?;
     let account = app
         .db
@@ -132,7 +132,7 @@ pub(crate) async fn manifest_form(
     principal: Principal,
     Json(body): Json<GithubManifestRequest>,
 ) -> Result<Json<GithubManifestView>, Refusal> {
-    acting(&principal)?;
+    require_owner(&principal)?;
     let public = public_url(&app)?;
     let api_base = api_base_of(body.api_base.as_deref())?;
     let owner = body.owner.as_deref().filter(|owner| !owner.is_empty());
@@ -171,7 +171,7 @@ pub(crate) async fn create(
     principal: Principal,
     Json(body): Json<CreateGithubAppRequest>,
 ) -> Result<(StatusCode, Json<ConnectorAccountView>), Refusal> {
-    let caller = acting(&principal)?;
+    require_owner(&principal)?;
     public_url(&app)?;
     let name = body.name.trim().to_owned();
     if name.is_empty() {
@@ -211,7 +211,6 @@ pub(crate) async fn create(
         .db
         .create_connector_account(
             &ctx,
-            &caller,
             &NewConnectorAccount {
                 plugin: GITHUB_ID.to_owned(),
                 kind: KIND_APP.to_owned(),
@@ -326,7 +325,7 @@ pub(crate) async fn install(
     Path(id): Path<String>,
     Json(body): Json<CreateGithubAppInstallationRequest>,
 ) -> Result<(StatusCode, Json<ConnectorAccountView>), Refusal> {
-    let caller = acting(&principal)?;
+    require_owner(&principal)?;
     let (ctx, account) = app_account(&app, &principal, &id).await?;
     let name = body.name.trim().to_owned();
     if name.is_empty() {
@@ -358,11 +357,5 @@ pub(crate) async fn install(
         review_agent: body.review_agent,
     })
     .map_err(|e| bad("invalid_input", &e.to_string()))?;
-    keep_installation(
-        &app,
-        &ctx,
-        &caller,
-        (name, scope_of(body.scope), config, secret),
-    )
-    .await
+    keep_installation(&app, &ctx, (name, scope_of(body.scope), config, secret)).await
 }

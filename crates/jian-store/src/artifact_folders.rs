@@ -4,7 +4,7 @@ use sqlx::AssertSqlSafe;
 
 use crate::agents::clean;
 use crate::machines::iso;
-use crate::tokens::{AccountId, random_id, subject_id};
+use crate::tokens::{LOCAL_OWNER, random_id, subject_id};
 use crate::{Database, StoreError, TenantCtx};
 
 subject_id! {
@@ -26,25 +26,18 @@ pub struct ArtifactFolder {
     pub id: ArtifactFolderId,
     /// Its name.
     pub name: String,
-    /// The account that made it.
-    pub created_by: String,
     /// When, as ISO 8601.
     pub created_at: String,
 }
 
-type FolderRow = (String, String, String, String);
+type FolderRow = (String, String, String);
 
-const FOLDER_COLUMNS: &str = concat!(
-    "id, name, created_by, ",
-    iso!("created_at"),
-    " AS created_at"
-);
+const FOLDER_COLUMNS: &str = concat!("id, name, ", iso!("created_at"), " AS created_at");
 
-fn folder_of((id, name, created_by, created_at): FolderRow) -> ArtifactFolder {
+fn folder_of((id, name, created_at): FolderRow) -> ArtifactFolder {
     ArtifactFolder {
         id: ArtifactFolderId::new(id),
         name,
-        created_by,
         created_at,
     }
 }
@@ -59,11 +52,10 @@ fn clean_name(name: &str) -> Result<String, StoreError> {
 }
 
 impl Database {
-    /// Makes a folder of `maker`'s.
+    /// Makes a folder.
     pub async fn create_artifact_folder(
         &self,
         ctx: &TenantCtx,
-        maker: &AccountId,
         name: &str,
     ) -> Result<ArtifactFolder, StoreError> {
         const ACTION: &str = "create an artifact folder";
@@ -77,13 +69,15 @@ impl Database {
         if usize::try_from(count).unwrap_or(usize::MAX) >= MAX_ARTIFACT_FOLDERS {
             return Err(StoreError::Conflict("the workspace has too many folders"));
         }
+        // `created_by` is read by nothing; it is filled only because its column has no default
+        // until it is dropped.
         let row: FolderRow = sqlx::query_as(AssertSqlSafe(format!(
             "INSERT INTO artifact_folders (id, name, created_by) VALUES ($1, $2, $3) \
              RETURNING {FOLDER_COLUMNS}"
         )))
         .bind(&id)
         .bind(&name)
-        .bind(maker.as_str())
+        .bind(LOCAL_OWNER)
         .fetch_one(&mut *tx)
         .await
         .map_err(StoreError::query(ACTION))?;

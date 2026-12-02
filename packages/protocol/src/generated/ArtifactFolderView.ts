@@ -13,10 +13,6 @@ id: string,
  */
 name: string, 
 /**
- * The account that made it.
- */
-createdBy: string, 
-/**
  * When, UTC ISO 8601.
  */
 createdAt: string, };

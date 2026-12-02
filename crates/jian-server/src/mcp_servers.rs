@@ -11,7 +11,7 @@
 //! OAuth cannot be tried until someone has, so it is kept at once and the login comes next:
 //! `POST /v1/mcp-servers/{id}/login` gives the address to approve at, and
 //! `POST /v1/mcp-servers/{id}/login/finish` takes the code the authorization server sent back.
-//! The callback is a call of the signed-in member, not an open route: the `state` it carries must
+//! The callback is a call of the home's owner, not an open route: the `state` it carries must
 //! be the one this account's login made, so a code someone else obtained is of no use, and no
 //! unauthenticated route has to find a tenant from a query string.
 
@@ -37,21 +37,21 @@ use crate::auth::Principal;
 use crate::connector_accounts::view_of;
 #[cfg(feature = "mcp-http")]
 use crate::http::not_found;
-use crate::http::{Refusal, refuse, tenant_ctx};
-use crate::workspace::{acting, failure};
+use crate::http::{Refusal, refuse, require_owner, tenant_ctx};
+use crate::workspace::failure;
 
 fn bad(code: &str, why: &str) -> Refusal {
     refuse(StatusCode::BAD_REQUEST, code, why)
 }
 
-/// `POST /v1/mcp-servers`: any member adds a server, tried before it is kept. 400 with the
+/// `POST /v1/mcp-servers`: the owner adds a server, tried before it is kept. 400 with the
 /// reason when it cannot be made or does not answer.
 pub(crate) async fn create(
     State(app): State<AppState>,
     principal: Principal,
     Json(body): Json<CreateMcpServerRequest>,
 ) -> Result<(StatusCode, Json<ConnectorAccountView>), Refusal> {
-    let caller = acting(&principal)?;
+    require_owner(&principal)?;
     let name = body.name.trim().to_owned();
     if name.is_empty() {
         return Err(bad("invalid_input", "a server needs a name"));
@@ -82,7 +82,6 @@ pub(crate) async fn create(
         .db
         .create_connector_account(
             &ctx,
-            &caller,
             &NewConnectorAccount {
                 plugin: MCP_ID.to_owned(),
                 kind: "server".to_owned(),
@@ -117,7 +116,7 @@ async fn managed(
     principal: &Principal,
     id: String,
 ) -> Result<(ConnectorAccount, TenantCtx), Refusal> {
-    acting(principal)?;
+    require_owner(principal)?;
     let ctx = tenant_ctx(app, &principal.tenant).await?;
     let account = app
         .db

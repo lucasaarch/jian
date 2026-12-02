@@ -6,7 +6,7 @@ use std::time::Duration;
 
 use serde_json::{Value, json};
 
-use super::accounts::{open_settings, start};
+use super::support::start;
 use super::support::{Gateway, http_request};
 
 const KEY: &str = "Bearer sk-synthetic-header-value";
@@ -120,8 +120,8 @@ async fn names(gateway: &Gateway, token: &str) -> Vec<String> {
 #[cfg(not(feature = "multi-tenant"))]
 #[tokio::test]
 async fn a_server_that_answers_is_kept_renamed_and_never_shows_its_headers() {
-    let (gateway, tenants) = start(open_settings()).await;
-    let token = tenants.a.admin_session.as_str();
+    let (gateway, tenants) = start(jian_server::Settings::default()).await;
+    let token = tenants.a.session.as_str();
     let url = serve().await;
 
     // Two accounts of the same service, with different names.
@@ -166,18 +166,14 @@ async fn a_server_that_answers_is_kept_renamed_and_never_shows_its_headers() {
         call(&gateway, "GET", "/v1/connector-accounts", token, None).await
     );
     assert!(!everything.contains("sk-synthetic"), "{everything}");
-    assert!(
-        names(&gateway, tenants.b.admin_session.as_str())
-            .await
-            .is_empty()
-    );
+    assert!(names(&gateway, tenants.b.session.as_str()).await.is_empty());
 }
 
 #[cfg(not(feature = "multi-tenant"))]
 #[tokio::test]
 async fn a_server_that_is_down_or_wrongly_written_is_refused_with_a_reason_and_not_kept() {
-    let (gateway, tenants) = start(open_settings()).await;
-    let token = tenants.a.admin_session.as_str();
+    let (gateway, tenants) = start(jian_server::Settings::default()).await;
+    let token = tenants.a.session.as_str();
 
     let down = call(
         &gateway,
@@ -224,9 +220,9 @@ async fn a_server_that_is_down_or_wrongly_written_is_refused_with_a_reason_and_n
 #[cfg(not(feature = "multi-tenant"))]
 #[tokio::test]
 async fn an_oauth_server_is_kept_unsigned_then_signed_in_with_the_state_it_was_given() {
-    let (gateway, tenants) = start(open_settings()).await;
-    let token = tenants.a.admin_session.as_str();
-    let other = tenants.b.admin_session.as_str();
+    let (gateway, tenants) = start(jian_server::Settings::default()).await;
+    let token = tenants.a.session.as_str();
+    let other = tenants.b.session.as_str();
     let base = serve().await.trim_end_matches("/mcp").to_owned();
     let redirect = "http://localhost:3000/oauth/done";
 
@@ -379,9 +375,9 @@ async fn agent_servers(
 #[cfg(not(feature = "multi-tenant"))]
 #[tokio::test]
 async fn an_agent_switches_a_workspace_server_off_and_chooses_its_tools_alone() {
-    let (gateway, tenants) = start(open_settings()).await;
+    let (gateway, tenants) = start(jian_server::Settings::default()).await;
     let side = &tenants.a;
-    let admin = side.admin_session.as_str();
+    let admin = side.session.as_str();
     let url = serve().await;
     let docs = add_server(&gateway, admin, "docs", &url, None).await;
     let (a, b) = (
@@ -447,7 +443,7 @@ async fn an_agent_switches_a_workspace_server_off_and_chooses_its_tools_alone() 
     assert_eq!(every.1["tools"], Value::Null);
 
     // Whoever is signed in to the home reads the list and chooses too.
-    let member = side.member_session.as_str();
+    let member = side.session.as_str();
     assert_eq!(agent_servers(&gateway, member, &a).await.len(), 1);
     let path = format!("/v1/agents/{a}/mcp-servers/{docs}");
     let got = call(
@@ -489,8 +485,8 @@ async fn an_agent_switches_a_workspace_server_off_and_chooses_its_tools_alone() 
 #[cfg(not(feature = "multi-tenant"))]
 #[tokio::test]
 async fn an_agents_own_server_takes_the_workspaces_place_until_it_is_switched_off() {
-    let (gateway, tenants) = start(open_settings()).await;
-    let admin = tenants.a.admin_session.as_str();
+    let (gateway, tenants) = start(jian_server::Settings::default()).await;
+    let admin = tenants.a.session.as_str();
     let url = serve().await;
     add_server(&gateway, admin, "Docs", &url, None).await;
     let (a, b) = (
@@ -535,14 +531,13 @@ async fn an_agents_own_server_takes_the_workspaces_place_until_it_is_switched_of
 
 #[tokio::test]
 async fn the_mcp_servers_of_an_agent_of_the_other_tenant_are_out_of_reach() {
-    let (gateway, tenants) = start(open_settings()).await;
+    let (gateway, tenants) = start(jian_server::Settings::default()).await;
     for (actor, victim) in tenants.crossings() {
-        let agent = new_agent(&gateway, &victim.admin_session).await;
+        let agent = new_agent(&gateway, &victim.session).await;
         let theirs = gateway
             .db
             .create_connector_account(
                 &victim.ctx,
-                &victim.admin.account_id.clone(),
                 &jian_store::NewConnectorAccount {
                     plugin: "mcp".to_owned(),
                     kind: "server".to_owned(),
@@ -555,7 +550,7 @@ async fn the_mcp_servers_of_an_agent_of_the_other_tenant_are_out_of_reach() {
             .await
             .unwrap();
         let base = format!("/v1/agents/{agent}/mcp-servers");
-        let token = actor.admin_session.as_str();
+        let token = actor.session.as_str();
         // Naming their agent is the same 404 as naming one that never existed.
         let aimed = [
             ("GET", base.clone(), None),
@@ -580,7 +575,7 @@ async fn the_mcp_servers_of_an_agent_of_the_other_tenant_are_out_of_reach() {
             assert_eq!(got, call(&gateway, method, &never, token, body).await);
         }
         // The victim's choice was never written, and their own agent still lists the server on.
-        let kept = call(&gateway, "GET", &base, &victim.admin_session, None).await;
+        let kept = call(&gateway, "GET", &base, &victim.session, None).await;
         assert_eq!(kept.1["items"][0]["enabled"], true, "{}", kept.1);
     }
 }
@@ -588,8 +583,8 @@ async fn the_mcp_servers_of_an_agent_of_the_other_tenant_are_out_of_reach() {
 #[cfg(feature = "multi-tenant")]
 #[tokio::test]
 async fn the_cloud_edition_refuses_a_command_server_and_a_private_address() {
-    let (gateway, tenants) = start(open_settings()).await;
-    let token = tenants.a.admin_session.as_str();
+    let (gateway, tenants) = start(jian_server::Settings::default()).await;
+    let token = tenants.a.session.as_str();
 
     let command = json!({ "name": "local", "transport": "stdio", "command": "mcp-server-fs" });
     let got = call(&gateway, "POST", "/v1/mcp-servers", token, Some(command)).await;

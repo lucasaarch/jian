@@ -6,7 +6,6 @@ import { MoveDialog } from './MoveDialog';
 const folder = (id: string, name: string) => ({
   id,
   name,
-  createdBy: 'owner-synthetic',
   createdAt: '2026-01-01T00:00:00Z',
 });
 

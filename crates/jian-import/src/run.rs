@@ -8,54 +8,50 @@ use jian_store::{Database, ImportResult, ImportStatus, TenantCtx};
 use crate::reader::{LegacyReader, LegacyTable};
 use crate::{
     ImportError, Source, artifacts_import, channels_import, connectors, conversations, machines,
-    memories, owner, providers, secrets,
+    memories, providers, secrets,
 };
 
 /// A part of the old Jian that has a table in the core, imported on its own: one marker, one
 /// result.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Domain {
-    /// The person who ran the install, as the first admin.
-    Owner,
     /// Provider keys, MCP tokens and channel credentials.
     Secrets,
     /// Model provider accounts, with their keys.
     Providers,
-    /// The old MCP servers, as accounts of the `mcp` plugin every agent reaches. Needs the owner
-    /// and the secrets (their tokens come from there).
+    /// The old MCP servers, as accounts of the `mcp` plugin every agent reaches. Needs the
+    /// secrets (their tokens come from there).
     Connectors,
     /// Jian Remote workers and their tokens.
     Machines,
     /// Phones and their tokens.
     Devices,
-    /// The old profiles, as agents everyone in the workspace sees. Needs the owner.
+    /// The old profiles, as agents of the home.
     Agents,
     /// The old `WhatsApp` and Telegram channels, as accounts of the agents to pair again, with
-    /// their approved direct contacts. Needs the owner and the agents.
+    /// their approved direct contacts. Needs the agents.
     Channels,
-    /// The old sessions, as direct chats and channel threads. Needs the owner and the agents.
+    /// The old sessions, as direct chats and channel threads. Needs the agents.
     Threads,
     /// The messages of those sessions. Needs the threads.
     Messages,
     /// The old memories and their links, into the agents made from their profiles. Needs the
     /// agents.
     Memories,
-    /// The old projects, as the workspace's. Needs the owner.
+    /// The old projects, as the home's.
     Projects,
-    /// The old schedules, into the agents made from their profiles. Needs the owner and the
-    /// agents.
+    /// The old schedules, into the agents made from their profiles. Needs the agents.
     Schedules,
-    /// The old skill library, with what was switched off. Needs the owner and the agents.
+    /// The old skill library, with what was switched off. Needs the agents.
     Skills,
-    /// The artifacts of the old sessions, with their versions and folders. Needs the owner, the
-    /// threads and the projects.
+    /// The artifacts of the old sessions, with their versions and folders. Needs the threads
+    /// and the projects.
     Artifacts,
 }
 
 impl Domain {
     /// Every domain, in the order a run takes them.
-    pub const ALL: [Self; 15] = [
-        Self::Owner,
+    pub const ALL: [Self; 14] = [
         Self::Secrets,
         Self::Providers,
         Self::Connectors,
@@ -75,7 +71,6 @@ impl Domain {
     /// The name in a marker and in the report.
     pub fn as_str(self) -> &'static str {
         match self {
-            Self::Owner => "owner",
             Self::Secrets => "secrets",
             Self::Providers => "providers",
             Self::Connectors => "connectors",
@@ -96,7 +91,6 @@ impl Domain {
     /// The old tables this domain reads: they are not reported as left behind.
     fn tables(self) -> &'static [&'static str] {
         match self {
-            Self::Owner => &[],
             Self::Secrets => &["gateway_secrets", "secrets"],
             Self::Providers => &["providers"],
             // `github_installations` and `mcp_secret_moves` stay in the report of what was not
@@ -127,9 +121,6 @@ impl Domain {
 
 /// What a run needs beyond the source. Built by the binary from its flags and environment.
 pub struct ImportOptions {
-    /// The address that becomes the first admin. The old Jian has no such thing, so without it
-    /// the `owner` domain is skipped.
-    pub owner_email: Option<String>,
     /// The old install's master key or keys. Without them the `secrets` domain is skipped.
     pub keys: Option<LocalKeyring>,
     /// Where a scratch Postgres lives while a dump is read. Emptied before and removed after.
@@ -268,54 +259,24 @@ impl<'a> Importer<'a> {
         domain: Domain,
     ) -> Result<ImportResult, ImportError> {
         match domain {
-            Domain::Owner => {
-                Ok(owner::import(self.db, self.ctx, self.options.owner_email.as_deref()).await?)
-            }
             Domain::Secrets => {
                 secrets::import(self.db, self.ctx, reader, self.options.keys.as_ref()).await
             }
             Domain::Providers => {
                 providers::import(self.db, self.ctx, reader, self.options.keys.as_ref()).await
             }
-            Domain::Connectors => {
-                let email = self.options.owner_email.as_deref();
-                connectors::import(self.db, self.ctx, reader, email).await
-            }
+            Domain::Connectors => connectors::import(self.db, self.ctx, reader).await,
             Domain::Machines => machines::machines(self.db, self.ctx, reader).await,
             Domain::Devices => machines::devices(self.db, self.ctx, reader).await,
-            Domain::Agents => {
-                let email = self.options.owner_email.as_deref();
-                conversations::agents(self.db, self.ctx, reader, email).await
-            }
-            Domain::Channels => {
-                let email = self.options.owner_email.as_deref();
-                channels_import::import(self.db, self.ctx, reader, email).await
-            }
-            Domain::Threads => {
-                let email = self.options.owner_email.as_deref();
-                conversations::threads(self.db, self.ctx, reader, email).await
-            }
-            Domain::Messages => {
-                let email = self.options.owner_email.as_deref();
-                conversations::messages(self.db, self.ctx, reader, email).await
-            }
+            Domain::Agents => conversations::agents(self.db, self.ctx, reader).await,
+            Domain::Channels => channels_import::import(self.db, self.ctx, reader).await,
+            Domain::Threads => conversations::threads(self.db, self.ctx, reader).await,
+            Domain::Messages => conversations::messages(self.db, self.ctx, reader).await,
             Domain::Memories => memories::memories(self.db, self.ctx, reader).await,
-            Domain::Schedules => {
-                let email = self.options.owner_email.as_deref();
-                memories::schedules(self.db, self.ctx, reader, email).await
-            }
-            Domain::Skills => {
-                let email = self.options.owner_email.as_deref();
-                memories::skills(self.db, self.ctx, reader, email).await
-            }
-            Domain::Projects => {
-                let email = self.options.owner_email.as_deref();
-                memories::projects(self.db, self.ctx, reader, email).await
-            }
-            Domain::Artifacts => {
-                let email = self.options.owner_email.as_deref();
-                artifacts_import::artifacts(self.db, self.ctx, reader, email).await
-            }
+            Domain::Schedules => memories::schedules(self.db, self.ctx, reader).await,
+            Domain::Skills => memories::skills(self.db, self.ctx, reader).await,
+            Domain::Projects => memories::projects(self.db, self.ctx, reader).await,
+            Domain::Artifacts => artifacts_import::artifacts(self.db, self.ctx, reader).await,
         }
     }
 }

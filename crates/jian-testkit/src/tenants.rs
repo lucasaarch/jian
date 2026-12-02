@@ -1,10 +1,9 @@
 //! Two tenants, each with data of every kind the core stores today: a machine, a phone, a
-//! secret, a job and three members.
+//! secret, a job and a session.
 
 use jian_store::secrets::Secret;
 use jian_store::{
-    Database, Device, DeviceId, Job, Machine, MachineId, Member, NewJob, NewMember, Role,
-    TenantCtx, TenantId,
+    Database, Device, DeviceId, Job, Machine, MachineId, NewJob, TenantCtx, TenantId,
 };
 use serde_json::json;
 
@@ -19,15 +18,7 @@ pub const JOB_KIND: &str = "isolation.probe";
 /// The idempotency key both sides use for their job: one key, two tenants, two jobs.
 pub const SHARED_KEY: &str = "same-key";
 
-/// The password of every seeded account. Synthetic.
-pub const PASSWORD: &str = "correct horse battery staple";
-
-/// [`PASSWORD`] as argon2id at the cheapest cost, so that seeding hashes nothing. This crate
-/// cannot depend on `jian-auth` (that crate's tests depend on this one), so it is made once.
-const PASSWORD_HASH: &str =
-    "$argon2id$v=19$m=8,t=1,p=1$u4VdiL+SNf5YkY/Bb0w0+g$YxDk33lU+nHQ0Ch6mnDAFP8IVRDk6xDPy7Ld1LfZlyI";
-
-/// How long the sessions seeded here last.
+/// How long the session seeded here lasts.
 const SESSION_TTL: std::time::Duration = std::time::Duration::from_secs(3600);
 
 /// One tenant and everything the tests may aim at: its context, a token of each kind in clear
@@ -51,19 +42,8 @@ pub struct Side {
     pub secret_text: String,
     /// The tenant's queued job.
     pub job: Job,
-    /// An admin of the tenant: `admin@<tenant>.test`, with [`PASSWORD`].
-    pub admin: Member,
-    /// The admin's session token, clear text.
-    pub admin_session: String,
-    /// A member of the tenant: `member@<tenant>.test`, with [`PASSWORD`].
-    pub member: Member,
-    /// The member's session token, clear text.
-    pub member_session: String,
-    /// A second member, `peer@<tenant>.test`, who shares the tenant with [`Side::member`] and must
-    /// not see what that member keeps private.
-    pub peer: Member,
-    /// The second member's session token, clear text.
-    pub peer_session: String,
+    /// A session of the tenant, clear text: the owner, signed in through the control plane.
+    pub session: String,
 }
 
 impl Side {
@@ -87,9 +67,13 @@ impl Side {
             .await
             .unwrap()
             .job;
-        let (admin, admin_session) = seed_member(db, &ctx, "admin", Role::Admin).await;
-        let (member, member_session) = seed_member(db, &ctx, "member", Role::Member).await;
-        let (peer, peer_session) = seed_member(db, &ctx, "peer", Role::Member).await;
+        let session = db
+            .start_session(&ctx, SESSION_TTL)
+            .await
+            .unwrap()
+            .token
+            .expose()
+            .to_owned();
         Self {
             id,
             ctx,
@@ -100,12 +84,7 @@ impl Side {
             device_token: device_token.expose().to_owned(),
             secret_text,
             job,
-            admin,
-            admin_session,
-            member,
-            member_session,
-            peer,
-            peer_session,
+            session,
         }
     }
 
@@ -123,31 +102,6 @@ impl Side {
     pub fn schema(&self) -> String {
         self.id.schema_name()
     }
-}
-
-/// A member of the tenant with an account of its own (an account is global, so the address
-/// carries the tenant and two sides never share one), and a session.
-async fn seed_member(db: &Database, ctx: &TenantCtx, who: &str, role: Role) -> (Member, String) {
-    let email = format!("{who}@{}.test", ctx.id());
-    let added = db
-        .add_member(
-            ctx,
-            NewMember {
-                email: &email,
-                name: Some("Isolation member"),
-                role,
-                invited_by: None,
-                password_hash: Some(PASSWORD_HASH),
-                must_change: false,
-            },
-        )
-        .await
-        .unwrap();
-    let session = db
-        .start_session(ctx, &added.member.account_id, SESSION_TTL)
-        .await
-        .unwrap();
-    (added.member, session.token.expose().to_owned())
 }
 
 /// Tenants A and B, made in one database with the same kinds of data and different values.

@@ -1,11 +1,11 @@
 //! Subagents: threads an agent opens for one of its runs, each with a brief and a run of its own,
 //! and the report that goes back to the thread that asked.
 //!
-//! A child thread is an ordinary thread of the home with the same agent, and the brief is its first
-//! message. The row of
-//! `subagents` ties it to the parent's run and tool call and keeps its state and its report. The
-//! thread, the brief, the child's run and the row are written in one transaction, so a spawn is
-//! all or nothing; the caller queues the run's job afterwards, and may queue it again.
+//! A child thread is an ordinary thread of the home with the same agent, and the brief is its
+//! first message. The row of `subagents` ties it to the parent's run and tool call and keeps its
+//! state and its report. The thread, the brief, the child's run and the row are written in one
+//! transaction, so a spawn is all or nothing; the caller queues the run's job afterwards, and may
+//! queue it again.
 //!
 //! The routes check that the thread is one the owner writes in first
 //! ([`Database::can_use_thread`]).
@@ -228,9 +228,9 @@ fn title(brief: &str) -> String {
 
 impl Database {
     /// Starts a subagent for a tool call of a run, unless the call has one already or a limit is
-    /// reached. The child thread holds the agent (a channel thread's child is a channel
-    /// thread of the same agent); the brief is its first message and the run that will work on it is made queued. The caller
-    /// queues that run's job.
+    /// reached. The child thread holds the agent (a channel thread's child is a channel thread of
+    /// the same agent); the brief is its first message, and the run that will work on it is made
+    /// queued. The caller queues that run's job.
     pub async fn spawn_subagent(
         &self,
         ctx: &TenantCtx,

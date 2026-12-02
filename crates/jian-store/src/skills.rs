@@ -1,7 +1,7 @@
 //! The workspace's skill library: `SKILL.md` text that an agent reads when it fits the task.
 //!
 //! A skill is not a plugin and runs nothing. The built-in ones ship in the binary and are not
-//! here; this is what members wrote or imported. Parsing a `SKILL.md` and knowing the built-in
+//! here; this is what the owner wrote or imported. Parsing a `SKILL.md` and knowing the built-in
 //! names belong to `jian-skills`: the store keeps what it is given, checks every bound again (it
 //! is the last line before the table) and holds the rules that need the rows: one name, at most
 //! [`MAX_LIBRARY_SKILLS`].
@@ -25,7 +25,7 @@
 use sqlx::PgConnection;
 
 use crate::machines::iso;
-use crate::tokens::{AccountId, random_id, subject_id};
+use crate::tokens::{LOCAL_OWNER, random_id, subject_id};
 use crate::{AgentId, Database, StoreError, TenantCtx};
 
 subject_id! {
@@ -93,10 +93,6 @@ pub struct Skill {
     pub text: SkillText,
     /// Where it came from.
     pub source: SkillSource,
-    /// Who added it.
-    pub created_by: AccountId,
-    /// Who wrote the current version.
-    pub updated_by: AccountId,
     /// How many times what it says has changed, plus one.
     pub version: i64,
     /// When it was added, UTC ISO 8601.
@@ -112,8 +108,6 @@ pub struct SkillVersion {
     pub version: i64,
     /// What it said.
     pub text: SkillText,
-    /// Who wrote it.
-    pub authored_by: AccountId,
     /// When, UTC ISO 8601.
     pub authored_at: String,
 }
@@ -177,8 +171,6 @@ struct Row {
     source_repo: Option<String>,
     source_path: Option<String>,
     source_ref: Option<String>,
-    created_by: String,
-    updated_by: String,
     version: i64,
     created_at: String,
     updated_at: String,
@@ -216,8 +208,6 @@ impl TryFrom<Row> for Skill {
                 requires_tools: row.requires_tools,
             },
             source,
-            created_by: AccountId::new(row.created_by),
-            updated_by: AccountId::new(row.updated_by),
             version: row.version,
             created_at: row.created_at,
             updated_at: row.updated_at,
@@ -227,7 +217,7 @@ impl TryFrom<Row> for Skill {
 
 pub(crate) const SKILL_COLUMNS: &str = concat!(
     "s.id, s.name, s.description, s.instructions, s.license, s.requires_tools, s.origin, \
-     s.source_repo, s.source_path, s.source_ref, s.created_by, s.updated_by, s.version, ",
+     s.source_repo, s.source_path, s.source_ref, s.version, ",
     iso!("s.created_at"),
     " AS created_at, ",
     iso!("s.updated_at"),
@@ -274,19 +264,17 @@ struct Old {
     instructions: String,
     license: Option<String>,
     requires_tools: Vec<String>,
-    authored_by: String,
     authored_at: String,
 }
 
 impl Database {
-    /// Adds a skill to the library, as `author`.
+    /// Adds a skill to the library.
     ///
     /// [`StoreError::Conflict`] when the name is taken or the library is full: both are decided
     /// under a table lock, so two writers cannot pass the limit or take one name together.
     pub async fn create_skill(
         &self,
         ctx: &TenantCtx,
-        author: &AccountId,
         draft: &SkillDraft,
     ) -> Result<Skill, StoreError> {
         const ACTION: &str = "add a skill";
@@ -316,6 +304,8 @@ impl Database {
             return Err(StoreError::Conflict("a skill with that name exists"));
         }
         let (origin, repo, path, git_ref) = origin_columns(&draft.source);
+        // `created_by` and `updated_by` are read by nothing; they are filled only because their
+        // columns have no default until they are dropped.
         sqlx::query(
             "INSERT INTO skills (id, name, description, instructions, license, requires_tools, \
                 origin, source_repo, source_path, source_ref, created_by, updated_by) \
@@ -331,7 +321,7 @@ impl Database {
         .bind(repo)
         .bind(path)
         .bind(git_ref)
-        .bind(author.as_str())
+        .bind(LOCAL_OWNER)
         .execute(&mut *tx)
         .await
         .map_err(StoreError::query(ACTION))?;
@@ -360,13 +350,12 @@ impl Database {
     }
 
     /// Replaces what a skill says (and, for a new import, where it came from), keeping the old
-    /// text as a version written by `author`. `None` when there is no such skill;
+    /// text as a new version. `None` when there is no such skill;
     /// [`StoreError::VersionConflict`] when `expected_version` is given and is not the stored one.
     /// Saying what is already there changes nothing.
     pub async fn update_skill(
         &self,
         ctx: &TenantCtx,
-        author: &AccountId,
         name: &str,
         text: &SkillText,
         source: Option<&SkillSource>,
@@ -411,7 +400,7 @@ impl Database {
         sqlx::query(
             "UPDATE skills SET description = $2, instructions = $3, license = $4, \
                 requires_tools = $5, origin = $6, source_repo = $7, source_path = $8, \
-                source_ref = $9, updated_by = $10, version = version + 1, updated_at = now() \
+                source_ref = $9, version = version + 1, updated_at = now() \
              WHERE id = $1",
         )
         .bind(held.id.as_str())
@@ -423,7 +412,6 @@ impl Database {
         .bind(repo)
         .bind(path)
         .bind(git_ref)
-        .bind(author.as_str())
         .execute(&mut *tx)
         .await
         .map_err(StoreError::query(ACTION))?;
@@ -469,11 +457,10 @@ impl Database {
         let mut versions = vec![SkillVersion {
             version: held.version,
             text: held.text,
-            authored_by: held.updated_by,
             authored_at: held.updated_at,
         }];
         let old: Vec<Old> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
-            "SELECT version, description, instructions, license, requires_tools, authored_by, {} \
+            "SELECT version, description, instructions, license, requires_tools, {} \
              AS authored_at FROM skill_versions WHERE skill_id = $1 ORDER BY version DESC",
             iso!("authored_at")
         )))
@@ -489,7 +476,6 @@ impl Database {
                 license: o.license,
                 requires_tools: o.requires_tools,
             },
-            authored_by: AccountId::new(o.authored_by),
             authored_at: o.authored_at,
         }));
         Ok(Some(versions))

@@ -291,6 +291,13 @@ impl Gateway {
     }
 }
 
+/// A gateway with two tenants seeded in its database.
+pub async fn start(settings: Settings) -> (Gateway, jian_testkit::TwoTenants) {
+    let gateway = Gateway::start(settings).await;
+    let tenants = jian_testkit::TwoTenants::seed(&gateway.db).await;
+    (gateway, tenants)
+}
+
 pub async fn stop(gateway: Gateway, runner: JobRunner) {
     runner
         .shutdown(Instant::now() + Duration::from_secs(5))

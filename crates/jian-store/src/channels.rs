@@ -10,7 +10,7 @@ use sqlx::AssertSqlSafe;
 
 use crate::agents::AgentId;
 use crate::secrets::{Secret, seal_envelope};
-use crate::tokens::{AccountId, random_id, subject_id};
+use crate::tokens::{LOCAL_OWNER, random_id, subject_id};
 use crate::{Database, StoreError, TenantCtx, ThreadId};
 
 subject_id! {
@@ -72,8 +72,6 @@ pub struct ChannelAccount {
     pub provider_address: Option<String>,
     /// The agent's owner as the provider names them.
     pub owner_address: Option<String>,
-    /// Who made it.
-    pub created_by: AccountId,
 }
 
 /// An account of the old Jian, as far as it can come over: no session but a Telegram bot's
@@ -110,10 +108,9 @@ struct Row {
     status: String,
     provider_address: Option<String>,
     owner_address: Option<String>,
-    created_by: String,
 }
 
-const COLUMNS: &str = "id, agent_id, provider, status, provider_address, owner_address, created_by";
+const COLUMNS: &str = "id, agent_id, provider, status, provider_address, owner_address";
 
 impl Row {
     fn account(self) -> ChannelAccount {
@@ -124,7 +121,6 @@ impl Row {
             status: ChannelStatus::parse(&self.status),
             provider_address: self.provider_address,
             owner_address: self.owner_address,
-            created_by: AccountId::new(self.created_by),
         }
     }
 }
@@ -144,12 +140,11 @@ fn unique_or(action: &'static str) -> impl FnOnce(sqlx::Error) -> StoreError {
 }
 
 impl Database {
-    /// Makes an account of `creator`'s for an agent. One agent has one account per provider,
+    /// Makes an account for an agent. One agent has one account per provider,
     /// except Slack, which has one account per workspace installation. It starts as `needs_pairing`.
     pub async fn create_channel_account(
         &self,
         ctx: &TenantCtx,
-        creator: &AccountId,
         agent: &AgentId,
         provider: &str,
         owner_address: Option<&str>,
@@ -168,7 +163,7 @@ impl Database {
         .bind(agent.as_str())
         .bind(provider)
         .bind(owner_address)
-        .bind(creator.as_str())
+        .bind(LOCAL_OWNER)
         .fetch_one(&mut *tx)
         .await
         .map_err(unique_or(ACTION))?;
@@ -419,7 +414,6 @@ impl Database {
     pub async fn import_channel_account(
         &self,
         ctx: &TenantCtx,
-        creator: &AccountId,
         legacy: &LegacyChannelAccount,
     ) -> Result<bool, StoreError> {
         const ACTION: &str = "import a channel account";
@@ -432,7 +426,7 @@ impl Database {
         .bind(legacy.agent.as_str())
         .bind(&legacy.provider)
         .bind(&legacy.owner_address)
-        .bind(creator.as_str())
+        .bind(LOCAL_OWNER)
         .bind(&legacy.legacy_id)
         .fetch_optional(&mut *tx)
         .await
@@ -480,7 +474,7 @@ impl Database {
             .bind(&person)
             .bind(legacy.agent.as_str())
             .bind(shown.unwrap_or(address))
-            .bind(creator.as_str())
+            .bind(LOCAL_OWNER)
             .bind(&legacy.provider)
             .bind(address)
             .execute(&mut *tx)

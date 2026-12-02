@@ -1,13 +1,13 @@
 //! A tenant's agents.
 //!
 //! An agent belongs to the home, and whoever is signed in to the home sees, uses and changes
-//! every one of them. `created_by` only says who made it.
+//! every one of them.
 
 use jian_core::AgentRole;
 use sqlx::AssertSqlSafe;
 
 use crate::machines::{MAX_PAGE, Page, iso};
-use crate::tokens::{AccountId, random_id, subject_id};
+use crate::tokens::{LOCAL_OWNER, random_id, subject_id};
 use crate::{Database, StoreError, TenantCtx};
 
 subject_id! {
@@ -45,8 +45,6 @@ pub struct Agent {
     pub instructions: String,
     /// A picture, as an address or a small data URL, or a bot the panel draws (`bot:…`).
     pub avatar: Option<String>,
-    /// The account that made it.
-    pub created_by: AccountId,
     /// When it was made, UTC ISO 8601.
     pub created_at: String,
     /// When it last changed, UTC ISO 8601.
@@ -92,7 +90,6 @@ struct Row {
     role: Option<String>,
     instructions: String,
     avatar: Option<String>,
-    created_by: String,
     created_at: String,
     updated_at: String,
     archived: bool,
@@ -125,7 +122,6 @@ impl TryFrom<Row> for Agent {
             description: row.description,
             instructions: row.instructions,
             avatar: row.avatar,
-            created_by: AccountId::new(row.created_by),
             created_at: row.created_at,
             updated_at: row.updated_at,
             archived: row.archived,
@@ -134,7 +130,7 @@ impl TryFrom<Row> for Agent {
 }
 
 pub(crate) const AGENT_COLUMNS: &str = concat!(
-    "a.id, a.seq, a.name, a.description, a.role, a.instructions, a.avatar, a.created_by, ",
+    "a.id, a.seq, a.name, a.description, a.role, a.instructions, a.avatar, ",
     iso!("a.created_at"),
     " AS created_at, ",
     iso!("a.updated_at"),
@@ -183,13 +179,8 @@ fn clean_avatar(avatar: Option<String>) -> Result<Option<String>, StoreError> {
 }
 
 impl Database {
-    /// Makes an agent, made by `creator`.
-    pub async fn create_agent(
-        &self,
-        ctx: &TenantCtx,
-        creator: &AccountId,
-        new: &NewAgent,
-    ) -> Result<Agent, StoreError> {
+    /// Makes an agent.
+    pub async fn create_agent(&self, ctx: &TenantCtx, new: &NewAgent) -> Result<Agent, StoreError> {
         const ACTION: &str = "create an agent";
         let name = clean_name(&new.name)?;
         let description = clean(
@@ -206,8 +197,8 @@ impl Database {
         let id = random_id("agt_")?;
         let mut tx = self.begin(ctx).await?;
         sqlx::query(
-            // `visibility` is read by nothing; it is filled only because its column has no default
-            // until it is dropped.
+            // `visibility` and `created_by` are read by nothing; they are filled only because their
+            // columns have no default until they are dropped.
             "INSERT INTO agents (id, name, description, role, instructions, avatar, visibility, created_by) \
              VALUES ($1, $2, $3, $4, $5, $6, 'workspace', $7)",
         )
@@ -217,7 +208,7 @@ impl Database {
         .bind(new.role.map(AgentRole::as_str))
         .bind(&instructions)
         .bind(&avatar)
-        .bind(creator.as_str())
+        .bind(LOCAL_OWNER)
         .execute(&mut *tx)
         .await
         .map_err(StoreError::query(ACTION))?;

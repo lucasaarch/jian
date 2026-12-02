@@ -73,7 +73,6 @@ function Piece({
   threadId,
   block,
   agent,
-  account,
   working,
   actions,
 }: {
@@ -81,7 +80,6 @@ function Piece({
   threadId: string;
   block: Exclude<Block, { type: 'text' }>;
   agent: Pick<AgentSummary, 'name' | 'avatar'>;
-  account: string | null;
   working: boolean;
   actions: ConversationActions;
 }) {
@@ -92,8 +90,8 @@ function Piece({
           text={block.text}
           edited={block.edited}
           // What it works on stays as it read it until it is done, or stopped.
-          canEdit={!working && block.plain && account !== null && block.author === account}
-          canDelete={!working && account !== null && block.author === account}
+          canEdit={!working && block.plain && block.mine}
+          canDelete={!working && block.mine}
           agentName={agent.name}
           onEdit={(text) => actions.onEdit(block.id, text)}
           onDelete={() => actions.onDelete(block.id)}
@@ -154,7 +152,6 @@ export function MessageList({
   outgoing,
   speech,
   voiced,
-  account,
   working,
   onWriting,
   actions,
@@ -170,8 +167,6 @@ export function MessageList({
   speech: Speech | undefined;
   /** The keys of what was heard as it was said, by the message it became. */
   voiced: Record<string, string>;
-  /** The account the panel acts as: what it wrote, it may change. */
-  account: string | null;
   /** The agent is at work. */
   working: boolean;
   /** Words of it are coming in, or no longer are. */
@@ -191,7 +186,6 @@ export function MessageList({
           threadId={threadId}
           block={block}
           agent={agent}
-          account={account}
           working={working}
           actions={actions}
         />

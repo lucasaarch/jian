@@ -355,14 +355,7 @@ impl Work<'_> {
             .map_err(|e| store(&e))?;
         let (run, created) = self
             .db
-            .start_run(
-                self.ctx,
-                &thread,
-                &self.agent,
-                None,
-                latest,
-                RunOrigin::Wake,
-            )
+            .start_run(self.ctx, &thread, &self.agent, latest, RunOrigin::Wake)
             .await
             .map_err(|e| store(&e))?;
         if !created {

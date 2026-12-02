@@ -1,6 +1,6 @@
-//! Tokens, machines and devices against a real Postgres: which tenant a token opens, that revoking
-//! and rotating cut access at once, that one tenant cannot touch another's, and that the old
-//! gateway's hashes keep working after an import.
+//! Tokens, sessions, machines and devices against a real Postgres: which tenant a token opens,
+//! that revoking and rotating cut access at once, that one tenant cannot touch another's, and that
+//! the old gateway's hashes keep working after an import.
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
@@ -193,6 +193,58 @@ async fn the_owner_token_is_set_once_and_replaced_not_added() {
         Err(StoreError::TokenInUse)
     ));
     assert_eq!(who(&db, &first).await.unwrap().tenant.as_str(), "alpha");
+    server.stop().await;
+}
+
+#[tokio::test]
+async fn a_session_opens_one_home_and_revoking_the_homes_sessions_cuts_it() {
+    let server = Server::start().await;
+    let db = migrated(&server).await;
+    let a = tenant(&db, "alpha").await;
+    let b = tenant(&db, "beta").await;
+    let ttl = std::time::Duration::from_secs(3600);
+    db.set_owner_token(&a, &"o".repeat(40)).await.unwrap();
+    let first = db.start_session(&a, ttl).await.unwrap();
+    let second = db.start_session(&a, ttl).await.unwrap();
+    let theirs = db.start_session(&b, ttl).await.unwrap();
+    assert!(
+        first
+            .token
+            .expose()
+            .starts_with(TokenKind::Session.prefix())
+    );
+
+    // A session opens its home as the owner, and nothing of the other home.
+    let found = who(&db, first.token.expose()).await.unwrap();
+    assert_eq!(
+        (found.tenant.as_str(), found.subject),
+        ("alpha", Subject::Session)
+    );
+    assert_eq!(
+        who(&db, theirs.token.expose())
+            .await
+            .unwrap()
+            .tenant
+            .as_str(),
+        "beta"
+    );
+
+    // Revoking A's sessions ends both of them, and only them: A's owner token and B's session
+    // keep working, and a second revoke has nothing left to end.
+    assert_eq!(db.revoke_sessions(a.id()).await.unwrap(), 2);
+    assert!(who(&db, first.token.expose()).await.is_none());
+    assert!(who(&db, second.token.expose()).await.is_none());
+    assert!(who(&db, &"o".repeat(40)).await.is_some());
+    assert!(who(&db, theirs.token.expose()).await.is_some());
+    assert_eq!(db.revoke_sessions(a.id()).await.unwrap(), 0);
+
+    // A session that has run out opens nothing, even before anyone revokes it.
+    let short = db
+        .start_session(&b, std::time::Duration::from_millis(1))
+        .await
+        .unwrap();
+    tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+    assert!(who(&db, short.token.expose()).await.is_none());
     server.stop().await;
 }
 

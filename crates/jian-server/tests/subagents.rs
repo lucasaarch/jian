@@ -213,12 +213,10 @@ async fn rig(turns: Vec<Vec<Script>>, panics: bool) -> Rig {
     let test = TestDb::start(env!("CARGO_TARGET_TMPDIR")).await;
     let tenants = TwoTenants::seed(&test.db).await;
     let a = &tenants.a;
-    let who = a.admin.account_id.clone();
     let agent = test
         .db
         .create_agent(
             &a.ctx,
-            &who,
             &NewAgent {
                 name: "pear".to_owned(),
                 description: String::new(),
@@ -234,7 +232,6 @@ async fn rig(turns: Vec<Vec<Script>>, panics: bool) -> Rig {
         .db
         .create_thread(
             &a.ctx,
-            &who,
             &NewThread {
                 kind: ThreadKind::Dm,
                 title: None,
@@ -249,7 +246,6 @@ async fn rig(turns: Vec<Vec<Script>>, panics: bool) -> Rig {
         .db
         .post_message(
             &a.ctx,
-            &who,
             &thread,
             NewMessage {
                 parts: MessageParts::text("hello").unwrap(),
@@ -264,14 +260,7 @@ async fn rig(turns: Vec<Vec<Script>>, panics: bool) -> Rig {
         .seq;
     let (run, _) = test
         .db
-        .start_run(
-            &a.ctx,
-            &thread,
-            &agent,
-            Some(&a.admin.account_id),
-            seq,
-            RunOrigin::Message,
-        )
+        .start_run(&a.ctx, &thread, &agent, seq, RunOrigin::Message)
         .await
         .unwrap();
     let provider = FakeProvider::new(turns);

@@ -11,9 +11,7 @@ use std::sync::Arc;
 use futures_util::future::BoxFuture;
 use jian_core::parse_instant_ms;
 use jian_llm::ToolSpec;
-use jian_store::{
-    AccountId, MAX_SCHEDULES_PER_AGENT, NewSchedule, Schedule, ScheduleId, SchedulePatch, When,
-};
+use jian_store::{MAX_SCHEDULES_PER_AGENT, NewSchedule, Schedule, ScheduleId, SchedulePatch, When};
 use serde_json::{Value, json};
 
 use crate::families::LATER;
@@ -39,18 +37,19 @@ fn text<'a>(input: &'a Value, key: &str) -> Option<&'a str> {
     input[key].as_str().map(str::trim)
 }
 
-/// Who started this conversation: the one a schedule made here is for.
-async fn person(env: &ToolEnv<'_>) -> Result<AccountId, String> {
-    env.db
-        .thread_person(env.ctx, env.thread)
-        .await
-        .map_err(|e| e.to_string())?
-        .ok_or_else(|| "only in a conversation the owner started are there schedules".to_owned())
+/// Refuses unless the owner started this conversation: schedules are made for them.
+async fn owners(env: &ToolEnv<'_>) -> Result<(), String> {
+    let started = env.db.owner_started(env.ctx, env.thread).await;
+    if started.map_err(|e| e.to_string())? {
+        Ok(())
+    } else {
+        Err("only in a conversation the owner started are there schedules".to_owned())
+    }
 }
 
 /// The agent's schedules, once the conversation is one that has them.
 async fn theirs(env: &ToolEnv<'_>) -> Result<Vec<Schedule>, String> {
-    person(env).await?;
+    owners(env).await?;
     let limit = u32::try_from(MAX_SCHEDULES_PER_AGENT).unwrap_or(u32::MAX);
     let page = env.db.list_schedules(env.ctx, env.agent, None, limit).await;
     Ok(page.map_err(|e| e.to_string())?.items)
@@ -191,7 +190,7 @@ async fn make(env: &ToolEnv<'_>, input: &Value, when: Option<When>) -> Result<Sc
         time_zone: Some(env.zone.to_owned()),
         thread: Some(env.thread.clone()),
     };
-    let person = person(env).await?;
+    owners(env).await?;
     // Made again, as after a crash, it is the one that was made.
     let same = theirs(env).await?.into_iter().find(|old| {
         let at = old.run_at.as_deref().and_then(parse_instant_ms);
@@ -205,7 +204,7 @@ async fn make(env: &ToolEnv<'_>, input: &Value, when: Option<When>) -> Result<Sc
         return Ok(same);
     }
     env.db
-        .create_schedule(env.ctx, &person, env.agent, &new, env.now_ms)
+        .create_schedule(env.ctx, env.agent, &new, env.now_ms)
         .await
         .map_err(|e| e.to_string())
 }

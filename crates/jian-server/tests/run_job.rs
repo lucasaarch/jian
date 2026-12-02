@@ -83,12 +83,10 @@ struct World {
 }
 
 async fn world(test: &TestDb, side: &Side) -> World {
-    let who = side.admin.account_id.clone();
     let agent = test
         .db
         .create_agent(
             &side.ctx,
-            &who,
             &NewAgent {
                 name: "pear".to_owned(),
                 description: String::new(),
@@ -104,7 +102,6 @@ async fn world(test: &TestDb, side: &Side) -> World {
         .db
         .create_thread(
             &side.ctx,
-            &who,
             &NewThread {
                 kind: ThreadKind::Dm,
                 title: None,
@@ -119,7 +116,6 @@ async fn world(test: &TestDb, side: &Side) -> World {
         .db
         .post_message(
             &side.ctx,
-            &who,
             &thread,
             NewMessage {
                 parts: MessageParts::text("hello").unwrap(),
@@ -134,14 +130,7 @@ async fn world(test: &TestDb, side: &Side) -> World {
         .seq;
     let (run, _) = test
         .db
-        .start_run(
-            &side.ctx,
-            &thread,
-            &agent,
-            Some(&side.admin.account_id),
-            seq,
-            RunOrigin::Message,
-        )
+        .start_run(&side.ctx, &thread, &agent, seq, RunOrigin::Message)
         .await
         .unwrap();
     World { thread, run }
@@ -246,7 +235,7 @@ async fn a_panicking_tool_fails_its_run_while_another_tenants_run_finishes() {
 }
 
 #[tokio::test]
-async fn a_member_hears_the_run_write_and_the_message_that_holds_it() {
+async fn the_home_hears_the_run_write_and_the_message_that_holds_it() {
     let test = TestDb::start(env!("CARGO_TARGET_TMPDIR")).await;
     let a = TwoTenants::seed(&test.db).await.a;
     let w = world(&test, &a).await;
@@ -281,7 +270,7 @@ async fn a_member_hears_the_run_write_and_the_message_that_holds_it() {
 }
 
 #[tokio::test]
-async fn a_member_hears_an_artifact_being_written_and_then_made() {
+async fn the_home_hears_an_artifact_being_written_and_then_made() {
     let test = TestDb::start(env!("CARGO_TARGET_TMPDIR")).await;
     let a = TwoTenants::seed(&test.db).await.a;
     let w = world(&test, &a).await;
@@ -310,7 +299,7 @@ async fn a_member_hears_an_artifact_being_written_and_then_made() {
         .await
         .unwrap();
     assert_eq!(state(&test, &a, &w.run).await.state, RunState::Done);
-    // The writing goes to the thread's audience, before what was saved.
+    // The writing goes to the home's feed of threads, before what was saved.
     let writing: Vec<_> = drain(&mut threads)
         .into_iter()
         .filter_map(|d| match d.payload {
@@ -751,7 +740,7 @@ async fn objective_world(test: &TestDb, side: &Side, turns: Vec<Vec<Script>>) ->
             &world.thread,
             &world.run.agent,
             "ship the report",
-            Some(&side.admin.account_id),
+            true,
         )
         .await
         .unwrap();
@@ -914,7 +903,6 @@ async fn a_blocked_objective_does_not_continue_and_only_a_new_one_reopens_it() {
             &a.ctx,
             &o.world.thread,
             &o.world.run.agent,
-            Some(&a.admin.account_id),
             1,
             RunOrigin::Message,
         )
@@ -935,7 +923,7 @@ async fn a_blocked_objective_does_not_continue_and_only_a_new_one_reopens_it() {
             &o.world.thread,
             &o.world.run.agent,
             "ship it anyway",
-            Some(&a.admin.account_id),
+            true,
         )
         .await
         .unwrap();
@@ -1017,7 +1005,6 @@ async fn a_person_who_writes_during_a_continuation_opens_no_second_run_and_reset
             &a.ctx,
             &o.world.thread,
             &o.world.run.agent,
-            Some(&a.admin.account_id),
             queued.trigger_seq,
             RunOrigin::Message,
         )
@@ -1152,10 +1139,7 @@ async fn an_objective_that_never_ends_waits_for_a_person_in_the_end() {
         RunOrigin::Schedule,
         RunOrigin::Continue,
     ] {
-        let (run, created) = db
-            .start_run(ctx, thread, agent, None, 1, origin)
-            .await
-            .unwrap();
+        let (run, created) = db.start_run(ctx, thread, agent, 1, origin).await.unwrap();
         assert!(created);
         db.set_run_state(ctx, &run.id, RunState::Done, None)
             .await
@@ -1217,9 +1201,8 @@ async fn left_by(turns: Vec<Vec<Script>>, objective: bool, origin: RunOrigin) ->
     let a = TwoTenants::seed(&test.db).await.a;
     let w = world(&test, &a).await;
     if objective {
-        let by = Some(&a.admin.account_id);
         test.db
-            .set_objective(&a.ctx, &w.thread, &w.run.agent, "ship it", by)
+            .set_objective(&a.ctx, &w.thread, &w.run.agent, "ship it", true)
             .await
             .unwrap();
     }
@@ -1229,7 +1212,7 @@ async fn left_by(turns: Vec<Vec<Script>>, objective: bool, origin: RunOrigin) ->
             .await
             .unwrap();
         test.db
-            .start_run(&a.ctx, &w.thread, &w.run.agent, None, 1, origin)
+            .start_run(&a.ctx, &w.thread, &w.run.agent, 1, origin)
             .await
             .unwrap();
     }

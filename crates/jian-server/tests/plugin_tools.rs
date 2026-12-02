@@ -16,9 +16,8 @@ use jian_server::{
 };
 use jian_store::secrets::Secret;
 use jian_store::{
-    AccountId, AgentId, AgentModel, ConnectorAccount, ConnectorScope, Database, DatabaseSource,
-    NewAgent, NewConnectorAccount, NewJob, NewMessage, NewThread, Run, RunOrigin, TenantCtx,
-    Window,
+    AgentId, AgentModel, ConnectorAccount, ConnectorScope, Database, DatabaseSource, NewAgent,
+    NewConnectorAccount, NewJob, NewMessage, NewThread, Run, RunOrigin, TenantCtx, Window,
 };
 use jian_testkit::{
     FakeExecutor, FakeMachineScript, FakeProvider, Side, TestDb, TwoTenants, call, say,
@@ -69,10 +68,6 @@ impl ModelSource for Source {
     }
 }
 
-fn admin(side: &Side) -> AccountId {
-    side.admin.account_id.clone()
-}
-
 /// An agent everyone sees, with a thread of its own.
 struct Bot {
     id: AgentId,
@@ -80,12 +75,10 @@ struct Bot {
 }
 
 async fn bot(test: &TestDb, side: &Side) -> Bot {
-    let who = admin(side);
     let id = test
         .db
         .create_agent(
             &side.ctx,
-            &who,
             &NewAgent {
                 name: "pear".to_owned(),
                 description: String::new(),
@@ -101,7 +94,6 @@ async fn bot(test: &TestDb, side: &Side) -> Bot {
         .db
         .create_thread(
             &side.ctx,
-            &who,
             &NewThread {
                 kind: ThreadKind::Dm,
                 title: None,
@@ -126,7 +118,6 @@ async fn account(
     test.db
         .create_connector_account(
             &side.ctx,
-            &admin(side),
             &NewConnectorAccount {
                 plugin: plugin.to_owned(),
                 kind: kind.to_owned(),
@@ -149,12 +140,10 @@ async fn run(
     origin: RunOrigin,
     turns: Vec<Vec<jian_testkit::Script>>,
 ) -> (Arc<FakeProvider>, Run) {
-    let who = admin(side);
     let seq = test
         .db
         .post_message(
             &side.ctx,
-            &who,
             &bot.thread,
             NewMessage {
                 parts: MessageParts::text("hello").unwrap(),
@@ -169,14 +158,7 @@ async fn run(
         .seq;
     let (run, _) = test
         .db
-        .start_run(
-            &side.ctx,
-            &bot.thread,
-            &bot.id,
-            Some(&side.admin.account_id),
-            seq,
-            origin,
-        )
+        .start_run(&side.ctx, &bot.thread, &bot.id, seq, origin)
         .await
         .unwrap();
     let provider = FakeProvider::new(turns);

@@ -5,8 +5,8 @@
 //! knows nothing about how either side runs a task; `jian-remote` speaks it from the machine, and
 //! the server will speak it from the gateway. Every type here is serialized as the TypeScript
 //! gateway already expects, so a change that a peer of the other version would misread bumps
-//! [`machine::PROTOCOL_VERSION`]. [`auth`] holds the bodies of the plain HTTP routes of sign-in and
-//! users, which have no version of their own: they are additive.
+//! [`machine::PROTOCOL_VERSION`]. [`auth`] holds `GET /v1/me` and the error body of the plain HTTP routes, which have no
+//! version of their own: they are additive.
 
 pub mod agents;
 pub mod artifacts;

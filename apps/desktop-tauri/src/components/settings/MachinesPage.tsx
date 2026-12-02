@@ -2,7 +2,7 @@ import type { MachineSummary } from '@jian/protocol';
 import { KeyRound, Plus, Server, Unplug } from 'lucide-react';
 import { useState } from 'react';
 import { messageOf } from '../../hooks/threadKeys';
-import { useIsAdmin, useMachineActions, useMachines } from '../../hooks/useMachines';
+import { useMachineActions, useMachines } from '../../hooks/useMachines';
 import { when } from '../../lib/format';
 import { cameWith } from '../../lib/machines';
 import type { MachineToken } from '../../platform/machinesApi';
@@ -14,10 +14,9 @@ import { RenameDialog } from '../RenameDialog';
 import { MachineTokenDialog } from './MachineTokenDialog';
 import { Group, Row } from './parts';
 
-/** The computers connected to the gateway. Only who runs it connects one or takes one away. */
+/** The computers connected to the gateway. The home's owner connects one or takes one away. */
 export function MachinesPage({ gatewayUrl }: { gatewayUrl: string }) {
   const { data: machines, error } = useMachines(gatewayUrl);
-  const admin = useIsAdmin(gatewayUrl);
   const { issue, rotate, revoke } = useMachineActions(gatewayUrl);
   const [made, setMade] = useState<MachineToken | null>(null);
   // The machine stays while its dialog leaves, so the words in it do too.
@@ -45,33 +44,27 @@ export function MachinesPage({ gatewayUrl }: { gatewayUrl: string }) {
           {messageOf(error)}
         </p>
       ) : null}
-      {machines && (machines.length > 0 || admin) ? (
+      {machines ? (
         <Group title="Computers">
           {machines.map((machine) => (
             <Machine
               key={machine.id}
               machine={machine}
-              admin={admin}
               onRotate={() => ask(machine, 'rotate')}
               onRevoke={() => ask(machine, 'revoke')}
             />
           ))}
-          {admin ? (
-            <button
-              type="button"
-              onClick={() => setAsking('name')}
-              className="flex h-14 items-center gap-4 px-5 text-left text-sm transition-colors hover:bg-glass-hover focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent"
-            >
-              <span className="grid w-6 shrink-0 place-items-center text-muted">
-                <Plus size={15} aria-hidden="true" />
-              </span>
-              Connect a machine
-            </button>
-          ) : null}
+          <button
+            type="button"
+            onClick={() => setAsking('name')}
+            className="flex h-14 items-center gap-4 px-5 text-left text-sm transition-colors hover:bg-glass-hover focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent"
+          >
+            <span className="grid w-6 shrink-0 place-items-center text-muted">
+              <Plus size={15} aria-hidden="true" />
+            </span>
+            Connect a machine
+          </button>
         </Group>
-      ) : null}
-      {machines?.length === 0 && !admin ? (
-        <p className="text-sm text-muted">No machine is connected. An admin can connect one.</p>
       ) : null}
       <RenameDialog
         open={asking === 'name'}
@@ -125,12 +118,10 @@ function about({ status, lastSeenAt }: MachineSummary): string | null {
 
 function Machine({
   machine,
-  admin,
   onRotate,
   onRevoke,
 }: {
   machine: MachineSummary;
-  admin: boolean;
   onRotate: () => void;
   onRevoke: () => void;
 }) {
@@ -166,19 +157,17 @@ function Machine({
         </>
       }
     >
-      {admin ? (
-        <div className="-mr-2">
-          <ActionMenu
-            label={`More about ${name}`}
-            actions={[
-              { label: 'New token', icon: KeyRound, onSelect: onRotate },
-              ...(status === 'revoked'
-                ? []
-                : [{ label: 'Disconnect', icon: Unplug, danger: true, onSelect: onRevoke }]),
-            ]}
-          />
-        </div>
-      ) : null}
+      <div className="-mr-2">
+        <ActionMenu
+          label={`More about ${name}`}
+          actions={[
+            { label: 'New token', icon: KeyRound, onSelect: onRotate },
+            ...(status === 'revoked'
+              ? []
+              : [{ label: 'Disconnect', icon: Unplug, danger: true, onSelect: onRevoke }]),
+          ]}
+        />
+      </div>
     </Row>
   );
 }

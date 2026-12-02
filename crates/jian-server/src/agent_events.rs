@@ -20,8 +20,8 @@ use jian_store::{
 
 use crate::AppState;
 use crate::auth::Principal;
-use crate::http::{Refusal, tenant_ctx};
-use crate::workspace::{acting, failure, now_ms, seen_agent};
+use crate::http::{Refusal, require_owner, tenant_ctx};
+use crate::workspace::{failure, now_ms, seen_agent};
 
 /// The agent `id`, for whoever is signed in to the home or holds its owner's token.
 async fn agent_of(
@@ -30,7 +30,7 @@ async fn agent_of(
     ctx: &TenantCtx,
     id: String,
 ) -> Result<AgentId, Refusal> {
-    acting(principal)?;
+    require_owner(principal)?;
     seen_agent(app, ctx, id).await
 }
 

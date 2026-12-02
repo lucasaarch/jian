@@ -21,9 +21,9 @@ use serde::Deserialize;
 
 use crate::AppState;
 use crate::auth::Principal;
-use crate::http::{Refusal, not_found, tenant_ctx};
+use crate::http::{Refusal, not_found, require_owner, tenant_ctx};
 use crate::plugins::scoped;
-use crate::workspace::{DEFAULT_PAGE, acting, cursor, failure};
+use crate::workspace::{DEFAULT_PAGE, cursor, failure};
 
 #[derive(Deserialize)]
 pub(crate) struct ListQuery {
@@ -44,8 +44,6 @@ pub(crate) fn view(account: &ConnectorAccount) -> ConnectorAccountView {
             },
         },
         overrides: Vec::new(),
-        created_by: account.created_by.to_string(),
-        can_manage: true,
         created_at: account.created_at.clone(),
         updated_at: account.updated_at.clone(),
     }
@@ -104,7 +102,7 @@ pub(crate) async fn list(
     principal: Principal,
     Query(query): Query<ListQuery>,
 ) -> Result<Json<ConnectorAccountsPage>, Refusal> {
-    acting(&principal)?;
+    require_owner(&principal)?;
     let after = cursor(query.cursor.as_deref())?;
     let ctx = tenant_ctx(&app, &principal.tenant).await?;
     let page = app
@@ -124,7 +122,7 @@ pub(crate) async fn get(
     principal: Principal,
     Path(id): Path<String>,
 ) -> Result<Json<ConnectorAccountView>, Refusal> {
-    acting(&principal)?;
+    require_owner(&principal)?;
     let ctx = tenant_ctx(&app, &principal.tenant).await?;
     let account = app
         .db
@@ -142,7 +140,7 @@ pub(crate) async fn update(
     Path(id): Path<String>,
     Json(body): Json<UpdateConnectorAccountRequest>,
 ) -> Result<Json<ConnectorAccountView>, Refusal> {
-    acting(&principal)?;
+    require_owner(&principal)?;
     let patch = ConnectorAccountPatch {
         name: body.name,
         scope: body.scope.map(|scope| match scope {
@@ -168,7 +166,7 @@ pub(crate) async fn delete(
     principal: Principal,
     Path(id): Path<String>,
 ) -> Result<StatusCode, Refusal> {
-    acting(&principal)?;
+    require_owner(&principal)?;
     let ctx = tenant_ctx(&app, &principal.tenant).await?;
     let gone = app
         .db

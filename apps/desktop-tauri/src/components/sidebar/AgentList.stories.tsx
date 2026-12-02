@@ -12,8 +12,6 @@ const agent = (id: string, name: string): AgentSummary => ({
   name,
   description: '',
   avatar: encodeBot(defaultBot),
-  createdBy: 'owner-synthetic',
-  canManage: true,
   role: 'developer',
   instructions: null,
   archived: false,
@@ -30,7 +28,6 @@ const thread = (
   seq: 10,
   kind: 'dm',
   title,
-  createdBy: 'owner',
   origin: null,
   createdAt: '2026-01-01T00:00:00Z',
   lastMessageAt: '2026-01-01T00:00:00Z',
@@ -185,7 +182,7 @@ export const OneCannotBeRead: Story = {
 /** In each row, for whoever may change the agent, the way to its settings. */
 export const Configures: Story = {
   args: {
-    agents: [agent('agent-synthetic-1', 'Mira'), { ...agent('b', 'Theo'), canManage: false }],
+    agents: [agent('agent-synthetic-1', 'Mira'), { ...agent('b', 'Theo') }],
   },
   beforeEach: () => holds([home]),
   play: async ({ args }) => {

@@ -330,16 +330,16 @@ impl Session {
         if let Some(old) = self.forwarders.remove(&topic) {
             old.abort();
         }
-        // The home's conversations, projects and artifacts are for its owner, as on the HTTP
-        // routes: a token that acts as nobody (a phone paired with no account) follows none.
+        // The home's conversations, projects and artifacts are its owner's, as on the HTTP
+        // routes: the owner token and a session follow them, a phone's token does not.
         if matches!(topic, Topic::Threads | Topic::Projects | Topic::Artifacts)
-            && self.principal.workspace_account_id().is_none()
+            && !self.principal.is_owner()
         {
             return self
                 .send(&refusal(
                     Some(id),
                     ErrorCode::Forbidden,
-                    "sign in to follow threads, projects and artifacts",
+                    "only the home's owner follows threads, projects and artifacts",
                 ))
                 .await;
         }

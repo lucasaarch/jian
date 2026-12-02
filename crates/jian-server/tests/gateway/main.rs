@@ -4,7 +4,6 @@
 // clippy.toml excuses `#[test]` bodies, not the helpers they call.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
-mod accounts;
 // Features that expose public links are exercised in builds that include their specific capability.
 #[cfg(feature = "public-artifacts")]
 mod artifact_export;
@@ -25,8 +24,6 @@ mod github_items;
 mod github_items_events;
 #[cfg(all(feature = "github-app", not(feature = "multi-tenant")))]
 mod github_webhook;
-#[cfg(feature = "email-invitations")]
-mod invites;
 mod isolation;
 mod linear;
 #[cfg(all(feature = "linear-webhooks", not(feature = "multi-tenant")))]
@@ -48,12 +45,7 @@ mod providers;
 mod runs;
 mod schedules;
 mod send;
-#[cfg(all(
-    feature = "github-login",
-    feature = "email-login",
-    feature = "email-invitations"
-))]
-mod sign_in;
+mod sessions;
 mod skills;
 #[cfg(feature = "channels")]
 mod slack;

@@ -48,7 +48,6 @@ async fn what_a_person_asks_for_is_kept_changed_and_dropped_for_them() {
         panic!("one schedule");
     };
     // Theirs, and answered where they asked for it.
-    assert_eq!(made.created_by, set.owner);
     assert_eq!(made.thread_id.as_ref(), Some(&set.thread));
     assert_eq!(made.cron.as_deref(), Some("0 9 * * 5"));
     let listed = &got[1].0;
@@ -141,11 +140,10 @@ async fn a_schedule_of_the_agent_made_elsewhere_is_seen_and_changed_too() {
         time_zone: None,
         thread: None,
     };
-    let other = &set.side.member.account_id;
     let made = set
         .test
         .db
-        .create_schedule(&set.side.ctx, other, &set.agent, &theirs, 1_000)
+        .create_schedule(&set.side.ctx, &set.agent, &theirs, 1_000)
         .await
         .unwrap();
     let id = made.id.as_str();

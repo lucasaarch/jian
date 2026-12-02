@@ -5,10 +5,10 @@
  */
 export type ArtifactAuthorView = { 
 /**
- * `agent` or `member`.
+ * `agent`, or `member` for the home's owner.
  */
 kind: string, 
 /**
- * The agent's or the account's id.
+ * The agent's id; `null` for the owner.
  */
-id: string, };
+id: string | null, };

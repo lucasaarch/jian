@@ -26,7 +26,6 @@ const REPLACED: &str = "654321:synthetic-token-the-owner-swapped-in";
 
 fn options(dir: &Path, keys: Option<LocalKeyring>) -> ImportOptions {
     ImportOptions {
-        owner_email: Some("owner@example.test".to_owned()),
         keys,
         scratch_dir: dir.join("scratch"),
     }

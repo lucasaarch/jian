@@ -36,9 +36,9 @@ use crate::AppState;
 use crate::auth::Principal;
 use crate::connector_accounts::view;
 use crate::github::scope_of;
-use crate::http::{Refusal, not_found, tenant_ctx};
+use crate::http::{Refusal, not_found, require_owner, tenant_ctx};
 use crate::item_threads::{self, agent_of, bad, clean_note};
-use crate::workspace::{acting, failure};
+use crate::workspace::failure;
 
 /// The Linear account `id` of the home, or a 404.
 async fn workspace(app: &AppState, ctx: &TenantCtx, id: &str) -> Result<ConnectorAccount, Refusal> {
@@ -57,7 +57,7 @@ pub(crate) async fn create(
     principal: Principal,
     Json(body): Json<CreateLinearAccountRequest>,
 ) -> Result<(StatusCode, Json<ConnectorAccountView>), Refusal> {
-    let caller = acting(&principal)?;
+    require_owner(&principal)?;
     let name = body.name.trim().to_owned();
     if name.is_empty() {
         return Err(bad("invalid_input", "an account needs a name"));
@@ -82,7 +82,6 @@ pub(crate) async fn create(
         .db
         .create_connector_account(
             &ctx,
-            &caller,
             &NewConnectorAccount {
                 plugin: LINEAR_ID.to_owned(),
                 kind: KIND_WORKSPACE.to_owned(),
@@ -103,7 +102,7 @@ async fn managed(
     principal: &Principal,
     id: &str,
 ) -> Result<(ConnectorAccount, TenantCtx), Refusal> {
-    acting(principal)?;
+    require_owner(principal)?;
     let ctx = tenant_ctx(app, &principal.tenant).await?;
     let account = workspace(app, &ctx, id).await?;
     Ok((account, ctx))
@@ -194,7 +193,7 @@ pub(crate) async fn create_thread(
     principal: Principal,
     Json(body): Json<CreateLinearThreadRequest>,
 ) -> Result<(StatusCode, Json<LinearThreadStartedView>), Refusal> {
-    let caller = acting(&principal)?;
+    require_owner(&principal)?;
     let ctx = tenant_ctx(&app, &principal.tenant).await?;
     let account = workspace(&app, &ctx, &body.account_id).await?;
     let agent = agent_of(&app, &ctx, &account, &body.agent_id).await?;
@@ -221,7 +220,7 @@ pub(crate) async fn create_thread(
         "Linear {}",
         issue.identifier.as_deref().unwrap_or(&issue.id)
     );
-    let thread = item_threads::create(&app, &ctx, &caller, &agent, title).await?;
+    let thread = item_threads::create(&app, &ctx, &agent, title).await?;
     let link = LinearThreadLink {
         thread: thread.id.clone(),
         account: account.id.clone(),
@@ -234,7 +233,7 @@ pub(crate) async fn create_thread(
         .await
         .map_err(|e| failure(&e))?;
     let text = opening(&account.name, &link, note.as_deref());
-    item_threads::open(&app, &ctx, &caller, &thread, text).await?;
+    item_threads::open(&app, &ctx, &thread, text).await?;
     let mut warnings = Vec::new();
     let mut moved = false;
     if body.move_to_in_progress {
@@ -294,7 +293,7 @@ pub(crate) async fn list_threads(
     principal: Principal,
     Query(query): Query<IssueQuery>,
 ) -> Result<Json<LinearThreadsView>, Refusal> {
-    acting(&principal)?;
+    require_owner(&principal)?;
     let ctx = tenant_ctx(&app, &principal.tenant).await?;
     let account = workspace(&app, &ctx, &query.account_id).await?;
     let linked = app

@@ -33,7 +33,7 @@ use sqlx::AssertSqlSafe;
 use crate::machines::{MAX_PAGE, Page, iso};
 use crate::memories::at;
 use crate::threads::ThreadId;
-use crate::tokens::{AccountId, random_id, subject_id};
+use crate::tokens::{LOCAL_OWNER, random_id, subject_id};
 use crate::{AgentId, Database, StoreError, TenantCtx};
 
 subject_id! {
@@ -88,8 +88,6 @@ pub struct Schedule {
     pub last_run_at: Option<String>,
     /// Why its last firing or its next time failed.
     pub last_error: Option<String>,
-    /// Who made it.
-    pub created_by: AccountId,
     /// When it was made, as ISO 8601.
     pub created_at: String,
 }
@@ -179,7 +177,6 @@ struct Row {
     next_run_at: Option<String>,
     last_run_at: Option<String>,
     last_error: Option<String>,
-    created_by: String,
     created_at: String,
 }
 
@@ -199,7 +196,6 @@ impl From<Row> for Schedule {
             next_run_at: row.next_run_at,
             last_run_at: row.last_run_at,
             last_error: row.last_error,
-            created_by: AccountId::new(row.created_by),
             created_at: row.created_at,
         }
     }
@@ -212,7 +208,7 @@ const COLUMNS: &str = concat!(
     iso!("s.next_run_at"),
     " AS next_run_at, ",
     iso!("s.last_run_at"),
-    " AS last_run_at, s.last_error, s.created_by, ",
+    " AS last_run_at, s.last_error, ",
     iso!("s.created_at"),
     " AS created_at"
 );
@@ -301,7 +297,6 @@ impl Database {
     pub async fn create_schedule(
         &self,
         ctx: &TenantCtx,
-        creator: &AccountId,
         agent: &AgentId,
         new: &NewSchedule,
         now_ms: i64,
@@ -327,6 +322,8 @@ impl Database {
             "CASE WHEN $6::bigint IS NULL THEN NULL ELSE {} END",
             at("$6")
         );
+        // `created_by` is read by nothing; it is filled only because its column has no default
+        // until it is dropped.
         let row: Row = sqlx::query_as(AssertSqlSafe(format!(
             "INSERT INTO schedules AS s (id, agent_id, thread_id, name, instruction, run_at, cron, \
                 time_zone, next_run_at, created_by) \
@@ -341,7 +338,7 @@ impl Database {
         .bind(run_at)
         .bind(cron)
         .bind(zone)
-        .bind(creator.as_str())
+        .bind(LOCAL_OWNER)
         .bind(next)
         .fetch_one(&mut *tx)
         .await

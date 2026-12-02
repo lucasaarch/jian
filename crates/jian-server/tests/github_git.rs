@@ -231,12 +231,10 @@ async fn git_runs_with_the_token_on_the_one_command_and_refuses_the_wrong_reposi
 
     let test = TestDb::start(env!("CARGO_TARGET_TMPDIR")).await;
     let side = TwoTenants::seed(&test.db).await.a;
-    let who = side.admin.account_id.clone();
     let agent = test
         .db
         .create_agent(
             &side.ctx,
-            &who,
             &NewAgent {
                 name: "pear".to_owned(),
                 description: String::new(),
@@ -252,7 +250,6 @@ async fn git_runs_with_the_token_on_the_one_command_and_refuses_the_wrong_reposi
         .db
         .create_thread(
             &side.ctx,
-            &who,
             &NewThread {
                 kind: ThreadKind::Dm,
                 title: None,
@@ -266,7 +263,6 @@ async fn git_runs_with_the_token_on_the_one_command_and_refuses_the_wrong_reposi
     test.db
         .create_connector_account(
             &side.ctx,
-            &who,
             &NewConnectorAccount {
                 plugin: "github".to_owned(),
                 kind: "installation".to_owned(),
@@ -331,7 +327,6 @@ async fn git_runs_with_the_token_on_the_one_command_and_refuses_the_wrong_reposi
         .db
         .post_message(
             &side.ctx,
-            &who,
             &thread,
             NewMessage {
                 parts: MessageParts::text("hello").unwrap(),
@@ -346,14 +341,7 @@ async fn git_runs_with_the_token_on_the_one_command_and_refuses_the_wrong_reposi
         .seq;
     let (run, _) = test
         .db
-        .start_run(
-            &side.ctx,
-            &thread,
-            &agent,
-            Some(&side.admin.account_id),
-            seq,
-            RunOrigin::Message,
-        )
+        .start_run(&side.ctx, &thread, &agent, seq, RunOrigin::Message)
         .await
         .unwrap();
     let provider = FakeProvider::new(turns);

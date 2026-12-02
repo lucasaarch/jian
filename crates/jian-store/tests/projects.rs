@@ -6,19 +6,14 @@
 
 use jian_core::ThreadKind;
 use jian_store::{
-    AccountId, Agent, Database, DiskBlobs, MAX_PROJECT_FILE_BYTES, NewAgent, NewProject, NewThread,
-    Project, ProjectFileId, ProjectId, ProjectPatch, Quotas, StoreError, Thread,
+    Agent, Database, DiskBlobs, MAX_PROJECT_FILE_BYTES, NewAgent, NewProject, NewThread, Project,
+    ProjectFileId, ProjectId, ProjectPatch, Quotas, StoreError, Thread,
 };
 use jian_testkit::{Side, TestDb, TwoTenants};
-
-fn owner(side: &Side) -> AccountId {
-    side.admin.account_id.clone()
-}
 
 async fn agent(db: &Database, side: &Side) -> Agent {
     db.create_agent(
         &side.ctx,
-        &owner(side),
         &NewAgent {
             name: "helper".to_owned(),
             description: String::new(),
@@ -32,10 +27,9 @@ async fn agent(db: &Database, side: &Side) -> Agent {
 }
 
 /// A direct chat of `by` alone with the agent.
-async fn chat(db: &Database, side: &Side, by: &AccountId, agent: &Agent) -> Thread {
+async fn chat(db: &Database, side: &Side, agent: &Agent) -> Thread {
     db.create_thread(
         &side.ctx,
-        by,
         &NewThread {
             kind: ThreadKind::Dm,
             title: None,
@@ -48,7 +42,7 @@ async fn chat(db: &Database, side: &Side, by: &AccountId, agent: &Agent) -> Thre
 }
 
 async fn project(db: &Database, side: &Side) -> Project {
-    db.create_project(&side.ctx, &owner(side), &NewProject::named("Website"))
+    db.create_project(&side.ctx, &NewProject::named("Website"))
         .await
         .unwrap()
 }
@@ -71,20 +65,12 @@ async fn another_home_finds_nothing_of_a_project_on_every_call() {
     let tenants = TwoTenants::seed(&test.db).await;
     let db = &test.db;
     let side = &tenants.a;
-    let member = owner(side);
     let a = agent(db, side).await;
-    let mine = chat(db, side, &member, &a).await;
+    let mine = chat(db, side, &a).await;
     let made = project(db, side).await;
     let ctx = &side.ctx;
     let file = db
-        .add_project_file(
-            ctx,
-            &member,
-            &made.id,
-            "notes.md",
-            Some("text/markdown"),
-            b"hi",
-        )
+        .add_project_file(ctx, &made.id, "notes.md", Some("text/markdown"), b"hi")
         .await
         .unwrap()
         .unwrap();
@@ -100,8 +86,8 @@ async fn another_home_finds_nothing_of_a_project_on_every_call() {
 
     // Every call from the other home is "not found", never "denied", which would say it exists.
     let other = &tenants.b;
-    let (octx, outsider) = (&other.ctx, owner(other));
-    let theirs = chat(db, other, &outsider, &agent(db, other).await).await;
+    let octx = &other.ctx;
+    let theirs = chat(db, other, &agent(db, other).await).await;
     assert!(db.project(octx, &made.id).await.unwrap().is_none());
     assert!(
         db.list_projects(octx, None, 10)
@@ -128,7 +114,7 @@ async fn another_home_finds_nothing_of_a_project_on_every_call() {
             .is_none()
     );
     assert!(
-        db.add_project_file(octx, &outsider, &made.id, "x.txt", None, b"x")
+        db.add_project_file(octx, &made.id, "x.txt", None, b"x")
             .await
             .unwrap()
             .is_none()
@@ -196,9 +182,8 @@ async fn a_thread_enters_switches_and_leaves_and_is_never_in_two() {
     let db = &test.db;
     let side = &tenants.a;
     let ctx = &side.ctx;
-    let member = owner(side);
     let a = agent(db, side).await;
-    let thread = chat(db, side, &member, &a).await;
+    let thread = chat(db, side, &a).await;
     let one = project(db, side).await;
     let two = project(db, side).await;
     let in_project = |p: &ProjectId| {
@@ -294,14 +279,12 @@ async fn a_file_keeps_its_bytes_on_disk_and_leaves_with_its_row() {
     let db = &test.db;
     let side = &tenants.a;
     let ctx = &side.ctx;
-    let member = owner(side);
     let made = project(db, side).await;
 
     // The bytes come back the same, and the hash is the one of "abc", computed by the store.
     let file = db
         .add_project_file(
             ctx,
-            &member,
             &made.id,
             "abc.bin",
             Some("Text/Plain; charset=utf-8"),
@@ -324,14 +307,7 @@ async fn a_file_keeps_its_bytes_on_disk_and_leaves_with_its_row() {
     assert_eq!(files_on_disk(&test, side).len(), 1);
     // A hostile media type is a plain download.
     let odd = db
-        .add_project_file(
-            ctx,
-            &member,
-            &made.id,
-            "odd",
-            Some("x\r\nSet-Cookie: a=b"),
-            b"",
-        )
+        .add_project_file(ctx, &made.id, "odd", Some("x\r\nSet-Cookie: a=b"), b"")
         .await
         .unwrap()
         .unwrap();
@@ -340,7 +316,7 @@ async fn a_file_keeps_its_bytes_on_disk_and_leaves_with_its_row() {
     // A name is a label: a path in it cuts down to its last segment, and nothing lands outside
     // the tenant's directory or under that name.
     let sneaky = db
-        .add_project_file(ctx, &member, &made.id, "../../../etc/passwd", None, b"x")
+        .add_project_file(ctx, &made.id, "../../../etc/passwd", None, b"x")
         .await
         .unwrap()
         .unwrap();
@@ -351,8 +327,7 @@ async fn a_file_keeps_its_bytes_on_disk_and_leaves_with_its_row() {
     for bad in ["..", ".", "", "  ", "a\u{0}b", "dir/"] {
         assert!(
             matches!(
-                db.add_project_file(ctx, &member, &made.id, bad, None, b"x")
-                    .await,
+                db.add_project_file(ctx, &made.id, bad, None, b"x").await,
                 Err(StoreError::InvalidWorkspace(_))
             ),
             "{bad:?}"
@@ -361,10 +336,7 @@ async fn a_file_keeps_its_bytes_on_disk_and_leaves_with_its_row() {
 
     // Over the limit is a clear error, and nothing is written.
     let big = vec![0_u8; usize::try_from(MAX_PROJECT_FILE_BYTES).unwrap() + 1];
-    match db
-        .add_project_file(ctx, &member, &made.id, "big", None, &big)
-        .await
-    {
+    match db.add_project_file(ctx, &made.id, "big", None, &big).await {
         Err(StoreError::FileTooLarge { max }) => assert_eq!(max, MAX_PROJECT_FILE_BYTES),
         other => panic!("{other:?}"),
     }
@@ -411,10 +383,9 @@ async fn files_count_against_the_disk_quota() {
     let db = &test.db;
     let side = &tenants.a;
     let ctx = &side.ctx;
-    let member = owner(side);
     let made = project(db, side).await;
     let before = db.disk_bytes(ctx).await.unwrap();
-    db.add_project_file(ctx, &member, &made.id, "a.bin", None, &[7_u8; 1000])
+    db.add_project_file(ctx, &made.id, "a.bin", None, &[7_u8; 1000])
         .await
         .unwrap()
         .unwrap();
@@ -432,13 +403,13 @@ async fn files_count_against_the_disk_quota() {
     )
     .await
     .unwrap();
-    db.add_project_file(ctx, &member, &made.id, "small", None, &[1_u8; 10])
+    db.add_project_file(ctx, &made.id, "small", None, &[1_u8; 10])
         .await
         .unwrap()
         .unwrap();
     let on_disk = files_on_disk(&test, side).len();
     assert!(matches!(
-        db.add_project_file(ctx, &member, &made.id, "large", None, &vec![1_u8; 200_000])
+        db.add_project_file(ctx, &made.id, "large", None, &vec![1_u8; 200_000])
             .await,
         Err(StoreError::QuotaExceeded("disk"))
     ));
@@ -455,15 +426,14 @@ async fn a_conversation_in_a_project_is_told_its_instructions_and_files() {
     let db = &test.db;
     let side = &tenants.a;
     let ctx = &side.ctx;
-    let member = owner(side);
     let a = agent(db, side).await;
-    let thread = chat(db, side, &member, &a).await;
+    let thread = chat(db, side, &a).await;
     assert!(db.project_context(ctx, &thread.id).await.unwrap().is_none());
 
     let mut new = NewProject::named("Site");
     new.instructions = "Use British spelling".to_owned();
-    let made = db.create_project(ctx, &member, &new).await.unwrap();
-    db.add_project_file(ctx, &member, &made.id, "brief.md", None, b"# Brief")
+    let made = db.create_project(ctx, &new).await.unwrap();
+    db.add_project_file(ctx, &made.id, "brief.md", None, b"# Brief")
         .await
         .unwrap()
         .unwrap();
@@ -509,15 +479,13 @@ async fn without_file_storage_a_file_is_refused_and_the_rest_works() {
     let bare = Database::open(jian_store::DatabaseSource::External(test.url.clone()))
         .await
         .unwrap();
-    let member = owner(&side);
     let ctx = bare.tenant(side.id.clone()).await.unwrap();
     let made = bare
-        .create_project(&ctx, &member, &NewProject::named("No files"))
+        .create_project(&ctx, &NewProject::named("No files"))
         .await
         .unwrap();
     assert!(matches!(
-        bare.add_project_file(&ctx, &member, &made.id, "a", None, b"a")
-            .await,
+        bare.add_project_file(&ctx, &made.id, "a", None, b"a").await,
         Err(StoreError::NoFileStorage)
     ));
     bare.close().await.unwrap();

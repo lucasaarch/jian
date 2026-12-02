@@ -1,7 +1,7 @@
 //! Artifacts: the JSON bodies of `/v1/artifacts*` and `/v1/artifact-folders*`, and what the
 //! `artifact.*` deltas carry.
 //!
-//! An artifact is a page, component, document, sheet, diagram or deck that an agent (or a member)
+//! An artifact is a page, component, document, sheet, diagram or deck that an agent (or the owner)
 //! makes beside a conversation, kept with every version it had.
 
 use serde::{Deserialize, Serialize};
@@ -12,10 +12,10 @@ use ts_rs::TS;
 #[cfg_attr(feature = "ts-export", ts(export))]
 #[serde(rename_all = "camelCase")]
 pub struct ArtifactAuthorView {
-    /// `agent` or `member`.
+    /// `agent`, or `member` for the home's owner.
     pub kind: String,
-    /// The agent's or the account's id.
-    pub id: String,
+    /// The agent's id; `null` for the owner.
+    pub id: Option<String>,
 }
 
 /// One artifact, without its content.
@@ -195,8 +195,6 @@ pub struct ArtifactFolderView {
     pub id: String,
     /// Its name.
     pub name: String,
-    /// The account that made it.
-    pub created_by: String,
     /// When, UTC ISO 8601.
     pub created_at: String,
 }

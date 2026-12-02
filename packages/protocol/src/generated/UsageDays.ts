@@ -2,7 +2,7 @@
 import type { UsageDay } from "./UsageDay";
 
 /**
- * `GET /v1/usage/daily`: an admin's view of what the workspace's calls used, by day and model.
+ * `GET /v1/usage/daily`: the owner's view of what the workspace's calls used, by day and model.
  */
 export type UsageDays = { 
 /**

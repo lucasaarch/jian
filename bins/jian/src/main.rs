@@ -6,16 +6,10 @@
 // What a server prints at start-up is this binary's interface to whoever runs it.
 #![allow(clippy::print_stdout)]
 
-#[cfg(feature = "github-login")]
-mod github_flags;
 mod import_cli;
-#[cfg(any(feature = "email-login", feature = "email-invitations"))]
-mod mail_flags;
 mod shutdown;
 #[cfg(feature = "channels")]
 mod slack_flags;
-#[cfg(feature = "multi-user")]
-mod users_cli;
 
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -26,9 +20,6 @@ use jian::browser_flags;
 use jian::debug_jobs;
 use jian::desktop;
 use jian::owner_token;
-#[cfg(any(not(feature = "github-login"), not(feature = "email-login")))]
-use jian_auth::CredentialKind;
-use jian_auth::{Auth, AuthPolicy, PasswordParams};
 use jian_server::{PublicUrl, Settings};
 use jian_store::embedded::EmbeddedConfig;
 use jian_store::secrets::LocalKeyring;
@@ -36,8 +27,6 @@ use jian_store::{Database, DatabaseSource, DatabaseUrl, DiskBlobs, NewJob, Tenan
 
 use crate::import_cli::{ImportArgs, ImportFlags};
 use crate::shutdown::Shutdown;
-#[cfg(feature = "multi-user")]
-use crate::users_cli::UsersAction;
 
 /// Where the gateway listens when nothing says otherwise: loopback only, so an unconfigured
 /// install is not reachable from the network.
@@ -107,19 +96,6 @@ struct Cli {
     )]
     api_token: Option<String>,
 
-    /// How people sign in: a comma-separated list of `password`, `github`, `email_link`,
-    /// `passkey`, `totp`. `github` needs the GitHub Login capability, its flags and `--public-url`;
-    /// `email_link` needs the Email Login capability, `--public-url` and e-mail. Leaving `password`
-    /// out turns password sign-in off; a method that is off is a 404. GitHub and the link only
-    /// let in people who are already members.
-    #[arg(
-        long,
-        env = "JIAN_AUTH_METHODS",
-        default_value = "password",
-        value_name = "LIST"
-    )]
-    auth_methods: AuthPolicy,
-
     /// Whether agents may run their shell and file tools on this machine, when their workspace
     /// chose it, in a folder of their own under the data directory. On for a self-hosted or
     /// desktop install, where this machine is the owner's; a shared deployment turns it off, and
@@ -142,14 +118,6 @@ struct Cli {
     import: ImportFlags,
 
     #[command(flatten)]
-    #[cfg(any(feature = "email-login", feature = "email-invitations"))]
-    mail: mail_flags::MailFlags,
-
-    #[command(flatten)]
-    #[cfg(feature = "github-login")]
-    github: github_flags::GithubFlags,
-
-    #[command(flatten)]
     #[cfg(feature = "channels")]
     slack: slack_flags::SlackFlags,
 
@@ -166,13 +134,6 @@ enum Command {
     Keys {
         #[command(subcommand)]
         action: KeysAction,
-    },
-    /// The people who can sign in. With the embedded Postgres, stop the gateway first: this
-    /// starts that database itself.
-    #[cfg(feature = "multi-user")]
-    Users {
-        #[command(subcommand)]
-        action: UsersAction,
     },
     /// Bring the old Node Jian's data over: `--from <dump.sql | postgres://...>`, or `status`.
     /// With the embedded Postgres, stop the gateway first: this starts that database itself.
@@ -269,31 +230,11 @@ async fn run() -> anyhow::Result<()> {
     let addr = cli.addr.clone();
     let keys = cli.master_keys()?;
     let command = cli.command.take();
-    #[cfg(not(feature = "github-login"))]
-    if cli.auth_methods.allows(CredentialKind::Github) {
-        anyhow::bail!("GitHub sign-in is not enabled in this build");
-    }
-    #[cfg(not(feature = "email-login"))]
-    if cli.auth_methods.allows(CredentialKind::EmailLink) {
-        anyhow::bail!("email link sign-in is not enabled in this build");
-    }
-    let auth = Auth::new(cli.auth_methods.clone(), PasswordParams::default());
-    #[cfg(feature = "github-login")]
-    let auth = if let Some(app) = cli.github.app(cli.public_url.as_ref())? {
-        auth.with_github(app)
-    } else {
-        auth
-    };
     let settings = Settings {
         gateway_version: Some(env!("CARGO_PKG_VERSION").to_owned()),
-        auth: auth.clone(),
         public_url: cli.public_url.clone(),
         #[cfg(feature = "channels")]
         slack: cli.slack.config(cli.public_url.as_ref())?,
-        #[cfg(any(feature = "email-login", feature = "email-invitations"))]
-        mail: cli.mail.config()?,
-        #[cfg(any(feature = "email-login", feature = "email-invitations"))]
-        workspace_name: cli.mail.workspace_name.clone(),
         local_machine: cli.local_machine,
         ..Settings::default()
     };
@@ -327,10 +268,6 @@ async fn run() -> anyhow::Result<()> {
         Some(Command::Keys {
             action: KeysAction::Rotate,
         }) => rotate(&database).await,
-        #[cfg(feature = "multi-user")]
-        Some(Command::Users { action }) => {
-            users_cli::run(&database, &auth, cli.public_url.as_ref(), action).await
-        }
         Some(Command::Jobs {
             action: JobsAction::EnqueueTest { message, work_ms },
         }) => enqueue_test(&database, &message, work_ms).await,

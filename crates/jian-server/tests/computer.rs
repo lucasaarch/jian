@@ -70,7 +70,6 @@ impl ModelSource for Source {
 }
 
 async fn asked(test: &TestDb, side: &Side) -> Run {
-    let who = side.admin.account_id.clone();
     let agent = NewAgent {
         name: "Mira".to_owned(),
         description: String::new(),
@@ -78,12 +77,7 @@ async fn asked(test: &TestDb, side: &Side) -> Run {
         instructions: String::new(),
         avatar: Some("bot:shape=cat&color=mint".to_owned()),
     };
-    let agent = test
-        .db
-        .create_agent(&side.ctx, &who, &agent)
-        .await
-        .unwrap()
-        .id;
+    let agent = test.db.create_agent(&side.ctx, &agent).await.unwrap().id;
     let thread = NewThread {
         kind: ThreadKind::Dm,
         title: None,
@@ -91,7 +85,7 @@ async fn asked(test: &TestDb, side: &Side) -> Run {
     };
     let thread = test
         .db
-        .create_thread(&side.ctx, &who, &thread)
+        .create_thread(&side.ctx, &thread)
         .await
         .unwrap()
         .unwrap()
@@ -103,14 +97,13 @@ async fn asked(test: &TestDb, side: &Side) -> Run {
     };
     let posted = test
         .db
-        .post_message(&side.ctx, &who, &thread, message)
+        .post_message(&side.ctx, &thread, message)
         .await
         .unwrap();
     let seq = posted.unwrap().message.seq;
-    let account = Some(&side.admin.account_id);
     let started = test
         .db
-        .start_run(&side.ctx, &thread, &agent, account, seq, RunOrigin::Message);
+        .start_run(&side.ctx, &thread, &agent, seq, RunOrigin::Message);
     started.await.unwrap().0
 }
 

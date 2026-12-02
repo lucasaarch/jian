@@ -14,19 +14,14 @@
 //! contain no workspace data and are public. Handlers never read a tenant from a path, header or
 //! body; a bad bearer in authenticated builds is a 401 with no reason.
 //!
-//! # People
+//! # Homes, not people
 //!
-//! A person is an account (one per email address) and a member of each workspace they belong to
-//! (`jian-auth` and `jian-store` say how). The sign-in methods a gateway accepts are
-//! [`Settings::auth`]'s policy: a server install allows a password (and `github` and
-//! `email_link` when it is told to), the Cloud only the last two, and a route of a method that is
-//! off is a 404. GitHub and the e-mailed link only let in somebody who is already a member
-//! (`sign_in`). `POST /v1/auth/login` answers a session token, an opaque `js_`
-//! bearer that opens one workspace, expires, and ends on logout, on a password change (the other
-//! sessions, in every workspace), on a reset, and when the member is disabled (in that
-//! workspace). [`Principal`] then carries the account id and the role. An admin, or the owner's
-//! token, adds and disables members, resets passwords and invites (`members`); nobody can sign
-//! themselves up. A member whose password an admin chose may do nothing but change it.
+//! The gateway knows homes (tenants) and their tokens, not people. The owner token and a session
+//! both act as the home's owner: a self-hosted install is opened with its owner token
+//! (`JIAN_API_TOKEN`), a Cloud home with a session (`js_`) that the control plane asked the store
+//! for once the person signed in there. A machine's or a phone's token does what it is for and no
+//! more. Nobody signs in to the gateway itself: there is no password, no invitation and no member.
+//! `POST /v1/auth/logout` ends the session that calls it.
 //!
 //! # The two sockets
 //!
@@ -57,7 +52,6 @@
 //! gateway with several replicas can put a shared store behind them without touching a handler.
 
 mod account_models;
-mod accounts;
 mod agent_events;
 mod agent_mcp;
 mod agent_model;
@@ -103,10 +97,6 @@ mod guard;
 mod http;
 #[cfg(feature = "machines")]
 mod hub;
-#[cfg(feature = "email-invitations")]
-mod invite_job;
-#[cfg(feature = "multi-user")]
-mod invites;
 mod item_threads;
 mod jobs;
 mod linear;
@@ -114,18 +104,10 @@ mod linear;
 mod linear_webhook;
 mod listener;
 mod llm_access;
-#[cfg(feature = "email-login")]
-mod login_link_job;
 #[cfg(feature = "machines")]
 mod machine_exec;
-#[cfg(any(feature = "email-login", feature = "email-invitations"))]
-mod mail;
-#[cfg(any(feature = "email-login", feature = "email-invitations"))]
-mod mail_settings;
 #[cfg(any(feature = "mcp-http", feature = "mcp-stdio"))]
 mod mcp_servers;
-#[cfg(feature = "multi-user")]
-mod members;
 mod memories;
 mod objectives;
 pub mod outbound;
@@ -147,8 +129,6 @@ mod runs;
 mod schedule_job;
 mod schedule_run_job;
 mod schedules;
-#[cfg(any(feature = "email-login", feature = "github-login"))]
-mod sign_in;
 mod skills;
 #[cfg(feature = "channels")]
 mod slack;
@@ -182,7 +162,6 @@ use axum::{
     http::{HeaderValue, Method, StatusCode, header},
     response::IntoResponse,
 };
-use jian_auth::Auth;
 use jian_protocol::auth::Me;
 use jian_protocol::health::{GatewayHealth, GatewayMode};
 use jian_store::{Database, Subject};
@@ -206,20 +185,14 @@ pub use events::{BUFFER_DELTAS, EventBus, MemoryEventBus, Subscription};
 pub use github_webhook::{GITHUB_WEBHOOK_KIND, GithubWebhookHandler};
 #[cfg(feature = "machines")]
 pub use hub::{DispatchError, HubCommand, MachineHub};
-#[cfg(feature = "email-invitations")]
-pub use invite_job::{INVITE_SEND_KIND, InviteSender};
 pub use jian_runtime::THREAD_COMPACT_KIND;
 pub use jobs::{JobContext, JobError, JobHandler, JobOptions, JobRegistry, JobRequeue, JobRunner};
 #[cfg(feature = "linear-webhooks")]
 pub use linear_webhook::{LINEAR_WEBHOOK_KIND, LinearWebhookHandler};
 pub use listener::prompt as prompt_listener;
 pub use llm_access::{LlmAccess, PendingLogins};
-#[cfg(feature = "email-login")]
-pub use login_link_job::{LOGIN_LINK_SEND_KIND, LoginLinkSender};
 #[cfg(feature = "machines")]
 pub use machine_exec::AgentMachines;
-#[cfg(any(feature = "email-login", feature = "email-invitations"))]
-pub use mail::{DeployMail, MailConfig};
 pub use people_tools::{TELL_CREATOR, people_tools, stranger_tools};
 pub use plugins::{Plugins, ServerHost, builtin_plugins};
 pub use public_url::{InvalidPublicUrl, PublicUrl};
@@ -241,62 +214,18 @@ pub const ROUTES: &[&str] = &[
     #[cfg(feature = "web-panel")]
     "GET /assets/{*path} (self-hosted web panel)",
     "GET /v1/me",
-    "POST /v1/auth/login (no token; the password sign-in must be on)",
     "POST /v1/auth/logout (a session)",
-    "POST /v1/auth/password (a session)",
-    #[cfg(feature = "multi-user")]
-    "POST /v1/auth/invite/accept (no token; the password sign-in must be on)",
-    #[cfg(feature = "github-login")]
-    "POST /v1/auth/github/start (no token; GitHub sign-in must be on)",
-    #[cfg(feature = "github-login")]
-    "POST /v1/auth/github/callback (no token; GitHub sign-in must be on)",
-    #[cfg(feature = "github-login")]
-    "GET /v1/auth/github (a session; GitHub sign-in must be on)",
-    #[cfg(feature = "github-login")]
-    "DELETE /v1/auth/github (a session; GitHub sign-in must be on)",
-    #[cfg(feature = "github-login")]
-    "POST /v1/auth/github/link (a session; GitHub sign-in must be on)",
-    #[cfg(feature = "github-login")]
-    "POST /v1/auth/github/link/complete (a session; GitHub sign-in must be on)",
-    #[cfg(feature = "email-login")]
-    "POST /v1/auth/magic-link (no token; the e-mailed link must be on)",
-    #[cfg(feature = "email-login")]
-    "POST /v1/auth/magic-link/redeem (no token; the e-mailed link must be on)",
-    #[cfg(feature = "multi-user")]
-    "GET /v1/members (an admin)",
-    #[cfg(feature = "multi-user")]
-    "POST /v1/members (an admin)",
-    #[cfg(feature = "multi-user")]
-    "POST /v1/members/{account_id}/disable (an admin)",
-    #[cfg(feature = "multi-user")]
-    "POST /v1/members/{account_id}/reset-password (an admin)",
-    #[cfg(feature = "multi-user")]
-    "GET /v1/invites (an admin)",
-    #[cfg(feature = "multi-user")]
-    "POST /v1/invites (an admin)",
-    #[cfg(feature = "multi-user")]
-    "POST /v1/invites/{id}/revoke (an admin)",
-    #[cfg(feature = "multi-user")]
-    "POST /v1/invites/{id}/link (an admin)",
-    #[cfg(feature = "email-invitations")]
-    "POST /v1/invites/{id}/resend (an admin)",
-    #[cfg(any(feature = "email-login", feature = "email-invitations"))]
-    "GET /v1/settings/mail (an admin)",
-    #[cfg(any(feature = "email-login", feature = "email-invitations"))]
-    "PUT /v1/settings/mail (an admin)",
-    #[cfg(any(feature = "email-login", feature = "email-invitations"))]
-    "DELETE /v1/settings/mail (an admin)",
-    "GET /v1/providers (an admin)",
-    "POST /v1/providers (an admin)",
-    "PATCH /v1/providers/{id} (an admin)",
-    "POST /v1/providers/{id}/activate (an admin)",
-    "POST /v1/providers/{id}/revoke (an admin)",
-    "GET /v1/providers/{id}/usage (an admin)",
-    "GET /v1/providers/models (an admin)",
-    "POST /v1/providers/codex/start (an admin)",
-    "POST /v1/providers/codex/complete (an admin)",
-    "POST /v1/providers/codex/device/start (an admin)",
-    "GET /v1/providers/codex/device/{id} (an admin)",
+    "GET /v1/providers (the owner)",
+    "POST /v1/providers (the owner)",
+    "PATCH /v1/providers/{id} (the owner)",
+    "POST /v1/providers/{id}/activate (the owner)",
+    "POST /v1/providers/{id}/revoke (the owner)",
+    "GET /v1/providers/{id}/usage (the owner)",
+    "GET /v1/providers/models (the owner)",
+    "POST /v1/providers/codex/start (the owner)",
+    "POST /v1/providers/codex/complete (the owner)",
+    "POST /v1/providers/codex/device/start (the owner)",
+    "GET /v1/providers/codex/device/{id} (the owner)",
     "GET /v1/agents (whoever is signed in)",
     "POST /v1/agents (whoever is signed in)",
     "GET /v1/agents/{id} (whoever is signed in)",
@@ -439,8 +368,8 @@ pub const ROUTES: &[&str] = &[
     "GET /v1/slack/oauth/callback (Slack OAuth; one-time state)",
     #[cfg(feature = "channels")]
     "POST /v1/channels/{id}/disconnect (whoever is signed in)",
-    "GET /v1/usage (an admin)",
-    "GET /v1/usage/daily (an admin)",
+    "GET /v1/usage (the owner)",
+    "GET /v1/usage/daily (the owner)",
     "GET /v1/threads/{id}/context (whoever is signed in)",
     "GET /v1/threads (whoever is signed in)",
     "POST /v1/threads (whoever is signed in)",
@@ -515,34 +444,17 @@ pub struct Settings {
     pub tenant_requests: Limit,
     /// How many messages a client may send, per token.
     pub messages: Limit,
-    /// Which ways of signing in exist, and the lifetimes of sessions and invitations. A
-    /// self-hosted install allows a password; the Cloud signs people in by other means and its
-    /// policy has none, which makes `/v1/auth/*` a 404.
-    pub auth: Auth,
-    /// How many logins one network address may try, and how fast it earns them back.
-    pub login_per_address: Limit,
-    /// How many logins one email address may take from anyone: the lockout. Wide, because anyone
-    /// who knows an address can spend it for its owner.
-    pub login_per_email: Limit,
-    /// How many logins one caller may try for one email address; the stricter bucket, the one a
-    /// guesser hits first. Also bounds guessing a current password with a stolen session. Every
-    /// try counts, right or wrong: a bucket cannot tell.
-    pub login_per_email_and_address: Limit,
-    /// Where the panel is on the internet: what a link in an e-mail points at. Without it a
-    /// link cannot be made, so an invitation can only be handed over as a token.
+    /// How many public artifact links one network address may open, and how fast it earns them
+    /// back: a link's token is a secret, so guessing one is slowed per address.
+    pub public_per_address: Limit,
+    /// Where the gateway is on the internet: what a link it hands out (a Linear comment, a
+    /// channel's pairing page) points at.
     pub public_url: Option<PublicUrl>,
     /// The configured Slack app, when this build includes channel integrations.
     #[cfg(feature = "channels")]
     pub slack: Option<jian_channel_slack::SlackConfig>,
-    /// Where e-mail comes from: the deploy's own Resend account, or each workspace's.
-    #[cfg(any(feature = "email-login", feature = "email-invitations"))]
-    pub mail: MailConfig,
     /// Where a skill import reads GitHub files from. Tests and a mirror give another one.
     pub skills_github_base: String,
-    /// How the e-mail names the workspace. Workspaces have no name of their own yet, so one
-    /// name is said for all of them.
-    #[cfg(any(feature = "email-login", feature = "email-invitations"))]
-    pub workspace_name: String,
     /// Whether an agent's runs may use the gateway's own machine. A choice at start-up, on top
     /// of the `local-process` capability (see [`Settings::gateway_machine`]), which a build
     /// without it (the Cloud) never has: there it would be the operator's machine shared by
@@ -586,27 +498,14 @@ impl Default for Settings {
                 burst: 60,
                 per_second: 20.0,
             },
-            auth: Auth::default(),
-            login_per_address: Limit {
+            public_per_address: Limit {
                 burst: 30,
                 per_second: 0.5,
-            },
-            login_per_email: Limit {
-                burst: 20,
-                per_second: 1.0 / 30.0,
-            },
-            login_per_email_and_address: Limit {
-                burst: 5,
-                per_second: 1.0 / 60.0,
             },
             public_url: None,
             #[cfg(feature = "channels")]
             slack: None,
-            #[cfg(any(feature = "email-login", feature = "email-invitations"))]
-            mail: MailConfig::default(),
             skills_github_base: jian_skills::DEFAULT_GITHUB_BASE.to_owned(),
-            #[cfg(any(feature = "email-login", feature = "email-invitations"))]
-            workspace_name: "Jian".to_owned(),
             local_machine: true,
             working: Working::default(),
             #[cfg(feature = "computer-use")]
@@ -693,10 +592,8 @@ pub fn router(state: AppState) -> Router {
 /// none.
 pub fn router_with(state: AppState, extra: Router<AppState>) -> Router {
     // Small bodies: these are a handful of short fields, and some need no token to send.
-    let accounts = Router::new()
-        .route("/v1/auth/login", post(accounts::login))
-        .route("/v1/auth/logout", post(accounts::logout))
-        .route("/v1/auth/password", post(accounts::change_password))
+    let small = Router::new()
+        .route("/v1/auth/logout", post(auth::logout))
         .route(
             "/v1/providers",
             get(providers::list).post(providers::create),
@@ -861,34 +758,9 @@ pub fn router_with(state: AppState, extra: Router<AppState>) -> Router {
             "/v1/threads/{id}/subagents/{child_id}/stop",
             post(subagents::stop),
         )
-        .layer(DefaultBodyLimit::max(MAX_ACCOUNT_BODY));
-    #[cfg(feature = "github-login")]
-    let accounts = accounts
-        .route("/v1/auth/github/start", post(sign_in::github_start))
-        .route("/v1/auth/github/callback", post(sign_in::github_callback))
-        .route(
-            "/v1/auth/github",
-            get(sign_in::github_status).delete(sign_in::github_unlink),
-        )
-        .route("/v1/auth/github/link", post(sign_in::github_link_start))
-        .route(
-            "/v1/auth/github/link/complete",
-            post(sign_in::github_link_complete),
-        );
-    #[cfg(feature = "multi-user")]
-    let accounts = accounts
-        .route("/v1/auth/invite/accept", post(accounts::accept_invite))
-        .route("/v1/members", get(members::list).post(members::add))
-        .route("/v1/members/{account_id}/disable", post(members::disable))
-        .route(
-            "/v1/members/{account_id}/reset-password",
-            post(members::reset_password),
-        )
-        .route("/v1/invites", get(invites::list).post(invites::create))
-        .route("/v1/invites/{id}/revoke", post(invites::revoke))
-        .route("/v1/invites/{id}/link", post(invites::link));
+        .layer(DefaultBodyLimit::max(MAX_SMALL_BODY));
     #[cfg(feature = "channels")]
-    let accounts = accounts
+    let small = small
         .route(
             "/v1/agents/{id}/channels",
             get(channel_routes::list).post(channel_routes::create),
@@ -902,23 +774,16 @@ pub fn router_with(state: AppState, extra: Router<AppState>) -> Router {
             post(channel_routes::disconnect),
         );
     #[cfg(feature = "mcp-http")]
-    let accounts = accounts
+    let small = small
         .route("/v1/mcp-servers/{id}/login", post(mcp_servers::login_start))
         .route(
             "/v1/mcp-servers/{id}/login/finish",
             post(mcp_servers::login_finish),
         );
     #[cfg(feature = "mcp-http")]
-    let accounts = accounts.route("/v1/mcp-servers", post(mcp_servers::create));
+    let small = small.route("/v1/mcp-servers", post(mcp_servers::create));
     #[cfg(all(feature = "mcp-stdio", not(feature = "mcp-http")))]
-    let accounts = accounts.route("/v1/mcp-servers", post(mcp_servers::create));
-    #[cfg(any(feature = "email-login", feature = "email-invitations"))]
-    let accounts = accounts.route(
-        "/v1/settings/mail",
-        get(mail_settings::get)
-            .put(mail_settings::put)
-            .delete(mail_settings::delete),
-    );
+    let small = small.route("/v1/mcp-servers", post(mcp_servers::create));
     let agent_records = Router::new()
         .route("/v1/agents", get(agents::list).post(agents::create))
         .route("/v1/agents/{id}", get(agents::get).patch(agents::update))
@@ -984,15 +849,6 @@ pub fn router_with(state: AppState, extra: Router<AppState>) -> Router {
         .route("/v1/artifacts/{id}/export", get(artifact_export::export))
         .layer(DefaultBodyLimit::max(MAX_ARTIFACT_BODY));
     let public: Router<AppState> = Router::new();
-    #[cfg(feature = "email-login")]
-    let public = public
-        .route("/v1/auth/magic-link", post(sign_in::magic_link_request))
-        .route(
-            "/v1/auth/magic-link/redeem",
-            post(sign_in::magic_link_redeem),
-        );
-    #[cfg(feature = "email-invitations")]
-    let public = public.route("/v1/invites/{id}/resend", post(invites::resend));
     #[cfg(feature = "public-artifacts")]
     let public = public
         .route("/v1/artifacts/{id}/password", put(artifact_share::password))
@@ -1063,7 +919,7 @@ pub fn router_with(state: AppState, extra: Router<AppState>) -> Router {
     let router = Router::new()
         .route("/health", get(health))
         .route("/v1/me", get(me))
-        .merge(accounts)
+        .merge(small)
         .merge(agent_records)
         .merge(skill_texts)
         .merge(messages)
@@ -1090,7 +946,7 @@ pub fn router_with(state: AppState, extra: Router<AppState>) -> Router {
         // The ceiling for every route not given its own above, so a new route is bounded by
         // default. The groups' own layers sit inside this one and win; the upload route reads
         // its body itself, up to its own limit.
-        .layer(DefaultBodyLimit::max(MAX_ACCOUNT_BODY))
+        .layer(DefaultBodyLimit::max(MAX_SMALL_BODY))
         .layer(desktop_cors())
         .with_state(state)
 }
@@ -1135,8 +991,8 @@ async fn local_origin_guard(request: Request, next: Next) -> Response {
     next.run(request).await
 }
 
-/// The most bytes the body of an account route may have.
-const MAX_ACCOUNT_BODY: usize = 16 * 1024;
+/// The most bytes the body of a route of a few short fields may have.
+const MAX_SMALL_BODY: usize = 16 * 1024;
 
 /// The most bytes the body that makes or changes an agent, a memory or a schedule may have: an
 /// avatar (100 kB) and 20,000 characters of text at their widest in JSON, with room for the rest.
@@ -1189,21 +1045,17 @@ async fn health(State(state): State<AppState>) -> impl IntoResponse {
     (status, body).into_response()
 }
 
-/// Who the token is, for a client to check what it holds.
+/// The home the token opens, for a client to check what it holds.
 async fn me(principal: Principal) -> Json<Me> {
     let (kind, subject) = match &principal.subject {
         Subject::Owner => ("owner", None),
+        Subject::Session => ("session", None),
         Subject::Machine(id) => ("machine", Some(id.to_string())),
         Subject::Device(id) => ("device", Some(id.to_string())),
-        Subject::Account(id) => ("session", Some(id.to_string())),
     };
     Json(Me {
         tenant: principal.tenant.to_string(),
         kind: kind.to_owned(),
         subject,
-        account_id: principal.account_id.as_ref().map(ToString::to_string),
-        acts_as: principal.workspace_account_id().map(|id| id.to_string()),
-        role: principal.role.map(summary::role_summary),
-        must_change_password: principal.must_change_password,
     })
 }

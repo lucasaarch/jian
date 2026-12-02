@@ -16,8 +16,8 @@ use serde_json::json;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpStream;
 
-use super::accounts::{open_settings, start};
 use super::channels::{call, named_agent};
+use super::support::start;
 
 const SECRET: &str = "s3cret";
 
@@ -97,7 +97,7 @@ async fn post(addr: std::net::SocketAddr, path: &str, secret: Option<&str>) -> u
 
 #[tokio::test]
 async fn a_push_enters_only_with_the_channels_secret_and_only_in_its_own_workspace() {
-    let (gateway, tenants) = start(open_settings()).await;
+    let (gateway, tenants) = start(jian_server::Settings::default()).await;
     gateway
         .state
         .channels
@@ -115,7 +115,7 @@ async fn a_push_enters_only_with_the_channels_secret_and_only_in_its_own_workspa
             }) as Arc<dyn Channel>
         }),
     );
-    let admin = tenants.a.admin_session.as_str();
+    let admin = tenants.a.session.as_str();
     let agent = named_agent(&gateway, admin, "pear").await;
     let body = json!({ "provider": "telegram", "token": "1:TOKEN-OF-THE-BOT" });
     let (status, made) = call(

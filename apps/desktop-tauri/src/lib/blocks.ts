@@ -12,8 +12,8 @@ export type Block =
       type: 'person';
       id: string;
       text: string;
-      /** The account that wrote it. */
-      author: string | null;
+      /** The home's owner wrote it, not someone outside through a channel. */
+      mine: boolean;
       edited: boolean;
       files: AttachmentView[];
       /** It is text and files: what else it held would be lost if it were written again. */
@@ -84,7 +84,7 @@ export function blocksOf(
           type: 'person',
           id,
           text,
-          author: author.kind === 'member' ? author.id : null,
+          mine: author.kind === 'member',
           edited: message.editedAt !== null,
           files,
           plain: parts.every(({ type }) => type === 'text' || type === 'file'),

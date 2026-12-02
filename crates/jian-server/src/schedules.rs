@@ -19,8 +19,8 @@ use serde::Deserialize;
 
 use crate::AppState;
 use crate::auth::Principal;
-use crate::http::{Refusal, not_found, refuse, tenant_ctx};
-use crate::workspace::{DEFAULT_PAGE, acting, cursor, failure, now_ms, seen_agent, seen_thread};
+use crate::http::{Refusal, not_found, refuse, require_owner, tenant_ctx};
+use crate::workspace::{DEFAULT_PAGE, cursor, failure, now_ms, seen_agent, seen_thread};
 
 #[derive(Deserialize)]
 pub(crate) struct ListQuery {
@@ -85,7 +85,7 @@ pub(crate) async fn list(
     Path(id): Path<String>,
     Query(query): Query<ListQuery>,
 ) -> Result<Json<SchedulesPage>, Refusal> {
-    acting(&principal)?;
+    require_owner(&principal)?;
     let after = cursor(query.cursor.as_deref())?;
     let ctx = tenant_ctx(&app, &principal.tenant).await?;
     let agent = seen_agent(&app, &ctx, id).await?;
@@ -119,7 +119,7 @@ pub(crate) async fn create(
     Path(id): Path<String>,
     Json(body): Json<CreateScheduleRequest>,
 ) -> Result<(StatusCode, Json<ScheduleView>), Refusal> {
-    let caller = acting(&principal)?;
+    require_owner(&principal)?;
     let when =
         when(body.at, body.cron)?.ok_or_else(|| invalid("give exactly one of `at` and `cron`"))?;
     let ctx = tenant_ctx(&app, &principal.tenant).await?;
@@ -136,7 +136,6 @@ pub(crate) async fn create(
         .db
         .create_schedule(
             &ctx,
-            &caller,
             &agent,
             &NewSchedule {
                 name: body.name,
@@ -158,7 +157,7 @@ pub(crate) async fn get(
     principal: Principal,
     Path((id, schedule)): Path<(String, String)>,
 ) -> Result<Json<ScheduleView>, Refusal> {
-    acting(&principal)?;
+    require_owner(&principal)?;
     let ctx = tenant_ctx(&app, &principal.tenant).await?;
     let (_, found) = schedule_of(&app, &ctx, id, schedule).await?;
     Ok(Json(view(found)))
@@ -171,7 +170,7 @@ pub(crate) async fn update(
     Path((id, schedule)): Path<(String, String)>,
     Json(body): Json<UpdateScheduleRequest>,
 ) -> Result<Json<ScheduleView>, Refusal> {
-    acting(&principal)?;
+    require_owner(&principal)?;
     let ctx = tenant_ctx(&app, &principal.tenant).await?;
     let (agent, schedule) = schedule_of(&app, &ctx, id, schedule).await?;
     let schedule = schedule.id;
@@ -201,7 +200,7 @@ pub(crate) async fn delete(
     principal: Principal,
     Path((id, schedule)): Path<(String, String)>,
 ) -> Result<StatusCode, Refusal> {
-    acting(&principal)?;
+    require_owner(&principal)?;
     let ctx = tenant_ctx(&app, &principal.tenant).await?;
     let (agent, schedule) = schedule_of(&app, &ctx, id, schedule).await?;
     let schedule = schedule.id;
@@ -224,7 +223,7 @@ pub(crate) async fn inbox(
     Path(id): Path<String>,
     Query(query): Query<ListQuery>,
 ) -> Result<Json<InboxPage>, Refusal> {
-    acting(&principal)?;
+    require_owner(&principal)?;
     let after = cursor(query.cursor.as_deref())?;
     let ctx = tenant_ctx(&app, &principal.tenant).await?;
     let agent = seen_agent(&app, &ctx, id).await?;

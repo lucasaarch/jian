@@ -13,8 +13,8 @@ use serde::Deserialize;
 
 use crate::AppState;
 use crate::auth::Principal;
-use crate::http::{Refusal, not_found, refuse, tenant_ctx};
-use crate::workspace::{DEFAULT_PAGE, acting, agent_view, cursor, failure, thread_view};
+use crate::http::{Refusal, not_found, refuse, require_owner, tenant_ctx};
+use crate::workspace::{DEFAULT_PAGE, agent_view, cursor, failure, thread_view};
 
 #[derive(Deserialize)]
 pub(crate) struct ListQuery {
@@ -38,7 +38,7 @@ pub(crate) async fn list(
     principal: Principal,
     Query(query): Query<ListQuery>,
 ) -> Result<Json<AgentsPage>, Refusal> {
-    acting(&principal)?;
+    require_owner(&principal)?;
     let after = cursor(query.cursor.as_deref())?;
     let ctx = tenant_ctx(&app, &principal.tenant).await?;
     let page = app
@@ -58,7 +58,7 @@ pub(crate) async fn create(
     principal: Principal,
     Json(body): Json<CreateAgentRequest>,
 ) -> Result<(StatusCode, Json<AgentSummary>), Refusal> {
-    let creator = acting(&principal)?;
+    require_owner(&principal)?;
     let ctx = tenant_ctx(&app, &principal.tenant).await?;
     let new = NewAgent {
         name: body.name,
@@ -69,7 +69,7 @@ pub(crate) async fn create(
     };
     let agent = app
         .db
-        .create_agent(&ctx, &creator, &new)
+        .create_agent(&ctx, &new)
         .await
         .map_err(|e| failure(&e))?;
     Ok((StatusCode::CREATED, Json(agent_view(&agent))))
@@ -81,7 +81,7 @@ pub(crate) async fn get(
     principal: Principal,
     Path(id): Path<String>,
 ) -> Result<Json<AgentSummary>, Refusal> {
-    acting(&principal)?;
+    require_owner(&principal)?;
     let ctx = tenant_ctx(&app, &principal.tenant).await?;
     let agent = app
         .db
@@ -99,7 +99,7 @@ pub(crate) async fn update(
     Path(id): Path<String>,
     Json(body): Json<UpdateAgentRequest>,
 ) -> Result<Json<AgentSummary>, Refusal> {
-    acting(&principal)?;
+    require_owner(&principal)?;
     let patch = AgentPatch {
         name: body.name,
         description: body.description,
@@ -122,7 +122,7 @@ pub(crate) async fn archive(
     principal: Principal,
     Path(id): Path<String>,
 ) -> Result<Json<AgentSummary>, Refusal> {
-    acting(&principal)?;
+    require_owner(&principal)?;
     let ctx = tenant_ctx(&app, &principal.tenant).await?;
     let agent = app
         .db
@@ -140,7 +140,7 @@ pub(crate) async fn threads(
     Path(id): Path<String>,
     Query(query): Query<ListQuery>,
 ) -> Result<Json<ThreadsPage>, Refusal> {
-    acting(&principal)?;
+    require_owner(&principal)?;
     let before = cursor(query.cursor.as_deref())?;
     let ctx = tenant_ctx(&app, &principal.tenant).await?;
     let page = app

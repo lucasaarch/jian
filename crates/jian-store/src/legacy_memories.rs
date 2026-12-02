@@ -15,7 +15,7 @@
 
 use crate::legacy::ImportOutcome;
 use crate::memories::{MAX_MEMORY_CHARS, valid_key};
-use crate::tokens::{AccountId, random_id};
+use crate::tokens::{LOCAL_OWNER, random_id};
 use crate::{Database, StoreError, TenantCtx};
 
 /// A row of the old `memories`. Timestamps are ISO 8601 text, as the engine reads them.
@@ -179,7 +179,6 @@ impl Database {
     pub async fn import_project(
         &self,
         ctx: &TenantCtx,
-        owner: &AccountId,
         project: &LegacyProject,
     ) -> Result<ImportOutcome, StoreError> {
         const ACTION: &str = "import a project";
@@ -202,7 +201,7 @@ impl Database {
         )
         .bind(&id)
         .bind(name)
-        .bind(owner.as_str())
+        .bind(LOCAL_OWNER)
         .bind(&project.created_at)
         .bind(&project.id)
         .execute(&mut *tx)

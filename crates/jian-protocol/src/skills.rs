@@ -1,7 +1,7 @@
 //! Skills: the JSON bodies of `/v1/skills*` and `/v1/agents/{id}/skills*`.
 //!
 //! A skill is `SKILL.md` text, so a write sends the markdown and the gateway parses it; a read
-//! gives the parts. The library is the workspace's and every member sees all of it.
+//! gives the parts. The library is the home's.
 
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
@@ -46,8 +46,6 @@ pub struct SkillSummary {
     pub version: i64,
     /// The tools a run must have for the skill to be offered; empty when it needs none.
     pub requires_tools: Vec<String>,
-    /// Whether the caller may change or delete it: always, except for a built-in skill.
-    pub can_manage: bool,
     /// Switched on in the workspace. One that is off is offered to no agent, whatever was chosen
     /// for it.
     pub available: bool,
@@ -67,8 +65,6 @@ pub struct SkillView {
     pub instructions: String,
     /// The license the `SKILL.md` names, if any.
     pub license: Option<String>,
-    /// The account that made it; `null` for a built-in skill.
-    pub created_by: Option<String>,
     /// When it was made, UTC ISO 8601; `null` for a built-in skill.
     pub created_at: Option<String>,
 }
@@ -135,8 +131,6 @@ pub struct SkillVersionView {
     pub description: String,
     /// The instructions, then.
     pub instructions: String,
-    /// Who wrote it.
-    pub authored_by: String,
     /// When, UTC ISO 8601.
     pub authored_at: String,
 }

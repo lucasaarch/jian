@@ -13,7 +13,7 @@ use sqlx::AssertSqlSafe;
 use crate::agents::clean;
 use crate::machines::{MAX_PAGE, Page, iso};
 use crate::project_repos::{ProjectRepository, repositories_of};
-use crate::tokens::{AccountId, random_id, subject_id};
+use crate::tokens::{LOCAL_OWNER, random_id, subject_id};
 use crate::{Database, StoreError, TenantCtx};
 
 subject_id! {
@@ -47,8 +47,6 @@ pub struct Project {
     pub icon: Option<String>,
     /// A color name or `#rrggbb`.
     pub color: Option<String>,
-    /// Who made it.
-    pub created_by: AccountId,
     /// The repositories attached, in the order they were.
     pub repositories: Vec<ProjectRepository>,
     /// When, as ISO 8601.
@@ -119,7 +117,6 @@ struct Row {
     instructions: String,
     icon: Option<String>,
     color: Option<String>,
-    created_by: String,
     created_at: String,
     updated_at: String,
 }
@@ -134,7 +131,6 @@ impl Row {
             instructions: self.instructions,
             icon: self.icon,
             color: self.color,
-            created_by: AccountId::new(self.created_by),
             repositories,
             created_at: self.created_at,
             updated_at: self.updated_at,
@@ -143,7 +139,7 @@ impl Row {
 }
 
 pub(crate) const PROJECT_COLUMNS: &str = concat!(
-    "p.id, p.seq, p.name, p.description, p.instructions, p.icon, p.color, p.created_by, ",
+    "p.id, p.seq, p.name, p.description, p.instructions, p.icon, p.color, ",
     iso!("p.created_at"),
     " AS created_at, ",
     iso!("p.updated_at"),
@@ -177,11 +173,10 @@ fn style_of(text: Option<String>) -> Result<Option<String>, StoreError> {
 }
 
 impl Database {
-    /// Makes a project, made by `creator`.
+    /// Makes a project.
     pub async fn create_project(
         &self,
         ctx: &TenantCtx,
-        creator: &AccountId,
         new: &NewProject,
     ) -> Result<Project, StoreError> {
         const ACTION: &str = "create a project";
@@ -201,8 +196,8 @@ impl Database {
         let id = random_id("prj_")?;
         let mut tx = self.begin(ctx).await?;
         sqlx::query(
-            // `visibility` is read by nothing; it is filled only because its column has no default
-            // until it is dropped.
+            // `visibility` and `created_by` are read by nothing; they are filled only because their
+            // columns have no default until they are dropped.
             "INSERT INTO projects (id, name, description, instructions, icon, color, visibility, \
                 created_by) VALUES ($1, $2, $3, $4, $5, $6, 'workspace', $7)",
         )
@@ -212,7 +207,7 @@ impl Database {
         .bind(&instructions)
         .bind(&icon)
         .bind(&color)
-        .bind(creator.as_str())
+        .bind(LOCAL_OWNER)
         .execute(&mut *tx)
         .await
         .map_err(StoreError::query(ACTION))?;

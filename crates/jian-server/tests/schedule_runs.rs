@@ -15,9 +15,9 @@ use jian_server::{
     SCHEDULE_FIRE_KIND, SCHEDULE_RUN_KIND, ScheduleFirer, ScheduleRunner, dispatch_tick, wake_tick,
 };
 use jian_store::{
-    AccountId, AgentId, AgentModel, BudgetKind, BudgetLimits, Database, DatabaseSource,
-    LOCAL_OWNER, NewAgent, NewJob, NewSchedule, Proactivity, ProactivityConfig, Run, RunOrigin,
-    RunState, ScheduleId, TenantCtx, ThreadId, When, Window,
+    AgentId, AgentModel, BudgetKind, BudgetLimits, Database, DatabaseSource, NewAgent, NewJob,
+    NewSchedule, Proactivity, ProactivityConfig, Run, RunOrigin, RunState, ScheduleId, TenantCtx,
+    ThreadId, When, Window,
 };
 use jian_testkit::{FakeExecutor, FakeMachineScript, FakeProvider, TestDb, TwoTenants, say};
 use serde_json::{Value, json};
@@ -76,8 +76,6 @@ struct Rig {
     firer: ScheduleFirer,
     dispatcher: ScheduleRunner,
     runner: AgentRunner,
-    who: AccountId,
-    other: AccountId,
     agent: AgentId,
     dm: ThreadId,
 }
@@ -97,17 +95,10 @@ impl Rig {
         let test = TestDb::start(env!("CARGO_TARGET_TMPDIR")).await;
         let tenants = TwoTenants::seed(&test.db).await;
         let a = &tenants.a;
-        let who = a.admin.account_id.clone();
-        let other = a.member.account_id.clone();
-        let agent = test
-            .db
-            .create_agent(&a.ctx, &who, &new_agent())
-            .await
-            .unwrap()
-            .id;
+        let agent = test.db.create_agent(&a.ctx, &new_agent()).await.unwrap().id;
         let dm = test
             .db
-            .create_thread(&a.ctx, &who, &dm_of(&agent))
+            .create_thread(&a.ctx, &dm_of(&agent))
             .await
             .unwrap()
             .unwrap()
@@ -124,8 +115,6 @@ impl Rig {
             firer: ScheduleFirer,
             dispatcher: ScheduleRunner::new(events.clone()),
             runner: AgentRunner::new(source, machine, events),
-            who,
-            other,
             agent,
             dm,
         }
@@ -167,7 +156,7 @@ impl Rig {
             thread: thread.cloned(),
         };
         self.db()
-            .create_schedule(self.ctx(), &self.who, &self.agent, &new, 1_000)
+            .create_schedule(self.ctx(), &self.agent, &new, 1_000)
             .await
             .unwrap()
             .id
@@ -286,7 +275,7 @@ async fn an_agent_keeps_a_schedule_when_a_person_asks_and_at_no_other_time() {
             .unwrap();
         let run = rig
             .db()
-            .start_run(rig.ctx(), thread, &rig.agent, None, latest, origin);
+            .start_run(rig.ctx(), thread, &rig.agent, latest, origin);
         let run = run.await.unwrap().0;
         rig.work(&run.id).await;
     };
@@ -309,16 +298,11 @@ async fn an_agent_keeps_a_schedule_when_a_person_asks_and_at_no_other_time() {
     assert_eq!(has(&tools(2)), [false; 3], "{:?}", tools(2));
 }
 
-/// The owner of a gateway on their own computer signs in nowhere, so they are no member of anything.
-/// What they put in the diary is done all the same, in their own chat with the agent.
+/// A schedule with no thread runs in the owner's own chat with the agent, made for it.
 #[tokio::test]
-async fn a_schedule_of_the_local_owner_runs_in_their_own_chat() {
+async fn a_schedule_with_no_thread_runs_in_the_owners_own_chat() {
     let mut rig = Rig::new(1).await;
-    rig.who = AccountId::new(LOCAL_OWNER);
-    let made = rig
-        .db()
-        .create_agent(rig.ctx(), &rig.who, &new_agent())
-        .await;
+    let made = rig.db().create_agent(rig.ctx(), &new_agent()).await;
     rig.agent = made.unwrap().id;
     let schedule = rig.schedule(None, "post the status").await;
     let firing = rig.fire(&schedule).await;
@@ -335,13 +319,6 @@ async fn a_schedule_of_the_local_owner_runs_in_their_own_chat() {
     rig.work(&runs[0].id).await;
     let texts = rig.texts(&chat).await;
     assert!(texts.iter().any(|t| t.contains("done")), "{texts:?}");
-
-    // It opens nothing for an account nobody has.
-    let access = async |who: &AccountId, agent: &AgentId| {
-        rig.db().dm_access(rig.ctx(), who, agent).await.unwrap()
-    };
-    assert!(access(&rig.who, &rig.agent).await);
-    assert!(!access(&AccountId::new("acc_nobody"), &rig.agent).await);
 }
 
 #[tokio::test]
@@ -352,7 +329,7 @@ async fn a_schedule_with_a_thread_runs_with_every_tool_in_suggest_and_off_and_ne
         rig.proactivity(mode).await;
         let thread = rig
             .db()
-            .create_thread(rig.ctx(), &rig.who, &dm_of(&rig.agent))
+            .create_thread(rig.ctx(), &dm_of(&rig.agent))
             .await
             .unwrap()
             .unwrap()
@@ -427,11 +404,7 @@ async fn a_schedule_without_a_thread_uses_the_direct_chat_with_its_agent() {
         .unwrap();
     assert_eq!(chats.items.len(), 1);
     // Asked again, the same chat and not a second one.
-    let again = rig
-        .db()
-        .dm_with_agent(rig.ctx(), &rig.who, &rig.agent)
-        .await
-        .unwrap();
+    let again = rig.db().dm_with_agent(rig.ctx(), &rig.agent).await.unwrap();
     assert_eq!(again, Some(rig.dm.clone()));
 }
 
@@ -455,7 +428,6 @@ async fn the_same_firing_twice_opens_one_run() {
         name: "post".to_owned(),
         instruction: "once only".to_owned(),
         thread: Some(rig.dm.clone()),
-        creator: Some(rig.who.clone()),
     };
     let again = rig
         .db()
@@ -476,14 +448,7 @@ async fn a_busy_thread_holds_the_firing_and_it_runs_once_when_the_run_ends() {
     let rig = Rig::new(0).await;
     let (busy, _) = rig
         .db()
-        .start_run(
-            rig.ctx(),
-            &rig.dm,
-            &rig.agent,
-            Some(&rig.who),
-            0,
-            RunOrigin::Message,
-        )
+        .start_run(rig.ctx(), &rig.dm, &rig.agent, 0, RunOrigin::Message)
         .await
         .unwrap();
     let schedule = rig.schedule(Some(&rig.dm), "when free").await;
@@ -531,12 +496,8 @@ async fn a_firing_that_cannot_run_says_why_on_the_schedule_and_is_dropped() {
     let rig = Rig::new(0).await;
     let schedule = rig.schedule(None, "no one left").await;
     let firing = rig.fire(&schedule).await;
-    // The person who made it leaves the workspace before it runs; the workspace keeps an admin.
-    rig.db()
-        .set_member_role(rig.ctx(), &rig.other, jian_store::Role::Admin)
-        .await
-        .unwrap();
-    rig.db().disable_member(rig.ctx(), &rig.who).await.unwrap();
+    // The agent is archived before it runs: there is no chat to open with it.
+    rig.db().archive_agent(rig.ctx(), &rig.agent).await.unwrap();
     rig.dispatch(rig.ctx(), &firing).await;
     assert!(!rig.pending(&firing).await);
     assert!(rig.runs(&rig.dm).await.is_empty());

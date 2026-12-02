@@ -10,9 +10,8 @@ use jian_testkit::{Side, TestDb, TwoTenants};
 
 const SCRATCH: &str = env!("CARGO_TARGET_TMPDIR");
 
-/// A thread of the side's admin with the agents `names`, and one message in it per `seq`.
+/// A thread of the side's owner with the agents `names`, and one message in it per `seq`.
 async fn thread(db: &Database, side: &Side, names: &[&str]) -> (ThreadId, Vec<AgentId>) {
-    let by = side.admin.account_id.clone();
     let mut agents = Vec::new();
     for name in names {
         let new = NewAgent {
@@ -22,7 +21,7 @@ async fn thread(db: &Database, side: &Side, names: &[&str]) -> (ThreadId, Vec<Ag
             instructions: String::new(),
             avatar: None,
         };
-        agents.push(db.create_agent(&side.ctx, &by, &new).await.unwrap().id);
+        agents.push(db.create_agent(&side.ctx, &new).await.unwrap().id);
     }
     let new = NewThread {
         kind: if agents.len() > 1 {
@@ -33,11 +32,7 @@ async fn thread(db: &Database, side: &Side, names: &[&str]) -> (ThreadId, Vec<Ag
         title: None,
         agents: agents.clone(),
     };
-    let thread = db
-        .create_thread(&side.ctx, &by, &new)
-        .await
-        .unwrap()
-        .unwrap();
+    let thread = db.create_thread(&side.ctx, &new).await.unwrap().unwrap();
     for _ in 0..30 {
         let said = MessageParts::text("hi").unwrap();
         db.post_agent_message(&side.ctx, &thread.id, &agents[0], said, None)

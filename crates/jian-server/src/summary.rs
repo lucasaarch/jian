@@ -1,14 +1,9 @@
 //! Rows of the store as the protocol shows them, and the delta that says a machine changed.
 
-#[cfg(feature = "multi-user")]
-use jian_protocol::auth::{InviteSendStatus, InviteSummary};
-use jian_protocol::auth::{MemberRole, MemberSummary};
 use jian_protocol::client::DeviceSummary;
 #[cfg(feature = "machines")]
 use jian_protocol::client::{DeltaPayload, MachineStatus, MachineSummary, Topic};
-use jian_store::{Device, Member, Role};
-#[cfg(feature = "multi-user")]
-use jian_store::{Invite, SendStatus};
+use jian_store::Device;
 #[cfg(feature = "machines")]
 use jian_store::{Machine, MachineId, TenantId};
 
@@ -65,57 +60,5 @@ impl AppState {
     pub(crate) async fn publish_machine(&self, tenant: &TenantId, machine: &Machine) {
         let payload = DeltaPayload::Machine(self.summarize(tenant, machine));
         self.events.publish(tenant, Topic::Machines, payload).await;
-    }
-}
-
-/// The role as a client sees it.
-pub(crate) fn role_summary(role: Role) -> MemberRole {
-    match role {
-        Role::Admin => MemberRole::Admin,
-        Role::Member => MemberRole::Member,
-    }
-}
-
-/// The role a client asked for.
-#[cfg(feature = "multi-user")]
-pub(crate) fn role_of(role: MemberRole) -> Role {
-    match role {
-        MemberRole::Admin => Role::Admin,
-        MemberRole::Member => Role::Member,
-    }
-}
-
-/// A member as an admin lists them: never the password, in any form.
-pub(crate) fn member_summary(member: &Member) -> MemberSummary {
-    MemberSummary {
-        account_id: member.account_id.to_string(),
-        email: member.email.clone(),
-        name: member.name.clone(),
-        role: role_summary(member.role),
-        must_change_password: member.must_change_password,
-        has_password: member.has_password,
-        created_at: member.created_at.clone(),
-        disabled: member.disabled,
-    }
-}
-
-/// A pending invitation as an admin lists it: no token, which was shown once.
-#[cfg(feature = "multi-user")]
-pub(crate) fn invite_summary(invite: &Invite) -> InviteSummary {
-    InviteSummary {
-        id: invite.id.clone(),
-        email: invite.email.clone(),
-        role: role_summary(invite.role),
-        created_at: invite.created_at.clone(),
-        expires_at: invite.expires_at.clone(),
-        send_status: match invite.send_status {
-            SendStatus::Unsent => InviteSendStatus::None,
-            SendStatus::Pending => InviteSendStatus::Pending,
-            SendStatus::Sent => InviteSendStatus::Sent,
-            SendStatus::Failed => InviteSendStatus::Failed,
-        },
-        send_error: invite.send_error.clone(),
-        sent_at: invite.sent_at.clone(),
-        provider_message_id: invite.provider_message_id.clone(),
     }
 }

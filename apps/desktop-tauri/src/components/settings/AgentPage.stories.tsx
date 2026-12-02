@@ -10,15 +10,13 @@ const mira: AgentSummary = {
   name: 'Mira',
   description: 'A thoughtful partner for everyday work.',
   avatar: 'bot:shape=cat&color=mint&eyes=wide&iris=black&hat=none&glasses=none',
-  createdBy: 'owner-synthetic',
-  canManage: true,
   role: 'developer',
   instructions: 'Answer in one line.',
   archived: false,
   createdAt: '2026-01-01T00:00:00Z',
   updatedAt: '2026-01-01T00:00:00Z',
 };
-const theo: AgentSummary = { ...mira, id: 'agent-synthetic-2', name: 'Theo', canManage: false };
+const theo: AgentSummary = { ...mira, id: 'agent-synthetic-2', name: 'Theo' };
 
 // Each story its own gateway: what one left in the cache is not the next one's.
 let gateways = 0;

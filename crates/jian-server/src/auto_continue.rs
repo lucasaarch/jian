@@ -37,7 +37,7 @@ pub(crate) async fn queue_continue(
 ) -> Result<Option<Run>, StoreError> {
     let latest = db.latest_message_seq(ctx, thread).await?;
     let (run, created) = db
-        .start_run(ctx, thread, agent, None, latest, RunOrigin::Continue)
+        .start_run(ctx, thread, agent, latest, RunOrigin::Continue)
         .await?;
     if !created {
         return Ok(None);

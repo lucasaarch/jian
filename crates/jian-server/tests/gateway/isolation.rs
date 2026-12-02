@@ -5,25 +5,20 @@
 //! to forget: it fails, saying what to add, when a route, a client request, a topic or a worker
 //! message exists that this file does not account for.
 
-#[cfg(feature = "multi-user")]
-use jian_protocol::auth::{InviteCreated, MembersPage};
 use jian_protocol::client::{ClientRequest, Topic};
 use jian_protocol::machine::WorkerMessage;
 use jian_server::ROUTES;
 use jian_testkit::TwoTenants;
 
-use super::accounts::open_settings;
 use super::support::{Gateway, http_bytes, http_get, http_post};
 
 /// This file, to check that a name in a table below is a test that exists.
 const THIS_FILE: &str = include_str!("isolation.rs");
-/// The invitation tests are in their own file, and the isolation one is among them.
 const ARTIFACTS_FILE: &str = include_str!("artifacts.rs");
 const SHARING_FILE: &str = include_str!("artifact_sharing.rs");
 const EXPORT_FILE: &str = include_str!("artifact_export.rs");
 const CODEX_FILE: &str = include_str!("codex.rs");
 const CONNECTORS_FILE: &str = include_str!("connectors.rs");
-const INVITES_FILE: &str = include_str!("invites.rs");
 const PROVIDERS_FILE: &str = include_str!("providers.rs");
 const MEMORIES_FILE: &str = include_str!("memories.rs");
 const PROJECTS_FILE: &str = include_str!("projects.rs");
@@ -32,7 +27,6 @@ const MACHINES_FILE: &str = include_str!("machines.rs");
 const MACHINE_ISOLATION_FILE: &str = include_str!("machine_isolation.rs");
 const SCHEDULES_FILE: &str = include_str!("schedules.rs");
 const WAKE_FILE: &str = include_str!("wake.rs");
-const SIGN_IN_FILE: &str = include_str!("sign_in.rs");
 const SKILLS_FILE: &str = include_str!("skills.rs");
 const THREADS_FILE: &str = include_str!("threads.rs");
 const USAGE_FILE: &str = include_str!("usage.rs");
@@ -48,7 +42,7 @@ const SLACK_FILE: &str = include_str!("slack.rs");
 const PEOPLE_FILE: &str = include_str!("people.rs");
 
 pub async fn start() -> (Gateway, TwoTenants) {
-    super::accounts::start(open_settings()).await
+    super::support::start(jian_server::Settings::default()).await
 }
 
 fn is_a_test_here(name: &str) -> bool {
@@ -59,7 +53,6 @@ fn is_a_test_here(name: &str) -> bool {
         || EXPORT_FILE.contains(&declared)
         || CODEX_FILE.contains(&declared)
         || CONNECTORS_FILE.contains(&declared)
-        || INVITES_FILE.contains(&declared)
         || PROVIDERS_FILE.contains(&declared)
         || MEMORIES_FILE.contains(&declared)
         || PROJECTS_FILE.contains(&declared)
@@ -68,7 +61,6 @@ fn is_a_test_here(name: &str) -> bool {
         || MACHINE_ISOLATION_FILE.contains(&declared)
         || SCHEDULES_FILE.contains(&declared)
         || WAKE_FILE.contains(&declared)
-        || SIGN_IN_FILE.contains(&declared)
         || SKILLS_FILE.contains(&declared)
         || USAGE_FILE.contains(&declared)
         || THREADS_FILE.contains(&declared)
@@ -100,63 +92,7 @@ const ROUTE_TESTS: &[(&str, &str)] = &[
         "the_page_of_an_artifact_is_the_same_for_everyone_and_lets_nothing_out",
     ),
     ("GET /v1/me", "a_token_names_only_its_own_tenant_over_http"),
-    ("POST /v1/auth/login", "password_sessions_are_tenant_scoped"),
-    (
-        "POST /v1/auth/logout",
-        "password_sessions_are_tenant_scoped",
-    ),
-    (
-        "POST /v1/auth/password",
-        "password_sessions_are_tenant_scoped",
-    ),
-    #[cfg(feature = "multi-user")]
-    ("POST /v1/auth/invite/accept", USERS_TEST),
-    #[cfg(feature = "github-login")]
-    ("POST /v1/auth/github/start", GITHUB_TEST),
-    #[cfg(feature = "github-login")]
-    ("POST /v1/auth/github/callback", GITHUB_TEST),
-    #[cfg(feature = "github-login")]
-    ("GET /v1/auth/github", GITHUB_TEST),
-    #[cfg(feature = "github-login")]
-    ("DELETE /v1/auth/github", GITHUB_TEST),
-    #[cfg(feature = "github-login")]
-    ("POST /v1/auth/github/link", GITHUB_TEST),
-    #[cfg(feature = "github-login")]
-    ("POST /v1/auth/github/link/complete", GITHUB_TEST),
-    #[cfg(feature = "email-login")]
-    ("POST /v1/auth/magic-link", MAGIC_LINK_TEST),
-    #[cfg(feature = "email-login")]
-    ("POST /v1/auth/magic-link/redeem", MAGIC_LINK_TEST),
-    #[cfg(feature = "multi-user")]
-    ("GET /v1/members", USERS_TEST),
-    #[cfg(feature = "multi-user")]
-    ("POST /v1/members", USERS_TEST),
-    #[cfg(feature = "multi-user")]
-    ("POST /v1/members/{account_id}/disable", USERS_TEST),
-    #[cfg(feature = "multi-user")]
-    ("POST /v1/members/{account_id}/reset-password", USERS_TEST),
-    #[cfg(feature = "multi-user")]
-    ("GET /v1/invites", USERS_TEST),
-    #[cfg(feature = "multi-user")]
-    ("POST /v1/invites", USERS_TEST),
-    #[cfg(feature = "multi-user")]
-    ("POST /v1/invites/{id}/revoke", USERS_TEST),
-    #[cfg(feature = "multi-user")]
-    ("POST /v1/invites/{id}/link", USERS_TEST),
-    #[cfg(feature = "email-invitations")]
-    ("POST /v1/invites/{id}/resend", INVITES_TEST),
-    #[cfg(feature = "email-invitations")]
-    ("GET /v1/settings/mail", INVITES_TEST),
-    #[cfg(feature = "email-invitations")]
-    ("PUT /v1/settings/mail", INVITES_TEST),
-    #[cfg(feature = "email-invitations")]
-    ("DELETE /v1/settings/mail", INVITES_TEST),
-    #[cfg(all(feature = "email-login", not(feature = "email-invitations")))]
-    ("GET /v1/settings/mail", MAGIC_LINK_TEST),
-    #[cfg(all(feature = "email-login", not(feature = "email-invitations")))]
-    ("PUT /v1/settings/mail", MAGIC_LINK_TEST),
-    #[cfg(all(feature = "email-login", not(feature = "email-invitations")))]
-    ("DELETE /v1/settings/mail", MAGIC_LINK_TEST),
+    ("POST /v1/auth/logout", "sessions_are_tenant_scoped"),
     ("GET /v1/providers", PROVIDERS_TEST),
     ("POST /v1/providers", PROVIDERS_TEST),
     ("PATCH /v1/providers/{id}", PROVIDERS_TEST),
@@ -417,12 +353,6 @@ const ROUTE_TESTS: &[(&str, &str)] = &[
     ),
 ];
 
-/// The test that shows tenant B reaches no mail account and cannot replace or resend the token of
-/// tenant A's invitation, and that A's job sends with A's own account.
-#[cfg(feature = "email-invitations")]
-const INVITES_TEST: &str =
-    "an_invitation_is_sent_with_its_own_workspaces_mail_account_and_nobody_elses";
-
 /// The test that shows tenant B reaches no artifact or artifact folder of tenant A.
 const ARTIFACTS_TEST: &str = "artifacts_and_folders_of_the_other_tenant_are_out_of_reach";
 
@@ -521,7 +451,7 @@ const SCHEDULES_TEST: &str =
 const USAGE_TEST: &str = "usage_is_each_workspaces_own_and_a_workspace_over_its_limit_is_refused";
 
 /// The tests that show a workspace's spending, and a conversation's, are its own people's to see.
-const DAILY_TEST: &str = "what_was_spent_by_day_is_an_admins_to_see_and_of_their_own_workspace";
+const DAILY_TEST: &str = "what_was_spent_by_day_is_the_owners_to_see_and_of_their_own_home";
 const CONTEXT_TEST: &str = "how_full_a_conversation_is_shows_only_inside_its_own_home";
 
 /// The test that shows tenant B reaches no agent, thread or message of tenant A.
@@ -540,19 +470,6 @@ const PROVIDERS_TEST: &str = "provider_accounts_of_the_other_tenant_are_out_of_r
 /// The test that shows a ChatGPT sign-in of tenant A cannot be finished by tenant B.
 const CODEX_TEST: &str = "a_chatgpt_sign_in_belongs_to_the_workspace_that_started_it";
 const CODEX_DEVICE_TEST: &str = "a_chatgpt_device_sign_in_belongs_to_the_workspace_that_started_it";
-
-/// The test that shows tenant B reaches no member, session or invitation of tenant A.
-#[cfg(feature = "multi-user")]
-const USERS_TEST: &str = "users_and_sessions_of_the_other_tenant_are_out_of_reach";
-
-/// The test that shows a GitHub sign-in opens no workspace its account is not a member of, and a
-/// state belongs to the account that began it.
-#[cfg(feature = "github-login")]
-const GITHUB_TEST: &str = "github_never_lets_in_a_stranger_or_another_workspace";
-
-/// The test that shows a sign-in link opens only the workspace and member it was made for.
-#[cfg(feature = "email-login")]
-const MAGIC_LINK_TEST: &str = "a_magic_link_opens_only_the_workspace_and_member_it_was_made_for";
 
 /// Which test here covers a client request. No wildcard arm: a new `ClientRequest` does not
 /// compile until it is listed, and the listing has to name a test that exists (a sample of it
@@ -581,7 +498,7 @@ fn topic_test(topic: Topic) -> &'static str {
         Topic::Threads => "the_owners_session_and_token_hear_every_thread_on_one_feed",
         Topic::Projects => "the_home_hears_of_its_projects_on_one_feed",
         Topic::Artifacts => "the_home_hears_of_its_artifacts_on_one_feed",
-        Topic::Skills => "a_change_to_the_library_is_heard_by_every_member",
+        Topic::Skills => "a_change_to_the_library_is_heard_by_the_homes_clients",
     }
 }
 
@@ -701,7 +618,7 @@ async fn the_page_of_an_artifact_is_the_same_for_everyone_and_lets_nothing_out()
     let (status, public) = http_get(gateway.addr, path, None).await;
     assert_eq!(status, 200, "{public}");
     for side in [&tenants.a, &tenants.b] {
-        let token = &side.admin_session;
+        let token = &side.session;
         let (_, head, body) = http_bytes(gateway.addr, "GET", path, token, None).await;
         assert_eq!(String::from_utf8(body).unwrap(), public);
         let head = head.to_ascii_lowercase();
@@ -784,120 +701,13 @@ async fn a_token_names_only_its_own_tenant_over_http() {
     gateway.stop().await;
 }
 
-#[cfg(feature = "multi-user")]
 #[tokio::test]
-async fn users_and_sessions_of_the_other_tenant_are_out_of_reach() {
-    let (gateway, tenants) = start().await;
-    let addr = gateway.addr;
-    let empty = serde_json::json!({});
-    for (actor, victim) in tenants.crossings() {
-        let session = &actor.admin_session;
-
-        // The list holds the actor's own members. Accounts are global, so the ids are what
-        // tells the sides apart.
-        let (status, body) = http_get(addr, "/v1/members", Some(session)).await;
-        assert_eq!(status, 200, "{body}");
-        let page: MembersPage = serde_json::from_str(&body).unwrap();
-        let ids: Vec<&str> = page.items.iter().map(|m| m.account_id.as_str()).collect();
-        // (The first crossing's accepted invitation made the second tenant a member more.)
-        assert_eq!(
-            ids[..2],
-            [
-                actor.admin.account_id.as_str(),
-                actor.member.account_id.as_str()
-            ]
-        );
-        for theirs in [&victim.admin, &victim.member] {
-            assert!(!ids.contains(&theirs.account_id.as_str()));
-        }
-
-        // The victim's id is "no such member", word for word what an id that never existed gets.
-        for (path, body) in [
-            ("disable", empty.clone()),
-            (
-                "reset-password",
-                serde_json::json!({ "password": "twelve chars long" }),
-            ),
-        ] {
-            let aimed = format!("/v1/members/{}/{path}", victim.member.account_id);
-            let never = format!("/v1/members/acc_never_existed/{path}");
-            let refused = http_post(addr, &aimed, Some(session), &body).await;
-            assert_eq!(refused.0, 404, "{path}: {}", refused.1);
-            assert_eq!(refused, http_post(addr, &never, Some(session), &body).await);
-        }
-
-        // The victim is as it was: enabled, with its password and its session.
-        let (_, body) = http_get(addr, "/v1/members", Some(&victim.admin_session)).await;
-        let page: MembersPage = serde_json::from_str(&body).unwrap();
-        let kept = page
-            .items
-            .iter()
-            .find(|m| m.account_id == victim.member.account_id.as_str())
-            .unwrap();
-        assert!(!kept.disabled && !kept.must_change_password);
-        assert_eq!(
-            http_get(addr, "/v1/me", Some(&victim.member_session))
-                .await
-                .0,
-            200
-        );
-
-        // An invitation of the victim is not in the actor's list, and revoking it by id is
-        // "no such invitation", the same as an id that never existed.
-        let invited = format!("invited@{}.test", victim.id);
-        let (status, body) = http_post(
-            addr,
-            "/v1/invites",
-            Some(&victim.admin_session),
-            &serde_json::json!({ "email": invited, "role": "member" }),
-        )
-        .await;
-        assert_eq!(status, 201, "{body}");
-        let invite: InviteCreated = serde_json::from_str(&body).unwrap();
-        let (_, body) = http_get(addr, "/v1/invites", Some(session)).await;
-        assert!(!body.contains(&invite.invite.id), "{body}");
-        let aimed = format!("/v1/invites/{}/revoke", invite.invite.id);
-        let refused = http_post(addr, &aimed, Some(session), &empty).await;
-        assert_eq!(refused.0, 404, "{}", refused.1);
-        let never = "/v1/invites/never_existed/revoke";
-        assert_eq!(refused, http_post(addr, never, Some(session), &empty).await);
-        // It still opens, and for its own tenant only.
-        let (status, body) = http_post(
-            addr,
-            "/v1/auth/invite/accept",
-            None,
-            &serde_json::json!({ "token": invite.token.as_deref().unwrap(), "password": "twelve chars long" }),
-        )
-        .await;
-        assert_eq!(status, 200, "{body}");
-        assert!(
-            body.contains(&format!(r#""tenant":"{}""#, victim.id)),
-            "{body}"
-        );
-        let (_, body) = http_get(addr, "/v1/members", Some(session)).await;
-        assert!(!body.contains(&invited), "{body}");
-
-        // What the actor's session names is the actor's tenant, whatever the query says.
-        let path = format!("/v1/me?tenant={}", victim.id);
-        let (_, body) = http_get(addr, &path, Some(&actor.member_session)).await;
-        assert!(
-            body.contains(&format!(r#""tenant":"{}""#, actor.id)),
-            "{body}"
-        );
-        assert!(!body.contains(victim.id.as_str()), "{body}");
-    }
-
-    gateway.stop().await;
-}
-
-#[tokio::test]
-#[cfg(not(feature = "multi-user"))]
-async fn users_and_sessions_of_the_other_tenant_are_out_of_reach() {
+async fn a_session_opens_only_its_own_home() {
     let (gateway, tenants) = start().await;
     for (actor, victim) in tenants.crossings() {
         for (tenant, session) in [
-            (&actor, actor.admin_session.as_str()),
-            (&victim, victim.admin_session.as_str()),
+            (&actor, actor.session.as_str()),
+            (&victim, victim.session.as_str()),
         ] {
             let (status, body) = http_get(gateway.addr, "/v1/me", Some(session)).await;
             assert_eq!(status, 200, "{body}");
@@ -907,7 +717,7 @@ async fn users_and_sessions_of_the_other_tenant_are_out_of_reach() {
             );
         }
         for path in ["/v1/members", "/v1/invites"] {
-            let (status, body) = http_get(gateway.addr, path, Some(&actor.admin_session)).await;
+            let (status, body) = http_get(gateway.addr, path, Some(&actor.session)).await;
             assert_eq!(status, 404, "{path}: {body}");
         }
     }
@@ -915,58 +725,25 @@ async fn users_and_sessions_of_the_other_tenant_are_out_of_reach() {
 }
 
 #[tokio::test]
-async fn password_sessions_are_tenant_scoped() {
+async fn sessions_are_tenant_scoped() {
     let (gateway, tenants) = start().await;
     let (actor, victim) = (&tenants.a, &tenants.b);
-    let credentials = |password: &str, tenant: Option<&str>| serde_json::json!({ "email": actor.admin.email, "password": password, "tenant": tenant });
-    let wrong = http_post(
-        gateway.addr,
-        "/v1/auth/login",
-        None,
-        &credentials("not the password at all", None),
-    )
-    .await;
-    let aimed = http_post(
-        gateway.addr,
-        "/v1/auth/login",
-        None,
-        &credentials(jian_testkit::PASSWORD, Some(victim.id.as_str())),
-    )
-    .await;
-    assert_eq!(wrong.0, 401, "{}", wrong.1);
-    assert_eq!(wrong, aimed);
-
-    let changed = http_post(
-        gateway.addr,
-        "/v1/auth/password",
-        Some(&actor.member_session),
-        &serde_json::json!({ "current": jian_testkit::PASSWORD, "new": "new password long enough" }),
-    )
-    .await;
-    assert_eq!(changed.0, 204, "{}", changed.1);
-    assert_eq!(
-        http_get(gateway.addr, "/v1/me", Some(&victim.member_session))
-            .await
-            .0,
-        200
-    );
-
     let logged_out = http_post(
         gateway.addr,
         "/v1/auth/logout",
-        Some(&actor.admin_session),
+        Some(&actor.session),
         &serde_json::json!({}),
     )
     .await;
     assert_eq!(logged_out.0, 204, "{}", logged_out.1);
     assert_eq!(
-        http_get(gateway.addr, "/v1/me", Some(&actor.admin_session))
+        http_get(gateway.addr, "/v1/me", Some(&actor.session))
             .await
             .0,
         401
     );
     assert_eq!(
-        http_get(gateway.addr, "/v1/me", Some(&victim.admin_session))
+        http_get(gateway.addr, "/v1/me", Some(&victim.session))
             .await
             .0,
         200

@@ -15,12 +15,10 @@ async fn thread_and_agent(
     test: &TestDb,
     side: &Side,
 ) -> (jian_store::ThreadId, jian_store::AgentId) {
-    let who = side.admin.account_id.clone();
     let agent = test
         .db
         .create_agent(
             &side.ctx,
-            &who,
             &NewAgent {
                 name: "pear".to_owned(),
                 description: String::new(),
@@ -36,7 +34,6 @@ async fn thread_and_agent(
         .db
         .create_thread(
             &side.ctx,
-            &who,
             &NewThread {
                 kind: ThreadKind::Dm,
                 title: None,
@@ -55,12 +52,11 @@ async fn a_thread_and_agent_have_one_active_run_whoever_starts_it_and_when() {
     let test = TestDb::start(env!("CARGO_TARGET_TMPDIR")).await;
     let side = TwoTenants::seed(&test.db).await.a;
     let (thread, agent) = thread_and_agent(&test, &side).await;
-    let by = side.admin.account_id.clone();
 
     let starts = (0..8).map(|n| {
-        let (db, ctx, thread, agent, by) = (&test.db, &side.ctx, &thread, &agent, &by);
+        let (db, ctx, thread, agent) = (&test.db, &side.ctx, &thread, &agent);
         async move {
-            db.start_run(ctx, thread, agent, Some(by), n, RunOrigin::Message)
+            db.start_run(ctx, thread, agent, n, RunOrigin::Message)
                 .await
                 .unwrap()
         }
@@ -87,7 +83,7 @@ async fn a_thread_and_agent_have_one_active_run_whoever_starts_it_and_when() {
     );
     let (next, created) = test
         .db
-        .start_run(&side.ctx, &thread, &agent, Some(&by), 9, RunOrigin::Message)
+        .start_run(&side.ctx, &thread, &agent, 9, RunOrigin::Message)
         .await
         .unwrap();
     assert!(created && &next.id != id);
@@ -114,10 +110,9 @@ async fn a_parked_run_is_taken_back_once_and_another_tenant_sees_no_run() {
     let tenants = TwoTenants::seed(&test.db).await;
     let (a, b) = (&tenants.a, &tenants.b);
     let (thread, agent) = thread_and_agent(&test, a).await;
-    let by = a.admin.account_id.clone();
     let (run, _) = test
         .db
-        .start_run(&a.ctx, &thread, &agent, Some(&by), 1, RunOrigin::Message)
+        .start_run(&a.ctx, &thread, &agent, 1, RunOrigin::Message)
         .await
         .unwrap();
 
@@ -165,7 +160,7 @@ async fn run_with_machine(test: &TestDb, side: &Side, ms: u64) -> String {
     let (thread, agent) = thread_and_agent(test, side).await;
     let (run, _) = test
         .db
-        .start_run(&side.ctx, &thread, &agent, None, 1, RunOrigin::Message)
+        .start_run(&side.ctx, &thread, &agent, 1, RunOrigin::Message)
         .await
         .unwrap();
     test.db
@@ -386,7 +381,7 @@ async fn the_current_runs_are_those_still_going_and_the_last_ones_that_failed() 
         let (thread, agent) = thread_and_agent(&test, side).await;
         for end in ends {
             let (run, _) = db
-                .start_run(&side.ctx, &thread, &agent, None, 1, RunOrigin::Message)
+                .start_run(&side.ctx, &thread, &agent, 1, RunOrigin::Message)
                 .await
                 .unwrap();
             if let Some(state) = end {

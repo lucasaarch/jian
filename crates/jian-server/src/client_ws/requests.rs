@@ -68,13 +68,13 @@ pub(super) async fn handle(
 ) -> Result<ClientResponse, ApiError> {
     #[cfg(feature = "machines")]
     let tenant = &principal.tenant;
-    let owner_only = || {
-        if principal.is_admin() {
+    let as_owner = || {
+        if principal.is_owner() {
             Ok(())
         } else {
             Err(refuse(
                 ErrorCode::Forbidden,
-                "only the owner's token or an admin may do this",
+                "only the home's owner may do this",
             ))
         }
     };
@@ -98,7 +98,7 @@ pub(super) async fn handle(
         }
         #[cfg(feature = "machines")]
         ClientRequest::IssueMachine { name } => {
-            owner_only()?;
+            as_owner()?;
             let (machine, token) = app
                 .db
                 .issue_machine(ctx, &name)
@@ -112,7 +112,7 @@ pub(super) async fn handle(
         }
         #[cfg(feature = "machines")]
         ClientRequest::RotateMachine { id } => {
-            owner_only()?;
+            as_owner()?;
             let id = MachineId::new(id.as_str());
             let (machine, token) = app
                 .db
@@ -130,7 +130,7 @@ pub(super) async fn handle(
         }
         #[cfg(feature = "machines")]
         ClientRequest::RevokeMachine { id } => {
-            owner_only()?;
+            as_owner()?;
             let id = MachineId::new(id.as_str());
             let machine = app
                 .db
@@ -151,7 +151,7 @@ pub(super) async fn handle(
             "no machine connects to this gateway",
         )),
         ClientRequest::IssueDevice { name } => {
-            owner_only()?;
+            as_owner()?;
             let (device, token) = app
                 .db
                 .issue_device(ctx, &name)
@@ -163,7 +163,7 @@ pub(super) async fn handle(
             })
         }
         ClientRequest::RotateDevice { id } => {
-            owner_only()?;
+            as_owner()?;
             let (device, token) = app
                 .db
                 .rotate_device_token(ctx, &DeviceId::new(id))
@@ -176,7 +176,7 @@ pub(super) async fn handle(
             })
         }
         ClientRequest::RevokeDevice { id } => {
-            owner_only()?;
+            as_owner()?;
             let device = app
                 .db
                 .revoke_device(ctx, &DeviceId::new(id))

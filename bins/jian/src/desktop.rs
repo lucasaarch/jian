@@ -29,12 +29,8 @@ use tokio_util::sync::CancellationToken;
 use jian_server::Plugins;
 #[cfg(feature = "github-app")]
 use jian_server::{GITHUB_WEBHOOK_KIND, GithubWebhookHandler};
-#[cfg(feature = "email-invitations")]
-use jian_server::{INVITE_SEND_KIND, InviteSender};
 #[cfg(feature = "linear-webhooks")]
 use jian_server::{LINEAR_WEBHOOK_KIND, LinearWebhookHandler};
-#[cfg(feature = "email-login")]
-use jian_server::{LOGIN_LINK_SEND_KIND, LoginLinkSender};
 #[cfg(feature = "slack-events-api")]
 use jian_server::{SLACK_EVENT_KIND, SlackEventHandler};
 
@@ -193,13 +189,6 @@ pub fn job_registry(
     };
     #[cfg(not(feature = "slack-events-api"))]
     let _ = chat;
-    #[cfg(feature = "email-invitations")]
-    let registry = registry.register(INVITE_SEND_KIND, Arc::new(InviteSender::new(settings)));
-    #[cfg(feature = "email-login")]
-    let registry = registry.register(
-        LOGIN_LINK_SEND_KIND,
-        Arc::new(LoginLinkSender::new(settings)),
-    );
     #[cfg(feature = "github-app")]
     let registry = registry.register(
         GITHUB_WEBHOOK_KIND,
@@ -280,16 +269,6 @@ where
         crate::owner_token::Source::File(path) => {
             tracing::info!(source = "file", path = %path.display(), "owner token was loaded");
         }
-    }
-    let policy = settings.auth.policy();
-    if policy.allows(jian_auth::CredentialKind::Password) {
-        tracing::info!(
-            methods = %policy,
-            first_admin_command = "jian users add --admin --email ... --password-stdin",
-            "sign-in methods are available"
-        );
-    } else {
-        tracing::info!(methods = %policy, "sign-in methods are available");
     }
     let mut keeper = jian_server::SlotKeeper::start(database.clone(), SlotOptions::default())
         .await

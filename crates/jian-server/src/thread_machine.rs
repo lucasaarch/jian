@@ -12,9 +12,9 @@ use jian_store::{AgentId, MachineId, ThreadId, ThreadMachine};
 
 use crate::AppState;
 use crate::auth::Principal;
-use crate::http::{Refusal, forbidden, refuse, tenant_ctx};
+use crate::http::{Refusal, forbidden, refuse, require_owner, tenant_ctx};
 use crate::runs::{agent_in_thread, writable};
-use crate::workspace::{acting, failure};
+use crate::workspace::failure;
 
 /// 204 once it is told. It holds from the agent's next turn.
 pub(crate) async fn put(
@@ -23,7 +23,7 @@ pub(crate) async fn put(
     Path((id, agent)): Path<(String, String)>,
     Json(body): Json<SetThreadMachineRequest>,
 ) -> Result<StatusCode, Refusal> {
-    acting(&principal)?;
+    require_owner(&principal)?;
     let ctx = tenant_ctx(&app, &principal.tenant).await?;
     let (thread, agent) = (ThreadId::new(id), AgentId::new(agent));
     writable(&app, &ctx, &thread).await?;

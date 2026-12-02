@@ -4,7 +4,7 @@
 
 use serde_json::{Value, json};
 
-use super::accounts::{open_settings, start};
+use super::support::start;
 use super::support::{Gateway, http_request};
 
 async fn call(
@@ -29,14 +29,14 @@ fn now_ms() -> i64 {
 
 #[tokio::test]
 async fn an_event_of_one_tenant_never_wakes_the_agent_of_another() {
-    let (gateway, tenants) = start(open_settings()).await;
+    let (gateway, tenants) = start(jian_server::Settings::default()).await;
     let mut agents = Vec::new();
     for side in [&tenants.a, &tenants.b] {
         let (status, agent) = call(
             &gateway,
             "POST",
             "/v1/agents",
-            &side.admin_session,
+            &side.session,
             Some(json!({ "name": "scout" })),
         )
         .await;
@@ -45,7 +45,7 @@ async fn an_event_of_one_tenant_never_wakes_the_agent_of_another() {
     }
     let (mine, theirs) = (&agents[0], &agents[1]);
     let events = format!("/v1/agents/{mine}/events");
-    let admin = tenants.a.admin_session.as_str();
+    let admin = tenants.a.session.as_str();
 
     // The workspace's own token writes an event; the same key twice is one event.
     let body =
@@ -71,10 +71,7 @@ async fn an_event_of_one_tenant_never_wakes_the_agent_of_another() {
     );
 
     // Another workspace's tokens find no such agent, the answer of an id that is not there.
-    for token in [
-        tenants.b.admin_session.as_str(),
-        tenants.b.owner_token.as_str(),
-    ] {
+    for token in [tenants.b.session.as_str(), tenants.b.owner_token.as_str()] {
         let got = call(&gateway, "POST", &events, token, Some(body.clone())).await;
         assert_eq!(got.0, 404, "{}", got.1);
         let never = "/v1/agents/agt_never/events";
@@ -122,7 +119,7 @@ async fn an_event_of_one_tenant_never_wakes_the_agent_of_another() {
 
     // The mode, which whoever is signed in changes. How often is nobody's to say: what is sent of
     // it changes nothing, and an agent spends as every other does.
-    let peer = tenants.a.peer_session.as_str();
+    let peer = tenants.a.session.as_str();
     let path = format!("/v1/agents/{mine}/proactivity");
     let (_, view) = call(&gateway, "GET", &path, peer, None).await;
     assert_eq!(view, json!({ "mode": "suggest" }));

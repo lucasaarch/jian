@@ -8,9 +8,9 @@ use serde_json::{Value, json};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpStream;
 
-use super::accounts::{open_settings, start};
 use super::artifacts::{call, id};
 use super::support::Gateway;
+use super::support::start;
 
 /// A request with no bearer token and an optional cookie, as a reader of a link sends it: the
 /// status, the head (with every header) and the body.
@@ -149,8 +149,8 @@ async fn open_as(gateway: &Gateway, session: &str, link: &str) -> (u16, Value) {
 
 #[tokio::test]
 async fn an_external_link_with_a_password_opens_only_for_who_knows_it_and_shows_only_the_page() {
-    let (gateway, tenants) = start(open_settings()).await;
-    let member = &tenants.a.member_session;
+    let (gateway, tenants) = start(jian_server::Settings::default()).await;
+    let member = &tenants.a.session;
     let (artifact, link) = shared(&gateway, member, "# hello", "external").await;
     assert_eq!(link.len(), 43);
 
@@ -232,8 +232,8 @@ async fn an_external_link_with_a_password_opens_only_for_who_knows_it_and_shows_
 
 #[tokio::test]
 async fn a_new_link_makes_the_old_one_a_404_and_ends_the_passes() {
-    let (gateway, tenants) = start(open_settings()).await;
-    let member = &tenants.a.member_session;
+    let (gateway, tenants) = start(jian_server::Settings::default()).await;
+    let member = &tenants.a.session;
     let (artifact, link) = shared(&gateway, member, "v1", "external").await;
     assert_eq!(
         set_password(&gateway, member, &artifact, json!("first")).await,
@@ -264,9 +264,9 @@ async fn a_new_link_makes_the_old_one_a_404_and_ends_the_passes() {
 
 #[tokio::test]
 async fn a_link_that_is_not_external_opens_only_for_whoever_is_signed_in_to_the_home() {
-    let (gateway, tenants) = start(open_settings()).await;
+    let (gateway, tenants) = start(jian_server::Settings::default()).await;
     let side = &tenants.a;
-    let (admin, x) = (&side.admin_session, &side.member_session);
+    let (admin, x) = (&side.session, &side.session);
     let (artifact, link) = shared(&gateway, x, "inside", "owner").await;
 
     // Not signed in: a 401 that says nothing of the artifact. Signed in to the home: the page.
@@ -318,8 +318,8 @@ async fn a_link_that_is_not_external_opens_only_for_whoever_is_signed_in_to_the_
 
 #[tokio::test]
 async fn the_eleventh_try_in_a_minute_waits_even_with_the_right_password() {
-    let (gateway, tenants) = start(open_settings()).await;
-    let member = &tenants.a.member_session;
+    let (gateway, tenants) = start(jian_server::Settings::default()).await;
+    let member = &tenants.a.session;
     let (artifact, link) = shared(&gateway, member, "x", "external").await;
     let (other_artifact, other_link) = shared(&gateway, member, "y", "external").await;
     for a in [&artifact, &other_artifact] {
@@ -343,18 +343,17 @@ async fn the_eleventh_try_in_a_minute_waits_even_with_the_right_password() {
 
 #[tokio::test]
 async fn links_and_passwords_of_artifacts_stay_inside_their_own_tenant() {
-    let (gateway, tenants) = start(open_settings()).await;
+    let (gateway, tenants) = start(jian_server::Settings::default()).await;
     for (actor, victim) in tenants.crossings() {
-        let (theirs, their_link) =
-            shared(&gateway, &victim.admin_session, "theirs", "external").await;
+        let (theirs, their_link) = shared(&gateway, &victim.session, "theirs", "external").await;
         assert_eq!(
-            set_password(&gateway, &victim.admin_session, &theirs, json!("theirs")).await,
+            set_password(&gateway, &victim.session, &theirs, json!("theirs")).await,
             200
         );
-        let (_, my_link) = shared(&gateway, &actor.admin_session, "mine", "external").await;
+        let (_, my_link) = shared(&gateway, &actor.session, "mine", "external").await;
 
         // The other workspace's admin can neither read how it is shared, nor change it.
-        let who = &actor.admin_session;
+        let who = &actor.session;
         let share = format!("/v1/artifacts/{theirs}/share");
         assert_eq!(call(&gateway, "GET", &share, who, None).await.0, 404);
         let link = format!("/v1/artifacts/{theirs}/link");
@@ -368,7 +367,7 @@ async fn links_and_passwords_of_artifacts_stay_inside_their_own_tenant() {
 
         // A signed-in member of another workspace opens no link of this one that is not
         // external: it is a 404, not a 401 and not the page.
-        let (inner, inner_link) = shared(&gateway, &victim.admin_session, "inner", "owner").await;
+        let (inner, inner_link) = shared(&gateway, &victim.session, "inner", "owner").await;
         assert_eq!(open_as(&gateway, who, &inner_link).await.0, 404, "{inner}");
 
         // A link opens the artifact of its own workspace.

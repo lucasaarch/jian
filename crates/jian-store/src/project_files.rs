@@ -25,7 +25,7 @@ use sqlx::AssertSqlSafe;
 use crate::blobs::{BlobError, BlobKey};
 use crate::machines::iso;
 use crate::projects::ProjectId;
-use crate::tokens::{AccountId, random_id, subject_id};
+use crate::tokens::{LOCAL_OWNER, random_id, subject_id};
 use crate::{Database, StoreError, TenantCtx};
 
 subject_id! {
@@ -57,8 +57,6 @@ pub struct ProjectFile {
     pub mime: String,
     /// The SHA-256 of its bytes, in lowercase hex.
     pub sha256: String,
-    /// Who sent it.
-    pub uploaded_by: AccountId,
     /// When, as ISO 8601.
     pub created_at: String,
 }
@@ -71,7 +69,6 @@ struct Row {
     size_bytes: i64,
     mime: String,
     sha256: String,
-    uploaded_by: String,
     created_at: String,
     storage_key: String,
 }
@@ -85,7 +82,6 @@ impl Row {
             size_bytes: u64::try_from(self.size_bytes).unwrap_or(0),
             mime: self.mime,
             sha256: self.sha256,
-            uploaded_by: AccountId::new(self.uploaded_by),
             created_at: self.created_at,
         };
         (file, self.storage_key)
@@ -93,7 +89,7 @@ impl Row {
 }
 
 const COLUMNS: &str = concat!(
-    "id, project_id, name, size_bytes, mime, sha256, uploaded_by, ",
+    "id, project_id, name, size_bytes, mime, sha256, ",
     iso!("created_at"),
     " AS created_at, storage_key"
 );
@@ -154,14 +150,13 @@ impl Database {
         self.blobs.as_deref().ok_or(StoreError::NoFileStorage)
     }
 
-    /// Adds a file to a project, uploaded by `uploader`. `None` when there is no such project;
+    /// Adds a file to a project. `None` when there is no such project;
     /// [`StoreError::FileTooLarge`] over
     /// [`MAX_PROJECT_FILE_BYTES`]; [`StoreError::QuotaExceeded`] when the tenant's disk would pass
     /// its limit.
     pub async fn add_project_file(
         &self,
         ctx: &TenantCtx,
-        uploader: &AccountId,
         project: &ProjectId,
         name: &str,
         mime: Option<&str>,
@@ -214,7 +209,7 @@ impl Database {
         .bind(i64::try_from(size).unwrap_or(i64::MAX))
         .bind(mime_of(mime))
         .bind(&sha256)
-        .bind(uploader.as_str())
+        .bind(LOCAL_OWNER)
         .bind(key.as_str())
         .fetch_one(&mut *tx)
         .await;

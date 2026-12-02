@@ -2,7 +2,6 @@ import type { MachineSummary } from '@jian/protocol';
 import type { Meta, StoryObj } from '@storybook/react-vite';
 import { expect, mocked, screen, userEvent, waitFor, within } from 'storybook/test';
 import { useLiveThreads } from '../../hooks/useThreads';
-import { readMe } from '../../platform/gatewayApi';
 import * as api from '../../platform/machinesApi';
 import { machine, unseen } from '../../storybook/machines';
 import { mockThreads } from '../../storybook/threads';
@@ -26,17 +25,6 @@ const becomes = (now: MachineSummary) => {
   held = [...held.filter(({ id }) => id !== now.id), now];
   threads.hear({ type: 'machine', ...now });
 };
-
-const asMember = () =>
-  mocked(readMe).mockResolvedValue({
-    tenant: 'tenant-synthetic',
-    kind: 'session',
-    subject: 'member',
-    accountId: 'member',
-    actsAs: 'member',
-    role: 'member',
-    mustChangePassword: false,
-  });
 
 const choose = async (name: string, action: string) => {
   await userEvent.click(await screen.findByRole('button', { name: `More about ${name}` }));
@@ -201,25 +189,6 @@ export const Disconnects: Story = {
     await expect(await screen.findByText(/needs a new token/)).toBeInTheDocument();
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
     await expect(screen.queryByText('Online')).toBeNull();
-  },
-};
-
-/** A member sees them, and changes nothing. */
-export const AsAMember: Story = {
-  beforeEach: () => {
-    has(machine());
-    asMember();
-  },
-  play: async () => {
-    await expect(await screen.findByText('Studio')).toBeVisible();
-    await expect(screen.queryByRole('button', { name: 'More about Studio' })).toBeNull();
-    await expect(screen.queryByRole('button', { name: 'Connect a machine' })).toBeNull();
-  },
-};
-
-export const NoneForAMember: Story = {
-  beforeEach: () => {
-    asMember();
   },
 };
 

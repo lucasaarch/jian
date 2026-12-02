@@ -678,7 +678,7 @@ pub(crate) async fn record_message_events(
         None => None,
     };
     let (author_kind, author_id) = match &message.author {
-        Author::Member(id) => ("member", Some(id.to_string())),
+        Author::Owner => ("member", None),
         Author::Agent(id) => ("agent", Some(id.to_string())),
         Author::External { id, .. } => ("external", Some(id.clone())),
         Author::System => ("system", None),

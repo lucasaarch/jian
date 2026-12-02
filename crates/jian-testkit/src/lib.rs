@@ -39,12 +39,8 @@
 //!   (written through the sandbox's own API, with the tenant's context), seed it in
 //!   `Side::seed`, and let the test read, list and overwrite the other side's path by its name,
 //!   with `..` and through a symlink.
-//! - **Users inside a tenant**: each [`Side`] has an admin and a member, with a session each
-//!   and the password [`PASSWORD`] (the addresses carry the tenant: an account is global). What a user owns inside a tenant (a
-//!   private agent, M3) is not there yet: add it to `Side`, and a pairing next to
-//!   [`TwoTenants::crossings`] for two users of one tenant, so the same loops prove user X does
-//!   not see user Y's private agent. The tenant wall and the user wall are different checks: keep
-//!   both.
+//! - **Sessions**: each [`Side`] has a session token besides its owner token. Both act as the
+//!   home's owner: a home has one person, so there is no wall inside a tenant to prove.
 //! - **A new job kind or route**: list it in [`coverage`] (jobs) or in the gateway's isolation
 //!   test (routes, requests, topics) together with the test that proves it.
 
@@ -61,4 +57,4 @@ mod tenants;
 pub use cluster::{TestDatabase, unique};
 pub use database::{SlowJobs, TestDb, job_rows, master_keys, notify, shut_out, sql_error_code};
 pub use fakes::{FakeExecutor, FakeMachineScript, FakeProvider, Gate, Script, call, say};
-pub use tenants::{JOB_KIND, PASSWORD, SECRET_OWNER, SHARED_KEY, Side, TwoTenants};
+pub use tenants::{JOB_KIND, SECRET_OWNER, SHARED_KEY, Side, TwoTenants};

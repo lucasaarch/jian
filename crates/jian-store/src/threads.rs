@@ -9,7 +9,7 @@ use jian_core::ThreadKind;
 use sqlx::AssertSqlSafe;
 
 use crate::machines::{MAX_PAGE, Page, iso};
-use crate::tokens::{AccountId, random_id, subject_id};
+use crate::tokens::{LOCAL_OWNER, random_id, subject_id};
 use crate::{AgentId, Database, StoreError, TenantCtx};
 
 subject_id! {
@@ -59,8 +59,6 @@ pub struct Thread {
     pub kind: ThreadKind,
     /// A title, when it has one.
     pub title: Option<String>,
-    /// The account that started it; `None` for a channel conversation.
-    pub created_by: Option<AccountId>,
     /// Where a channel thread comes from; `None` for the other kinds.
     pub origin: Option<ChannelOrigin>,
     /// When it was made, UTC ISO 8601.
@@ -92,7 +90,6 @@ struct Row {
     seq: i64,
     kind: String,
     title: Option<String>,
-    created_by: Option<String>,
     origin_agent_id: Option<String>,
     origin_channel: Option<String>,
     origin_external_id: Option<String>,
@@ -109,7 +106,7 @@ struct AgentRow {
 }
 
 pub(crate) const THREAD_COLUMNS: &str = concat!(
-    "t.id, t.seq, t.kind, t.title, t.created_by, t.origin_agent_id, t.origin_channel, \
+    "t.id, t.seq, t.kind, t.title, t.origin_agent_id, t.origin_channel, \
      t.origin_external_id, ",
     iso!("t.created_at"),
     " AS created_at, ",
@@ -155,7 +152,6 @@ async fn assemble(tx: &mut sqlx::PgConnection, rows: Vec<Row>) -> Result<Vec<Thr
                 seq: row.seq,
                 kind,
                 title: row.title,
-                created_by: row.created_by.map(AccountId::new),
                 origin,
                 created_at: row.created_at,
                 last_message_at: row.last_message_at,
@@ -180,12 +176,11 @@ fn clean_title(title: Option<&str>) -> Result<Option<String>, StoreError> {
 }
 
 impl Database {
-    /// Starts a direct chat or a group of `creator`'s. The agents must exist and not be archived,
+    /// Starts a direct chat or a group of the owner's. The agents must exist and not be archived,
     /// else `None`. A direct chat has exactly one agent; a group at least one.
     pub async fn create_thread(
         &self,
         ctx: &TenantCtx,
-        creator: &AccountId,
         new: &NewThread,
     ) -> Result<Option<Thread>, StoreError> {
         const ACTION: &str = "start a thread";
@@ -225,11 +220,12 @@ impl Database {
         }
         let id = random_id("thr_")?;
         let mut tx = self.begin(ctx).await?;
+        // A thread with a `created_by` is one the owner started: see `owner_started`.
         sqlx::query("INSERT INTO threads (id, kind, title, created_by) VALUES ($1, $2, $3, $4)")
             .bind(&id)
             .bind(new.kind.as_str())
             .bind(&title)
-            .bind(creator.as_str())
+            .bind(LOCAL_OWNER)
             .execute(&mut *tx)
             .await
             .map_err(StoreError::query(ACTION))?;

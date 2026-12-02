@@ -8,14 +8,16 @@
 use std::net::SocketAddr;
 use std::time::Duration;
 
+use axum::extract::State;
 use axum::extract::{ConnectInfo, FromRequestParts};
 use axum::http::header::{AUTHORIZATION, RETRY_AFTER, WWW_AUTHENTICATE};
 use axum::http::request::Parts;
 use axum::http::{HeaderValue, StatusCode};
 use axum::response::{IntoResponse, Response};
-use jian_store::{AccountId, Role, Subject, TenantId, TokenHash, TokenKind};
+use jian_store::{Subject, TenantId, TokenHash, TokenKind};
 
 use crate::AppState;
+use crate::http::{Refusal, internal, refuse};
 use crate::rate::{Limit, Verdict};
 
 /// How many authentication attempts one address may make, and how fast it earns them back. A
@@ -42,34 +44,34 @@ pub struct Principal {
     pub subject: Subject,
     /// The token's hash, to check again later that it is still valid.
     pub token: TokenHash,
-    /// The account behind the token: whoever signed in for a session, and the owner of a machine's
-    /// or a phone's token when it has one. The owner's token belongs to nobody.
-    pub account_id: Option<AccountId>,
-    /// What a signed-in member may do; `None` for every other kind of token.
-    pub role: Option<Role>,
-    /// A session of someone whose password an admin chose: it opens nothing but the routes in
-    /// `MAY_CHANGE_PASSWORD`.
-    pub must_change_password: bool,
 }
 
-/// The paths a session that must change its password may still call. Every other route (and the
-/// WebSocket) answers 403 `password_change_required`, so a new route is shut by default.
-const MAY_CHANGE_PASSWORD: &[&str] = &["/v1/me", "/v1/auth/password", "/v1/auth/logout"];
-
 impl Principal {
-    /// Whether this caller manages the tenant: its owner's token, or a signed-in admin.
-    pub fn is_admin(&self) -> bool {
-        self.kind == TokenKind::Owner || self.role == Some(Role::Admin)
+    /// Whether this caller acts as the home's owner: the owner token or a session. A home has one
+    /// person, so either may do anything in it; a machine's or a phone's token may not.
+    pub fn is_owner(&self) -> bool {
+        matches!(self.kind, TokenKind::Owner | TokenKind::Session)
     }
+}
 
-    /// The account a change is written as (`created_by`, a message's author). The owner's token
-    /// has no sign-in account, so it acts as one stable identity for the home's owner.
-    pub(crate) fn workspace_account_id(&self) -> Option<AccountId> {
-        if let Some(account) = &self.account_id {
-            return Some(account.clone());
-        }
-        (self.kind == TokenKind::Owner).then(|| AccountId::new(jian_store::LOCAL_OWNER))
+/// `POST /v1/auth/logout`: ends the session that made the call. The owner token is the
+/// install's own and is changed where it is configured, not here.
+pub(crate) async fn logout(
+    State(app): State<AppState>,
+    principal: Principal,
+) -> Result<StatusCode, Refusal> {
+    if principal.kind != TokenKind::Session {
+        return Err(refuse(
+            StatusCode::FORBIDDEN,
+            "session_required",
+            "only a session can sign out",
+        ));
     }
+    app.db
+        .end_session(&principal.token)
+        .await
+        .map_err(|e| internal(&e))?;
+    Ok(StatusCode::NO_CONTENT)
 }
 
 /// Why a request was not let in.
@@ -79,8 +81,6 @@ pub enum AuthRejection {
     Unauthorized,
     /// Too many attempts from this address.
     TooMany(Duration),
-    /// The token is a session that must change its password first.
-    PasswordChangeRequired,
     /// The token could not be checked; the cause is in the log.
     Unavailable,
 }
@@ -95,12 +95,6 @@ impl IntoResponse for AuthRejection {
                     .insert(WWW_AUTHENTICATE, HeaderValue::from_static("Bearer"));
                 response
             }
-            Self::PasswordChangeRequired => crate::http::refuse(
-                StatusCode::FORBIDDEN,
-                "password_change_required",
-                "change your password first",
-            )
-            .into_response(),
             Self::TooMany(wait) => {
                 let mut response = StatusCode::TOO_MANY_REQUESTS.into_response();
                 if let Ok(seconds) = HeaderValue::from_str(&wait.as_secs().max(1).to_string()) {
@@ -129,8 +123,10 @@ fn caller_address(parts: &Parts) -> String {
 }
 
 /// The caller's address, for routes that have no token to count by.
+#[cfg(feature = "public-artifacts")]
 pub(crate) struct Address(pub String);
 
+#[cfg(feature = "public-artifacts")]
 impl FromRequestParts<AppState> for Address {
     type Rejection = std::convert::Infallible;
 
@@ -157,7 +153,7 @@ impl FromRequestParts<AppState> for Principal {
             if !asks_this_computer(parts) {
                 return Err(AuthRejection::Unauthorized);
             }
-            return principal_for_token(state, owner_token.as_str(), parts.uri.path()).await;
+            return principal_for_token(state, owner_token.as_str()).await;
         }
 
         // By address, when the server was started with connect info. Behind a reverse proxy that
@@ -169,7 +165,7 @@ impl FromRequestParts<AppState> for Principal {
             return Err(AuthRejection::TooMany(retry_after));
         }
         let token = bearer(parts).ok_or(AuthRejection::Unauthorized)?;
-        principal_for_token(state, token, parts.uri.path()).await
+        principal_for_token(state, token).await
     }
 }
 
@@ -189,11 +185,7 @@ fn asks_this_computer(parts: &Parts) -> bool {
     })
 }
 
-async fn principal_for_token(
-    state: &AppState,
-    token: &str,
-    path: &str,
-) -> Result<Principal, AuthRejection> {
+async fn principal_for_token(state: &AppState, token: &str) -> Result<Principal, AuthRejection> {
     match state.db.authenticate(token).await {
         Ok(Some(found)) => {
             if let Verdict::Limited { retry_after } = state
@@ -203,17 +195,11 @@ async fn principal_for_token(
             {
                 return Err(AuthRejection::TooMany(retry_after));
             }
-            if found.must_change_password && !MAY_CHANGE_PASSWORD.contains(&path) {
-                return Err(AuthRejection::PasswordChangeRequired);
-            }
             Ok(Principal {
                 tenant: found.tenant,
                 kind: found.subject.kind(),
                 subject: found.subject,
                 token: found.token,
-                account_id: found.account_id,
-                role: found.role,
-                must_change_password: found.must_change_password,
             })
         }
         Ok(None) => Err(AuthRejection::Unauthorized),

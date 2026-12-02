@@ -34,10 +34,6 @@ color: string | null,
  */
 repositories: Array<ProjectRepositoryView>, 
 /**
- * The account that made it.
- */
-createdBy: string, 
-/**
  * When, UTC ISO 8601.
  */
 createdAt: string, 

@@ -114,7 +114,6 @@ export function mockArtifacts(
   const folders: ArtifactFolderView[] = names.map((name, at) => ({
     id: `folder-${at + 1}`,
     name,
-    createdBy: 'owner-synthetic',
     createdAt: '2026-01-01T00:00:00Z',
   }));
   mocked(api.listArtifactFolders).mockImplementation(async () => ({ items: [...folders] }));
@@ -122,7 +121,6 @@ export function mockArtifacts(
     const made = {
       id: `folder-${folders.length + 1}`,
       name,
-      createdBy: 'owner-synthetic',
       createdAt: '2026-01-01T00:00:00Z',
     };
     folders.push(made);

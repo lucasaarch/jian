@@ -4,7 +4,8 @@
 //! values; a row whose `legacy_id` is already there is left as it is, so a run can repeat.
 //!
 //! What the mapping decides:
-//! - A profile becomes an agent of the home, made by the imported owner. Its model, identity and context policy have no place in the core yet.
+//! - A profile becomes an agent of the home, the owner's like everything in it. Its model,
+//!   identity and context policy have no place in the core yet.
 //! - A session becomes a direct chat with the agent. One that a channel contact points
 //!   at becomes a `channel` thread of that agent, with the contact as an outside participant.
 //! - A message keeps its order (the old order becomes `seq`), its time and its author: the owner,
@@ -17,7 +18,7 @@ use crate::agents::AgentId;
 use crate::legacy::ImportOutcome;
 use crate::messages::{Append, Author, MessageId, append};
 use crate::threads::{ThreadId, Who, insert_participant};
-use crate::tokens::{AccountId, random_id};
+use crate::tokens::{LOCAL_OWNER, random_id};
 use crate::{Database, StoreError, TenantCtx};
 
 /// A row of the old `profiles`. Timestamps are ISO 8601 text, as the engine reads them.
@@ -95,7 +96,6 @@ impl Database {
     pub async fn import_agent(
         &self,
         ctx: &TenantCtx,
-        owner: &AccountId,
         agent: &LegacyAgent,
     ) -> Result<ImportOutcome, StoreError> {
         const ACTION: &str = "import an agent";
@@ -119,7 +119,7 @@ impl Database {
         .bind(bounded(agent.summary.trim()))
         .bind(&agent.instructions)
         .bind(&agent.avatar)
-        .bind(owner.as_str())
+        .bind(LOCAL_OWNER)
         .bind(&agent.created_at)
         .bind(&agent.id)
         .execute(&mut *tx)
@@ -135,7 +135,6 @@ impl Database {
     pub async fn import_thread(
         &self,
         ctx: &TenantCtx,
-        owner: &AccountId,
         thread: &LegacyThread,
     ) -> Result<ImportOutcome, StoreError> {
         const ACTION: &str = "import a thread";
@@ -167,16 +166,7 @@ impl Database {
             .filter(|t| !t.is_empty());
         match &thread.chat {
             None => {
-                insert_thread(
-                    &mut tx,
-                    &id,
-                    "dm",
-                    title.as_deref(),
-                    Some(owner),
-                    None,
-                    thread,
-                )
-                .await?;
+                insert_thread(&mut tx, &id, "dm", title.as_deref(), true, None, thread).await?;
                 insert_participant(&mut tx, &id, &Who::Agent(AgentId::new(&agent))).await?;
             }
             Some(chat) => {
@@ -203,7 +193,7 @@ impl Database {
                     &id,
                     "channel",
                     title.as_deref(),
-                    None,
+                    false,
                     Some(origin),
                     thread,
                 )
@@ -234,7 +224,6 @@ impl Database {
     pub async fn import_messages(
         &self,
         ctx: &TenantCtx,
-        owner: &AccountId,
         legacy_thread: &str,
         messages: &[LegacyMessage],
     ) -> Result<Vec<Result<ImportOutcome, StoreError>>, StoreError> {
@@ -289,7 +278,7 @@ impl Database {
                         label,
                     }
                 }
-                ("user", _) => Author::Member(owner.clone()),
+                ("user", _) => Author::Owner,
                 _ => {
                     answers.push(Err(StoreError::InvalidImport(
                         "a message of an unknown role",
@@ -343,7 +332,7 @@ async fn insert_thread(
     id: &str,
     kind: &str,
     title: Option<&str>,
-    created_by: Option<&AccountId>,
+    by_owner: bool,
     origin: Option<(&str, &str, &str)>,
     thread: &LegacyThread,
 ) -> Result<(), StoreError> {
@@ -355,7 +344,7 @@ async fn insert_thread(
     .bind(id)
     .bind(kind)
     .bind(title)
-    .bind(created_by.map(AccountId::as_str))
+    .bind(by_owner.then_some(LOCAL_OWNER))
     .bind(origin.map(|o| o.0))
     .bind(origin.map(|o| o.1))
     .bind(origin.map(|o| o.2))

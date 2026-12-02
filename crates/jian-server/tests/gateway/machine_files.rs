@@ -12,8 +12,8 @@ use jian_store::ThreadMachine;
 use serde_json::Value;
 use tokio_tungstenite::tungstenite::Message;
 
-use super::accounts::{open_settings, start};
 use super::machines::{agent_of, choose, online, scope};
+use super::support::start;
 use super::support::{RawWorker, RealWorker};
 
 /// A folder as both machines name it. Canonicalizing on Windows gives the `\\?\D:\` form, which
@@ -148,7 +148,7 @@ async fn script(machine: &dyn Machine, at: &str, root: &str) -> Vec<Value> {
 
 #[tokio::test]
 async fn the_same_script_gives_the_same_answers_on_the_gateways_machine_and_a_connected_one() {
-    let (gateway, tenants) = start(open_settings()).await;
+    let (gateway, tenants) = start(jian_server::Settings::default()).await;
     let a = &tenants.a;
     let agent = agent_of(&gateway, a).await;
     let scope = scope(&gateway, a, &agent).await;
@@ -274,7 +274,7 @@ async fn read_notes(
 
 #[tokio::test]
 async fn a_machine_says_where_it_starts_once_for_each_time_it_connects() {
-    let (gateway, tenants) = start(open_settings()).await;
+    let (gateway, tenants) = start(jian_server::Settings::default()).await;
     let (a, b) = (&tenants.a, &tenants.b);
     let agent = agent_of(&gateway, a).await;
     let scope = scope(&gateway, a, &agent).await;

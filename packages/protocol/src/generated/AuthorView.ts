@@ -5,11 +5,11 @@
  */
 export type AuthorView = { 
 /**
- * `member`, `agent`, `external` or `system`.
+ * `member` (the home's owner), `agent`, `external` or `system`.
  */
 kind: string, 
 /**
- * The account id, the agent id or the channel's id; `null` for `system`.
+ * The agent id or the channel's id; `null` for the owner and `system`.
  */
 id: string | null, 
 /**

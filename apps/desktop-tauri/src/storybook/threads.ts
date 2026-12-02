@@ -7,12 +7,7 @@ import type {
   RunView,
 } from '@jian/protocol';
 import { mocked } from 'storybook/test';
-import {
-  listChannelAccounts,
-  readMe,
-  readProactivity,
-  saveProactivity,
-} from '../platform/gatewayApi';
+import { listChannelAccounts, readProactivity, saveProactivity } from '../platform/gatewayApi';
 import { followThreads } from '../platform/gatewaySocket';
 import { listMachines } from '../platform/machinesApi';
 import { listAgentMcp, listMcpServers } from '../platform/mcpApi';
@@ -136,7 +131,6 @@ export function mockThreads(messages: MessageView[] = [], runs: RunView[] = []) 
     seq: 1,
     kind: 'dm',
     title: null,
-    createdBy: 'owner',
     origin: null,
     createdAt: at(0),
     lastMessageAt: null,
@@ -212,15 +206,6 @@ export function mockThreads(messages: MessageView[] = [], runs: RunView[] = []) 
     }),
     run: run('queued', { createdAt: at(901), updatedAt: at(901) }),
   }));
-  mocked(readMe).mockResolvedValue({
-    tenant: 'tenant-synthetic',
-    kind: 'owner',
-    subject: null,
-    accountId: null,
-    actsAs: 'member',
-    role: null,
-    mustChangePassword: false,
-  });
   const said = (id: string) => {
     const found = messages.find((one) => one.id === id);
     if (!found) throw new Error('there is no such message');

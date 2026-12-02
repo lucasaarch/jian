@@ -50,7 +50,7 @@
 //! yet. Each run lists those tables of the old database with their rows
 //! ([`ImportReport::not_imported`]); the issue that creates a domain's table adds its import
 //! here. (Profiles, sessions, contacts and messages do have one: the `agents`, `threads` and
-//! `messages` domains, which need the owner imported first; memories and projects, in the
+//! `messages` domains; memories and projects, in the
 //! `memories` and `projects` domains, schedules in `schedules`, skills in `skills` and the
 //! artifacts of sessions, with their versions and folders, in `artifacts`; the `WhatsApp` and
 //! Telegram channels, with their direct approved contacts, in `channels`, as accounts to pair
@@ -66,7 +66,6 @@ mod error;
 mod machines;
 mod memories;
 mod outcome;
-mod owner;
 mod providers;
 mod reader;
 mod run;

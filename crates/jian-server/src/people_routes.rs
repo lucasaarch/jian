@@ -1,8 +1,8 @@
 //! An agent's people: `/v1/agents/{id}/people*` and `/v1/agents/{id}/identity-requests*`.
 //!
-//! A person is what ONE agent knows, so every path starts at the agent: one the home does not have
-//! is a 404, and a person id of another agent is a 404 under this one. The panel confirms or declines an identity link here; the agent's own tool can only
-//! ask for it.
+//! A person is what ONE agent knows, so every path starts at the agent: one the home does not
+//! have is a 404, and a person id of another agent is a 404 under this one. The panel confirms or
+//! declines an identity link here; the agent's own tool can only ask for it.
 
 use axum::Json;
 use axum::extract::{Path, State};
@@ -15,8 +15,8 @@ use jian_store::{AgentId, Identity, LinkRequest, Person, PersonId, PersonRole, T
 
 use crate::AppState;
 use crate::auth::Principal;
-use crate::http::{Refusal, not_found, refuse, tenant_ctx};
-use crate::workspace::{acting, failure, seen_agent};
+use crate::http::{Refusal, not_found, refuse, require_owner, tenant_ctx};
+use crate::workspace::{failure, seen_agent};
 
 fn person_view(person: &Person) -> PersonView {
     PersonView {
@@ -71,7 +71,7 @@ async fn agent_of(
     principal: &Principal,
     id: String,
 ) -> Result<(TenantCtx, AgentId), Refusal> {
-    acting(principal)?;
+    require_owner(principal)?;
     let ctx = tenant_ctx(app, &principal.tenant).await?;
     let agent = seen_agent(app, &ctx, id).await?;
     Ok((ctx, agent))
@@ -104,7 +104,6 @@ pub(crate) async fn create(
     let (ctx, agent) = agent_of(&app, &principal, id).await?;
     let role = body.role.as_deref().map(role).transpose()?;
     let identities: Vec<Identity> = body.identities.iter().map(identity).collect();
-    let by = acting(&principal)?.to_string();
     let person = app
         .db
         .create_person(
@@ -113,7 +112,7 @@ pub(crate) async fn create(
             &body.name,
             role.unwrap_or(PersonRole::Known),
             &identities,
-            &by,
+            jian_store::LOCAL_OWNER,
         )
         .await
         .map_err(|e| failure(&e))?;
@@ -249,10 +248,9 @@ async fn decide(
     confirm: bool,
 ) -> Result<Json<IdentityRequestView>, Refusal> {
     let (ctx, agent) = agent_of(&app, &principal, id).await?;
-    let by = format!("account:{}", acting(&principal)?);
     let decided = app
         .db
-        .decide_identity_link(&ctx, &agent, &request, confirm, &by)
+        .decide_identity_link(&ctx, &agent, &request, confirm, "owner")
         .await
         .map_err(|e| failure(&e))?
         .ok_or_else(|| not_found("request"))?;

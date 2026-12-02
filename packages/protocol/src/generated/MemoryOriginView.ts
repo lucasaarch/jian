@@ -13,6 +13,7 @@ thread: string | null,
  */
 kind: string, 
 /**
- * Who was there: `member:<id>`, `agent:<id>` or `external:<id>`.
+ * Who was there: `agent:<id>` or `external:<id>`. A memory written before a home had one
+ * person may still name `member:<id>`; it means nothing now.
  */
 participants: Array<string>, };

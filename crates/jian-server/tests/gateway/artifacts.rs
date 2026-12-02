@@ -7,7 +7,7 @@ use std::time::Duration;
 use jian_protocol::client::{ClientRequest, ClientResponse, DeltaPayload, Topic};
 use serde_json::{Value, json};
 
-use super::accounts::{open_settings, start};
+use super::support::start;
 use super::support::{Client, Gateway, http_request};
 
 /// A request is one more of the address's attempts, and the clock is the test's: let it earn them
@@ -102,9 +102,9 @@ async fn thread_in_project(gateway: &Gateway, admin: &str) -> (String, String) {
 
 #[tokio::test]
 async fn whoever_is_signed_in_to_the_home_sees_and_changes_every_artifact() {
-    let (gateway, tenants) = start(open_settings()).await;
+    let (gateway, tenants) = start(jian_server::Settings::default()).await;
     let side = &tenants.a;
-    let (admin, x) = (&side.admin_session, &side.member_session);
+    let (admin, x) = (&side.session, &side.session);
     let (thread, project) = thread_in_project(&gateway, admin).await;
     let mine = artifact(
         &gateway,
@@ -155,8 +155,8 @@ async fn whoever_is_signed_in_to_the_home_sees_and_changes_every_artifact() {
 
 #[tokio::test]
 async fn edits_and_autosaves_make_versions_and_what_cannot_be_stored_is_a_400() {
-    let (gateway, tenants) = start(open_settings()).await;
-    let admin = &tenants.a.admin_session;
+    let (gateway, tenants) = start(jian_server::Settings::default()).await;
+    let admin = &tenants.a.session;
     let id = artifact(&gateway, admin, "hello world", json!({})).await;
     let base = format!("/v1/artifacts/{id}");
     let versions = || async {
@@ -231,9 +231,9 @@ async fn edits_and_autosaves_make_versions_and_what_cannot_be_stored_is_a_400() 
 
 #[tokio::test]
 async fn a_folder_is_changed_by_whoever_is_signed_in_and_deleting_it_keeps_its_artifacts() {
-    let (gateway, tenants) = start(open_settings()).await;
+    let (gateway, tenants) = start(jian_server::Settings::default()).await;
     let side = &tenants.a;
-    let (admin, x) = (&side.admin_session, &side.member_session);
+    let (admin, x) = (&side.session, &side.session);
     let folder = made(
         &gateway,
         x,
@@ -295,12 +295,12 @@ pub(super) async fn follow(client: &mut Client) {
 
 #[tokio::test]
 async fn the_home_hears_of_its_artifacts_on_one_feed() {
-    let (gateway, tenants) = start(open_settings()).await;
+    let (gateway, tenants) = start(jian_server::Settings::default()).await;
     let side = &tenants.a;
-    let admin = &side.admin_session;
-    let mut x = Client::open(gateway.addr, &side.member_session).await;
+    let admin = &side.session;
+    let mut x = Client::open(gateway.addr, &side.session).await;
     let mut boss = Client::open(gateway.addr, admin).await;
-    let mut other = Client::open(gateway.addr, &tenants.b.admin_session).await;
+    let mut other = Client::open(gateway.addr, &tenants.b.session).await;
     for client in [&mut x, &mut boss, &mut other] {
         follow(client).await;
     }
@@ -345,17 +345,17 @@ async fn the_home_hears_of_its_artifacts_on_one_feed() {
 
 #[tokio::test]
 async fn artifacts_and_folders_of_the_other_tenant_are_out_of_reach() {
-    let (gateway, tenants) = start(open_settings()).await;
+    let (gateway, tenants) = start(jian_server::Settings::default()).await;
     for (actor, victim) in tenants.crossings() {
-        let theirs = artifact(&gateway, &victim.admin_session, "theirs", json!({})).await;
+        let theirs = artifact(&gateway, &victim.session, "theirs", json!({})).await;
         let folder = made(
             &gateway,
-            &victim.admin_session,
+            &victim.session,
             "/v1/artifact-folders",
             json!({ "name": "theirs" }),
         )
         .await;
-        let token = &actor.admin_session;
+        let token = &actor.session;
         let never = sweep(&gateway, token, "art_never").await;
         assert!(never.iter().all(|s| *s == 404), "{never:?}");
         assert_eq!(sweep(&gateway, token, &theirs).await, never);
@@ -384,7 +384,7 @@ async fn artifacts_and_folders_of_the_other_tenant_are_out_of_reach() {
             &gateway,
             "GET",
             &format!("/v1/artifacts/{theirs}"),
-            &victim.admin_session,
+            &victim.session,
             None,
         )
         .await;

@@ -25,11 +25,6 @@ pub struct AgentSummary {
     /// A picture, as an address or a small data URL, or a bot the panel draws (`bot:` and its
     /// parts as a query string). The gateway keeps it as it came.
     pub avatar: Option<String>,
-    /// The account that made it.
-    pub created_by: String,
-    /// Whether the caller may change and archive it: always, since whoever is signed in to a home
-    /// manages everything in it.
-    pub can_manage: bool,
     /// What it was made to be, as `CreateAgentRequest` names it; it never changes. `null` for one
     /// made without a role.
     pub role: Option<String>,
@@ -122,8 +117,6 @@ pub struct ThreadSummary {
     pub kind: String,
     /// A title, when it has one.
     pub title: Option<String>,
-    /// The account that started it; `null` for a channel conversation.
-    pub created_by: Option<String>,
     /// Where a channel thread comes from.
     pub origin: Option<ThreadOrigin>,
     /// When it was made, UTC ISO 8601.
@@ -228,9 +221,9 @@ pub enum MessagePartView {
 #[cfg_attr(feature = "ts-export", ts(export))]
 #[serde(rename_all = "camelCase")]
 pub struct AuthorView {
-    /// `member`, `agent`, `external` or `system`.
+    /// `member` (the home's owner), `agent`, `external` or `system`.
     pub kind: String,
-    /// The account id, the agent id or the channel's id; `null` for `system`.
+    /// The agent id or the channel's id; `null` for the owner and `system`.
     pub id: Option<String>,
     /// The name a channel showed, for `external`.
     pub label: Option<String>,
@@ -334,7 +327,7 @@ pub struct PostedMessage {
     pub run: Option<RunView>,
 }
 
-/// `PATCH /v1/threads/{id}/messages/{messageId}`: the author's, as a member.
+/// `PATCH /v1/threads/{id}/messages/{messageId}`: a message the owner wrote.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[cfg_attr(feature = "ts-export", ts(export))]
 #[serde(rename_all = "camelCase")]

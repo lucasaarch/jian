@@ -30,8 +30,6 @@ const meta = {
       name: 'Mira',
       description: 'A thoughtful partner for everyday work.',
       avatar: 'bot:shape=cat&color=mint&eyes=wide&iris=black&hat=none&glasses=none',
-      createdBy: 'owner-synthetic',
-      canManage: true,
       role: 'developer',
       instructions: null,
       archived: false,

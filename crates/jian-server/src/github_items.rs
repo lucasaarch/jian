@@ -36,9 +36,9 @@ use crate::AppState;
 use crate::auth::Principal;
 use crate::connector_accounts::view;
 use crate::github::check_review_agent;
-use crate::http::{Refusal, not_found, tenant_ctx};
+use crate::http::{Refusal, not_found, require_owner, tenant_ctx};
 use crate::item_threads::{self, agent_of, bad, clean_note, reaches};
-use crate::workspace::{acting, failure};
+use crate::workspace::failure;
 
 /// GitHub's own MCP server.
 const OFFICIAL_MCP_URL: &str = "https://api.githubcopilot.com/mcp/";
@@ -68,7 +68,7 @@ pub(crate) async fn create_mcp(
     Path(id): Path<String>,
     Json(body): Json<CreateGithubMcpRequest>,
 ) -> Result<(StatusCode, Json<ConnectorAccountView>), Refusal> {
-    let caller = acting(&principal)?;
+    require_owner(&principal)?;
     let ctx = tenant_ctx(&app, &principal.tenant).await?;
     let installation = installation(&app, &ctx, &id).await?;
     let url = body.url.as_deref().unwrap_or(OFFICIAL_MCP_URL);
@@ -98,7 +98,6 @@ pub(crate) async fn create_mcp(
         .db
         .create_connector_account(
             &ctx,
-            &caller,
             &NewConnectorAccount {
                 plugin: MCP_ID.to_owned(),
                 kind: "server".to_owned(),
@@ -129,7 +128,7 @@ pub(crate) async fn set_review_agent(
     Path(id): Path<String>,
     Json(body): Json<SetGithubReviewAgentRequest>,
 ) -> Result<Json<ConnectorAccountView>, Refusal> {
-    acting(&principal)?;
+    require_owner(&principal)?;
     let ctx = tenant_ctx(&app, &principal.tenant).await?;
     let installation = installation(&app, &ctx, &id).await?;
     let agent = body.agent_id.as_deref().filter(|a| !a.is_empty());
@@ -220,7 +219,7 @@ pub(crate) async fn create_thread(
     principal: Principal,
     Json(body): Json<CreateGithubThreadRequest>,
 ) -> Result<(StatusCode, Json<GithubThreadView>), Refusal> {
-    let caller = acting(&principal)?;
+    require_owner(&principal)?;
     let ctx = tenant_ctx(&app, &principal.tenant).await?;
     let installation = installation(&app, &ctx, &body.account_id).await?;
     let agent = agent_of(&app, &ctx, &installation, &body.agent_id).await?;
@@ -238,7 +237,7 @@ pub(crate) async fn create_thread(
     }
     let note = clean_note(body.note.as_deref());
     let title = format!("{} #{}", body.repo, body.number);
-    let thread = item_threads::create(&app, &ctx, &caller, &agent, title).await?;
+    let thread = item_threads::create(&app, &ctx, &agent, title).await?;
     let link = GithubThreadLink {
         thread: thread.id.clone(),
         account: installation.id.clone(),
@@ -252,7 +251,7 @@ pub(crate) async fn create_thread(
         .await
         .map_err(|e| failure(&e))?;
     let text = opening(&installation.name, &link, note.as_deref());
-    item_threads::open(&app, &ctx, &caller, &thread, text).await?;
+    item_threads::open(&app, &ctx, &thread, text).await?;
     Ok((StatusCode::CREATED, Json(thread_item(&link))))
 }
 
@@ -273,7 +272,7 @@ pub(crate) async fn list_threads(
     principal: Principal,
     Query(query): Query<ItemQuery>,
 ) -> Result<Json<GithubThreadsView>, Refusal> {
-    acting(&principal)?;
+    require_owner(&principal)?;
     let ctx = tenant_ctx(&app, &principal.tenant).await?;
     let installation = installation(&app, &ctx, &query.account_id).await?;
     let linked = app

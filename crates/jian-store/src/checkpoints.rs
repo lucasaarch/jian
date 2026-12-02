@@ -2,7 +2,7 @@
 //! above its latest checkpoint; the checkpoints; and the claim that keeps one compaction per
 //! thread at a time.
 //!
-//! These calls act as the agent's runtime, not as a member: they take a [`ThreadId`] and trust the
+//! These calls act as the agent's runtime, not as the owner: they take a [`ThreadId`] and trust the
 //! caller to have been given it by something that checked access. No route reaches them.
 
 use jian_core::MessagePart;
@@ -137,7 +137,7 @@ struct CheckpointRow {
 pub struct PersonWords {
     /// The words.
     pub text: String,
-    /// They came through an outside channel, from someone who is no member of the workspace.
+    /// They came through an outside channel, from someone outside the home.
     pub outside: bool,
 }
 

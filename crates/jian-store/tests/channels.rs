@@ -4,13 +4,9 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use jian_store::{
-    AccountId, AgentId, ChannelStatus, Database, LegacyChannelAccount, NewAgent, PersonRole, Sender,
+    AgentId, ChannelStatus, Database, LegacyChannelAccount, NewAgent, PersonRole, Sender,
 };
 use jian_testkit::{Side, TestDb, TwoTenants};
-
-fn maker(side: &Side) -> AccountId {
-    side.admin.account_id.clone()
-}
 
 async fn agent(db: &Database, side: &Side) -> AgentId {
     let new = NewAgent {
@@ -20,10 +16,7 @@ async fn agent(db: &Database, side: &Side) -> AgentId {
         instructions: String::new(),
         avatar: None,
     };
-    db.create_agent(&side.ctx, &maker(side), &new)
-        .await
-        .unwrap()
-        .id
+    db.create_agent(&side.ctx, &new).await.unwrap().id
 }
 
 #[tokio::test]
@@ -33,13 +26,13 @@ async fn the_first_number_sticks_until_the_account_is_disconnected() {
     let db = &test.db;
     let bot = agent(db, &side).await;
     let made = db
-        .create_channel_account(&side.ctx, &maker(&side), &bot, "whatsapp", None)
+        .create_channel_account(&side.ctx, &bot, "whatsapp", None)
         .await
         .unwrap();
     assert_eq!(made.status, ChannelStatus::NeedsPairing);
     // One account per agent and provider.
     assert!(
-        db.create_channel_account(&side.ctx, &maker(&side), &bot, "whatsapp", None)
+        db.create_channel_account(&side.ctx, &bot, "whatsapp", None)
             .await
             .is_err()
     );
@@ -74,7 +67,7 @@ async fn an_unknown_sender_stays_unknown_and_the_owner_number_is_the_creator() {
     let db = &test.db;
     let bot = agent(db, &side).await;
     let acct = db
-        .create_channel_account(&side.ctx, &maker(&side), &bot, "whatsapp", Some("999@s"))
+        .create_channel_account(&side.ctx, &bot, "whatsapp", Some("999@s"))
         .await
         .unwrap();
 
@@ -103,17 +96,8 @@ async fn the_old_jians_account_comes_over_once_and_asks_to_be_paired_again() {
         approved: vec![("444@s".to_owned(), Some("Bia".to_owned()))],
         token: None,
     };
-    let by = &side.admin.account_id;
-    assert!(
-        db.import_channel_account(&side.ctx, by, &legacy)
-            .await
-            .unwrap()
-    );
-    assert!(
-        !db.import_channel_account(&side.ctx, by, &legacy)
-            .await
-            .unwrap()
-    );
+    assert!(db.import_channel_account(&side.ctx, &legacy).await.unwrap());
+    assert!(!db.import_channel_account(&side.ctx, &legacy).await.unwrap());
 
     let accounts = db.channel_accounts_of(&side.ctx, &bot).await.unwrap();
     assert_eq!(accounts.len(), 1);

@@ -17,12 +17,12 @@ use serde_json::json;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpStream;
 
-use super::accounts::start;
 use super::github::{agent, call, inbox};
 use super::linear::{
     DESCRIPTION, ISSUE, ORG, OTHER_ISSUE, TITLE, WEBHOOK_SECRET, public_settings, serve, signed_in,
     signed_in_with,
 };
+use super::support::start;
 use super::support::{Gateway, stop};
 
 const SECRET_B: &str = "lin_whsec_of_the_other_workspace";
@@ -110,10 +110,7 @@ async fn a_delivery_only_reaches_the_workspace_and_account_whose_secret_signed_i
     let (gateway, tenants) = start(public_settings()).await;
     let runner = gateway.run_jobs(registry()).await;
     let (base, _) = serve().await;
-    let (token_a, token_b) = (
-        tenants.a.admin_session.as_str(),
-        tenants.b.admin_session.as_str(),
-    );
+    let (token_a, token_b) = (tenants.a.session.as_str(), tenants.b.session.as_str());
     signed_in(&gateway, token_a, &base, "Acme").await;
     signed_in_with(&gateway, token_b, (&base, "Acme"), SECRET_B).await;
     let (agent_a, agent_b) = (
@@ -201,7 +198,7 @@ async fn an_issues_news_goes_to_the_thread_started_from_it_and_to_no_other() {
     let (gateway, tenants) = start(public_settings()).await;
     let runner = gateway.run_jobs(registry()).await;
     let (base, _) = serve().await;
-    let token = tenants.a.admin_session.as_str();
+    let token = tenants.a.session.as_str();
     let account = signed_in(&gateway, token, &base, "Acme").await;
     let (helper, watcher) = (
         agent(&gateway, token).await,

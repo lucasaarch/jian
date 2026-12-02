@@ -2,29 +2,19 @@
 //! switch. `local-process` and `multi-tenant` are shown in their owning tests.
 
 use jian_server::ROUTES;
-#[cfg(any(
-    feature = "local",
-    not(feature = "public-artifacts"),
-    all(feature = "multi-user", not(feature = "email-invitations"))
-))]
-use serde_json::Value;
-use serde_json::json;
+#[cfg(any(feature = "local", not(feature = "public-artifacts")))]
+use serde_json::{Value, json};
 
-use super::accounts::{open_settings, start};
+use super::support::http_get;
+use super::support::start;
 #[cfg(not(feature = "public-artifacts"))]
-use super::support::http_request;
-use super::support::{http_get, http_post};
+use super::support::{http_post, http_request};
 
 const CAPABILITY_ROUTES: &[(&str, bool)] = &[
     ("GET / (self-hosted web panel)", cfg!(feature = "web-panel")),
     (
         "GET /assets/{*path} (self-hosted web panel)",
         cfg!(feature = "web-panel"),
-    ),
-    ("/v1/auth/magic-link", cfg!(feature = "email-login")),
-    (
-        "/v1/invites/{id}/resend",
-        cfg!(feature = "email-invitations"),
     ),
     (
         "/v1/artifacts/{id}/password",
@@ -35,7 +25,6 @@ const CAPABILITY_ROUTES: &[(&str, bool)] = &[
         cfg!(feature = "public-artifacts"),
     ),
     ("/v1/public/artifacts/", cfg!(feature = "public-artifacts")),
-    ("/v1/auth/github/start", cfg!(feature = "github-login")),
     ("/v1/github/apps/manifest", cfg!(feature = "github-app")),
     (
         "/v1/public/linear/webhook/",
@@ -47,7 +36,6 @@ const CAPABILITY_ROUTES: &[(&str, bool)] = &[
         "/v1/public/slack/events",
         cfg!(feature = "slack-events-api"),
     ),
-    ("/v1/members", cfg!(feature = "multi-user")),
     ("/v1/machines/connect", cfg!(feature = "machines")),
     (
         "/v1/threads/{id}/agents/{agent_id}/machine",
@@ -59,7 +47,7 @@ const CAPABILITY_ROUTES: &[(&str, bool)] = &[
 #[cfg(feature = "web-panel")]
 #[tokio::test]
 async fn self_hosted_panel_serves_assets_and_keeps_api_misses_as_404s() {
-    let (gateway, _tenants) = start(open_settings()).await;
+    let (gateway, _tenants) = start(jian_server::Settings::default()).await;
     let (status, html) = http_get(gateway.addr, "/", None).await;
     assert_eq!(status, 200, "{html}");
     assert!(html.contains("Jian"), "{html}");
@@ -108,7 +96,7 @@ async fn self_hosted_panel_serves_assets_and_keeps_api_misses_as_404s() {
 #[cfg(not(feature = "web-panel"))]
 #[tokio::test]
 async fn panel_is_not_served_by_editions_without_web_panel() {
-    let (gateway, _tenants) = start(open_settings()).await;
+    let (gateway, _tenants) = start(jian_server::Settings::default()).await;
     let (status, body) = http_get(gateway.addr, "/", None).await;
     assert_eq!(status, 404, "{body}");
     gateway.stop().await;
@@ -123,7 +111,7 @@ async fn routes_are_present_only_with_their_capabilities() {
             "{part}"
         );
     }
-    let (gateway, _tenants) = start(open_settings()).await;
+    let (gateway, _tenants) = start(jian_server::Settings::default()).await;
     // A public artifact route exists only with its capability.
     let (status, body) = http_get(gateway.addr, "/v1/public/artifacts/nothing", None).await;
     assert_eq!(status, 404, "{body}");
@@ -132,20 +120,12 @@ async fn routes_are_present_only_with_their_capabilities() {
         cfg!(feature = "public-artifacts"),
         "{body}"
     );
-    let (status, body) = http_post(
-        gateway.addr,
-        "/v1/auth/magic-link",
-        None,
-        &json!({ "email": "nobody@example.test" }),
-    )
-    .await;
-    assert_eq!(status, 404, "{body}");
     gateway.stop().await;
 }
 
 #[tokio::test]
 async fn desktop_webview_cors_is_limited_to_known_origins() {
-    let (gateway, _tenants) = start(open_settings()).await;
+    let (gateway, _tenants) = start(jian_server::Settings::default()).await;
     let client = reqwest::Client::new();
     let url = format!("http://{}/health", gateway.addr);
 
@@ -367,7 +347,7 @@ async fn local_api_uses_internal_owner_without_a_bearer_token() {
     let agents: Value = listed_agents.json().await.unwrap();
     assert_eq!(agents["items"][0]["name"], "Mira");
 
-    // Who it says the caller writes as is who what they write is by, and so who may change it.
+    // The local owner is the home's owner: what they write is theirs, and they may change it.
     let root = format!("http://{}/v1", gateway.addr);
     let ask = async |request: reqwest::RequestBuilder| {
         let response = request.send().await.unwrap();
@@ -375,7 +355,7 @@ async fn local_api_uses_internal_owner_without_a_bearer_token() {
         response.json::<Value>().await.unwrap()
     };
     let me = ask(client.get(format!("{root}/me"))).await;
-    assert_eq!(me["accountId"], Value::Null);
+    assert_eq!(me["kind"], "owner");
     let said = json!({ "parts": [{ "type": "text", "text": "hi" }] });
     let agent = json!({ "name": "Pear" });
     let agent = ask(client.post(format!("{root}/agents")).json(&agent)).await;
@@ -383,7 +363,7 @@ async fn local_api_uses_internal_owner_without_a_bearer_token() {
     let thread = ask(client.post(format!("{root}/threads")).json(&thread)).await;
     let messages = format!("{root}/threads/{}/messages", thread["id"].as_str().unwrap());
     let posted = ask(client.post(&messages).json(&said)).await;
-    assert_eq!(posted["author"]["id"], me["actsAs"]);
+    assert_eq!(posted["author"]["kind"], "member");
     let own = format!("{messages}/{}", posted["id"].as_str().unwrap());
     assert_ne!(
         ask(client.patch(&own).json(&said)).await["editedAt"],
@@ -396,8 +376,8 @@ async fn local_api_uses_internal_owner_without_a_bearer_token() {
 #[cfg(not(feature = "public-artifacts"))]
 #[tokio::test]
 async fn without_public_artifacts_an_artifact_cannot_be_shared_by_an_external_link() {
-    let (gateway, tenants) = start(open_settings()).await;
-    let session = tenants.a.admin_session.as_str();
+    let (gateway, tenants) = start(jian_server::Settings::default()).await;
+    let session = tenants.a.session.as_str();
     let (status, body) = http_post(
         gateway.addr,
         "/v1/artifacts",
@@ -422,32 +402,5 @@ async fn without_public_artifacts_an_artifact_cannot_be_shared_by_an_external_li
     let shared: Value = serde_json::from_str(&body).unwrap();
     assert_eq!(shared["visibility"], "owner");
     assert!(shared["url"].is_null(), "{body}");
-    gateway.stop().await;
-}
-
-#[cfg(all(feature = "multi-user", not(feature = "email-invitations")))]
-#[tokio::test]
-async fn without_email_invitations_an_invitation_is_a_token_to_copy() {
-    let (gateway, tenants) = start(open_settings()).await;
-    let session = tenants.a.admin_session.as_str();
-    let invite = async |send: Value| {
-        let mut body = json!({ "email": "new@example.test", "role": "member" });
-        if !send.is_null() {
-            body["send"] = send;
-        }
-        http_post(gateway.addr, "/v1/invites", Some(session), &body).await
-    };
-    let (status, body) = invite(json!(true)).await;
-    assert_eq!(status, 409, "{body}");
-    assert!(body.contains("public_url_missing"), "{body}");
-
-    let (status, body) = invite(Value::Null).await;
-    assert_eq!(status, 201, "{body}");
-    let made: Value = serde_json::from_str(&body).unwrap();
-    assert!(
-        made["token"].as_str().is_some_and(|t| !t.is_empty()),
-        "{body}"
-    );
-    assert!(made["link"].is_null(), "{body}");
     gateway.stop().await;
 }

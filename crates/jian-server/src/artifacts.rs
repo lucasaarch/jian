@@ -14,8 +14,8 @@ use jian_protocol::artifacts::{
     EditArtifactRequest, SaveArtifactRequest, UpdateArtifactRequest,
 };
 use jian_store::{
-    AccountId, Artifact, ArtifactActor, ArtifactFilter, ArtifactFolderId, ArtifactId,
-    ArtifactVersion, NewArtifact, ProjectId, TenantCtx, ThreadId,
+    Artifact, ArtifactActor, ArtifactFilter, ArtifactFolderId, ArtifactId, ArtifactVersion,
+    NewArtifact, ProjectId, TenantCtx, ThreadId,
 };
 use serde::Deserialize;
 
@@ -25,8 +25,8 @@ use crate::artifact_events::{
     version_info_view, version_view,
 };
 use crate::auth::Principal;
-use crate::http::{Refusal, not_found, refuse, tenant_ctx};
-use crate::workspace::{DEFAULT_PAGE, acting, cursor, failure};
+use crate::http::{Refusal, not_found, refuse, require_owner, tenant_ctx};
+use crate::workspace::{DEFAULT_PAGE, cursor, failure};
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -57,24 +57,21 @@ fn kind_of(text: &str) -> Result<ArtifactKind, Refusal> {
     })
 }
 
-/// What a route needs to answer: the caller, and the tenant they act in.
-async fn caller(app: &AppState, principal: &Principal) -> Result<(AccountId, TenantCtx), Refusal> {
-    Ok((
-        acting(principal)?,
-        tenant_ctx(app, &principal.tenant).await?,
-    ))
+/// The home a route acts in, once the caller is known to be its owner.
+async fn home(app: &AppState, principal: &Principal) -> Result<TenantCtx, Refusal> {
+    require_owner(principal)?;
+    tenant_ctx(app, &principal.tenant).await
 }
 
 async fn detail(
     app: &AppState,
     ctx: &TenantCtx,
-    account: &AccountId,
     artifact: &Artifact,
     version: Option<i32>,
 ) -> Result<ArtifactDetail, Refusal> {
     let version = app
         .db
-        .artifact_version(ctx, ArtifactActor::Member(account), &artifact.id, version)
+        .artifact_version(ctx, ArtifactActor::Owner, &artifact.id, version)
         .await
         .map_err(|e| failure(&e))?
         .ok_or_else(|| not_found("artifact version"))?;
@@ -90,7 +87,7 @@ pub(crate) async fn list(
     principal: Principal,
     Query(query): Query<ListQuery>,
 ) -> Result<Json<ArtifactsPage>, Refusal> {
-    let (account, ctx) = caller(&app, &principal).await?;
+    let ctx = home(&app, &principal).await?;
     let before = cursor(query.cursor.as_deref())?;
     let filter = ArtifactFilter {
         thread: query.thread_id.map(ThreadId::new),
@@ -105,7 +102,7 @@ pub(crate) async fn list(
         .db
         .list_artifacts(
             &ctx,
-            ArtifactActor::Member(&account),
+            ArtifactActor::Owner,
             &filter,
             before,
             query.limit.unwrap_or(DEFAULT_PAGE),
@@ -124,7 +121,7 @@ pub(crate) async fn create(
     principal: Principal,
     Json(body): Json<CreateArtifactRequest>,
 ) -> Result<(StatusCode, Json<ArtifactDetail>), Refusal> {
-    let (account, ctx) = caller(&app, &principal).await?;
+    let ctx = home(&app, &principal).await?;
     let kind = kind_of(&body.kind)?;
     app.db
         .check_disk_quota(&ctx)
@@ -134,7 +131,7 @@ pub(crate) async fn create(
         .db
         .create_artifact(
             &ctx,
-            ArtifactActor::Member(&account),
+            ArtifactActor::Owner,
             &NewArtifact {
                 kind,
                 title: body.title,
@@ -147,7 +144,7 @@ pub(crate) async fn create(
         .map_err(|e| failure(&e))?
         .ok_or_else(|| not_found("thread or project"))?;
     announce_created(&app, &ctx, &artifact).await;
-    let detail = detail(&app, &ctx, &account, &artifact, None).await?;
+    let detail = detail(&app, &ctx, &artifact, None).await?;
     Ok((StatusCode::CREATED, Json(detail)))
 }
 
@@ -158,16 +155,14 @@ pub(crate) async fn get(
     Path(id): Path<String>,
     Query(query): Query<VersionQuery>,
 ) -> Result<Json<ArtifactDetail>, Refusal> {
-    let (account, ctx) = caller(&app, &principal).await?;
+    let ctx = home(&app, &principal).await?;
     let artifact = app
         .db
-        .artifact(&ctx, ArtifactActor::Member(&account), &ArtifactId::new(id))
+        .artifact(&ctx, ArtifactActor::Owner, &ArtifactId::new(id))
         .await
         .map_err(|e| failure(&e))?
         .ok_or_else(|| not_found("artifact"))?;
-    Ok(Json(
-        detail(&app, &ctx, &account, &artifact, query.version).await?,
-    ))
+    Ok(Json(detail(&app, &ctx, &artifact, query.version).await?))
 }
 
 /// `PATCH /v1/artifacts/{id}`: title, folder and pin.
@@ -177,7 +172,7 @@ pub(crate) async fn update(
     Path(id): Path<String>,
     Json(body): Json<UpdateArtifactRequest>,
 ) -> Result<Json<jian_protocol::artifacts::ArtifactView>, Refusal> {
-    let (account, ctx) = caller(&app, &principal).await?;
+    let ctx = home(&app, &principal).await?;
     let id = ArtifactId::new(id);
     let gone = || not_found("artifact");
     let mut latest: Option<Artifact> = None;
@@ -215,7 +210,7 @@ pub(crate) async fn update(
         }
         None => app
             .db
-            .artifact(&ctx, ArtifactActor::Member(&account), &id)
+            .artifact(&ctx, ArtifactActor::Owner, &id)
             .await
             .map_err(|e| failure(&e))?
             .ok_or_else(gone)?,
@@ -229,11 +224,11 @@ pub(crate) async fn delete(
     principal: Principal,
     Path(id): Path<String>,
 ) -> Result<StatusCode, Refusal> {
-    let (account, ctx) = caller(&app, &principal).await?;
+    let ctx = home(&app, &principal).await?;
     let id = ArtifactId::new(id);
     let artifact = app
         .db
-        .artifact(&ctx, ArtifactActor::Member(&account), &id)
+        .artifact(&ctx, ArtifactActor::Owner, &id)
         .await
         .map_err(|e| failure(&e))?
         .ok_or_else(|| not_found("artifact"))?;
@@ -255,10 +250,10 @@ pub(crate) async fn versions(
     principal: Principal,
     Path(id): Path<String>,
 ) -> Result<Json<ArtifactVersionsList>, Refusal> {
-    let (account, ctx) = caller(&app, &principal).await?;
+    let ctx = home(&app, &principal).await?;
     let items = app
         .db
-        .artifact_versions(&ctx, ArtifactActor::Member(&account), &ArtifactId::new(id))
+        .artifact_versions(&ctx, ArtifactActor::Owner, &ArtifactId::new(id))
         .await
         .map_err(|e| failure(&e))?
         .ok_or_else(|| not_found("artifact"))?;
@@ -271,12 +266,11 @@ pub(crate) async fn versions(
 async fn written(
     app: &AppState,
     ctx: &TenantCtx,
-    account: &AccountId,
     version: ArtifactVersion,
 ) -> Result<Json<ArtifactDetail>, Refusal> {
     let artifact = app
         .db
-        .artifact(ctx, ArtifactActor::Member(account), &version.artifact)
+        .artifact(ctx, ArtifactActor::Owner, &version.artifact)
         .await
         .map_err(|e| failure(&e))?
         .ok_or_else(|| not_found("artifact"))?;
@@ -295,12 +289,11 @@ pub(crate) async fn save(
     Path(id): Path<String>,
     Json(body): Json<SaveArtifactRequest>,
 ) -> Result<Json<ArtifactDetail>, Refusal> {
-    let (account, ctx) = caller(&app, &principal).await?;
+    let ctx = home(&app, &principal).await?;
     let version = app
         .db
         .save_artifact(
             &ctx,
-            &account,
             &ArtifactId::new(id),
             &body.content,
             body.edit_key.as_deref(),
@@ -308,7 +301,7 @@ pub(crate) async fn save(
         .await
         .map_err(|e| failure(&e))?
         .ok_or_else(|| not_found("artifact"))?;
-    written(&app, &ctx, &account, version).await
+    written(&app, &ctx, version).await
 }
 
 /// `POST /v1/artifacts/{id}/edits`: exact-text edits to the latest source, all or nothing.
@@ -318,7 +311,7 @@ pub(crate) async fn edit(
     Path(id): Path<String>,
     Json(body): Json<EditArtifactRequest>,
 ) -> Result<Json<ArtifactDetail>, Refusal> {
-    let (account, ctx) = caller(&app, &principal).await?;
+    let ctx = home(&app, &principal).await?;
     if body.edits.len() > MAX_SOURCE_EDITS {
         return Err(invalid("too many edits at once"));
     }
@@ -332,16 +325,11 @@ pub(crate) async fn edit(
         .collect();
     let version = app
         .db
-        .edit_artifact(
-            &ctx,
-            ArtifactActor::Member(&account),
-            &ArtifactId::new(id),
-            &edits,
-        )
+        .edit_artifact(&ctx, ArtifactActor::Owner, &ArtifactId::new(id), &edits)
         .await
         .map_err(|e| failure(&e))?
         .ok_or_else(|| not_found("artifact"))?;
-    written(&app, &ctx, &account, version).await
+    written(&app, &ctx, version).await
 }
 
 /// `POST /v1/artifacts/{id}/duplicate`: a copy of the latest version, the caller's own.
@@ -350,14 +338,14 @@ pub(crate) async fn duplicate(
     principal: Principal,
     Path(id): Path<String>,
 ) -> Result<(StatusCode, Json<ArtifactDetail>), Refusal> {
-    let (account, ctx) = caller(&app, &principal).await?;
+    let ctx = home(&app, &principal).await?;
     app.db
         .check_disk_quota(&ctx)
         .await
         .map_err(|e| failure(&e))?;
     let (artifact, version) = app
         .db
-        .duplicate_artifact(&ctx, &account, &ArtifactId::new(id))
+        .duplicate_artifact(&ctx, &ArtifactId::new(id))
         .await
         .map_err(|e| failure(&e))?
         .ok_or_else(|| not_found("artifact"))?;

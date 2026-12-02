@@ -41,20 +41,14 @@
 //! loop, the handlers and the drain are `jian-server`'s. Jobs of the old Node gateway's pg-boss
 //! are not imported.
 //!
-//! # Accounts, credentials and members
+//! # Sessions
 //!
-//! One person is one account in `platform.accounts`, outside any tenant. How they sign in is a row
-//! of `platform.credentials` per way ([`CredentialKind`]; only the password has code, as an
-//! argon2id hash that `jian-auth` makes and checks). Which workspaces they open, and as what
-//! ([`Role`]), is a row of `platform.members`: the same account may be a member of many tenants.
-//! Nobody signs themselves up here: a member is added by an admin ([`Database::add_member`]),
-//! comes in by an [invitation](Database::create_invite), or is the tenant's first admin
-//! ([`Database::add_first_admin`], which is also what the import of the old Jian calls).
-//! [`Database::start_session`] writes the session of a person who has proved who they are: a
-//! token of kind `session` in `platform.api_tokens` that expires, opens ONE tenant and ends when
-//! the person signs out, changes their password, is reset or is disabled. Members and invitations
-//! are filtered by the tenant of the caller's token on every statement; that filter is their
-//! isolation, and the isolation tests cover it.
+//! The gateway knows homes and their tokens, not people. Who a person is lives elsewhere: in the
+//! Cloud, in the control plane, which asks for a home's session with [`Database::start_session`]
+//! once the person has signed in there and cuts every session of a home with
+//! [`Database::revoke_sessions`]; in a self-hosted install there is one owner, who holds the
+//! owner token. A session is a token of kind `session` in `platform.api_tokens` that expires,
+//! opens ONE tenant and acts as its owner, like the owner token does.
 //!
 //! # Import markers
 //!
@@ -121,7 +115,6 @@
 //! The embedded server's user is a superuser. An external one must be able to create roles
 //! (`CREATEROLE`) and own the database: it creates, grants and drops the tenant roles.
 
-mod accounts;
 mod agent_config;
 mod agent_events;
 mod agents;
@@ -138,7 +131,6 @@ mod channels;
 mod checkpoints;
 mod connector_choices;
 mod connectors;
-mod credentials;
 mod database;
 mod devices;
 #[cfg(feature = "embedded")]
@@ -149,7 +141,6 @@ mod github_reviews;
 mod github_threads;
 mod identity_links;
 mod imports;
-mod invites;
 mod jobs;
 mod legacy;
 mod legacy_artifacts;
@@ -158,9 +149,7 @@ mod legacy_schedules;
 mod legacy_skills;
 mod legacy_threads;
 mod linear_threads;
-mod logins;
 mod machines;
-mod members;
 mod memories;
 mod memory_links;
 mod memory_recall;
@@ -199,7 +188,6 @@ mod tool_loads;
 mod tool_results;
 mod usage;
 
-pub use accounts::{Account, NewAccount, default_name, normalize_email};
 pub use agent_config::AgentModel;
 pub use agent_events::{
     AgentEvent, BUDGET_WINDOW_MS, BudgetKind, BudgetLimits, DEFAULT_PROACTIVE_RUNS_PER_DAY,
@@ -239,7 +227,6 @@ pub use connectors::{
     ConnectorAccount, ConnectorAccountId, ConnectorAccountPatch, ConnectorScope, LegacyConnector,
     MAX_CONNECTOR_AGENTS, MAX_CONNECTOR_NAME_CHARS, NewConnectorAccount, connector_secret_owner,
 };
-pub use credentials::{CredentialKind, PasswordCredential};
 pub use database::{Database, DatabaseHealth, DatabaseSource, DatabaseUrl};
 pub use devices::Device;
 pub use error::StoreError;
@@ -247,10 +234,6 @@ pub use gate::{TenantLimits, TenantTx};
 pub use github_threads::GithubThreadLink;
 pub use identity_links::{Asked, LinkRequest};
 pub use imports::{ImportMarker, ImportResult, ImportStatus};
-pub use invites::{
-    Accepted, Invite, InviteStatus, InviteTarget, IssuedInvite, MAX_INVITE_TOKEN_LEN, SendOutcome,
-    SendStatus,
-};
 pub use jobs::{
     Enqueued, Failure, Job, JobId, JobState, JobWakeups, MAX_ATTEMPTS, MAX_ERROR_CHARS,
     MAX_PAYLOAD_BYTES, NewJob, PURGE_BATCH, RetryPolicy,
@@ -264,11 +247,7 @@ pub use legacy_schedules::LegacySchedule;
 pub use legacy_skills::LegacySkill;
 pub use legacy_threads::{LegacyAgent, LegacyChat, LegacyMessage, LegacyThread};
 pub use linear_threads::LinearThreadLink;
-pub use logins::{
-    GithubLink, LiveLoginLink, LoginPurpose, MAX_LOGIN_VALUE_LEN, NewLoginState, UsedLoginState,
-};
 pub use machines::{MAX_PAGE, Machine, MachineReport, Page};
-pub use members::{AddedMember, LOCAL_OWNER, Member, NewMember, Role};
 pub use memories::{
     MAX_FLASH_HOURS, MAX_MEMORY_CHARS, MAX_MEMORY_KEY, MAX_MEMORY_LINKS, MAX_MEMORY_PAGE, Memory,
     MemoryOrigin, MemoryPage, MemoryQuery, MemoryWrite, OriginKind, RecallScope,
@@ -313,7 +292,7 @@ pub use schedules::{
     When,
 };
 pub use schema_version::{SchemaState, TenantVersion};
-pub use sessions::{LoginCandidate, NewSession};
+pub use sessions::NewSession;
 pub use skills::{
     AgentSkills, MAX_LIBRARY_SKILLS, MAX_SKILL_NAME_CHARS, MAX_SKILL_REQUIRED_TOOLS,
     MAX_SKILL_TOOL_CHARS, Skill, SkillDraft, SkillId, SkillSource, SkillText, SkillVersion,
@@ -330,7 +309,7 @@ pub use threads::{
     ChannelOrigin, MAX_PARTICIPANTS, MAX_THREAD_TITLE_CHARS, NewThread, Thread, ThreadId,
 };
 pub use tokens::{
-    AccountId, Authenticated, DeviceId, MachineId, Subject, TokenHash, TokenKind, generate_token,
+    Authenticated, DeviceId, LOCAL_OWNER, MachineId, Subject, TokenHash, TokenKind, generate_token,
 };
 pub use tool_loads::ToolLoad;
 pub use tool_results::{KEPT_DAYS, KEPT_PER_THREAD, MAX_KEPT_RESULT_BYTES};

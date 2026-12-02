@@ -15,9 +15,9 @@ use serde::Deserialize;
 
 use crate::AppState;
 use crate::auth::Principal;
-use crate::http::{Refusal, internal, not_found, refuse, tenant_ctx};
+use crate::http::{Refusal, internal, not_found, refuse, require_owner, tenant_ctx};
 use crate::project_files::disposition;
-use crate::workspace::{acting, failure};
+use crate::workspace::failure;
 
 const MAX_UPLOAD_BODY: usize = MAX_ATTACHMENT_BYTES as usize;
 
@@ -35,7 +35,7 @@ pub(crate) async fn upload(
     headers: HeaderMap,
     body: Body,
 ) -> Result<(StatusCode, Json<AttachmentView>), Refusal> {
-    let caller = acting(&principal)?;
+    require_owner(&principal)?;
     let ctx = tenant_ctx(&app, &principal.tenant).await?;
     let mime = headers
         .get(header::CONTENT_TYPE)
@@ -49,7 +49,7 @@ pub(crate) async fn upload(
     let name = query.name.unwrap_or_default();
     let file = app
         .db
-        .add_attachment(&ctx, &caller, &ThreadId::new(id), &name, mime, &bytes)
+        .add_attachment(&ctx, &ThreadId::new(id), &name, mime, &bytes)
         .await
         .map_err(|e| failure(&e))?
         .ok_or_else(|| not_found("thread"))?;
@@ -69,7 +69,7 @@ pub(crate) async fn download(
     principal: Principal,
     Path((id, file)): Path<(String, String)>,
 ) -> Result<Response, Refusal> {
-    acting(&principal)?;
+    require_owner(&principal)?;
     let ctx = tenant_ctx(&app, &principal.tenant).await?;
     let (file, bytes) = app
         .db
@@ -121,7 +121,7 @@ pub(crate) async fn delete(
     principal: Principal,
     Path((id, file)): Path<(String, String)>,
 ) -> Result<StatusCode, Refusal> {
-    acting(&principal)?;
+    require_owner(&principal)?;
     let ctx = tenant_ctx(&app, &principal.tenant).await?;
     let gone = app
         .db

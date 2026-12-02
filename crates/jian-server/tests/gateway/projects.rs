@@ -10,7 +10,7 @@ use jian_store::Quotas;
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 
-use super::accounts::{open_settings, start};
+use super::support::start;
 use super::support::{Client, Gateway, http_bytes, http_request};
 
 /// A request is one more of the address's attempts, and the clock is the test's: let it earn them
@@ -114,9 +114,9 @@ async fn sweep(gateway: &Gateway, token: &str, project: &str) -> Vec<(String, u1
 
 #[tokio::test]
 async fn every_project_of_the_home_is_seen_and_a_thread_is_in_one_at_a_time() {
-    let (gateway, tenants) = start(open_settings()).await;
+    let (gateway, tenants) = start(jian_server::Settings::default()).await;
     let side = &tenants.a;
-    let (admin, x) = (&side.admin_session, &side.member_session);
+    let (admin, x) = (&side.session, &side.session);
     let project = made(&gateway, admin, "/v1/projects", json!({ "name": "plan" })).await;
     assert!(project.get("visibility").is_none(), "{project}");
     let path = format!("/v1/projects/{}", id(&project));
@@ -171,8 +171,8 @@ async fn every_project_of_the_home_is_seen_and_a_thread_is_in_one_at_a_time() {
 
 #[tokio::test]
 async fn a_file_comes_back_as_it_went_in_and_what_is_wrong_is_refused_clearly() {
-    let (gateway, tenants) = start(open_settings()).await;
-    let admin = &tenants.a.admin_session;
+    let (gateway, tenants) = start(jian_server::Settings::default()).await;
+    let admin = &tenants.a.session;
     let project = made(&gateway, admin, "/v1/projects", json!({ "name": "files" })).await;
     let base = format!("/v1/projects/{}/files", id(&project));
     let bytes: Vec<u8> = (0..=255u8).cycle().take(70_000).collect();
@@ -229,11 +229,11 @@ async fn a_file_comes_back_as_it_went_in_and_what_is_wrong_is_refused_clearly() 
 
 #[tokio::test]
 async fn the_home_hears_of_its_projects_on_one_feed() {
-    let (gateway, tenants) = start(open_settings()).await;
+    let (gateway, tenants) = start(jian_server::Settings::default()).await;
     let side = &tenants.a;
-    let admin = &side.admin_session;
-    let mut x = Client::open(gateway.addr, &side.member_session).await;
-    let mut other = Client::open(gateway.addr, &tenants.b.admin_session).await;
+    let admin = &side.session;
+    let mut x = Client::open(gateway.addr, &side.session).await;
+    let mut other = Client::open(gateway.addr, &tenants.b.session).await;
     follow(&mut x).await;
     follow(&mut other).await;
     let wait = Duration::from_millis(300);
@@ -261,18 +261,18 @@ async fn the_home_hears_of_its_projects_on_one_feed() {
 
 #[tokio::test]
 async fn the_files_and_repositories_of_the_other_tenants_projects_are_out_of_reach() {
-    let (gateway, tenants) = start(open_settings()).await;
+    let (gateway, tenants) = start(jian_server::Settings::default()).await;
     for (actor, victim) in tenants.crossings() {
         let theirs = json!({ "name": "theirs" });
-        let project = made(&gateway, &victim.admin_session, "/v1/projects", theirs).await;
+        let project = made(&gateway, &victim.session, "/v1/projects", theirs).await;
         let path = format!("/v1/projects/{}", id(&project));
         let upload = format!("{path}/files?name=a.txt");
-        let sent = raw(&gateway, "POST", &upload, &victim.admin_session, Some(b"a")).await;
+        let sent = raw(&gateway, "POST", &upload, &victim.session, Some(b"a")).await;
         assert_eq!(sent.0, 201);
         let file = id(&serde_json::from_slice::<Value>(&sent.2).unwrap());
         let before = files_under(&gateway.blobs);
-        let never = sweep(&gateway, &actor.admin_session, "prj_never").await;
-        let aimed = sweep(&gateway, &actor.admin_session, &id(&project)).await;
+        let never = sweep(&gateway, &actor.session, "prj_never").await;
+        let aimed = sweep(&gateway, &actor.session, &id(&project)).await;
         let statuses = |v: &[(String, u16)]| v.iter().map(|(_, s)| *s).collect::<Vec<_>>();
         assert!(never.iter().all(|(_, s)| *s == 404), "{never:?}");
         assert_eq!(statuses(&aimed), statuses(&never), "{aimed:?}");
@@ -280,7 +280,7 @@ async fn the_files_and_repositories_of_the_other_tenants_projects_are_out_of_rea
             &gateway,
             "GET",
             &format!("{path}/files/{file}"),
-            &actor.admin_session,
+            &actor.session,
             None,
         )
         .await;
@@ -291,7 +291,7 @@ async fn the_files_and_repositories_of_the_other_tenants_projects_are_out_of_rea
             &gateway,
             "GET",
             &format!("{path}/files/{file}"),
-            &victim.admin_session,
+            &victim.session,
             None,
         )
         .await;

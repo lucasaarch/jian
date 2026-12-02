@@ -28,7 +28,6 @@ pub(crate) fn project_view(project: &Project) -> ProjectView {
         icon: project.icon.clone(),
         color: project.color.clone(),
         repositories: project.repositories.iter().map(repository_view).collect(),
-        created_by: project.created_by.to_string(),
         created_at: project.created_at.clone(),
         updated_at: project.updated_at.clone(),
     }
@@ -42,7 +41,6 @@ pub(crate) fn file_view(file: &ProjectFile) -> ProjectFileView {
         size_bytes: file.size_bytes,
         mime: file.mime.clone(),
         sha256: file.sha256.clone(),
-        uploaded_by: file.uploaded_by.to_string(),
         created_at: file.created_at.clone(),
     }
 }

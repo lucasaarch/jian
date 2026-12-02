@@ -35,14 +35,6 @@ pub const JOB_KINDS: &[(&str, &str)] = &[
         "jian-server/tests/gateway/wake.rs: an_event_of_one_tenant_never_wakes_the_agent_of_another",
     ),
     (
-        "invite.send",
-        "jian-server/tests/gateway/invites.rs: an_invitation_is_sent_with_its_own_workspaces_mail_account_and_nobody_elses",
-    ),
-    (
-        "login_link.send",
-        "jian-server/tests/gateway/sign_in.rs: a_magic_link_opens_only_the_workspace_and_member_it_was_made_for",
-    ),
-    (
         "github.webhook",
         "jian-server/tests/gateway/github_webhook.rs: a_delivery_only_reaches_the_workspace_and_installation_whose_secret_signed_it",
     ),

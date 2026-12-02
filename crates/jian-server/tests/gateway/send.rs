@@ -7,7 +7,7 @@ use jian_store::{AgentId, Run, RunOrigin, RunState, ThreadId};
 use jian_testkit::Side;
 use serde_json::{Value, json};
 
-use super::accounts::{open_settings, start};
+use super::support::start;
 use super::support::{Client, Gateway, http_request};
 
 async fn call(
@@ -33,7 +33,7 @@ struct Chat<'a> {
 
 impl<'a> Chat<'a> {
     async fn open(gateway: &'a Gateway, side: &'a Side) -> Self {
-        let token = side.admin_session.as_str();
+        let token = side.session.as_str();
         let new = json!({ "name": "pear" });
         let (_, agent) = call(gateway, "POST", "/v1/agents", token, Some(new)).await;
         let agent = agent["id"].as_str().unwrap().to_owned();
@@ -60,7 +60,7 @@ impl<'a> Chat<'a> {
 
     /// Sends it as the panel does.
     async fn send(&self, text: &str, key: &str) -> (u16, Value) {
-        let token = self.side.admin_session.as_str();
+        let token = self.side.session.as_str();
         self.post(token, text, key, Some(self.agent.as_str())).await
     }
 
@@ -73,7 +73,7 @@ impl<'a> Chat<'a> {
 
     async fn messages(&self) -> usize {
         let path = format!("/v1/threads/{}/messages", self.thread);
-        let (_, page) = call(self.gateway, "GET", &path, &self.side.admin_session, None).await;
+        let (_, page) = call(self.gateway, "GET", &path, &self.side.session, None).await;
         page["items"].as_array().unwrap().len()
     }
 
@@ -100,9 +100,9 @@ fn run_of(answer: &Value) -> String {
 
 #[tokio::test]
 async fn one_request_gives_a_message_and_the_run_that_answers_it() {
-    let (gateway, tenants) = start(open_settings()).await;
+    let (gateway, tenants) = start(jian_server::Settings::default()).await;
     let chat = Chat::open(&gateway, &tenants.a).await;
-    let mut panel = Client::open(gateway.addr, &tenants.a.admin_session).await;
+    let mut panel = Client::open(gateway.addr, &tenants.a.session).await;
     let follow = ClientRequest::Subscribe {
         topic: Topic::Threads,
         resume: None,
@@ -117,10 +117,6 @@ async fn one_request_gives_a_message_and_the_run_that_answers_it() {
     assert_eq!(runs.len(), 1);
     assert_eq!(runs[0].id, run_of(&sent));
     assert_eq!(Some(runs[0].trigger_seq), sent["seq"].as_i64());
-    assert_eq!(
-        runs[0].started_by.as_ref(),
-        Some(&tenants.a.admin.account_id)
-    );
     assert_eq!(chat.jobs().await, 1);
 
     // What the panel hears of it, in the order it happened.
@@ -136,7 +132,7 @@ async fn one_request_gives_a_message_and_the_run_that_answers_it() {
     assert_eq!(heard, ["message", "run", "thread"]);
 
     // Without an agent it is a message and nothing else, as before.
-    let token = tenants.a.admin_session.as_str();
+    let token = tenants.a.session.as_str();
     let (status, plain) = chat.post(token, "just saying", "k2", None).await;
     assert_eq!((status, &plain["run"]), (201, &Value::Null));
     assert_eq!(chat.runs().await.len(), 1);
@@ -145,7 +141,7 @@ async fn one_request_gives_a_message_and_the_run_that_answers_it() {
 
 #[tokio::test]
 async fn sent_again_with_its_key_a_message_is_one_and_so_is_its_run() {
-    let (gateway, tenants) = start(open_settings()).await;
+    let (gateway, tenants) = start(jian_server::Settings::default()).await;
     let chat = Chat::open(&gateway, &tenants.a).await;
     // All at once, as no answer came and it was pressed again and again.
     let sent = futures_util::future::join_all((0..8).map(|_| chat.send("hello", "k1"))).await;
@@ -175,9 +171,9 @@ async fn sent_again_with_its_key_a_message_is_one_and_so_is_its_run() {
 
 #[tokio::test]
 async fn sent_again_a_message_is_given_what_the_first_try_did_not_come_to() {
-    let (gateway, tenants) = start(open_settings()).await;
+    let (gateway, tenants) = start(jian_server::Settings::default()).await;
     let chat = Chat::open(&gateway, &tenants.a).await;
-    let token = tenants.a.admin_session.as_str();
+    let token = tenants.a.session.as_str();
     // The gateway went away between the message and its run.
     let (status, _) = chat.post(token, "hello", "k1", None).await;
     assert_eq!(status, 201);
@@ -194,7 +190,6 @@ async fn sent_again_a_message_is_given_what_the_first_try_did_not_come_to() {
             &tenants.a.ctx,
             &chat.thread,
             &chat.agent,
-            None,
             seq,
             RunOrigin::Message,
         )
@@ -216,7 +211,7 @@ async fn sent_again_a_message_is_given_what_the_first_try_did_not_come_to() {
 
 #[tokio::test]
 async fn a_message_for_an_agent_at_work_is_answered_by_the_run_that_reads_it() {
-    let (gateway, tenants) = start(open_settings()).await;
+    let (gateway, tenants) = start(jian_server::Settings::default()).await;
     let chat = Chat::open(&gateway, &tenants.a).await;
     let (_, first) = chat.send("hello", "k1").await;
     let working = run_of(&first);
@@ -250,20 +245,20 @@ async fn a_message_for_an_agent_at_work_is_answered_by_the_run_that_reads_it() {
 
 #[tokio::test]
 async fn a_message_for_an_agent_that_is_not_there_writes_nothing_and_starts_nothing() {
-    let (gateway, tenants) = start(open_settings()).await;
+    let (gateway, tenants) = start(jian_server::Settings::default()).await;
     for (actor, victim) in tenants.crossings() {
         let chat = Chat::open(&gateway, victim).await;
         let theirs = Chat::open(&gateway, actor).await;
         let agent = Some(chat.agent.as_str());
         // The victim's thread, as the actor.
-        for token in [&actor.admin_session, &actor.member_session] {
+        for token in [&actor.session, &actor.session] {
             let (status, answer) = chat.post(token, "hi", "k1", agent).await;
             assert_eq!(status, 404, "{answer}");
         }
         // The actor's own thread with the victim's agent, with one that is not in it, with none.
         let outside = Chat::open(&gateway, actor).await;
         for agent in [chat.agent.as_str(), outside.agent.as_str(), "agt_none"] {
-            let token = actor.admin_session.as_str();
+            let token = actor.session.as_str();
             let (status, answer) = theirs.post(token, "hi", "k1", Some(agent)).await;
             assert_eq!(status, 400, "{answer}");
         }

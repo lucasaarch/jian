@@ -11,8 +11,8 @@ use serde::Deserialize;
 
 use crate::AppState;
 use crate::auth::Principal;
-use crate::http::{Refusal, require_admin, tenant_ctx};
-use crate::workspace::{acting, failure, now_ms};
+use crate::http::{Refusal, require_owner, tenant_ctx};
+use crate::workspace::{failure, now_ms};
 use crate::workspace::{seen_agent, seen_thread};
 
 /// How many days are shown when none are asked for.
@@ -28,13 +28,13 @@ pub(crate) struct DailyQuery {
     days: Option<u32>,
 }
 
-/// `GET /v1/usage/daily?days=`: an admin.
+/// `GET /v1/usage/daily?days=`: the owner.
 pub(crate) async fn daily(
     State(app): State<AppState>,
     principal: Principal,
     Query(query): Query<DailyQuery>,
 ) -> Result<Json<UsageDays>, Refusal> {
-    require_admin(&principal, "see the workspace's usage")?;
+    require_owner(&principal)?;
     let ctx = tenant_ctx(&app, &principal.tenant).await?;
     let days = app
         .db
@@ -73,7 +73,7 @@ pub(crate) async fn context(
     Path(id): Path<String>,
     Query(query): Query<ContextQuery>,
 ) -> Result<Json<ThreadContext>, Refusal> {
-    acting(&principal)?;
+    require_owner(&principal)?;
     let ctx = tenant_ctx(&app, &principal.tenant).await?;
     let thread = seen_thread(&app, &ctx, id).await?;
     let agent = seen_agent(&app, &ctx, query.agent).await?;
@@ -102,12 +102,12 @@ pub(crate) async fn context(
     }))
 }
 
-/// `GET /v1/usage`: an admin.
+/// `GET /v1/usage`: the owner.
 pub(crate) async fn get(
     State(app): State<AppState>,
     principal: Principal,
 ) -> Result<Json<UsageView>, Refusal> {
-    require_admin(&principal, "see the workspace's usage")?;
+    require_owner(&principal)?;
     let ctx = tenant_ctx(&app, &principal.tenant).await?;
     let limits = app.db.quotas(&ctx).await.map_err(|e| failure(&e))?;
     let used = app

@@ -30,9 +30,9 @@ note: string | null,
  */
 idleRuns: number, 
 /**
- * The account that set it; `null` when the agent did.
+ * Whether the owner set it; `false` when the agent did.
  */
-setBy: string | null, 
+setByOwner: boolean, 
 /**
  * When it last changed, UTC ISO 8601.
  */

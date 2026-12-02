@@ -1,6 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
-import { readMe } from '../platform/gatewayApi';
 import { issueMachine, listMachines, revokeMachine, rotateMachine } from '../platform/machinesApi';
 import { keys, messageOf } from './threadKeys';
 
@@ -10,15 +9,6 @@ export const useMachines = (gatewayUrl: string) =>
     queryKey: keys.machines(gatewayUrl),
     queryFn: () => listMachines(gatewayUrl),
   });
-
-/** Whether the panel acts for who may pair machines: the owner of the gateway, or an admin. */
-export const useIsAdmin = (gatewayUrl: string) =>
-  useQuery({
-    queryKey: keys.me(gatewayUrl),
-    queryFn: () => readMe(gatewayUrl),
-    staleTime: Number.POSITIVE_INFINITY,
-    select: (me) => me.kind === 'owner' || me.role === 'admin',
-  }).data ?? false;
 
 export function useMachineActions(gatewayUrl: string) {
   const client = useQueryClient();

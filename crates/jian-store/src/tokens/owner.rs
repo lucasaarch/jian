@@ -12,9 +12,6 @@ impl Database {
     /// Makes `token` the tenant's one owner token, from the environment or a file the binary read.
     /// Calling it on every start is safe. Any other owner token the tenant had is revoked, so
     /// changing `JIAN_API_TOKEN` cuts off the old value instead of leaving two.
-    ///
-    /// Multi-tenant login (password, OAuth) is not here: those sessions are tokens of their own
-    /// kind, and are for the Cloud.
     pub async fn set_owner_token(&self, ctx: &TenantCtx, token: &str) -> Result<(), StoreError> {
         const ACTION: &str = "set the owner token";
         if token.len() < MIN_OWNER_TOKEN_LEN {

@@ -10,9 +10,9 @@ use jian_store::{ProjectId, TenantCtx};
 
 use crate::AppState;
 use crate::auth::Principal;
-use crate::http::{Refusal, not_found, tenant_ctx};
+use crate::http::{Refusal, not_found, require_owner, tenant_ctx};
 use crate::project_events::{announce_updated, repository_view};
-use crate::workspace::{acting, failure};
+use crate::workspace::failure;
 
 /// `GET /v1/projects/{id}/repositories`.
 pub(crate) async fn list(
@@ -20,7 +20,7 @@ pub(crate) async fn list(
     principal: Principal,
     Path(id): Path<String>,
 ) -> Result<Json<ProjectRepositories>, Refusal> {
-    acting(&principal)?;
+    require_owner(&principal)?;
     let ctx = tenant_ctx(&app, &principal.tenant).await?;
     let project = app
         .db
@@ -40,7 +40,7 @@ pub(crate) async fn attach(
     Path(id): Path<String>,
     Json(body): Json<AttachRepositoryRequest>,
 ) -> Result<(StatusCode, Json<ProjectRepositoryView>), Refusal> {
-    acting(&principal)?;
+    require_owner(&principal)?;
     let ctx = tenant_ctx(&app, &principal.tenant).await?;
     let id = ProjectId::new(id);
     let repository = app
@@ -59,7 +59,7 @@ pub(crate) async fn detach(
     principal: Principal,
     Path((id, repository_id)): Path<(String, String)>,
 ) -> Result<StatusCode, Refusal> {
-    acting(&principal)?;
+    require_owner(&principal)?;
     let ctx = tenant_ctx(&app, &principal.tenant).await?;
     let id = ProjectId::new(id);
     let removed = app

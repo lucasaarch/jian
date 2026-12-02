@@ -14,10 +14,6 @@ instructions: string,
  */
 license: string | null, 
 /**
- * The account that made it; `null` for a built-in skill.
- */
-createdBy: string | null, 
-/**
  * When it was made, UTC ISO 8601; `null` for a built-in skill.
  */
 createdAt: string | null, 
@@ -41,10 +37,6 @@ version: number,
  * The tools a run must have for the skill to be offered; empty when it needs none.
  */
 requiresTools: Array<string>, 
-/**
- * Whether the caller may change or delete it: always, except for a built-in skill.
- */
-canManage: boolean, 
 /**
  * Switched on in the workspace. One that is off is offered to no agent, whatever was chosen
  * for it.

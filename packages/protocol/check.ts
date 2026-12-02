@@ -408,7 +408,7 @@ export const serverMessages = [
   {
     "payload": {
       "author": {
-        "id": "acc_1",
+        "id": null,
         "kind": "member",
         "label": null
       },
@@ -439,7 +439,6 @@ export const serverMessages = [
         "agt_2"
       ],
       "createdAt": "2026-01-01T00:00:00.000Z",
-      "createdBy": "acc_1",
       "id": "thr_1",
       "kind": "group",
       "lastMessageAt": null,

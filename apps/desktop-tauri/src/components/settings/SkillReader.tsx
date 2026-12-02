@@ -40,7 +40,7 @@ export function SkillReader({
           </h2>
           {skill ? <p className="truncate text-[13px] text-muted">{originOf(skill)}</p> : null}
         </div>
-        {skill?.canManage && onEdit ? (
+        {skill && skill.origin.kind !== 'builtin' && onEdit ? (
           <Button type="button" size="sm" onClick={onEdit}>
             <Pencil size={14} aria-hidden="true" /> Edit
           </Button>

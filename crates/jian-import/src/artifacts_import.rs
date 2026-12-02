@@ -8,7 +8,6 @@
 use jian_store::{Database, ImportOutcome, ImportResult, ImportStatus, StoreError, TenantCtx};
 
 use crate::ImportError;
-use crate::conversations::owner;
 use crate::outcome::{Tally, skipped};
 use crate::reader::LegacyReader;
 
@@ -16,12 +15,7 @@ pub(crate) async fn artifacts(
     db: &Database,
     ctx: &TenantCtx,
     reader: &mut LegacyReader,
-    email: Option<&str>,
 ) -> Result<ImportResult, ImportError> {
-    let owner = match owner(db, ctx, email).await? {
-        Ok(owner) => owner,
-        Err(result) => return Ok(result),
-    };
     let markers = db.imports(ctx).await?;
     let ready = ["threads", "projects"].iter().all(|domain| {
         markers
@@ -37,7 +31,7 @@ pub(crate) async fn artifacts(
     if reader.has_table("artifact_folders").await? {
         for folder in reader.artifact_folders().await? {
             let id = folder.id.clone();
-            let done = db.import_artifact_folder(ctx, &owner, &folder).await;
+            let done = db.import_artifact_folder(ctx, &folder).await;
             count(&mut tally, "artifact folder", &id, done);
         }
     }
@@ -46,7 +40,7 @@ pub(crate) async fn artifacts(
     {
         for artifact in reader.artifacts().await? {
             let id = artifact.id.clone();
-            let done = db.import_artifact(ctx, &owner, &artifact).await;
+            let done = db.import_artifact(ctx, &artifact).await;
             count(&mut tally, "artifact", &id, done);
         }
     }

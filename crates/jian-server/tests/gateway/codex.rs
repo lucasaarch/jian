@@ -23,7 +23,6 @@ use jian_testkit::TwoTenants;
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 
-use super::accounts::open_settings;
 use super::support::{Gateway, http_get, http_post, no_network};
 
 const REFRESH_TOKEN: &str = "rt-WORKSPACE-A-SECRET";
@@ -150,7 +149,12 @@ async fn gateway_for(fake: &str) -> (Gateway, TwoTenants) {
         codex_auth_origin: fake.to_owned(),
         ..no_network()
     };
-    let gateway = Gateway::start_with_llm(open_settings(), SlotOptions::default(), llm).await;
+    let gateway = Gateway::start_with_llm(
+        jian_server::Settings::default(),
+        SlotOptions::default(),
+        llm,
+    )
+    .await;
     let tenants = TwoTenants::seed(&gateway.db).await;
     (gateway, tenants)
 }
@@ -238,8 +242,8 @@ async fn a_chatgpt_sign_in_belongs_to_the_workspace_that_started_it() {
         }
     };
 
-    // Admin only: a member and a caller with no token get nothing.
-    for token in [Some(a.member_session.as_str()), None] {
+    // The owner only: a phone's token and a caller with no token get nothing.
+    for token in [Some(a.device_token.as_str()), None] {
         let (status, _) =
             http_post(gateway.addr, "/v1/providers/codex/start", token, &json!({})).await;
         assert!(matches!(status, 401 | 403), "{status}");
@@ -248,7 +252,7 @@ async fn a_chatgpt_sign_in_belongs_to_the_workspace_that_started_it() {
     }
 
     // The page asks for a PKCE challenge, and the verifier never leaves the gateway.
-    let started = start_login(&gateway, &a.admin_session).await;
+    let started = start_login(&gateway, &a.session).await;
     assert_eq!(query(&started.authorize_url, "state"), started.state);
     assert_eq!(
         query(&started.authorize_url, "code_challenge_method"),
@@ -257,16 +261,13 @@ async fn a_chatgpt_sign_in_belongs_to_the_workspace_that_started_it() {
 
     // B holds A's state and a good code, and gets the answer of a state that never was.
     let (status, theirs) = complete(
-        Some(&b.admin_session),
+        Some(&b.session),
         json!({ "state": started.state, "code": "c" }),
     )
     .await;
     assert_eq!(status, 400, "{theirs}");
-    let (status, never) = complete(
-        Some(&b.admin_session),
-        json!({ "state": "nothing", "code": "c" }),
-    )
-    .await;
+    let (status, never) =
+        complete(Some(&b.session), json!({ "state": "nothing", "code": "c" })).await;
     assert_eq!(status, 400);
     assert_eq!(theirs, never);
     assert!(
@@ -277,13 +278,13 @@ async fn a_chatgpt_sign_in_belongs_to_the_workspace_that_started_it() {
     // An address that belongs to another sign-in is refused, and the state is spent either way.
     let landed = "http://localhost:1455/auth/callback?code=c&state=another";
     let (status, _) = complete(
-        Some(&a.admin_session),
+        Some(&a.session),
         json!({ "state": started.state, "code": landed }),
     )
     .await;
     assert_eq!(status, 400);
     let (status, _) = complete(
-        Some(&a.admin_session),
+        Some(&a.session),
         json!({ "state": started.state, "code": "c" }),
     )
     .await;
@@ -291,13 +292,13 @@ async fn a_chatgpt_sign_in_belongs_to_the_workspace_that_started_it() {
 
     // A new sign-in finishes with the address the browser landed on, and OpenAI was asked with
     // the verifier whose hash the page carried.
-    let started = start_login(&gateway, &a.admin_session).await;
+    let started = start_login(&gateway, &a.session).await;
     let landed = format!(
         "http://localhost:1455/auth/callback?code=the-code&state={}",
         started.state
     );
     let body = json!({ "state": started.state, "code": landed, "baseUrl": fake });
-    let (status, text) = complete(Some(&a.admin_session), body).await;
+    let (status, text) = complete(Some(&a.session), body).await;
     assert_eq!(status, 201, "{text}");
     assert!(
         !text.contains(REFRESH_TOKEN) && !text.contains("e30."),
@@ -317,22 +318,17 @@ async fn a_chatgpt_sign_in_belongs_to_the_workspace_that_started_it() {
 
     // One try per state.
     let (status, _) = complete(
-        Some(&a.admin_session),
+        Some(&a.session),
         json!({ "state": started.state, "code": "the-code" }),
     )
     .await;
     assert_eq!(status, 400);
 
     // B sees nothing of the account and its models.
-    let (status, text) = http_get(gateway.addr, "/v1/providers", Some(&b.admin_session)).await;
+    let (status, text) = http_get(gateway.addr, "/v1/providers", Some(&b.session)).await;
     assert_eq!(status, 200);
     assert!(!text.contains(&made.id), "{text}");
-    assert!(
-        catalog(&gateway, &b.admin_session)
-            .await
-            .accounts
-            .is_empty()
-    );
+    assert!(catalog(&gateway, &b.session).await.accounts.is_empty());
     gateway.stop().await;
 }
 
@@ -342,12 +338,12 @@ async fn a_chatgpt_device_sign_in_belongs_to_the_workspace_that_started_it() {
     let (gateway, tenants) = gateway_for(&fake).await;
     for (other, owner) in tenants.crossings() {
         let start = "/v1/providers/codex/device/start";
-        // Admin only: a member and a caller with no token get nothing.
-        for token in [Some(owner.member_session.as_str()), None] {
+        // The owner only: a phone's token and a caller with no token get nothing.
+        for token in [Some(owner.device_token.as_str()), None] {
             let (status, _) = http_post(gateway.addr, start, token, &json!({})).await;
             assert!(matches!(status, 401 | 403), "{status}");
         }
-        let admin = Some(owner.admin_session.as_str());
+        let admin = Some(owner.session.as_str());
         let (status, text) = http_post(gateway.addr, start, admin, &json!({})).await;
         assert_eq!(status, 200, "{text}");
         assert!(!text.contains(DEVICE_AUTH_ID), "{text}");
@@ -356,14 +352,14 @@ async fn a_chatgpt_device_sign_in_belongs_to_the_workspace_that_started_it() {
             "/v1/providers/codex/device/{}",
             started["loginId"].as_str().unwrap()
         );
-        for token in [Some(owner.member_session.as_str()), None] {
+        for token in [Some(owner.device_token.as_str()), None] {
             let (status, _) = http_get(gateway.addr, &path, token).await;
             assert!(matches!(status, 401 | 403), "{status}");
         }
 
         // The other workspace holds the id, and gets the answer of a sign-in that never was:
         // while it waits, and after it is done.
-        let theirs = Some(other.admin_session.as_str());
+        let theirs = Some(other.session.as_str());
         let never = http_get(gateway.addr, "/v1/providers/codex/device/nothing", theirs).await;
         assert_eq!(never.0, 404);
         assert_eq!(http_get(gateway.addr, &path, theirs).await, never);
@@ -391,8 +387,8 @@ async fn a_chatgpt_device_sign_in_belongs_to_the_workspace_that_started_it() {
             let accounts = listed(&gateway, session).await;
             accounts.iter().any(|account| account.id == made)
         };
-        assert!(holds(&owner.admin_session).await);
-        assert!(!holds(&other.admin_session).await);
+        assert!(holds(&owner.session).await);
+        assert!(!holds(&other.session).await);
     }
     gateway.stop().await;
 }
@@ -403,13 +399,13 @@ async fn calls_that_find_the_token_ended_together_make_one_refresh() {
     let (fake, openai) = fake_openai(-60).await;
     let (gateway, tenants) = gateway_for(&fake).await;
     let a = &tenants.a;
-    let account = sign_in(&gateway, &a.admin_session, &fake).await;
+    let account = sign_in(&gateway, &a.session, &fake).await;
 
     let (one, two, three, four) = tokio::join!(
-        catalog(&gateway, &a.admin_session),
-        catalog(&gateway, &a.admin_session),
-        catalog(&gateway, &a.admin_session),
-        catalog(&gateway, &a.admin_session),
+        catalog(&gateway, &a.session),
+        catalog(&gateway, &a.session),
+        catalog(&gateway, &a.session),
+        catalog(&gateway, &a.session),
     );
     for seen in [one, two, three, four] {
         assert_eq!(seen.accounts.len(), 1);
@@ -429,12 +425,11 @@ async fn a_refused_refresh_token_asks_for_a_new_sign_in_and_is_not_asked_again()
     openai.refuse_refresh.store(true, Ordering::SeqCst);
     let (gateway, tenants) = gateway_for(&fake).await;
     let a = &tenants.a;
-    sign_in(&gateway, &a.admin_session, &fake).await;
+    sign_in(&gateway, &a.session, &fake).await;
 
     // The error says what to do and shows no token; a second call does not ask OpenAI again.
     for _ in 0..2 {
-        let (status, text) =
-            http_get(gateway.addr, "/v1/providers/models", Some(&a.admin_session)).await;
+        let (status, text) = http_get(gateway.addr, "/v1/providers/models", Some(&a.session)).await;
         assert_eq!(status, 200, "{text}");
         assert!(
             !text.contains(REFRESH_TOKEN) && !text.contains("e30."),
@@ -456,38 +451,38 @@ async fn signing_in_again_as_the_same_chatgpt_account_renews_it() {
     openai.refuse_refresh.store(true, Ordering::SeqCst);
     let (gateway, tenants) = gateway_for(&fake).await;
     let a = &tenants.a;
-    let first = sign_in(&gateway, &a.admin_session, &fake).await;
+    let first = sign_in(&gateway, &a.session, &fake).await;
     assert!(!first.needs_login);
-    catalog(&gateway, &a.admin_session).await;
-    let before = listed(&gateway, &a.admin_session).await;
+    catalog(&gateway, &a.session).await;
+    let before = listed(&gateway, &a.session).await;
     assert!(before[0].needs_login, "the refused refresh is not shown");
     assert_eq!(openai.refreshes.load(Ordering::SeqCst), 1);
 
     // The same ChatGPT account again, now with a token that lives: one account, renewed.
     openai.first_token_lives.store(3600, Ordering::SeqCst);
-    let (status, again) = sign_in_again(&gateway, &a.admin_session, &fake).await;
+    let (status, again) = sign_in_again(&gateway, &a.session, &fake).await;
     assert_eq!((status, again.id.as_str()), (200, first.id.as_str()));
     assert!(!again.needs_login);
-    let after = listed(&gateway, &a.admin_session).await;
+    let after = listed(&gateway, &a.session).await;
     assert_eq!(after.len(), 1);
     assert!(!after[0].needs_login);
     // The new tokens are the ones in use: the models come with no further refresh.
-    let seen = catalog(&gateway, &a.admin_session).await;
+    let seen = catalog(&gateway, &a.session).await;
     assert!(seen.accounts[0].error.is_none(), "{:?}", seen.accounts[0]);
     assert_eq!(openai.refreshes.load(Ordering::SeqCst), 1);
 
     // Another ChatGPT account is another account.
     *openai.signs_in_as.lock().unwrap() = "acct-other".to_owned();
-    let (status, other) = sign_in_again(&gateway, &a.admin_session, &fake).await;
+    let (status, other) = sign_in_again(&gateway, &a.session, &fake).await;
     assert_eq!(status, 201);
     assert_ne!(other.id, first.id);
-    assert_eq!(listed(&gateway, &a.admin_session).await.len(), 2);
+    assert_eq!(listed(&gateway, &a.session).await.len(), 2);
 
     // And never across workspaces: B signing in as A's account gets its own.
     *openai.signs_in_as.lock().unwrap() = "acct-fake".to_owned();
-    let (status, theirs) = sign_in_again(&gateway, &tenants.b.admin_session, &fake).await;
+    let (status, theirs) = sign_in_again(&gateway, &tenants.b.session, &fake).await;
     assert_eq!(status, 201);
     assert_ne!(theirs.id, first.id);
-    assert_eq!(listed(&gateway, &a.admin_session).await.len(), 2);
+    assert_eq!(listed(&gateway, &a.session).await.len(), 2);
     gateway.stop().await;
 }

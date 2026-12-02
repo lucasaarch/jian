@@ -1,6 +1,6 @@
 //! From a schedule's firing to a run.
 //!
-//! A schedule was made by a person, so what it says is authorised work: it opens a run with
+//! A schedule was made by the owner, so what it says is authorised work: it opens a run with
 //! `origin = schedule` straight away, with no wake and no `decide` call, whatever the agent's
 //! proactivity mode, and it spends none of the proactive budget (the token and machine-minute
 //! quotas hold for it as for any run).
@@ -29,7 +29,7 @@ use sqlx::AssertSqlSafe;
 use crate::runs::{ACTIVE, RUN_COLUMNS, Run, RunOrigin, RunRow};
 use crate::schedules::ScheduleId;
 use crate::threads::{ThreadId, Who, insert_participant};
-use crate::tokens::{AccountId, random_id};
+use crate::tokens::random_id;
 use crate::{AgentId, Database, LOCAL_OWNER, StoreError, TenantCtx};
 use jian_core::ThreadKind;
 
@@ -69,8 +69,6 @@ pub struct PendingSchedule {
     pub instruction: String,
     /// The thread it was made in, when it still exists.
     pub thread: Option<ThreadId>,
-    /// Who made the schedule, while it exists.
-    pub creator: Option<AccountId>,
 }
 
 /// What [`Database::start_schedule_run`] did.
@@ -93,14 +91,7 @@ pub struct DueFiring {
     pub available_ms: i64,
 }
 
-type PendingRow = (
-    String,
-    String,
-    Option<String>,
-    Option<String>,
-    String,
-    Option<String>,
-);
+type PendingRow = (String, String, Option<String>, Option<String>, String);
 
 impl Database {
     /// The firing of `schedule` due at `due_ms`, when it is in the inbox.
@@ -155,7 +146,7 @@ impl Database {
         let mut tx = self.begin(ctx).await?;
         let row: Option<PendingRow> = sqlx::query_as(
             "SELECT i.id, i.agent_id, i.schedule_id, COALESCE(i.thread_id, s.thread_id), \
-                    i.payload::text, s.created_by \
+                    i.payload::text \
              FROM agent_inbox i LEFT JOIN schedules s ON s.id = i.schedule_id \
              WHERE i.id = $1 AND i.kind = 'schedule' AND i.consumed_at IS NULL",
         )
@@ -163,7 +154,7 @@ impl Database {
         .fetch_optional(&mut *tx)
         .await
         .map_err(StoreError::query("read a firing"))?;
-        Ok(row.map(|(id, agent, schedule, thread, payload, creator)| {
+        Ok(row.map(|(id, agent, schedule, thread, payload)| {
             let payload: serde_json::Value = serde_json::from_str(&payload).unwrap_or_default();
             let text = |key: &str| payload[key].as_str().unwrap_or_default().to_owned();
             PendingSchedule {
@@ -173,44 +164,27 @@ impl Database {
                 name: text("name"),
                 instruction: text("instruction"),
                 thread: thread.map(ThreadId::new),
-                creator: creator.map(AccountId::new),
             }
         }))
     }
 
-    /// Whether `member` is still an active member of the workspace and `agent` is there and not
-    /// archived: whether something that runs on its own (a schedule, a round) may open a direct
-    /// chat with it for them.
-    pub async fn dm_access(
-        &self,
-        ctx: &TenantCtx,
-        member: &AccountId,
-        agent: &AgentId,
-    ) -> Result<bool, StoreError> {
-        let active = match self.member(ctx, member).await? {
-            Some(found) => !found.disabled,
-            // Nobody signs in to a gateway on their own computer, and its owner is no member.
-            None => member.as_str() == LOCAL_OWNER,
-        };
-        Ok(active && self.live_agent(ctx, agent).await?)
-    }
-
-    /// The person a conversation is with: who started it. What is asked in it is asked by them. A
-    /// chat of an outside app is nobody's here.
-    pub async fn thread_person(
+    /// Whether the owner started this conversation, themselves or through a subagent of one they
+    /// started. What is asked in it is asked by them. A chat of an outside app is not theirs.
+    pub async fn owner_started(
         &self,
         ctx: &TenantCtx,
         thread: &ThreadId,
-    ) -> Result<Option<AccountId>, StoreError> {
+    ) -> Result<bool, StoreError> {
         let mut tx = self.begin(ctx).await?;
-        let person: Option<Option<String>> = sqlx::query_scalar(
-            "SELECT created_by FROM threads WHERE id = $1 AND kind <> 'channel'",
+        // `created_by` holds only the owner now, so being set is what it says.
+        let started: Option<bool> = sqlx::query_scalar(
+            "SELECT created_by IS NOT NULL FROM threads WHERE id = $1 AND kind <> 'channel'",
         )
         .bind(thread.as_str())
         .fetch_optional(&mut *tx)
         .await
         .map_err(StoreError::query("read who a conversation is with"))?;
-        Ok(person.flatten().map(AccountId::new))
+        Ok(started.unwrap_or(false))
     }
 
     /// The direct chat with `agent`, if there is one. Reads only: see
@@ -224,17 +198,16 @@ impl Database {
         find_dm(&mut tx, agent).await
     }
 
-    /// The direct chat with `agent`, made for `member` when there is none. One at a time per
-    /// agent: two schedules due together make one chat, not two. `None` when the person is no
-    /// longer an active member or the agent is gone or archived.
+    /// The owner's direct chat with `agent`, made when there is none. One at a time per agent:
+    /// two schedules due together make one chat, not two. `None` when the agent is gone or
+    /// archived.
     pub async fn dm_with_agent(
         &self,
         ctx: &TenantCtx,
-        member: &AccountId,
         agent: &AgentId,
     ) -> Result<Option<ThreadId>, StoreError> {
         const ACTION: &str = "open a direct chat with an agent";
-        if !self.dm_access(ctx, member, agent).await? {
+        if !self.live_agent(ctx, agent).await? {
             return Ok(None);
         }
         let mut tx = self.begin(ctx).await?;
@@ -252,7 +225,7 @@ impl Database {
             .bind(&id)
             .bind(ThreadKind::Dm.as_str())
             .bind(None::<&str>)
-            .bind(member.as_str())
+            .bind(LOCAL_OWNER)
             .execute(&mut *tx)
             .await
             .map_err(StoreError::query(ACTION))?;

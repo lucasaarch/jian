@@ -31,7 +31,6 @@ import {
   withRun,
 } from '../lib/thread';
 import { onOpenThread } from '../platform/desktop';
-import { readMe } from '../platform/gatewayApi';
 import { followThreads } from '../platform/gatewaySocket';
 import {
   compactThread,
@@ -316,14 +315,6 @@ export function useLooking(gatewayUrl: string, agentId = '', openThreadId?: stri
   }, [id, lastMessageAt]);
 }
 
-/** The account the panel acts as. */
-export const useAccount = (gatewayUrl: string) =>
-  useQuery({
-    queryKey: keys.me(gatewayUrl),
-    queryFn: () => readMe(gatewayUrl),
-    staleTime: Number.POSITIVE_INFINITY,
-  }).data?.actsAs ?? null;
-
 /** Turns what was said so far into a summary. */
 export const useCompact = (gatewayUrl: string, threadId: string, agentId: string) =>
   useMutation({
@@ -481,7 +472,7 @@ export const refreshModels = (client: QueryClient, url: string) =>
   client.invalidateQueries({ queryKey: keys.models(url) });
 
 /** The models the accounts in use offer, and the one this agent answers with. */
-export function useAgentModel(gatewayUrl: string, agentId: string, canManage: boolean) {
+export function useAgentModel(gatewayUrl: string, agentId: string) {
   const client = useQueryClient();
   const models = useQuery({
     queryKey: keys.models(gatewayUrl),
@@ -501,9 +492,7 @@ export function useAgentModel(gatewayUrl: string, agentId: string, canManage: bo
   // An agent always has a model of its own. One that came without is given it here, and saved, so
   // what is shown is what answers.
   const first =
-    canManage && chosen.data?.model === null && models.data
-      ? preferredModel(models.data.accounts)
-      : undefined;
+    chosen.data?.model === null && models.data ? preferredModel(models.data.accounts) : undefined;
   const { accountId, model } = first ?? {};
   useEffect(() => {
     if (accountId && model) choose({ accountId, model, effort: null, fast: false });

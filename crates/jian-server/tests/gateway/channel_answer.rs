@@ -15,7 +15,6 @@ use jian_store::{NewJob, Run, RunOrigin, RunState, TenantCtx};
 use jian_testkit::{FakeExecutor, FakeMachineScript, FakeProvider, TwoTenants, say};
 use serde_json::json;
 
-use super::accounts::open_settings;
 use super::channel_hub::{NUMBER, Rig, eventually, hub, quick};
 use super::support::Gateway;
 
@@ -53,7 +52,7 @@ struct Chat {
 
 impl Chat {
     async fn open() -> Self {
-        let gateway = Gateway::start(open_settings()).await;
+        let gateway = Gateway::start(jian_server::Settings::default()).await;
         let tenants = TwoTenants::seed(&gateway.db).await;
         let rig = Rig::new(&gateway, &tenants).await;
         let fake = FakeChannel::new(ChannelKind::Whatsapp);
@@ -84,7 +83,7 @@ impl Chat {
             .await
             .unwrap();
         let (run, _) = db
-            .start_run(ctx, &thread, &self.rig.agent, None, 0, origin)
+            .start_run(ctx, &thread, &self.rig.agent, 0, origin)
             .await
             .unwrap();
         let model = FakeProvider::new(vec![say(words)]);

@@ -4,19 +4,14 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use jian_store::{
-    AccountId, AgentId, ConnectorAccount, ConnectorScope, Database, NewAgent, NewConnectorAccount,
+    AgentId, ConnectorAccount, ConnectorScope, Database, NewAgent, NewConnectorAccount,
 };
 use jian_testkit::{Side, TestDb, TwoTenants};
 use serde_json::json;
 
-fn admin(side: &Side) -> AccountId {
-    side.admin.account_id.clone()
-}
-
 async fn agent(db: &Database, side: &Side) -> AgentId {
     db.create_agent(
         &side.ctx,
-        &admin(side),
         &NewAgent {
             name: "reviewer".to_owned(),
             description: String::new(),
@@ -33,7 +28,6 @@ async fn agent(db: &Database, side: &Side) -> AgentId {
 async fn installation(db: &Database, side: &Side) -> ConnectorAccount {
     db.create_connector_account(
         &side.ctx,
-        &admin(side),
         &NewConnectorAccount {
             plugin: "github".to_owned(),
             kind: "installation".to_owned(),

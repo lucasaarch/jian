@@ -164,6 +164,11 @@ async fn a_migration_changed_after_it_was_applied_is_refused_and_says_which() {
         "/migrations/platform/0012_public_artifact_links.sql"
     ))
     .unwrap();
+    let thirteenth = std::fs::read_to_string(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/migrations/platform/0013_sessions_open_a_home.sql"
+    ))
+    .unwrap();
     let altered = migrator(
         server.dir.path(),
         "platform-edited",
@@ -183,6 +188,7 @@ async fn a_migration_changed_after_it_was_applied_is_refused_and_says_which() {
             ("0010_github_and_links.sql", &tenth),
             ("0011_machine_minutes.sql", &eleventh),
             ("0012_public_artifact_links.sql", &twelfth),
+            ("0013_sessions_open_a_home.sql", &thirteenth),
         ],
     )
     .await;

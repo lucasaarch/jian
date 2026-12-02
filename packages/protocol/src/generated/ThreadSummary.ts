@@ -22,10 +22,6 @@ kind: string,
  */
 title: string | null, 
 /**
- * The account that started it; `null` for a channel conversation.
- */
-createdBy: string | null, 
-/**
  * Where a channel thread comes from.
  */
 origin: ThreadOrigin | null, 

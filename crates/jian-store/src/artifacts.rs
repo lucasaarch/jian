@@ -15,7 +15,7 @@
 //! # Versions
 //!
 //! The first version is made with the artifact. An agent's change is always a new version and no
-//! version of an agent is ever written over. A member's save is a new version too, except that
+//! version of an agent is ever written over. The owner's save is a new version too, except that
 //! autosaves of one editing stretch (the same `edit_key`) rewrite the version that stretch began
 //! while it is still the latest (see [`Database::save_artifact`]). Nothing here deletes a version
 //! on its own: deleting the artifact does.
@@ -34,7 +34,7 @@ use crate::artifact_sharing::ArtifactVisibility;
 use crate::machines::{MAX_PAGE, Page, iso};
 use crate::projects::ProjectId;
 use crate::threads::ThreadId;
-use crate::tokens::{AccountId, random_id, subject_id};
+use crate::tokens::{LOCAL_OWNER, random_id, subject_id};
 use crate::{Database, StoreError, TenantCtx};
 
 subject_id! {
@@ -48,8 +48,8 @@ pub const MAX_ARTIFACT_TITLE_CHARS: usize = 120;
 /// Who an operation on artifacts acts for.
 #[derive(Clone, Copy, Debug)]
 pub enum ArtifactActor<'a> {
-    /// The person signed in to the home, by their account: they see and change every artifact.
-    Member(&'a AccountId),
+    /// The home's owner: they see and change every artifact.
+    Owner,
     /// The agent loop of a run in `thread`. It sees the artifacts of that thread and of the
     /// thread's project, and what it makes is the agent's, in that thread and project.
     Run {
@@ -64,7 +64,7 @@ impl ArtifactActor<'_> {
     /// What the visibility rule binds: the run's thread, or nothing for the person.
     pub(crate) fn thread(&self) -> Option<&str> {
         match self {
-            Self::Member(_) => None,
+            Self::Owner => None,
             Self::Run { thread, .. } => Some(thread.as_str()),
         }
     }
@@ -72,7 +72,7 @@ impl ArtifactActor<'_> {
     /// Who a version this actor writes is by.
     pub(crate) fn author(&self) -> ArtifactAuthor {
         match self {
-            Self::Member(account) => ArtifactAuthor::Member((*account).clone()),
+            Self::Owner => ArtifactAuthor::Owner,
             Self::Run { agent, .. } => ArtifactAuthor::Agent((*agent).clone()),
         }
     }
@@ -83,23 +83,24 @@ impl ArtifactActor<'_> {
 pub enum ArtifactAuthor {
     /// An agent, with its tools.
     Agent(AgentId),
-    /// A member, in the panel.
-    Member(AccountId),
+    /// The home's owner, in the panel. Stored as `member`.
+    Owner,
 }
 
 impl ArtifactAuthor {
-    /// `agent` or `member`, as stored, and the id.
+    /// `agent` or `member`, as stored, and the id. The owner's id is a constant that is read by
+    /// nothing: the columns want one until they are dropped.
     pub(crate) fn parts(&self) -> (&'static str, &str) {
         match self {
             Self::Agent(id) => ("agent", id.as_str()),
-            Self::Member(id) => ("member", id.as_str()),
+            Self::Owner => ("member", LOCAL_OWNER),
         }
     }
 
     pub(crate) fn from_parts(kind: &str, id: String) -> Result<Self, StoreError> {
         match kind {
             "agent" => Ok(Self::Agent(AgentId::new(id))),
-            "member" => Ok(Self::Member(AccountId::new(id))),
+            "member" => Ok(Self::Owner),
             _ => Err(StoreError::InvalidWorkspace(
                 "a stored artifact version has an unknown author",
             )),
@@ -228,7 +229,6 @@ struct Row {
     pinned: bool,
     thread_id: Option<String>,
     project_id: Option<String>,
-    created_by_account: Option<String>,
     created_by_agent: Option<String>,
     latest: i32,
     visibility: String,
@@ -239,14 +239,10 @@ struct Row {
 
 impl Row {
     fn into_artifact(self) -> Result<Artifact, StoreError> {
-        let created_by = match (self.created_by_account, self.created_by_agent) {
-            (Some(account), None) => ArtifactAuthor::Member(AccountId::new(account)),
-            (None, Some(agent)) => ArtifactAuthor::Agent(AgentId::new(agent)),
-            _ => {
-                return Err(StoreError::InvalidWorkspace(
-                    "a stored artifact has no single author",
-                ));
-            }
+        // A CHECK keeps exactly one of the two set, so no agent means the owner.
+        let created_by = match self.created_by_agent {
+            Some(agent) => ArtifactAuthor::Agent(AgentId::new(agent)),
+            None => ArtifactAuthor::Owner,
         };
         Ok(Artifact {
             kind: ArtifactKind::parse(&self.kind).ok_or(StoreError::InvalidWorkspace(
@@ -271,7 +267,7 @@ impl Row {
 
 pub(crate) const ARTIFACT_COLUMNS: &str = concat!(
     "a.id, a.seq, a.kind, a.title, a.folder_id, a.pinned, a.thread_id, a.project_id, \
-     a.created_by_account, a.created_by_agent, a.latest, \
+     a.created_by_agent, a.latest, \
      a.visibility, (a.password_hash IS NOT NULL) AS has_password, ",
     iso!("a.created_at"),
     " AS created_at, ",
@@ -353,7 +349,7 @@ impl Database {
                 Some(thread.clone()),
                 self.thread_project_id(ctx, thread).await?,
             ),
-            ArtifactActor::Member(_) => {
+            ArtifactActor::Owner => {
                 if let Some(thread) = &new.thread {
                     match self.thread_access(ctx, thread).await? {
                         None => return Ok(None),
@@ -381,7 +377,7 @@ impl Database {
         let author = actor.author();
         let (kind, who) = author.parts();
         let (account, agent) = match &author {
-            ArtifactAuthor::Member(account) => (Some(account.as_str()), None),
+            ArtifactAuthor::Owner => (Some(LOCAL_OWNER), None),
             ArtifactAuthor::Agent(agent) => (None, Some(agent.as_str())),
         };
         let id = random_id("art_")?;

@@ -5,10 +5,10 @@
  */
 export type ErrorBody = { 
 /**
- * A short code that does not change: `invalid_credentials`, `forbidden`, `not_found`, ...
+ * A short code that does not change: `unauthorized`, `forbidden`, `not_found`, ...
  */
 error: string, 
 /**
- * A sentence for a person. Never says whether an address is registered.
+ * A sentence for a person.
  */
 message: string, };

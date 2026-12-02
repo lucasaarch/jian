@@ -15,7 +15,8 @@ pub struct MemoryOriginView {
     pub thread: Option<String>,
     /// `dm`, `group`, `channel`, `manual` (outside any thread) or `imported` (from the old Jian).
     pub kind: String,
-    /// Who was there: `member:<id>`, `agent:<id>` or `external:<id>`.
+    /// Who was there: `agent:<id>` or `external:<id>`. A memory written before a home had one
+    /// person may still name `member:<id>`; it means nothing now.
     pub participants: Vec<String>,
 }
 

@@ -13,8 +13,8 @@ use serde::Deserialize;
 
 use crate::AppState;
 use crate::auth::Principal;
-use crate::http::{Refusal, not_found, tenant_ctx};
-use crate::workspace::{DEFAULT_PAGE, acting, failure, now_ms, number, seen_agent, seen_thread};
+use crate::http::{Refusal, not_found, require_owner, tenant_ctx};
+use crate::workspace::{DEFAULT_PAGE, failure, now_ms, number, seen_agent, seen_thread};
 
 #[derive(Deserialize)]
 pub(crate) struct ListQuery {
@@ -97,7 +97,7 @@ pub(crate) async fn list(
     Path(id): Path<String>,
     Query(query): Query<ListQuery>,
 ) -> Result<Json<MemoriesPage>, Refusal> {
-    acting(&principal)?;
+    require_owner(&principal)?;
     let ctx = tenant_ctx(&app, &principal.tenant).await?;
     let (agent, scope) = readable(&app, &ctx, id, query.thread).await?;
     let page = app
@@ -132,7 +132,7 @@ pub(crate) async fn get(
     Path((id, key)): Path<(String, String)>,
     Query(query): Query<OneQuery>,
 ) -> Result<Json<MemoryView>, Refusal> {
-    acting(&principal)?;
+    require_owner(&principal)?;
     let ctx = tenant_ctx(&app, &principal.tenant).await?;
     let (agent, scope) = readable(&app, &ctx, id, query.thread).await?;
     let RecallScope::Thread(thread) = scope else {
@@ -165,7 +165,7 @@ pub(crate) async fn put(
     Path((id, key)): Path<(String, String)>,
     Json(body): Json<WriteMemoryRequest>,
 ) -> Result<Json<MemoryView>, Refusal> {
-    acting(&principal)?;
+    require_owner(&principal)?;
     let ctx = tenant_ctx(&app, &principal.tenant).await?;
     let agent = seen_agent(&app, &ctx, id).await?;
     let origin = match body.thread {
@@ -201,7 +201,7 @@ pub(crate) async fn delete(
     Path((id, key)): Path<(String, String)>,
     Query(query): Query<VersionQuery>,
 ) -> Result<StatusCode, Refusal> {
-    acting(&principal)?;
+    require_owner(&principal)?;
     let expected = number(query.expected_version.as_deref(), "expected version")?;
     let ctx = tenant_ctx(&app, &principal.tenant).await?;
     let agent = seen_agent(&app, &ctx, id).await?;
@@ -223,7 +223,7 @@ pub(crate) async fn link(
     principal: Principal,
     Path((id, key, other)): Path<(String, String, String)>,
 ) -> Result<Json<MemoryView>, Refusal> {
-    acting(&principal)?;
+    require_owner(&principal)?;
     let ctx = tenant_ctx(&app, &principal.tenant).await?;
     let agent = seen_agent(&app, &ctx, id).await?;
     app.db
@@ -239,7 +239,7 @@ pub(crate) async fn unlink(
     principal: Principal,
     Path((id, key, other)): Path<(String, String, String)>,
 ) -> Result<StatusCode, Refusal> {
-    acting(&principal)?;
+    require_owner(&principal)?;
     let ctx = tenant_ctx(&app, &principal.tenant).await?;
     let agent = seen_agent(&app, &ctx, id).await?;
     let removed = app

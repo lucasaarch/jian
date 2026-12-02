@@ -15,8 +15,8 @@ use jian_store::{AgentModel, ProviderAccount};
 use crate::AppState;
 use crate::account_models::in_use;
 use crate::auth::Principal;
-use crate::http::{Refusal, refuse, tenant_ctx};
-use crate::workspace::{acting, failure, seen_agent};
+use crate::http::{Refusal, refuse, require_owner, tenant_ctx};
+use crate::workspace::{failure, seen_agent};
 
 /// The choice as it stands now: another account of the same vendor may be the active one since.
 fn view(accounts: &[ProviderAccount], chosen: Option<AgentModel>) -> AgentModelView {
@@ -37,7 +37,7 @@ pub(crate) async fn get(
     principal: Principal,
     Path(id): Path<String>,
 ) -> Result<Json<AgentModelView>, Refusal> {
-    acting(&principal)?;
+    require_owner(&principal)?;
     let ctx = tenant_ctx(&app, &principal.tenant).await?;
     let agent = seen_agent(&app, &ctx, id).await?;
     let model = app
@@ -60,7 +60,7 @@ pub(crate) async fn put(
     Path(id): Path<String>,
     Json(body): Json<SetAgentModelRequest>,
 ) -> Result<Json<AgentModelView>, Refusal> {
-    acting(&principal)?;
+    require_owner(&principal)?;
     let ctx = tenant_ctx(&app, &principal.tenant).await?;
     let agent = seen_agent(&app, &ctx, id).await?;
     let bad = |why: &str| refuse(StatusCode::BAD_REQUEST, "invalid_input", why);

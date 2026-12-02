@@ -4,7 +4,7 @@
 
 use serde_json::{Value, json};
 
-use super::accounts::{open_settings, start};
+use super::support::start;
 use super::support::{Gateway, http_request};
 
 async fn call(
@@ -53,14 +53,14 @@ fn iso(ms: i64) -> String {
 
 #[tokio::test]
 async fn a_schedule_fires_into_its_agents_inbox_once_and_never_into_another_tenants() {
-    let (gateway, tenants) = start(open_settings()).await;
+    let (gateway, tenants) = start(jian_server::Settings::default()).await;
     let mut made = Vec::new();
     for side in [&tenants.a, &tenants.b] {
         let (status, agent) = call(
             &gateway,
             "POST",
             "/v1/agents",
-            &side.admin_session,
+            &side.session,
             Some(json!({ "name": "clock" })),
         )
         .await;
@@ -71,7 +71,7 @@ async fn a_schedule_fires_into_its_agents_inbox_once_and_never_into_another_tena
             &gateway,
             "POST",
             &format!("{base}/schedules"),
-            &side.admin_session,
+            &side.session,
             Some(json!({
                 "name": "wake up",
                 "instruction": "say good morning",
@@ -85,7 +85,7 @@ async fn a_schedule_fires_into_its_agents_inbox_once_and_never_into_another_tena
 
     // Tenant B reaches nothing of A's, and the answer is the one for an id that is not there.
     let (agent, base, schedule) = &made[0];
-    let admin = tenants.b.admin_session.as_str();
+    let admin = tenants.b.session.as_str();
     let cron = json!({ "name": "x", "instruction": "y", "cron": "0 9 * * *" });
     for (method, path, body) in [
         ("GET", format!("{base}/schedules"), None),
@@ -126,7 +126,7 @@ async fn a_schedule_fires_into_its_agents_inbox_once_and_never_into_another_tena
             .unwrap();
     }
     let inbox_path = format!("{base}/inbox");
-    let (_, inbox) = call(&gateway, "GET", &inbox_path, &side.admin_session, None).await;
+    let (_, inbox) = call(&gateway, "GET", &inbox_path, &side.session, None).await;
     let items = inbox["items"].as_array().unwrap();
     assert_eq!(items.len(), 1, "{inbox}");
     assert_eq!(items[0]["payload"]["instruction"], "say good morning");
@@ -145,7 +145,7 @@ async fn a_schedule_fires_into_its_agents_inbox_once_and_never_into_another_tena
         &gateway,
         "GET",
         &format!("{base}/schedules/{schedule}"),
-        &side.admin_session,
+        &side.session,
         None,
     )
     .await;
@@ -165,9 +165,9 @@ async fn a_schedule_fires_into_its_agents_inbox_once_and_never_into_another_tena
 /// it, and reads the agent's inbox.
 #[tokio::test]
 async fn the_home_has_every_schedule_of_its_agents_and_their_inbox() {
-    let (gateway, tenants) = start(open_settings()).await;
+    let (gateway, tenants) = start(jian_server::Settings::default()).await;
     let side = &tenants.a;
-    let (admin, x) = (&side.admin_session, &side.member_session);
+    let (admin, x) = (&side.session, &side.session);
     let post = async |path: &str, token: &str, body: Value| {
         let (status, made) = call(&gateway, "POST", path, token, Some(body)).await;
         assert!(matches!(status, 200 | 201), "{path}: {status} {made}");
@@ -221,8 +221,8 @@ async fn the_home_has_every_schedule_of_its_agents_and_their_inbox() {
 
 #[tokio::test]
 async fn a_schedule_is_given_another_time_through_the_gateway() {
-    let (gateway, tenants) = start(open_settings()).await;
-    let admin = &tenants.a.admin_session;
+    let (gateway, tenants) = start(jian_server::Settings::default()).await;
+    let admin = &tenants.a.session;
     let agent = call(
         &gateway,
         "POST",

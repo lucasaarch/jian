@@ -35,7 +35,7 @@ export function SkillsPage({ gatewayUrl }: { gatewayUrl: string }) {
 
   const row = (skill: SkillSummary) => {
     const source = fromGithub(skill.origin);
-    const { name, available, canManage } = skill;
+    const { name, available } = skill;
     const again = source && {
       label: 'Bring in again',
       icon: RefreshCw,
@@ -55,7 +55,7 @@ export function SkillsPage({ gatewayUrl }: { gatewayUrl: string }) {
         name={name}
         on={available}
         actions={
-          canManage
+          skill.origin.kind !== 'builtin'
             ? [
                 { label: 'Edit', icon: Pencil, onSelect: () => ask(name, 'write') },
                 ...(again ? [again] : []),

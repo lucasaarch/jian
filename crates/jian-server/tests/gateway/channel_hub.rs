@@ -20,7 +20,6 @@ use jian_testkit::TwoTenants;
 use tokio::time::Instant;
 use tokio_util::sync::CancellationToken;
 
-use super::accounts::open_settings;
 use super::channels::named_agent;
 use super::support::Gateway;
 
@@ -116,11 +115,10 @@ pub(super) struct Rig {
 impl Rig {
     pub(super) async fn new(gateway: &Gateway, tenants: &TwoTenants) -> Self {
         let a = &tenants.a;
-        let agent = AgentId::new(named_agent(gateway, &a.admin_session, "pear").await);
-        let maker = a.admin.account_id.clone();
+        let agent = AgentId::new(named_agent(gateway, &a.session, "pear").await);
         let account = gateway
             .db
-            .create_channel_account(&a.ctx, &maker, &agent, "whatsapp", Some(OWNER))
+            .create_channel_account(&a.ctx, &agent, "whatsapp", Some(OWNER))
             .await
             .unwrap();
         assert!(
@@ -199,7 +197,7 @@ pub(super) fn quick() -> Backoff {
 
 #[tokio::test]
 async fn a_dropped_connection_is_made_again_after_the_backoff_and_messages_keep_arriving() {
-    let gateway = Gateway::start(open_settings()).await;
+    let gateway = Gateway::start(jian_server::Settings::default()).await;
     let tenants = TwoTenants::seed(&gateway.db).await;
     let rig = Rig::new(&gateway, &tenants).await;
     let first_wait = Duration::from_millis(300);
@@ -303,7 +301,7 @@ async fn an_instance_that_loses_the_slot_lets_the_connection_go_and_the_next_tak
 
 #[tokio::test]
 async fn a_restarted_hub_resumes_the_linked_accounts_without_losing_or_repeating_a_message() {
-    let gateway = Gateway::start(open_settings()).await;
+    let gateway = Gateway::start(jian_server::Settings::default()).await;
     let tenants = TwoTenants::seed(&gateway.db).await;
     let rig = Rig::new(&gateway, &tenants).await;
     let before = FakeChannel::new(ChannelKind::Whatsapp);
@@ -345,7 +343,7 @@ async fn a_restarted_hub_resumes_the_linked_accounts_without_losing_or_repeating
 
 #[tokio::test]
 async fn disconnecting_with_forget_ends_the_session_and_frees_the_number_but_keeping_does_not() {
-    let gateway = Gateway::start(open_settings()).await;
+    let gateway = Gateway::start(jian_server::Settings::default()).await;
     let tenants = TwoTenants::seed(&gateway.db).await;
     let rig = Rig::new(&gateway, &tenants).await;
     let fake = FakeChannel::new(ChannelKind::Whatsapp);
@@ -385,7 +383,7 @@ async fn disconnecting_with_forget_ends_the_session_and_frees_the_number_but_kee
 
 #[tokio::test]
 async fn the_store_a_channel_gets_is_its_accounts_own_and_logging_out_empties_it() {
-    let gateway = Gateway::start(open_settings()).await;
+    let gateway = Gateway::start(jian_server::Settings::default()).await;
     let tenants = TwoTenants::seed(&gateway.db).await;
     let rig = Rig::new(&gateway, &tenants).await;
     let fake = FakeChannel::new(ChannelKind::Whatsapp);
@@ -440,7 +438,7 @@ async fn the_store_a_channel_gets_is_its_accounts_own_and_logging_out_empties_it
 #[tokio::test]
 async fn a_pairing_code_is_in_no_debug_no_log_and_a_different_phone_is_refused() {
     let sink = logs();
-    let gateway = Gateway::start(open_settings()).await;
+    let gateway = Gateway::start(jian_server::Settings::default()).await;
     let tenants = TwoTenants::seed(&gateway.db).await;
     let rig = Rig::new(&gateway, &tenants).await;
     gateway
@@ -532,7 +530,7 @@ async fn answered(
         .await
         .unwrap();
     let (run, _) = db
-        .start_run(&rig.ctx, &thread, &rig.agent, None, 0, RunOrigin::Message)
+        .start_run(&rig.ctx, &thread, &rig.agent, 0, RunOrigin::Message)
         .await
         .unwrap();
     let parts = MessageParts::new(vec![MessagePart::Text(text.to_owned())]).unwrap();
@@ -551,7 +549,7 @@ async fn answered(
 
 #[tokio::test]
 async fn what_an_agent_answers_in_a_chat_thread_leaves_once_through_its_own_channel() {
-    let gateway = Gateway::start(open_settings()).await;
+    let gateway = Gateway::start(jian_server::Settings::default()).await;
     let tenants = TwoTenants::seed(&gateway.db).await;
     let rig = Rig::new(&gateway, &tenants).await;
     let fake = FakeChannel::new(ChannelKind::Whatsapp);
@@ -571,7 +569,7 @@ async fn what_an_agent_answers_in_a_chat_thread_leaves_once_through_its_own_chan
     wake.origin = RunOrigin::Wake;
     hub.deliver_answer(&rig.ctx, &wake).await;
     // Nor does another agent's run, or the same agent's thread asked for by another agent.
-    let other = AgentId::new(named_agent(&gateway, &tenants.a.admin_session, "plum").await);
+    let other = AgentId::new(named_agent(&gateway, &tenants.a.session, "plum").await);
     let mut stranger = run.clone();
     stranger.agent = other.clone();
     hub.deliver_answer(&rig.ctx, &stranger).await;
@@ -590,7 +588,7 @@ async fn the_whatsapp_backend_keeps_its_session_in_the_database_across_a_restart
     use jian_channel_whatsapp::SessionBackend;
     use whatsapp_rust::wacore::store::traits::{DeviceStore as _, SignalStore as _};
 
-    let gateway = Gateway::start(open_settings()).await;
+    let gateway = Gateway::start(jian_server::Settings::default()).await;
     let tenants = TwoTenants::seed(&gateway.db).await;
     let rig = Rig::new(&gateway, &tenants).await;
     let fake = FakeChannel::new(ChannelKind::Whatsapp);

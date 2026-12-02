@@ -139,7 +139,7 @@ impl ScheduleRunner {
         Ok(())
     }
 
-    /// Where the firing goes: its thread, or the direct chat with the schedule's creator.
+    /// Where the firing goes: its thread, or the owner's direct chat with the agent.
     async fn thread_of(
         &self,
         db: &Database,
@@ -149,10 +149,7 @@ impl ScheduleRunner {
         if let Some(thread) = &firing.thread {
             return Ok(Some(thread.clone()));
         }
-        let Some(creator) = &firing.creator else {
-            return Ok(None);
-        };
-        db.dm_with_agent(ctx, creator, &firing.agent)
+        db.dm_with_agent(ctx, &firing.agent)
             .await
             .map_err(|e| store(&e))
     }

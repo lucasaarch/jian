@@ -17,9 +17,9 @@ use jian_protocol::github::{GithubReviewRequest, GithubReviewView};
 use jian_store::{AgentId, ConnectorAccount, ConnectorAccountId, Database, TenantCtx};
 
 use crate::auth::Principal;
-use crate::http::{Refusal, not_found, refuse, tenant_ctx};
+use crate::http::{Refusal, not_found, refuse, require_owner, tenant_ctx};
 use crate::plugins::Plugins;
-use crate::workspace::{acting, failure};
+use crate::workspace::failure;
 
 /// What [`ask`] did.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -102,7 +102,7 @@ pub(crate) async fn create(
     principal: Principal,
     Json(body): Json<GithubReviewRequest>,
 ) -> Result<Json<GithubReviewView>, Refusal> {
-    acting(&principal)?;
+    require_owner(&principal)?;
     let ctx = tenant_ctx(&app, &principal.tenant).await?;
     let account = app
         .db

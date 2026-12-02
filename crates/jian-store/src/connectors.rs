@@ -16,7 +16,7 @@ use crate::agents::{AgentId, clean};
 use crate::legacy::ImportOutcome;
 use crate::machines::{MAX_PAGE, Page, iso};
 use crate::secrets::Secret;
-use crate::tokens::{AccountId, random_id, subject_id};
+use crate::tokens::{LOCAL_OWNER, random_id, subject_id};
 use crate::{Database, StoreError, TenantCtx};
 
 subject_id! {
@@ -55,8 +55,6 @@ pub struct ConnectorAccount {
     pub scope: ConnectorScope,
     /// What the plugin keeps beside the secret: an address, a workspace name. Never a secret.
     pub config: Value,
-    /// The member who made it.
-    pub created_by: AccountId,
     /// When it was made, UTC ISO 8601.
     pub created_at: String,
     /// When it last changed, UTC ISO 8601.
@@ -114,13 +112,12 @@ struct Row {
     name: String,
     scope: String,
     config: String,
-    created_by: String,
     created_at: String,
     updated_at: String,
 }
 
 const COLUMNS: &str = concat!(
-    "c.id, c.seq, c.plugin, c.kind, c.name, c.scope, c.config::text AS config, c.created_by, ",
+    "c.id, c.seq, c.plugin, c.kind, c.name, c.scope, c.config::text AS config, ",
     iso!("c.created_at"),
     " AS created_at, ",
     iso!("c.updated_at"),
@@ -146,7 +143,6 @@ impl Row {
             name: self.name,
             scope,
             config: serde_json::from_str(&self.config).unwrap_or(Value::Null),
-            created_by: AccountId::new(self.created_by),
             created_at: self.created_at,
             updated_at: self.updated_at,
         })
@@ -253,11 +249,10 @@ impl Database {
         Ok(ConnectorScope::Agents(distinct))
     }
 
-    /// Makes an account of `creator`'s, with its secret in the vault when there is one.
+    /// Makes an account, with its secret in the vault when there is one.
     pub async fn create_connector_account(
         &self,
         ctx: &TenantCtx,
-        creator: &AccountId,
         new: &NewConnectorAccount,
         secret: Option<&Secret>,
     ) -> Result<ConnectorAccount, StoreError> {
@@ -291,7 +286,7 @@ impl Database {
             .bind(&name)
             .bind(scope_name(&scope))
             .bind(new.config.to_string())
-            .bind(creator.as_str())
+            .bind(LOCAL_OWNER)
             .execute(&mut *tx)
             .await
             .map_err(name_clash(ACTION))?;
@@ -523,7 +518,6 @@ impl Database {
     pub async fn import_connector(
         &self,
         ctx: &TenantCtx,
-        owner: &AccountId,
         legacy: &LegacyConnector,
     ) -> Result<ImportOutcome, StoreError> {
         const ACTION: &str = "import a connector account";
@@ -556,7 +550,7 @@ impl Database {
             .bind(id.as_str())
             .bind(repaired_name(&legacy.name))
             .bind(config)
-            .bind(owner.as_str())
+            .bind(LOCAL_OWNER)
             .bind(&legacy.created_at)
             .bind(&legacy.updated_at)
             .bind(&legacy.name)

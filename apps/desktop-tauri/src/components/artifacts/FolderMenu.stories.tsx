@@ -14,7 +14,6 @@ const meta = {
     folder: {
       id: 'folder-1',
       name: 'Work',
-      createdBy: 'owner-synthetic',
       createdAt: '2026-01-01T00:00:00Z',
     },
     onDeleted: fn(),

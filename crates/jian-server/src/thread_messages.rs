@@ -18,11 +18,9 @@ use serde::Deserialize;
 
 use crate::AppState;
 use crate::auth::Principal;
-use crate::http::{Refusal, not_found, refuse, tenant_ctx};
+use crate::http::{Refusal, not_found, refuse, require_owner, tenant_ctx};
 use crate::runs::{agent_in_thread, answer, run_view};
-use crate::workspace::{
-    DEFAULT_PAGE, acting, announce, announce_thread, failure, message_view, number,
-};
+use crate::workspace::{DEFAULT_PAGE, announce, announce_thread, failure, message_view, number};
 
 #[derive(Deserialize)]
 pub(crate) struct ListQuery {
@@ -60,7 +58,7 @@ pub(crate) async fn list(
     Path(id): Path<String>,
     Query(query): Query<ListQuery>,
 ) -> Result<Json<MessagesPage>, Refusal> {
-    acting(&principal)?;
+    require_owner(&principal)?;
     let window = match (
         number(query.before.as_deref(), "before")?,
         number(query.after.as_deref(), "after")?,
@@ -96,7 +94,7 @@ pub(crate) async fn post(
     Path(id): Path<String>,
     Json(body): Json<PostMessageRequest>,
 ) -> Result<(StatusCode, Json<PostedMessage>), Refusal> {
-    let caller = acting(&principal)?;
+    require_owner(&principal)?;
     let thread = ThreadId::new(id);
     let ctx = tenant_ctx(&app, &principal.tenant).await?;
     let files = if body.attachments.is_empty() {
@@ -125,7 +123,7 @@ pub(crate) async fn post(
     }
     let posted = app
         .db
-        .post_message(&ctx, &caller, &thread, new)
+        .post_message(&ctx, &thread, new)
         .await
         .map_err(|e| failure(&e))?
         .ok_or_else(|| not_found("thread"))?;
@@ -136,7 +134,7 @@ pub(crate) async fn post(
     }
     let mut run = None;
     if let Some(agent) = &asked {
-        match answer(&app, &ctx, &caller, &thread, agent, view.seq).await {
+        match answer(&app, &ctx, &thread, agent, view.seq).await {
             Ok(begun) => run = Some(run_view(&begun)),
             // The message is written, so this is no refusal of it: whoever sent it asks for the
             // run by itself and is told why there.
@@ -160,7 +158,7 @@ pub(crate) async fn edit(
     Path((id, message)): Path<(String, String)>,
     Json(body): Json<EditMessageRequest>,
 ) -> Result<Json<MessageView>, Refusal> {
-    acting(&principal)?;
+    require_owner(&principal)?;
     let parts = parts(body.parts, Vec::new())?;
     let thread = ThreadId::new(id);
     let ctx = tenant_ctx(&app, &principal.tenant).await?;
@@ -181,7 +179,7 @@ pub(crate) async fn delete(
     principal: Principal,
     Path((id, message)): Path<(String, String)>,
 ) -> Result<Json<MessageView>, Refusal> {
-    acting(&principal)?;
+    require_owner(&principal)?;
     let thread = ThreadId::new(id);
     let ctx = tenant_ctx(&app, &principal.tenant).await?;
     let changed = app

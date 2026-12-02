@@ -29,10 +29,6 @@ mime: string,
  */
 sha256: string, 
 /**
- * The member who sent it.
- */
-uploadedBy: string, 
-/**
  * When, UTC ISO 8601.
  */
 createdAt: string, };

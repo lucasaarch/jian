@@ -15,7 +15,7 @@ use crate::blobs::BlobKey;
 use crate::messages::MessageId;
 use crate::project_files::{mime_of, name_of, sha256_hex};
 use crate::threads::ThreadId;
-use crate::tokens::{AccountId, random_id, subject_id};
+use crate::tokens::{LOCAL_OWNER, random_id, subject_id};
 use crate::{Database, StoreError, TenantCtx};
 
 subject_id! {
@@ -146,12 +146,11 @@ fn read_as(bytes: &[u8], said: Option<&str>) -> (FileKind, String) {
 }
 
 impl Database {
-    /// Keeps a file `uploader` sends with a message of `thread` that is not sent yet. `None` when
+    /// Keeps a file the owner sends with a message of `thread` that is not sent yet. `None` when
     /// there is no such thread; [`StoreError::Denied`] for a channel's.
     pub async fn add_attachment(
         &self,
         ctx: &TenantCtx,
-        uploader: &AccountId,
         thread: &ThreadId,
         name: &str,
         mime: Option<&str>,
@@ -212,7 +211,7 @@ impl Database {
         .bind(&mime)
         .bind(kind.as_str())
         .bind(&sha256)
-        .bind(uploader.as_str())
+        .bind(LOCAL_OWNER)
         .bind(key.as_str())
         .fetch_one(&mut *tx)
         .await;

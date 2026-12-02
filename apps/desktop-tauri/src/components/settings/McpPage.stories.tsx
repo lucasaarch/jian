@@ -86,7 +86,7 @@ export const Failed: Story = {
 /** What somebody else made is listed, and has no menu. */
 export const NotManaged: Story = {
   beforeEach: () => {
-    held = [server({ canManage: false })];
+    held = [server()];
   },
   play: async () => {
     await expect(await screen.findByText('Docs')).toBeVisible();

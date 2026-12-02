@@ -13,8 +13,8 @@ use serde::Deserialize;
 
 use crate::AppState;
 use crate::auth::Principal;
-use crate::http::{Refusal, not_found, refuse, tenant_ctx};
-use crate::workspace::{DEFAULT_PAGE, acting, announce, cursor, failure, thread_view};
+use crate::http::{Refusal, not_found, refuse, require_owner, tenant_ctx};
+use crate::workspace::{DEFAULT_PAGE, announce, cursor, failure, thread_view};
 
 #[derive(Deserialize)]
 pub(crate) struct ListQuery {
@@ -32,7 +32,7 @@ pub(crate) async fn list(
     principal: Principal,
     Query(query): Query<ListQuery>,
 ) -> Result<Json<ThreadsPage>, Refusal> {
-    acting(&principal)?;
+    require_owner(&principal)?;
     let before = cursor(query.cursor.as_deref())?;
     let ctx = tenant_ctx(&app, &principal.tenant).await?;
     let page = app
@@ -52,7 +52,7 @@ pub(crate) async fn create(
     principal: Principal,
     Json(body): Json<CreateThreadRequest>,
 ) -> Result<(StatusCode, Json<ThreadSummary>), Refusal> {
-    let creator = acting(&principal)?;
+    require_owner(&principal)?;
     let Some(kind @ (ThreadKind::Dm | ThreadKind::Group)) = ThreadKind::parse(&body.kind) else {
         return Err(bad("a thread is a dm or a group"));
     };
@@ -64,7 +64,7 @@ pub(crate) async fn create(
     };
     let thread = app
         .db
-        .create_thread(&ctx, &creator, &new)
+        .create_thread(&ctx, &new)
         .await
         .map_err(|e| failure(&e))?
         .ok_or_else(|| not_found("agent"))?;
@@ -79,7 +79,7 @@ pub(crate) async fn get(
     principal: Principal,
     Path(id): Path<String>,
 ) -> Result<Json<ThreadSummary>, Refusal> {
-    acting(&principal)?;
+    require_owner(&principal)?;
     let ctx = tenant_ctx(&app, &principal.tenant).await?;
     let thread = app
         .db

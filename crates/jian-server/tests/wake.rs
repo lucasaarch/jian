@@ -17,9 +17,9 @@ use jian_server::{
     Model, ModelSource, RUN_KIND, SETTLE_MS, wake_tick,
 };
 use jian_store::{
-    AccountId, AgentEvent, AgentId, AgentModel, BudgetLimits, Database, DatabaseSource,
-    LOCAL_OWNER, NewAgent, NewJob, NewMessage, NewSchedule, NewThread, Proactivity,
-    ProactivityConfig, Run, RunOrigin, RunState, TenantCtx, ThreadId, When, Window,
+    AgentEvent, AgentId, AgentModel, BudgetLimits, Database, DatabaseSource, NewAgent, NewJob,
+    NewMessage, NewSchedule, NewThread, Proactivity, ProactivityConfig, Run, RunOrigin, RunState,
+    TenantCtx, ThreadId, When, Window,
 };
 use jian_testkit::{FakeExecutor, FakeMachineScript, FakeProvider, Script, TestDb, TwoTenants};
 use jian_testkit::{call, say};
@@ -79,7 +79,6 @@ struct Rig {
     waker: AgentWaker,
     runner: AgentRunner,
     clock: Arc<AtomicI64>,
-    who: AccountId,
     group: ThreadId,
     dm: ThreadId,
     pear: AgentId,
@@ -109,10 +108,9 @@ impl Rig {
         let test = TestDb::start(env!("CARGO_TARGET_TMPDIR")).await;
         let tenants = TwoTenants::seed(&test.db).await;
         let a = &tenants.a;
-        let who = a.admin.account_id.clone();
         let mut agents = Vec::new();
         for name in ["pear", "plum"] {
-            let made = test.db.create_agent(&a.ctx, &who, &new_agent(name)).await;
+            let made = test.db.create_agent(&a.ctx, &new_agent(name)).await;
             agents.push(made.unwrap().id);
         }
         let thread = |kind, agents: Vec<AgentId>| NewThread {
@@ -122,14 +120,14 @@ impl Rig {
         };
         let group = test
             .db
-            .create_thread(&a.ctx, &who, &thread(ThreadKind::Group, agents.clone()))
+            .create_thread(&a.ctx, &thread(ThreadKind::Group, agents.clone()))
             .await
             .unwrap()
             .unwrap()
             .id;
         let dm = test
             .db
-            .create_thread(&a.ctx, &who, &thread(ThreadKind::Dm, agents[..1].to_vec()))
+            .create_thread(&a.ctx, &thread(ThreadKind::Dm, agents[..1].to_vec()))
             .await
             .unwrap()
             .unwrap()
@@ -156,7 +154,6 @@ impl Rig {
             waker,
             runner,
             clock,
-            who,
             group,
             dm,
             pear: agents[0].clone(),
@@ -230,7 +227,7 @@ impl Rig {
             client_key: None,
         };
         self.db()
-            .post_message(self.ctx(), &self.who, thread, message)
+            .post_message(self.ctx(), thread, message)
             .await
             .unwrap()
             .unwrap();
@@ -439,14 +436,7 @@ async fn wake_me_later_wakes_at_the_time_asked_on_the_test_clock() {
     rig.post(&rig.dm, "watch the deploy").await;
     let (run, _) = rig
         .db()
-        .start_run(
-            rig.ctx(),
-            &rig.dm,
-            &rig.pear,
-            Some(&rig.who),
-            1,
-            RunOrigin::Message,
-        )
+        .start_run(rig.ctx(), &rig.dm, &rig.pear, 1, RunOrigin::Message)
         .await
         .unwrap();
     rig.work(&run.id).await;
@@ -500,7 +490,7 @@ async fn a_group_message_that_does_not_cite_an_agent_is_its_event_and_a_cited_on
     };
     for _ in 0..2 {
         rig.db()
-            .post_message(rig.ctx(), &rig.who, &rig.group, message())
+            .post_message(rig.ctx(), &rig.group, message())
             .await
             .unwrap()
             .unwrap();
@@ -513,10 +503,9 @@ async fn a_group_message_that_does_not_cite_an_agent_is_its_event_and_a_cited_on
 async fn an_event_of_one_tenant_is_never_in_the_box_of_the_other_tenants_agent() {
     let rig = Rig::new(Vec::new()).await;
     let b = &rig.tenants.b;
-    let who = b.admin.account_id.clone();
     let owl = rig
         .db()
-        .create_agent(&b.ctx, &who, &new_agent("owl"))
+        .create_agent(&b.ctx, &new_agent("owl"))
         .await
         .unwrap()
         .id;
@@ -720,14 +709,7 @@ async fn a_wake_run_has_the_tools_of_its_mode_and_a_forged_call_is_refused_in_su
         // The same agent, answering a person, has the whole set.
         let (dm_run, _) = rig
             .db()
-            .start_run(
-                rig.ctx(),
-                &rig.dm,
-                &rig.pear,
-                Some(&rig.who),
-                1,
-                RunOrigin::Message,
-            )
+            .start_run(rig.ctx(), &rig.dm, &rig.pear, 1, RunOrigin::Message)
             .await
             .unwrap();
         rig.work(&dm_run.id).await;
@@ -781,14 +763,7 @@ async fn what_is_done_on_a_page_is_only_done_where_somebody_asked() {
     rig.work(&run.id).await;
     let (asked, _) = rig
         .db()
-        .start_run(
-            rig.ctx(),
-            &rig.dm,
-            &rig.pear,
-            Some(&rig.who),
-            1,
-            RunOrigin::Message,
-        )
+        .start_run(rig.ctx(), &rig.dm, &rig.pear, 1, RunOrigin::Message)
         .await
         .unwrap();
     rig.work(&asked.id).await;
@@ -854,14 +829,7 @@ async fn an_agent_that_is_off_is_not_woken_keeps_its_events_and_wakes_again_when
     rig.post(&rig.dm, "watch the deploy").await;
     let (run, _) = rig
         .db()
-        .start_run(
-            rig.ctx(),
-            &rig.dm,
-            &rig.pear,
-            Some(&rig.who),
-            1,
-            RunOrigin::Message,
-        )
+        .start_run(rig.ctx(), &rig.dm, &rig.pear, 1, RunOrigin::Message)
         .await
         .unwrap();
     rig.work(&run.id).await;
@@ -958,7 +926,7 @@ impl Rig {
             .collect()
     }
 
-    async fn schedule(&self, ctx: &TenantCtx, who: &AccountId, agent: &AgentId, name: &str) {
+    async fn schedule(&self, ctx: &TenantCtx, agent: &AgentId, name: &str) {
         let new = NewSchedule {
             name: name.to_owned(),
             instruction: format!("do {name}"),
@@ -967,7 +935,7 @@ impl Rig {
             thread: None,
         };
         self.db()
-            .create_schedule(ctx, who, agent, &new, 1_000)
+            .create_schedule(ctx, agent, &new, 1_000)
             .await
             .unwrap();
     }
@@ -1018,13 +986,12 @@ async fn a_round_comes_once_per_window_and_never_when_off_or_at_zero() {
     assert_eq!(rig.tick_rounds(t0 + 1_000 * HOUR).await, 0);
 }
 
-/// The owner of a gateway on their own computer is no member of anything, and is looked after too.
+/// A new agent's round lands in the owner's chat with it, made for it.
 #[tokio::test]
-async fn a_round_of_the_local_owners_agent_lands_in_their_dm() {
+async fn a_round_of_a_new_agent_lands_in_the_owners_dm() {
     let rig = Rig::new(vec![decide("act", None), say("Review the invoices")]).await;
-    let owner = AccountId::new(LOCAL_OWNER);
     let new = new_agent("quince");
-    let made = rig.db().create_agent(rig.ctx(), &owner, &new).await;
+    let made = rig.db().create_agent(rig.ctx(), &new).await;
     let quince = made.unwrap().id;
     for agent in [&rig.pear, &rig.plum] {
         rig.set_round(agent, Proactivity::Suggest, Some(0)).await;
@@ -1038,7 +1005,7 @@ async fn a_round_of_the_local_owners_agent_lands_in_their_dm() {
 }
 
 #[tokio::test]
-async fn a_round_shows_the_schedules_and_the_last_suggestion_and_lands_in_the_creators_dm() {
+async fn a_round_shows_the_schedules_and_the_last_suggestion_and_lands_in_the_owners_dm() {
     let rig = Rig::new(vec![
         decide("act", None),
         say("Review the stale invoices"),
@@ -1048,20 +1015,17 @@ async fn a_round_shows_the_schedules_and_the_last_suggestion_and_lands_in_the_cr
     rig.set_round(&rig.pear, Proactivity::Suggest, Some(0))
         .await;
     let (a, b) = (&rig.tenants.a, &rig.tenants.b);
-    rig.schedule(&a.ctx, &rig.who, &rig.plum, "Weekly digest")
-        .await;
-    rig.schedule(&a.ctx, &rig.who, &rig.pear, "Pear secret")
-        .await;
-    let b_who = b.admin.account_id.clone();
+    rig.schedule(&a.ctx, &rig.plum, "Weekly digest").await;
+    rig.schedule(&a.ctx, &rig.pear, "Pear secret").await;
     let theirs = rig
         .db()
-        .create_agent(&b.ctx, &b_who, &new_agent("plum"))
+        .create_agent(&b.ctx, &new_agent("plum"))
         .await
         .unwrap();
-    rig.schedule(&b.ctx, &b_who, &theirs.id, "Other tenant secret")
+    rig.schedule(&b.ctx, &theirs.id, "Other tenant secret")
         .await;
 
-    // plum has no chat with its creator yet; the round makes it once it has something to say.
+    // plum has no chat with the owner yet; the round makes it once it has something to say.
     assert!(rig.dm_of(&rig.plum).await.is_empty());
     let t0 = tomorrow() + 15 * HOUR;
     assert_eq!(rig.tick_rounds(t0).await, 1);

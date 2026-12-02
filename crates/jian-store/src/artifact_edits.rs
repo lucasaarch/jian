@@ -1,4 +1,4 @@
-//! Changing an artifact: a new version by exact-text edit or by a member's save, and the
+//! Changing an artifact: a new version by exact-text edit or by the owner's save, and the
 //! things around it (title, folder, pin, copy, delete).
 //!
 //! Every change locks the artifact's row first (`FOR UPDATE`), so two writers take turns and the
@@ -12,7 +12,6 @@ use crate::artifacts::{
     Artifact, ArtifactActor, ArtifactAuthor, ArtifactId, ArtifactVersion, MAX_ARTIFACT_TITLE_CHARS,
     NewArtifact, artifact_visible_sql, checked_content, clean_title, tweaks_of,
 };
-use crate::tokens::AccountId;
 use crate::{Database, StoreError, TenantCtx};
 
 /// A change of an artifact that is not a new version.
@@ -131,29 +130,28 @@ impl Database {
         self.artifact_version(ctx, actor, id, Some(version)).await
     }
 
-    /// A person's save of the whole source, as the panel's editor sends it. It is a new version
-    /// by `editor`, except that with an `edit_key` the save joins the stretch it names: when
-    /// the latest version is this account's own and began with the same key, it is rewritten in
+    /// The owner's save of the whole source, as the panel's editor sends it. It is a new version
+    /// by them, except that with an `edit_key` the save joins the stretch it names: when the
+    /// latest version is the owner's own and began with the same key, it is rewritten in
     /// place instead, so a minute of typing is one version, not a hundred. An agent's version is
     /// never rewritten: the save is a new one on top. The same content as the latest is not a
     /// change and makes no version. `Ok(None)` when there is no such artifact.
     pub async fn save_artifact(
         &self,
         ctx: &TenantCtx,
-        editor: &AccountId,
         id: &ArtifactId,
         content: &str,
         edit_key: Option<&str>,
     ) -> Result<Option<ArtifactVersion>, StoreError> {
         const ACTION: &str = "save an artifact";
-        let actor = ArtifactActor::Member(editor);
+        let actor = ArtifactActor::Owner;
         let mut tx = self.begin(ctx).await?;
         let Some(locked) = lock(&mut tx, actor, id).await? else {
             return Ok(None);
         };
         checked_content(locked.kind, content)?;
         let edit_key = edit_key.filter(|key| !key.is_empty());
-        let mine = locked.author == ArtifactAuthor::Member(editor.clone());
+        let mine = locked.author == ArtifactAuthor::Owner;
         let version = if content == locked.content {
             locked.latest
         } else if mine && edit_key.is_some() && locked.edit_key.as_deref() == edit_key {
@@ -279,16 +277,15 @@ impl Database {
         Ok(true)
     }
 
-    /// Copies the latest version into a new artifact made by `maker`, in the same thread and
+    /// Copies the latest version into a new artifact made by the owner, in the same thread and
     /// project. The copy is private (`owner`), with no password and a link of its own, never the
     /// original's. `Ok(None)` when there is no such original.
     pub async fn duplicate_artifact(
         &self,
         ctx: &TenantCtx,
-        maker: &AccountId,
         id: &ArtifactId,
     ) -> Result<Option<(Artifact, ArtifactVersion)>, StoreError> {
-        let actor = ArtifactActor::Member(maker);
+        let actor = ArtifactActor::Owner;
         let Some(artifact) = self.artifact(ctx, actor, id).await? else {
             return Ok(None);
         };

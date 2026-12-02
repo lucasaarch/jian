@@ -26,9 +26,9 @@ use jian_store::{
 use crate::AppState;
 use crate::auth::Principal;
 use crate::connector_accounts::views;
-use crate::http::{Refusal, not_found, refuse, tenant_ctx};
+use crate::http::{Refusal, not_found, refuse, require_owner, tenant_ctx};
 use crate::plugins::scoped;
-use crate::workspace::{acting, failure, seen_agent};
+use crate::workspace::{failure, seen_agent};
 
 /// The agent's MCP servers, oldest first.
 async fn servers(
@@ -120,7 +120,7 @@ pub(crate) async fn list(
     principal: Principal,
     Path(id): Path<String>,
 ) -> Result<Json<AgentMcpServersList>, Refusal> {
-    acting(&principal)?;
+    require_owner(&principal)?;
     let ctx = tenant_ctx(&app, &principal.tenant).await?;
     let agent = seen_agent(&app, &ctx, id).await?;
     Ok(Json(AgentMcpServersList {
@@ -135,7 +135,7 @@ pub(crate) async fn set(
     Path((id, account)): Path<(String, String)>,
     Json(body): Json<SetAgentMcpServerRequest>,
 ) -> Result<Json<AgentMcpServerView>, Refusal> {
-    acting(&principal)?;
+    require_owner(&principal)?;
     let ctx = tenant_ctx(&app, &principal.tenant).await?;
     let agent = seen_agent(&app, &ctx, id).await?;
     let account = reached(&app, &ctx, &agent, account).await?;
@@ -154,7 +154,7 @@ pub(crate) async fn tools(
     principal: Principal,
     Path((id, account)): Path<(String, String)>,
 ) -> Result<Json<McpToolsList>, Refusal> {
-    acting(&principal)?;
+    require_owner(&principal)?;
     let ctx = tenant_ctx(&app, &principal.tenant).await?;
     let agent = seen_agent(&app, &ctx, id).await?;
     let account = reached(&app, &ctx, &agent, account).await?;
@@ -180,7 +180,7 @@ pub(crate) async fn set_tools(
     Path((id, account)): Path<(String, String)>,
     Json(body): Json<SetAgentMcpToolsRequest>,
 ) -> Result<Json<AgentMcpServerView>, Refusal> {
-    acting(&principal)?;
+    require_owner(&principal)?;
     let ctx = tenant_ctx(&app, &principal.tenant).await?;
     let agent = seen_agent(&app, &ctx, id).await?;
     let account = reached(&app, &ctx, &agent, account).await?;

@@ -8,7 +8,7 @@ use sqlx::AssertSqlSafe;
 
 use crate::machines::iso;
 use crate::threads::ThreadId;
-use crate::tokens::AccountId;
+use crate::tokens::LOCAL_OWNER;
 use crate::{AgentId, Database, StoreError, TenantCtx};
 
 /// Where an objective is.
@@ -58,8 +58,8 @@ pub struct Objective {
     pub note: Option<String>,
     /// Runs in a row that ended with it open and nothing to show for it.
     pub idle_runs: i32,
-    /// Who set it; `None` when the agent did.
-    pub set_by: Option<AccountId>,
+    /// Whether the owner set it; `false` when the agent did.
+    pub set_by_owner: bool,
     /// When it last changed.
     pub updated_at: String,
 }
@@ -72,12 +72,12 @@ struct ObjectiveRow {
     state: String,
     note: Option<String>,
     idle_runs: i32,
-    set_by: Option<String>,
+    set_by_owner: bool,
     updated_at: String,
 }
 
 const COLUMNS: &str = concat!(
-    "thread_id, agent_id, text, state, note, idle_runs, set_by, ",
+    "thread_id, agent_id, text, state, note, idle_runs, set_by IS NOT NULL AS set_by_owner, ",
     iso!("updated_at"),
     " AS updated_at"
 );
@@ -102,7 +102,7 @@ impl TryFrom<ObjectiveRow> for Objective {
             text: row.text,
             note: row.note,
             idle_runs: row.idle_runs,
-            set_by: row.set_by.map(AccountId::new),
+            set_by_owner: row.set_by_owner,
             updated_at: row.updated_at,
         })
     }
@@ -129,14 +129,14 @@ impl Database {
     }
 
     /// Sets the objective, replacing whatever was there in any state: it is open and its idle
-    /// count starts again. `by` is the person who set it, `None` for the agent itself.
+    /// count starts again. `by_owner` is whether the owner set it, not the agent itself.
     pub async fn set_objective(
         &self,
         ctx: &TenantCtx,
         thread: &ThreadId,
         agent: &AgentId,
         text: &str,
-        by: Option<&AccountId>,
+        by_owner: bool,
     ) -> Result<Objective, StoreError> {
         const ACTION: &str = "set an objective";
         let mut tx = self.begin(ctx).await?;
@@ -150,7 +150,7 @@ impl Database {
         .bind(thread.as_str())
         .bind(agent.as_str())
         .bind(clip(text))
-        .bind(by.map(AccountId::as_str))
+        .bind(by_owner.then_some(LOCAL_OWNER))
         .fetch_one(&mut *tx)
         .await
         .map_err(StoreError::query(ACTION))?;

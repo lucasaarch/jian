@@ -17,8 +17,8 @@ use crate::events::EventBus;
 
 fn author_view(author: &ArtifactAuthor) -> ArtifactAuthorView {
     let (kind, id) = match author {
-        ArtifactAuthor::Agent(id) => ("agent", id.to_string()),
-        ArtifactAuthor::Member(id) => ("member", id.to_string()),
+        ArtifactAuthor::Agent(id) => ("agent", Some(id.to_string())),
+        ArtifactAuthor::Owner => ("member", None),
     };
     ArtifactAuthorView {
         kind: kind.to_owned(),
@@ -68,7 +68,6 @@ pub(crate) fn folder_view(folder: &ArtifactFolder) -> ArtifactFolderView {
     ArtifactFolderView {
         id: folder.id.to_string(),
         name: folder.name.clone(),
-        created_by: folder.created_by.clone(),
         created_at: folder.created_at.clone(),
     }
 }

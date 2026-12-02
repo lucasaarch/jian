@@ -12,10 +12,10 @@ use jian_store::{Identity, PersonRole, Run, RunOrigin, RunState, Sender, ThreadI
 use jian_testkit::TwoTenants;
 use serde_json::json;
 
-use super::accounts::{open_settings, start};
 use super::channel_hub::{Rig, eventually, hub, quick};
 use super::channels::{call, named_agent};
 use super::support::Gateway;
+use super::support::start;
 
 const OWNER: &str = "5511900000001@s.whatsapp.net";
 const STRANGER: &str = "5511911110000@s.whatsapp.net";
@@ -50,7 +50,7 @@ fn a_strangers_run_has_the_one_tool_that_tells_the_creator_and_no_data_tool() {
 
 #[tokio::test]
 async fn a_stranger_gets_a_limited_run_and_the_creator_is_told_once() {
-    let gateway = Gateway::start(open_settings()).await;
+    let gateway = Gateway::start(jian_server::Settings::default()).await;
     let tenants = TwoTenants::seed(&gateway.db).await;
     let rig = Rig::new(&gateway, &tenants).await;
     let fake = FakeChannel::new(ChannelKind::Whatsapp);
@@ -149,7 +149,7 @@ async fn chat_of(gateway: &Gateway, rig: &Rig, chat: &str) -> ThreadId {
 
 #[tokio::test]
 async fn a_stranger_costs_a_few_runs_an_hour_and_the_creator_is_told_once_however_many() {
-    let gateway = Gateway::start(open_settings()).await;
+    let gateway = Gateway::start(jian_server::Settings::default()).await;
     let tenants = TwoTenants::seed(&gateway.db).await;
     let rig = Rig::new(&gateway, &tenants).await;
     let fake = FakeChannel::new(ChannelKind::Whatsapp);
@@ -234,7 +234,7 @@ async fn a_stranger_costs_a_few_runs_an_hour_and_the_creator_is_told_once_howeve
 
 #[tokio::test]
 async fn only_the_creator_confirms_a_new_identity_through_the_chat() {
-    let gateway = Gateway::start(open_settings()).await;
+    let gateway = Gateway::start(jian_server::Settings::default()).await;
     let tenants = TwoTenants::seed(&gateway.db).await;
     let rig = Rig::new(&gateway, &tenants).await;
     let fake = FakeChannel::new(ChannelKind::Whatsapp);
@@ -287,10 +287,10 @@ async fn only_the_creator_confirms_a_new_identity_through_the_chat() {
 
 #[tokio::test]
 async fn the_people_of_an_agent_are_invisible_to_other_agents_and_other_workspaces() {
-    let (gateway, tenants) = start(open_settings()).await;
-    let admin = tenants.a.admin_session.as_str();
-    let member = tenants.a.member_session.as_str();
-    let other = tenants.b.admin_session.as_str();
+    let (gateway, tenants) = start(jian_server::Settings::default()).await;
+    let admin = tenants.a.session.as_str();
+    let member = tenants.a.session.as_str();
+    let other = tenants.b.session.as_str();
     let agent = named_agent(&gateway, admin, "pear").await;
     let plum = named_agent(&gateway, admin, "plum").await;
     let people = format!("/v1/agents/{agent}/people");

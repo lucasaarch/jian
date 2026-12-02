@@ -7,7 +7,7 @@
 use axum::http::StatusCode;
 use jian_core::{MessagePart, MessageParts, ThreadKind};
 use jian_protocol::client::DeltaPayload;
-use jian_store::{AccountId, AgentId, ConnectorAccount, NewMessage, NewThread, TenantCtx, Thread};
+use jian_store::{AgentId, ConnectorAccount, NewMessage, NewThread, TenantCtx, Thread};
 
 use crate::AppState;
 use crate::http::{Refusal, not_found, refuse};
@@ -68,14 +68,12 @@ pub(crate) fn clean_note(note: Option<&str>) -> Option<String> {
 pub(crate) async fn create(
     app: &AppState,
     ctx: &TenantCtx,
-    caller: &AccountId,
     agent: &AgentId,
     title: String,
 ) -> Result<Thread, Refusal> {
     app.db
         .create_thread(
             ctx,
-            caller,
             &NewThread {
                 kind: ThreadKind::Dm,
                 title: Some(title),
@@ -91,7 +89,6 @@ pub(crate) async fn create(
 pub(crate) async fn open(
     app: &AppState,
     ctx: &TenantCtx,
-    caller: &AccountId,
     thread: &Thread,
     text: String,
 ) -> Result<(), Refusal> {
@@ -102,7 +99,6 @@ pub(crate) async fn open(
         .db
         .post_message(
             ctx,
-            caller,
             &thread.id,
             NewMessage {
                 parts,

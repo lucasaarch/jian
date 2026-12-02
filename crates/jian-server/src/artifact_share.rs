@@ -21,8 +21,8 @@ use jian_store::{Artifact, ArtifactActor, ArtifactId, ArtifactVisibility};
 use crate::AppState;
 use crate::artifact_events::{announce_updated, artifact_view};
 use crate::auth::Principal;
-use crate::http::{Refusal, not_found, refuse, tenant_ctx};
-use crate::workspace::{acting, failure};
+use crate::http::{Refusal, not_found, refuse, require_owner, tenant_ctx};
+use crate::workspace::failure;
 
 /// Where a link is opened on this gateway.
 #[cfg(feature = "public-artifacts")]
@@ -62,9 +62,9 @@ pub(crate) async fn get(
     principal: Principal,
     Path(id): Path<String>,
 ) -> Result<Json<ArtifactShareView>, Refusal> {
-    let account = acting(&principal)?;
+    require_owner(&principal)?;
     let ctx = tenant_ctx(&app, &principal.tenant).await?;
-    let actor = ArtifactActor::Member(&account);
+    let actor = ArtifactActor::Owner;
     let artifact = app
         .db
         .artifact(&ctx, actor, &ArtifactId::new(id))
@@ -81,10 +81,10 @@ pub(crate) async fn set(
     Path(id): Path<String>,
     Json(body): Json<ShareArtifactRequest>,
 ) -> Result<Json<ArtifactShareView>, Refusal> {
-    let account = acting(&principal)?;
+    require_owner(&principal)?;
     let ctx = tenant_ctx(&app, &principal.tenant).await?;
     let id = ArtifactId::new(id);
-    let actor = ArtifactActor::Member(&account);
+    let actor = ArtifactActor::Owner;
     let Some(level) = ArtifactVisibility::parse(&body.visibility) else {
         return Err(refuse(
             StatusCode::BAD_REQUEST,
@@ -121,9 +121,9 @@ pub(crate) async fn password(
     Path(id): Path<String>,
     Json(body): Json<SetArtifactPasswordRequest>,
 ) -> Result<Json<ArtifactShareView>, Refusal> {
-    let account = acting(&principal)?;
+    require_owner(&principal)?;
     let ctx = tenant_ctx(&app, &principal.tenant).await?;
-    let actor = ArtifactActor::Member(&account);
+    let actor = ArtifactActor::Owner;
     let hash = match &body.password {
         Some(password) => Some(
             hash_artifact_password(password)
@@ -149,9 +149,9 @@ pub(crate) async fn rotate(
     principal: Principal,
     Path(id): Path<String>,
 ) -> Result<Json<ArtifactShareView>, Refusal> {
-    let account = acting(&principal)?;
+    require_owner(&principal)?;
     let ctx = tenant_ctx(&app, &principal.tenant).await?;
-    let actor = ArtifactActor::Member(&account);
+    let actor = ArtifactActor::Owner;
     let artifact = app
         .db
         .rotate_artifact_link(&ctx, actor, &ArtifactId::new(id))

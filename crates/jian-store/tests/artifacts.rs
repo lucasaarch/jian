@@ -6,15 +6,14 @@
 
 use jian_core::{ArtifactKind, EditError, SourceEdit, ThreadKind};
 use jian_store::{
-    AccountId, Agent, ArtifactActor, ArtifactAuthor, ArtifactFilter, ArtifactId, Database,
-    NewAgent, NewArtifact, NewProject, NewThread, StoreError, TenantCtx, Thread,
+    Agent, ArtifactActor, ArtifactAuthor, ArtifactFilter, ArtifactId, Database, NewAgent,
+    NewArtifact, NewProject, NewThread, StoreError, TenantCtx, Thread,
 };
 use jian_testkit::{Side, TestDb, TwoTenants};
 
 async fn agent(db: &Database, side: &Side) -> Agent {
     db.create_agent(
         &side.ctx,
-        &side.admin.account_id,
         &NewAgent {
             name: "helper".to_owned(),
             description: String::new(),
@@ -27,10 +26,9 @@ async fn agent(db: &Database, side: &Side) -> Agent {
     .unwrap()
 }
 
-async fn chat(db: &Database, side: &Side, by: &AccountId, agent: &Agent) -> Thread {
+async fn chat(db: &Database, side: &Side, agent: &Agent) -> Thread {
     db.create_thread(
         &side.ctx,
-        by,
         &NewThread {
             kind: ThreadKind::Dm,
             title: None,
@@ -75,9 +73,8 @@ async fn versions_are_kept_and_an_agents_is_never_written_over() {
     let tenants = TwoTenants::seed(&test.db).await;
     let (db, side) = (&test.db, &tenants.a);
     let ctx = &side.ctx;
-    let member = side.member.account_id.clone();
     let helper = agent(db, side).await;
-    let thread = chat(db, side, &member, &helper).await;
+    let thread = chat(db, side, &helper).await;
     let run = ArtifactActor::Run {
         thread: &thread.id,
         agent: &helper.id,
@@ -139,27 +136,21 @@ async fn versions_are_kept_and_an_agents_is_never_written_over() {
 
     // A member's save is a version by the member; the same text is no change at all.
     let mine = db
-        .save_artifact(ctx, &member, id, "# Plan\nmine", Some("stretch-0001"))
+        .save_artifact(ctx, id, "# Plan\nmine", Some("stretch-0001"))
         .await
         .unwrap()
         .unwrap();
     assert_eq!(mine.version, 3);
-    assert_eq!(mine.author, ArtifactAuthor::Member(member.clone()));
+    assert_eq!(mine.author, ArtifactAuthor::Owner);
     let same = db
-        .save_artifact(ctx, &member, id, "# Plan\nmine", Some("stretch-0001"))
+        .save_artifact(ctx, id, "# Plan\nmine", Some("stretch-0001"))
         .await
         .unwrap()
         .unwrap();
     assert_eq!(same.version, 3);
     // The same stretch rewrites its own version while it is the latest.
     let typed = db
-        .save_artifact(
-            ctx,
-            &member,
-            id,
-            "# Plan\nmine, longer",
-            Some("stretch-0001"),
-        )
+        .save_artifact(ctx, id, "# Plan\nmine, longer", Some("stretch-0001"))
         .await
         .unwrap()
         .unwrap();
@@ -169,13 +160,13 @@ async fn versions_are_kept_and_an_agents_is_never_written_over() {
     );
     // Another key is another stretch, and no key never joins one.
     let other = db
-        .save_artifact(ctx, &member, id, "# Plan\nother", Some("stretch-0002"))
+        .save_artifact(ctx, id, "# Plan\nother", Some("stretch-0002"))
         .await
         .unwrap()
         .unwrap();
     assert_eq!(other.version, 4);
     let bare = db
-        .save_artifact(ctx, &member, id, "# Plan\nbare", None)
+        .save_artifact(ctx, id, "# Plan\nbare", None)
         .await
         .unwrap()
         .unwrap();
@@ -190,13 +181,7 @@ async fn versions_are_kept_and_an_agents_is_never_written_over() {
         .unwrap();
     assert_eq!(agents_turn.version, 6);
     let over = db
-        .save_artifact(
-            ctx,
-            &member,
-            id,
-            "# Plan\nmember again",
-            Some("stretch-0002"),
-        )
+        .save_artifact(ctx, id, "# Plan\nmember again", Some("stretch-0002"))
         .await
         .unwrap()
         .unwrap();
@@ -231,15 +216,10 @@ async fn a_react_component_keeps_what_it_declares_as_tweaks() {
     let tenants = TwoTenants::seed(&test.db).await;
     let (db, side) = (&test.db, &tenants.a);
     let ctx = &side.ctx;
-    let member = side.member.account_id.clone();
     let code = "export const tweaks = { title: \"Hi\", size: { type: \"number\", default: 16 } };\nexport default function A({ title }) { return <h1>{title}</h1>; }";
 
     let (react, version) = db
-        .create_artifact(
-            ctx,
-            ArtifactActor::Member(&member),
-            &new(ArtifactKind::React, code),
-        )
+        .create_artifact(ctx, ArtifactActor::Owner, &new(ArtifactKind::React, code))
         .await
         .unwrap()
         .unwrap();
@@ -248,13 +228,7 @@ async fn a_react_component_keeps_what_it_declares_as_tweaks() {
         Some("{ title: \"Hi\", size: { type: \"number\", default: 16 } }")
     );
     let changed = db
-        .save_artifact(
-            ctx,
-            &member,
-            &react.id,
-            &code.replace("\"Hi\"", "\"Yo\""),
-            None,
-        )
+        .save_artifact(ctx, &react.id, &code.replace("\"Hi\"", "\"Yo\""), None)
         .await
         .unwrap()
         .unwrap();
@@ -262,7 +236,7 @@ async fn a_react_component_keeps_what_it_declares_as_tweaks() {
     let (_, plain) = db
         .create_artifact(
             ctx,
-            ArtifactActor::Member(&member),
+            ArtifactActor::Owner,
             &new(ArtifactKind::Markdown, code),
         )
         .await
@@ -277,11 +251,10 @@ async fn deleting_the_thread_keeps_the_artifact_without_it() {
     let tenants = TwoTenants::seed(&test.db).await;
     let (db, side) = (&test.db, &tenants.a);
     let ctx = &side.ctx;
-    let member = side.member.account_id.clone();
     let helper = agent(db, side).await;
-    let thread = chat(db, side, &member, &helper).await;
+    let thread = chat(db, side, &helper).await;
     let project = db
-        .create_project(ctx, &member, &NewProject::named("Shared"))
+        .create_project(ctx, &NewProject::named("Shared"))
         .await
         .unwrap();
     db.set_thread_project(ctx, &thread.id, Some(&project.id))
@@ -290,7 +263,7 @@ async fn deleting_the_thread_keeps_the_artifact_without_it() {
 
     let mut made = new(ArtifactKind::Html, "<p>hi</p>");
     made.thread = Some(thread.id.clone());
-    let me = ArtifactActor::Member(&member);
+    let me = ArtifactActor::Owner;
     let (in_project, _) = db.create_artifact(ctx, me, &made).await.unwrap().unwrap();
     assert_eq!(in_project.project.as_ref(), Some(&project.id));
     // The thread's project: kept by the artifact.
@@ -310,8 +283,7 @@ async fn deleting_the_thread_keeps_the_artifact_without_it() {
         (None, Some(&project.id))
     );
     // Whoever is signed in sees the one in no thread and no project too.
-    let admin = side.admin.account_id.clone();
-    assert!(sees(db, ctx, ArtifactActor::Member(&admin), &loose.id).await);
+    assert!(sees(db, ctx, ArtifactActor::Owner, &loose.id).await);
 }
 
 #[tokio::test]
@@ -320,15 +292,11 @@ async fn a_run_sees_the_artifacts_of_its_thread_and_project_and_the_owner_sees_a
     let tenants = TwoTenants::seed(&test.db).await;
     let (db, side) = (&test.db, &tenants.a);
     let ctx = &side.ctx;
-    let (member, admin) = (
-        side.member.account_id.clone(),
-        side.admin.account_id.clone(),
-    );
     let helper = agent(db, side).await;
-    let mine = chat(db, side, &member, &helper).await;
-    let theirs = chat(db, side, &admin, &helper).await;
+    let mine = chat(db, side, &helper).await;
+    let theirs = chat(db, side, &helper).await;
     let project = db
-        .create_project(ctx, &member, &NewProject::named("Mine"))
+        .create_project(ctx, &NewProject::named("Mine"))
         .await
         .unwrap();
 
@@ -336,7 +304,7 @@ async fn a_run_sees_the_artifacts_of_its_thread_and_project_and_the_owner_sees_a
     let mut nowhere = new(ArtifactKind::Markdown, "x");
     nowhere.thread = Some(jian_store::ThreadId::new("thr_never"));
     assert_eq!(
-        db.create_artifact(ctx, ArtifactActor::Member(&member), &nowhere)
+        db.create_artifact(ctx, ArtifactActor::Owner, &nowhere)
             .await
             .unwrap(),
         None
@@ -358,17 +326,15 @@ async fn a_run_sees_the_artifacts_of_its_thread_and_project_and_the_owner_sees_a
     let mut in_project = new(ArtifactKind::Markdown, "x");
     in_project.project = Some(project.id.clone());
     let (in_project, _) = db
-        .create_artifact(ctx, ArtifactActor::Member(&member), &in_project)
+        .create_artifact(ctx, ArtifactActor::Owner, &in_project)
         .await
         .unwrap()
         .unwrap();
     let id = &in_thread.id;
 
-    // Whoever is signed in sees both, whoever made them.
-    for who in [&member, &admin] {
-        assert!(sees(db, ctx, ArtifactActor::Member(who), id).await);
-        assert!(sees(db, ctx, ArtifactActor::Member(who), &in_project.id).await);
-    }
+    // The owner sees both, whoever made them.
+    assert!(sees(db, ctx, ArtifactActor::Owner, id).await);
+    assert!(sees(db, ctx, ArtifactActor::Owner, &in_project.id).await);
 
     // A run sees its own thread and its project, never another thread's artifact.
     assert!(sees(db, ctx, run_mine, id).await);
@@ -392,7 +358,7 @@ async fn a_run_sees_the_artifacts_of_its_thread_and_project_and_the_owner_sees_a
     let by_thread = db
         .list_artifacts(
             ctx,
-            ArtifactActor::Member(&admin),
+            ArtifactActor::Owner,
             &ArtifactFilter {
                 thread: Some(mine.id.clone()),
                 ..ArtifactFilter::default()
@@ -406,7 +372,7 @@ async fn a_run_sees_the_artifacts_of_its_thread_and_project_and_the_owner_sees_a
     let by_project = db
         .list_artifacts(
             ctx,
-            ArtifactActor::Member(&admin),
+            ArtifactActor::Owner,
             &ArtifactFilter {
                 project: Some(project.id.clone()),
                 ..ArtifactFilter::default()
@@ -426,22 +392,18 @@ async fn pin_folder_copy_and_delete() {
     let tenants = TwoTenants::seed(&test.db).await;
     let (db, side) = (&test.db, &tenants.a);
     let ctx = &side.ctx;
-    let member = side.member.account_id.clone();
     let helper = agent(db, side).await;
-    let thread = chat(db, side, &member, &helper).await;
+    let thread = chat(db, side, &helper).await;
     let mut made = new(ArtifactKind::Sheet, "a,b\n1,2");
     made.thread = Some(thread.id.clone());
-    let actor = ArtifactActor::Member(&member);
+    let actor = ArtifactActor::Owner;
     let (artifact, _) = db
         .create_artifact(ctx, actor, &made)
         .await
         .unwrap()
         .unwrap();
 
-    let folder = db
-        .create_artifact_folder(ctx, &member, "Reports")
-        .await
-        .unwrap();
+    let folder = db.create_artifact_folder(ctx, "Reports").await.unwrap();
     let moved = db
         .move_artifact(ctx, &artifact.id, Some(&folder.id))
         .await
@@ -476,7 +438,7 @@ async fn pin_folder_copy_and_delete() {
     ));
 
     let (copy, copied) = db
-        .duplicate_artifact(ctx, &member, &artifact.id)
+        .duplicate_artifact(ctx, &artifact.id)
         .await
         .unwrap()
         .unwrap();
@@ -522,9 +484,8 @@ async fn tenant_b_sees_and_changes_nothing_of_tenant_a() {
     let tenants = TwoTenants::seed(&test.db).await;
     let db = &test.db;
     for (actor, victim) in tenants.crossings() {
-        let owner = victim.member.account_id.clone();
         let helper = agent(db, victim).await;
-        let thread = chat(db, victim, &owner, &helper).await;
+        let thread = chat(db, victim, &helper).await;
         let run = ArtifactActor::Run {
             thread: &thread.id,
             agent: &helper.id,
@@ -539,13 +500,12 @@ async fn tenant_b_sees_and_changes_nothing_of_tenant_a() {
             .unwrap()
             .unwrap();
         let folder = db
-            .create_artifact_folder(&victim.ctx, &owner, "Private stuff")
+            .create_artifact_folder(&victim.ctx, "Private stuff")
             .await
             .unwrap();
 
         // The other tenant's admin, with the very ids of this one.
-        let intruder = actor.admin.account_id.clone();
-        let by = ArtifactActor::Member(&intruder);
+        let by = ArtifactActor::Owner;
         let ctx = &actor.ctx;
         let id = &artifact.id;
         assert_eq!(db.artifact(ctx, by, id).await.unwrap(), None);
@@ -557,12 +517,7 @@ async fn tenant_b_sees_and_changes_nothing_of_tenant_a() {
                 .unwrap(),
             None
         );
-        assert_eq!(
-            db.save_artifact(ctx, &intruder, id, "x", None)
-                .await
-                .unwrap(),
-            None
-        );
+        assert_eq!(db.save_artifact(ctx, id, "x", None).await.unwrap(), None);
         assert!(!db.delete_artifact(ctx, id).await.unwrap());
         assert!(
             db.list_artifacts(ctx, by, &ArtifactFilter::default(), None, 50)

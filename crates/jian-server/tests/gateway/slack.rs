@@ -20,12 +20,12 @@ use jian_server::{PublicUrl, Settings};
 use jian_store::ChannelAccountId;
 use serde_json::json;
 
-use super::accounts::{open_settings, start};
 #[cfg(feature = "slack-events-api")]
 use super::channels::call;
 use super::channels::named_agent;
 #[cfg(feature = "slack-events-api")]
 use super::support::Gateway;
+use super::support::start;
 
 const SIGNING_SECRET: &str = "synthetic-slack-signing-secret";
 
@@ -40,7 +40,7 @@ async fn events_verify_raw_body_before_challenge_or_acknowledgement() {
             None,
             None,
         )),
-        ..open_settings()
+        ..jian_server::Settings::default()
     })
     .await;
     let client = reqwest::Client::new();
@@ -81,7 +81,7 @@ async fn slack_events_are_queued_only_for_the_matching_workspace() {
             None,
             None,
         )),
-        ..open_settings()
+        ..jian_server::Settings::default()
     };
     let (gateway, tenants) = start(settings).await;
     let account_a = workspace_account(&gateway, &tenants.a, "Slack A", "T12345").await;
@@ -123,7 +123,7 @@ async fn workspace_account(
     name: &str,
     team_id: &str,
 ) -> ChannelAccountId {
-    let admin = tenant.admin_session.as_str();
+    let admin = tenant.session.as_str();
     let agent = named_agent(gateway, admin, name).await;
     let (status, made) = call(
         gateway,
@@ -170,10 +170,10 @@ async fn oauth_installs_a_workspace_and_keeps_its_token_in_its_tenant_session() 
     let settings = Settings {
         public_url: Some(PublicUrl::parse("https://jian.example").unwrap()),
         slack: Some(config.clone()),
-        ..open_settings()
+        ..jian_server::Settings::default()
     };
     let (gateway, tenants) = start(settings).await;
-    let admin = tenants.a.admin_session.as_str();
+    let admin = tenants.a.session.as_str();
     let agent = named_agent(&gateway, admin, "slack oauth").await;
     let accounts = format!("/v1/agents/{agent}/channels");
     let (status, made) = super::channels::call(

@@ -1,7 +1,7 @@
-//! What the agent, thread and message routes share: which account the caller writes as, the
-//! agent or thread a path names, how a store answer becomes a status, the wire form of each store type, and how a change reaches the
-//! sockets. Whoever is signed in to a home sees all of it, so a thread's events go to the
-//! tenant's one feed of threads.
+//! What the agent, thread and message routes share: the agent or thread a path names, how a
+//! store answer becomes a status, the wire form of each store type, and how a change reaches the
+//! sockets. The home's owner sees all of it, so a thread's events go to the tenant's one feed of
+//! threads.
 
 use axum::http::StatusCode;
 use jian_core::MessagePart;
@@ -9,25 +9,14 @@ use jian_protocol::client::{DeltaPayload, Topic};
 use jian_protocol::threads::{
     AgentSummary, AuthorView, MessagePartView, MessageView, ThreadOrigin, ThreadSummary,
 };
-use jian_store::{
-    AccountId, Agent, AgentId, Author, Message, StoreError, TenantCtx, Thread, ThreadId,
-};
+use jian_store::{Agent, AgentId, Author, Message, StoreError, TenantCtx, Thread, ThreadId};
 
 use crate::AppState;
-use crate::auth::Principal;
 use crate::events::EventBus;
 use crate::http::{Refusal, forbidden, internal, not_found, refuse, store_failure};
 
 /// How many rows a page holds when the caller does not say.
 pub(crate) const DEFAULT_PAGE: u32 = 50;
-
-/// The account the caller writes as: whoever signed in, or the owner's stable identity for the
-/// owner's token. A machine's token with no owner writes nothing here.
-pub(crate) fn acting(principal: &Principal) -> Result<AccountId, Refusal> {
-    principal
-        .workspace_account_id()
-        .ok_or_else(|| forbidden("sign in to use agents and threads"))
-}
 
 /// The agent `id` of the home, or the 404 of one that does not exist.
 pub(crate) async fn seen_agent(
@@ -120,8 +109,6 @@ pub(crate) fn agent_view(agent: &Agent) -> AgentSummary {
         name: agent.name.clone(),
         description: agent.description.clone(),
         avatar: agent.avatar.clone(),
-        created_by: agent.created_by.to_string(),
-        can_manage: true,
         role: agent.role.map(|role| role.as_str().to_owned()),
         instructions: Some(agent.instructions.clone()),
         archived: agent.archived,
@@ -136,7 +123,6 @@ pub(crate) fn thread_view(thread: &Thread) -> ThreadSummary {
         seq: thread.seq,
         kind: thread.kind.as_str().to_owned(),
         title: thread.title.clone(),
-        created_by: thread.created_by.as_ref().map(ToString::to_string),
         origin: thread.origin.as_ref().map(|o| ThreadOrigin {
             agent_id: o.agent.to_string(),
             channel: o.channel.clone(),
@@ -190,10 +176,9 @@ pub(crate) fn part_view(part: &MessagePart) -> MessagePartView {
 
 pub(crate) fn message_view(message: &Message) -> MessageView {
     let (id, label) = match &message.author {
-        Author::Member(account) => (Some(account.to_string()), None),
         Author::Agent(agent) => (Some(agent.to_string()), None),
         Author::External { id, label } => (Some(id.clone()), Some(label.clone())),
-        Author::System => (None, None),
+        Author::Owner | Author::System => (None, None),
     };
     MessageView {
         id: message.id.to_string(),

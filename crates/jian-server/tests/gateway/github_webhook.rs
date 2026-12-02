@@ -18,10 +18,10 @@ use serde_json::{Value, json};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpStream;
 
-use super::accounts::{open_settings, start};
 use super::github::{
     DESCRIPTION, FIRST_HEAD, KEY, TITLE, agent, call, inbox, installation, serve_with,
 };
+use super::support::start;
 use super::support::{Gateway, stop};
 
 pub(super) const SECRET_A: &str = "whsec-synthetic";
@@ -30,7 +30,7 @@ const SECRET_B: &str = "whsec-of-the-other-workspace";
 pub(super) fn settings() -> Settings {
     Settings {
         public_url: Some(PublicUrl::parse("https://jian.example.test").unwrap()),
-        ..open_settings()
+        ..jian_server::Settings::default()
     }
 }
 
@@ -113,7 +113,7 @@ async fn a_delivery_only_reaches_the_workspace_and_installation_whose_secret_sig
     // its own agent to review.
     let mut ids = Vec::new();
     for (side, secret) in [(&tenants.a, SECRET_A), (&tenants.b, SECRET_B)] {
-        let token = side.admin_session.as_str();
+        let token = side.session.as_str();
         let reviewer = agent(&gateway, token).await;
         let mut body = installation("Acme", &base, "ok");
         body["webhookSecret"] = json!(secret);
@@ -375,10 +375,7 @@ async fn serve_app() -> (String, Arc<Hook>) {
 async fn a_github_app_is_registered_read_and_given_a_webhook_only_inside_its_workspace() {
     let (gateway, tenants) = start(settings()).await;
     let (base, hook) = serve_app().await;
-    let (a, b) = (
-        tenants.a.admin_session.as_str(),
-        tenants.b.admin_session.as_str(),
-    );
+    let (a, b) = (tenants.a.session.as_str(), tenants.b.session.as_str());
     let tenant = tenants.a.id.to_string();
 
     // The manifest names the App `Jian - <hash>`, calls back this workspace's own address, and is

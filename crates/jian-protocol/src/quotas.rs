@@ -4,7 +4,7 @@
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
-/// `GET /v1/usage`: an admin's view of the limits the workspace is held to and where it stands.
+/// `GET /v1/usage`: the owner's view of the limits the workspace is held to and where it stands.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[cfg_attr(feature = "ts-export", ts(export))]
 #[serde(rename_all = "camelCase")]
@@ -72,7 +72,7 @@ pub struct UsageDay {
     pub totals: UsageTotals,
 }
 
-/// `GET /v1/usage/daily`: an admin's view of what the workspace's calls used, by day and model.
+/// `GET /v1/usage/daily`: the owner's view of what the workspace's calls used, by day and model.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[cfg_attr(feature = "ts-export", ts(export))]
 #[serde(rename_all = "camelCase")]

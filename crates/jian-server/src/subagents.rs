@@ -24,9 +24,9 @@ use jian_store::{
 use crate::AppState;
 use crate::auth::Principal;
 use crate::events::EventBus;
-use crate::http::{Refusal, not_found, refuse, tenant_ctx};
+use crate::http::{Refusal, not_found, refuse, require_owner, tenant_ctx};
 use crate::runs::writable;
-use crate::workspace::{acting, announce_with, failure, message_view};
+use crate::workspace::{announce_with, failure, message_view};
 
 /// How much of the brief the message that carries the report quotes, in characters.
 const BRIEF_QUOTE_CHARS: usize = 100;
@@ -69,7 +69,7 @@ pub(crate) async fn list(
     principal: Principal,
     Path(id): Path<String>,
 ) -> Result<Json<SubagentsPage>, Refusal> {
-    acting(&principal)?;
+    require_owner(&principal)?;
     let ctx = tenant_ctx(&app, &principal.tenant).await?;
     let thread = ThreadId::new(id);
     app.db
@@ -95,7 +95,7 @@ pub(crate) async fn stop(
     principal: Principal,
     Path((id, child)): Path<(String, String)>,
 ) -> Result<Json<SubagentView>, Refusal> {
-    acting(&principal)?;
+    require_owner(&principal)?;
     let ctx = tenant_ctx(&app, &principal.tenant).await?;
     let thread = ThreadId::new(id);
     writable(&app, &ctx, &thread).await?;

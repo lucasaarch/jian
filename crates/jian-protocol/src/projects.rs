@@ -42,8 +42,6 @@ pub struct ProjectView {
     pub color: Option<String>,
     /// The repositories attached, in the order they were.
     pub repositories: Vec<ProjectRepositoryView>,
-    /// The account that made it.
-    pub created_by: String,
     /// When, UTC ISO 8601.
     pub created_at: String,
     /// When it last changed, UTC ISO 8601.
@@ -143,8 +141,6 @@ pub struct ProjectFileView {
     pub mime: String,
     /// The SHA-256 of its bytes, lowercase hex, computed by the gateway.
     pub sha256: String,
-    /// The member who sent it.
-    pub uploaded_by: String,
     /// When, UTC ISO 8601.
     pub created_at: String,
 }

@@ -133,36 +133,26 @@ function AgentEntry({
           className={`flex min-h-12 w-full min-w-0 items-center gap-2.5 rounded-xl px-2 text-left text-sm transition-colors group-hover/agent:text-ink focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent ${selected && !openThreadId ? 'text-ink' : 'text-muted'}`}
         >
           <AgentFace agent={agent} mood={mood} className="size-7 text-xs" />
-          <span
-            className={`grid min-w-0 flex-1 grid-cols-1 ${agent.canManage ? 'group-focus-within/agent:pr-8 group-hover/agent:pr-8 pointer-coarse:pr-8' : ''}`}
-          >
+          <span className="grid min-w-0 flex-1 grid-cols-1 group-focus-within/agent:pr-8 group-hover/agent:pr-8 pointer-coarse:pr-8">
             <span className={`truncate ${news ? 'font-medium text-ink' : ''}`}>{agent.name}</span>
             {doing ? <span className="truncate text-xs text-muted">{doing}</span> : null}
           </span>
           {news ? (
-            <span
-              className={
-                agent.canManage
-                  ? 'group-focus-within/agent:hidden group-hover/agent:hidden pointer-coarse:mr-8'
-                  : ''
-              }
-            >
+            <span className="group-focus-within/agent:hidden group-hover/agent:hidden pointer-coarse:mr-8">
               <Unread />
             </span>
           ) : null}
         </button>
-        {agent.canManage ? (
-          <button
-            type="button"
-            aria-label={`Settings of ${agent.name}`}
-            title="Settings"
-            aria-current={configured ? 'page' : undefined}
-            onClick={() => onConfigure(agent.id)}
-            className="absolute top-1/2 right-2 grid size-7 -translate-y-1/2 place-items-center rounded-full text-muted opacity-0 transition-[opacity,background-color,color] group-focus-within/agent:opacity-100 group-hover/agent:opacity-100 hover:bg-glass-press hover:text-ink focus-visible:outline-2 focus-visible:outline-accent aria-[current=page]:text-ink aria-[current=page]:opacity-100 pointer-coarse:opacity-100"
-          >
-            <Settings2 size={15} strokeWidth={1.75} aria-hidden="true" />
-          </button>
-        ) : null}
+        <button
+          type="button"
+          aria-label={`Settings of ${agent.name}`}
+          title="Settings"
+          aria-current={configured ? 'page' : undefined}
+          onClick={() => onConfigure(agent.id)}
+          className="absolute top-1/2 right-2 grid size-7 -translate-y-1/2 place-items-center rounded-full text-muted opacity-0 transition-[opacity,background-color,color] group-focus-within/agent:opacity-100 group-hover/agent:opacity-100 hover:bg-glass-press hover:text-ink focus-visible:outline-2 focus-visible:outline-accent aria-[current=page]:text-ink aria-[current=page]:opacity-100 pointer-coarse:opacity-100"
+        >
+          <Settings2 size={15} strokeWidth={1.75} aria-hidden="true" />
+        </button>
       </div>
       {works.length > 0 ? (
         <ul aria-label={`What ${agent.name} works on`} className="grid grid-cols-1 gap-0.5 pl-9">

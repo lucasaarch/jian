@@ -26,8 +26,8 @@ use jian_store::{ChannelAccount, ChannelAccountId, TenantCtx};
 use crate::AppState;
 use crate::auth::Principal;
 use crate::channel_hub::HubError;
-use crate::http::{Refusal, not_found, refuse, tenant_ctx};
-use crate::workspace::{acting, failure, seen_agent};
+use crate::http::{Refusal, not_found, refuse, require_owner, tenant_ctx};
+use crate::workspace::{failure, seen_agent};
 
 fn view(account: &ChannelAccount) -> ChannelAccountView {
     ChannelAccountView {
@@ -74,7 +74,7 @@ pub(crate) async fn seen(
     principal: &Principal,
     id: &str,
 ) -> Result<(TenantCtx, ChannelAccount), Refusal> {
-    acting(principal)?;
+    require_owner(principal)?;
     let ctx = tenant_ctx(app, &principal.tenant).await?;
     let account = app
         .db
@@ -106,14 +106,14 @@ pub(crate) fn hub_refusal(error: HubError) -> Refusal {
     }
 }
 
-/// `POST /v1/agents/{id}/channels`: the agent's creator or an admin gives it an account.
+/// `POST /v1/agents/{id}/channels`: the owner gives the agent an account.
 pub(crate) async fn create(
     State(app): State<AppState>,
     principal: Principal,
     Path(id): Path<String>,
     Json(body): Json<CreateChannelAccountRequest>,
 ) -> Result<(StatusCode, Json<ChannelAccountView>), Refusal> {
-    let caller = acting(&principal)?;
+    require_owner(&principal)?;
     let ctx = tenant_ctx(&app, &principal.tenant).await?;
     let agent = seen_agent(&app, &ctx, id).await?;
     let Some(kind) = ChannelKind::parse(body.provider.trim()) else {
@@ -154,7 +154,7 @@ pub(crate) async fn create(
     }
     let account = app
         .db
-        .create_channel_account(&ctx, &caller, &agent, kind.as_str(), owner)
+        .create_channel_account(&ctx, &agent, kind.as_str(), owner)
         .await
         .map_err(|e| failure(&e))?;
     if let Some(token) = token {
@@ -177,7 +177,7 @@ pub(crate) async fn list(
     principal: Principal,
     Path(id): Path<String>,
 ) -> Result<Json<ChannelAccountsView>, Refusal> {
-    acting(&principal)?;
+    require_owner(&principal)?;
     let ctx = tenant_ctx(&app, &principal.tenant).await?;
     let agent = seen_agent(&app, &ctx, id).await?;
     let accounts = app

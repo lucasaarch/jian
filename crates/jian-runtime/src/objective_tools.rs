@@ -82,7 +82,7 @@ impl Tool for Set {
                 .filter(|text| !text.is_empty())
                 .ok_or("`text` is required and must not be empty")?;
             env.db
-                .set_objective(env.ctx, env.thread, env.agent, text, None)
+                .set_objective(env.ctx, env.thread, env.agent, text, false)
                 .await
                 .map_err(|e| e.to_string())?;
             Ok("the objective is set".to_owned())

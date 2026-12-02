@@ -12,8 +12,6 @@ const agent: AgentSummary = {
   name: 'Mira',
   description: 'A thoughtful partner for everyday work.',
   avatar: 'bot:shape=cat&color=mint&eyes=wide&iris=black&hat=none&glasses=none',
-  createdBy: 'owner-synthetic',
-  canManage: true,
   role: 'developer',
   instructions: null,
   archived: false,
@@ -185,11 +183,11 @@ export const DeletesAMessage: Story = {
   },
 };
 
-/** What the agent works on is not changed under it, and what is not the person's never is. */
+/** What the agent works on is not changed under it, and what someone outside wrote never is. */
 export const ChangesOnlyWhatItMay: Story = {
   beforeEach: () => {
     const theirs = message(3, 'member', 'Me too.', {
-      author: { kind: 'member', id: 'somebody-else', label: null },
+      author: { kind: 'external', id: 'whatsapp:+15550100', label: 'Ana' },
     });
     gateway = mockThreads([...talk, theirs], [run('running')]);
   },

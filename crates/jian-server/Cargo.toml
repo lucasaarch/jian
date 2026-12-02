@@ -13,10 +13,6 @@ mcp-stdio = ["local-process", "jian-plugin-mcp/mcp-stdio"]
 channels = ["dep:jian-channel-slack"]
 public-artifacts = []
 web-panel = ["dep:include_dir", "dep:mime_guess"]
-email-login = []
-github-login = []
-multi-user = []
-email-invitations = ["multi-user"]
 github-app = ["jian-plugin-api/webhook-routes", "jian-plugin-github/github-app"]
 linear-webhooks = ["jian-plugin-api/webhook-routes", "jian-plugin-linear/webhooks"]
 channel-webhooks = ["channels"]
@@ -27,7 +23,7 @@ machines = ["jian-exec/machines", "jian-runtime/machines"]
 # The screen of the computer the gateway is on, for the agents: it has to be in front of somebody.
 computer-use = ["dep:jian-remote"]
 # Editions: the desktop app, a self-hosted gateway and the Cloud. The local build intentionally
-# has no channels, extra users, machines, public artifact links, or public webhook ingress.
+# has no channels, machines, public artifact links, or public webhook ingress.
 default = ["self-hosted"]
 local = ["mcp-http", "mcp-stdio", "computer-use"]
 self-hosted = [
@@ -35,10 +31,6 @@ self-hosted = [
     "mcp-stdio",
     "channels",
     "public-artifacts",
-    "email-login",
-    "github-login",
-    "multi-user",
-    "email-invitations",
     "github-app",
     "linear-webhooks",
     "channel-webhooks",
@@ -50,10 +42,6 @@ cloud = [
     "mcp-http",
     "channels",
     "public-artifacts",
-    "email-login",
-    "github-login",
-    "multi-user",
-    "email-invitations",
     "github-app",
     "linear-webhooks",
     "channel-webhooks",
@@ -67,13 +55,11 @@ axum = { workspace = true, features = ["ws"] }
 base64.workspace = true
 futures-util.workspace = true
 include_dir = { workspace = true, optional = true }
-jian-auth.workspace = true
 jian-browser.workspace = true
 jian-core.workspace = true
 jian-exec.workspace = true
 getrandom.workspace = true
 jian-llm.workspace = true
-jian-mail.workspace = true
 jian-plugin-api.workspace = true
 jian-plugin-github.workspace = true
 jian-channel-api.workspace = true

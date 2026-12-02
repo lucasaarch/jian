@@ -516,7 +516,7 @@ async fn tools_for(
     // A schedule is what the owner asked for, and theirs: a run nobody asked for makes none, or one
     // would make others, and a chat of an outside app is nobody's here.
     let asked = depth == 0 && matches!(run.origin, RunOrigin::Message | RunOrigin::Continue);
-    if !asked || !matches!(db.thread_person(ctx, &run.thread).await, Ok(Some(_))) {
+    if !asked || !matches!(db.owner_started(ctx, &run.thread).await, Ok(true)) {
         tools = tools.without(&SCHEDULE_TOOLS);
     }
     // A chat of an outside app has only text: nobody there could pick.

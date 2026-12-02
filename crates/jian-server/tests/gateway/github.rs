@@ -10,7 +10,7 @@ use std::time::Duration;
 
 use serde_json::{Value, json};
 
-use super::accounts::{open_settings, start};
+use super::support::start;
 use super::support::{Gateway, http_request};
 
 pub(super) const KEY: &str =
@@ -107,8 +107,8 @@ async fn names(gateway: &Gateway, token: &str) -> Vec<String> {
 
 #[tokio::test]
 async fn installations_are_kept_with_unique_names_and_never_show_their_key_or_token() {
-    let (gateway, tenants) = start(open_settings()).await;
-    let token = tenants.a.admin_session.as_str();
+    let (gateway, tenants) = start(jian_server::Settings::default()).await;
+    let token = tenants.a.session.as_str();
     let base = serve().await;
 
     let one = call(
@@ -175,7 +175,7 @@ async fn installations_are_kept_with_unique_names_and_never_show_their_key_or_to
     }
 
     // Another workspace sees none of it, and the same name is free there.
-    let other = tenants.b.admin_session.as_str();
+    let other = tenants.b.session.as_str();
     assert!(names(&gateway, other).await.is_empty());
     let theirs = call(
         &gateway,
@@ -191,8 +191,8 @@ async fn installations_are_kept_with_unique_names_and_never_show_their_key_or_to
 
 #[tokio::test]
 async fn an_installation_github_refuses_or_a_wrong_key_is_told_why_and_not_kept() {
-    let (gateway, tenants) = start(open_settings()).await;
-    let token = tenants.a.admin_session.as_str();
+    let (gateway, tenants) = start(jian_server::Settings::default()).await;
+    let token = tenants.a.session.as_str();
     let base = serve().await;
 
     let refused = call(
@@ -252,9 +252,9 @@ pub(super) async fn inbox(
 #[tokio::test]
 async fn a_review_is_asked_once_per_head_commit_and_never_with_the_words_of_the_pull_request() {
     let head = Arc::new(Mutex::new(FIRST_HEAD.to_owned()));
-    let (gateway, tenants) = start(open_settings()).await;
+    let (gateway, tenants) = start(jian_server::Settings::default()).await;
     let base = serve_with(head.clone()).await;
-    let token = tenants.a.admin_session.as_str();
+    let token = tenants.a.session.as_str();
     let (status, account) = call(
         &gateway,
         "POST",
@@ -307,7 +307,7 @@ async fn a_review_is_asked_once_per_head_commit_and_never_with_the_words_of_the_
     assert_eq!(inbox(&gateway, &tenants.a, &agent).await.len(), 2);
 
     // Another workspace finds neither the installation nor the agent.
-    let other = tenants.b.admin_session.as_str();
+    let other = tenants.b.session.as_str();
     let theirs = call(&gateway, "POST", path, other, Some(ask.clone())).await;
     assert_eq!(theirs.0, 404, "{}", theirs.1);
     let not_there = json!({

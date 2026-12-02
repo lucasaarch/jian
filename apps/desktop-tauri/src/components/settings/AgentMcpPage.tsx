@@ -88,14 +88,7 @@ export function AgentMcpPage({
                       {agent.name} has none of its own.
                     </p>
                   ) : null}
-                  {own.map((server) =>
-                    row(
-                      server,
-                      server.canManage
-                        ? flow.actionsOf(server, [chooseTools(server)])
-                        : [chooseTools(server)],
-                    ),
-                  )}
+                  {own.map((server) => row(server, flow.actionsOf(server, [chooseTools(server)])))}
                   <button
                     type="button"
                     onClick={() => flow.add(agent)}

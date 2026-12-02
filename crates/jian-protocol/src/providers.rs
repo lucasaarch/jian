@@ -1,5 +1,5 @@
-//! Model provider accounts: the JSON bodies of the gateway's `/v1/providers*` routes, for an
-//! admin. No answer ever holds an API key; [`ProviderAccountSummary::has_key`] says only that the
+//! Model provider accounts: the JSON bodies of the gateway's `/v1/providers*` routes, for the
+//! home's owner. No answer ever holds an API key; [`ProviderAccountSummary::has_key`] says only that the
 //! vault has one.
 
 use serde::{Deserialize, Serialize};

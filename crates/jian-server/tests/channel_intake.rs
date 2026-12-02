@@ -12,8 +12,8 @@ use jian_server::{
     CHANNEL_MESSAGE_EVENT, CHANNEL_UNKNOWN_SENDER_EVENT, Intake, ReplyError, receive, reply,
 };
 use jian_store::{
-    AccountId, AgentEvent, AgentId, ChannelAccount, Database, Identity, NewAgent, PersonRole,
-    RunOrigin, Sender, TenantCtx, ThreadId, channel_secret_owner, secrets::Secret,
+    AgentEvent, AgentId, ChannelAccount, Database, Identity, NewAgent, PersonRole, RunOrigin,
+    Sender, TenantCtx, ThreadId, channel_secret_owner, secrets::Secret,
 };
 use jian_testkit::{Side, TestDb, TwoTenants};
 
@@ -27,10 +27,6 @@ struct Rig {
     tenants: TwoTenants,
 }
 
-fn maker(side: &Side) -> AccountId {
-    side.admin.account_id.clone()
-}
-
 async fn agent(db: &Database, side: &Side, name: &str) -> AgentId {
     let new = NewAgent {
         name: name.to_owned(),
@@ -39,14 +35,11 @@ async fn agent(db: &Database, side: &Side, name: &str) -> AgentId {
         instructions: "Be brief.".to_owned(),
         avatar: None,
     };
-    db.create_agent(&side.ctx, &maker(side), &new)
-        .await
-        .unwrap()
-        .id
+    db.create_agent(&side.ctx, &new).await.unwrap().id
 }
 
 async fn account(db: &Database, side: &Side, agent: &AgentId) -> ChannelAccount {
-    db.create_channel_account(&side.ctx, &maker(side), agent, "whatsapp", Some(OWNER))
+    db.create_channel_account(&side.ctx, agent, "whatsapp", Some(OWNER))
         .await
         .unwrap()
 }
@@ -112,7 +105,7 @@ async fn an_unknown_sender_is_a_stranger_never_a_contact_and_the_first_time_is_m
     let Intake::Stranger { thread, seq, .. } = again else {
         panic!("not a stranger");
     };
-    db.start_run(&a.ctx, &thread, &pear, None, seq, RunOrigin::Stranger)
+    db.start_run(&a.ctx, &thread, &pear, seq, RunOrigin::Stranger)
         .await
         .unwrap();
     let replay = receive(db, &a.ctx, &acct, &said("m2", STRANGER, "hello?"))
@@ -180,7 +173,7 @@ async fn a_message_written_before_its_run_failed_to_start_makes_exactly_one_run_
         panic!("{again:?}");
     };
     let (_, made) = db
-        .start_run(&a.ctx, &thread, &pear, None, seq, RunOrigin::Stranger)
+        .start_run(&a.ctx, &thread, &pear, seq, RunOrigin::Stranger)
         .await
         .unwrap();
     assert!(made);
@@ -190,7 +183,7 @@ async fn a_message_written_before_its_run_failed_to_start_makes_exactly_one_run_
         .unwrap();
     assert_eq!(third, Intake::Duplicate);
     let (_, made_again) = db
-        .start_run(&a.ctx, &thread, &pear, None, seq, RunOrigin::Stranger)
+        .start_run(&a.ctx, &thread, &pear, seq, RunOrigin::Stranger)
         .await
         .unwrap();
     assert!(!made_again);
@@ -212,7 +205,7 @@ async fn what_a_known_person_and_the_creator_write_is_in_the_chats_thread_in_ord
     let a = &rig.tenants.a;
     let pear = agent(db, a, "pear").await;
     let acct = account(db, a, &pear).await;
-    let by = a.admin.account_id.as_str();
+    let by = jian_store::LOCAL_OWNER;
     db.create_person(
         &a.ctx,
         &pear,
@@ -265,7 +258,7 @@ async fn a_blocked_person_stays_silent_and_a_person_added_without_a_message_talk
     let pear = agent(db, a, "pear").await;
     let acct = account(db, a, &pear).await;
     // Neither of them ever wrote: the creator added them.
-    let by = a.admin.account_id.as_str();
+    let by = jian_store::LOCAL_OWNER;
     let friend = Identity::new("whatsapp", FRIEND);
     let foe = Identity::new("whatsapp", STRANGER);
     db.create_person(&a.ctx, &pear, "Friend", PersonRole::Known, &[friend], by)
@@ -333,7 +326,7 @@ async fn the_same_person_is_recognised_on_two_channels() {
     let pear = agent(db, a, "pear").await;
     let whatsapp = account(db, a, &pear).await;
     let telegram = db
-        .create_channel_account(&a.ctx, &maker(a), &pear, "telegram", Some("1"))
+        .create_channel_account(&a.ctx, &pear, "telegram", Some("1"))
         .await
         .unwrap();
     let ana = db
@@ -346,7 +339,7 @@ async fn the_same_person_is_recognised_on_two_channels() {
                 Identity::new("whatsapp", FRIEND),
                 Identity::new("telegram", "77"),
             ],
-            a.admin.account_id.as_str(),
+            jian_store::LOCAL_OWNER,
         )
         .await
         .unwrap();
@@ -381,7 +374,7 @@ async fn a_new_identity_for_a_person_is_linked_only_when_the_creator_confirms() 
             "Ana",
             PersonRole::Known,
             &[Identity::new("whatsapp", FRIEND)],
-            a.admin.account_id.as_str(),
+            jian_store::LOCAL_OWNER,
         )
         .await
         .unwrap();
@@ -528,7 +521,7 @@ async fn one_tenants_account_is_invisible_to_the_other() {
                 .is_none()
         );
         assert!(
-            db.create_channel_account(&actor.ctx, &maker(actor), &owner, "whatsapp", None)
+            db.create_channel_account(&actor.ctx, &owner, "whatsapp", None)
                 .await
                 .is_err()
         );

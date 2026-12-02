@@ -8,10 +8,10 @@ use serde_json::{Value, json};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpStream;
 
-use super::accounts::{open_settings, start};
 use super::artifact_sharing::{header, link_of, pass_of, put, set_password, unlock};
 use super::artifacts::{call, earn, id};
 use super::support::Gateway;
+use super::support::start;
 
 /// A GET, as a member (`bearer`) or a reader of a link (`cookie`): the status, the head and the
 /// body bytes.
@@ -70,8 +70,8 @@ fn body_of(bytes: &[u8]) -> Value {
 
 #[tokio::test]
 async fn each_kind_downloads_as_the_files_it_has_and_nothing_else() {
-    let (gateway, tenants) = start(open_settings()).await;
-    let member = &tenants.a.member_session;
+    let (gateway, tenants) = start(jian_server::Settings::default()).await;
+    let member = &tenants.a.session;
 
     // The source as written: the bytes of the content, and an attachment named for the title.
     for (kind, content, format, mime) in [
@@ -231,9 +231,9 @@ async fn each_kind_downloads_as_the_files_it_has_and_nothing_else() {
 
 #[tokio::test]
 async fn a_download_is_for_whoever_may_read_the_artifact() {
-    let (gateway, tenants) = start(open_settings()).await;
+    let (gateway, tenants) = start(jian_server::Settings::default()).await;
     let side = &tenants.a;
-    let (admin, x) = (&side.admin_session, &side.member_session);
+    let (admin, x) = (&side.session, &side.session);
     let artifact = make(&gateway, x, "markdown", "Private", "secret").await;
 
     // Whoever is signed in to the home gets the file.
@@ -312,17 +312,10 @@ async fn a_download_is_for_whoever_may_read_the_artifact() {
 
 #[tokio::test]
 async fn exports_of_artifacts_stay_inside_their_own_tenant() {
-    let (gateway, tenants) = start(open_settings()).await;
+    let (gateway, tenants) = start(jian_server::Settings::default()).await;
     for (actor, victim) in tenants.crossings() {
-        let theirs = make(
-            &gateway,
-            &victim.admin_session,
-            "markdown",
-            "Theirs",
-            "theirs",
-        )
-        .await;
-        let who = &actor.admin_session;
+        let theirs = make(&gateway, &victim.session, "markdown", "Theirs", "theirs").await;
+        let who = &actor.session;
         // The other workspace's admin cannot download it, in any format.
         for format in ["md", "docx", "pdf", "nonsense"] {
             assert_eq!(
@@ -335,7 +328,7 @@ async fn exports_of_artifacts_stay_inside_their_own_tenant() {
         assert_eq!(
             put(
                 &gateway,
-                &victim.admin_session,
+                &victim.session,
                 &theirs,
                 "share",
                 json!({ "visibility": "owner" })
@@ -343,7 +336,7 @@ async fn exports_of_artifacts_stay_inside_their_own_tenant() {
             .await,
             200
         );
-        let link = link_of(&gateway, &victim.admin_session, &theirs).await;
+        let link = link_of(&gateway, &victim.session, &theirs).await;
         let path = format!("/v1/public/artifacts/{link}/export?format=md");
         assert_eq!(fetch(&gateway, &path, Some(who), None).await.0, 404);
         assert_eq!(fetch(&gateway, &path, None, None).await.0, 401);

@@ -19,7 +19,7 @@
 //!   when this gateway has links; with the old password's hash too when that is a scrypt hash
 //!   this core can check, and otherwise it becomes `owner` instead, so it is never left open
 //!   without the password it had (the engine logs a warning). The artifact is the imported
-//!   owner's: the old gateway had no per-member ownership.
+//!   owner's: the old gateway had one owner too.
 
 use std::fmt;
 
@@ -29,7 +29,7 @@ use crate::artifact_password::is_artifact_password_hash;
 use crate::artifact_sharing::{ArtifactVisibility, well_formed};
 use crate::artifacts::tweaks_of;
 use crate::legacy::ImportOutcome;
-use crate::tokens::{AccountId, random_id};
+use crate::tokens::{LOCAL_OWNER, random_id};
 use crate::{Database, StoreError, TenantCtx};
 
 /// A row of the old `artifact_folders`.
@@ -127,7 +127,6 @@ impl Database {
     pub async fn import_artifact_folder(
         &self,
         ctx: &TenantCtx,
-        owner: &AccountId,
         folder: &LegacyArtifactFolder,
     ) -> Result<ImportOutcome, StoreError> {
         const ACTION: &str = "import an artifact folder";
@@ -144,7 +143,7 @@ impl Database {
         )
         .bind(random_id("afo_")?)
         .bind(name)
-        .bind(owner.as_str())
+        .bind(LOCAL_OWNER)
         .bind(&folder.created_at)
         .bind(&folder.id)
         .execute(&mut *tx)
@@ -160,7 +159,6 @@ impl Database {
     pub async fn import_artifact(
         &self,
         ctx: &TenantCtx,
-        owner: &AccountId,
         artifact: &LegacyArtifact,
     ) -> Result<ImportOutcome, StoreError> {
         const ACTION: &str = "import an artifact";
@@ -250,7 +248,7 @@ impl Database {
         };
         let (by_account, by_agent) = match &agent {
             Some(agent) => (None, Some(agent.as_str())),
-            None => (Some(owner.as_str()), None),
+            None => (Some(LOCAL_OWNER), None),
         };
         let latest = i32::try_from(versions.len()).unwrap_or(i32::MAX);
         let done = sqlx::query(
@@ -284,7 +282,7 @@ impl Database {
         for (at, version) in versions.iter().enumerate() {
             let (author_kind, author_id) = match (&agent, version.author.as_str()) {
                 (Some(agent), "agent") => ("agent", agent.as_str()),
-                _ => ("member", owner.as_str()),
+                _ => ("member", LOCAL_OWNER),
             };
             sqlx::query(
                 "INSERT INTO artifact_versions (artifact_id, version, content, tweaks, \

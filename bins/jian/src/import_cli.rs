@@ -59,15 +59,6 @@ pub struct ImportFlags {
         global = true
     )]
     import_master_keys: Option<String>,
-
-    /// The address that becomes the first admin: the old Jian kept none for its owner.
-    #[arg(
-        long,
-        env = "JIAN_IMPORT_OWNER_EMAIL",
-        value_name = "EMAIL",
-        global = true
-    )]
-    import_owner_email: Option<String>,
 }
 
 #[derive(Args)]
@@ -115,7 +106,6 @@ impl ImportFlags {
 
     fn options(&self, scratch: PathBuf, key_file: Option<&Path>) -> anyhow::Result<ImportOptions> {
         Ok(ImportOptions {
-            owner_email: given(self.import_owner_email.as_ref()).map(str::to_owned),
             keys: self.keys(key_file)?,
             scratch_dir: scratch,
         })

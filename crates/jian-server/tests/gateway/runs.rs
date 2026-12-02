@@ -5,7 +5,7 @@
 use jian_store::{NewProviderAccount, ThreadId};
 use serde_json::{Value, json};
 
-use super::accounts::{open_settings, start};
+use super::support::start;
 use super::support::{Gateway, http_request};
 
 async fn call(
@@ -33,9 +33,9 @@ fn id(value: &Value) -> String {
 
 #[tokio::test]
 async fn a_thread_has_one_active_run_per_agent_and_the_home_starts_and_stops_it() {
-    let (gateway, tenants) = start(open_settings()).await;
+    let (gateway, tenants) = start(jian_server::Settings::default()).await;
     let a = &tenants.a;
-    let token = a.admin_session.as_str();
+    let token = a.session.as_str();
     let agent = made(&gateway, token, "/v1/agents", json!({ "name": "pear" })).await;
     let thread = made(
         &gateway,
@@ -96,10 +96,7 @@ async fn a_thread_has_one_active_run_per_agent_and_the_home_starts_and_stops_it(
 
     // The other tenant meets a 404 on every route.
     let stop = format!("{runs}/{}/stop", id(&run));
-    for outsider in [
-        tenants.b.admin_session.as_str(),
-        tenants.b.member_session.as_str(),
-    ] {
+    for outsider in [tenants.b.session.as_str(), tenants.b.session.as_str()] {
         for (method, path, body) in [
             ("GET", runs.clone(), None),
             ("POST", runs.clone(), Some(body.clone())),
@@ -125,9 +122,9 @@ async fn a_thread_has_one_active_run_per_agent_and_the_home_starts_and_stops_it(
     .await;
     assert!(matches!(got.0, 404 | 405), "{}: {}", got.0, got.1);
     // What is going on is told to the home, and to no other tenant.
-    let (_, seen) = call(&gateway, "GET", "/v1/runs", &a.peer_session, None).await;
+    let (_, seen) = call(&gateway, "GET", "/v1/runs", &a.session, None).await;
     assert_eq!(seen["items"][0]["id"], id(&run).as_str(), "{seen}");
-    for outsider in [&tenants.b.admin_session, &tenants.b.member_session] {
+    for outsider in [&tenants.b.session, &tenants.b.session] {
         let (_, none) = call(&gateway, "GET", "/v1/runs", outsider, None).await;
         assert_eq!(none["items"], json!([]));
     }
@@ -154,9 +151,9 @@ async fn a_thread_has_one_active_run_per_agent_and_the_home_starts_and_stops_it(
 
 #[tokio::test]
 async fn an_agents_model_is_out_of_reach_of_another_tenant() {
-    let (gateway, tenants) = start(open_settings()).await;
+    let (gateway, tenants) = start(jian_server::Settings::default()).await;
     let (a, b) = (&tenants.a, &tenants.b);
-    let token = a.admin_session.as_str();
+    let token = a.session.as_str();
     let agent = made(&gateway, token, "/v1/agents", json!({ "name": "pear" })).await;
     let path = format!("/v1/agents/{}/model", id(&agent));
     let account = gateway
@@ -198,10 +195,10 @@ async fn an_agents_model_is_out_of_reach_of_another_tenant() {
     assert_eq!((status, set), (200, pick.clone()));
 
     // Whoever is signed in to the home reads it too.
-    let peer = a.peer_session.as_str();
+    let peer = a.session.as_str();
     assert_eq!(call(&gateway, "GET", &path, peer, None).await.1, pick);
     // The other tenant finds no agent; its own agent takes none of A's accounts.
-    let other = b.admin_session.as_str();
+    let other = b.session.as_str();
     assert_eq!(call(&gateway, "GET", &path, other, None).await.0, 404);
     assert_eq!(
         call(&gateway, "PUT", &path, other, Some(pick.clone()))
@@ -260,9 +257,9 @@ async fn an_agents_model_is_out_of_reach_of_another_tenant() {
 
 #[tokio::test]
 async fn an_objective_is_set_and_dropped_in_its_thread_and_out_of_reach_of_another_tenant() {
-    let (gateway, tenants) = start(open_settings()).await;
+    let (gateway, tenants) = start(jian_server::Settings::default()).await;
     let a = &tenants.a;
-    let token = a.admin_session.as_str();
+    let token = a.session.as_str();
     let agent = made(&gateway, token, "/v1/agents", json!({ "name": "pear" })).await;
     let thread = made(
         &gateway,
@@ -311,10 +308,7 @@ async fn an_objective_is_set_and_dropped_in_its_thread_and_out_of_reach_of_anoth
     );
 
     // The other tenant meets a 404 on every route.
-    for outsider in [
-        tenants.b.admin_session.as_str(),
-        tenants.b.member_session.as_str(),
-    ] {
+    for outsider in [tenants.b.session.as_str(), tenants.b.session.as_str()] {
         for method in ["GET", "PUT", "DELETE"] {
             let body = (method == "PUT").then(|| set.clone());
             let got = call(&gateway, method, &path, outsider, body).await;
@@ -336,9 +330,9 @@ async fn an_objective_is_set_and_dropped_in_its_thread_and_out_of_reach_of_anoth
 
 #[tokio::test]
 async fn a_threads_subagents_are_listed_and_stopped_in_it_and_out_of_reach_of_another_tenant() {
-    let (gateway, tenants) = start(open_settings()).await;
+    let (gateway, tenants) = start(jian_server::Settings::default()).await;
     let a = &tenants.a;
-    let token = a.admin_session.as_str();
+    let token = a.session.as_str();
     let agent = made(&gateway, token, "/v1/agents", json!({ "name": "pear" })).await;
     let mut threads = Vec::new();
     for _ in 0..2 {
@@ -406,10 +400,7 @@ async fn a_threads_subagents_are_listed_and_stopped_in_it_and_out_of_reach_of_an
     assert!(none["items"].as_array().unwrap().is_empty());
 
     // The other tenant meets a 404; so does a subagent that is not this thread's.
-    for outsider in [
-        tenants.b.admin_session.as_str(),
-        tenants.b.member_session.as_str(),
-    ] {
+    for outsider in [tenants.b.session.as_str(), tenants.b.session.as_str()] {
         assert_eq!(call(&gateway, "GET", &list, outsider, None).await.0, 404);
         assert_eq!(call(&gateway, "POST", &stop, outsider, None).await.0, 404);
     }

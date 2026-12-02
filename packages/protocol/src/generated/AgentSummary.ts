@@ -22,15 +22,6 @@ description: string,
  */
 avatar: string | null, 
 /**
- * The account that made it.
- */
-createdBy: string, 
-/**
- * Whether the caller may change and archive it: always, since whoever is signed in to a home
- * manages everything in it.
- */
-canManage: boolean, 
-/**
  * What it was made to be, as `CreateAgentRequest` names it; it never changes. `null` for one
  * made without a role.
  */

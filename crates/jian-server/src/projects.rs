@@ -16,9 +16,9 @@ use serde::Deserialize;
 
 use crate::AppState;
 use crate::auth::Principal;
-use crate::http::{Refusal, not_found, tenant_ctx};
+use crate::http::{Refusal, not_found, require_owner, tenant_ctx};
 use crate::project_events::{announce_gone, announce_thread, announce_updated, project_view};
-use crate::workspace::{DEFAULT_PAGE, acting, cursor, failure, thread_view};
+use crate::workspace::{DEFAULT_PAGE, cursor, failure, thread_view};
 
 #[derive(Deserialize)]
 pub(crate) struct ListQuery {
@@ -32,7 +32,7 @@ pub(crate) async fn list(
     principal: Principal,
     Query(query): Query<ListQuery>,
 ) -> Result<Json<ProjectsPage>, Refusal> {
-    acting(&principal)?;
+    require_owner(&principal)?;
     let after = cursor(query.cursor.as_deref())?;
     let ctx = tenant_ctx(&app, &principal.tenant).await?;
     let page = app
@@ -52,7 +52,7 @@ pub(crate) async fn create(
     principal: Principal,
     Json(body): Json<CreateProjectRequest>,
 ) -> Result<(StatusCode, Json<ProjectView>), Refusal> {
-    let creator = acting(&principal)?;
+    require_owner(&principal)?;
     let ctx = tenant_ctx(&app, &principal.tenant).await?;
     app.db
         .check_disk_quota(&ctx)
@@ -62,7 +62,6 @@ pub(crate) async fn create(
         .db
         .create_project(
             &ctx,
-            &creator,
             &NewProject {
                 name: body.name,
                 description: body.description,
@@ -83,7 +82,7 @@ pub(crate) async fn get(
     principal: Principal,
     Path(id): Path<String>,
 ) -> Result<Json<ProjectView>, Refusal> {
-    acting(&principal)?;
+    require_owner(&principal)?;
     let ctx = tenant_ctx(&app, &principal.tenant).await?;
     app.db
         .project(&ctx, &ProjectId::new(id))
@@ -100,7 +99,7 @@ pub(crate) async fn update(
     Path(id): Path<String>,
     Json(body): Json<UpdateProjectRequest>,
 ) -> Result<Json<ProjectView>, Refusal> {
-    acting(&principal)?;
+    require_owner(&principal)?;
     let patch = ProjectPatch {
         name: body.name,
         description: body.description,
@@ -126,7 +125,7 @@ pub(crate) async fn delete(
     principal: Principal,
     Path(id): Path<String>,
 ) -> Result<StatusCode, Refusal> {
-    acting(&principal)?;
+    require_owner(&principal)?;
     let ctx = tenant_ctx(&app, &principal.tenant).await?;
     let id = ProjectId::new(id);
     let gone = app
@@ -148,7 +147,7 @@ pub(crate) async fn threads(
     Path(id): Path<String>,
     Query(query): Query<ListQuery>,
 ) -> Result<Json<ProjectThreadsPage>, Refusal> {
-    acting(&principal)?;
+    require_owner(&principal)?;
     let before = cursor(query.cursor.as_deref())?;
     let ctx = tenant_ctx(&app, &principal.tenant).await?;
     let page = app
@@ -174,7 +173,7 @@ pub(crate) async fn of_thread(
     principal: Principal,
     Path(id): Path<String>,
 ) -> Result<Json<ThreadProject>, Refusal> {
-    acting(&principal)?;
+    require_owner(&principal)?;
     let ctx = tenant_ctx(&app, &principal.tenant).await?;
     let project = app
         .db
@@ -194,7 +193,7 @@ pub(crate) async fn set_for_thread(
     Path(id): Path<String>,
     Json(body): Json<ThreadProjectRequest>,
 ) -> Result<Json<ThreadProject>, Refusal> {
-    acting(&principal)?;
+    require_owner(&principal)?;
     let ctx = tenant_ctx(&app, &principal.tenant).await?;
     let thread = ThreadId::new(id);
     let project = body.project_id.map(ProjectId::new);

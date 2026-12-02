@@ -4,12 +4,8 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use jian_core::{MessageParts, ThreadKind};
-use jian_store::{AccountId, AgentId, Database, NewAgent, NewMessage, NewThread, ThreadId};
+use jian_store::{AgentId, Database, NewAgent, NewMessage, NewThread, ThreadId};
 use jian_testkit::{Side, TestDb, TwoTenants};
-
-fn admin(side: &Side) -> AccountId {
-    side.admin.account_id.clone()
-}
 
 async fn chat(db: &Database, side: &Side) -> (ThreadId, AgentId) {
     let new = NewAgent {
@@ -19,17 +15,13 @@ async fn chat(db: &Database, side: &Side) -> (ThreadId, AgentId) {
         instructions: String::new(),
         avatar: None,
     };
-    let agent = db
-        .create_agent(&side.ctx, &admin(side), &new)
-        .await
-        .unwrap()
-        .id;
+    let agent = db.create_agent(&side.ctx, &new).await.unwrap().id;
     let new = NewThread {
         kind: ThreadKind::Dm,
         title: None,
         agents: vec![agent.clone()],
     };
-    let thread = db.create_thread(&side.ctx, &admin(side), &new).await;
+    let thread = db.create_thread(&side.ctx, &new).await;
     (thread.unwrap().unwrap().id, agent)
 }
 
@@ -39,7 +31,7 @@ async fn say(db: &Database, side: &Side, thread: &ThreadId, text: &str) -> jian_
         reply_to: None,
         client_key: None,
     };
-    let posted = db.post_message(&side.ctx, &admin(side), thread, new).await;
+    let posted = db.post_message(&side.ctx, thread, new).await;
     posted.unwrap().unwrap().message
 }
 

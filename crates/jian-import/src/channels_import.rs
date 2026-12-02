@@ -20,7 +20,6 @@ use jian_store::secrets::Secret;
 use jian_store::{Database, ImportResult, LegacyChannelAccount, TenantCtx};
 
 use crate::ImportError;
-use crate::conversations::owner;
 use crate::outcome::Tally;
 use crate::reader::LegacyReader;
 
@@ -30,12 +29,7 @@ pub(crate) async fn import(
     db: &Database,
     ctx: &TenantCtx,
     reader: &mut LegacyReader,
-    email: Option<&str>,
 ) -> Result<ImportResult, ImportError> {
-    let owner = match owner(db, ctx, email).await? {
-        Ok(owner) => owner,
-        Err(result) => return Ok(result),
-    };
     if !(reader.has_table("channels").await? && reader.has_table("contacts").await?) {
         return Ok(Tally::default().finish(Some(NO_TABLE)));
     }
@@ -76,7 +70,7 @@ pub(crate) async fn import(
                 None
             },
         };
-        match db.import_channel_account(ctx, &owner, &legacy).await {
+        match db.import_channel_account(ctx, &legacy).await {
             Ok(true) => tally.imported(),
             Ok(false) => tally.already_there(),
             Err(error) => {

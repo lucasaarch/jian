@@ -12,7 +12,7 @@ use jian_protocol::client::{ClientRequest, ClientResponse, DeltaPayload, Topic};
 use jian_server::Settings;
 use serde_json::{Value, json};
 
-use super::accounts::{open_settings, start};
+use super::support::start;
 use super::support::{Client, Gateway, http_request};
 
 /// A request counts against the address's attempts, and the clock is the test's: let it earn
@@ -102,7 +102,7 @@ async fn start_with_github() -> (Gateway, jian_testkit::TwoTenants, Brief) {
     let (base, brief) = fake_github().await;
     let (gateway, tenants) = start(Settings {
         skills_github_base: base,
-        ..open_settings()
+        ..jian_server::Settings::default()
     })
     .await;
     (gateway, tenants, brief)
@@ -112,13 +112,13 @@ async fn start_with_github() -> (Gateway, jian_testkit::TwoTenants, Brief) {
 async fn skills_of_the_other_tenant_are_out_of_reach() {
     let (gateway, tenants, _) = start_with_github().await;
     for (actor, victim) in tenants.crossings() {
-        let (status, _) = write(&gateway, &victim.admin_session, "theirs", "secret").await;
+        let (status, _) = write(&gateway, &victim.session, "theirs", "secret").await;
         assert_eq!(status, 201);
         let agent = call(
             &gateway,
             "POST",
             "/v1/agents",
-            &victim.admin_session,
+            &victim.session,
             Some(json!({ "name": "theirs" })),
         )
         .await
@@ -128,13 +128,13 @@ async fn skills_of_the_other_tenant_are_out_of_reach() {
             &gateway,
             "PUT",
             &format!("/v1/agents/{agent}/skills/theirs"),
-            &victim.admin_session,
+            &victim.session,
             Some(json!({ "enabled": true })),
         )
         .await;
         assert_eq!(on.0, 200, "{}", on.1);
 
-        let admin = actor.admin_session.as_str();
+        let admin = actor.session.as_str();
         // The library the actor reads has none of the victim's.
         let list = call(&gateway, "GET", "/v1/skills", admin, None).await.1;
         assert!(!names(&list).contains(&"theirs".to_owned()), "{list}");
@@ -172,14 +172,7 @@ async fn skills_of_the_other_tenant_are_out_of_reach() {
         }
         // The name is free in the actor's own library, and the victim's skill is untouched.
         assert_eq!(write(&gateway, admin, "theirs", "mine").await.0, 201);
-        let theirs = call(
-            &gateway,
-            "GET",
-            "/v1/skills/theirs",
-            &victim.admin_session,
-            None,
-        )
-        .await;
+        let theirs = call(&gateway, "GET", "/v1/skills/theirs", &victim.session, None).await;
         assert_eq!(theirs.1["instructions"], "secret");
         assert_eq!(theirs.1["version"], 1);
         // Importing creates in the actor's library only.
@@ -192,7 +185,7 @@ async fn skills_of_the_other_tenant_are_out_of_reach() {
         )
         .await;
         assert_eq!(imported.0, 201, "{}", imported.1);
-        let theirs = call(&gateway, "GET", "/v1/skills", &victim.admin_session, None)
+        let theirs = call(&gateway, "GET", "/v1/skills", &victim.session, None)
             .await
             .1;
         assert!(!names(&theirs).contains(&"brief".to_owned()), "{theirs}");
@@ -203,7 +196,7 @@ async fn skills_of_the_other_tenant_are_out_of_reach() {
         }
         let path = "/v1/skills/theirs";
         assert_eq!(
-            call(&gateway, "DELETE", path, &victim.admin_session, None)
+            call(&gateway, "DELETE", path, &victim.session, None)
                 .await
                 .0,
             204
@@ -214,14 +207,13 @@ async fn skills_of_the_other_tenant_are_out_of_reach() {
 
 #[tokio::test]
 async fn the_library_has_builtins_versions_and_a_limit() {
-    let (gateway, tenants) = start(open_settings()).await;
-    let (admin, member) = (&tenants.a.admin_session, &tenants.a.member_session);
+    let (gateway, tenants) = start(jian_server::Settings::default()).await;
+    let (admin, member) = (&tenants.a.session, &tenants.a.session);
 
     let list = call(&gateway, "GET", "/v1/skills", member, None).await.1;
     assert_eq!(names(&list), ["about-jian", "coding", "computer", "people"]);
     assert_eq!(list["limit"], 60);
     assert_eq!(list["items"][0]["origin"]["kind"], "builtin");
-    assert_eq!(list["items"][0]["canManage"], false);
 
     // A built-in skill is read-only, and its name is not for the library.
     let builtin = call(&gateway, "GET", "/v1/skills/about-jian", member, None)
@@ -330,8 +322,8 @@ async fn the_library_has_builtins_versions_and_a_limit() {
 
 #[tokio::test]
 async fn an_agent_uses_the_skills_the_home_switches_on() {
-    let (gateway, tenants) = start(open_settings()).await;
-    let (admin, member) = (&tenants.a.admin_session, &tenants.a.member_session);
+    let (gateway, tenants) = start(jian_server::Settings::default()).await;
+    let (admin, member) = (&tenants.a.session, &tenants.a.session);
     assert_eq!(write(&gateway, admin, "helper", "x").await.0, 201);
     let agent = call(
         &gateway,
@@ -428,8 +420,8 @@ async fn an_agent_uses_the_skills_the_home_switches_on() {
 
 #[tokio::test]
 async fn a_skill_is_switched_off_for_the_whole_workspace() {
-    let (gateway, tenants) = start(open_settings()).await;
-    let (admin, member) = (&tenants.a.admin_session, &tenants.a.member_session);
+    let (gateway, tenants) = start(jian_server::Settings::default()).await;
+    let (admin, member) = (&tenants.a.session, &tenants.a.session);
     assert_eq!(write(&gateway, admin, "helper", "x").await.0, 201);
     let body = json!({ "name": "bot" });
     let agent = call(&gateway, "POST", "/v1/agents", admin, Some(body))
@@ -474,7 +466,7 @@ async fn a_skill_is_switched_off_for_the_whole_workspace() {
 #[tokio::test]
 async fn a_skill_imported_from_github_is_a_new_version_when_imported_again() {
     let (gateway, tenants, brief) = start_with_github().await;
-    let admin = &tenants.a.admin_session;
+    let admin = &tenants.a.session;
     let import = |path: &str| Some(json!({ "repo": "acme/skills", "path": path }));
     let url = "/v1/skills/import";
 
@@ -544,9 +536,9 @@ async fn a_skill_imported_from_github_is_a_new_version_when_imported_again() {
 }
 
 #[tokio::test]
-async fn a_change_to_the_library_is_heard_by_every_member() {
-    let (gateway, tenants) = start(open_settings()).await;
-    let mut client = Client::open(gateway.addr, &tenants.a.member_session).await;
+async fn a_change_to_the_library_is_heard_by_the_homes_clients() {
+    let (gateway, tenants) = start(jian_server::Settings::default()).await;
+    let mut client = Client::open(gateway.addr, &tenants.a.session).await;
     let subscribed = client
         .call(ClientRequest::Subscribe {
             topic: Topic::Skills,
@@ -556,9 +548,7 @@ async fn a_change_to_the_library_is_heard_by_every_member() {
         .unwrap();
     assert!(matches!(subscribed, ClientResponse::Subscribed(_)));
     assert_eq!(
-        write(&gateway, &tenants.a.admin_session, "heard", "x")
-            .await
-            .0,
+        write(&gateway, &tenants.a.session, "heard", "x").await.0,
         201
     );
     let DeltaPayload::SkillUpdated(skill) = client.delta().await.payload else {
@@ -567,7 +557,7 @@ async fn a_change_to_the_library_is_heard_by_every_member() {
     assert_eq!(skill.name, "heard");
     let path = "/v1/skills/heard";
     assert_eq!(
-        call(&gateway, "DELETE", path, &tenants.a.admin_session, None)
+        call(&gateway, "DELETE", path, &tenants.a.session, None)
             .await
             .0,
         204
@@ -578,9 +568,7 @@ async fn a_change_to_the_library_is_heard_by_every_member() {
     ));
     // Another workspace's change is not heard here.
     assert_eq!(
-        write(&gateway, &tenants.b.admin_session, "theirs", "x")
-            .await
-            .0,
+        write(&gateway, &tenants.b.session, "theirs", "x").await.0,
         201
     );
     assert!(client.quiet(Duration::from_millis(300)).await);
@@ -592,7 +580,7 @@ async fn a_change_to_the_library_is_heard_by_every_member() {
 #[tokio::test]
 async fn the_largest_values_each_route_takes_are_accepted() {
     let (gateway, tenants, _) = start_with_github().await;
-    let admin = &tenants.a.admin_session;
+    let admin = &tenants.a.session;
     let from = json!({ "repo": "acme/skills", "path": "long" });
     let brought = call(&gateway, "POST", "/v1/skills/import", admin, Some(from)).await;
     assert_eq!(brought.0, 201, "{}", brought.1);

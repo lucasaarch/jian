@@ -5,7 +5,7 @@
 use jian_protocol::client::{ClientRequest, ClientResponse, DeltaPayload, Topic};
 use serde_json::{Value, json};
 
-use super::accounts::{open_settings, start};
+use super::support::start;
 use super::support::{Client, Gateway, http_bytes, http_request};
 
 const QUIET: std::time::Duration = std::time::Duration::from_millis(300);
@@ -39,8 +39,8 @@ fn text(words: &str) -> Value {
 
 #[tokio::test]
 async fn agent_fields_are_validated_on_create_and_patch() {
-    let (gateway, tenants) = start(open_settings()).await;
-    let admin = tenants.a.admin_session.as_str();
+    let (gateway, tenants) = start(jian_server::Settings::default()).await;
+    let admin = tenants.a.session.as_str();
     // A role is set when the agent is made and never after.
     {
         let new = json!({ "name": "Pear", "role": "developer", "instructions": "Be brief." });
@@ -136,8 +136,8 @@ async fn agent_fields_are_validated_on_create_and_patch() {
 
 #[tokio::test]
 async fn a_page_of_heavy_agents_is_cut_short_and_the_cursor_reaches_them_all() {
-    let (gateway, tenants) = start(open_settings()).await;
-    let admin = tenants.a.admin_session.as_str();
+    let (gateway, tenants) = start(jian_server::Settings::default()).await;
+    let admin = tenants.a.session.as_str();
     let (_, seeded) = call(&gateway, "GET", "/v1/agents?limit=100", admin, None).await;
     let mut expected: Vec<String> = seeded["items"].as_array().unwrap().iter().map(id).collect();
     let avatar = format!("bot:shape={}", "A".repeat(99_000));
@@ -176,25 +176,25 @@ async fn follow(client: &mut Client) {
 
 #[tokio::test]
 async fn agents_threads_and_messages_of_the_other_tenant_are_out_of_reach() {
-    let (gateway, tenants) = start(open_settings()).await;
+    let (gateway, tenants) = start(jian_server::Settings::default()).await;
     for (actor, victim) in tenants.crossings() {
         let agent = made(
             &gateway,
-            &victim.admin_session,
+            &victim.session,
             "/v1/agents",
             json!({ "name": "theirs" }),
         )
         .await;
         let thread = made(
             &gateway,
-            &victim.admin_session,
+            &victim.session,
             "/v1/threads",
             json!({ "kind": "dm", "agents": [id(&agent)] }),
         )
         .await;
         let posted = made(
             &gateway,
-            &victim.admin_session,
+            &victim.session,
             &format!("/v1/threads/{}/messages", id(&thread)),
             text("secret"),
         )
@@ -205,7 +205,7 @@ async fn agents_threads_and_messages_of_the_other_tenant_are_out_of_reach() {
             gateway.addr,
             "POST",
             &format!("{files}?name=a.txt"),
-            &victim.admin_session,
+            &victim.session,
             Some(b"secret"),
         )
         .await;
@@ -213,7 +213,7 @@ async fn agents_threads_and_messages_of_the_other_tenant_are_out_of_reach() {
         let sent: Value = serde_json::from_slice(&sent).unwrap();
         let file = format!("{files}/{}", id(&sent));
 
-        let admin = actor.admin_session.as_str();
+        let admin = actor.session.as_str();
         // Every way in is a 404, word for word what an id that never existed gets.
         let message = format!("/v1/threads/{}/messages/{}", id(&thread), id(&posted));
         let aimed = [
@@ -274,7 +274,7 @@ async fn agents_threads_and_messages_of_the_other_tenant_are_out_of_reach() {
             &gateway,
             "GET",
             &format!("/v1/threads/{}/messages", id(&thread)),
-            &victim.admin_session,
+            &victim.session,
             None,
         )
         .await;
@@ -285,9 +285,9 @@ async fn agents_threads_and_messages_of_the_other_tenant_are_out_of_reach() {
 
 #[tokio::test]
 async fn everything_in_a_home_is_visible_to_its_owner_session_and_owner_token() {
-    let (gateway, tenants) = start(open_settings()).await;
+    let (gateway, tenants) = start(jian_server::Settings::default()).await;
     let a = &tenants.a;
-    let (session, token) = (a.admin_session.as_str(), a.owner_token.as_str());
+    let (session, token) = (a.session.as_str(), a.owner_token.as_str());
     for (maker, reader) in [(session, token), (token, session)] {
         let agent = made(&gateway, maker, "/v1/agents", json!({ "name": "Kept" })).await;
         let project = made(&gateway, maker, "/v1/projects", json!({ "name": "Home" })).await;
@@ -319,9 +319,9 @@ async fn everything_in_a_home_is_visible_to_its_owner_session_and_owner_token() 
 
 #[tokio::test]
 async fn messages_read_back_by_cursor_and_a_person_edits_or_deletes_their_own() {
-    let (gateway, tenants) = start(open_settings()).await;
+    let (gateway, tenants) = start(jian_server::Settings::default()).await;
     let a = &tenants.a;
-    let x = a.member_session.as_str();
+    let x = a.session.as_str();
     let agent = made(&gateway, x, "/v1/agents", json!({ "name": "Pal" })).await;
     let thread = made(
         &gateway,
@@ -400,16 +400,16 @@ async fn messages_read_back_by_cursor_and_a_person_edits_or_deletes_their_own() 
 
 #[tokio::test]
 async fn the_owners_session_and_token_hear_every_thread_on_one_feed() {
-    let (gateway, tenants) = start(open_settings()).await;
+    let (gateway, tenants) = start(jian_server::Settings::default()).await;
     let a = &tenants.a;
     let agent = made(
         &gateway,
-        &a.admin_session,
+        &a.session,
         "/v1/agents",
         json!({ "name": "shared" }),
     )
     .await;
-    let mut session = Client::open(gateway.addr, &a.admin_session).await;
+    let mut session = Client::open(gateway.addr, &a.session).await;
     let mut token = Client::open(gateway.addr, &a.owner_token).await;
     let mut other = Client::open(gateway.addr, &tenants.b.owner_token).await;
     for client in [&mut session, &mut token, &mut other] {
@@ -425,7 +425,7 @@ async fn the_owners_session_and_token_hear_every_thread_on_one_feed() {
     .await;
     let posted = made(
         &gateway,
-        &a.admin_session,
+        &a.session,
         &format!("/v1/threads/{}/messages", id(&dm)),
         text("hello"),
     )
@@ -450,8 +450,8 @@ async fn the_owners_session_and_token_hear_every_thread_on_one_feed() {
 
 #[tokio::test]
 async fn a_body_over_a_routes_ceiling_is_refused_with_413_before_it_is_read() {
-    let (gateway, tenants) = start(open_settings()).await;
-    let admin = &tenants.a.admin_session;
+    let (gateway, tenants) = start(jian_server::Settings::default()).await;
+    let admin = &tenants.a.session;
     // A message may be long (160 KiB of JSON), but not this long.
     let long = text(&"x".repeat(170_000));
     let (status, _) = call(
@@ -478,8 +478,8 @@ async fn a_body_over_a_routes_ceiling_is_refused_with_413_before_it_is_read() {
 
 #[tokio::test]
 async fn a_file_is_sent_then_attached_and_read_as_a_download() {
-    let (gateway, tenants) = start(open_settings()).await;
-    let x = tenants.a.member_session.as_str();
+    let (gateway, tenants) = start(jian_server::Settings::default()).await;
+    let x = tenants.a.session.as_str();
     let agent = made(&gateway, x, "/v1/agents", json!({ "name": "Reader" })).await;
     let thread = json!({ "kind": "group", "agents": [id(&agent)] });
     let thread = made(&gateway, x, "/v1/threads", thread).await;

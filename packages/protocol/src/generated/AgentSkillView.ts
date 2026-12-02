@@ -31,10 +31,6 @@ version: number,
  */
 requiresTools: Array<string>, 
 /**
- * Whether the caller may change or delete it: always, except for a built-in skill.
- */
-canManage: boolean, 
-/**
  * Switched on in the workspace. One that is off is offered to no agent, whatever was chosen
  * for it.
  */

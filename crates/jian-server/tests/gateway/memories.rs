@@ -5,7 +5,7 @@
 
 use serde_json::{Value, json};
 
-use super::accounts::{open_settings, start};
+use super::support::start;
 use super::support::{Gateway, http_request};
 
 async fn call(
@@ -46,11 +46,11 @@ async fn group_with(gateway: &Gateway, token: &str, agent: &Value) -> Value {
 
 #[tokio::test]
 async fn memories_and_projects_of_the_other_tenant_are_out_of_reach() {
-    let (gateway, tenants) = start(open_settings()).await;
+    let (gateway, tenants) = start(jian_server::Settings::default()).await;
     for (actor, victim) in tenants.crossings() {
         let agent = made(
             &gateway,
-            &victim.admin_session,
+            &victim.session,
             "/v1/agents",
             json!({ "name": "theirs" }),
         )
@@ -60,27 +60,27 @@ async fn memories_and_projects_of_the_other_tenant_are_out_of_reach() {
             &gateway,
             "PUT",
             &format!("{base}/secret"),
-            &victim.admin_session,
+            &victim.session,
             Some(json!({ "content": "theirs" })),
         )
         .await;
         assert_eq!(theirs.0, 200, "{}", theirs.1);
         let project = made(
             &gateway,
-            &victim.admin_session,
+            &victim.session,
             "/v1/projects",
             json!({ "name": "theirs" }),
         )
         .await;
         let thread = made(
             &gateway,
-            &victim.admin_session,
+            &victim.session,
             "/v1/threads",
             json!({ "kind": "dm", "agents": [id(&agent)] }),
         )
         .await;
 
-        let admin = actor.admin_session.as_str();
+        let admin = actor.session.as_str();
         let project_path = format!("/v1/projects/{}", id(&project));
         let thread_project = format!("/v1/threads/{}/project", id(&thread));
         let aimed = [
@@ -131,7 +131,7 @@ async fn memories_and_projects_of_the_other_tenant_are_out_of_reach() {
             &gateway,
             "GET",
             &format!("{base}/secret"),
-            &victim.admin_session,
+            &victim.session,
             None,
         )
         .await;
@@ -145,9 +145,9 @@ async fn memories_and_projects_of_the_other_tenant_are_out_of_reach() {
 
 #[tokio::test]
 async fn an_agent_that_is_not_there_has_no_memories_and_stale_writes_are_409() {
-    let (gateway, tenants) = start(open_settings()).await;
+    let (gateway, tenants) = start(jian_server::Settings::default()).await;
     let side = &tenants.a;
-    let (admin, x) = (&side.admin_session, &side.member_session);
+    let (admin, x) = (&side.session, &side.session);
     let agent = made(&gateway, admin, "/v1/agents", json!({ "name": "mine" })).await;
     let path = format!("/v1/agents/{}/memories/likes", id(&agent));
     let never = "/v1/agents/agt_never/memories/likes";
@@ -240,9 +240,9 @@ async fn an_agent_that_is_not_there_has_no_memories_and_stale_writes_are_409() {
 
 #[tokio::test]
 async fn recall_for_a_thread_leaves_out_what_a_direct_chat_was_told() {
-    let (gateway, tenants) = start(open_settings()).await;
+    let (gateway, tenants) = start(jian_server::Settings::default()).await;
     let side = &tenants.a;
-    let (admin, x) = (&side.admin_session, &side.member_session);
+    let (admin, x) = (&side.session, &side.session);
     let agent = made(&gateway, admin, "/v1/agents", json!({ "name": "shared" })).await;
     let dm_admin = made(
         &gateway,
@@ -307,9 +307,9 @@ async fn recall_for_a_thread_leaves_out_what_a_direct_chat_was_told() {
 
 #[tokio::test]
 async fn a_read_for_a_thread_gives_what_may_come_into_it_and_no_link_beyond() {
-    let (gateway, tenants) = start(open_settings()).await;
+    let (gateway, tenants) = start(jian_server::Settings::default()).await;
     let side = &tenants.a;
-    let (admin, x) = (&side.admin_session, &side.member_session);
+    let (admin, x) = (&side.session, &side.session);
     let agent = made(&gateway, admin, "/v1/agents", json!({ "name": "shared" })).await;
     let dm = json!({ "kind": "dm", "agents": [id(&agent)] });
     let dm = made(&gateway, admin, "/v1/threads", dm).await;
@@ -361,12 +361,12 @@ async fn a_read_for_a_thread_gives_what_may_come_into_it_and_no_link_beyond() {
 /// Whoever is signed in to the home keeps the memories of every agent of it, whoever made it.
 #[tokio::test]
 async fn whoever_is_signed_in_manages_the_memories_of_any_agent() {
-    let (gateway, tenants) = start(open_settings()).await;
+    let (gateway, tenants) = start(jian_server::Settings::default()).await;
     let side = &tenants.a;
-    let x = &side.member_session;
+    let x = &side.session;
     let agent = made(
         &gateway,
-        &side.admin_session,
+        &side.session,
         "/v1/agents",
         json!({ "name": "theirs" }),
     )
@@ -384,9 +384,9 @@ async fn whoever_is_signed_in_manages_the_memories_of_any_agent() {
 /// stays of that chat, with those who were there.
 #[tokio::test]
 async fn a_memory_a_person_corrects_stays_where_it_was_learned() {
-    let (gateway, tenants) = start(open_settings()).await;
+    let (gateway, tenants) = start(jian_server::Settings::default()).await;
     let side = &tenants.a;
-    let (admin, x) = (&side.admin_session, &side.member_session);
+    let (admin, x) = (&side.session, &side.session);
     let agent = json!({ "name": "shared" });
     let agent = made(&gateway, admin, "/v1/agents", agent).await;
     let dm = json!({ "kind": "dm", "agents": [id(&agent)] });
