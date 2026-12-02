@@ -1,0 +1,230 @@
+//! The generic connect routes through the gateway, with the echo plugin: the reference is minted
+//! by the gateway, `return_to` must be the gateway's own, a reference is good once, and only the
+//! owner connects.
+
+use jian_plugin_api::PluginRegistry;
+use jian_server::{PublicUrl, Settings};
+use jian_testkit::Side;
+use serde_json::{Value, json};
+
+use super::support::{Gateway, http_request};
+
+const PUBLIC: &str = "https://jian.example.com";
+
+async fn start_gateway() -> (Gateway, jian_testkit::TwoTenants) {
+    let settings = Settings {
+        public_url: Some(PublicUrl::parse(PUBLIC).unwrap()),
+        ..Settings::default()
+    };
+    let gateway = Gateway::start_with_plugins(
+        settings,
+        PluginRegistry::new().with_all(jian_plugin_echo::plugins()),
+    )
+    .await;
+    let tenants = jian_testkit::TwoTenants::seed(&gateway.db).await;
+    (gateway, tenants)
+}
+
+async fn post(gateway: &Gateway, path: &str, token: &str, body: Value) -> (u16, Value) {
+    let (status, text) = http_request(
+        gateway.addr,
+        "POST",
+        path,
+        Some(token),
+        Some(&body.to_string()),
+    )
+    .await;
+    (status, serde_json::from_str(&text).unwrap_or(Value::Null))
+}
+
+async fn begin(gateway: &Gateway, side: &Side, name: &str) -> String {
+    let (status, started) = post(
+        gateway,
+        "/v1/plugins/echo/connect",
+        &side.owner_token,
+        json!({ "name": name, "returnTo": format!("{PUBLIC}/settings/connect") }),
+    )
+    .await;
+    assert_eq!(status, 200, "{started}");
+    started["accountRef"].as_str().unwrap().to_owned()
+}
+
+async fn accounts(gateway: &Gateway, side: &Side) -> usize {
+    gateway
+        .db
+        .list_connector_accounts(&side.ctx, None, 100)
+        .await
+        .unwrap()
+        .items
+        .len()
+}
+
+#[tokio::test]
+async fn start_mints_an_account_ref_and_finish_creates_the_account() {
+    let (gateway, tenants) = start_gateway().await;
+    let side = &tenants.a;
+    let (status, started) = post(
+        &gateway,
+        "/v1/plugins/echo/connect",
+        &side.owner_token,
+        json!({ "name": "ops", "returnTo": format!("{PUBLIC}/settings/connect"), "settings": {} }),
+    )
+    .await;
+    assert_eq!(status, 200, "{started}");
+    let account_ref = started["accountRef"].as_str().unwrap();
+    // 128 random bits, URL-safe, unpadded.
+    assert_eq!(account_ref.len(), 22);
+    assert!(
+        account_ref
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')
+    );
+    assert_eq!(
+        started["openUrl"],
+        format!("{PUBLIC}/settings/connect?handle=echo")
+    );
+    assert_eq!(accounts(&gateway, side).await, 0);
+
+    let (status, account) = post(
+        &gateway,
+        "/v1/plugins/echo/connect/finish",
+        &side.owner_token,
+        json!({ "accountRef": account_ref, "handle": "echo", "params": {} }),
+    )
+    .await;
+    assert_eq!(status, 201, "{account}");
+    assert_eq!(account["plugin"], "echo");
+    assert_eq!(account["name"], "ops");
+    assert_eq!(accounts(&gateway, side).await, 1);
+
+    // The reference is spent.
+    let (status, _) = post(
+        &gateway,
+        "/v1/plugins/echo/connect/finish",
+        &side.owner_token,
+        json!({ "accountRef": account_ref }),
+    )
+    .await;
+    assert_eq!(status, 404);
+    assert_eq!(accounts(&gateway, side).await, 1);
+    gateway.stop().await;
+}
+
+#[tokio::test]
+async fn return_to_outside_the_public_url_is_a_400() {
+    let (gateway, tenants) = start_gateway().await;
+    for return_to in [
+        "https://evil.example.com/settings",
+        "https://jian.example.com.evil.com/",
+        "https://jian.example.com@evil.com/",
+        "http://jian.example.com/settings",
+        "/settings",
+        "javascript:alert(1)",
+    ] {
+        let (status, body) = post(
+            &gateway,
+            "/v1/plugins/echo/connect",
+            &tenants.a.owner_token,
+            json!({ "name": "ops", "returnTo": return_to }),
+        )
+        .await;
+        assert_eq!(status, 400, "{return_to}: {body}");
+        assert_eq!(body["error"], "invalid_return_to");
+    }
+    gateway.stop().await;
+}
+
+#[tokio::test]
+async fn finish_with_an_unknown_or_used_account_ref_is_a_404_and_creates_nothing() {
+    let (gateway, tenants) = start_gateway().await;
+    let side = &tenants.a;
+    let finish = |account_ref: String| {
+        let gateway = &gateway;
+        async move {
+            post(
+                gateway,
+                "/v1/plugins/echo/connect/finish",
+                &side.owner_token,
+                json!({ "accountRef": account_ref }),
+            )
+            .await
+            .0
+        }
+    };
+    assert_eq!(finish("never-minted".to_owned()).await, 404);
+
+    // Used.
+    let used = begin(&gateway, side, "once").await;
+    assert_eq!(finish(used.clone()).await, 201);
+    assert_eq!(finish(used).await, 404);
+    assert_eq!(accounts(&gateway, side).await, 1);
+    gateway.stop().await;
+}
+
+#[tokio::test]
+async fn a_machine_token_cannot_connect() {
+    let (gateway, tenants) = start_gateway().await;
+    let side = &tenants.a;
+    for path in [
+        "/v1/plugins/echo/connect",
+        "/v1/plugins/echo/connect/finish",
+    ] {
+        let (status, _) = post(
+            &gateway,
+            path,
+            &side.machine_token,
+            json!({ "name": "ops", "returnTo": PUBLIC, "accountRef": "x" }),
+        )
+        .await;
+        assert_eq!(status, 403, "{path}");
+    }
+    gateway.stop().await;
+}
+
+#[tokio::test]
+async fn an_unknown_plugin_is_a_404() {
+    let (gateway, tenants) = start_gateway().await;
+    let side = &tenants.a;
+    for path in [
+        "/v1/plugins/nope/connect",
+        "/v1/plugins/nope/connect/finish",
+    ] {
+        let (status, _) = post(
+            &gateway,
+            path,
+            &side.owner_token,
+            json!({ "name": "ops", "returnTo": PUBLIC, "accountRef": "x" }),
+        )
+        .await;
+        assert_eq!(status, 404, "{path}");
+    }
+    gateway.stop().await;
+}
+
+#[tokio::test]
+async fn tenant_b_cannot_finish_the_connect_tenant_a_started() {
+    let (gateway, tenants) = start_gateway().await;
+    for (actor, victim) in tenants.crossings() {
+        let account_ref = begin(&gateway, victim, "theirs").await;
+        let before = accounts(&gateway, actor).await;
+        let (status, _) = post(
+            &gateway,
+            "/v1/plugins/echo/connect/finish",
+            &actor.owner_token,
+            json!({ "accountRef": account_ref }),
+        )
+        .await;
+        assert_eq!(status, 404);
+        assert_eq!(accounts(&gateway, actor).await, before);
+        // The attempt did not spend the victim's reference.
+        let (status, _) = post(
+            &gateway,
+            "/v1/plugins/echo/connect/finish",
+            &victim.owner_token,
+            json!({ "accountRef": account_ref }),
+        )
+        .await;
+        assert_eq!(status, 201);
+    }
+    gateway.stop().await;
+}

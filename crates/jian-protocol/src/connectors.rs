@@ -67,3 +67,46 @@ pub struct UpdateConnectorAccountRequest {
     #[serde(default)]
     pub scope: Option<ConnectorScopeView>,
 }
+
+/// `POST /v1/plugins/{plugin}/connect`: start connecting an account for a plugin.
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize, TS)]
+#[cfg_attr(feature = "ts-export", ts(export))]
+#[serde(rename_all = "camelCase")]
+pub struct ConnectStartRequest {
+    /// The name the person gives the account.
+    pub name: String,
+    /// Where the person returns to when the service is done: an address under the gateway's own
+    /// public URL.
+    pub return_to: String,
+    /// The plugin's own settings, as the plugin reads them.
+    #[serde(default)]
+    #[ts(type = "unknown")]
+    pub settings: serde_json::Value,
+}
+
+/// The answer to starting a connect.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[cfg_attr(feature = "ts-export", ts(export))]
+#[serde(rename_all = "camelCase")]
+pub struct ConnectStartedView {
+    /// The address to open in the person's browser.
+    pub open_url: String,
+    /// The reference to send back to `connect/finish`.
+    pub account_ref: String,
+}
+
+/// `POST /v1/plugins/{plugin}/connect/finish`: the person is back.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[cfg_attr(feature = "ts-export", ts(export))]
+#[serde(rename_all = "camelCase")]
+pub struct ConnectFinishRequest {
+    /// The reference from [`ConnectStartedView::account_ref`].
+    pub account_ref: String,
+    /// The one-time handle the relay gave in place of a code, when a relay is involved.
+    #[serde(default)]
+    pub handle: Option<String>,
+    /// The rest of what came back, as the plugin reads it.
+    #[serde(default)]
+    #[ts(type = "unknown")]
+    pub params: serde_json::Value,
+}

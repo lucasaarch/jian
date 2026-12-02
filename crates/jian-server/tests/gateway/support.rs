@@ -39,6 +39,10 @@ use tokio_util::sync::CancellationToken;
 /// Long enough for a loaded CI machine, short enough that a hang fails fast.
 pub const WAIT: Duration = Duration::from_secs(15);
 
+fn builtin_plugins() -> jian_server::Plugins {
+    jian_server::Plugins::new(jian_server::builtin_plugins())
+}
+
 pub type Socket = WebSocketStream<MaybeTlsStream<TcpStream>>;
 
 pub struct Gateway {
@@ -85,7 +89,45 @@ impl Gateway {
             .with_artifact_links(true)
             .with_blobs(Arc::new(jian_store::DiskBlobs::new(blobs.clone())));
         db.migrate().await.unwrap();
-        let mut gateway = Self::serve(Arc::new(db), url, settings, slots, Some(home), llm).await;
+        let mut gateway = Self::serve(
+            Arc::new(db),
+            url,
+            settings,
+            slots,
+            Some(home),
+            llm,
+            builtin_plugins(),
+        )
+        .await;
+        gateway.blobs = blobs;
+        gateway
+    }
+
+    /// As `start`, with these plugins in place of the built-in ones.
+    pub async fn start_with_plugins(
+        settings: Settings,
+        registry: jian_plugin_api::PluginRegistry,
+    ) -> Self {
+        let home = jian_testkit::TestDatabase::create(env!("CARGO_TARGET_TMPDIR")).await;
+        let url = home.url.clone();
+        let blobs = home.dir.path().join("blobs");
+        let db = Database::open(DatabaseSource::External(url.clone()))
+            .await
+            .unwrap()
+            .with_master_keys(jian_testkit::master_keys())
+            .with_artifact_links(true)
+            .with_blobs(Arc::new(jian_store::DiskBlobs::new(blobs.clone())));
+        db.migrate().await.unwrap();
+        let mut gateway = Self::serve(
+            Arc::new(db),
+            url,
+            settings,
+            SlotOptions::default(),
+            Some(home),
+            no_network(),
+            jian_server::Plugins::new(registry),
+        )
+        .await;
         gateway.blobs = blobs;
         gateway
     }
@@ -117,6 +159,7 @@ impl Gateway {
             SlotOptions::default(),
             Some(home),
             no_network(),
+            builtin_plugins(),
         )
         .await;
         gateway.blobs = blobs;
@@ -138,6 +181,7 @@ impl Gateway {
             slots,
             None,
             no_network(),
+            builtin_plugins(),
         )
         .await;
         gateway.blobs.clone_from(&self.blobs);
@@ -151,6 +195,7 @@ impl Gateway {
         slots: SlotOptions,
         home: Option<jian_testkit::TestDatabase>,
         llm: jian_server::LlmAccess,
+        plugins: jian_server::Plugins,
     ) -> Self {
         let keeper = SlotKeeper::start(db.clone(), slots).await.unwrap();
 
@@ -168,7 +213,7 @@ impl Gateway {
             llm,
             catalog: Arc::new(jian_skills::Catalog::core()),
             renderer: None,
-            plugins: jian_server::Plugins::new(jian_server::builtin_plugins()),
+            plugins,
             channels: jian_server::ChannelHub::new(
                 db.clone(),
                 keeper.ownership(),

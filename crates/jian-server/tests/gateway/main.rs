@@ -44,6 +44,7 @@ mod machines;
 mod mcp_servers;
 mod memories;
 mod people;
+mod plugin_connect;
 mod projects;
 mod providers;
 mod runs;

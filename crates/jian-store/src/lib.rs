@@ -159,6 +159,7 @@ mod migrate;
 mod objectives;
 #[cfg(all(unix, feature = "embedded"))]
 mod orphan;
+mod pending_connects;
 mod people;
 mod people_notes;
 mod platform;
@@ -260,6 +261,7 @@ pub use messages::{
 };
 pub use migrate::{MigrateOptions, MigrationReport, Migrations};
 pub use objectives::{Objective, ObjectiveState};
+pub use pending_connects::{NewPendingConnect, PENDING_CONNECT_TTL, PendingConnect};
 pub use people::{
     IDENTITY_CHANNELS, Identity, MAX_PERSON_NAME, Person, PersonId, PersonRole, Sender,
 };

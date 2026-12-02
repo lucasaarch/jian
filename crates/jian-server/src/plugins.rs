@@ -104,6 +104,16 @@ impl Plugins {
         self
     }
 
+    /// The plugin with this id, if this build carries it.
+    pub(crate) fn plugin(&self, id: &str) -> Option<&Arc<dyn Plugin>> {
+        self.registry.get(id)
+    }
+
+    /// The client plugins send through, and whether it may reach private addresses.
+    pub(crate) fn outbound(&self) -> (&reqwest::Client, bool) {
+        (&self.http, self.allow_internal)
+    }
+
     /// The tools `agent` has in a run that starts now, from the accounts it reaches. A failure
     /// to read them gives the run no plugin tools, never more.
     pub async fn tools(
@@ -824,7 +834,7 @@ async fn deliver(
 /// [`MAX_RESPONSE_BYTES`]. The error never carries the request's headers or address query.
 /// Without `allow_internal` an address written as a private IP is refused here; a name is
 /// refused by the client's resolver (see [`crate::outbound`]).
-async fn send(
+pub(crate) async fn send(
     client: &reqwest::Client,
     request: HttpRequest,
     allow_internal: bool,

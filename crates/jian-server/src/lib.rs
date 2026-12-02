@@ -114,6 +114,7 @@ pub mod outbound;
 mod panel;
 mod people_routes;
 mod people_tools;
+mod plugin_connect;
 mod plugins;
 mod pointer;
 mod project_events;
@@ -277,6 +278,8 @@ pub const ROUTES: &[&str] = &[
     "POST /v1/mcp-servers/{id}/login (whoever is signed in)",
     #[cfg(feature = "mcp-http")]
     "POST /v1/mcp-servers/{id}/login/finish (whoever is signed in)",
+    "POST /v1/plugins/{plugin}/connect (owner only; return_to must sit under the public URL)",
+    "POST /v1/plugins/{plugin}/connect/finish (owner only; one-time account_ref, 404 once used or expired)",
     "GET /v1/connector-accounts (whoever is signed in)",
     "GET /v1/connector-accounts/{id} (whoever is signed in)",
     "PATCH /v1/connector-accounts/{id} (whoever is signed in)",
@@ -680,6 +683,11 @@ pub fn router_with(state: AppState, extra: Router<AppState>) -> Router {
             "/v1/linear/threads",
             post(linear::create_thread).get(linear::list_threads),
         )
+        .route("/v1/plugins/{plugin}/connect", post(plugin_connect::start))
+        .route(
+            "/v1/plugins/{plugin}/connect/finish",
+            post(plugin_connect::finish),
+        )
         .route("/v1/connector-accounts", get(connector_accounts::list))
         .route(
             "/v1/connector-accounts/{id}",
@@ -978,6 +986,12 @@ fn desktop_origins() -> [HeaderValue; 5] {
         HeaderValue::from_static("http://127.0.0.1:5173"),
         HeaderValue::from_static("http://localhost:5173"),
     ]
+}
+
+/// Whether `origin` is one the desktop app's panel is served from.
+#[cfg(feature = "local")]
+pub(crate) fn desktop_origin(origin: &str) -> bool {
+    desktop_origins().iter().any(|trusted| trusted == origin)
 }
 
 #[cfg(feature = "local")]
