@@ -61,6 +61,108 @@ pub struct CreateMcpServerRequest {
     pub oauth_client_id: Option<String>,
 }
 
+/// How an HTTP server is told who is calling.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[cfg_attr(feature = "ts-export", ts(export))]
+#[serde(rename_all = "lowercase")]
+pub enum McpAuthView {
+    /// Nothing.
+    None,
+    /// Headers, whose values are kept in the vault.
+    Headers,
+    /// OAuth: the person signs in on the server's own page.
+    Oauth,
+}
+
+/// What the gateway knows of whether a server works, without asking it again.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[cfg_attr(feature = "ts-export", ts(export))]
+#[serde(rename_all = "camelCase")]
+pub enum McpStatusView {
+    /// Its tools were read, and `toolCount` says how many.
+    Connected,
+    /// Not read yet: the gateway is asking it, so ask the list again in a moment.
+    Checking,
+    /// It signs in with OAuth and nobody has.
+    NeedsSignIn,
+    /// The last attempt failed; `problem` says why.
+    Failed,
+}
+
+/// A server as the settings list shows it: the account, how it is reached (never a secret) and
+/// whether it works.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[cfg_attr(feature = "ts-export", ts(export))]
+#[serde(rename_all = "camelCase")]
+pub struct McpServerView {
+    /// The account.
+    #[serde(flatten)]
+    pub account: ConnectorAccountView,
+    /// How it is reached.
+    pub transport: McpTransportView,
+    /// The address, for HTTP.
+    pub url: Option<String>,
+    /// The program, for a command server.
+    pub command: Option<String>,
+    /// Its arguments.
+    pub args: Vec<String>,
+    /// How an HTTP server is told who is calling.
+    pub auth: McpAuthView,
+    /// The names of the headers that are set; their values are never sent back.
+    pub headers: Vec<String>,
+    /// The names of the environment variables that are set; their values are never sent back.
+    pub env: Vec<String>,
+    /// The client id registered by hand, if any.
+    pub oauth_client_id: Option<String>,
+    /// Whether it works, as far as is known.
+    pub status: McpStatusView,
+    /// How many tools it offers, when `status` is `connected`.
+    pub tool_count: Option<u32>,
+    /// Why it failed, when `status` is `failed`.
+    pub problem: Option<String>,
+}
+
+/// `GET /v1/mcp-servers`: the servers the caller sees.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[cfg_attr(feature = "ts-export", ts(export))]
+#[serde(rename_all = "camelCase")]
+pub struct McpServersList {
+    /// The servers, oldest first.
+    pub items: Vec<McpServerView>,
+}
+
+/// `PUT /v1/mcp-servers/{id}`: change how a server is reached. Everything is written out, as
+/// when adding, except that a header or variable whose value is `null` keeps the value it has;
+/// one left out is removed. The server is tried again, and what was there stays when it fails.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[cfg_attr(feature = "ts-export", ts(export))]
+#[serde(rename_all = "camelCase")]
+pub struct UpdateMcpServerRequest {
+    /// What it is called.
+    pub name: String,
+    /// The address, for HTTP.
+    #[serde(default)]
+    pub url: Option<String>,
+    /// Headers by name; `null` keeps the saved value.
+    #[serde(default)]
+    pub headers: BTreeMap<String, Option<String>>,
+    /// The program, for a command server.
+    #[serde(default)]
+    pub command: Option<String>,
+    /// Its arguments.
+    #[serde(default)]
+    pub args: Vec<String>,
+    /// Environment variables by name; `null` keeps the saved value.
+    #[serde(default)]
+    pub env: BTreeMap<String, Option<String>>,
+    /// Sign in with OAuth, instead of headers. A server that was signed in stays so.
+    #[serde(default)]
+    pub oauth: bool,
+    /// A client id registered by hand. Only with `oauth`.
+    #[serde(default)]
+    pub oauth_client_id: Option<String>,
+}
+
 /// `POST /v1/mcp-servers/{id}/login`: start signing in to an OAuth server.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[cfg_attr(feature = "ts-export", ts(export))]

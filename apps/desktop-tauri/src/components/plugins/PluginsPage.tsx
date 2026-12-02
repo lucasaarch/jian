@@ -1,0 +1,102 @@
+import { useState } from 'react';
+import { messageOf } from '../../hooks/threadKeys';
+import { usePluginActions, usePlugins } from '../../hooks/usePlugins';
+import { ConfirmDialog } from '../ConfirmDialog';
+import { Page } from '../Page';
+import { SearchField } from '../SearchField';
+import { Empty, Trouble } from '../settings/parts';
+import { PluginDialog } from './PluginDialog';
+import { PluginRow, PluginRows } from './PluginRow';
+
+/**
+ * What every agent can use once it is connected, in the conversation's place. Unlike an MCP server,
+ * a plugin belongs to the workspace: it has no switch per agent, and connecting it gives all of them
+ * its tools.
+ */
+export function PluginsPage({ gatewayUrl }: { gatewayUrl: string }) {
+  const { plugins, accounts } = usePlugins(gatewayUrl);
+  const { connect, disconnect } = usePluginActions(gatewayUrl);
+  const [query, setQuery] = useState('');
+  const [openId, setOpenId] = useState<string | null>(null);
+  const [leaving, setLeaving] = useState<string | null>(null);
+
+  const accountOf = (id: string) => accounts.data?.find((one) => one.plugin === id);
+  const needle = query.trim().toLowerCase();
+  const shown = (plugins.data?.items ?? []).filter(({ name, description }) =>
+    `${name} ${description}`.toLowerCase().includes(needle),
+  );
+  const connected = shown.filter(({ id }) => accountOf(id));
+  const available = shown.filter(({ id }) => !accountOf(id));
+  const failure = plugins.error ?? accounts.error;
+  const opened = plugins.data?.items.find(({ id }) => id === openId);
+  const leaver = accounts.data?.find(({ id }) => id === leaving);
+
+  const rows = (list: typeof shown) =>
+    list.map((plugin) => (
+      <PluginRow
+        key={plugin.id}
+        id={plugin.id}
+        name={plugin.name}
+        description={plugin.description}
+        connected={Boolean(accountOf(plugin.id))}
+        onOpen={() => {
+          connect.reset();
+          setOpenId(plugin.id);
+        }}
+      />
+    ));
+
+  return (
+    <Page
+      title="Plugins"
+      intro="What your agents can use. A plugin is on for the whole workspace: every agent has its tools, and none switches it off."
+      toolbar={<SearchField label="Search plugins" value={query} onChange={setQuery} />}
+    >
+      {failure ? (
+        <Trouble
+          error={messageOf(failure)}
+          onRetry={() => {
+            void plugins.refetch();
+            void accounts.refetch();
+          }}
+        />
+      ) : null}
+      {connected.length > 0 ? <PluginRows label="Connected">{rows(connected)}</PluginRows> : null}
+      {available.length > 0 ? <PluginRows label="Available">{rows(available)}</PluginRows> : null}
+      {plugins.data && shown.length === 0 ? (
+        <Empty>{needle ? 'No plugin matches.' : 'This gateway offers no plugin.'}</Empty>
+      ) : null}
+
+      {opened ? (
+        <PluginDialog
+          open
+          plugin={opened}
+          account={accountOf(opened.id)}
+          busy={connect.isPending}
+          error={connect.error}
+          onConnect={(token) => connect.mutate(token)}
+          onDisconnect={(account) => {
+            setOpenId(null);
+            setLeaving(account.id);
+          }}
+          onOpenChange={(open) => {
+            if (!open) setOpenId(null);
+          }}
+        />
+      ) : null}
+      <ConfirmDialog
+        open={leaver !== undefined}
+        title={`Disconnect ${leaver?.plugin === 'github' ? 'GitHub' : 'the plugin'}?`}
+        text="No agent will have its tools any more, and the token is removed from this computer. You can connect again with a token."
+        action="Disconnect"
+        busy={disconnect.isPending}
+        onConfirm={() => {
+          if (leaver) disconnect.mutate(leaver.id, { onSuccess: () => setLeaving(null) });
+        }}
+        onOpenChange={(open) => {
+          if (!open) setLeaving(null);
+        }}
+      />
+    </Page>
+  );
+}

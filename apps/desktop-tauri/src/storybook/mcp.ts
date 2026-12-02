@@ -1,4 +1,9 @@
-import type { AgentMcpServerView, AgentSummary, ConnectorAccountView } from '@jian/protocol';
+import type {
+  AgentMcpServerView,
+  AgentSummary,
+  ConnectorAccountView,
+  McpServerView,
+} from '@jian/protocol';
 import { mira } from './settings';
 
 export const theo: AgentSummary = { ...mira, id: 'agent-synthetic-2', name: 'Theo' };
@@ -26,10 +31,33 @@ export const agentServer = (extra: Partial<AgentMcpServerView> = {}): AgentMcpSe
   ...extra,
 });
 
-/** The servers of the workspace, as the Settings page lists them. */
-export const workspaceServers = (): ConnectorAccountView[] => [
-  server(),
-  server({ id: 'account-tracker', name: 'Tracker' }),
+/** A server as the Settings page lists it: how it is reached, and whether it works. */
+export const mcpServer = (extra: Partial<McpServerView> = {}): McpServerView => ({
+  ...server(),
+  transport: 'http',
+  url: 'https://mcp.example.com/mcp',
+  command: null,
+  args: [],
+  auth: 'headers',
+  headers: ['Authorization'],
+  env: [],
+  oauthClientId: null,
+  status: 'connected',
+  toolCount: 3,
+  problem: null,
+  ...extra,
+});
+
+/** The servers of the workspace: one that works, one that does not. */
+export const workspaceServers = (): McpServerView[] => [
+  mcpServer(),
+  mcpServer({
+    id: 'account-tracker',
+    name: 'Tracker',
+    status: 'failed',
+    toolCount: null,
+    problem: 'could not reach the MCP server: connection refused',
+  }),
 ];
 
 /**
@@ -60,3 +88,10 @@ export const offeredTools = [
   { name: 'summarize', description: 'Reads a page and says what it holds in a short text.' },
   { name: 'write', description: 'Changes a page. It cannot be undone from here.' },
 ];
+
+/** A server with a great many tools, to try the search and the bounded list. */
+export const manyTools = (count: number) =>
+  Array.from({ length: count }, (_, index) => ({
+    name: `tool_${String(index + 1).padStart(3, '0')}`,
+    description: index % 5 === 0 ? 'Finds records that match a few words.' : 'Changes one record.',
+  }));

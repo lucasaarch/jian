@@ -298,6 +298,38 @@ impl Plugins {
             .unwrap_or_default()
     }
 
+    /// What is known of an account without asking its service: whether its plugin has what it
+    /// needs ([`Readiness`]), how many tools that is, and why the last attempt failed.
+    #[must_use]
+    pub fn account_state(&self, account: &ConnectorAccount) -> (Readiness, usize, Option<String>) {
+        let account = scoped(account).account;
+        match self.registry.get(&account.plugin) {
+            Some(plugin) => (
+                plugin.readiness(&account),
+                plugin.tools(&account).len(),
+                plugin.last_problem(&account),
+            ),
+            None => (Readiness::Missing, 0, None),
+        }
+    }
+
+    /// The tools a plugin gives an account of `kind`, as the plugin declares them. Empty for a
+    /// plugin this build does not carry.
+    #[must_use]
+    pub fn plugin_tools(&self, plugin: &str, kind: &str) -> Vec<jian_plugin_api::ToolDef> {
+        let account = AccountRef {
+            id: AccountId::new("catalog"),
+            plugin: plugin.to_owned(),
+            kind: kind.to_owned(),
+            name: String::new(),
+            config: serde_json::Value::Null,
+        };
+        self.registry
+            .get(plugin)
+            .map(|plugin| plugin.tools(&account))
+            .unwrap_or_default()
+    }
+
     /// Starts the OAuth login of an MCP account and returns the address to send the person to.
     /// `redirect_uri` is where the authorization server sends them back, with a code.
     ///

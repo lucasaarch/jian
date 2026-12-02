@@ -123,6 +123,8 @@ mod mail;
 #[cfg(any(feature = "email-login", feature = "email-invitations"))]
 mod mail_settings;
 #[cfg(any(feature = "mcp-http", feature = "mcp-stdio"))]
+mod mcp_edit;
+#[cfg(any(feature = "mcp-http", feature = "mcp-stdio"))]
 mod mcp_servers;
 #[cfg(feature = "multi-user")]
 mod members;
@@ -133,6 +135,7 @@ pub mod outbound;
 mod panel;
 mod people_routes;
 mod people_tools;
+mod plugin_catalog;
 mod plugins;
 mod pointer;
 mod project_events;
@@ -314,6 +317,8 @@ pub const ROUTES: &[&str] = &[
     "DELETE /v1/agents/{id}/memories/{key} (a member who manages the agent)",
     "PUT /v1/agents/{id}/memories/{key}/links/{other} (a member who manages the agent)",
     "DELETE /v1/agents/{id}/memories/{key}/links/{other} (a member who manages the agent)",
+    "GET /v1/plugins (a member)",
+    "POST /v1/plugins/github (a member)",
     "POST /v1/github/installations (a member)",
     "POST /v1/github/reviews (a member who sees the installation and the agent)",
     "POST /v1/github/installations/{id}/mcp (a member who sees the installation)",
@@ -345,6 +350,10 @@ pub const ROUTES: &[&str] = &[
     "POST /v1/public/slack/events (no token; Slack request signature; queued to workspace slot owner)",
     #[cfg(any(feature = "mcp-http", feature = "mcp-stdio"))]
     "POST /v1/mcp-servers (a member)",
+    #[cfg(any(feature = "mcp-http", feature = "mcp-stdio"))]
+    "GET /v1/mcp-servers (a member: the ones they see)",
+    #[cfg(any(feature = "mcp-http", feature = "mcp-stdio"))]
+    "PUT /v1/mcp-servers/{id} (its creator or an admin)",
     #[cfg(feature = "mcp-http")]
     "POST /v1/mcp-servers/{id}/login (its creator or an admin)",
     #[cfg(feature = "mcp-http")]
@@ -448,6 +457,8 @@ pub const ROUTES: &[&str] = &[
     "GET /v1/threads (a member)",
     "POST /v1/threads (a member)",
     "GET /v1/threads/{id} (a member who sees it)",
+    "PATCH /v1/threads/{id} (a member in the group)",
+    "DELETE /v1/threads/{id} (a member in the group)",
     "GET /v1/threads/{id}/participants (a member who sees it)",
     "POST /v1/threads/{id}/participants (a member in it)",
     "DELETE /v1/threads/{id}/participants/{kind}/{who} (a member in it)",
@@ -766,6 +777,8 @@ pub fn router_with(state: AppState, extra: Router<AppState>) -> Router {
             "/v1/agents/{id}/proactivity",
             get(agent_events::get_proactivity).put(agent_events::put_proactivity),
         )
+        .route("/v1/plugins", get(plugin_catalog::list))
+        .route("/v1/plugins/github", post(plugin_catalog::connect_github))
         .route("/v1/github/installations", post(github::create))
         .route("/v1/github/reviews", post(github_review::create))
         .route(
@@ -853,7 +866,12 @@ pub fn router_with(state: AppState, extra: Router<AppState>) -> Router {
         .route("/v1/grants", get(agents::grants).post(agents::give))
         .route("/v1/grants/revoke", post(agents::revoke))
         .route("/v1/threads", get(threads::list).post(threads::create))
-        .route("/v1/threads/{id}", get(threads::get))
+        .route(
+            "/v1/threads/{id}",
+            get(threads::get)
+                .patch(threads::rename)
+                .delete(threads::delete),
+        )
         .route("/v1/runs", get(runs::current))
         .route("/v1/threads/{id}/runs", get(runs::list).post(runs::start))
         .route("/v1/threads/{id}/compact", post(runs::compact))
@@ -925,9 +943,17 @@ pub fn router_with(state: AppState, extra: Router<AppState>) -> Router {
             post(mcp_servers::login_finish),
         );
     #[cfg(feature = "mcp-http")]
-    let accounts = accounts.route("/v1/mcp-servers", post(mcp_servers::create));
+    let accounts = accounts.route(
+        "/v1/mcp-servers",
+        post(mcp_servers::create).get(mcp_edit::list),
+    );
     #[cfg(all(feature = "mcp-stdio", not(feature = "mcp-http")))]
-    let accounts = accounts.route("/v1/mcp-servers", post(mcp_servers::create));
+    let accounts = accounts.route(
+        "/v1/mcp-servers",
+        post(mcp_servers::create).get(mcp_edit::list),
+    );
+    #[cfg(any(feature = "mcp-http", feature = "mcp-stdio"))]
+    let accounts = accounts.route("/v1/mcp-servers/{id}", put(mcp_edit::update));
     #[cfg(any(feature = "email-login", feature = "email-invitations"))]
     let accounts = accounts.route(
         "/v1/settings/mail",

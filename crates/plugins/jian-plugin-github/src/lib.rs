@@ -58,6 +58,10 @@ pub const GITHUB_ID: &str = "github";
 /// The kind of account: one installation of an App.
 pub const KIND_INSTALLATION: &str = "installation";
 
+/// The kind of account that acts as a person, with a personal access token: no App to register
+/// and no webhook, so it needs nothing but the token.
+pub const KIND_TOKEN: &str = "token";
+
 /// The kind of account that only holds an App registered here, until it is installed: the
 /// source of installations, with no tools of its own.
 pub const KIND_APP: &str = "app";
@@ -94,7 +98,7 @@ impl Plugin for GithubPlugin {
     }
 
     fn kinds(&self) -> &'static [&'static str] {
-        &[KIND_INSTALLATION, KIND_APP]
+        &[KIND_INSTALLATION, KIND_APP, KIND_TOKEN]
     }
 
     fn permissions(&self) -> &'static [Permission] {

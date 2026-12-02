@@ -1,5 +1,5 @@
 import type { AgentSummary, GatewayMode } from '@jian/protocol';
-import { type LucideIcon, Settings2, Shapes } from 'lucide-react';
+import { type LucideIcon, Plug, Settings2, Shapes } from 'lucide-react';
 import { useEffect, useEffectEvent, useState } from 'react';
 import { useNavigation } from '../hooks/useNavigation';
 import { useActivity, useLiveThreads, useLooking, useNotices } from '../hooks/useThreads';
@@ -10,6 +10,8 @@ import { ArtifactsPage } from './artifacts/ArtifactsPage';
 import { Button } from './Button';
 import { ConversationBrowser } from './browser/ConversationBrowser';
 import { AgentHome } from './chat/AgentHome';
+import { GroupConversation } from './chat/GroupConversation';
+import { PluginsPage } from './plugins/PluginsPage';
 import { AgentMcpPage } from './settings/AgentMcpPage';
 import { AgentPage, type AgentPart } from './settings/AgentPage';
 import { AgentSkillsPage } from './settings/AgentSkillsPage';
@@ -48,18 +50,22 @@ export function AppShell({
   const { root, agentId, part, folderId, page } = whereOf(navigation.place);
   const settingsOpen = root === 'settings';
   const artifactsOpen = root === 'artifacts';
+  const pluginsOpen = root === 'plugins';
+  const groupId = root === 'group' ? part : undefined;
   const create = () => onCreateAgent(navigation.place);
   const configure = (id: string, to?: AgentPart) =>
     navigation.go(to ? `${id}/settings/${to}` : `${id}/settings`);
   const found = agents.find(({ id }) => id === agentId);
-  const selected = artifactsOpen ? undefined : (found ?? agents[0]);
+  const selected =
+    artifactsOpen || pluginsOpen || root === 'group' ? undefined : (found ?? agents[0]);
   // Of an agent that is not there any more, what came after it is of no other.
   const configuring = found !== undefined && part === 'settings';
   const openThreadId = found && !configuring ? part : undefined;
   const openThread = (id: string) => navigation.go(`${selected?.id}/${id}`);
   const open = useActivity(gatewayUrl)?.threads.find(({ id }) => id === openThreadId);
-  const looking = !settingsOpen && !artifactsOpen && !configuring;
-  useLooking(gatewayUrl, looking ? selected?.id : undefined, openThreadId);
+  const group = useActivity(gatewayUrl)?.threads.find(({ id }) => id === groupId);
+  const looking = !settingsOpen && !artifactsOpen && !pluginsOpen && !configuring;
+  useLooking(gatewayUrl, looking ? selected?.id : undefined, groupId ?? openThreadId);
 
   // Where Back leads, however many pages of the settings were seen.
   const [before, setBefore] = useState(navigation.place);
@@ -82,13 +88,15 @@ export function AppShell({
 
   const title = settingsOpen
     ? 'Settings'
-    : artifactsOpen || !selected
-      ? ''
-      : configuring
-        ? `${selected.name} › Settings`
-        : openThreadId
-          ? `${selected.name} › ${open?.title || 'Untitled'}`
-          : selected.name;
+    : root === 'group'
+      ? (group?.title ?? '')
+      : artifactsOpen || !selected
+        ? ''
+        : configuring
+          ? `${selected.name} › Settings`
+          : openThreadId
+            ? `${selected.name} › ${open?.title || 'Untitled'}`
+            : selected.name;
   const place = contentPlace(
     navigation.place,
     agents.map(({ id }) => id),
@@ -97,6 +105,7 @@ export function AppShell({
   const content = () => {
     if (settingsOpen)
       return <SettingsContent gatewayUrl={gatewayUrl} mode={mode} page={part ?? 'general'} />;
+    if (pluginsOpen) return <PluginsPage gatewayUrl={gatewayUrl} />;
     if (artifactsOpen && part)
       return (
         <ArtifactStage
@@ -114,6 +123,18 @@ export function AppShell({
           onOpen={openArtifact}
           onOpenFolder={(id) => navigation.go(id ? `artifacts/folder/${id}` : 'artifacts')}
         />
+      );
+    if (root === 'group')
+      return group ? (
+        <GroupConversation
+          key={group.id}
+          gatewayUrl={gatewayUrl}
+          group={group}
+          agents={agents}
+          onOpenArtifact={openArtifact}
+        />
+      ) : (
+        <p className="grid flex-1 place-items-center p-6 text-sm text-muted">This group is gone.</p>
       );
     if (!selected)
       return (
@@ -184,9 +205,12 @@ export function AppShell({
                 selectedId={selected?.id}
                 openThreadId={openThreadId}
                 configuring={configuring}
+                openGroupId={groupId}
                 onSelect={(id, threadId) => navigation.go(threadId ? `${id}/${threadId}` : id)}
                 onConfigure={configure}
                 onCreate={create}
+                onOpenGroup={(id) => navigation.go(`group/${id}`)}
+                onGroupClosed={() => navigation.go(agents[0]?.id ?? '')}
               />
               <div className="grid grid-cols-1 gap-1 p-2">
                 <Entry
@@ -195,6 +219,9 @@ export function AppShell({
                   onClick={() => navigation.go('artifacts')}
                 >
                   Artifacts
+                </Entry>
+                <Entry icon={Plug} current={pluginsOpen} onClick={() => navigation.go('plugins')}>
+                  Plugins
                 </Entry>
                 <Entry
                   icon={Settings2}

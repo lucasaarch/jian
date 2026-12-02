@@ -9,6 +9,7 @@ import { Row, RowTitle } from './parts';
  * is on is what is beside it. Without `onRead` there is nothing to read, as for an MCP server.
  */
 export function SkillRow({
+  icon,
   name,
   on,
   off,
@@ -17,6 +18,8 @@ export function SkillRow({
   onRead,
   onSwitch,
 }: {
+  /** The mark of what it is, before its name. */
+  icon?: ReactNode;
   name: string;
   on: boolean;
   /** Why it is off and stays so here. */
@@ -34,7 +37,7 @@ export function SkillRow({
     </span>
   );
   return (
-    <Row title={label} note={note}>
+    <Row icon={icon} title={label} note={note}>
       {/* Only of the row one is at, so the list is names and switches. */}
       <div className="flex items-center opacity-0 transition-opacity group-hover/row:opacity-100 group-has-focus-visible/row:opacity-100 has-data-popup-open:opacity-100 pointer-coarse:opacity-100">
         {onRead ? (

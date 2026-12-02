@@ -7,6 +7,8 @@ use jian_llm::{Event, LimitsBoard, LlmError, Provider, StopReason, Usage};
 
 use crate::support::{Fake, KEY, Reply, all_ok, ask, drain, http, provider};
 
+type ProviderAt<'a> = Box<dyn Fn(&str) -> Box<dyn Provider> + 'a>;
+
 const OK: &str = "data: {\"choices\":[{\"delta\":{\"content\":\"ok\"},\"finish_reason\":\"stop\"}]}\n\ndata: [DONE]\n\n";
 
 fn status(status: u16, headers: &[(&'static str, &'static str)], body: &str) -> Reply {
@@ -108,7 +110,7 @@ async fn no_error_shows_the_secret_even_when_the_provider_echoes_it() {
     let board = LimitsBoard::new();
     let sink = || Some(board.sink("acct"));
     let http = http();
-    let cases: [(&str, Box<dyn Fn(&str) -> Box<dyn Provider>>); 2] = [
+    let cases: [(&str, ProviderAt<'_>); 2] = [
         (
             KEY,
             Box::new(|url| provider(ProviderKind::OpenAiCompatible, url)),

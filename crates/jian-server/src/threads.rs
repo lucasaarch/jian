@@ -9,7 +9,8 @@ use axum::http::StatusCode;
 use jian_core::ThreadKind;
 use jian_protocol::client::DeltaPayload;
 use jian_protocol::threads::{
-    AddParticipantRequest, CreateThreadRequest, ParticipantView, ThreadSummary, ThreadsPage,
+    AddParticipantRequest, CreateThreadRequest, ParticipantView, RenameThreadRequest,
+    ThreadSummary, ThreadsPage,
 };
 use jian_store::{AccountId, AgentId, NewThread, Thread, ThreadId, Who};
 use serde::Deserialize;
@@ -116,6 +117,54 @@ pub(crate) async fn get(
         .map_err(|e| failure(&e))?
         .ok_or_else(|| not_found("thread"))?;
     Ok(Json(thread_view(&thread)))
+}
+
+/// `PATCH /v1/threads/{id}`: a group is renamed by someone in it.
+pub(crate) async fn rename(
+    State(app): State<AppState>,
+    principal: Principal,
+    Path(id): Path<String>,
+    Json(body): Json<RenameThreadRequest>,
+) -> Result<Json<ThreadSummary>, Refusal> {
+    let viewer = viewer(&principal)?;
+    let thread_id = ThreadId::new(id);
+    let ctx = tenant_ctx(&app, &principal.tenant).await?;
+    let thread = app
+        .db
+        .rename_group(&ctx, &viewer, &thread_id, &body.title)
+        .await
+        .map_err(|e| failure(&e))?
+        .ok_or_else(|| not_found("thread"))?;
+    let view = thread_view(&thread);
+    announce(
+        &app,
+        &ctx,
+        &thread_id,
+        None,
+        DeltaPayload::ThreadUpdated(view.clone()),
+    )
+    .await;
+    Ok(Json(view))
+}
+
+/// `DELETE /v1/threads/{id}`: a group is put away by someone in it.
+pub(crate) async fn delete(
+    State(app): State<AppState>,
+    principal: Principal,
+    Path(id): Path<String>,
+) -> Result<StatusCode, Refusal> {
+    let viewer = viewer(&principal)?;
+    let ctx = tenant_ctx(&app, &principal.tenant).await?;
+    let done = app
+        .db
+        .archive_group(&ctx, &viewer, &ThreadId::new(id))
+        .await
+        .map_err(|e| failure(&e))?;
+    if done {
+        Ok(StatusCode::NO_CONTENT)
+    } else {
+        Err(not_found("thread"))
+    }
 }
 
 /// `GET /v1/threads/{id}/participants`.

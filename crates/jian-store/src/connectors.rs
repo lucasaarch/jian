@@ -501,6 +501,36 @@ impl Database {
         self.connector_account(ctx, viewer, id).await
     }
 
+    /// Replaces an account's settings and its secret together: a secret of `None` is removed.
+    /// The secret goes first, as when the account is made. `None` when the viewer cannot see
+    /// the account; [`StoreError::Denied`] when they may not change it. Calling it again with the
+    /// old values is how a change that did not work is taken back.
+    pub async fn replace_connector(
+        &self,
+        ctx: &TenantCtx,
+        viewer: &Viewer,
+        id: &ConnectorAccountId,
+        config: &Value,
+        secret: Option<&Secret>,
+    ) -> Result<Option<ConnectorAccount>, StoreError> {
+        let Some(account) = self.connector_account(ctx, viewer, id).await? else {
+            return Ok(None);
+        };
+        if !can_manage_connector(&account, viewer) {
+            return Err(StoreError::Denied(
+                "only the person who made an account, or an admin, may change it",
+            ));
+        }
+        let owner = connector_secret_owner(id);
+        match secret {
+            Some(secret) => self.vault().put(ctx, &owner, secret).await?,
+            None => {
+                self.vault().discard(ctx, &owner).await?;
+            }
+        }
+        self.set_connector_config(ctx, viewer, id, config).await
+    }
+
     /// Deletes an account and its secret. `false` when the viewer cannot see it;
     /// [`StoreError::Denied`] when they can but may not change it.
     pub async fn delete_connector_account(

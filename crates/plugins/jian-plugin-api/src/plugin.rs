@@ -70,6 +70,12 @@ pub trait Plugin: Send + Sync {
         Readiness::Missing
     }
 
+    /// Why the last attempt to get the account ready failed, in words for the owner. It does no
+    /// IO and is `None` once an attempt worked (or none was made). The default has no memory.
+    fn last_problem(&self, _account: &AccountRef) -> Option<String> {
+        None
+    }
+
     /// Gets ready for a run that starts now: reads from the service what [`tools`](Self::tools)
     /// will list (an MCP server's catalog). It may do IO, and it may be slow, so the host bounds
     /// it in time. `Err` is why the account's tools are not there, in words for the owner and

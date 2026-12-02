@@ -1,12 +1,12 @@
 //! Making an installation account from what a person pastes, and choosing the account that owns
 //! a repository.
 
-use jian_plugin_api::{AccountRef, Secret};
+use jian_plugin_api::{AccountRef, HttpRequest, Secret};
 use serde_json::{Value, json};
 
 use crate::config::{AppConfig, Config, Credentials, DEFAULT_API_BASE};
 use crate::error::GithubError;
-use crate::{GITHUB_ID, jwt};
+use crate::{GITHUB_ID, KIND_TOKEN, jwt};
 
 /// What a person gives to add one installation of a GitHub App.
 #[derive(Clone, Default)]
@@ -49,7 +49,7 @@ pub fn build(new: &NewInstallation) -> Result<(Value, Secret), GithubError> {
         review_agent: new.review_agent.clone().filter(|id| !id.is_empty()),
     }
     .validated()?;
-    if config.installation_id == 0 {
+    if config.app_id.is_empty() || config.installation_id == 0 {
         return Err(GithubError::Config("the installation id is a number"));
     }
     jwt::check_key(&new.private_key)?;
@@ -67,6 +67,81 @@ pub fn build(new: &NewInstallation) -> Result<(Value, Secret), GithubError> {
         "reviewAgent": config.review_agent,
     });
     Ok((settings, secret))
+}
+
+/// The request that asks GitHub whose `token` is, before anything is kept. Sent by the host, so
+/// its address rules apply.
+pub fn whoami(token: &str, api_base: Option<&str>) -> Result<HttpRequest, GithubError> {
+    let base = Config {
+        app_id: String::new(),
+        installation_id: 0,
+        login: "me".to_owned(),
+        api_base: api_base.map_or_else(
+            || DEFAULT_API_BASE.to_owned(),
+            |base| base.trim().to_owned(),
+        ),
+        review_agent: None,
+    }
+    .validated()?
+    .api_base;
+    Ok(HttpRequest {
+        method: "GET".to_owned(),
+        url: format!("{base}/user"),
+        headers: crate::api::headers(token.trim()),
+        body: None,
+    })
+}
+
+/// Who GitHub says the token belongs to, from the answer to [`whoami`].
+pub fn login_of(status: u16, body: &[u8]) -> Result<String, GithubError> {
+    let answer: Value = serde_json::from_slice(body).unwrap_or(Value::Null);
+    if status != 200 {
+        return Err(GithubError::Api {
+            status,
+            message: answer["message"]
+                .as_str()
+                .unwrap_or("no reason given")
+                .chars()
+                .take(200)
+                .collect(),
+        });
+    }
+    answer["login"]
+        .as_str()
+        .map(str::to_owned)
+        .ok_or_else(|| GithubError::Input("GitHub did not say whose token this is".to_owned()))
+}
+
+/// The settings and the secret of an account that acts with a personal access token: the token
+/// only goes to the vault, and `login` is who GitHub said it belongs to.
+pub fn build_token(
+    login: &str,
+    token: &str,
+    api_base: Option<&str>,
+) -> Result<(Value, Secret), GithubError> {
+    let config = Config {
+        app_id: String::new(),
+        installation_id: 0,
+        login: login.trim().to_owned(),
+        api_base: api_base.map_or_else(
+            || DEFAULT_API_BASE.to_owned(),
+            |base| base.trim().to_owned(),
+        ),
+        review_agent: None,
+    }
+    .validated()?;
+    if token.trim().is_empty() {
+        return Err(GithubError::Config("the token is empty"));
+    }
+    let secret = Credentials {
+        token: Some(token.trim().to_owned()),
+        ..Credentials::default()
+    }
+    .seal()?;
+    Ok((
+        json!({ "login": config.login, "apiBase": config.api_base }),
+        secret,
+    ))
 }
 
 /// The settings and the secret of the account that holds an App registered here, before any
@@ -117,8 +192,10 @@ pub fn owner_of<'a>(accounts: &'a [AccountRef], repo: &str) -> Option<&'a Accoun
     let owner = repo.split_once('/')?.0;
     accounts.iter().find(|account| {
         account.plugin == GITHUB_ID
-            && account.config["login"]
+            // A person's token reaches their organizations' repositories too.
+            && (account.kind == KIND_TOKEN
+                || account.config["login"]
                 .as_str()
-                .is_some_and(|login| login.eq_ignore_ascii_case(owner))
+                .is_some_and(|login| login.eq_ignore_ascii_case(owner)))
     })
 }

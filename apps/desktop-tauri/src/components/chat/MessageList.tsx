@@ -149,6 +149,7 @@ export function MessageList({
   gatewayUrl,
   threadId,
   agent,
+  speakers,
   blocks,
   arrived,
   outgoing,
@@ -162,6 +163,8 @@ export function MessageList({
   gatewayUrl: string;
   threadId: string;
   agent: Pick<AgentSummary, 'name' | 'avatar'>;
+  /** In a group, the agents: what each says is headed with its name. */
+  speakers?: AgentSummary[];
   blocks: Block[];
   /** The keys of the messages the gateway has. */
   arrived: Set<string | null>;
@@ -178,25 +181,38 @@ export function MessageList({
   onWriting: (writing: boolean) => void;
   actions: ConversationActions;
 }) {
-  const items: { key: string; kind: Block['type']; shown: ReactNode }[] = blocks.map((block) => ({
-    // What was heard as it was said goes on being written where it was.
-    key: voiced[block.id] ?? block.id,
-    kind: block.type,
-    shown:
-      block.type === 'text' ? (
-        <Spoken text={block.text} writing={false} onWriting={onWriting} />
-      ) : (
-        <Piece
-          gatewayUrl={gatewayUrl}
-          threadId={threadId}
-          block={block}
-          agent={agent}
-          account={account}
-          working={working}
-          actions={actions}
-        />
-      ),
-  }));
+  const items: { key: string; kind: Block['type']; shown: ReactNode }[] = blocks.map(
+    (block, at) => ({
+      // What was heard as it was said goes on being written where it was.
+      key: voiced[block.id] ?? block.id,
+      kind: block.type,
+      shown:
+        block.type === 'text' ? (
+          <>
+            {speakers &&
+            !(
+              blocks[at - 1]?.type === 'text' &&
+              (blocks[at - 1] as typeof block).agent === block.agent
+            ) ? (
+              <p className="pb-1 text-xs text-muted select-none">
+                {speakers.find(({ id }) => id === block.agent)?.name}
+              </p>
+            ) : null}
+            <Spoken text={block.text} writing={false} onWriting={onWriting} />
+          </>
+        ) : (
+          <Piece
+            gatewayUrl={gatewayUrl}
+            threadId={threadId}
+            block={block}
+            agent={agent}
+            account={account}
+            working={working}
+            actions={actions}
+          />
+        ),
+    }),
+  );
   if (speech?.text.trim())
     items.push({
       key: speech.key,

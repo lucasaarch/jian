@@ -147,6 +147,7 @@ mod gate;
 mod github_reviews;
 mod github_threads;
 mod grants;
+mod groups;
 mod identity_links;
 mod imports;
 mod invites;

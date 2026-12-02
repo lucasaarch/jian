@@ -46,6 +46,7 @@ const CHANNELS_FILE: &str = include_str!("channels.rs");
 const CHANNEL_PUSH_FILE: &str = include_str!("channel_push.rs");
 const SLACK_FILE: &str = include_str!("slack.rs");
 const PEOPLE_FILE: &str = include_str!("people.rs");
+const PLUGINS_FILE: &str = include_str!("plugins.rs");
 
 pub async fn start() -> (Gateway, TwoTenants) {
     super::accounts::start(open_settings()).await
@@ -82,6 +83,7 @@ fn is_a_test_here(name: &str) -> bool {
         || CHANNEL_PUSH_FILE.contains(&declared)
         || SLACK_FILE.contains(&declared)
         || PEOPLE_FILE.contains(&declared)
+        || PLUGINS_FILE.contains(&declared)
 }
 
 #[cfg(feature = "web-panel")]
@@ -182,6 +184,8 @@ const ROUTE_TESTS: &[(&str, &str)] = &[
     ("GET /v1/connector-accounts/{id}", CONNECTORS_TEST),
     ("PATCH /v1/connector-accounts/{id}", CONNECTORS_TEST),
     ("DELETE /v1/connector-accounts/{id}", CONNECTORS_TEST),
+    ("GET /v1/plugins", PLUGINS_TEST),
+    ("POST /v1/plugins/github", PLUGINS_TEST),
     ("POST /v1/github/installations", GITHUB_CREATE_TEST),
     ("POST /v1/github/reviews", GITHUB_REVIEW_TEST),
     ("POST /v1/github/installations/{id}/mcp", GITHUB_MCP_TEST),
@@ -264,6 +268,10 @@ const ROUTE_TESTS: &[(&str, &str)] = &[
     ),
     #[cfg(any(feature = "mcp-http", feature = "mcp-stdio"))]
     ("POST /v1/mcp-servers", MCP_CREATE_TEST),
+    #[cfg(any(feature = "mcp-http", feature = "mcp-stdio"))]
+    ("GET /v1/mcp-servers", MCP_EDIT_TEST),
+    #[cfg(any(feature = "mcp-http", feature = "mcp-stdio"))]
+    ("PUT /v1/mcp-servers/{id}", MCP_EDIT_TEST),
     #[cfg(feature = "mcp-http")]
     ("POST /v1/mcp-servers/{id}/login", MCP_LOGIN_TEST),
     #[cfg(feature = "mcp-http")]
@@ -371,6 +379,8 @@ const ROUTE_TESTS: &[(&str, &str)] = &[
     ("GET /v1/threads", THREADS_TEST),
     ("POST /v1/threads", THREADS_TEST),
     ("GET /v1/threads/{id}", THREADS_TEST),
+    ("PATCH /v1/threads/{id}", THREADS_TEST),
+    ("DELETE /v1/threads/{id}", THREADS_TEST),
     ("GET /v1/threads/{id}/participants", THREADS_TEST),
     ("POST /v1/threads/{id}/participants", THREADS_TEST),
     (
@@ -454,6 +464,9 @@ const THREAD_MACHINE_TEST: &str =
     "where_an_agent_works_is_said_by_its_maker_and_is_out_of_reach_of_another_tenant";
 const AGENT_MODEL_TEST: &str = "an_agents_model_is_out_of_reach_of_another_tenant";
 const CONNECTORS_TEST: &str = "connector_accounts_of_the_other_tenant_are_out_of_reach";
+/// The test that shows tenant B neither sees nor disconnects the GitHub tenant A connected.
+const PLUGINS_TEST: &str =
+    "github_connects_for_the_workspace_with_a_token_it_vouches_for_and_never_shows_it";
 const SKILLS_TEST: &str = "skills_of_the_other_tenant_are_out_of_reach";
 /// The test that shows tenant B reads and chooses nothing about the MCP servers of tenant A's
 /// agents.
@@ -511,6 +524,9 @@ const GITHUB_APP_TEST: &str =
 #[cfg(feature = "github-app")]
 const GITHUB_WEBHOOK_TEST: &str =
     "a_delivery_only_reaches_the_workspace_and_installation_whose_secret_signed_it";
+/// The test that shows tenant B neither lists nor changes the MCP servers of tenant A.
+#[cfg(any(feature = "mcp-http", feature = "mcp-stdio"))]
+const MCP_EDIT_TEST: &str = "the_mcp_servers_of_the_other_tenant_are_not_listed_or_changed";
 /// The test that shows a server tenant A adds is not listed for tenant B.
 #[cfg(any(feature = "mcp-http", feature = "mcp-stdio"))]
 const MCP_CREATE_TEST: &str = "a_server_that_answers_is_kept_renamed_and_never_shows_its_headers";

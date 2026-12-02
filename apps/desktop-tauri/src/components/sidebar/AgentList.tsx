@@ -1,11 +1,13 @@
 import type { AgentSummary, ThreadSummary } from '@jian/protocol';
-import { LoaderCircle, Plus, Settings2, TriangleAlert } from 'lucide-react';
+import { LoaderCircle, Settings2, TriangleAlert } from 'lucide-react';
 import { useActivity, useHomes } from '../../hooks/useThreads';
 import { type Activity, latestRun, runsOf, type Work, worksOf } from '../../lib/activity';
 import { isTalking, useChatStore } from '../../stores/chatStore';
 import { isUnread, useSeenStore } from '../../stores/seenStore';
 import { AgentFace } from '../AgentFace';
 import type { Mood } from '../bot/botLife';
+import { GroupList } from './GroupList';
+import { SectionHeading } from './SectionHeading';
 
 const NOTHING: Activity = { threads: [], runs: [] };
 const row =
@@ -18,9 +20,12 @@ export function AgentList({
   selectedId,
   openThreadId,
   configuring,
+  openGroupId,
   onSelect,
   onConfigure,
   onCreate,
+  onOpenGroup,
+  onGroupClosed,
 }: {
   gatewayUrl: string;
   agents: AgentSummary[];
@@ -29,10 +34,14 @@ export function AgentList({
   openThreadId: string | undefined;
   /** What is open is how the selected agent is set up. */
   configuring: boolean;
-
+  /** The group that is open, in the chat's place. */
+  openGroupId: string | undefined;
   onSelect: (agentId: string, threadId?: string) => void;
   onConfigure: (agentId: string) => void;
   onCreate: () => void;
+  onOpenGroup: (groupId: string) => void;
+  /** The open group was deleted. */
+  onGroupClosed: () => void;
 }) {
   const activity = useActivity(gatewayUrl) ?? NOTHING;
   const homes = useHomes(
@@ -45,7 +54,9 @@ export function AgentList({
       aria-label="Agents"
       className="under-toolbar grid flex-1 grid-cols-1 content-start gap-1 overflow-y-auto overscroll-none px-2 pb-2 select-none [--under-toolbar:0.5rem]"
     >
-      <p className="px-2 pt-1 pb-1.5 text-xs text-muted">Agents</p>
+      <SectionHeading action="New agent" onAction={onCreate}>
+        Agents
+      </SectionHeading>
       {agents.map((agent) => (
         <AgentEntry
           key={agent.id}
@@ -59,13 +70,14 @@ export function AgentList({
           onConfigure={onConfigure}
         />
       ))}
-      <button type="button" onClick={onCreate} className={`${row} h-10 gap-2.5 px-2 text-sm`}>
-        {/* As wide as a face, so it stands under them. */}
-        <span className="grid w-7 shrink-0 place-items-center">
-          <Plus size={16} strokeWidth={1.75} aria-hidden="true" />
-        </span>
-        New agent
-      </button>
+      <GroupList
+        gatewayUrl={gatewayUrl}
+        agents={agents}
+        activity={activity}
+        openId={openGroupId}
+        onOpen={onOpenGroup}
+        onClosed={onGroupClosed}
+      />
     </nav>
   );
 }

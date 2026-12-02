@@ -233,6 +233,12 @@ async fn agents_threads_and_messages_of_the_other_tenant_are_out_of_reach() {
             ("GET", format!("/v1/agents/{}/threads", id(&agent)), None),
             ("GET", format!("/v1/threads/{}", id(&thread)), None),
             (
+                "PATCH",
+                format!("/v1/threads/{}", id(&thread)),
+                Some(json!({ "title": "x" })),
+            ),
+            ("DELETE", format!("/v1/threads/{}", id(&thread)), None),
+            (
                 "GET",
                 format!("/v1/threads/{}/participants", id(&thread)),
                 None,
@@ -715,4 +721,76 @@ async fn a_file_is_sent_then_attached_and_read_as_a_download() {
     let (status, _, answer) = raw("POST", &format!("{files}?name=b"), x, Some(&over)).await;
     assert_eq!(status, 413, "{}", String::from_utf8_lossy(&answer));
     gateway.stop().await;
+}
+
+#[tokio::test]
+async fn a_group_is_renamed_and_put_away_by_its_members_and_only_a_group_is() {
+    let (gateway, tenants) = start(open_settings()).await;
+    let admin = tenants.a.admin_session.as_str();
+    let agent = made(&gateway, admin, "/v1/agents", json!({ "name": "Pear" })).await;
+    let dm = made(
+        &gateway,
+        admin,
+        "/v1/threads",
+        json!({ "kind": "dm", "agents": [id(&agent)] }),
+    )
+    .await;
+    let group = made(
+        &gateway,
+        admin,
+        "/v1/threads",
+        json!({ "kind": "group", "title": "Plans", "agents": [id(&agent)] }),
+    )
+    .await;
+    let path = format!("/v1/threads/{}", id(&group));
+
+    let (status, renamed) = call(
+        &gateway,
+        "PATCH",
+        &path,
+        admin,
+        Some(json!({ "title": " Trip " })),
+    )
+    .await;
+    assert_eq!(
+        (status, renamed["title"].as_str()),
+        (200, Some("Trip")),
+        "{renamed}"
+    );
+    let (status, _) = call(
+        &gateway,
+        "PATCH",
+        &path,
+        admin,
+        Some(json!({ "title": " " })),
+    )
+    .await;
+    assert_eq!(status, 400, "a group is never nameless");
+    // An agent's home is not a group's to rename or put away.
+    let home = format!("/v1/threads/{}", id(&dm));
+    let (status, _) = call(
+        &gateway,
+        "PATCH",
+        &home,
+        admin,
+        Some(json!({ "title": "x" })),
+    )
+    .await;
+    assert_eq!(status, 400);
+    let (status, _) = call(&gateway, "DELETE", &home, admin, None).await;
+    assert_eq!(status, 400);
+
+    let (status, _) = call(&gateway, "DELETE", &path, admin, None).await;
+    assert_eq!(status, 204);
+    let (_, page) = call(&gateway, "GET", "/v1/threads", admin, None).await;
+    let ids: Vec<&str> = page["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter_map(|t| t["id"].as_str())
+        .collect();
+    assert!(
+        !ids.contains(&id(&group).as_str()) && ids.contains(&id(&dm).as_str()),
+        "{page}"
+    );
 }

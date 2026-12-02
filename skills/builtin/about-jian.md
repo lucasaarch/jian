@@ -23,6 +23,13 @@ model providers directly, and a server only if they choose to run one.
   member, and everything below belongs to the workspace rather than to one person.
 - An **agent** is a bot of the workspace with its own role, instructions, memories and
   conversations. Agents and people talk in the same **threads**: direct chats and groups.
+- A **group** is a conversation of the owner with several of their agents, made with the **+** beside
+  Groups in the sidebar (a name and the agents), and renamed, given other members or deleted from
+  the row's menu. It is shared by its agents only; each keeps its own memories and identity. When the
+  owner writes, the agents named with `@` and their name (any case) answer, each in its own run. With
+  no name, the agent that spoke last answers, or the first one of the group before anyone spoke, and
+  the panel puts its name in front of the message. An agent that was not named still sees the
+  message and may speak up on its own, through its wake-ups.
 - A **role** is chosen when the agent is made and never changes. The **instructions** are what the
   people who manage the agent add over it, and they can change them at any time.
 - An agent answers with one model of one provider account. A provider has one account in use at a
@@ -68,6 +75,12 @@ model providers directly, and a server only if they choose to run one.
   managers switched on, next to the built-in skills such as this one.
   One switched off under Settings, Skills is off for every agent, built-in ones too, and what was
   chosen for each is kept.
+- A **plugin** gives every agent of the workspace the tools of one service, once the owner has
+  connected it under Plugins in the sidebar. The first is GitHub: repositories, issues and pull
+  requests, connected with a personal access token that is kept in the vault and never shown again.
+  A plugin belongs to the workspace, so no agent switches it on or off, which is the difference from
+  an MCP server; disconnecting it takes its tools from every agent. A plugin is not a skill. Say an
+  agent has GitHub only when its tools are among the ones in the run.
 - A **schedule** is an instruction an agent carries out at its time, once or again and again, with
   every tool it has, in the chat of whoever made it. A person makes it, or asks the agent to in a
   conversation that is theirs alone; what an agent does with nobody asking makes none. A gateway that

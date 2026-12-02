@@ -635,3 +635,113 @@ async fn the_cloud_edition_refuses_a_command_server_and_a_private_address() {
     }
     assert!(names(&gateway, token).await.is_empty());
 }
+
+#[cfg(not(feature = "multi-tenant"))]
+#[tokio::test]
+async fn a_server_is_listed_with_its_status_and_a_change_that_fails_leaves_it_as_it_was() {
+    let (gateway, tenants) = start(open_settings()).await;
+    let token = tenants.a.admin_session.as_str();
+    let url = serve().await;
+    let made = call(
+        &gateway,
+        "POST",
+        "/v1/mcp-servers",
+        token,
+        Some(server("docs", &url)),
+    )
+    .await;
+    assert_eq!(made.0, 201, "{}", made.1);
+    let id = made.1["id"].as_str().unwrap().to_owned();
+    let path = format!("/v1/mcp-servers/{id}");
+
+    // Tried when it was added, so it is known to work and what it offers.
+    let listed = call(&gateway, "GET", "/v1/mcp-servers", token, None).await;
+    let item = &listed.1["items"][0];
+    assert_eq!(item["status"], "connected", "{}", listed.1);
+    assert_eq!(item["toolCount"], 2);
+    assert_eq!(item["auth"], "headers");
+    assert_eq!(item["headers"], json!(["Authorization"]));
+
+    // A saved value is kept with `null`; a header left out is removed.
+    let kept = json!({ "name": "wiki", "url": url, "headers": { "Authorization": null } });
+    let changed = call(&gateway, "PUT", &path, token, Some(kept)).await;
+    assert_eq!(changed.0, 200, "{}", changed.1);
+    assert_eq!(changed.1["name"], "wiki");
+    assert_eq!(changed.1["headers"], json!(["Authorization"]));
+    let dropped = json!({ "name": "wiki", "url": url, "headers": {} });
+    let changed = call(&gateway, "PUT", &path, token, Some(dropped)).await;
+    assert_eq!(changed.1["auth"], "none", "{}", changed.1);
+    // A header that was never saved has no value to keep.
+    let nothing = json!({ "name": "wiki", "url": url, "headers": { "X-Key": null } });
+    assert_eq!(
+        call(&gateway, "PUT", &path, token, Some(nothing)).await.0,
+        400
+    );
+
+    // A change the server does not answer to is refused with the reason and not kept, name too.
+    let down = json!({ "name": "other", "url": "http://127.0.0.1:9/mcp",
+                       "headers": { "Authorization": KEY } });
+    let refused = call(&gateway, "PUT", &path, token, Some(down)).await;
+    assert_eq!(refused.0, 400);
+    assert_eq!(refused.1["error"], "server_unreachable");
+    let after = call(&gateway, "GET", "/v1/mcp-servers", token, None).await;
+    assert_eq!(after.1["items"][0]["name"], "wiki");
+    assert_eq!(after.1["items"][0]["url"], url);
+    assert!(!format!("{after:?}{refused:?}").contains("sk-synthetic"));
+}
+
+#[tokio::test]
+async fn the_mcp_servers_of_the_other_tenant_are_not_listed_or_changed() {
+    let (gateway, tenants) = start(open_settings()).await;
+    for (actor, victim) in tenants.crossings() {
+        let theirs = gateway
+            .db
+            .create_connector_account(
+                &victim.ctx,
+                &jian_store::Viewer {
+                    account: victim.admin.account_id.clone(),
+                    admin: true,
+                },
+                &jian_store::NewConnectorAccount {
+                    plugin: "mcp".to_owned(),
+                    kind: "server".to_owned(),
+                    name: "theirs".to_owned(),
+                    scope: jian_store::ConnectorScope::Shared,
+                    config: json!({ "transport": "http", "url": "http://127.0.0.1:9/mcp", "auth": "none" }),
+                },
+                None,
+            )
+            .await
+            .unwrap();
+        let token = actor.admin_session.as_str();
+        let listed = call(&gateway, "GET", "/v1/mcp-servers", token, None).await;
+        // The actor's own server of the earlier round is theirs to see; the victim's is not.
+        assert!(
+            !listed.1.to_string().contains(theirs.id.as_str()),
+            "{}",
+            listed.1
+        );
+        let body = json!({ "name": "mine", "url": "http://127.0.0.1:9/mcp" });
+        let path = format!("/v1/mcp-servers/{}", theirs.id);
+        let got = call(&gateway, "PUT", &path, token, Some(body.clone())).await;
+        assert_eq!(got.0, 404, "{}", got.1);
+        let never = call(
+            &gateway,
+            "PUT",
+            "/v1/mcp-servers/cna_never",
+            token,
+            Some(body),
+        )
+        .await;
+        assert_eq!(got, never);
+        let kept = call(
+            &gateway,
+            "GET",
+            "/v1/mcp-servers",
+            &victim.admin_session,
+            None,
+        )
+        .await;
+        assert_eq!(kept.1["items"][0]["name"], "theirs", "{}", kept.1);
+    }
+}

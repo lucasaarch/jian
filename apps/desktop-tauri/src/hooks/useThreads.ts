@@ -417,6 +417,8 @@ export function useThread(gatewayUrl: string, threadId: string, agentId: string)
     text: string,
     clientKey: string = crypto.randomUUID(),
     files: AttachmentView[] = [],
+    /** In a group, who answers. The first goes with the message, the others are asked after it. */
+    to: string[] = [],
   ) => {
     if (text === '/compact' && files.length === 0 && !isAnswerKey(clientKey))
       return compact.mutate();
@@ -429,7 +431,7 @@ export function useThread(gatewayUrl: string, threadId: string, agentId: string)
         threadId,
         text,
         clientKey,
-        agentId,
+        to[0] ?? agentId,
         files.map(({ id }) => id),
       );
       asked = run;
@@ -445,6 +447,10 @@ export function useThread(gatewayUrl: string, threadId: string, agentId: string)
     if (asked) putRun(client, gatewayUrl, asked);
     // It is there with no run: asked for by itself, the gateway says why.
     else answer.mutate();
+    for (const other of to.slice(1))
+      startRun(gatewayUrl, threadId, other)
+        .then((run) => putRun(client, gatewayUrl, run))
+        .catch(fail);
   };
 
   /** Has the agent work on a machine, and tells it so. Not told, it would go on where it was. */

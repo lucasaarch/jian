@@ -385,6 +385,16 @@ impl Plugin for McpPlugin {
         }
     }
 
+    fn last_problem(&self, account: &AccountRef) -> Option<String> {
+        let state = self.state(&account.id);
+        let failure = locked(&state.failure);
+        // A failure of other settings is not this account's: it was edited since.
+        failure
+            .as_ref()
+            .filter(|(_, config, _)| *config == account.config)
+            .map(|(_, _, why)| why.clone())
+    }
+
     fn prepare<'a>(&'a self, ctx: &'a AccountContext<'a>) -> BoxFuture<'a, Result<(), String>> {
         Box::pin(async move {
             let account = ctx.account();

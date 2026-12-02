@@ -233,6 +233,15 @@ pub struct CreateThreadRequest {
     pub agents: Vec<String>,
 }
 
+/// `PATCH /v1/threads/{id}`: a group's new name.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[cfg_attr(feature = "ts-export", ts(export))]
+#[serde(rename_all = "camelCase")]
+pub struct RenameThreadRequest {
+    /// The name; never empty.
+    pub title: String,
+}
+
 /// `POST /v1/threads/{id}/participants`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[cfg_attr(feature = "ts-export", ts(export))]

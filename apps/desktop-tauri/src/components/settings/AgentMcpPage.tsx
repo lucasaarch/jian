@@ -6,6 +6,7 @@ import { useAgentMcp, useMcpTools } from '../../hooks/useMcp';
 import type { MenuAction } from '../ActionMenu';
 import { Page } from '../Page';
 import { McpFlow } from './McpFlow';
+import { McpIcon } from './McpRow';
 import { McpToolsDialog } from './McpToolsDialog';
 import { Group, Trouble } from './parts';
 import { SkillRow } from './SkillRow';
@@ -49,6 +50,7 @@ export function AgentMcpPage({
           return (
             <SkillRow
               key={server.id}
+              icon={<McpIcon />}
               name={server.name}
               on={turning ? set.variables.enabled : server.enabled}
               note={

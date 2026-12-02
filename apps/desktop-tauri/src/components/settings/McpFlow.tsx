@@ -2,12 +2,13 @@ import type { AgentSummary, ConnectorAccountView } from '@jian/protocol';
 import { LogIn, Pencil, Trash2 } from 'lucide-react';
 import { type ReactNode, useState } from 'react';
 import { toast } from 'sonner';
-import { useMcpActions } from '../../hooks/useMcp';
+import { messageOf } from '../../hooks/threadKeys';
+import { useMcpActions, useMcpServers } from '../../hooks/useMcp';
+import { createRequest, updateRequest } from '../../lib/mcpForm';
 import { openLink, webAddress } from '../../platform/openExternalUrl';
 import type { MenuAction } from '../ActionMenu';
 import { ConfirmDialog } from '../ConfirmDialog';
 import { McpDialog } from './McpDialog';
-import { McpEditDialog } from './McpEditDialog';
 import { McpLoginDialog } from './McpLoginDialog';
 
 /** What a screen of MCP servers may start. */
@@ -43,6 +44,11 @@ export function McpFlow({
   const onOpenChange = (open: boolean) => {
     if (!open) setAsking(null);
   };
+  // What a change starts from is how the gateway describes the server: its address, the names of
+  // its headers. Asked only when a server is being changed, and shared with the page that lists.
+  const described = useMcpServers(gatewayUrl, asking === 'edit').data?.find(
+    ({ id }) => id === chosen?.id,
+  );
 
   const signIn = (server: ConnectorAccountView) =>
     startLogin.mutate(server.id, {
@@ -55,12 +61,14 @@ export function McpFlow({
     });
   const ask = (server: ConnectorAccountView, what: 'edit' | 'remove') => {
     setChosen(server);
+    if (what === 'edit') change.reset();
     setAsking(what);
   };
 
   const flow: Flow = {
     add: (agent) => {
       setOnly(agent);
+      add.reset();
       setAsking('add');
     },
     actionsOf: (server, extra = []) =>
@@ -87,24 +95,44 @@ export function McpFlow({
         only={only}
         stdio={stdio}
         busy={add.isPending}
-        onAdd={(made) =>
+        error={add.error ? messageOf(add.error) : undefined}
+        onDirty={add.reset}
+        onSubmit={(form) => {
+          const made = createRequest(
+            form,
+            only ? { type: 'agents', agents: [only.id] } : { type: 'shared' },
+          );
           add.mutate(made, {
             onSuccess: (server) => {
               setAsking(null);
               if (made.oauth) signIn(server);
               else toast.success(`${server.name} was added.`);
             },
-          })
-        }
+          });
+        }}
         onOpenChange={onOpenChange}
       />
-      <McpEditDialog
+      <McpDialog
         open={asking === 'edit'}
-        server={chosen}
+        server={described ?? null}
+        stdio={stdio}
         busy={change.isPending}
-        onSave={(what) =>
-          chosen && change.mutate({ id: chosen.id, ...what }, { onSuccess: () => setAsking(null) })
-        }
+        error={change.error ? messageOf(change.error) : undefined}
+        onDirty={change.reset}
+        onSubmit={(form) => {
+          if (!chosen) return;
+          const what = updateRequest(form);
+          change.mutate(
+            { id: chosen.id, ...what },
+            {
+              onSuccess: (server) => {
+                setAsking(null);
+                if (server.status === 'needsSignIn') signIn(server);
+                else toast.success(`${server.name} was saved.`);
+              },
+            },
+          );
+        }}
         onOpenChange={onOpenChange}
       />
       <McpLoginDialog

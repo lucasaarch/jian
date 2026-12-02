@@ -1,4 +1,4 @@
-import type { CreateMcpServerRequest, UpdateConnectorAccountRequest } from '@jian/protocol';
+import type { CreateMcpServerRequest, UpdateMcpServerRequest } from '@jian/protocol';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import { LOGIN_REDIRECT } from '../lib/mcp';
@@ -16,9 +16,18 @@ import {
 } from '../platform/mcpApi';
 import { keys, messageOf } from './threadKeys';
 
-/** The MCP servers the person sees: the workspace's, and those of agents they see. */
-export const useMcpServers = (gatewayUrl: string) =>
-  useQuery({ queryKey: keys.mcp(gatewayUrl), queryFn: () => listMcpServers(gatewayUrl) });
+/**
+ * The MCP servers the person sees: the workspace's, and those of agents they see. A server the
+ * gateway has not read yet says `checking`, and is asked again until it does not.
+ */
+export const useMcpServers = (gatewayUrl: string, enabled = true) =>
+  useQuery({
+    queryKey: [...keys.mcp(gatewayUrl), 'servers'],
+    queryFn: () => listMcpServers(gatewayUrl),
+    enabled,
+    refetchInterval: ({ state }) =>
+      state.data?.some(({ status }) => status === 'checking') ? 2000 : false,
+  });
 
 /** The servers one agent reaches, and what it chose about each: on or off, and which tools. */
 export function useAgentMcp(gatewayUrl: string, agentId: string) {
@@ -67,14 +76,16 @@ export function useMcpActions(gatewayUrl: string) {
     // Without an answer it may have been done all the same. What replaces what is read again too.
     onSettled: () => client.invalidateQueries({ queryKey: keys.mcp(gatewayUrl) }),
   };
+  // The dialog that asks for these says why they failed, where the person is typing.
+  const inDialog = { onSettled: shared.onSettled };
   const add = useMutation({
     mutationFn: (made: CreateMcpServerRequest) => createMcpServer(gatewayUrl, made),
-    ...shared,
+    ...inDialog,
   });
   const change = useMutation({
-    mutationFn: ({ id, ...what }: { id: string } & UpdateConnectorAccountRequest) =>
+    mutationFn: ({ id, ...what }: { id: string } & UpdateMcpServerRequest) =>
       updateMcpServer(gatewayUrl, id, what),
-    ...shared,
+    ...inDialog,
   });
   const remove = useMutation({
     mutationFn: (id: string) => deleteMcpServer(gatewayUrl, id),

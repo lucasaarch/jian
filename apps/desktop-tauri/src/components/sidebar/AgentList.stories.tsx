@@ -73,10 +73,12 @@ const meta = {
     selectedId: 'agent-synthetic-2',
     openThreadId: undefined,
     configuring: false,
-
+    openGroupId: undefined,
     onSelect: fn(),
     onConfigure: fn(),
     onCreate: fn(),
+    onOpenGroup: fn(),
+    onGroupClosed: fn(),
   },
 } satisfies Meta<typeof AgentList>;
 
@@ -210,4 +212,111 @@ export const Configures: Story = {
 export const Configuring: Story = {
   args: { selectedId: 'agent-synthetic-1', configuring: true },
   beforeEach: () => holds([home]),
+};
+
+const both = ['agent-synthetic-1', 'agent-synthetic-2'].map(
+  (id): ThreadSummary['participants'][number] => ({
+    kind: 'agent',
+    id,
+    label: null,
+    joinedAt: '2026-01-01T00:00:00Z',
+  }),
+);
+const trip = (extra: Partial<ThreadSummary> = {}) =>
+  thread('group-1', 'Trip planning', { kind: 'group', seq: 20, participants: both, ...extra });
+
+/** A group is opened from its row, and a message nobody read yet shows on it like on an agent. */
+export const Groups: Story = {
+  beforeEach: () => holds([home, trip({ lastMessageAt: NEWS })]),
+  play: async ({ args }) => {
+    const group = await screen.findByRole('button', { name: /^Trip planning/ });
+    await expect(group).toHaveTextContent('unread');
+    await userEvent.click(group);
+    await expect(args.onOpenGroup).toHaveBeenCalledWith('group-1');
+  },
+};
+
+/** A group is made from a name and agents, and opens when it is made. */
+export const MakesAGroup: Story = {
+  beforeEach: () => {
+    holds([home]);
+    mocked(gateway.api.createGroup).mockImplementation(async (_url, title) =>
+      trip({ title, id: 'group-2' }),
+    );
+  },
+  play: async ({ args }) => {
+    await userEvent.click(await screen.findByRole('button', { name: 'New group' }));
+    const create = await screen.findByRole('button', { name: 'Create' });
+    // Neither a name nor an agent yet.
+    await expect(create).toBeDisabled();
+    await userEvent.type(screen.getByRole('textbox', { name: 'Name' }), 'Plans');
+    await expect(create).toBeDisabled();
+    await userEvent.click(screen.getByRole('checkbox', { name: 'Mira' }));
+    await userEvent.click(screen.getByRole('checkbox', { name: 'Theo' }));
+    await userEvent.click(create);
+    await waitFor(() =>
+      expect(gateway.api.createGroup).toHaveBeenCalledWith('http://example.test', 'Plans', [
+        'agent-synthetic-1',
+        'agent-synthetic-2',
+      ]),
+    );
+    await waitFor(() => expect(args.onOpenGroup).toHaveBeenCalledWith('group-2'));
+    await expect(await screen.findByRole('button', { name: /^Plans/ })).toBeVisible();
+  },
+};
+
+/** Renaming, changing who is in it, and deleting are in the row's menu. */
+export const ChangesAGroup: Story = {
+  args: { openGroupId: 'group-1' },
+  beforeEach: () => {
+    holds([home, trip()]);
+    mocked(gateway.api.renameGroup).mockImplementation(async (_url, _id, title) => {
+      // The gateway keeps it: a later reading has the new name.
+      mocked(gateway.api.listThreads).mockResolvedValue({
+        items: [home, trip({ title })],
+        nextCursor: null,
+      });
+      return trip({ title });
+    });
+    mocked(gateway.api.addToGroup).mockResolvedValue(trip());
+    mocked(gateway.api.removeFromGroup).mockResolvedValue(null);
+    mocked(gateway.api.deleteGroup).mockResolvedValue(null);
+  },
+  play: async ({ args }) => {
+    const menu = async (item: string, group = 'Trip planning') => {
+      await userEvent.click(await screen.findByRole('button', { name: `Actions of ${group}` }));
+      await userEvent.click(await screen.findByRole('menuitem', { name: item }));
+    };
+
+    await menu('Rename');
+    const name = await screen.findByRole('textbox', { name: 'Name' });
+    await userEvent.clear(name);
+    await userEvent.type(name, 'Holiday{enter}');
+    await waitFor(() =>
+      expect(gateway.api.renameGroup).toHaveBeenCalledWith(
+        'http://example.test',
+        'group-1',
+        'Holiday',
+      ),
+    );
+    await expect(await screen.findByRole('button', { name: /^Holiday/ })).toBeVisible();
+
+    // One agent of the group is taken out: it is the only change sent.
+    await menu('Members', 'Holiday');
+    await userEvent.click(await screen.findByRole('checkbox', { name: 'Theo' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await waitFor(() =>
+      expect(gateway.api.removeFromGroup).toHaveBeenCalledWith(
+        'http://example.test',
+        'group-1',
+        'agent-synthetic-2',
+      ),
+    );
+    await expect(gateway.api.addToGroup).not.toHaveBeenCalled();
+
+    await menu('Delete', 'Holiday');
+    await userEvent.click(await screen.findByRole('button', { name: 'Delete' }));
+    await waitFor(() => expect(args.onGroupClosed).toHaveBeenCalled());
+    await waitFor(() => expect(screen.queryByRole('button', { name: /^Holiday/ })).toBeNull());
+  },
 };

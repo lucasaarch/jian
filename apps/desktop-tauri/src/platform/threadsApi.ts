@@ -49,6 +49,41 @@ export async function openHome(gatewayUrl: string, agentId: string): Promise<Thr
   );
 }
 
+/** Starts a group of the owner's agents. */
+export const createGroup = (
+  gatewayUrl: string,
+  title: string,
+  agentIds: string[],
+): Promise<ThreadSummary> =>
+  request(gatewayUrl, '/v1/threads', post({ kind: 'group', title, members: [], agents: agentIds }));
+
+export const renameGroup = (
+  gatewayUrl: string,
+  threadId: string,
+  title: string,
+): Promise<ThreadSummary> =>
+  request(gatewayUrl, thread(threadId), { method: 'PATCH', body: JSON.stringify({ title }) });
+
+/** Puts a group away: its messages stay where they are, and it is no longer listed. */
+export const deleteGroup = (gatewayUrl: string, threadId: string): Promise<unknown> =>
+  request(gatewayUrl, thread(threadId), { method: 'DELETE' });
+
+export const addToGroup = (
+  gatewayUrl: string,
+  threadId: string,
+  agentId: string,
+): Promise<ThreadSummary> =>
+  request(gatewayUrl, `${thread(threadId)}/participants`, post({ kind: 'agent', id: agentId }));
+
+export const removeFromGroup = (
+  gatewayUrl: string,
+  threadId: string,
+  agentId: string,
+): Promise<unknown> =>
+  request(gatewayUrl, `${thread(threadId)}/participants/agent/${encodeURIComponent(agentId)}`, {
+    method: 'DELETE',
+  });
+
 /** The newest conversations. */
 export const listThreads = (gatewayUrl: string): Promise<ThreadsPage> =>
   request(gatewayUrl, '/v1/threads?limit=100');
