@@ -7,6 +7,10 @@
 //! run a command, and it reads no environment: the binary passes the data directory and the URL
 //! in. `jian-runtime` and `jian-server` talk to it.
 //!
+//! The embedded server is the `embedded` feature, on by default. A client of an external
+//! Postgres turns it off (`default-features = false`) and then neither builds
+//! `postgresql_embedded` nor has `DatabaseSource::Embedded` or the `embedded` module.
+//!
 //! # Tenants
 //!
 //! A tenant is a schema `tenant_<id>` and a role of the same name that cannot log in, owns the
@@ -141,6 +145,7 @@ mod connectors;
 mod credentials;
 mod database;
 mod devices;
+#[cfg(feature = "embedded")]
 pub mod embedded;
 mod error;
 mod gate;
@@ -167,7 +172,7 @@ mod memory_recall;
 mod messages;
 mod migrate;
 mod objectives;
-#[cfg(unix)]
+#[cfg(all(unix, feature = "embedded"))]
 mod orphan;
 mod people;
 mod people_notes;

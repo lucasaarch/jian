@@ -7,6 +7,7 @@ use sqlx::{Connection as _, PgPool};
 use tokio::sync::broadcast;
 
 use crate::audience::Audiences;
+#[cfg(feature = "embedded")]
 use crate::embedded::{EmbeddedConfig, EmbeddedPostgres};
 use crate::gate::{TenantGate, TenantLimits};
 use crate::schema_version::VerifiedTenants;
@@ -74,6 +75,7 @@ pub enum DatabaseSource {
     /// One that already runs, at this URL. Jian does not start, stop or upgrade it.
     External(DatabaseUrl),
     /// The one inside Jian's data directory, started here and stopped by [`Database::close`].
+    #[cfg(feature = "embedded")]
     Embedded(EmbeddedConfig),
 }
 
@@ -93,6 +95,7 @@ pub struct Database {
     pub(crate) artifact_links: bool,
     /// The ids of the runs a stop was asked for, as this process hears of them.
     pub(crate) stops: broadcast::Sender<String>,
+    #[cfg(feature = "embedded")]
     embedded: Option<EmbeddedPostgres>,
 }
 
@@ -101,6 +104,7 @@ impl Database {
     /// When it does not, an embedded server started here is stopped again before the error is
     /// returned, so a failed boot leaves nothing running.
     pub async fn open(source: DatabaseSource) -> Result<Self, StoreError> {
+        #[cfg(feature = "embedded")]
         let (embedded, url) = match source {
             DatabaseSource::External(url) => (None, url),
             DatabaseSource::Embedded(config) => {
@@ -109,6 +113,8 @@ impl Database {
                 (Some(server), url)
             }
         };
+        #[cfg(not(feature = "embedded"))]
+        let DatabaseSource::External(url) = source;
         match connect(&url).await {
             Ok(pool) => Ok(Self {
                 pool,
@@ -123,9 +129,11 @@ impl Database {
                 audiences: Audiences::default(),
                 artifact_links: false,
                 stops: broadcast::Sender::new(STOPS_HELD),
+                #[cfg(feature = "embedded")]
                 embedded,
             }),
             Err(error) => {
+                #[cfg(feature = "embedded")]
                 if let Some(server) = embedded
                     && let Err(stop_error) = server.stop().await
                 {
@@ -179,10 +187,11 @@ impl Database {
     /// server. In that order: stopping the server first would cut the connections off.
     pub async fn close(self) -> Result<(), StoreError> {
         self.pool.close().await;
-        match self.embedded {
-            Some(server) => server.stop().await,
-            None => Ok(()),
+        #[cfg(feature = "embedded")]
+        if let Some(server) = self.embedded {
+            return server.stop().await;
         }
+        Ok(())
     }
 }
 

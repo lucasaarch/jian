@@ -41,6 +41,7 @@ pub enum StoreError {
         source: std::io::Error,
     },
     /// The embedded server failed to install, initialise, start or stop.
+    #[cfg(feature = "embedded")]
     #[error("embedded Postgres could not {action}: {source}")]
     Embedded {
         /// What was being done: `install and initialise`, `start`, `stop`.

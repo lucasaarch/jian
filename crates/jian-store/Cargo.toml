@@ -4,13 +4,19 @@ version.workspace = true
 edition.workspace = true
 license.workspace = true
 
+[features]
+default = ["embedded"]
+# The Postgres inside the data directory. A client of an external server turns it off, so
+# `postgresql_embedded` (which fetches a Postgres archive at build time) is not built.
+embedded = ["dep:postgresql_embedded"]
+
 [dependencies]
 aes-gcm.workspace = true
 base64.workspace = true
 futures-util.workspace = true
 getrandom.workspace = true
 jian-core.workspace = true
-postgresql_embedded.workspace = true
+postgresql_embedded = { workspace = true, optional = true }
 scrypt.workspace = true
 serde_json.workspace = true
 sha2.workspace = true

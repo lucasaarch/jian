@@ -1,5 +1,6 @@
 //! The Postgres that runs inside Jian's own data directory, for a desktop or a self-hosted install
-//! that names no external database.
+//! that names no external database. This module exists only with the `embedded` feature, which is
+//! on by default.
 //!
 //! The server's binaries are in this crate's build (see `postgresql_embedded`'s `bundled`
 //! feature), so nothing is downloaded when it starts. They are unpacked once into the data
