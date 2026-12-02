@@ -1,19 +1,19 @@
 //! The skill library through the gateway: that a workspace's skills are its own, that whoever is
 //! signed in changes any of them, the built-in ones being read-only, the limit of the library, what an agent uses, and
-//! importing from a fake GitHub.
+//! importing from a git host on a local port.
 
-use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use axum::Router;
-use axum::http::StatusCode;
-use axum::routing::get;
 use jian_protocol::client::{ClientRequest, ClientResponse, DeltaPayload, Topic};
 use jian_server::Settings;
 use serde_json::{Value, json};
 
 use super::support::start;
 use super::support::{Client, Gateway, http_request};
+
+#[path = "../../../jian-skills/tests/support/git_host.rs"]
+mod git_host;
+use git_host::GitHost;
 
 /// A request counts against the address's attempts, and the clock is the test's: let it earn
 /// them back, so a long test is not limited.
@@ -59,58 +59,47 @@ fn names(list: &Value) -> Vec<String> {
         .collect()
 }
 
-type Brief = Arc<Mutex<String>>;
-
-/// A fake GitHub: where it is, and the body of the one skill it serves, which a test changes.
-async fn fake_github() -> (String, Brief) {
-    let brief: Brief = Arc::new(Mutex::new("first".to_owned()));
-    let served = brief.clone();
-    let app = Router::new()
-        .route(
-            "/acme/skills/HEAD/brief/SKILL.md",
-            get(move || {
-                let body = served.lock().unwrap().clone();
-                async move { format!("---\ndescription: Use for briefs.\n---\n{body}\n") }
-            }),
-        )
-        .route(
-            "/acme/skills/HEAD/big/SKILL.md",
-            get(|| async { "x".repeat(jian_skills::MAX_SKILL_FILE_BYTES + 1) }),
-        )
-        .route(
-            "/acme/skills/HEAD/long/SKILL.md",
-            get(|| async {
-                let body = "Step by step. ".repeat(20_000);
-                format!("---\ndescription: {}\n---\n{body}", "When. ".repeat(500))
-            }),
-        )
-        .route(
-            "/acme/skills/HEAD/limited/SKILL.md",
-            get(|| async { StatusCode::TOO_MANY_REQUESTS }),
-        )
-        .route(
-            "/acme/skills/HEAD/about-jian/SKILL.md",
-            get(|| async { "---\ndescription: d\n---\nx\n" }),
-        );
-    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
-    let base = format!("http://{}", listener.local_addr().unwrap());
-    tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
-    (base, brief)
-}
-
-async fn start_with_github() -> (Gateway, jian_testkit::TwoTenants, Brief) {
-    let (base, brief) = fake_github().await;
+/// A git host with the one repository the tests import from, and a gateway that reaches it.
+async fn start_with_git() -> (Gateway, jian_testkit::TwoTenants, GitHost) {
+    let host = GitHost::start().await;
+    let long = format!(
+        "---\ndescription: {}\n---\n{}",
+        "When. ".repeat(500),
+        "Step by step. ".repeat(20_000)
+    );
+    host.commit(
+        "acme/skills",
+        &[
+            (
+                "brief/SKILL.md",
+                "---\ndescription: Use for briefs.\n---\nfirst\n",
+            ),
+            ("long/SKILL.md", &long),
+            (
+                "big/SKILL.md",
+                &"x".repeat(jian_skills::MAX_SKILL_FILE_BYTES + 1),
+            ),
+            ("about-jian/SKILL.md", "---\ndescription: d\n---\nx\n"),
+        ],
+    );
+    let access = host.access();
     let (gateway, tenants) = start(Settings {
-        skills_github_base: base,
+        skills_allow_internal: true,
+        skills_git_config: access.git_config,
         ..jian_server::Settings::default()
     })
     .await;
-    (gateway, tenants, brief)
+    (gateway, tenants, host)
+}
+
+/// The body of an import of `path` in the test repository.
+fn from_repo(host: &GitHost, path: &str) -> Value {
+    json!({ "source": { "kind": "git", "url": host.url("acme/skills"), "path": path } })
 }
 
 #[tokio::test]
 async fn skills_of_the_other_tenant_are_out_of_reach() {
-    let (gateway, tenants, _) = start_with_github().await;
+    let (gateway, tenants, host) = start_with_git().await;
     for (actor, victim) in tenants.crossings() {
         let (status, _) = write(&gateway, &victim.session, "theirs", "secret").await;
         assert_eq!(status, 201);
@@ -181,7 +170,7 @@ async fn skills_of_the_other_tenant_are_out_of_reach() {
             "POST",
             "/v1/skills/import",
             admin,
-            Some(json!({ "repo": "acme/skills", "path": "brief" })),
+            Some(from_repo(&host, "brief")),
         )
         .await;
         assert_eq!(imported.0, 201, "{}", imported.1);
@@ -464,24 +453,32 @@ async fn a_skill_is_switched_off_for_the_whole_workspace() {
 }
 
 #[tokio::test]
-async fn a_skill_imported_from_github_is_a_new_version_when_imported_again() {
-    let (gateway, tenants, brief) = start_with_github().await;
+async fn a_skill_imported_from_git_is_a_new_version_when_imported_again() {
+    let (gateway, tenants, host) = start_with_git().await;
     let admin = &tenants.a.session;
-    let import = |path: &str| Some(json!({ "repo": "acme/skills", "path": path }));
+    let import = |path: &str| Some(from_repo(&host, path));
     let url = "/v1/skills/import";
 
     let first = call(&gateway, "POST", url, admin, import("brief")).await;
     assert_eq!(first.0, 201, "{}", first.1);
     // No name in the file: the folder's.
     assert_eq!(first.1["name"], "brief");
-    assert_eq!(first.1["origin"]["repo"], "acme/skills");
+    assert_eq!(first.1["origin"]["kind"], "git");
+    assert_eq!(first.1["origin"]["url"], host.url("acme/skills"));
+    assert_eq!(first.1["origin"]["reference"], "HEAD");
     assert_eq!(first.1["version"], 1);
     assert_eq!(first.1["instructions"], "first");
     // Importing what has not changed is no new version.
     let again = call(&gateway, "POST", url, admin, import("brief")).await;
     assert_eq!((again.0, again.1["version"].clone()), (200, json!(1)));
     // The source changes: importing again is version 2, and the first text is kept.
-    "second".clone_into(&mut brief.lock().unwrap());
+    host.commit(
+        "acme/skills",
+        &[(
+            "brief/SKILL.md",
+            "---\ndescription: Use for briefs.\n---\nsecond\n",
+        )],
+    );
     let newer = call(&gateway, "POST", url, admin, import("brief")).await;
     assert_eq!(
         (newer.0, newer.1["version"].clone()),
@@ -495,18 +492,12 @@ async fn a_skill_imported_from_github_is_a_new_version_when_imported_again() {
         .1;
     assert_eq!(versions["items"].as_array().unwrap().len(), 2);
 
-    // What GitHub says is told as it is: nothing there, limited, too big.
+    // What the host says is told as it is: nothing there, too big.
     assert_eq!(
         call(&gateway, "POST", url, admin, import("nothing"))
             .await
             .0,
         404
-    );
-    assert_eq!(
-        call(&gateway, "POST", url, admin, import("limited"))
-            .await
-            .0,
-        429
     );
     assert_eq!(
         call(&gateway, "POST", url, admin, import("big")).await.0,
@@ -520,7 +511,6 @@ async fn a_skill_imported_from_github_is_a_new_version_when_imported_again() {
         409
     );
     assert_eq!(write(&gateway, admin, "mine", "x").await.0, 201);
-    let clash = Some(json!({ "repo": "acme/skills", "path": "brief" }));
     assert_eq!(
         call(&gateway, "DELETE", "/v1/skills/brief", admin, None)
             .await
@@ -528,10 +518,13 @@ async fn a_skill_imported_from_github_is_a_new_version_when_imported_again() {
         204
     );
     assert_eq!(write(&gateway, admin, "brief", "mine").await.0, 201);
-    assert_eq!(call(&gateway, "POST", url, admin, clash).await.0, 409);
-    // An address that is not a repository is a 400.
-    let bad = Some(json!({ "repo": "acme", "path": "brief" }));
-    assert_eq!(call(&gateway, "POST", url, admin, bad).await.0, 400);
+    assert_eq!(
+        call(&gateway, "POST", url, admin, import("brief")).await.0,
+        409
+    );
+    // An address that is not an https repository is a 400.
+    let bad = json!({ "source": { "kind": "git", "url": "git@git.example.test:a/b.git" } });
+    assert_eq!(call(&gateway, "POST", url, admin, Some(bad)).await.0, 400);
     gateway.stop().await;
 }
 
@@ -579,9 +572,9 @@ async fn a_change_to_the_library_is_heard_by_the_homes_clients() {
 /// kept whole, and what a memory and a schedule may hold, the request that brings it may hold too.
 #[tokio::test]
 async fn the_largest_values_each_route_takes_are_accepted() {
-    let (gateway, tenants, _) = start_with_github().await;
+    let (gateway, tenants, host) = start_with_git().await;
     let admin = &tenants.a.session;
-    let from = json!({ "repo": "acme/skills", "path": "long" });
+    let from = from_repo(&host, "long");
     let brought = call(&gateway, "POST", "/v1/skills/import", admin, Some(from)).await;
     assert_eq!(brought.0, 201, "{}", brought.1);
     let text = brought.1["instructions"].as_str().unwrap();

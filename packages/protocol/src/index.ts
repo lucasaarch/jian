@@ -176,6 +176,8 @@ export type { ShareArtifactRequest } from "./generated/ShareArtifactRequest";
 export type { ShellTask } from "./generated/ShellTask";
 export type { SkillGone } from "./generated/SkillGone";
 export type { SkillOriginView } from "./generated/SkillOriginView";
+export type { SkillSourceKind } from "./generated/SkillSourceKind";
+export type { SkillSourceView } from "./generated/SkillSourceView";
 export type { SkillSummary } from "./generated/SkillSummary";
 export type { SkillVersionView } from "./generated/SkillVersionView";
 export type { SkillVersions } from "./generated/SkillVersions";

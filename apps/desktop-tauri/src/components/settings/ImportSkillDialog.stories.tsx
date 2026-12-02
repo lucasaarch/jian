@@ -11,52 +11,42 @@ const meta = {
 export default meta;
 type Story = StoryObj<typeof meta>;
 
-const places = [
-  ['example/skills', { repo: 'example/skills', path: null, gitRef: null }],
-  [' https://github.com/example/skills/ ', { repo: 'example/skills', path: null, gitRef: null }],
-  ['github.com/example/skills.git', { repo: 'example/skills', path: null, gitRef: null }],
-  [
-    'https://github.com/example/skills/tree/main/writing/changelog?tab=readme#top',
-    { repo: 'example/skills', path: 'writing/changelog', gitRef: 'main' },
-  ],
-  [
-    'https://github.com/example/skills/blob/v1.2/changelog/SKILL.md',
-    { repo: 'example/skills', path: 'changelog/SKILL.md', gitRef: 'v1.2' },
-  ],
-  [
-    'https://github.com/example/skills/tree/main',
-    { repo: 'example/skills', path: null, gitRef: 'main' },
-  ],
-] as const;
+const url = 'https://git.example.com/team/skills.git';
 
-/** A name or a link, as either is at hand. */
+/** An address, and where in it, as each is at hand. */
 export const Takes: Story = {
   play: async ({ args }) => {
-    const field = await screen.findByRole('textbox', { name: 'Where it is' });
-    for (const [typed, source] of places) {
-      await userEvent.clear(field);
-      await userEvent.type(field, typed);
-      await userEvent.click(screen.getByRole('button', { name: 'Import' }));
-      await expect(mocked(args.onImport).mock.lastCall).toEqual([source]);
-    }
+    const field = await screen.findByRole('textbox', { name: 'Repository' });
+    await userEvent.type(field, ` ${url} `);
+    await userEvent.click(screen.getByRole('button', { name: 'Import' }));
+    await expect(mocked(args.onImport).mock.lastCall).toEqual([
+      { url, path: null, reference: null },
+    ]);
+    await userEvent.type(screen.getByRole('textbox', { name: 'Folder' }), 'writing/changelog');
+    await userEvent.type(screen.getByRole('textbox', { name: 'Branch, tag or commit' }), 'v1.2');
+    await userEvent.click(screen.getByRole('button', { name: 'Import' }));
+    await expect(mocked(args.onImport).mock.lastCall).toEqual([
+      { url, path: 'writing/changelog', reference: 'v1.2' },
+    ]);
   },
 };
 
 export const Refuses: Story = {
   play: async ({ args }) => {
-    const field = await screen.findByRole('textbox', { name: 'Where it is' });
+    const field = await screen.findByRole('textbox', { name: 'Repository' });
     const button = screen.getByRole('button', { name: 'Import' });
     await expect(button).toBeDisabled();
     for (const typed of [
       'example',
-      'https://example.com/example/skills',
-      'example/skills/issues/4',
-      'example/ski lls',
+      'http://git.example.com/team/skills',
+      'ssh://git@git.example.com/team/skills',
+      'git@git.example.com:team/skills.git',
+      'https://user:pass@git.example.com/team/skills',
     ]) {
       await userEvent.clear(field);
       await userEvent.type(field, typed);
       await expect(button).toBeDisabled();
-      await expect(screen.getByRole('alert')).toHaveTextContent('That is no place on GitHub.');
+      await expect(screen.getByRole('alert')).toHaveTextContent('That is not an https:// address.');
     }
     await expect(args.onImport).not.toHaveBeenCalled();
   },

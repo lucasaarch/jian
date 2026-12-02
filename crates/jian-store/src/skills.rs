@@ -47,14 +47,14 @@ pub const MAX_SKILL_TOOL_CHARS: usize = 64;
 pub enum SkillSource {
     /// Written in Jian.
     User,
-    /// Imported from a `SKILL.md` in a GitHub repository.
-    Github {
-        /// `owner/name`.
-        repo: String,
+    /// Imported from a `SKILL.md` in a git repository, on any host.
+    Git {
+        /// The `https://` address of the repository.
+        url: String,
         /// The folder (or file) in the repository; empty for its root.
         path: String,
         /// The branch, tag or commit; `HEAD` when none was named.
-        git_ref: String,
+        reference: String,
     },
 }
 
@@ -167,10 +167,8 @@ struct Row {
     instructions: String,
     license: Option<String>,
     requires_tools: Vec<String>,
-    origin: String,
-    source_repo: Option<String>,
-    source_path: Option<String>,
-    source_ref: Option<String>,
+    source_kind: String,
+    source_ref: Option<serde_json::Value>,
     version: i64,
     created_at: String,
     updated_at: String,
@@ -180,23 +178,19 @@ impl TryFrom<Row> for Skill {
     type Error = StoreError;
 
     fn try_from(row: Row) -> Result<Self, StoreError> {
-        let source = match (
-            row.origin.as_str(),
-            row.source_repo,
-            row.source_path,
-            row.source_ref,
-        ) {
-            ("user", ..) => SkillSource::User,
-            ("github", Some(repo), Some(path), Some(git_ref)) => SkillSource::Github {
-                repo,
-                path,
-                git_ref,
-            },
-            _ => {
-                return Err(StoreError::InvalidWorkspace(
-                    "a stored skill has an origin this build does not know",
-                ));
+        let unknown =
+            || StoreError::InvalidWorkspace("a stored skill has a source this build does not know");
+        let source = match (row.source_kind.as_str(), row.source_ref) {
+            ("user", _) => SkillSource::User,
+            ("git", Some(spec)) => {
+                let part = |key: &str| spec.get(key).and_then(|v| v.as_str()).map(str::to_owned);
+                SkillSource::Git {
+                    url: part("url").ok_or_else(unknown)?,
+                    path: part("path").ok_or_else(unknown)?,
+                    reference: part("reference").ok_or_else(unknown)?,
+                }
             }
+            _ => return Err(unknown()),
         };
         Ok(Self {
             id: SkillId::new(row.id),
@@ -216,24 +210,25 @@ impl TryFrom<Row> for Skill {
 }
 
 pub(crate) const SKILL_COLUMNS: &str = concat!(
-    "s.id, s.name, s.description, s.instructions, s.license, s.requires_tools, s.origin, \
-     s.source_repo, s.source_path, s.source_ref, s.version, ",
+    "s.id, s.name, s.description, s.instructions, s.license, s.requires_tools, \
+     s.source_kind, s.source_ref, s.version, ",
     iso!("s.created_at"),
     " AS created_at, ",
     iso!("s.updated_at"),
     " AS updated_at"
 );
 
-fn origin_columns(
-    source: &SkillSource,
-) -> (&'static str, Option<&str>, Option<&str>, Option<&str>) {
+fn source_columns(source: &SkillSource) -> (&'static str, Option<serde_json::Value>) {
     match source {
-        SkillSource::User => ("user", None, None, None),
-        SkillSource::Github {
-            repo,
+        SkillSource::User => ("user", None),
+        SkillSource::Git {
+            url,
             path,
-            git_ref,
-        } => ("github", Some(repo), Some(path), Some(git_ref)),
+            reference,
+        } => (
+            "git",
+            Some(serde_json::json!({ "url": url, "path": path, "reference": reference })),
+        ),
     }
 }
 
@@ -303,11 +298,11 @@ impl Database {
         if by_name(&mut tx, &draft.name).await?.is_some() {
             return Err(StoreError::Conflict("a skill with that name exists"));
         }
-        let (origin, repo, path, git_ref) = origin_columns(&draft.source);
+        let (kind, spec) = source_columns(&draft.source);
         sqlx::query(
             "INSERT INTO skills (id, name, description, instructions, license, requires_tools, \
-                origin, source_repo, source_path, source_ref) \
-             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)",
+                source_kind, source_ref) \
+             VALUES ($1, $2, $3, $4, $5, $6, $7, $8)",
         )
         .bind(random_id("skl_")?)
         .bind(&draft.name)
@@ -315,10 +310,8 @@ impl Database {
         .bind(&draft.text.instructions)
         .bind(&draft.text.license)
         .bind(&draft.text.requires_tools)
-        .bind(origin)
-        .bind(repo)
-        .bind(path)
-        .bind(git_ref)
+        .bind(kind)
+        .bind(spec)
         .execute(&mut *tx)
         .await
         .map_err(StoreError::query(ACTION))?;
@@ -393,11 +386,10 @@ impl Database {
         .execute(&mut *tx)
         .await
         .map_err(StoreError::query(ACTION))?;
-        let (origin, repo, path, git_ref) = origin_columns(new_source);
+        let (kind, spec) = source_columns(new_source);
         sqlx::query(
             "UPDATE skills SET description = $2, instructions = $3, license = $4, \
-                requires_tools = $5, origin = $6, source_repo = $7, source_path = $8, \
-                source_ref = $9, version = version + 1, updated_at = now() \
+                requires_tools = $5, source_kind = $6, source_ref = $7, version = version + 1, updated_at = now() \
              WHERE id = $1",
         )
         .bind(held.id.as_str())
@@ -405,10 +397,8 @@ impl Database {
         .bind(&text.instructions)
         .bind(&text.license)
         .bind(&text.requires_tools)
-        .bind(origin)
-        .bind(repo)
-        .bind(path)
-        .bind(git_ref)
+        .bind(kind)
+        .bind(spec)
         .execute(&mut *tx)
         .await
         .map_err(StoreError::query(ACTION))?;

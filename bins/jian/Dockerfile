@@ -31,9 +31,10 @@ RUN --mount=type=secret,id=github_token \
 
 FROM debian:bookworm-slim
 # tini is PID 1: it forwards SIGTERM to the gateway and reaps the Postgres processes that outlive
-# it, which a gateway as PID 1 would leave as zombies. ca-certificates is for outgoing TLS.
+# it, which a gateway as PID 1 would leave as zombies. ca-certificates is for outgoing TLS, and git
+# is what imports a skill from a repository.
 RUN apt-get update \
-    && apt-get install -y --no-install-recommends tini ca-certificates \
+    && apt-get install -y --no-install-recommends tini ca-certificates git \
     && rm -rf /var/lib/apt/lists/*
 # initdb refuses to run as root, so the gateway does not either.
 RUN useradd --system --uid 10001 --home-dir /data --shell /usr/sbin/nologin jian \

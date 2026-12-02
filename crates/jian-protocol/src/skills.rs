@@ -19,14 +19,14 @@ pub enum SkillOriginView {
     Builtin,
     /// Written in Jian.
     User,
-    /// Imported from a `SKILL.md` on GitHub.
-    Github {
-        /// `owner/name`.
-        repo: String,
+    /// Imported from a `SKILL.md` in a git repository.
+    Git {
+        /// The `https://` address of the repository.
+        url: String,
         /// The folder in the repository; empty for its root.
         path: String,
         /// The branch, tag or commit.
-        git_ref: String,
+        reference: String,
     },
 }
 
@@ -103,20 +103,40 @@ pub struct SwitchSkillRequest {
     pub available: bool,
 }
 
+/// The kind of a skill source a client may import from.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[cfg_attr(feature = "ts-export", ts(export))]
+#[serde(rename_all = "camelCase")]
+pub enum SkillSourceKind {
+    /// A git repository, on any host, over HTTPS.
+    Git,
+}
+
+/// Where to import a skill from.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[cfg_attr(feature = "ts-export", ts(export))]
+#[serde(rename_all = "camelCase")]
+pub struct SkillSourceView {
+    /// What kind of source it is.
+    pub kind: SkillSourceKind,
+    /// The `https://` address of the repository.
+    pub url: String,
+    /// The folder with the `SKILL.md`, or the file; left out for the repository's root.
+    #[serde(default)]
+    pub path: Option<String>,
+    /// A branch, tag or commit; left out for the default branch.
+    #[serde(default)]
+    pub reference: Option<String>,
+}
+
 /// `POST /v1/skills/import`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[cfg_attr(feature = "ts-export", ts(export))]
 #[serde(rename_all = "camelCase")]
 pub struct ImportSkillRequest {
-    /// `owner/name` of a public GitHub repository.
-    pub repo: String,
-    /// The folder with the `SKILL.md`, or the file; left out for the repository's root.
-    #[serde(default)]
-    pub path: Option<String>,
-    /// A branch, tag or commit; left out for the default branch. Importing again the same
-    /// repository and path brings the new text in as a new version.
-    #[serde(default)]
-    pub git_ref: Option<String>,
+    /// Where the skill is. Importing again the same repository and path brings the new text in
+    /// as a new version.
+    pub source: SkillSourceView,
 }
 
 /// One past text of a skill.

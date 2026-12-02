@@ -18,7 +18,12 @@ export const imported = (extra: Partial<SkillView> = {}): SkillView =>
   skill({
     name: 'changelog',
     description: 'Use when a release is written up.',
-    origin: { kind: 'github', repo: 'example/skills', path: 'changelog', gitRef: 'main' },
+    origin: {
+      kind: 'git',
+      url: 'https://git.example.com/skills.git',
+      path: 'changelog',
+      reference: 'main',
+    },
     ...extra,
   });
 

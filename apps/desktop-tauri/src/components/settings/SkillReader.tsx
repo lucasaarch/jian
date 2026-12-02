@@ -1,14 +1,14 @@
 import type { SkillView } from '@jian/protocol';
 import { Pencil } from 'lucide-react';
 import { useId } from 'react';
-import { fromGithub } from '../../lib/skills';
+import { fromGit } from '../../lib/skills';
 import { Button } from '../Button';
 import { Markdown } from '../chat/Markdown';
 import { Dialog } from '../Dialog';
 
 const originOf = ({ origin }: SkillView) => {
-  const source = fromGithub(origin);
-  if (source) return `From ${source.repo} on GitHub`;
+  const source = fromGit(origin);
+  if (source) return `From ${source.url}`;
   return origin.kind === 'builtin' ? 'Comes with Jian' : 'Written in Jian';
 };
 

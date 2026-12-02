@@ -1,6 +1,7 @@
 import type {
   AgentSkillsList,
   AgentSkillView,
+  ImportSkillRequest,
   SkillSummary,
   SkillsList,
   SkillView,
@@ -42,9 +43,12 @@ export const switchSkill = (
 export const deleteSkill = (gatewayUrl: string, name: string): Promise<null> =>
   request(gatewayUrl, skill(name), { method: 'DELETE' });
 
-/** From a public repository. The same place again brings in what it says now. */
+/** From a git repository. The same place again brings in what it says now. */
 export const importSkill = (gatewayUrl: string, source: SkillSource): Promise<SkillView> =>
-  request(gatewayUrl, '/v1/skills/import', { method: 'POST', body: JSON.stringify(source) });
+  request(gatewayUrl, '/v1/skills/import', {
+    method: 'POST',
+    body: JSON.stringify({ source: { kind: 'git', ...source } } satisfies ImportSkillRequest),
+  });
 
 export const listAgentSkills = (gatewayUrl: string, agentId: string): Promise<AgentSkillsList> =>
   request(gatewayUrl, ofAgent(agentId));
