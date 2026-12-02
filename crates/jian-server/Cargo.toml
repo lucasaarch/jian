@@ -10,7 +10,7 @@ license.workspace = true
 local-process = ["jian-plugin-echo/local-process"]
 mcp-http = ["jian-plugin-mcp/mcp-http"]
 mcp-stdio = ["local-process", "jian-plugin-mcp/mcp-stdio"]
-channels = ["dep:jian-channel-slack"]
+channels = []
 public-artifacts = []
 web-panel = ["dep:include_dir", "dep:mime_guess"]
 # Webhook deliveries the relay verified, handled by each plugin (`Plugin::handle`). The plugin
@@ -21,7 +21,6 @@ plugin-webhooks = [
     "jian-plugin-linear/webhooks",
 ]
 channel-webhooks = ["channels"]
-slack-events-api = ["channels"]
 multi-tenant = []
 # Computers that run Jian Remote and connect here. A gateway on somebody's desk is reached by none.
 machines = ["jian-exec/machines", "jian-runtime/machines"]
@@ -38,7 +37,6 @@ self-hosted = [
     "public-artifacts",
     "plugin-webhooks",
     "channel-webhooks",
-    "slack-events-api",
     "machines",
     "web-panel",
 ]
@@ -48,7 +46,6 @@ cloud = [
     "public-artifacts",
     "plugin-webhooks",
     "channel-webhooks",
-    "slack-events-api",
     "machines",
     "multi-tenant",
 ]
@@ -66,7 +63,6 @@ jian-llm.workspace = true
 jian-plugin-api.workspace = true
 jian-plugin-github.workspace = true
 jian-channel-api.workspace = true
-jian-channel-slack = { workspace = true, optional = true }
 jian-plugin-linear.workspace = true
 jian-plugin-mcp.workspace = true
 jian-protocol.workspace = true
@@ -94,14 +90,12 @@ zip.workspace = true
 
 [dev-dependencies]
 jian-channel-api = { workspace = true, features = ["fake"] }
-jian-channel-whatsapp.workspace = true
 jian-plugin-echo.workspace = true
 jian-remote.workspace = true
 jian-testkit.workspace = true
 tempfile.workspace = true
 tokio = { workspace = true, features = ["io-util", "process"] }
 tokio-tungstenite.workspace = true
-whatsapp-rust.workspace = true
 
 [lints]
 workspace = true

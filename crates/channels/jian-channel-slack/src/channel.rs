@@ -15,6 +15,7 @@ use tokio::task::JoinHandle;
 use tokio_tungstenite::tungstenite::Message as SocketMessage;
 use tokio_util::sync::CancellationToken;
 
+use crate::KIND;
 use crate::api::{BotToken, SlackApi};
 use crate::socket::{self, Socket};
 use crate::wire::{self, FileRef};
@@ -383,7 +384,7 @@ impl SlackChannel {
 
 impl Channel for SlackChannel {
     fn kind(&self) -> ChannelKind {
-        ChannelKind::Slack
+        ChannelKind::new(KIND)
     }
 
     fn state(&self) -> ConnectionState {

@@ -15,7 +15,7 @@
 use axum::Json;
 use axum::extract::{Path, State};
 use axum::http::StatusCode;
-use jian_channel_api::{ChannelKind, ConnectionState, Disconnect, PairingMethod, PairingPrompt};
+use jian_channel_api::{ConnectionState, Disconnect, PairingMethod, PairingPrompt};
 use jian_protocol::channels::{
     ChannelAccountView, ChannelAccountsView, ChannelConnection, ChannelPairingMethod,
     ChannelPairingView, ChannelStateView, CreateChannelAccountRequest, DisconnectChannelRequest,
@@ -116,47 +116,36 @@ pub(crate) async fn create(
     require_owner(&principal)?;
     let ctx = tenant_ctx(&app, &principal.tenant).await?;
     let agent = seen_agent(&app, &ctx, id).await?;
-    let Some(kind) = ChannelKind::parse(body.provider.trim()) else {
+    let Some(provider) = app.channels.provider(body.provider.trim()) else {
         return Err(refuse(
             StatusCode::BAD_REQUEST,
             "invalid_input",
-            "the provider must be whatsapp, telegram, discord, slack or teams",
+            &format!(
+                "the provider must be one of: {}",
+                app.channels.provider_names().join(", ")
+            ),
         ));
     };
+    let spec = provider.spec();
     let owner = body
         .owner_address
         .as_deref()
         .map(str::trim)
         .filter(|owner| !owner.is_empty());
-    // Bot tokens are one word and never echoed back; pairing is provider-specific.
-    let token = body
-        .token
-        .as_deref()
-        .map(str::trim)
-        .filter(|t| !t.is_empty());
-    if let Some(token) = token
-        && (!matches!(kind, ChannelKind::Telegram | ChannelKind::Discord)
-            || token.len() > 512
-            || token.chars().any(char::is_whitespace))
-    {
-        return Err(refuse(
-            StatusCode::BAD_REQUEST,
-            "invalid_input",
-            "only Telegram and Discord accounts take a bot token",
-        ));
+    // The credential is what the channel declared: one word, never echoed back.
+    let token = spec
+        .check_credential(body.token.as_deref())
+        .map_err(|why| refuse(StatusCode::BAD_REQUEST, "invalid_input", &why))?;
+    let account = if spec.multi_account {
+        app.db
+            .create_multi_channel_account(&ctx, &agent, spec.kind.as_str(), owner)
+            .await
+    } else {
+        app.db
+            .create_channel_account(&ctx, &agent, spec.kind.as_str(), owner)
+            .await
     }
-    if kind == ChannelKind::Discord && token.is_none() {
-        return Err(refuse(
-            StatusCode::BAD_REQUEST,
-            "invalid_input",
-            "a Discord account needs its bot token",
-        ));
-    }
-    let account = app
-        .db
-        .create_channel_account(&ctx, &agent, kind.as_str(), owner)
-        .await
-        .map_err(|e| failure(&e))?;
+    .map_err(|e| failure(&e))?;
     if let Some(token) = token {
         // Sealed in the vault like a session key; the channel reads it from there. A bad token
         // shows as `logged_out` once the connection is tried.

@@ -97,7 +97,7 @@ pub struct UpdateAgentRequest {
 pub struct ThreadOrigin {
     /// The agent the channel belongs to.
     pub agent_id: String,
-    /// `whatsapp`, `telegram`, `email`.
+    /// The channel's registered name, or `email`.
     pub channel: String,
     /// The id the channel gives the chat.
     pub external_id: String,

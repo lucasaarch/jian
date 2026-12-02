@@ -15,9 +15,13 @@ mod artifact_export;
 mod artifact_sharing;
 mod artifacts;
 mod channel_answer;
+#[cfg(feature = "channels")]
+mod channel_connect;
 mod channel_hub;
 #[cfg(feature = "channel-webhooks")]
 mod channel_push;
+#[cfg(feature = "channel-webhooks")]
+mod channel_webhook;
 mod channels;
 mod codex;
 mod connectors;
@@ -47,8 +51,6 @@ mod schedules;
 mod send;
 mod sessions;
 mod skills;
-#[cfg(feature = "channels")]
-mod slack;
 mod slots;
 mod support;
 mod threads;

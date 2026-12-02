@@ -70,6 +70,8 @@ mod attachments;
 mod auth;
 mod auto_continue;
 mod browser_tools;
+#[cfg(feature = "channels")]
+mod channel_connect;
 mod channel_hub;
 mod channel_intake;
 #[cfg(feature = "channel-webhooks")]
@@ -77,6 +79,8 @@ mod channel_push;
 #[cfg(feature = "channels")]
 mod channel_routes;
 mod channel_session;
+#[cfg(feature = "channel-webhooks")]
+mod channel_webhook;
 mod client_ws;
 mod codex_login;
 mod compact_job;
@@ -124,8 +128,6 @@ mod schedule_job;
 mod schedule_run_job;
 mod schedules;
 mod skills;
-#[cfg(feature = "channels")]
-mod slack;
 mod slots;
 mod subagents;
 mod summary;
@@ -167,10 +169,12 @@ pub use artifact_export::{ArtifactRenderer, RenderFormat, Renderer};
 pub use auth::{AuthRejection, Principal};
 pub use auto_continue::MAX_IDLE_CONTINUATIONS;
 pub use browser_tools::{BrowserRenderer, browser_policy, browser_tools};
-pub use channel_hub::{ChannelHub, ChannelOpener, HubError, StrangerLimits};
+pub use channel_hub::{ChannelHub, HubError, StrangerLimits};
 pub use channel_intake::{
     CHANNEL_MESSAGE_EVENT, CHANNEL_UNKNOWN_SENDER_EVENT, Intake, ReplyError, receive, reply,
 };
+#[cfg(feature = "channel-webhooks")]
+pub use channel_webhook::{CHANNEL_WEBHOOK_KIND, ChannelWebhookHandler};
 pub use compact_job::{Model, ModelSource, ThreadCompactor};
 #[cfg(feature = "computer-use")]
 pub use computer_tools::{Computer, HelperCommand, Uses};
@@ -195,8 +199,6 @@ pub use rate::{Clock, Limit, ManualClock, MemoryRateLimiter, RateLimiter, System
 pub use run_job::{AgentRunner, RUN_KIND};
 pub use schedule_job::{SCHEDULE_FIRE_KIND, ScheduleFirer, run_ticker, tick};
 pub use schedule_run_job::{SCHEDULE_RUN_KIND, ScheduleRunner, dispatch_tick};
-#[cfg(feature = "slack-events-api")]
-pub use slack::{SLACK_EVENT_KIND, SlackEventHandler};
 pub use slots::{DrainReport, NoRunQueue, RunRequeue, SlotKeeper, SlotOwnership};
 pub use wake_job::{AGENT_WAKE_KIND, AgentWaker, NowMs, SETTLE_MS, round_tick, tick as wake_tick};
 pub use working::{Ended, EndedWatch, Left, Working, WorkingWatch};
@@ -245,8 +247,8 @@ pub const ROUTES: &[&str] = &[
     "GET /v1/linear/threads (whoever is signed in)",
     #[cfg(feature = "channel-webhooks")]
     "POST /v1/public/channels/{tenant}/{account}/webhook (no token; the provider's secret header; 401 for any other, 404 for an account not held here)",
-    #[cfg(feature = "slack-events-api")]
-    "POST /v1/public/slack/events (no token; Slack request signature; queued to workspace slot owner)",
+    #[cfg(feature = "channel-webhooks")]
+    "POST /v1/public/channel-events/{kind} (no token; the channel verifies the request; queued once per account at the delivery's address)",
     #[cfg(any(feature = "mcp-http", feature = "mcp-stdio"))]
     "POST /v1/mcp-servers (whoever is signed in)",
     "POST /v1/plugins/{plugin}/connect (owner only; return_to must sit under the public URL)",
@@ -340,9 +342,9 @@ pub const ROUTES: &[&str] = &[
     #[cfg(feature = "channels")]
     "POST /v1/channels/{id}/pairing (whoever is signed in; 503 on an instance that does not serve the workspace)",
     #[cfg(feature = "channels")]
-    "POST /v1/channels/{id}/slack/install (whoever is signed in; begins Slack workspace OAuth)",
+    "POST /v1/channels/{id}/connect (owner only; 501 for a channel that is not linked through its provider, 503 when it is not configured)",
     #[cfg(feature = "channels")]
-    "GET /v1/slack/oauth/callback (Slack OAuth; one-time state)",
+    "GET /v1/public/channel-callback/{kind} (the provider's redirect; one-time state)",
     #[cfg(feature = "channels")]
     "POST /v1/channels/{id}/disconnect (whoever is signed in)",
     "GET /v1/usage (the owner)",
@@ -427,9 +429,6 @@ pub struct Settings {
     /// Where the gateway is on the internet: what a link it hands out (a Linear comment, a
     /// channel's pairing page) points at.
     pub public_url: Option<PublicUrl>,
-    /// The configured Slack app, when this build includes channel integrations.
-    #[cfg(feature = "channels")]
-    pub slack: Option<jian_channel_slack::SlackConfig>,
     /// Where a skill import reads GitHub files from. Tests and a mirror give another one.
     pub skills_github_base: String,
     /// Whether an agent's runs may use the gateway's own machine. A choice at start-up, on top
@@ -480,8 +479,6 @@ impl Default for Settings {
                 per_second: 0.5,
             },
             public_url: None,
-            #[cfg(feature = "channels")]
-            slack: None,
             skills_github_base: jian_skills::DEFAULT_GITHUB_BASE.to_owned(),
             local_machine: true,
             working: Working::default(),
@@ -541,6 +538,7 @@ impl AppState {
                 slots.clone(),
                 shutdown.clone(),
                 jian_channel_api::Backoff::DEFAULT,
+                jian_channel_api::ChannelRegistry::new(),
             ),
             db,
             slots,
@@ -747,8 +745,11 @@ pub fn router_with(state: AppState, extra: Router<AppState>) -> Router {
         )
         .route("/v1/channels/{id}", get(channel_routes::get))
         .route("/v1/channels/{id}/pairing", post(channel_routes::pair))
-        .route("/v1/channels/{id}/slack/install", post(slack::install))
-        .route("/v1/slack/oauth/callback", get(slack::oauth_callback))
+        .route("/v1/channels/{id}/connect", post(channel_connect::start))
+        .route(
+            "/v1/public/channel-callback/{kind}",
+            get(channel_connect::callback),
+        )
         .route(
             "/v1/channels/{id}/disconnect",
             post(channel_routes::disconnect),
@@ -844,11 +845,14 @@ pub fn router_with(state: AppState, extra: Router<AppState>) -> Router {
             )
             .layer(DefaultBodyLimit::max(channel_push::MAX_PUSH_BODY)),
     );
-    #[cfg(feature = "slack-events-api")]
+    #[cfg(feature = "channel-webhooks")]
     let public = public.merge(
         Router::new()
-            .route("/v1/public/slack/events", post(slack::events))
-            .layer(DefaultBodyLimit::max(slack::MAX_SLACK_BODY)),
+            .route(
+                "/v1/public/channel-events/{kind}",
+                post(channel_webhook::receive),
+            )
+            .layer(DefaultBodyLimit::max(channel_webhook::MAX_BODY)),
     );
     // A file is held in memory up to its limit, and the body is read by the handler, which
     // answers a clear 413 (the layer would answer plain text).

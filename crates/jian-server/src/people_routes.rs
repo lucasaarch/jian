@@ -49,8 +49,18 @@ fn request_view(request: &LinkRequest) -> IdentityRequestView {
     }
 }
 
-fn identity(body: &IdentityRequest) -> Identity {
-    Identity::new(&body.channel, &body.address)
+/// The identity `body` names, on a channel the gateway carries (or the panel).
+fn identity(app: &AppState, body: &IdentityRequest) -> Result<Identity, Refusal> {
+    let identity = Identity::new(&body.channel, &body.address);
+    if app.channels.knows_identity_channel(&identity.channel) {
+        Ok(identity)
+    } else {
+        Err(refuse(
+            StatusCode::BAD_REQUEST,
+            "invalid_input",
+            "that is not a channel this gateway carries",
+        ))
+    }
 }
 
 /// A role the caller may name: `known` or `blocked`.
@@ -103,7 +113,11 @@ pub(crate) async fn create(
 ) -> Result<(StatusCode, Json<PersonView>), Refusal> {
     let (ctx, agent) = agent_of(&app, &principal, id).await?;
     let role = body.role.as_deref().map(role).transpose()?;
-    let identities: Vec<Identity> = body.identities.iter().map(identity).collect();
+    let identities = body
+        .identities
+        .iter()
+        .map(|item| identity(&app, item))
+        .collect::<Result<Vec<_>, _>>()?;
     let person = app
         .db
         .create_person(
@@ -189,7 +203,7 @@ pub(crate) async fn add_identity(
     let person = PersonId::new(person);
     let added = app
         .db
-        .add_identity(&ctx, &agent, &person, &identity(&body))
+        .add_identity(&ctx, &agent, &person, &identity(&app, &body)?)
         .await
         .map_err(|e| failure(&e))?;
     if !added {

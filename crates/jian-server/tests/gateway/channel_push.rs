@@ -1,12 +1,12 @@
 //! A provider's push to `/v1/public/channels/{tenant}/{account}/webhook`: it enters with the
-//! channel's secret and nowhere else. Needs a build that can be reached from outside.
+//! secret the channel declared a header for, and nowhere else. Needs a build that can be reached from outside.
 #![cfg(feature = "channel-webhooks")]
 
 use std::sync::{Arc, Mutex};
 
 use futures_util::future::BoxFuture;
 use futures_util::stream::BoxStream;
-use jian_channel_api::fake::FakeChannel;
+use jian_channel_api::fake::{FakeChannel, FakeProvider};
 use jian_channel_api::{
     Channel, ChannelError, ChannelEvent, ChannelKind, ChatId, ConnectionState, Disconnect, Group,
     MediaRef, OutboundMessage, PairingMethod, Reaction, SentMessage,
@@ -16,7 +16,7 @@ use serde_json::json;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpStream;
 
-use super::channels::{call, named_agent};
+use super::channels::{TOKEN_KIND, call, named_agent, token_spec};
 use super::support::start;
 
 const SECRET: &str = "s3cret";
@@ -79,9 +79,7 @@ impl Channel for Pushing {
 }
 
 async fn post(addr: std::net::SocketAddr, path: &str, secret: Option<&str>) -> u16 {
-    let header = secret.map_or_else(String::new, |s| {
-        format!("X-Telegram-Bot-Api-Secret-Token: {s}\r\n")
-    });
+    let header = secret.map_or_else(String::new, |s| format!("X-Fake-Secret: {s}\r\n"));
     let body = "{\"update_id\":1}";
     let request = format!(
         "POST {path} HTTP/1.1\r\nHost: test\r\n{header}Content-Type: application/json\r\n\
@@ -105,19 +103,19 @@ async fn a_push_enters_only_with_the_channels_secret_and_only_in_its_own_workspa
     let url: Arc<Mutex<Option<String>>> = Arc::default();
     let taken: Arc<Mutex<Vec<Vec<u8>>>> = Arc::default();
     let (opened_url, opened_taken) = (url.clone(), taken.clone());
-    gateway.state.channels.register(
-        ChannelKind::Telegram,
-        Arc::new(move |_, _| {
+    gateway.state.channels.register(Arc::new(FakeProvider::new(
+        token_spec(TOKEN_KIND, false),
+        move |_| {
             Arc::new(Pushing {
-                inner: FakeChannel::new(ChannelKind::Telegram),
+                inner: FakeChannel::new(ChannelKind::new(TOKEN_KIND)),
                 url: opened_url.clone(),
                 taken: opened_taken.clone(),
             }) as Arc<dyn Channel>
-        }),
-    );
+        },
+    )));
     let admin = tenants.a.session.as_str();
     let agent = named_agent(&gateway, admin, "pear").await;
-    let body = json!({ "provider": "telegram", "token": "1:TOKEN-OF-THE-BOT" });
+    let body = json!({ "provider": TOKEN_KIND, "token": "1:TOKEN-OF-THE-BOT" });
     let (status, made) = call(
         &gateway,
         "POST",

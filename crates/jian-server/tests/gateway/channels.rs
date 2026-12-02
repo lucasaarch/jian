@@ -1,19 +1,18 @@
-//! A chat account through the routes: it is the workspace's own, an agent has one per provider,
-//! whoever is signed in to the home pairs or disconnects it and is shown the pairing code, and
-//! the code never leaks into an error.
+//! A chat account through the routes: it is the workspace's own, an agent has one per channel
+//! unless the channel declares several, whoever is signed in to the home pairs or disconnects it
+//! and is shown the pairing code, and the code never leaks into an error. Channels are fakes
+//! that declare what the real ones do: a credential, a secret header, several accounts.
 
-#[cfg(feature = "channels")]
-use std::sync::Arc;
 use std::time::Duration;
 
 #[cfg(feature = "channels")]
 use jian_channel_api::fake::FakeChannel;
 #[cfg(feature = "channels")]
-use jian_channel_api::{Channel, ChannelKind};
+use jian_channel_api::{ChannelSpec, CredentialSpec, IngressSpec};
 use serde_json::{Value, json};
 
 #[cfg(feature = "channels")]
-use super::support::start;
+use super::support::{FAKE_KIND, fake_provider, fake_spec, start, unavailable_provider};
 use super::support::{Gateway, http_request};
 
 #[cfg(feature = "channels")]
@@ -45,6 +44,45 @@ pub(super) async fn named_agent(gateway: &Gateway, token: &str, name: &str) -> S
     made["id"].as_str().unwrap().to_owned()
 }
 
+/// A channel that takes a bot-like token, which is optional, and has a push secret header.
+#[cfg(feature = "channels")]
+pub(super) const TOKEN_KIND: &str = "tokenchat";
+/// A channel that does not work without its token.
+#[cfg(feature = "channels")]
+const STRICT_KIND: &str = "strictchat";
+/// A channel that lets an agent hold several accounts, at different addresses.
+#[cfg(feature = "channels")]
+pub(super) const MANY_KIND: &str = "manychat";
+
+#[cfg(feature = "channels")]
+pub(super) fn token_spec(kind: &str, required: bool) -> ChannelSpec {
+    let mut spec = fake_spec(kind);
+    spec.credential = Some(CredentialSpec {
+        label: "bot token".to_owned(),
+        required,
+    });
+    spec.ingress = IngressSpec {
+        secret_header: Some("x-fake-secret".to_owned()),
+        webhook_headers: Vec::new(),
+    };
+    spec
+}
+
+/// Registers the four kinds, none of which can open a channel yet.
+#[cfg(feature = "channels")]
+fn register_declarations(gateway: &Gateway) {
+    let mut many = fake_spec(MANY_KIND);
+    many.multi_account = true;
+    for spec in [
+        fake_spec(FAKE_KIND),
+        token_spec(TOKEN_KIND, false),
+        token_spec(STRICT_KIND, true),
+        many,
+    ] {
+        gateway.state.channels.register(unavailable_provider(spec));
+    }
+}
+
 #[cfg(feature = "channels")]
 async fn state_of(gateway: &Gateway, token: &str, id: &str) -> (u16, Value) {
     call(gateway, "GET", &format!("/v1/channels/{id}"), token, None).await
@@ -54,16 +92,17 @@ async fn state_of(gateway: &Gateway, token: &str, id: &str) -> (u16, Value) {
 #[cfg(feature = "channels")]
 async fn a_channel_account_is_the_workspaces_own_and_paired_from_its_home() {
     let (gateway, tenants) = start(jian_server::Settings::default()).await;
+    register_declarations(&gateway);
     let admin = tenants.a.session.as_str();
     let member = tenants.a.session.as_str();
     let other = tenants.b.session.as_str();
     let agent = named_agent(&gateway, admin, "pear").await;
     let accounts = format!("/v1/agents/{agent}/channels");
-    let whatsapp = json!({ "provider": "whatsapp", "ownerAddress": "5511900000001" });
+    let plain = json!({ "provider": FAKE_KIND, "ownerAddress": "5511900000001" });
 
     // Another workspace finds no such agent.
     assert_eq!(
-        call(&gateway, "POST", &accounts, other, Some(whatsapp.clone()))
+        call(&gateway, "POST", &accounts, other, Some(plain.clone()))
             .await
             .0,
         404
@@ -75,51 +114,67 @@ async fn a_channel_account_is_the_workspaces_own_and_paired_from_its_home() {
         400
     );
 
-    let (status, made) = call(&gateway, "POST", &accounts, admin, Some(whatsapp.clone())).await;
+    let (status, made) = call(&gateway, "POST", &accounts, admin, Some(plain.clone())).await;
     assert_eq!(status, 201, "{made}");
     let id = made["id"].as_str().unwrap().to_owned();
     assert_eq!(made["status"], "needs_pairing");
     assert_eq!(made["agentId"], agent.as_str());
     // One account per agent and provider.
-    let (status, again) = call(&gateway, "POST", &accounts, admin, Some(whatsapp)).await;
+    let (status, again) = call(&gateway, "POST", &accounts, admin, Some(plain)).await;
     assert_eq!(status, 409, "{again}");
-    let telegram = json!({ "provider": "telegram" });
+    // A channel that declares no credential takes none.
+    let untokened = json!({ "provider": FAKE_KIND, "token": "1:TOKEN" });
     assert_eq!(
-        call(&gateway, "POST", &accounts, admin, Some(telegram))
-            .await
-            .0,
-        201
-    );
-    let no_discord_token = json!({ "provider": "discord" });
-    assert_eq!(
-        call(&gateway, "POST", &accounts, admin, Some(no_discord_token))
+        call(&gateway, "POST", &accounts, admin, Some(untokened))
             .await
             .0,
         400
     );
-    let discord = json!({ "provider": "discord", "token": "synthetic.discord.token" });
-    let (status, discord_account) = call(&gateway, "POST", &accounts, admin, Some(discord)).await;
-    assert_eq!(status, 201, "{discord_account}");
-    let discord_id = discord_account["id"].as_str().unwrap();
+    let optional = json!({ "provider": TOKEN_KIND });
+    assert_eq!(
+        call(&gateway, "POST", &accounts, admin, Some(optional))
+            .await
+            .0,
+        201
+    );
+    // A required credential must be there, and be one word.
+    let no_token = json!({ "provider": STRICT_KIND });
+    assert_eq!(
+        call(&gateway, "POST", &accounts, admin, Some(no_token))
+            .await
+            .0,
+        400
+    );
+    let two_words = json!({ "provider": STRICT_KIND, "token": "two words" });
+    assert_eq!(
+        call(&gateway, "POST", &accounts, admin, Some(two_words))
+            .await
+            .0,
+        400
+    );
+    let strict = json!({ "provider": STRICT_KIND, "token": "synthetic.strict.token" });
+    let (status, strict_account) = call(&gateway, "POST", &accounts, admin, Some(strict)).await;
+    assert_eq!(status, 201, "{strict_account}");
+    let strict_id = strict_account["id"].as_str().unwrap();
     let stored_token = gateway
         .db
         .channel_session(
             &tenants.a.ctx,
-            &jian_store::ChannelAccountId::new(discord_id),
+            &jian_store::ChannelAccountId::new(strict_id),
             "token",
         )
         .await
         .unwrap();
     assert_eq!(
         stored_token.as_deref(),
-        Some(b"synthetic.discord.token".as_slice())
+        Some(b"synthetic.strict.token".as_slice())
     );
     assert!(
         gateway
             .db
             .channel_session(
                 &tenants.b.ctx,
-                &jian_store::ChannelAccountId::new(discord_id),
+                &jian_store::ChannelAccountId::new(strict_id),
                 "token"
             )
             .await
@@ -127,64 +182,68 @@ async fn a_channel_account_is_the_workspaces_own_and_paired_from_its_home() {
             .is_none()
     );
 
-    // Slack uses one account per workspace installation, not one account per provider.
-    let slack = json!({ "provider": "slack" });
-    let (status, slack_first) = call(&gateway, "POST", &accounts, admin, Some(slack.clone())).await;
-    assert_eq!(status, 201, "{slack_first}");
-    let (status, slack_second) = call(&gateway, "POST", &accounts, admin, Some(slack)).await;
-    assert_eq!(status, 201, "{slack_second}");
-    let slack_first = jian_store::ChannelAccountId::new(slack_first["id"].as_str().unwrap());
-    let slack_second = jian_store::ChannelAccountId::new(slack_second["id"].as_str().unwrap());
+    // A channel that declares several accounts has one per address, not one per agent.
+    let many = json!({ "provider": MANY_KIND });
+    let (status, many_first) = call(&gateway, "POST", &accounts, admin, Some(many.clone())).await;
+    assert_eq!(status, 201, "{many_first}");
+    let (status, many_second) = call(&gateway, "POST", &accounts, admin, Some(many)).await;
+    assert_eq!(status, 201, "{many_second}");
+    let many_first = jian_store::ChannelAccountId::new(many_first["id"].as_str().unwrap());
+    let many_second = jian_store::ChannelAccountId::new(many_second["id"].as_str().unwrap());
     assert!(
         gateway
             .db
-            .bind_channel_address(&tenants.a.ctx, &slack_first, "T-SYNTHETIC-ONE")
+            .bind_channel_address(&tenants.a.ctx, &many_first, "T-SYNTHETIC-ONE")
             .await
             .unwrap()
     );
     assert!(
         gateway
             .db
-            .bind_channel_address(&tenants.a.ctx, &slack_second, "T-SYNTHETIC-TWO")
+            .bind_channel_address(&tenants.a.ctx, &many_second, "T-SYNTHETIC-TWO")
             .await
             .unwrap()
     );
-    let (status, slack_duplicate) = call(
+    let (status, many_duplicate) = call(
         &gateway,
         "POST",
         &accounts,
         admin,
-        Some(json!({ "provider": "slack" })),
+        Some(json!({ "provider": MANY_KIND })),
     )
     .await;
-    assert_eq!(status, 201, "{slack_duplicate}");
-    let slack_duplicate =
-        jian_store::ChannelAccountId::new(slack_duplicate["id"].as_str().unwrap());
+    assert_eq!(status, 201, "{many_duplicate}");
+    let many_duplicate = jian_store::ChannelAccountId::new(many_duplicate["id"].as_str().unwrap());
     assert!(matches!(
         gateway
             .db
-            .bind_channel_address(&tenants.a.ctx, &slack_duplicate, "T-SYNTHETIC-ONE")
+            .bind_channel_address(&tenants.a.ctx, &many_duplicate, "T-SYNTHETIC-ONE")
             .await,
         Err(jian_store::StoreError::Conflict(_))
     ));
     gateway
         .db
-        .put_channel_session(&tenants.a.ctx, &slack_first, "token", b"xoxb.synthetic.one")
+        .put_channel_session(
+            &tenants.a.ctx,
+            &many_first,
+            "token",
+            b"synthetic.session.one",
+        )
         .await
         .unwrap();
     assert_eq!(
         gateway
             .db
-            .channel_session(&tenants.a.ctx, &slack_first, "token")
+            .channel_session(&tenants.a.ctx, &many_first, "token")
             .await
             .unwrap()
             .as_deref(),
-        Some(b"xoxb.synthetic.one".as_slice())
+        Some(b"synthetic.session.one".as_slice())
     );
     assert!(
         gateway
             .db
-            .channel_session(&tenants.b.ctx, &slack_first, "token")
+            .channel_session(&tenants.b.ctx, &many_first, "token")
             .await
             .unwrap()
             .is_none()
@@ -192,7 +251,7 @@ async fn a_channel_account_is_the_workspaces_own_and_paired_from_its_home() {
     assert_eq!(
         gateway
             .db
-            .slack_accounts_in_workspace(&tenants.a.ctx, "T-SYNTHETIC-ONE")
+            .channel_accounts_by_address(&tenants.a.ctx, MANY_KIND, "T-SYNTHETIC-ONE")
             .await
             .unwrap()
             .len(),
@@ -224,7 +283,7 @@ async fn a_channel_account_is_the_workspaces_own_and_paired_from_its_home() {
     // Whoever is signed in to the home sees the account.
     assert_eq!(state_of(&gateway, member, &id).await.0, 200);
 
-    // This build has no provider yet.
+    // This build cannot open the channel yet.
     assert_eq!(
         call(&gateway, "POST", &pairing, admin, Some(qr.clone()))
             .await
@@ -233,12 +292,11 @@ async fn a_channel_account_is_the_workspaces_own_and_paired_from_its_home() {
     );
 
     // With one, pairing answers at once and the code is shown to the home.
-    let fake = FakeChannel::new(ChannelKind::Whatsapp);
-    let opener = fake.clone();
-    gateway.state.channels.register(
-        ChannelKind::Whatsapp,
-        Arc::new(move |_, _| Arc::new(opener.clone()) as Arc<dyn Channel>),
-    );
+    let fake = FakeChannel::new(jian_channel_api::ChannelKind::new(FAKE_KIND));
+    gateway
+        .state
+        .channels
+        .register(fake_provider(fake_spec(FAKE_KIND), &fake));
     let phone = json!({ "method": "code", "phone": "12" });
     let (status, refused) = call(&gateway, "POST", &pairing, admin, Some(phone)).await;
     assert_eq!(status, 400, "{refused}");

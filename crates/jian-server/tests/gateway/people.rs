@@ -14,13 +14,15 @@ use serde_json::json;
 
 use super::channel_hub::{Rig, eventually, hub, quick};
 use super::channels::{call, named_agent};
-use super::support::Gateway;
-use super::support::start;
+use super::support::{FAKE_KIND, Gateway, fake_provider, fake_spec, start};
 
-const OWNER: &str = "5511900000001@s.whatsapp.net";
-const STRANGER: &str = "5511911110000@s.whatsapp.net";
-const STRANGER_TWO: &str = "5511911110002@s.whatsapp.net";
-const STRANGER_THREE: &str = "5511911110003@s.whatsapp.net";
+const OTHER_KIND: &str = "otherchat";
+const THIRD_KIND: &str = "thirdchat";
+
+const OWNER: &str = "5511900000001@fakechat.test";
+const STRANGER: &str = "5511911110000@fakechat.test";
+const STRANGER_TWO: &str = "5511911110002@fakechat.test";
+const STRANGER_THREE: &str = "5511911110003@fakechat.test";
 
 fn text_from(chat: &str, id: &str, text: &str) -> ChannelEvent {
     ChannelEvent::Message(InboundMessage {
@@ -49,11 +51,46 @@ fn a_strangers_run_has_the_one_tool_that_tells_the_creator_and_no_data_tool() {
 }
 
 #[tokio::test]
+async fn the_people_tools_name_the_channels_the_gateway_carries_and_what_each_declared() {
+    let gateway = Gateway::start(jian_server::Settings::default()).await;
+    let fake = FakeChannel::new(ChannelKind::new(FAKE_KIND));
+    let hub = hub(&gateway, quick(), &fake);
+    let mut spec = fake_spec("helpchat");
+    spec.help = Some("Someone must write first.".to_owned());
+    hub.register(fake_provider(spec, &fake));
+
+    let tools = people_tools(Some(hub));
+    let create = tools
+        .iter()
+        .find(|tool| tool.name() == "person_create")
+        .unwrap();
+    let description = create.spec().description;
+    assert!(
+        description.contains("channel is fakechat, helpchat or jian"),
+        "{description}"
+    );
+    assert!(
+        description.contains("On helpchat: Someone must write first."),
+        "{description}"
+    );
+    // A channel that declared nothing adds nothing.
+    assert!(!description.contains("On fakechat"), "{description}");
+    // With no hub, the panel is the only channel there is to name.
+    let bare = people_tools(None);
+    let create = bare
+        .iter()
+        .find(|tool| tool.name() == "person_create")
+        .unwrap();
+    assert!(create.spec().description.contains("channel is jian"));
+    gateway.stop().await;
+}
+
+#[tokio::test]
 async fn a_stranger_gets_a_limited_run_and_the_creator_is_told_once() {
     let gateway = Gateway::start(jian_server::Settings::default()).await;
     let tenants = TwoTenants::seed(&gateway.db).await;
     let rig = Rig::new(&gateway, &tenants).await;
-    let fake = FakeChannel::new(ChannelKind::Whatsapp);
+    let fake = FakeChannel::new(ChannelKind::new(FAKE_KIND));
     let hub = hub(&gateway, quick(), &fake);
     assert_eq!(hub.reconcile().await.unwrap(), 1);
     eventually("the connection", async || fake.connections().len() == 1).await;
@@ -72,7 +109,7 @@ async fn a_stranger_gets_a_limited_run_and_the_creator_is_told_once() {
                 &rig.ctx,
                 &rig.account,
                 STRANGER,
-                "whatsapp: zed",
+                "fakechat: zed",
                 ("zed", "Zed"),
             )
             .await
@@ -104,7 +141,7 @@ async fn a_stranger_gets_a_limited_run_and_the_creator_is_told_once() {
             &rig.ctx,
             &rig.account,
             STRANGER,
-            "whatsapp: zed",
+            "fakechat: zed",
             ("zed", "Zed"),
         )
         .await
@@ -142,7 +179,7 @@ async fn runs_of(gateway: &Gateway, rig: &Rig, chat: &str) -> Vec<Run> {
 async fn chat_of(gateway: &Gateway, rig: &Rig, chat: &str) -> ThreadId {
     gateway
         .db
-        .open_channel_thread(&rig.ctx, &rig.account, chat, "whatsapp: Zed", (chat, "Zed"))
+        .open_channel_thread(&rig.ctx, &rig.account, chat, "fakechat: Zed", (chat, "Zed"))
         .await
         .unwrap()
 }
@@ -152,7 +189,7 @@ async fn a_stranger_costs_a_few_runs_an_hour_and_the_creator_is_told_once_howeve
     let gateway = Gateway::start(jian_server::Settings::default()).await;
     let tenants = TwoTenants::seed(&gateway.db).await;
     let rig = Rig::new(&gateway, &tenants).await;
-    let fake = FakeChannel::new(ChannelKind::Whatsapp);
+    let fake = FakeChannel::new(ChannelKind::new(FAKE_KIND));
     let hub = hub(&gateway, quick(), &fake);
     // Two a sender, three for the agent, in a window short enough to wait out.
     hub.set_stranger_limits(StrangerLimits {
@@ -237,7 +274,7 @@ async fn only_the_creator_confirms_a_new_identity_through_the_chat() {
     let gateway = Gateway::start(jian_server::Settings::default()).await;
     let tenants = TwoTenants::seed(&gateway.db).await;
     let rig = Rig::new(&gateway, &tenants).await;
-    let fake = FakeChannel::new(ChannelKind::Whatsapp);
+    let fake = FakeChannel::new(ChannelKind::new(FAKE_KIND));
     let hub = hub(&gateway, quick(), &fake);
     assert_eq!(hub.reconcile().await.unwrap(), 1);
     eventually("the connection", async || fake.connections().len() == 1).await;
@@ -251,7 +288,7 @@ async fn only_the_creator_confirms_a_new_identity_through_the_chat() {
             &rig.ctx,
             &rig.agent,
             &ana.id,
-            &Identity::new("whatsapp", STRANGER),
+            &Identity::new(FAKE_KIND, STRANGER),
             "run:test",
         )
         .await
@@ -288,6 +325,12 @@ async fn only_the_creator_confirms_a_new_identity_through_the_chat() {
 #[tokio::test]
 async fn the_people_of_an_agent_are_invisible_to_other_agents_and_other_workspaces() {
     let (gateway, tenants) = start(jian_server::Settings::default()).await;
+    for kind in [FAKE_KIND, OTHER_KIND] {
+        gateway.state.channels.register(fake_provider(
+            fake_spec(kind),
+            &FakeChannel::new(ChannelKind::new(kind)),
+        ));
+    }
     let admin = tenants.a.session.as_str();
     let member = tenants.a.session.as_str();
     let other = tenants.b.session.as_str();
@@ -299,7 +342,7 @@ async fn the_people_of_an_agent_are_invisible_to_other_agents_and_other_workspac
     let body = json!({
         "name": "Ana",
         "role": "known",
-        "identities": [{ "channel": "whatsapp", "address": "5511922220000" }]
+        "identities": [{ "channel": FAKE_KIND, "address": "5511922220000" }]
     });
     let (status, made) = call(&gateway, "POST", &people, admin, Some(body.clone())).await;
     assert_eq!(status, 201, "{made}");
@@ -322,8 +365,19 @@ async fn the_people_of_an_agent_are_invisible_to_other_agents_and_other_workspac
         409
     );
 
-    let address = "/identities/whatsapp/5511922220000";
-    let identity = json!({ "channel": "telegram", "address": "42" });
+    // A channel the gateway does not carry is refused, not stored.
+    let unknown = json!({
+        "name": "Bo",
+        "identities": [{ "channel": "nosuchchat", "address": "1" }]
+    });
+    assert_eq!(
+        call(&gateway, "POST", &people, admin, Some(unknown))
+            .await
+            .0,
+        400
+    );
+    let address = format!("/identities/{FAKE_KIND}/5511922220000");
+    let identity = json!({ "channel": OTHER_KIND, "address": "42" });
     let requests = format!("/v1/agents/{agent}/identity-requests");
     // Another workspace finds no such agent at all.
     for (method, path, payload) in [
@@ -365,7 +419,7 @@ async fn the_people_of_an_agent_are_invisible_to_other_agents_and_other_workspac
             ctx,
             &agent_id,
             &person,
-            &Identity::new("telegram", "42"),
+            &Identity::new(OTHER_KIND, "42"),
             "run:t",
         )
         .await
@@ -386,7 +440,7 @@ async fn the_people_of_an_agent_are_invisible_to_other_agents_and_other_workspac
             ctx,
             &agent_id,
             &person,
-            &Identity::new("slack", "U1"),
+            &Identity::new(THIRD_KIND, "U1"),
             "run:t",
         )
         .await

@@ -1,5 +1,6 @@
-//! The contract between the gateway and a chat provider (`WhatsApp`, Telegram, Discord, Slack,
-//! Teams): one [`Channel`] is one signed-in account of one agent.
+//! The contract between the gateway and a chat provider: one [`Channel`] is one signed-in
+//! account of one agent. The set of channels is open: each one is a [`ChannelProvider`] that a
+//! binary puts in a [`ChannelRegistry`] and hands to the gateway, which names none of them.
 //!
 //! This crate is only the contract: ids, messages, events, errors and the trait. It does no IO
 //! and names no provider's crate, so a provider can change how it is built (a Rust library today,
@@ -17,66 +18,32 @@ mod event;
 #[cfg(feature = "fake")]
 pub mod fake;
 mod ids;
+mod kind;
 mod message;
+mod provider;
+mod registry;
 mod session;
+mod spec;
 
 use futures_util::future::BoxFuture;
 use futures_util::stream::BoxStream;
-use serde::{Deserialize, Serialize};
 
 pub use backoff::Backoff;
 pub use error::ChannelError;
 pub use event::{ChannelEvent, ConnectionState, PairingMethod, PairingPrompt};
 pub use ids::{ChatId, MediaRef, MessageId, ParticipantId};
+pub use kind::ChannelKind;
 pub use message::{
     ChatKind, Group, InboundBody, InboundMessage, MAX_MEDIA_BYTES, MediaInfo, MediaKind,
     OutboundContent, OutboundMessage, Participant, Reaction, SentMessage,
 };
+pub use provider::{
+    ChannelConnect, ChannelInstall, ChannelProvider, ChannelWebhook, ConnectFinish, ConnectStart,
+    MAX_WEBHOOK_BODY, Started, WebhookDelivery, WebhookOutcome, WebhookRequest,
+};
+pub use registry::ChannelRegistry;
 pub use session::SessionStore;
-
-/// The providers a channel can be for.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum ChannelKind {
-    /// `WhatsApp`, as a linked device.
-    Whatsapp,
-    /// Telegram bot.
-    Telegram,
-    /// Discord bot.
-    Discord,
-    /// Slack app.
-    Slack,
-    /// Microsoft Teams bot.
-    Teams,
-}
-
-impl ChannelKind {
-    /// The name stored and shown: lowercase, stable.
-    #[must_use]
-    pub fn as_str(self) -> &'static str {
-        match self {
-            Self::Whatsapp => "whatsapp",
-            Self::Telegram => "telegram",
-            Self::Discord => "discord",
-            Self::Slack => "slack",
-            Self::Teams => "teams",
-        }
-    }
-
-    /// The kind called `name`, when there is one.
-    #[must_use]
-    pub fn parse(name: &str) -> Option<Self> {
-        [
-            Self::Whatsapp,
-            Self::Telegram,
-            Self::Discord,
-            Self::Slack,
-            Self::Teams,
-        ]
-        .into_iter()
-        .find(|kind| kind.as_str() == name)
-    }
-}
+pub use spec::{ChannelSpec, CredentialSpec, IngressSpec};
 
 /// What a disconnect does to the session.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

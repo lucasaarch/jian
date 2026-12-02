@@ -5,7 +5,7 @@
  */
 export type IdentityView = { 
 /**
- * `whatsapp`, `telegram`, `discord`, `slack`, `teams` or `jian`.
+ * A registered channel's name, or `jian`.
  */
 channel: string, 
 /**

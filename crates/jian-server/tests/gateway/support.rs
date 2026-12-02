@@ -219,6 +219,7 @@ impl Gateway {
                 keeper.ownership(),
                 stop.clone(),
                 jian_channel_api::Backoff::DEFAULT,
+                jian_channel_api::ChannelRegistry::new(),
             ),
         };
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
@@ -719,4 +720,30 @@ pub async fn http_bytes(
     let head = String::from_utf8_lossy(&answer[..split]).into_owned();
     let status = head.split(' ').nth(1).unwrap().parse().unwrap();
     (status, head, answer[split + 4..].to_vec())
+}
+
+/// The name the tests give a channel that needs nothing: no credential, one account per agent.
+pub const FAKE_KIND: &str = "fakechat";
+
+/// A channel's declarations, for a test's fake.
+pub fn fake_spec(kind: &str) -> jian_channel_api::ChannelSpec {
+    jian_channel_api::ChannelSpec::new(jian_channel_api::ChannelKind::new(kind))
+}
+
+/// A channel of `kind` whose every account is `fake`, declaring `spec`.
+pub fn fake_provider(
+    spec: jian_channel_api::ChannelSpec,
+    fake: &jian_channel_api::fake::FakeChannel,
+) -> Arc<dyn jian_channel_api::ChannelProvider> {
+    Arc::new(jian_channel_api::fake::FakeProvider::sharing(
+        spec,
+        fake.clone(),
+    ))
+}
+
+/// A channel that is registered but cannot open here.
+pub fn unavailable_provider(
+    spec: jian_channel_api::ChannelSpec,
+) -> Arc<dyn jian_channel_api::ChannelProvider> {
+    Arc::new(jian_channel_api::fake::FakeProvider::unavailable(spec))
 }

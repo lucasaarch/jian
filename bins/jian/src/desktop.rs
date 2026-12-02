@@ -7,9 +7,7 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use anyhow::Context as _;
-use jian_channel_api::Backoff;
-#[cfg(feature = "channels")]
-use jian_channel_api::ChannelKind;
+use jian_channel_api::{Backoff, ChannelRegistry};
 use jian_exec::Executor;
 use jian_server::{
     AGENT_WAKE_KIND, AccountModels, AgentRunner, AgentWaker, AppState, ChannelHub, EventBus,
@@ -25,10 +23,10 @@ use jian_store::{
 use tokio::sync::oneshot;
 use tokio_util::sync::CancellationToken;
 
+#[cfg(feature = "channel-webhooks")]
+use jian_server::{CHANNEL_WEBHOOK_KIND, ChannelWebhookHandler};
 #[cfg(feature = "plugin-webhooks")]
 use jian_server::{PLUGIN_WEBHOOK_KIND, PluginWebhookHandler};
-#[cfg(feature = "slack-events-api")]
-use jian_server::{SLACK_EVENT_KIND, SlackEventHandler};
 
 /// How long requests and jobs may drain after the host asks the gateway to stop.
 const DRAIN_DEADLINE: Duration = Duration::from_secs(8);
@@ -174,17 +172,15 @@ pub fn job_registry(
     plugins: jian_server::Plugins,
 ) -> JobRegistry {
     let registry = crate::debug_jobs::registry();
-    #[cfg(feature = "slack-events-api")]
+    #[cfg(feature = "channel-webhooks")]
     let registry = if let Some(chat) = chat {
         registry.register(
-            SLACK_EVENT_KIND,
-            Arc::new(SlackEventHandler::new(chat.clone())),
+            CHANNEL_WEBHOOK_KIND,
+            Arc::new(ChannelWebhookHandler::new(chat.clone())),
         )
     } else {
         registry
     };
-    #[cfg(not(feature = "slack-events-api"))]
-    let _ = chat;
     // The same plugins the runs get, so a delivery is handled by what the runs would use.
     #[cfg(feature = "plugin-webhooks")]
     let registry = registry.register(
@@ -230,12 +226,21 @@ fn zone() -> String {
         .to_owned()
 }
 
+/// What the binary wires into the server: its knobs, and the channels it carries (the server
+/// names none of them).
+pub struct Wiring {
+    /// The server's settings.
+    pub settings: Settings,
+    /// The chat channels of this build.
+    pub channels: ChannelRegistry,
+}
+
 /// Serves until the supplied host signal resolves, then drains leases, channels, jobs, and sockets.
 pub async fn serve<F>(
     addr: &str,
     database: &Arc<Database>,
     owner_source: &crate::owner_token::Source,
-    settings: Settings,
+    wiring: Wiring,
     data_dir: &Path,
     browser: &crate::browser_flags::BrowserFlags,
     shutdown: F,
@@ -243,6 +248,7 @@ pub async fn serve<F>(
 where
     F: Future<Output = ()> + Send,
 {
+    let Wiring { settings, channels } = wiring;
     let listener = tokio::net::TcpListener::bind(addr)
         .await
         .with_context(|| format!("cannot listen on {addr}"))?;
@@ -299,32 +305,8 @@ where
         slots.clone(),
         closing.clone(),
         Backoff::DEFAULT,
+        channels,
     );
-    #[cfg(feature = "channels")]
-    {
-        chat.register(
-            ChannelKind::Whatsapp,
-            Arc::new(|_, store| jian_channel_whatsapp::open(store)),
-        );
-        chat.register(
-            ChannelKind::Telegram,
-            Arc::new(|_, store| {
-                jian_channel_telegram::open(store, jian_channel_telegram::TelegramConfig::default())
-            }),
-        );
-        chat.register(
-            ChannelKind::Discord,
-            Arc::new(|_, store| {
-                jian_channel_discord::open(store, jian_channel_discord::DiscordConfig::default())
-            }),
-        );
-        if let Some(slack_config) = settings.slack.clone() {
-            chat.register(
-                ChannelKind::Slack,
-                Arc::new(move |_, store| jian_channel_slack::open(store, slack_config.clone())),
-            );
-        }
-    }
     #[cfg(feature = "channel-webhooks")]
     if let Some(url) = &settings.public_url {
         chat.push_through(url.clone());
@@ -360,10 +342,10 @@ where
     state.channels = chat;
     // The same ones, so an account that was just tried is ready for its first run.
     state.plugins = plugins;
-    let channels = state.channels.clone();
+    let chat = state.channels.clone();
     #[cfg(feature = "channels")]
     let reconciling = tokio::spawn({
-        let (channels, ticking) = (channels.clone(), ticking.clone());
+        let (channels, ticking) = (chat.clone(), ticking.clone());
         async move {
             loop {
                 if let Err(error) = channels.reconcile().await {
@@ -433,7 +415,7 @@ where
     if let Some(screen) = screen {
         let _ = screen.await;
     }
-    channels.shutdown().await;
+    chat.shutdown().await;
     let stopped = runner.shutdown(jobs_until).await;
     if let Some(browsers) = &browsers {
         browsers.shutdown().await;
@@ -503,7 +485,13 @@ pub async fn run_desktop_gateway(
                 "127.0.0.1:4410",
                 &database,
                 &owner_source,
-                settings,
+                Wiring {
+                    settings,
+                    #[cfg(feature = "channels")]
+                    channels: crate::channels::registry(None),
+                    #[cfg(not(feature = "channels"))]
+                    channels: ChannelRegistry::new(),
+                },
                 &data_dir,
                 &browser,
                 shutdown.cancelled_owned(),

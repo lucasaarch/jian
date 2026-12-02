@@ -16,7 +16,9 @@ mod wire;
 
 use std::sync::Arc;
 
-use jian_channel_api::{Channel, SessionStore};
+use jian_channel_api::{
+    Channel, ChannelKind, ChannelProvider, ChannelSpec, CredentialSpec, SessionStore,
+};
 
 pub use channel::DiscordChannel;
 
@@ -39,4 +41,36 @@ impl Default for DiscordConfig {
 #[must_use]
 pub fn open(store: Arc<dyn SessionStore>, config: DiscordConfig) -> Arc<dyn Channel> {
     Arc::new(DiscordChannel::new(store, config))
+}
+
+/// The name Discord is registered under.
+pub const KIND: &str = "discord";
+
+/// Discord as a registrable channel: an account is its bot token.
+pub struct DiscordProvider {
+    spec: ChannelSpec,
+    config: DiscordConfig,
+}
+
+impl DiscordProvider {
+    /// The provider for bots reached through `config`.
+    #[must_use]
+    pub fn new(config: DiscordConfig) -> Self {
+        let mut spec = ChannelSpec::new(ChannelKind::new(KIND));
+        spec.credential = Some(CredentialSpec {
+            label: "bot token".to_owned(),
+            required: true,
+        });
+        Self { spec, config }
+    }
+}
+
+impl ChannelProvider for DiscordProvider {
+    fn spec(&self) -> &ChannelSpec {
+        &self.spec
+    }
+
+    fn open(&self, store: Arc<dyn SessionStore>) -> Option<Arc<dyn Channel>> {
+        Some(open(store, self.config.clone()))
+    }
 }

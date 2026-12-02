@@ -2,6 +2,7 @@
 
 use std::sync::{Arc, Mutex, PoisonError, Weak};
 
+use crate::KIND;
 use futures_util::future::BoxFuture;
 use futures_util::stream::{self, BoxStream, StreamExt};
 use jian_channel_api::{
@@ -318,7 +319,7 @@ impl DiscordChannel {
 
 impl Channel for DiscordChannel {
     fn kind(&self) -> ChannelKind {
-        ChannelKind::Discord
+        ChannelKind::new(KIND)
     }
 
     fn state(&self) -> ConnectionState {

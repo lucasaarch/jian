@@ -2,6 +2,7 @@
 
 use std::sync::{Arc, Mutex, PoisonError};
 
+use crate::KIND;
 use futures_util::future::BoxFuture;
 use futures_util::stream::{self, BoxStream, StreamExt};
 use jian_channel_api::{
@@ -170,7 +171,7 @@ impl WhatsappChannel {
 
 impl Channel for WhatsappChannel {
     fn kind(&self) -> ChannelKind {
-        ChannelKind::Whatsapp
+        ChannelKind::new(KIND)
     }
 
     fn state(&self) -> ConnectionState {

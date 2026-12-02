@@ -31,7 +31,7 @@ mod redact;
 
 use std::sync::Arc;
 
-use jian_channel_api::{Channel, SessionStore};
+use jian_channel_api::{Channel, ChannelKind, ChannelProvider, ChannelSpec, SessionStore};
 
 pub use backend::SessionBackend;
 pub use channel::WhatsappChannel;
@@ -41,4 +41,38 @@ pub use redact::{install as install_log_redaction, redact};
 #[must_use]
 pub fn open(store: Arc<dyn SessionStore>) -> Arc<dyn Channel> {
     Arc::new(WhatsappChannel::new(store))
+}
+
+/// The name `WhatsApp` is registered under.
+pub const KIND: &str = "whatsapp";
+
+/// `WhatsApp` as a registrable channel: linked by pairing, one account per agent.
+pub struct WhatsappProvider {
+    spec: ChannelSpec,
+}
+
+impl WhatsappProvider {
+    /// The provider.
+    #[must_use]
+    pub fn new() -> Self {
+        Self {
+            spec: ChannelSpec::new(ChannelKind::new(KIND)),
+        }
+    }
+}
+
+impl Default for WhatsappProvider {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl ChannelProvider for WhatsappProvider {
+    fn spec(&self) -> &ChannelSpec {
+        &self.spec
+    }
+
+    fn open(&self, store: Arc<dyn SessionStore>) -> Option<Arc<dyn Channel>> {
+        Some(open(store))
+    }
 }

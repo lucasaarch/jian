@@ -22,10 +22,10 @@
 //!
 //! # What is not here
 //!
-//! A provider itself. [`ChannelHub::register`] takes, per provider, a function that makes the
-//! [`Channel`] of an account, given the account's [`SessionStore`] (its keys, sealed in the
-//! database and visible to that account alone); a build with none for a provider answers
-//! [`HubError::NoProvider`].
+//! A provider itself. The hub is given a [`ChannelRegistry`]; each [`ChannelProvider`] in it makes
+//! the [`Channel`] of an account, given the account's [`SessionStore`] (its keys, sealed in the
+//! database and visible to that account alone). A name the registry does not hold, or a provider
+//! that cannot open here, answers [`HubError::NoProvider`].
 //! A pairing code is kept in memory for whoever asks for the account's state, and nowhere else:
 //! not in the database, not in a log line, not in a `{:?}`.
 
@@ -33,8 +33,8 @@ use std::collections::HashMap;
 use std::sync::{Arc, Mutex, PoisonError, RwLock};
 
 use jian_channel_api::{
-    Backoff, Channel, ChannelError, ChannelKind, ConnectionState, Disconnect, PairingMethod,
-    PairingPrompt, SentMessage, SessionStore,
+    Backoff, Channel, ChannelError, ChannelProvider, ChannelRegistry, ConnectionState, Disconnect,
+    PairingMethod, PairingPrompt, SentMessage, SessionStore,
 };
 use jian_store::{
     AgentId, ChannelAccount, ChannelAccountId, ChannelStatus, Database, StoreError, TenantCtx,
@@ -53,11 +53,6 @@ mod people;
 
 pub use people::StrangerLimits;
 pub(crate) use people::creator_text;
-
-/// Makes the [`Channel`] of an account, keeping its session in the store it is given. It only
-/// builds the object; connecting is the task's.
-pub type ChannelOpener =
-    Arc<dyn Fn(&ChannelAccount, Arc<dyn SessionStore>) -> Arc<dyn Channel> + Send + Sync>;
 
 /// Why the hub could not do what it was asked.
 #[derive(Debug, thiserror::Error)]
@@ -82,6 +77,8 @@ pub(crate) struct Live {
     pub(crate) channel: Arc<dyn Channel>,
     /// Ends the task. Cancelled by a disconnect, or by the shutdown.
     pub(crate) cancel: CancellationToken,
+    /// The header the channel declared for the secret of its pushed deliveries.
+    pub(crate) secret_header: Option<String>,
     /// What the task does to the session on its way out.
     pub(crate) how: Mutex<Disconnect>,
     /// The code the person must be shown now.
@@ -96,7 +93,7 @@ pub(crate) struct Inner {
     pub(crate) slots: SlotOwnership,
     pub(crate) backoff: Backoff,
     closing: CancellationToken,
-    openers: RwLock<HashMap<ChannelKind, ChannelOpener>>,
+    registry: RwLock<ChannelRegistry>,
     pub(crate) running: Mutex<HashMap<Key, Arc<Live>>>,
     pub(crate) stranger_limits: Mutex<StrangerLimits>,
     /// Where a provider that can push is told to push. Only a build that can be reached from
@@ -117,14 +114,16 @@ fn locked<T>(mutex: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
 }
 
 impl ChannelHub {
-    /// A hub with no providers, holding connections only for the tenants `slots` serves. Every
-    /// task ends when `closing` is cancelled. `backoff` is the wait between reconnects.
+    /// A hub for the channels in `registry`, holding connections only for the tenants `slots`
+    /// serves. Every task ends when `closing` is cancelled. `backoff` is the wait between
+    /// reconnects.
     #[must_use]
     pub fn new(
         db: Arc<Database>,
         slots: SlotOwnership,
         closing: CancellationToken,
         backoff: Backoff,
+        registry: ChannelRegistry,
     ) -> Self {
         Self {
             inner: Arc::new(Inner {
@@ -132,7 +131,7 @@ impl ChannelHub {
                 slots,
                 backoff,
                 closing,
-                openers: RwLock::default(),
+                registry: RwLock::new(registry),
                 running: Mutex::default(),
                 stranger_limits: Mutex::default(),
                 #[cfg(feature = "channel-webhooks")]
@@ -146,6 +145,20 @@ impl ChannelHub {
     #[cfg(feature = "channel-webhooks")]
     pub fn push_through(&self, url: crate::PublicUrl) {
         *locked(&self.inner.public_url) = Some(url);
+    }
+
+    /// The header the secret of a delivery pushed for this account travels in, as its channel
+    /// declared it. `None` when this instance does not hold the account, or its channel has no
+    /// secret.
+    #[must_use]
+    pub fn secret_header_of(
+        &self,
+        tenant: &TenantId,
+        account: &ChannelAccountId,
+    ) -> Option<String> {
+        locked(&self.inner.running)
+            .get(&(tenant.clone(), account.clone()))
+            .and_then(|live| live.secret_header.clone())
     }
 
     /// Hands the channel of an account the delivery its provider pushed. It enters like anything
@@ -171,8 +184,8 @@ impl ChannelHub {
     }
 
     /// Delivers a webhook already authenticated by the public ingress and queued for this
-    /// tenant's slot. Only the durable provider-webhook handler calls this path.
-    #[cfg(feature = "slack-events-api")]
+    /// tenant's slot. Only the durable channel-webhook handler calls this path.
+    #[cfg(feature = "channel-webhooks")]
     pub(crate) async fn push_verified(
         &self,
         tenant: &TenantId,
@@ -186,37 +199,92 @@ impl ChannelHub {
         live.channel.receive_verified_push(body).await
     }
 
-    /// Says how an account of `kind` is connected, replacing what was said before.
-    pub fn register(&self, kind: ChannelKind, opener: ChannelOpener) {
-        self.inner
-            .openers
+    /// Adds a channel, replacing one of the same name. The binary gives the hub its channels
+    /// when it builds it; this is for what is added to a running hub, which a test does.
+    pub fn register(&self, provider: Arc<dyn ChannelProvider>) {
+        let mut registry = self
+            .inner
+            .registry
             .write()
-            .unwrap_or_else(PoisonError::into_inner)
-            .insert(kind, opener);
+            .unwrap_or_else(PoisonError::into_inner);
+        *registry = std::mem::take(&mut *registry).with(provider);
     }
 
-    /// Whether this build can connect accounts of `provider`.
+    /// The channel registered as `name`.
+    #[must_use]
+    pub fn provider(&self, name: &str) -> Option<Arc<dyn ChannelProvider>> {
+        self.inner
+            .registry
+            .read()
+            .unwrap_or_else(PoisonError::into_inner)
+            .get(name)
+            .cloned()
+    }
+
+    /// The registered names, in order.
+    #[must_use]
+    pub fn provider_names(&self) -> Vec<String> {
+        self.inner
+            .registry
+            .read()
+            .unwrap_or_else(PoisonError::into_inner)
+            .names()
+            .into_iter()
+            .map(str::to_owned)
+            .collect()
+    }
+
+    /// Whether `provider` is registered. A registered channel may still be unable to open here
+    /// (its app was never set up), which [`HubError::NoProvider`] reports at connect.
     #[must_use]
     pub fn provides(&self, provider: &str) -> bool {
-        ChannelKind::parse(provider).is_some_and(|kind| {
-            self.inner
-                .openers
-                .read()
-                .unwrap_or_else(PoisonError::into_inner)
-                .contains_key(&kind)
-        })
+        self.provider(provider).is_some()
     }
 
-    fn opener(&self, provider: &str) -> Result<ChannelOpener, HubError> {
-        ChannelKind::parse(provider)
-            .and_then(|kind| {
-                self.inner
-                    .openers
-                    .read()
-                    .unwrap_or_else(PoisonError::into_inner)
-                    .get(&kind)
-                    .cloned()
-            })
+    /// Whether an identity may be on `channel`: a registered channel, or `jian` for the panel.
+    #[must_use]
+    pub fn knows_identity_channel(&self, channel: &str) -> bool {
+        channel == "jian" || self.provides(channel)
+    }
+
+    /// What a model is told about the channels an identity can be on: their names, and whatever
+    /// each declared about addressing someone there.
+    #[must_use]
+    pub fn identity_channels_help(&self) -> String {
+        let registry = self
+            .inner
+            .registry
+            .read()
+            .unwrap_or_else(PoisonError::into_inner)
+            .clone();
+        let mut names = registry.names();
+        names.push("jian");
+        let list = match names.split_last() {
+            Some((last, rest)) if !rest.is_empty() => format!("{} or {last}", rest.join(", ")),
+            _ => "jian".to_owned(),
+        };
+        let notes = registry.iter().filter_map(|provider| {
+            let spec = provider.spec();
+            spec.help
+                .as_ref()
+                .map(|text| format!("On {}: {text}", spec.kind))
+        });
+        std::iter::once(format!(
+            "channel is {list} (jian is the owner, address `owner`)."
+        ))
+        .chain(notes)
+        .collect::<Vec<_>>()
+        .join(" ")
+    }
+
+    /// The channel of `account`, keeping its session in `store`.
+    fn open(
+        &self,
+        provider: &str,
+        store: Arc<dyn SessionStore>,
+    ) -> Result<Arc<dyn Channel>, HubError> {
+        self.provider(provider)
+            .and_then(|found| found.open(store))
             .ok_or(HubError::NoProvider)
     }
 
@@ -241,18 +309,20 @@ impl ChannelHub {
         if !self.inner.slots.owns(ctx.id()) {
             return Err(HubError::NotServed);
         }
-        let channel = self.opener(&account.provider)?(account, self.session(ctx, account));
+        let channel = self.open(&account.provider, self.session(ctx, account))?;
         #[cfg(feature = "channel-webhooks")]
-        if let Some(url) = locked(&self.inner.public_url).as_ref().and_then(|base| {
-            match account.provider.as_str() {
-                "slack" => Some(base.slack_events()),
-                _ => base.channel_webhook(ctx.id().as_str(), account.id.as_str()),
-            }
-        }) {
+        if let Some(url) = locked(&self.inner.public_url)
+            .as_ref()
+            .and_then(|base| base.channel_webhook(ctx.id().as_str(), account.id.as_str()))
+        {
             channel.use_push(url);
         }
+        let secret_header = self
+            .provider(&account.provider)
+            .and_then(|found| found.spec().ingress.secret_header.clone());
         let live = Arc::new(Live {
             channel,
+            secret_header,
             cancel: self.inner.closing.child_token(),
             how: Mutex::new(Disconnect::Keep),
             prompt: Mutex::new(None),
@@ -330,13 +400,10 @@ impl ChannelHub {
                 let _ = task.await;
             }
         } else if how == Disconnect::LogOut
-            && let Ok(opener) = self.opener(&account.provider)
+            && let Ok(channel) = self.open(&account.provider, self.session(ctx, account))
         {
             // Nothing holds it: a session left in the vault is still ended.
-            if let Err(error) = opener(account, self.session(ctx, account))
-                .disconnect(how)
-                .await
-            {
+            if let Err(error) = channel.disconnect(how).await {
                 tracing::warn!(account = %account.id, %error, "ending a channel session failed");
             }
         }

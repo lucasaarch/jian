@@ -233,11 +233,13 @@ async fn run() -> anyhow::Result<()> {
     let settings = Settings {
         gateway_version: Some(env!("CARGO_PKG_VERSION").to_owned()),
         public_url: cli.public_url.clone(),
-        #[cfg(feature = "channels")]
-        slack: cli.slack.config(cli.public_url.as_ref())?,
         local_machine: cli.local_machine,
         ..Settings::default()
     };
+    #[cfg(feature = "channels")]
+    let channels = jian::channels::registry(cli.slack.config(cli.public_url.as_ref())?);
+    #[cfg(not(feature = "channels"))]
+    let channels = jian_channel_api::ChannelRegistry::new();
     let source = cli.database_source()?;
     let data_dir = cli.data_dir()?;
     let (owner, owner_source) = owner_token::resolve(cli.api_token.as_deref(), &data_dir)
@@ -279,7 +281,7 @@ async fn run() -> anyhow::Result<()> {
                     &addr,
                     &database,
                     &owner_source,
-                    settings,
+                    desktop::Wiring { settings, channels },
                     &data_dir,
                     &cli.browser,
                     shutdown.wait(),

@@ -10,6 +10,7 @@
 
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
+use crate::KIND;
 use futures_util::future::BoxFuture;
 use futures_util::stream::{self, BoxStream, StreamExt};
 use jian_channel_api::{
@@ -383,7 +384,7 @@ impl TelegramChannel {
 
 impl Channel for TelegramChannel {
     fn kind(&self) -> ChannelKind {
-        ChannelKind::Telegram
+        ChannelKind::new(KIND)
     }
 
     fn state(&self) -> ConnectionState {
