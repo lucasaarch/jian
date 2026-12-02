@@ -7,7 +7,7 @@
 use jian_core::{ArtifactKind, SourceEdit, apply_edits};
 use sqlx::AssertSqlSafe;
 
-use crate::artifact_folders::ArtifactFolderId;
+use crate::artifacts::folders::ArtifactFolderId;
 use crate::artifacts::{
     Artifact, ArtifactActor, ArtifactAuthor, ArtifactId, ArtifactVersion, MAX_ARTIFACT_TITLE_CHARS,
     NewArtifact, artifact_visible_sql, checked_content, clean_title, tweaks_of,

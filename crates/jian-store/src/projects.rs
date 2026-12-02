@@ -1,18 +1,22 @@
 //! Projects: a folder made in the panel that groups conversations, files and instructions, as in
 //! a chat product. No project is tied to a repository; repositories are attachments
-//! (`project_repos`), and files are knowledge (`project_files`).
+//! (`projects::repos`), and files are knowledge (`projects::files`).
 //!
 //! Like everything in a home, a project is seen and changed by whoever is signed in to it.
 //!
 //! # Threads
 //!
-//! See `project_threads`: a thread is in at most one project.
+//! See `projects::threads`: a thread is in at most one project.
+
+pub(crate) mod files;
+pub(crate) mod repos;
+pub(crate) mod threads;
 
 use sqlx::AssertSqlSafe;
 
 use crate::agents::clean;
 use crate::machines::{MAX_PAGE, Page, iso};
-use crate::project_repos::{ProjectRepository, repositories_of};
+use crate::projects::repos::{ProjectRepository, repositories_of};
 use crate::tokens::{random_id, subject_id};
 use crate::{Database, StoreError, TenantCtx};
 

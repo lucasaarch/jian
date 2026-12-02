@@ -175,7 +175,7 @@ impl Database {
         Ok(outcome(done))
     }
 
-    /// Imports one project as the workspace's, made by `owner`.
+    /// Imports one project as the home's, made by `owner`.
     pub async fn import_project(
         &self,
         ctx: &TenantCtx,

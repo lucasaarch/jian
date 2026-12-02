@@ -29,7 +29,7 @@ pub struct NewPendingConnect {
     pub return_to: String,
     /// What else the plugin needs to finish. Never a secret.
     pub data: Value,
-    /// The agents the account will be for; `None` is every agent of the workspace.
+    /// The agents the account will be for; `None` is every agent of the home.
     pub agents: Option<Vec<String>>,
 }
 
@@ -46,7 +46,7 @@ pub struct PendingConnect {
     pub return_to: String,
     /// What else the plugin kept.
     pub data: Value,
-    /// The agents the account will be for; `None` is every agent of the workspace.
+    /// The agents the account will be for; `None` is every agent of the home.
     pub agents: Option<Vec<String>>,
 }
 

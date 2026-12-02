@@ -6,7 +6,7 @@
 //! one transaction with all its versions.
 //!
 //! What the mapping decides:
-//! - A folder was the profile's; in the core it is the workspace's, made by the imported owner.
+//! - A folder was the profile's; in the core it is the home's, made by the imported owner.
 //! - An artifact goes to the thread of its session and to its project when those were imported,
 //!   and is left with none of them when they were not. It was made by the agent imported from its
 //!   profile, or by the owner when that agent is not there.
@@ -25,8 +25,8 @@ use std::fmt;
 
 use jian_core::ArtifactKind;
 
-use crate::artifact_password::is_artifact_password_hash;
-use crate::artifact_sharing::{ArtifactVisibility, well_formed};
+use crate::artifacts::password::is_artifact_password_hash;
+use crate::artifacts::sharing::{ArtifactVisibility, well_formed};
 use crate::artifacts::tweaks_of;
 use crate::legacy::ImportOutcome;
 use crate::tokens::random_id;

@@ -4,7 +4,7 @@
 //! moving it is one statement, so it is never in two.
 
 use crate::machines::{MAX_PAGE, Page};
-use crate::project_files::ProjectFile;
+use crate::projects::files::ProjectFile;
 use crate::projects::{Project, ProjectId, ThreadMove};
 use crate::threads::{Thread, ThreadId};
 use crate::{Database, StoreError, TenantCtx};

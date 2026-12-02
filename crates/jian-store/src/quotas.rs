@@ -4,7 +4,7 @@
 //! Limits and run leases live in `platform`, because they bind a tenant and must not be something
 //! the tenant's own role can edit; usage is read from where it happens (the tenant's
 //! `token_usage`, its schema's size). A tenant with no limits row, or a limit of `None`, is
-//! unlimited: a self-hosted install with one workspace sets none.
+//! unlimited: a self-hosted install with one home sets none.
 //!
 //! # Concurrent runs
 //!
