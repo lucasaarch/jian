@@ -82,7 +82,6 @@ mod channel_session;
 #[cfg(feature = "channel-webhooks")]
 mod channel_webhook;
 mod client_ws;
-mod codex_login;
 mod compact_job;
 #[cfg(feature = "computer-use")]
 mod computer_tools;
@@ -126,6 +125,7 @@ mod runs;
 mod schedule_job;
 mod schedule_run_job;
 mod schedules;
+mod sign_in;
 mod skills;
 mod slots;
 mod subagents;
@@ -221,10 +221,10 @@ pub const ROUTES: &[&str] = &[
     "POST /v1/providers/{id}/revoke (the owner)",
     "GET /v1/providers/{id}/usage (the owner)",
     "GET /v1/providers/models (the owner)",
-    "POST /v1/providers/codex/start (the owner)",
-    "POST /v1/providers/codex/complete (the owner)",
-    "POST /v1/providers/codex/device/start (the owner)",
-    "GET /v1/providers/codex/device/{id} (the owner)",
+    "POST /v1/providers/{provider}/sign-in/start (the owner)",
+    "POST /v1/providers/{provider}/sign-in/complete (the owner)",
+    "POST /v1/providers/{provider}/sign-in/device/start (the owner)",
+    "GET /v1/providers/{provider}/sign-in/device/{id} (the owner)",
     "GET /v1/agents (whoever is signed in)",
     "POST /v1/agents (whoever is signed in)",
     "GET /v1/agents/{id} (whoever is signed in)",
@@ -579,15 +579,21 @@ pub fn router_with(state: AppState, extra: Router<AppState>) -> Router {
             get(providers::list).post(providers::create),
         )
         .route("/v1/providers/models", get(providers::catalog))
-        .route("/v1/providers/codex/start", post(codex_login::start))
-        .route("/v1/providers/codex/complete", post(codex_login::complete))
         .route(
-            "/v1/providers/codex/device/start",
-            post(codex_login::start_device),
+            "/v1/providers/{provider}/sign-in/start",
+            post(sign_in::start),
         )
         .route(
-            "/v1/providers/codex/device/{id}",
-            get(codex_login::device_status),
+            "/v1/providers/{provider}/sign-in/complete",
+            post(sign_in::complete),
+        )
+        .route(
+            "/v1/providers/{provider}/sign-in/device/start",
+            post(sign_in::start_device),
+        )
+        .route(
+            "/v1/providers/{provider}/sign-in/device/{id}",
+            get(sign_in::device_status),
         )
         .route("/v1/providers/{id}", patch(providers::update))
         .route("/v1/providers/{id}/activate", post(providers::activate))

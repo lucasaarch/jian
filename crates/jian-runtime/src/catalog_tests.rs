@@ -572,7 +572,7 @@ fn a_tool_in_one_line() {
     assert!(long.len() < 200, "{long}");
 }
 
-/// Whether `value` fits `schema`, as far as the schemas of these tools go. Anthropic refuses the
+/// Whether `value` fits `schema`, as far as the schemas of these tools go. A provider may refuse the
 /// whole request over an example that does not.
 fn fits(value: &Value, schema: &Value) -> bool {
     let kind = match schema["type"].as_str() {

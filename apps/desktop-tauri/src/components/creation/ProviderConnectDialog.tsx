@@ -1,8 +1,8 @@
 import type {
-  CodexDeviceLoginStarted,
   CreateProviderRequest,
+  DeviceSignInStarted,
   ProviderAccountSummary,
-  StartCodexDeviceLogin,
+  StartDeviceSignIn,
 } from '@jian/protocol';
 import { ExternalLink } from 'lucide-react';
 import { type SubmitEvent, useEffect, useId, useRef, useState } from 'react';
@@ -26,7 +26,7 @@ export interface ProviderConnectDialogProps {
   gatewayUrl: string;
   onOpenChange: (open: boolean) => void;
   onSaveProvider: (request: CreateProviderRequest) => Promise<ProviderAccountSummary>;
-  onStartCodexDeviceLogin: (request: StartCodexDeviceLogin) => Promise<CodexDeviceLoginStarted>;
+  onStartCodexDeviceLogin: (request: StartDeviceSignIn) => Promise<DeviceSignInStarted>;
   onOpenAuthorizationUrl: (url: string) => Promise<void>;
   onProviderActivated: (provider: ProviderAccountSummary) => void;
 }
@@ -47,7 +47,7 @@ export function ProviderConnectDialog({
   const [providerLabel, setProviderLabel] = useState('');
   const [apiKey, setApiKey] = useState('');
   const [baseUrl, setBaseUrl] = useState('');
-  const [codexLogin, setCodexLogin] = useState<CodexDeviceLoginStarted | null>(null);
+  const [codexLogin, setCodexLogin] = useState<DeviceSignInStarted | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const completedLoginId = useRef<string | null>(null);

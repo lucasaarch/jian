@@ -3,7 +3,7 @@ import type {
   CreateChannelAccountRequest,
   CreateProviderRequest,
   PairChannelRequest,
-  StartCodexDeviceLogin,
+  StartDeviceSignIn,
 } from '@jian/protocol';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useCallback, useEffect } from 'react';
@@ -92,7 +92,7 @@ export function useGatewayMutations(gatewayUrl: string) {
     onSuccess: providersChanged,
   });
   const startCodexDeviceLoginMutation = useMutation({
-    mutationFn: (request: StartCodexDeviceLogin) => startCodexDeviceLogin(gatewayUrl, request),
+    mutationFn: (request: StartDeviceSignIn) => startCodexDeviceLogin(gatewayUrl, request),
   });
   const createAgentMutation = useMutation({
     mutationFn: (request: CreateAgentRequest) => createAgent(gatewayUrl, request),

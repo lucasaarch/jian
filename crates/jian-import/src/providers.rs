@@ -4,11 +4,11 @@
 //! account's key over from the old secrets (opened with the old master key, sealed under the new
 //! tenant's data key), and counts what the store did.
 //!
-//! A ChatGPT sign-in and a Claude setup token are subscriptions, and come like any account: the
-//! tokens are opened with the old master key and sealed again under the new tenant's data key,
-//! and the account keeps its old id, so a second run finds it and writes nothing. A ChatGPT
-//! sign-in holds the same `access_token` and `refresh_token` JSON the Codex provider reads; the
-//! first call after the import renews the access token if it has ended. An account that arrives
+//! A sign-in and a setup token are subscriptions, and come like any account: the tokens are
+//! opened with the old master key and sealed again under the new tenant's data key, and the
+//! account keeps its old id, so a second run finds it and writes nothing. An OAuth sign-in holds
+//! the same `access_token` and `refresh_token` JSON the provider reads; the first call after the
+//! import renews the access token if it has ended. An account that arrives
 //! still marked active does not take the place of one the owner chose here since.
 
 use jian_store::{Database, ImportOutcome, ImportResult, TenantCtx, provider_secret_owner};
@@ -57,8 +57,10 @@ pub(crate) async fn import(
             .find(|secret| secret.profile_id.is_none() && secret.owner == owner);
         let outcome = async {
             if let Some(key) = key {
-                let readable = if prepared.is_chatgpt_sign_in() {
-                    chatgpt_readable
+                let oauth =
+                    jian_llm::capabilities(prepared.provider()).signs_in_by_oauth(prepared.mode());
+                let readable = if oauth {
+                    jian_llm::SignInTokens::is_readable
                 } else {
                     |_: &str| true
                 };
@@ -77,18 +79,4 @@ pub(crate) async fn import(
         }
     }
     Ok(tally.finish(None))
-}
-
-/// Whether a ChatGPT sign-in holds the two tokens the Codex provider reads. Nothing of the text
-/// leaves this function.
-fn chatgpt_readable(text: &str) -> bool {
-    let Ok(value) = serde_json::from_str::<serde_json::Value>(text) else {
-        return false;
-    };
-    ["access_token", "refresh_token"].iter().all(|key| {
-        value
-            .get(key)
-            .and_then(serde_json::Value::as_str)
-            .is_some_and(|token| !token.is_empty())
-    })
 }

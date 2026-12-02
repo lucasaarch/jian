@@ -6,17 +6,17 @@ import type {
   ChannelAccountsView,
   ChannelAccountView,
   ChannelStateView,
-  CodexDeviceLoginStarted,
-  CodexDeviceLoginStatus,
   CreateAgentRequest,
   CreateChannelAccountRequest,
   CreateProviderRequest,
+  DeviceSignInStarted,
+  DeviceSignInStatus,
   GatewayHealth,
   PairChannelRequest,
   ProviderAccountSummary,
   ProvidersPage,
   SetAgentProactivityRequest,
-  StartCodexDeviceLogin,
+  StartDeviceSignIn,
   UpdateAgentRequest,
   UpdateProviderRequest,
 } from '@jian/protocol';
@@ -214,9 +214,9 @@ export async function saveProvider(
 
 export function startCodexDeviceLogin(
   gatewayUrl: string,
-  body: StartCodexDeviceLogin,
-): Promise<CodexDeviceLoginStarted> {
-  return request<CodexDeviceLoginStarted>(gatewayUrl, '/v1/providers/codex/device/start', {
+  body: StartDeviceSignIn,
+): Promise<DeviceSignInStarted> {
+  return request<DeviceSignInStarted>(gatewayUrl, '/v1/providers/openai/sign-in/device/start', {
     method: 'POST',
     body: JSON.stringify(body),
   });
@@ -226,10 +226,10 @@ export function readCodexDeviceLoginStatus(
   gatewayUrl: string,
   loginId: string,
   signal?: AbortSignal,
-): Promise<CodexDeviceLoginStatus> {
-  return request<CodexDeviceLoginStatus>(
+): Promise<DeviceSignInStatus> {
+  return request<DeviceSignInStatus>(
     gatewayUrl,
-    `/v1/providers/codex/device/${encodeURIComponent(loginId)}`,
+    `/v1/providers/openai/sign-in/device/${encodeURIComponent(loginId)}`,
     { signal },
   );
 }

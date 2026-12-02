@@ -1,21 +1,21 @@
 //! What the gateway needs to reach model providers for its tenants: how long to wait, what
-//! each subscription account's last answer said of its usage, and the ChatGPT sign-ins in
-//! progress.
+//! each subscription account's last answer said of its usage, and the sign-ins in progress.
 
 use std::collections::HashMap;
 use std::fmt;
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
+use jian_core::ProviderKind;
 use jian_llm::{
-    CODEX_AUTH_ORIGIN, CircuitBreakers, CodexAuth, CodexTokens, HttpConfig, LimitsBoard, LlmError,
-    MODELS_DEV_URL, ModelCatalog,
+    CircuitBreakers, HttpConfig, LimitsBoard, LlmError, MODELS_DEV_URL, ModelCatalog, OAuthSignIn,
+    SignInTokens,
 };
-use jian_protocol::providers::{CodexDeviceLoginStatus, ProviderAccountSummary};
+use jian_protocol::providers::{DeviceSignInStatus, ProviderAccountSummary};
 use jian_store::secrets::{RefreshError, Secret};
 use jian_store::{Database, TenantCtx, provider_secret_owner};
 
-/// How long a person has to come back from the ChatGPT page with the code.
+/// How long a person has to come back from the provider's page with the code.
 const LOGIN_TTL: Duration = Duration::from_mins(10);
 const DEVICE_LOGIN_TTL: Duration = Duration::from_mins(15);
 
@@ -32,9 +32,9 @@ pub struct LlmAccess {
     pub limits: LimitsBoard,
     /// The models each account sees, and models.dev's capabilities, kept for a few hours.
     pub catalog: ModelCatalog,
-    /// Where ChatGPT signs people in; a test points it at a server of its own.
-    pub codex_auth_origin: String,
-    /// The ChatGPT sign-ins that wait for their code.
+    /// Where providers sign people in; a test points it at a server of its own.
+    pub sign_in_origin: String,
+    /// The sign-ins that wait for their code.
     pub logins: PendingLogins,
     /// Which providers are failing, shared by every workspace.
     pub breakers: CircuitBreakers,
@@ -47,7 +47,7 @@ impl Default for LlmAccess {
             limits: LimitsBoard::default(),
             catalog: ModelCatalog::new(MODELS_DEV_URL, http.clone()),
             http,
-            codex_auth_origin: CODEX_AUTH_ORIGIN.to_owned(),
+            sign_in_origin: jian_llm::default_sign_in_origin().to_owned(),
             logins: PendingLogins::default(),
             breakers: CircuitBreakers::default(),
         }
@@ -61,20 +61,21 @@ impl LlmAccess {
         format!("{tenant}/{account}")
     }
 
-    pub(crate) fn codex_auth(&self) -> Result<CodexAuth, LlmError> {
-        CodexAuth::new(&self.codex_auth_origin, &self.http)
+    pub(crate) fn sign_in(&self, kind: ProviderKind) -> Result<OAuthSignIn, LlmError> {
+        OAuthSignIn::new(kind, &self.sign_in_origin, &self.http)
     }
 
-    /// The access token of a ChatGPT account, fresh. When it has ended, or is about to, it is
-    /// replaced under the vault's row lock: calls that find it ended together make one request
-    /// to OpenAI, and the rest read what the first stored.
+    /// The access token of an account that signed in by OAuth, fresh. When it has ended, or is
+    /// about to, it is replaced under the vault's row lock: calls that find it ended together
+    /// make one request to the provider, and the rest read what the first stored.
     ///
-    /// A refresh token OpenAI refused is stored as such, and this answers
+    /// A refresh token the provider refused is stored as such, and this answers
     /// [`LlmError::LoginRequired`] from then on without asking again.
-    pub async fn codex_access_token(
+    pub async fn sign_in_access_token(
         &self,
         db: &Database,
         ctx: &TenantCtx,
+        kind: ProviderKind,
         account: &str,
     ) -> Result<Secret, LlmError> {
         let owner = provider_secret_owner(account);
@@ -83,7 +84,7 @@ impl LlmAccess {
             .map_or(0, |elapsed| elapsed.as_secs());
         // Most calls find a token with time left: no lock, no write.
         if let Some(stored) = read(db, ctx, &owner).await? {
-            let tokens = CodexTokens::parse(stored.expose())?;
+            let tokens = SignInTokens::parse(stored.expose())?;
             if tokens.needs_login() {
                 return Err(LlmError::LoginRequired);
             }
@@ -91,7 +92,7 @@ impl LlmAccess {
                 return Ok(Secret::new(tokens.access_token()));
             }
         }
-        let auth = self.codex_auth()?;
+        let auth = self.sign_in(kind)?;
         let refreshed = db
             .vault()
             .refresh(ctx, &owner, |current| async move {
@@ -104,14 +105,14 @@ impl LlmAccess {
             Ok(false) => return Err(LlmError::Config("the account has no sign-in")),
             Err(RefreshError::Transform(error)) => return Err(error),
             Err(RefreshError::Store(error)) => {
-                tracing::error!(%error, "a ChatGPT sign-in could not be refreshed in the vault");
+                tracing::error!(%error, "a sign-in could not be refreshed in the vault");
                 return Err(LlmError::Config("the account's sign-in could not be read"));
             }
         }
         let stored = read(db, ctx, &owner)
             .await?
             .ok_or(LlmError::Config("the account has no sign-in"))?;
-        let tokens = CodexTokens::parse(stored.expose())?;
+        let tokens = SignInTokens::parse(stored.expose())?;
         if tokens.needs_login() {
             return Err(LlmError::LoginRequired);
         }
@@ -121,7 +122,7 @@ impl LlmAccess {
 
 async fn read(db: &Database, ctx: &TenantCtx, owner: &str) -> Result<Option<Secret>, LlmError> {
     db.vault().read(ctx, owner).await.map_err(|error| {
-        tracing::error!(%error, "a ChatGPT sign-in could not be read from the vault");
+        tracing::error!(%error, "a sign-in could not be read from the vault");
         LlmError::Config("the account's sign-in could not be read")
     })
 }
@@ -136,7 +137,7 @@ pub struct PendingLogins {
 }
 
 struct DeviceLoginEntry {
-    status: CodexDeviceLoginStatus,
+    status: DeviceSignInStatus,
     created: Instant,
 }
 
@@ -196,7 +197,7 @@ impl PendingLogins {
         devices.insert(
             LlmAccess::board_key(tenant, login_id),
             DeviceLoginEntry {
-                status: CodexDeviceLoginStatus {
+                status: DeviceSignInStatus {
                     status: "pending".to_owned(),
                     account: None,
                     error: None,
@@ -211,7 +212,7 @@ impl PendingLogins {
         &self,
         tenant: &impl fmt::Display,
         login_id: &str,
-    ) -> Option<CodexDeviceLoginStatus> {
+    ) -> Option<DeviceSignInStatus> {
         let mut devices = self.devices.lock().unwrap_or_else(PoisonError::into_inner);
         devices.retain(|_, entry| entry.created.elapsed() < DEVICE_LOGIN_TTL);
         devices
@@ -232,7 +233,7 @@ impl PendingLogins {
             .unwrap_or_else(PoisonError::into_inner)
             .get_mut(&LlmAccess::board_key(tenant, login_id))
         {
-            entry.status = CodexDeviceLoginStatus {
+            entry.status = DeviceSignInStatus {
                 status: "connected".to_owned(),
                 account: Some(account),
                 error: None,
@@ -241,17 +242,19 @@ impl PendingLogins {
     }
 
     /// Marks a failed sign-in without retaining provider or token errors in the client response.
-    pub(crate) fn fail_device(&self, tenant: &impl fmt::Display, login_id: &str) {
+    pub(crate) fn fail_device(&self, tenant: &impl fmt::Display, login_id: &str, service: &str) {
         if let Some(entry) = self
             .devices
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
             .get_mut(&LlmAccess::board_key(tenant, login_id))
         {
-            entry.status = CodexDeviceLoginStatus {
+            entry.status = DeviceSignInStatus {
                 status: "failed".to_owned(),
                 account: None,
-                error: Some("The ChatGPT sign-in was not completed. Try again.".to_owned()),
+                error: Some(format!(
+                    "The {service} sign-in was not completed. Try again."
+                )),
             };
         }
     }

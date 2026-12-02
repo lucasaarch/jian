@@ -9,8 +9,8 @@ export type CreateProviderRequest = {
  */
 provider: string, 
 /**
- * `api` (the default) or `subscription`. A Claude subscription (`anthropic`) takes the token
- * of `claude setup-token` as `apiKey`.
+ * `api` (the default) or `subscription`. A subscription of a vendor that signs in with a
+ * token takes it as `apiKey`; the others sign in through `sign-in`.
  */
 mode: string | null, 
 /**
@@ -18,7 +18,7 @@ mode: string | null,
  */
 label: string | null, 
 /**
- * The server's address. Required for `ollama` and `openai-compatible`.
+ * The server's address. Required for a vendor that has none of its own.
  */
 baseUrl: string | null, 
 /**

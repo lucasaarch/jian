@@ -2,15 +2,15 @@
 import type { ProviderAccountSummary } from "./ProviderAccountSummary";
 
 /**
- * The gateway's progress polling ChatGPT after a device code is issued.
+ * The gateway's progress polling the provider after a device code is issued.
  */
-export type CodexDeviceLoginStatus = { 
+export type DeviceSignInStatus = { 
 /**
  * `pending`, `connected` or `failed`.
  */
 status: string, 
 /**
- * Present after the gateway saved and activated the ChatGPT account.
+ * Present after the gateway saved and activated the account.
  */
 account: ProviderAccountSummary | null, 
 /**

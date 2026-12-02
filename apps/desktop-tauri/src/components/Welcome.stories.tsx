@@ -2,7 +2,7 @@ import type {
   AgentSummary,
   ChannelAccountView,
   ChannelStateView,
-  CodexDeviceLoginStarted,
+  DeviceSignInStarted,
   ProviderAccountSummary,
 } from '@jian/protocol';
 import type { Meta, StoryObj } from '@storybook/react-vite';
@@ -71,7 +71,7 @@ const meta = {
     onSaveProvider: fn(async () => activeProvider),
     onActivateProvider: fn(async () => activeProvider),
     onStartCodexDeviceLogin: fn(
-      async (): Promise<CodexDeviceLoginStarted> => ({
+      async (): Promise<DeviceSignInStarted> => ({
         loginId: 'synthetic-login',
         verificationUrl: 'https://auth.openai.com/codex/device',
         userCode: 'ABCD-EFGH',

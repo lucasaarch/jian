@@ -9,8 +9,7 @@ export type ProviderAccountSummary = {
  */
 id: string, 
 /**
- * The vendor: `anthropic`, `openai`, `google`, `openrouter`, `groq`, `xai`, `ollama` or
- * `openai-compatible`.
+ * The vendor, as `ProviderKind` spells it.
  */
 provider: string, 
 /**
@@ -34,8 +33,8 @@ active: boolean,
  */
 hasKey: boolean, 
 /**
- * Whether the account must sign in again: its ChatGPT refresh token was refused. Only a
- * ChatGPT subscription can be; no token is revealed by it.
+ * Whether the account must sign in again: its provider refused its refresh token. Only an
+ * account that signs in by OAuth can be; no token is revealed by it.
  */
 needsLogin: boolean, 
 /**

@@ -2,7 +2,7 @@ use super::SeatId;
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
-/// Anthropic-style computer actions on the machine's primary display.
+/// Computer actions on the machine's primary display.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, TS)]
 #[cfg_attr(feature = "ts-export", ts(export))]
 #[serde(rename_all = "snake_case")]

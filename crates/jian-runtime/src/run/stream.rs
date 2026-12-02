@@ -4,7 +4,6 @@ use std::borrow::Cow;
 use std::time::Duration;
 
 use futures_util::StreamExt;
-use jian_core::ProviderKind;
 use jian_llm::{EXAMPLES, Event, LlmError, Part, Request, StopReason, TextBlock, ToolCall};
 use jian_store::{Run, StoreError, TokenCounts};
 use tokio::time::{Instant, sleep, timeout_at};
@@ -275,11 +274,9 @@ impl Runner<'_> {
         let mut tools = request.tools.iter();
         let shows = tools.any(|tool| tool.input_schema.get(EXAMPLES).is_some());
         // The others are sent the same either way.
-        let newest = match self.model.kind {
-            ProviderKind::Anthropic => loads || shows,
-            ProviderKind::OpenAi => loads,
-            _ => false,
-        };
+        let quirks = jian_llm::capabilities(self.model.kind).stream_quirks;
+        let newest =
+            (quirks.refuses_on_demand_tools && loads) || (quirks.refuses_tool_examples && shows);
         let refusal = matches!(error, LlmError::InvalidRequest(_) | LlmError::Stream(_));
         newest && refusal && !request.params.plain && out.parts.is_empty()
     }

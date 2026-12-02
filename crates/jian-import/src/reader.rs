@@ -435,7 +435,9 @@ impl LegacyReader {
                         name,
                         label,
                         kind,
-                        auth_mode,
+                        sign_in: auth_mode
+                            .as_deref()
+                            .is_some_and(jian_llm::is_legacy_sign_in_mode),
                         credential,
                         base_url,
                         active,

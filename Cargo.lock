@@ -2887,6 +2887,7 @@ name = "jian-import"
 version = "0.1.0"
 dependencies = [
  "jian-core",
+ "jian-llm",
  "jian-store",
  "jian-testkit",
  "serde_json",

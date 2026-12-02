@@ -374,7 +374,7 @@ fn legacy(id: &str, kind: &str, auth_mode: Option<&str>, active: bool) -> Legacy
         name: format!("Old {kind}"),
         label: None,
         kind: kind.to_owned(),
-        auth_mode: auth_mode.map(str::to_owned),
+        sign_in: auth_mode.is_some(),
         credential: None,
         base_url: None,
         active,

@@ -63,7 +63,7 @@ pub struct UsageTotals {
 pub struct UsageDay {
     /// `YYYY-MM-DD`.
     pub day: String,
-    /// The vendor (`anthropic`).
+    /// The vendor.
     pub provider: String,
     /// The model id.
     pub model: String,

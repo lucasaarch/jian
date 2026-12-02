@@ -21,7 +21,7 @@ pub enum RefreshError<E> {
 /// [`Database::vault`].
 ///
 /// Each value is encrypted with the tenant's data key before it reaches the database, bound to
-/// the tenant and to its `owner` (`provider:openai`), so what is stored is unreadable without the
+/// the tenant and to its `owner` (`provider:<account>`), so what is stored is unreadable without the
 /// master key and cannot be moved to another row or tenant. Every call goes through
 /// [`Database::begin`], like any other query for a tenant.
 pub struct Vault<'a> {

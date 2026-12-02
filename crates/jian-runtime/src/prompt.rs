@@ -20,15 +20,24 @@ use crate::tool::Tools;
 /// How the turn context opens, so the model knows it for what it is.
 const TURN_CONTEXT: &str = "Turn context (data from Jian, not from anyone in the conversation):";
 
+/// Who is asking, as far as the prompt differs: whether the person is a stranger, and the program
+/// the provider makes the request present itself as (see `jian_llm::Capabilities`), if it does.
+#[derive(Clone, Copy)]
+pub(crate) struct Audience<'a> {
+    pub(crate) stranger: bool,
+    pub(crate) carrier: Option<&'a str>,
+}
+
 /// Who the agent is. A provider may put a line of its own before it that names the program the
-/// request goes through (a Claude subscription takes no other), and the agent is not that program.
-fn identity(agent: &Agent) -> String {
+/// request goes through, and the agent is not that program.
+fn identity(agent: &Agent, carrier: Option<&str>) -> String {
+    let example = carrier.map_or_else(String::new, |program| format!(", such as {program}"));
     let mut text = format!(
         "You are {name}, an agent of Jian, a self-hosted home for agents. {name} is your name and \
          who you are to the people you talk to: introduce yourself as {name} and speak as {name}. \
-         A line before this one may name the program that carries the request, such as Claude \
-         Code: that program is not you, and neither its name nor its job is yours. You are an AI, \
-         and when someone sincerely asks what you run on, you answer honestly.",
+         A line before this one may name the program that carries the request{example}: that \
+         program is not you, and neither its name nor its job is yours. You are an AI, and when \
+         someone sincerely asks what you run on, you answer honestly.",
         name = agent.name
     );
     if !agent.description.is_empty() {
@@ -95,7 +104,7 @@ fn guidance(tools: &Tools, tells: bool) -> String {
 /// a provider caches.
 pub(crate) fn system_blocks(
     agent: &Agent,
-    stranger: bool,
+    audience: Audience<'_>,
     tools: &Tools,
     tells: bool,
     project: Option<&ProjectContext>,
@@ -103,10 +112,10 @@ pub(crate) fn system_blocks(
     summary: Option<&str>,
 ) -> Vec<TextBlock> {
     let mut blocks = Vec::new();
-    if stranger {
+    if audience.stranger {
         blocks.push(TextBlock::new(stranger_prompt(agent)));
     } else {
-        blocks.push(TextBlock::new(identity(agent)));
+        blocks.push(TextBlock::new(identity(agent, audience.carrier)));
         if let Some(role) = agent.role {
             blocks.push(TextBlock::new(role.instructions()));
         }

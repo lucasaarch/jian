@@ -8,7 +8,7 @@ use axum::Json;
 use axum::extract::{Path, State};
 use axum::http::StatusCode;
 use jian_core::{AccountMode, ModelInfo, ProviderKind};
-use jian_llm::CodexTokens;
+use jian_llm::SignInTokens;
 use jian_protocol::providers::{
     AccountModels, CreateProviderRequest, ModelCatalog, ModelSummary, ProviderAccountSummary,
     ProvidersPage, SubscriptionUsage, UpdateProviderRequest, UsageWindow,
@@ -20,18 +20,17 @@ use crate::auth::Principal;
 use crate::http::{Refusal, internal, not_found, refuse, require_owner, store_failure, tenant_ctx};
 use crate::{AppState, LlmAccess};
 
-/// An account as listed. A ChatGPT sign-in says whether it must be done again, read from its
+/// An account as listed. An OAuth sign-in says whether it must be done again, read from its
 /// vault entry; an entry that cannot be read says nothing rather than failing the list.
 pub(crate) async fn summary(
     app: &AppState,
     ctx: &TenantCtx,
     account: ProviderAccount,
 ) -> ProviderAccountSummary {
-    let needs_login = account.provider == ProviderKind::OpenAi
-        && account.mode == AccountMode::Subscription
+    let needs_login = jian_llm::capabilities(account.provider).signs_in_by_oauth(account.mode)
         && match app.db.provider_key(ctx, &account.id).await {
             Ok(Some(stored)) => {
-                CodexTokens::parse(stored.expose()).is_ok_and(|tokens| tokens.needs_login())
+                SignInTokens::parse(stored.expose()).is_ok_and(|tokens| tokens.needs_login())
             }
             _ => false,
         };
@@ -59,23 +58,10 @@ fn failure(error: &StoreError) -> Refusal {
     }
 }
 
-/// A subscription account by token is a Claude one: the token of `claude setup-token`. A plain
-/// API key sent as one would answer 401 on every call, so it is turned back here.
+/// A subscription account by token is the one a vendor with a setup token takes. A plain API key
+/// sent as one would answer 401 on every call, so it is turned back here.
 fn check_subscription_token(provider: ProviderKind, token: Option<&str>) -> Result<(), Refusal> {
-    if provider != ProviderKind::Anthropic {
-        return Err(invalid(
-            "only a Claude subscription is added with a token; this vendor signs in another way",
-        ));
-    }
-    match token {
-        None => Err(invalid(
-            "a Claude subscription needs the token of `claude setup-token`",
-        )),
-        Some(token) if token.starts_with("sk-ant-api") => Err(invalid(
-            "that is an API key; use the api mode, or the token of `claude setup-token`",
-        )),
-        Some(_) => Ok(()),
-    }
+    jian_llm::check_setup_token(provider, token).map_err(invalid)
 }
 
 /// `GET /v1/providers`.
@@ -257,20 +243,19 @@ async fn list_account(
 ) -> Result<Vec<ModelInfo>, String> {
     let board = LlmAccess::board_key(&principal.tenant, &account.id);
     let sink = (account.mode == AccountMode::Subscription).then(|| app.llm.limits.sink(&board));
-    // A ChatGPT account's key is a pair of tokens; what the provider takes is the access token,
+    // An OAuth account's key is a pair of tokens; what the provider takes is the access token,
     // renewed first if it has ended.
     let access;
-    let key =
-        if account.mode == AccountMode::Subscription && account.provider == ProviderKind::OpenAi {
-            access = app
-                .llm
-                .codex_access_token(&app.db, ctx, &account.id)
-                .await
-                .map_err(|error| error.to_string())?;
-            Some(&access)
-        } else {
-            key
-        };
+    let key = if jian_llm::capabilities(account.provider).signs_in_by_oauth(account.mode) {
+        access = app
+            .llm
+            .sign_in_access_token(&app.db, ctx, account.provider, &account.id)
+            .await
+            .map_err(|error| error.to_string())?;
+        Some(&access)
+    } else {
+        key
+    };
     let provider = jian_llm::connect_account(
         account.provider,
         account.mode,
@@ -333,7 +318,7 @@ pub(crate) async fn usage(
         .await
         .map_err(|e| internal(&e))?
         .ok_or_else(|| not_found("provider account"))?;
-    if account.mode != AccountMode::Subscription || account.provider != ProviderKind::Anthropic {
+    if !jian_llm::capabilities(account.provider).reports_usage(account.mode) {
         return Err(invalid("this account has no subscription usage"));
     }
     let now = SystemTime::now()

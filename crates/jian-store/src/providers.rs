@@ -367,9 +367,10 @@ pub struct LegacyProvider {
     pub label: Option<String>,
     /// The old `kind`.
     pub kind: String,
-    /// The old `auth_mode`: `codex` for a ChatGPT sign-in, else none.
-    pub auth_mode: Option<String>,
-    /// The old `credential`: `subscription` for a Claude token.
+    /// Whether the old row signed in with a provider's own flow (the old `auth_mode`), which
+    /// `jian_llm::is_legacy_sign_in_mode` reads, rather than with a key.
+    pub sign_in: bool,
+    /// The old `credential`: `subscription` for a token.
     pub credential: Option<String>,
     /// The old `base_url`.
     pub base_url: Option<String>,
@@ -402,9 +403,9 @@ impl ProviderImport {
         self.mode
     }
 
-    /// Whether it is a ChatGPT (Codex) sign-in, whose key is a JSON of tokens.
-    pub fn is_chatgpt_sign_in(&self) -> bool {
-        self.provider == ProviderKind::OpenAi && self.mode == AccountMode::Subscription
+    /// The vendor.
+    pub fn provider(&self) -> ProviderKind {
+        self.provider
     }
 }
 
@@ -418,8 +419,7 @@ impl LegacyProvider {
         }
         let provider = ProviderKind::parse(self.kind.trim())
             .ok_or(StoreError::InvalidImport("a provider of an unknown vendor"))?;
-        let subscription = self.auth_mode.as_deref() == Some("codex")
-            || self.credential.as_deref() == Some("subscription");
+        let subscription = self.sign_in || self.credential.as_deref() == Some("subscription");
         let wanted = self.label.as_deref().unwrap_or(&self.name);
         let cleaned: String = wanted.chars().filter(|c| !c.is_control()).collect();
         let label = clean_label(&cleaned.chars().take(MAX_LABEL_CHARS).collect::<String>())

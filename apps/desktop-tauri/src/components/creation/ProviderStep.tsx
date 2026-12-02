@@ -1,8 +1,8 @@
 import type {
-  CodexDeviceLoginStarted,
   CreateProviderRequest,
+  DeviceSignInStarted,
   ProviderAccountSummary,
-  StartCodexDeviceLogin,
+  StartDeviceSignIn,
 } from '@jian/protocol';
 import { Check, Plus } from 'lucide-react';
 import { useState } from 'react';
@@ -22,7 +22,7 @@ export interface ProviderStepProps {
   providers: ProviderAccountSummary[];
   onSaveProvider: (request: CreateProviderRequest) => Promise<ProviderAccountSummary>;
   onActivateProvider: (providerId: string) => Promise<ProviderAccountSummary>;
-  onStartCodexDeviceLogin: (request: StartCodexDeviceLogin) => Promise<CodexDeviceLoginStarted>;
+  onStartCodexDeviceLogin: (request: StartDeviceSignIn) => Promise<DeviceSignInStarted>;
   onOpenAuthorizationUrl: (url: string) => Promise<void>;
   onProviderActivated: (provider: ProviderAccountSummary) => void;
 }

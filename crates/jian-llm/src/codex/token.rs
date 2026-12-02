@@ -47,6 +47,20 @@ impl Tokens {
         }
     }
 
+    /// Whether `secret` holds the two tokens a sign-in leaves, without keeping or printing any of
+    /// it. For the import of an old install's accounts.
+    pub fn is_readable(secret: &str) -> bool {
+        let Ok(value) = serde_json::from_str::<Value>(secret) else {
+            return false;
+        };
+        ["access_token", "refresh_token"].iter().all(|key| {
+            value
+                .get(key)
+                .and_then(Value::as_str)
+                .is_some_and(|token| !token.is_empty())
+        })
+    }
+
     /// Reads the text the vault holds. A text that is not this shape is a damaged secret, not a
     /// sign-in that expired.
     pub fn parse(secret: &str) -> Result<Self, LlmError> {
@@ -97,7 +111,7 @@ impl Tokens {
     /// The ChatGPT account the access token belongs to, which is who signed in. Signing in again
     /// as the same account must refresh its entry, not add a twin. `None` when the token does
     /// not say.
-    pub fn chatgpt_account_id(&self) -> Option<String> {
+    pub fn identity(&self) -> Option<String> {
         account_of(&self.access).id
     }
 

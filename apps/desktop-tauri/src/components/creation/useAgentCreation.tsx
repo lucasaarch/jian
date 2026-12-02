@@ -2,14 +2,14 @@ import type {
   AgentSummary,
   ChannelAccountView,
   ChannelStateView,
-  CodexDeviceLoginStarted,
   CreateAgentRequest,
   CreateChannelAccountRequest,
   CreateProviderRequest,
+  DeviceSignInStarted,
   GatewayMode,
   PairChannelRequest,
   ProviderAccountSummary,
-  StartCodexDeviceLogin,
+  StartDeviceSignIn,
 } from '@jian/protocol';
 import { type ReactElement, useRef, useState } from 'react';
 import { toast } from 'sonner';
@@ -29,7 +29,7 @@ export interface AgentCreationProps {
   providers: ProviderAccountSummary[];
   onSaveProvider: (request: CreateProviderRequest) => Promise<ProviderAccountSummary>;
   onActivateProvider: (providerId: string) => Promise<ProviderAccountSummary>;
-  onStartCodexDeviceLogin: (request: StartCodexDeviceLogin) => Promise<CodexDeviceLoginStarted>;
+  onStartCodexDeviceLogin: (request: StartDeviceSignIn) => Promise<DeviceSignInStarted>;
   onOpenAuthorizationUrl: (url: string) => Promise<void>;
   onCreateAgent: (request: CreateAgentRequest) => Promise<AgentSummary>;
   onListChannels: (agentId: string, signal?: AbortSignal) => Promise<ChannelAccountView[]>;

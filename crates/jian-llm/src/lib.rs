@@ -17,6 +17,7 @@
 
 mod anthropic;
 mod breaker;
+mod capabilities;
 mod classify;
 mod codex;
 mod compatible;
@@ -32,13 +33,19 @@ mod models;
 mod openai;
 mod openrouter;
 mod request;
+mod sign_in;
 mod sse;
+mod tiers;
 mod transport;
 
 use futures_util::future::BoxFuture;
 use jian_core::{AccountMode, ModelInfo, ProviderKind};
 
 pub use breaker::{BreakerConfig, CircuitBreakers};
+pub use capabilities::{
+    Capabilities, SignIn, SignInFlow, StreamQuirks, capabilities, check_setup_token,
+    is_legacy_sign_in_mode,
+};
 pub use codex::{
     AUTH_ORIGIN as CODEX_AUTH_ORIGIN, CodexAuth, DeviceLogin as CodexDeviceLogin,
     Login as CodexLogin, Tokens as CodexTokens,
@@ -53,6 +60,10 @@ pub use request::{
     Cache, CacheHold, EXAMPLES, Effort, Load, Message, OnDemand, Params, Part, Request, Role,
     TextBlock, ToolSpec,
 };
+pub use sign_in::{
+    DeviceSignIn, OAuthSignIn, SignInStart, SignInTokens, default_sign_in_origin, pasted_code,
+};
+pub use tiers::{Tier, is_light_model, model_tier, tier_model};
 pub use transport::HttpConfig;
 
 /// Whether a model answers faster for a higher price: the Claudes with a fast mode, and OpenAI's

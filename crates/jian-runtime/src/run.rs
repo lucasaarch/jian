@@ -50,7 +50,7 @@ use crate::context::{StoreHistory, build_context};
 use crate::in_run::{CHECKPOINT_TASK, Session, compact_point, push, summary_from};
 #[cfg(feature = "machines")]
 use crate::machine_tools::USE_MACHINE;
-use crate::prompt::{system_blocks, turn_context};
+use crate::prompt::{Audience, system_blocks, turn_context};
 use crate::recall::memories_for_turn;
 use crate::summary_tools::SUMMARIZE;
 use crate::tool::{MachineSlot, Tools};
@@ -300,7 +300,10 @@ impl Runner<'_> {
         let catalog = ToolCatalog::new(self.tools, !loads.is_empty());
         let system = system_blocks(
             &agent,
-            stranger,
+            Audience {
+                stranger,
+                carrier: jian_llm::capabilities(self.model.kind).carrier_program,
+            },
             self.tools,
             catalog.any_tells(),
             project.as_ref(),

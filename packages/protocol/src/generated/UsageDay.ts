@@ -9,7 +9,7 @@ export type UsageDay = {
  */
 day: string, 
 /**
- * The vendor (`anthropic`).
+ * The vendor.
  */
 provider: string, 
 /**

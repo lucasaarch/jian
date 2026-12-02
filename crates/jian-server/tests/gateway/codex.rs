@@ -16,7 +16,7 @@ use axum::routing::{get, post};
 use base64::Engine as _;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use jian_protocol::providers::{
-    CodexLoginStarted, ModelCatalog, ProviderAccountSummary, ProvidersPage,
+    ModelCatalog, ProviderAccountSummary, ProvidersPage, SignInStarted,
 };
 use jian_store::SlotOptions;
 use jian_testkit::TwoTenants;
@@ -146,7 +146,7 @@ async fn fake_openai(first_token_lives: i64) -> (String, Shared) {
 
 async fn gateway_for(fake: &str) -> (Gateway, TwoTenants) {
     let llm = jian_server::LlmAccess {
-        codex_auth_origin: fake.to_owned(),
+        sign_in_origin: fake.to_owned(),
         ..no_network()
     };
     let gateway = Gateway::start_with_llm(
@@ -168,10 +168,10 @@ fn query(url: &str, name: &str) -> String {
         .unwrap_or_default()
 }
 
-async fn start_login(gateway: &Gateway, session: &str) -> CodexLoginStarted {
+async fn start_login(gateway: &Gateway, session: &str) -> SignInStarted {
     let (status, text) = http_post(
         gateway.addr,
-        "/v1/providers/codex/start",
+        "/v1/providers/openai/sign-in/start",
         Some(session),
         &json!({}),
     )
@@ -190,7 +190,7 @@ async fn sign_in_again(
     let body = json!({ "state": started.state, "code": "the-code", "baseUrl": fake });
     let (status, text) = http_post(
         gateway.addr,
-        "/v1/providers/codex/complete",
+        "/v1/providers/openai/sign-in/complete",
         Some(session),
         &body,
     )
@@ -234,7 +234,7 @@ async fn a_chatgpt_sign_in_belongs_to_the_workspace_that_started_it() {
         async move {
             http_post(
                 addr,
-                "/v1/providers/codex/complete",
+                "/v1/providers/openai/sign-in/complete",
                 session.as_deref(),
                 &body,
             )
@@ -244,8 +244,13 @@ async fn a_chatgpt_sign_in_belongs_to_the_workspace_that_started_it() {
 
     // The owner only: a machine's token and a caller with no token get nothing.
     for token in [Some(a.machine_token.as_str()), None] {
-        let (status, _) =
-            http_post(gateway.addr, "/v1/providers/codex/start", token, &json!({})).await;
+        let (status, _) = http_post(
+            gateway.addr,
+            "/v1/providers/openai/sign-in/start",
+            token,
+            &json!({}),
+        )
+        .await;
         assert!(matches!(status, 401 | 403), "{status}");
         let (status, _) = complete(token, json!({ "state": "x", "code": "y" })).await;
         assert!(matches!(status, 401 | 403), "{status}");
@@ -337,7 +342,7 @@ async fn a_chatgpt_device_sign_in_belongs_to_the_workspace_that_started_it() {
     let (fake, _openai) = fake_openai(3600).await;
     let (gateway, tenants) = gateway_for(&fake).await;
     for (other, owner) in tenants.crossings() {
-        let start = "/v1/providers/codex/device/start";
+        let start = "/v1/providers/openai/sign-in/device/start";
         // The owner only: a machine's token and a caller with no token get nothing.
         for token in [Some(owner.machine_token.as_str()), None] {
             let (status, _) = http_post(gateway.addr, start, token, &json!({})).await;
@@ -349,7 +354,7 @@ async fn a_chatgpt_device_sign_in_belongs_to_the_workspace_that_started_it() {
         assert!(!text.contains(DEVICE_AUTH_ID), "{text}");
         let started: Value = serde_json::from_str(&text).unwrap();
         let path = format!(
-            "/v1/providers/codex/device/{}",
+            "/v1/providers/openai/sign-in/device/{}",
             started["loginId"].as_str().unwrap()
         );
         for token in [Some(owner.machine_token.as_str()), None] {
@@ -360,7 +365,12 @@ async fn a_chatgpt_device_sign_in_belongs_to_the_workspace_that_started_it() {
         // The other workspace holds the id, and gets the answer of a sign-in that never was:
         // while it waits, and after it is done.
         let theirs = Some(other.session.as_str());
-        let never = http_get(gateway.addr, "/v1/providers/codex/device/nothing", theirs).await;
+        let never = http_get(
+            gateway.addr,
+            "/v1/providers/openai/sign-in/device/nothing",
+            theirs,
+        )
+        .await;
         assert_eq!(never.0, 404);
         assert_eq!(http_get(gateway.addr, &path, theirs).await, never);
         let made = tokio::time::timeout(super::support::WAIT, async {

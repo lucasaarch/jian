@@ -1,5 +1,5 @@
 //! Projects: a folder made in the panel that groups conversations, files and instructions, as in
-//! Claude or ChatGPT. No project is tied to a repository; repositories are attachments
+//! a chat product. No project is tied to a repository; repositories are attachments
 //! (`project_repos`), and files are knowledge (`project_files`).
 //!
 //! Like everything in a home, a project is seen and changed by whoever is signed in to it.

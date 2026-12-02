@@ -12,8 +12,7 @@ use ts_rs::TS;
 pub struct ProviderAccountSummary {
     /// The account's id.
     pub id: String,
-    /// The vendor: `anthropic`, `openai`, `google`, `openrouter`, `groq`, `xai`, `ollama` or
-    /// `openai-compatible`.
+    /// The vendor, as `ProviderKind` spells it.
     pub provider: String,
     /// `api` (a key) or `subscription`.
     pub mode: String,
@@ -25,8 +24,8 @@ pub struct ProviderAccountSummary {
     pub active: bool,
     /// Whether a key is stored. The key itself is never sent.
     pub has_key: bool,
-    /// Whether the account must sign in again: its ChatGPT refresh token was refused. Only a
-    /// ChatGPT subscription can be; no token is revealed by it.
+    /// Whether the account must sign in again: its provider refused its refresh token. Only an
+    /// account that signs in by OAuth can be; no token is revealed by it.
     pub needs_login: bool,
     /// When it was made, UTC ISO 8601.
     pub created_at: String,
@@ -48,14 +47,14 @@ pub struct ProvidersPage {
 pub struct CreateProviderRequest {
     /// The vendor, as in [`ProviderAccountSummary::provider`].
     pub provider: String,
-    /// `api` (the default) or `subscription`. A Claude subscription (`anthropic`) takes the token
-    /// of `claude setup-token` as `apiKey`.
+    /// `api` (the default) or `subscription`. A subscription of a vendor that signs in with a
+    /// token takes it as `apiKey`; the others sign in through `sign-in`.
     #[serde(default)]
     pub mode: Option<String>,
     /// What to call it. Default: the vendor's name.
     #[serde(default)]
     pub label: Option<String>,
-    /// The server's address. Required for `ollama` and `openai-compatible`.
+    /// The server's address. Required for a vendor that has none of its own.
     #[serde(default)]
     pub base_url: Option<String>,
     /// The API key, or a subscription's token. A local server needs none.
@@ -169,11 +168,11 @@ pub struct SubscriptionUsage {
     pub weekly: Option<UsageWindow>,
 }
 
-/// `POST /v1/providers/codex/start`: where to send the person to sign in to ChatGPT.
+/// `POST /v1/providers/{provider}/sign-in/start`: where to send the person to sign in.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[cfg_attr(feature = "ts-export", ts(export))]
 #[serde(rename_all = "camelCase")]
-pub struct CodexLoginStarted {
+pub struct SignInStarted {
     /// The page to open in a browser. It ends on an address that does not load (`localhost`):
     /// that is expected, and the address is what comes back in `complete`.
     pub authorize_url: String,
@@ -181,63 +180,64 @@ pub struct CodexLoginStarted {
     pub state: String,
 }
 
-/// `POST /v1/providers/codex/complete`: the end of a ChatGPT sign-in. It makes the account,
+/// `POST /v1/providers/{provider}/sign-in/complete`: the end of a sign-in. It makes the account,
 /// inactive, with its tokens in the vault.
 #[derive(Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[cfg_attr(feature = "ts-export", ts(export))]
 #[serde(rename_all = "camelCase")]
-pub struct CompleteCodexLogin {
+pub struct CompleteSignIn {
     /// The `state` of `start`.
     pub state: String,
     /// The `code` the browser came back with, or the whole address it landed on.
     pub code: String,
-    /// What to call the account. Default: `ChatGPT`.
+    /// What to call the account. Default: the service's name.
     #[serde(default)]
     pub label: Option<String>,
-    /// A proxy in front of ChatGPT's Codex backend. Default: the backend's own address.
+    /// A proxy in front of the provider's backend. Default: the backend's own address.
     #[serde(default)]
     pub base_url: Option<String>,
 }
 
-/// `POST /v1/providers/codex/device/start`: the code ChatGPT asks the person to enter.
+/// `POST /v1/providers/{provider}/sign-in/device/start`: the code the provider asks the person to
+/// enter.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[cfg_attr(feature = "ts-export", ts(export))]
 #[serde(rename_all = "camelCase")]
-pub struct StartCodexDeviceLogin {
-    /// What to call the account. Default: `ChatGPT`.
+pub struct StartDeviceSignIn {
+    /// What to call the account. Default: the service's name.
     #[serde(default)]
     pub label: Option<String>,
 }
 
-/// The device code and sign-in page to show after starting a ChatGPT login.
+/// The device code and sign-in page to show after starting a device sign-in.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[cfg_attr(feature = "ts-export", ts(export))]
 #[serde(rename_all = "camelCase")]
-pub struct CodexDeviceLoginStarted {
+pub struct DeviceSignInStarted {
     /// The opaque id used to read this login's status.
     pub login_id: String,
-    /// ChatGPT's page where the person enters `user_code`.
+    /// The provider's page where the person enters `user_code`.
     pub verification_url: String,
     /// The short-lived code the person enters in the browser.
     pub user_code: String,
 }
 
-/// The gateway's progress polling ChatGPT after a device code is issued.
+/// The gateway's progress polling the provider after a device code is issued.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[cfg_attr(feature = "ts-export", ts(export))]
 #[serde(rename_all = "camelCase")]
-pub struct CodexDeviceLoginStatus {
+pub struct DeviceSignInStatus {
     /// `pending`, `connected` or `failed`.
     pub status: String,
-    /// Present after the gateway saved and activated the ChatGPT account.
+    /// Present after the gateway saved and activated the account.
     pub account: Option<ProviderAccountSummary>,
     /// A safe, user-facing explanation after a failed sign-in.
     pub error: Option<String>,
 }
 
-impl std::fmt::Debug for CompleteCodexLogin {
+impl std::fmt::Debug for CompleteSignIn {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("CompleteCodexLogin")
+        f.debug_struct("CompleteSignIn")
             .field("label", &self.label)
             .field("base_url", &self.base_url)
             .finish_non_exhaustive()

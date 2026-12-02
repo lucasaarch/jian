@@ -43,6 +43,7 @@ mod plugin_items;
 #[cfg(feature = "plugin-webhooks")]
 mod plugin_webhook;
 mod projects;
+mod provider_leaks;
 mod providers;
 mod runs;
 mod schedules;
