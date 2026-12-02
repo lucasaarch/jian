@@ -113,6 +113,7 @@ async fn account(gateway: &Gateway, side: &Side, external_id: &str) -> Connector
         .create_connector_account(
             &side.ctx,
             &NewConnectorAccount {
+                unique_name: false,
                 plugin: "stub".to_owned(),
                 kind: "token".to_owned(),
                 name: format!("stub {external_id}"),

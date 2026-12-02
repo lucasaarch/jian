@@ -39,6 +39,7 @@ async fn a_linear_accounts_workspace_becomes_its_external_id() {
         name: name.to_owned(),
         scope: ConnectorScope::Shared,
         config,
+        unique_name: false,
     };
     let signed_in = old
         .create_connector_account(

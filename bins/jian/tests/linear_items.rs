@@ -16,7 +16,7 @@ use base64::Engine;
 use jian_core::ThreadKind;
 use jian_server::{
     AppState, Delivery, JobContext, JobHandler, PLUGIN_WEBHOOK_KIND, PluginWebhookHandler, Plugins,
-    Settings, SlotKeeper, builtin_plugins, deliver,
+    Settings, SlotKeeper, deliver,
 };
 use jian_store::{
     AgentId, ConnectorAccount, ConnectorScope, Database, DatabaseSource, NewAgent,
@@ -55,6 +55,7 @@ async fn workspace(db: &Database, side: &Side) -> ConnectorAccount {
             name: "Acme".to_owned(),
             scope: ConnectorScope::Shared,
             config: json!({ "externalId": "org1" }),
+            unique_name: true,
         },
         None,
     )
@@ -182,7 +183,7 @@ fn kinds(events: &[jian_store::AgentEvent]) -> Vec<&str> {
 async fn an_issues_news_goes_to_the_thread_started_from_it_and_to_no_other() {
     let test = TestDb::start(env!("CARGO_TARGET_TMPDIR")).await;
     let tenants = TwoTenants::seed(&test.db).await;
-    let plugins = Plugins::in_edition(builtin_plugins(), true);
+    let plugins = Plugins::in_edition(jian::plugins::builtin_plugins(), true);
     let (a, b) = (&tenants.a, &tenants.b);
     let account = workspace(&test.db, a).await;
     let theirs = workspace(&test.db, b).await;
@@ -254,13 +255,13 @@ async fn serve(db: Arc<Database>, plugins: &Plugins) -> (SocketAddr, SlotKeeper)
     let keeper = SlotKeeper::start(db.clone(), SlotOptions::default())
         .await
         .unwrap();
-    let mut state = AppState::new(
+    let state = AppState::new(
         db,
         keeper.ownership(),
         tokio_util::sync::CancellationToken::new(),
         Settings::default(),
+        plugins.clone(),
     );
-    state.plugins = plugins.clone();
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let addr = listener.local_addr().unwrap();
     let app = jian_server::router(state).into_make_service_with_connect_info::<SocketAddr>();
@@ -299,7 +300,7 @@ async fn http(
 async fn start_opens_a_thread_and_later_issue_news_goes_there() {
     let test = TestDb::start(env!("CARGO_TARGET_TMPDIR")).await;
     let tenants = TwoTenants::seed(&test.db).await;
-    let plugins = Plugins::in_edition(builtin_plugins(), true);
+    let plugins = Plugins::in_edition(jian::plugins::builtin_plugins(), true);
     let db = Arc::new(
         Database::open(DatabaseSource::External(test.url.clone()))
             .await
@@ -319,6 +320,7 @@ async fn start_opens_a_thread_and_later_issue_news_goes_there() {
                 name: "Acme".to_owned(),
                 scope: ConnectorScope::Shared,
                 config: json!({ "externalId": "org1", "apiBase": base, "authBase": base }),
+                unique_name: true,
             },
             Some(&jian_store::secrets::Secret::new(
                 json!({ "clientId": "c", "accessToken": "lin_at", "refreshToken": "lin_rt",

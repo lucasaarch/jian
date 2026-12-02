@@ -1,14 +1,14 @@
 import type {
-  AgentMcpServersList,
-  AgentMcpServerView,
+  AgentConnectorsList,
+  AgentConnectorView,
   ConnectorAccountsPage,
   ConnectorAccountView,
   ConnectorScopeView,
+  ConnectorToolsList,
   ConnectStartedView,
-  CreateMcpServerRequest,
-  McpToolsList,
   UpdateConnectorAccountRequest,
 } from '@jian/protocol';
+import type { CreateMcpServerRequest } from '../lib/mcpServer';
 import { request } from './gatewayApi';
 
 /** The plugin an MCP server is an account of. */
@@ -33,13 +33,13 @@ export async function listMcpServers(gatewayUrl: string): Promise<ConnectorAccou
   return servers;
 }
 
-const ofAgent = (agentId: string) => `/v1/agents/${encodeURIComponent(agentId)}/mcp-servers`;
+const ofAgent = (agentId: string) => `/v1/agents/${encodeURIComponent(agentId)}/connectors`;
 const ofAgentServer = (agentId: string, id: string) =>
   `${ofAgent(agentId)}/${encodeURIComponent(id)}`;
 
 /** The servers one agent reaches, with whether each is on and which of its tools the agent has. */
-export const listAgentMcp = (gatewayUrl: string, agentId: string): Promise<AgentMcpServersList> =>
-  request(gatewayUrl, ofAgent(agentId));
+export const listAgentMcp = (gatewayUrl: string, agentId: string): Promise<AgentConnectorsList> =>
+  request(gatewayUrl, `${ofAgent(agentId)}?tools=service`);
 
 /** Switches a server on or off for one agent; nobody else's choice changes. */
 export const setAgentMcp = (
@@ -47,7 +47,7 @@ export const setAgentMcp = (
   agentId: string,
   id: string,
   enabled: boolean,
-): Promise<AgentMcpServerView> =>
+): Promise<AgentConnectorView> =>
   request(gatewayUrl, ofAgentServer(agentId, id), {
     method: 'PUT',
     body: JSON.stringify({ enabled }),
@@ -58,7 +58,7 @@ export const listMcpTools = (
   gatewayUrl: string,
   agentId: string,
   id: string,
-): Promise<McpToolsList> => request(gatewayUrl, `${ofAgentServer(agentId, id)}/tools`);
+): Promise<ConnectorToolsList> => request(gatewayUrl, `${ofAgentServer(agentId, id)}/tools`);
 
 /** The tools the agent has from the server; `null` is every one. */
 export const setMcpTools = (
@@ -66,7 +66,7 @@ export const setMcpTools = (
   agentId: string,
   id: string,
   tools: string[] | null,
-): Promise<AgentMcpServerView> =>
+): Promise<AgentConnectorView> =>
   request(gatewayUrl, `${ofAgentServer(agentId, id)}/tools`, {
     method: 'PUT',
     body: JSON.stringify({ tools }),
@@ -76,8 +76,13 @@ export const setMcpTools = (
 export const createMcpServer = (
   gatewayUrl: string,
   made: CreateMcpServerRequest,
-): Promise<ConnectorAccountView> =>
-  request(gatewayUrl, '/v1/mcp-servers', { method: 'POST', body: JSON.stringify(made) });
+): Promise<ConnectorAccountView> => {
+  const { name, scope, ...settings } = made;
+  return request(gatewayUrl, `/v1/plugins/${PLUGIN}/accounts`, {
+    method: 'POST',
+    body: JSON.stringify({ name, scope, settings }),
+  });
+};
 
 export const updateMcpServer = (
   gatewayUrl: string,

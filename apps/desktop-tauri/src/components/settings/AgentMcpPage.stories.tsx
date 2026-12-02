@@ -1,4 +1,4 @@
-import type { AgentMcpServerView } from '@jian/protocol';
+import type { AgentConnectorView } from '@jian/protocol';
 import type { Meta, StoryObj } from '@storybook/react-vite';
 import { expect, fn, mocked, screen, userEvent, waitFor, within } from 'storybook/test';
 import * as api from '../../platform/mcpApi';
@@ -8,7 +8,7 @@ import { mockThreads } from '../../storybook/threads';
 import { AgentMcpPage } from './AgentMcpPage';
 
 let gateways = 0;
-let held: AgentMcpServerView[] = [];
+let held: AgentConnectorView[] = [];
 
 const meta = {
   title: 'Components/Settings/Agent Mcp Page',

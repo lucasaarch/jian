@@ -21,12 +21,12 @@ use axum::response::Response;
 use axum::routing::post;
 use base64::Engine;
 use futures_util::future::BoxFuture;
+use jian::plugins::builtin_plugins;
 use jian_core::{MessagePart, MessageParts, ProviderKind, ThreadKind};
 use jian_exec::LocalExecutor;
 use jian_llm::{EventStream, LlmError, Provider, Request as LlmRequest};
 use jian_server::{
     AgentRunner, JobContext, JobHandler, MemoryEventBus, Model, ModelSource, Plugins, RUN_KIND,
-    builtin_plugins,
 };
 use jian_store::secrets::Secret;
 use jian_store::{
@@ -283,6 +283,7 @@ async fn github_git_never_uses_another_installations_token() {
         .create_connector_account(
             &side.ctx,
             &NewConnectorAccount {
+                unique_name: false,
                 plugin: "github".to_owned(),
                 kind: "installation".to_owned(),
                 name: "Acme".to_owned(),
@@ -299,6 +300,7 @@ async fn github_git_never_uses_another_installations_token() {
         .create_connector_account(
             &side.ctx,
             &NewConnectorAccount {
+                unique_name: false,
                 plugin: "github".to_owned(),
                 kind: "installation".to_owned(),
                 name: "Other".to_owned(),

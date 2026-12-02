@@ -2,28 +2,28 @@
 //!
 //! Whoever is signed in to the home sees and changes every account; one that does not exist is a
 //! 404. A body carries neither the secret nor the plugin's settings.
-//! Accounts are made by a plugin's own flow (`POST /v1/mcp-servers`, a sign-in), not by a
-//! generic route here: what an account needs to be made, and tried, is the plugin's to say.
+//! Accounts are made by a plugin's own flow (`POST /v1/plugins/{plugin}/accounts`, a sign-in),
+//! not by a route here: what an account needs to be made, and tried, is the plugin's to say.
 
 use std::collections::HashMap;
 
 use axum::Json;
 use axum::extract::{Path, Query, State};
 use axum::http::StatusCode;
-use jian_plugin_api::shadows;
+use jian_plugin_api::{PluginError, shadows};
 use jian_protocol::connectors::{
     ConnectorAccountView, ConnectorAccountsPage, ConnectorScopeView, UpdateConnectorAccountRequest,
 };
 use jian_store::{
-    AgentId, ConnectorAccount, ConnectorAccountId, ConnectorAccountPatch, ConnectorScope, TenantCtx,
+    AgentId, ConnectorAccount, ConnectorAccountId, ConnectorAccountPatch, ConnectorScope,
+    SettingsRefusal, TenantCtx,
 };
 use serde::Deserialize;
 
 use crate::AppState;
 use crate::auth::Principal;
 use crate::http::{Refusal, not_found, refuse, require_owner, tenant_ctx};
-use crate::item_threads::agent_of;
-use crate::plugins::scoped;
+use crate::plugin_tools::scoped;
 use crate::workspace::{DEFAULT_PAGE, cursor, failure};
 
 #[derive(Deserialize)]
@@ -144,34 +144,31 @@ pub(crate) fn scope_of(scope: Option<ConnectorScopeView>) -> ConnectorScope {
     }
 }
 
-/// The `reviewAgent` a person set (`None` to stop reviews), when `settings` is that and nothing
-/// else. The agent must be one the home has and the account reaches.
-async fn review_agent(
-    app: &AppState,
-    ctx: &TenantCtx,
+fn plugin_of<'a>(
+    app: &'a AppState,
     account: &ConnectorAccount,
-    settings: &serde_json::Value,
-) -> Result<Option<String>, Refusal> {
-    let only_review_agent = settings
-        .as_object()
-        .is_some_and(|map| map.len() == 1 && map.contains_key("reviewAgent"));
-    if !only_review_agent {
-        return Err(refuse(
+) -> Result<&'a std::sync::Arc<dyn jian_plugin_api::Plugin>, Refusal> {
+    app.plugins.plugin(&account.plugin).ok_or_else(|| {
+        refuse(
             StatusCode::BAD_REQUEST,
             "invalid_input",
-            "the only setting that can be changed is reviewAgent",
-        ));
-    }
-    let Some(agent) = settings["reviewAgent"].as_str().filter(|id| !id.is_empty()) else {
-        return Ok(None);
-    };
-    agent_of(app, ctx, account, agent).await?;
-    Ok(Some(agent.to_owned()))
+            "no plugin of this build runs this account",
+        )
+    })
 }
 
-/// `PATCH /v1/connector-accounts/{id}`: rename it, change its scope, or change who reviews (the
-/// `reviewAgent` setting, `null` to stop). 404 for an agent the home does not have; 400 for one
-/// the account does not reach.
+fn settings_refusal(error: &PluginError) -> Refusal {
+    let why = match error {
+        PluginError::Unsupported => "this account has no settings to change".to_owned(),
+        other => other.to_string(),
+    };
+    refuse(StatusCode::BAD_REQUEST, "invalid_input", &why)
+}
+
+/// `PATCH /v1/connector-accounts/{id}`: rename it, change its scope, or change its settings,
+/// which only its plugin reads. One transaction: a setting the plugin refuses leaves the rename
+/// undone too. 404 for an agent the home does not have; 400 for one the account does not reach
+/// or a setting the plugin refuses.
 pub(crate) async fn update(
     State(app): State<AppState>,
     principal: Principal,
@@ -179,49 +176,53 @@ pub(crate) async fn update(
     Json(body): Json<UpdateConnectorAccountRequest>,
 ) -> Result<Json<ConnectorAccountView>, Refusal> {
     require_owner(&principal)?;
-    let patch = ConnectorAccountPatch {
-        name: body.name,
-        scope: body.scope.map(|scope| scope_of(Some(scope))),
-    };
     let ctx = tenant_ctx(&app, &principal.tenant).await?;
     let id = ConnectorAccountId::new(id);
-    // Checked before anything changes, so a refused setting leaves the rename undone too.
-    let reviewer = match &body.settings {
-        Some(settings) => {
-            let account = app
-                .db
-                .connector_account(&ctx, &id)
-                .await
-                .map_err(|e| failure(&e))?
-                .ok_or_else(|| not_found("connector account"))?;
-            Some(review_agent(&app, &ctx, &account, settings).await?)
-        }
-        None => None,
-    };
-    let mut account = app
+    let current = app
         .db
-        .update_connector_account(&ctx, &id, &patch)
+        .connector_account(&ctx, &id)
         .await
         .map_err(|e| failure(&e))?
         .ok_or_else(|| not_found("connector account"))?;
-    if let Some(reviewer) = reviewer {
-        let mut config = account.config.clone();
-        match (reviewer, config.as_object_mut()) {
-            (Some(agent), Some(map)) => {
-                map.insert("reviewAgent".to_owned(), agent.into());
-            }
-            (None, Some(map)) => {
-                map.remove("reviewAgent");
-            }
-            (_, None) => {}
+    let patch = ConnectorAccountPatch {
+        name: body.name,
+        scope: body.scope.map(|scope| scope_of(Some(scope))),
+        unique_name: app
+            .plugins
+            .plugin(&current.plugin)
+            .map(|plugin| plugin.unique_account_names()),
+    };
+    let settings = match &body.settings {
+        Some(patch) => {
+            let plugin = plugin_of(&app, &current)?;
+            Some(move |config: &serde_json::Value| {
+                plugin.account_settings(config, patch).map(|made| {
+                    let agents = made
+                        .agents
+                        .iter()
+                        .map(|a| AgentId::new(a.as_str()))
+                        .collect();
+                    (made.config, agents)
+                })
+            })
         }
-        account = app
-            .db
-            .set_connector_config(&ctx, &id, &config)
-            .await
-            .map_err(|e| failure(&e))?
-            .ok_or_else(|| not_found("connector account"))?;
-    }
+        None => None,
+    };
+    let account = app
+        .db
+        .update_connector_account_with(&ctx, &id, &patch, settings)
+        .await
+        .map_err(|e| failure(&e))?
+        .ok_or_else(|| not_found("connector account"))?
+        .map_err(|refusal| match refusal {
+            SettingsRefusal::Refused(error) => settings_refusal(&error),
+            SettingsRefusal::NoSuchAgent(_) => not_found("agent"),
+            SettingsRefusal::AgentNotReached(_) => refuse(
+                StatusCode::BAD_REQUEST,
+                "agent_not_reached",
+                "that agent does not reach this account",
+            ),
+        })?;
     Ok(Json(view_of(&app, &ctx, &account).await?))
 }
 

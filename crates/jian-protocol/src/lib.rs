@@ -17,7 +17,6 @@ pub mod connectors;
 pub mod health;
 pub mod items;
 pub mod machine;
-pub mod mcp;
 pub mod memories;
 pub mod objectives;
 pub mod people;

@@ -22,7 +22,8 @@ use jian_plugin_api::{
 use jian_runtime::{Guarded, Tool, ToolEnv};
 use serde_json::{Value, json};
 
-use crate::plugins::{ServerHost, interned};
+use crate::plugin_host::ServerHost;
+use crate::plugin_tools::interned;
 
 /// A command may run this long, a clone of a large repository included.
 const COMMAND_TIMEOUT_MS: u64 = 10 * 60 * 1000;
@@ -132,6 +133,8 @@ impl MachineTool {
                 Err(error) => return Outcome::Done(Err(error.to_string())),
             };
             asked[MACHINE_CHECK_KEY] = json!({ "exit": seen.exit_code, "output": seen.output });
+            // What the first command hid, so a plugin's error text about the second is masked too.
+            let hidden = masked(&command);
             command = match self
                 .plugin
                 .machine_command(context, self.tool, &asked)
@@ -143,7 +146,7 @@ impl MachineTool {
                         "the plugin asked to look at the place twice".to_owned()
                     ));
                 }
-                Err(error) => return Outcome::Done(Err(error.0)),
+                Err(error) => return Outcome::Done(Err(redact(&error.0, &hidden))),
             };
         }
         Outcome::Done(self.execute(machine, &command, &asked).await)

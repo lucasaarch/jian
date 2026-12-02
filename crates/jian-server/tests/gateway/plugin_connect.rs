@@ -9,6 +9,35 @@ use serde_json::{Value, json};
 
 use super::support::{Gateway, http_request};
 
+/// A second plugin, which a connect started for another one is not for.
+struct Other;
+
+impl jian_plugin_api::Plugin for Other {
+    fn id(&self) -> &'static str {
+        "other"
+    }
+    fn name(&self) -> &'static str {
+        "Other"
+    }
+    fn kinds(&self) -> &'static [&'static str] {
+        &["token"]
+    }
+    fn permissions(&self) -> &'static [jian_plugin_api::Permission] {
+        &[]
+    }
+    fn tools(&self, _account: &jian_plugin_api::AccountRef) -> Vec<jian_plugin_api::ToolDef> {
+        Vec::new()
+    }
+    fn call<'a>(
+        &'a self,
+        _ctx: &'a jian_plugin_api::AccountContext<'a>,
+        _tool: &'a str,
+        _input: &'a Value,
+    ) -> futures_util::future::BoxFuture<'a, Result<String, jian_plugin_api::ToolError>> {
+        Box::pin(async { Ok(String::new()) })
+    }
+}
+
 const PUBLIC: &str = "https://jian.example.com";
 
 async fn start_gateway() -> (Gateway, jian_testkit::TwoTenants) {
@@ -239,7 +268,7 @@ async fn finishing_with_another_plugins_account_ref_leaves_it_usable() {
         settings,
         PluginRegistry::new()
             .with_all(jian_plugin_echo::plugins())
-            .with_all(jian_plugin_mcp::plugins()),
+            .with(std::sync::Arc::new(Other)),
     )
     .await;
     let tenants = jian_testkit::TwoTenants::seed(&gateway.db).await;
@@ -248,7 +277,7 @@ async fn finishing_with_another_plugins_account_ref_leaves_it_usable() {
 
     let (status, _) = post(
         &gateway,
-        "/v1/plugins/mcp/connect/finish",
+        "/v1/plugins/other/connect/finish",
         &side.owner_token,
         json!({ "accountRef": account_ref }),
     )

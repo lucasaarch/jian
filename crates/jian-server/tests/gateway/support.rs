@@ -39,8 +39,13 @@ use tokio_util::sync::CancellationToken;
 /// Long enough for a loaded CI machine, short enough that a hang fails fast.
 pub const WAIT: Duration = Duration::from_secs(15);
 
+/// The plugins a gateway of these tests has unless a test brings its own.
+pub fn real_plugins() -> jian_plugin_api::PluginRegistry {
+    jian_plugin_api::PluginRegistry::new()
+}
+
 fn builtin_plugins() -> jian_server::Plugins {
-    jian_server::Plugins::new(jian_server::builtin_plugins())
+    jian_server::Plugins::new(real_plugins())
 }
 
 pub type Socket = WebSocketStream<MaybeTlsStream<TcpStream>>;
@@ -379,6 +384,7 @@ pub async fn seed_scoped_account(
         .create_connector_account(
             &side.ctx,
             &jian_store::NewConnectorAccount {
+                unique_name: false,
                 plugin: plugin.to_owned(),
                 kind: kind.to_owned(),
                 name: name.to_owned(),

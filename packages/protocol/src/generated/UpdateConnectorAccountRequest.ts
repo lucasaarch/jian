@@ -14,8 +14,8 @@ name: string | null,
  */
 scope: ConnectorScopeView | null, 
 /**
- * Settings the person changes on the account itself. The only one taken is `reviewAgent`:
- * the agent (an id of the home that reaches the account) that reviews what the service says
- * was opened or pushed to, or `null` to stop reviews on their own. Others are refused.
+ * Settings the person changes on the account itself, as its plugin reads them: the plugin
+ * says which exist and what they may hold, and refuses the rest. An agent a setting names
+ * must be one of the home that the account reaches.
  */
 settings?: unknown, };

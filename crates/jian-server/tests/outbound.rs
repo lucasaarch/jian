@@ -68,7 +68,7 @@ fn an_address_written_as_an_ip_is_checked_and_a_name_is_left_to_the_resolver() {
     let url = |text: &str| url::Url::parse(text).unwrap();
     assert!(check_literal(&url("http://169.254.169.254/latest/meta-data")).is_err());
     assert!(check_literal(&url("http://[::1]:8080/")).is_err());
-    assert!(check_literal(&url("http://127.0.0.1:3000/mcp")).is_err());
+    assert!(check_literal(&url("http://127.0.0.1:3000/x")).is_err());
     // Decimal and hex forms are normalized by the URL parser into the same address.
     assert!(check_literal(&url("http://2130706433/")).is_err());
     assert!(check_literal(&url("http://0x7f.1/")).is_err());

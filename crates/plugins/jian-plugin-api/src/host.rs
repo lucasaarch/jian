@@ -144,6 +144,16 @@ pub trait PluginHost: Send + Sync {
 
     /// Gives the claim `key` back, so that a retry may take it again.
     fn release_claim<'a>(&'a self, account: &'a AccountId, key: &'a str) -> BoxFuture<'a, ()>;
+
+    /// The bearer token another account lends this one (the account's config names it as the one
+    /// it borrows from), asked of that account's plugin at each use. `None` when the account
+    /// borrows nothing. The default borrows none.
+    fn borrowed_token<'a>(
+        &'a self,
+        _account: &'a AccountId,
+    ) -> BoxFuture<'a, Result<Option<Secret>, HostError>> {
+        Box::pin(async { Ok(None) })
+    }
 }
 
 /// The one account a plugin call runs for, and the doors it may use: the host's, narrowed to the
@@ -190,6 +200,13 @@ impl<'a> AccountContext<'a> {
             .secret(&self.account.id)
             .await?
             .ok_or(PluginError::NoSecret)
+    }
+
+    /// The token the account borrows from another account, if it borrows one. Needs
+    /// [`Permission::Secret`].
+    pub async fn borrowed_token(&self) -> Result<Option<Secret>, PluginError> {
+        self.allow(Permission::Secret)?;
+        Ok(self.host.borrowed_token(&self.account.id).await?)
     }
 
     /// Rewrites the account's secret under the host's lock for it (see

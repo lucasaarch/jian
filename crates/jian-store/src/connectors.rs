@@ -74,6 +74,9 @@ pub struct NewConnectorAccount {
     pub scope: ConnectorScope,
     /// What is kept beside the secret; a JSON object.
     pub config: Value,
+    /// The plugin wants the names of its accounts to be unique, whatever the capitals: a name
+    /// that is taken is a [`StoreError::Conflict`].
+    pub unique_name: bool,
 }
 
 /// What to change of an account; what is `None` stays.
@@ -83,6 +86,21 @@ pub struct ConnectorAccountPatch {
     pub name: Option<String>,
     /// A new scope, replacing the old one.
     pub scope: Option<ConnectorScope>,
+    /// Whether the account's plugin wants unique names (see [`NewConnectorAccount::unique_name`]);
+    /// `None` when the caller does not know the plugin and leaves the account as it is.
+    pub unique_name: Option<bool>,
+}
+
+/// Why a change of an account's settings did not go through: nothing of the change, the rename
+/// and scope with it, was kept.
+#[derive(Debug, PartialEq, Eq)]
+pub enum SettingsRefusal<E> {
+    /// The change itself refused the settings.
+    Refused(E),
+    /// The settings name an agent the home does not have.
+    NoSuchAgent(AgentId),
+    /// The settings name an agent the account does not reach.
+    AgentNotReached(AgentId),
 }
 
 /// An account of the old Jian's `mcp_servers`.
@@ -180,8 +198,8 @@ async fn fill(
     Ok(accounts)
 }
 
-/// A statement that wrote a name: the unique index on account names (per plugin, migrations 0024 and 0027)
-/// refusing it is a conflict the caller can say, not a failure of the store.
+/// A statement that wrote an account: the unique index on `unique_name` refusing it is a conflict
+/// the caller can say, not a failure of the store.
 fn name_clash(action: &'static str) -> impl FnOnce(sqlx::Error) -> StoreError {
     move |source| {
         let unique = source
@@ -276,9 +294,11 @@ impl Database {
         }
         let written = async {
             let mut tx = self.begin(ctx).await?;
+            // The key of the unique index is the SQL `lower()` of the name, whatever the plugin's
+            // alphabet: the database decides what "the same name" is.
             sqlx::query(
-                "INSERT INTO connector_accounts (id, plugin, kind, name, scope, config) \
-                 VALUES ($1, $2, $3, $4, $5, $6::text::jsonb)",
+                "INSERT INTO connector_accounts (id, plugin, kind, name, scope, config, unique_name) \
+                 VALUES ($1, $2, $3, $4, $5, $6::text::jsonb, CASE WHEN $7::boolean THEN lower($4) END)",
             )
             .bind(id.as_str())
             .bind(&plugin)
@@ -286,6 +306,7 @@ impl Database {
             .bind(&name)
             .bind(scope_name(&scope))
             .bind(new.config.to_string())
+            .bind(new.unique_name)
             .execute(&mut *tx)
             .await
             .map_err(name_clash(ACTION))?;
@@ -380,31 +401,111 @@ impl Database {
         id: &ConnectorAccountId,
         patch: &ConnectorAccountPatch,
     ) -> Result<Option<ConnectorAccount>, StoreError> {
-        const ACTION: &str = "change a connector account";
-        if self.connector_account(ctx, id).await?.is_none() {
-            return Ok(None);
+        let none = None::<fn(&Value) -> Result<(Value, Vec<AgentId>), ()>>;
+        match self
+            .update_connector_account_with(ctx, id, patch, none)
+            .await?
+        {
+            Some(Ok(account)) => Ok(Some(account)),
+            Some(Err(_)) => Err(StoreError::InvalidWorkspace("the change was refused")),
+            None => Ok(None),
         }
+    }
+
+    /// [`update_connector_account`](Self::update_connector_account) and, in the same transaction,
+    /// a change of the account's settings: `settings` gets the stored config, read under the
+    /// account's row lock so two changes at once take turns, and answers the next config (a JSON
+    /// object) with the agents it names, or why not. Each agent must exist and be reached by the
+    /// account as it is after this change. A refusal keeps nothing of it, rename included.
+    pub async fn update_connector_account_with<E>(
+        &self,
+        ctx: &TenantCtx,
+        id: &ConnectorAccountId,
+        patch: &ConnectorAccountPatch,
+        settings: Option<impl FnOnce(&Value) -> Result<(Value, Vec<AgentId>), E>>,
+    ) -> Result<Option<Result<ConnectorAccount, SettingsRefusal<E>>>, StoreError> {
+        const ACTION: &str = "change a connector account";
         let name = patch.name.as_deref().map(clean_name).transpose()?;
         let scope = match &patch.scope {
             Some(scope) => Some(self.checked_scope(ctx, scope).await?),
             None => None,
         };
         let mut tx = self.begin(ctx).await?;
+        let current: Option<(String,)> =
+            sqlx::query_as("SELECT config::text FROM connector_accounts WHERE id = $1 FOR UPDATE")
+                .bind(id.as_str())
+                .fetch_optional(&mut *tx)
+                .await
+                .map_err(StoreError::query(ACTION))?;
+        let Some((config,)) = current else {
+            return Ok(None);
+        };
+        // `None` keeps the key of an account the caller knows nothing of, renamed along with it.
         sqlx::query(
             "UPDATE connector_accounts SET name = COALESCE($2, name), \
-             scope = COALESCE($3, scope), updated_at = now() WHERE id = $1",
+             scope = COALESCE($3, scope), \
+             unique_name = CASE WHEN $4::boolean IS NULL \
+                 THEN CASE WHEN unique_name IS NULL THEN NULL ELSE lower(COALESCE($2, name)) END \
+                 WHEN $4::boolean THEN lower(COALESCE($2, name)) END, \
+             updated_at = now() WHERE id = $1",
         )
         .bind(id.as_str())
         .bind(name)
         .bind(scope.as_ref().map(scope_name))
+        .bind(patch.unique_name)
         .execute(&mut *tx)
         .await
         .map_err(name_clash(ACTION))?;
         if let Some(scope) = &scope {
             write_agents(&mut tx, id.as_str(), scope).await?;
         }
+        if let Some(settings) = settings {
+            let config: Value = serde_json::from_str(&config).map_err(|_| {
+                StoreError::InvalidWorkspace("an account's config is a JSON object")
+            })?;
+            let (next, agents) = match settings(&config) {
+                Ok(made) => made,
+                Err(refusal) => return Ok(Some(Err(SettingsRefusal::Refused(refusal)))),
+            };
+            if !next.is_object() {
+                return Err(StoreError::InvalidWorkspace(
+                    "an account's config is a JSON object",
+                ));
+            }
+            for agent in agents {
+                let live: bool = sqlx::query_scalar(
+                    "SELECT EXISTS (SELECT 1 FROM agents WHERE id = $1 AND archived_at IS NULL)",
+                )
+                .bind(agent.as_str())
+                .fetch_one(&mut *tx)
+                .await
+                .map_err(StoreError::query(ACTION))?;
+                if !live {
+                    return Ok(Some(Err(SettingsRefusal::NoSuchAgent(agent))));
+                }
+                let reached: bool = sqlx::query_scalar(
+                    "SELECT EXISTS (SELECT 1 FROM connector_accounts c WHERE c.id = $1 AND ( \
+                       c.scope = 'shared' OR EXISTS (SELECT 1 FROM connector_account_agents x \
+                       WHERE x.account_id = c.id AND x.agent_id = $2)))",
+                )
+                .bind(id.as_str())
+                .bind(agent.as_str())
+                .fetch_one(&mut *tx)
+                .await
+                .map_err(StoreError::query(ACTION))?;
+                if !reached {
+                    return Ok(Some(Err(SettingsRefusal::AgentNotReached(agent))));
+                }
+            }
+            sqlx::query("UPDATE connector_accounts SET config = $2::text::jsonb WHERE id = $1")
+                .bind(id.as_str())
+                .bind(next.to_string())
+                .execute(&mut *tx)
+                .await
+                .map_err(StoreError::query(ACTION))?;
+        }
         tx.commit().await.map_err(StoreError::query(ACTION))?;
-        self.connector_account(ctx, id).await
+        Ok(self.connector_account(ctx, id).await?.map(Ok))
     }
 
     /// Replaces an account's settings (never its secret). `None` when there is no such account.

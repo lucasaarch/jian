@@ -26,7 +26,8 @@ use jian_plugin_api::{AccountContext, WebhookRequest};
 use jian_store::{Database, NewJob, TenantId};
 use serde_json::{Value, json};
 
-use crate::plugins::{Plugins, ServerHost, scoped};
+use crate::plugin_host::ServerHost;
+use crate::plugin_tools::{Plugins, scoped};
 use crate::{JobContext, JobError, JobHandler};
 
 /// The kind of job that hands a delivery to its plugin.

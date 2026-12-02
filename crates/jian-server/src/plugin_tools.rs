@@ -1,5 +1,5 @@
-//! Plugins in a run: which tools an agent has from the connector accounts it reaches, and the
-//! host those tools run against.
+//! Plugins in a run: which tools an agent has from the connector accounts it reaches, resolved
+//! against the registry the server was given.
 //!
 //! [`Plugins::tools`] is the one place that decides, for one run, `(tenant, agent) → accounts it
 //! reaches → tools of the plugins this build carries`. It reads the accounts through the store's
@@ -9,10 +9,10 @@
 //!
 //! A tool is a [`jian_runtime::Tool`]: `read_only` is what its plugin declared, so a run that may
 //! only suggest (`Tools::read_only`) loses the writing ones without this module knowing why.
-//! Each call gets a [`ServerHost`] bound to that one account: it reads that account's secret,
+//! Each call gets a [`ServerHost`](crate::ServerHost) bound to that one account: it reads that account's secret,
 //! sends HTTP and writes events for the agents that reach that account, and nothing else.
 //!
-//! Before the tools are listed, each reached account's plugin gets to [`prepare`] (an MCP server's
+//! Before the tools are listed, each reached account's plugin gets to [`prepare`] (a service's tool
 //! catalog is read there), in parallel and within [`PREPARE_TIMEOUT`]; one that fails or is slow
 //! costs the run that account's tools, never the run. One that has what it needs and would only
 //! read it again does that behind the run ([`Plugins::refreshing`]).
@@ -27,27 +27,19 @@ use futures_util::future::{BoxFuture, join_all};
 use jian_llm::ToolSpec;
 use jian_plugin_api::{
     AccountContext, AccountId, AccountRef, ActionOutcome, ActionRequest, AgentEvent, AgentId,
-    Choice, HostError, HttpRequest, HttpResponse, ItemInfo, ItemRef, Plugin, PluginHost,
-    PluginRegistry, Readiness, ResolvedTool, Scope, ScopedAccount, Secret, SecretChange, ToolDef,
-    ToolError,
+    Choice, ItemInfo, ItemRef, Plugin, PluginRegistry, Readiness, ResolvedTool, Scope,
+    ScopedAccount, ToolDef, ToolError,
 };
-use jian_runtime::{Family, Guarded, Tool, ToolEnv, system_now_ms};
-use jian_store::secrets::RefreshError;
-use jian_store::{
-    ConnectorAccount, ConnectorAccountId, ConnectorScope, Database, NewEvent, TenantCtx,
-    connector_secret_owner,
-};
+use jian_runtime::{Family, Guarded, Tool, ToolEnv};
+use jian_store::{ConnectorAccount, ConnectorScope, Database, TenantCtx};
 use serde_json::Value;
 use tokio_util::sync::CancellationToken;
 
 use crate::guard::spawn_catching;
 use crate::machine_tool::MachineTool;
+use crate::plugin_host::{HTTP_TIMEOUT, ServerHost};
 
-/// The most an answer to a plugin's request may hold; the rest is cut.
-const MAX_RESPONSE_BYTES: usize = 4 * 1024 * 1024;
-/// How long a plugin's request may take, whole.
-const HTTP_TIMEOUT: Duration = Duration::from_secs(60);
-/// How long a run waits for one account's plugin to get ready (an MCP server to list its
+/// How long a run waits for one account's plugin to get ready (a service to list its
 /// tools). A server slower than this is treated as down for the run; its tools are still there
 /// once a later run finds a fresh list.
 pub const PREPARE_TIMEOUT: Duration = Duration::from_secs(15);
@@ -62,21 +54,9 @@ pub struct Plugins {
     behind: Option<(Weak<Database>, CancellationToken)>,
 }
 
-/// The plugins of this build. Real ones are added here, each behind the capability it needs:
-/// `#[cfg(feature = "local-process")]` for one that may only run where the gateway's machine is
-/// the owner's. MCP is in every build; its command transport is the part that needs
-/// `local-process`, decided inside the crate by the same feature.
-#[must_use]
-pub fn builtin_plugins() -> PluginRegistry {
-    PluginRegistry::new()
-        .with_all(jian_plugin_mcp::plugins())
-        .with_all(jian_plugin_github::plugins())
-        .with_all(jian_plugin_linear::plugins())
-}
-
 impl Plugins {
-    /// A set of plugins for this build: one without `multi-tenant` may send to private
-    /// addresses (an MCP server on the same machine), one with it may not (see
+    /// A set of plugins: one built without `multi-tenant` may send to private
+    /// addresses (a service on the same machine), one with it may not (see
     /// [`crate::outbound`]).
     #[must_use]
     pub fn new(registry: PluginRegistry) -> Self {
@@ -95,7 +75,7 @@ impl Plugins {
         }
     }
 
-    /// The same with what an account's plugin only reads again (an MCP server's tools, while the
+    /// The same with what an account's plugin only reads again (a service's tools, while the
     /// list there is still good) read behind the run instead of before it, until `closing`. Without
     /// this every run waits for it. The database is not kept open by it.
     #[must_use]
@@ -113,6 +93,13 @@ impl Plugins {
 
     pub(crate) fn plugin(&self, id: &str) -> Option<&Arc<dyn Plugin>> {
         self.registry.get(id)
+    }
+
+    /// Whether the plugin reads an account's tools from its service, so a person may choose which
+    /// of them an agent gets. `false` for a plugin this set does not carry.
+    pub(crate) fn serves_tools(&self, plugin: &str) -> bool {
+        self.plugin(plugin)
+            .is_some_and(|plugin| plugin.service_tools())
     }
 
     /// The client plugins send through, and whether it may reach private addresses.
@@ -288,7 +275,7 @@ impl Plugins {
         let context = AccountContext::new(&host, account, plugin.permissions());
         tokio::time::timeout(PREPARE_TIMEOUT, plugin.prepare(&context))
             .await
-            .unwrap_or_else(|_| Err("the server did not answer in time".to_owned()))
+            .unwrap_or_else(|_| Err("the service did not answer in time".to_owned()))
     }
 
     /// Tries one account the way a run would, and says why it does not work: the check made when
@@ -508,286 +495,4 @@ impl Tool for PluginTool {
                 .map_err(|error| error.0)
         })
     }
-}
-
-/// What a plugin may ask of the gateway during one call. Bound to one account: asking for
-/// another's secret, or to write an event for another's agents, is refused.
-pub struct ServerHost<'a> {
-    pub(crate) db: &'a Database,
-    pub(crate) ctx: &'a TenantCtx,
-    pub(crate) plugin: &'a str,
-    pub(crate) account: &'a AccountId,
-    pub(crate) http: &'a reqwest::Client,
-    pub(crate) allow_internal: bool,
-    pub(crate) registry: &'a PluginRegistry,
-    /// Where the events of an action that opens a thread are held until the plugin has accepted
-    /// it; the host then delivers them into the thread. `None` delivers at once.
-    pub(crate) held: Option<&'a Mutex<Vec<AgentEvent>>>,
-}
-
-pub(crate) fn failed(error: impl std::fmt::Display) -> HostError {
-    HostError::Failed(error.to_string())
-}
-
-impl ServerHost<'_> {
-    pub(crate) fn own(&self, account: &AccountId) -> Result<ConnectorAccountId, HostError> {
-        if account == self.account {
-            Ok(ConnectorAccountId::new(account.as_str()))
-        } else {
-            Err(HostError::Refused(
-                "this run does not reach that account".to_owned(),
-            ))
-        }
-    }
-}
-
-impl PluginHost for ServerHost<'_> {
-    fn secret<'a>(
-        &'a self,
-        account: &'a AccountId,
-    ) -> BoxFuture<'a, Result<Option<Secret>, HostError>> {
-        Box::pin(async move {
-            let id = self.own(account)?;
-            let secret = self
-                .db
-                .connector_account_secret(self.ctx, &id)
-                .await
-                .map_err(|_| failed("the vault could not be read"))?;
-            if self.plugin == jian_plugin_mcp::MCP_ID
-                && let Some(token) = self.borrowed_token(&id).await?
-            {
-                // The vault holds the other headers; the token is added to what the plugin
-                // reads, and goes nowhere else.
-                let mut document: Value = secret
-                    .as_ref()
-                    .and_then(|s| serde_json::from_str(s.expose()).ok())
-                    .unwrap_or_else(|| serde_json::json!({}));
-                document["headers"]["Authorization"] = Value::String(format!("Bearer {token}"));
-                return Ok(Some(Secret::new(document.to_string())));
-            }
-            Ok(secret.map(|s| Secret::new(s.expose())))
-        })
-    }
-
-    fn update_secret<'a>(
-        &'a self,
-        account: &'a AccountId,
-        change: SecretChange<'a>,
-    ) -> BoxFuture<'a, Result<bool, HostError>> {
-        Box::pin(async move {
-            let id = self.own(account)?;
-            self.db
-                .vault()
-                .refresh(
-                    self.ctx,
-                    &connector_secret_owner(&id),
-                    |current| async move {
-                        change(Secret::new(current.expose()))
-                            .await
-                            .map(|next| jian_store::secrets::Secret::new(next.expose()))
-                    },
-                )
-                .await
-                .map_err(|error| match error {
-                    RefreshError::Transform(message) => HostError::Failed(message),
-                    RefreshError::Store(_) => failed("the vault could not be updated"),
-                })
-        })
-    }
-
-    fn http(&self, request: HttpRequest) -> BoxFuture<'_, Result<HttpResponse, HostError>> {
-        Box::pin(async move { send(self.http, request, self.allow_internal).await })
-    }
-
-    fn emit<'a>(
-        &'a self,
-        account: &'a AccountId,
-        event: AgentEvent,
-    ) -> BoxFuture<'a, Result<(), HostError>> {
-        Box::pin(async move {
-            let id = self.own(account)?;
-            if let Some(held) = self.held {
-                held.lock().map_err(|_| failed("poisoned"))?.push(event);
-                return Ok(());
-            }
-            deliver(self.db, self.ctx, (self.plugin, None), &id, event)
-                .await
-                .map(drop)
-        })
-    }
-
-    fn claim_once<'a>(
-        &'a self,
-        account: &'a AccountId,
-        key: &'a str,
-    ) -> BoxFuture<'a, Result<bool, HostError>> {
-        Box::pin(self.claim(account, key))
-    }
-
-    fn release_claim<'a>(&'a self, account: &'a AccountId, key: &'a str) -> BoxFuture<'a, ()> {
-        Box::pin(self.unclaim(account, key))
-    }
-}
-
-/// Writes a plugin's event into the inbox of the agents that reach `account`, kind prefixed with
-/// the plugin's id.
-///
-/// An event addressed to an agent goes to that agent alone, and it is refused when the agent does
-/// not reach the account. One about an item goes to the threads linked to that item, and to every
-/// agent that reaches the account when none is linked (or none of those agents still reaches it).
-pub(crate) async fn deliver(
-    db: &Database,
-    ctx: &TenantCtx,
-    (plugin, into): (&str, Option<&jian_store::ThreadId>),
-    account: &ConnectorAccountId,
-    event: AgentEvent,
-) -> Result<usize, HostError> {
-    // Only an event addressed to an agent may be written into a thread, and only to that agent:
-    // the host never decides who hears it.
-    if into.is_some() && event.agent.is_none() {
-        return Err(HostError::Refused(
-            "an event without an agent cannot be written into a thread".to_owned(),
-        ));
-    }
-    let kind = format!("plugin.{plugin}.{}", event.kind);
-    if event.agent.is_none()
-        && let Some(item) = &event.item
-    {
-        let mut told = 0;
-        for (agent, thread) in
-            crate::plugin_items::linked_threads(db, ctx, plugin, account, item).await?
-        {
-            let key = event.key.as_ref().map(|key| format!("{key}:{thread}"));
-            let target = (Some(&agent), Some(&thread));
-            told += write(db, ctx, account, target, (&kind, &event.payload, key)).await?;
-        }
-        if told > 0 {
-            return Ok(told);
-        }
-    }
-    let only = event
-        .agent
-        .as_ref()
-        .map(|agent| jian_store::AgentId::new(agent.as_str()));
-    let written = write(
-        db,
-        ctx,
-        account,
-        (only.as_ref(), into),
-        (&kind, &event.payload, event.key.clone()),
-    )
-    .await?;
-    if only.is_some() && written == 0 {
-        return Err(HostError::Refused(
-            "that agent does not reach this account".to_owned(),
-        ));
-    }
-    Ok(written)
-}
-
-/// One event in the inbox of each agent that reaches `account` (or of the one in `only`, when it
-/// is one of them), in `thread` when there is one.
-async fn write(
-    db: &Database,
-    ctx: &TenantCtx,
-    account: &ConnectorAccountId,
-    (only, thread): (Option<&jian_store::AgentId>, Option<&jian_store::ThreadId>),
-    (kind, payload, key): (&str, &Value, Option<String>),
-) -> Result<usize, HostError> {
-    let agents = db
-        .connector_account_agents(ctx, account)
-        .await
-        .map_err(failed)?;
-    let mut written = 0;
-    for agent in agents
-        .iter()
-        .filter(|agent| only.is_none_or(|one| one == *agent))
-    {
-        db.add_event(
-            ctx,
-            agent,
-            NewEvent {
-                kind: kind.to_owned(),
-                thread: thread.cloned(),
-                payload: payload.clone(),
-                available_ms: system_now_ms(),
-                key: key.clone(),
-            },
-        )
-        .await
-        .map_err(failed)?;
-        written += 1;
-    }
-    Ok(written)
-}
-
-/// Sends a plugin's request: `http` and `https` only, and an answer cut at
-/// [`MAX_RESPONSE_BYTES`]. The error never carries the request's headers or address query.
-/// Without `allow_internal` an address written as a private IP is refused here; a name is
-/// refused by the client's resolver (see [`crate::outbound`]).
-pub(crate) async fn send(
-    client: &reqwest::Client,
-    request: HttpRequest,
-    allow_internal: bool,
-) -> Result<HttpResponse, HostError> {
-    let url = url::Url::parse(&request.url)
-        .map_err(|_| HostError::Refused("the address is not a URL".to_owned()))?;
-    if !matches!(url.scheme(), "http" | "https") {
-        return Err(HostError::Refused(
-            "only http and https addresses are allowed".to_owned(),
-        ));
-    }
-    if !allow_internal {
-        crate::outbound::check_literal(&url)?;
-    }
-    let method = reqwest::Method::from_bytes(request.method.as_bytes())
-        .map_err(|_| HostError::Refused("the method is not an HTTP method".to_owned()))?;
-    let mut builder = client.request(method, url);
-    for (name, value) in &request.headers {
-        builder = builder.header(name, value);
-    }
-    if let Some(body) = request.body {
-        builder = builder.body(body);
-    }
-    let mut response = builder
-        .send()
-        .await
-        .map_err(|error| failed(describe(error)))?;
-    let status = response.status().as_u16();
-    let headers = response
-        .headers()
-        .iter()
-        .filter_map(|(name, value)| Some((name.to_string(), value.to_str().ok()?.to_owned())))
-        .collect();
-    let mut body = Vec::new();
-    while let Some(chunk) = response
-        .chunk()
-        .await
-        .map_err(|error| failed(describe(error)))?
-    {
-        let room = MAX_RESPONSE_BYTES - body.len();
-        body.extend_from_slice(&chunk[..chunk.len().min(room)]);
-        if body.len() >= MAX_RESPONSE_BYTES {
-            break;
-        }
-    }
-    Ok(HttpResponse {
-        status,
-        headers,
-        body,
-    })
-}
-
-/// What went wrong with a request, with its causes (a DNS answer, a refused connection) and no
-/// address: a request error carries the URL, and a URL may carry a token in its query.
-fn describe(error: reqwest::Error) -> String {
-    let error = error.without_url();
-    let mut text = error.to_string();
-    let mut cause = std::error::Error::source(&error);
-    while let Some(next) = cause {
-        text.push_str(": ");
-        text.push_str(&next.to_string());
-        cause = next.source();
-    }
-    text
 }

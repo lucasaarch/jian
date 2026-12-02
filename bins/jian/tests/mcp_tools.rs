@@ -21,7 +21,6 @@ use jian_core::{MessagePart, MessageParts, ProviderKind, ThreadKind};
 use jian_llm::{EventStream, LlmError, Provider, Request};
 use jian_server::{
     AgentRunner, JobContext, JobHandler, MemoryEventBus, Model, ModelSource, Plugins, RUN_KIND,
-    builtin_plugins,
 };
 use jian_store::secrets::Secret;
 use jian_store::{
@@ -184,6 +183,7 @@ async fn mcp_account(
         .create_connector_account(
             &side.ctx,
             &NewConnectorAccount {
+                unique_name: false,
                 plugin: "mcp".to_owned(),
                 kind: "server".to_owned(),
                 name: name.to_owned(),
@@ -237,7 +237,10 @@ async fn run(
         FakeExecutor::new(FakeMachineScript::default()),
         Arc::new(MemoryEventBus::new()),
     )
-    .with_plugin_set(Plugins::in_edition(builtin_plugins(), allow_internal));
+    .with_plugin_set(Plugins::in_edition(
+        jian_plugin_api::PluginRegistry::new().with_all(jian_plugin_mcp::plugins()),
+        allow_internal,
+    ));
     let job = test
         .db
         .enqueue_job(&side.ctx, NewJob::new(RUN_KIND, json!({ "runId": run.id })))

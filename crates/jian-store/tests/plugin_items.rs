@@ -32,6 +32,7 @@ async fn account(db: &Database, side: &Side) -> ConnectorAccount {
     db.create_connector_account(
         &side.ctx,
         &NewConnectorAccount {
+            unique_name: false,
             plugin: "stub".to_owned(),
             kind: "token".to_owned(),
             name: "acme".to_owned(),

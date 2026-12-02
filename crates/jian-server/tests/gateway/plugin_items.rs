@@ -12,8 +12,9 @@ use std::time::Duration;
 use futures_util::future::BoxFuture;
 use jian_core::MessagePart;
 use jian_plugin_api::{
-    AccountContext, AccountRef, ActionDef, ActionOutcome, ActionRequest, AgentEvent, AgentId,
-    ItemInfo, ItemRef, Permission, Plugin, PluginRegistry, Secret, ToolDef, ToolError,
+    AccountContext, AccountRef, AccountSettings, ActionDef, ActionOutcome, ActionRequest,
+    AgentEvent, AgentId, HostError, ItemInfo, ItemRef, NewAccount, Permission, Plugin, PluginError,
+    PluginRegistry, Secret, ToolDef, ToolError,
 };
 use jian_store::{ConnectorAccountId, ThreadId, Window};
 use serde_json::{Value, json};
@@ -74,6 +75,47 @@ impl Plugin for Stub {
     }
     fn permissions(&self) -> &'static [Permission] {
         &[Permission::Events, Permission::Claims, Permission::Secret]
+    }
+    fn unique_account_names(&self) -> bool {
+        true
+    }
+    fn new_account(&self, name: &str, settings: &Value) -> Result<NewAccount, PluginError> {
+        let team = settings["team"]
+            .as_str()
+            .filter(|team| !team.is_empty())
+            .ok_or_else(|| PluginError::Host(HostError::Refused("a team is needed".to_owned())))?;
+        Ok(NewAccount {
+            name: name.to_owned(),
+            kind: "token".to_owned(),
+            config: json!({ "team": team }),
+            secret: Some(Secret::new("stub-key")),
+        })
+    }
+    fn account_settings(
+        &self,
+        current: &Value,
+        patch: &Value,
+    ) -> Result<AccountSettings, PluginError> {
+        let only_reviewer = patch
+            .as_object()
+            .is_some_and(|map| map.len() == 1 && map.contains_key("reviewAgent"));
+        if !only_reviewer {
+            return Err(PluginError::Host(HostError::Refused(
+                "the only setting is reviewAgent".to_owned(),
+            )));
+        }
+        let agent = patch["reviewAgent"].as_str().filter(|id| !id.is_empty());
+        let mut config = current.clone();
+        match agent {
+            Some(agent) => config["reviewAgent"] = json!(agent),
+            None => {
+                config.as_object_mut().map(|map| map.remove("reviewAgent"));
+            }
+        }
+        Ok(AccountSettings {
+            config,
+            agents: agent.map(AgentId::new).into_iter().collect(),
+        })
     }
     fn tools(&self, _account: &AccountRef) -> Vec<ToolDef> {
         Vec::new()
@@ -218,11 +260,9 @@ impl Plugin for Stub {
 }
 
 fn registry() -> PluginRegistry {
-    PluginRegistry::new()
-        .with_all(jian_plugin_mcp::plugins())
-        .with(Arc::new(Stub {
-            tokens: AtomicU32::new(0),
-        }))
+    PluginRegistry::new().with(Arc::new(Stub {
+        tokens: AtomicU32::new(0),
+    }))
 }
 
 const PUBLIC: &str = "http://localhost:3000";
@@ -697,6 +737,118 @@ async fn the_review_agent_is_changed_only_inside_its_workspace() {
     assert_eq!(reviewer().await, None);
 }
 
+async fn add_stub(gateway: &Gateway, token: &str, name: &str) -> (u16, Value) {
+    call(
+        gateway,
+        "POST",
+        "/v1/plugins/stub/accounts",
+        token,
+        Some(json!({ "name": name, "settings": { "team": "acme" } })),
+    )
+    .await
+}
+
+#[tokio::test]
+async fn a_plugin_that_wants_unique_names_gets_them_whatever_the_capitals() {
+    let (gateway, tenants) = start_stub().await;
+    let token = tenants.a.session.as_str();
+    let other = tenants.b.session.as_str();
+    let add = |token, name| add_stub(&gateway, token, name);
+    let first = add(token, "Acme").await;
+    assert_eq!(first.0, 201, "{}", first.1);
+    let clash = add(token, "ACME").await;
+    assert_eq!(clash.0, 409, "{}", clash.1);
+    // Another workspace has its own names, and a plugin's other accounts are not in the way.
+    assert_eq!(add(other, "acme").await.0, 201);
+    // What one workspace adds is not in the other's list.
+    let theirs = call(&gateway, "GET", "/v1/connector-accounts", other, None).await;
+    assert_eq!(
+        theirs.1["items"].as_array().unwrap().len(),
+        1,
+        "{}",
+        theirs.1
+    );
+    let ours = call(&gateway, "GET", "/v1/connector-accounts", token, None).await;
+    assert_eq!(ours.1["items"].as_array().unwrap().len(), 1, "{}", ours.1);
+    let second = add(token, "Other").await;
+    assert_eq!(second.0, 201, "{}", second.1);
+
+    // A rename onto a taken name is refused, and onto itself in other capitals is not.
+    let id = second.1["id"].as_str().unwrap();
+    let path = format!("/v1/connector-accounts/{id}");
+    let clash_rename = call(
+        &gateway,
+        "PATCH",
+        &path,
+        token,
+        Some(json!({ "name": "aCmE" })),
+    )
+    .await;
+    assert_eq!(clash_rename.0, 409, "{}", clash_rename.1);
+    let own = call(
+        &gateway,
+        "PATCH",
+        &path,
+        token,
+        Some(json!({ "name": "OTHER" })),
+    )
+    .await;
+    assert_eq!(own.0, 200, "{}", own.1);
+
+    // What the plugin refuses is told and nothing is kept.
+    let bad = call(
+        &gateway,
+        "POST",
+        "/v1/plugins/stub/accounts",
+        token,
+        Some(json!({ "name": "Third", "settings": {} })),
+    )
+    .await;
+    assert_eq!(bad.0, 400, "{}", bad.1);
+    let unknown = call(
+        &gateway,
+        "POST",
+        "/v1/plugins/nothing/accounts",
+        token,
+        Some(json!({ "name": "Third", "settings": {} })),
+    )
+    .await;
+    assert_eq!(unknown.0, 404, "{}", unknown.1);
+}
+
+#[tokio::test]
+async fn settings_the_plugin_does_not_have_are_refused_for_it_to_say() {
+    let (gateway, tenants) = start_stub().await;
+    let token = tenants.a.session.as_str();
+    // The plugin of this account has no settings to change: the default says so.
+    let lender = tenants.a.ctx.clone();
+    let mcp = gateway
+        .db
+        .create_connector_account(
+            &lender,
+            &jian_store::NewConnectorAccount {
+                unique_name: false,
+                plugin: "mcp".to_owned(),
+                kind: "server".to_owned(),
+                name: "docs".to_owned(),
+                scope: jian_store::ConnectorScope::Shared,
+                config: json!({ "url": "http://127.0.0.1:9/mcp" }),
+            },
+            None,
+        )
+        .await
+        .unwrap();
+    let got = call(
+        &gateway,
+        "PATCH",
+        &format!("/v1/connector-accounts/{}", mcp.id),
+        token,
+        Some(json!({ "settings": { "anything": 1 } })),
+    )
+    .await;
+    assert_eq!(got.0, 400, "{}", got.1);
+}
+
 #[tokio::test]
 async fn a_thread_started_from_an_item_is_linked_both_ways_and_is_the_workspaces_own() {
     let (gateway, tenants) = start_stub().await;
@@ -790,171 +942,6 @@ async fn a_thread_started_from_an_item_is_linked_both_ways_and_is_the_workspaces
     )
     .await;
     assert_eq!(nobody.0, 404, "{}", nobody.1);
-}
-
-/// The headers an MCP server was called with, in order: `(authorization, extra)`.
-#[cfg(not(feature = "multi-tenant"))]
-type Heard = Arc<std::sync::Mutex<Vec<(String, String)>>>;
-
-#[cfg(not(feature = "multi-tenant"))]
-async fn serve_mcp() -> (String, Heard) {
-    use axum::Router;
-    use axum::extract::State;
-    use axum::http::{HeaderMap, StatusCode, header};
-    use axum::response::IntoResponse;
-    use axum::routing::post;
-
-    async fn mcp(
-        State(heard): State<Heard>,
-        headers: HeaderMap,
-        body: String,
-    ) -> axum::response::Response {
-        let text = |name: &str| {
-            headers
-                .get(name)
-                .and_then(|v| v.to_str().ok())
-                .unwrap_or_default()
-                .to_owned()
-        };
-        heard
-            .lock()
-            .unwrap()
-            .push((text("authorization"), text("x-extra")));
-        let message: Value = serde_json::from_str(&body).unwrap();
-        let result = match message["method"].as_str().unwrap_or_default() {
-            "initialize" => json!({
-                "protocolVersion": "2025-06-18", "capabilities": { "tools": {} },
-                "serverInfo": { "name": "fake", "version": "1" },
-            }),
-            "tools/list" => {
-                json!({ "tools": [{ "name": "lookup", "inputSchema": { "type": "object" } }] })
-            }
-            _ => return StatusCode::ACCEPTED.into_response(),
-        };
-        (
-            [(header::CONTENT_TYPE, "application/json")],
-            json!({ "jsonrpc": "2.0", "id": message["id"], "result": result }).to_string(),
-        )
-            .into_response()
-    }
-    let heard: Heard = Arc::default();
-    let app = Router::new()
-        .route("/mcp", post(mcp))
-        .with_state(heard.clone());
-    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
-    let base = format!("http://{}", listener.local_addr().unwrap());
-    tokio::spawn(async move { axum::serve(listener, app).await });
-    (base, heard)
-}
-
-#[cfg(not(feature = "multi-tenant"))]
-fn borrowing(url: &str, name: &str, from: &ConnectorAccountId) -> Value {
-    json!({
-        "name": name, "returnTo": format!("{PUBLIC}/settings"),
-        "settings": {
-            "url": url, "borrowFrom": from.as_str(), "disabledTools": ["get_me"],
-            "headers": { "X-Extra": "kept" },
-        },
-    })
-}
-
-#[cfg(not(feature = "multi-tenant"))]
-#[tokio::test]
-async fn an_mcp_server_borrows_the_current_token_of_another_account_and_never_keeps_it() {
-    let (gateway, tenants) = start_stub().await;
-    let token = tenants.a.session.as_str();
-    let (base, heard) = serve_mcp().await;
-    let lender = account(&gateway, &tenants.a, ("Acme", "acme", "678"), None).await;
-    let url = format!("{base}/mcp");
-    let path = "/v1/plugins/mcp/connect";
-
-    let first = call(
-        &gateway,
-        "POST",
-        path,
-        token,
-        Some(borrowing(&url, "Tools", &lender)),
-    )
-    .await;
-    assert_eq!(first.0, 200, "{}", first.1);
-    let second = call(
-        &gateway,
-        "POST",
-        path,
-        token,
-        Some(borrowing(&url, "Tools 2", &lender)),
-    )
-    .await;
-    assert_eq!(second.0, 200, "{}", second.1);
-    // The account exists at once: there is no sign-in to wait for.
-    assert_eq!(
-        first.1["openUrl"].as_str(),
-        Some(format!("{PUBLIC}/settings").as_str())
-    );
-    let list = call(&gateway, "GET", "/v1/connector-accounts", token, None).await;
-    let named = |name: &str| {
-        list.1["items"]
-            .as_array()
-            .unwrap()
-            .iter()
-            .find(|a| a["name"] == name)
-            .cloned()
-            .unwrap()
-    };
-
-    // Each use sends the token of that moment, so a renewed one is the one that goes out; the
-    // other header goes with it. A use is a read of the server's tools.
-    let reader = agent(&gateway, token).await;
-    for name in ["Tools", "Tools 2"] {
-        let probed = call(
-            &gateway,
-            "GET",
-            &format!(
-                "/v1/agents/{reader}/mcp-servers/{}/tools",
-                named(name)["id"].as_str().unwrap()
-            ),
-            token,
-            None,
-        )
-        .await;
-        assert_eq!(probed.0, 200, "{}", probed.1);
-    }
-    let heard = heard.lock().unwrap().clone();
-    let bearers: Vec<&str> = heard.iter().map(|(auth, _)| auth.as_str()).collect();
-    assert!(
-        bearers.first().unwrap().starts_with("Bearer tok-"),
-        "{bearers:?}"
-    );
-    assert_ne!(bearers.first(), bearers.last(), "{bearers:?}");
-    assert!(heard.iter().all(|(_, extra)| extra == "kept"));
-
-    // The token is in no listing, and not in the account's settings or its vault.
-    let stored = gateway
-        .db
-        .connector_account(
-            &tenants.a.ctx,
-            &ConnectorAccountId::new(named("Tools")["id"].as_str().unwrap()),
-        )
-        .await
-        .unwrap()
-        .unwrap();
-    assert_eq!(stored.config["borrowFrom"], lender.as_str());
-    let vault = gateway
-        .db
-        .connector_account_secret(&tenants.a.ctx, &stored.id)
-        .await
-        .unwrap()
-        .map(|s| s.expose().to_owned())
-        .unwrap_or_default();
-    for shown in [list.1.to_string(), stored.config.to_string(), vault] {
-        assert!(!shown.contains("tok-"), "{shown}");
-    }
-
-    // The Authorization header is the borrowed token: it cannot also be set by hand.
-    let mut forged = borrowing(&url, "Forged", &lender);
-    forged["settings"]["headers"] = json!({ "Authorization": "Bearer mine" });
-    let refused = call(&gateway, "POST", path, token, Some(forged)).await;
-    assert_eq!(refused.0, 400, "{}", refused.1);
 }
 
 #[cfg(feature = "plugin-webhooks")]

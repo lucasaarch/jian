@@ -38,7 +38,13 @@ impl Gateway {
             .unwrap();
         let stop = CancellationToken::new();
         let public_url = settings.public_url.clone();
-        let mut state = AppState::new(db.clone(), keeper.ownership(), stop.clone(), settings);
+        let mut state = AppState::new(
+            db.clone(),
+            keeper.ownership(),
+            stop.clone(),
+            settings,
+            jian_server::Plugins::new(jian::plugins::builtin_plugins()),
+        );
         state.channels = ChannelHub::new(
             db.clone(),
             keeper.ownership(),

@@ -1,4 +1,4 @@
-import type { AgentMcpServerView, AgentSummary, GatewayMode } from '@jian/protocol';
+import type { AgentConnectorView, AgentSummary, GatewayMode } from '@jian/protocol';
 import { Plus, SlidersHorizontal } from 'lucide-react';
 import { useState } from 'react';
 import { messageOf } from '../../hooks/threadKeys';
@@ -25,13 +25,13 @@ export function AgentMcpPage({
 }) {
   const { data: servers, error, refetch, set, saveTools } = useAgentMcp(gatewayUrl, agent.id);
   // The server stays while its dialog leaves, so the words in it do too.
-  const [chosen, setChosen] = useState<AgentMcpServerView | null>(null);
+  const [chosen, setChosen] = useState<AgentConnectorView | null>(null);
   const [choosing, setChoosing] = useState(false);
   const offered = useMcpTools(gatewayUrl, agent.id, choosing ? (chosen?.id ?? null) : null);
   const workspace = servers?.filter(({ scope }) => scope.type === 'shared') ?? [];
   const own = servers?.filter(({ scope }) => scope.type === 'agents') ?? [];
 
-  const chooseTools = (server: AgentMcpServerView): MenuAction => ({
+  const chooseTools = (server: AgentConnectorView): MenuAction => ({
     label: 'Choose tools',
     icon: SlidersHorizontal,
     onSelect: () => {
@@ -43,7 +43,7 @@ export function AgentMcpPage({
   return (
     <McpFlow gatewayUrl={gatewayUrl} stdio={mode === 'local'}>
       {(flow) => {
-        const row = (server: AgentMcpServerView, actions: MenuAction[]) => {
+        const row = (server: AgentConnectorView, actions: MenuAction[]) => {
           const turning = set.isPending && set.variables.id === server.id;
           const instead = servers?.find(({ id }) => id === server.replacedBy);
           return (

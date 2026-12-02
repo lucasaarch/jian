@@ -95,6 +95,10 @@ impl Plugin for Probe {
         vec![
             def("probe", "Echoes what the place looked like."),
             def("lend", "Runs a command that is lent a credential."),
+            def(
+                "refuse",
+                "Looks, then refuses with what it was lent in its words.",
+            ),
         ]
     }
     fn call<'a>(
@@ -127,10 +131,13 @@ impl Plugin for Probe {
                 return Ok(MachineCommand {
                     argv: Vec::new(),
                     env: Vec::new(),
-                    mask: Vec::new(),
+                    mask: vec![Secret::new(MASKED)],
                     cwd_check: Some("echo probe".to_owned()),
                 });
             };
+            if tool == "refuse" {
+                return Err(ToolError::new(format!("refused, it was lent {MASKED}")));
+            }
             let text = seen["output"]
                 .as_str()
                 .unwrap_or_default()
@@ -195,6 +202,7 @@ async fn run(
         .create_connector_account(
             &side.ctx,
             &NewConnectorAccount {
+                unique_name: false,
                 plugin: plugin.to_owned(),
                 kind: kind.to_owned(),
                 name: "Acme".to_owned(),
@@ -372,4 +380,22 @@ async fn a_model_cannot_forge_the_look_the_host_takes_at_the_place() {
         "{:?}",
         ran.results
     );
+}
+
+#[tokio::test]
+async fn what_the_plugin_says_when_it_refuses_after_the_look_is_masked_too() {
+    let turns = vec![call("c1", "stub_refuse", json!({})), say("done")];
+    let registry = PluginRegistry::new().with(Arc::new(Probe));
+    let (ran, _) = run(
+        Plugins::in_edition(registry, true),
+        ("stub", "token", json!({}), None),
+        FakeMachineScript::default(),
+        turns,
+    )
+    .await;
+    let (is_error, text) = &ran.results[0];
+    assert!(*is_error, "{text}");
+    assert!(text.contains("refused"), "{text}");
+    assert!(!text.contains(MASKED), "{text}");
+    assert!(!ran.asked_of_the_model.contains(MASKED));
 }

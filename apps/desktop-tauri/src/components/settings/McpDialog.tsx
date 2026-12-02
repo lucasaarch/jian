@@ -1,6 +1,7 @@
-import type { AgentSummary, ConnectorScopeView, CreateMcpServerRequest } from '@jian/protocol';
+import type { AgentSummary, ConnectorScopeView } from '@jian/protocol';
 import { useState } from 'react';
 import { emptyForm, type McpForm, requestOf, type SignIn } from '../../lib/mcp';
+import type { CreateMcpServerRequest } from '../../lib/mcpServer';
 import { Button } from '../Button';
 import { Dialog } from '../Dialog';
 import { InputField } from '../InputField';

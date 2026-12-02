@@ -67,6 +67,7 @@ async fn the_per_provider_links_and_claims_are_copied_into_the_generic_tables() 
     };
     let (t1, t2, t3) = (thread().await, thread().await, thread().await);
     let account = |plugin: &str, name: &str| NewConnectorAccount {
+        unique_name: false,
         plugin: plugin.to_owned(),
         kind: "x".to_owned(),
         name: name.to_owned(),

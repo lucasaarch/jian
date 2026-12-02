@@ -1,7 +1,8 @@
-import type { CreateMcpServerRequest, UpdateConnectorAccountRequest } from '@jian/protocol';
+import type { UpdateConnectorAccountRequest } from '@jian/protocol';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import { LOGIN_REDIRECT } from '../lib/mcp';
+import type { CreateMcpServerRequest } from '../lib/mcpServer';
 import {
   createMcpServer,
   deleteMcpServer,

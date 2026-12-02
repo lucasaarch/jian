@@ -18,8 +18,8 @@
 //!
 //! # Capabilities
 //!
-//! What a plugin may need from the build is a Cargo capability, never an edition. An MCP server
-//! over stdio sits behind `mcp-stdio` in its own crate.
+//! What a plugin may need from the build is a Cargo capability, never an edition. A plugin that
+//! starts local processes sits behind a feature of its own crate.
 //! The routes and webhooks a plugin declares (`RouteDef`, `WebhookRequest`, `Plugin::routes`,
 //! `Plugin::handle`) exist only with `webhook-routes`; products compose that capability only into
 //! editions that provide externally reachable ingress. Ingress is relay-verified: the Jian relay
@@ -55,7 +55,7 @@ pub use host::{
 };
 pub use item::{ActionDef, ActionOutcome, ActionRequest, ItemInfo};
 pub use machine::{MACHINE_CHECK_KEY, MachineCommand};
-pub use plugin::{Permission, Plugin, Readiness};
+pub use plugin::{AccountSettings, Permission, Plugin, Readiness};
 pub use registry::{MAX_TOOL_NAME_CHARS, PluginRegistry, ResolvedTool, shadows};
 #[cfg(feature = "webhook-routes")]
 pub use route::{HttpMethod, RouteDef, Verification, WebhookRequest};

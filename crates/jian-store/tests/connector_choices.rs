@@ -40,6 +40,7 @@ async fn account(
     db.create_connector_account(
         &side.ctx,
         &NewConnectorAccount {
+            unique_name: false,
             plugin: "echo".to_owned(),
             kind: "token".to_owned(),
             name: name.to_owned(),

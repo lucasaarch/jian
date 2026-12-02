@@ -66,12 +66,31 @@ pub struct UpdateConnectorAccountRequest {
     /// A new scope, from the next run on.
     #[serde(default)]
     pub scope: Option<ConnectorScopeView>,
-    /// Settings the person changes on the account itself. The only one taken is `reviewAgent`:
-    /// the agent (an id of the home that reaches the account) that reviews what the service says
-    /// was opened or pushed to, or `null` to stop reviews on their own. Others are refused.
+    /// Settings the person changes on the account itself, as its plugin reads them: the plugin
+    /// says which exist and what they may hold, and refuses the rest. An agent a setting names
+    /// must be one of the home that the account reaches.
     #[serde(default)]
     #[ts(type = "unknown", optional)]
     pub settings: Option<serde_json::Value>,
+}
+
+/// `POST /v1/plugins/{plugin}/accounts`: add an account by typing its settings, for a service
+/// that needs no sign-in. It is tried before it is kept: one that cannot be reached is refused
+/// with the reason.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[cfg_attr(feature = "ts-export", ts(export))]
+#[serde(rename_all = "camelCase")]
+pub struct CreatePluginAccountRequest {
+    /// What it is called; the agent sees its tools under this name.
+    pub name: String,
+    /// Which agents reach it. Every agent when left out.
+    #[serde(default)]
+    pub scope: Option<ConnectorScopeView>,
+    /// The plugin's own settings, as the plugin reads them. Credentials in them go to the vault
+    /// and never come back in a body.
+    #[serde(default)]
+    #[ts(type = "unknown")]
+    pub settings: serde_json::Value,
 }
 
 /// `POST /v1/plugins/{plugin}/connect`: start connecting an account for a plugin.
@@ -119,4 +138,69 @@ pub struct ConnectFinishRequest {
     #[serde(default)]
     #[ts(type = "unknown")]
     pub params: serde_json::Value,
+}
+
+/// A connector account an agent reaches, with what the agent chose about it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[cfg_attr(feature = "ts-export", ts(export))]
+#[serde(rename_all = "camelCase")]
+pub struct AgentConnectorView {
+    /// The account: the workspace's, or one made for this agent.
+    #[serde(flatten)]
+    pub account: ConnectorAccountView,
+    /// The agent is offered it. An account nobody switched is on.
+    pub enabled: bool,
+    /// The tool names the agent may have from it; `null` is every one.
+    pub tools: Option<Vec<String>>,
+    /// For a workspace account: the id of the agent's own account that takes its place for the agent
+    /// (same name, switched on). `null` otherwise.
+    pub replaced_by: Option<String>,
+}
+
+/// `GET /v1/agents/{id}/connectors`: the workspace's accounts and the agent's own; `?tools=service` keeps those whose tools come from their service.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[cfg_attr(feature = "ts-export", ts(export))]
+#[serde(rename_all = "camelCase")]
+pub struct AgentConnectorsList {
+    /// The accounts, oldest first.
+    pub items: Vec<AgentConnectorView>,
+}
+
+/// `PUT /v1/agents/{id}/connectors/{account}`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[cfg_attr(feature = "ts-export", ts(export))]
+#[serde(rename_all = "camelCase")]
+pub struct SetAgentConnectorRequest {
+    /// Offer the account to the agent or not.
+    pub enabled: bool,
+}
+
+/// `PUT /v1/agents/{id}/connectors/{account}/tools`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[cfg_attr(feature = "ts-export", ts(export))]
+#[serde(rename_all = "camelCase")]
+pub struct SetAgentConnectorToolsRequest {
+    /// The tool names the agent may have; `null` or left out is every one.
+    #[serde(default)]
+    pub tools: Option<Vec<String>>,
+}
+
+/// A tool an account offers.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[cfg_attr(feature = "ts-export", ts(export))]
+#[serde(rename_all = "camelCase")]
+pub struct ConnectorToolView {
+    /// The service's name for it, which a choice lists.
+    pub name: String,
+    /// What the model reads of it.
+    pub description: String,
+}
+
+/// `GET /v1/agents/{id}/connectors/{account}/tools`: what the account offers.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[cfg_attr(feature = "ts-export", ts(export))]
+#[serde(rename_all = "camelCase")]
+pub struct ConnectorToolsList {
+    /// The tools.
+    pub items: Vec<ConnectorToolView>,
 }

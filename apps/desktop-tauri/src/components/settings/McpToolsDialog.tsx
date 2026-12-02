@@ -1,4 +1,4 @@
-import type { McpToolView } from '@jian/protocol';
+import type { ConnectorToolView } from '@jian/protocol';
 import { useState } from 'react';
 import { Button } from '../Button';
 import { Dialog } from '../Dialog';
@@ -11,7 +11,7 @@ interface Props {
   server: string;
   agent: string;
   /** What the server offers; undefined until it answered. */
-  tools: McpToolView[] | undefined;
+  tools: ConnectorToolView[] | undefined;
   /** What the agent has now; `null` is every tool. */
   chosen: string[] | null;
   /** Why the server could not say what it offers. */
@@ -60,7 +60,13 @@ export function McpToolsDialog(props: Props) {
 }
 
 /** Made anew when the tools arrive, so it starts from what the agent has. */
-function Form({ tools, chosen, busy, onSave, onOpenChange }: Props & { tools: McpToolView[] }) {
+function Form({
+  tools,
+  chosen,
+  busy,
+  onSave,
+  onOpenChange,
+}: Props & { tools: ConnectorToolView[] }) {
   const [picked, setPicked] = useState(
     () => new Set(chosen === null ? tools.map(({ name }) => name) : chosen),
   );

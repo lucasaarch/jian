@@ -8,18 +8,12 @@ license.workspace = true
 # Editions are sums of capabilities. Code tests a capability, never an edition; capabilities only
 # add, so enabling two editions produces their union rather than a conflict.
 local-process = ["jian-plugin-echo/local-process"]
-mcp-http = ["jian-plugin-mcp/mcp-http"]
-mcp-stdio = ["local-process", "jian-plugin-mcp/mcp-stdio"]
 channels = []
 public-artifacts = []
 web-panel = ["dep:include_dir", "dep:mime_guess"]
-# Webhook deliveries the relay verified, handled by each plugin (`Plugin::handle`). The plugin
-# crates' own `webhooks` features come with it so their tests keep running.
-plugin-webhooks = [
-    "jian-plugin-api/webhook-routes",
-    "jian-plugin-github/webhooks",
-    "jian-plugin-linear/webhooks",
-]
+# Webhook deliveries the relay verified, handled by each plugin (`Plugin::handle`). The binary
+# that builds the registry turns on each plugin crate's own `webhooks` feature.
+plugin-webhooks = ["jian-plugin-api/webhook-routes"]
 channel-webhooks = ["channels"]
 multi-tenant = []
 # Computers that run Jian Remote and connect here. A gateway on somebody's desk is reached by none.
@@ -29,10 +23,9 @@ computer-use = ["dep:jian-remote"]
 # Editions: the desktop app, a self-hosted gateway and the Cloud. The local build intentionally
 # has no channels, machines, public artifact links, or public webhook ingress.
 default = ["self-hosted"]
-local = ["mcp-http", "mcp-stdio", "computer-use"]
+local = ["local-process", "computer-use"]
 self-hosted = [
-    "mcp-http",
-    "mcp-stdio",
+    "local-process",
     "channels",
     "public-artifacts",
     "plugin-webhooks",
@@ -41,7 +34,6 @@ self-hosted = [
     "web-panel",
 ]
 cloud = [
-    "mcp-http",
     "channels",
     "public-artifacts",
     "plugin-webhooks",
@@ -61,10 +53,7 @@ jian-exec.workspace = true
 getrandom.workspace = true
 jian-llm.workspace = true
 jian-plugin-api.workspace = true
-jian-plugin-github.workspace = true
 jian-channel-api.workspace = true
-jian-plugin-linear.workspace = true
-jian-plugin-mcp.workspace = true
 jian-protocol.workspace = true
 jian-remote = { workspace = true, optional = true }
 jian-runtime.workspace = true

@@ -31,7 +31,11 @@ cloud = [
     "machines",
 ]
 public-artifacts = ["jian-server/public-artifacts"]
-plugin-webhooks = ["jian-server/plugin-webhooks"]
+plugin-webhooks = [
+    "jian-server/plugin-webhooks",
+    "jian-plugin-github/webhooks",
+    "jian-plugin-linear/webhooks",
+]
 channel-webhooks = ["jian-server/channel-webhooks"]
 machines = ["jian-server/machines"]
 channels = [
@@ -41,8 +45,8 @@ channels = [
     "dep:jian-channel-telegram",
     "dep:jian-channel-whatsapp",
 ]
-mcp-http = ["jian-server/mcp-http"]
-mcp-stdio = ["jian-server/mcp-stdio"]
+mcp-http = ["jian-plugin-mcp/mcp-http"]
+mcp-stdio = ["jian-server/local-process", "jian-plugin-mcp/mcp-stdio"]
 
 [dependencies]
 axum.workspace = true
@@ -59,6 +63,10 @@ jian-channel-slack = { workspace = true, optional = true }
 jian-channel-telegram = { workspace = true, optional = true }
 jian-channel-whatsapp = { workspace = true, optional = true }
 jian-import.workspace = true
+jian-plugin-api.workspace = true
+jian-plugin-github.workspace = true
+jian-plugin-linear.workspace = true
+jian-plugin-mcp.workspace = true
 jian-server.workspace = true
 jian-store.workspace = true
 serde_json.workspace = true
@@ -72,13 +80,18 @@ base64.workspace = true
 jian-channel-api = { workspace = true, features = ["fake"] }
 reqwest.workspace = true
 ring.workspace = true
-url.workspace = true
 whatsapp-rust.workspace = true
 jian-core.workspace = true
 jian-llm.workspace = true
+jian-plugin-echo.workspace = true
+jian-protocol.workspace = true
+jian-remote.workspace = true
+jian-skills.workspace = true
 jian-testkit.workspace = true
 tempfile.workspace = true
 tokio = { workspace = true, features = ["io-util", "net", "process"] }
+tokio-tungstenite.workspace = true
+url.workspace = true
 
 [lints]
 workspace = true
