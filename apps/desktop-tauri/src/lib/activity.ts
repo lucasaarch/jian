@@ -17,6 +17,8 @@ export interface Work {
 
 /** A thread put in, or brought up to date. An older account of it does not undo a newer one. */
 export function withThread(threads: ThreadSummary[], thread: ThreadSummary): ThreadSummary[] {
+  // One put away is gone for good.
+  if (thread.archived) return threads.filter(({ id }) => id !== thread.id);
   const known = threads.find(({ id }) => id === thread.id);
   if (!known) return [thread, ...threads];
   const later = (known.lastMessageAt ?? '') > (thread.lastMessageAt ?? '') ? known : thread;

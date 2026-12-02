@@ -150,15 +150,7 @@ export function GroupList({
         onOpenChange={(open) => !open && close()}
         onSubmit={({ agentIds }) => {
           if (!group) return;
-          const before = membersOf(group, agents).map(({ id }) => id);
-          setMembers.mutate(
-            {
-              id: group.id,
-              add: agentIds.filter((id) => !before.includes(id)),
-              drop: before.filter((id) => !agentIds.includes(id)),
-            },
-            { onSuccess: close },
-          );
+          setMembers.mutate({ id: group.id, agentIds }, { onSuccess: close });
         }}
       />
       <RenameDialog

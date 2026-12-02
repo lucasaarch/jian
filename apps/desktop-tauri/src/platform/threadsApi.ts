@@ -188,9 +188,17 @@ export const deleteMessage = (
 export const listRuns = (gatewayUrl: string, threadId: string): Promise<RunsPage> =>
   request(gatewayUrl, `${thread(threadId)}/runs`);
 
-/** Asks the agent to answer. While it already works, that is the run this answers with. */
-export const startRun = (gatewayUrl: string, threadId: string, agentId: string): Promise<RunView> =>
-  request(gatewayUrl, `${thread(threadId)}/runs`, post({ agentId }));
+/**
+ * Asks the agent to answer, the newest message or the one with `answersSeq`. While it already
+ * works, that is the run this answers with.
+ */
+export const startRun = (
+  gatewayUrl: string,
+  threadId: string,
+  agentId: string,
+  answersSeq?: number,
+): Promise<RunView> =>
+  request(gatewayUrl, `${thread(threadId)}/runs`, post({ agentId, answersSeq }));
 
 /** Where the agent works in a conversation, from its next turn on. */
 export const setThreadMachine = (

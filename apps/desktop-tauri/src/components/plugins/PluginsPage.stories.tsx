@@ -169,3 +169,31 @@ export const Disconnects: Story = {
     await waitFor(() => expect(screen.queryByRole('region', { name: 'Connected' })).toBeNull());
   },
 };
+
+/** An App without installation, or an installation for some agents, does not turn GitHub on. */
+export const OtherAccountsDoNotCount: Story = {
+  beforeEach: () => {
+    held = [
+      account({ id: 'app', kind: 'app' }),
+      account({ id: 'some', kind: 'installation', scope: { type: 'agents', agents: ['a'] } }),
+    ];
+  },
+  play: async () => {
+    const group = await screen.findByRole('region', { name: 'Available' });
+    await expect(within(group).getByText('GitHub')).toBeVisible();
+    await expect(screen.queryByRole('region', { name: 'Connected' })).toBeNull();
+  },
+};
+
+/** An installation connected elsewhere shows as connected, with no Disconnect to delete it. */
+export const InstallationHasNoDisconnect: Story = {
+  beforeEach: () => {
+    held = [account({ kind: 'installation' })];
+  },
+  play: async () => {
+    await userEvent.click(await screen.findByRole('button', { name: /GitHub/ }));
+    const dialog = await screen.findByRole('dialog');
+    await expect(within(dialog).getByText('octo-fixture')).toBeVisible();
+    await expect(within(dialog).queryByRole('button', { name: 'Disconnect' })).toBeNull();
+  },
+};

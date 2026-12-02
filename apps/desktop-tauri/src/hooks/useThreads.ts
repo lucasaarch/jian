@@ -103,7 +103,8 @@ function noteActivity(client: QueryClient, url: string, delta: DeltaPayload) {
     return { ...held, runs: withRun(held.runs, delta) };
   });
   const id = delta.type === 'thread.updated' ? delta.id : delta.threadId;
-  if (data && !data.threads.some((thread) => thread.id === id))
+  const gone = delta.type === 'thread.updated' && delta.archived;
+  if (data && !gone && !data.threads.some((thread) => thread.id === id))
     void client.invalidateQueries({ queryKey: key });
 }
 
@@ -327,7 +328,7 @@ export const useAccount = (gatewayUrl: string) =>
 /** Turns what was said so far into a summary. */
 export const useCompact = (gatewayUrl: string, threadId: string, agentId: string) =>
   useMutation({
-    mutationFn: () => compactThread(gatewayUrl, threadId, agentId),
+    mutationFn: (agent?: string) => compactThread(gatewayUrl, threadId, agent ?? agentId),
     onError: (error) => toast.error(messageOf(error)),
   });
 
@@ -358,7 +359,9 @@ export function useThread(gatewayUrl: string, threadId: string, agentId: string)
   const fail = (error: unknown) => toast.error(messageOf(error));
 
   const answer = useMutation({
-    mutationFn: () => startRun(gatewayUrl, threadId, agentId),
+    // In a group the answer is the addressed agent's, to the message it was addressed in.
+    mutationFn: (ask?: { agent: string; seq: number }) =>
+      startRun(gatewayUrl, threadId, ask?.agent ?? agentId, ask?.seq),
     onSuccess: (run) => putRun(client, gatewayUrl, run),
     onError: fail,
   });
@@ -421,10 +424,11 @@ export function useThread(gatewayUrl: string, threadId: string, agentId: string)
     to: string[] = [],
   ) => {
     if (text === '/compact' && files.length === 0 && !isAnswerKey(clientKey))
-      return compact.mutate();
+      return compact.mutate(to[0]);
     const { put, take } = useChatStore.getState();
     put(threadId, { clientKey, text, files, error: null });
     let asked: RunView | null;
+    let seq: number;
     try {
       const { run, ...message } = await postMessage(
         gatewayUrl,
@@ -435,6 +439,7 @@ export function useThread(gatewayUrl: string, threadId: string, agentId: string)
         files.map(({ id }) => id),
       );
       asked = run;
+      seq = message.seq;
       change(client, gatewayUrl, threadId, (data) => ({
         ...data,
         messages: withMessages(data.messages, [message]),
@@ -446,11 +451,18 @@ export function useThread(gatewayUrl: string, threadId: string, agentId: string)
     }
     if (asked) putRun(client, gatewayUrl, asked);
     // It is there with no run: asked for by itself, the gateway says why.
-    else answer.mutate();
-    for (const other of to.slice(1))
-      startRun(gatewayUrl, threadId, other)
-        .then((run) => putRun(client, gatewayUrl, run))
-        .catch(fail);
+    else answer.mutate({ agent: to[0] ?? agentId, seq });
+    // Each one named answers this message, not whatever was said last by the time it is asked,
+    // and a failure is told once.
+    const others = await Promise.allSettled(
+      to
+        .slice(1)
+        .map((other) =>
+          startRun(gatewayUrl, threadId, other, seq).then((run) => putRun(client, gatewayUrl, run)),
+        ),
+    );
+    const failed = others.find((one) => one.status === 'rejected');
+    if (failed) fail(failed.reason);
   };
 
   /** Has the agent work on a machine, and tells it so. Not told, it would go on where it was. */
@@ -467,7 +479,7 @@ export function useThread(gatewayUrl: string, threadId: string, agentId: string)
   return {
     query,
     compacting: compact.isPending,
-    compact: () => compact.mutate(),
+    compact: () => compact.mutate(undefined),
     chooseMachine,
     subagents,
     stopSubagent: (subagent: SubagentView) => stopOne.mutate(subagent),

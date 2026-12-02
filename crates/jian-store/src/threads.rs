@@ -110,17 +110,19 @@ pub struct NewThread {
 
 /// The SQL condition "the viewer sees thread `alias`". `viewer` and `admin` are the placeholders
 /// of the viewer's account and admin flag. Constants only. It is the one definition of seeing a
-/// thread: the list, the single read, the participants and the messages all use it.
+/// thread: the list, the single read, the participants and the messages all use it. A thread put
+/// away is seen by nobody: it cannot be read, written in, renamed or given a run, and no event of
+/// it finds an audience.
 pub(crate) fn thread_visible_sql(alias: &str, viewer: &str, admin: &str) -> String {
     let hidden_agent = agent_visible_sql("ag", viewer);
     let managed = agent_managed_sql("og", viewer, admin);
     format!(
-        "((EXISTS (SELECT 1 FROM thread_participants me WHERE me.thread_id = {alias}.id \
+        "({alias}.archived_at IS NULL AND ((EXISTS (SELECT 1 FROM thread_participants me WHERE me.thread_id = {alias}.id \
              AND me.account_id = {viewer} AND me.left_at IS NULL) \
            AND NOT EXISTS (SELECT 1 FROM thread_participants q JOIN agents ag ON ag.id = q.agent_id \
              WHERE q.thread_id = {alias}.id AND q.left_at IS NULL AND NOT {hidden_agent})) \
          OR ({alias}.kind = 'channel' AND EXISTS (SELECT 1 FROM agents og \
-             WHERE og.id = {alias}.origin_agent_id AND {managed})))"
+             WHERE og.id = {alias}.origin_agent_id AND {managed}))))"
     )
 }
 

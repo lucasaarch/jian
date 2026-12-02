@@ -278,6 +278,7 @@ export const ChangesAGroup: Story = {
       });
       return trip({ title });
     });
+    mocked(gateway.api.readThreadSummary).mockResolvedValue(trip());
     mocked(gateway.api.addToGroup).mockResolvedValue(trip());
     mocked(gateway.api.removeFromGroup).mockResolvedValue(null);
     mocked(gateway.api.deleteGroup).mockResolvedValue(null);
@@ -318,5 +319,26 @@ export const ChangesAGroup: Story = {
     await userEvent.click(await screen.findByRole('button', { name: 'Delete' }));
     await waitFor(() => expect(args.onGroupClosed).toHaveBeenCalled());
     await waitFor(() => expect(screen.queryByRole('button', { name: /^Holiday/ })).toBeNull());
+  },
+};
+
+/** The members are compared with the group as it is when Save is pressed, not as it was opened. */
+export const MembersAreComparedWithTheLiveGroup: Story = {
+  beforeEach: () => {
+    holds([home, trip()]);
+    // Theo left from another window after the dialog's list was drawn.
+    mocked(gateway.api.readThreadSummary).mockResolvedValue(
+      trip({ participants: both.slice(0, 1) }),
+    );
+    mocked(gateway.api.removeFromGroup).mockResolvedValue(null);
+  },
+  play: async () => {
+    await userEvent.click(await screen.findByRole('button', { name: 'Actions of Trip planning' }));
+    await userEvent.click(await screen.findByRole('menuitem', { name: 'Members' }));
+    await userEvent.click(await screen.findByRole('checkbox', { name: 'Theo' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(gateway.api.readThreadSummary).toHaveBeenCalled());
+    await expect(gateway.api.removeFromGroup).not.toHaveBeenCalled();
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
   },
 };

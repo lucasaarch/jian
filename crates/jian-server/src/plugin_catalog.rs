@@ -21,7 +21,7 @@ use jian_store::{ConnectorScope, NewConnectorAccount};
 use crate::AppState;
 use crate::auth::Principal;
 use crate::connector_accounts::view;
-use crate::http::{Refusal, refuse, tenant_ctx};
+use crate::http::{Refusal, refuse, require_admin, tenant_ctx};
 use crate::workspace::{failure, viewer};
 
 /// What the plugin gives, said once for the panel.
@@ -54,13 +54,17 @@ pub(crate) async fn list(
 }
 
 /// `POST /v1/plugins/github`: connects GitHub for the whole workspace. 400 with the reason when
-/// GitHub does not accept the token; 409 when this GitHub user is already connected.
+/// GitHub does not accept the token; 403 for a member who is not an admin; 409 when GitHub is
+/// already connected as this user, by a token or an installation.
 pub(crate) async fn connect_github(
     State(app): State<AppState>,
     principal: Principal,
     Json(body): Json<ConnectGithubRequest>,
 ) -> Result<(StatusCode, Json<ConnectorAccountView>), Refusal> {
     let viewer = viewer(&principal)?;
+    // One person's token becomes the tools of every agent, so the workspace's admin decides;
+    // disconnecting is the account's creator or an admin, as for any shared account.
+    require_admin(&principal, "connect a plugin for the whole workspace")?;
     let bad = |why: String| refuse(StatusCode::BAD_REQUEST, "invalid_input", &why);
     let ctx = tenant_ctx(&app, &principal.tenant).await?;
     let request = whoami(&body.token, body.api_base.as_deref()).map_err(|e| bad(e.to_string()))?;
@@ -70,6 +74,23 @@ pub(crate) async fn connect_github(
         .await
         .map_err(|e| bad(format!("could not reach GitHub: {e}")))?;
     let login = login_of(answer.status, &answer.body).map_err(|e| bad(e.to_string()))?;
+    let taken = app
+        .db
+        .plugin_connector_accounts(&ctx, GITHUB_ID)
+        .await
+        .map_err(|e| failure(&e))?
+        .into_iter()
+        .find(|a| a.scope == ConnectorScope::Shared && a.name.eq_ignore_ascii_case(&login));
+    if let Some(taken) = taken {
+        return Err(refuse(
+            StatusCode::CONFLICT,
+            "conflict",
+            &format!(
+                "GitHub is already connected as {}; disconnect it first to connect again",
+                taken.name
+            ),
+        ));
+    }
     let (config, secret) = build_token(&login, &body.token, body.api_base.as_deref())
         .map_err(|e| bad(e.to_string()))?;
     let account = app

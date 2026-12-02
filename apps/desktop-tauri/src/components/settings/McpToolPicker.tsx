@@ -14,9 +14,6 @@ export function matching(tools: McpToolView[], typed: string): McpToolView[] {
   });
 }
 
-const link =
-  'rounded-full px-2.5 py-1 text-[13px] text-muted outline-none transition-colors hover:bg-glass-hover hover:text-ink focus-visible:outline-2 focus-visible:outline-accent disabled:opacity-40 disabled:hover:bg-transparent disabled:hover:text-muted';
-
 /**
  * Chooses among the tools of one server. A server may offer hundreds, so the list narrows to what
  * is searched, says how many are on, and turns on or off what is shown at once. Made anew when
@@ -67,9 +64,10 @@ export function McpToolPicker({
               {searching ? ` · ${shown.length} shown` : ''}
             </p>
             <div className="flex items-center gap-1">
-              <button
+              <Button
                 type="button"
-                className={link}
+                variant="ghost"
+                size="sm"
                 disabled={shown.length === 0 || shownOn === shown.length}
                 onClick={() =>
                   set(
@@ -79,10 +77,11 @@ export function McpToolPicker({
                 }
               >
                 {scope === 'shown' ? 'Turn shown on' : 'Turn all on'}
-              </button>
-              <button
+              </Button>
+              <Button
                 type="button"
-                className={link}
+                variant="ghost"
+                size="sm"
                 disabled={shownOn === 0}
                 onClick={() =>
                   set(
@@ -92,7 +91,7 @@ export function McpToolPicker({
                 }
               >
                 {scope === 'shown' ? 'Turn shown off' : 'Turn all off'}
-              </button>
+              </Button>
             </div>
           </div>
         </>

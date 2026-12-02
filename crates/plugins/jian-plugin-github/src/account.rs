@@ -184,18 +184,40 @@ pub fn webhook_secret_of(secret: &Secret) -> Option<String> {
         .filter(|s| !s.is_empty())
 }
 
-/// The account whose installation owns `repo` (`owner/name`): the one on that owner. Several
-/// installations are several accounts, each on a user or organization, so the owner of the
-/// repository says which one to call. `None` when no account is on that owner, and the caller
-/// says so rather than trying another's token.
+/// The account that owns `repo` (`owner/name`). Several installations are several accounts, each
+/// on a user or organization, so the owner says which one to call; an installation (or a token) on
+/// exactly that login wins. A person's token also reaches their organizations' repositories, so it
+/// answers for any other owner, but only as a last resort and only when every GitHub account here
+/// is on one server: the repository does not say whether it lives on github.com or an Enterprise
+/// server, and a token must never be sent to the wrong one. `None` when nothing qualifies, and the
+/// caller says so rather than trying another's token.
 pub fn owner_of<'a>(accounts: &'a [AccountRef], repo: &str) -> Option<&'a AccountRef> {
     let owner = repo.split_once('/')?.0;
-    accounts.iter().find(|account| {
-        account.plugin == GITHUB_ID
-            // A person's token reaches their organizations' repositories too.
-            && (account.kind == KIND_TOKEN
-                || account.config["login"]
-                .as_str()
-                .is_some_and(|login| login.eq_ignore_ascii_case(owner)))
-    })
+    let github = || {
+        accounts
+            .iter()
+            .filter(|account| account.plugin == GITHUB_ID)
+    };
+    let on_owner = |account: &&AccountRef| {
+        account.config["login"]
+            .as_str()
+            .is_some_and(|login| login.eq_ignore_ascii_case(owner))
+    };
+    github()
+        .find(|account| account.kind != KIND_TOKEN && on_owner(account))
+        .or_else(|| github().find(|account| account.kind == KIND_TOKEN && on_owner(account)))
+        .or_else(|| {
+            let base = |account: &AccountRef| {
+                account.config["apiBase"]
+                    .as_str()
+                    .unwrap_or(DEFAULT_API_BASE)
+                    .trim_end_matches('/')
+                    .to_owned()
+            };
+            let token = github().find(|account| account.kind == KIND_TOKEN)?;
+            let mine = base(token);
+            github()
+                .all(|account| base(account) == mine)
+                .then_some(token)
+        })
 }

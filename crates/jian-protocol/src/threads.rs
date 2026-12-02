@@ -201,6 +201,11 @@ pub struct ThreadSummary {
     pub parent_thread_id: Option<String>,
     /// Who is in it.
     pub participants: Vec<ParticipantView>,
+    /// `true` once a group was put away; only the event that tells of it says so, since no read
+    /// finds it after. Left out otherwise.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts-export", ts(optional))]
+    pub archived: Option<bool>,
 }
 
 /// `GET /v1/threads` and `GET /v1/agents/{id}/threads`: the threads the caller is in (and for

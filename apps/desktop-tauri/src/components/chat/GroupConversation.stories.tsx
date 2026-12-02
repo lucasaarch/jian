@@ -119,6 +119,40 @@ export const EveryoneNamedAnswers: Story = {
       'agent-synthetic-1',
     ]);
     await expect(mocked(gateway.api.startRun).mock.calls[0][2]).toBe('agent-synthetic-2');
+    // Theo answers the owner's message (seq 90 in the mock), not whatever comes after it.
+    await expect(mocked(gateway.api.startRun).mock.calls[0][3]).toBe(90);
+  },
+};
+
+/** A name inside another name or an e-mail address is not a mention: it falls to the last speaker. */
+export const OnlyAWholeNameIsAMention: Story = {
+  beforeEach: () => {
+    gateway = mockThreads([message(1, 'agent', 'Mild.', { author: theo })]);
+  },
+  play: async () => {
+    await expect(await screen.findByText('Mild.')).toBeInTheDocument();
+    await send('write to me@mira.test and ask @mirabel');
+    await waitFor(() => expect(gateway.api.postMessage).toHaveBeenCalled());
+    await expect(mocked(gateway.api.postMessage).mock.calls[0][4]).toBe('agent-synthetic-2');
+  },
+};
+
+/** The message was for Theo; when the gateway gave no run, Theo is asked, not the first member. */
+export const ARefusedRunIsAskedOfTheAddressed: Story = {
+  beforeEach: () => {
+    gateway = mockThreads();
+    mocked(gateway.api.postMessage).mockImplementation(async (_url, _id, text, clientKey) => ({
+      ...message(90, 'member', text, { clientKey }),
+      run: null,
+    }));
+  },
+  play: async () => {
+    await send('@Theo hello');
+    await waitFor(() => expect(gateway.api.startRun).toHaveBeenCalled());
+    await expect(mocked(gateway.api.startRun).mock.calls[0].slice(2)).toEqual([
+      'agent-synthetic-2',
+      90,
+    ]);
   },
 };
 

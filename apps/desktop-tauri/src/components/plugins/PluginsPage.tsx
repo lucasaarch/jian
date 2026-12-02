@@ -20,7 +20,15 @@ export function PluginsPage({ gatewayUrl }: { gatewayUrl: string }) {
   const [openId, setOpenId] = useState<string | null>(null);
   const [leaving, setLeaving] = useState<string | null>(null);
 
-  const accountOf = (id: string) => accounts.data?.find((one) => one.plugin === id);
+  // Only what turns the plugin on for every agent counts: a Shared token or installation, not an
+  // App without installation or an account made for some agents.
+  const accountOf = (id: string) =>
+    accounts.data?.find(
+      (one) =>
+        one.plugin === id &&
+        one.scope.type === 'shared' &&
+        (one.kind === 'token' || one.kind === 'installation'),
+    );
   const needle = query.trim().toLowerCase();
   const shown = (plugins.data?.items ?? []).filter(({ name, description }) =>
     `${name} ${description}`.toLowerCase().includes(needle),

@@ -2,7 +2,14 @@ import type { AgentMcpServerView } from '@jian/protocol';
 import type { Meta, StoryObj } from '@storybook/react-vite';
 import { expect, fn, mocked, screen, userEvent, waitFor, within } from 'storybook/test';
 import * as api from '../../platform/mcpApi';
-import { agentServer, manyTools, miraServers, offeredTools, server } from '../../storybook/mcp';
+import {
+  agentServer,
+  manyTools,
+  mcpServer,
+  miraServers,
+  offeredTools,
+  server,
+} from '../../storybook/mcp';
 import { choose, closed, mira, PageRoom } from '../../storybook/settings';
 import { mockThreads } from '../../storybook/threads';
 import { AgentMcpPage } from './AgentMcpPage';
@@ -33,6 +40,11 @@ const meta = {
       held = held.map((one) => (one.id === id ? { ...one, enabled } : one));
       return agentServer({ enabled });
     });
+    // Which of them sign in is read from how the gateway describes them.
+    mocked(api.listMcpServers).mockResolvedValue([
+      mcpServer({ id: 'account-wiki-mira', name: 'Wiki', auth: 'headers' }),
+      mcpServer({ id: 'account-notes-mira', name: 'Notes', auth: 'oauth' }),
+    ]);
     mocked(api.listMcpTools).mockResolvedValue({ items: offeredTools });
     mocked(api.setMcpTools).mockReset();
     mocked(api.setMcpTools).mockImplementation(async (_url, _agent, id, tools) => {
@@ -99,7 +111,7 @@ export const StaysOffWhenNotKept: Story = {
   },
 };
 
-/** The workspace's has one thing to do, choose its tools; the agent's own has all four. */
+/** The workspace's has one thing to do, choose its tools; the agent's own has all four, but only a server that signs in has Sign in. */
 export const Menus: Story = {
   play: async () => {
     const items = async (name: string) => {
@@ -114,6 +126,16 @@ export const Menus: Story = {
       'Edit',
       'Choose tools',
       'Sign in',
+      'Delete',
+    ]);
+    await userEvent.keyboard('{Escape}');
+    await waitFor(() => expect(screen.queryByRole('menu')).toBeNull());
+    // The workspace's Wiki is listed too; its own comes second.
+    const wikis = await screen.findAllByRole('button', { name: 'More about Wiki' });
+    await userEvent.click(wikis[1]);
+    await expect((await screen.findAllByRole('menuitem')).map((item) => item.textContent)).toEqual([
+      'Edit',
+      'Choose tools',
       'Delete',
     ]);
   },

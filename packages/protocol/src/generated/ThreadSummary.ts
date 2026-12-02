@@ -45,4 +45,9 @@ parentThreadId: string | null,
 /**
  * Who is in it.
  */
-participants: Array<ParticipantView>, };
+participants: Array<ParticipantView>, 
+/**
+ * `true` once a group was put away; only the event that tells of it says so, since no read
+ * finds it after. Left out otherwise.
+ */
+archived?: boolean, };

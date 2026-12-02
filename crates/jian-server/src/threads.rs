@@ -7,7 +7,7 @@ use axum::Json;
 use axum::extract::{Path, Query, State};
 use axum::http::StatusCode;
 use jian_core::ThreadKind;
-use jian_protocol::client::DeltaPayload;
+use jian_protocol::client::{DeltaPayload, Topic};
 use jian_protocol::threads::{
     AddParticipantRequest, CreateThreadRequest, ParticipantView, RenameThreadRequest,
     ThreadSummary, ThreadsPage,
@@ -155,16 +155,43 @@ pub(crate) async fn delete(
 ) -> Result<StatusCode, Refusal> {
     let viewer = viewer(&principal)?;
     let ctx = tenant_ctx(&app, &principal.tenant).await?;
-    let done = app
+    let thread_id = ThreadId::new(id);
+    // Asked first: once it is put away it has no audience.
+    let audience = app
         .db
-        .archive_group(&ctx, &viewer, &ThreadId::new(id))
+        .thread_audience(&ctx, &thread_id)
         .await
         .map_err(|e| failure(&e))?;
-    if done {
-        Ok(StatusCode::NO_CONTENT)
-    } else {
-        Err(not_found("thread"))
+    let thread = app
+        .db
+        .archive_group(&ctx, &viewer, &thread_id)
+        .await
+        .map_err(|e| failure(&e))?
+        .ok_or_else(|| not_found("thread"))?;
+    // What was going on in it stops; nothing new can start.
+    let runs = app
+        .db
+        .list_runs(&ctx, &thread_id, 100)
+        .await
+        .map_err(|e| failure(&e))?;
+    for run in runs.iter().filter(|run| !run.state.is_terminal()) {
+        if let Err(error) = app.db.request_run_stop(&ctx, &thread_id, &run.id).await {
+            tracing::warn!(%error, "could not stop a run of a group put away");
+        }
     }
+    // `archived` tells every window to drop it.
+    let payload = DeltaPayload::ThreadUpdated(thread_view(&thread));
+    for account in &audience {
+        app.events
+            .publish_scoped(
+                ctx.id(),
+                Topic::Threads,
+                Some(account.as_str()),
+                payload.clone(),
+            )
+            .await;
+    }
+    Ok(StatusCode::NO_CONTENT)
 }
 
 /// `GET /v1/threads/{id}/participants`.

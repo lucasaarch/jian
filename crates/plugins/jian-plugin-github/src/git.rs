@@ -404,6 +404,9 @@ fn credential_env(
     let mut entries = vec![
         (format!("http.{origin}/.extraheader"), header.clone()),
         ("credential.helper".to_owned(), String::new()),
+        // A hook of the checkout inherits this process's environment, and with it the token. A
+        // personal token outlives the run and reaches more than this repository, so no hook runs.
+        ("core.hooksPath".to_owned(), "/dev/null".to_owned()),
     ];
     let mut known = vec![https.to_owned()];
     known.extend(urls.iter().filter(|url| url.as_str() != https).cloned());

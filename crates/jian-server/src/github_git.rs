@@ -55,7 +55,7 @@ impl GitTool {
         let request = Request::parse(input).map_err(|e| e.to_string())?;
         let account = owner_of(&self.accounts, &request.repo).ok_or_else(|| {
             format!(
-                "no GitHub installation this agent reaches is on the owner of {}",
+                "no GitHub account this agent reaches is on the owner of {}",
                 request.repo
             )
         })?;

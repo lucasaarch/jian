@@ -136,6 +136,26 @@ pub(crate) async fn start(
         .map_err(|e| failure(&e))?
         .and_then(|page| page.items.last().map(|m| m.seq))
         .ok_or_else(|| bad("the thread has no message to answer"))?;
+    if let Some(seq) = body.answers_seq {
+        if !(1..=latest).contains(&seq) {
+            return Err(bad("that message is not in the thread"));
+        }
+        // One run per message and agent, however many times it is asked.
+        let (run, created) = app
+            .db
+            .answer_message(&ctx, &thread_id, &agent, &viewer.account, seq)
+            .await
+            .map_err(|e| failure(&e))?;
+        set_going(&app, &ctx, &run, created)
+            .await
+            .map_err(|e| failure(&e))?;
+        let status = if created {
+            StatusCode::ACCEPTED
+        } else {
+            StatusCode::OK
+        };
+        return Ok((status, Json(run_view(&run))));
+    }
     let (run, created) = app
         .db
         .start_run(

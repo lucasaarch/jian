@@ -113,7 +113,8 @@ function Body({ plugin, account, busy, error, onConnect, onDisconnect, onOpenCha
         </ul>
       </section>
 
-      {account?.canManage ? (
+      {/* Only a token is the page's to remove; an installation belongs to GitHub's own settings. */}
+      {account?.canManage && account.kind === 'token' ? (
         <OverlayActions>
           <Button type="button" variant="ghost" onClick={() => onOpenChange(false)}>
             Close

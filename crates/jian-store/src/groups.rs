@@ -58,16 +58,20 @@ impl Database {
         self.thread(ctx, viewer, thread).await
     }
 
-    /// Puts a group away. `false` when the viewer does not see it.
+    /// Puts a group away, and gives it back as it was left (with `archived` set). `None` when the
+    /// viewer does not see it. From then on nobody sees it: see [`crate::threads::thread_visible_sql`].
     pub async fn archive_group(
         &self,
         ctx: &TenantCtx,
         viewer: &Viewer,
         thread: &ThreadId,
-    ) -> Result<bool, StoreError> {
+    ) -> Result<Option<Thread>, StoreError> {
         if self.group_to_change(ctx, viewer, thread).await?.is_none() {
-            return Ok(false);
+            return Ok(None);
         }
+        let Some(mut found) = self.thread(ctx, viewer, thread).await? else {
+            return Ok(None);
+        };
         let mut tx = self.begin(ctx).await?;
         sqlx::query("UPDATE threads SET archived_at = now() WHERE id = $1 AND archived_at IS NULL")
             .bind(thread.as_str())
@@ -77,6 +81,7 @@ impl Database {
         tx.commit()
             .await
             .map_err(StoreError::query("put a group away"))?;
-        Ok(true)
+        found.archived = true;
+        Ok(Some(found))
     }
 }

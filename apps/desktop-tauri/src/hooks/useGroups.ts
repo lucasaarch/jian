@@ -2,10 +2,12 @@ import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import type { Activity } from '../lib/activity';
 import { withThread } from '../lib/activity';
+import { GatewayError } from '../platform/gatewayApi';
 import {
   addToGroup,
   createGroup,
   deleteGroup,
+  readThreadSummary,
   removeFromGroup,
   renameGroup,
 } from '../platform/threadsApi';
@@ -44,9 +46,17 @@ export function useGroups(gatewayUrl: string) {
     onError: fail,
   });
   const setMembers = useMutation({
-    mutationFn: async ({ id, add, drop }: { id: string; add: string[]; drop: string[] }) => {
-      for (const agentId of add) await addToGroup(gatewayUrl, id, agentId);
-      for (const agentId of drop) await removeFromGroup(gatewayUrl, id, agentId);
+    // Against the group as it is now, not as the dialog found it: someone may have joined or left
+    // since, and an agent put away is a member too. Already there or already gone is done.
+    mutationFn: async ({ id, agentIds }: { id: string; agentIds: string[] }) => {
+      const live = await readThreadSummary(gatewayUrl, id);
+      const now = live.participants.flatMap((who) => (who.kind === 'agent' ? [who.id] : []));
+      for (const agentId of agentIds.filter((one) => !now.includes(one)))
+        await addToGroup(gatewayUrl, id, agentId);
+      for (const agentId of now.filter((one) => !agentIds.includes(one)))
+        await removeFromGroup(gatewayUrl, id, agentId).catch((error: unknown) => {
+          if (!(error instanceof GatewayError && error.status === 404)) throw error;
+        });
     },
     // The gateway tells of the thread as it is now; it is read again to be sure.
     onSettled: () => void client.invalidateQueries({ queryKey: key }),

@@ -745,3 +745,54 @@ async fn the_mcp_servers_of_the_other_tenant_are_not_listed_or_changed() {
         assert_eq!(kept.1["items"][0]["name"], "theirs", "{}", kept.1);
     }
 }
+
+#[cfg(not(feature = "multi-tenant"))]
+#[tokio::test]
+async fn an_edit_keeps_the_disabled_tools_and_a_corrected_secret_is_really_tried() {
+    let (gateway, tenants) = start(open_settings()).await;
+    let side = &tenants.a;
+    let token = side.admin_session.as_str();
+    let open = serve().await;
+    let strict = open.replace("/mcp", "/oauth/mcp");
+    let viewer = jian_store::Viewer {
+        account: side.admin.account_id.clone(),
+        admin: true,
+    };
+    let made = gateway
+        .db
+        .create_connector_account(
+            &side.ctx,
+            &viewer,
+            &jian_store::NewConnectorAccount {
+                plugin: "mcp".to_owned(),
+                kind: "server".to_owned(),
+                name: "docs".to_owned(),
+                scope: jian_store::ConnectorScope::Shared,
+                config: json!({ "transport": "http", "url": open, "auth": "none",
+                                "disabledTools": ["write"] }),
+            },
+            None,
+        )
+        .await
+        .unwrap();
+    let path = format!("/v1/mcp-servers/{}", made.id);
+    let change =
+        |key: &str| json!({ "name": "docs", "url": strict, "headers": { "Authorization": key } });
+
+    // The wrong token is refused and taken back; the right one is tried at once, not answered
+    // from the failure just remembered for the same settings.
+    let wrong = call(&gateway, "PUT", &path, token, Some(change("Bearer nope"))).await;
+    assert_eq!(wrong.0, 400, "{}", wrong.1);
+    let right = call(&gateway, "PUT", &path, token, Some(change("Bearer at-1"))).await;
+    assert_eq!(right.0, 200, "{}", right.1);
+
+    // The form does not carry the tools switched off, so they stay switched off.
+    assert_eq!(right.1["toolCount"], 1, "{}", right.1);
+    let kept = gateway
+        .db
+        .connector_account(&side.ctx, &viewer, &made.id)
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(kept.config["disabledTools"], json!(["write"]));
+}

@@ -45,10 +45,9 @@ export function McpFlow({
     if (!open) setAsking(null);
   };
   // What a change starts from is how the gateway describes the server: its address, the names of
-  // its headers. Asked only when a server is being changed, and shared with the page that lists.
-  const described = useMcpServers(gatewayUrl, asking === 'edit').data?.find(
-    ({ id }) => id === chosen?.id,
-  );
+  // its headers. Shared with the page that lists, and what says which servers sign in.
+  const { data: described } = useMcpServers(gatewayUrl);
+  const edited = described?.find(({ id }) => id === chosen?.id);
 
   const signIn = (server: ConnectorAccountView) =>
     startLogin.mutate(server.id, {
@@ -76,7 +75,9 @@ export function McpFlow({
         ? [
             { label: 'Edit', icon: Pencil, onSelect: () => ask(server, 'edit') },
             ...extra,
-            { label: 'Sign in', icon: LogIn, onSelect: () => signIn(server) },
+            ...(described?.find(({ id }) => id === server.id)?.auth === 'oauth'
+              ? [{ label: 'Sign in', icon: LogIn, onSelect: () => signIn(server) }]
+              : []),
             {
               label: 'Delete',
               icon: Trash2,
@@ -114,7 +115,7 @@ export function McpFlow({
       />
       <McpDialog
         open={asking === 'edit'}
-        server={described ?? null}
+        server={edited ?? null}
         stdio={stdio}
         busy={change.isPending}
         error={change.error ? messageOf(change.error) : undefined}

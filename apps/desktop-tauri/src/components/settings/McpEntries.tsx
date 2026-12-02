@@ -1,11 +1,10 @@
 import { Eye, EyeOff, Plus, X } from 'lucide-react';
 import { useState } from 'react';
 import { blankEntry, type Entry } from '../../lib/mcpForm';
+import { ToolbarButton } from '../ToolbarButton';
 
 const field =
   'h-10 min-w-0 rounded-xl border border-glass-edge bg-glass-hover px-3 text-sm text-ink outline-none transition-[border-color,background-color] placeholder:text-muted/70 hover:bg-glass-press focus:border-ink/25 focus:bg-glass-press read-only:text-muted disabled:opacity-50';
-const iconButton =
-  'grid size-8 shrink-0 cursor-default place-items-center rounded-full text-muted outline-none transition-colors hover:bg-glass-hover hover:text-ink focus-visible:outline-2 focus-visible:outline-accent disabled:opacity-40 disabled:hover:bg-transparent';
 
 // Stable, so it runs once when the row appears and not at every render.
 const focusIt = (input: HTMLInputElement | null) => input?.focus();
@@ -78,29 +77,17 @@ export function McpEntries({
               value={entry.value}
               onChange={(event) => edit(entry.key, { value: event.target.value })}
             />
-            <button
-              type="button"
-              className={iconButton}
-              aria-label={`${open ? 'Hide' : 'Show'} the value of ${noun} ${entry.name || 'new'}`}
-              aria-pressed={open}
+            <ToolbarButton
+              label={`${open ? 'Hide' : 'Show'} the value of ${noun} ${entry.name || 'new'}`}
+              icon={open ? EyeOff : Eye}
               disabled={untouched}
-              title={untouched ? 'A saved value is not shown again' : undefined}
               onClick={() => reveal(entry.key)}
-            >
-              {open ? (
-                <EyeOff size={16} aria-hidden="true" />
-              ) : (
-                <Eye size={16} aria-hidden="true" />
-              )}
-            </button>
-            <button
-              type="button"
-              className={iconButton}
-              aria-label={`Remove ${noun} ${entry.name || 'new'}`}
+            />
+            <ToolbarButton
+              label={`Remove ${noun} ${entry.name || 'new'}`}
+              icon={X}
               onClick={() => onChange(entries.filter(({ key }) => key !== entry.key))}
-            >
-              <X size={16} aria-hidden="true" />
-            </button>
+            />
           </div>
         );
       })}

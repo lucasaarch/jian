@@ -127,3 +127,51 @@ async fn github_connects_for_the_workspace_with_a_token_it_vouches_for_and_never
     let kept = call(&gateway, "GET", "/v1/connector-accounts", other, None).await;
     assert_eq!(kept.1["items"].as_array().unwrap().len(), 1);
 }
+
+#[tokio::test]
+async fn only_an_admin_connects_github_and_a_second_connection_is_told_so() {
+    let (gateway, tenants) = start(open_settings()).await;
+    let admin = tenants.a.admin_session.as_str();
+    let member = tenants.a.member_session.as_str();
+    let base = serve().await;
+    let body = json!({ "token": TOKEN, "apiBase": base });
+
+    // A member cannot give every agent a token, and nothing is kept.
+    let refused = call(
+        &gateway,
+        "POST",
+        "/v1/plugins/github",
+        member,
+        Some(body.clone()),
+    )
+    .await;
+    assert_eq!(refused.0, 403, "{}", refused.1);
+    let none = call(&gateway, "GET", "/v1/connector-accounts", admin, None).await;
+    assert!(none.1["items"].as_array().unwrap().is_empty());
+
+    let made = call(
+        &gateway,
+        "POST",
+        "/v1/plugins/github",
+        admin,
+        Some(body.clone()),
+    )
+    .await;
+    assert_eq!(made.0, 201, "{}", made.1);
+
+    // Connecting again says why, in words.
+    let again = call(&gateway, "POST", "/v1/plugins/github", admin, Some(body)).await;
+    assert_eq!(again.0, 409, "{}", again.1);
+    assert!(
+        again.1["message"]
+            .as_str()
+            .unwrap()
+            .contains("already connected as octo-fixture"),
+        "{}",
+        again.1
+    );
+
+    // A member who did not make it cannot disconnect it either.
+    let path = format!("/v1/connector-accounts/{}", made.1["id"].as_str().unwrap());
+    assert_eq!(call(&gateway, "DELETE", &path, member, None).await.0, 403);
+}

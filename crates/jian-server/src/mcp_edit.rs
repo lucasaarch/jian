@@ -25,7 +25,9 @@ use jian_store::{
     can_manage_connector,
 };
 use serde_json::Value;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashSet};
+use std::sync::{Mutex, OnceLock};
+use std::time::{SystemTime, UNIX_EPOCH};
 
 use crate::AppState;
 use crate::auth::Principal;
@@ -33,6 +35,19 @@ use crate::connector_accounts::views;
 use crate::guard::spawn_catching;
 use crate::http::{Refusal, forbidden, not_found, refuse, tenant_ctx};
 use crate::workspace::{failure, viewer};
+
+/// The settings keys `build` writes; the others belong to something else and survive an edit.
+const BUILT: [&str; 9] = [
+    "transport",
+    "url",
+    "auth",
+    "headers",
+    "oauthClientId",
+    "command",
+    "args",
+    "env",
+    "revision",
+];
 
 fn bad(code: &str, why: &str) -> Refusal {
     refuse(StatusCode::BAD_REQUEST, code, why)
@@ -55,11 +70,29 @@ async fn credentials(
 /// Asks the server for its tools after the answer is sent. One that is slow or down is
 /// remembered by the plugin, which is what the next list says.
 fn refresh_behind(app: &AppState, ctx: &TenantCtx, account: ConnectorAccount) {
+    // The panel asks again every 2 s while a server is `checking`, and a slow one (a command that
+    // takes its time to start) outlasts that: one ask per account at a time.
+    let key = format!("{}/{}", ctx.id(), account.id.as_str());
+    if !refreshing()
+        .lock()
+        .is_ok_and(|mut set| set.insert(key.clone()))
+    {
+        return;
+    }
     let (app, ctx) = (app.clone(), ctx.clone());
     spawn_catching(ctx.id().clone(), "mcp server status", async move {
         // The reason is kept by the plugin and read by the next list.
         let _ = app.plugins.probe(&app.db, &ctx, &account).await;
+        if let Ok(mut set) = refreshing().lock() {
+            set.remove(&key);
+        }
     });
+}
+
+/// The accounts whose status is being read behind a list, `tenant/account`.
+fn refreshing() -> &'static Mutex<HashSet<String>> {
+    static REFRESHING: OnceLock<Mutex<HashSet<String>>> = OnceLock::new();
+    REFRESHING.get_or_init(Mutex::default)
 }
 
 /// One server as the settings list shows it.
@@ -214,10 +247,11 @@ pub(crate) async fn update(
         ServerConfig::parse(&account.config).map_err(|e| bad("invalid_input", &e.to_string()))?;
     let saved = credentials(&app, &ctx, &account).await?.unwrap_or_default();
     let url = body.url.map(|u| u.trim().to_owned());
-    // The tokens belong to the address they were given for.
+    // The tokens belong to the address and the client they were given for.
     let keeps_login = body.oauth
         && old.auth == Auth::Oauth
-        && old.url.as_deref().map(str::trim) == url.as_deref();
+        && old.url.as_deref().map(str::trim) == url.as_deref()
+        && old.oauth_client_id == body.oauth_client_id;
     let server = NewServer {
         transport: old.transport,
         url,
@@ -243,16 +277,27 @@ pub(crate) async fn update(
                 .map_err(|e| bad("invalid_input", &e.to_string()))?,
         );
     }
+    // What `build` does not write (the tools switched off) is not the form's to drop.
+    if let (Some(old), Some(new)) = (account.config.as_object(), config.as_object_mut()) {
+        for (key, value) in old {
+            if !BUILT.contains(&key.as_str()) {
+                new.entry(key.clone()).or_insert_with(|| value.clone());
+            }
+        }
+    }
     // Only the values of the credentials may have changed, which the settings do not show: the
-    // plugin trusts what it read for the settings it read them with, so they must differ.
-    config["revision"] = Value::from(
-        account
-            .config
-            .get("revision")
-            .and_then(Value::as_u64)
-            .unwrap_or(0)
-            + 1,
-    );
+    // plugin trusts what it read for the settings it read them with, so they must differ. Each
+    // attempt has its own number: a failed one is taken back, and a plugin that remembers its
+    // failure for these settings would otherwise answer the corrected retry without asking.
+    let before = account
+        .config
+        .get("revision")
+        .and_then(Value::as_u64)
+        .unwrap_or(0);
+    let attempt = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_or(0, |since| u64::try_from(since.as_micros()).unwrap_or(0));
+    config["revision"] = Value::from((before + 1).max(attempt));
     let old_secret = app
         .db
         .connector_account_secret(&ctx, &account.id)
@@ -260,27 +305,34 @@ pub(crate) async fn update(
         .map_err(|e| failure(&e))?;
     let kept = secret.map(|s| Secret::new(s.expose()));
 
-    let renamed = name != account.name;
-    if renamed {
-        rename(&app, &ctx, &viewer, &id, &name).await?;
-    }
-    let changed = app
-        .db
-        .replace_connector(&ctx, &viewer, &id, &config, kept.as_ref())
-        .await
-        .map_err(|e| failure(&e))?
-        .ok_or_else(|| not_found("MCP server"))?;
-    let needs_login = body.oauth && !signed_in;
-    if !needs_login && let Err(why) = app.plugins.probe(&app.db, &ctx, &changed).await {
-        // Taken back: a server that stopped working would sit in the list until someone noticed.
-        app.db
-            .replace_connector(&ctx, &viewer, &id, &account.config, old_secret.as_ref())
-            .await
-            .map_err(|e| failure(&e))?;
-        if renamed {
-            rename(&app, &ctx, &viewer, &id, &account.name).await?;
+    // Rename, settings and secret are written one after the other; whatever fails after the first
+    // of them puts all of them back.
+    let put = async {
+        if name != account.name {
+            rename(&app, &ctx, &viewer, &id, &name).await?;
         }
-        return Err(bad("server_unreachable", &why));
+        let changed = app
+            .db
+            .replace_connector(&ctx, &viewer, &id, &config, kept.as_ref())
+            .await
+            .map_err(|e| failure(&e))?
+            .ok_or_else(|| not_found("MCP server"))?;
+        let needs_login = body.oauth && !signed_in;
+        if !needs_login && let Err(why) = app.plugins.probe(&app.db, &ctx, &changed).await {
+            return Err(bad("server_unreachable", &why));
+        }
+        Ok(())
+    };
+    if let Err(refusal) = put.await {
+        // Taken back: a server that stopped working would sit in the list until someone noticed.
+        let _ = app
+            .db
+            .replace_connector(&ctx, &viewer, &id, &account.config, old_secret.as_ref())
+            .await;
+        if name != account.name {
+            let _ = rename(&app, &ctx, &viewer, &id, &account.name).await;
+        }
+        return Err(refusal);
     }
     let latest = app
         .db
