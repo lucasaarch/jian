@@ -3,6 +3,10 @@
 //! between the queueing and the firing cancels the firing.
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+#![allow(
+    clippy::assert_is_empty,
+    reason = "a bare is_empty() assert reads better than assert_eq! against a typed empty array"
+)]
 
 use jian_store::{Agent, Fired, NewAgent, NewSchedule, SchedulePatch, StoreError, When};
 use jian_testkit::{Side, TestDb, TwoTenants};

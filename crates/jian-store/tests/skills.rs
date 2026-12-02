@@ -3,6 +3,10 @@
 //! nothing of tenant A's.
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+#![allow(
+    clippy::assert_is_empty,
+    reason = "a bare is_empty() assert reads better than assert_eq! against a typed empty array"
+)]
 
 use jian_store::{
     AgentId, Database, MAX_LIBRARY_SKILLS, NewAgent, Skill, SkillDraft, SkillSource, SkillText,

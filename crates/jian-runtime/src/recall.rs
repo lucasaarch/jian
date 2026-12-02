@@ -111,6 +111,10 @@ pub(crate) async fn memories_for_turn(
 }
 
 #[cfg(test)]
+#[allow(
+    clippy::assert_is_empty,
+    reason = "a bare is_empty() assert reads better than assert_eq! against a typed empty array"
+)]
 mod tests {
     use jian_store::{Memory, MemoryOrigin, OriginKind};
 

@@ -3,6 +3,10 @@
 //! takes of a test's arguments is what cargo and nextest give: `--list`, and names.
 
 #![allow(clippy::unwrap_used, clippy::panic, clippy::print_stdout)]
+#![allow(
+    clippy::assert_is_empty,
+    reason = "a bare is_empty() assert reads better than assert_eq! against a typed empty array"
+)]
 
 mod cases;
 #[path = "../../jian-browser/tests/engines/site.rs"]

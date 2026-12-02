@@ -3,6 +3,10 @@
 //! files whose bytes live on disk, the disk quota, and what a conversation in a project is told.
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+#![allow(
+    clippy::assert_is_empty,
+    reason = "a bare is_empty() assert reads better than assert_eq! against a typed empty array"
+)]
 
 use jian_core::ThreadKind;
 use jian_store::{

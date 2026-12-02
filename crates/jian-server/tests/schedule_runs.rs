@@ -3,6 +3,10 @@
 //! no proactive budget, every tool in any mode. Jobs are driven by hand.
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+#![allow(
+    clippy::assert_is_empty,
+    reason = "a bare is_empty() assert reads better than assert_eq! against a typed empty array"
+)]
 
 use std::sync::Arc;
 

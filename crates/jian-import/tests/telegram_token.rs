@@ -2,6 +2,10 @@
 //! connects on its own when it has one, `needs_pairing` and waiting when it has none.
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+#![allow(
+    clippy::assert_is_empty,
+    reason = "a bare is_empty() assert reads better than assert_eq! against a typed empty array"
+)]
 
 use std::path::Path;
 

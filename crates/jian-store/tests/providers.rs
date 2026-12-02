@@ -2,6 +2,10 @@
 //! the key only in the vault, tenants apart, and an import that can run twice.
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+#![allow(
+    clippy::assert_is_empty,
+    reason = "a bare is_empty() assert reads better than assert_eq! against a typed empty array"
+)]
 
 use jian_core::{AccountMode, ProviderKind};
 use jian_store::secrets::Secret;

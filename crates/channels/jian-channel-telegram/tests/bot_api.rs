@@ -5,6 +5,10 @@
     clippy::expect_used,
     clippy::needless_pass_by_value
 )]
+#![allow(
+    clippy::assert_is_empty,
+    reason = "a bare is_empty() assert reads better than assert_eq! against a typed empty array"
+)]
 
 use std::collections::{HashMap, VecDeque};
 use std::sync::{Arc, Mutex};

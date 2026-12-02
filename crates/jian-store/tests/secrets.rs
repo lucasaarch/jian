@@ -3,6 +3,10 @@
 
 // Helpers here are not `#[test]` functions, so clippy's tests-may-unwrap does not reach them.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+#![allow(
+    clippy::assert_is_empty,
+    reason = "a bare is_empty() assert reads better than assert_eq! against a typed empty array"
+)]
 
 mod support;
 

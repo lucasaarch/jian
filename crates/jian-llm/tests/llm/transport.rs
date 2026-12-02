@@ -102,13 +102,15 @@ async fn a_context_error_is_not_retried_and_says_so() {
     }
 }
 
+type MakeProvider<'a> = Box<dyn Fn(&str) -> Box<dyn Provider> + 'a>;
+
 #[tokio::test]
 async fn no_error_shows_the_secret_even_when_the_provider_echoes_it() {
     const TOKEN: &str = "sk-ant-oat01-SECRET-subscription-token";
     let board = LimitsBoard::new();
     let sink = || Some(board.sink("acct"));
     let http = http();
-    let cases: [(&str, Box<dyn Fn(&str) -> Box<dyn Provider>>); 2] = [
+    let cases: [(&str, MakeProvider<'_>); 2] = [
         (
             KEY,
             Box::new(|url| provider(ProviderKind::OpenAiCompatible, url)),

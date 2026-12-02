@@ -3,6 +3,10 @@
 //! of a long result, the machine tools that run at once, and a message that arrives while it works.
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+#![allow(
+    clippy::assert_is_empty,
+    reason = "a bare is_empty() assert reads better than assert_eq! against a typed empty array"
+)]
 
 use std::sync::{Arc, Mutex};
 use std::time::Duration;

@@ -3,6 +3,10 @@
 
 // clippy.toml excuses `#[test]` bodies, not the helpers they call.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+#![allow(
+    clippy::assert_is_empty,
+    reason = "a bare is_empty() assert reads better than assert_eq! against a typed empty array"
+)]
 
 // Features that expose public links are exercised in builds that include their specific capability.
 #[cfg(feature = "public-artifacts")]

@@ -5,6 +5,10 @@
 
 // Helpers outside a `#[test]` state their expectations with unwrap too.
 #![allow(clippy::unwrap_used)]
+#![allow(
+    clippy::assert_is_empty,
+    reason = "a bare is_empty() assert reads better than assert_eq! against a typed empty array"
+)]
 
 mod site;
 

@@ -117,6 +117,10 @@ impl Places {
 }
 
 #[cfg(test)]
+#[allow(
+    clippy::assert_is_empty,
+    reason = "a bare is_empty() assert reads better than assert_eq! against a typed empty array"
+)]
 mod tests {
     use super::*;
 

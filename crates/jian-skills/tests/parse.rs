@@ -1,6 +1,10 @@
 //! What a `SKILL.md` must look like to be taken, and what is refused instead of cut.
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+#![allow(
+    clippy::assert_is_empty,
+    reason = "a bare is_empty() assert reads better than assert_eq! against a typed empty array"
+)]
 
 use jian_skills::{SkillError, parse_skill};
 

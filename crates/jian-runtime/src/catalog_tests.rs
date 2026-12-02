@@ -1,6 +1,10 @@
 //! The catalog: what is hidden, what is found and loaded, and a tool in one line. The specs of
 //! the plugins are written here as they are there: what is tested is finding a tool by what it
 //! does among many that look like it.
+#![allow(
+    clippy::assert_is_empty,
+    reason = "a bare is_empty() assert reads better than assert_eq! against a typed empty array"
+)]
 
 use std::collections::BTreeMap;
 
