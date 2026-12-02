@@ -129,13 +129,15 @@ rust-dev: ## Run the Rust gateway and web panel on :4410 with its own Postgres i
 rust-dev-reset: ## Delete .jian-dev/ (the dev gateway's database), stopping its Postgres first
 	@sh scripts/rust-dev-reset.sh $(RUST_DEV_DIR)
 
-stories: ## Play the desktop stories in WebKit (macOS): `make stories ONLY=agent-list` to narrow
+STORIES_PORT ?= 6016
+
+stories: ## Play the desktop stories in WebKit (macOS): `make stories ONLY=agent-list`; STORIES_PORT runs two at once
 	@mkdir -p target/stories
-	swiftc -O -swift-version 5 apps/desktop-tauri/scripts/stories.swift -o target/stories/run
-	@pnpm --filter @jian/desktop-tauri exec storybook dev --port 6016 --host 127.0.0.1 --ci --no-open \
-	  > target/stories/storybook.log 2>&1 & sb=$$!; trap 'kill $$sb; lsof -ti tcp:6016 -sTCP:LISTEN | xargs kill 2> /dev/null' EXIT; \
-	for i in $$(seq 90); do curl -sf http://127.0.0.1:6016/index.json > /dev/null && break; sleep 1; done; \
-	target/stories/run '$(or $(ONLY),.)'
+	swiftc -O -swift-version 5 apps/desktop-tauri/scripts/stories.swift -o target/stories/run-$(STORIES_PORT)
+	@pnpm --filter @jian/desktop-tauri exec storybook dev --port $(STORIES_PORT) --host 127.0.0.1 --ci --no-open \
+	  > target/stories/storybook-$(STORIES_PORT).log 2>&1 & sb=$$!; trap 'kill $$sb; lsof -ti tcp:$(STORIES_PORT) -sTCP:LISTEN | xargs kill 2> /dev/null' EXIT; \
+	for i in $$(seq 90); do curl -sf http://127.0.0.1:$(STORIES_PORT)/index.json > /dev/null && break; sleep 1; done; \
+	STORYBOOK_URL=http://127.0.0.1:$(STORIES_PORT) target/stories/run-$(STORIES_PORT) '$(or $(ONLY),.)'
 
 protocol-gen: ## Regenerate packages/protocol (the TypeScript types) from crates/jian-protocol
 	rm -rf packages/protocol/src/generated
