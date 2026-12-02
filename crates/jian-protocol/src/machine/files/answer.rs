@@ -30,7 +30,7 @@ pub enum FilesProblem {
     Failed,
 }
 
-/// The answer to a [`FilesOp`].
+/// The answer to a [`super::FilesOp`].
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
 #[cfg_attr(feature = "ts-export", ts(export))]
 #[serde(tag = "status", rename_all = "camelCase")]
