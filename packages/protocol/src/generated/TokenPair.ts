@@ -11,8 +11,8 @@ accessToken: string,
 /**
  * What renews it, when the provider issues one. A provider may rotate it on every refresh.
  */
-refreshToken: string | null, 
+refreshToken?: string, 
 /**
  * When the access token stops working, in Unix seconds, when the provider says.
  */
-expiresAt: number | null, };
+expiresAt?: number, };

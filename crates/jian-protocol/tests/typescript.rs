@@ -190,7 +190,9 @@ fn examples_the_rust_side_wrote_satisfy_the_typescript_types() {
         json!({ "stream": 3, "type": "open", "route": "phone" }),
         json!({ "stream": 3, "type": "data", "data": "AQID" }),
         json!({ "stream": 3, "type": "close",
-                "reason": { "code": "not_bound", "message": "no" } }),
+                "reason": "unknown_route" }),
+        json!({ "stream": 0, "type": "unbound", "provider": "acme", "tenant": "t1",
+                "externalId": "ext_1", "reason": "removed" }),
     ];
 
     let check = format!(

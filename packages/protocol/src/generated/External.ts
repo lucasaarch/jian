@@ -12,7 +12,7 @@ id: string,
 /**
  * A name for a person to read, when the provider has one.
  */
-label: string | null, 
+label?: string, 
 /**
  * Whatever else its plugin needs to keep about the binding. Opaque here.
  */

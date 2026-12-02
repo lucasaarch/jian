@@ -2,7 +2,7 @@
 
 /**
  * `POST /v1/token/{provider}/access`: a short-lived access token for a bound external id.
- * The relay refuses one not bound to this key and tenant; the answer is a [`AccessToken`].
+ * The relay refuses one not bound to this key and tenant; the answer is an [`AccessToken`].
  */
 export type AccessTokenBody = { 
 /**

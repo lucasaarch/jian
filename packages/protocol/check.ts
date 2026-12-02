@@ -495,11 +495,16 @@ export const linkFrames = [
     "type": "data"
   },
   {
-    "reason": {
-      "code": "not_bound",
-      "message": "no"
-    },
+    "reason": "unknown_route",
     "stream": 3,
     "type": "close"
+  },
+  {
+    "externalId": "ext_1",
+    "provider": "acme",
+    "reason": "removed",
+    "stream": 0,
+    "tenant": "t1",
+    "type": "unbound"
   }
 ] satisfies LinkFrame[];

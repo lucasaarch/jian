@@ -5,10 +5,15 @@
  */
 export type ConnectExchangeBody = { 
 /**
- * The one-time handle the browser brought back in `return_to`.
+ * The one-time handle the browser brought back in `return_to`. It carries the proof of
+ * access the sign-in produced.
  */
 handle: string, 
 /**
  * The PKCE verifier whose challenge started the sign-in.
  */
-codeVerifier: string, };
+codeVerifier: string, 
+/**
+ * What a provider needs beyond the handle to prove access. Opaque here.
+ */
+params?: unknown, };
