@@ -17,7 +17,8 @@ use serde::Deserialize;
 use crate::AppState;
 use crate::auth::Principal;
 use crate::http::{
-    Refusal, auth_failure, forbidden, internal, not_found, refuse, require_password, tenant_ctx,
+    Refusal, auth_failure, forbidden, internal, not_found, refuse, require_password, store_failure,
+    tenant_ctx,
 };
 use crate::summary::{member_summary, role_of};
 
@@ -120,7 +121,7 @@ pub(crate) async fn disable(
         .db
         .disable_member(&ctx, &id)
         .await
-        .map_err(|e| internal(&e))?
+        .map_err(|e| store_failure(&e))?
         .ok_or_else(|| not_found("member"))?;
     Ok(Json(member_summary(&member)))
 }

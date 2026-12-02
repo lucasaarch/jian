@@ -607,7 +607,11 @@ async fn a_firing_that_cannot_run_says_why_on_the_schedule_and_is_dropped() {
     let rig = Rig::new(0).await;
     let schedule = rig.schedule(None, "no one left").await;
     let firing = rig.fire(&schedule).await;
-    // The person who made it leaves the workspace before it runs.
+    // The person who made it leaves the workspace before it runs; the workspace keeps an admin.
+    rig.db()
+        .set_member_role(rig.ctx(), &rig.other.account, jian_store::Role::Admin)
+        .await
+        .unwrap();
     rig.db()
         .disable_member(rig.ctx(), &rig.who.account)
         .await

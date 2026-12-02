@@ -163,7 +163,8 @@ async fn a_session_opens_one_tenant_and_stops_with_its_member_or_account() {
     let b = tenant(&db, "beta").await;
     let in_a = add(&db, &a, "pat@example.test", Role::Admin).await;
     let in_b = add(&db, &b, "pat@example.test", Role::Member).await;
-    let other = add(&db, &a, "kim@example.test", Role::Member).await;
+    // A second admin, so disabling the first leaves the tenant one.
+    let other = add(&db, &a, "kim@example.test", Role::Admin).await;
     let token_a = session(&db, &a, &in_a).await;
     let token_b = session(&db, &b, &in_b).await;
     let token_other = session(&db, &a, &other).await;

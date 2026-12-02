@@ -10,7 +10,7 @@ use std::time::Duration;
 
 use jian_core::{ThreadKind, Visibility};
 use jian_store::{
-    AccountId, Agent, AgentPatch, Database, NewAgent, NewThread, ThreadId, Viewer, Who,
+    AccountId, Agent, AgentPatch, Database, NewAgent, NewThread, Role, ThreadId, Viewer, Who,
 };
 use jian_testkit::{Side, TestDb, TwoTenants, Withheld};
 
@@ -197,6 +197,11 @@ async fn an_admin_who_is_disabled_hears_nothing_more_of_the_chats_they_managed_a
     let (db, home, tenants) = shared().await;
     for (side, whole_account) in [(&tenants.a, false), (&tenants.b, true)] {
         let who = side.admin.account_id.clone();
+        // The tenant keeps an admin when this one goes.
+        db.set_member_role(&side.ctx, &side.peer.account_id, Role::Admin)
+            .await
+            .unwrap()
+            .unwrap();
         // The member's agent: the admin sees its chats for being an admin, and for nothing else.
         let maker = Viewer {
             account: side.member.account_id.clone(),

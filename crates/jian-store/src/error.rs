@@ -83,6 +83,33 @@ pub enum StoreError {
     /// the platform's migrations stays applied.
     #[error("the platform migrations failed: {0}")]
     PlatformMigration(#[source] MigrateError),
+    /// `platform` lacks migrations this build embeds, or does not exist yet: run `migrate`.
+    #[error(
+        "the platform schema is at migration {found}, but this build needs {expected}; \
+         run the migrations"
+    )]
+    PlatformBehind {
+        /// The last migration applied in `platform` (`0` for none).
+        found: i64,
+        /// The last migration this build ships.
+        expected: i64,
+    },
+    /// `platform` holds migrations this build does not know: a newer build migrated it. Nothing
+    /// is changed; run the newer build.
+    #[error(
+        "the platform schema is at migration {found}, which is newer than the {expected} this \
+         build knows; run a newer build"
+    )]
+    PlatformAhead {
+        /// The last migration applied in `platform`.
+        found: i64,
+        /// The last migration this build ships.
+        expected: i64,
+    },
+    /// The change would leave the tenant with no active admin: an admin who is not disabled, in
+    /// an account that is not disabled.
+    #[error("a workspace must keep at least one active admin")]
+    LastAdmin,
     /// The tenant already holds all the connections it may and none freed up in time. Only that
     /// tenant is refused: the others keep their own share of the pool.
     #[error("tenant {0} is using all the database connections it may; try again shortly")]

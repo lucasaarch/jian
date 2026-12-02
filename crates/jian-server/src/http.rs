@@ -101,6 +101,11 @@ pub(crate) fn store_failure(error: &StoreError) -> Refusal {
         StoreError::MemberExists => {
             refuse(StatusCode::CONFLICT, "already_a_member", &error.to_string())
         }
+        StoreError::LastAdmin => refuse(
+            StatusCode::CONFLICT,
+            "last_admin",
+            "a workspace must keep at least one active admin: make someone else an admin first",
+        ),
         StoreError::GithubTaken => refuse(
             StatusCode::CONFLICT,
             "github_taken",

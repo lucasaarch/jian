@@ -15,8 +15,8 @@ use std::time::Duration;
 
 use jian_store::secrets::Secret;
 use jian_store::{
-    Database, InstanceId, Job, MachineReport, NewJob, SlotOptions, StoreError, Subject, TokenHash,
-    TokenKind,
+    Database, InstanceId, Job, MachineReport, NewJob, Role, SlotOptions, StoreError, Subject,
+    TokenHash, TokenKind,
 };
 use jian_testkit::{JOB_KIND, SECRET_OWNER, SHARED_KEY, Side, TestDb, TwoTenants, sql_error_code};
 
@@ -195,6 +195,22 @@ async fn the_store_finds_and_changes_nothing_of_another_tenant_by_its_ids() {
         );
         db.touch_machine(&actor.ctx, &machine).await.unwrap();
         db.touch_device(&actor.ctx, &device).await.unwrap();
+
+        // A member of another tenant is nobody's to promote.
+        assert!(
+            db.set_member_role(&actor.ctx, &victim.member.account_id, Role::Admin)
+                .await
+                .unwrap()
+                .is_none()
+        );
+        assert_eq!(
+            db.member(&victim.ctx, &victim.member.account_id)
+                .await
+                .unwrap()
+                .unwrap()
+                .role,
+            Role::Member
+        );
 
         // A listing is the actor's own, whatever the page size.
         let page = db.list_machines(&actor.ctx, None, 100).await.unwrap();

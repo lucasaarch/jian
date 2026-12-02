@@ -525,6 +525,18 @@ async fn disabling_a_member_ends_their_sessions_in_that_workspace_only() {
 
 #[tokio::test]
 #[cfg(feature = "multi-user")]
+async fn the_last_admin_cannot_be_disabled_even_by_the_owner() {
+    let (gateway, tenants) = start(open_settings()).await;
+    let side = &tenants.a;
+    let path = format!("/v1/members/{}/disable", side.admin.account_id);
+    let (status, body) = post(&gateway, &path, &side.owner_token, json!({})).await;
+    assert_eq!((status, error_of(&body).as_str()), (409, "last_admin"));
+    assert_eq!(me(&gateway, &side.admin_session).await.0, 200);
+    gateway.stop().await;
+}
+
+#[tokio::test]
+#[cfg(feature = "multi-user")]
 async fn an_admin_reset_ends_the_sessions_and_asks_for_a_new_password() {
     let (gateway, tenants) = start(open_settings()).await;
     let side = &tenants.a;

@@ -108,6 +108,69 @@ impl Database {
         Ok(report)
     }
 
+    /// Whether `platform` holds exactly the migrations this build embeds, by version and
+    /// checksum. For a service that must not start on another schema than its own. Reads only:
+    /// it runs no migration and takes no lock. A database where `platform` does not exist yet is
+    /// [`StoreError::PlatformBehind`].
+    ///
+    /// [`StoreError::PlatformAhead`] when `platform` has a migration this build lacks;
+    /// [`StoreError::PlatformMigration`] when one both have was edited after it was applied,
+    /// as `migrate` would say.
+    pub async fn check_platform(&self) -> Result<(), StoreError> {
+        const ACTION: &str = "check the platform schema";
+        let expected = self
+            .migrations
+            .platform
+            .iter()
+            .map(|m| m.version)
+            .max()
+            .unwrap_or(0);
+        // The catalog is readable by every role, unlike the table: this tells "not migrated yet"
+        // from a failure before the platform role has been asked for.
+        let has_table: bool = sqlx::query_scalar(
+            "SELECT EXISTS (SELECT FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace \
+             WHERE n.nspname = 'platform' AND c.relname = '_sqlx_migrations')",
+        )
+        .fetch_one(&self.pool)
+        .await
+        .map_err(StoreError::query(ACTION))?;
+        if !has_table {
+            return Err(StoreError::PlatformBehind { found: 0, expected });
+        }
+        let mut tx = self.platform_tx(ACTION).await?;
+        let applied: Vec<(i64, Vec<u8>)> = sqlx::query_as(
+            "SELECT version, checksum FROM _sqlx_migrations WHERE success ORDER BY version",
+        )
+        .fetch_all(&mut *tx)
+        .await
+        .map_err(StoreError::query(ACTION))?;
+        let found = applied.last().map_or(0, |(version, _)| *version);
+        let embedded = &self.migrations.platform;
+        if applied
+            .iter()
+            .any(|(version, _)| !embedded.iter().any(|m| m.version == *version))
+        {
+            return Err(StoreError::PlatformAhead { found, expected });
+        }
+        for (version, checksum) in &applied {
+            if embedded
+                .iter()
+                .any(|m| m.version == *version && *m.checksum != **checksum)
+            {
+                return Err(StoreError::PlatformMigration(
+                    sqlx::migrate::MigrateError::VersionMismatch(*version),
+                ));
+            }
+        }
+        if embedded
+            .iter()
+            .any(|m| !applied.iter().any(|(version, _)| *version == m.version))
+        {
+            return Err(StoreError::PlatformBehind { found, expected });
+        }
+        Ok(())
+    }
+
     async fn migrate_platform(&self) -> Result<(), StoreError> {
         let mut tx = self
             .pool

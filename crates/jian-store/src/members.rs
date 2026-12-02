@@ -14,9 +14,10 @@ use sqlx::AssertSqlSafe;
 
 use crate::accounts::{NewAccount, default_name, find_or_create_account, normalize_email};
 use crate::machines::{MAX_PAGE, Page, iso};
-use crate::sessions::revoke_sessions;
 use crate::tokens::AccountId;
-use crate::{Database, StoreError, TenantCtx};
+use crate::{Database, StoreError, TenantCtx, TenantId};
+
+mod roles;
 
 /// The account the owner of a gateway on their own computer acts as. They sign in nowhere, so there
 /// is no account and no member behind it, and no sign-in ever makes one of this name: those begin
@@ -333,34 +334,29 @@ impl Database {
         })
     }
 
-    /// Stops the member opening this tenant and ends their sessions in it, in one transaction,
-    /// so there is no moment when they are disabled and still let in. Their sessions in other
-    /// tenants, and the account, are not touched. Disabling twice is not an error. `None` when
-    /// the tenant has no such member.
-    pub async fn disable_member(
+    /// The tenants this account may open now, oldest membership first, with its role in each:
+    /// the member is not disabled and neither is the account. The order is the one of
+    /// [`LoginCandidate::tenants`](crate::LoginCandidate::tenants).
+    pub async fn account_tenants(
         &self,
-        ctx: &TenantCtx,
         account: &AccountId,
-    ) -> Result<Option<Member>, StoreError> {
-        const ACTION: &str = "disable a member";
+    ) -> Result<Vec<(TenantId, Role)>, StoreError> {
+        const ACTION: &str = "list the workspaces of an account";
         let mut tx = self.platform_tx(ACTION).await?;
-        let found = sqlx::query(
-            "UPDATE members SET disabled_at = COALESCE(disabled_at, now()) \
-             WHERE tenant_id = $1 AND account_id = $2",
+        let rows: Vec<(String, String)> = sqlx::query_as(
+            "SELECT m.tenant_id, m.role FROM members m JOIN accounts a ON a.id = m.account_id \
+             WHERE m.account_id = $1 AND m.disabled_at IS NULL AND a.disabled_at IS NULL \
+             ORDER BY m.seq",
         )
-        .bind(ctx.id().as_str())
         .bind(account.as_str())
-        .execute(&mut *tx)
+        .fetch_all(&mut *tx)
         .await
-        .map_err(StoreError::query(ACTION))?
-        .rows_affected();
-        if found == 0 {
-            return Ok(None);
-        }
-        revoke_sessions(&mut tx, account, Some(ctx.id().as_str()), None).await?;
-        let member = member_in(&mut tx, ctx.id().as_str(), account).await?;
-        self.commit_audience(Some(ctx.id()), ACTION, tx.commit())
-            .await?;
-        Ok(member)
+        .map_err(StoreError::query(ACTION))?;
+        Ok(rows
+            .into_iter()
+            .filter_map(|(tenant, role)| {
+                Some((TenantId::parse(&tenant).ok()?, Role::parse(&role)?))
+            })
+            .collect())
     }
 }
