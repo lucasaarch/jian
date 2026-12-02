@@ -286,6 +286,20 @@ pub async fn works_in_one_page() {
     let site = Site::start().await;
     let sessions = Sessions::new(super::browser(), std::time::Duration::from_secs(60));
     let look = async |run: &str| sessions.look(NAME, NAME, run, "").await.unwrap();
+    // The person's tab in front is at `url`, and loaded: a runner that is slow takes its time.
+    let shown = async |url: &str| {
+        for _ in 0..200 {
+            let mut now = None;
+            on_main(&mut || now = Some(panel::state(NAME)));
+            let now = now.unwrap();
+            let front = now.tabs.iter().find(|tab| Some(tab.id) == now.active);
+            if front.is_some_and(|tab| tab.url == url && !tab.loading) {
+                return;
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+        }
+        panic!("{url} was not loaded in front");
+    };
     assert_eq!(look("run-1").await, None);
     assert_eq!(
         sessions
@@ -298,14 +312,14 @@ pub async fn works_in_one_page() {
     // The person has a page, and the run that opened none works in it, though they go to another.
     let acts = site.url("/acts");
     on_main(&mut || assert!(panel::go(NAME, &acts)));
-    tokio::time::sleep(std::time::Duration::from_secs(1)).await;
+    shown(&acts).await;
     assert_eq!(look("run-2").await.unwrap().page.title, "Acts");
     let mut tab = 0;
     on_main(&mut || {
         tab = panel::new_tab(NAME);
         assert!(panel::go(NAME, &site.url("/")));
     });
-    tokio::time::sleep(std::time::Duration::from_secs(1)).await;
+    shown(&site.url("/")).await;
     assert_eq!(look("run-2").await.unwrap().page.title, "Acts");
     assert_eq!(look("run-3").await.unwrap().page.title, "Home");
 
