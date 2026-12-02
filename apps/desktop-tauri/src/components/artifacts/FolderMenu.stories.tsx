@@ -1,7 +1,7 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
 import { expect, fn, mocked, screen, userEvent, waitFor, within } from 'storybook/test';
 import * as api from '../../platform/artifactsApi';
-import { mockArtifacts } from '../../storybook/artifacts';
+import { clickable, mockArtifacts } from '../../storybook/artifacts';
 import { FolderMenu } from './FolderMenu';
 
 let gateways = 0;
@@ -30,7 +30,9 @@ export default meta;
 type Story = StoryObj<typeof meta>;
 
 const choose = async (action: string) => {
-  await userEvent.click(screen.getByRole('button', { name: 'More about Work' }));
+  const more = screen.getByRole('button', { name: 'More about Work' });
+  await clickable(more);
+  await userEvent.click(more);
   await waitFor(() => expect(screen.getByRole('menuitem', { name: action })).toBeVisible());
   await userEvent.click(screen.getByRole('menuitem', { name: action }));
   return screen.findByRole('dialog');
