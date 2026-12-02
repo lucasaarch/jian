@@ -17,9 +17,11 @@
 //!
 //! # Machine minutes
 //!
-//! The time runs held a machine awake (`runs.machine_ms`), summed over the runs that began in the
-//! UTC calendar month. Light work (model calls, MCP over HTTP, memories, channels) holds no
-//! machine and never counts. [`Database::check_machine_quota`] is called before each tool that
+//! The time runs held the gateway's own machine awake (`runs.machine_ms`), summed over the runs
+//! that began in the UTC calendar month. Light work (model calls, MCP over HTTP, memories,
+//! channels) holds no machine and never counts, and neither does a machine connected through Jian
+//! Remote: it is the person's, and the runtime neither records its time nor checks this limit
+//! for it. [`Database::check_machine_quota`] is called before each tool that
 //! needs a machine: the call in flight is never cut, the next one is refused. It also counts the
 //! time the run has held its machine since it last wrote `machine_ms`.
 //!

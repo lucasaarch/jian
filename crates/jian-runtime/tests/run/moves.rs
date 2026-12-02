@@ -118,3 +118,70 @@ async fn where_nobody_can_be_asked_the_run_goes_on() {
     assert_eq!(parts.run(&slot_on(&set, &two)).await, Outcome::Done);
     set.test.stop().await;
 }
+
+#[tokio::test]
+async fn a_connected_machine_runs_code_tools_with_no_machine_minutes() {
+    let set = setup().await;
+    limit_machine_minutes(&set, 0).await;
+    let two = Two::new();
+    "mch_1".clone_into(&mut two.at.lock().unwrap());
+    let turns = vec![call("c1", "shell", json!({ "command": "ls" })), say("done")];
+    let parts = Parts::new(&set, turns, FakeMachineScript::default());
+    assert_eq!(parts.run(&slot_on(&set, &two)).await, Outcome::Done);
+
+    assert_eq!(*two.opened.lock().unwrap(), ["mch_1"]);
+    assert_eq!(two.inner.commands(), ["ls"]);
+    let results = tool_results(&thread_parts(&set).await);
+    assert!(!results[0].1, "{results:?}");
+    assert_eq!(the_run(&set).await.machine_ms, 0);
+    set.test.stop().await;
+}
+
+#[tokio::test]
+async fn a_cloud_machine_is_refused_with_no_machine_minutes() {
+    let set = setup().await;
+    limit_machine_minutes(&set, 0).await;
+    let two = Two::new();
+    let turns = vec![call("c1", "shell", json!({ "command": "ls" })), say("done")];
+    let parts = Parts::new(&set, turns, FakeMachineScript::default());
+    assert_eq!(parts.run(&slot_on(&set, &two)).await, Outcome::Done);
+
+    assert!(two.opened.lock().unwrap().is_empty());
+    let results = tool_results(&thread_parts(&set).await);
+    assert!(
+        results[0].1 && results[0].0.contains("machine minutes used up this month"),
+        "{results:?}"
+    );
+    set.test.stop().await;
+}
+
+/// The gateway's machine counts until the run leaves it; the connected one never does.
+#[tokio::test]
+async fn a_run_that_moves_to_a_connected_machine_stops_counting_machine_time() {
+    let set = setup().await;
+    let two = Two::new();
+    let gate = Gate::new();
+    let mut last = vec![Script::Gate(gate.clone())];
+    last.extend(say("done"));
+    let turns = vec![
+        call("c1", "shell", json!({ "command": "ls" })),
+        call("c2", "use_machine", json!({ "machine": "mch_1" })),
+        call("c3", "shell", json!({ "command": "ls" })),
+        last,
+    ];
+    let mut parts = Parts::new(&set, turns, FakeMachineScript::default());
+    parts.tools = standard_tools().with(machine_tool(true));
+    let slot = slot_on(&set, &two);
+    let (outcome, ()) = tokio::join!(parts.run(&slot), async {
+        gate.reached.notified().await;
+        tokio::time::sleep(Duration::from_millis(1_000)).await;
+        gate.release.notify_one();
+    });
+    assert_eq!(outcome, Outcome::Done);
+
+    assert_eq!(*two.opened.lock().unwrap(), ["gateway", "mch_1"]);
+    // What the run's job records when the loop is over, as the gateway's own time.
+    let ms = slot.machine_ms().unwrap();
+    assert!((1..1_000).contains(&ms), "{ms}");
+    set.test.stop().await;
+}

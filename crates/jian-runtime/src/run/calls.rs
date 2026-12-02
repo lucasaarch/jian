@@ -445,14 +445,15 @@ impl Runner<'_> {
         }
     }
 
-    /// Why a tool that needs a machine may not run: the month's machine minutes are used up.
-    /// A call already running is never cut; this stops the next one, before any machine opens.
+    /// Why a tool that needs a machine may not run: the month's machine minutes are used up and
+    /// the run works on the gateway's own machine (a connected one costs nothing). A call
+    /// already running is never cut; this stops the next one, before any machine opens.
     async fn machine_refusal(
         &self,
         run: &Run,
         needs_machine: bool,
     ) -> Result<Option<String>, StoreError> {
-        if !needs_machine {
+        if !needs_machine || !self.machine.counted().await {
             return Ok(None);
         }
         let live = self.machine.machine_ms().map(|ms| (run.id.as_str(), ms));
@@ -463,8 +464,9 @@ impl Runner<'_> {
         {
             Ok(()) => Ok(None),
             Err(StoreError::QuotaExceeded(_)) => Ok(Some(
-                "machine minutes used up this month; this tool needs a machine and was not run. \
-                 Tools that need no machine still work."
+                "machine minutes used up this month, so the gateway's machine was not woken and \
+                 this tool was not run. Tools that need no machine still work, and so does a \
+                 machine connected through Jian Remote."
                     .to_owned(),
             )),
             Err(other) => Err(other),

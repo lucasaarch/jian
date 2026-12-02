@@ -9,9 +9,9 @@ use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Instant;
 
 use futures_util::future::BoxFuture;
-#[cfg(feature = "machines")]
-use jian_exec::Place;
 use jian_exec::{ExecError, Executor, Machine, Scope};
+#[cfg(feature = "machines")]
+use jian_exec::{Place, PlaceKind};
 use jian_llm::{Part, TextBlock, ToolSpec};
 use jian_skills::RunSkills;
 use jian_store::{AgentId, Database, TenantCtx, ThreadId};
@@ -29,7 +29,9 @@ pub struct MachineSlot {
     executor: Arc<dyn Executor>,
     scope: Scope,
     machine: tokio::sync::Mutex<Option<Arc<dyn Machine>>>,
-    woke_at: Mutex<Option<Instant>>,
+    clock: Mutex<Clock>,
+    /// Whether the awake machine counts toward the month's machine minutes, as read when it woke.
+    counted: Mutex<Option<bool>>,
     /// Machine time the run spent in earlier jobs (it was parked on a subagent and resumed):
     /// each job has its own slot, and the run's recorded time must only ever grow.
     base_ms: u64,
@@ -41,6 +43,16 @@ pub struct MachineSlot {
     jobs: Mutex<Vec<Job>>,
     /// Pictures a tool of this step took, for the model: a result holds none.
     seen: Mutex<Vec<Part>>,
+}
+
+/// The machine time of this job that counts toward the month's machine minutes: only the gateway's
+/// own machine's. A machine connected through Jian Remote is the person's, and costs nothing.
+#[derive(Default)]
+struct Clock {
+    /// When the gateway's machine woke, while the run works on it.
+    since: Option<Instant>,
+    /// What it counted before the run moved off it.
+    before_ms: Option<u64>,
 }
 
 /// A command left running in the background of the run's machine.
@@ -63,7 +75,8 @@ impl MachineSlot {
             executor,
             scope,
             machine: tokio::sync::Mutex::new(None),
-            woke_at: Mutex::new(None),
+            clock: Mutex::default(),
+            counted: Mutex::default(),
             base_ms: 0,
             versions: Mutex::default(),
             jobs: Mutex::default(),
@@ -133,8 +146,13 @@ impl MachineSlot {
             return Ok(Arc::clone(machine));
         }
         let machine: Arc<dyn Machine> = self.executor.open(&self.scope).await?.into();
-        if let Ok(mut at) = self.woke_at.lock() {
-            at.get_or_insert_with(Instant::now);
+        let woke = Instant::now();
+        let counted = self.place_counted().await;
+        if let Ok(mut known) = self.counted.lock() {
+            *known = Some(counted);
+        }
+        if counted && let Ok(mut clock) = self.clock.lock() {
+            clock.since.get_or_insert(woke);
         }
         *awake = Some(Arc::clone(&machine));
         Ok(machine)
@@ -158,6 +176,19 @@ impl MachineSlot {
     pub(crate) async fn use_place(&self, id: &str) -> Result<(), ExecError> {
         self.executor.use_place(&self.scope, id).await?;
         *self.machine.lock().await = None;
+        if let Ok(mut clock) = self.clock.lock()
+            && let Some(since) = clock.since.take()
+        {
+            clock.before_ms = Some(
+                clock
+                    .before_ms
+                    .unwrap_or(0)
+                    .saturating_add(awake_ms(since).max(1)),
+            );
+        }
+        if let Ok(mut counted) = self.counted.lock() {
+            *counted = None;
+        }
         if let Ok(mut versions) = self.versions.lock() {
             versions.clear();
         }
@@ -169,16 +200,51 @@ impl MachineSlot {
         Ok(())
     }
 
-    /// How long the run's machine has been awake in milliseconds, earlier jobs included, at
-    /// least 1 once it was woken here, and `None` when this job never woke it.
+    /// Whether the machine the run works on counts toward the month's machine minutes: the
+    /// gateway's own does, one connected through Jian Remote never does. While a machine is awake
+    /// it is what was read when it woke; until then it is read each time, because the person can
+    /// still change where the conversation works.
+    pub(crate) async fn counted(&self) -> bool {
+        match self.counted.lock().ok().and_then(|known| *known) {
+            Some(counted) => counted,
+            None => self.place_counted().await,
+        }
+    }
+
+    #[cfg(feature = "machines")]
+    /// A place the executor cannot name counts, as the gateway's own machine always did.
+    async fn place_counted(&self) -> bool {
+        !self
+            .places()
+            .await
+            .iter()
+            .any(|place| place.current && place.kind == PlaceKind::Connected)
+    }
+
+    #[cfg(not(feature = "machines"))]
+    /// Without connected machines there is only the gateway's own.
+    #[allow(clippy::unused_async, clippy::unused_async_trait_impl)]
+    async fn place_counted(&self) -> bool {
+        true
+    }
+
+    /// How long the gateway's own machine has been awake for the run in milliseconds, earlier
+    /// jobs included, at least 1 once it was woken here, and `None` when this job never woke it.
+    /// A machine connected through Jian Remote adds nothing.
     #[must_use]
     pub fn machine_ms(&self) -> Option<u64> {
-        let at = (*self.woke_at.lock().ok()?)?;
-        let here = u64::try_from(at.elapsed().as_millis())
-            .unwrap_or(u64::MAX)
-            .max(1);
-        Some(self.base_ms.saturating_add(here))
+        let clock = self.clock.lock().ok()?;
+        let here = clock.since.map(|since| awake_ms(since).max(1));
+        let spent = [clock.before_ms, here]
+            .into_iter()
+            .flatten()
+            .reduce(u64::saturating_add)?;
+        Some(self.base_ms.saturating_add(spent))
     }
+}
+
+fn awake_ms(since: Instant) -> u64 {
+    u64::try_from(since.elapsed().as_millis()).unwrap_or(u64::MAX)
 }
 
 /// What a tool may reach while it runs.
