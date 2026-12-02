@@ -157,25 +157,25 @@ fn the_https_calls_round_trip() {
             return_to: "https://panel.example/done".into(),
             params: Some(json!({ "scopes": ["a"] })),
         },
-        &json!({ "tenant": "t1", "account_ref": "acc_1", "code_challenge": "ch",
-                 "return_to": "https://panel.example/done", "params": { "scopes": ["a"] } }),
+        &json!({ "tenant": "t1", "accountRef": "acc_1", "codeChallenge": "ch",
+                 "returnTo": "https://panel.example/done", "params": { "scopes": ["a"] } }),
     );
     let without: ConnectStartBody = serde_json::from_value(json!({
-        "tenant": "t1", "account_ref": "a", "code_challenge": "c", "return_to": "r" }))
+        "tenant": "t1", "accountRef": "a", "codeChallenge": "c", "returnTo": "r" }))
     .unwrap();
     assert_eq!(without.params, None);
     round_trip(
         &ConnectStartAnswer {
             authorize_url: "https://p.example/auth".into(),
         },
-        &json!({ "authorize_url": "https://p.example/auth" }),
+        &json!({ "authorizeUrl": "https://p.example/auth" }),
     );
     round_trip(
         &ConnectExchangeBody {
             handle: "h".into(),
             code_verifier: "v".into(),
         },
-        &json!({ "handle": "h", "code_verifier": "v" }),
+        &json!({ "handle": "h", "codeVerifier": "v" }),
     );
     round_trip(
         &Exchanged {
@@ -190,7 +190,7 @@ fn the_https_calls_round_trip() {
                 data: json!({ "bot": "b1" }),
             },
         },
-        &json!({ "tokens": { "access_token": "a", "refresh_token": "r", "expires_at": 1_800_000_000 },
+        &json!({ "tokens": { "accessToken": "a", "refreshToken": "r", "expiresAt": 1_800_000_000 },
                  "external": { "id": "ext_1", "label": "Acme", "data": { "bot": "b1" } } }),
     );
     round_trip(
@@ -209,13 +209,13 @@ fn the_https_calls_round_trip() {
             tenant: "t1".into(),
             external_id: "ext_1".into(),
         },
-        &json!({ "tenant": "t1", "external_id": "ext_1" }),
+        &json!({ "tenant": "t1", "externalId": "ext_1" }),
     );
     round_trip(
         &RefreshBody {
             refresh_token: "r".into(),
         },
-        &json!({ "refresh_token": "r" }),
+        &json!({ "refreshToken": "r" }),
     );
     round_trip(
         &TokenPair {
@@ -223,21 +223,21 @@ fn the_https_calls_round_trip() {
             refresh_token: None,
             expires_at: None,
         },
-        &json!({ "access_token": "a", "refresh_token": null, "expires_at": null }),
+        &json!({ "accessToken": "a", "refreshToken": null, "expiresAt": null }),
     );
     round_trip(
-        &BoundTokenBody {
+        &AccessTokenBody {
             tenant: "t1".into(),
             external_id: "ext_1".into(),
         },
-        &json!({ "tenant": "t1", "external_id": "ext_1" }),
+        &json!({ "tenant": "t1", "externalId": "ext_1" }),
     );
     round_trip(
-        &BoundToken {
+        &AccessToken {
             token: "tok".into(),
             expires_at: 1_800_000_000,
         },
-        &json!({ "token": "tok", "expires_at": 1_800_000_000 }),
+        &json!({ "token": "tok", "expiresAt": 1_800_000_000 }),
     );
 }
 
@@ -268,6 +268,6 @@ fn the_paths_are_the_ones_the_relay_serves() {
     assert_eq!(connect_exchange_path("p"), "/v1/connect/p/exchange");
     assert_eq!(connect_unbind_path("p"), "/v1/connect/p/unbind");
     assert_eq!(token_refresh_path("p"), "/v1/token/p/refresh");
-    assert_eq!(bound_token_path("p"), "/v1/token/p/installation");
+    assert_eq!(access_token_path("p"), "/v1/token/p/access");
     assert_eq!(LINK_PATH, "/v1/link");
 }

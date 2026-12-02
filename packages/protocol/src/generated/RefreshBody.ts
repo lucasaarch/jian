@@ -7,4 +7,4 @@ export type RefreshBody = {
 /**
  * The refresh token to swap.
  */
-refresh_token: string, };
+refreshToken: string, };

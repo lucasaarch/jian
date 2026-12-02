@@ -8,7 +8,7 @@ import type { TokenPair } from "./TokenPair";
 export type Exchanged = { 
 /**
  * The tokens, for a provider whose calls the gateway makes itself. `None` for one whose
- * tokens the relay mints on request ([`super::token::BoundTokenBody`]).
+ * tokens the relay mints on request ([`super::token::AccessTokenBody`]).
  */
 tokens: TokenPair | null, 
 /**

@@ -11,4 +11,4 @@ tenant: string,
 /**
  * [`External::id`].
  */
-external_id: string, };
+externalId: string, };

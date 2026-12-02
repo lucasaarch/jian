@@ -11,16 +11,16 @@ tenant: string,
 /**
  * The gateway's own id for the account being connected, bound into the signed state.
  */
-account_ref: string, 
+accountRef: string, 
 /**
  * The PKCE challenge; the gateway keeps the verifier.
  */
-code_challenge: string, 
+codeChallenge: string, 
 /**
  * Where the browser returns, with `?handle=...` added. It must sit under the origin
  * registered for the relay key.
  */
-return_to: string, 
+returnTo: string, 
 /**
  * What the provider's plugin asked for beyond the common call, such as scopes. Opaque here.
  */

@@ -7,12 +7,12 @@ export type TokenPair = {
 /**
  * The bearer for the provider's API.
  */
-access_token: string, 
+accessToken: string, 
 /**
  * What renews it, when the provider issues one. A provider may rotate it on every refresh.
  */
-refresh_token: string | null, 
+refreshToken: string | null, 
 /**
  * When the access token stops working, in Unix seconds, when the provider says.
  */
-expires_at: number | null, };
+expiresAt: number | null, };

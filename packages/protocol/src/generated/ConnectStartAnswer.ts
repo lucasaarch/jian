@@ -7,4 +7,4 @@ export type ConnectStartAnswer = {
 /**
  * Where to send the browser, carrying a relay-signed state.
  */
-authorize_url: string, };
+authorizeUrl: string, };

@@ -16,7 +16,7 @@
 //!
 //! The request and response calls are HTTPS with JSON bodies; the paths come from
 //! [`connect_start_path`], [`connect_exchange_path`], [`connect_unbind_path`],
-//! [`token_refresh_path`] and [`bound_token_path`]. A refused call answers a non-2xx status with
+//! [`token_refresh_path`] and [`access_token_path`]. A refused call answers a non-2xx status with
 //! a [`RelayRefusal`] body. The caller is the relay key (the `Authorization: Bearer` header),
 //! which also names the gateway deployment a binding belongs to.
 //!
@@ -28,7 +28,7 @@
 //!    relay binds an external id only when the person proved access to it during the sign-in.
 //! 4. [`token::RefreshBody`] swaps a refresh token for a new [`token::TokenPair`]; the caller
 //!    persists the rotated pair.
-//! 5. [`token::BoundTokenBody`] asks for a short-lived token for a bound external id.
+//! 5. [`token::AccessTokenBody`] asks for a short-lived access token for a bound external id.
 //! 6. [`connect::UnbindBody`] removes the binding.
 //!
 //! # Delivery
@@ -49,7 +49,8 @@
 //! - **One socket per event.** The relay sends a copy to exactly one connected socket of the key.
 //!
 //! Every type derives `ts_rs::TS`, and `make protocol-gen` writes them to `packages/protocol`.
-//! The JSON field names are `snake_case`, as the relay's HTTPS bodies have always been written.
+//! The JSON field names are camelCase, as everywhere in this crate; enum values and frame `type`
+//! tags are `snake_case`.
 
 pub mod connect;
 pub mod link;
@@ -78,9 +79,9 @@ pub fn token_refresh_path(provider: &str) -> String {
     format!("/v1/token/{provider}/refresh")
 }
 
-/// Where the gateway asks for a short-lived token for a bound external id.
-pub fn bound_token_path(provider: &str) -> String {
-    format!("/v1/token/{provider}/installation")
+/// Where the gateway asks for a short-lived access token for a bound external id.
+pub fn access_token_path(provider: &str) -> String {
+    format!("/v1/token/{provider}/access")
 }
 
 /// Why the relay refused a call. The status code is the HTTP layer's; this says what to do.

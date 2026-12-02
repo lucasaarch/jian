@@ -23,14 +23,15 @@ pub const LINK_PATH: &str = "/v1/link";
 /// Bumped on any change a peer of the other version would misread.
 pub const LINK_PROTOCOL_VERSION: u32 = 1;
 
-/// The largest text frame either side sends, in bytes. A longer one is a protocol error and
+/// The largest text frame either side sends, in bytes: sized so one maximal event fits in one frame. A longer one is a protocol error and
 /// the receiver closes the socket (code 1009).
-pub const MAX_LINK_FRAME_BYTES: usize = 1024 * 1024;
+pub const MAX_LINK_FRAME_BYTES: usize = 8 * 1024 * 1024;
 
-/// The most body bytes one [`RelayEvent`] carries. Base64 makes it a third larger on the wire,
-/// which leaves room under [`MAX_LINK_FRAME_BYTES`] for the headers and the envelope. The relay
+/// The most body bytes one [`RelayEvent`] carries. Base64 makes it a third larger on the wire
+/// (about 6.7 MiB at the limit), which leaves about 1 MiB under [`MAX_LINK_FRAME_BYTES`] for the
+/// headers and the envelope: one event is one frame, never chunked. The relay
 /// refuses a webhook with a larger body.
-pub const MAX_EVENT_BODY_BYTES: usize = 512 * 1024;
+pub const MAX_EVENT_BODY_BYTES: usize = 5 * 1024 * 1024;
 
 /// The most bytes one [`LinkKind::Data`] frame carries, before base64.
 pub const MAX_DATA_CHUNK_BYTES: usize = 256 * 1024;

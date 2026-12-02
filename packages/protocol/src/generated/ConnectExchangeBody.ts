@@ -11,4 +11,4 @@ handle: string,
 /**
  * The PKCE verifier whose challenge started the sign-in.
  */
-code_verifier: string, };
+codeVerifier: string, };
