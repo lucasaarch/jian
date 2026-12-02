@@ -33,10 +33,8 @@ const THREADS_FILE: &str = include_str!("threads.rs");
 const USAGE_FILE: &str = include_str!("usage.rs");
 const MCP_FILE: &str = include_str!("mcp_servers.rs");
 const GITHUB_FILE: &str = include_str!("github.rs");
-const GITHUB_WEBHOOK_FILE: &str = include_str!("github_webhook.rs");
 const GITHUB_ITEMS_FILE: &str = include_str!("github_items.rs");
 const LINEAR_FILE: &str = include_str!("linear.rs");
-const LINEAR_WEBHOOK_FILE: &str = include_str!("linear_webhook.rs");
 const CHANNELS_FILE: &str = include_str!("channels.rs");
 const CHANNEL_PUSH_FILE: &str = include_str!("channel_push.rs");
 const SLACK_FILE: &str = include_str!("slack.rs");
@@ -68,10 +66,8 @@ fn is_a_test_here(name: &str) -> bool {
         || THREADS_FILE.contains(&declared)
         || MCP_FILE.contains(&declared)
         || GITHUB_FILE.contains(&declared)
-        || GITHUB_WEBHOOK_FILE.contains(&declared)
         || GITHUB_ITEMS_FILE.contains(&declared)
         || LINEAR_FILE.contains(&declared)
-        || LINEAR_WEBHOOK_FILE.contains(&declared)
         || CHANNELS_FILE.contains(&declared)
         || CHANNEL_PUSH_FILE.contains(&declared)
         || SLACK_FILE.contains(&declared)
@@ -178,11 +174,6 @@ const ROUTE_TESTS: &[(&str, &str)] = &[
         "POST /v1/agents/{id}/identity-requests/{request}/decline",
         PEOPLE_TEST,
     ),
-    #[cfg(feature = "linear-webhooks")]
-    (
-        "POST /v1/public/linear/webhook/{tenant}",
-        LINEAR_WEBHOOK_TEST,
-    ),
     #[cfg(feature = "channel-webhooks")]
     (
         "POST /v1/public/channels/{tenant}/{account}/webhook",
@@ -190,21 +181,6 @@ const ROUTE_TESTS: &[(&str, &str)] = &[
     ),
     #[cfg(feature = "slack-events-api")]
     ("POST /v1/public/slack/events", SLACK_EVENT_TEST),
-    #[cfg(feature = "github-app")]
-    ("POST /v1/github/apps/manifest", GITHUB_APP_TEST),
-    #[cfg(feature = "github-app")]
-    ("POST /v1/github/apps", GITHUB_APP_TEST),
-    #[cfg(feature = "github-app")]
-    ("GET /v1/github/apps/{id}", GITHUB_APP_TEST),
-    #[cfg(feature = "github-app")]
-    ("POST /v1/github/apps/{id}/webhook", GITHUB_APP_TEST),
-    #[cfg(feature = "github-app")]
-    ("POST /v1/github/apps/{id}/installations", GITHUB_APP_TEST),
-    #[cfg(feature = "github-app")]
-    (
-        "POST /v1/public/github/webhook/{tenant}",
-        GITHUB_WEBHOOK_TEST,
-    ),
     #[cfg(any(feature = "mcp-http", feature = "mcp-stdio"))]
     ("POST /v1/mcp-servers", MCP_CREATE_TEST),
     ("GET /v1/skills", SKILLS_TEST),
@@ -423,18 +399,6 @@ const SLACK_EVENT_TEST: &str = "slack_events_are_queued_only_for_the_matching_wo
 /// reach none of its people or identity requests.
 const PEOPLE_TEST: &str =
     "the_people_of_an_agent_are_invisible_to_other_agents_and_other_workspaces";
-/// The test that shows a delivery signed for tenant A is refused at tenant B's address.
-#[cfg(feature = "linear-webhooks")]
-const LINEAR_WEBHOOK_TEST: &str =
-    "a_delivery_only_reaches_the_workspace_and_account_whose_secret_signed_it_while_it_is_recent";
-/// The test that shows tenant B finds no App of tenant A's, in any of its routes.
-#[cfg(feature = "github-app")]
-const GITHUB_APP_TEST: &str =
-    "a_github_app_is_registered_read_and_given_a_webhook_only_inside_its_workspace";
-/// The test that shows a delivery signed for tenant A is refused at tenant B's address.
-#[cfg(feature = "github-app")]
-const GITHUB_WEBHOOK_TEST: &str =
-    "a_delivery_only_reaches_the_workspace_and_installation_whose_secret_signed_it";
 /// The test that shows a server tenant A adds is not listed for tenant B.
 #[cfg(any(feature = "mcp-http", feature = "mcp-stdio"))]
 const MCP_CREATE_TEST: &str = "a_server_that_answers_is_kept_renamed_and_never_shows_its_headers";

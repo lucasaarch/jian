@@ -3,7 +3,8 @@
 use sqlx::AssertSqlSafe;
 
 use super::{
-    CHANNEL, Enqueued, Job, JobId, JobState, MAX_PAYLOAD_BYTES, NewJob, SlotId, TenantId, validate,
+    CHANNEL, Enqueued, Job, JobId, JobState, MAX_BULKY_PAYLOAD_BYTES, MAX_PAYLOAD_BYTES, NewJob,
+    SlotId, TenantId, validate,
 };
 use crate::{Database, StoreError, TenantCtx, slot_of};
 
@@ -79,14 +80,18 @@ impl Database {
         const ACTION: &str = "enqueue a job";
         validate(&job)?;
         let payload = job.payload.to_string();
-        if payload.len() > MAX_PAYLOAD_BYTES {
-            return Err(StoreError::InvalidJob("a payload is at most 64 KiB"));
+        if job.scrub.is_empty() {
+            if payload.len() > MAX_PAYLOAD_BYTES {
+                return Err(StoreError::InvalidJob("a payload is at most 64 KiB"));
+            }
+        } else if payload.len() > MAX_BULKY_PAYLOAD_BYTES {
+            return Err(StoreError::InvalidJob("a bulky payload is at most 8 MiB"));
         }
         let slot = slot_of(tenant.id());
         let mut tx = self.platform_tx(ACTION).await?;
         let made: Option<JobRow> = sqlx::query_as(AssertSqlSafe(format!(
-            "INSERT INTO jobs (tenant_id, slot, kind, payload, idempotency_key, max_attempts, run_at) \
-             VALUES ($1, $2, $3, $4::text::jsonb, $5, $6, now() + $7::float8 * interval '1 second') \
+            "INSERT INTO jobs (tenant_id, slot, kind, payload, idempotency_key, max_attempts, run_at, scrub) \
+             VALUES ($1, $2, $3, $4::text::jsonb, $5, $6, now() + $7::float8 * interval '1 second', $8) \
              ON CONFLICT (tenant_id, kind, idempotency_key) WHERE idempotency_key IS NOT NULL \
              DO NOTHING RETURNING {COLUMNS}"
         )))
@@ -97,6 +102,7 @@ impl Database {
         .bind(&job.idempotency_key)
         .bind(i32::from(job.max_attempts))
         .bind(job.delay.as_secs_f64())
+        .bind(&job.scrub)
         .fetch_optional(&mut *tx)
         .await
         .map_err(StoreError::query(ACTION))?;

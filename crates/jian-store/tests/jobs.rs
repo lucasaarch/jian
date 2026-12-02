@@ -479,3 +479,87 @@ async fn a_tenant_with_a_long_backlog_does_not_keep_another_tenants_job_waiting(
     assert_eq!(taken, 31);
     server.stop().await;
 }
+
+#[tokio::test]
+async fn a_bulky_job_drops_its_named_keys_when_it_ends_however_it_ends() {
+    let server = Server::start().await;
+    let db = migrated(&server).await;
+    let alpha = tenant(&db, "alpha").await;
+    let (me, held) = instance(&db).await;
+    let bulky = |item: &str, attempts: u8| {
+        NewJob::new(
+            "test.echo",
+            json!({ "item": item, "body": "x".repeat(200 * 1024) }),
+        )
+        .bulky(&["body"])
+        .max_attempts(attempts)
+    };
+
+    // Big only when it says so.
+    let plain = NewJob::new("test.echo", json!({ "body": "x".repeat(200 * 1024) }));
+    assert!(matches!(
+        db.enqueue_job(&alpha, plain).await,
+        Err(StoreError::InvalidJob(_))
+    ));
+    let over =
+        NewJob::new("test.echo", json!({ "body": "x".repeat(9 * 1024 * 1024) })).bulky(&["body"]);
+    assert!(matches!(
+        db.enqueue_job(&alpha, over).await,
+        Err(StoreError::InvalidJob(_))
+    ));
+
+    // Kept while it waits and while it is retried; gone when done.
+    let done = db.enqueue_job(&alpha, bulky("done", 3)).await.unwrap().job;
+    assert!(done.payload["body"].is_string());
+    let attempt = claim_one(&db, &me, &held).await.unwrap();
+    db.fail_job(&me, &attempt, Failure::Retry, "again", &FAST)
+        .await
+        .unwrap();
+    let retrying = db.job(&done.id).await.unwrap().unwrap();
+    assert!(retrying.payload["body"].is_string());
+    let attempt = claim_when_ready(&db, &me, &held).await;
+    assert!(db.complete_job(&me, &attempt).await.unwrap());
+    let finished = db.job(&done.id).await.unwrap().unwrap();
+    assert_eq!(finished.payload, json!({ "item": "done" }));
+
+    // Gone when given up on, by failure and by a lost last attempt.
+    let failed = db
+        .enqueue_job(&alpha, bulky("failed", 1))
+        .await
+        .unwrap()
+        .job;
+    let attempt = claim_one(&db, &me, &held).await.unwrap();
+    db.fail_job(&me, &attempt, Failure::Retry, "no", &FAST)
+        .await
+        .unwrap();
+    let failed = db.job(&failed.id).await.unwrap().unwrap();
+    assert_eq!(
+        (failed.state, failed.payload),
+        (JobState::Dead, json!({ "item": "failed" }))
+    );
+
+    let lost = db.enqueue_job(&alpha, bulky("lost", 1)).await.unwrap().job;
+    db.claim_jobs(&me, &held, &kinds(), 1, Duration::from_millis(100))
+        .await
+        .unwrap();
+    eventually("the job to be reaped", || async {
+        (db.reap_expired_jobs().await.unwrap() == 1).then_some(())
+    })
+    .await;
+    let lost = db.job(&lost.id).await.unwrap().unwrap();
+    assert_eq!(
+        (lost.state, lost.payload),
+        (JobState::Dead, json!({ "item": "lost" }))
+    );
+
+    // A job that names no keys keeps everything.
+    let plain = db.enqueue_job(&alpha, echo()).await.unwrap().job;
+    let attempt = claim_one(&db, &me, &held).await.unwrap();
+    db.complete_job(&me, &attempt).await.unwrap();
+    assert_eq!(
+        db.job(&plain.id).await.unwrap().unwrap().payload,
+        json!({ "item": "i1" })
+    );
+    db.close().await.unwrap();
+    server.stop().await;
+}

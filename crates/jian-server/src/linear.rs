@@ -8,8 +8,8 @@
 //!   the account's creator or an admin may. A finished sign-in records which Linear workspace the
 //!   account is, which is how a webhook finds it.
 //! - `POST /v1/linear/threads` starts a thread with an agent about one issue and links them both
-//!   ways; `GET /v1/linear/threads` finds the threads of one issue. The webhook sends what happens
-//!   to the issue to those threads (see `linear_webhook`).
+//!   ways; `GET /v1/linear/threads` finds the threads of one issue. A delivery reaches those
+//!   threads through the plugin (see `plugin_webhook`).
 //!
 //! An account or agent the person does not see is a 404. The issue is read through the account
 //! for its ids only; nothing a stranger wrote (title, description) goes into the thread.
@@ -63,11 +63,6 @@ pub(crate) async fn create(
         return Err(bad("invalid_input", "an account needs a name"));
     }
     let ctx = tenant_ctx(&app, &principal.tenant).await?;
-    let webhook_url = app
-        .settings
-        .public_url
-        .as_ref()
-        .and_then(|public| public.linear_webhook(&principal.tenant.to_string()));
     let (config, secret) = build(NewAccount {
         client_id: body.client_id,
         client_secret: body.client_secret,
@@ -75,7 +70,8 @@ pub(crate) async fn create(
         api_base: body.api_base,
         auth_base: body.auth_base,
         actor_app: body.actor_app,
-        webhook_url,
+        // Deliveries reach the gateway through the relay, so there is no address to show.
+        webhook_url: None,
     })
     .map_err(|why| bad("invalid_input", &why.to_string()))?;
     let account = app

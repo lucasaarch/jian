@@ -43,14 +43,6 @@ impl PublicUrl {
         Ok(Self(url.as_str().trim_end_matches('/').to_owned()))
     }
 
-    /// Where GitHub delivers a workspace's webhooks. The workspace is in the path, so the
-    /// route can look for the installation in that workspace alone; the signature is what
-    /// decides whether a delivery is believed. `None` for an id that is not URL-safe.
-    #[must_use]
-    pub fn github_webhook(&self, tenant: &str) -> Option<String> {
-        self.id_link("v1/public/github/webhook", tenant)
-    }
-
     /// Where a chat provider pushes what one account receives: the workspace and the account are
     /// in the path, so a delivery can only reach the account it names, in the workspace it
     /// names. `None` for an id that is not URL-safe.
@@ -73,25 +65,11 @@ impl PublicUrl {
         format!("{}/v1/slack/oauth/callback", self.0)
     }
 
-    /// Where Linear delivers a workspace's webhooks, with the workspace in the path for the same
-    /// reasons as [`github_webhook`](Self::github_webhook).
-    #[must_use]
-    pub fn linear_webhook(&self, tenant: &str) -> Option<String> {
-        self.id_link("v1/public/linear/webhook", tenant)
-    }
-
     /// The panel's page for one thread, what a comment on a Linear issue links to. `None` for an
     /// id that is not URL-safe.
     #[must_use]
     pub fn thread_page(&self, thread: &str) -> Option<String> {
         self.id_link("threads", thread)
-    }
-
-    /// The panel's page GitHub sends the person back to after registering an App from a
-    /// manifest, with a `code` the page posts to `/v1/github/apps`.
-    #[must_use]
-    pub fn github_app_page(&self) -> String {
-        format!("{}/settings/github/app", self.0)
     }
 
     /// The panel's own address, as the App's homepage.
@@ -118,16 +96,16 @@ mod tests {
     #[test]
     fn links_sit_under_one_base_with_or_without_a_trailing_slash() {
         for base in ["https://jian.example.com", "https://jian.example.com/"] {
-            let link = PublicUrl::parse(base).unwrap().github_webhook("tenant1");
+            let link = PublicUrl::parse(base).unwrap().thread_page("thread1");
             assert_eq!(
                 link.as_deref(),
-                Some("https://jian.example.com/v1/public/github/webhook/tenant1")
+                Some("https://jian.example.com/threads/thread1")
             );
         }
         let under_path = PublicUrl::parse(" http://localhost:3000/app ").unwrap();
         assert_eq!(
-            under_path.github_webhook("t").as_deref(),
-            Some("http://localhost:3000/app/v1/public/github/webhook/t")
+            under_path.thread_page("t").as_deref(),
+            Some("http://localhost:3000/app/threads/t")
         );
     }
 
@@ -162,7 +140,7 @@ mod tests {
     fn an_id_that_is_not_url_safe_is_not_put_in_a_link() {
         let base = PublicUrl::parse("https://jian.example.com").unwrap();
         for id in ["", "a b", "a&b=c", "a#b", "a\r\nb", &"x".repeat(200)] {
-            assert_eq!(base.github_webhook(id), None, "{id:?}");
+            assert_eq!(base.thread_page(id), None, "{id:?}");
         }
     }
 }

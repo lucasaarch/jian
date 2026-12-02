@@ -24,14 +24,8 @@ mod connectors;
 mod editions;
 mod github;
 mod github_items;
-#[cfg(all(feature = "github-app", not(feature = "multi-tenant")))]
-mod github_items_events;
-#[cfg(all(feature = "github-app", not(feature = "multi-tenant")))]
-mod github_webhook;
 mod isolation;
 mod linear;
-#[cfg(all(feature = "linear-webhooks", not(feature = "multi-tenant")))]
-mod linear_webhook;
 #[cfg(feature = "machines")]
 mod machine_files;
 #[cfg(feature = "machines")]
@@ -45,6 +39,8 @@ mod mcp_servers;
 mod memories;
 mod people;
 mod plugin_connect;
+#[cfg(feature = "plugin-webhooks")]
+mod plugin_webhook;
 mod projects;
 mod providers;
 mod runs;

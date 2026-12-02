@@ -17,8 +17,7 @@ self-hosted = [
     "mcp-stdio",
     "channels",
     "public-artifacts",
-    "github-app",
-    "linear-webhooks",
+    "plugin-webhooks",
     "channel-webhooks",
     "slack-events-api",
     "machines",
@@ -28,15 +27,13 @@ cloud = [
     "mcp-http",
     "channels",
     "public-artifacts",
-    "github-app",
-    "linear-webhooks",
+    "plugin-webhooks",
     "channel-webhooks",
     "slack-events-api",
     "machines",
 ]
 public-artifacts = ["jian-server/public-artifacts"]
-github-app = ["jian-server/github-app"]
-linear-webhooks = ["jian-server/linear-webhooks"]
+plugin-webhooks = ["jian-server/plugin-webhooks"]
 channel-webhooks = ["jian-server/channel-webhooks"]
 slack-events-api = ["jian-server/slack-events-api"]
 machines = ["jian-server/machines"]

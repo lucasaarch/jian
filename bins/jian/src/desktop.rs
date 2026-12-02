@@ -25,12 +25,8 @@ use jian_store::{
 use tokio::sync::oneshot;
 use tokio_util::sync::CancellationToken;
 
-#[cfg(any(feature = "github-app", feature = "linear-webhooks"))]
-use jian_server::Plugins;
-#[cfg(feature = "github-app")]
-use jian_server::{GITHUB_WEBHOOK_KIND, GithubWebhookHandler};
-#[cfg(feature = "linear-webhooks")]
-use jian_server::{LINEAR_WEBHOOK_KIND, LinearWebhookHandler};
+#[cfg(feature = "plugin-webhooks")]
+use jian_server::{PLUGIN_WEBHOOK_KIND, PluginWebhookHandler};
 #[cfg(feature = "slack-events-api")]
 use jian_server::{SLACK_EVENT_KIND, SlackEventHandler};
 
@@ -189,19 +185,11 @@ pub fn job_registry(
     };
     #[cfg(not(feature = "slack-events-api"))]
     let _ = chat;
-    #[cfg(feature = "github-app")]
+    // The same plugins the runs get, so a delivery is handled by what the runs would use.
+    #[cfg(feature = "plugin-webhooks")]
     let registry = registry.register(
-        GITHUB_WEBHOOK_KIND,
-        Arc::new(GithubWebhookHandler::new(Plugins::new(
-            jian_server::builtin_plugins(),
-        ))),
-    );
-    #[cfg(feature = "linear-webhooks")]
-    let registry = registry.register(
-        LINEAR_WEBHOOK_KIND,
-        Arc::new(LinearWebhookHandler::new(Plugins::new(
-            jian_server::builtin_plugins(),
-        ))),
+        PLUGIN_WEBHOOK_KIND,
+        Arc::new(PluginWebhookHandler::new(plugins.clone())),
     );
     let mut runner = AgentRunner::new(models.clone(), executor.clone(), events.clone())
         .with_plugin_set(plugins)

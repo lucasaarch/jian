@@ -8,8 +8,8 @@
 //! - `PUT /v1/github/installations/{id}/review-agent` changes who reviews; the next review goes to
 //!   the new agent.
 //! - `POST /v1/github/threads` starts a thread with an agent about one issue or pull request and
-//!   links them both ways; `GET /v1/github/threads` finds the threads of one item. The webhook
-//!   sends what happens to the item to those threads (see `github_webhook`).
+//!   links them both ways; `GET /v1/github/threads` finds the threads of one item. A delivery
+//!   reaches those threads through the plugin (see `plugin_webhook`).
 //!
 //! An installation or agent the person does not see is a 404. Nothing a stranger wrote goes into
 //! the thread's first message: it holds ids and the person's own note, and says the item is data.

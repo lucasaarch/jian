@@ -89,7 +89,7 @@ impl Database {
         let mut tx = self.platform_tx(ACTION).await?;
         let done = sqlx::query(AssertSqlSafe(format!(
             "UPDATE jobs SET state = 'done', locked_by = NULL, locked_until = NULL, \
-             lease_epoch = NULL, finished_at = now() WHERE {FENCE}"
+             lease_epoch = NULL, finished_at = now(), payload = payload - scrub WHERE {FENCE}"
         )))
         .bind(job.id.as_str())
         .bind(me.as_str())
@@ -132,6 +132,8 @@ impl Database {
                  LEAST($6::float8, $5::float8 * power(2::float8, (attempts - 1)::float8)) \
                  * (0.5 + 0.5 * $7::float8) * interval '1 second' END, \
                finished_at = CASE WHEN $4 OR attempts >= max_attempts THEN now() END, \
+               payload = CASE WHEN $4 OR attempts >= max_attempts THEN payload - scrub \
+                 ELSE payload END, \
                locked_by = NULL, locked_until = NULL, lease_epoch = NULL, last_error = $8 \
              WHERE {FENCE} RETURNING state"
         )))
@@ -215,6 +217,7 @@ impl Database {
             "UPDATE jobs SET \
                state = CASE WHEN attempts >= max_attempts THEN 'dead' ELSE 'queued' END, \
                run_at = now(), finished_at = CASE WHEN attempts >= max_attempts THEN now() END, \
+               payload = CASE WHEN attempts >= max_attempts THEN payload - scrub ELSE payload END, \
                locked_by = NULL, locked_until = NULL, lease_epoch = NULL, \
                last_error = 'the instance running it stopped answering' \
              WHERE id IN (SELECT id FROM jobs WHERE state = 'running' AND locked_until < now() \

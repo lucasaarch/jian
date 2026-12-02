@@ -70,6 +70,12 @@ pub const MAX_ERROR_CHARS: usize = 1000;
 /// in the tenant's data, with the job pointing at it.
 pub const MAX_PAYLOAD_BYTES: usize = 64 * 1024;
 
+/// The largest payload of a job made with [`NewJob::bulky`], in bytes of its JSON text.
+pub const MAX_BULKY_PAYLOAD_BYTES: usize = 8 * 1024 * 1024;
+
+/// The most keys a bulky job may name to be dropped when it finishes.
+const MAX_SCRUB_KEYS: usize = 8;
+
 /// The most attempts a job may be given.
 pub const MAX_ATTEMPTS: u8 = 100;
 
@@ -149,6 +155,7 @@ pub struct NewJob {
     idempotency_key: Option<String>,
     max_attempts: u8,
     delay: Duration,
+    scrub: Vec<String>,
 }
 
 impl NewJob {
@@ -163,7 +170,22 @@ impl NewJob {
             idempotency_key: None,
             max_attempts: DEFAULT_ATTEMPTS,
             delay: Duration::ZERO,
+            scrub: Vec::new(),
         }
+    }
+
+    /// Lets the payload be up to [`MAX_BULKY_PAYLOAD_BYTES`] (a request received as it came), and
+    /// removes `keys` from it for good once the job is finished: `done`, or `dead` because it was
+    /// given up on. The row stays, with its idempotency key and whatever else the payload holds,
+    /// so what is bulky must sit under those keys alone. Like any payload it still holds no secret.
+    #[must_use]
+    pub fn bulky(mut self, keys: &[&str]) -> Self {
+        self.scrub = keys
+            .iter()
+            .take(MAX_SCRUB_KEYS)
+            .map(|k| (*k).to_owned())
+            .collect();
+        self
     }
 
     /// Makes the job at most one for this key (per tenant and kind): a second enqueue returns

@@ -178,6 +178,11 @@ async fn a_migration_changed_after_it_was_applied_is_refused_and_says_which() {
         "/migrations/platform/0014_drop_accounts.sql"
     ))
     .unwrap();
+    let fifteenth = std::fs::read_to_string(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/migrations/platform/0015_job_scrub.sql"
+    ))
+    .unwrap();
     let altered = migrator(
         server.dir.path(),
         "platform-edited",
@@ -199,6 +204,7 @@ async fn a_migration_changed_after_it_was_applied_is_refused_and_says_which() {
             ("0012_public_artifact_links.sql", &twelfth),
             ("0013_sessions_open_a_home.sql", &thirteenth),
             ("0014_drop_accounts.sql", &fourteenth),
+            ("0015_job_scrub.sql", &fifteenth),
         ],
     )
     .await;

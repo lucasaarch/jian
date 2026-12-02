@@ -85,13 +85,9 @@ mod computer_tools;
 mod connector_accounts;
 mod events;
 mod github;
-#[cfg(feature = "github-app")]
-mod github_app;
 mod github_git;
 mod github_items;
 mod github_review;
-#[cfg(feature = "github-app")]
-mod github_webhook;
 mod guard;
 mod http;
 #[cfg(feature = "machines")]
@@ -99,8 +95,6 @@ mod hub;
 mod item_threads;
 mod jobs;
 mod linear;
-#[cfg(feature = "linear-webhooks")]
-mod linear_webhook;
 mod listener;
 mod llm_access;
 #[cfg(feature = "machines")]
@@ -115,6 +109,8 @@ mod panel;
 mod people_routes;
 mod people_tools;
 mod plugin_connect;
+#[cfg(feature = "plugin-webhooks")]
+mod plugin_webhook;
 mod plugins;
 mod pointer;
 mod project_events;
@@ -181,19 +177,20 @@ pub use compact_job::{Model, ModelSource, ThreadCompactor};
 #[cfg(feature = "computer-use")]
 pub use computer_tools::{Computer, HelperCommand, Uses};
 pub use events::{BUFFER_DELTAS, EventBus, MemoryEventBus, Subscription};
-#[cfg(feature = "github-app")]
-pub use github_webhook::{GITHUB_WEBHOOK_KIND, GithubWebhookHandler};
 #[cfg(feature = "machines")]
 pub use hub::{DispatchError, HubCommand, MachineHub};
 pub use jian_runtime::THREAD_COMPACT_KIND;
 pub use jobs::{JobContext, JobError, JobHandler, JobOptions, JobRegistry, JobRequeue, JobRunner};
-#[cfg(feature = "linear-webhooks")]
-pub use linear_webhook::{LINEAR_WEBHOOK_KIND, LinearWebhookHandler};
 pub use listener::prompt as prompt_listener;
 pub use llm_access::{LlmAccess, PendingLogins};
 #[cfg(feature = "machines")]
 pub use machine_exec::AgentMachines;
 pub use people_tools::{TELL_CREATOR, people_tools, stranger_tools};
+#[cfg(feature = "plugin-webhooks")]
+pub use plugin_webhook::{
+    DeliverError, Delivered, Delivery, MAX_DELIVERY_BODY, PLUGIN_WEBHOOK_KIND,
+    PluginWebhookHandler, deliver,
+};
 pub use plugins::{Plugins, ServerHost, builtin_plugins};
 pub use public_url::{InvalidPublicUrl, PublicUrl};
 pub use rate::{Clock, Limit, ManualClock, MemoryRateLimiter, RateLimiter, SystemClock, Verdict};
@@ -249,25 +246,11 @@ pub const ROUTES: &[&str] = &[
     "PUT /v1/github/installations/{id}/review-agent (whoever is signed in; an agent of the home)",
     "POST /v1/github/threads (whoever is signed in)",
     "GET /v1/github/threads (whoever is signed in)",
-    #[cfg(feature = "github-app")]
-    "POST /v1/github/apps/manifest (whoever is signed in)",
-    #[cfg(feature = "github-app")]
-    "POST /v1/github/apps (whoever is signed in)",
-    #[cfg(feature = "github-app")]
-    "GET /v1/github/apps/{id} (whoever is signed in)",
-    #[cfg(feature = "github-app")]
-    "POST /v1/github/apps/{id}/webhook (whoever is signed in)",
-    #[cfg(feature = "github-app")]
-    "POST /v1/github/apps/{id}/installations (whoever is signed in)",
-    #[cfg(feature = "github-app")]
-    "POST /v1/public/github/webhook/{tenant} (no token; GitHub's signature; 401 for any other)",
     "POST /v1/linear/accounts (whoever is signed in)",
     "POST /v1/linear/accounts/{id}/login (whoever is signed in)",
     "POST /v1/linear/accounts/{id}/login/finish (whoever is signed in)",
     "POST /v1/linear/threads (whoever is signed in)",
     "GET /v1/linear/threads (whoever is signed in)",
-    #[cfg(feature = "linear-webhooks")]
-    "POST /v1/public/linear/webhook/{tenant} (no token; Linear's signature; 401 for any other)",
     #[cfg(feature = "channel-webhooks")]
     "POST /v1/public/channels/{tenant}/{account}/webhook (no token; the provider's secret header; 401 for any other, 404 for an account not held here)",
     #[cfg(feature = "slack-events-api")]
@@ -858,36 +841,6 @@ pub fn router_with(state: AppState, extra: Router<AppState>) -> Router {
             "/v1/public/artifacts/{token}/export",
             get(artifact_export::export_public),
         );
-    #[cfg(feature = "github-app")]
-    let public = public
-        .route("/v1/github/apps/manifest", post(github_app::manifest_form))
-        .route("/v1/github/apps", post(github_app::create))
-        .route("/v1/github/apps/{id}", get(github_app::get))
-        .route(
-            "/v1/github/apps/{id}/webhook",
-            post(github_app::set_up_webhook),
-        )
-        .route(
-            "/v1/github/apps/{id}/installations",
-            post(github_app::install),
-        )
-        .merge(
-            Router::new()
-                .route(
-                    "/v1/public/github/webhook/{tenant}",
-                    post(github_webhook::receive),
-                )
-                .layer(DefaultBodyLimit::max(github_webhook::MAX_WEBHOOK_BODY)),
-        );
-    #[cfg(feature = "linear-webhooks")]
-    let public = public.merge(
-        Router::new()
-            .route(
-                "/v1/public/linear/webhook/{tenant}",
-                post(linear_webhook::receive),
-            )
-            .layer(DefaultBodyLimit::max(linear_webhook::MAX_WEBHOOK_BODY)),
-    );
     #[cfg(feature = "channel-webhooks")]
     let public = public.merge(
         Router::new()

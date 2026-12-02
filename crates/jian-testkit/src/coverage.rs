@@ -35,11 +35,7 @@ pub const JOB_KINDS: &[(&str, &str)] = &[
         "jian-server/tests/gateway/wake.rs: an_event_of_one_tenant_never_wakes_the_agent_of_another",
     ),
     (
-        "github.webhook",
-        "jian-server/tests/gateway/github_webhook.rs: a_delivery_only_reaches_the_workspace_and_installation_whose_secret_signed_it",
-    ),
-    (
-        "linear.webhook",
-        "jian-server/tests/gateway/linear_webhook.rs: a_delivery_only_reaches_the_workspace_and_account_whose_secret_signed_it_while_it_is_recent",
+        "plugin.webhook",
+        "jian-server/tests/gateway/plugin_webhook.rs: a_job_runs_as_its_own_tenant",
     ),
 ];
