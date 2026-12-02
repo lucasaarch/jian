@@ -40,6 +40,13 @@ export async function choose(name: string, action: string) {
 
 export const closed = () => waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
 
-/** What the gateway refuses. The class is spied on in the stories, and a spy makes nothing. */
-export const refusal = (status: number, message: string): GatewayError =>
-  Object.assign(Object.create(GatewayError.prototype), { message, status });
+/**
+ * What the gateway refuses. The class is spied on in the stories, and a spy makes nothing, nor does
+ * it reach `Error`: without that the panel would not read the message and say something went wrong.
+ */
+export const refusal = (status: number, message: string): GatewayError => {
+  if (!(GatewayError.prototype instanceof Error)) {
+    Object.setPrototypeOf(GatewayError.prototype, Error.prototype);
+  }
+  return Object.assign(Object.create(GatewayError.prototype), { message, status });
+};

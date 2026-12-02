@@ -93,7 +93,7 @@ pub struct FinishMcpLoginRequest {
 
 /// A server an agent reaches, with what the agent chose about it.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[ts(export)]
+#[cfg_attr(feature = "ts-export", ts(export))]
 #[serde(rename_all = "camelCase")]
 pub struct AgentMcpServerView {
     /// The server: the workspace's, or one made for this agent.
@@ -110,7 +110,7 @@ pub struct AgentMcpServerView {
 
 /// `GET /v1/agents/{id}/mcp-servers`: the workspace's servers and the agent's own.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[ts(export)]
+#[cfg_attr(feature = "ts-export", ts(export))]
 #[serde(rename_all = "camelCase")]
 pub struct AgentMcpServersList {
     /// The servers, oldest first.
@@ -119,7 +119,7 @@ pub struct AgentMcpServersList {
 
 /// `PUT /v1/agents/{id}/mcp-servers/{account}`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[ts(export)]
+#[cfg_attr(feature = "ts-export", ts(export))]
 #[serde(rename_all = "camelCase")]
 pub struct SetAgentMcpServerRequest {
     /// Offer the server to the agent or not.
@@ -128,7 +128,7 @@ pub struct SetAgentMcpServerRequest {
 
 /// `PUT /v1/agents/{id}/mcp-servers/{account}/tools`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[ts(export)]
+#[cfg_attr(feature = "ts-export", ts(export))]
 #[serde(rename_all = "camelCase")]
 pub struct SetAgentMcpToolsRequest {
     /// The tool names the agent may have; `null` or left out is every one.
@@ -138,7 +138,7 @@ pub struct SetAgentMcpToolsRequest {
 
 /// A tool a server offers.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[ts(export)]
+#[cfg_attr(feature = "ts-export", ts(export))]
 #[serde(rename_all = "camelCase")]
 pub struct McpToolView {
     /// The server's name for it, which a choice lists.
@@ -149,7 +149,7 @@ pub struct McpToolView {
 
 /// `GET /v1/agents/{id}/mcp-servers/{account}/tools`: what the server offers.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[ts(export)]
+#[cfg_attr(feature = "ts-export", ts(export))]
 #[serde(rename_all = "camelCase")]
 pub struct McpToolsList {
     /// The tools.

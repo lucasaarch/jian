@@ -21,7 +21,13 @@ export default meta;
 type Story = StoryObj<typeof meta>;
 
 const choose = async (action: string) => {
-  await userEvent.click(screen.getByRole('button', { name: 'More about Launch plan' }));
+  const more = screen.getByRole('button', { name: 'More about Launch plan' });
+  // A dialog that is closing still holds the page: nothing under it takes a click until it is gone.
+  await waitFor(() => {
+    for (let part: Element | null = more; part; part = part.parentElement)
+      expect(getComputedStyle(part).pointerEvents).not.toBe('none');
+  });
+  await userEvent.click(more);
   await waitFor(() => expect(screen.getByRole('menuitem', { name: action })).toBeVisible());
   await userEvent.click(screen.getByRole('menuitem', { name: action }));
 };

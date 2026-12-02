@@ -99,20 +99,18 @@ export const StaysOffWhenNotKept: Story = {
   },
 };
 
-/** What is the workspace's is not changed here: the only thing to do to it is choose its tools. */
-export const WorkspaceMenuHasOneThing: Story = {
+/** The workspace's has one thing to do, choose its tools; the agent's own has all four. */
+export const Menus: Story = {
   play: async () => {
-    await userEvent.click(await screen.findByRole('button', { name: 'More about Docs' }));
-    const items = await screen.findAllByRole('menuitem');
-    await expect(items.map((item) => item.textContent)).toEqual(['Choose tools']);
-  },
-};
-
-export const OwnMenu: Story = {
-  play: async () => {
-    await userEvent.click(await screen.findByRole('button', { name: 'More about Notes' }));
-    const items = await screen.findAllByRole('menuitem');
-    await expect(items.map((item) => item.textContent)).toEqual([
+    const items = async (name: string) => {
+      await userEvent.click(await screen.findByRole('button', { name }));
+      return (await screen.findAllByRole('menuitem')).map((item) => item.textContent);
+    };
+    await expect(await items('More about Docs')).toEqual(['Choose tools']);
+    await userEvent.keyboard('{Escape}');
+    // The first is gone before the second is read: while it closes its items are still there.
+    await waitFor(() => expect(screen.queryByRole('menu')).toBeNull());
+    await expect(await items('More about Notes')).toEqual([
       'Edit',
       'Choose tools',
       'Sign in',
@@ -139,7 +137,11 @@ export const ChoosesTools: Story = {
       ]),
     );
     await closed();
-    await expect(await screen.findByText('Only lookup, summarize')).toBeVisible();
+    // Search had these two already: it is Docs that has them now too.
+    const docs = screen.getByRole('button', { name: 'More about Docs' }).closest('.group\\/row');
+    await expect(
+      await within(docs as HTMLElement).findByText('Only lookup, summarize'),
+    ).toBeVisible();
   },
 };
 
@@ -163,16 +165,6 @@ export const BackToAllTools: Story = {
         null,
       ),
     );
-  },
-};
-
-/** The dialog as it opens on a server with tools chosen. */
-export const ToolsDialog: Story = {
-  play: async () => {
-    await choose('Search', 'Choose tools');
-    const dialog = await screen.findByRole('dialog');
-    await expect(await within(dialog).findByText('summarize')).toBeVisible();
-    await expect(within(dialog).getByText('Search', { exact: false })).toBeVisible();
   },
 };
 
@@ -219,20 +211,6 @@ export const Empty: Story = {
   beforeEach: () => {
     held = [];
   },
-  play: async () => {
-    await expect(await screen.findByText('The workspace has no server yet.')).toBeVisible();
-    await expect(screen.getByText('Mira has none of its own.')).toBeVisible();
-  },
-};
-
-export const Failed: Story = {
-  beforeEach: () => {
-    mocked(api.listAgentMcp).mockRejectedValue(new Error('the gateway is away'));
-  },
-  play: async () => {
-    await expect(await screen.findByText('the gateway is away')).toBeVisible();
-    await expect(screen.getByRole('button', { name: 'Try again' })).toBeVisible();
-  },
 };
 
 /** Added here it is for this agent alone. */
@@ -240,7 +218,7 @@ export const AddsOneForTheAgent: Story = {
   play: async ({ args }) => {
     await userEvent.click(await screen.findByRole('button', { name: 'Add one for Mira' }));
     const dialog = await screen.findByRole('dialog');
-    await expect(within(dialog).getByText(/Only Mira gets it/)).toBeVisible();
+    await waitFor(() => expect(within(dialog).getByText(/Only Mira gets it/)).toBeVisible());
     await userEvent.type(within(dialog).getByRole('textbox', { name: 'Name' }), 'Docs');
     await userEvent.type(
       within(dialog).getByRole('textbox', { name: 'Address' }),

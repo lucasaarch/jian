@@ -377,23 +377,12 @@ async fn what_the_owner_decided_about_a_contact_becomes_a_person_and_a_pending_o
         .map(|entry| entry.unwrap().file_name().into_string().unwrap())
         .collect::<Vec<_>>();
     shipped.sort();
-    // The release before: everything up to 0029 (0030 is under test; 0031 to 0045 came later).
-    assert!(shipped.pop().unwrap().starts_with("0045_"));
-    assert!(shipped.pop().unwrap().starts_with("0044_"));
-    assert!(shipped.pop().unwrap().starts_with("0043_"));
-    assert!(shipped.pop().unwrap().starts_with("0042_"));
-    assert!(shipped.pop().unwrap().starts_with("0041_"));
-    assert!(shipped.pop().unwrap().starts_with("0040_"));
-    assert!(shipped.pop().unwrap().starts_with("0039_"));
-    assert!(shipped.pop().unwrap().starts_with("0038_"));
-    assert!(shipped.pop().unwrap().starts_with("0037_"));
-    assert!(shipped.pop().unwrap().starts_with("0036_"));
-    assert!(shipped.pop().unwrap().starts_with("0035_"));
-    assert!(shipped.pop().unwrap().starts_with("0034_"));
-    assert!(shipped.pop().unwrap().starts_with("0033_"));
-    assert!(shipped.pop().unwrap().starts_with("0032_"));
-    let later = shipped.pop().unwrap();
-    assert!(later.starts_with("0031_"), "{later}");
+    // The release before: everything up to the one under test, 0030, whatever came after it.
+    let under_test = shipped
+        .iter()
+        .position(|name| name.starts_with("0030_"))
+        .unwrap();
+    shipped.truncate(under_test + 1);
     let last = shipped.pop().unwrap();
     assert!(last.starts_with("0030_"), "{last}");
     let before = shipped

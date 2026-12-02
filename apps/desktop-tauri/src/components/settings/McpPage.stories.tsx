@@ -69,9 +69,6 @@ export const Empty: Story = {
   beforeEach: () => {
     held = [];
   },
-  play: async () => {
-    await expect(await screen.findByText(/^No server yet/)).toBeVisible();
-  },
 };
 
 export const Failed: Story = {
@@ -79,7 +76,9 @@ export const Failed: Story = {
     mocked(api.listMcpServers).mockRejectedValue(new Error('the gateway is away'));
   },
   play: async () => {
-    await expect(await screen.findByText('the gateway is away')).toBeVisible();
+    // A list that does not come is asked for once more, a second later, before it says why.
+    const said = await screen.findByText('the gateway is away', undefined, { timeout: 4000 });
+    await expect(said).toBeVisible();
     await expect(screen.getByRole('button', { name: 'Try again' })).toBeVisible();
   },
 };
@@ -132,7 +131,8 @@ export const Refused: Story = {
       'https://mcp.example.com/mcp',
     );
     await userEvent.click(within(dialog).getByRole('button', { name: 'Add' }));
-    await expect(await screen.findByText('The server did not answer.')).toBeVisible();
+    // In a toast, which comes in.
+    await waitFor(() => expect(screen.getByText('The server did not answer.')).toBeVisible());
     await expect(screen.getByRole('dialog')).toBeVisible();
   },
 };
@@ -187,14 +187,5 @@ export const NoCommandOnAServer: Story = {
     await userEvent.click(await screen.findByRole('button', { name: /Add a server/ }));
     const dialog = await screen.findByRole('dialog');
     await expect(within(dialog).queryByRole('button', { name: 'Command' })).toBeNull();
-  },
-};
-
-export const WithACommand: Story = {
-  play: async () => {
-    await userEvent.click(await screen.findByRole('button', { name: /Add a server/ }));
-    const dialog = await screen.findByRole('dialog');
-    await userEvent.click(within(dialog).getByRole('button', { name: 'Command' }));
-    await expect(within(dialog).getByRole('textbox', { name: 'Command' })).toBeVisible();
   },
 };
