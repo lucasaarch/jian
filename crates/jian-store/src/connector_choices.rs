@@ -38,7 +38,7 @@ const REACHES: &str = "(c.scope = 'shared' OR EXISTS (SELECT 1 FROM connector_ac
 
 impl Database {
     /// The choices `agent` made, for the accounts it made one about. Like
-    /// [`agent_connector_accounts`](Self::agent_connector_accounts), no viewer: a run is the
+    /// [`agent_connector_accounts`](Self::agent_connector_accounts), no caller: a run is the
     /// agent's.
     pub async fn agent_connector_choices(
         &self,

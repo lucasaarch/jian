@@ -8,7 +8,7 @@
 
 use sqlx::AssertSqlSafe;
 
-use crate::agents::{AgentId, Viewer};
+use crate::agents::AgentId;
 use crate::secrets::{Secret, seal_envelope};
 use crate::tokens::{AccountId, random_id, subject_id};
 use crate::{Database, StoreError, TenantCtx, ThreadId};
@@ -144,18 +144,18 @@ fn unique_or(action: &'static str) -> impl FnOnce(sqlx::Error) -> StoreError {
 }
 
 impl Database {
-    /// Makes an account for an agent the creator sees. One agent has one account per provider,
+    /// Makes an account of `creator`'s for an agent. One agent has one account per provider,
     /// except Slack, which has one account per workspace installation. It starts as `needs_pairing`.
     pub async fn create_channel_account(
         &self,
         ctx: &TenantCtx,
-        creator: &Viewer,
+        creator: &AccountId,
         agent: &AgentId,
         provider: &str,
         owner_address: Option<&str>,
     ) -> Result<ChannelAccount, StoreError> {
         const ACTION: &str = "create a channel account";
-        if !self.can_see_agent(ctx, creator, agent).await? {
+        if !self.live_agent(ctx, agent).await? {
             return Err(StoreError::InvalidWorkspace("no such agent"));
         }
         let id = ChannelAccountId::new(random_id("cha_")?);
@@ -168,7 +168,7 @@ impl Database {
         .bind(agent.as_str())
         .bind(provider)
         .bind(owner_address)
-        .bind(creator.account.as_str())
+        .bind(creator.as_str())
         .fetch_one(&mut *tx)
         .await
         .map_err(unique_or(ACTION))?;
@@ -176,26 +176,8 @@ impl Database {
         Ok(row.account())
     }
 
-    /// The account, when the viewer sees its agent; `None` for any other (never an error that
-    /// says it exists).
+    /// One channel account of the tenant.
     pub async fn channel_account(
-        &self,
-        ctx: &TenantCtx,
-        viewer: &Viewer,
-        id: &ChannelAccountId,
-    ) -> Result<Option<ChannelAccount>, StoreError> {
-        let Some(account) = self.channel_account_of_host(ctx, id).await? else {
-            return Ok(None);
-        };
-        Ok(self
-            .can_see_agent(ctx, viewer, &account.agent)
-            .await?
-            .then_some(account))
-    }
-
-    /// The account with no viewer: for the gateway task that holds its connection, never for an
-    /// answer to a person.
-    pub async fn channel_account_of_host(
         &self,
         ctx: &TenantCtx,
         id: &ChannelAccountId,

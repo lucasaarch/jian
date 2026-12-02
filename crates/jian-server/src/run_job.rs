@@ -1,8 +1,8 @@
 //! The job that runs an agent in a thread, `agent.run`.
 //!
 //! The loop is [`jian_runtime::Runner`]; this is what a gateway adds: the claim that makes a run
-//! start once, the model and machine it is given, who hears it (only the people who see the
-//! thread), a stop that cuts the model's stream or the running tool, and the guard that turns a
+//! start once, the model and machine it is given, who hears it (the home's own feed of
+//! threads), a stop that cuts the model's stream or the running tool, and the guard that turns a
 //! panic into a `failed` run while the other tenants' runs go on.
 //!
 //! A run that was already `running` when its job came back (the process died) is not redone: its
@@ -50,7 +50,7 @@ use jian_store::{
 use serde_json::json;
 use tokio::sync::broadcast;
 
-use crate::artifact_events::{announce_created_with, announce_reshared, announce_version};
+use crate::artifact_events::{announce_created_with, announce_updated_with, announce_version};
 use crate::auto_continue::{after_run, still_wanted};
 use crate::browser_tools::browser_tools;
 use crate::channel_hub::ChannelHub;
@@ -349,21 +349,13 @@ impl Listener<'_> {
     }
 
     async fn send(&self, payload: DeltaPayload) {
-        announce_with(
-            self.db,
-            self.events,
-            self.ctx,
-            &self.run.thread,
-            None,
-            payload,
-        )
-        .await;
+        announce_with(self.events, self.ctx, payload).await;
     }
 }
 
 impl Listener<'_> {
-    /// What an artifact tool did: the writing goes to the thread's audience, what was saved to
-    /// whoever sees the artifact.
+    /// What an artifact tool did: the writing goes to the home's threads topic, what was saved to
+    /// its artifacts topic.
     async fn artifact(&self, event: ArtifactEvent) {
         match event {
             ArtifactEvent::Writing {
@@ -383,13 +375,13 @@ impl Listener<'_> {
                 self.send(DeltaPayload::ArtifactWriting(writing)).await;
             }
             ArtifactEvent::Created(artifact) => {
-                announce_created_with(self.db, self.events, self.ctx, &artifact).await;
+                announce_created_with(self.events, self.ctx, &artifact).await;
             }
             ArtifactEvent::Version { artifact, version } => {
-                announce_version(self.db, self.events, self.ctx, &artifact, &version).await;
+                announce_version(self.events, self.ctx, &artifact, &version).await;
             }
-            ArtifactEvent::Shared { artifact, before } => {
-                announce_reshared(self.db, self.events, self.ctx, &artifact, &before).await;
+            ArtifactEvent::Shared(artifact) => {
+                announce_updated_with(self.events, self.ctx, &artifact).await;
             }
         }
     }
@@ -521,10 +513,10 @@ async fn tools_for(
     if depth > 0 {
         tools = for_a_subagent(tools);
     }
-    // A schedule is what a person asked for, and theirs: a run nobody asked for makes none, or one
-    // would make others, and where there are two people it is nobody's to say whose it is.
+    // A schedule is what the owner asked for, and theirs: a run nobody asked for makes none, or one
+    // would make others, and a chat of an outside app is nobody's here.
     let asked = depth == 0 && matches!(run.origin, RunOrigin::Message | RunOrigin::Continue);
-    if !asked || !matches!(db.only_person_in(ctx, &run.thread).await, Ok(Some(_))) {
+    if !asked || !matches!(db.thread_person(ctx, &run.thread).await, Ok(Some(_))) {
         tools = tools.without(&SCHEDULE_TOOLS);
     }
     // A chat of an outside app has only text: nobody there could pick.
@@ -539,7 +531,7 @@ async fn tools_for(
     #[cfg(feature = "machines")]
     if machine.several().await
         && db
-            .only_its_maker_is_there(ctx, &run.thread, &run.agent)
+            .alone_with_owner(ctx, &run.thread, &run.agent)
             .await
             .unwrap_or(false)
     {
@@ -778,7 +770,7 @@ impl AgentRunner {
             Finish::Waiting | Finish::Stopped => None,
         };
         let Some(left) = left else { return Ok(()) };
-        let Some(known) = db.agent_for_run(tenant, agent).await? else {
+        let Some(known) = db.agent(tenant, agent).await? else {
             return Ok(());
         };
         self.working.ended(Ended {

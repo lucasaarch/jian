@@ -196,36 +196,6 @@ pub async fn shut_out(url: &DatabaseUrl, time: std::time::Duration) {
     conn.close().await.unwrap();
 }
 
-/// Keeps anybody from reading or writing one table of the tenant until it is let go of: a test
-/// that goes on with it held shows that nothing asks the table.
-pub struct Withheld(sqlx::PgConnection);
-
-impl Withheld {
-    /// Takes the table, once whoever reads it now is done.
-    pub async fn table(url: &DatabaseUrl, ctx: &TenantCtx, table: &str) -> Self {
-        use sqlx::Connection as _;
-        let mut conn = sqlx::PgConnection::connect(url.expose()).await.unwrap();
-        sqlx::raw_sql(AssertSqlSafe(format!(
-            "BEGIN; LOCK TABLE \"tenant_{}\".\"{table}\" IN ACCESS EXCLUSIVE MODE",
-            ctx.id()
-        )))
-        .execute(&mut conn)
-        .await
-        .unwrap();
-        Self(conn)
-    }
-
-    /// Gives the table back.
-    pub async fn release(mut self) {
-        use sqlx::Connection as _;
-        sqlx::raw_sql("ROLLBACK")
-            .execute(&mut self.0)
-            .await
-            .unwrap();
-        self.0.close().await.unwrap();
-    }
-}
-
 /// Keeps anybody from taking or changing a job until it is let go of, as a database that is slow to
 /// answer does: a claim that was sent waits, and what it takes is what is there once it goes on.
 pub struct SlowJobs(sqlx::PgConnection, DatabaseUrl);

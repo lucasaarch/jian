@@ -27,8 +27,7 @@ use jian_protocol::github::{
 };
 use jian_store::secrets::Secret;
 use jian_store::{
-    AgentId, ConnectorAccount, ConnectorAccountId, GithubThreadLink, NewConnectorAccount,
-    TenantCtx, Viewer,
+    AgentId, ConnectorAccount, ConnectorAccountId, GithubThreadLink, NewConnectorAccount, TenantCtx,
 };
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -39,7 +38,7 @@ use crate::connector_accounts::view;
 use crate::github::check_review_agent;
 use crate::http::{Refusal, not_found, tenant_ctx};
 use crate::item_threads::{self, agent_of, bad, clean_note, reaches};
-use crate::workspace::{failure, viewer};
+use crate::workspace::{acting, failure};
 
 /// GitHub's own MCP server.
 const OFFICIAL_MCP_URL: &str = "https://api.githubcopilot.com/mcp/";
@@ -47,15 +46,14 @@ const OFFICIAL_MCP_URL: &str = "https://api.githubcopilot.com/mcp/";
 /// `disabledTools`) because an installation's token is not a person.
 const TOOLSETS: &str = "default,actions,code_security,dependabot,discussions,git,labels,secret_protection,security_advisories";
 
-/// The installation `id` the viewer sees, or a 404.
+/// The installation `id`, or a 404.
 async fn installation(
     app: &AppState,
     ctx: &TenantCtx,
-    viewer: &Viewer,
     id: &str,
 ) -> Result<ConnectorAccount, Refusal> {
     app.db
-        .connector_account(ctx, viewer, &ConnectorAccountId::new(id))
+        .connector_account(ctx, &ConnectorAccountId::new(id))
         .await
         .map_err(|e| failure(&e))?
         .filter(|account| account.plugin == GITHUB_ID && account.kind == KIND_INSTALLATION)
@@ -70,9 +68,9 @@ pub(crate) async fn create_mcp(
     Path(id): Path<String>,
     Json(body): Json<CreateGithubMcpRequest>,
 ) -> Result<(StatusCode, Json<ConnectorAccountView>), Refusal> {
-    let viewer = viewer(&principal)?;
+    let caller = acting(&principal)?;
     let ctx = tenant_ctx(&app, &principal.tenant).await?;
-    let installation = installation(&app, &ctx, &viewer, &id).await?;
+    let installation = installation(&app, &ctx, &id).await?;
     let url = body.url.as_deref().unwrap_or(OFFICIAL_MCP_URL);
     let parsed = url::Url::parse(url)
         .ok()
@@ -100,7 +98,7 @@ pub(crate) async fn create_mcp(
         .db
         .create_connector_account(
             &ctx,
-            &viewer,
+            &caller,
             &NewConnectorAccount {
                 plugin: MCP_ID.to_owned(),
                 kind: "server".to_owned(),
@@ -114,15 +112,15 @@ pub(crate) async fn create_mcp(
         .map_err(|e| failure(&e))?;
     if let Err(why) = app.plugins.probe(&app.db, &ctx, &account).await {
         app.db
-            .delete_connector_account(&ctx, &viewer, &account.id)
+            .delete_connector_account(&ctx, &account.id)
             .await
             .map_err(|e| failure(&e))?;
         return Err(bad("server_unreachable", &why));
     }
-    Ok((StatusCode::CREATED, Json(view(&account, &viewer))))
+    Ok((StatusCode::CREATED, Json(view(&account))))
 }
 
-/// `PUT /v1/github/installations/{id}/review-agent`: its creator or an admin changes who reviews.
+/// `PUT /v1/github/installations/{id}/review-agent`: changes who reviews.
 /// 404 for an installation or agent the person does not see; 400 when the agent does not reach
 /// the installation.
 pub(crate) async fn set_review_agent(
@@ -131,13 +129,13 @@ pub(crate) async fn set_review_agent(
     Path(id): Path<String>,
     Json(body): Json<SetGithubReviewAgentRequest>,
 ) -> Result<Json<ConnectorAccountView>, Refusal> {
-    let viewer = viewer(&principal)?;
+    acting(&principal)?;
     let ctx = tenant_ctx(&app, &principal.tenant).await?;
-    let installation = installation(&app, &ctx, &viewer, &id).await?;
+    let installation = installation(&app, &ctx, &id).await?;
     let agent = body.agent_id.as_deref().filter(|a| !a.is_empty());
     if let Some(agent) = agent {
         app.db
-            .agent(&ctx, &viewer, &AgentId::new(agent))
+            .agent(&ctx, &AgentId::new(agent))
             .await
             .map_err(|e| failure(&e))?
             .ok_or_else(|| not_found("agent"))?;
@@ -148,7 +146,7 @@ pub(crate) async fn set_review_agent(
             ));
         }
     }
-    check_review_agent(&app, &ctx, &viewer, agent).await?;
+    check_review_agent(&app, &ctx, agent).await?;
     let mut config = installation.config.clone();
     match agent {
         Some(agent) => config["reviewAgent"] = Value::String(agent.to_owned()),
@@ -160,11 +158,11 @@ pub(crate) async fn set_review_agent(
     }
     let changed = app
         .db
-        .set_connector_config(&ctx, &viewer, &installation.id, &config)
+        .set_connector_config(&ctx, &installation.id, &config)
         .await
         .map_err(|e| failure(&e))?
         .ok_or_else(|| not_found("installation"))?;
-    Ok(Json(view(&changed, &viewer)))
+    Ok(Json(view(&changed)))
 }
 
 fn kind_name(kind: GithubItemKind) -> &'static str {
@@ -222,10 +220,10 @@ pub(crate) async fn create_thread(
     principal: Principal,
     Json(body): Json<CreateGithubThreadRequest>,
 ) -> Result<(StatusCode, Json<GithubThreadView>), Refusal> {
-    let viewer = viewer(&principal)?;
+    let caller = acting(&principal)?;
     let ctx = tenant_ctx(&app, &principal.tenant).await?;
-    let installation = installation(&app, &ctx, &viewer, &body.account_id).await?;
-    let agent = agent_of(&app, &ctx, &viewer, &installation, &body.agent_id).await?;
+    let installation = installation(&app, &ctx, &body.account_id).await?;
+    let agent = agent_of(&app, &ctx, &installation, &body.agent_id).await?;
     let on_owner = is_repo(&body.repo)
         && Config::parse(&installation.config).is_ok_and(|config| {
             body.repo
@@ -240,7 +238,7 @@ pub(crate) async fn create_thread(
     }
     let note = clean_note(body.note.as_deref());
     let title = format!("{} #{}", body.repo, body.number);
-    let thread = item_threads::create(&app, &ctx, &viewer, &agent, title).await?;
+    let thread = item_threads::create(&app, &ctx, &caller, &agent, title).await?;
     let link = GithubThreadLink {
         thread: thread.id.clone(),
         account: installation.id.clone(),
@@ -254,7 +252,7 @@ pub(crate) async fn create_thread(
         .await
         .map_err(|e| failure(&e))?;
     let text = opening(&installation.name, &link, note.as_deref());
-    item_threads::open(&app, &ctx, &viewer, &thread, text).await?;
+    item_threads::open(&app, &ctx, &caller, &thread, text).await?;
     Ok((StatusCode::CREATED, Json(thread_item(&link))))
 }
 
@@ -275,9 +273,9 @@ pub(crate) async fn list_threads(
     principal: Principal,
     Query(query): Query<ItemQuery>,
 ) -> Result<Json<GithubThreadsView>, Refusal> {
-    let viewer = viewer(&principal)?;
+    acting(&principal)?;
     let ctx = tenant_ctx(&app, &principal.tenant).await?;
-    let installation = installation(&app, &ctx, &viewer, &query.account_id).await?;
+    let installation = installation(&app, &ctx, &query.account_id).await?;
     let linked = app
         .db
         .github_threads_of(
@@ -293,7 +291,7 @@ pub(crate) async fn list_threads(
     for link in &linked {
         let seen = app
             .db
-            .thread(&ctx, &viewer, &link.thread)
+            .thread(&ctx, &link.thread)
             .await
             .map_err(|e| failure(&e))?;
         if seen.is_some() {

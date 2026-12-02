@@ -9,8 +9,7 @@
 //! never reads it. The row is the queue of firings that have not opened a run yet:
 //!
 //! 1. [`schedule_event`] reads the firing, [`dm_with_agent`] finds where it goes when the schedule
-//!    has no thread (the direct chat between the agent and the person who made it, made when it
-//!    does not exist).
+//!    has no thread (the direct chat with the agent, made when it does not exist).
 //! 2. [`start_schedule_run`] opens the run and links it to the firing in one statement. The
 //!    firing is unique on `runs.inbox_id`, so a firing opens at most one run however many jobs
 //!    look at it; a job that comes back after the run exists is told so ([`Dispatch::Already`])
@@ -27,12 +26,11 @@
 
 use sqlx::AssertSqlSafe;
 
-use crate::agents::Viewer;
 use crate::runs::{ACTIVE, RUN_COLUMNS, Run, RunOrigin, RunRow};
 use crate::schedules::ScheduleId;
 use crate::threads::{ThreadId, Who, insert_participant};
 use crate::tokens::{AccountId, random_id};
-use crate::{AgentId, Database, LOCAL_OWNER, Role, StoreError, TenantCtx};
+use crate::{AgentId, Database, LOCAL_OWNER, StoreError, TenantCtx};
 use jian_core::ThreadKind;
 
 /// The most firings one tick dispatches for one tenant; the rest wait for the next tick.
@@ -40,19 +38,15 @@ const MAX_DISPATCH: i64 = 100;
 
 async fn find_dm(
     tx: &mut sqlx::PgConnection,
-    member: &AccountId,
     agent: &AgentId,
 ) -> Result<Option<ThreadId>, StoreError> {
     let existing: Option<String> = sqlx::query_scalar(
         "SELECT t.id FROM threads t WHERE t.kind = 'dm' AND t.archived_at IS NULL \
            AND NOT EXISTS (SELECT 1 FROM subagents sa WHERE sa.child_thread = t.id) \
            AND EXISTS (SELECT 1 FROM thread_participants p WHERE p.thread_id = t.id \
-                       AND p.account_id = $1 AND p.left_at IS NULL) \
-           AND EXISTS (SELECT 1 FROM thread_participants p WHERE p.thread_id = t.id \
-                       AND p.agent_id = $2 AND p.left_at IS NULL) \
+                       AND p.agent_id = $1 AND p.left_at IS NULL) \
          ORDER BY t.seq LIMIT 1",
     )
-    .bind(member.as_str())
     .bind(agent.as_str())
     .fetch_optional(tx)
     .await
@@ -184,67 +178,55 @@ impl Database {
         }))
     }
 
-    /// Whether `member` is an active member of the workspace who can still see `agent`: who may
-    /// be given a direct chat with it by something that runs on its own (a schedule, a round).
+    /// Whether `member` is still an active member of the workspace and `agent` is there and not
+    /// archived: whether something that runs on its own (a schedule, a round) may open a direct
+    /// chat with it for them.
     pub async fn dm_access(
         &self,
         ctx: &TenantCtx,
         member: &AccountId,
         agent: &AgentId,
     ) -> Result<bool, StoreError> {
-        let admin = match self.member(ctx, member).await? {
-            Some(found) if found.disabled => return Ok(false),
-            Some(found) => found.role == Role::Admin,
+        let active = match self.member(ctx, member).await? {
+            Some(found) => !found.disabled,
             // Nobody signs in to a gateway on their own computer, and its owner is no member.
-            None if member.as_str() == LOCAL_OWNER => true,
-            None => return Ok(false),
+            None => member.as_str() == LOCAL_OWNER,
         };
-        let viewer = Viewer {
-            account: member.clone(),
-            admin,
-        };
-        self.can_see_agent(ctx, &viewer, agent).await
+        Ok(active && self.live_agent(ctx, agent).await?)
     }
 
-    /// The person a conversation is with, when there is one and no more: what is asked in it is asked
-    /// by them. A chat of an outside app is nobody's here.
-    pub async fn only_person_in(
+    /// The person a conversation is with: who started it. What is asked in it is asked by them. A
+    /// chat of an outside app is nobody's here.
+    pub async fn thread_person(
         &self,
         ctx: &TenantCtx,
         thread: &ThreadId,
     ) -> Result<Option<AccountId>, StoreError> {
         let mut tx = self.begin(ctx).await?;
-        let people: Vec<Option<String>> = sqlx::query_scalar(
-            "SELECT p.account_id FROM thread_participants p JOIN threads t ON t.id = p.thread_id \
-             WHERE p.thread_id = $1 AND t.kind <> 'channel' AND p.left_at IS NULL \
-               AND p.agent_id IS NULL LIMIT 2",
+        let person: Option<Option<String>> = sqlx::query_scalar(
+            "SELECT created_by FROM threads WHERE id = $1 AND kind <> 'channel'",
         )
         .bind(thread.as_str())
-        .fetch_all(&mut *tx)
+        .fetch_optional(&mut *tx)
         .await
         .map_err(StoreError::query("read who a conversation is with"))?;
-        Ok(match <[Option<String>; 1]>::try_from(people) {
-            Ok([Some(account)]) => Some(AccountId::new(account)),
-            _ => None,
-        })
+        Ok(person.flatten().map(AccountId::new))
     }
 
-    /// The direct chat between `member` and `agent`, if there is one. Reads only: see
-    /// [`dm_with_agent`](Self::dm_with_agent) to make it, and [`dm_access`](Self::dm_access) for
-    /// whether the person may have one.
+    /// The direct chat with `agent`, if there is one. Reads only: see
+    /// [`dm_with_agent`](Self::dm_with_agent) to make it.
     pub async fn existing_dm(
         &self,
         ctx: &TenantCtx,
-        member: &AccountId,
         agent: &AgentId,
     ) -> Result<Option<ThreadId>, StoreError> {
         let mut tx = self.begin(ctx).await?;
-        find_dm(&mut tx, member, agent).await
+        find_dm(&mut tx, agent).await
     }
 
-    /// The direct chat between `member` and `agent`, made when there is none. One at a time per
-    /// pair: two schedules due together make one chat, not two. `None` when the person is no
-    /// longer an active member or can no longer see the agent.
+    /// The direct chat with `agent`, made for `member` when there is none. One at a time per
+    /// agent: two schedules due together make one chat, not two. `None` when the person is no
+    /// longer an active member or the agent is gone or archived.
     pub async fn dm_with_agent(
         &self,
         ctx: &TenantCtx,
@@ -258,11 +240,11 @@ impl Database {
         let mut tx = self.begin(ctx).await?;
         // Held to the end of the transaction; the pair names it, so other pairs do not wait.
         sqlx::query("SELECT pg_advisory_xact_lock(hashtext($1))")
-            .bind(format!("agent-dm:{}:{}", member.as_str(), agent.as_str()))
+            .bind(format!("agent-dm:{}", agent.as_str()))
             .execute(&mut *tx)
             .await
             .map_err(StoreError::query(ACTION))?;
-        if let Some(id) = find_dm(&mut tx, member, agent).await? {
+        if let Some(id) = find_dm(&mut tx, agent).await? {
             return Ok(Some(id));
         }
         let id = random_id("thr_")?;
@@ -274,7 +256,6 @@ impl Database {
             .execute(&mut *tx)
             .await
             .map_err(StoreError::query(ACTION))?;
-        insert_participant(&mut tx, &id, &Who::Member(member.clone())).await?;
         insert_participant(&mut tx, &id, &Who::Agent(agent.clone())).await?;
         tx.commit().await.map_err(StoreError::query(ACTION))?;
         Ok(Some(ThreadId::new(id)))

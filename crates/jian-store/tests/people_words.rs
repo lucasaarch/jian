@@ -3,15 +3,12 @@
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
-use jian_core::{MessageParts, ThreadKind, Visibility};
-use jian_store::{AgentId, Database, NewAgent, NewMessage, NewThread, ThreadId, Viewer};
+use jian_core::{MessageParts, ThreadKind};
+use jian_store::{AccountId, AgentId, Database, NewAgent, NewMessage, NewThread, ThreadId};
 use jian_testkit::{Side, TestDb, TwoTenants};
 
-fn admin(side: &Side) -> Viewer {
-    Viewer {
-        account: side.admin.account_id.clone(),
-        admin: true,
-    }
+fn admin(side: &Side) -> AccountId {
+    side.admin.account_id.clone()
 }
 
 async fn chat(db: &Database, side: &Side) -> (ThreadId, AgentId) {
@@ -21,8 +18,6 @@ async fn chat(db: &Database, side: &Side) -> (ThreadId, AgentId) {
         role: None,
         instructions: String::new(),
         avatar: None,
-        visibility: Visibility::Workspace,
-        viewers: Vec::new(),
     };
     let agent = db
         .create_agent(&side.ctx, &admin(side), &new)
@@ -32,7 +27,6 @@ async fn chat(db: &Database, side: &Side) -> (ThreadId, AgentId) {
     let new = NewThread {
         kind: ThreadKind::Dm,
         title: None,
-        members: Vec::new(),
         agents: vec![agent.clone()],
     };
     let thread = db.create_thread(&side.ctx, &admin(side), &new).await;
@@ -77,7 +71,7 @@ async fn only_what_people_wrote_before_a_point_and_have_not_taken_back() {
         .unwrap();
     say(db, &side, &thread, "second").await;
     let last = say(db, &side, &thread, "now").await;
-    db.delete_message(&side.ctx, &admin(&side), &thread, &regretted.id)
+    db.delete_message(&side.ctx, &thread, &regretted.id)
         .await
         .unwrap();
     assert_eq!(

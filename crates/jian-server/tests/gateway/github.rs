@@ -229,7 +229,7 @@ async fn an_installation_github_refuses_or_a_wrong_key_is_told_why_and_not_kept(
 
 /// A workspace agent made by `token`, as its id.
 pub(super) async fn agent(gateway: &Gateway, token: &str) -> String {
-    let body = json!({ "name": "reviewer", "visibility": "workspace" });
+    let body = json!({ "name": "reviewer" });
     let (status, made) = call(gateway, "POST", "/v1/agents", token, Some(body)).await;
     assert!(matches!(status, 200 | 201), "{made}");
     made["id"].as_str().unwrap().to_owned()

@@ -123,7 +123,7 @@ const COUNTS: TokenCounts = TokenCounts {
 /// An agent and a direct chat of the workspace's admin with it.
 async fn chat(gateway: &Gateway, side: &Side) -> (AgentId, ThreadId) {
     let token = side.admin_session.as_str();
-    let body = json!({ "name": "pear", "visibility": "workspace" });
+    let body = json!({ "name": "pear" });
     let (_, agent) = call(gateway, "POST", "/v1/agents", token, Some(body)).await;
     let body = json!({ "kind": "dm", "agents": [agent["id"]] });
     let (_, thread) = call(gateway, "POST", "/v1/threads", token, Some(body)).await;
@@ -192,7 +192,7 @@ async fn what_was_spent_by_day_is_an_admins_to_see_and_of_their_own_workspace() 
 }
 
 #[tokio::test]
-async fn how_full_a_conversation_is_shows_only_to_those_who_see_it() {
+async fn how_full_a_conversation_is_shows_only_inside_its_own_home() {
     let (gateway, tenants) = start(open_settings()).await;
     let mut made = Vec::new();
     for side in [&tenants.a, &tenants.b] {
@@ -230,11 +230,9 @@ async fn how_full_a_conversation_is_shows_only_to_those_who_see_it() {
         assert_eq!(body["totals"]["output"], 6_000);
         assert_eq!(body["totals"]["costMicrousd"], 3 * 314_000);
 
-        // A member of the workspace who is not in the chat, and both ways between workspaces, with
-        // the thread or the agent of the other.
+        // Both ways between workspaces, with the thread or the agent of the other.
         let (other, _) = &made[1 - n];
         let mixed = [
-            (side.member_session.as_str(), path(at)),
             (side.admin_session.as_str(), path(other)),
             (
                 side.admin_session.as_str(),

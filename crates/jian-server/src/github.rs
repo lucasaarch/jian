@@ -19,14 +19,14 @@ use jian_plugin_github::{GITHUB_ID, KIND_INSTALLATION};
 use jian_protocol::connectors::{ConnectorAccountView, ConnectorScopeView};
 use jian_protocol::github::CreateGithubInstallationRequest;
 use jian_store::secrets::Secret;
-use jian_store::{AgentId, ConnectorScope, NewConnectorAccount, TenantCtx, Viewer};
+use jian_store::{AccountId, AgentId, ConnectorScope, NewConnectorAccount, TenantCtx};
 use serde_json::Value;
 
 use crate::AppState;
 use crate::auth::Principal;
 use crate::connector_accounts::view;
 use crate::http::{Refusal, refuse, tenant_ctx};
-use crate::workspace::{failure, viewer};
+use crate::workspace::{acting, failure};
 
 fn bad(code: &str, why: &str) -> Refusal {
     refuse(StatusCode::BAD_REQUEST, code, why)
@@ -41,11 +41,10 @@ pub(crate) fn scope_of(scope: Option<ConnectorScopeView>) -> ConnectorScope {
     }
 }
 
-/// The agent that reviews, when one is named: it must be one the person sees.
+/// The agent that reviews, when one is named: it must exist.
 pub(crate) async fn check_review_agent(
     app: &AppState,
     ctx: &TenantCtx,
-    viewer: &Viewer,
     agent: Option<&str>,
 ) -> Result<(), Refusal> {
     let Some(agent) = agent.filter(|id| !id.is_empty()) else {
@@ -53,7 +52,7 @@ pub(crate) async fn check_review_agent(
     };
     match app
         .db
-        .agent(ctx, viewer, &AgentId::new(agent))
+        .agent(ctx, &AgentId::new(agent))
         .await
         .map_err(|e| failure(&e))?
     {
@@ -67,14 +66,14 @@ pub(crate) async fn check_review_agent(
 pub(crate) async fn keep_installation(
     app: &AppState,
     ctx: &TenantCtx,
-    viewer: &Viewer,
+    caller: &AccountId,
     (name, scope, config, secret): (String, ConnectorScope, Value, jian_plugin_api::Secret),
 ) -> Result<(StatusCode, Json<ConnectorAccountView>), Refusal> {
     let account = app
         .db
         .create_connector_account(
             ctx,
-            viewer,
+            caller,
             &NewConnectorAccount {
                 plugin: GITHUB_ID.to_owned(),
                 kind: KIND_INSTALLATION.to_owned(),
@@ -90,12 +89,12 @@ pub(crate) async fn keep_installation(
         // Not kept: an installation that never worked would sit in the list until someone
         // noticed.
         app.db
-            .delete_connector_account(ctx, viewer, &account.id)
+            .delete_connector_account(ctx, &account.id)
             .await
             .map_err(|e| failure(&e))?;
         return Err(bad("installation_unusable", &why));
     }
-    Ok((StatusCode::CREATED, Json(view(&account, viewer))))
+    Ok((StatusCode::CREATED, Json(view(&account))))
 }
 
 /// `POST /v1/github/installations`: any member adds an installation, tried before it is kept.
@@ -106,13 +105,13 @@ pub(crate) async fn create(
     principal: Principal,
     Json(body): Json<CreateGithubInstallationRequest>,
 ) -> Result<(StatusCode, Json<ConnectorAccountView>), Refusal> {
-    let viewer = viewer(&principal)?;
+    let caller = acting(&principal)?;
     let name = body.name.trim().to_owned();
     if name.is_empty() {
         return Err(bad("invalid_input", "an installation needs a name"));
     }
     let ctx = tenant_ctx(&app, &principal.tenant).await?;
-    check_review_agent(&app, &ctx, &viewer, body.review_agent.as_deref()).await?;
+    check_review_agent(&app, &ctx, body.review_agent.as_deref()).await?;
     let (config, secret) = build(&NewInstallation {
         app_id: body.app_id,
         installation_id: body.installation_id,
@@ -126,7 +125,7 @@ pub(crate) async fn create(
     keep_installation(
         &app,
         &ctx,
-        &viewer,
+        &caller,
         (name, scope_of(body.scope), config, secret),
     )
     .await

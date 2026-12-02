@@ -1,16 +1,9 @@
 //! Connector accounts: a sign-in to a service, made by a plugin, and which agents reach it.
 //!
-//! An account is `shared` (every agent of the workspace reaches it) or scoped to a list of
-//! agents. Two questions, each decided in one place:
-//!
-//! - Who may SEE an account in the API: `account_visible_sql`. An admin sees all; a member sees
-//!   what they made, the shared ones and those of an agent they may see (the same rule as the
-//!   agent's own, `agent_visible_sql`). What they may not see is `None`, never an error that
-//!   says it exists.
-//! - Which accounts an AGENT reaches in a run: [`Database::agent_connector_accounts`]. No viewer
-//!   is involved: a run is the agent's, and an account out of its scope is not in the answer.
-//!
-//! Changing is the creator or an admin, as for agents ([`can_manage_connector`]).
+//! An account is `shared` (every agent of the home reaches it) or scoped to a list of agents.
+//! Whoever is signed in to the home sees and changes every account. Which accounts an agent
+//! reaches in a run is [`Database::agent_connector_accounts`]: an account out of its scope is not
+//! in the answer.
 //!
 //! The account's secret is never in this module's rows: it is stored under
 //! [`connector_secret_owner`], read only by [`Database::connector_account_secret`], and discarded
@@ -19,7 +12,7 @@
 use serde_json::Value;
 use sqlx::AssertSqlSafe;
 
-use crate::agents::{AgentId, Viewer, agent_visible_sql, clean};
+use crate::agents::{AgentId, clean};
 use crate::legacy::ImportOutcome;
 use crate::machines::{MAX_PAGE, Page, iso};
 use crate::secrets::Secret;
@@ -56,9 +49,9 @@ pub struct ConnectorAccount {
     pub plugin: String,
     /// Which way of signing in to that plugin's service it is.
     pub kind: String,
-    /// What it is called; the creator or an admin may change it.
+    /// What it is called.
     pub name: String,
-    /// Who reaches it. The agents listed are only those the viewer may see.
+    /// Who reaches it.
     pub scope: ConnectorScope,
     /// What the plugin keeps beside the secret: an address, a workspace name. Never a secret.
     pub config: Value,
@@ -107,26 +100,9 @@ pub struct LegacyConnector {
     pub updated_at: String,
 }
 
-/// Whether the viewer may change this account: its creator, or an admin. Whether they can see it
-/// at all is checked first, by every caller.
-pub fn can_manage_connector(account: &ConnectorAccount, viewer: &Viewer) -> bool {
-    viewer.admin || account.created_by == viewer.account
-}
-
 /// Where an account's secret is in the vault.
 pub fn connector_secret_owner(id: &ConnectorAccountId) -> String {
     format!("connector:{id}")
-}
-
-/// The SQL condition "the viewer may see account `alias`". `viewer` and `admin` are the
-/// placeholders the statement binds the viewer's account and admin flag to. Constants only.
-fn account_visible_sql(alias: &str, viewer: &str, admin: &str) -> String {
-    format!(
-        "({admin} OR {alias}.created_by = {viewer} OR {alias}.scope = 'shared' OR EXISTS \
-         (SELECT 1 FROM connector_account_agents x JOIN agents ag ON ag.id = x.agent_id \
-          WHERE x.account_id = {alias}.id AND {}))",
-        agent_visible_sql("ag", viewer)
-    )
 }
 
 #[derive(sqlx::FromRow)]
@@ -177,21 +153,15 @@ impl Row {
     }
 }
 
-/// The agents an account lists, for `viewer` (only those they may see), or all of them for
-/// `None`, which is what a run's resolution reads.
+/// The agents an account lists.
 async fn listed_agents(
     tx: &mut sqlx::PgConnection,
     account: &str,
-    viewer: Option<&Viewer>,
 ) -> Result<Vec<AgentId>, StoreError> {
-    let ids: Vec<String> = sqlx::query_scalar(AssertSqlSafe(format!(
-        "SELECT x.agent_id FROM connector_account_agents x JOIN agents a ON a.id = x.agent_id \
-         WHERE x.account_id = $1 AND ($3 OR {}) ORDER BY x.agent_id",
-        agent_visible_sql("a", "$2")
-    )))
+    let ids: Vec<String> = sqlx::query_scalar(
+        "SELECT agent_id FROM connector_account_agents WHERE account_id = $1 ORDER BY agent_id",
+    )
     .bind(account)
-    .bind(viewer.map_or("", |v| v.account.as_str()))
-    .bind(viewer.is_none_or(|v| v.admin))
     .fetch_all(&mut *tx)
     .await
     .map_err(StoreError::query("read an account's agents"))?;
@@ -201,12 +171,11 @@ async fn listed_agents(
 async fn fill(
     tx: &mut sqlx::PgConnection,
     rows: Vec<Row>,
-    viewer: Option<&Viewer>,
 ) -> Result<Vec<ConnectorAccount>, StoreError> {
     let mut accounts = Vec::with_capacity(rows.len());
     for row in rows {
         let agents = if row.scope == "agents" {
-            listed_agents(&mut *tx, &row.id, viewer).await?
+            listed_agents(&mut *tx, &row.id).await?
         } else {
             Vec::new()
         };
@@ -256,11 +225,10 @@ fn clean_label(text: &str, what: &'static str) -> Result<String, StoreError> {
 
 impl Database {
     /// The scope as written: no repeats, at least one agent when it lists any, every one an agent
-    /// the viewer may see. An agent that does not exist is the same as one they may not see.
+    /// that exists and is not archived.
     async fn checked_scope(
         &self,
         ctx: &TenantCtx,
-        viewer: &Viewer,
         scope: &ConnectorScope,
     ) -> Result<ConnectorScope, StoreError> {
         let ConnectorScope::Agents(list) = scope else {
@@ -278,19 +246,18 @@ impl Database {
             ));
         }
         for agent in &distinct {
-            if !self.can_see_agent(ctx, viewer, agent).await? {
+            if !self.live_agent(ctx, agent).await? {
                 return Err(StoreError::InvalidWorkspace("no such agent"));
             }
         }
         Ok(ConnectorScope::Agents(distinct))
     }
 
-    /// Makes an account, with its secret in the vault when there is one. Any member may; the
-    /// agents of its scope must be ones they see.
+    /// Makes an account of `creator`'s, with its secret in the vault when there is one.
     pub async fn create_connector_account(
         &self,
         ctx: &TenantCtx,
-        creator: &Viewer,
+        creator: &AccountId,
         new: &NewConnectorAccount,
         secret: Option<&Secret>,
     ) -> Result<ConnectorAccount, StoreError> {
@@ -303,7 +270,7 @@ impl Database {
                 "an account's config is a JSON object",
             ));
         }
-        let scope = self.checked_scope(ctx, creator, &new.scope).await?;
+        let scope = self.checked_scope(ctx, &new.scope).await?;
         let id = ConnectorAccountId::new(random_id("cna_")?);
         // The secret first: an account is never there without the secret it was made with. A
         // failure after it takes the secret out again.
@@ -324,7 +291,7 @@ impl Database {
             .bind(&name)
             .bind(scope_name(&scope))
             .bind(new.config.to_string())
-            .bind(creator.account.as_str())
+            .bind(creator.as_str())
             .execute(&mut *tx)
             .await
             .map_err(name_clash(ACTION))?;
@@ -341,14 +308,13 @@ impl Database {
             }
             return Err(error);
         }
-        self.connector_account(ctx, creator, &id)
+        self.connector_account(ctx, &id)
             .await?
             .ok_or(StoreError::Vanished)
     }
 
-    /// Every account of one plugin in the workspace, with no viewer: what a webhook's handler
-    /// reads to find the account a delivery is for. Not for an answer to a person, who sees
-    /// only what [`Self::list_connector_accounts`] shows them.
+    /// Every account of one plugin in the home: what a webhook's handler reads to find the
+    /// account a delivery is for.
     pub async fn plugin_connector_accounts(
         &self,
         ctx: &TenantCtx,
@@ -362,55 +328,46 @@ impl Database {
         .fetch_all(&mut *tx)
         .await
         .map_err(StoreError::query("read the accounts of a plugin"))?;
-        fill(&mut tx, rows, None).await
+        fill(&mut tx, rows).await
     }
 
-    /// One account, when the viewer may see it.
+    /// One account of the tenant.
     pub async fn connector_account(
         &self,
         ctx: &TenantCtx,
-        viewer: &Viewer,
         id: &ConnectorAccountId,
     ) -> Result<Option<ConnectorAccount>, StoreError> {
         let mut tx = self.begin(ctx).await?;
         let row: Option<Row> = sqlx::query_as(AssertSqlSafe(format!(
-            "SELECT {COLUMNS} FROM connector_accounts c WHERE c.id = $1 AND {}",
-            account_visible_sql("c", "$2", "$3")
+            "SELECT {COLUMNS} FROM connector_accounts c WHERE c.id = $1"
         )))
         .bind(id.as_str())
-        .bind(viewer.account.as_str())
-        .bind(viewer.admin)
         .fetch_optional(&mut *tx)
         .await
         .map_err(StoreError::query("read a connector account"))?;
         let Some(row) = row else { return Ok(None) };
-        Ok(fill(&mut tx, vec![row], Some(viewer)).await?.pop())
+        Ok(fill(&mut tx, vec![row]).await?.pop())
     }
 
-    /// The accounts the viewer may see, oldest first, after `after` (a
+    /// The tenant's accounts, oldest first, after `after` (a
     /// [`ConnectorAccount::seq`]) when given, at most `limit` (never more than [`MAX_PAGE`]).
     pub async fn list_connector_accounts(
         &self,
         ctx: &TenantCtx,
-        viewer: &Viewer,
         after: Option<i64>,
         limit: u32,
     ) -> Result<Page<ConnectorAccount>, StoreError> {
         let limit = limit.clamp(1, MAX_PAGE);
         let mut tx = self.begin(ctx).await?;
         let rows: Vec<Row> = sqlx::query_as(AssertSqlSafe(format!(
-            "SELECT {COLUMNS} FROM connector_accounts c WHERE c.seq > $1 AND {} \
-             ORDER BY c.seq LIMIT $4",
-            account_visible_sql("c", "$2", "$3")
+            "SELECT {COLUMNS} FROM connector_accounts c WHERE c.seq > $1 ORDER BY c.seq LIMIT $2"
         )))
         .bind(after.unwrap_or(0))
-        .bind(viewer.account.as_str())
-        .bind(viewer.admin)
         .bind(i64::from(limit) + 1)
         .fetch_all(&mut *tx)
         .await
         .map_err(StoreError::query("list connector accounts"))?;
-        let mut items = fill(&mut tx, rows, Some(viewer)).await?;
+        let mut items = fill(&mut tx, rows).await?;
         let more = items.len() > limit as usize;
         items.truncate(limit as usize);
         let next = if more {
@@ -421,28 +378,21 @@ impl Database {
         Ok(Page { items, next })
     }
 
-    /// Renames an account or changes its scope. `None` when the viewer cannot see it;
-    /// [`StoreError::Denied`] when they can but are neither its creator nor an admin. The change
+    /// Renames an account or changes its scope. `None` when there is no such account. The change
     /// is in force from the next run: a run reads its accounts when it starts.
     pub async fn update_connector_account(
         &self,
         ctx: &TenantCtx,
-        viewer: &Viewer,
         id: &ConnectorAccountId,
         patch: &ConnectorAccountPatch,
     ) -> Result<Option<ConnectorAccount>, StoreError> {
         const ACTION: &str = "change a connector account";
-        let Some(account) = self.connector_account(ctx, viewer, id).await? else {
+        if self.connector_account(ctx, id).await?.is_none() {
             return Ok(None);
-        };
-        if !can_manage_connector(&account, viewer) {
-            return Err(StoreError::Denied(
-                "only the person who made an account, or an admin, may change it",
-            ));
         }
         let name = patch.name.as_deref().map(clean_name).transpose()?;
         let scope = match &patch.scope {
-            Some(scope) => Some(self.checked_scope(ctx, viewer, scope).await?),
+            Some(scope) => Some(self.checked_scope(ctx, scope).await?),
             None => None,
         };
         let mut tx = self.begin(ctx).await?;
@@ -460,27 +410,21 @@ impl Database {
             write_agents(&mut tx, id.as_str(), scope).await?;
         }
         tx.commit().await.map_err(StoreError::query(ACTION))?;
-        self.connector_account(ctx, viewer, id).await
+        self.connector_account(ctx, id).await
     }
 
-    /// Replaces an account's settings (never its secret). `None` when the viewer cannot see it;
-    /// [`StoreError::Denied`] when they can but are neither its creator nor an admin. It is for
-    /// a plugin's own route to change one setting it owns, with the rest of the object kept.
+    /// Replaces an account's settings (never its secret). `None` when there is no such account.
+    /// It is for a plugin's own route to change one setting it owns, with the rest of the object
+    /// kept.
     pub async fn set_connector_config(
         &self,
         ctx: &TenantCtx,
-        viewer: &Viewer,
         id: &ConnectorAccountId,
         config: &Value,
     ) -> Result<Option<ConnectorAccount>, StoreError> {
         const ACTION: &str = "change a connector account's settings";
-        let Some(account) = self.connector_account(ctx, viewer, id).await? else {
+        if self.connector_account(ctx, id).await?.is_none() {
             return Ok(None);
-        };
-        if !can_manage_connector(&account, viewer) {
-            return Err(StoreError::Denied(
-                "only the person who made an account, or an admin, may change it",
-            ));
         }
         if !config.is_object() {
             return Err(StoreError::InvalidWorkspace(
@@ -498,25 +442,18 @@ impl Database {
         .await
         .map_err(StoreError::query(ACTION))?;
         tx.commit().await.map_err(StoreError::query(ACTION))?;
-        self.connector_account(ctx, viewer, id).await
+        self.connector_account(ctx, id).await
     }
 
-    /// Deletes an account and its secret. `false` when the viewer cannot see it;
-    /// [`StoreError::Denied`] when they can but may not change it.
+    /// Deletes an account and its secret. `false` when there is no such account.
     pub async fn delete_connector_account(
         &self,
         ctx: &TenantCtx,
-        viewer: &Viewer,
         id: &ConnectorAccountId,
     ) -> Result<bool, StoreError> {
         const ACTION: &str = "delete a connector account";
-        let Some(account) = self.connector_account(ctx, viewer, id).await? else {
+        if self.connector_account(ctx, id).await?.is_none() {
             return Ok(false);
-        };
-        if !can_manage_connector(&account, viewer) {
-            return Err(StoreError::Denied(
-                "only the person who made an account, or an admin, may delete it",
-            ));
         }
         let mut tx = self.begin(ctx).await?;
         sqlx::query("DELETE FROM connector_accounts WHERE id = $1")
@@ -532,7 +469,7 @@ impl Database {
     }
 
     /// The accounts `agent` reaches: the shared ones and those that list it, oldest first. The
-    /// one place a run's tools come from; it takes no viewer because a run is the agent's.
+    /// one place a run's tools come from.
     pub async fn agent_connector_accounts(
         &self,
         ctx: &TenantCtx,
@@ -548,7 +485,7 @@ impl Database {
         .fetch_all(&mut *tx)
         .await
         .map_err(StoreError::query("read an agent's connector accounts"))?;
-        fill(&mut tx, rows, None).await
+        fill(&mut tx, rows).await
     }
 
     /// The agents that reach an account, archived ones left out: who a webhook's event is for.

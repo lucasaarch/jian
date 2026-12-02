@@ -191,8 +191,8 @@ impl Database {
         }
         let url = Some(project.repository_url.trim()).filter(|u| !u.is_empty());
         let mut tx = self.begin(ctx).await?;
-        // Everyone saw every project in the old app, so it stays the workspace's. Its repository
-        // becomes an attachment, made only with the project row: a second run adds neither.
+        // Its repository becomes an attachment, made only with the project row: a second run adds
+        // neither. `visibility` is read by nothing and filled only until its column is dropped.
         let id = random_id("prj_")?;
         let done = sqlx::query(
             "INSERT INTO projects (id, name, visibility, created_by, created_at, updated_at, \

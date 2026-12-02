@@ -34,7 +34,7 @@ struct Chat<'a> {
 impl<'a> Chat<'a> {
     async fn open(gateway: &'a Gateway, side: &'a Side) -> Self {
         let token = side.admin_session.as_str();
-        let new = json!({ "name": "pear", "visibility": "workspace" });
+        let new = json!({ "name": "pear" });
         let (_, agent) = call(gateway, "POST", "/v1/agents", token, Some(new)).await;
         let agent = agent["id"].as_str().unwrap().to_owned();
         let new = json!({ "kind": "dm", "agents": [agent] });
@@ -255,8 +255,8 @@ async fn a_message_for_an_agent_that_is_not_there_writes_nothing_and_starts_noth
         let chat = Chat::open(&gateway, victim).await;
         let theirs = Chat::open(&gateway, actor).await;
         let agent = Some(chat.agent.as_str());
-        // The victim's thread, as the actor, and as a member of the victim's outside it.
-        for token in [&actor.admin_session, &victim.member_session] {
+        // The victim's thread, as the actor.
+        for token in [&actor.admin_session, &actor.member_session] {
             let (status, answer) = chat.post(token, "hi", "k1", agent).await;
             assert_eq!(status, 404, "{answer}");
         }

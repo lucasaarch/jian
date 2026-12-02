@@ -2,7 +2,7 @@
 
 /**
  * What a person who is pairing must be shown. It opens a session on their account until it
- * expires, so it prints as a placeholder and goes only to who manages the agent.
+ * expires, so it prints as a placeholder and goes only to the channel's own route.
  */
 export type ChannelPairingView = { "type": "qr", 
 /**

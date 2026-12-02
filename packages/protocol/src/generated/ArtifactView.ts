@@ -42,13 +42,8 @@ createdBy: ArtifactAuthorView,
  */
 version: number, 
 /**
- * The member it belongs to: who made it, or who started the run that did. `null` for an
- * old one with no owner to find. Only they change who can open it.
- */
-ownerId: string | null, 
-/**
- * `owner`, `members`, `workspace` or `external`. The link and the password are never in a
- * view.
+ * `owner` (only the home's owner opens it) or `external` (anyone with its link). The link
+ * and the password are never in a view.
  */
 visibility: string, 
 /**

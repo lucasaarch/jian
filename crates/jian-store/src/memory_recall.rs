@@ -5,12 +5,15 @@
 //! looking at it first. A memory learned in a conversation is found there, and elsewhere only where
 //! everybody present was there when it was learned:
 //!
-//! - from a direct chat or a group: in a thread of the workspace whose people and agents were all in
+//! - from a direct chat or a group: in a conversation of the home's owner whose agents were all in
 //!   it then. A chat of an outside app is never one: who reads it there is not known;
 //! - from a chat of an outside app: only in that same chat;
-//! - from the old Jian, whose conversation is unknown: in a thread of the workspace where the
-//!   agent's maker is the only one with it;
-//! - written by a person outside any conversation: everywhere. It was given to the agent to use.
+//! - from the old Jian, whose conversation is unknown: in a conversation of the owner with that
+//!   agent alone;
+//! - written by the owner outside any conversation: everywhere. It was given to the agent to use.
+//!
+//! The owner is in every conversation that is not a channel's, so only the agents and the people
+//! outside are counted; a person's row left from when a home had several is not.
 //!
 //! The links of a memory are held to the same: a link does not carry a memory where it may not go.
 //!
@@ -40,29 +43,21 @@ pub struct Recalled {
 /// The SQL condition of the module's rule over a memory `m`, in the thread of placeholder `t`.
 /// Constants only.
 pub(crate) fn recallable(t: &str) -> String {
-    let who = |p: &str| {
-        format!(
-            "CASE WHEN {p}.account_id IS NOT NULL THEN 'member:' || {p}.account_id \
-                  WHEN {p}.agent_id IS NOT NULL THEN 'agent:' || {p}.agent_id \
-                  ELSE 'external:' || {p}.external_id END"
-        )
-    };
     let inside = format!("EXISTS (SELECT 1 FROM threads WHERE id = {t} AND kind <> 'channel')");
-    let present =
-        format!("FROM thread_participants p WHERE p.thread_id = {t} AND p.left_at IS NULL");
+    let present = format!(
+        "FROM thread_participants p WHERE p.thread_id = {t} AND p.left_at IS NULL \
+         AND p.account_id IS NULL"
+    );
     format!(
         "(m.origin_kind = 'manual' OR m.origin_thread_id = {t} \
           OR (m.origin_kind IN ('dm', 'group') AND {inside} \
-              AND EXISTS (SELECT 1 {present} AND p.account_id IS NOT NULL) \
               AND NOT EXISTS (SELECT 1 {present} \
-                              AND NOT ({member} = ANY (m.origin_participants)))) \
+                              AND NOT ({who} = ANY (m.origin_participants)))) \
           OR (m.origin_kind = 'imported' AND {inside} \
-              AND EXISTS (SELECT 1 {present} AND p.account_id IS NOT NULL) \
               AND NOT EXISTS (SELECT 1 {present} AND (p.external_id IS NOT NULL \
-                              OR p.agent_id <> m.agent_id)) \
-              AND NOT EXISTS (SELECT 1 {present} AND p.account_id IS NOT NULL AND p.account_id <> \
-                              (SELECT created_by FROM agents WHERE id = m.agent_id))))",
-        member = who("p"),
+                              OR p.agent_id <> m.agent_id))))",
+        who = "CASE WHEN p.agent_id IS NOT NULL THEN 'agent:' || p.agent_id \
+               ELSE 'external:' || p.external_id END",
     )
 }
 

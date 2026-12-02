@@ -1,12 +1,11 @@
 //! Events from outside, and how much the agent may do about them: `/v1/agents/{id}/events` and
 //! `/v1/agents/{id}/proactivity`.
 //!
-//! `POST …/events` is the raw webhook: anything that can hold a token of the workspace (its
-//! owner's, or an admin's or the agent's creator's) writes an event into one agent's box and the
+//! `POST …/events` is the raw webhook: anything that holds a token of the home's owner writes an
+//! event into one agent's box and the
 //! agent's next wake looks at it. It is also the place a plugin (M4) hooks in: a plugin turns
 //! what it hears into an event, through this route or, in the gateway, through
-//! [`jian_store::Database::add_event`], which is all that route does. The mode is
-//! read by whoever sees the agent and changed by whoever manages it. How often it wakes and makes its
+//! [`jian_store::Database::add_event`], which is all that route does. How often it wakes and makes its
 //! round (it looks over its usual work on its own, with no event) is the gateway's to say.
 
 use axum::Json;
@@ -21,29 +20,18 @@ use jian_store::{
 
 use crate::AppState;
 use crate::auth::Principal;
-use crate::http::{Refusal, forbidden, not_found, tenant_ctx};
-use crate::skills::seen_agent;
-use crate::workspace::{failure, now_ms, viewer};
+use crate::http::{Refusal, tenant_ctx};
+use crate::workspace::{acting, failure, now_ms, seen_agent};
 
-/// The agent, and whether the caller manages it. The workspace's owner token has no account: it
-/// manages every agent of its own workspace, and only that.
+/// The agent `id`, for whoever is signed in to the home or holds its owner's token.
 async fn agent_of(
     app: &AppState,
     principal: &Principal,
     ctx: &TenantCtx,
     id: String,
-) -> Result<(AgentId, bool), Refusal> {
-    if principal.account_id.is_none() && principal.is_admin() {
-        let id = AgentId::new(id);
-        app.db
-            .agent_for_run(ctx, &id)
-            .await
-            .map_err(|e| failure(&e))?
-            .ok_or_else(|| not_found("agent"))?;
-        return Ok((id, true));
-    }
-    let viewer = viewer(principal)?;
-    seen_agent(app, ctx, &viewer, id).await
+) -> Result<AgentId, Refusal> {
+    acting(principal)?;
+    seen_agent(app, ctx, id).await
 }
 
 /// `POST /v1/agents/{id}/events`.
@@ -54,12 +42,7 @@ pub(crate) async fn post(
     Json(body): Json<PostAgentEventRequest>,
 ) -> Result<Json<AgentEventAccepted>, Refusal> {
     let ctx = tenant_ctx(&app, &principal.tenant).await?;
-    let (agent, manages) = agent_of(&app, &principal, &ctx, id).await?;
-    if !manages {
-        return Err(forbidden(
-            "only the agent's creator or an admin may send it events",
-        ));
-    }
+    let agent = agent_of(&app, &principal, &ctx, id).await?;
     let event = NewEvent {
         kind: body.kind.unwrap_or_else(|| EXTERNAL_EVENT.to_owned()),
         thread: body.thread_id.map(ThreadId::new),
@@ -103,7 +86,7 @@ pub(crate) async fn get_proactivity(
     Path(id): Path<String>,
 ) -> Result<Json<AgentProactivityView>, Refusal> {
     let ctx = tenant_ctx(&app, &principal.tenant).await?;
-    let (agent, _) = agent_of(&app, &principal, &ctx, id).await?;
+    let agent = agent_of(&app, &principal, &ctx, id).await?;
     Ok(Json(proactivity_view(&app, &ctx, &agent).await?))
 }
 
@@ -115,12 +98,7 @@ pub(crate) async fn put_proactivity(
     Json(body): Json<SetAgentProactivityRequest>,
 ) -> Result<Json<AgentProactivityView>, Refusal> {
     let ctx = tenant_ctx(&app, &principal.tenant).await?;
-    let (agent, manages) = agent_of(&app, &principal, &ctx, id).await?;
-    if !manages {
-        return Err(forbidden(
-            "only the agent's creator or an admin may change how proactive it is",
-        ));
-    }
+    let agent = agent_of(&app, &principal, &ctx, id).await?;
     let config = ProactivityConfig {
         mode: match body.mode {
             ProactivityModeView::Off => Proactivity::Off,

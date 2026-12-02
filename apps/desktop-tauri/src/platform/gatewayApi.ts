@@ -251,8 +251,6 @@ export const updateAgent = (
     description: null,
     instructions: null,
     avatar: null,
-    visibility: null,
-    viewers: null,
     ...changes,
   };
   return request(gatewayUrl, agent(id), { method: 'PATCH', body: JSON.stringify(body) });

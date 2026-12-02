@@ -15,9 +15,7 @@ use jian_channel_api::{
 };
 use jian_core::{MessagePart, MessageParts};
 use jian_server::{CHANNEL_MESSAGE_EVENT, ChannelHub, ReplyError, Settings};
-use jian_store::{
-    AgentId, ChannelAccount, ChannelStatus, RunOrigin, SlotOptions, TenantCtx, Viewer,
-};
+use jian_store::{AgentId, ChannelAccount, ChannelStatus, RunOrigin, SlotOptions, TenantCtx};
 use jian_testkit::TwoTenants;
 use tokio::time::Instant;
 use tokio_util::sync::CancellationToken;
@@ -119,13 +117,10 @@ impl Rig {
     pub(super) async fn new(gateway: &Gateway, tenants: &TwoTenants) -> Self {
         let a = &tenants.a;
         let agent = AgentId::new(named_agent(gateway, &a.admin_session, "pear").await);
-        let viewer = Viewer {
-            account: a.admin.account_id.clone(),
-            admin: true,
-        };
+        let maker = a.admin.account_id.clone();
         let account = gateway
             .db
-            .create_channel_account(&a.ctx, &viewer, &agent, "whatsapp", Some(OWNER))
+            .create_channel_account(&a.ctx, &maker, &agent, "whatsapp", Some(OWNER))
             .await
             .unwrap();
         assert!(
@@ -324,7 +319,7 @@ async fn a_restarted_hub_resumes_the_linked_accounts_without_losing_or_repeating
     // Stopping is not unlinking: the account still says it is connected.
     let kept = gateway
         .db
-        .channel_account_of_host(&rig.ctx, &rig.account.id)
+        .channel_account(&rig.ctx, &rig.account.id)
         .await
         .unwrap()
         .unwrap();
@@ -358,7 +353,7 @@ async fn disconnecting_with_forget_ends_the_session_and_frees_the_number_but_kee
     let read = async || {
         gateway
             .db
-            .channel_account_of_host(&rig.ctx, &rig.account.id)
+            .channel_account(&rig.ctx, &rig.account.id)
             .await
             .unwrap()
             .unwrap()
@@ -497,7 +492,7 @@ async fn a_pairing_code_is_in_no_debug_no_log_and_a_different_phone_is_refused()
     assert_eq!(fake.disconnections().last(), Some(&Disconnect::LogOut));
     let account = gateway
         .db
-        .channel_account_of_host(&rig.ctx, &rig.account.id)
+        .channel_account(&rig.ctx, &rig.account.id)
         .await
         .unwrap()
         .unwrap();

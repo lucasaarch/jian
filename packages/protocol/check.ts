@@ -434,14 +434,20 @@ export const serverMessages = [
   },
   {
     "payload": {
-      "participant": {
-        "id": "acc_2",
-        "joinedAt": "2026-01-01T00:00:00.000Z",
-        "kind": "member",
-        "label": null
-      },
-      "threadId": "thr_1",
-      "type": "participant.left"
+      "agents": [
+        "agt_1",
+        "agt_2"
+      ],
+      "createdAt": "2026-01-01T00:00:00.000Z",
+      "createdBy": "acc_1",
+      "id": "thr_1",
+      "kind": "group",
+      "lastMessageAt": null,
+      "origin": null,
+      "parentThreadId": null,
+      "seq": 1,
+      "title": null,
+      "type": "thread.updated"
     },
     "seq": 2,
     "topic": "threads",

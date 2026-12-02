@@ -31,8 +31,7 @@ version: number,
  */
 requiresTools: Array<string>, 
 /**
- * Who may change or delete it, for the caller: the creator or an admin. Never for a
- * built-in skill.
+ * Whether the caller may change or delete it: always, except for a built-in skill.
  */
 canManage: boolean, 
 /**

@@ -150,7 +150,6 @@ impl Database {
         self.verified.remove(id);
         self.deks.remove(id);
         self.gate.forget(id);
-        self.audiences.forget(id);
         tracing::info!(tenant = %id, "tenant deleted");
         Ok(())
     }

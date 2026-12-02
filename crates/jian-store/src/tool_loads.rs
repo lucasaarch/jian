@@ -1,6 +1,6 @@
 //! The tools an agent keeps loaded in a thread: which, and from which message on.
 //!
-//! Like the other calls a run makes, these take no viewer. A load is the agent's and the
+//! Like the other calls a run makes, these take no caller. A load is the agent's and the
 //! thread's: another agent of the thread has its own, and neither sees the other's.
 
 use crate::{AgentId, Database, StoreError, TenantCtx, ThreadId};

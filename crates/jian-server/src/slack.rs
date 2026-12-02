@@ -32,7 +32,7 @@ use crate::auth::Principal;
 use crate::channel_hub::HubError;
 #[cfg(feature = "slack-events-api")]
 use crate::http::internal;
-use crate::http::{Refusal, forbidden, not_found, refuse};
+use crate::http::{Refusal, not_found, refuse};
 use crate::workspace::failure;
 #[cfg(feature = "slack-events-api")]
 use crate::{ChannelHub, JobContext, JobError, JobHandler};
@@ -73,12 +73,7 @@ pub(crate) async fn install(
     principal: Principal,
     Path(id): Path<String>,
 ) -> Result<Json<InstallUrl>, Refusal> {
-    let (ctx, account, manages) = crate::channel_routes::seen(&app, &principal, &id).await?;
-    if !manages {
-        return Err(forbidden(
-            "only the agent's creator or an admin may install its channel",
-        ));
-    }
+    let (ctx, account) = crate::channel_routes::seen(&app, &principal, &id).await?;
     if account.provider != "slack" {
         return Err(not_found("Slack channel account"));
     }
@@ -165,7 +160,7 @@ pub(crate) async fn oauth_callback(
         .map_err(|_| not_found("Slack OAuth state"))?;
     let _account = app
         .db
-        .channel_account_of_host(&ctx, &account_id)
+        .channel_account(&ctx, &account_id)
         .await
         .map_err(|error| failure(&error))?
         .filter(|account| account.provider == "slack")
@@ -256,7 +251,7 @@ pub(crate) async fn oauth_callback(
 
     let account = app
         .db
-        .channel_account_of_host(&ctx, &account_id)
+        .channel_account(&ctx, &account_id)
         .await
         .map_err(|error| failure(&error))?
         .ok_or_else(|| not_found("Slack channel account"))?;
@@ -394,7 +389,7 @@ impl SlackEventHandler {
         };
         let account_id = ChannelAccountId::new(account);
         let Some(account) = db
-            .channel_account_of_host(&tenant, &account_id)
+            .channel_account(&tenant, &account_id)
             .await
             .map_err(|error| JobError::retry(error.to_string()))?
         else {

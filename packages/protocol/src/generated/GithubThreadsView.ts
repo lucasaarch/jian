@@ -2,7 +2,7 @@
 import type { GithubThreadView } from "./GithubThreadView";
 
 /**
- * What `GET /v1/github/threads` answers: the threads of one item the person sees.
+ * What `GET /v1/github/threads` answers: the threads of one item.
  */
 export type GithubThreadsView = { 
 /**

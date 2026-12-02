@@ -1,15 +1,15 @@
 //! The repositories attached to a project: none, one or several, an attachment and not what the
 //! project is. The store only keeps the address; cloning and what the agent does with it come
-//! later. Attaching and detaching is for whoever manages the project (see `projects`).
+//! later.
 
 use std::collections::HashMap;
 
 use sqlx::AssertSqlSafe;
 
 use crate::machines::iso;
-use crate::projects::{ProjectId, can_manage_project};
+use crate::projects::ProjectId;
 use crate::tokens::random_id;
-use crate::{Database, StoreError, TenantCtx, Viewer};
+use crate::{Database, StoreError, TenantCtx};
 
 /// The longest repository URL, in characters.
 pub const MAX_PROJECT_URL_CHARS: usize = 500;
@@ -85,26 +85,19 @@ pub(crate) async fn repositories_of(
 }
 
 impl Database {
-    /// Attaches a repository. `None` when the viewer does not see the project;
-    /// [`StoreError::Denied`] when they are neither its creator nor an admin. The same address
-    /// twice is an [`StoreError::InvalidWorkspace`].
+    /// Attaches a repository. `None` when there is no such project. The same address twice is an
+    /// [`StoreError::InvalidWorkspace`].
     pub async fn add_project_repository(
         &self,
         ctx: &TenantCtx,
-        viewer: &Viewer,
         project: &ProjectId,
         url: &str,
         default_branch: Option<&str>,
     ) -> Result<Option<ProjectRepository>, StoreError> {
         const ACTION: &str = "attach a repository";
-        let Some(found) = self.project(ctx, viewer, project).await? else {
+        let Some(found) = self.project(ctx, project).await? else {
             return Ok(None);
         };
-        if !can_manage_project(&found, viewer) {
-            return Err(StoreError::Denied(
-                "only the project's creator or an admin may attach a repository",
-            ));
-        }
         let url = single_line(
             url,
             MAX_PROJECT_URL_CHARS,
@@ -158,23 +151,16 @@ impl Database {
         }))
     }
 
-    /// Detaches a repository. `Ok(false)` when the viewer does not see the project or it has no
-    /// such repository; [`StoreError::Denied`] as for [`add_project_repository`](Self::add_project_repository).
+    /// Detaches a repository. `Ok(false)` when there is no such project or repository.
     pub async fn remove_project_repository(
         &self,
         ctx: &TenantCtx,
-        viewer: &Viewer,
         project: &ProjectId,
         repository: &str,
     ) -> Result<bool, StoreError> {
         const ACTION: &str = "detach a repository";
-        let Some(found) = self.project(ctx, viewer, project).await? else {
+        if self.project(ctx, project).await?.is_none() {
             return Ok(false);
-        };
-        if !can_manage_project(&found, viewer) {
-            return Err(StoreError::Denied(
-                "only the project's creator or an admin may detach a repository",
-            ));
         }
         let mut tx = self.begin(ctx).await?;
         let done =

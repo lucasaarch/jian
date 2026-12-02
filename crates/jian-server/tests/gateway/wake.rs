@@ -37,7 +37,7 @@ async fn an_event_of_one_tenant_never_wakes_the_agent_of_another() {
             "POST",
             "/v1/agents",
             &side.admin_session,
-            Some(json!({ "name": "scout", "visibility": "workspace" })),
+            Some(json!({ "name": "scout" })),
         )
         .await;
         assert!(matches!(status, 200 | 201), "{agent}");
@@ -63,18 +63,11 @@ async fn an_event_of_one_tenant_never_wakes_the_agent_of_another() {
         200
     );
 
-    // Refused: a payload that is not an object, and a member who only sees the agent.
+    // Refused: a payload that is not an object.
     let bad = json!({ "payload": "text" });
     assert_eq!(
         call(&gateway, "POST", &events, admin, Some(bad)).await.0,
         400
-    );
-    let peer = tenants.a.peer_session.as_str();
-    assert_eq!(
-        call(&gateway, "POST", &events, peer, Some(body.clone()))
-            .await
-            .0,
-        403
     );
 
     // Another workspace's tokens find no such agent, the answer of an id that is not there.
@@ -127,8 +120,9 @@ async fn an_event_of_one_tenant_never_wakes_the_agent_of_another() {
     assert_eq!(waiting(&tenants.a, mine).await.len(), 2);
     assert!(waiting(&tenants.b, theirs).await.is_empty());
 
-    // The mode, which only a manager changes. How often is nobody's to say: what is sent of it
-    // changes nothing, and an agent spends as every other does.
+    // The mode, which whoever is signed in changes. How often is nobody's to say: what is sent of
+    // it changes nothing, and an agent spends as every other does.
+    let peer = tenants.a.peer_session.as_str();
     let path = format!("/v1/agents/{mine}/proactivity");
     let (_, view) = call(&gateway, "GET", &path, peer, None).await;
     assert_eq!(view, json!({ "mode": "suggest" }));
@@ -136,9 +130,7 @@ async fn an_event_of_one_tenant_never_wakes_the_agent_of_another() {
     let old = format!("/v1/agents/{mine}/budget");
     assert!(call(&gateway, "GET", &old, admin, None).await.0 >= 404);
     let set = json!({ "mode": "act", "maxWakesPerDay": 900, "roundEveryHours": 1 });
-    let refused = call(&gateway, "PUT", &path, peer, Some(set.clone())).await;
-    assert_eq!(refused.0, 403);
-    let (status, view) = call(&gateway, "PUT", &path, admin, Some(set)).await;
+    let (status, view) = call(&gateway, "PUT", &path, peer, Some(set)).await;
     assert_eq!((status, view), (200, json!({ "mode": "act" })));
     let agent = jian_store::AgentId::new(mine.as_str());
     let config = gateway

@@ -28,8 +28,8 @@ use jian_core::MessageParts;
 use jian_protocol::client::DeltaPayload;
 use jian_runtime::{Decision, RUN_KIND};
 use jian_store::{
-    Agent, AgentEvent, BudgetKind, NewJob, Proactivity, ProactivityConfig, RoundSuggestion,
-    RoundThread, RunOrigin, Schedule, Target,
+    AgentEvent, BudgetKind, NewJob, Proactivity, ProactivityConfig, RoundSuggestion, RoundThread,
+    RunOrigin, Schedule, Target,
 };
 use serde_json::json;
 
@@ -136,7 +136,7 @@ impl Work<'_> {
         let all: Vec<&AgentEvent> = rounds.iter().collect();
         let Some(agent) = self
             .db
-            .agent_for_run(self.ctx, &self.agent)
+            .agent(self.ctx, &self.agent)
             .await
             .map_err(|e| store(&e))?
         else {
@@ -153,7 +153,7 @@ impl Work<'_> {
         }
         let chat = self
             .db
-            .existing_dm(self.ctx, creator, &self.agent)
+            .existing_dm(self.ctx, &self.agent)
             .await
             .map_err(|e| store(&e))?;
         let mut suggestions = Vec::new();
@@ -188,7 +188,7 @@ impl Work<'_> {
             .await
             .map_err(|e| store(&e))?;
         let text = self
-            .look_over(&agent, config.mode, &suggestions)
+            .look_over(config.mode, &suggestions)
             .await
             .map_err(|e| store(&e))?;
         // The model reads the round as the one event of this call.
@@ -202,7 +202,6 @@ impl Work<'_> {
 
     async fn look_over(
         &self,
-        agent: &Agent,
         mode: Proactivity,
         suggestions: &[RoundSuggestion],
     ) -> Result<String, jian_store::StoreError> {
@@ -211,14 +210,8 @@ impl Work<'_> {
             .list_schedules(self.ctx, &self.agent, None, 50)
             .await?
             .items;
-        let objectives = self
-            .db
-            .round_objectives(self.ctx, &self.agent, &agent.created_by)
-            .await?;
-        let threads = self
-            .db
-            .round_threads(self.ctx, &self.agent, &agent.created_by)
-            .await?;
+        let objectives = self.db.round_objectives(self.ctx, &self.agent).await?;
+        let threads = self.db.round_threads(self.ctx, &self.agent).await?;
         Ok(round_text(
             mode,
             &schedules,
@@ -253,15 +246,7 @@ impl Work<'_> {
             .map_err(|e| store(&e))?;
         if let Some(posted) = posted.filter(|p| p.created) {
             let payload = DeltaPayload::MessageCreated(message_view(&posted.message));
-            announce_with(
-                self.db,
-                self.waker.events.as_ref(),
-                self.ctx,
-                &chat,
-                None,
-                payload,
-            )
-            .await;
+            announce_with(self.waker.events.as_ref(), self.ctx, payload).await;
         }
         let latest = self
             .db
@@ -293,15 +278,7 @@ impl Work<'_> {
             .map_err(|e| store(&e))?;
         self.consume(all).await?;
         let payload = DeltaPayload::RunUpdated(run_view(&run));
-        announce_with(
-            self.db,
-            self.waker.events.as_ref(),
-            self.ctx,
-            &chat,
-            None,
-            payload,
-        )
-        .await;
+        announce_with(self.waker.events.as_ref(), self.ctx, payload).await;
         Ok(())
     }
 }

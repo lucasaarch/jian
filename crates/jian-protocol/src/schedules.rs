@@ -64,7 +64,7 @@ pub struct CreateScheduleRequest {
     /// The IANA zone the cron is read in; `UTC` when left out.
     #[serde(default)]
     pub time_zone: Option<String>,
-    /// The conversation it is made in; it must be one the caller sees.
+    /// The conversation it is made in; it must be one of the home's.
     #[serde(default)]
     pub thread: Option<String>,
 }

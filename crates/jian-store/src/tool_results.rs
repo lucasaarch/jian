@@ -1,7 +1,7 @@
 //! What tools returned, whole, when it was too long for the model to be given all of it.
 //!
 //! A result belongs to the thread its run worked in: every call here takes that thread and finds
-//! nothing of another's. Like the other calls of the agent's runtime, these take no viewer; the
+//! nothing of another's. Like the other calls of the agent's runtime, these take no caller; the
 //! runtime names its own run's thread, never one the model names.
 //!
 //! A result is kept for [`KEPT_DAYS`] days, and a thread keeps its newest [`KEPT_PER_THREAD`]. What

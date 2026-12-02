@@ -6,6 +6,6 @@
  */
 export type SetGithubReviewAgentRequest = { 
 /**
- * An agent the person sees, or `null`.
+ * An agent of the home, or `null`.
  */
 agentId: string | null, };

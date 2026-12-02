@@ -4,10 +4,10 @@
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
-use jian_core::{MessagePart, MessageParts, ThreadKind, Visibility};
+use jian_core::{MessagePart, MessageParts, ThreadKind};
 use jian_store::{
     AgentId, KEPT_PER_THREAD, MAX_KEPT_RESULT_BYTES, NewAgent, NewThread, Quotas, RunOrigin,
-    RunState, StoreError, ThreadId, Viewer,
+    RunState, StoreError, ThreadId,
 };
 use jian_testkit::{Side, TestDb, TwoTenants};
 
@@ -15,10 +15,7 @@ async fn thread_and_agent(
     test: &TestDb,
     side: &Side,
 ) -> (jian_store::ThreadId, jian_store::AgentId) {
-    let who = Viewer {
-        account: side.admin.account_id.clone(),
-        admin: true,
-    };
+    let who = side.admin.account_id.clone();
     let agent = test
         .db
         .create_agent(
@@ -30,8 +27,6 @@ async fn thread_and_agent(
                 role: None,
                 instructions: String::new(),
                 avatar: None,
-                visibility: Visibility::Workspace,
-                viewers: Vec::new(),
             },
         )
         .await
@@ -45,7 +40,6 @@ async fn thread_and_agent(
             &NewThread {
                 kind: ThreadKind::Dm,
                 title: None,
-                members: Vec::new(),
                 agents: vec![agent.clone()],
             },
         )
@@ -375,17 +369,12 @@ async fn a_result_is_read_only_in_its_own_thread_and_by_its_own_tenant() {
 }
 
 /// What the sidebar shows: who is at work, and whose last try failed. A run that a newer one
-/// followed says nothing any more, and nobody is told of a thread they do not see.
+/// followed says nothing any more, and another tenant is told of none of them.
 #[tokio::test]
 async fn the_current_runs_are_those_still_going_and_the_last_ones_that_failed() {
     let test = TestDb::start(env!("CARGO_TARGET_TMPDIR")).await;
     let sides = TwoTenants::seed(&test.db).await;
     let (side, db) = (&sides.a, &test.db);
-    let viewer = |account: &jian_store::AccountId, admin| Viewer {
-        account: account.clone(),
-        admin,
-    };
-    let admin = viewer(&side.admin.account_id, true);
     let mut made = Vec::new();
     for ends in [
         &[None][..],
@@ -408,7 +397,7 @@ async fn the_current_runs_are_those_still_going_and_the_last_ones_that_failed() 
         }
         made.push(thread);
     }
-    let current = db.current_runs(&side.ctx, &admin).await.unwrap();
+    let current = db.current_runs(&side.ctx).await.unwrap();
     let current: Vec<_> = current.into_iter().map(|r| (r.thread, r.state)).collect();
     assert_eq!(
         current,
@@ -418,23 +407,6 @@ async fn the_current_runs_are_those_still_going_and_the_last_ones_that_failed() 
             (made[1].clone(), RunState::Failed),
         ]
     );
-    let peer = viewer(&side.peer.account_id, false);
-    assert!(db.current_runs(&side.ctx, &peer).await.unwrap().is_empty());
-    for (side, other) in [(&sides.a, &sides.b), (&sides.b, &sides.a)] {
-        let outsider = viewer(&other.admin.account_id, true);
-        assert!(
-            db.current_runs(&side.ctx, &outsider)
-                .await
-                .unwrap()
-                .is_empty()
-        );
-    }
-    let of_b = viewer(&sides.b.admin.account_id, true);
-    assert!(
-        db.current_runs(&sides.b.ctx, &of_b)
-            .await
-            .unwrap()
-            .is_empty()
-    );
+    assert!(db.current_runs(&sides.b.ctx).await.unwrap().is_empty());
     test.stop().await;
 }

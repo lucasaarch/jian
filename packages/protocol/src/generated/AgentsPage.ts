@@ -6,7 +6,7 @@ import type { AgentSummary } from "./AgentSummary";
  */
 export type AgentsPage = { 
 /**
- * The agents the caller sees, oldest first.
+ * The home's agents, oldest first.
  */
 items: Array<AgentSummary>, 
 /**

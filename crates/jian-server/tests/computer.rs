@@ -8,7 +8,7 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use futures_util::future::BoxFuture;
-use jian_core::{MessageParts, ProviderKind, ThreadKind, Visibility};
+use jian_core::{MessageParts, ProviderKind, ThreadKind};
 use jian_llm::{LlmError, Part, Provider, Request};
 use jian_server::{
     AgentRunner, Computer, HelperCommand, JobContext, JobHandler, MemoryEventBus, Model,
@@ -16,7 +16,7 @@ use jian_server::{
 };
 use jian_store::{
     Database, DatabaseSource, NewAgent, NewJob, NewMessage, NewThread, Run, RunOrigin, RunState,
-    TenantCtx, Viewer,
+    TenantCtx,
 };
 use jian_testkit::{
     FakeExecutor, FakeMachineScript, FakeProvider, Side, TestDb, TwoTenants, call, say,
@@ -70,18 +70,13 @@ impl ModelSource for Source {
 }
 
 async fn asked(test: &TestDb, side: &Side) -> Run {
-    let who = Viewer {
-        account: side.admin.account_id.clone(),
-        admin: true,
-    };
+    let who = side.admin.account_id.clone();
     let agent = NewAgent {
         name: "Mira".to_owned(),
         description: String::new(),
         role: None,
         instructions: String::new(),
         avatar: Some("bot:shape=cat&color=mint".to_owned()),
-        visibility: Visibility::Workspace,
-        viewers: Vec::new(),
     };
     let agent = test
         .db
@@ -92,7 +87,6 @@ async fn asked(test: &TestDb, side: &Side) -> Run {
     let thread = NewThread {
         kind: ThreadKind::Dm,
         title: None,
-        members: Vec::new(),
         agents: vec![agent.clone()],
     };
     let thread = test

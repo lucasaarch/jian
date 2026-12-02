@@ -30,15 +30,15 @@ use jian_protocol::mcp::{FinishMcpLoginRequest, McpLoginStart, StartMcpLoginRequ
 use jian_store::secrets::Secret;
 use jian_store::{AgentId, ConnectorScope, NewConnectorAccount};
 #[cfg(feature = "mcp-http")]
-use jian_store::{ConnectorAccount, ConnectorAccountId, TenantCtx, can_manage_connector};
+use jian_store::{ConnectorAccount, ConnectorAccountId, TenantCtx};
 
 use crate::AppState;
 use crate::auth::Principal;
 use crate::connector_accounts::view_of;
-use crate::http::{Refusal, refuse, tenant_ctx};
 #[cfg(feature = "mcp-http")]
-use crate::http::{forbidden, not_found};
-use crate::workspace::{failure, viewer};
+use crate::http::not_found;
+use crate::http::{Refusal, refuse, tenant_ctx};
+use crate::workspace::{acting, failure};
 
 fn bad(code: &str, why: &str) -> Refusal {
     refuse(StatusCode::BAD_REQUEST, code, why)
@@ -51,7 +51,7 @@ pub(crate) async fn create(
     principal: Principal,
     Json(body): Json<CreateMcpServerRequest>,
 ) -> Result<(StatusCode, Json<ConnectorAccountView>), Refusal> {
-    let viewer = viewer(&principal)?;
+    let caller = acting(&principal)?;
     let name = body.name.trim().to_owned();
     if name.is_empty() {
         return Err(bad("invalid_input", "a server needs a name"));
@@ -82,7 +82,7 @@ pub(crate) async fn create(
         .db
         .create_connector_account(
             &ctx,
-            &viewer,
+            &caller,
             &NewConnectorAccount {
                 plugin: MCP_ID.to_owned(),
                 kind: "server".to_owned(),
@@ -95,42 +95,38 @@ pub(crate) async fn create(
         .await
         .map_err(|e| failure(&e))?;
     if body.oauth {
-        let created = view_of(&app, &ctx, &account, &viewer).await?;
+        let created = view_of(&app, &ctx, &account).await?;
         return Ok((StatusCode::CREATED, Json(created)));
     }
     if let Err(why) = app.plugins.probe(&app.db, &ctx, &account).await {
         // Not kept: an account that never worked would sit in the list until someone noticed.
         app.db
-            .delete_connector_account(&ctx, &viewer, &account.id)
+            .delete_connector_account(&ctx, &account.id)
             .await
             .map_err(|e| failure(&e))?;
         return Err(bad("server_unreachable", &why));
     }
-    let created = view_of(&app, &ctx, &account, &viewer).await?;
+    let created = view_of(&app, &ctx, &account).await?;
     Ok((StatusCode::CREATED, Json(created)))
 }
 
-/// The MCP server `id`, for a member who may manage it (its creator or an admin). One they do
-/// not see, or that is not an MCP server, is a 404.
+/// The MCP server `id` and the tenant it is in. One that is not an MCP server is a 404.
 #[cfg(feature = "mcp-http")]
 async fn managed(
     app: &AppState,
     principal: &Principal,
     id: String,
-) -> Result<(ConnectorAccount, jian_store::Viewer, TenantCtx), Refusal> {
-    let viewer = viewer(principal)?;
+) -> Result<(ConnectorAccount, TenantCtx), Refusal> {
+    acting(principal)?;
     let ctx = tenant_ctx(app, &principal.tenant).await?;
     let account = app
         .db
-        .connector_account(&ctx, &viewer, &ConnectorAccountId::new(id))
+        .connector_account(&ctx, &ConnectorAccountId::new(id))
         .await
         .map_err(|e| failure(&e))?
         .filter(|account| account.plugin == MCP_ID)
         .ok_or_else(|| not_found("MCP server"))?;
-    if !can_manage_connector(&account, &viewer) {
-        return Err(forbidden("only its creator or an admin may sign in to it"));
-    }
-    Ok((account, viewer, ctx))
+    Ok((account, ctx))
 }
 
 /// `POST /v1/mcp-servers/{id}/login`: starts signing in to an OAuth server and returns the
@@ -142,7 +138,7 @@ pub(crate) async fn login_start(
     Path(id): Path<String>,
     Json(body): Json<StartMcpLoginRequest>,
 ) -> Result<Json<McpLoginStart>, Refusal> {
-    let (account, _, ctx) = managed(&app, &principal, id).await?;
+    let (account, ctx) = managed(&app, &principal, id).await?;
     let authorization_url = app
         .plugins
         .login_start(&app.db, &ctx, &account, &body.redirect_uri)
@@ -160,7 +156,7 @@ pub(crate) async fn login_finish(
     Path(id): Path<String>,
     Json(body): Json<FinishMcpLoginRequest>,
 ) -> Result<Json<ConnectorAccountView>, Refusal> {
-    let (account, viewer, ctx) = managed(&app, &principal, id).await?;
+    let (account, ctx) = managed(&app, &principal, id).await?;
     app.plugins
         .login_finish(&app.db, &ctx, &account, &body.code, &body.state)
         .await
@@ -170,5 +166,5 @@ pub(crate) async fn login_finish(
         .probe(&app.db, &ctx, &account)
         .await
         .map_err(|why| bad("server_unreachable", &why))?;
-    Ok(Json(view_of(&app, &ctx, &account, &viewer).await?))
+    Ok(Json(view_of(&app, &ctx, &account).await?))
 }

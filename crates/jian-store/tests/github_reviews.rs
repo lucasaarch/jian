@@ -3,18 +3,14 @@
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
-use jian_core::Visibility;
 use jian_store::{
-    AgentId, ConnectorAccount, ConnectorScope, Database, NewAgent, NewConnectorAccount, Viewer,
+    AccountId, AgentId, ConnectorAccount, ConnectorScope, Database, NewAgent, NewConnectorAccount,
 };
 use jian_testkit::{Side, TestDb, TwoTenants};
 use serde_json::json;
 
-fn admin(side: &Side) -> Viewer {
-    Viewer {
-        account: side.admin.account_id.clone(),
-        admin: true,
-    }
+fn admin(side: &Side) -> AccountId {
+    side.admin.account_id.clone()
 }
 
 async fn agent(db: &Database, side: &Side) -> AgentId {
@@ -27,8 +23,6 @@ async fn agent(db: &Database, side: &Side) -> AgentId {
             role: None,
             instructions: String::new(),
             avatar: None,
-            visibility: Visibility::Workspace,
-            viewers: Vec::new(),
         },
     )
     .await

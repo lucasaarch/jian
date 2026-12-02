@@ -327,7 +327,7 @@ async fn new_agent(gateway: &Gateway, token: &str) -> String {
         "POST",
         "/v1/agents",
         token,
-        Some(json!({ "name": "pear", "visibility": "workspace" })),
+        Some(json!({ "name": "pear" })),
     )
     .await;
     assert_eq!(made.0, 201, "{}", made.1);
@@ -446,21 +446,19 @@ async fn an_agent_switches_a_workspace_server_off_and_chooses_its_tools_alone() 
     .await;
     assert_eq!(every.1["tools"], Value::Null);
 
-    // A member who sees the agent reads the list, and chooses nothing.
+    // Whoever is signed in to the home reads the list and chooses too.
     let member = side.member_session.as_str();
     assert_eq!(agent_servers(&gateway, member, &a).await.len(), 1);
-    for (method, path, body) in [
-        (
-            "PUT",
-            format!("/v1/agents/{a}/mcp-servers/{docs}"),
-            Some(json!({ "enabled": true })),
-        ),
-        ("PUT", tools.clone(), Some(json!({ "tools": [] }))),
-        ("GET", tools.clone(), None),
-    ] {
-        let got = call(&gateway, method, &path, member, body).await;
-        assert_eq!(got.0, 403, "{method} {path}: {}", got.1);
-    }
+    let path = format!("/v1/agents/{a}/mcp-servers/{docs}");
+    let got = call(
+        &gateway,
+        "PUT",
+        &path,
+        member,
+        Some(json!({ "enabled": true })),
+    )
+    .await;
+    assert_eq!(got.0, 200, "{}", got.1);
     // A server that is not there, or an agent that is not, is a 404.
     for path in [
         format!("/v1/agents/{a}/mcp-servers/cna_never"),
@@ -544,10 +542,7 @@ async fn the_mcp_servers_of_an_agent_of_the_other_tenant_are_out_of_reach() {
             .db
             .create_connector_account(
                 &victim.ctx,
-                &jian_store::Viewer {
-                    account: victim.admin.account_id.clone(),
-                    admin: true,
-                },
+                &victim.admin.account_id.clone(),
                 &jian_store::NewConnectorAccount {
                     plugin: "mcp".to_owned(),
                     kind: "server".to_owned(),

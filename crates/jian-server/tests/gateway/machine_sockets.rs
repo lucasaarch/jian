@@ -3,7 +3,7 @@
 use std::time::Duration;
 
 use super::named;
-use super::support::{Client, Gateway, RawWorker, RealWorker, closed_with, dial, http_get};
+use super::support::{Client, Gateway, RawWorker, RealWorker, closed_with, dial};
 use jian_protocol::client::{
     ClientRequest, ClientResponse, DeltaPayload, ErrorCode, MachineStatus, MachineSummary, Resume,
     ServerMessage, Topic,

@@ -9,7 +9,7 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicI64, Ordering};
 
 use futures_util::future::BoxFuture;
-use jian_core::{MessagePart, MessageParts, ProviderKind, ThreadKind, Visibility};
+use jian_core::{MessagePart, MessageParts, ProviderKind, ThreadKind};
 use jian_llm::{EventStream, LlmError, Provider, Request};
 use jian_protocol::client::{Delta, DeltaPayload, Topic};
 use jian_server::{
@@ -19,7 +19,7 @@ use jian_server::{
 use jian_store::{
     AccountId, AgentEvent, AgentId, AgentModel, BudgetLimits, Database, DatabaseSource,
     LOCAL_OWNER, NewAgent, NewJob, NewMessage, NewSchedule, NewThread, Proactivity,
-    ProactivityConfig, Run, RunOrigin, RunState, TenantCtx, ThreadId, Viewer, When, Window,
+    ProactivityConfig, Run, RunOrigin, RunState, TenantCtx, ThreadId, When, Window,
 };
 use jian_testkit::{FakeExecutor, FakeMachineScript, FakeProvider, Script, TestDb, TwoTenants};
 use jian_testkit::{call, say};
@@ -79,7 +79,7 @@ struct Rig {
     waker: AgentWaker,
     runner: AgentRunner,
     clock: Arc<AtomicI64>,
-    who: Viewer,
+    who: AccountId,
     group: ThreadId,
     dm: ThreadId,
     pear: AgentId,
@@ -93,8 +93,6 @@ fn new_agent(name: &str) -> NewAgent {
         role: None,
         instructions: "Be brief.".to_owned(),
         avatar: None,
-        visibility: Visibility::Workspace,
-        viewers: Vec::new(),
     }
 }
 
@@ -111,10 +109,7 @@ impl Rig {
         let test = TestDb::start(env!("CARGO_TARGET_TMPDIR")).await;
         let tenants = TwoTenants::seed(&test.db).await;
         let a = &tenants.a;
-        let who = Viewer {
-            account: a.admin.account_id.clone(),
-            admin: true,
-        };
+        let who = a.admin.account_id.clone();
         let mut agents = Vec::new();
         for name in ["pear", "plum"] {
             let made = test.db.create_agent(&a.ctx, &who, &new_agent(name)).await;
@@ -123,7 +118,6 @@ impl Rig {
         let thread = |kind, agents: Vec<AgentId>| NewThread {
             kind,
             title: None,
-            members: Vec::new(),
             agents,
         };
         let group = test
@@ -262,7 +256,7 @@ impl Rig {
     async fn texts(&self, thread: &ThreadId) -> Vec<String> {
         let page = self
             .db()
-            .list_messages(self.ctx(), &self.who, thread, Window::Latest, 100)
+            .list_messages(self.ctx(), thread, Window::Latest, 100)
             .await
             .unwrap()
             .unwrap();
@@ -380,12 +374,7 @@ async fn a_spent_budget_costs_no_call_and_no_run_and_keeps_the_event() {
         .await;
     let sub = rig
         .bus
-        .subscribe_scoped(
-            &rig.tenants.a.id,
-            Topic::Threads,
-            Some(rig.who.account.as_str()),
-            None,
-        )
+        .subscribe(&rig.tenants.a.id, Topic::Threads, None)
         .await;
 
     rig.post(&rig.group, "first").await;
@@ -454,7 +443,7 @@ async fn wake_me_later_wakes_at_the_time_asked_on_the_test_clock() {
             rig.ctx(),
             &rig.dm,
             &rig.pear,
-            Some(&rig.who.account),
+            Some(&rig.who),
             1,
             RunOrigin::Message,
         )
@@ -524,10 +513,7 @@ async fn a_group_message_that_does_not_cite_an_agent_is_its_event_and_a_cited_on
 async fn an_event_of_one_tenant_is_never_in_the_box_of_the_other_tenants_agent() {
     let rig = Rig::new(Vec::new()).await;
     let b = &rig.tenants.b;
-    let who = Viewer {
-        account: b.admin.account_id.clone(),
-        admin: true,
-    };
+    let who = b.admin.account_id.clone();
     let owl = rig
         .db()
         .create_agent(&b.ctx, &who, &new_agent("owl"))
@@ -599,7 +585,7 @@ async fn a_wake_run_is_held_to_the_machine_quota_like_any_other() {
     assert_eq!(done.machine_ms, 60_000);
     let page = rig
         .db()
-        .list_messages(rig.ctx(), &rig.who, &rig.group, Window::Latest, 100)
+        .list_messages(rig.ctx(), &rig.group, Window::Latest, 100)
         .await
         .unwrap()
         .unwrap();
@@ -628,7 +614,7 @@ async fn a_wake_run_calls_a_machine_tool_at_once_and_never_waits_for_a_person() 
     assert_eq!(done.state, RunState::Done);
     let page = rig
         .db()
-        .list_messages(rig.ctx(), &rig.who, &rig.group, Window::Latest, 100)
+        .list_messages(rig.ctx(), &rig.group, Window::Latest, 100)
         .await
         .unwrap()
         .unwrap();
@@ -713,7 +699,7 @@ async fn a_wake_run_has_the_tools_of_its_mode_and_a_forged_call_is_refused_in_su
         // It called `shell` anyway: refused, and the run still ends with its suggestion.
         let page = rig
             .db()
-            .list_messages(rig.ctx(), &rig.who, &rig.group, Window::Latest, 100)
+            .list_messages(rig.ctx(), &rig.group, Window::Latest, 100)
             .await
             .unwrap()
             .unwrap();
@@ -738,7 +724,7 @@ async fn a_wake_run_has_the_tools_of_its_mode_and_a_forged_call_is_refused_in_su
                 rig.ctx(),
                 &rig.dm,
                 &rig.pear,
-                Some(&rig.who.account),
+                Some(&rig.who),
                 1,
                 RunOrigin::Message,
             )
@@ -799,7 +785,7 @@ async fn what_is_done_on_a_page_is_only_done_where_somebody_asked() {
             rig.ctx(),
             &rig.dm,
             &rig.pear,
-            Some(&rig.who.account),
+            Some(&rig.who),
             1,
             RunOrigin::Message,
         )
@@ -811,7 +797,7 @@ async fn what_is_done_on_a_page_is_only_done_where_somebody_asked() {
     for thread in [&rig.group, &rig.dm] {
         let page = rig
             .db()
-            .list_messages(rig.ctx(), &rig.who, thread, Window::Latest, 100)
+            .list_messages(rig.ctx(), thread, Window::Latest, 100)
             .await
             .unwrap()
             .unwrap();
@@ -872,7 +858,7 @@ async fn an_agent_that_is_off_is_not_woken_keeps_its_events_and_wakes_again_when
             rig.ctx(),
             &rig.dm,
             &rig.pear,
-            Some(&rig.who.account),
+            Some(&rig.who),
             1,
             RunOrigin::Message,
         )
@@ -959,10 +945,10 @@ impl Rig {
         format!("{:?}", self.provider.requests()[n])
     }
 
-    async fn dm_of(&self, agent: &AgentId, viewer: &Viewer) -> Vec<ThreadId> {
+    async fn dm_of(&self, agent: &AgentId) -> Vec<ThreadId> {
         let page = self
             .db()
-            .list_threads(self.ctx(), viewer, Some(agent), None, 50)
+            .list_threads(self.ctx(), Some(agent), None, 50)
             .await
             .unwrap();
         page.items
@@ -972,7 +958,7 @@ impl Rig {
             .collect()
     }
 
-    async fn schedule(&self, ctx: &TenantCtx, who: &Viewer, agent: &AgentId, name: &str) {
+    async fn schedule(&self, ctx: &TenantCtx, who: &AccountId, agent: &AgentId, name: &str) {
         let new = NewSchedule {
             name: name.to_owned(),
             instruction: format!("do {name}"),
@@ -981,7 +967,7 @@ impl Rig {
             thread: None,
         };
         self.db()
-            .create_schedule(ctx, &who.account, agent, &new, 1_000)
+            .create_schedule(ctx, who, agent, &new, 1_000)
             .await
             .unwrap();
     }
@@ -1036,10 +1022,7 @@ async fn a_round_comes_once_per_window_and_never_when_off_or_at_zero() {
 #[tokio::test]
 async fn a_round_of_the_local_owners_agent_lands_in_their_dm() {
     let rig = Rig::new(vec![decide("act", None), say("Review the invoices")]).await;
-    let owner = Viewer {
-        account: AccountId::new(LOCAL_OWNER),
-        admin: true,
-    };
+    let owner = AccountId::new(LOCAL_OWNER);
     let new = new_agent("quince");
     let made = rig.db().create_agent(rig.ctx(), &owner, &new).await;
     let quince = made.unwrap().id;
@@ -1049,7 +1032,7 @@ async fn a_round_of_the_local_owners_agent_lands_in_their_dm() {
     let at = tomorrow() + 15 * HOUR;
     assert_eq!(rig.tick_rounds(at).await, 1);
     rig.wake_round(&quince, at).await;
-    let chats = rig.dm_of(&quince, &owner).await;
+    let chats = rig.dm_of(&quince).await;
     assert_eq!(chats.len(), 1);
     assert_eq!(rig.runs(&chats[0], &quince).await.len(), 1);
 }
@@ -1069,10 +1052,7 @@ async fn a_round_shows_the_schedules_and_the_last_suggestion_and_lands_in_the_cr
         .await;
     rig.schedule(&a.ctx, &rig.who, &rig.pear, "Pear secret")
         .await;
-    let b_who = Viewer {
-        account: b.admin.account_id.clone(),
-        admin: true,
-    };
+    let b_who = b.admin.account_id.clone();
     let theirs = rig
         .db()
         .create_agent(&b.ctx, &b_who, &new_agent("plum"))
@@ -1082,11 +1062,7 @@ async fn a_round_shows_the_schedules_and_the_last_suggestion_and_lands_in_the_cr
         .await;
 
     // plum has no chat with its creator yet; the round makes it once it has something to say.
-    let member = Viewer {
-        account: a.member.account_id.clone(),
-        admin: false,
-    };
-    assert!(rig.dm_of(&rig.plum, &rig.who).await.is_empty());
+    assert!(rig.dm_of(&rig.plum).await.is_empty());
     let t0 = tomorrow() + 15 * HOUR;
     assert_eq!(rig.tick_rounds(t0).await, 1);
     rig.wake_round(&rig.plum, t0).await;
@@ -1097,9 +1073,8 @@ async fn a_round_shows_the_schedules_and_the_last_suggestion_and_lands_in_the_cr
     for leak in ["Pear secret", "Other tenant secret"] {
         assert!(!asked.contains(leak), "{leak} in {asked}");
     }
-    let chats = rig.dm_of(&rig.plum, &rig.who).await;
+    let chats = rig.dm_of(&rig.plum).await;
     assert_eq!(chats.len(), 1);
-    assert!(rig.dm_of(&rig.plum, &member).await.is_empty());
     let runs = rig.runs(&chats[0], &rig.plum).await;
     assert_eq!(runs.len(), 1);
     assert_eq!(runs[0].origin, RunOrigin::Wake);

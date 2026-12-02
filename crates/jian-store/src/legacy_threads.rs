@@ -4,15 +4,14 @@
 //! values; a row whose `legacy_id` is already there is left as it is, so a run can repeat.
 //!
 //! What the mapping decides:
-//! - A profile becomes an agent that every member sees ([`Visibility::Workspace`]), made by the
-//!   imported owner. Its model, identity and context policy have no place in the core yet.
-//! - A session becomes a direct chat of the owner and the agent. One that a channel contact points
+//! - A profile becomes an agent of the home, made by the imported owner. Its model, identity and context policy have no place in the core yet.
+//! - A session becomes a direct chat with the agent. One that a channel contact points
 //!   at becomes a `channel` thread of that agent, with the contact as an outside participant.
 //! - A message keeps its order (the old order becomes `seq`), its time and its author: the owner,
 //!   the agent, or someone outside. Its text is a text part. What has no part yet (a tool call,
 //!   reactions, the channel's own message) is kept whole in one `legacy` part.
 
-use jian_core::{MessagePart, Visibility};
+use jian_core::MessagePart;
 
 use crate::agents::AgentId;
 use crate::legacy::ImportOutcome;
@@ -108,10 +107,11 @@ impl Database {
             return Err(StoreError::InvalidImport("a profile without a name"));
         }
         let mut tx = self.begin(ctx).await?;
+        // `visibility` is read by nothing and filled only until its column is dropped.
         let done = sqlx::query(
             "INSERT INTO agents (id, name, description, instructions, avatar, visibility, \
                 created_by, created_at, updated_at, legacy_id) \
-             VALUES ($1, $2, $3, $4, $5, $6, $7, $8::timestamptz, $8::timestamptz, $9) \
+             VALUES ($1, $2, $3, $4, $5, 'workspace', $6, $7::timestamptz, $7::timestamptz, $8) \
              ON CONFLICT (legacy_id) DO NOTHING",
         )
         .bind(random_id("agt_")?)
@@ -119,7 +119,6 @@ impl Database {
         .bind(bounded(agent.summary.trim()))
         .bind(&agent.instructions)
         .bind(&agent.avatar)
-        .bind(Visibility::Workspace.as_str())
         .bind(owner.as_str())
         .bind(&agent.created_at)
         .bind(&agent.id)
@@ -178,7 +177,6 @@ impl Database {
                     thread,
                 )
                 .await?;
-                insert_participant(&mut tx, &id, &Who::Member(owner.clone())).await?;
                 insert_participant(&mut tx, &id, &Who::Agent(AgentId::new(&agent))).await?;
             }
             Some(chat) => {

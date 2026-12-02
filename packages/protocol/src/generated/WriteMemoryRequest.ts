@@ -18,6 +18,6 @@ expectedVersion: number | null,
  */
 flashHours: number | null, 
 /**
- * The thread the agent learned this in; it must be one the caller sees.
+ * The thread the agent learned this in; it must be one of the home's.
  */
 thread: string | null, };

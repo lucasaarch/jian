@@ -98,7 +98,7 @@ async fn continue_after(
     };
     if objective.state == ObjectiveState::Blocked {
         let payload = DeltaPayload::ObjectiveUpdated(objective_view(&objective));
-        announce_with(db, events, ctx, &run.thread, None, payload).await;
+        announce_with(events, ctx, payload).await;
         return Ok(());
     }
     if db.continuations(ctx, &run.thread, &run.agent).await? >= MAX_CONTINUATIONS {
@@ -115,13 +115,13 @@ async fn continue_after(
             .await?;
         if let Some(objective) = ended {
             let payload = DeltaPayload::ObjectiveUpdated(objective_view(&objective));
-            announce_with(db, events, ctx, &run.thread, None, payload).await;
+            announce_with(events, ctx, payload).await;
         }
         return Ok(());
     }
     if let Some(next) = queue_continue(db, ctx, &run.thread, &run.agent).await? {
         let payload = DeltaPayload::RunUpdated(run_view(&next));
-        announce_with(db, events, ctx, &run.thread, None, payload).await;
+        announce_with(events, ctx, payload).await;
     }
     Ok(())
 }

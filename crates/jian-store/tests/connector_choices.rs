@@ -4,19 +4,15 @@
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
-use jian_core::Visibility;
 use jian_store::{
-    AgentId, ConnectorAccount, ConnectorAccountId, ConnectorScope, Database, NewAgent,
-    NewConnectorAccount, StoreError, Viewer,
+    AccountId, AgentId, ConnectorAccount, ConnectorAccountId, ConnectorScope, Database, NewAgent,
+    NewConnectorAccount, StoreError,
 };
 use jian_testkit::{Side, TestDb, TwoTenants};
 use serde_json::json;
 
-fn admin(side: &Side) -> Viewer {
-    Viewer {
-        account: side.admin.account_id.clone(),
-        admin: true,
-    }
+fn admin(side: &Side) -> AccountId {
+    side.admin.account_id.clone()
 }
 
 async fn agent(db: &Database, side: &Side) -> AgentId {
@@ -29,8 +25,6 @@ async fn agent(db: &Database, side: &Side) -> AgentId {
             role: None,
             instructions: String::new(),
             avatar: None,
-            visibility: Visibility::Workspace,
-            viewers: Vec::new(),
         },
     )
     .await
@@ -174,7 +168,7 @@ async fn a_choice_is_limited_and_goes_with_its_account() {
     db.set_agent_connector_enabled(&side.ctx, &a, &docs.id, false)
         .await
         .unwrap();
-    db.delete_connector_account(&side.ctx, &admin(&side), &docs.id)
+    db.delete_connector_account(&side.ctx, &docs.id)
         .await
         .unwrap();
     assert!(

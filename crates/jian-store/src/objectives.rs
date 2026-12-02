@@ -1,8 +1,8 @@
 //! Objectives: what an agent works toward in a thread (one per thread and agent), and the
 //! counters the auto-continue reads to tell whether a run got anywhere.
 //!
-//! Like the other calls a run makes, these take no viewer: the routes check who may see the
-//! thread first ([`Database::can_use_thread`]).
+//! Like the other calls a run makes, these take no caller: the routes check the thread is the
+//! home's first ([`Database::can_use_thread`]).
 
 use sqlx::AssertSqlSafe;
 

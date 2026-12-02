@@ -6,7 +6,6 @@ use sqlx::postgres::PgPoolOptions;
 use sqlx::{Connection as _, PgPool};
 use tokio::sync::broadcast;
 
-use crate::audience::Audiences;
 #[cfg(feature = "embedded")]
 use crate::embedded::{EmbeddedConfig, EmbeddedPostgres};
 use crate::gate::{TenantGate, TenantLimits};
@@ -91,7 +90,6 @@ pub struct Database {
     pub(crate) blobs: Option<Arc<dyn BlobStore>>,
     pub(crate) limits: TenantLimits,
     pub(crate) gate: TenantGate,
-    pub(crate) audiences: Audiences,
     pub(crate) artifact_links: bool,
     /// The ids of the runs a stop was asked for, as this process hears of them.
     pub(crate) stops: broadcast::Sender<String>,
@@ -126,7 +124,6 @@ impl Database {
                 blobs: None,
                 limits: TenantLimits::default(),
                 gate: TenantGate::default(),
-                audiences: Audiences::default(),
                 artifact_links: false,
                 stops: broadcast::Sender::new(STOPS_HELD),
                 #[cfg(feature = "embedded")]

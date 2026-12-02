@@ -3,20 +3,22 @@
 
 use super::*;
 
-/// A direct chat of the same agent with another member of the workspace.
+/// A chat of the same agent with someone outside the home, through a channel: what is said there
+/// stays there.
 async fn private_chat(set: &Setup) -> ThreadId {
-    let other = Viewer {
-        account: set.side.member.account_id.clone(),
-        admin: false,
-    };
-    let new = NewThread {
-        kind: ThreadKind::Dm,
-        title: None,
-        members: Vec::new(),
-        agents: vec![set.agent.clone()],
-    };
-    let made = set.test.db.create_thread(&set.side.ctx, &other, &new).await;
-    made.unwrap().unwrap().id
+    let db = &set.test.db;
+    let account = db
+        .create_channel_account(&set.side.ctx, &set.owner, &set.agent, "whatsapp", None)
+        .await
+        .unwrap();
+    let chat = db.open_channel_thread(
+        &set.side.ctx,
+        &account,
+        "551100000001",
+        "a chat",
+        ("551100000001", "Someone"),
+    );
+    chat.await.unwrap()
 }
 
 async fn keep(set: &Setup, key: &str, content: &str, at: Option<&ThreadId>) {
@@ -92,7 +94,7 @@ async fn what_is_remembered_is_recalled_by_key_and_by_words_and_forgotten() {
     set.test.stop().await;
 }
 
-/// The key of what another person said in private is taken, and that is all that shows of it.
+/// The key of what someone said in a channel's chat is taken, and that is all that shows of it.
 #[tokio::test]
 async fn a_memory_of_another_private_chat_is_not_read_changed_or_forgotten() {
     let set = setup().await;
@@ -155,18 +157,26 @@ async fn what_a_person_wrote_is_recalled_and_not_changed_from_a_conversation() {
     set.test.stop().await;
 }
 
-/// A memory changed in a conversation is of that conversation's people from then on: what was
-/// learned in a group and completed in a private chat does not go back to the group.
+/// A memory changed in a conversation is of those in it from then on: what was learned in a group
+/// and completed in a direct chat does not go back to the group, where another agent hears.
 #[tokio::test]
 async fn what_is_written_over_in_private_stays_there() {
     let set = setup().await;
+    let other = jian_store::NewAgent {
+        name: "plum".to_owned(),
+        description: String::new(),
+        role: None,
+        instructions: String::new(),
+        avatar: None,
+    };
+    let other = set.test.db.create_agent(&set.side.ctx, &set.owner, &other);
+    let other = other.await.unwrap().id;
     let new = NewThread {
         kind: ThreadKind::Group,
         title: None,
-        members: vec![set.side.member.account_id.clone()],
-        agents: vec![set.agent.clone()],
+        agents: vec![set.agent.clone(), other],
     };
-    let made = set.test.db.create_thread(&set.side.ctx, &set.viewer, &new);
+    let made = set.test.db.create_thread(&set.side.ctx, &set.owner, &new);
     let group = made.await.unwrap().unwrap().id;
     keep(&set, "trip", "to Lisbon", Some(&group)).await;
     let change = json!({ "key": "trip", "content": "to Lisbon, and it is a surprise" });
@@ -191,7 +201,7 @@ async fn the_memory_tools_reach_no_memory_of_another_tenant() {
     let Setup {
         test,
         side,
-        viewer,
+        owner,
         agent,
         thread,
         run,
@@ -215,7 +225,7 @@ async fn the_memory_tools_reach_no_memory_of_another_tenant() {
     let one = Setup {
         test: two.test,
         side,
-        viewer,
+        owner,
         agent,
         thread,
         run,

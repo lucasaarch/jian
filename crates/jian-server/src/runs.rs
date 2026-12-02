@@ -1,7 +1,7 @@
 //! Runs of an agent in a thread: `/v1/threads/{id}/runs*`.
 //!
-//! Anyone who sees a thread but is not in it gets 403, and anyone who does not see it gets 404,
-//! so a thread's runs say nothing of themselves to people outside it. A run is a job of the
+//! A thread the home does not have is a 404, and starting or stopping a run in a channel's
+//! conversation is a 403. A run is a job of the
 //! queue ([`crate::RUN_KIND`]); these routes only record it and ask it to stop. Nothing in a
 //! run waits for a person to allow it.
 
@@ -13,8 +13,8 @@ use jian_protocol::runs::{
     ActivityKind, AgentActivity, RunStateView, RunView, RunsPage, StartRunRequest,
 };
 use jian_store::{
-    AgentId, JobState, NewJob, Run, RunOrigin, RunState, StoreError, TenantCtx, ThreadId, Viewer,
-    Who, Window,
+    AccountId, AgentId, JobState, NewJob, Run, RunOrigin, RunState, StoreError, TenantCtx,
+    ThreadId, Window,
 };
 use serde_json::json;
 
@@ -23,7 +23,7 @@ use crate::auth::Principal;
 use crate::http::{Refusal, forbidden, not_found, refuse, tenant_ctx};
 use crate::run_job::RUN_KIND;
 use crate::subagents::report_back;
-use crate::workspace::{announce, failure, viewer};
+use crate::workspace::{acting, announce, failure};
 use jian_runtime::THREAD_COMPACT_KIND;
 
 /// How many runs the list shows.
@@ -61,44 +61,41 @@ pub(crate) fn bad(why: &str) -> Refusal {
     refuse(StatusCode::BAD_REQUEST, "invalid_input", why)
 }
 
-/// The viewer must be in the thread: 404 when they do not see it, 403 when they only see it.
-pub(crate) async fn member(
+/// The thread must exist (404) and be one the owner writes in (403 for a channel's
+/// conversation, which is between its agent and the people outside).
+pub(crate) async fn writable(
     app: &AppState,
     ctx: &TenantCtx,
-    viewer: &Viewer,
     thread: &ThreadId,
 ) -> Result<(), Refusal> {
     match app
         .db
-        .can_use_thread(ctx, viewer, thread)
+        .can_use_thread(ctx, thread)
         .await
         .map_err(|e| failure(&e))?
     {
         None => Err(not_found("thread")),
-        Some(false) => Err(forbidden("only a member of the thread may do this")),
+        Some(false) => Err(forbidden(
+            "a channel's conversation is read here, not written in",
+        )),
         Some(true) => Ok(()),
     }
 }
 
-/// The agent must be one of the thread's participants.
+/// The agent must be in the thread.
 pub(crate) async fn agent_in_thread(
     app: &AppState,
     ctx: &TenantCtx,
-    viewer: &Viewer,
     thread: &ThreadId,
     agent: &AgentId,
 ) -> Result<(), Refusal> {
     let found = app
         .db
-        .thread(ctx, viewer, thread)
+        .thread(ctx, thread)
         .await
         .map_err(|e| failure(&e))?
         .ok_or_else(|| not_found("thread"))?;
-    if found
-        .participants
-        .iter()
-        .any(|p| matches!(&p.who, Who::Agent(a) if a == agent))
-    {
+    if found.agents.contains(agent) {
         Ok(())
     } else {
         Err(bad("that agent is not in the thread"))
@@ -106,14 +103,7 @@ pub(crate) async fn agent_in_thread(
 }
 
 pub(crate) async fn announce_run(app: &AppState, ctx: &TenantCtx, run: &Run) {
-    announce(
-        app,
-        ctx,
-        &run.thread,
-        None,
-        DeltaPayload::RunUpdated(run_view(run)),
-    )
-    .await;
+    announce(app, ctx, DeltaPayload::RunUpdated(run_view(run))).await;
 }
 
 /// `POST /v1/threads/{id}/runs`: 202 with a new run, 200 with the one already active.
@@ -123,15 +113,15 @@ pub(crate) async fn start(
     Path(id): Path<String>,
     Json(body): Json<StartRunRequest>,
 ) -> Result<(StatusCode, Json<RunView>), Refusal> {
-    let viewer = viewer(&principal)?;
+    let caller = acting(&principal)?;
     let ctx = tenant_ctx(&app, &principal.tenant).await?;
     let thread_id = ThreadId::new(id);
-    member(&app, &ctx, &viewer, &thread_id).await?;
+    writable(&app, &ctx, &thread_id).await?;
     let agent = AgentId::new(body.agent_id);
-    agent_in_thread(&app, &ctx, &viewer, &thread_id, &agent).await?;
+    agent_in_thread(&app, &ctx, &thread_id, &agent).await?;
     let latest = app
         .db
-        .list_messages(&ctx, &viewer, &thread_id, Window::Latest, 1)
+        .list_messages(&ctx, &thread_id, Window::Latest, 1)
         .await
         .map_err(|e| failure(&e))?
         .and_then(|page| page.items.last().map(|m| m.seq))
@@ -142,7 +132,7 @@ pub(crate) async fn start(
             &ctx,
             &thread_id,
             &agent,
-            Some(&viewer.account),
+            Some(&caller),
             latest,
             RunOrigin::Message,
         )
@@ -178,12 +168,12 @@ pub(crate) async fn compact(
     Path(id): Path<String>,
     Json(body): Json<StartRunRequest>,
 ) -> Result<StatusCode, Refusal> {
-    let viewer = viewer(&principal)?;
+    acting(&principal)?;
     let ctx = tenant_ctx(&app, &principal.tenant).await?;
     let thread_id = ThreadId::new(id);
-    member(&app, &ctx, &viewer, &thread_id).await?;
+    writable(&app, &ctx, &thread_id).await?;
     let agent = AgentId::new(body.agent_id);
-    agent_in_thread(&app, &ctx, &viewer, &thread_id, &agent).await?;
+    agent_in_thread(&app, &ctx, &thread_id, &agent).await?;
     let last = app
         .db
         .last_seq(&ctx, &thread_id)
@@ -207,7 +197,7 @@ pub(crate) async fn compact(
     // The job says how it goes. One that is over says no more.
     if !queued.created && queued.job.state == JobState::Done {
         let nothing = activity_of(&agent, &thread_id, ActivityKind::NothingToSummarize);
-        announce(&app, &ctx, &thread_id, None, nothing).await;
+        announce(&app, &ctx, nothing).await;
     }
     Ok(StatusCode::ACCEPTED)
 }
@@ -233,35 +223,35 @@ async fn set_going(
     Ok(())
 }
 
-/// The run that answers the viewer's message `seq`: the one it was given before, the one at work
+/// The run that answers the caller's message `seq`: the one it was given before, the one at work
 /// in the thread, or a new one.
 pub(crate) async fn answer(
     app: &AppState,
     ctx: &TenantCtx,
-    viewer: &Viewer,
+    caller: &AccountId,
     thread: &ThreadId,
     agent: &AgentId,
     seq: i64,
 ) -> Result<Run, StoreError> {
     let (run, created) = app
         .db
-        .answer_message(ctx, thread, agent, &viewer.account, seq)
+        .answer_message(ctx, thread, agent, caller, seq)
         .await?;
     set_going(app, ctx, &run, created).await?;
     Ok(run)
 }
 
-/// `GET /v1/threads/{id}/runs`: the newest runs, to anyone who sees the thread.
+/// `GET /v1/threads/{id}/runs`: the newest runs.
 pub(crate) async fn list(
     State(app): State<AppState>,
     principal: Principal,
     Path(id): Path<String>,
 ) -> Result<Json<RunsPage>, Refusal> {
-    let viewer = viewer(&principal)?;
+    acting(&principal)?;
     let ctx = tenant_ctx(&app, &principal.tenant).await?;
     let thread = ThreadId::new(id);
     app.db
-        .can_use_thread(&ctx, &viewer, &thread)
+        .can_use_thread(&ctx, &thread)
         .await
         .map_err(|e| failure(&e))?
         .ok_or_else(|| not_found("thread"))?;
@@ -281,13 +271,9 @@ pub(crate) async fn current(
     State(app): State<AppState>,
     principal: Principal,
 ) -> Result<Json<RunsPage>, Refusal> {
-    let viewer = viewer(&principal)?;
+    acting(&principal)?;
     let ctx = tenant_ctx(&app, &principal.tenant).await?;
-    let runs = app
-        .db
-        .current_runs(&ctx, &viewer)
-        .await
-        .map_err(|e| failure(&e))?;
+    let runs = app.db.current_runs(&ctx).await.map_err(|e| failure(&e))?;
     Ok(Json(RunsPage {
         items: runs.iter().map(run_view).collect(),
     }))
@@ -299,10 +285,10 @@ pub(crate) async fn stop(
     principal: Principal,
     Path((id, run_id)): Path<(String, String)>,
 ) -> Result<Json<RunView>, Refusal> {
-    let viewer = viewer(&principal)?;
+    acting(&principal)?;
     let ctx = tenant_ctx(&app, &principal.tenant).await?;
     let thread = ThreadId::new(id);
-    member(&app, &ctx, &viewer, &thread).await?;
+    writable(&app, &ctx, &thread).await?;
     let run = app
         .db
         .request_run_stop(&ctx, &thread, &run_id)

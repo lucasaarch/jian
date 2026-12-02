@@ -1,10 +1,10 @@
 //! What a reader of an artifact's link may do:
 //! `GET /v1/public/artifacts/{token}` and `POST /v1/public/artifacts/{token}/unlock`.
 //!
-//! Every artifact has a link, and what opens it depends on its visibility. `owner`, `members` and
-//! `workspace` open only for a member signed in to this Jian who sees the artifact: no sign-in is
-//! a 401 that says nothing of the artifact, and a member who does not see it gets the same 404 as
-//! a link that never was. `external` opens for anyone; with a password it answers 401
+//! Every artifact has a link, and what opens it depends on its visibility. `owner` opens only for
+//! whoever is signed in to the artifact's home: no sign-in is a 401 that says nothing of the
+//! artifact, and a sign-in to another home gets the same 404 as a link that never was. `external`
+//! opens for anyone; with a password it answers 401
 //! `password_required` and says nothing else (not even the title) until the reader unlocks it
 //! and sends the pass back in its cookie. A token that is malformed, unknown or replaced is the
 //! same 404 as all of those.
@@ -34,7 +34,7 @@ use crate::artifact_pass::{from_headers, issue, set_cookie, valid};
 use crate::artifact_share::link_path;
 use crate::auth::{Address, AuthRejection, Principal};
 use crate::http::{Refusal, not_found, refuse, throttle};
-use crate::workspace::viewer;
+use crate::workspace::acting;
 
 /// The seconds since the epoch, which is what a pass counts in.
 pub(crate) fn now_secs() -> u64 {
@@ -92,10 +92,10 @@ pub(crate) async fn readable(
         if principal.tenant != *link.tenant.id() {
             return Err(not_found("link"));
         }
-        let viewer = viewer(&principal).map_err(|_| not_found("link"))?;
+        let caller = acting(&principal).map_err(|_| not_found("link"))?;
         let sees = app
             .db
-            .artifact(&link.tenant, ArtifactActor::Member(&viewer), &link.artifact)
+            .artifact(&link.tenant, ArtifactActor::Member(&caller), &link.artifact)
             .await
             .map_err(|e| crate::http::internal(&e))?;
         if sees.is_none() {

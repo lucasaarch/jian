@@ -1,12 +1,11 @@
-//! The folders the workspace keeps artifacts in. Flat and shared by every member, like a project
-//! is; deleting one only takes its artifacts out of it (they stay, unfiled).
+//! The folders the home keeps artifacts in. Flat, like a project is; deleting one only takes its artifacts out of it (they stay, unfiled).
 
 use sqlx::AssertSqlSafe;
 
 use crate::agents::clean;
 use crate::machines::iso;
-use crate::tokens::{random_id, subject_id};
-use crate::{Database, StoreError, TenantCtx, Viewer};
+use crate::tokens::{AccountId, random_id, subject_id};
+use crate::{Database, StoreError, TenantCtx};
 
 subject_id! {
     /// A folder of artifacts.
@@ -60,11 +59,11 @@ fn clean_name(name: &str) -> Result<String, StoreError> {
 }
 
 impl Database {
-    /// Makes a folder.
+    /// Makes a folder of `maker`'s.
     pub async fn create_artifact_folder(
         &self,
         ctx: &TenantCtx,
-        viewer: &Viewer,
+        maker: &AccountId,
         name: &str,
     ) -> Result<ArtifactFolder, StoreError> {
         const ACTION: &str = "create an artifact folder";
@@ -84,7 +83,7 @@ impl Database {
         )))
         .bind(&id)
         .bind(&name)
-        .bind(viewer.account.as_str())
+        .bind(maker.as_str())
         .fetch_one(&mut *tx)
         .await
         .map_err(StoreError::query(ACTION))?;
@@ -124,12 +123,10 @@ impl Database {
         Ok(row.map(folder_of))
     }
 
-    /// Renames a folder: its maker or an admin. `None` for one that is not there;
-    /// [`StoreError::Denied`] for anyone else.
+    /// Renames a folder. `None` for one that is not there.
     pub async fn rename_artifact_folder(
         &self,
         ctx: &TenantCtx,
-        viewer: &Viewer,
         id: &ArtifactFolderId,
         name: &str,
     ) -> Result<Option<ArtifactFolder>, StoreError> {
@@ -137,7 +134,6 @@ impl Database {
         let Some(folder) = self.artifact_folder(ctx, id).await? else {
             return Ok(None);
         };
-        Self::may_change_folder(&folder, viewer)?;
         let mut tx = self.begin(ctx).await?;
         sqlx::query("UPDATE artifact_folders SET name = $2 WHERE id = $1")
             .bind(id.as_str())
@@ -151,18 +147,15 @@ impl Database {
         Ok(Some(ArtifactFolder { name, ..folder }))
     }
 
-    /// Deletes a folder, leaving its artifacts unfiled. Who may and what `false` means, as for
-    /// [`rename_artifact_folder`](Self::rename_artifact_folder).
+    /// Deletes a folder, leaving its artifacts unfiled. `false` for one that is not there.
     pub async fn delete_artifact_folder(
         &self,
         ctx: &TenantCtx,
-        viewer: &Viewer,
         id: &ArtifactFolderId,
     ) -> Result<bool, StoreError> {
-        let Some(folder) = self.artifact_folder(ctx, id).await? else {
+        if self.artifact_folder(ctx, id).await?.is_none() {
             return Ok(false);
-        };
-        Self::may_change_folder(&folder, viewer)?;
+        }
         let mut tx = self.begin(ctx).await?;
         sqlx::query("DELETE FROM artifact_folders WHERE id = $1")
             .bind(id.as_str())
@@ -173,15 +166,5 @@ impl Database {
             .await
             .map_err(StoreError::query("delete an artifact folder"))?;
         Ok(true)
-    }
-
-    fn may_change_folder(folder: &ArtifactFolder, viewer: &Viewer) -> Result<(), StoreError> {
-        if viewer.admin || folder.created_by == viewer.account.as_str() {
-            Ok(())
-        } else {
-            Err(StoreError::Denied(
-                "only who made a folder or an admin may change it",
-            ))
-        }
     }
 }

@@ -13,7 +13,7 @@ use axum::http::{HeaderMap, Uri};
 use axum::response::{IntoResponse, Response};
 use jian_core::MessagePart;
 use jian_server::{PublicUrl, Settings};
-use jian_store::{AgentId, ConnectorAccountId, ThreadId, Viewer, Window};
+use jian_store::{AgentId, ConnectorAccountId, ThreadId, Window};
 use serde_json::{Value, json};
 
 use super::accounts::{open_settings, start};
@@ -177,13 +177,6 @@ fn state_of(started: &Value) -> String {
     state.unwrap().1.into_owned()
 }
 
-fn viewer(side: &jian_testkit::Side) -> Viewer {
-    Viewer {
-        account: side.admin.account_id.clone(),
-        admin: true,
-    }
-}
-
 async fn listed(gateway: &Gateway, token: &str) -> Value {
     call(gateway, "GET", "/v1/connector-accounts", token, None)
         .await
@@ -315,11 +308,7 @@ async fn a_workspace_of_linear_is_kept_once_per_name_signed_in_with_its_state_an
     // The account now knows which Linear workspace it is, and the token was used to ask.
     let stored = gateway
         .db
-        .connector_account(
-            &tenants.a.ctx,
-            &viewer(&tenants.a),
-            &ConnectorAccountId::new(&id),
-        )
+        .connector_account(&tenants.a.ctx, &ConnectorAccountId::new(&id))
         .await
         .unwrap()
         .unwrap();
@@ -360,13 +349,7 @@ async fn a_workspace_of_linear_is_kept_once_per_name_signed_in_with_its_state_an
 async fn first_message(gateway: &Gateway, side: &jian_testkit::Side, thread: &str) -> String {
     let page = gateway
         .db
-        .list_messages(
-            &side.ctx,
-            &viewer(side),
-            &ThreadId::new(thread),
-            Window::Latest,
-            10,
-        )
+        .list_messages(&side.ctx, &ThreadId::new(thread), Window::Latest, 10)
         .await
         .unwrap()
         .unwrap();

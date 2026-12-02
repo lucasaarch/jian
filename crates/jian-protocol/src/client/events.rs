@@ -10,7 +10,7 @@ use crate::projects::{ProjectFileChange, ProjectGone, ProjectThreadChange, Proje
 use crate::runs::{AgentActivity, RunDelta, RunView};
 use crate::skills::{SkillGone, SkillSummary};
 use crate::subagents::SubagentView;
-use crate::threads::{MessageView, ParticipantChange, ThreadSummary};
+use crate::threads::{MessageView, ThreadSummary};
 use crate::wake::WakeHeldView;
 
 /// What a client can subscribe to. One topic today; each domain adds its own with its issue.
@@ -20,17 +20,13 @@ use crate::wake::WakeHeldView;
 pub enum Topic {
     /// Machines being made, revoked, connecting and disconnecting.
     Machines,
-    /// The threads the client is in: their messages, who comes and goes, and their changes. A
-    /// client hears only about threads it sees, so each client has a numbering of its own.
+    /// The home's threads: their messages and their changes.
     Threads,
-    /// The projects the client sees: their changes, files and threads. A client hears only about
-    /// projects it sees, so each client has a numbering of its own.
+    /// The home's projects: their changes, files and threads.
     Projects,
-    /// The artifacts the client sees (those of its threads and projects): made, changed, given a
-    /// new version or deleted. Each client has a numbering of its own.
+    /// The home's artifacts: made, changed, given a new version or deleted.
     Artifacts,
-    /// The workspace's skill library: members adding, changing and removing skills. Everyone
-    /// sees the whole library, so every client has the same numbering.
+    /// The home's skill library: skills added, changed and removed.
     Skills,
 }
 
@@ -68,16 +64,10 @@ pub enum DeltaPayload {
     /// A thread's title or last message changed, or it was just made: its state now.
     #[serde(rename = "thread.updated")]
     ThreadUpdated(ThreadSummary),
-    /// Someone joined a thread.
-    #[serde(rename = "participant.joined")]
-    ParticipantJoined(ParticipantChange),
-    /// Someone left a thread. The one who left hears it too, and then no more of that thread.
-    #[serde(rename = "participant.left")]
-    ParticipantLeft(ParticipantChange),
-    /// A project was made or changed: its state now, as the client sees it.
+    /// A project was made or changed: its state now.
     #[serde(rename = "project.updated")]
     ProjectUpdated(ProjectView),
-    /// A project was deleted, or the client no longer sees it.
+    /// A project was deleted.
     #[serde(rename = "project.deleted")]
     ProjectDeleted(ProjectGone),
     /// A file was added to a project.
@@ -98,11 +88,11 @@ pub enum DeltaPayload {
     /// An artifact got a new version, or a member's save rewrote the latest.
     #[serde(rename = "artifact.version")]
     ArtifactVersion(ArtifactVersioned),
-    /// An artifact was deleted, or the client no longer sees it.
+    /// An artifact was deleted.
     #[serde(rename = "artifact.deleted")]
     ArtifactDeleted(ArtifactGone),
-    /// An agent is writing an artifact in a thread of the client. Sent to the thread's audience,
-    /// before the artifact exists; not replayed.
+    /// An agent is writing an artifact in a thread of the home. Sent on the threads topic, before
+    /// the artifact exists; not replayed.
     #[serde(rename = "artifact.writing")]
     ArtifactWriting(ArtifactWriting),
     /// A library skill was made, changed or imported: its state now.

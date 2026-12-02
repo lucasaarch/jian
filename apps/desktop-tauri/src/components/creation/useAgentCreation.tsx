@@ -110,8 +110,6 @@ export function useAgentCreation({
         role: role.id,
         instructions: null,
         avatar: draft.avatar,
-        visibility: 'private',
-        viewers: [],
       });
       setAgent(made);
       created.current = made;

@@ -33,16 +33,16 @@ use jian_protocol::github::{
 use jian_store::secrets::Secret;
 use jian_store::{
     ConnectorAccount, ConnectorAccountId, ConnectorScope, NewConnectorAccount, TenantCtx,
-    can_manage_connector, connector_secret_owner,
+    connector_secret_owner,
 };
 
 use crate::AppState;
 use crate::auth::Principal;
 use crate::connector_accounts::view;
 use crate::github::{check_review_agent, keep_installation, scope_of};
-use crate::http::{Refusal, forbidden, not_found, refuse, tenant_ctx};
+use crate::http::{Refusal, not_found, refuse, tenant_ctx};
 use crate::public_url::PublicUrl;
-use crate::workspace::{failure, viewer};
+use crate::workspace::{acting, failure};
 
 fn bad(code: &str, why: &str) -> Refusal {
     refuse(StatusCode::BAD_REQUEST, code, why)
@@ -97,28 +97,21 @@ fn is_login(text: &str) -> bool {
         && text.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-')
 }
 
-/// The account of an App the person sees; one that may only be changed by its creator or an admin
-/// when `manage` is set.
+/// The account of an App of the home.
 async fn app_account(
     app: &AppState,
     principal: &Principal,
     id: &str,
-    manage: bool,
 ) -> Result<(TenantCtx, ConnectorAccount), Refusal> {
-    let viewer = viewer(principal)?;
+    acting(principal)?;
     let ctx = tenant_ctx(app, &principal.tenant).await?;
     let account = app
         .db
-        .connector_account(&ctx, &viewer, &ConnectorAccountId::new(id))
+        .connector_account(&ctx, &ConnectorAccountId::new(id))
         .await
         .map_err(|e| failure(&e))?
         .filter(|account| account.plugin == GITHUB_ID && account.kind == KIND_APP)
         .ok_or_else(|| not_found("app"))?;
-    if manage && !can_manage_connector(&account, &viewer) {
-        return Err(forbidden(
-            "only its creator or an admin may change this App",
-        ));
-    }
     Ok((ctx, account))
 }
 
@@ -139,7 +132,7 @@ pub(crate) async fn manifest_form(
     principal: Principal,
     Json(body): Json<GithubManifestRequest>,
 ) -> Result<Json<GithubManifestView>, Refusal> {
-    viewer(&principal)?;
+    acting(&principal)?;
     let public = public_url(&app)?;
     let api_base = api_base_of(body.api_base.as_deref())?;
     let owner = body.owner.as_deref().filter(|owner| !owner.is_empty());
@@ -178,7 +171,7 @@ pub(crate) async fn create(
     principal: Principal,
     Json(body): Json<CreateGithubAppRequest>,
 ) -> Result<(StatusCode, Json<ConnectorAccountView>), Refusal> {
-    let viewer = viewer(&principal)?;
+    let caller = acting(&principal)?;
     public_url(&app)?;
     let name = body.name.trim().to_owned();
     if name.is_empty() {
@@ -218,7 +211,7 @@ pub(crate) async fn create(
         .db
         .create_connector_account(
             &ctx,
-            &viewer,
+            &caller,
             &NewConnectorAccount {
                 plugin: GITHUB_ID.to_owned(),
                 kind: KIND_APP.to_owned(),
@@ -230,7 +223,7 @@ pub(crate) async fn create(
         )
         .await
         .map_err(|e| failure(&e))?;
-    Ok((StatusCode::CREATED, Json(view(&account, &viewer))))
+    Ok((StatusCode::CREATED, Json(view(&account))))
 }
 
 /// `GET /v1/github/apps/{id}`: the App as GitHub has it now.
@@ -239,7 +232,7 @@ pub(crate) async fn get(
     principal: Principal,
     Path(id): Path<String>,
 ) -> Result<Json<GithubAppView>, Refusal> {
-    let (ctx, account) = app_account(&app, &principal, &id, false).await?;
+    let (ctx, account) = app_account(&app, &principal, &id).await?;
     let info = app
         .plugins
         .github_app(&app.db, &ctx, &account)
@@ -300,7 +293,7 @@ pub(crate) async fn set_up_webhook(
                 "this workspace has no address GitHub can call",
             )
         })?;
-    let (ctx, account) = app_account(&app, &principal, &id, true).await?;
+    let (ctx, account) = app_account(&app, &principal, &id).await?;
     let info = app
         .plugins
         .github_app(&app.db, &ctx, &account)
@@ -333,13 +326,13 @@ pub(crate) async fn install(
     Path(id): Path<String>,
     Json(body): Json<CreateGithubAppInstallationRequest>,
 ) -> Result<(StatusCode, Json<ConnectorAccountView>), Refusal> {
-    let viewer = viewer(&principal)?;
-    let (ctx, account) = app_account(&app, &principal, &id, false).await?;
+    let caller = acting(&principal)?;
+    let (ctx, account) = app_account(&app, &principal, &id).await?;
     let name = body.name.trim().to_owned();
     if name.is_empty() {
         return Err(bad("invalid_input", "an installation needs a name"));
     }
-    check_review_agent(&app, &ctx, &viewer, body.review_agent.as_deref()).await?;
+    check_review_agent(&app, &ctx, body.review_agent.as_deref()).await?;
     let secret = app
         .db
         .connector_account_secret(&ctx, &account.id)
@@ -368,7 +361,7 @@ pub(crate) async fn install(
     keep_installation(
         &app,
         &ctx,
-        &viewer,
+        &caller,
         (name, scope_of(body.scope), config, secret),
     )
     .await

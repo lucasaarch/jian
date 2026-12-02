@@ -66,13 +66,11 @@
 //!
 //! # Agents, threads and messages
 //!
-//! The workspace of people and agents ([`Database::create_agent`], [`Database::create_thread`],
-//! [`Database::post_message`]). Who sees an agent and who sees a thread is each decided in one
-//! place (see the `agents` and `threads` modules' notes), and what a caller may not see is
-//! `None`, never an error that says it exists. Only a [`Viewer`] built from a member's token
-//! reaches these calls. A message written to a thread with an agent in it reaches the
-//! [`ThreadObserver`]; a group message also writes the agents' events (the `agent_events` module)
-//! in its own transaction.
+//! A home's agents and the conversations its owner has with them ([`Database::create_agent`],
+//! [`Database::create_thread`], [`Database::post_message`]). Whoever is signed in to the home sees
+//! everything in it: nothing here is scoped to one person, and a tenant's schema is the only wall.
+//! A message written to a thread with an agent in it reaches the [`ThreadObserver`]; a group
+//! message also writes the agents' events (the `agent_events` module) in its own transaction.
 //!
 //! # Migrations and schema versions
 //!
@@ -127,14 +125,12 @@ mod accounts;
 mod agent_config;
 mod agent_events;
 mod agents;
-mod artifact_audience;
 mod artifact_edits;
 mod artifact_folders;
 mod artifact_password;
 mod artifact_sharing;
 mod artifacts;
 mod attachments;
-mod audience;
 mod backup;
 mod blobs;
 mod channel_session;
@@ -151,7 +147,6 @@ mod error;
 mod gate;
 mod github_reviews;
 mod github_threads;
-mod grants;
 mod identity_links;
 mod imports;
 mod invites;
@@ -214,8 +209,7 @@ pub use agent_events::{
 };
 pub use agents::{
     Agent, AgentId, AgentPatch, MAX_AGENT_AVATAR_BYTES, MAX_AGENT_DESCRIPTION_CHARS,
-    MAX_AGENT_INSTRUCTIONS_CHARS, MAX_AGENT_NAME_CHARS, MAX_AGENT_VIEWERS, NewAgent, Viewer,
-    can_manage_agent,
+    MAX_AGENT_INSTRUCTIONS_CHARS, MAX_AGENT_NAME_CHARS, NewAgent,
 };
 pub use artifact_folders::{
     ArtifactFolder, ArtifactFolderId, MAX_ARTIFACT_FOLDER_NAME_CHARS, MAX_ARTIFACT_FOLDERS,
@@ -225,8 +219,7 @@ pub use artifact_password::{
     is_artifact_password_hash,
 };
 pub use artifact_sharing::{
-    ArtifactShare, ArtifactVisibility, MAX_ARTIFACT_MEMBERS, PUBLIC_TOKEN_LEN, PublicArtifact,
-    PublicLink,
+    ArtifactShare, ArtifactVisibility, PUBLIC_TOKEN_LEN, PublicArtifact, PublicLink,
 };
 pub use artifacts::{
     Artifact, ArtifactActor, ArtifactAuthor, ArtifactFilter, ArtifactId, ArtifactVersion,
@@ -244,8 +237,7 @@ pub use checkpoints::{Checkpoint, HistoryRow, MAX_HISTORY_PAGE, PersonWords};
 pub use connector_choices::{ConnectorChoice, MAX_CHOSEN_TOOL_CHARS, MAX_CHOSEN_TOOLS};
 pub use connectors::{
     ConnectorAccount, ConnectorAccountId, ConnectorAccountPatch, ConnectorScope, LegacyConnector,
-    MAX_CONNECTOR_AGENTS, MAX_CONNECTOR_NAME_CHARS, NewConnectorAccount, can_manage_connector,
-    connector_secret_owner,
+    MAX_CONNECTOR_AGENTS, MAX_CONNECTOR_NAME_CHARS, NewConnectorAccount, connector_secret_owner,
 };
 pub use credentials::{CredentialKind, PasswordCredential};
 pub use database::{Database, DatabaseHealth, DatabaseSource, DatabaseUrl};
@@ -253,7 +245,6 @@ pub use devices::Device;
 pub use error::StoreError;
 pub use gate::{TenantLimits, TenantTx};
 pub use github_threads::GithubThreadLink;
-pub use grants::{GRANTS, MemberGrant};
 pub use identity_links::{Asked, LinkRequest};
 pub use imports::{ImportMarker, ImportResult, ImportStatus};
 pub use invites::{
@@ -303,7 +294,7 @@ pub use project_repos::{
 pub use project_threads::ProjectContext;
 pub use projects::{
     MAX_PROJECT_DESCRIPTION_CHARS, MAX_PROJECT_INSTRUCTIONS_CHARS, MAX_PROJECT_NAME_CHARS,
-    NewProject, Project, ProjectId, ProjectPatch, ThreadMove, can_manage_project,
+    NewProject, Project, ProjectId, ProjectPatch, ThreadMove,
 };
 pub use providers::{
     LegacyProvider, MAX_ACCOUNTS, MAX_LABEL_CHARS, NewProviderAccount, ProviderAccount,
@@ -326,7 +317,7 @@ pub use sessions::{LoginCandidate, NewSession};
 pub use skills::{
     AgentSkills, MAX_LIBRARY_SKILLS, MAX_SKILL_NAME_CHARS, MAX_SKILL_REQUIRED_TOOLS,
     MAX_SKILL_TOOL_CHARS, Skill, SkillDraft, SkillId, SkillSource, SkillText, SkillVersion,
-    can_manage_skill, text_problem as skill_text_problem, valid_skill_name,
+    text_problem as skill_text_problem, valid_skill_name,
 };
 pub use slots::{
     HeldSlot, InstanceId, SLOT_COUNT, SlotClaim, SlotId, SlotOptions, SlotRow, slot_of,
@@ -336,8 +327,7 @@ pub use tenant::{TenantCtx, TenantId};
 pub use tenants::TenantStatus;
 pub use thread_machines::ThreadMachine;
 pub use threads::{
-    ChannelOrigin, MAX_PARTICIPANTS, MAX_THREAD_TITLE_CHARS, NewThread, Participant, Thread,
-    ThreadId, Who,
+    ChannelOrigin, MAX_PARTICIPANTS, MAX_THREAD_TITLE_CHARS, NewThread, Thread, ThreadId,
 };
 pub use tokens::{
     AccountId, Authenticated, DeviceId, MachineId, Subject, TokenHash, TokenKind, generate_token,

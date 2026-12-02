@@ -1,16 +1,15 @@
 //! Chat channels in the panel: an agent's accounts, pairing one, and disconnecting it.
 //!
 //! - `POST /v1/agents/{id}/channels` gives an agent an account on a provider (a 409 when it has
-//!   one already); `GET` lists them. Who sees the agent sees its accounts.
-//! - `GET /v1/channels/{id}` is where the account stands, and, only for who manages the agent,
-//!   the code to show while it pairs.
+//!   one already); `GET` lists them.
+//! - `GET /v1/channels/{id}` is where the account stands, and the code to show while it pairs.
 //! - `POST /v1/channels/{id}/pairing` starts linking by QR or typed code. It answers at once; the
 //!   code arrives from the provider a moment later and is read from the state. The connection
 //!   lives in this instance's [`ChannelHub`](crate::ChannelHub), which only the instance that
 //!   serves the tenant's slot may start (503 elsewhere).
 //! - `POST /v1/channels/{id}/disconnect` closes it, and with `forget` ends the session.
 //!
-//! An agent or account the person does not see is a 404. The pairing code is in no error, no log
+//! An agent or account that does not exist is a 404. The pairing code is in no error, no log
 //! line and no `Debug`: it is in the one success body that is for its owner.
 
 use axum::Json;
@@ -27,9 +26,8 @@ use jian_store::{ChannelAccount, ChannelAccountId, TenantCtx};
 use crate::AppState;
 use crate::auth::Principal;
 use crate::channel_hub::HubError;
-use crate::http::{Refusal, forbidden, not_found, refuse, tenant_ctx};
-use crate::skills::seen_agent;
-use crate::workspace::{failure, viewer};
+use crate::http::{Refusal, not_found, refuse, tenant_ctx};
+use crate::workspace::{acting, failure, seen_agent};
 
 fn view(account: &ChannelAccount) -> ChannelAccountView {
     ChannelAccountView {
@@ -60,39 +58,31 @@ fn pairing(prompt: PairingPrompt) -> ChannelPairingView {
     }
 }
 
-/// The account `id` as it is now, and what the connection says. The code only goes to who
-/// manages the agent.
-fn state_view(
-    app: &AppState,
-    ctx: &TenantCtx,
-    account: &ChannelAccount,
-    manages: bool,
-) -> ChannelStateView {
+/// The account `id` as it is now, and what the connection says.
+fn state_view(app: &AppState, ctx: &TenantCtx, account: &ChannelAccount) -> ChannelStateView {
     let (state, prompt) = app.channels.state(ctx, &account.id);
     ChannelStateView {
         account: view(account),
         connection: connection(state),
-        pairing: prompt.filter(|_| manages).map(pairing),
+        pairing: prompt.map(pairing),
     }
 }
 
-/// The account the caller sees, whether they manage its agent, and the tenant. A 404 for an
-/// account of another workspace or of an agent they do not see.
+/// The account `id` and the tenant. A 404 for an account of another workspace.
 pub(crate) async fn seen(
     app: &AppState,
     principal: &Principal,
     id: &str,
-) -> Result<(TenantCtx, ChannelAccount, bool), Refusal> {
-    let viewer = viewer(principal)?;
+) -> Result<(TenantCtx, ChannelAccount), Refusal> {
+    acting(principal)?;
     let ctx = tenant_ctx(app, &principal.tenant).await?;
     let account = app
         .db
-        .channel_account(&ctx, &viewer, &ChannelAccountId::new(id))
+        .channel_account(&ctx, &ChannelAccountId::new(id))
         .await
         .map_err(|e| failure(&e))?
         .ok_or_else(|| not_found("channel account"))?;
-    let (_, manages) = seen_agent(app, &ctx, &viewer, account.agent.to_string()).await?;
-    Ok((ctx, account, manages))
+    Ok((ctx, account))
 }
 
 pub(crate) fn hub_refusal(error: HubError) -> Refusal {
@@ -123,14 +113,9 @@ pub(crate) async fn create(
     Path(id): Path<String>,
     Json(body): Json<CreateChannelAccountRequest>,
 ) -> Result<(StatusCode, Json<ChannelAccountView>), Refusal> {
-    let viewer = viewer(&principal)?;
+    let caller = acting(&principal)?;
     let ctx = tenant_ctx(&app, &principal.tenant).await?;
-    let (agent, manages) = seen_agent(&app, &ctx, &viewer, id).await?;
-    if !manages {
-        return Err(forbidden(
-            "only the agent's creator or an admin may give it a channel account",
-        ));
-    }
+    let agent = seen_agent(&app, &ctx, id).await?;
     let Some(kind) = ChannelKind::parse(body.provider.trim()) else {
         return Err(refuse(
             StatusCode::BAD_REQUEST,
@@ -169,7 +154,7 @@ pub(crate) async fn create(
     }
     let account = app
         .db
-        .create_channel_account(&ctx, &viewer, &agent, kind.as_str(), owner)
+        .create_channel_account(&ctx, &caller, &agent, kind.as_str(), owner)
         .await
         .map_err(|e| failure(&e))?;
     if let Some(token) = token {
@@ -192,9 +177,9 @@ pub(crate) async fn list(
     principal: Principal,
     Path(id): Path<String>,
 ) -> Result<Json<ChannelAccountsView>, Refusal> {
-    let viewer = viewer(&principal)?;
+    acting(&principal)?;
     let ctx = tenant_ctx(&app, &principal.tenant).await?;
-    let (agent, _) = seen_agent(&app, &ctx, &viewer, id).await?;
+    let agent = seen_agent(&app, &ctx, id).await?;
     let accounts = app
         .db
         .channel_accounts_of(&ctx, &agent)
@@ -211,8 +196,8 @@ pub(crate) async fn get(
     principal: Principal,
     Path(id): Path<String>,
 ) -> Result<Json<ChannelStateView>, Refusal> {
-    let (ctx, account, manages) = seen(&app, &principal, &id).await?;
-    Ok(Json(state_view(&app, &ctx, &account, manages)))
+    let (ctx, account) = seen(&app, &principal, &id).await?;
+    Ok(Json(state_view(&app, &ctx, &account)))
 }
 
 /// The phone a code is for: digits, with the country code, as a person types it.
@@ -232,12 +217,7 @@ pub(crate) async fn pair(
     Path(id): Path<String>,
     Json(body): Json<PairChannelRequest>,
 ) -> Result<(StatusCode, Json<ChannelStateView>), Refusal> {
-    let (ctx, account, manages) = seen(&app, &principal, &id).await?;
-    if !manages {
-        return Err(forbidden(
-            "only the agent's creator or an admin may pair its channel account",
-        ));
-    }
+    let (ctx, account) = seen(&app, &principal, &id).await?;
     let method = match body.method {
         ChannelPairingMethod::Qr => PairingMethod::Qr,
         ChannelPairingMethod::Code => {
@@ -254,10 +234,7 @@ pub(crate) async fn pair(
     app.channels
         .connect(&ctx, &account, method)
         .map_err(hub_refusal)?;
-    Ok((
-        StatusCode::ACCEPTED,
-        Json(state_view(&app, &ctx, &account, manages)),
-    ))
+    Ok((StatusCode::ACCEPTED, Json(state_view(&app, &ctx, &account))))
 }
 
 /// `POST /v1/channels/{id}/disconnect`.
@@ -267,12 +244,7 @@ pub(crate) async fn disconnect(
     Path(id): Path<String>,
     Json(body): Json<DisconnectChannelRequest>,
 ) -> Result<Json<ChannelStateView>, Refusal> {
-    let (ctx, account, manages) = seen(&app, &principal, &id).await?;
-    if !manages {
-        return Err(forbidden(
-            "only the agent's creator or an admin may disconnect its channel account",
-        ));
-    }
+    let (ctx, account) = seen(&app, &principal, &id).await?;
     let how = if body.forget {
         Disconnect::LogOut
     } else {
@@ -284,9 +256,9 @@ pub(crate) async fn disconnect(
         .map_err(hub_refusal)?;
     let account = app
         .db
-        .channel_account_of_host(&ctx, &account.id)
+        .channel_account(&ctx, &account.id)
         .await
         .map_err(|e| failure(&e))?
         .ok_or_else(|| not_found("channel account"))?;
-    Ok(Json(state_view(&app, &ctx, &account, manages)))
+    Ok(Json(state_view(&app, &ctx, &account)))
 }

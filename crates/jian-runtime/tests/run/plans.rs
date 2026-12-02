@@ -146,11 +146,10 @@ async fn a_plan_starts_from_a_result_kept_in_its_thread_and_from_no_other() {
     let elsewhere = db
         .create_thread(
             ctx,
-            &set.viewer,
+            &set.owner,
             &NewThread {
                 kind: ThreadKind::Dm,
                 title: None,
-                members: Vec::new(),
                 agents: vec![set.agent.clone()],
             },
         )

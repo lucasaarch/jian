@@ -10,7 +10,7 @@ use std::time::Duration;
 use futures_util::future::BoxFuture;
 use jian_core::{
     AgentRole, ArtifactKind, MAX_TOOL_RESULT_BYTES, MessagePart, MessageParts, ProviderKind,
-    ThreadKind, Visibility,
+    ThreadKind,
 };
 use jian_exec::{Executor, Scope};
 use jian_llm::{CacheHold, Event, LlmError, Part, StopReason, Usage};
@@ -20,9 +20,9 @@ use jian_runtime::{
 };
 use jian_skills::Catalog;
 use jian_store::{
-    AgentId, Artifact, ArtifactActor, ArtifactAuthor, ArtifactFilter, ArtifactId, ArtifactVersion,
-    Message, NewAgent, NewArtifact, NewMessage, NewProject, NewThread, Quotas, Run, RunOrigin,
-    RunState, ThreadId, Viewer, Window,
+    AccountId, AgentId, Artifact, ArtifactActor, ArtifactAuthor, ArtifactFilter, ArtifactId,
+    ArtifactVersion, Message, NewAgent, NewArtifact, NewMessage, NewProject, NewThread, Quotas,
+    Run, RunOrigin, RunState, ThreadId, Window,
 };
 use jian_testkit::{
     FakeExecutor, FakeMachineScript, FakeProvider, Gate, Script, TestDb, TwoTenants, call, say,
@@ -62,7 +62,7 @@ impl RunEvents for Recorder {
 struct Setup {
     test: TestDb,
     side: jian_testkit::Side,
-    viewer: Viewer,
+    owner: AccountId,
     agent: AgentId,
     thread: ThreadId,
     run: Run,
@@ -75,23 +75,18 @@ async fn setup() -> Setup {
 }
 
 async fn setup_of(test: TestDb, side: jian_testkit::Side) -> Setup {
-    let viewer = Viewer {
-        account: side.admin.account_id.clone(),
-        admin: true,
-    };
+    let owner = side.admin.account_id.clone();
     let agent = test
         .db
         .create_agent(
             &side.ctx,
-            &viewer,
+            &owner,
             &NewAgent {
                 name: "pear".to_owned(),
                 description: String::new(),
                 role: Some(AgentRole::Developer),
                 instructions: "Be brief.".to_owned(),
                 avatar: None,
-                visibility: Visibility::Workspace,
-                viewers: Vec::new(),
             },
         )
         .await
@@ -101,11 +96,10 @@ async fn setup_of(test: TestDb, side: jian_testkit::Side) -> Setup {
         .db
         .create_thread(
             &side.ctx,
-            &viewer,
+            &owner,
             &NewThread {
                 kind: ThreadKind::Dm,
                 title: None,
-                members: Vec::new(),
                 agents: vec![agent.clone()],
             },
         )
@@ -113,7 +107,7 @@ async fn setup_of(test: TestDb, side: jian_testkit::Side) -> Setup {
         .unwrap()
         .unwrap()
         .id;
-    let seq = say_as(&test, &side, &viewer, &thread, "hello").await.seq;
+    let seq = say_as(&test, &side, &owner, &thread, "hello").await.seq;
     let (run, _) = test
         .db
         .start_run(
@@ -136,7 +130,7 @@ async fn setup_of(test: TestDb, side: jian_testkit::Side) -> Setup {
     Setup {
         test,
         side,
-        viewer,
+        owner,
         agent,
         thread,
         run,
@@ -146,14 +140,14 @@ async fn setup_of(test: TestDb, side: jian_testkit::Side) -> Setup {
 async fn say_as(
     test: &TestDb,
     side: &jian_testkit::Side,
-    viewer: &Viewer,
+    owner: &AccountId,
     thread: &ThreadId,
     words: &str,
 ) -> Message {
     test.db
         .post_message(
             &side.ctx,
-            viewer,
+            owner,
             thread,
             NewMessage {
                 parts: MessageParts::text(words).unwrap(),
@@ -248,7 +242,7 @@ async fn thread_parts(set: &Setup) -> Vec<(bool, Vec<MessagePart>)> {
     let page = set
         .test
         .db
-        .list_messages(&set.side.ctx, &set.viewer, &set.thread, Window::Latest, 50)
+        .list_messages(&set.side.ctx, &set.thread, Window::Latest, 50)
         .await
         .unwrap()
         .unwrap();
@@ -554,7 +548,7 @@ async fn a_message_that_arrives_mid_run_joins_the_next_step() {
         say_as(
             &set.test,
             &set.side,
-            &set.viewer,
+            &set.owner,
             &set.thread,
             "and also: my name is Ana",
         )
@@ -697,7 +691,6 @@ async fn made_by_the_run(set: &Setup, thread: &ThreadId, title: &str, content: &
             ArtifactActor::Run {
                 thread,
                 agent: &set.agent,
-                run: "run",
             },
             &NewArtifact {
                 kind: ArtifactKind::Markdown,
@@ -719,12 +712,12 @@ async fn an_artifact_made_by_a_run_is_the_agents_in_its_thread_and_project_and_a
     let project = set
         .test
         .db
-        .create_project(&set.side.ctx, &set.viewer, &NewProject::named("site"))
+        .create_project(&set.side.ctx, &set.owner, &NewProject::named("site"))
         .await
         .unwrap();
     set.test
         .db
-        .set_thread_project(&set.side.ctx, &set.viewer, &set.thread, Some(&project.id))
+        .set_thread_project(&set.side.ctx, &set.thread, Some(&project.id))
         .await
         .unwrap()
         .unwrap();
@@ -750,7 +743,7 @@ async fn an_artifact_made_by_a_run_is_the_agents_in_its_thread_and_project_and_a
         .db
         .list_artifacts(
             &set.side.ctx,
-            ArtifactActor::Member(&set.viewer),
+            ArtifactActor::Member(&set.owner),
             &ArtifactFilter::default(),
             None,
             10,
@@ -803,7 +796,7 @@ async fn an_artifact_made_by_a_run_is_the_agents_in_its_thread_and_project_and_a
 async fn latest(set: &Setup, id: &ArtifactId) -> ArtifactVersion {
     set.test
         .db
-        .artifact_version(&set.side.ctx, ArtifactActor::Member(&set.viewer), id, None)
+        .artifact_version(&set.side.ctx, ArtifactActor::Member(&set.owner), id, None)
         .await
         .unwrap()
         .unwrap()
@@ -818,11 +811,10 @@ async fn a_run_edits_and_reads_what_its_thread_has_and_nothing_of_another_thread
         .db
         .create_thread(
             &set.side.ctx,
-            &set.viewer,
+            &set.owner,
             &NewThread {
                 kind: ThreadKind::Dm,
                 title: None,
-                members: Vec::new(),
                 agents: vec![set.agent.clone()],
             },
         )
@@ -911,7 +903,7 @@ fn told(request: &jian_llm::Request) -> Vec<(String, bool)> {
 }
 
 async fn another_run(set: &Setup, words: &str) -> Run {
-    let seq = say_as(&set.test, &set.side, &set.viewer, &set.thread, words)
+    let seq = say_as(&set.test, &set.side, &set.owner, &set.thread, words)
         .await
         .seq;
     let (run, created) = set
@@ -1126,9 +1118,9 @@ async fn what_the_model_thought_goes_back_before_the_call_it_led_to() {
 async fn fill(set: &Setup, messages: usize) {
     for n in 0..messages {
         let words = format!("message {n} {}", "word ".repeat(8_000));
-        say_as(&set.test, &set.side, &set.viewer, &set.thread, &words).await;
+        say_as(&set.test, &set.side, &set.owner, &set.thread, &words).await;
     }
-    say_as(&set.test, &set.side, &set.viewer, &set.thread, "and now?").await;
+    say_as(&set.test, &set.side, &set.owner, &set.thread, "and now?").await;
 }
 
 #[tokio::test]
@@ -1175,7 +1167,7 @@ async fn a_conversation_that_no_longer_fits_is_summarized_from_the_cache_and_gon
 async fn what_people_wrote_outlives_the_summary_that_replaces_it() {
     let set = setup().await;
     let first = "Only the pears from the north field, never the south one.";
-    say_as(&set.test, &set.side, &set.viewer, &set.thread, first).await;
+    say_as(&set.test, &set.side, &set.owner, &set.thread, first).await;
     let parts = Parts::new(&set, vec![say("Understood.")], FakeMachineScript::default());
     let slot = parts.slot();
     assert_eq!(parts.run(&slot).await, Outcome::Done);
@@ -1231,7 +1223,7 @@ async fn what_people_wrote_outlives_the_summary_that_replaces_it() {
 async fn a_nearly_full_conversation_is_summarized_when_the_agent_says_so() {
     let set = setup().await;
     let words = "word ".repeat(5_600);
-    say_as(&set.test, &set.side, &set.viewer, &set.thread, &words).await;
+    say_as(&set.test, &set.side, &set.owner, &set.thread, &words).await;
     fill(&set, 6).await;
     let mut step = call("c1", "summarize", json!({}));
     // As much as the provider would count of it.
@@ -1969,16 +1961,16 @@ async fn a_result_of_another_tenant_or_thread_is_not_there_to_be_read() {
                 .await;
             kept.unwrap();
         }
-        threads.push((set.side, set.agent, set.thread, set.run, set.viewer));
+        threads.push((set.side, set.agent, set.thread, set.run, set.owner));
         test = Some(set.test);
     }
     // The same numbers are in both, and the second has more: what is read is always one's own.
     let mut test = test.unwrap();
-    for (at, (side, agent, thread, run, viewer)) in threads.into_iter().enumerate() {
+    for (at, (side, agent, thread, run, owner)) in threads.into_iter().enumerate() {
         let set = Setup {
             test,
             side,
-            viewer,
+            owner,
             agent,
             thread,
             run,
@@ -2016,10 +2008,9 @@ async fn a_result_of_the_agents_other_thread_is_not_there_to_be_read() {
     let new = NewThread {
         kind: ThreadKind::Dm,
         title: None,
-        members: Vec::new(),
         agents: vec![set.agent.clone()],
     };
-    let made = db.create_thread(&set.side.ctx, &set.viewer, &new).await;
+    let made = db.create_thread(&set.side.ctx, &set.owner, &new).await;
     let other = made.unwrap().unwrap().id;
     let kept = db.keep_result(&set.side.ctx, &other, "shell", "elsewhere");
     let kept = kept.await.unwrap();
@@ -2238,9 +2229,7 @@ async fn a_long_skill_is_read_from_its_start_and_to_its_end() {
         source: jian_store::SkillSource::User,
     };
     let (db, ctx) = (&set.test.db, &set.side.ctx);
-    db.create_skill(ctx, &set.viewer.account, &draft)
-        .await
-        .unwrap();
+    db.create_skill(ctx, &set.owner, &draft).await.unwrap();
     db.set_agent_skill(ctx, &set.agent, "long", true)
         .await
         .unwrap();
@@ -2374,7 +2363,7 @@ async fn what_a_run_read_again_is_remembered_once() {
     assert_eq!(cut, 2);
 
     // The same on the next turn, whatever was read since: what is cached of it stays as it was.
-    say_as(&set.test, &set.side, &set.viewer, &set.thread, "and now?").await;
+    say_as(&set.test, &set.side, &set.owner, &set.thread, "and now?").await;
     let again = remembered(&set).await;
     assert!(again.starts_with(&told), "{again}");
 

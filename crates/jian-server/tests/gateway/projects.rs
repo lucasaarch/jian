@@ -1,6 +1,6 @@
-//! Projects through the gateway: who sees one (a project nobody shows you is a 404 on every
-//! route, the same as one that never existed), a thread in one project at a time, a file kept
-//! with its bytes and hash, and that only those who see a project hear of it.
+//! Projects through the gateway: whoever is signed in to the home sees and changes every one (one
+//! that never existed is a 404 on every route), a thread in one project at a time, a file kept
+//! with its bytes and hash, and that the home hears of them on its one feed.
 
 use std::path::Path;
 use std::time::Duration;
@@ -113,63 +113,34 @@ async fn sweep(gateway: &Gateway, token: &str, project: &str) -> Vec<(String, u1
 }
 
 #[tokio::test]
-async fn a_project_nobody_shows_you_is_a_404_on_every_route_and_a_thread_is_in_one_at_a_time() {
+async fn every_project_of_the_home_is_seen_and_a_thread_is_in_one_at_a_time() {
     let (gateway, tenants) = start(open_settings()).await;
     let side = &tenants.a;
-    let (admin, x, y) = (
-        &side.admin_session,
-        &side.member_session,
-        &side.peer_session,
-    );
+    let (admin, x) = (&side.admin_session, &side.member_session);
     let project = made(&gateway, admin, "/v1/projects", json!({ "name": "plan" })).await;
+    assert!(project.get("visibility").is_none(), "{project}");
     let path = format!("/v1/projects/{}", id(&project));
     let upload = format!("{path}/files?name=notes.txt");
     let (status, _, _) = raw(&gateway, "POST", &upload, admin, Some(b"secret")).await;
     assert_eq!(status, 201);
 
-    // Private: only its creator. Everyone else gets what a project that never was gets.
-    assert_eq!(project["visibility"], "private");
+    // One that never was is a 404 everywhere; the home's own is there for whoever is signed in.
     let never = sweep(&gateway, x, "prj_never").await;
     assert!(never.iter().all(|(_, s)| *s == 404), "{never:?}");
-    for token in [x, y] {
-        let aimed = sweep(&gateway, token, &id(&project)).await;
-        let statuses = |v: &[(String, u16)]| v.iter().map(|(_, s)| *s).collect::<Vec<_>>();
-        assert_eq!(statuses(&aimed), statuses(&never), "{aimed:?}");
-        let (_, list) = call(&gateway, "GET", "/v1/projects", token, None).await;
-        assert!(!list.to_string().contains(&id(&project)), "{list}");
-    }
-    // The file's own id leaks nothing either.
-    let (_, files) = call(&gateway, "GET", &format!("{path}/files"), admin, None).await;
+    let (_, list) = call(&gateway, "GET", "/v1/projects", x, None).await;
+    assert!(list.to_string().contains(&id(&project)), "{list}");
+    let (_, files) = call(&gateway, "GET", &format!("{path}/files"), x, None).await;
     let file = files["items"][0]["id"].as_str().unwrap().to_owned();
-    let download = format!("{path}/files/{file}");
-    let (status, _, _) = raw(&gateway, "GET", &download, x, None).await;
-    assert_eq!(status, 404);
-    // An admin does not see another member's private project either.
+    let (status, _, bytes) = raw(&gateway, "GET", &format!("{path}/files/{file}"), x, None).await;
+    assert_eq!((status, bytes.as_slice()), (200, b"secret".as_slice()));
+    let rename = Some(json!({ "name": "renamed" }));
+    assert_eq!(call(&gateway, "PATCH", &path, x, rename).await.0, 200);
     let mine = made(&gateway, x, "/v1/projects", json!({ "name": "mine" })).await;
     let mine_path = format!("/v1/projects/{}", id(&mine));
-    assert_eq!(call(&gateway, "GET", &mine_path, admin, None).await.0, 404);
-
-    // Members: the ones named see it, the others still do not.
-    let share = json!({ "visibility": "members", "viewers": [side.member.account_id.as_str()] });
-    let (status, body) = call(&gateway, "PATCH", &path, admin, Some(share)).await;
-    assert_eq!(status, 200, "{body}");
-    assert_eq!(call(&gateway, "GET", &path, x, None).await.0, 200);
-    assert_eq!(call(&gateway, "GET", &path, y, None).await.0, 404);
-    // Seeing is not managing: a viewer is refused a change and a delete, and reads the file.
-    let rename = Some(json!({ "name": "no" }));
-    assert_eq!(call(&gateway, "PATCH", &path, x, rename).await.0, 403);
-    assert_eq!(call(&gateway, "DELETE", &path, x, None).await.0, 403);
-    let (status, _, bytes) = raw(&gateway, "GET", &download, x, None).await;
-    assert_eq!((status, bytes.as_slice()), (200, b"secret".as_slice()));
-
-    // Workspace: everyone.
-    let wide = Some(json!({ "visibility": "workspace" }));
-    let (status, body) = call(&gateway, "PATCH", &path, admin, wide).await;
-    assert_eq!(status, 200, "{body}");
-    assert_eq!(call(&gateway, "GET", &path, y, None).await.0, 200);
+    assert_eq!(call(&gateway, "GET", &mine_path, admin, None).await.0, 200);
 
     // A thread goes in, moves, and goes out, and is never in two.
-    let agent = json!({ "name": "helper", "visibility": "workspace" });
+    let agent = json!({ "name": "helper" });
     let agent = made(&gateway, admin, "/v1/agents", agent).await;
     let dm = json!({ "kind": "dm", "agents": [id(&agent)] });
     let thread = made(&gateway, x, "/v1/threads", dm).await;
@@ -181,23 +152,20 @@ async fn a_project_nobody_shows_you_is_a_404_on_every_route_and_a_thread_is_in_o
         (None, 0, 0),
     ] {
         let put = Some(json!({ "projectId": to }));
-        let (status, body) = call(&gateway, "PUT", &thread_path, x, put).await;
+        let (status, body) = call(&gateway, "PUT", &thread_path, admin, put).await;
         assert_eq!(status, 200, "{body}");
         let (_, in_project) = call(&gateway, "GET", &format!("{path}/threads"), x, None).await;
         let (_, in_mine) = call(&gateway, "GET", &format!("{mine_path}/threads"), x, None).await;
         assert_eq!((count(&in_project), count(&in_mine)), (here, there));
     }
-    // Into a project one does not see: a 404, and the thread stays where it was.
+    // Into a project that is not there: a 404, and the thread stays where it was.
     let put = Some(json!({ "projectId": id(&mine) }));
     assert_eq!(call(&gateway, "PUT", &thread_path, x, put).await.0, 200);
-    let hidden = made(&gateway, admin, "/v1/projects", json!({ "name": "hidden" })).await;
-    let put = Some(json!({ "projectId": id(&hidden) }));
+    let put = Some(json!({ "projectId": "prj_never" }));
     assert_eq!(call(&gateway, "PUT", &thread_path, x, put).await.0, 404);
     let (_, now) = call(&gateway, "GET", &thread_path, x, None).await;
     assert_eq!(now["project"]["id"], id(&mine));
-    // A thread someone else is not in is out of reach, too.
-    let put = Some(json!({ "projectId": id(&project) }));
-    assert_eq!(call(&gateway, "PUT", &thread_path, y, put).await.0, 404);
+    assert_eq!(call(&gateway, "DELETE", &path, x, None).await.0, 204);
     gateway.stop().await;
 }
 
@@ -260,30 +228,21 @@ async fn a_file_comes_back_as_it_went_in_and_what_is_wrong_is_refused_clearly() 
 }
 
 #[tokio::test]
-async fn only_those_who_see_a_project_hear_of_it() {
+async fn the_home_hears_of_its_projects_on_one_feed() {
     let (gateway, tenants) = start(open_settings()).await;
     let side = &tenants.a;
     let admin = &side.admin_session;
     let mut x = Client::open(gateway.addr, &side.member_session).await;
-    let mut y = Client::open(gateway.addr, &side.peer_session).await;
+    let mut other = Client::open(gateway.addr, &tenants.b.admin_session).await;
     follow(&mut x).await;
-    follow(&mut y).await;
+    follow(&mut other).await;
     let wait = Duration::from_millis(300);
-    // Private to the admin: neither hears it.
-    let project = made(&gateway, admin, "/v1/projects", json!({ "name": "quiet" })).await;
-    assert!(x.quiet(wait).await);
-    assert!(y.quiet(wait).await);
-    // Shared with the member only: the member hears the project and its file, the peer nothing.
-    let path = format!("/v1/projects/{}", id(&project));
-    let share = json!({ "visibility": "members", "viewers": [side.member.account_id.as_str()] });
-    assert_eq!(
-        call(&gateway, "PATCH", &path, admin, Some(share)).await.0,
-        200
-    );
+    let project = made(&gateway, admin, "/v1/projects", json!({ "name": "heard" })).await;
     let DeltaPayload::ProjectUpdated(seen) = x.delta().await.payload else {
         panic!("the project, as updated");
     };
     assert_eq!(seen.id, id(&project));
+    let path = format!("/v1/projects/{}", id(&project));
     let upload = format!("{path}/files?name=a.txt");
     let (status, _, _) = raw(&gateway, "POST", &upload, admin, Some(b"a")).await;
     assert_eq!(status, 201);
@@ -291,18 +250,12 @@ async fn only_those_who_see_a_project_hear_of_it() {
         x.delta().await.payload,
         DeltaPayload::ProjectFileAdded(_)
     ));
-    assert!(y.quiet(wait).await);
-    // Hidden again: the member is told it is gone, and the peer still hears nothing.
-    let hide = json!({ "visibility": "private" });
-    assert_eq!(
-        call(&gateway, "PATCH", &path, admin, Some(hide)).await.0,
-        200
-    );
+    assert_eq!(call(&gateway, "DELETE", &path, admin, None).await.0, 204);
     assert!(matches!(
         x.delta().await.payload,
         DeltaPayload::ProjectDeleted(g) if g.project_id == id(&project)
     ));
-    assert!(y.quiet(wait).await);
+    assert!(other.quiet(wait).await, "another tenant heard it");
     gateway.stop().await;
 }
 
@@ -310,7 +263,7 @@ async fn only_those_who_see_a_project_hear_of_it() {
 async fn the_files_and_repositories_of_the_other_tenants_projects_are_out_of_reach() {
     let (gateway, tenants) = start(open_settings()).await;
     for (actor, victim) in tenants.crossings() {
-        let theirs = json!({ "name": "theirs", "visibility": "workspace" });
+        let theirs = json!({ "name": "theirs" });
         let project = made(&gateway, &victim.admin_session, "/v1/projects", theirs).await;
         let path = format!("/v1/projects/{}", id(&project));
         let upload = format!("{path}/files?name=a.txt");

@@ -330,27 +330,21 @@ impl Session {
         if let Some(old) = self.forwarders.remove(&topic) {
             old.abort();
         }
+        // The home's conversations, projects and artifacts are for its owner, as on the HTTP
+        // routes: a token that acts as nobody (a phone paired with no account) follows none.
+        if matches!(topic, Topic::Threads | Topic::Projects | Topic::Artifacts)
+            && self.principal.workspace_account_id().is_none()
+        {
+            return self
+                .send(&refusal(
+                    Some(id),
+                    ErrorCode::Forbidden,
+                    "sign in to follow threads, projects and artifacts",
+                ))
+                .await;
+        }
         let tenant = &self.principal.tenant;
-        // Threads, projects and artifacts are per member: each hears only about what they see.
-        let scope = if matches!(topic, Topic::Threads | Topic::Projects | Topic::Artifacts) {
-            let Some(account) = self.principal.workspace_account_id() else {
-                return self
-                    .send(&refusal(
-                        Some(id),
-                        ErrorCode::Forbidden,
-                        "sign in as a member to follow threads, projects and artifacts",
-                    ))
-                    .await;
-            };
-            Some(account.as_str().to_owned())
-        } else {
-            None
-        };
-        let subscription = self
-            .app
-            .events
-            .subscribe_scoped(tenant, topic, scope.as_deref(), resume)
-            .await;
+        let subscription = self.app.events.subscribe(tenant, topic, resume).await;
         let answer = ServerMessage::Reply {
             id,
             response: ClientResponse::Subscribed(Subscribed {
@@ -376,7 +370,6 @@ impl Session {
                 self.app.clone(),
                 tenant.clone(),
                 topic,
-                scope,
                 subscription.live,
                 self.out.clone(),
             ),
@@ -392,7 +385,6 @@ async fn forward(
     app: AppState,
     tenant: TenantId,
     topic: Topic,
-    scope: Option<String>,
     mut live: broadcast::Receiver<jian_protocol::client::Delta>,
     out: mpsc::Sender<Message>,
 ) {
@@ -400,10 +392,7 @@ async fn forward(
         let message = match live.recv().await {
             Ok(delta) => ServerMessage::Delta(delta),
             Err(broadcast::error::RecvError::Lagged(_)) => {
-                let fresh = app
-                    .events
-                    .subscribe_scoped(&tenant, topic, scope.as_deref(), None)
-                    .await;
+                let fresh = app.events.subscribe(&tenant, topic, None).await;
                 live = fresh.live;
                 ServerMessage::Resync(Resync {
                     topic,

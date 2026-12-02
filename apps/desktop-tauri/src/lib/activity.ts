@@ -57,11 +57,11 @@ export function worksOf(
 ): Work[] {
   return activity.threads
     .filter(
-      ({ id, kind, parentThreadId, participants }) =>
+      ({ id, kind, parentThreadId, agents }) =>
         kind === 'dm' &&
         id !== homeId &&
         (!parentThreadId || id === open) &&
-        participants.some((who) => who.kind === 'agent' && who.id === agentId),
+        agents.includes(agentId),
     )
     .map((thread): Work => {
       const run = latestRun(activity, agentId, thread.id);

@@ -1,5 +1,4 @@
-//! Agents, threads and messages: the JSON bodies of `/v1/agents*`, `/v1/grants*` and
-//! `/v1/threads*`, and what the threads topic of the client socket carries.
+//! Agents, threads and messages: the JSON bodies of `/v1/agents*` and `/v1/threads*`, and what the threads topic of the client socket carries.
 //!
 //! Lists are pages with a `nextCursor`. Agents are listed oldest first; threads newest first
 //! (the cursor is the last thread's number, pass it back for older ones); messages come oldest
@@ -12,8 +11,7 @@ use ts_rs::TS;
 
 use crate::runs::RunView;
 
-/// One agent, as the caller may see it. `instructions` and `viewers` are for the people who
-/// manage it; everyone else gets `null`.
+/// One agent of the home.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[cfg_attr(feature = "ts-export", ts(export))]
 #[serde(rename_all = "camelCase")]
@@ -27,19 +25,16 @@ pub struct AgentSummary {
     /// A picture, as an address or a small data URL, or a bot the panel draws (`bot:` and its
     /// parts as a query string). The gateway keeps it as it came.
     pub avatar: Option<String>,
-    /// `private` (its creator), `members` (its creator and the listed) or `workspace`.
-    pub visibility: String,
-    /// The member who made it.
+    /// The account that made it.
     pub created_by: String,
-    /// Whether the caller may change and archive it.
+    /// Whether the caller may change and archive it: always, since whoever is signed in to a home
+    /// manages everything in it.
     pub can_manage: bool,
     /// What it was made to be, as `CreateAgentRequest` names it; it never changes. `null` for one
     /// made without a role.
     pub role: Option<String>,
-    /// What is asked of it, over its role. `null` unless the caller manages it.
+    /// What is asked of it, over its role. Never `null` since a home has one person.
     pub instructions: Option<String>,
-    /// The members who see it besides its creator. `null` unless the caller manages it.
-    pub viewers: Option<Vec<String>>,
     /// It was put away. A put-away agent is not listed.
     pub archived: bool,
     /// When it was made, UTC ISO 8601.
@@ -53,13 +48,13 @@ pub struct AgentSummary {
 #[cfg_attr(feature = "ts-export", ts(export))]
 #[serde(rename_all = "camelCase")]
 pub struct AgentsPage {
-    /// The agents the caller sees, oldest first.
+    /// The home's agents, oldest first.
     pub items: Vec<AgentSummary>,
     /// Pass it as `cursor` for the next page; `null` on the last.
     pub next_cursor: Option<String>,
 }
 
-/// `POST /v1/agents`: an admin, or a member with the `agents.create` grant.
+/// `POST /v1/agents`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[cfg_attr(feature = "ts-export", ts(export))]
 #[serde(rename_all = "camelCase")]
@@ -79,12 +74,6 @@ pub struct CreateAgentRequest {
     /// A picture.
     #[serde(default)]
     pub avatar: Option<String>,
-    /// `private`, `members` or `workspace`. Default `private`.
-    #[serde(default)]
-    pub visibility: Option<String>,
-    /// For `members`: the account ids that see it.
-    #[serde(default)]
-    pub viewers: Vec<String>,
 }
 
 /// `PATCH /v1/agents/{id}`: what is missing stays as it was. An agent's role cannot change.
@@ -104,62 +93,6 @@ pub struct UpdateAgentRequest {
     /// A new picture; an empty text removes it.
     #[serde(default)]
     pub avatar: Option<String>,
-    /// A new visibility.
-    #[serde(default)]
-    pub visibility: Option<String>,
-    /// The new list of viewers, replacing the old one.
-    #[serde(default)]
-    pub viewers: Option<Vec<String>>,
-}
-
-/// One grant a member holds.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[cfg_attr(feature = "ts-export", ts(export))]
-#[serde(rename_all = "camelCase")]
-pub struct GrantSummary {
-    /// The member's account id.
-    pub account_id: String,
-    /// What they may do: `agents.create`.
-    pub grant: String,
-    /// The admin who gave it.
-    pub granted_by: String,
-    /// When, UTC ISO 8601.
-    pub granted_at: String,
-}
-
-/// `GET /v1/grants`, for an admin.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[cfg_attr(feature = "ts-export", ts(export))]
-#[serde(rename_all = "camelCase")]
-pub struct GrantsPage {
-    /// Every grant of the workspace.
-    pub items: Vec<GrantSummary>,
-}
-
-/// `POST /v1/grants` gives one; `POST /v1/grants/revoke` takes it back. Admins only.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[cfg_attr(feature = "ts-export", ts(export))]
-#[serde(rename_all = "camelCase")]
-pub struct GrantRequest {
-    /// The member's account id.
-    pub account_id: String,
-    /// `agents.create`.
-    pub grant: String,
-}
-
-/// Someone in a thread.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[cfg_attr(feature = "ts-export", ts(export))]
-#[serde(rename_all = "camelCase")]
-pub struct ParticipantView {
-    /// `member`, `agent` or `external` (someone a channel carries).
-    pub kind: String,
-    /// The account id, the agent id, or the channel's id for the person.
-    pub id: String,
-    /// The name a channel showed, for `external`.
-    pub label: Option<String>,
-    /// When they joined, UTC ISO 8601.
-    pub joined_at: String,
 }
 
 /// Where a channel thread comes from.
@@ -189,7 +122,7 @@ pub struct ThreadSummary {
     pub kind: String,
     /// A title, when it has one.
     pub title: Option<String>,
-    /// The member who started it; `null` for a channel conversation.
+    /// The account that started it; `null` for a channel conversation.
     pub created_by: Option<String>,
     /// Where a channel thread comes from.
     pub origin: Option<ThreadOrigin>,
@@ -199,12 +132,11 @@ pub struct ThreadSummary {
     pub last_message_at: Option<String>,
     /// The thread that asked for it, when it is a subagent's.
     pub parent_thread_id: Option<String>,
-    /// Who is in it.
-    pub participants: Vec<ParticipantView>,
+    /// The ids of the agents in it, in the order they joined.
+    pub agents: Vec<String>,
 }
 
-/// `GET /v1/threads` and `GET /v1/agents/{id}/threads`: the threads the caller is in (and for
-/// channel threads, the ones of agents they manage), newest first.
+/// `GET /v1/threads` and `GET /v1/agents/{id}/threads`: the home's threads, newest first.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[cfg_attr(feature = "ts-export", ts(export))]
 #[serde(rename_all = "camelCase")]
@@ -215,33 +147,19 @@ pub struct ThreadsPage {
     pub next_cursor: Option<String>,
 }
 
-/// `POST /v1/threads`. The caller is always in it.
+/// `POST /v1/threads`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[cfg_attr(feature = "ts-export", ts(export))]
 #[serde(rename_all = "camelCase")]
 pub struct CreateThreadRequest {
-    /// `dm` (the caller and one agent) or `group`.
+    /// `dm` (the owner and one agent) or `group` (the owner and one or more agents).
     pub kind: String,
     /// A title.
     #[serde(default)]
     pub title: Option<String>,
-    /// The other members' account ids.
-    #[serde(default)]
-    pub members: Vec<String>,
-    /// The agents' ids. Each must be one the caller sees.
+    /// The agents' ids.
     #[serde(default)]
     pub agents: Vec<String>,
-}
-
-/// `POST /v1/threads/{id}/participants`.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[cfg_attr(feature = "ts-export", ts(export))]
-#[serde(rename_all = "camelCase")]
-pub struct AddParticipantRequest {
-    /// `member` or `agent`.
-    pub kind: String,
-    /// The account id or the agent id.
-    pub id: String,
 }
 
 /// One part of a message.
@@ -423,17 +341,6 @@ pub struct PostedMessage {
 pub struct EditMessageRequest {
     /// The new content: text parts.
     pub parts: Vec<MessagePartView>,
-}
-
-/// Someone joined or left a thread.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[cfg_attr(feature = "ts-export", ts(export))]
-#[serde(rename_all = "camelCase")]
-pub struct ParticipantChange {
-    /// The thread.
-    pub thread_id: String,
-    /// Who.
-    pub participant: ParticipantView,
 }
 
 /// `PUT /v1/threads/{id}/agents/{agent_id}/machine`: where the agent works in this conversation.

@@ -62,19 +62,13 @@ impl Principal {
         self.kind == TokenKind::Owner || self.role == Some(Role::Admin)
     }
 
-    /// The account that scopes workspace data. A local owner has no sign-in account, but acts as
-    /// one stable local identity for account-scoped data and event subscriptions.
+    /// The account a change is written as (`created_by`, a message's author). The owner's token
+    /// has no sign-in account, so it acts as one stable identity for the home's owner.
     pub(crate) fn workspace_account_id(&self) -> Option<AccountId> {
         if let Some(account) = &self.account_id {
             return Some(account.clone());
         }
-
-        #[cfg(feature = "local")]
-        if self.kind == TokenKind::Owner {
-            return Some(AccountId::new(jian_store::LOCAL_OWNER));
-        }
-
-        None
+        (self.kind == TokenKind::Owner).then(|| AccountId::new(jian_store::LOCAL_OWNER))
     }
 }
 

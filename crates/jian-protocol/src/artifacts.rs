@@ -41,11 +41,8 @@ pub struct ArtifactView {
     pub created_by: ArtifactAuthorView,
     /// The number of its latest version, from 1.
     pub version: i32,
-    /// The member it belongs to: who made it, or who started the run that did. `null` for an
-    /// old one with no owner to find. Only they change who can open it.
-    pub owner_id: Option<String>,
-    /// `owner`, `members`, `workspace` or `external`. The link and the password are never in a
-    /// view.
+    /// `owner` (only the home's owner opens it) or `external` (anyone with its link). The link
+    /// and the password are never in a view.
     pub visibility: String,
     /// Whether its `external` link asks for a password.
     pub has_password: bool,
@@ -115,7 +112,7 @@ pub struct ArtifactVersionsList {
 #[cfg_attr(feature = "ts-export", ts(export))]
 #[serde(rename_all = "camelCase")]
 pub struct ArtifactsPage {
-    /// The artifacts the caller sees, newest first.
+    /// The home's artifacts, newest first.
     pub items: Vec<ArtifactView>,
     /// Pass it as `cursor` for the next page; `null` on the last.
     pub next_cursor: Option<String>,
@@ -257,7 +254,7 @@ pub struct ArtifactWriting {
     pub chars: u32,
 }
 
-/// An artifact was deleted, or the client no longer sees it.
+/// An artifact was deleted.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[cfg_attr(feature = "ts-export", ts(export))]
 #[serde(rename_all = "camelCase")]
@@ -266,17 +263,13 @@ pub struct ArtifactGone {
     pub artifact_id: String,
 }
 
-/// `PUT /v1/artifacts/{id}/visibility`.
+/// `PUT /v1/artifacts/{id}/share`: opens the artifact's link to anyone, or closes it again.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[cfg_attr(feature = "ts-export", ts(export))]
 #[serde(rename_all = "camelCase")]
 pub struct ShareArtifactRequest {
-    /// `owner`, `members`, `workspace` or `external`.
+    /// `owner` or `external`.
     pub visibility: String,
-    /// For `members`: the accounts that may open it besides the owner. Left out, the list there
-    /// is stays; any other level clears it.
-    #[serde(default)]
-    pub members: Option<Vec<String>>,
 }
 
 /// How an artifact is shared: the answer of `GET /v1/artifacts/{id}/share` and of every change
@@ -287,12 +280,10 @@ pub struct ShareArtifactRequest {
 pub struct ArtifactShareView {
     /// The artifact as it is now.
     pub artifact: ArtifactView,
-    /// `owner`, `members`, `workspace` or `external`.
+    /// `owner` or `external`.
     pub visibility: String,
-    /// For `members`: the accounts it is shared with, besides the owner.
-    pub members: Vec<String>,
     /// The path that opens its link on this gateway; `null` where the gateway has no links (one
-    /// computer). Whoever sees the artifact may copy it.
+    /// computer). Whoever is signed in to the home may copy it.
     pub url: Option<String>,
     /// Whether the `external` link asks for a password.
     pub has_password: bool,

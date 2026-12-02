@@ -4,13 +4,10 @@
 //! here; this is what members wrote or imported. Parsing a `SKILL.md` and knowing the built-in
 //! names belong to `jian-skills`: the store keeps what it is given, checks every bound again (it
 //! is the last line before the table) and holds the rules that need the rows: one name, at most
-//! [`MAX_LIBRARY_SKILLS`], and who may change one.
+//! [`MAX_LIBRARY_SKILLS`].
 //!
-//! # Who changes
-//!
-//! Any member adds a skill. Changing or deleting one is [`can_manage_skill`]: its creator or an
-//! admin, the rule of agents and projects. Everyone sees the whole library: it is the
-//! workspace's, and what an agent uses of it is the agent's own choice (`agent_skills`).
+//! The library is the home's: whoever is signed in reads and changes all of it, and what an agent
+//! uses of it is the agent's own choice (`agent_skills`).
 //!
 //! # Versions
 //!
@@ -27,7 +24,6 @@
 
 use sqlx::PgConnection;
 
-use crate::agents::Viewer;
 use crate::machines::iso;
 use crate::tokens::{AccountId, random_id, subject_id};
 use crate::{AgentId, Database, StoreError, TenantCtx};
@@ -131,12 +127,6 @@ pub struct AgentSkills {
     pub disabled_builtins: Vec<String>,
     /// The skills switched off in the whole workspace, by name, whatever was chosen for it.
     pub off: Vec<String>,
-}
-
-/// Whether the viewer may change or delete this skill: its creator, or an admin.
-#[must_use]
-pub fn can_manage_skill(skill: &Skill, viewer: &Viewer) -> bool {
-    viewer.admin || skill.created_by == viewer.account
 }
 
 /// Whether `name` is a skill name: `[a-z0-9_-]{1,64}`.
@@ -370,14 +360,13 @@ impl Database {
     }
 
     /// Replaces what a skill says (and, for a new import, where it came from), keeping the old
-    /// text as a version. `None` when there is no such skill; [`StoreError::Denied`] when the
-    /// viewer is neither its creator nor an admin; [`StoreError::VersionConflict`] when
-    /// `expected_version` is given and is not the stored one. Saying what is already there
-    /// changes nothing.
+    /// text as a version written by `author`. `None` when there is no such skill;
+    /// [`StoreError::VersionConflict`] when `expected_version` is given and is not the stored one.
+    /// Saying what is already there changes nothing.
     pub async fn update_skill(
         &self,
         ctx: &TenantCtx,
-        viewer: &Viewer,
+        author: &AccountId,
         name: &str,
         text: &SkillText,
         source: Option<&SkillSource>,
@@ -397,11 +386,6 @@ impl Database {
         let Some(held) = by_name(&mut tx, name).await? else {
             return Ok(None);
         };
-        if !can_manage_skill(&held, viewer) {
-            return Err(StoreError::Denied(
-                "only the skill's creator or an admin may change it",
-            ));
-        }
         if let Some(expected) = expected_version
             && expected != held.version
         {
@@ -439,7 +423,7 @@ impl Database {
         .bind(repo)
         .bind(path)
         .bind(git_ref)
-        .bind(viewer.account.as_str())
+        .bind(author.as_str())
         .execute(&mut *tx)
         .await
         .map_err(StoreError::query(ACTION))?;
@@ -449,23 +433,13 @@ impl Database {
     }
 
     /// Deletes a skill, its versions and every agent's switch for it. `false` when there is no
-    /// such skill; [`StoreError::Denied`] as for [`update_skill`](Self::update_skill).
-    pub async fn delete_skill(
-        &self,
-        ctx: &TenantCtx,
-        viewer: &Viewer,
-        name: &str,
-    ) -> Result<bool, StoreError> {
+    /// such skill.
+    pub async fn delete_skill(&self, ctx: &TenantCtx, name: &str) -> Result<bool, StoreError> {
         const ACTION: &str = "delete a skill";
         let mut tx = self.begin(ctx).await?;
         let Some(held) = by_name(&mut tx, name).await? else {
             return Ok(false);
         };
-        if !can_manage_skill(&held, viewer) {
-            return Err(StoreError::Denied(
-                "only the skill's creator or an admin may delete it",
-            ));
-        }
         sqlx::query("DELETE FROM skills WHERE id = $1")
             .bind(held.id.as_str())
             .execute(&mut *tx)
@@ -528,37 +502,27 @@ impl Database {
     }
 
     /// Switches a skill on or off in the workspace. `false` when it is not `builtin` and the
-    /// library has no such skill; [`StoreError::Denied`] when the viewer is neither an admin nor,
-    /// of one of the library's, its creator. The caller checks a built-in's name against its
-    /// catalog first, which the store does not know.
+    /// library has no such skill. The caller checks a built-in's name against its catalog first,
+    /// which the store does not know.
     pub async fn switch_skill(
         &self,
         ctx: &TenantCtx,
-        viewer: &Viewer,
         name: &str,
         builtin: bool,
         on: bool,
     ) -> Result<bool, StoreError> {
         const ACTION: &str = "switch a skill";
         let mut tx = self.begin(ctx).await?;
-        let allowed = if builtin {
-            viewer.admin
-        } else {
+        if !builtin {
             // Held, so one that is being deleted leaves no name behind it.
             sqlx::query("SELECT id FROM skills WHERE name = $1 FOR UPDATE")
                 .bind(name)
                 .execute(&mut *tx)
                 .await
                 .map_err(StoreError::query(ACTION))?;
-            let Some(held) = by_name(&mut tx, name).await? else {
+            if by_name(&mut tx, name).await?.is_none() {
                 return Ok(false);
-            };
-            can_manage_skill(&held, viewer)
-        };
-        if !allowed {
-            return Err(StoreError::Denied(
-                "only the skill's creator or an admin may switch it",
-            ));
+            }
         }
         let statement = if on {
             "DELETE FROM skills_off WHERE name = $1"

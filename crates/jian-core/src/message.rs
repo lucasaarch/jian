@@ -230,35 +230,6 @@ impl ThreadKind {
     }
 }
 
-/// Who may see and use an agent.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub enum Visibility {
-    /// Only the person who made it.
-    Private,
-    /// Its creator and the members it lists.
-    Members,
-    /// Every member of the workspace.
-    Workspace,
-}
-
-impl Visibility {
-    /// The name in the database and on the wire.
-    pub fn as_str(self) -> &'static str {
-        match self {
-            Self::Private => "private",
-            Self::Members => "members",
-            Self::Workspace => "workspace",
-        }
-    }
-
-    /// The visibility written as [`as_str`](Self::as_str) says it.
-    pub fn parse(text: &str) -> Option<Self> {
-        [Self::Private, Self::Members, Self::Workspace]
-            .into_iter()
-            .find(|visibility| visibility.as_str() == text)
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;

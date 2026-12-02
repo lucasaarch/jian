@@ -155,7 +155,7 @@ pub struct CreateGithubAppInstallationRequest {
 #[cfg_attr(feature = "ts-export", ts(export))]
 #[serde(rename_all = "camelCase")]
 pub struct SetGithubReviewAgentRequest {
-    /// An agent the person sees, or `null`.
+    /// An agent of the home, or `null`.
     pub agent_id: Option<String>,
 }
 
@@ -225,7 +225,7 @@ pub struct GithubThreadView {
     pub number: u64,
 }
 
-/// What `GET /v1/github/threads` answers: the threads of one item the person sees.
+/// What `GET /v1/github/threads` answers: the threads of one item.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[cfg_attr(feature = "ts-export", ts(export))]
 #[serde(rename_all = "camelCase")]

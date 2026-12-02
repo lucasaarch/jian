@@ -3,9 +3,8 @@
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
-use jian_core::Visibility;
 use jian_store::{
-    AgentId, ChannelAccount, Database, DatabaseSource, NewAgent, TenantCtx, Viewer,
+    AccountId, AgentId, ChannelAccount, Database, DatabaseSource, NewAgent, TenantCtx,
     channel_secret_owner,
 };
 use jian_testkit::{Side, TestDb, TwoTenants, master_keys};
@@ -13,11 +12,8 @@ use sqlx::PgPool;
 
 const KEY: &str = "PRIVATE-IDENTITY-KEY-0123456789";
 
-fn viewer(side: &Side) -> Viewer {
-    Viewer {
-        account: side.admin.account_id.clone(),
-        admin: true,
-    }
+fn owner(side: &Side) -> AccountId {
+    side.admin.account_id.clone()
 }
 
 async fn agent(db: &Database, side: &Side, name: &str) -> AgentId {
@@ -27,10 +23,8 @@ async fn agent(db: &Database, side: &Side, name: &str) -> AgentId {
         role: None,
         instructions: String::new(),
         avatar: None,
-        visibility: Visibility::Workspace,
-        viewers: Vec::new(),
     };
-    db.create_agent(&side.ctx, &viewer(side), &new)
+    db.create_agent(&side.ctx, &owner(side), &new)
         .await
         .unwrap()
         .id
@@ -38,7 +32,7 @@ async fn agent(db: &Database, side: &Side, name: &str) -> AgentId {
 
 async fn account(db: &Database, side: &Side, name: &str) -> ChannelAccount {
     let bot = agent(db, side, name).await;
-    db.create_channel_account(&side.ctx, &viewer(side), &bot, "whatsapp", None)
+    db.create_channel_account(&side.ctx, &owner(side), &bot, "whatsapp", None)
         .await
         .unwrap()
 }

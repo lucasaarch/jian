@@ -11,14 +11,14 @@ use std::time::Duration;
 
 use futures_util::future::BoxFuture;
 use futures_util::stream;
-use jian_core::{MessagePart, MessageParts, ModelInfo, ProviderKind, ThreadKind, Visibility};
+use jian_core::{MessagePart, MessageParts, ModelInfo, ProviderKind, ThreadKind};
 use jian_llm::{Event, LlmError, Provider, Request, StopReason, Usage};
 use jian_runtime::{
     CompactError, Compacted, Compactor, History, PAGE, build_context, queue_compaction_if_due,
 };
 use jian_store::{
-    AgentId, Checkpoint, Database, HistoryRow, NewAgent, NewMessage, NewThread, Quotas, StoreError,
-    ThreadId, Viewer, Who,
+    AccountId, AgentId, Checkpoint, Database, HistoryRow, NewAgent, NewMessage, NewThread, Quotas,
+    StoreError, ThreadId,
 };
 use jian_testkit::{Side, TestDb, TwoTenants};
 
@@ -66,16 +66,13 @@ fn wall_ms() -> i64 {
     i64::try_from(since.as_millis()).unwrap()
 }
 
-fn viewer(side: &Side) -> Viewer {
-    Viewer {
-        account: side.admin.account_id.clone(),
-        admin: true,
-    }
+fn owner(side: &Side) -> AccountId {
+    side.admin.account_id.clone()
 }
 
 /// A thread of `count` messages, "message 1" and so on, in `side`'s tenant.
 async fn thread_of(db: &Database, side: &Side, count: usize) -> ThreadId {
-    let who = viewer(side);
+    let who = owner(side);
     let agent = db
         .create_agent(
             &side.ctx,
@@ -86,8 +83,6 @@ async fn thread_of(db: &Database, side: &Side, count: usize) -> ThreadId {
                 role: None,
                 instructions: String::new(),
                 avatar: None,
-                visibility: Visibility::Workspace,
-                viewers: Vec::new(),
             },
         )
         .await
@@ -99,7 +94,6 @@ async fn thread_of(db: &Database, side: &Side, count: usize) -> ThreadId {
             &NewThread {
                 kind: ThreadKind::Dm,
                 title: None,
-                members: Vec::new(),
                 agents: vec![agent.id],
             },
         )
@@ -377,14 +371,8 @@ async fn ran(db: &Database, side: &Side, thread: &ThreadId, run: &str, bytes: us
 }
 
 async fn agent_of(db: &Database, side: &Side, thread: &ThreadId) -> AgentId {
-    let found = db.thread(&side.ctx, &viewer(side), thread).await.unwrap();
-    let mut agents = found.unwrap().participants.into_iter().map(|p| p.who);
-    agents
-        .find_map(|who| match who {
-            Who::Agent(agent) => Some(agent),
-            _ => None,
-        })
-        .unwrap()
+    let found = db.thread(&side.ctx, thread).await.unwrap();
+    found.unwrap().agents[0].clone()
 }
 
 async fn due(db: &Database, side: &Side, thread: &ThreadId, window: u32, output: u32) -> bool {

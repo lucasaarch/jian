@@ -19,12 +19,4 @@ instructions: string | null,
 /**
  * A new picture; an empty text removes it.
  */
-avatar: string | null, 
-/**
- * A new visibility.
- */
-visibility: string | null, 
-/**
- * The new list of viewers, replacing the old one.
- */
-viewers: Array<string> | null, };
+avatar: string | null, };

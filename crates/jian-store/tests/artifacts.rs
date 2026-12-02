@@ -1,64 +1,39 @@
-//! Artifacts against a real Postgres: versions (an agent's is never written over, a member's
-//! edit is a new one), edits by exact text, who sees one, an artifact outliving its thread, and
-//! tenant isolation.
+//! Artifacts against a real Postgres: versions (an agent's is never written over, a person's
+//! edit is a new one), edits by exact text, what a run sees, an artifact outliving its thread,
+//! and tenant isolation.
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
-use jian_core::{ArtifactKind, EditError, SourceEdit, ThreadKind, Visibility};
+use jian_core::{ArtifactKind, EditError, SourceEdit, ThreadKind};
 use jian_store::{
-    Agent, ArtifactActor, ArtifactAuthor, ArtifactFilter, ArtifactId, ArtifactVisibility, Database,
-    NewAgent, NewArtifact, NewProject, NewThread, StoreError, TenantCtx, Thread, Viewer,
+    AccountId, Agent, ArtifactActor, ArtifactAuthor, ArtifactFilter, ArtifactId, Database,
+    NewAgent, NewArtifact, NewProject, NewThread, StoreError, TenantCtx, Thread,
 };
 use jian_testkit::{Side, TestDb, TwoTenants};
 
-fn viewer(side: &Side, who: &jian_store::Member) -> Viewer {
-    Viewer {
-        account: who.account_id.clone(),
-        admin: std::ptr::eq(who, &raw const side.admin),
-    }
-}
-
-/// An agent the member made (the owner of what a run of it makes, when no run is on record):
-/// an admin creates it, and the row is handed to the member.
 async fn agent(db: &Database, side: &Side) -> Agent {
-    let agent = made_agent(db, side).await;
-    let mut tx = db.begin(&side.ctx).await.unwrap();
-    sqlx::query("UPDATE agents SET created_by = $2 WHERE id = $1")
-        .bind(agent.id.as_str())
-        .bind(side.member.account_id.as_str())
-        .execute(&mut *tx)
-        .await
-        .unwrap();
-    tx.commit().await.unwrap();
-    agent
-}
-
-async fn made_agent(db: &Database, side: &Side) -> Agent {
     db.create_agent(
         &side.ctx,
-        &viewer(side, &side.admin),
+        &side.admin.account_id,
         &NewAgent {
             name: "helper".to_owned(),
             description: String::new(),
             role: None,
             instructions: String::new(),
             avatar: None,
-            visibility: Visibility::Workspace,
-            viewers: Vec::new(),
         },
     )
     .await
     .unwrap()
 }
 
-async fn chat(db: &Database, side: &Side, by: &Viewer, agent: &Agent) -> Thread {
+async fn chat(db: &Database, side: &Side, by: &AccountId, agent: &Agent) -> Thread {
     db.create_thread(
         &side.ctx,
         by,
         &NewThread {
             kind: ThreadKind::Dm,
             title: None,
-            members: Vec::new(),
             agents: vec![agent.id.clone()],
         },
     )
@@ -100,13 +75,12 @@ async fn versions_are_kept_and_an_agents_is_never_written_over() {
     let tenants = TwoTenants::seed(&test.db).await;
     let (db, side) = (&test.db, &tenants.a);
     let ctx = &side.ctx;
-    let member = viewer(side, &side.member);
+    let member = side.member.account_id.clone();
     let helper = agent(db, side).await;
     let thread = chat(db, side, &member, &helper).await;
     let run = ArtifactActor::Run {
         thread: &thread.id,
         agent: &helper.id,
-        run: "run",
     };
 
     let (artifact, first) = db
@@ -170,7 +144,7 @@ async fn versions_are_kept_and_an_agents_is_never_written_over() {
         .unwrap()
         .unwrap();
     assert_eq!(mine.version, 3);
-    assert_eq!(mine.author, ArtifactAuthor::Member(member.account.clone()));
+    assert_eq!(mine.author, ArtifactAuthor::Member(member.clone()));
     let same = db
         .save_artifact(ctx, &member, id, "# Plan\nmine", Some("stretch-0001"))
         .await
@@ -257,7 +231,7 @@ async fn a_react_component_keeps_what_it_declares_as_tweaks() {
     let tenants = TwoTenants::seed(&test.db).await;
     let (db, side) = (&test.db, &tenants.a);
     let ctx = &side.ctx;
-    let member = viewer(side, &side.member);
+    let member = side.member.account_id.clone();
     let code = "export const tweaks = { title: \"Hi\", size: { type: \"number\", default: 16 } };\nexport default function A({ title }) { return <h1>{title}</h1>; }";
 
     let (react, version) = db
@@ -303,107 +277,66 @@ async fn deleting_the_thread_keeps_the_artifact_without_it() {
     let tenants = TwoTenants::seed(&test.db).await;
     let (db, side) = (&test.db, &tenants.a);
     let ctx = &side.ctx;
-    let (admin, member, peer) = (
-        viewer(side, &side.admin),
-        viewer(side, &side.member),
-        viewer(side, &side.peer),
-    );
+    let member = side.member.account_id.clone();
     let helper = agent(db, side).await;
     let thread = chat(db, side, &member, &helper).await;
-    let mut shared = NewProject::named("Shared");
-    shared.visibility = Visibility::Workspace;
-    let project = db.create_project(ctx, &member, &shared).await.unwrap();
-    db.set_thread_project(ctx, &member, &thread.id, Some(&project.id))
+    let project = db
+        .create_project(ctx, &member, &NewProject::named("Shared"))
+        .await
+        .unwrap();
+    db.set_thread_project(ctx, &thread.id, Some(&project.id))
         .await
         .unwrap();
 
     let mut made = new(ArtifactKind::Html, "<p>hi</p>");
     made.thread = Some(thread.id.clone());
-    let (in_project, _) = db
-        .create_artifact(ctx, ArtifactActor::Member(&member), &made)
-        .await
-        .unwrap()
-        .unwrap();
+    let me = ArtifactActor::Member(&member);
+    let (in_project, _) = db.create_artifact(ctx, me, &made).await.unwrap().unwrap();
     assert_eq!(in_project.project.as_ref(), Some(&project.id));
-    // Its owner opens it to the workspace; the one kept private is for the owner alone.
-    db.set_artifact_visibility(
-        ctx,
-        ArtifactActor::Member(&member),
-        &in_project.id,
-        ArtifactVisibility::Workspace,
-        None,
-    )
-    .await
-    .unwrap()
-    .unwrap();
     // The thread's project: kept by the artifact.
-    db.set_thread_project(ctx, &member, &thread.id, None)
-        .await
-        .unwrap();
-    let (loose, _) = db
-        .create_artifact(ctx, ArtifactActor::Member(&member), &made)
-        .await
-        .unwrap()
-        .unwrap();
+    db.set_thread_project(ctx, &thread.id, None).await.unwrap();
+    let (loose, _) = db.create_artifact(ctx, me, &made).await.unwrap().unwrap();
     assert_eq!(loose.project, None);
-    assert_eq!(
-        db.artifact(ctx, ArtifactActor::Member(&peer), &loose.id)
-            .await
-            .unwrap(),
-        None
-    );
 
     forget_thread(db, ctx, &thread).await;
 
     let kept = db
-        .artifact(ctx, ArtifactActor::Member(&peer), &in_project.id)
+        .artifact(ctx, me, &in_project.id)
         .await
         .unwrap()
-        .expect("the project still shows it");
+        .expect("it outlives its thread");
     assert_eq!(
         (kept.thread, kept.project.as_ref()),
         (None, Some(&project.id))
     );
-    // Private, it is its owner's alone: not an admin's either.
-    let loose_id = &loose.id;
-    assert!(sees(db, ctx, ArtifactActor::Member(&member), loose_id).await);
-    assert!(!sees(db, ctx, ArtifactActor::Member(&admin), loose_id).await);
-    assert!(!sees(db, ctx, ArtifactActor::Member(&peer), loose_id).await);
-
-    // Seeing it through the project does not let a peer delete what a member made.
-    assert!(matches!(
-        db.delete_artifact(ctx, &peer, &in_project.id).await,
-        Err(StoreError::Denied(_))
-    ));
+    // Whoever is signed in sees the one in no thread and no project too.
+    let admin = side.admin.account_id.clone();
+    assert!(sees(db, ctx, ArtifactActor::Member(&admin), &loose.id).await);
 }
 
 #[tokio::test]
-async fn who_sees_an_artifact_is_who_sees_its_thread_or_its_project() {
+async fn a_run_sees_the_artifacts_of_its_thread_and_project_and_the_owner_sees_all() {
     let test = TestDb::start(env!("CARGO_TARGET_TMPDIR")).await;
     let tenants = TwoTenants::seed(&test.db).await;
     let (db, side) = (&test.db, &tenants.a);
     let ctx = &side.ctx;
-    let (member, peer) = (viewer(side, &side.member), viewer(side, &side.peer));
+    let (member, admin) = (
+        side.member.account_id.clone(),
+        side.admin.account_id.clone(),
+    );
     let helper = agent(db, side).await;
     let mine = chat(db, side, &member, &helper).await;
-    let theirs = chat(db, side, &peer, &helper).await;
-    let mut private = NewProject::named("Mine");
-    private.visibility = Visibility::Private;
-    let private = db.create_project(ctx, &member, &private).await.unwrap();
+    let theirs = chat(db, side, &admin, &helper).await;
+    let project = db
+        .create_project(ctx, &member, &NewProject::named("Mine"))
+        .await
+        .unwrap();
 
-    // A member names only a thread they are in and a project they see.
-    let mut elsewhere = new(ArtifactKind::Markdown, "x");
-    elsewhere.thread = Some(theirs.id.clone());
+    // A thread or project that is not there is not found.
+    let mut nowhere = new(ArtifactKind::Markdown, "x");
+    nowhere.thread = Some(jian_store::ThreadId::new("thr_never"));
     assert_eq!(
-        db.create_artifact(ctx, ArtifactActor::Member(&member), &elsewhere)
-            .await
-            .unwrap(),
-        None
-    );
-    let mut hidden = new(ArtifactKind::Markdown, "x");
-    hidden.project = Some(private.id.clone());
-    assert_eq!(
-        db.create_artifact(ctx, ArtifactActor::Member(&peer), &hidden)
+        db.create_artifact(ctx, ArtifactActor::Member(&member), &nowhere)
             .await
             .unwrap(),
         None
@@ -412,66 +345,30 @@ async fn who_sees_an_artifact_is_who_sees_its_thread_or_its_project() {
     let run_mine = ArtifactActor::Run {
         thread: &mine.id,
         agent: &helper.id,
-        run: "run",
     };
     let run_theirs = ArtifactActor::Run {
         thread: &theirs.id,
         agent: &helper.id,
-        run: "run",
     };
     let (in_thread, _) = db
         .create_artifact(ctx, run_mine, &new(ArtifactKind::Markdown, "mine"))
         .await
         .unwrap()
         .unwrap();
+    let mut in_project = new(ArtifactKind::Markdown, "x");
+    in_project.project = Some(project.id.clone());
     let (in_project, _) = db
-        .create_artifact(ctx, ArtifactActor::Member(&member), &hidden)
+        .create_artifact(ctx, ArtifactActor::Member(&member), &in_project)
         .await
         .unwrap()
         .unwrap();
     let id = &in_thread.id;
 
-    // A run's artifact is its owner's: the one who started the run, else the agent's creator
-    // (here the member, for a run that is not on record). An admin does not see it.
-    assert_eq!(in_thread.owner.as_ref(), Some(&side.member.account_id));
-    let admin = viewer(side, &side.admin);
-    assert!(sees(db, ctx, ArtifactActor::Member(&member), id).await);
-    assert!(!sees(db, ctx, ArtifactActor::Member(&admin), id).await);
-    assert!(!sees(db, ctx, ArtifactActor::Member(&peer), id).await);
-    assert!(sees(db, ctx, ArtifactActor::Member(&member), &in_project.id).await);
-    assert!(!sees(db, ctx, ArtifactActor::Member(&peer), &in_project.id).await);
-    // Every call says the same: the peer's reads, edits and deletes find nothing, and change
-    // nothing.
-    let peer_actor = ArtifactActor::Member(&peer);
-    assert_eq!(
-        db.artifact_version(ctx, peer_actor, id, None)
-            .await
-            .unwrap(),
-        None
-    );
-    assert_eq!(
-        db.artifact_versions(ctx, peer_actor, id).await.unwrap(),
-        None
-    );
-    assert_eq!(
-        db.edit_artifact(ctx, peer_actor, id, &[edit("mine", "x")])
-            .await
-            .unwrap(),
-        None
-    );
-    assert_eq!(
-        db.save_artifact(ctx, &peer, id, "x", None).await.unwrap(),
-        None
-    );
-    assert_eq!(db.rename_artifact(ctx, &peer, id, "x").await.unwrap(), None);
-    assert_eq!(db.pin_artifact(ctx, &peer, id, true).await.unwrap(), None);
-    assert_eq!(db.duplicate_artifact(ctx, &peer, id).await.unwrap(), None);
-    assert!(!db.delete_artifact(ctx, &peer, id).await.unwrap());
-    let seen = db
-        .list_artifacts(ctx, peer_actor, &ArtifactFilter::default(), None, 50)
-        .await
-        .unwrap();
-    assert!(seen.items.is_empty());
+    // Whoever is signed in sees both, whoever made them.
+    for who in [&member, &admin] {
+        assert!(sees(db, ctx, ArtifactActor::Member(who), id).await);
+        assert!(sees(db, ctx, ArtifactActor::Member(who), &in_project.id).await);
+    }
 
     // A run sees its own thread and its project, never another thread's artifact.
     assert!(sees(db, ctx, run_mine, id).await);
@@ -482,7 +379,8 @@ async fn who_sees_an_artifact_is_who_sees_its_thread_or_its_project() {
             .unwrap(),
         None
     );
-    db.set_thread_project(ctx, &member, &mine.id, Some(&private.id))
+    assert!(!sees(db, ctx, run_mine, &in_project.id).await);
+    db.set_thread_project(ctx, &mine.id, Some(&project.id))
         .await
         .unwrap();
     assert!(
@@ -490,11 +388,11 @@ async fn who_sees_an_artifact_is_who_sees_its_thread_or_its_project() {
         "its thread's project"
     );
 
-    // The member's own list, by thread and by project.
+    // The home's list, by thread and by project.
     let by_thread = db
         .list_artifacts(
             ctx,
-            ArtifactActor::Member(&member),
+            ArtifactActor::Member(&admin),
             &ArtifactFilter {
                 thread: Some(mine.id.clone()),
                 ..ArtifactFilter::default()
@@ -508,9 +406,9 @@ async fn who_sees_an_artifact_is_who_sees_its_thread_or_its_project() {
     let by_project = db
         .list_artifacts(
             ctx,
-            ArtifactActor::Member(&member),
+            ArtifactActor::Member(&admin),
             &ArtifactFilter {
-                project: Some(private.id.clone()),
+                project: Some(project.id.clone()),
                 ..ArtifactFilter::default()
             },
             None,
@@ -528,11 +426,7 @@ async fn pin_folder_copy_and_delete() {
     let tenants = TwoTenants::seed(&test.db).await;
     let (db, side) = (&test.db, &tenants.a);
     let ctx = &side.ctx;
-    let (admin, member, peer) = (
-        viewer(side, &side.admin),
-        viewer(side, &side.member),
-        viewer(side, &side.peer),
-    );
+    let member = side.member.account_id.clone();
     let helper = agent(db, side).await;
     let thread = chat(db, side, &member, &helper).await;
     let mut made = new(ArtifactKind::Sheet, "a,b\n1,2");
@@ -549,7 +443,7 @@ async fn pin_folder_copy_and_delete() {
         .await
         .unwrap();
     let moved = db
-        .move_artifact(ctx, &member, &artifact.id, Some(&folder.id))
+        .move_artifact(ctx, &artifact.id, Some(&folder.id))
         .await
         .unwrap()
         .unwrap();
@@ -557,7 +451,6 @@ async fn pin_folder_copy_and_delete() {
     assert!(matches!(
         db.move_artifact(
             ctx,
-            &member,
             &artifact.id,
             Some(&jian_store::ArtifactFolderId::new("afo_never"))
         )
@@ -565,20 +458,20 @@ async fn pin_folder_copy_and_delete() {
         Err(StoreError::InvalidWorkspace(_))
     ));
     assert!(
-        db.pin_artifact(ctx, &member, &artifact.id, true)
+        db.pin_artifact(ctx, &artifact.id, true)
             .await
             .unwrap()
             .unwrap()
             .pinned
     );
     let renamed = db
-        .rename_artifact(ctx, &member, &artifact.id, "  Budget  ")
+        .rename_artifact(ctx, &artifact.id, "  Budget  ")
         .await
         .unwrap()
         .unwrap();
     assert_eq!(renamed.title, "Budget");
     assert!(matches!(
-        db.rename_artifact(ctx, &member, &artifact.id, " ").await,
+        db.rename_artifact(ctx, &artifact.id, " ").await,
         Err(StoreError::InvalidWorkspace(_))
     ));
 
@@ -594,16 +487,8 @@ async fn pin_folder_copy_and_delete() {
         "a copy starts unfiled and unpinned"
     );
 
-    // A folder's maker or an admin changes it; deleting it leaves the artifact, unfiled.
-    assert!(matches!(
-        db.delete_artifact_folder(ctx, &peer, &folder.id).await,
-        Err(StoreError::Denied(_))
-    ));
-    assert!(
-        db.delete_artifact_folder(ctx, &admin, &folder.id)
-            .await
-            .unwrap()
-    );
+    // Deleting a folder leaves the artifact, unfiled.
+    assert!(db.delete_artifact_folder(ctx, &folder.id).await.unwrap());
     let unfiled = db
         .artifact(ctx, actor, &artifact.id)
         .await
@@ -611,13 +496,12 @@ async fn pin_folder_copy_and_delete() {
         .unwrap();
     assert_eq!(unfiled.folder, None);
 
-    // A member's artifact is deleted by that member or an admin, with its versions.
+    // An artifact is deleted with its versions.
     let in_thread = ArtifactActor::Run {
         thread: &thread.id,
         agent: &helper.id,
-        run: "run",
     };
-    assert!(db.delete_artifact(ctx, &member, &copy.id).await.unwrap());
+    assert!(db.delete_artifact(ctx, &copy.id).await.unwrap());
     assert_eq!(db.artifact(ctx, actor, &copy.id).await.unwrap(), None);
     assert_eq!(
         db.artifact_versions(ctx, in_thread, &copy.id)
@@ -625,9 +509,9 @@ async fn pin_folder_copy_and_delete() {
             .unwrap(),
         None
     );
-    assert!(db.delete_artifact(ctx, &admin, &artifact.id).await.is_ok());
+    assert!(db.delete_artifact(ctx, &artifact.id).await.is_ok());
     assert!(
-        !db.delete_artifact(ctx, &admin, &artifact.id).await.unwrap(),
+        !db.delete_artifact(ctx, &artifact.id).await.unwrap(),
         "already gone"
     );
 }
@@ -638,13 +522,12 @@ async fn tenant_b_sees_and_changes_nothing_of_tenant_a() {
     let tenants = TwoTenants::seed(&test.db).await;
     let db = &test.db;
     for (actor, victim) in tenants.crossings() {
-        let owner = viewer(victim, &victim.member);
+        let owner = victim.member.account_id.clone();
         let helper = agent(db, victim).await;
         let thread = chat(db, victim, &owner, &helper).await;
         let run = ArtifactActor::Run {
             thread: &thread.id,
             agent: &helper.id,
-            run: "run",
         };
         let (artifact, _) = db
             .create_artifact(
@@ -661,7 +544,7 @@ async fn tenant_b_sees_and_changes_nothing_of_tenant_a() {
             .unwrap();
 
         // The other tenant's admin, with the very ids of this one.
-        let intruder = viewer(actor, &actor.admin);
+        let intruder = actor.admin.account_id.clone();
         let by = ArtifactActor::Member(&intruder);
         let ctx = &actor.ctx;
         let id = &artifact.id;
@@ -680,13 +563,14 @@ async fn tenant_b_sees_and_changes_nothing_of_tenant_a() {
                 .unwrap(),
             None
         );
-        assert!(!db.delete_artifact(ctx, &intruder, id).await.unwrap());
+        assert!(!db.delete_artifact(ctx, id).await.unwrap());
         assert!(
             db.list_artifacts(ctx, by, &ArtifactFilter::default(), None, 50)
                 .await
                 .unwrap()
                 .items
-                .is_empty()
+                .iter()
+                .all(|a| a.id != *id)
         );
         assert!(
             db.list_artifact_folders(ctx)
@@ -696,11 +580,7 @@ async fn tenant_b_sees_and_changes_nothing_of_tenant_a() {
                 .all(|f| f.id != folder.id)
         );
         assert_eq!(db.artifact_folder(ctx, &folder.id).await.unwrap(), None);
-        assert!(
-            !db.delete_artifact_folder(ctx, &intruder, &folder.id)
-                .await
-                .unwrap()
-        );
+        assert!(!db.delete_artifact_folder(ctx, &folder.id).await.unwrap());
         // It cannot be made in the other tenant's thread either.
         let mut into = new(ArtifactKind::Markdown, "x");
         into.thread = Some(thread.id.clone());

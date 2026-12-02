@@ -41,7 +41,7 @@ use crate::auth::Principal;
 #[cfg(feature = "public-artifacts")]
 use crate::auth::{Address, AuthRejection};
 use crate::http::{Refusal, not_found, refuse, tenant_ctx};
-use crate::workspace::{failure, viewer};
+use crate::workspace::{acting, failure};
 
 /// A file only a browser can draw.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -266,25 +266,25 @@ async fn file(
     Ok((headers, body).into_response())
 }
 
-/// `GET /v1/artifacts/{id}/export?format=`: for a member who sees the artifact.
+/// `GET /v1/artifacts/{id}/export?format=`.
 pub(crate) async fn export(
     State(app): State<AppState>,
     principal: Principal,
     Path(id): Path<String>,
     Query(query): Query<ExportQuery>,
 ) -> Result<Response, Refusal> {
-    let viewer = viewer(&principal)?;
+    let caller = acting(&principal)?;
     let ctx = tenant_ctx(&app, &principal.tenant).await?;
     let id = ArtifactId::new(id);
     let artifact = app
         .db
-        .artifact(&ctx, ArtifactActor::Member(&viewer), &id)
+        .artifact(&ctx, ArtifactActor::Member(&caller), &id)
         .await
         .map_err(|e| failure(&e))?
         .ok_or_else(|| not_found("artifact"))?;
     let version = app
         .db
-        .artifact_version(&ctx, ArtifactActor::Member(&viewer), &id, query.version)
+        .artifact_version(&ctx, ArtifactActor::Member(&caller), &id, query.version)
         .await
         .map_err(|e| failure(&e))?
         .ok_or_else(|| not_found("artifact"))?;

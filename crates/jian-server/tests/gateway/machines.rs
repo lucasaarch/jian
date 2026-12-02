@@ -7,7 +7,7 @@ use std::time::Duration;
 use jian_core::ThreadKind;
 use jian_exec::{Executor, Scope};
 use jian_server::{AgentMachines, Settings};
-use jian_store::{AgentId, MachineId, NewThread, ThreadId, ThreadMachine, Viewer};
+use jian_store::{AgentId, MachineId, NewThread, ThreadId, ThreadMachine};
 use jian_testkit::Side;
 use serde_json::{Value, json};
 
@@ -33,7 +33,7 @@ pub(super) async fn agent_of(gateway: &Gateway, side: &Side) -> AgentId {
         "POST",
         "/v1/agents",
         &side.admin_session,
-        Some(json!({ "name": "runner", "visibility": "workspace" })),
+        Some(json!({ "name": "runner" })),
     )
     .await;
     assert!(matches!(status, 200 | 201), "{agent}");
@@ -42,14 +42,10 @@ pub(super) async fn agent_of(gateway: &Gateway, side: &Side) -> AgentId {
 
 /// A run of the agent in a conversation of its maker's with it.
 pub(super) async fn scope(gateway: &Gateway, side: &Side, agent: &AgentId) -> Scope {
-    let by = Viewer {
-        account: side.admin.account_id.clone(),
-        admin: true,
-    };
+    let by = side.admin.account_id.clone();
     let new = NewThread {
         kind: ThreadKind::Dm,
         title: None,
-        members: Vec::new(),
         agents: vec![agent.clone()],
     };
     let thread = gateway.db.create_thread(&side.ctx, &by, &new).await;
@@ -96,7 +92,7 @@ fn file_in(dir: &tempfile::TempDir, name: &str) -> String {
 }
 
 #[tokio::test]
-async fn where_an_agent_works_is_said_by_its_maker_and_is_out_of_reach_of_another_tenant() {
+async fn where_an_agent_works_is_said_alone_with_it_and_is_out_of_reach_of_another_tenant() {
     let (gateway, tenants) = start(open_settings()).await;
     let (a, b) = (&tenants.a, &tenants.b);
     let agent = agent_of(&gateway, a).await;
@@ -138,23 +134,21 @@ async fn where_an_agent_works_is_said_by_its_maker_and_is_out_of_reach_of_anothe
     );
     put(&path(&mine.thread), &a.admin_session, own()).await;
 
-    // Whoever is not in the conversation finds none, in the workspace and out of it.
-    for outsider in [&a.peer_session, &b.admin_session, &b.member_session] {
+    // Another tenant finds none.
+    for outsider in [&b.admin_session, &b.member_session] {
         assert_eq!(put(&path(&mine.thread), outsider, own()).await.0, 404);
     }
-    // Somebody else's conversation with it is not theirs to move, and a conversation with somebody
-    // else in it is nobody's: what they write would be done on that machine.
-    let theirs = call(
+    // A conversation with another agent in it is not one where the agent alone is asked: what
+    // the other is asked would be done on that machine too.
+    let other = call(
         &gateway,
         "POST",
-        "/v1/threads",
-        &a.peer_session,
-        Some(json!({ "kind": "dm", "agents": [agent.to_string()] })),
+        "/v1/agents",
+        &a.admin_session,
+        Some(json!({ "name": "other" })),
     )
     .await
     .1;
-    let theirs = path(theirs["id"].as_str().unwrap());
-    assert_eq!(put(&theirs, &a.peer_session, own()).await.0, 403);
     let shared = call(
         &gateway,
         "POST",
@@ -162,8 +156,7 @@ async fn where_an_agent_works_is_said_by_its_maker_and_is_out_of_reach_of_anothe
         &a.admin_session,
         Some(json!({
             "kind": "group",
-            "members": [a.peer.account_id.to_string()],
-            "agents": [agent.to_string()],
+            "agents": [agent.to_string(), other["id"].as_str().unwrap()],
         })),
     )
     .await

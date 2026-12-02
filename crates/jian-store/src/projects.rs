@@ -2,34 +2,19 @@
 //! Claude or ChatGPT. No project is tied to a repository; repositories are attachments
 //! (`project_repos`), and files are knowledge (`project_files`).
 //!
-//! # Who sees and who changes
-//!
-//! The same rule as an agent: [`Visibility`] says who sees a project (only its creator, the
-//! creator and the members listed, or everyone), and [`project_visible_sql`] is the one place that
-//! decides. Every read and write here builds its statement from it, so a project the caller may
-//! not see is `None` (a 404 at the edge), never an error that says it exists. Changing is
-//! [`can_manage_project`]: the creator or an admin, and only of a project they can see. Any member
-//! may make a project.
+//! Like everything in a home, a project is seen and changed by whoever is signed in to it.
 //!
 //! # Threads
 //!
 //! See `project_threads`: a thread is in at most one project.
-//!
-//! # Artifacts
-//!
-//! The core has no artifacts yet. When it does, an artifact gets an optional `project_id`
-//! (nullable, `ON DELETE SET NULL` for the artifact's own history, or `CASCADE` if it should go
-//! with the folder) and is seen through [`project_visible_sql`] when it has one, and through its
-//! own rule when it has none. Nothing here depends on that.
 
-use jian_core::Visibility;
 use sqlx::AssertSqlSafe;
 
-use crate::agents::{clean, distinct_viewers};
+use crate::agents::clean;
 use crate::machines::{MAX_PAGE, Page, iso};
 use crate::project_repos::{ProjectRepository, repositories_of};
 use crate::tokens::{AccountId, random_id, subject_id};
-use crate::{Database, StoreError, TenantCtx, Viewer};
+use crate::{Database, StoreError, TenantCtx};
 
 subject_id! {
     /// A project of a tenant.
@@ -62,13 +47,8 @@ pub struct Project {
     pub icon: Option<String>,
     /// A color name or `#rrggbb`.
     pub color: Option<String>,
-    /// Who may see it.
-    pub visibility: Visibility,
     /// Who made it.
     pub created_by: AccountId,
-    /// The members that may see it besides its creator, when it is [`Visibility::Members`]. Kept
-    /// when the visibility changes, and means nothing unless it is `Members`.
-    pub viewers: Vec<AccountId>,
     /// The repositories attached, in the order they were.
     pub repositories: Vec<ProjectRepository>,
     /// When, as ISO 8601.
@@ -90,14 +70,10 @@ pub struct NewProject {
     pub icon: Option<String>,
     /// The color.
     pub color: Option<String>,
-    /// Who may see it.
-    pub visibility: Visibility,
-    /// The members that may see it besides the creator, for [`Visibility::Members`].
-    pub viewers: Vec<AccountId>,
 }
 
 impl NewProject {
-    /// A private project with a name and nothing else.
+    /// A project with a name and nothing else.
     #[must_use]
     pub fn named(name: impl Into<String>) -> Self {
         Self {
@@ -106,8 +82,6 @@ impl NewProject {
             instructions: String::new(),
             icon: None,
             color: None,
-            visibility: Visibility::Private,
-            viewers: Vec::new(),
         }
     }
 }
@@ -125,10 +99,6 @@ pub struct ProjectPatch {
     pub icon: Option<Option<String>>,
     /// A new color; `Some(None)` removes it.
     pub color: Option<Option<String>>,
-    /// A new visibility.
-    pub visibility: Option<Visibility>,
-    /// The new list of viewers, replacing the old one.
-    pub viewers: Option<Vec<AccountId>>,
 }
 
 /// Where a thread was and is after [`Database::set_thread_project`], so each side can be told.
@@ -140,24 +110,6 @@ pub struct ThreadMove {
     pub to: Option<ProjectId>,
 }
 
-/// Whether the viewer may change this project: its creator, or an admin. Whether they see it at
-/// all is checked first, by every caller, with [`Database::project`].
-#[must_use]
-pub fn can_manage_project(project: &Project, viewer: &Viewer) -> bool {
-    viewer.admin || project.created_by == viewer.account
-}
-
-/// The SQL condition "the viewer may see project `alias`". `viewer` is the placeholder the
-/// statement binds the viewer's account to. Constants only: it is the one definition of seeing.
-pub(crate) fn project_visible_sql(alias: &str, viewer: &str) -> String {
-    format!(
-        "({alias}.created_by = {viewer} OR {alias}.visibility = 'workspace' \
-         OR ({alias}.visibility = 'members' AND EXISTS \
-             (SELECT 1 FROM project_viewers pv WHERE pv.project_id = {alias}.id \
-              AND pv.account_id = {viewer})))"
-    )
-}
-
 #[derive(sqlx::FromRow)]
 struct Row {
     id: String,
@@ -167,19 +119,14 @@ struct Row {
     instructions: String,
     icon: Option<String>,
     color: Option<String>,
-    visibility: String,
     created_by: String,
-    viewers: Vec<String>,
     created_at: String,
     updated_at: String,
 }
 
 impl Row {
-    fn into_project(self, repositories: Vec<ProjectRepository>) -> Result<Project, StoreError> {
-        Ok(Project {
-            visibility: Visibility::parse(&self.visibility).ok_or(StoreError::InvalidWorkspace(
-                "a stored project has an unknown visibility",
-            ))?,
+    fn into_project(self, repositories: Vec<ProjectRepository>) -> Project {
+        Project {
             id: ProjectId::new(self.id),
             seq: self.seq,
             name: self.name,
@@ -188,19 +135,15 @@ impl Row {
             icon: self.icon,
             color: self.color,
             created_by: AccountId::new(self.created_by),
-            viewers: self.viewers.into_iter().map(AccountId::new).collect(),
             repositories,
             created_at: self.created_at,
             updated_at: self.updated_at,
-        })
+        }
     }
 }
 
 pub(crate) const PROJECT_COLUMNS: &str = concat!(
-    "p.id, p.seq, p.name, p.description, p.instructions, p.icon, p.color, p.visibility, \
-     p.created_by, \
-     COALESCE((SELECT array_agg(v.account_id ORDER BY v.account_id) FROM project_viewers v \
-               WHERE v.project_id = p.id), '{}') AS viewers, ",
+    "p.id, p.seq, p.name, p.description, p.instructions, p.icon, p.color, p.created_by, ",
     iso!("p.created_at"),
     " AS created_at, ",
     iso!("p.updated_at"),
@@ -233,34 +176,12 @@ fn style_of(text: Option<String>) -> Result<Option<String>, StoreError> {
     Ok(Some(text))
 }
 
-async fn write_viewers(
-    tx: &mut sqlx::PgConnection,
-    project: &str,
-    viewers: &[AccountId],
-) -> Result<(), StoreError> {
-    const ACTION: &str = "write a project's viewers";
-    sqlx::query("DELETE FROM project_viewers WHERE project_id = $1")
-        .bind(project)
-        .execute(&mut *tx)
-        .await
-        .map_err(StoreError::query(ACTION))?;
-    for viewer in viewers {
-        sqlx::query("INSERT INTO project_viewers (project_id, account_id) VALUES ($1, $2)")
-            .bind(project)
-            .bind(viewer.as_str())
-            .execute(&mut *tx)
-            .await
-            .map_err(StoreError::query(ACTION))?;
-    }
-    Ok(())
-}
-
 impl Database {
-    /// Makes a project the creator sees and manages.
+    /// Makes a project, made by `creator`.
     pub async fn create_project(
         &self,
         ctx: &TenantCtx,
-        creator: &Viewer,
+        creator: &AccountId,
         new: &NewProject,
     ) -> Result<Project, StoreError> {
         const ACTION: &str = "create a project";
@@ -277,13 +198,13 @@ impl Database {
         )?;
         let icon = style_of(new.icon.clone())?;
         let color = style_of(new.color.clone())?;
-        let viewers = distinct_viewers(&new.viewers, &creator.account)?;
-        self.require_members(ctx, &viewers).await?;
         let id = random_id("prj_")?;
         let mut tx = self.begin(ctx).await?;
         sqlx::query(
+            // `visibility` is read by nothing; it is filled only because its column has no default
+            // until it is dropped.
             "INSERT INTO projects (id, name, description, instructions, icon, color, visibility, \
-                created_by) VALUES ($1, $2, $3, $4, $5, $6, $7, $8)",
+                created_by) VALUES ($1, $2, $3, $4, $5, $6, 'workspace', $7)",
         )
         .bind(&id)
         .bind(&name)
@@ -291,55 +212,27 @@ impl Database {
         .bind(&instructions)
         .bind(&icon)
         .bind(&color)
-        .bind(new.visibility.as_str())
-        .bind(creator.account.as_str())
+        .bind(creator.as_str())
         .execute(&mut *tx)
         .await
         .map_err(StoreError::query(ACTION))?;
-        write_viewers(&mut tx, &id, &viewers).await?;
         tx.commit().await.map_err(StoreError::query(ACTION))?;
-        self.project(ctx, creator, &ProjectId::new(id))
+        self.project(ctx, &ProjectId::new(id))
             .await?
             .ok_or(StoreError::Vanished)
     }
 
-    /// One project, when the viewer may see it. `None` for one they may not and for one that does
-    /// not exist: the two are the same to them.
+    /// One project of the tenant.
     pub async fn project(
         &self,
         ctx: &TenantCtx,
-        viewer: &Viewer,
-        id: &ProjectId,
-    ) -> Result<Option<Project>, StoreError> {
-        self.read_project(ctx, Some(viewer), id).await
-    }
-
-    /// The project with no check of who asks, for the agent loop, which acts for a thread and
-    /// not for a member. Never reachable from a request.
-    pub(crate) async fn project_unchecked(
-        &self,
-        ctx: &TenantCtx,
-        id: &ProjectId,
-    ) -> Result<Option<Project>, StoreError> {
-        self.read_project(ctx, None, id).await
-    }
-
-    async fn read_project(
-        &self,
-        ctx: &TenantCtx,
-        viewer: Option<&Viewer>,
         id: &ProjectId,
     ) -> Result<Option<Project>, StoreError> {
         let mut tx = self.begin(ctx).await?;
-        let rule = match viewer {
-            Some(_) => project_visible_sql("p", "$2"),
-            None => "$2::text IS NULL".to_owned(),
-        };
         let row: Option<Row> = sqlx::query_as(AssertSqlSafe(format!(
-            "SELECT {PROJECT_COLUMNS} FROM projects p WHERE p.id = $1 AND {rule}"
+            "SELECT {PROJECT_COLUMNS} FROM projects p WHERE p.id = $1"
         )))
         .bind(id.as_str())
-        .bind(viewer.map(|v| v.account.as_str()))
         .fetch_optional(&mut *tx)
         .await
         .map_err(StoreError::query("read a project"))?;
@@ -350,27 +243,23 @@ impl Database {
             .await?
             .pop()
             .unwrap_or_default();
-        row.into_project(repositories).map(Some)
+        Ok(Some(row.into_project(repositories)))
     }
 
-    /// The projects the viewer sees, oldest first, after `after` (a [`Project::seq`]) when given,
+    /// The tenant's projects, oldest first, after `after` (a [`Project::seq`]) when given,
     /// at most `limit` (never above [`MAX_PAGE`]).
     pub async fn list_projects(
         &self,
         ctx: &TenantCtx,
-        viewer: &Viewer,
         after: Option<i64>,
         limit: u32,
     ) -> Result<Page<Project>, StoreError> {
         let limit = limit.clamp(1, MAX_PAGE);
         let mut tx = self.begin(ctx).await?;
         let rows: Vec<Row> = sqlx::query_as(AssertSqlSafe(format!(
-            "SELECT {PROJECT_COLUMNS} FROM projects p WHERE p.seq > $1 AND {} \
-             ORDER BY p.seq LIMIT $3",
-            project_visible_sql("p", "$2")
+            "SELECT {PROJECT_COLUMNS} FROM projects p WHERE p.seq > $1 ORDER BY p.seq LIMIT $2"
         )))
         .bind(after.unwrap_or(0))
-        .bind(viewer.account.as_str())
         .bind(i64::from(limit) + 1)
         .fetch_all(&mut *tx)
         .await
@@ -383,7 +272,7 @@ impl Database {
             .into_iter()
             .zip(repositories)
             .map(|(row, repos)| row.into_project(repos))
-            .collect::<Result<Vec<_>, _>>()?;
+            .collect::<Vec<_>>();
         let next = if more {
             items.last().map(|p| p.seq)
         } else {
@@ -392,23 +281,16 @@ impl Database {
         Ok(Page { items, next })
     }
 
-    /// Changes a project. `None` when the viewer cannot see it; [`StoreError::Denied`] when they
-    /// can but are neither its creator nor an admin.
+    /// Changes a project. `None` when there is no such project.
     pub async fn update_project(
         &self,
         ctx: &TenantCtx,
-        viewer: &Viewer,
         id: &ProjectId,
         patch: &ProjectPatch,
     ) -> Result<Option<Project>, StoreError> {
         const ACTION: &str = "update a project";
-        let Some(project) = self.project(ctx, viewer, id).await? else {
+        if self.project(ctx, id).await?.is_none() {
             return Ok(None);
-        };
-        if !can_manage_project(&project, viewer) {
-            return Err(StoreError::Denied(
-                "only the project's creator or an admin may change it",
-            ));
         }
         let name = patch.name.as_deref().map(name_of).transpose()?;
         let description = patch
@@ -435,22 +317,13 @@ impl Database {
             .transpose()?;
         let icon = patch.icon.clone().map(style_of).transpose()?;
         let color = patch.color.clone().map(style_of).transpose()?;
-        let viewers = patch
-            .viewers
-            .as_deref()
-            .map(|list| distinct_viewers(list, &project.created_by))
-            .transpose()?;
-        if let Some(list) = &viewers {
-            self.require_members(ctx, list).await?;
-        }
         let mut tx = self.begin(ctx).await?;
         sqlx::query(
             "UPDATE projects SET name = COALESCE($2, name), \
                 description = COALESCE($3, description), \
                 instructions = COALESCE($4, instructions), \
                 icon = CASE WHEN $5 THEN $6 ELSE icon END, \
-                color = CASE WHEN $7 THEN $8 ELSE color END, \
-                visibility = COALESCE($9, visibility), updated_at = now() WHERE id = $1",
+                color = CASE WHEN $7 THEN $8 ELSE color END, updated_at = now() WHERE id = $1",
         )
         .bind(id.as_str())
         .bind(name)
@@ -460,34 +333,23 @@ impl Database {
         .bind(icon.flatten())
         .bind(color.is_some())
         .bind(color.flatten())
-        .bind(patch.visibility.map(Visibility::as_str))
         .execute(&mut *tx)
         .await
         .map_err(StoreError::query(ACTION))?;
-        if let Some(list) = &viewers {
-            write_viewers(&mut tx, id.as_str(), list).await?;
-        }
         tx.commit().await.map_err(StoreError::query(ACTION))?;
-        self.project(ctx, viewer, id).await
+        self.project(ctx, id).await
     }
 
     /// Deletes a project, its repository links, its thread links and its files (rows and bytes).
-    /// The threads themselves stay. Who may, and what `false` means, as for
-    /// [`update_project`](Self::update_project).
+    /// The threads themselves stay. `false` when there is no such project.
     pub async fn delete_project(
         &self,
         ctx: &TenantCtx,
-        viewer: &Viewer,
         id: &ProjectId,
     ) -> Result<bool, StoreError> {
         const ACTION: &str = "delete a project";
-        let Some(project) = self.project(ctx, viewer, id).await? else {
+        if self.project(ctx, id).await?.is_none() {
             return Ok(false);
-        };
-        if !can_manage_project(&project, viewer) {
-            return Err(StoreError::Denied(
-                "only the project's creator or an admin may delete it",
-            ));
         }
         let mut tx = self.begin(ctx).await?;
         let keys: Vec<String> =

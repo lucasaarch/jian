@@ -1,6 +1,6 @@
 //! Artifact links through the gateway: every artifact has one; what opens it depends on its
-//! visibility (signed-in members for the first three, anyone for `external`); the password and
-//! the pass in a cookie; what a reader sees; and that a link never crosses a workspace.
+//! visibility (whoever is signed in to the home for `owner`, anyone for `external`); the password
+//! and the pass in a cookie; what a reader sees; and that a link never crosses a workspace.
 
 use std::time::Duration;
 
@@ -92,7 +92,7 @@ async fn shared(gateway: &Gateway, token: &str, text: &str, level: &str) -> (Str
             gateway,
             token,
             &artifact,
-            "visibility",
+            "share",
             json!({ "visibility": level })
         )
         .await,
@@ -263,37 +263,32 @@ async fn a_new_link_makes_the_old_one_a_404_and_ends_the_passes() {
 }
 
 #[tokio::test]
-async fn a_link_that_is_not_external_opens_only_for_a_member_who_sees_the_artifact() {
+async fn a_link_that_is_not_external_opens_only_for_whoever_is_signed_in_to_the_home() {
     let (gateway, tenants) = start(open_settings()).await;
     let side = &tenants.a;
-    let (admin, x, y) = (
-        &side.admin_session,
-        &side.member_session,
-        &side.peer_session,
-    );
+    let (admin, x) = (&side.admin_session, &side.member_session);
     let (artifact, link) = shared(&gateway, x, "inside", "owner").await;
 
-    // Not signed in: a 401 that says nothing of the artifact. Signed in without access: a 404.
+    // Not signed in: a 401 that says nothing of the artifact. Signed in to the home: the page.
     let (status, _, body) = open(&gateway, &link, None).await;
     assert_eq!(status, 401);
     assert!(!body.to_string().contains("Quarterly"), "{body}");
-    assert_eq!(open_as(&gateway, y, &link).await.0, 404);
-    assert_eq!(open_as(&gateway, admin, &link).await.0, 404);
-    let (status, page) = open_as(&gateway, x, &link).await;
-    assert_eq!(status, 200, "{page}");
-    assert_eq!(page["content"], "inside");
+    for who in [x, admin] {
+        let (status, page) = open_as(&gateway, who, &link).await;
+        assert_eq!(status, 200, "{page}");
+        assert_eq!(page["content"], "inside");
+    }
     // It has no password to unlock.
     assert_eq!(unlock(&gateway, &link, "whatever").await.0, 404);
-
-    // `members`: the ones listed; `workspace`: every member; and still not without a sign-in.
-    let listed = json!({ "visibility": "members", "members": [side.peer.account_id.as_str()] });
-    assert_eq!(put(&gateway, x, &artifact, "visibility", listed).await, 200);
-    assert_eq!(open_as(&gateway, y, &link).await.0, 200);
-    assert_eq!(open_as(&gateway, admin, &link).await.0, 404);
-    let all = json!({ "visibility": "workspace" });
-    assert_eq!(put(&gateway, x, &artifact, "visibility", all).await, 200);
-    assert_eq!(open_as(&gateway, admin, &link).await.0, 200);
-    assert_eq!(open(&gateway, &link, None).await.0, 401);
+    // Only `owner` and `external` are levels.
+    for level in ["members", "workspace", "nobody"] {
+        let body = json!({ "visibility": level });
+        assert_eq!(
+            put(&gateway, x, &artifact, "share", body).await,
+            400,
+            "{level}"
+        );
+    }
 
     // A password is for `external` alone, and leaving it takes the password away.
     assert_eq!(
@@ -301,14 +296,14 @@ async fn a_link_that_is_not_external_opens_only_for_a_member_who_sees_the_artifa
         409
     );
     let out = json!({ "visibility": "external" });
-    assert_eq!(put(&gateway, x, &artifact, "visibility", out).await, 200);
+    assert_eq!(put(&gateway, x, &artifact, "share", out).await, 200);
     assert_eq!(
         set_password(&gateway, x, &artifact, json!("abcd")).await,
         200
     );
     assert_eq!(open(&gateway, &link, None).await.0, 401);
-    let inside = json!({ "visibility": "workspace" });
-    assert_eq!(put(&gateway, x, &artifact, "visibility", inside).await, 200);
+    let inside = json!({ "visibility": "owner" });
+    assert_eq!(put(&gateway, admin, &artifact, "share", inside).await, 200);
     let (_, share) = call(
         &gateway,
         "GET",
@@ -365,7 +360,7 @@ async fn links_and_passwords_of_artifacts_stay_inside_their_own_tenant() {
         let link = format!("/v1/artifacts/{theirs}/link");
         assert_eq!(call(&gateway, "POST", &link, who, None).await.0, 404);
         let body = json!({ "visibility": "owner" });
-        assert_eq!(put(&gateway, who, &theirs, "visibility", body).await, 404);
+        assert_eq!(put(&gateway, who, &theirs, "share", body).await, 404);
         assert_eq!(set_password(&gateway, who, &theirs, Value::Null).await, 404);
         // Theirs is as it was: still external, and still asking for its password.
         assert_eq!(open(&gateway, &their_link, None).await.0, 401);
@@ -373,8 +368,7 @@ async fn links_and_passwords_of_artifacts_stay_inside_their_own_tenant() {
 
         // A signed-in member of another workspace opens no link of this one that is not
         // external: it is a 404, not a 401 and not the page.
-        let (inner, inner_link) =
-            shared(&gateway, &victim.admin_session, "inner", "workspace").await;
+        let (inner, inner_link) = shared(&gateway, &victim.admin_session, "inner", "owner").await;
         assert_eq!(open_as(&gateway, who, &inner_link).await.0, 404, "{inner}");
 
         // A link opens the artifact of its own workspace.

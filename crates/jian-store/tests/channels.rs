@@ -3,17 +3,13 @@
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
-use jian_core::Visibility;
 use jian_store::{
-    AgentId, ChannelStatus, Database, LegacyChannelAccount, NewAgent, PersonRole, Sender, Viewer,
+    AccountId, AgentId, ChannelStatus, Database, LegacyChannelAccount, NewAgent, PersonRole, Sender,
 };
 use jian_testkit::{Side, TestDb, TwoTenants};
 
-fn viewer(side: &Side) -> Viewer {
-    Viewer {
-        account: side.admin.account_id.clone(),
-        admin: true,
-    }
+fn maker(side: &Side) -> AccountId {
+    side.admin.account_id.clone()
 }
 
 async fn agent(db: &Database, side: &Side) -> AgentId {
@@ -23,10 +19,8 @@ async fn agent(db: &Database, side: &Side) -> AgentId {
         role: None,
         instructions: String::new(),
         avatar: None,
-        visibility: Visibility::Workspace,
-        viewers: Vec::new(),
     };
-    db.create_agent(&side.ctx, &viewer(side), &new)
+    db.create_agent(&side.ctx, &maker(side), &new)
         .await
         .unwrap()
         .id
@@ -39,13 +33,13 @@ async fn the_first_number_sticks_until_the_account_is_disconnected() {
     let db = &test.db;
     let bot = agent(db, &side).await;
     let made = db
-        .create_channel_account(&side.ctx, &viewer(&side), &bot, "whatsapp", None)
+        .create_channel_account(&side.ctx, &maker(&side), &bot, "whatsapp", None)
         .await
         .unwrap();
     assert_eq!(made.status, ChannelStatus::NeedsPairing);
     // One account per agent and provider.
     assert!(
-        db.create_channel_account(&side.ctx, &viewer(&side), &bot, "whatsapp", None)
+        db.create_channel_account(&side.ctx, &maker(&side), &bot, "whatsapp", None)
             .await
             .is_err()
     );
@@ -80,7 +74,7 @@ async fn an_unknown_sender_stays_unknown_and_the_owner_number_is_the_creator() {
     let db = &test.db;
     let bot = agent(db, &side).await;
     let acct = db
-        .create_channel_account(&side.ctx, &viewer(&side), &bot, "whatsapp", Some("999@s"))
+        .create_channel_account(&side.ctx, &maker(&side), &bot, "whatsapp", Some("999@s"))
         .await
         .unwrap();
 

@@ -23,7 +23,7 @@ use crate::AppState;
 use crate::auth::Principal;
 use crate::http::{Refusal, internal, not_found, refuse, tenant_ctx};
 use crate::project_events::{announce_file, file_view};
-use crate::workspace::{failure, viewer};
+use crate::workspace::{acting, failure};
 
 /// How many bytes the body of an upload may have: the file's limit.
 pub(crate) const MAX_UPLOAD_BODY: usize = MAX_PROJECT_FILE_BYTES as usize;
@@ -39,11 +39,11 @@ pub(crate) async fn list(
     principal: Principal,
     Path(id): Path<String>,
 ) -> Result<Json<ProjectFiles>, Refusal> {
-    let viewer = viewer(&principal)?;
+    acting(&principal)?;
     let ctx = tenant_ctx(&app, &principal.tenant).await?;
     let files = app
         .db
-        .list_project_files(&ctx, &viewer, &ProjectId::new(id))
+        .list_project_files(&ctx, &ProjectId::new(id))
         .await
         .map_err(|e| failure(&e))?
         .ok_or_else(|| not_found("project"))?;
@@ -61,7 +61,7 @@ pub(crate) async fn upload(
     headers: HeaderMap,
     body: Body,
 ) -> Result<(StatusCode, Json<ProjectFileView>), Refusal> {
-    let viewer = viewer(&principal)?;
+    let caller = acting(&principal)?;
     let ctx = tenant_ctx(&app, &principal.tenant).await?;
     let name = query.name.unwrap_or_default();
     let mime = headers
@@ -75,7 +75,7 @@ pub(crate) async fn upload(
     })?;
     let file = app
         .db
-        .add_project_file(&ctx, &viewer, &ProjectId::new(id), &name, mime, &bytes)
+        .add_project_file(&ctx, &caller, &ProjectId::new(id), &name, mime, &bytes)
         .await
         .map_err(|e| failure(&e))?
         .ok_or_else(|| not_found("project"))?;
@@ -89,16 +89,11 @@ pub(crate) async fn download(
     principal: Principal,
     Path((id, file_id)): Path<(String, String)>,
 ) -> Result<Response, Refusal> {
-    let viewer = viewer(&principal)?;
+    acting(&principal)?;
     let ctx = tenant_ctx(&app, &principal.tenant).await?;
     let (file, bytes) = app
         .db
-        .read_project_file(
-            &ctx,
-            &viewer,
-            &ProjectId::new(id),
-            &ProjectFileId::new(file_id),
-        )
+        .read_project_file(&ctx, &ProjectId::new(id), &ProjectFileId::new(file_id))
         .await
         .map_err(|error| {
             if jian_store::Database::is_missing_blob(&error) {
@@ -149,21 +144,21 @@ pub(crate) async fn delete(
     principal: Principal,
     Path((id, file_id)): Path<(String, String)>,
 ) -> Result<StatusCode, Refusal> {
-    let viewer = viewer(&principal)?;
+    acting(&principal)?;
     let ctx = tenant_ctx(&app, &principal.tenant).await?;
     let project = ProjectId::new(id);
     let file_id = ProjectFileId::new(file_id);
     // Read first: the event says which file went, and the row is gone after.
     let files = app
         .db
-        .list_project_files(&ctx, &viewer, &project)
+        .list_project_files(&ctx, &project)
         .await
         .map_err(|e| failure(&e))?
         .ok_or_else(|| not_found("project"))?;
     let gone = files.into_iter().find(|f| f.id == file_id);
     let removed = app
         .db
-        .delete_project_file(&ctx, &viewer, &project, &file_id)
+        .delete_project_file(&ctx, &project, &file_id)
         .await
         .map_err(|e| failure(&e))?;
     match (removed, gone) {

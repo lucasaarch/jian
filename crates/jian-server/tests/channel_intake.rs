@@ -8,13 +8,12 @@ use jian_channel_api::{
     Channel, ChannelError, ChannelKind, ChatId, ChatKind, InboundBody, InboundMessage, MessageId,
     PairingMethod, Participant, ParticipantId,
 };
-use jian_core::Visibility;
 use jian_server::{
     CHANNEL_MESSAGE_EVENT, CHANNEL_UNKNOWN_SENDER_EVENT, Intake, ReplyError, receive, reply,
 };
 use jian_store::{
-    AgentEvent, AgentId, ChannelAccount, Database, Identity, NewAgent, PersonRole, RunOrigin,
-    Sender, TenantCtx, ThreadId, Viewer, channel_secret_owner, secrets::Secret,
+    AccountId, AgentEvent, AgentId, ChannelAccount, Database, Identity, NewAgent, PersonRole,
+    RunOrigin, Sender, TenantCtx, ThreadId, channel_secret_owner, secrets::Secret,
 };
 use jian_testkit::{Side, TestDb, TwoTenants};
 
@@ -28,11 +27,8 @@ struct Rig {
     tenants: TwoTenants,
 }
 
-fn viewer(side: &Side) -> Viewer {
-    Viewer {
-        account: side.admin.account_id.clone(),
-        admin: true,
-    }
+fn maker(side: &Side) -> AccountId {
+    side.admin.account_id.clone()
 }
 
 async fn agent(db: &Database, side: &Side, name: &str) -> AgentId {
@@ -42,17 +38,15 @@ async fn agent(db: &Database, side: &Side, name: &str) -> AgentId {
         role: None,
         instructions: "Be brief.".to_owned(),
         avatar: None,
-        visibility: Visibility::Workspace,
-        viewers: Vec::new(),
     };
-    db.create_agent(&side.ctx, &viewer(side), &new)
+    db.create_agent(&side.ctx, &maker(side), &new)
         .await
         .unwrap()
         .id
 }
 
 async fn account(db: &Database, side: &Side, agent: &AgentId) -> ChannelAccount {
-    db.create_channel_account(&side.ctx, &viewer(side), agent, "whatsapp", Some(OWNER))
+    db.create_channel_account(&side.ctx, &maker(side), agent, "whatsapp", Some(OWNER))
         .await
         .unwrap()
 }
@@ -339,7 +333,7 @@ async fn the_same_person_is_recognised_on_two_channels() {
     let pear = agent(db, a, "pear").await;
     let whatsapp = account(db, a, &pear).await;
     let telegram = db
-        .create_channel_account(&a.ctx, &viewer(a), &pear, "telegram", Some("1"))
+        .create_channel_account(&a.ctx, &maker(a), &pear, "telegram", Some("1"))
         .await
         .unwrap();
     let ana = db
@@ -505,11 +499,7 @@ async fn the_same_message_twice_is_one_event_and_a_restart_keeps_the_queue() {
 
     // A restart is a new process reading the same rows: the account is read again from the
     // store, the queue is still there, and a backlog replayed after the reconnect adds nothing.
-    let reread = db
-        .channel_account_of_host(&a.ctx, &acct.id)
-        .await
-        .unwrap()
-        .unwrap();
+    let reread = db.channel_account(&a.ctx, &acct.id).await.unwrap().unwrap();
     assert_eq!(
         receive(db, &a.ctx, &reread, &msg).await.unwrap(),
         Intake::Duplicate
@@ -526,19 +516,19 @@ async fn one_tenants_account_is_invisible_to_the_other() {
         let acct = account(db, victim, &owner).await;
         // The other tenant's context finds neither the account nor its agent.
         assert!(
-            db.channel_account_of_host(&actor.ctx, &acct.id)
+            db.channel_account(&actor.ctx, &acct.id)
                 .await
                 .unwrap()
                 .is_none()
         );
         assert!(
-            db.channel_account(&actor.ctx, &viewer(actor), &acct.id)
+            db.channel_account(&actor.ctx, &acct.id)
                 .await
                 .unwrap()
                 .is_none()
         );
         assert!(
-            db.create_channel_account(&actor.ctx, &viewer(actor), &owner, "whatsapp", None)
+            db.create_channel_account(&actor.ctx, &maker(actor), &owner, "whatsapp", None)
                 .await
                 .is_err()
         );

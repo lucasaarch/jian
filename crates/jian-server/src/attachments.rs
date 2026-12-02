@@ -17,7 +17,7 @@ use crate::AppState;
 use crate::auth::Principal;
 use crate::http::{Refusal, internal, not_found, refuse, tenant_ctx};
 use crate::project_files::disposition;
-use crate::workspace::{failure, viewer};
+use crate::workspace::{acting, failure};
 
 const MAX_UPLOAD_BODY: usize = MAX_ATTACHMENT_BYTES as usize;
 
@@ -35,7 +35,7 @@ pub(crate) async fn upload(
     headers: HeaderMap,
     body: Body,
 ) -> Result<(StatusCode, Json<AttachmentView>), Refusal> {
-    let viewer = viewer(&principal)?;
+    let caller = acting(&principal)?;
     let ctx = tenant_ctx(&app, &principal.tenant).await?;
     let mime = headers
         .get(header::CONTENT_TYPE)
@@ -49,7 +49,7 @@ pub(crate) async fn upload(
     let name = query.name.unwrap_or_default();
     let file = app
         .db
-        .add_attachment(&ctx, &viewer, &ThreadId::new(id), &name, mime, &bytes)
+        .add_attachment(&ctx, &caller, &ThreadId::new(id), &name, mime, &bytes)
         .await
         .map_err(|e| failure(&e))?
         .ok_or_else(|| not_found("thread"))?;
@@ -69,11 +69,11 @@ pub(crate) async fn download(
     principal: Principal,
     Path((id, file)): Path<(String, String)>,
 ) -> Result<Response, Refusal> {
-    let viewer = viewer(&principal)?;
+    acting(&principal)?;
     let ctx = tenant_ctx(&app, &principal.tenant).await?;
     let (file, bytes) = app
         .db
-        .read_attachment(&ctx, &viewer, &ThreadId::new(id), &AttachmentId::new(file))
+        .read_attachment(&ctx, &ThreadId::new(id), &AttachmentId::new(file))
         .await
         .map_err(|error| {
             if jian_store::Database::is_missing_blob(&error) {
@@ -121,11 +121,11 @@ pub(crate) async fn delete(
     principal: Principal,
     Path((id, file)): Path<(String, String)>,
 ) -> Result<StatusCode, Refusal> {
-    let viewer = viewer(&principal)?;
+    acting(&principal)?;
     let ctx = tenant_ctx(&app, &principal.tenant).await?;
     let gone = app
         .db
-        .drop_attachment(&ctx, &viewer, &ThreadId::new(id), &AttachmentId::new(file))
+        .drop_attachment(&ctx, &ThreadId::new(id), &AttachmentId::new(file))
         .await
         .map_err(|e| failure(&e))?;
     if gone {

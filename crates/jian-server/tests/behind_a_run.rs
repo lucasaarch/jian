@@ -11,14 +11,14 @@ use axum::Router;
 use axum::extract::State;
 use axum::http::header;
 use axum::response::{IntoResponse, Response};
-use jian_core::{AccountMode, ProviderKind, Visibility};
+use jian_core::{AccountMode, ProviderKind};
 use jian_llm::{HttpConfig, ModelCatalog};
 use jian_plugin_api::PluginRegistry;
 use jian_plugin_mcp::McpPlugin;
 use jian_server::{AccountModels, LlmAccess, ModelSource, Plugins};
 use jian_store::{
-    AgentId, AgentModel, ConnectorAccountPatch, ConnectorScope, Database, DatabaseSource, NewAgent,
-    NewConnectorAccount, NewProviderAccount, Viewer,
+    AccountId, AgentId, AgentModel, ConnectorAccountPatch, ConnectorScope, Database,
+    DatabaseSource, NewAgent, NewConnectorAccount, NewProviderAccount,
 };
 use jian_testkit::{Side, TestDatabase, TwoTenants};
 use serde_json::{Value, json};
@@ -93,11 +93,8 @@ async fn world() -> (Arc<Database>, TestDatabase, TwoTenants) {
     (Arc::new(db), home, tenants)
 }
 
-fn admin(side: &Side) -> Viewer {
-    Viewer {
-        account: side.admin.account_id.clone(),
-        admin: true,
-    }
+fn admin(side: &Side) -> AccountId {
+    side.admin.account_id.clone()
 }
 
 #[tokio::test]
@@ -179,8 +176,6 @@ async fn bot(db: &Database, side: &Side) -> AgentId {
         role: None,
         instructions: String::new(),
         avatar: None,
-        visibility: Visibility::Workspace,
-        viewers: Vec::new(),
     };
     db.create_agent(&side.ctx, &admin(side), &new)
         .await
@@ -239,7 +234,7 @@ async fn a_run_does_not_wait_for_an_mcp_server_to_list_its_tools_again() {
         scope: Some(ConnectorScope::Agents(vec![other.clone()])),
         ..ConnectorAccountPatch::default()
     };
-    db.update_connector_account(&a.ctx, &admin(a), &account.id, &narrow)
+    db.update_connector_account(&a.ctx, &account.id, &narrow)
         .await
         .unwrap()
         .unwrap();

@@ -1,5 +1,5 @@
-//! The skill library through the gateway: that a workspace's skills are its own, who may change
-//! one, the built-in ones being read-only, the limit of the library, what an agent uses, and
+//! The skill library through the gateway: that a workspace's skills are its own, that whoever is
+//! signed in changes any of them, the built-in ones being read-only, the limit of the library, what an agent uses, and
 //! importing from a fake GitHub.
 
 use std::sync::{Arc, Mutex};
@@ -119,7 +119,7 @@ async fn skills_of_the_other_tenant_are_out_of_reach() {
             "POST",
             "/v1/agents",
             &victim.admin_session,
-            Some(json!({ "name": "theirs", "visibility": "workspace" })),
+            Some(json!({ "name": "theirs" })),
         )
         .await
         .1;
@@ -282,20 +282,14 @@ async fn the_library_has_builtins_versions_and_a_limit() {
         .collect();
     assert_eq!(texts, ["v2", "v1"]);
 
-    // Only its creator or an admin changes or deletes it.
+    // Whoever is signed in changes or deletes any of them.
     assert_eq!(write(&gateway, admin, "admins", "a").await.0, 201);
     let theirs = Some(markdown("admins", "b"));
     assert_eq!(
         call(&gateway, "PUT", "/v1/skills/admins", member, theirs)
             .await
             .0,
-        403
-    );
-    assert_eq!(
-        call(&gateway, "DELETE", "/v1/skills/admins", member, None)
-            .await
-            .0,
-        403
+        200
     );
     assert_eq!(
         call(&gateway, "PUT", path, admin, edit("by admin")).await.0,
@@ -335,7 +329,7 @@ async fn the_library_has_builtins_versions_and_a_limit() {
 }
 
 #[tokio::test]
-async fn an_agent_uses_the_skills_its_managers_switch_on() {
+async fn an_agent_uses_the_skills_the_home_switches_on() {
     let (gateway, tenants) = start(open_settings()).await;
     let (admin, member) = (&tenants.a.admin_session, &tenants.a.member_session);
     assert_eq!(write(&gateway, admin, "helper", "x").await.0, 201);
@@ -344,7 +338,7 @@ async fn an_agent_uses_the_skills_its_managers_switch_on() {
         "POST",
         "/v1/agents",
         admin,
-        Some(json!({ "name": "bot", "visibility": "workspace" })),
+        Some(json!({ "name": "bot" })),
     )
     .await
     .1["id"]
@@ -378,21 +372,9 @@ async fn an_agent_uses_the_skills_its_managers_switch_on() {
             ("helper".to_owned(), false)
         ]
     );
-    // A member who sees the agent but does not manage it may read, not choose.
+    // Whoever is signed in chooses.
     let on = Some(json!({ "enabled": true }));
-    assert_eq!(
-        call(
-            &gateway,
-            "PUT",
-            &format!("{base}/helper"),
-            member,
-            on.clone()
-        )
-        .await
-        .0,
-        403
-    );
-    let done = call(&gateway, "PUT", &format!("{base}/helper"), admin, on).await;
+    let done = call(&gateway, "PUT", &format!("{base}/helper"), member, on).await;
     assert_eq!(
         (done.0, done.1["enabled"].clone()),
         (200, json!(true)),
@@ -449,7 +431,7 @@ async fn a_skill_is_switched_off_for_the_whole_workspace() {
     let (gateway, tenants) = start(open_settings()).await;
     let (admin, member) = (&tenants.a.admin_session, &tenants.a.member_session);
     assert_eq!(write(&gateway, admin, "helper", "x").await.0, 201);
-    let body = json!({ "name": "bot", "visibility": "workspace" });
+    let body = json!({ "name": "bot" });
     let agent = call(&gateway, "POST", "/v1/agents", admin, Some(body))
         .await
         .1["id"]
@@ -464,8 +446,7 @@ async fn a_skill_is_switched_off_for_the_whole_workspace() {
     let off = || Some(json!({ "available": false }));
     for name in ["helper", "about-jian"] {
         let path = format!("/v1/skills/{name}");
-        assert_eq!(call(&gateway, "PATCH", &path, member, off()).await.0, 403);
-        let done = call(&gateway, "PATCH", &path, admin, off()).await;
+        let done = call(&gateway, "PATCH", &path, member, off()).await;
         assert_eq!((done.0, &done.1["available"]), (200, &json!(false)));
         let read = call(&gateway, "GET", &path, member, None).await.1;
         assert_eq!(read["available"], json!(false));

@@ -48,7 +48,8 @@ overrides: Array<string>,
  */
 createdBy: string, 
 /**
- * Whether the caller may rename it, change its scope and delete it.
+ * Whether the caller may rename it, change its scope and delete it: always, since whoever is
+ * signed in to a home manages everything in it.
  */
 canManage: boolean, 
 /**

@@ -12,12 +12,10 @@ const agent = (id: string, name: string): AgentSummary => ({
   name,
   description: '',
   avatar: encodeBot(defaultBot),
-  visibility: 'private',
   createdBy: 'owner-synthetic',
   canManage: true,
   role: 'developer',
   instructions: null,
-  viewers: null,
   archived: false,
   createdAt: '2026-01-01T00:00:00Z',
   updatedAt: '2026-01-01T00:00:00Z',
@@ -37,9 +35,7 @@ const thread = (
   createdAt: '2026-01-01T00:00:00Z',
   lastMessageAt: '2026-01-01T00:00:00Z',
   parentThreadId: null,
-  participants: [
-    { kind: 'agent', id: 'agent-synthetic-1', label: null, joinedAt: '2026-01-01T00:00:00Z' },
-  ],
+  agents: ['agent-synthetic-1'],
   ...extra,
 });
 

@@ -19,7 +19,7 @@ use jian_store::{AgentId, ConnectorAccount, ConnectorAccountId, Database, Tenant
 use crate::auth::Principal;
 use crate::http::{Refusal, not_found, refuse, tenant_ctx};
 use crate::plugins::Plugins;
-use crate::workspace::{failure, viewer};
+use crate::workspace::{acting, failure};
 
 /// What [`ask`] did.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -93,8 +93,8 @@ fn bad(code: &str, why: &str) -> Refusal {
     refuse(StatusCode::BAD_REQUEST, code, why)
 }
 
-/// `POST /v1/github/reviews`: any member who sees the installation and the agent asks for a
-/// review of an open pull request. 404 for an installation or agent they do not see; 400 when
+/// `POST /v1/github/reviews`: asks the agent for a review of an open pull request. 404 for an
+/// installation or agent the home does not have; 400 when
 /// the pull request is not open or the agent does not reach the installation; 502 when GitHub
 /// cannot be asked.
 pub(crate) async fn create(
@@ -102,18 +102,18 @@ pub(crate) async fn create(
     principal: Principal,
     Json(body): Json<GithubReviewRequest>,
 ) -> Result<Json<GithubReviewView>, Refusal> {
-    let viewer = viewer(&principal)?;
+    acting(&principal)?;
     let ctx = tenant_ctx(&app, &principal.tenant).await?;
     let account = app
         .db
-        .connector_account(&ctx, &viewer, &ConnectorAccountId::new(&body.account_id))
+        .connector_account(&ctx, &ConnectorAccountId::new(&body.account_id))
         .await
         .map_err(|e| failure(&e))?
         .filter(|account| account.kind == KIND_INSTALLATION)
         .ok_or_else(|| not_found("installation"))?;
     let agent = AgentId::new(&body.agent_id);
     app.db
-        .agent(&ctx, &viewer, &agent)
+        .agent(&ctx, &agent)
         .await
         .map_err(|e| failure(&e))?
         .ok_or_else(|| not_found("agent"))?;

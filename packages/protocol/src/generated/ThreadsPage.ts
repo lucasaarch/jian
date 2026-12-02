@@ -2,8 +2,7 @@
 import type { ThreadSummary } from "./ThreadSummary";
 
 /**
- * `GET /v1/threads` and `GET /v1/agents/{id}/threads`: the threads the caller is in (and for
- * channel threads, the ones of agents they manage), newest first.
+ * `GET /v1/threads` and `GET /v1/agents/{id}/threads`: the home's threads, newest first.
  */
 export type ThreadsPage = { 
 /**

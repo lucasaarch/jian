@@ -225,7 +225,7 @@ impl Work<'_> {
         };
         let Some(agent) = self
             .db
-            .agent_for_run(self.ctx, &self.agent)
+            .agent(self.ctx, &self.agent)
             .await
             .map_err(|e| store(&e))?
         else {
@@ -311,15 +311,7 @@ impl Work<'_> {
                 per_day,
                 waiting: u32::try_from(waiting).unwrap_or(u32::MAX),
             });
-            announce_with(
-                self.db,
-                self.waker.events.as_ref(),
-                self.ctx,
-                thread,
-                None,
-                payload,
-            )
-            .await;
+            announce_with(self.waker.events.as_ref(), self.ctx, payload).await;
         }
     }
 
@@ -354,15 +346,7 @@ impl Work<'_> {
             .map_err(|e| store(&e))?;
         if let Some(posted) = posted.filter(|p| p.created) {
             let payload = DeltaPayload::MessageCreated(message_view(&posted.message));
-            announce_with(
-                self.db,
-                self.waker.events.as_ref(),
-                self.ctx,
-                &thread,
-                None,
-                payload,
-            )
-            .await;
+            announce_with(self.waker.events.as_ref(), self.ctx, payload).await;
         }
         let latest = self
             .db
@@ -397,15 +381,7 @@ impl Work<'_> {
             .map_err(|e| store(&e))?;
         self.consume(&mine).await?;
         let payload = DeltaPayload::RunUpdated(run_view(&run));
-        announce_with(
-            self.db,
-            self.waker.events.as_ref(),
-            self.ctx,
-            &thread,
-            None,
-            payload,
-        )
-        .await;
+        announce_with(self.waker.events.as_ref(), self.ctx, payload).await;
         Ok(())
     }
 

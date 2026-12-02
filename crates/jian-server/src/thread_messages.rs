@@ -1,7 +1,8 @@
 //! Messages of a thread: `/v1/threads/{id}/messages`.
 //!
-//! Anyone who sees a thread reads it; only members in it write, and only the author edits or
-//! deletes their message. Posting as an agent has no route: the agent loop calls the store.
+//! Whoever is signed in to the home reads every thread and writes in any but a channel's, and edits
+//! or deletes what a person wrote there. Posting as an agent has no route: the agent loop calls
+//! the store.
 
 use axum::Json;
 use axum::extract::{Path, Query, State};
@@ -20,7 +21,7 @@ use crate::auth::Principal;
 use crate::http::{Refusal, not_found, refuse, tenant_ctx};
 use crate::runs::{agent_in_thread, answer, run_view};
 use crate::workspace::{
-    DEFAULT_PAGE, announce, announce_thread, failure, message_view, number, viewer,
+    DEFAULT_PAGE, acting, announce, announce_thread, failure, message_view, number,
 };
 
 #[derive(Deserialize)]
@@ -59,7 +60,7 @@ pub(crate) async fn list(
     Path(id): Path<String>,
     Query(query): Query<ListQuery>,
 ) -> Result<Json<MessagesPage>, Refusal> {
-    let viewer = viewer(&principal)?;
+    acting(&principal)?;
     let window = match (
         number(query.before.as_deref(), "before")?,
         number(query.after.as_deref(), "after")?,
@@ -74,7 +75,6 @@ pub(crate) async fn list(
         .db
         .list_messages(
             &ctx,
-            &viewer,
             &ThreadId::new(id),
             window,
             query.limit.unwrap_or(DEFAULT_PAGE),
@@ -96,7 +96,7 @@ pub(crate) async fn post(
     Path(id): Path<String>,
     Json(body): Json<PostMessageRequest>,
 ) -> Result<(StatusCode, Json<PostedMessage>), Refusal> {
-    let viewer = viewer(&principal)?;
+    let caller = acting(&principal)?;
     let thread = ThreadId::new(id);
     let ctx = tenant_ctx(&app, &principal.tenant).await?;
     let files = if body.attachments.is_empty() {
@@ -104,12 +104,12 @@ pub(crate) async fn post(
     } else {
         // A thread they do not see is not there, whatever they attach.
         app.db
-            .can_use_thread(&ctx, &viewer, &thread)
+            .can_use_thread(&ctx, &thread)
             .await
             .map_err(|e| failure(&e))?
             .ok_or_else(|| not_found("thread"))?;
         app.db
-            .attached_parts(&ctx, &viewer, &thread, &body.attachments)
+            .attached_parts(&ctx, &thread, &body.attachments)
             .await
             .map_err(|e| failure(&e))?
     };
@@ -121,22 +121,22 @@ pub(crate) async fn post(
     let asked = body.run_agent.map(AgentId::new);
     if let Some(agent) = &asked {
         // Before anything is written: a message for an agent that is not there is refused whole.
-        agent_in_thread(&app, &ctx, &viewer, &thread, agent).await?;
+        agent_in_thread(&app, &ctx, &thread, agent).await?;
     }
     let posted = app
         .db
-        .post_message(&ctx, &viewer, &thread, new)
+        .post_message(&ctx, &caller, &thread, new)
         .await
         .map_err(|e| failure(&e))?
         .ok_or_else(|| not_found("thread"))?;
     let view = message_view(&posted.message);
     if posted.created {
         let payload = DeltaPayload::MessageCreated(view.clone());
-        announce(&app, &ctx, &thread, None, payload).await;
+        announce(&app, &ctx, payload).await;
     }
     let mut run = None;
     if let Some(agent) = &asked {
-        match answer(&app, &ctx, &viewer, &thread, agent, view.seq).await {
+        match answer(&app, &ctx, &caller, &thread, agent, view.seq).await {
             Ok(begun) => run = Some(run_view(&begun)),
             // The message is written, so this is no refusal of it: whoever sent it asks for the
             // run by itself and is told why there.
@@ -145,7 +145,7 @@ pub(crate) async fn post(
     }
     let status = if posted.created {
         // Last: nobody waits for it to see the message or its answer.
-        announce_thread(&app, &ctx, &viewer, &thread).await;
+        announce_thread(&app, &ctx, &thread).await;
         StatusCode::CREATED
     } else {
         StatusCode::OK
@@ -160,25 +160,18 @@ pub(crate) async fn edit(
     Path((id, message)): Path<(String, String)>,
     Json(body): Json<EditMessageRequest>,
 ) -> Result<Json<MessageView>, Refusal> {
-    let viewer = viewer(&principal)?;
+    acting(&principal)?;
     let parts = parts(body.parts, Vec::new())?;
     let thread = ThreadId::new(id);
     let ctx = tenant_ctx(&app, &principal.tenant).await?;
     let changed = app
         .db
-        .edit_message(&ctx, &viewer, &thread, &MessageId::new(message), &parts)
+        .edit_message(&ctx, &thread, &MessageId::new(message), &parts)
         .await
         .map_err(|e| failure(&e))?
         .ok_or_else(|| not_found("message"))?;
     let view = message_view(&changed);
-    announce(
-        &app,
-        &ctx,
-        &thread,
-        None,
-        DeltaPayload::MessageUpdated(view.clone()),
-    )
-    .await;
+    announce(&app, &ctx, DeltaPayload::MessageUpdated(view.clone())).await;
     Ok(Json(view))
 }
 
@@ -188,23 +181,16 @@ pub(crate) async fn delete(
     principal: Principal,
     Path((id, message)): Path<(String, String)>,
 ) -> Result<Json<MessageView>, Refusal> {
-    let viewer = viewer(&principal)?;
+    acting(&principal)?;
     let thread = ThreadId::new(id);
     let ctx = tenant_ctx(&app, &principal.tenant).await?;
     let changed = app
         .db
-        .delete_message(&ctx, &viewer, &thread, &MessageId::new(message))
+        .delete_message(&ctx, &thread, &MessageId::new(message))
         .await
         .map_err(|e| failure(&e))?
         .ok_or_else(|| not_found("message"))?;
     let view = message_view(&changed);
-    announce(
-        &app,
-        &ctx,
-        &thread,
-        None,
-        DeltaPayload::MessageUpdated(view.clone()),
-    )
-    .await;
+    announce(&app, &ctx, DeltaPayload::MessageUpdated(view.clone())).await;
     Ok(Json(view))
 }

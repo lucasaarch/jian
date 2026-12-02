@@ -19,8 +19,8 @@
 //! Every time is a Unix-millisecond argument, so the job that wakes an agent and its tests read
 //! one clock.
 //!
-//! Like the other calls a run makes, these take no viewer: the routes check who may see the
-//! agent or the thread first.
+//! Like the other calls a run makes, these take no caller: the routes check the agent or the
+//! thread is the home's first.
 
 use jian_core::MessagePart;
 use serde_json::{Value, json};

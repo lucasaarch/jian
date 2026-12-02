@@ -3,10 +3,9 @@
 
 use std::time::Duration;
 
-use jian_core::Visibility;
 use jian_store::secrets::Secret;
 use jian_store::{
-    AgentId, ConnectorAccount, ConnectorScope, NewAgent, NewConnectorAccount, Viewer,
+    AccountId, AgentId, ConnectorAccount, ConnectorScope, NewAgent, NewConnectorAccount,
 };
 use jian_testkit::Side;
 use serde_json::{Value, json};
@@ -31,21 +30,15 @@ async fn call(
     (status, serde_json::from_str(&answer).unwrap_or(Value::Null))
 }
 
-fn admin(side: &Side) -> Viewer {
-    Viewer {
-        account: side.admin.account_id.clone(),
-        admin: true,
-    }
+fn admin(side: &Side) -> AccountId {
+    side.admin.account_id.clone()
 }
 
-fn member(side: &Side) -> Viewer {
-    Viewer {
-        account: side.member.account_id.clone(),
-        admin: false,
-    }
+fn member(side: &Side) -> AccountId {
+    side.member.account_id.clone()
 }
 
-async fn agent(gateway: &Gateway, side: &Side, visibility: Visibility) -> AgentId {
+async fn agent(gateway: &Gateway, side: &Side) -> AgentId {
     gateway
         .db
         .create_agent(
@@ -57,8 +50,6 @@ async fn agent(gateway: &Gateway, side: &Side, visibility: Visibility) -> AgentI
                 role: None,
                 instructions: String::new(),
                 avatar: None,
-                visibility,
-                viewers: Vec::new(),
             },
         )
         .await
@@ -69,7 +60,7 @@ async fn agent(gateway: &Gateway, side: &Side, visibility: Visibility) -> AgentI
 async fn account(
     gateway: &Gateway,
     side: &Side,
-    by: &Viewer,
+    by: &AccountId,
     name: &str,
     scope: ConnectorScope,
 ) -> ConnectorAccount {
@@ -144,7 +135,7 @@ async fn connector_accounts_of_the_other_tenant_are_out_of_reach() {
 }
 
 #[tokio::test]
-async fn a_member_sees_what_they_may_and_only_the_creator_or_an_admin_changes_it() {
+async fn whoever_is_signed_in_sees_and_changes_every_account_of_the_home() {
     let (gateway, tenants) = start(open_settings()).await;
     let side = &tenants.a;
     let shared = account(
@@ -155,8 +146,7 @@ async fn a_member_sees_what_they_may_and_only_the_creator_or_an_admin_changes_it
         ConnectorScope::Shared,
     )
     .await;
-    let open = agent(&gateway, side, Visibility::Workspace).await;
-    let private = agent(&gateway, side, Visibility::Private).await;
+    let open = agent(&gateway, side).await;
     account(
         &gateway,
         side,
@@ -165,44 +155,15 @@ async fn a_member_sees_what_they_may_and_only_the_creator_or_an_admin_changes_it
         ConnectorScope::Agents(vec![open.clone()]),
     )
     .await;
-    let hidden = account(
-        &gateway,
-        side,
-        &admin(side),
-        "hidden",
-        ConnectorScope::Agents(vec![private]),
-    )
-    .await;
     let own = account(&gateway, side, &member(side), "own", ConnectorScope::Shared).await;
 
-    // The admin sees everything; the member everything but the account of a private agent.
-    let all = call(
-        &gateway,
-        "GET",
-        "/v1/connector-accounts",
-        &side.admin_session,
-        None,
-    )
-    .await
-    .1;
-    assert_eq!(names(&all), ["shared", "open", "hidden", "own"]);
-    let list = call(
-        &gateway,
-        "GET",
-        "/v1/connector-accounts",
-        &side.member_session,
-        None,
-    )
-    .await
-    .1;
-    assert_eq!(names(&list), ["shared", "open", "own"]);
-    let hidden_path = format!("/v1/connector-accounts/{}", hidden.id);
-    for method in ["GET", "DELETE"] {
-        let got = call(&gateway, method, &hidden_path, &side.member_session, None).await;
-        assert_eq!(got.0, 404, "{method}");
+    for session in [&side.admin_session, &side.member_session] {
+        let list = call(&gateway, "GET", "/v1/connector-accounts", session, None)
+            .await
+            .1;
+        assert_eq!(names(&list), ["shared", "open", "own"]);
     }
 
-    // A member cannot change an account someone else made (403); its maker and an admin can.
     let path = format!("/v1/connector-accounts/{}", shared.id);
     let only_open = json!({ "scope": { "type": "agents", "agents": [open.to_string()] } });
     let got = call(
@@ -210,21 +171,6 @@ async fn a_member_sees_what_they_may_and_only_the_creator_or_an_admin_changes_it
         "PATCH",
         &path,
         &side.member_session,
-        Some(only_open.clone()),
-    )
-    .await;
-    assert_eq!(got.0, 403, "{}", got.1);
-    assert_eq!(
-        call(&gateway, "DELETE", &path, &side.peer_session, None)
-            .await
-            .0,
-        403
-    );
-    let got = call(
-        &gateway,
-        "PATCH",
-        &path,
-        &side.admin_session,
         Some(only_open),
     )
     .await;
@@ -240,13 +186,13 @@ async fn a_member_sees_what_they_may_and_only_the_creator_or_an_admin_changes_it
         &gateway,
         "PATCH",
         &own_path,
-        &side.member_session,
+        &side.admin_session,
         Some(json!({ "name": "renamed" })),
     )
     .await;
     assert_eq!((got.0, got.1["name"].clone()), (200, json!("renamed")));
     assert_eq!(
-        call(&gateway, "DELETE", &own_path, &side.member_session, None)
+        call(&gateway, "DELETE", &own_path, &side.admin_session, None)
             .await
             .0,
         204
@@ -306,7 +252,7 @@ async fn an_account_of_agents_says_which_workspace_account_it_replaces() {
     let side = &tenants.a;
     let shared = account(&gateway, side, &admin(side), "Docs", ConnectorScope::Shared).await;
     let wiki = account(&gateway, side, &admin(side), "Wiki", ConnectorScope::Shared).await;
-    let open = agent(&gateway, side, Visibility::Workspace).await;
+    let open = agent(&gateway, side).await;
     let own = account(
         &gateway,
         side,

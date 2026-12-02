@@ -57,9 +57,7 @@ impl Database {
             return Ok(None);
         }
         let member = member_in(&mut tx, ctx.id().as_str(), account).await?;
-        // A demoted admin stops hearing the chats they managed as one: an audience change.
-        self.commit_audience(Some(ctx.id()), ACTION, tx.commit())
-            .await?;
+        tx.commit().await.map_err(StoreError::query(ACTION))?;
         Ok(member)
     }
 
@@ -91,8 +89,7 @@ impl Database {
         }
         revoke_sessions(&mut tx, account, Some(ctx.id().as_str()), None).await?;
         let member = member_in(&mut tx, ctx.id().as_str(), account).await?;
-        self.commit_audience(Some(ctx.id()), ACTION, tx.commit())
-            .await?;
+        tx.commit().await.map_err(StoreError::query(ACTION))?;
         Ok(member)
     }
 }

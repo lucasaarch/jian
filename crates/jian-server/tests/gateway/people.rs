@@ -341,18 +341,8 @@ async fn the_people_of_an_agent_are_invisible_to_other_agents_and_other_workspac
         let (status, _) = call(&gateway, method, &path, other, payload).await;
         assert_eq!(status, 404, "{method} {path}");
     }
-    // A member who only sees the agent may not read or change what it knows of anyone.
-    for (method, path, payload) in [
-        ("GET", people.clone(), None),
-        ("POST", people.clone(), Some(body.clone())),
-        ("GET", one.clone(), None),
-        ("DELETE", one.clone(), None),
-        ("GET", requests.clone(), None),
-        ("POST", format!("{requests}/x/confirm"), None),
-    ] {
-        let (status, _) = call(&gateway, method, &path, member, payload).await;
-        assert_eq!(status, 403, "{method} {path}");
-    }
+    // Whoever is signed in to the home reads it too.
+    assert_eq!(call(&gateway, "GET", &one, member, None).await.0, 200);
     // Another agent of the same workspace does not know Ana.
     let (status, _) = call(
         &gateway,

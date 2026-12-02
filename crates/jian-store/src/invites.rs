@@ -480,9 +480,7 @@ impl Database {
         let member = member_in(&mut tx, id, &account)
             .await?
             .ok_or(StoreError::Vanished)?;
-        // Whoever comes in, new or back, may see the tenant's threads from now on.
-        self.commit_audience(Some(&tenant), ACTION, tx.commit())
-            .await?;
+        tx.commit().await.map_err(StoreError::query(ACTION))?;
         Ok(Accepted {
             tenant,
             member,

@@ -409,18 +409,18 @@ async fn without_public_artifacts_an_artifact_cannot_be_shared_by_an_external_li
     let made: Value = serde_json::from_str(&body).unwrap();
     let id = made["artifact"]["id"].as_str().unwrap().to_owned();
 
-    let path = format!("/v1/artifacts/{id}/visibility");
+    let path = format!("/v1/artifacts/{id}/share");
     let external = json!({ "visibility": "external" }).to_string();
     let (status, body) =
         http_request(gateway.addr, "PUT", &path, Some(session), Some(&external)).await;
     assert_eq!(status, 400, "{body}");
     // What is still allowed is, and it has no link to give.
-    let workspace = json!({ "visibility": "workspace" }).to_string();
+    let owner = json!({ "visibility": "owner" }).to_string();
     let (status, body) =
-        http_request(gateway.addr, "PUT", &path, Some(session), Some(&workspace)).await;
+        http_request(gateway.addr, "PUT", &path, Some(session), Some(&owner)).await;
     assert_eq!(status, 200, "{body}");
     let shared: Value = serde_json::from_str(&body).unwrap();
-    assert_eq!(shared["visibility"], "workspace");
+    assert_eq!(shared["visibility"], "owner");
     assert!(shared["url"].is_null(), "{body}");
     gateway.stop().await;
 }

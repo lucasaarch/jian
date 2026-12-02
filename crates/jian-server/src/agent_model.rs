@@ -1,7 +1,7 @@
 //! The model an agent answers with: `/v1/agents/{id}/model`.
 //!
-//! Whoever sees the agent reads it; whoever manages it (its creator or an admin) changes it. The
-//! account must be one of the workspace's. The model's name is not checked against the vendor
+//! Whoever is signed in to the home reads it and changes it. The account must be one of the
+//! workspace's. The model's name is not checked against the vendor
 //! here (that would be a call out): a run whose agent names a model its account no longer lists
 //! answers with the workspace default.
 
@@ -15,9 +15,8 @@ use jian_store::{AgentModel, ProviderAccount};
 use crate::AppState;
 use crate::account_models::in_use;
 use crate::auth::Principal;
-use crate::http::{Refusal, forbidden, refuse, tenant_ctx};
-use crate::skills::seen_agent;
-use crate::workspace::{failure, viewer};
+use crate::http::{Refusal, refuse, tenant_ctx};
+use crate::workspace::{acting, failure, seen_agent};
 
 /// The choice as it stands now: another account of the same vendor may be the active one since.
 fn view(accounts: &[ProviderAccount], chosen: Option<AgentModel>) -> AgentModelView {
@@ -38,9 +37,9 @@ pub(crate) async fn get(
     principal: Principal,
     Path(id): Path<String>,
 ) -> Result<Json<AgentModelView>, Refusal> {
-    let viewer = viewer(&principal)?;
+    acting(&principal)?;
     let ctx = tenant_ctx(&app, &principal.tenant).await?;
-    let (agent, _) = seen_agent(&app, &ctx, &viewer, id).await?;
+    let agent = seen_agent(&app, &ctx, id).await?;
     let model = app
         .db
         .agent_model(&ctx, &agent)
@@ -61,14 +60,9 @@ pub(crate) async fn put(
     Path(id): Path<String>,
     Json(body): Json<SetAgentModelRequest>,
 ) -> Result<Json<AgentModelView>, Refusal> {
-    let viewer = viewer(&principal)?;
+    acting(&principal)?;
     let ctx = tenant_ctx(&app, &principal.tenant).await?;
-    let (agent, manages) = seen_agent(&app, &ctx, &viewer, id).await?;
-    if !manages {
-        return Err(forbidden(
-            "only the agent's creator or an admin may choose its model",
-        ));
-    }
+    let agent = seen_agent(&app, &ctx, id).await?;
     let bad = |why: &str| refuse(StatusCode::BAD_REQUEST, "invalid_input", why);
     let accounts = app
         .db

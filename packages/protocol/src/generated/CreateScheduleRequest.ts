@@ -25,6 +25,6 @@ cron: string | null,
  */
 timeZone: string | null, 
 /**
- * The conversation it is made in; it must be one the caller sees.
+ * The conversation it is made in; it must be one of the home's.
  */
 thread: string | null, };

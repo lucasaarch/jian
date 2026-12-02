@@ -11,7 +11,7 @@ use jian_store::embedded::{EmbeddedConfig, EmbeddedPostgres};
 use jian_store::secrets::LocalKeyring;
 use jian_store::{
     ArtifactActor, ArtifactAuthor, ArtifactFilter, ArtifactVisibility, Author, Database,
-    ImportStatus, TenantCtx, TenantId, Viewer, Who, Window,
+    ImportStatus, TenantCtx, TenantId, Window,
 };
 use jian_testkit::{TestDb, TwoTenants};
 use sqlx::Connection as _;
@@ -219,11 +219,7 @@ async fn a_dump_of_the_old_desktop_database_comes_over_once() {
         1
     );
     // The project and its repository are still one each.
-    let admin = Viewer {
-        account: members[0].account_id.clone(),
-        admin: true,
-    };
-    let projects = new.db.list_projects(&ctx, &admin, None, 10).await.unwrap();
+    let projects = new.db.list_projects(&ctx, None, 10).await.unwrap();
     assert_eq!(projects.items.len(), 1);
     assert_eq!(projects.items[0].repositories.len(), 1);
     // Finished domains are not read again at a start.
@@ -410,19 +406,11 @@ async fn another_tenant_is_never_touched_and_an_existing_owner_is_kept() {
         ImportStatus::Skipped
     );
     assert_eq!(new.db.imports(&two.b.ctx).await.unwrap().len(), 0);
-    let admin_b = Viewer {
-        account: two.b.admin.account_id.clone(),
-        admin: true,
-    };
-    let nothing = new
-        .db
-        .list_agents(&two.b.ctx, &admin_b, None, 10)
-        .await
-        .unwrap();
+    let nothing = new.db.list_agents(&two.b.ctx, None, 10).await.unwrap();
     assert!(nothing.items.is_empty());
     let nothing = new
         .db
-        .list_threads(&two.b.ctx, &admin_b, None, None, 10)
+        .list_threads(&two.b.ctx, None, None, 10)
         .await
         .unwrap();
     assert!(nothing.items.is_empty());
@@ -470,23 +458,14 @@ fn a_pglite_directory_and_a_missing_file_are_refused_with_the_way_out() {
 
 /// What the fixture's profile, sessions and messages became, in order.
 async fn owners_chats_came_over(db: &Database, ctx: &TenantCtx, owner: &jian_store::AccountId) {
-    let viewer = Viewer {
-        account: owner.clone(),
-        admin: true,
-    };
-    let agents = db.list_agents(ctx, &viewer, None, 10).await.unwrap().items;
+    let agents = db.list_agents(ctx, None, 10).await.unwrap().items;
     assert_eq!(agents.len(), 1);
     assert_eq!(agents[0].name, "Synthetic");
     assert_eq!(&agents[0].created_by, owner);
-    assert_eq!(agents[0].visibility.as_str(), "workspace");
 
     // Newest first: the WhatsApp group (a channel thread of the agent, with Ana outside), then
     // the first chat (a direct chat of the owner).
-    let threads = db
-        .list_threads(ctx, &viewer, None, None, 10)
-        .await
-        .unwrap()
-        .items;
+    let threads = db.list_threads(ctx, None, None, 10).await.unwrap().items;
     let kinds: Vec<&str> = threads.iter().map(|t| t.kind.as_str()).collect();
     assert_eq!(kinds, ["channel", "dm"]);
     let channel = &threads[0];
@@ -497,15 +476,12 @@ async fn owners_chats_came_over(db: &Database, ctx: &TenantCtx, owner: &jian_sto
     );
     let dm = &threads[1];
     assert_eq!(dm.title.as_deref(), Some("First chat"));
-    assert!(
-        dm.participants
-            .iter()
-            .any(|p| p.who == Who::Member(owner.clone()))
-    );
+    assert_eq!(dm.created_by.as_ref(), Some(owner));
+    assert_eq!(dm.agents, [agents[0].id.clone()]);
 
     // The old order is kept as `seq`, whatever the clocks said; authors and times are kept.
     let page = db
-        .list_messages(ctx, &viewer, &dm.id, Window::Latest, 10)
+        .list_messages(ctx, &dm.id, Window::Latest, 10)
         .await
         .unwrap()
         .unwrap();
@@ -531,7 +507,7 @@ async fn owners_chats_came_over(db: &Database, ctx: &TenantCtx, owner: &jian_sto
 
     // A channel message keeps its author, and what the core has no part for is kept whole.
     let page = db
-        .list_messages(ctx, &viewer, &channel.id, Window::Latest, 10)
+        .list_messages(ctx, &channel.id, Window::Latest, 10)
         .await
         .unwrap()
         .unwrap();
@@ -605,11 +581,7 @@ async fn memories_and_projects_came_over(
     report: &ImportReport,
     owner: &jian_store::AccountId,
 ) {
-    let viewer = Viewer {
-        account: owner.clone(),
-        admin: true,
-    };
-    let agent = db.list_agents(ctx, &viewer, None, 10).await.unwrap().items[0]
+    let agent = db.list_agents(ctx, None, 10).await.unwrap().items[0]
         .id
         .clone();
     let page = db
@@ -648,11 +620,7 @@ async fn memories_and_projects_came_over(
         .collect();
     assert!(left.contains(&"memory_projects") && !left.contains(&"memories"));
     // The old repository is an attachment now, and the project is the workspace's, as it was.
-    let projects = db
-        .list_projects(ctx, &viewer, None, 10)
-        .await
-        .unwrap()
-        .items;
+    let projects = db.list_projects(ctx, None, 10).await.unwrap().items;
     assert_eq!(projects.len(), 1);
     assert_eq!(projects[0].name, "Synthetic site");
     let urls: Vec<&str> = projects[0]
@@ -661,7 +629,6 @@ async fn memories_and_projects_came_over(
         .map(|r| r.url.as_str())
         .collect();
     assert_eq!(urls, ["https://example.test/synthetic/site"]);
-    assert_eq!(projects[0].visibility, jian_core::Visibility::Workspace);
     assert_eq!(&projects[0].created_by, owner);
 
     // Schedules: the daily one is worked out from now and keeps its chat; the one far ahead stays
@@ -689,12 +656,8 @@ async fn memories_and_projects_came_over(
 /// The old MCP server is one `shared` account of the `mcp` plugin, made by the owner. The second
 /// run of the test found it already there, so one is all there can be.
 async fn connectors_came_over(db: &Database, ctx: &TenantCtx, owner: &jian_store::AccountId) {
-    let admin = Viewer {
-        account: owner.clone(),
-        admin: true,
-    };
     let accounts = db
-        .list_connector_accounts(ctx, &admin, None, 10)
+        .list_connector_accounts(ctx, None, 10)
         .await
         .unwrap()
         .items;
@@ -754,10 +717,6 @@ async fn skills_came_over(
     report: &ImportReport,
     owner: &jian_store::AccountId,
 ) {
-    let viewer = Viewer {
-        account: owner.clone(),
-        admin: true,
-    };
     let names: Vec<String> = db
         .list_skills(ctx)
         .await
@@ -772,7 +731,7 @@ async fn skills_came_over(
     assert_eq!(&brief.created_by, owner);
     assert_eq!(brief.created_at, "2026-11-20T10:00:00.000Z");
     // What was switched off in the old setting stays off for the agent; the rest is on.
-    let agent = db.list_agents(ctx, &viewer, None, 10).await.unwrap().items[0]
+    let agent = db.list_agents(ctx, None, 10).await.unwrap().items[0]
         .id
         .clone();
     let on: Vec<String> = db
@@ -797,11 +756,7 @@ async fn artifacts_came_over(
     report: &ImportReport,
     owner: &jian_store::AccountId,
 ) {
-    let viewer = Viewer {
-        account: owner.clone(),
-        admin: true,
-    };
-    let actor = ArtifactActor::Member(&viewer);
+    let actor = ArtifactActor::Member(owner);
     // A folder and a markdown artifact; the whiteboard and the picture are counted, not failed.
     let detail = domain(report, Domain::Artifacts).detail.clone().unwrap();
     assert!(
@@ -816,9 +771,8 @@ async fn artifacts_came_over(
     // Once, however many runs: the second run of the test found it already there.
     assert_eq!(all.len(), 4);
     let made = all.iter().find(|a| a.title == "Launch plan").unwrap();
-    // A private artifact came over as `owner`, with the owner as its owner.
+    // A private artifact came over as `owner`: its link opens nothing.
     assert_eq!(made.visibility, ArtifactVisibility::Owner);
-    assert_eq!(made.owner.as_ref(), Some(owner));
     // Public ones came over `external`, keeping the address already handed out and, when the
     // old password's hash is one this core checks, the password; one it cannot check became
     // `owner`, never open without it.
@@ -863,7 +817,7 @@ async fn artifacts_came_over(
     assert_eq!(made.created_at, "2026-11-25T18:31:00.000Z");
     // Linked to the thread of its session, the project and the folder it was filed in.
     assert!(made.thread.is_some() && made.project.is_some() && made.folder.is_some());
-    let agent = db.list_agents(ctx, &viewer, None, 10).await.unwrap().items[0]
+    let agent = db.list_agents(ctx, None, 10).await.unwrap().items[0]
         .id
         .clone();
     assert_eq!(made.created_by, ArtifactAuthor::Agent(agent.clone()));

@@ -22,12 +22,10 @@ const mira: AgentSummary = {
   name: 'Mira',
   description: 'A thoughtful partner for everyday work.',
   avatar: null,
-  visibility: 'private',
   createdBy: 'owner-synthetic',
   canManage: true,
   role: 'developer',
   instructions: null,
-  viewers: null,
   archived: false,
   createdAt: '2026-01-01T00:00:00Z',
   updatedAt: '2026-01-01T00:00:00Z',
@@ -134,7 +132,7 @@ export const CreatesAnotherAgent: Story = {
     await userEvent.click(screen.getByRole('button', { name: 'Create agent' }));
     await expect(await screen.findByText('This is the beginning.')).toBeInTheDocument();
     await expect(args.onCreateAgent).toHaveBeenCalledWith(
-      expect.objectContaining({ name: 'Nova', role: 'developer', visibility: 'private' }),
+      expect.objectContaining({ name: 'Nova', role: 'developer' }),
     );
     // Its own home first: the shell it was made from takes a moment to be gone.
     await screen.findByRole('textbox', { name: 'Message Nova' }, { timeout: 7_000 });

@@ -6,7 +6,7 @@ import type { ProjectView } from "./ProjectView";
  */
 export type ProjectsPage = { 
 /**
- * The projects the caller sees, oldest first.
+ * The home's projects, oldest first.
  */
 items: Array<ProjectView>, 
 /**

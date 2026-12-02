@@ -141,7 +141,7 @@ export function mockThreads(messages: MessageView[] = [], runs: RunView[] = []) 
     createdAt: at(0),
     lastMessageAt: null,
     parentThreadId: null,
-    participants: [],
+    agents: [],
   }));
   mocked(api.readThreadSummary).mockRejectedValue(new Error('not found'));
   mocked(api.listSubagents).mockResolvedValue({ items: [] });

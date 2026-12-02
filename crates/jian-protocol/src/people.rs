@@ -2,8 +2,7 @@
 //! `/v1/agents/{id}/identity-requests*`.
 //!
 //! A person is what ONE agent knows about someone, never what they may reach: another agent and
-//! another tenant do not see it, and someone outside the workspace never becomes a member. Only
-//! who manages the agent reads or changes them here.
+//! another tenant do not see it, and someone outside the workspace never becomes a member.
 
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;

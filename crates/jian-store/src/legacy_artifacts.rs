@@ -256,9 +256,9 @@ impl Database {
         let done = sqlx::query(
             "INSERT INTO artifacts (id, kind, title, folder_id, pinned, thread_id, project_id, \
                 created_by_account, created_by_agent, latest, created_at, updated_at, legacy_id, \
-                owner_member, visibility, link_hash, link_envelope, password_hash) \
+                visibility, link_hash, link_envelope, password_hash) \
              VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11::timestamptz, $12::timestamptz, \
-                $13, $14, $15, $16, $17, $18) ON CONFLICT (legacy_id) DO NOTHING",
+                $13, $14, $15, $16, $17) ON CONFLICT (legacy_id) DO NOTHING",
         )
         .bind(&id)
         .bind(kind.as_str())
@@ -273,7 +273,6 @@ impl Database {
         .bind(&artifact.created_at)
         .bind(&artifact.updated_at)
         .bind(&artifact.id)
-        .bind(owner.as_str())
         .bind(visibility.as_str())
         .bind(link.as_ref().map(|l| l.hash.as_str()))
         .bind(link.as_ref().map(|l| &l.envelope))

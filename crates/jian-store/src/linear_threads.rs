@@ -2,8 +2,7 @@
 //!
 //! The link is a row of `linear_threads`, one per thread. It is read two ways: from an issue to
 //! its threads (where the webhook sends what happens to it) and from a thread to its issue. This
-//! module does not decide who may see a thread; a caller that shows one goes through
-//! [`Database::thread`], which does.
+//! module does not read a thread; a caller that shows one goes through [`Database::thread`].
 
 use crate::connectors::ConnectorAccountId;
 use crate::{AgentId, Database, StoreError, TenantCtx, ThreadId};

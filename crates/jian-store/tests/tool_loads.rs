@@ -4,18 +4,15 @@
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
-use jian_core::{MessageParts, ThreadKind, Visibility};
-use jian_store::{AgentId, Database, NewAgent, NewThread, ThreadId, Viewer};
+use jian_core::{MessageParts, ThreadKind};
+use jian_store::{AgentId, Database, NewAgent, NewThread, ThreadId};
 use jian_testkit::{Side, TestDb, TwoTenants};
 
 const SCRATCH: &str = env!("CARGO_TARGET_TMPDIR");
 
 /// A thread of the side's admin with the agents `names`, and one message in it per `seq`.
 async fn thread(db: &Database, side: &Side, names: &[&str]) -> (ThreadId, Vec<AgentId>) {
-    let by = Viewer {
-        account: side.admin.account_id.clone(),
-        admin: true,
-    };
+    let by = side.admin.account_id.clone();
     let mut agents = Vec::new();
     for name in names {
         let new = NewAgent {
@@ -24,8 +21,6 @@ async fn thread(db: &Database, side: &Side, names: &[&str]) -> (ThreadId, Vec<Ag
             role: None,
             instructions: String::new(),
             avatar: None,
-            visibility: Visibility::Workspace,
-            viewers: Vec::new(),
         };
         agents.push(db.create_agent(&side.ctx, &by, &new).await.unwrap().id);
     }
@@ -36,7 +31,6 @@ async fn thread(db: &Database, side: &Side, names: &[&str]) -> (ThreadId, Vec<Ag
             ThreadKind::Dm
         },
         title: None,
-        members: Vec::new(),
         agents: agents.clone(),
     };
     let thread = db

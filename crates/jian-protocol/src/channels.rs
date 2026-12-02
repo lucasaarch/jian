@@ -1,8 +1,8 @@
 //! Chat channels: the JSON bodies of `/v1/agents/{id}/channels` and `/v1/channels/{id}`.
 //!
 //! A channel account is the signed-in account of one chat provider (`WhatsApp` first) and belongs
-//! to one agent: the number is the agent's. Who sees the agent sees the account and where it
-//! stands; only who manages the agent pairs it, disconnects it, or is shown the pairing code.
+//! to one agent: the number is the agent's. Whoever is signed in to the home sees the account and
+//! where it stands, pairs it, disconnects it, and is shown the pairing code.
 //! Nothing here carries a message, and a session key never leaves the vault.
 
 use std::fmt;
@@ -101,7 +101,7 @@ pub enum ChannelConnection {
 }
 
 /// What a person who is pairing must be shown. It opens a session on their account until it
-/// expires, so it prints as a placeholder and goes only to who manages the agent.
+/// expires, so it prints as a placeholder and goes only to the channel's own route.
 #[derive(Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[cfg_attr(feature = "ts-export", ts(export))]
 #[serde(tag = "type", rename_all = "snake_case")]
@@ -136,7 +136,7 @@ pub struct ChannelStateView {
     pub account: ChannelAccountView,
     /// The live connection.
     pub connection: ChannelConnection,
-    /// The code to show, while pairing and only for who manages the agent.
+    /// The code to show, while pairing.
     pub pairing: Option<ChannelPairingView>,
 }
 

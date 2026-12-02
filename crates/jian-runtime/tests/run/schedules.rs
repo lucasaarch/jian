@@ -48,7 +48,7 @@ async fn what_a_person_asks_for_is_kept_changed_and_dropped_for_them() {
         panic!("one schedule");
     };
     // Theirs, and answered where they asked for it.
-    assert_eq!(made.created_by, set.viewer.account);
+    assert_eq!(made.created_by, set.owner);
     assert_eq!(made.thread_id.as_ref(), Some(&set.thread));
     assert_eq!(made.cron.as_deref(), Some("0 9 * * 5"));
     let listed = &got[1].0;
@@ -132,10 +132,10 @@ async fn a_schedule_that_cannot_be_says_why() {
 /// The same agent may have schedules of somebody else. They are not there for this person, under
 /// whatever id they are asked for.
 #[tokio::test]
-async fn a_schedule_of_somebody_else_is_neither_seen_nor_touched() {
+async fn a_schedule_of_the_agent_made_elsewhere_is_seen_and_changed_too() {
     let set = setup().await;
     let theirs = NewSchedule {
-        name: "Secret".to_owned(),
+        name: "Morning".to_owned(),
         instruction: "Tell nobody.".to_owned(),
         when: When::Cron("0 7 * * *".to_owned()),
         time_zone: None,
@@ -158,39 +158,11 @@ async fn a_schedule_of_somebody_else_is_neither_seen_nor_touched() {
                 "save_schedule",
                 json!({ "id": id, "instruction": "Tell me." }),
             ),
-            ("delete_schedule", json!({ "id": id })),
-            ("delete_schedule", json!({ "id": "sch_never" })),
         ],
     )
     .await;
-    assert!(!got[0].1 && !got[0].0.contains("Secret"), "{}", got[0].0);
-    assert!(got[1].1 && got[2].1);
-    // And nothing tells one that is somebody else's from one that never was.
-    assert_eq!(got[2].0.replace(id, "sch_never"), got[3].0);
-    assert_eq!(kept(&set).await[0].instruction, "Tell nobody.");
-    set.test.stop().await;
-}
-
-/// With two people there it is nobody's to say whose it would be.
-#[tokio::test]
-async fn where_more_than_one_person_is_there_is_none_to_keep() {
-    let set = setup().await;
-    let group = NewThread {
-        kind: ThreadKind::Group,
-        title: None,
-        members: vec![set.side.member.account_id.clone()],
-        agents: vec![set.agent.clone()],
-    };
-    let db = &set.test.db;
-    let group = db.create_thread(&set.side.ctx, &set.viewer, &group).await;
-    let group = group.unwrap().unwrap().id;
-    assert_eq!(
-        db.only_person_in(&set.side.ctx, &group).await.unwrap(),
-        None
-    );
-    assert_eq!(
-        db.only_person_in(&set.side.ctx, &set.thread).await.unwrap(),
-        Some(set.viewer.account.clone())
-    );
+    assert!(!got[0].1 && got[0].0.contains("Morning"), "{}", got[0].0);
+    assert!(!got[1].1, "{}", got[1].0);
+    assert_eq!(kept(&set).await[0].instruction, "Tell me.");
     set.test.stop().await;
 }

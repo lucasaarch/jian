@@ -13,7 +13,7 @@ use axum::http::{HeaderMap, StatusCode, header};
 use axum::response::{IntoResponse, Response};
 use axum::routing::post;
 use futures_util::future::BoxFuture;
-use jian_core::{MessagePart, MessageParts, ProviderKind, ThreadKind, Visibility};
+use jian_core::{MessagePart, MessageParts, ProviderKind, ThreadKind};
 use jian_llm::{EventStream, LlmError, Provider, Request};
 use jian_server::{
     AgentRunner, JobContext, JobHandler, MemoryEventBus, Model, ModelSource, Plugins, RUN_KIND,
@@ -21,8 +21,8 @@ use jian_server::{
 };
 use jian_store::secrets::Secret;
 use jian_store::{
-    AgentId, AgentModel, ConnectorAccount, ConnectorScope, Database, DatabaseSource, NewAgent,
-    NewConnectorAccount, NewJob, NewMessage, NewThread, RunOrigin, TenantCtx, Viewer, Window,
+    AccountId, AgentId, AgentModel, ConnectorAccount, ConnectorScope, Database, DatabaseSource,
+    NewAgent, NewConnectorAccount, NewJob, NewMessage, NewThread, RunOrigin, TenantCtx, Window,
 };
 use jian_testkit::{
     FakeExecutor, FakeMachineScript, FakeProvider, Side, TestDb, TwoTenants, call, say,
@@ -131,11 +131,8 @@ impl ModelSource for Source {
     }
 }
 
-fn admin(side: &Side) -> Viewer {
-    Viewer {
-        account: side.admin.account_id.clone(),
-        admin: true,
-    }
+fn admin(side: &Side) -> AccountId {
+    side.admin.account_id.clone()
 }
 
 struct Bot {
@@ -156,8 +153,6 @@ async fn bot(test: &TestDb, side: &Side) -> Bot {
                 role: None,
                 instructions: String::new(),
                 avatar: None,
-                visibility: Visibility::Workspace,
-                viewers: Vec::new(),
             },
         )
         .await
@@ -171,7 +166,6 @@ async fn bot(test: &TestDb, side: &Side) -> Bot {
             &NewThread {
                 kind: ThreadKind::Dm,
                 title: None,
-                members: Vec::new(),
                 agents: vec![id.clone()],
             },
         )
@@ -277,7 +271,7 @@ async fn run(
         .unwrap();
     let page = test
         .db
-        .list_messages(&side.ctx, &who, &bot.thread, Window::Latest, 100)
+        .list_messages(&side.ctx, &bot.thread, Window::Latest, 100)
         .await
         .unwrap()
         .unwrap();
@@ -356,7 +350,7 @@ async fn a_server_gives_its_tools_only_to_the_agents_that_reach_it_and_a_call_re
     assert!(seen.contains(&Some(format!("Bearer {TOKEN}"))));
     let page = test
         .db
-        .list_messages(&side.ctx, &admin(&side), &a.thread, Window::Latest, 100)
+        .list_messages(&side.ctx, &a.thread, Window::Latest, 100)
         .await
         .unwrap()
         .unwrap();

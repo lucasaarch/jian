@@ -1,52 +1,30 @@
-//! Projects against a real Postgres and a real directory: who sees a project (and that what a
-//! caller does not see is "not found" on every call), a thread being in one project at most,
+//! Projects against a real Postgres and a real directory: another home finds nothing of a project
+//! on every call, a thread being in one project at most,
 //! files whose bytes live on disk, the disk quota, and what a conversation in a project is told.
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
-use jian_core::{ThreadKind, Visibility};
+use jian_core::ThreadKind;
 use jian_store::{
-    Agent, Database, DiskBlobs, MAX_PROJECT_FILE_BYTES, NewAgent, NewProject, NewThread, Project,
-    ProjectFileId, ProjectId, ProjectPatch, Quotas, StoreError, Thread, Viewer,
+    AccountId, Agent, Database, DiskBlobs, MAX_PROJECT_FILE_BYTES, NewAgent, NewProject, NewThread,
+    Project, ProjectFileId, ProjectId, ProjectPatch, Quotas, StoreError, Thread,
 };
 use jian_testkit::{Side, TestDb, TwoTenants};
 
-#[derive(Clone, Copy)]
-enum Who {
-    Admin,
-    Member,
-    Peer,
-}
-
-fn viewer(side: &Side, who: Who) -> Viewer {
-    match who {
-        Who::Admin => Viewer {
-            account: side.admin.account_id.clone(),
-            admin: true,
-        },
-        Who::Member => Viewer {
-            account: side.member.account_id.clone(),
-            admin: false,
-        },
-        Who::Peer => Viewer {
-            account: side.peer.account_id.clone(),
-            admin: false,
-        },
-    }
+fn owner(side: &Side) -> AccountId {
+    side.admin.account_id.clone()
 }
 
 async fn agent(db: &Database, side: &Side) -> Agent {
     db.create_agent(
         &side.ctx,
-        &viewer(side, Who::Admin),
+        &owner(side),
         &NewAgent {
             name: "helper".to_owned(),
             description: String::new(),
             role: None,
             instructions: String::new(),
             avatar: None,
-            visibility: Visibility::Workspace,
-            viewers: Vec::new(),
         },
     )
     .await
@@ -54,14 +32,13 @@ async fn agent(db: &Database, side: &Side) -> Agent {
 }
 
 /// A direct chat of `by` alone with the agent.
-async fn chat(db: &Database, side: &Side, by: &Viewer, agent: &Agent) -> Thread {
+async fn chat(db: &Database, side: &Side, by: &AccountId, agent: &Agent) -> Thread {
     db.create_thread(
         &side.ctx,
         by,
         &NewThread {
             kind: ThreadKind::Dm,
             title: None,
-            members: Vec::new(),
             agents: vec![agent.id.clone()],
         },
     )
@@ -70,10 +47,8 @@ async fn chat(db: &Database, side: &Side, by: &Viewer, agent: &Agent) -> Thread 
     .unwrap()
 }
 
-async fn project(db: &Database, side: &Side, by: Who, visibility: Visibility) -> Project {
-    let mut new = NewProject::named("Website");
-    new.visibility = visibility;
-    db.create_project(&side.ctx, &viewer(side, by), &new)
+async fn project(db: &Database, side: &Side) -> Project {
+    db.create_project(&side.ctx, &owner(side), &NewProject::named("Website"))
         .await
         .unwrap()
 }
@@ -91,20 +66,15 @@ fn files_on_disk(test: &TestDb, side: &Side) -> Vec<String> {
 }
 
 #[tokio::test]
-async fn what_a_caller_does_not_see_is_not_found_on_every_call() {
+async fn another_home_finds_nothing_of_a_project_on_every_call() {
     let test = TestDb::start(env!("CARGO_TARGET_TMPDIR")).await;
     let tenants = TwoTenants::seed(&test.db).await;
     let db = &test.db;
     let side = &tenants.a;
-    let (admin, member, peer) = (
-        viewer(side, Who::Admin),
-        viewer(side, Who::Member),
-        viewer(side, Who::Peer),
-    );
+    let member = owner(side);
     let a = agent(db, side).await;
     let mine = chat(db, side, &member, &a).await;
-    let theirs = chat(db, side, &peer, &a).await;
-    let made = project(db, side, Who::Member, Visibility::Private).await;
+    let made = project(db, side).await;
     let ctx = &side.ctx;
     let file = db
         .add_project_file(
@@ -119,188 +89,102 @@ async fn what_a_caller_does_not_see_is_not_found_on_every_call() {
         .unwrap()
         .unwrap();
     let repo = db
-        .add_project_repository(ctx, &member, &made.id, "https://example.test/a/b.git", None)
+        .add_project_repository(ctx, &made.id, "https://example.test/a/b.git", None)
         .await
         .unwrap()
         .unwrap();
-    db.set_thread_project(ctx, &member, &mine.id, Some(&made.id))
+    db.set_thread_project(ctx, &mine.id, Some(&made.id))
         .await
         .unwrap()
         .unwrap();
 
-    // Private: the creator sees it; another member and even an admin get "not found" from every
-    // call, never "denied", which would say it exists.
-    for other in [&peer, &admin] {
-        assert!(db.project(ctx, other, &made.id).await.unwrap().is_none());
-        assert!(
-            db.list_projects(ctx, other, None, 10)
-                .await
-                .unwrap()
-                .items
-                .is_empty()
-        );
-        let patch = ProjectPatch {
-            name: Some("Mine now".to_owned()),
-            ..ProjectPatch::default()
-        };
-        assert!(
-            db.update_project(ctx, other, &made.id, &patch)
-                .await
-                .unwrap()
-                .is_none()
-        );
-        assert!(!db.delete_project(ctx, other, &made.id).await.unwrap());
-        assert!(
-            db.list_project_files(ctx, other, &made.id)
-                .await
-                .unwrap()
-                .is_none()
-        );
-        assert!(
-            db.add_project_file(ctx, other, &made.id, "x.txt", None, b"x")
-                .await
-                .unwrap()
-                .is_none()
-        );
-        assert!(
-            db.read_project_file(ctx, other, &made.id, &file.id)
-                .await
-                .unwrap()
-                .is_none()
-        );
-        assert!(
-            !db.delete_project_file(ctx, other, &made.id, &file.id)
-                .await
-                .unwrap()
-        );
-        assert!(
-            db.add_project_repository(ctx, other, &made.id, "https://example.test/c.git", None)
-                .await
-                .unwrap()
-                .is_none()
-        );
-        assert!(
-            !db.remove_project_repository(ctx, other, &made.id, &repo.id)
-                .await
-                .unwrap()
-        );
-        assert!(
-            db.list_project_threads(ctx, other, &made.id, None, 10)
-                .await
-                .unwrap()
-                .is_none()
-        );
-    }
-    // A thread the caller is in cannot be moved into a project they do not see; one they are not
-    // in is not theirs to move at all.
+    // Every call from the other home is "not found", never "denied", which would say it exists.
+    let other = &tenants.b;
+    let (octx, outsider) = (&other.ctx, owner(other));
+    let theirs = chat(db, other, &outsider, &agent(db, other).await).await;
+    assert!(db.project(octx, &made.id).await.unwrap().is_none());
     assert!(
-        db.set_thread_project(ctx, &peer, &theirs.id, Some(&made.id))
+        db.list_projects(octx, None, 10)
+            .await
+            .unwrap()
+            .items
+            .is_empty()
+    );
+    let patch = ProjectPatch {
+        name: Some("Mine now".to_owned()),
+        ..ProjectPatch::default()
+    };
+    assert!(
+        db.update_project(octx, &made.id, &patch)
+            .await
+            .unwrap()
+            .is_none()
+    );
+    assert!(!db.delete_project(octx, &made.id).await.unwrap());
+    assert!(
+        db.list_project_files(octx, &made.id)
             .await
             .unwrap()
             .is_none()
     );
     assert!(
-        db.set_thread_project(ctx, &peer, &mine.id, None)
+        db.add_project_file(octx, &outsider, &made.id, "x.txt", None, b"x")
+            .await
+            .unwrap()
+            .is_none()
+    );
+    assert!(
+        db.read_project_file(octx, &made.id, &file.id)
+            .await
+            .unwrap()
+            .is_none()
+    );
+    assert!(
+        !db.delete_project_file(octx, &made.id, &file.id)
+            .await
+            .unwrap()
+    );
+    assert!(
+        db.add_project_repository(octx, &made.id, "https://example.test/c.git", None)
+            .await
+            .unwrap()
+            .is_none()
+    );
+    assert!(
+        !db.remove_project_repository(octx, &made.id, &repo.id)
+            .await
+            .unwrap()
+    );
+    assert!(
+        db.list_project_threads(octx, &made.id, None, 10)
+            .await
+            .unwrap()
+            .is_none()
+    );
+    // Neither home's thread moves into the other's project.
+    assert!(
+        db.set_thread_project(octx, &theirs.id, Some(&made.id))
+            .await
+            .unwrap()
+            .is_none()
+    );
+    assert!(
+        db.set_thread_project(octx, &mine.id, None)
             .await
             .unwrap()
             .is_none()
     );
     assert_eq!(files_on_disk(&test, side).len(), 1);
-
-    // Members: the listed ones read, and only the creator or an admin who sees it changes.
-    let patch = ProjectPatch {
-        visibility: Some(Visibility::Members),
-        viewers: Some(vec![peer.account.clone()]),
-        ..ProjectPatch::default()
-    };
-    db.update_project(ctx, &member, &made.id, &patch)
-        .await
-        .unwrap()
-        .unwrap();
-    assert!(db.project(ctx, &peer, &made.id).await.unwrap().is_some());
-    assert!(db.project(ctx, &admin, &made.id).await.unwrap().is_none());
-    let read = db
-        .read_project_file(ctx, &peer, &made.id, &file.id)
-        .await
-        .unwrap()
-        .unwrap();
-    assert_eq!(read.1, b"hi");
-    assert!(matches!(
-        db.add_project_file(ctx, &peer, &made.id, "x.txt", None, b"x")
-            .await,
-        Err(StoreError::Denied(_))
-    ));
-    assert!(matches!(
-        db.delete_project_file(ctx, &peer, &made.id, &file.id).await,
-        Err(StoreError::Denied(_))
-    ));
-    assert!(matches!(
-        db.update_project(ctx, &peer, &made.id, &ProjectPatch::default())
-            .await,
-        Err(StoreError::Denied(_))
-    ));
-    // The thread in it that the peer is not in stays the creator's.
-    let listed = db
-        .list_project_threads(ctx, &peer, &made.id, None, 10)
-        .await
-        .unwrap()
-        .unwrap();
-    assert!(listed.items.is_empty());
-
-    // Workspace: everyone sees it, an admin changes it.
-    let patch = ProjectPatch {
-        visibility: Some(Visibility::Workspace),
-        ..ProjectPatch::default()
-    };
-    db.update_project(ctx, &member, &made.id, &patch)
-        .await
-        .unwrap()
-        .unwrap();
-    for who in [&admin, &peer, &member] {
-        assert!(db.project(ctx, who, &made.id).await.unwrap().is_some());
-    }
-    let renamed = ProjectPatch {
-        name: Some("Site".to_owned()),
-        ..ProjectPatch::default()
-    };
+    // At home, it is all there.
+    assert!(db.project(ctx, &made.id).await.unwrap().is_some());
     assert_eq!(
-        db.update_project(ctx, &admin, &made.id, &renamed)
+        db.list_project_threads(ctx, &made.id, None, 10)
             .await
             .unwrap()
-            .unwrap()
-            .name,
-        "Site"
-    );
-    // Narrowed again, the peer loses it at once.
-    let patch = ProjectPatch {
-        visibility: Some(Visibility::Private),
-        ..ProjectPatch::default()
-    };
-    db.update_project(ctx, &member, &made.id, &patch)
-        .await
-        .unwrap()
-        .unwrap();
-    assert!(db.project(ctx, &peer, &made.id).await.unwrap().is_none());
-    assert_eq!(
-        db.project_audience(ctx, &made.id).await.unwrap(),
-        std::slice::from_ref(&member.account)
-    );
-
-    // Another tenant sees none of it, by id or by list.
-    let other = &tenants.b;
-    let outsider = viewer(other, Who::Admin);
-    assert!(
-        db.project(&other.ctx, &outsider, &made.id)
-            .await
-            .unwrap()
-            .is_none()
-    );
-    assert!(
-        db.list_projects(&other.ctx, &outsider, None, 10)
-            .await
             .unwrap()
             .items
-            .is_empty()
+            .len(),
+        1
     );
     test.stop().await;
 }
@@ -312,16 +196,15 @@ async fn a_thread_enters_switches_and_leaves_and_is_never_in_two() {
     let db = &test.db;
     let side = &tenants.a;
     let ctx = &side.ctx;
-    let member = viewer(side, Who::Member);
+    let member = owner(side);
     let a = agent(db, side).await;
     let thread = chat(db, side, &member, &a).await;
-    let one = project(db, side, Who::Member, Visibility::Private).await;
-    let two = project(db, side, Who::Member, Visibility::Private).await;
+    let one = project(db, side).await;
+    let two = project(db, side).await;
     let in_project = |p: &ProjectId| {
         let p = p.clone();
-        let member = member.clone();
         async move {
-            db.list_project_threads(ctx, &member, &p, None, 10)
+            db.list_project_threads(ctx, &p, None, 10)
                 .await
                 .unwrap()
                 .unwrap()
@@ -331,7 +214,7 @@ async fn a_thread_enters_switches_and_leaves_and_is_never_in_two() {
     };
 
     let moved = db
-        .set_thread_project(ctx, &member, &thread.id, Some(&one.id))
+        .set_thread_project(ctx, &thread.id, Some(&one.id))
         .await
         .unwrap()
         .unwrap();
@@ -342,7 +225,7 @@ async fn a_thread_enters_switches_and_leaves_and_is_never_in_two() {
     );
 
     let moved = db
-        .set_thread_project(ctx, &member, &thread.id, Some(&two.id))
+        .set_thread_project(ctx, &thread.id, Some(&two.id))
         .await
         .unwrap()
         .unwrap();
@@ -354,11 +237,11 @@ async fn a_thread_enters_switches_and_leaves_and_is_never_in_two() {
         (in_project(&one.id).await, in_project(&two.id).await),
         (0, 1)
     );
-    let now = db.thread_project(ctx, &member, &thread.id).await.unwrap();
+    let now = db.thread_project(ctx, &thread.id).await.unwrap();
     assert_eq!(now.unwrap().unwrap().id, two.id);
 
     let moved = db
-        .set_thread_project(ctx, &member, &thread.id, None)
+        .set_thread_project(ctx, &thread.id, None)
         .await
         .unwrap()
         .unwrap();
@@ -368,7 +251,7 @@ async fn a_thread_enters_switches_and_leaves_and_is_never_in_two() {
         (0, 0)
     );
     assert!(
-        db.thread_project(ctx, &member, &thread.id)
+        db.thread_project(ctx, &thread.id)
             .await
             .unwrap()
             .unwrap()
@@ -376,26 +259,26 @@ async fn a_thread_enters_switches_and_leaves_and_is_never_in_two() {
     );
 
     // Deleting a project ends the link; the thread stays.
-    db.set_thread_project(ctx, &member, &thread.id, Some(&one.id))
+    db.set_thread_project(ctx, &thread.id, Some(&one.id))
         .await
         .unwrap()
         .unwrap();
-    assert!(db.delete_project(ctx, &member, &one.id).await.unwrap());
-    assert!(db.thread(ctx, &member, &thread.id).await.unwrap().is_some());
+    assert!(db.delete_project(ctx, &one.id).await.unwrap());
+    assert!(db.thread(ctx, &thread.id).await.unwrap().is_some());
     assert!(
-        db.thread_project(ctx, &member, &thread.id)
+        db.thread_project(ctx, &thread.id)
             .await
             .unwrap()
             .unwrap()
             .is_none()
     );
     // A project that does not exist is "not found", and the thread is where it was.
-    db.set_thread_project(ctx, &member, &thread.id, Some(&two.id))
+    db.set_thread_project(ctx, &thread.id, Some(&two.id))
         .await
         .unwrap()
         .unwrap();
     assert!(
-        db.set_thread_project(ctx, &member, &thread.id, Some(&ProjectId::new("prj_never")))
+        db.set_thread_project(ctx, &thread.id, Some(&ProjectId::new("prj_never")))
             .await
             .unwrap()
             .is_none()
@@ -411,8 +294,8 @@ async fn a_file_keeps_its_bytes_on_disk_and_leaves_with_its_row() {
     let db = &test.db;
     let side = &tenants.a;
     let ctx = &side.ctx;
-    let member = viewer(side, Who::Member);
-    let made = project(db, side, Who::Member, Visibility::Private).await;
+    let member = owner(side);
+    let made = project(db, side).await;
 
     // The bytes come back the same, and the hash is the one of "abc", computed by the store.
     let file = db
@@ -433,7 +316,7 @@ async fn a_file_keeps_its_bytes_on_disk_and_leaves_with_its_row() {
     );
     assert_eq!((file.size_bytes, file.mime.as_str()), (3, "text/plain"));
     let (row, bytes) = db
-        .read_project_file(ctx, &member, &made.id, &file.id)
+        .read_project_file(ctx, &made.id, &file.id)
         .await
         .unwrap()
         .unwrap();
@@ -487,7 +370,7 @@ async fn a_file_keeps_its_bytes_on_disk_and_leaves_with_its_row() {
     }
     assert_eq!(files_on_disk(&test, side).len(), 3);
     assert_eq!(
-        db.list_project_files(ctx, &member, &made.id)
+        db.list_project_files(ctx, &made.id)
             .await
             .unwrap()
             .unwrap()
@@ -496,27 +379,27 @@ async fn a_file_keeps_its_bytes_on_disk_and_leaves_with_its_row() {
     );
 
     // Another file id, or another project's, finds nothing.
-    let elsewhere = project(db, side, Who::Member, Visibility::Private).await;
+    let elsewhere = project(db, side).await;
     assert!(
-        db.read_project_file(ctx, &member, &elsewhere.id, &file.id)
+        db.read_project_file(ctx, &elsewhere.id, &file.id)
             .await
             .unwrap()
             .is_none()
     );
     assert!(
-        !db.delete_project_file(ctx, &member, &made.id, &ProjectFileId::new("pfl_never"))
+        !db.delete_project_file(ctx, &made.id, &ProjectFileId::new("pfl_never"))
             .await
             .unwrap()
     );
 
     // Deleting a file removes its bytes from the disk; deleting the project removes the rest.
     assert!(
-        db.delete_project_file(ctx, &member, &made.id, &file.id)
+        db.delete_project_file(ctx, &made.id, &file.id)
             .await
             .unwrap()
     );
     assert_eq!(files_on_disk(&test, side).len(), 2);
-    assert!(db.delete_project(ctx, &member, &made.id).await.unwrap());
+    assert!(db.delete_project(ctx, &made.id).await.unwrap());
     assert!(files_on_disk(&test, side).is_empty());
     test.stop().await;
 }
@@ -528,8 +411,8 @@ async fn files_count_against_the_disk_quota() {
     let db = &test.db;
     let side = &tenants.a;
     let ctx = &side.ctx;
-    let member = viewer(side, Who::Member);
-    let made = project(db, side, Who::Member, Visibility::Private).await;
+    let member = owner(side);
+    let made = project(db, side).await;
     let before = db.disk_bytes(ctx).await.unwrap();
     db.add_project_file(ctx, &member, &made.id, "a.bin", None, &[7_u8; 1000])
         .await
@@ -572,7 +455,7 @@ async fn a_conversation_in_a_project_is_told_its_instructions_and_files() {
     let db = &test.db;
     let side = &tenants.a;
     let ctx = &side.ctx;
-    let member = viewer(side, Who::Member);
+    let member = owner(side);
     let a = agent(db, side).await;
     let thread = chat(db, side, &member, &a).await;
     assert!(db.project_context(ctx, &thread.id).await.unwrap().is_none());
@@ -586,7 +469,6 @@ async fn a_conversation_in_a_project_is_told_its_instructions_and_files() {
         .unwrap();
     db.add_project_repository(
         ctx,
-        &member,
         &made.id,
         "https://example.test/a/site.git",
         Some("main"),
@@ -594,7 +476,7 @@ async fn a_conversation_in_a_project_is_told_its_instructions_and_files() {
     .await
     .unwrap()
     .unwrap();
-    db.set_thread_project(ctx, &member, &thread.id, Some(&made.id))
+    db.set_thread_project(ctx, &thread.id, Some(&made.id))
         .await
         .unwrap()
         .unwrap();
@@ -612,7 +494,7 @@ async fn a_conversation_in_a_project_is_told_its_instructions_and_files() {
         Some("main")
     );
 
-    db.set_thread_project(ctx, &member, &thread.id, None)
+    db.set_thread_project(ctx, &thread.id, None)
         .await
         .unwrap()
         .unwrap();
@@ -627,7 +509,7 @@ async fn without_file_storage_a_file_is_refused_and_the_rest_works() {
     let bare = Database::open(jian_store::DatabaseSource::External(test.url.clone()))
         .await
         .unwrap();
-    let member = viewer(&side, Who::Member);
+    let member = owner(&side);
     let ctx = bare.tenant(side.id.clone()).await.unwrap();
     let made = bare
         .create_project(&ctx, &member, &NewProject::named("No files"))

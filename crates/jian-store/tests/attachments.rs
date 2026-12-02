@@ -1,12 +1,12 @@
-//! Files attached to messages, against a real Postgres: whose they are before and after they are
-//! sent, that one is in one message only, and that they go with it.
+//! Files attached to messages, against a real Postgres: what an agent sees before and after they
+//! are sent, that one is in one message only, and that they go with it.
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
-use jian_core::{FileKind, MessagePart, MessageParts, ThreadKind, Visibility};
+use jian_core::{FileKind, MessagePart, MessageParts, ThreadKind};
 use jian_store::{
-    AttachedImage, Attachment, AttachmentId, MAX_ATTACHMENT_BYTES, NewAgent, NewMessage, NewThread,
-    Quotas, StoreError, ThreadId, Viewer,
+    AccountId, AttachedImage, Attachment, AttachmentId, MAX_ATTACHMENT_BYTES, NewAgent, NewMessage,
+    NewThread, Quotas, StoreError, ThreadId,
 };
 use jian_testkit::{Side, TestDb, TwoTenants};
 
@@ -17,38 +17,27 @@ struct World {
     test: TestDb,
     side: Side,
     other: Side,
-    admin: Viewer,
-    peer: Viewer,
+    admin: AccountId,
     thread: ThreadId,
 }
 
-/// A thread of the admin and a peer with an agent.
+/// A group of the admin's with an agent.
 async fn world() -> World {
     let test = TestDb::start(SCRATCH).await;
     let two = TwoTenants::seed(&test.db).await;
     let (side, other) = (two.a, two.b);
-    let admin = Viewer {
-        account: side.admin.account_id.clone(),
-        admin: true,
-    };
-    let peer = Viewer {
-        account: side.peer.account_id.clone(),
-        admin: false,
-    };
+    let admin = side.admin.account_id.clone();
     let agent = NewAgent {
         name: "pear".to_owned(),
         description: String::new(),
         role: None,
         instructions: String::new(),
         avatar: None,
-        visibility: Visibility::Workspace,
-        viewers: Vec::new(),
     };
     let agent = test.db.create_agent(&side.ctx, &admin, &agent).await;
     let new = NewThread {
         kind: ThreadKind::Group,
         title: None,
-        members: vec![peer.account.clone()],
         agents: vec![agent.unwrap().id],
     };
     let thread = test.db.create_thread(&side.ctx, &admin, &new).await;
@@ -58,13 +47,12 @@ async fn world() -> World {
         side,
         other,
         admin,
-        peer,
         thread,
     }
 }
 
 impl World {
-    async fn add(&self, by: &Viewer, name: &str, bytes: &[u8]) -> Attachment {
+    async fn add(&self, by: &AccountId, name: &str, bytes: &[u8]) -> Attachment {
         self.test
             .db
             .add_attachment(&self.side.ctx, by, &self.thread, name, None, bytes)
@@ -73,9 +61,9 @@ impl World {
             .unwrap()
     }
 
-    async fn reads(&self, by: &Viewer, id: &AttachmentId) -> bool {
+    async fn reads(&self, id: &AttachmentId) -> bool {
         let db = &self.test.db;
-        db.read_attachment(&self.side.ctx, by, &self.thread, id)
+        db.read_attachment(&self.side.ctx, &self.thread, id)
             .await
             .unwrap()
             .is_some()
@@ -83,7 +71,7 @@ impl World {
 
     async fn post(
         &self,
-        by: &Viewer,
+        by: &AccountId,
         parts: Vec<MessagePart>,
         key: Option<&str>,
     ) -> Result<jian_store::Posted, StoreError> {
@@ -102,7 +90,7 @@ impl World {
 }
 
 #[tokio::test]
-async fn a_file_is_its_senders_until_it_is_sent_and_then_the_threads() {
+async fn a_file_is_seen_by_an_agent_only_once_it_is_sent() {
     let w = world().await;
     let (db, ctx) = (&w.test.db, &w.side.ctx);
     let file = w.add(&w.admin, "../../shot.png", PNG).await;
@@ -111,21 +99,16 @@ async fn a_file_is_its_senders_until_it_is_sent_and_then_the_threads() {
         ("shot.png", FileKind::Image)
     );
     assert_eq!(file.mime, "image/png");
-    assert!(w.reads(&w.admin, &file.id).await && !w.reads(&w.peer, &file.id).await);
-    // Not sent, an agent does not see it, and nobody else sends it or takes it back.
+    assert!(w.reads(&file.id).await);
+    // Not sent, an agent does not see it.
     let image = || db.attached_image(ctx, &w.thread, file.id.as_str());
     assert_eq!(image().await.unwrap(), None);
     let ids = [file.id.to_string()];
-    let theirs = db.attached_parts(ctx, &w.peer, &w.thread, &ids).await;
-    assert!(matches!(theirs, Err(StoreError::InvalidWorkspace(_))));
-    assert!(w.post(&w.peer, vec![file.part()], None).await.is_err());
-    let dropped = db.drop_attachment(ctx, &w.peer, &w.thread, &file.id).await;
-    assert!(!dropped.unwrap());
 
-    let parts = db.attached_parts(ctx, &w.admin, &w.thread, &ids).await;
+    let parts = db.attached_parts(ctx, &w.thread, &ids).await;
     let sent = w.post(&w.admin, parts.unwrap(), Some("k")).await.unwrap();
     assert_eq!(sent.message.parts, vec![file.part()]);
-    assert!(w.reads(&w.peer, &file.id).await);
+    assert!(w.reads(&file.id).await);
     assert!(
         matches!(image().await.unwrap(), Some(AttachedImage::Image(mime, _)) if mime == "image/png")
     );
@@ -136,18 +119,15 @@ async fn a_file_is_its_senders_until_it_is_sent_and_then_the_threads() {
         .unwrap();
     assert!(!again.created);
     assert!(w.post(&w.admin, vec![file.part()], None).await.is_err());
-    let dropped = db.drop_attachment(ctx, &w.admin, &w.thread, &file.id).await;
+    let dropped = db.drop_attachment(ctx, &w.thread, &file.id).await;
     assert!(!dropped.unwrap());
     // A refused message left nothing behind.
-    let page = db.list_messages(ctx, &w.admin, &w.thread, jian_store::Window::Latest, 10);
+    let page = db.list_messages(ctx, &w.thread, jian_store::Window::Latest, 10);
     assert_eq!(page.await.unwrap().unwrap().items.len(), 1);
 
     // The other tenant has none of it.
-    let stranger = Viewer {
-        account: w.other.admin.account_id.clone(),
-        admin: true,
-    };
-    let read = db.read_attachment(&w.other.ctx, &stranger, &w.thread, &file.id);
+    let stranger = w.other.admin.account_id.clone();
+    let read = db.read_attachment(&w.other.ctx, &w.thread, &file.id);
     assert!(read.await.unwrap().is_none());
     let add = db.add_attachment(&w.other.ctx, &stranger, &w.thread, "x", None, b"x");
     assert!(add.await.unwrap().is_none());
@@ -168,7 +148,7 @@ async fn a_message_written_again_keeps_its_files_and_one_deleted_takes_them_alon
     assert_eq!(image.unwrap(), None);
 
     let words = MessageParts::text("look").unwrap();
-    let edited = db.edit_message(ctx, &w.admin, &w.thread, &sent.id, &words);
+    let edited = db.edit_message(ctx, &w.thread, &sent.id, &words);
     let edited = edited.await.unwrap().unwrap();
     assert_eq!(
         edited.parts,
@@ -182,9 +162,9 @@ async fn a_message_written_again_keeps_its_files_and_one_deleted_takes_them_alon
     assert_eq!(page[0].text, line);
 
     let before = db.disk_bytes(ctx).await.unwrap();
-    let gone = db.delete_message(ctx, &w.admin, &w.thread, &sent.id).await;
+    let gone = db.delete_message(ctx, &w.thread, &sent.id).await;
     assert!(gone.unwrap().unwrap().parts.is_empty());
-    assert!(!w.reads(&w.admin, &file.id).await);
+    assert!(!w.reads(&file.id).await);
     assert!(db.disk_bytes(ctx).await.unwrap() <= before - 7);
     w.test.stop().await;
 }
@@ -202,11 +182,11 @@ async fn a_file_over_a_limit_is_refused_and_one_not_sent_may_be_taken_back() {
     assert!(matches!(big, Err(StoreError::FileTooLarge { .. })));
     let file = w.add(&w.admin, "a.bin", &[0; 1000]).await;
     assert_eq!(file.kind, FileKind::Other);
-    let dropped = || db.drop_attachment(ctx, &w.admin, &w.thread, &file.id);
+    let dropped = || db.drop_attachment(ctx, &w.thread, &file.id);
     assert!(dropped().await.unwrap() && !dropped().await.unwrap());
-    assert!(!w.reads(&w.admin, &file.id).await);
+    assert!(!w.reads(&file.id).await);
     let many: Vec<String> = (0..11).map(|n| format!("att_{n}")).collect();
-    let many = db.attached_parts(ctx, &w.admin, &w.thread, &many).await;
+    let many = db.attached_parts(ctx, &w.thread, &many).await;
     assert!(matches!(many, Err(StoreError::InvalidWorkspace(_))));
 
     // More than a model is sent, and it is still kept.
@@ -228,7 +208,7 @@ async fn a_file_over_a_limit_is_refused_and_one_not_sent_may_be_taken_back() {
     .await
     .unwrap();
     w.add(&w.admin, "new.txt", b"new").await;
-    assert!(!w.reads(&w.admin, &old.id).await && w.reads(&w.admin, &large.id).await);
+    assert!(!w.reads(&old.id).await && w.reads(&large.id).await);
 
     let quotas = Quotas {
         disk_bytes: Some(db.disk_bytes(ctx).await.unwrap() + 10),

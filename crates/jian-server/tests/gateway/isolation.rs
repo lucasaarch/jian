@@ -316,7 +316,7 @@ const ROUTE_TESTS: &[(&str, &str)] = &[
     ("POST /v1/artifacts/{id}/edits", ARTIFACTS_TEST),
     ("POST /v1/artifacts/{id}/duplicate", ARTIFACTS_TEST),
     ("GET /v1/artifacts/{id}/share", SHARING_TEST),
-    ("PUT /v1/artifacts/{id}/visibility", SHARING_TEST),
+    ("PUT /v1/artifacts/{id}/share", SHARING_TEST),
     #[cfg(feature = "public-artifacts")]
     ("PUT /v1/artifacts/{id}/password", SHARING_TEST),
     #[cfg(feature = "public-artifacts")]
@@ -365,18 +365,9 @@ const ROUTE_TESTS: &[(&str, &str)] = &[
     ("GET /v1/usage", USAGE_TEST),
     ("GET /v1/usage/daily", DAILY_TEST),
     ("GET /v1/threads/{id}/context", CONTEXT_TEST),
-    ("GET /v1/grants", THREADS_TEST),
-    ("POST /v1/grants", THREADS_TEST),
-    ("POST /v1/grants/revoke", THREADS_TEST),
     ("GET /v1/threads", THREADS_TEST),
     ("POST /v1/threads", THREADS_TEST),
     ("GET /v1/threads/{id}", THREADS_TEST),
-    ("GET /v1/threads/{id}/participants", THREADS_TEST),
-    ("POST /v1/threads/{id}/participants", THREADS_TEST),
-    (
-        "DELETE /v1/threads/{id}/participants/{kind}/{who}",
-        THREADS_TEST,
-    ),
     ("POST /v1/threads/{id}/attachments", THREADS_TEST),
     (
         "GET /v1/threads/{id}/attachments/{attachment_id}",
@@ -451,7 +442,7 @@ const MEMORIES_TEST: &str = "memories_and_projects_of_the_other_tenant_are_out_o
 /// its own.
 #[cfg(feature = "machines")]
 const THREAD_MACHINE_TEST: &str =
-    "where_an_agent_works_is_said_by_its_maker_and_is_out_of_reach_of_another_tenant";
+    "where_an_agent_works_is_said_alone_with_it_and_is_out_of_reach_of_another_tenant";
 const AGENT_MODEL_TEST: &str = "an_agents_model_is_out_of_reach_of_another_tenant";
 const CONNECTORS_TEST: &str = "connector_accounts_of_the_other_tenant_are_out_of_reach";
 const SKILLS_TEST: &str = "skills_of_the_other_tenant_are_out_of_reach";
@@ -486,8 +477,7 @@ const LINEAR_THREAD_TEST: &str =
 const CHANNEL_PUSH_TEST: &str =
     "a_push_enters_only_with_the_channels_secret_and_only_in_its_own_workspace";
 #[cfg(feature = "channels")]
-const CHANNELS_TEST: &str =
-    "a_channel_account_is_the_workspaces_own_and_only_the_agents_managers_pair_it";
+const CHANNELS_TEST: &str = "a_channel_account_is_the_workspaces_own_and_paired_from_its_home";
 /// The test that shows Slack OAuth installs a workspace account and token only in its tenant.
 #[cfg(feature = "channels")]
 const SLACK_INSTALL_TEST: &str =
@@ -532,15 +522,16 @@ const USAGE_TEST: &str = "usage_is_each_workspaces_own_and_a_workspace_over_its_
 
 /// The tests that show a workspace's spending, and a conversation's, are its own people's to see.
 const DAILY_TEST: &str = "what_was_spent_by_day_is_an_admins_to_see_and_of_their_own_workspace";
-const CONTEXT_TEST: &str = "how_full_a_conversation_is_shows_only_to_those_who_see_it";
+const CONTEXT_TEST: &str = "how_full_a_conversation_is_shows_only_inside_its_own_home";
 
 /// The test that shows tenant B reaches no agent, thread or message of tenant A.
-const RUNS_TEST: &str =
-    "a_thread_has_one_active_run_per_agent_and_only_its_members_start_and_stop_it";
+const RUNS_TEST: &str = "a_thread_has_one_active_run_per_agent_and_the_home_starts_and_stops_it";
 /// The test that shows tenant B and a member outside the thread reach no objective of tenant A.
-const OBJECTIVE_TEST: &str = "an_objective_is_seen_by_its_thread_and_set_only_by_its_members";
+const OBJECTIVE_TEST: &str =
+    "an_objective_is_set_and_dropped_in_its_thread_and_out_of_reach_of_another_tenant";
 /// The test that shows tenant B and a member outside the thread reach no subagent of tenant A.
-const SUBAGENTS_TEST: &str = "a_threads_subagents_are_seen_by_it_and_stopped_only_by_its_members";
+const SUBAGENTS_TEST: &str =
+    "a_threads_subagents_are_listed_and_stopped_in_it_and_out_of_reach_of_another_tenant";
 const THREADS_TEST: &str = "agents_threads_and_messages_of_the_other_tenant_are_out_of_reach";
 
 /// The test that shows tenant B reaches no model provider account of tenant A, and no key.
@@ -587,9 +578,9 @@ fn request_test(request: &ClientRequest) -> &'static str {
 fn topic_test(topic: Topic) -> &'static str {
     match topic {
         Topic::Machines => "a_delta_reaches_only_its_own_tenants_subscribers",
-        Topic::Threads => "a_member_hears_only_the_threads_they_are_in",
-        Topic::Projects => "only_those_who_see_a_project_hear_of_it",
-        Topic::Artifacts => "only_those_who_see_an_artifact_hear_of_it",
+        Topic::Threads => "the_owners_session_and_token_hear_every_thread_on_one_feed",
+        Topic::Projects => "the_home_hears_of_its_projects_on_one_feed",
+        Topic::Artifacts => "the_home_hears_of_its_artifacts_on_one_feed",
         Topic::Skills => "a_change_to_the_library_is_heard_by_every_member",
     }
 }

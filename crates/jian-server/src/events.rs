@@ -34,54 +34,28 @@ pub struct Subscription {
     pub live: broadcast::Receiver<Delta>,
 }
 
-/// Whose deltas a feed carries. `None` is the tenant's shared feed; `Some(account)` is one
-/// member's own, for topics where each member sees different things (threads): each has its own
-/// numbering, so a member never sees a gap left by what they could not see.
-pub type Scope<'a> = Option<&'a str>;
-
 /// Numbers changes and hands them to whoever follows the topic.
 pub trait EventBus: Send + Sync {
-    /// Records a change in a feed and sends it to every subscriber of it. The tenant is a
-    /// parameter, not part of the payload: a subscription only ever sees its own tenant's.
-    fn publish_scoped<'a>(
-        &'a self,
-        tenant: &'a TenantId,
-        topic: Topic,
-        scope: Scope<'a>,
-        payload: DeltaPayload,
-    ) -> BoxFuture<'a, ()>;
-
-    /// Starts following a feed of a tenant, catching up from `resume` when it still can.
-    fn subscribe_scoped<'a>(
-        &'a self,
-        tenant: &'a TenantId,
-        topic: Topic,
-        scope: Scope<'a>,
-        resume: Option<&'a Resume>,
-    ) -> BoxFuture<'a, Subscription>;
-
-    /// [`publish_scoped`](EventBus::publish_scoped) to the tenant's shared feed.
+    /// Records a change in a tenant's feed of `topic` and sends it to every subscriber of it. The
+    /// tenant is a parameter, not part of the payload: a subscription only ever sees its own
+    /// tenant's.
     fn publish<'a>(
         &'a self,
         tenant: &'a TenantId,
         topic: Topic,
         payload: DeltaPayload,
-    ) -> BoxFuture<'a, ()> {
-        self.publish_scoped(tenant, topic, None, payload)
-    }
+    ) -> BoxFuture<'a, ()>;
 
-    /// [`subscribe_scoped`](EventBus::subscribe_scoped) to the tenant's shared feed.
+    /// Starts following a tenant's feed of `topic`, catching up from `resume` when it still can.
     fn subscribe<'a>(
         &'a self,
         tenant: &'a TenantId,
         topic: Topic,
         resume: Option<&'a Resume>,
-    ) -> BoxFuture<'a, Subscription> {
-        self.subscribe_scoped(tenant, topic, None, resume)
-    }
+    ) -> BoxFuture<'a, Subscription>;
 }
 
-type Key = (TenantId, Topic, Option<String>);
+type Key = (TenantId, Topic);
 
 struct Channel {
     seq: u64,
@@ -132,17 +106,16 @@ impl Default for MemoryEventBus {
 }
 
 impl EventBus for MemoryEventBus {
-    fn publish_scoped<'a>(
+    fn publish<'a>(
         &'a self,
         tenant: &'a TenantId,
         topic: Topic,
-        scope: Scope<'a>,
         payload: DeltaPayload,
     ) -> BoxFuture<'a, ()> {
         Box::pin(async move {
             let mut channels = self.lock();
             let channel = channels
-                .entry((tenant.clone(), topic, scope.map(str::to_owned)))
+                .entry((tenant.clone(), topic))
                 .or_insert_with(Channel::new);
             channel.seq += 1;
             let delta = Delta {
@@ -159,17 +132,16 @@ impl EventBus for MemoryEventBus {
         })
     }
 
-    fn subscribe_scoped<'a>(
+    fn subscribe<'a>(
         &'a self,
         tenant: &'a TenantId,
         topic: Topic,
-        scope: Scope<'a>,
         resume: Option<&'a Resume>,
     ) -> BoxFuture<'a, Subscription> {
         Box::pin(async move {
             let mut channels = self.lock();
             let channel = channels
-                .entry((tenant.clone(), topic, scope.map(str::to_owned)))
+                .entry((tenant.clone(), topic))
                 .or_insert_with(Channel::new);
             // Taken under the lock that publish holds, so no delta falls between the replay and
             // the live feed, and none is in both.

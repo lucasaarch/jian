@@ -11,14 +11,14 @@ use crate::AppState;
 use crate::artifact_events::folder_view;
 use crate::auth::Principal;
 use crate::http::{Refusal, not_found, tenant_ctx};
-use crate::workspace::{failure, viewer};
+use crate::workspace::{acting, failure};
 
 /// `GET /v1/artifact-folders`.
 pub(crate) async fn list(
     State(app): State<AppState>,
     principal: Principal,
 ) -> Result<Json<ArtifactFoldersList>, Refusal> {
-    viewer(&principal)?;
+    acting(&principal)?;
     let ctx = tenant_ctx(&app, &principal.tenant).await?;
     let folders = app
         .db
@@ -36,11 +36,11 @@ pub(crate) async fn create(
     principal: Principal,
     Json(body): Json<ArtifactFolderRequest>,
 ) -> Result<(StatusCode, Json<ArtifactFolderView>), Refusal> {
-    let viewer = viewer(&principal)?;
+    let caller = acting(&principal)?;
     let ctx = tenant_ctx(&app, &principal.tenant).await?;
     let folder = app
         .db
-        .create_artifact_folder(&ctx, &viewer, &body.name)
+        .create_artifact_folder(&ctx, &caller, &body.name)
         .await
         .map_err(|e| failure(&e))?;
     Ok((StatusCode::CREATED, Json(folder_view(&folder))))
@@ -53,10 +53,10 @@ pub(crate) async fn rename(
     Path(id): Path<String>,
     Json(body): Json<ArtifactFolderRequest>,
 ) -> Result<Json<ArtifactFolderView>, Refusal> {
-    let viewer = viewer(&principal)?;
+    acting(&principal)?;
     let ctx = tenant_ctx(&app, &principal.tenant).await?;
     app.db
-        .rename_artifact_folder(&ctx, &viewer, &ArtifactFolderId::new(id), &body.name)
+        .rename_artifact_folder(&ctx, &ArtifactFolderId::new(id), &body.name)
         .await
         .map_err(|e| failure(&e))?
         .map(|f| Json(folder_view(&f)))
@@ -69,11 +69,11 @@ pub(crate) async fn delete(
     principal: Principal,
     Path(id): Path<String>,
 ) -> Result<StatusCode, Refusal> {
-    let viewer = viewer(&principal)?;
+    acting(&principal)?;
     let ctx = tenant_ctx(&app, &principal.tenant).await?;
     let gone = app
         .db
-        .delete_artifact_folder(&ctx, &viewer, &ArtifactFolderId::new(id))
+        .delete_artifact_folder(&ctx, &ArtifactFolderId::new(id))
         .await
         .map_err(|e| failure(&e))?;
     if gone {

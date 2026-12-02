@@ -110,7 +110,7 @@ impl ScheduleRunner {
             .map_err(|e| store(&e))?;
         if let Some(posted) = posted.filter(|p| p.created) {
             let payload = DeltaPayload::MessageCreated(message_view(&posted.message));
-            self.announce(db, ctx, &thread, payload).await;
+            announce_with(self.events.as_ref(), ctx, payload).await;
         }
         let latest = db
             .latest_message_seq(ctx, &thread)
@@ -134,7 +134,7 @@ impl ScheduleRunner {
             .map_err(|e| store(&e))?;
         if fresh {
             let payload = DeltaPayload::RunUpdated(run_view(&run));
-            self.announce(db, ctx, &thread, payload).await;
+            announce_with(self.events.as_ref(), ctx, payload).await;
         }
         Ok(())
     }
@@ -172,16 +172,6 @@ impl ScheduleRunner {
         )
         .await
         .map_err(|e| store(&e))
-    }
-
-    async fn announce(
-        &self,
-        db: &Database,
-        ctx: &TenantCtx,
-        thread: &ThreadId,
-        payload: DeltaPayload,
-    ) {
-        announce_with(db, self.events.as_ref(), ctx, thread, None, payload).await;
     }
 }
 

@@ -1,10 +1,10 @@
-//! `save_schedule`, `list_schedules` and `delete_schedule`: the agent keeps the schedules of the person
-//! it is talking to, as they ask.
+//! `save_schedule`, `list_schedules` and `delete_schedule`: the agent keeps the schedules of the home's
+//! owner, as they ask.
 //!
-//! A schedule is carried out later with every tool, as work that person authorised. So it is theirs
-//! alone: the tools see and change only what that person made, in a conversation with them and nobody
-//! else, and it answers there. A run nobody asked for has none of them (the gateway leaves them out):
-//! a schedule would make others.
+//! A schedule is carried out later with every tool, as work the owner authorised. So the tools work
+//! only in a conversation the owner started (never a channel's, where the agent talks with people
+//! outside the home), and it answers there. A run nobody asked for has none of them (the gateway
+//! leaves them out): a schedule would make others.
 
 use std::sync::Arc;
 
@@ -39,29 +39,26 @@ fn text<'a>(input: &'a Value, key: &str) -> Option<&'a str> {
     input[key].as_str().map(str::trim)
 }
 
-/// Whose schedules they are here.
+/// Who started this conversation: the one a schedule made here is for.
 async fn person(env: &ToolEnv<'_>) -> Result<AccountId, String> {
     env.db
-        .only_person_in(env.ctx, env.thread)
+        .thread_person(env.ctx, env.thread)
         .await
         .map_err(|e| e.to_string())?
-        .ok_or_else(|| "only in a conversation with one person are there schedules".to_owned())
+        .ok_or_else(|| "only in a conversation the owner started are there schedules".to_owned())
 }
 
-async fn theirs(env: &ToolEnv<'_>, person: &AccountId) -> Result<Vec<Schedule>, String> {
+/// The agent's schedules, once the conversation is one that has them.
+async fn theirs(env: &ToolEnv<'_>) -> Result<Vec<Schedule>, String> {
+    person(env).await?;
     let limit = u32::try_from(MAX_SCHEDULES_PER_AGENT).unwrap_or(u32::MAX);
     let page = env.db.list_schedules(env.ctx, env.agent, None, limit).await;
-    let all = page.map_err(|e| e.to_string())?.items;
-    Ok(all
-        .into_iter()
-        .filter(|schedule| schedule.created_by == *person)
-        .collect())
+    Ok(page.map_err(|e| e.to_string())?.items)
 }
 
-/// One of theirs. One of somebody else is as one that never was.
+/// One of the agent's.
 async fn one(env: &ToolEnv<'_>, id: &str) -> Result<ScheduleId, String> {
-    let person = person(env).await?;
-    let found = theirs(env, &person).await?;
+    let found = theirs(env).await?;
     found
         .into_iter()
         .find(|schedule| schedule.id.as_str() == id)
@@ -196,7 +193,7 @@ async fn make(env: &ToolEnv<'_>, input: &Value, when: Option<When>) -> Result<Sc
     };
     let person = person(env).await?;
     // Made again, as after a crash, it is the one that was made.
-    let same = theirs(env, &person).await?.into_iter().find(|old| {
+    let same = theirs(env).await?.into_iter().find(|old| {
         let at = old.run_at.as_deref().and_then(parse_instant_ms);
         let time = match &new.when {
             When::Once(ms) => at == Some(*ms),
@@ -246,8 +243,7 @@ impl Tool for List {
         env: &'a ToolEnv<'a>,
     ) -> BoxFuture<'a, Result<String, String>> {
         Box::pin(async move {
-            let person = person(env).await?;
-            let all = theirs(env, &person).await?;
+            let all = theirs(env).await?;
             if all.is_empty() {
                 return Ok("They have none.".to_owned());
             }

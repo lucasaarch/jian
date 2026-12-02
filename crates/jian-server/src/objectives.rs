@@ -1,9 +1,8 @@
 //! The objective of an agent in a thread: `/v1/threads/{id}/agents/{agent_id}/objective`.
 //!
-//! Whoever sees the thread reads it; a member of the thread sets it or drops it. Anyone who does
-//! not see the thread gets 404 and a viewer who only sees it gets 403 on a change, so the
-//! objective says nothing of itself to people outside the thread. The agent keeps it too, with
-//! its own tools; this is how a person does.
+//! Whoever is signed in to the home reads it, sets it and drops it; a thread the home does not have
+//! is a 404, and a channel's conversation is a 403 on a change. The agent keeps it too, with its
+//! own tools; this is how a person does.
 
 use axum::Json;
 use axum::extract::{Path, State};
@@ -16,8 +15,8 @@ use crate::AppState;
 use crate::auth::Principal;
 use crate::auto_continue::queue_continue;
 use crate::http::{Refusal, not_found, refuse, tenant_ctx};
-use crate::runs::{agent_in_thread, announce_run, bad, member};
-use crate::workspace::{announce, failure, viewer};
+use crate::runs::{agent_in_thread, announce_run, bad, writable};
+use crate::workspace::{acting, announce, failure};
 
 /// The longest objective a person may set, in characters.
 const MAX_OBJECTIVE_CHARS: usize = 2000;
@@ -50,11 +49,11 @@ pub(crate) async fn get(
     principal: Principal,
     Path((id, agent)): Path<(String, String)>,
 ) -> Result<Json<ObjectiveView>, Refusal> {
-    let viewer = viewer(&principal)?;
+    acting(&principal)?;
     let ctx = tenant_ctx(&app, &principal.tenant).await?;
     let thread = ThreadId::new(id);
     app.db
-        .can_use_thread(&ctx, &viewer, &thread)
+        .can_use_thread(&ctx, &thread)
         .await
         .map_err(|e| failure(&e))?
         .ok_or_else(|| not_found("thread"))?;
@@ -75,30 +74,23 @@ pub(crate) async fn put(
     Path((id, agent)): Path<(String, String)>,
     Json(body): Json<SetObjectiveRequest>,
 ) -> Result<Json<ObjectiveView>, Refusal> {
-    let viewer = viewer(&principal)?;
+    let caller = acting(&principal)?;
     let ctx = tenant_ctx(&app, &principal.tenant).await?;
     let thread = ThreadId::new(id);
-    member(&app, &ctx, &viewer, &thread).await?;
+    writable(&app, &ctx, &thread).await?;
     let agent = AgentId::new(agent);
-    agent_in_thread(&app, &ctx, &viewer, &thread, &agent).await?;
+    agent_in_thread(&app, &ctx, &thread, &agent).await?;
     let text = body.text.trim();
     if text.is_empty() || text.chars().count() > MAX_OBJECTIVE_CHARS {
         return Err(bad("the objective must be 1 to 2000 characters"));
     }
     let objective = app
         .db
-        .set_objective(&ctx, &thread, &agent, text, Some(&viewer.account))
+        .set_objective(&ctx, &thread, &agent, text, Some(&caller))
         .await
         .map_err(|e| failure(&e))?;
     let view = objective_view(&objective);
-    announce(
-        &app,
-        &ctx,
-        &thread,
-        None,
-        DeltaPayload::ObjectiveUpdated(view.clone()),
-    )
-    .await;
+    announce(&app, &ctx, DeltaPayload::ObjectiveUpdated(view.clone())).await;
     if let Some(run) = queue_continue(&app.db, &ctx, &thread, &agent)
         .await
         .map_err(|e| failure(&e))?
@@ -114,10 +106,10 @@ pub(crate) async fn cancel(
     principal: Principal,
     Path((id, agent)): Path<(String, String)>,
 ) -> Result<Json<ObjectiveView>, Refusal> {
-    let viewer = viewer(&principal)?;
+    acting(&principal)?;
     let ctx = tenant_ctx(&app, &principal.tenant).await?;
     let thread = ThreadId::new(id);
-    member(&app, &ctx, &viewer, &thread).await?;
+    writable(&app, &ctx, &thread).await?;
     let agent = AgentId::new(agent);
     app.db
         .objective(&ctx, &thread, &agent)
@@ -144,13 +136,6 @@ pub(crate) async fn cancel(
             )
         })?;
     let view = objective_view(&ended);
-    announce(
-        &app,
-        &ctx,
-        &thread,
-        None,
-        DeltaPayload::ObjectiveUpdated(view.clone()),
-    )
-    .await;
+    announce(&app, &ctx, DeltaPayload::ObjectiveUpdated(view.clone())).await;
     Ok(Json(view))
 }

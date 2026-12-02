@@ -2,8 +2,7 @@
 //!
 //! The bytes live in the [`BlobStore`](crate::BlobStore) under a key the store generates; the row
 //! holds the label a person gave (`name`), the size, the type and the SHA-256 the server computed
-//! over what it received, so a client cannot claim a hash. Everyone who sees the project reads its
-//! files; its creator or an admin adds and removes them.
+//! over what it received, so a client cannot claim a hash.
 //!
 //! # Limits and the disk quota
 //!
@@ -25,9 +24,9 @@ use sqlx::AssertSqlSafe;
 
 use crate::blobs::{BlobError, BlobKey};
 use crate::machines::iso;
-use crate::projects::{ProjectId, can_manage_project};
+use crate::projects::ProjectId;
 use crate::tokens::{AccountId, random_id, subject_id};
-use crate::{Database, StoreError, TenantCtx, Viewer};
+use crate::{Database, StoreError, TenantCtx};
 
 subject_id! {
     /// A file of a project.
@@ -155,27 +154,22 @@ impl Database {
         self.blobs.as_deref().ok_or(StoreError::NoFileStorage)
     }
 
-    /// Adds a file to a project. `None` when the viewer does not see it; [`StoreError::Denied`]
-    /// when they are neither its creator nor an admin; [`StoreError::FileTooLarge`] over
+    /// Adds a file to a project, uploaded by `uploader`. `None` when there is no such project;
+    /// [`StoreError::FileTooLarge`] over
     /// [`MAX_PROJECT_FILE_BYTES`]; [`StoreError::QuotaExceeded`] when the tenant's disk would pass
     /// its limit.
     pub async fn add_project_file(
         &self,
         ctx: &TenantCtx,
-        viewer: &Viewer,
+        uploader: &AccountId,
         project: &ProjectId,
         name: &str,
         mime: Option<&str>,
         bytes: &[u8],
     ) -> Result<Option<ProjectFile>, StoreError> {
         const ACTION: &str = "add a file to a project";
-        let Some(found) = self.project(ctx, viewer, project).await? else {
+        if self.project(ctx, project).await?.is_none() {
             return Ok(None);
-        };
-        if !can_manage_project(&found, viewer) {
-            return Err(StoreError::Denied(
-                "only the project's creator or an admin may add files",
-            ));
         }
         let name = name_of(name)?;
         let size = u64::try_from(bytes.len()).unwrap_or(u64::MAX);
@@ -220,7 +214,7 @@ impl Database {
         .bind(i64::try_from(size).unwrap_or(i64::MAX))
         .bind(mime_of(mime))
         .bind(&sha256)
-        .bind(viewer.account.as_str())
+        .bind(uploader.as_str())
         .bind(key.as_str())
         .fetch_one(&mut *tx)
         .await;
@@ -241,20 +235,19 @@ impl Database {
         }
     }
 
-    /// The files of a project, oldest first. `None` when the viewer does not see the project.
+    /// The files of a project, oldest first. `None` when there is no such project.
     pub async fn list_project_files(
         &self,
         ctx: &TenantCtx,
-        viewer: &Viewer,
         project: &ProjectId,
     ) -> Result<Option<Vec<ProjectFile>>, StoreError> {
-        if self.project(ctx, viewer, project).await?.is_none() {
+        if self.project(ctx, project).await?.is_none() {
             return Ok(None);
         }
         self.files_of(ctx, project).await.map(Some)
     }
 
-    /// The files of a project, whoever asks (see `project_unchecked`).
+    /// The files of a project, which the caller knows exists.
     pub(crate) async fn files_of(
         &self,
         ctx: &TenantCtx,
@@ -271,16 +264,14 @@ impl Database {
         Ok(rows.into_iter().map(|r| r.split().0).collect())
     }
 
-    /// One file and its bytes. `None` when the viewer does not see the project or it has no such
-    /// file.
+    /// One file and its bytes. `None` when there is no such project or file.
     pub async fn read_project_file(
         &self,
         ctx: &TenantCtx,
-        viewer: &Viewer,
         project: &ProjectId,
         file: &ProjectFileId,
     ) -> Result<Option<(ProjectFile, Vec<u8>)>, StoreError> {
-        if self.project(ctx, viewer, project).await?.is_none() {
+        if self.project(ctx, project).await?.is_none() {
             return Ok(None);
         }
         let blobs = self.blob_store()?;
@@ -301,24 +292,17 @@ impl Database {
         Ok(Some((file, bytes)))
     }
 
-    /// Removes a file: the row, then its bytes. `Ok(false)` when the viewer does not see the
-    /// project or it has no such file; [`StoreError::Denied`] as for
-    /// [`add_project_file`](Self::add_project_file).
+    /// Removes a file: the row, then its bytes. `Ok(false)` when there is no such project or
+    /// file.
     pub async fn delete_project_file(
         &self,
         ctx: &TenantCtx,
-        viewer: &Viewer,
         project: &ProjectId,
         file: &ProjectFileId,
     ) -> Result<bool, StoreError> {
         const ACTION: &str = "delete a project's file";
-        let Some(found) = self.project(ctx, viewer, project).await? else {
+        if self.project(ctx, project).await?.is_none() {
             return Ok(false);
-        };
-        if !can_manage_project(&found, viewer) {
-            return Err(StoreError::Denied(
-                "only the project's creator or an admin may remove files",
-            ));
         }
         let mut tx = self.begin(ctx).await?;
         let key: Option<String> = sqlx::query_scalar(

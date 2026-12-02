@@ -239,7 +239,7 @@ async fn oauth_installs_a_workspace_and_keeps_its_token_in_its_tenant_session() 
     assert_eq!(
         gateway
             .db
-            .channel_account_of_host(&tenants.a.ctx, &account)
+            .channel_account(&tenants.a.ctx, &account)
             .await
             .unwrap()
             .unwrap()

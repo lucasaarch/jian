@@ -173,9 +173,11 @@ fn examples_the_rust_side_wrote_satisfy_the_typescript_types() {
                              "createdAt": "2026-01-01T00:00:00.000Z", "editedAt": null,
                              "deleted": false } }),
         json!({ "type": "delta", "topic": "threads", "seq": 2,
-                "payload": { "type": "participant.left", "threadId": "thr_1",
-                             "participant": { "kind": "member", "id": "acc_2",
-                             "label": null, "joinedAt": "2026-01-01T00:00:00.000Z" } } }),
+                "payload": { "type": "thread.updated", "id": "thr_1", "seq": 1,
+                             "kind": "group", "title": null, "createdBy": "acc_1",
+                             "origin": null, "createdAt": "2026-01-01T00:00:00.000Z",
+                             "lastMessageAt": null, "parentThreadId": null,
+                             "agents": ["agt_1", "agt_2"] } }),
     ];
 
     let check = format!(

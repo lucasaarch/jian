@@ -30,19 +30,11 @@ icon: string | null,
  */
 color: string | null, 
 /**
- * `private`, `members` or `workspace`.
- */
-visibility: string, 
-/**
- * The members who see it besides its creator, for `members`.
- */
-viewers: Array<string>, 
-/**
  * The repositories attached, in the order they were.
  */
 repositories: Array<ProjectRepositoryView>, 
 /**
- * The member who made it. Its creator and the admins change it.
+ * The account that made it.
  */
 createdBy: string, 
 /**

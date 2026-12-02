@@ -12,7 +12,8 @@ use crate::artifacts::{
     Artifact, ArtifactActor, ArtifactAuthor, ArtifactId, ArtifactVersion, MAX_ARTIFACT_TITLE_CHARS,
     NewArtifact, artifact_visible_sql, checked_content, clean_title, tweaks_of,
 };
-use crate::{Database, StoreError, TenantCtx, Viewer};
+use crate::tokens::AccountId;
+use crate::{Database, StoreError, TenantCtx};
 
 /// A change of an artifact that is not a new version.
 enum Change {
@@ -37,14 +38,12 @@ async fn lock(
     id: &ArtifactId,
 ) -> Result<Option<Locked>, StoreError> {
     const ACTION: &str = "lock an artifact";
-    let (account, thread) = actor.binds();
     let row: Option<(String, i32)> = sqlx::query_as(AssertSqlSafe(format!(
         "SELECT a.kind, a.latest FROM artifacts a WHERE a.id = $1 AND {} FOR UPDATE OF a",
-        artifact_visible_sql("a")
+        artifact_visible_sql("a", "$2")
     )))
     .bind(id.as_str())
-    .bind(account)
-    .bind(thread)
+    .bind(actor.thread())
     .fetch_optional(&mut *tx)
     .await
     .map_err(StoreError::query(ACTION))?;
@@ -132,29 +131,29 @@ impl Database {
         self.artifact_version(ctx, actor, id, Some(version)).await
     }
 
-    /// A member's save of the whole source, as the panel's editor sends it. It is a new version
-    /// by the member, except that with an `edit_key` the save joins the stretch it names: when
-    /// the latest version is this member's own and began with the same key, it is rewritten in
+    /// A person's save of the whole source, as the panel's editor sends it. It is a new version
+    /// by `editor`, except that with an `edit_key` the save joins the stretch it names: when
+    /// the latest version is this account's own and began with the same key, it is rewritten in
     /// place instead, so a minute of typing is one version, not a hundred. An agent's version is
     /// never rewritten: the save is a new one on top. The same content as the latest is not a
-    /// change and makes no version. `Ok(None)` when the member does not see the artifact.
+    /// change and makes no version. `Ok(None)` when there is no such artifact.
     pub async fn save_artifact(
         &self,
         ctx: &TenantCtx,
-        viewer: &Viewer,
+        editor: &AccountId,
         id: &ArtifactId,
         content: &str,
         edit_key: Option<&str>,
     ) -> Result<Option<ArtifactVersion>, StoreError> {
         const ACTION: &str = "save an artifact";
-        let actor = ArtifactActor::Member(viewer);
+        let actor = ArtifactActor::Member(editor);
         let mut tx = self.begin(ctx).await?;
         let Some(locked) = lock(&mut tx, actor, id).await? else {
             return Ok(None);
         };
         checked_content(locked.kind, content)?;
         let edit_key = edit_key.filter(|key| !key.is_empty());
-        let mine = locked.author == ArtifactAuthor::Member(viewer.account.clone());
+        let mine = locked.author == ArtifactAuthor::Member(editor.clone());
         let version = if content == locked.content {
             locked.latest
         } else if mine && edit_key.is_some() && locked.edit_key.as_deref() == edit_key {
@@ -182,26 +181,22 @@ impl Database {
         self.artifact_version(ctx, actor, id, Some(version)).await
     }
 
-    /// Renames an artifact. `Ok(None)` when the member does not see it.
+    /// Renames an artifact. `Ok(None)` when there is no such artifact.
     pub async fn rename_artifact(
         &self,
         ctx: &TenantCtx,
-        viewer: &Viewer,
         id: &ArtifactId,
         title: &str,
     ) -> Result<Option<Artifact>, StoreError> {
         let title = clean_title(title)?;
-        self.change_artifact(ctx, viewer, id, Change::Title(title))
-            .await
+        self.change_artifact(ctx, id, Change::Title(title)).await
     }
 
-    /// Moves an artifact into a folder, or out of any with `None`. `Ok(None)` when the member
-    /// does not see the artifact; [`StoreError::InvalidWorkspace`] for a folder that is not
-    /// there.
+    /// Moves an artifact into a folder, or out of any with `None`. `Ok(None)` when there is no
+    /// such artifact; [`StoreError::InvalidWorkspace`] for a folder that is not there.
     pub async fn move_artifact(
         &self,
         ctx: &TenantCtx,
-        viewer: &Viewer,
         id: &ArtifactId,
         folder: Option<&ArtifactFolderId>,
     ) -> Result<Option<Artifact>, StoreError> {
@@ -211,32 +206,27 @@ impl Database {
             return Err(StoreError::InvalidWorkspace("there is no such folder"));
         }
         let folder = folder.map(|f| f.as_str().to_owned());
-        self.change_artifact(ctx, viewer, id, Change::Folder(folder))
-            .await
+        self.change_artifact(ctx, id, Change::Folder(folder)).await
     }
 
-    /// Pins an artifact or unpins it. `Ok(None)` when the member does not see it.
+    /// Pins an artifact or unpins it. `Ok(None)` when there is no such artifact.
     pub async fn pin_artifact(
         &self,
         ctx: &TenantCtx,
-        viewer: &Viewer,
         id: &ArtifactId,
         pinned: bool,
     ) -> Result<Option<Artifact>, StoreError> {
-        self.change_artifact(ctx, viewer, id, Change::Pin(pinned))
-            .await
+        self.change_artifact(ctx, id, Change::Pin(pinned)).await
     }
 
-    /// Applies `change` when the member sees the artifact, and reads it back.
+    /// Applies `change` when there is such an artifact, and reads it back.
     async fn change_artifact(
         &self,
         ctx: &TenantCtx,
-        viewer: &Viewer,
         id: &ArtifactId,
         change: Change,
     ) -> Result<Option<Artifact>, StoreError> {
-        let actor = ArtifactActor::Member(viewer);
-        if self.artifact(ctx, actor, id).await?.is_none() {
+        if self.artifact_of_home(ctx, id).await?.is_none() {
             return Ok(None);
         }
         let mut tx = self.begin(ctx).await?;
@@ -262,30 +252,16 @@ impl Database {
         tx.commit()
             .await
             .map_err(StoreError::query("change an artifact"))?;
-        self.artifact(ctx, actor, id).await
+        self.artifact_of_home(ctx, id).await
     }
 
-    /// Deletes an artifact and every version of it: its owner may, and an admin who sees it (it
-    /// is shared with the whole workspace). `false` when the member does not see it;
-    /// [`StoreError::Denied`] when they see it but may not delete it.
+    /// Deletes an artifact and every version of it. `false` when there is no such artifact.
     pub async fn delete_artifact(
         &self,
         ctx: &TenantCtx,
-        viewer: &Viewer,
         id: &ArtifactId,
     ) -> Result<bool, StoreError> {
         const ACTION: &str = "delete an artifact";
-        let Some(artifact) = self
-            .artifact(ctx, ArtifactActor::Member(viewer), id)
-            .await?
-        else {
-            return Ok(false);
-        };
-        if !artifact.deletable_by(viewer) {
-            return Err(StoreError::Denied(
-                "only the owner of an artifact or an admin may delete it",
-            ));
-        }
         let mut tx = self.begin(ctx).await?;
         let link: Option<Option<String>> =
             sqlx::query_scalar("DELETE FROM artifacts WHERE id = $1 RETURNING link_hash")
@@ -294,36 +270,30 @@ impl Database {
                 .await
                 .map_err(StoreError::query(ACTION))?;
         tx.commit().await.map_err(StoreError::query(ACTION))?;
-        if let Some(Some(hash)) = link {
+        let Some(hash) = link else {
+            return Ok(false);
+        };
+        if let Some(hash) = hash {
             self.forget_public_link(&hash).await;
         }
         Ok(true)
     }
 
-    /// Copies the latest version into a new artifact of the member's, with the same project. The
-    /// copy is in the same thread only when the member is in it. It is the member's own: private
-    /// (`owner`), with no password and a link of its own, never the original's. `Ok(None)` when
-    /// the member does not see the original.
+    /// Copies the latest version into a new artifact made by `maker`, in the same thread and
+    /// project. The copy is private (`owner`), with no password and a link of its own, never the
+    /// original's. `Ok(None)` when there is no such original.
     pub async fn duplicate_artifact(
         &self,
         ctx: &TenantCtx,
-        viewer: &Viewer,
+        maker: &AccountId,
         id: &ArtifactId,
     ) -> Result<Option<(Artifact, ArtifactVersion)>, StoreError> {
-        let actor = ArtifactActor::Member(viewer);
+        let actor = ArtifactActor::Member(maker);
         let Some(artifact) = self.artifact(ctx, actor, id).await? else {
             return Ok(None);
         };
         let Some(latest) = self.artifact_version(ctx, actor, id, None).await? else {
             return Ok(None);
-        };
-        let thread = match &artifact.thread {
-            Some(thread) => self
-                .thread_access(ctx, viewer, thread)
-                .await?
-                .filter(|(_, member)| *member)
-                .map(|_| thread.clone()),
-            None => None,
         };
         let suffix = " (copy)";
         let room = MAX_ARTIFACT_TITLE_CHARS - suffix.len();
@@ -335,7 +305,7 @@ impl Database {
                 kind: artifact.kind,
                 title: format!("{title}{suffix}"),
                 content: latest.content,
-                thread,
+                thread: artifact.thread,
                 project: artifact.project,
             },
         )

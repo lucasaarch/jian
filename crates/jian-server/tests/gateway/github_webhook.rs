@@ -441,8 +441,7 @@ async fn a_github_app_is_registered_read_and_given_a_webhook_only_inside_its_wor
     assert_eq!(kept["kind"], "installation", "{kept}");
     assert_eq!(kept["name"], "Acme", "{kept}");
 
-    // Another workspace finds none of it; a member who is not its creator or an admin cannot give
-    // it a webhook.
+    // Another workspace finds none of it.
     let webhook = format!("{app}/webhook");
     for (method, path, body) in [
         ("GET", app.clone(), None),
@@ -456,11 +455,9 @@ async fn a_github_app_is_registered_read_and_given_a_webhook_only_inside_its_wor
         let got = call(&gateway, method, &path, b, body).await;
         assert_eq!(got.0, 404, "{method} {path}: {}", got.1);
     }
-    let peer = tenants.a.peer_session.as_str();
-    assert_eq!(call(&gateway, "POST", &webhook, peer, None).await.0, 403);
     assert!(hook.url.lock().unwrap().is_empty());
 
-    // The creator gives it a webhook, once: GitHub is told this workspace's address and a secret
+    // The home gives it a webhook, once: GitHub is told this workspace's address and a secret
     // that the installations already kept verify.
     let (status, given) = call(&gateway, "POST", &webhook, a, None).await;
     assert_eq!(status, 200, "{given}");

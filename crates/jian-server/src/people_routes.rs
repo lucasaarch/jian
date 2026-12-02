@@ -1,10 +1,7 @@
-//! An agent's people, for who manages it: `/v1/agents/{id}/people*` and
-//! `/v1/agents/{id}/identity-requests*`.
+//! An agent's people: `/v1/agents/{id}/people*` and `/v1/agents/{id}/identity-requests*`.
 //!
-//! A person is what ONE agent knows, so every path starts at the agent: one the caller does not
-//! see is a 404 (the same as one that never existed), and a person id of another agent is a 404
-//! under this one. Reading or changing them is for who manages the agent (a 403 for who only
-//! sees it). The panel confirms or declines an identity link here; the agent's own tool can only
+//! A person is what ONE agent knows, so every path starts at the agent: one the home does not have
+//! is a 404, and a person id of another agent is a 404 under this one. The panel confirms or declines an identity link here; the agent's own tool can only
 //! ask for it.
 
 use axum::Json;
@@ -18,9 +15,8 @@ use jian_store::{AgentId, Identity, LinkRequest, Person, PersonId, PersonRole, T
 
 use crate::AppState;
 use crate::auth::Principal;
-use crate::http::{Refusal, forbidden, not_found, refuse, tenant_ctx};
-use crate::skills::seen_agent;
-use crate::workspace::{failure, viewer};
+use crate::http::{Refusal, not_found, refuse, tenant_ctx};
+use crate::workspace::{acting, failure, seen_agent};
 
 fn person_view(person: &Person) -> PersonView {
     PersonView {
@@ -69,20 +65,15 @@ fn role(word: &str) -> Result<PersonRole, Refusal> {
     }
 }
 
-/// The agent, once the caller is known to see it and to manage it.
-async fn managed(
+/// The agent `id` and the tenant it is in.
+async fn agent_of(
     app: &AppState,
     principal: &Principal,
     id: String,
 ) -> Result<(TenantCtx, AgentId), Refusal> {
-    let viewer = viewer(principal)?;
+    acting(principal)?;
     let ctx = tenant_ctx(app, &principal.tenant).await?;
-    let (agent, manages) = seen_agent(app, &ctx, &viewer, id).await?;
-    if !manages {
-        return Err(forbidden(
-            "only the agent's creator or an admin may read or change its people",
-        ));
-    }
+    let agent = seen_agent(app, &ctx, id).await?;
     Ok((ctx, agent))
 }
 
@@ -92,7 +83,7 @@ pub(crate) async fn list(
     principal: Principal,
     Path(id): Path<String>,
 ) -> Result<Json<PeopleView>, Refusal> {
-    let (ctx, agent) = managed(&app, &principal, id).await?;
+    let (ctx, agent) = agent_of(&app, &principal, id).await?;
     let people = app
         .db
         .people_of(&ctx, &agent)
@@ -110,10 +101,10 @@ pub(crate) async fn create(
     Path(id): Path<String>,
     Json(body): Json<CreatePersonRequest>,
 ) -> Result<(StatusCode, Json<PersonView>), Refusal> {
-    let (ctx, agent) = managed(&app, &principal, id).await?;
+    let (ctx, agent) = agent_of(&app, &principal, id).await?;
     let role = body.role.as_deref().map(role).transpose()?;
     let identities: Vec<Identity> = body.identities.iter().map(identity).collect();
-    let by = viewer(&principal)?.account.to_string();
+    let by = acting(&principal)?.to_string();
     let person = app
         .db
         .create_person(
@@ -135,7 +126,7 @@ pub(crate) async fn get(
     principal: Principal,
     Path((id, person)): Path<(String, String)>,
 ) -> Result<Json<PersonView>, Refusal> {
-    let (ctx, agent) = managed(&app, &principal, id).await?;
+    let (ctx, agent) = agent_of(&app, &principal, id).await?;
     let found = app
         .db
         .person(&ctx, &agent, &PersonId::new(person))
@@ -152,7 +143,7 @@ pub(crate) async fn update(
     Path((id, person)): Path<(String, String)>,
     Json(body): Json<UpdatePersonRequest>,
 ) -> Result<Json<PersonView>, Refusal> {
-    let (ctx, agent) = managed(&app, &principal, id).await?;
+    let (ctx, agent) = agent_of(&app, &principal, id).await?;
     let role = body.role.as_deref().map(role).transpose()?;
     let found = app
         .db
@@ -175,7 +166,7 @@ pub(crate) async fn delete(
     principal: Principal,
     Path((id, person)): Path<(String, String)>,
 ) -> Result<StatusCode, Refusal> {
-    let (ctx, agent) = managed(&app, &principal, id).await?;
+    let (ctx, agent) = agent_of(&app, &principal, id).await?;
     let gone = app
         .db
         .delete_person(&ctx, &agent, &PersonId::new(person))
@@ -188,15 +179,14 @@ pub(crate) async fn delete(
     }
 }
 
-/// `POST /v1/agents/{id}/people/{person}/identities`: who manages the agent links an identity
-/// at once (a 409 when it is another person's).
+/// `POST /v1/agents/{id}/people/{person}/identities`: links an identity at once (a 409 when it is another person's).
 pub(crate) async fn add_identity(
     State(app): State<AppState>,
     principal: Principal,
     Path((id, person)): Path<(String, String)>,
     Json(body): Json<IdentityRequest>,
 ) -> Result<Json<PersonView>, Refusal> {
-    let (ctx, agent) = managed(&app, &principal, id).await?;
+    let (ctx, agent) = agent_of(&app, &principal, id).await?;
     let person = PersonId::new(person);
     let added = app
         .db
@@ -221,7 +211,7 @@ pub(crate) async fn remove_identity(
     principal: Principal,
     Path((id, person, channel, address)): Path<(String, String, String, String)>,
 ) -> Result<StatusCode, Refusal> {
-    let (ctx, agent) = managed(&app, &principal, id).await?;
+    let (ctx, agent) = agent_of(&app, &principal, id).await?;
     let removed = app
         .db
         .remove_identity(&ctx, &agent, &PersonId::new(person), &channel, &address)
@@ -240,7 +230,7 @@ pub(crate) async fn requests(
     principal: Principal,
     Path(id): Path<String>,
 ) -> Result<Json<IdentityRequestsView>, Refusal> {
-    let (ctx, agent) = managed(&app, &principal, id).await?;
+    let (ctx, agent) = agent_of(&app, &principal, id).await?;
     let waiting = app
         .db
         .pending_identity_links(&ctx, &agent)
@@ -258,8 +248,8 @@ async fn decide(
     request: String,
     confirm: bool,
 ) -> Result<Json<IdentityRequestView>, Refusal> {
-    let (ctx, agent) = managed(&app, &principal, id).await?;
-    let by = format!("account:{}", viewer(&principal)?.account);
+    let (ctx, agent) = agent_of(&app, &principal, id).await?;
+    let by = format!("account:{}", acting(&principal)?);
     let decided = app
         .db
         .decide_identity_link(&ctx, &agent, &request, confirm, &by)

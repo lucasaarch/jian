@@ -1,9 +1,8 @@
 //! The files people attach to the messages of a thread.
 //!
 //! The bytes live in the [`BlobStore`](crate::BlobStore), as a project's files do; the row says what
-//! they are. A file is sent first, in no message, and becomes part of one when that is posted: from
-//! then on whoever sees the thread sees it, and before only who sent it. One left in no message for
-//! a day is swept when another comes. Deleting the message deletes its files.
+//! they are. A file is sent first, in no message, and becomes part of one when that is posted. One
+//! left in no message for a day is swept when another comes. Deleting the message deletes its files.
 //!
 //! What a file is ([`FileKind`]) is read from its bytes and not from what the sender called it, so a
 //! model is never sent something else as an image.
@@ -17,7 +16,7 @@ use crate::messages::MessageId;
 use crate::project_files::{mime_of, name_of, sha256_hex};
 use crate::threads::ThreadId;
 use crate::tokens::{AccountId, random_id, subject_id};
-use crate::{Database, StoreError, TenantCtx, Viewer};
+use crate::{Database, StoreError, TenantCtx};
 
 subject_id! {
     /// A file attached to a message.
@@ -28,7 +27,7 @@ subject_id! {
 pub const MAX_ATTACHMENT_BYTES: u64 = 25 * 1024 * 1024;
 /// The most files one message has.
 pub const MAX_MESSAGE_FILES: usize = 10;
-/// The most files one person may have waiting in a thread for the message they are for.
+/// The most files waiting in a thread for the message they are for.
 const MAX_UNSENT: i64 = 40;
 /// The largest image a model is sent. Providers refuse one over 5 MB in base64.
 const MAX_IMAGE_BYTES: i64 = 3_750_000;
@@ -147,22 +146,24 @@ fn read_as(bytes: &[u8], said: Option<&str>) -> (FileKind, String) {
 }
 
 impl Database {
-    /// Keeps a file for a message of `thread` that is not sent yet. `None` when the viewer does not
-    /// see the thread; [`StoreError::Denied`] when they are not in it.
+    /// Keeps a file `uploader` sends with a message of `thread` that is not sent yet. `None` when
+    /// there is no such thread; [`StoreError::Denied`] for a channel's.
     pub async fn add_attachment(
         &self,
         ctx: &TenantCtx,
-        viewer: &Viewer,
+        uploader: &AccountId,
         thread: &ThreadId,
         name: &str,
         mime: Option<&str>,
         bytes: &[u8],
     ) -> Result<Option<Attachment>, StoreError> {
         const ACTION: &str = "attach a file";
-        match self.thread_access(ctx, viewer, thread).await? {
+        match self.thread_access(ctx, thread).await? {
             None => return Ok(None),
             Some((_, false)) => {
-                return Err(StoreError::Denied("only people in a thread attach files"));
+                return Err(StoreError::Denied(
+                    "a channel's conversation is read here, and written only by its agent",
+                ));
             }
             Some((_, true)) => {}
         }
@@ -187,11 +188,9 @@ impl Database {
             .await
             .map_err(StoreError::query(ACTION))?;
         let waiting: i64 = sqlx::query_scalar(
-            "SELECT count(*) FROM attachments \
-             WHERE thread_id = $1 AND uploaded_by = $2 AND message_id IS NULL",
+            "SELECT count(*) FROM attachments WHERE thread_id = $1 AND message_id IS NULL",
         )
         .bind(thread.as_str())
-        .bind(viewer.account.as_str())
         .fetch_one(&mut *tx)
         .await
         .map_err(StoreError::query(ACTION))?;
@@ -213,7 +212,7 @@ impl Database {
         .bind(&mime)
         .bind(kind.as_str())
         .bind(&sha256)
-        .bind(viewer.account.as_str())
+        .bind(uploader.as_str())
         .bind(key.as_str())
         .fetch_one(&mut *tx)
         .await;
@@ -230,26 +229,19 @@ impl Database {
         }
     }
 
-    /// A file of a thread and its bytes. `None` when the viewer does not see the thread, or the
-    /// file is not in it, or it was not sent yet and is not theirs.
+    /// A file of a thread and its bytes, sent or not. `None` when the file is not in that thread.
     pub async fn read_attachment(
         &self,
         ctx: &TenantCtx,
-        viewer: &Viewer,
         thread: &ThreadId,
         id: &AttachmentId,
     ) -> Result<Option<(Attachment, Vec<u8>)>, StoreError> {
-        if self.thread_access(ctx, viewer, thread).await?.is_none() {
-            return Ok(None);
-        }
         let mut tx = self.begin(ctx).await?;
         let row: Option<Row> = sqlx::query_as(AssertSqlSafe(format!(
-            "SELECT {COLUMNS} FROM attachments WHERE id = $1 AND thread_id = $2 \
-               AND (message_id IS NOT NULL OR uploaded_by = $3)"
+            "SELECT {COLUMNS} FROM attachments WHERE id = $1 AND thread_id = $2"
         )))
         .bind(id.as_str())
         .bind(thread.as_str())
-        .bind(viewer.account.as_str())
         .fetch_optional(&mut *tx)
         .await
         .map_err(StoreError::query("read an attached file"))?;
@@ -262,23 +254,21 @@ impl Database {
         Ok(Some((file, bytes)))
     }
 
-    /// Takes back a file the viewer has not sent yet. Whether there was one.
+    /// Takes back a file that was not sent yet. Whether there was one.
     pub async fn drop_attachment(
         &self,
         ctx: &TenantCtx,
-        viewer: &Viewer,
         thread: &ThreadId,
         id: &AttachmentId,
     ) -> Result<bool, StoreError> {
         const ACTION: &str = "take back an attached file";
         let mut tx = self.begin(ctx).await?;
         let key: Option<String> = sqlx::query_scalar(
-            "DELETE FROM attachments WHERE id = $1 AND thread_id = $2 AND uploaded_by = $3 \
+            "DELETE FROM attachments WHERE id = $1 AND thread_id = $2 \
                AND message_id IS NULL RETURNING storage_key",
         )
         .bind(id.as_str())
         .bind(thread.as_str())
-        .bind(viewer.account.as_str())
         .fetch_optional(&mut *tx)
         .await
         .map_err(StoreError::query(ACTION))?;
@@ -288,12 +278,11 @@ impl Database {
         Ok(true)
     }
 
-    /// The parts that the files `ids` are of a message, in that order. Only files the viewer sent
-    /// to this thread; whether another message has one already is seen when this one is written.
+    /// The parts that the files `ids` are of a message, in that order. Only files sent to this
+    /// thread; whether another message has one already is seen when this one is written.
     pub async fn attached_parts(
         &self,
         ctx: &TenantCtx,
-        viewer: &Viewer,
         thread: &ThreadId,
         ids: &[String],
     ) -> Result<Vec<MessagePart>, StoreError> {
@@ -305,11 +294,10 @@ impl Database {
         let mut tx = self.begin(ctx).await?;
         let rows: Vec<Row> = sqlx::query_as(AssertSqlSafe(format!(
             "SELECT {COLUMNS} FROM attachments \
-             WHERE id = ANY($1) AND thread_id = $2 AND uploaded_by = $3"
+             WHERE id = ANY($1) AND thread_id = $2"
         )))
         .bind(ids)
         .bind(thread.as_str())
-        .bind(viewer.account.as_str())
         .fetch_all(&mut *tx)
         .await
         .map_err(StoreError::query("read the attached files"))?;
@@ -400,12 +388,13 @@ impl Database {
     }
 }
 
-/// Makes the files in `parts` those of a message just written by `author`. One that is already in
-/// another, or is somebody else's, or was swept, refuses the message.
+/// Makes the files in `parts` those of a message just written, by a person when `by_person`. One
+/// that is already in another, or was swept, refuses the message, and so does any file in what an
+/// agent or a channel wrote: only a person sends the files they attached.
 pub(crate) async fn claim(
     tx: &mut sqlx::PgConnection,
     thread: &ThreadId,
-    author: Option<&AccountId>,
+    by_person: bool,
     message: &MessageId,
     parts: &[MessagePart],
 ) -> Result<(), StoreError> {
@@ -419,14 +408,16 @@ pub(crate) async fn claim(
     if ids.is_empty() {
         return Ok(());
     }
+    if !by_person {
+        return Err(NOT_THERE);
+    }
     let claimed = sqlx::query(
         "UPDATE attachments SET message_id = $1 WHERE id = ANY($2) AND thread_id = $3 \
-           AND uploaded_by = $4 AND message_id IS NULL",
+           AND message_id IS NULL",
     )
     .bind(message.as_str())
     .bind(&ids)
     .bind(thread.as_str())
-    .bind(author.map(AccountId::as_str))
     .execute(&mut *tx)
     .await
     .map_err(StoreError::query("attach the files of a message"))?;

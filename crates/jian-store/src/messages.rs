@@ -22,7 +22,6 @@ use std::sync::Arc;
 use jian_core::{FileKind, MessagePart, MessageParts};
 use sqlx::AssertSqlSafe;
 
-use crate::agents::Viewer;
 use crate::machines::{MAX_PAGE, iso};
 use crate::threads::ThreadId;
 use crate::tokens::{AccountId, random_id, subject_id};
@@ -478,26 +477,28 @@ fn clean_key(key: Option<String>) -> Result<Option<String>, StoreError> {
 }
 
 impl Database {
-    /// Writes a message as the viewer, who must be in the thread. `None` when they do not see
-    /// it; [`StoreError::Denied`] when they see it (a channel's manager) and are not in it.
+    /// Writes a message by `author`, the person signed in. `None` when there is no such thread;
+    /// [`StoreError::Denied`] for a channel's, which only its agent writes in.
     pub async fn post_message(
         &self,
         ctx: &TenantCtx,
-        viewer: &Viewer,
+        author: &AccountId,
         thread: &ThreadId,
         new: NewMessage,
     ) -> Result<Option<Posted>, StoreError> {
         let key = clean_key(new.client_key)?;
-        match self.thread_access(ctx, viewer, thread).await? {
+        match self.thread_access(ctx, thread).await? {
             None => return Ok(None),
             Some((_, false)) => {
-                return Err(StoreError::Denied("only people in a thread write in it"));
+                return Err(StoreError::Denied(
+                    "a channel's conversation is read here, and written only by its agent",
+                ));
             }
             Some((_, true)) => {}
         }
         self.write(
             ctx,
-            &Author::Member(viewer.account.clone()),
+            &Author::Member(author.clone()),
             thread,
             new.parts.as_slice(),
             new.reply_to.as_ref(),
@@ -614,12 +615,9 @@ impl Database {
         if let Some(posted) = &posted
             && posted.created
         {
-            let account = match author {
-                Author::Member(account) => Some(account),
-                _ => None,
-            };
+            let by_person = matches!(author, Author::Member(_));
             let id = &posted.message.id;
-            crate::attachments::claim(&mut tx, thread, account, id, parts).await?;
+            crate::attachments::claim(&mut tx, thread, by_person, id, parts).await?;
             // In the message's transaction, so a message and the events it makes stand or fall
             // together.
             crate::agent_events::record_message_events(&mut tx, &posted.message, &agents).await?;
@@ -642,17 +640,16 @@ impl Database {
         Ok(posted)
     }
 
-    /// The messages of a thread the viewer sees, oldest first within the page. `None` when they
-    /// do not see the thread. Anyone who sees a thread reads it, in it or not.
+    /// The messages of a thread, oldest first within the page. `None` when there is no such
+    /// thread.
     pub async fn list_messages(
         &self,
         ctx: &TenantCtx,
-        viewer: &Viewer,
         thread: &ThreadId,
         window: Window,
         limit: u32,
     ) -> Result<Option<MessagePage>, StoreError> {
-        if self.thread_access(ctx, viewer, thread).await?.is_none() {
+        if self.thread_kind(ctx, thread).await?.is_none() {
             return Ok(None);
         }
         let limit = limit.clamp(1, MAX_PAGE);
@@ -690,43 +687,37 @@ impl Database {
         Ok(Some(MessagePage { items, next }))
     }
 
-    /// Edits a message the viewer wrote as a member. `None` when the thread or message is not
-    /// there for them (or was deleted); [`StoreError::Denied`] for someone else's message.
+    /// Edits a message a person wrote. `None` when the thread or message is not there (or was
+    /// deleted); [`StoreError::Denied`] for an agent's or someone outside's message.
     pub async fn edit_message(
         &self,
         ctx: &TenantCtx,
-        viewer: &Viewer,
         thread: &ThreadId,
         id: &MessageId,
         parts: &MessageParts,
     ) -> Result<Option<Message>, StoreError> {
-        self.change_own(ctx, viewer, thread, id, Some(parts)).await
+        self.change_own(ctx, thread, id, Some(parts)).await
     }
 
-    /// Deletes a message the viewer wrote as a member; same answers as
+    /// Deletes a message a person wrote; same answers as
     /// [`edit_message`](Database::edit_message). Deleting twice is `None` the second time.
     pub async fn delete_message(
         &self,
         ctx: &TenantCtx,
-        viewer: &Viewer,
         thread: &ThreadId,
         id: &MessageId,
     ) -> Result<Option<Message>, StoreError> {
-        self.change_own(ctx, viewer, thread, id, None).await
+        self.change_own(ctx, thread, id, None).await
     }
 
     async fn change_own(
         &self,
         ctx: &TenantCtx,
-        viewer: &Viewer,
         thread: &ThreadId,
         id: &MessageId,
         parts: Option<&MessageParts>,
     ) -> Result<Option<Message>, StoreError> {
         const ACTION: &str = "change a message";
-        if self.thread_access(ctx, viewer, thread).await?.is_none() {
-            return Ok(None);
-        }
         let mut tx = self.begin(ctx).await?;
         let row: Option<Row> = sqlx::query_as(AssertSqlSafe(format!(
             "SELECT {MESSAGE_COLUMNS} FROM messages m \
@@ -740,8 +731,10 @@ impl Database {
         let Some(row) = row else {
             return Ok(None);
         };
-        if row.author_account.as_deref() != Some(viewer.account.as_str()) {
-            return Err(StoreError::Denied("only the author changes a message"));
+        if row.author_account.is_none() {
+            return Err(StoreError::Denied(
+                "only a message a person wrote here is changed here",
+            ));
         }
         // What is written again is the words: the files stay, unless all of it goes.
         let parts = match parts {

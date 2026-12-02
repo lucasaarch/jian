@@ -71,10 +71,10 @@ impl Database {
         tx.commit().await.map_err(StoreError::query(ACTION))
     }
 
-    /// Whether everyone in `thread` is who made `agent`: a conversation in which what is asked of
-    /// it is asked by somebody who may say on which machine it works. A chat of an outside app
-    /// never is.
-    pub async fn only_its_maker_is_there(
+    /// Whether `thread` is a conversation of the home's owner with `agent` alone: what is asked
+    /// of it there is asked by the one who says on which machine it works. A chat of an outside
+    /// app never is, nor one with another agent in it.
+    pub async fn alone_with_owner(
         &self,
         ctx: &TenantCtx,
         thread: &ThreadId,
@@ -84,11 +84,9 @@ impl Database {
         sqlx::query_scalar(
             "SELECT EXISTS (SELECT 1 FROM threads t JOIN agents a ON a.id = $2 \
                WHERE t.id = $1 AND t.kind <> 'channel' \
-               AND EXISTS (SELECT 1 FROM thread_participants p WHERE p.thread_id = t.id \
-                   AND p.left_at IS NULL AND p.account_id = a.created_by) \
                AND NOT EXISTS (SELECT 1 FROM thread_participants p WHERE p.thread_id = t.id \
-                   AND p.left_at IS NULL AND (p.external_id IS NOT NULL \
-                     OR p.account_id <> a.created_by OR p.agent_id <> a.id)))",
+                   AND p.left_at IS NULL AND p.account_id IS NULL \
+                   AND (p.external_id IS NOT NULL OR p.agent_id <> a.id)))",
         )
         .bind(thread.as_str())
         .bind(agent.as_str())

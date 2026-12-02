@@ -1,8 +1,8 @@
 //! The tools that make and change artifacts: `create_artifact`, `update_artifact`,
 //! `read_artifact`, and the four of sharing (`read_artifact_sharing`, `share_artifact`,
 //! `set_artifact_password`, `rotate_artifact_link`). None needs the run's machine; the run
-//! stays light. A run never sees an artifact's link: it can read who may open it and change that,
-//! and a password it sets is the one thing it can hand over that it cannot read back.
+//! stays light. A run never sees an artifact's link: it can read whether the link is open and open
+//! or close it, and a password it sets is the one thing it can hand over that it cannot read back.
 //!
 //! A run acts for its thread ([`ArtifactActor::Run`]): what it makes is linked to that thread and
 //! to the thread's project, and it reads and edits only the artifacts of those two. The model
@@ -20,8 +20,8 @@ use futures_util::future::BoxFuture;
 use jian_core::{ArtifactKind, MAX_SOURCE_EDITS, SourceEdit};
 use jian_llm::ToolSpec;
 use jian_store::{
-    AccountId, Artifact, ArtifactActor, ArtifactId, ArtifactVersion, ArtifactVisibility,
-    NewArtifact, hash_artifact_password,
+    Artifact, ArtifactActor, ArtifactId, ArtifactVersion, ArtifactVisibility, NewArtifact,
+    hash_artifact_password,
 };
 use serde_json::{Value, json};
 
@@ -63,13 +63,8 @@ pub enum ArtifactEvent {
         /// The version that was written.
         version: ArtifactVersion,
     },
-    /// Who may open the artifact changed.
-    Shared {
-        /// The artifact now.
-        artifact: Artifact,
-        /// The members who saw it before the change.
-        before: Vec<AccountId>,
-    },
+    /// Whether its link opens, or the link's password, changed: the artifact now.
+    Shared(Artifact),
 }
 
 pub(crate) fn artifact_tools() -> Vec<Arc<dyn Tool>> {
@@ -104,7 +99,6 @@ fn actor<'a>(env: &'a ToolEnv<'a>) -> ArtifactActor<'a> {
     ArtifactActor::Run {
         thread: env.thread,
         agent: env.agent,
-        run: env.run,
     }
 }
 
@@ -364,7 +358,7 @@ impl Tool for ReadSharing {
     fn spec(&self) -> ToolSpec {
         spec(
             "read_artifact_sharing",
-            "An artifact's visibility, its members and whether its link has a password, in this conversation or its project.",
+            "Whether an artifact's link is open (`external`) or not (`owner`) and whether it has a password, in this conversation or its project.",
             json!({
                 "type": "object",
                 "properties": { "id": { "type": "string" } },
@@ -392,12 +386,6 @@ impl Tool for ReadSharing {
     ) -> BoxFuture<'a, Result<String, String>> {
         Box::pin(async move {
             let id = ArtifactId::new(text(input, "id")?.to_owned());
-            let artifact = env
-                .db
-                .artifact(env.ctx, actor(env), &id)
-                .await
-                .map_err(|e| e.to_string())?
-                .ok_or_else(|| not_found(&id))?;
             let share = env
                 .db
                 .artifact_share(env.ctx, actor(env), &id)
@@ -405,8 +393,7 @@ impl Tool for ReadSharing {
                 .map_err(|e| e.to_string())?
                 .ok_or_else(|| not_found(&id))?;
             Ok(json!({
-                "visibility": artifact.visibility.as_str(),
-                "members": share.members.iter().map(ToString::to_string).collect::<Vec<_>>(),
+                "visibility": share.visibility.as_str(),
                 "hasPassword": share.has_password,
             })
             .to_string())
@@ -414,20 +401,8 @@ impl Tool for ReadSharing {
     }
 }
 
-/// The members who see `id` now, for telling those who stop seeing it.
-async fn seen_by(env: &ToolEnv<'_>, id: &ArtifactId) -> Vec<AccountId> {
-    match env.db.artifact(env.ctx, actor(env), id).await {
-        Ok(Some(artifact)) => env
-            .db
-            .artifact_audience(env.ctx, &artifact)
-            .await
-            .unwrap_or_default(),
-        _ => Vec::new(),
-    }
-}
-
-async fn shared(env: &ToolEnv<'_>, artifact: Artifact, before: Vec<AccountId>) {
-    announce(env, ArtifactEvent::Shared { artifact, before }).await;
+async fn shared(env: &ToolEnv<'_>, artifact: Artifact) {
+    announce(env, ArtifactEvent::Shared(artifact)).await;
 }
 
 struct Share;
@@ -440,16 +415,12 @@ impl Tool for Share {
     fn spec(&self) -> ToolSpec {
         spec(
             "share_artifact",
-            "Sets who may open an artifact of this conversation or its project, only when asked: owner; members (owner and `members`, account ids); workspace; external (anyone with the link; server only). Leaving external deletes its password.",
+            "Opens an artifact of this conversation or its project to anyone with its link (external; server only), or closes the link again (owner), only when asked. Closing it deletes its password.",
             json!({
                 "type": "object",
                 "properties": {
                     "id": { "type": "string" },
-                    "visibility": {
-                        "type": "string",
-                        "enum": ["owner", "members", "workspace", "external"]
-                    },
-                    "members": { "type": "array", "items": { "type": "string" } }
+                    "visibility": { "type": "string", "enum": ["owner", "external"] }
                 },
                 "required": ["id", "visibility"]
             }),
@@ -472,23 +443,15 @@ impl Tool for Share {
         Box::pin(async move {
             let id = ArtifactId::new(text(input, "id")?.to_owned());
             let level = ArtifactVisibility::parse(text(input, "visibility")?)
-                .ok_or("`visibility` is owner, members, workspace or external".to_owned())?;
-            let members: Option<Vec<AccountId>> =
-                input.get("members").and_then(Value::as_array).map(|list| {
-                    list.iter()
-                        .filter_map(Value::as_str)
-                        .map(|account| AccountId::new(account.to_owned()))
-                        .collect()
-                });
-            let before = seen_by(env, &id).await;
+                .ok_or("`visibility` is owner or external".to_owned())?;
             let artifact = env
                 .db
-                .set_artifact_visibility(env.ctx, actor(env), &id, level, members.as_deref())
+                .set_artifact_visibility(env.ctx, actor(env), &id, level)
                 .await
                 .map_err(|e| e.to_string())?
                 .ok_or_else(|| not_found(&id))?;
             let now = artifact.visibility.as_str().to_owned();
-            shared(env, artifact, before).await;
+            shared(env, artifact).await;
             Ok(format!("the artifact `{id}` is now {now}"))
         })
     }
@@ -546,7 +509,7 @@ impl Tool for SetPassword {
                 .map_err(|e| e.to_string())?
                 .ok_or_else(|| not_found(&id))?;
             let set = artifact.has_password;
-            shared(env, artifact, Vec::new()).await;
+            shared(env, artifact).await;
             Ok(format!(
                 "the link of `{id}` {}",
                 if set {
@@ -599,7 +562,7 @@ impl Tool for Rotate {
                 .await
                 .map_err(|e| e.to_string())?
                 .ok_or_else(|| not_found(&id))?;
-            shared(env, artifact, Vec::new()).await;
+            shared(env, artifact).await;
             Ok(format!(
                 "`{id}` has a new link; the old one no longer opens it"
             ))

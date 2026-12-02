@@ -23,12 +23,4 @@ icon: string | null,
 /**
  * A color name or `#rrggbb`.
  */
-color: string | null, 
-/**
- * `private` (the default), `members` or `workspace`.
- */
-visibility: string | null, 
-/**
- * Accounts that see it besides the creator, for `members`.
- */
-viewers: Array<string>, };
+color: string | null, };

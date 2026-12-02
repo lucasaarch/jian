@@ -11,7 +11,7 @@ const PNG: &[u8] = b"\x89PNG\r\n\x1a\nimage";
 async fn attach(set: &Setup, name: &str, bytes: &[u8]) -> Attachment {
     let (db, ctx) = (&set.test.db, &set.side.ctx);
     let file = db
-        .add_attachment(ctx, &set.viewer, &set.thread, name, None, bytes)
+        .add_attachment(ctx, &set.owner, &set.thread, name, None, bytes)
         .await
         .unwrap()
         .unwrap();
@@ -20,7 +20,7 @@ async fn attach(set: &Setup, name: &str, bytes: &[u8]) -> Attachment {
         reply_to: None,
         client_key: None,
     };
-    let posted = db.post_message(ctx, &set.viewer, &set.thread, new).await;
+    let posted = db.post_message(ctx, &set.owner, &set.thread, new).await;
     posted.unwrap().unwrap();
     file
 }
@@ -120,7 +120,7 @@ async fn of_another_file_only_the_line_is_told_and_another_threads_is_not_read()
         .db
         .add_attachment(
             &set.side.ctx,
-            &set.viewer,
+            &set.owner,
             &elsewhere,
             "s.txt",
             None,
@@ -135,7 +135,7 @@ async fn of_another_file_only_the_line_is_told_and_another_threads_is_not_read()
         client_key: None,
     };
     let db = &set.test.db;
-    let posted = db.post_message(&set.side.ctx, &set.viewer, &elsewhere, new);
+    let posted = db.post_message(&set.side.ctx, &set.owner, &elsewhere, new);
     posted.await.unwrap().unwrap();
     let read = |id: &str, n: &str| call(n, "read_result", json!({ "id": id }));
     let turns = vec![
@@ -156,9 +156,8 @@ async fn setup_thread(set: &Setup) -> ThreadId {
     let new = NewThread {
         kind: ThreadKind::Group,
         title: None,
-        members: Vec::new(),
         agents: vec![set.agent.clone()],
     };
-    let made = set.test.db.create_thread(&set.side.ctx, &set.viewer, &new);
+    let made = set.test.db.create_thread(&set.side.ctx, &set.owner, &new);
     made.await.unwrap().unwrap().id
 }

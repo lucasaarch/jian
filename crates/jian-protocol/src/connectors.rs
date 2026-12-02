@@ -40,7 +40,8 @@ pub struct ConnectorAccountView {
     pub overrides: Vec<String>,
     /// The member who made it.
     pub created_by: String,
-    /// Whether the caller may rename it, change its scope and delete it.
+    /// Whether the caller may rename it, change its scope and delete it: always, since whoever is
+    /// signed in to a home manages everything in it.
     pub can_manage: bool,
     /// When it was made, UTC ISO 8601.
     pub created_at: String,

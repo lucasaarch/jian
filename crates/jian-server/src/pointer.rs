@@ -37,7 +37,7 @@ pub struct AgentPointer {
 impl AgentPointer {
     /// The pointer of `agent`.
     pub async fn of(db: &Database, ctx: &TenantCtx, agent: &AgentId) -> Self {
-        let found = db.agent_for_run(ctx, agent).await.unwrap_or_else(|error| {
+        let found = db.agent(ctx, agent).await.unwrap_or_else(|error| {
             tracing::warn!(%error, "could not read an agent to draw its pointer");
             None
         });

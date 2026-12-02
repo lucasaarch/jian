@@ -9,7 +9,7 @@
 use std::sync::{Arc, Mutex};
 
 use jian_core::MessagePart;
-use jian_store::{ConnectorAccountId, ThreadId, Viewer, Window};
+use jian_store::{ConnectorAccountId, ThreadId, Window};
 use serde_json::{Value, json};
 
 use super::accounts::{open_settings, start};
@@ -89,16 +89,9 @@ async fn serve_mcp() -> (String, Heard) {
     (base, heard)
 }
 
-fn viewer(side: &jian_testkit::Side) -> Viewer {
-    Viewer {
-        account: side.admin.account_id.clone(),
-        admin: true,
-    }
-}
-
 /// A workspace agent with its own name, as its id.
 pub(super) async fn named_agent(gateway: &Gateway, token: &str, name: &str) -> String {
-    let body = json!({ "name": name, "visibility": "workspace" });
+    let body = json!({ "name": name });
     let (status, made) = call(gateway, "POST", "/v1/agents", token, Some(body)).await;
     assert!(matches!(status, 200 | 201), "{made}");
     made["id"].as_str().unwrap().to_owned()
@@ -108,7 +101,7 @@ pub(super) async fn named_agent(gateway: &Gateway, token: &str, name: &str) -> S
 async fn reviewer_of(gateway: &Gateway, side: &jian_testkit::Side, id: &str) -> Option<String> {
     let account = gateway
         .db
-        .connector_account(&side.ctx, &viewer(side), &ConnectorAccountId::new(id))
+        .connector_account(&side.ctx, &ConnectorAccountId::new(id))
         .await
         .unwrap()
         .unwrap();
@@ -186,7 +179,6 @@ async fn the_github_mcp_server_borrows_the_installations_current_token_and_never
         .db
         .connector_account(
             &tenants.a.ctx,
-            &viewer(&tenants.a),
             &ConnectorAccountId::new(first.1["id"].as_str().unwrap()),
         )
         .await
@@ -321,13 +313,7 @@ async fn a_thread_started_from_an_item_is_linked_both_ways_and_is_the_workspaces
     // own note, and never the words of the item.
     let page = gateway
         .db
-        .list_messages(
-            &tenants.a.ctx,
-            &viewer(&tenants.a),
-            &ThreadId::new(&thread),
-            Window::Latest,
-            10,
-        )
+        .list_messages(&tenants.a.ctx, &ThreadId::new(&thread), Window::Latest, 10)
         .await
         .unwrap()
         .unwrap();

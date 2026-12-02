@@ -1,12 +1,11 @@
 //! The migration that turns a project from "a repository" into a folder: a repository a project
-//! had becomes the first one attached, and every project stays visible to the workspace.
+//! had becomes the first one attached.
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 mod support;
 
-use jian_core::Visibility;
-use jian_store::{Migrations, Viewer};
+use jian_store::Migrations;
 use support::{Server, exec, id, migrator, platform_migrator, tenant};
 
 const TENANT: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/migrations/tenant");
@@ -56,18 +55,8 @@ async fn a_project_with_a_repository_url_gets_it_as_an_attachment() {
     )
     .await;
     assert_eq!(rows, ["prj_with https://example.test/acme/site.git"]);
-    // Everyone saw these projects before, and still does: another member lists all three.
-    let other = Viewer {
-        account: jian_store::AccountId::new("acc_other"),
-        admin: false,
-    };
-    let seen = new
-        .list_projects(&alpha, &other, None, 10)
-        .await
-        .unwrap()
-        .items;
+    let seen = new.list_projects(&alpha, None, 10).await.unwrap().items;
     assert_eq!(seen.len(), 3);
-    assert!(seen.iter().all(|p| p.visibility == Visibility::Workspace));
     let with = seen.iter().find(|p| p.name == "With").unwrap();
     assert_eq!(with.repositories.len(), 1);
     new.close().await.unwrap();

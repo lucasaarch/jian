@@ -9,7 +9,7 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use futures_util::future::BoxFuture;
-use jian_core::{MessageParts, ProviderKind, ThreadKind, Visibility};
+use jian_core::{MessageParts, ProviderKind, ThreadKind};
 use jian_exec::Executor;
 use jian_llm::{BreakerConfig, CircuitBreakers, Event, EventStream, LlmError, Provider, Request};
 use jian_protocol::client::{Delta, DeltaPayload, Topic};
@@ -21,7 +21,7 @@ use jian_server::{
 };
 use jian_store::{
     AgentModel, Database, DatabaseSource, NewAgent, NewJob, NewMessage, NewThread, Run, RunOrigin,
-    RunState, TenantCtx, ThreadId, Viewer,
+    RunState, TenantCtx, ThreadId,
 };
 use jian_testkit::{
     FakeExecutor, FakeMachineScript, FakeProvider, Gate, Script, Side, TestDb, TwoTenants, call,
@@ -83,10 +83,7 @@ struct World {
 }
 
 async fn world(test: &TestDb, side: &Side) -> World {
-    let who = Viewer {
-        account: side.admin.account_id.clone(),
-        admin: true,
-    };
+    let who = side.admin.account_id.clone();
     let agent = test
         .db
         .create_agent(
@@ -98,8 +95,6 @@ async fn world(test: &TestDb, side: &Side) -> World {
                 role: None,
                 instructions: "Be brief.".to_owned(),
                 avatar: None,
-                visibility: Visibility::Workspace,
-                viewers: Vec::new(),
             },
         )
         .await
@@ -113,7 +108,6 @@ async fn world(test: &TestDb, side: &Side) -> World {
             &NewThread {
                 kind: ThreadKind::Dm,
                 title: None,
-                members: Vec::new(),
                 agents: vec![agent.clone()],
             },
         )
@@ -219,32 +213,9 @@ async fn a_panicking_tool_fails_its_run_while_another_tenants_run_finishes() {
     let bus = Arc::new(MemoryEventBus::new());
     let handler = runner(models, machine.clone(), bus.clone());
 
-    // Who hears tenant A's run: the member in the thread; not the peer who cannot see it, and
-    // not the other tenant's admin.
-    let mut member = bus
-        .subscribe_scoped(
-            &a.id,
-            Topic::Threads,
-            Some(a.admin.account_id.as_str()),
-            None,
-        )
-        .await;
-    let mut peer = bus
-        .subscribe_scoped(
-            &a.id,
-            Topic::Threads,
-            Some(a.peer.account_id.as_str()),
-            None,
-        )
-        .await;
-    let mut other = bus
-        .subscribe_scoped(
-            &b.id,
-            Topic::Threads,
-            Some(a.admin.account_id.as_str()),
-            None,
-        )
-        .await;
+    // Who hears tenant A's run: A's feed of threads, not the other tenant's.
+    let mut member = bus.subscribe(&a.id, Topic::Threads, None).await;
+    let mut other = bus.subscribe(&b.id, Topic::Threads, None).await;
 
     let (ra, rb) = tokio::join!(
         handler.handle(context(&test, a, &wa.run).await),
@@ -265,10 +236,6 @@ async fn a_panicking_tool_fails_its_run_while_another_tenants_run_finishes() {
         &d.payload,
         DeltaPayload::RunUpdated(view) if view.state == RunStateView::Failed
     )));
-    assert!(
-        drain(&mut peer).is_empty(),
-        "someone who cannot see the thread heard it"
-    );
     // Tenant B's run said "hi" on B's feed only.
     let theirs = drain(&mut other);
     assert!(theirs.iter().all(|d| match &d.payload {
@@ -292,14 +259,7 @@ async fn a_member_hears_the_run_write_and_the_message_that_holds_it() {
         FakeExecutor::new(FakeMachineScript::default()),
         bus.clone(),
     );
-    let mut member = bus
-        .subscribe_scoped(
-            &a.id,
-            Topic::Threads,
-            Some(a.admin.account_id.as_str()),
-            None,
-        )
-        .await;
+    let mut member = bus.subscribe(&a.id, Topic::Threads, None).await;
 
     handler
         .handle(context(&test, &a, &w.run).await)
@@ -342,13 +302,8 @@ async fn a_member_hears_an_artifact_being_written_and_then_made() {
         FakeExecutor::new(FakeMachineScript::default()),
         bus.clone(),
     );
-    let account = Some(a.admin.account_id.as_str());
-    let mut threads = bus
-        .subscribe_scoped(&a.id, Topic::Threads, account, None)
-        .await;
-    let mut artifacts = bus
-        .subscribe_scoped(&a.id, Topic::Artifacts, account, None)
-        .await;
+    let mut threads = bus.subscribe(&a.id, Topic::Threads, None).await;
+    let mut artifacts = bus.subscribe(&a.id, Topic::Artifacts, None).await;
 
     handler
         .handle(context(&test, &a, &w.run).await)
@@ -1009,15 +964,7 @@ async fn runs_that_do_nothing_stop_at_the_ceiling_and_work_or_a_person_resets_th
         ],
     )
     .await;
-    let mut member = o
-        .bus
-        .subscribe_scoped(
-            &a.id,
-            Topic::Threads,
-            Some(a.admin.account_id.as_str()),
-            None,
-        )
-        .await;
+    let mut member = o.bus.subscribe(&a.id, Topic::Threads, None).await;
 
     o.drain(&test, &a).await;
     let runs = o.runs(&test, &a).await;
@@ -1163,15 +1110,7 @@ async fn an_objective_of_one_tenant_neither_continues_nor_is_heard_in_the_other(
     let (a, b) = (&tenants.a, &tenants.b);
     let oa = objective_world(&test, a, vec![say("on it")]).await;
     let wb = world(&test, b).await;
-    let mut hears_b = oa
-        .bus
-        .subscribe_scoped(
-            &b.id,
-            Topic::Threads,
-            Some(b.admin.account_id.as_str()),
-            None,
-        )
-        .await;
+    let mut hears_b = oa.bus.subscribe(&b.id, Topic::Threads, None).await;
 
     oa.drain(&test, a).await;
     // B has no objective and its run (never driven here) was not touched by A's.

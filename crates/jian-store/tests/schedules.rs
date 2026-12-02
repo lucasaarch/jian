@@ -4,8 +4,7 @@
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
-use jian_core::Visibility;
-use jian_store::{Agent, Fired, NewAgent, NewSchedule, SchedulePatch, StoreError, Viewer, When};
+use jian_store::{Agent, Fired, NewAgent, NewSchedule, SchedulePatch, StoreError, When};
 use jian_testkit::{Side, TestDb, TwoTenants};
 
 const MINUTE: i64 = 60_000;
@@ -17,18 +16,13 @@ async fn agent(test: &TestDb, side: &Side) -> Agent {
     test.db
         .create_agent(
             &side.ctx,
-            &Viewer {
-                account: side.admin.account_id.clone(),
-                admin: true,
-            },
+            &side.admin.account_id.clone(),
             &NewAgent {
                 name: "clock".to_owned(),
                 description: String::new(),
                 role: None,
                 instructions: String::new(),
                 avatar: None,
-                visibility: Visibility::Workspace,
-                viewers: Vec::new(),
             },
         )
         .await

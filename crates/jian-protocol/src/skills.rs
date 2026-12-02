@@ -46,8 +46,7 @@ pub struct SkillSummary {
     pub version: i64,
     /// The tools a run must have for the skill to be offered; empty when it needs none.
     pub requires_tools: Vec<String>,
-    /// Who may change or delete it, for the caller: the creator or an admin. Never for a
-    /// built-in skill.
+    /// Whether the caller may change or delete it: always, except for a built-in skill.
     pub can_manage: bool,
     /// Switched on in the workspace. One that is off is offered to no agent, whatever was chosen
     /// for it.

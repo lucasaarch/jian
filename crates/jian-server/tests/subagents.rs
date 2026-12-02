@@ -9,7 +9,7 @@
 use std::sync::Arc;
 
 use futures_util::future::BoxFuture;
-use jian_core::{MessagePart, MessageParts, ProviderKind, ThreadKind, Visibility};
+use jian_core::{MessagePart, MessageParts, ProviderKind, ThreadKind};
 use jian_llm::{EventStream, LlmError, Provider, Request};
 use jian_protocol::client::{Delta, DeltaPayload, Topic};
 use jian_runtime::{MAX_RUNNING_SUBAGENTS, MAX_SUBAGENT_DEPTH, OBJECTIVE_TOOLS, SUBAGENT_TOOLS};
@@ -19,7 +19,7 @@ use jian_server::{
 use jian_store::{
     AgentId, AgentModel, Database, DatabaseSource, NewAgent, NewJob, NewMessage, NewSubagent,
     NewThread, Run, RunOrigin, RunState, Spawn, Subagent, SubagentLimits, SubagentState,
-    SubagentTier, TenantCtx, ThreadId, Viewer, Window,
+    SubagentTier, TenantCtx, ThreadId, Window,
 };
 use jian_testkit::{
     FakeExecutor, FakeMachineScript, FakeProvider, Script, TestDb, TwoTenants, call, say,
@@ -179,14 +179,10 @@ impl Rig {
     }
 
     async fn texts(&self, thread: &ThreadId) -> Vec<String> {
-        let who = Viewer {
-            account: self.tenants.a.admin.account_id.clone(),
-            admin: true,
-        };
         let page = self
             .test
             .db
-            .list_messages(self.ctx(), &who, thread, Window::Latest, 100)
+            .list_messages(self.ctx(), thread, Window::Latest, 100)
             .await
             .unwrap()
             .unwrap();
@@ -203,15 +199,13 @@ impl Rig {
             .collect()
     }
 
-    async fn listen(&self, tenant: usize, account: &str) -> jian_server::Subscription {
+    async fn listen(&self, tenant: usize) -> jian_server::Subscription {
         let id = if tenant == 0 {
             &self.tenants.a.id
         } else {
             &self.tenants.b.id
         };
-        self.bus
-            .subscribe_scoped(id, Topic::Threads, Some(account), None)
-            .await
+        self.bus.subscribe(id, Topic::Threads, None).await
     }
 }
 
@@ -219,10 +213,7 @@ async fn rig(turns: Vec<Vec<Script>>, panics: bool) -> Rig {
     let test = TestDb::start(env!("CARGO_TARGET_TMPDIR")).await;
     let tenants = TwoTenants::seed(&test.db).await;
     let a = &tenants.a;
-    let who = Viewer {
-        account: a.admin.account_id.clone(),
-        admin: true,
-    };
+    let who = a.admin.account_id.clone();
     let agent = test
         .db
         .create_agent(
@@ -234,8 +225,6 @@ async fn rig(turns: Vec<Vec<Script>>, panics: bool) -> Rig {
                 role: None,
                 instructions: "Be brief.".to_owned(),
                 avatar: None,
-                visibility: Visibility::Workspace,
-                viewers: Vec::new(),
             },
         )
         .await
@@ -249,7 +238,6 @@ async fn rig(turns: Vec<Vec<Script>>, panics: bool) -> Rig {
             &NewThread {
                 kind: ThreadKind::Dm,
                 title: None,
-                members: Vec::new(),
                 agents: vec![agent.clone()],
             },
         )
@@ -384,7 +372,7 @@ async fn a_report_of_many_paragraphs_goes_back_whole_and_the_run_that_waited_goe
 }
 
 #[tokio::test]
-async fn a_run_that_did_not_wait_is_only_told_and_only_people_who_see_the_thread_hear_it() {
+async fn a_run_that_did_not_wait_is_only_told_and_only_its_own_home_hears_it() {
     let rig = rig(
         vec![
             call("c1", "spawn_subagent", json!({ "brief": "look into it" })),
@@ -394,10 +382,8 @@ async fn a_run_that_did_not_wait_is_only_told_and_only_people_who_see_the_thread
         false,
     )
     .await;
-    let a = &rig.tenants.a;
-    let mut member = rig.listen(0, a.admin.account_id.as_str()).await;
-    let mut peer = rig.listen(0, a.peer.account_id.as_str()).await;
-    let mut other = rig.listen(1, a.admin.account_id.as_str()).await;
+    let mut member = rig.listen(0).await;
+    let mut other = rig.listen(1).await;
 
     // The parent goes on without it and ends.
     rig.work(&rig.run.id).await;
@@ -432,10 +418,6 @@ async fn a_run_that_did_not_wait_is_only_told_and_only_people_who_see_the_thread
         heard
             .iter()
             .any(|d| matches!(&d.payload, DeltaPayload::MessageCreated(_)))
-    );
-    assert!(
-        drain(&mut peer).is_empty(),
-        "someone outside the thread heard it"
     );
     assert!(drain(&mut other).is_empty(), "another tenant heard it");
 

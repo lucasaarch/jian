@@ -28,8 +28,7 @@ use jian_protocol::linear::{
 };
 use jian_store::secrets::Secret;
 use jian_store::{
-    ConnectorAccount, ConnectorAccountId, LinearThreadLink, NewConnectorAccount, TenantCtx, Viewer,
-    can_manage_connector,
+    ConnectorAccount, ConnectorAccountId, LinearThreadLink, NewConnectorAccount, TenantCtx,
 };
 use serde::Deserialize;
 
@@ -37,33 +36,28 @@ use crate::AppState;
 use crate::auth::Principal;
 use crate::connector_accounts::view;
 use crate::github::scope_of;
-use crate::http::{Refusal, forbidden, not_found, tenant_ctx};
+use crate::http::{Refusal, not_found, tenant_ctx};
 use crate::item_threads::{self, agent_of, bad, clean_note};
-use crate::workspace::{failure, viewer};
+use crate::workspace::{acting, failure};
 
-/// The Linear account `id` the viewer sees, or a 404.
-async fn workspace(
-    app: &AppState,
-    ctx: &TenantCtx,
-    viewer: &Viewer,
-    id: &str,
-) -> Result<ConnectorAccount, Refusal> {
+/// The Linear account `id` of the home, or a 404.
+async fn workspace(app: &AppState, ctx: &TenantCtx, id: &str) -> Result<ConnectorAccount, Refusal> {
     app.db
-        .connector_account(ctx, viewer, &ConnectorAccountId::new(id))
+        .connector_account(ctx, &ConnectorAccountId::new(id))
         .await
         .map_err(|e| failure(&e))?
         .filter(|account| account.plugin == LINEAR_ID && account.kind == KIND_WORKSPACE)
         .ok_or_else(|| not_found("Linear account"))
 }
 
-/// `POST /v1/linear/accounts`: any member adds a workspace of Linear. 400 for values that are not
+/// `POST /v1/linear/accounts`: adds a workspace of Linear. 400 for values that are not
 /// usable, 409 when the name is taken.
 pub(crate) async fn create(
     State(app): State<AppState>,
     principal: Principal,
     Json(body): Json<CreateLinearAccountRequest>,
 ) -> Result<(StatusCode, Json<ConnectorAccountView>), Refusal> {
-    let viewer = viewer(&principal)?;
+    let caller = acting(&principal)?;
     let name = body.name.trim().to_owned();
     if name.is_empty() {
         return Err(bad("invalid_input", "an account needs a name"));
@@ -88,7 +82,7 @@ pub(crate) async fn create(
         .db
         .create_connector_account(
             &ctx,
-            &viewer,
+            &caller,
             &NewConnectorAccount {
                 plugin: LINEAR_ID.to_owned(),
                 kind: KIND_WORKSPACE.to_owned(),
@@ -100,22 +94,19 @@ pub(crate) async fn create(
         )
         .await
         .map_err(|e| failure(&e))?;
-    Ok((StatusCode::CREATED, Json(view(&account, &viewer))))
+    Ok((StatusCode::CREATED, Json(view(&account))))
 }
 
-/// The account `id`, for a member who may sign in to it (its creator or an admin).
+/// The account `id` and the tenant it is in.
 async fn managed(
     app: &AppState,
     principal: &Principal,
     id: &str,
-) -> Result<(ConnectorAccount, Viewer, TenantCtx), Refusal> {
-    let viewer = viewer(principal)?;
+) -> Result<(ConnectorAccount, TenantCtx), Refusal> {
+    acting(principal)?;
     let ctx = tenant_ctx(app, &principal.tenant).await?;
-    let account = workspace(app, &ctx, &viewer, id).await?;
-    if !can_manage_connector(&account, &viewer) {
-        return Err(forbidden("only its creator or an admin may sign in to it"));
-    }
-    Ok((account, viewer, ctx))
+    let account = workspace(app, &ctx, id).await?;
+    Ok((account, ctx))
 }
 
 /// `POST /v1/linear/accounts/{id}/login`: where to send the person to approve the sign-in.
@@ -125,7 +116,7 @@ pub(crate) async fn login_start(
     Path(id): Path<String>,
     Json(body): Json<LinearLoginRequest>,
 ) -> Result<Json<LinearLoginView>, Refusal> {
-    let (account, _, ctx) = managed(&app, &principal, &id).await?;
+    let (account, ctx) = managed(&app, &principal, &id).await?;
     let url = app
         .plugins
         .linear_login_start(&app.db, &ctx, &account, &body.redirect_uri)
@@ -143,7 +134,7 @@ pub(crate) async fn login_finish(
     Path(id): Path<String>,
     Json(body): Json<LinearLoginFinishRequest>,
 ) -> Result<Json<ConnectorAccountView>, Refusal> {
-    let (account, viewer, ctx) = managed(&app, &principal, &id).await?;
+    let (account, ctx) = managed(&app, &principal, &id).await?;
     app.plugins
         .linear_login_finish(&app.db, &ctx, &account, (&body.code, &body.state))
         .await
@@ -158,13 +149,13 @@ pub(crate) async fn login_finish(
         config["organizationId"] = organization.into();
         if let Ok(Some(changed)) = app
             .db
-            .set_connector_config(&ctx, &viewer, &account.id, &config)
+            .set_connector_config(&ctx, &account.id, &config)
             .await
         {
             account = changed;
         }
     }
-    Ok(Json(view(&account, &viewer)))
+    Ok(Json(view(&account)))
 }
 
 fn link_view(link: &LinearThreadLink) -> LinearThreadView {
@@ -203,10 +194,10 @@ pub(crate) async fn create_thread(
     principal: Principal,
     Json(body): Json<CreateLinearThreadRequest>,
 ) -> Result<(StatusCode, Json<LinearThreadStartedView>), Refusal> {
-    let viewer = viewer(&principal)?;
+    let caller = acting(&principal)?;
     let ctx = tenant_ctx(&app, &principal.tenant).await?;
-    let account = workspace(&app, &ctx, &viewer, &body.account_id).await?;
-    let agent = agent_of(&app, &ctx, &viewer, &account, &body.agent_id).await?;
+    let account = workspace(&app, &ctx, &body.account_id).await?;
+    let agent = agent_of(&app, &ctx, &account, &body.agent_id).await?;
     let named = body.issue.trim();
     if ids::id(named).is_none() && ids::identifier(Some(named)).is_none() {
         return Err(bad(
@@ -230,7 +221,7 @@ pub(crate) async fn create_thread(
         "Linear {}",
         issue.identifier.as_deref().unwrap_or(&issue.id)
     );
-    let thread = item_threads::create(&app, &ctx, &viewer, &agent, title).await?;
+    let thread = item_threads::create(&app, &ctx, &caller, &agent, title).await?;
     let link = LinearThreadLink {
         thread: thread.id.clone(),
         account: account.id.clone(),
@@ -243,7 +234,7 @@ pub(crate) async fn create_thread(
         .await
         .map_err(|e| failure(&e))?;
     let text = opening(&account.name, &link, note.as_deref());
-    item_threads::open(&app, &ctx, &viewer, &thread, text).await?;
+    item_threads::open(&app, &ctx, &caller, &thread, text).await?;
     let mut warnings = Vec::new();
     let mut moved = false;
     if body.move_to_in_progress {
@@ -303,9 +294,9 @@ pub(crate) async fn list_threads(
     principal: Principal,
     Query(query): Query<IssueQuery>,
 ) -> Result<Json<LinearThreadsView>, Refusal> {
-    let viewer = viewer(&principal)?;
+    acting(&principal)?;
     let ctx = tenant_ctx(&app, &principal.tenant).await?;
-    let account = workspace(&app, &ctx, &viewer, &query.account_id).await?;
+    let account = workspace(&app, &ctx, &query.account_id).await?;
     let linked = app
         .db
         .linear_threads_of(&ctx, &account.id, &query.issue)
@@ -315,7 +306,7 @@ pub(crate) async fn list_threads(
     for link in &linked {
         let seen = app
             .db
-            .thread(&ctx, &viewer, &link.thread)
+            .thread(&ctx, &link.thread)
             .await
             .map_err(|e| failure(&e))?;
         if seen.is_some() {

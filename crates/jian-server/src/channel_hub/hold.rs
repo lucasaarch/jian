@@ -96,7 +96,7 @@ pub(super) async fn hold(
         if !inner.slots.owns(ctx.id()) {
             break Exit::SlotLost;
         }
-        let account = match inner.db.channel_account_of_host(&ctx, &id).await {
+        let account = match inner.db.channel_account(&ctx, &id).await {
             Ok(Some(account)) => account,
             Ok(None) => break Exit::Finished,
             Err(error) => {

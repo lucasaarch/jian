@@ -1,45 +1,40 @@
-//! Connector accounts against a real Postgres: which agents reach one, who sees and who changes
-//! it, where its secret lives, that tenant B reaches nothing of tenant A's, and that the import of
+//! Connector accounts against a real Postgres: which agents reach one, that the home sees and
+//! changes every one, where its secret lives, that tenant B reaches nothing of tenant A's, and that the import of
 //! the old MCP servers can repeat.
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
-use jian_core::Visibility;
 use jian_store::secrets::Secret;
 use jian_store::{
-    AgentId, ConnectorAccount, ConnectorAccountId, ConnectorAccountPatch, ConnectorScope, Database,
-    ImportOutcome, LegacyConnector, NewAgent, NewConnectorAccount, StoreError, Viewer,
-    connector_secret_owner,
+    AccountId, AgentId, ConnectorAccount, ConnectorAccountId, ConnectorAccountPatch,
+    ConnectorScope, Database, ImportOutcome, LegacyConnector, NewAgent, NewConnectorAccount,
+    StoreError, connector_secret_owner,
 };
 use jian_testkit::{Side, TestDb, TwoTenants};
 use serde_json::json;
 
 const TOKEN: &str = "ghp_synthetic_token_for_tests";
 
-fn viewer(side: &Side, who: &str) -> Viewer {
-    let (member, admin) = match who {
-        "admin" => (&side.admin, true),
-        "member" => (&side.member, false),
-        _ => (&side.peer, false),
-    };
-    Viewer {
-        account: member.account_id.clone(),
-        admin,
+fn by(side: &Side, who: &str) -> AccountId {
+    match who {
+        "admin" => &side.admin,
+        "member" => &side.member,
+        _ => &side.peer,
     }
+    .account_id
+    .clone()
 }
 
-async fn agent(db: &Database, side: &Side, visibility: Visibility) -> AgentId {
+async fn agent(db: &Database, side: &Side) -> AgentId {
     db.create_agent(
         &side.ctx,
-        &viewer(side, "admin"),
+        &by(side, "admin"),
         &NewAgent {
             name: "bot".to_owned(),
             description: String::new(),
             role: None,
             instructions: String::new(),
             avatar: None,
-            visibility,
-            viewers: Vec::new(),
         },
     )
     .await
@@ -56,7 +51,7 @@ async fn account(
 ) -> ConnectorAccount {
     db.create_connector_account(
         &side.ctx,
-        &viewer(side, by),
+        &self::by(side, by),
         &NewConnectorAccount {
             plugin: "echo".to_owned(),
             kind: "token".to_owned(),
@@ -83,10 +78,7 @@ async fn reached(db: &Database, side: &Side, agent: &AgentId) -> Vec<String> {
 async fn an_agent_reaches_the_shared_accounts_and_those_that_list_it() {
     let test = TestDb::start(env!("CARGO_TARGET_TMPDIR")).await;
     let side = TwoTenants::seed(&test.db).await.a;
-    let (a, b) = (
-        agent(&test.db, &side, Visibility::Workspace).await,
-        agent(&test.db, &side, Visibility::Workspace).await,
-    );
+    let (a, b) = (agent(&test.db, &side).await, agent(&test.db, &side).await);
     account(&test.db, &side, "admin", "everyone", ConnectorScope::Shared).await;
     let only_a = account(
         &test.db,
@@ -104,7 +96,6 @@ async fn an_agent_reaches_the_shared_accounts_and_those_that_list_it() {
     test.db
         .update_connector_account(
             &side.ctx,
-            &viewer(&side, "admin"),
             &only_a.id,
             &ConnectorAccountPatch {
                 scope: Some(ConnectorScope::Agents(vec![b.clone()])),
@@ -122,7 +113,6 @@ async fn an_agent_reaches_the_shared_accounts_and_those_that_list_it() {
         .db
         .update_connector_account(
             &side.ctx,
-            &viewer(&side, "admin"),
             &only_a.id,
             &ConnectorAccountPatch {
                 scope: Some(ConnectorScope::Shared),
@@ -138,13 +128,10 @@ async fn an_agent_reaches_the_shared_accounts_and_those_that_list_it() {
 }
 
 #[tokio::test]
-async fn a_member_sees_shared_accounts_theirs_and_those_of_agents_they_see() {
+async fn the_home_sees_and_changes_every_account_and_a_scope_lists_only_its_agents() {
     let test = TestDb::start(env!("CARGO_TARGET_TMPDIR")).await;
     let side = TwoTenants::seed(&test.db).await.a;
-    let open = agent(&test.db, &side, Visibility::Workspace).await;
-    let hidden = agent(&test.db, &side, Visibility::Private).await;
-    let (member, peer) = (viewer(&side, "member"), viewer(&side, "peer"));
-
+    let open = agent(&test.db, &side).await;
     account(&test.db, &side, "admin", "shared", ConnectorScope::Shared).await;
     account(
         &test.db,
@@ -154,112 +141,49 @@ async fn a_member_sees_shared_accounts_theirs_and_those_of_agents_they_see() {
         ConnectorScope::Agents(vec![open.clone()]),
     )
     .await;
-    let of_hidden = account(
-        &test.db,
-        &side,
-        "admin",
-        "of-hidden",
-        ConnectorScope::Agents(vec![hidden.clone()]),
-    )
-    .await;
-    account(&test.db, &side, "peer", "peers", ConnectorScope::Shared).await;
-
-    let names = |page: jian_store::Page<ConnectorAccount>| {
-        page.items.into_iter().map(|a| a.name).collect::<Vec<_>>()
-    };
+    let mine = account(&test.db, &side, "member", "mine", ConnectorScope::Shared).await;
     let seen = test
         .db
-        .list_connector_accounts(&side.ctx, &member, None, 50)
+        .list_connector_accounts(&side.ctx, None, 50)
         .await
         .unwrap();
-    assert_eq!(names(seen), ["shared", "of-open", "peers"]);
-    // The admin sees every account, a private agent's included.
-    let all = test
-        .db
-        .list_connector_accounts(&side.ctx, &viewer(&side, "admin"), None, 50)
-        .await
-        .unwrap();
-    assert_eq!(all.items.len(), 4);
-    // Not visible reads as not there, one by one too.
-    assert!(
-        test.db
-            .connector_account(&side.ctx, &member, &of_hidden.id)
-            .await
-            .unwrap()
-            .is_none()
-    );
-    assert!(
-        test.db
-            .connector_account(&side.ctx, &peer, &of_hidden.id)
-            .await
-            .unwrap()
-            .is_none()
-    );
-    test.stop().await;
-}
-
-#[tokio::test]
-async fn only_the_creator_or_an_admin_changes_an_account() {
-    let test = TestDb::start(env!("CARGO_TARGET_TMPDIR")).await;
-    let side = TwoTenants::seed(&test.db).await.a;
-    let mine = account(&test.db, &side, "member", "mine", ConnectorScope::Shared).await;
-    let rename = |name: &str| ConnectorAccountPatch {
-        name: Some(name.to_owned()),
-        ..Default::default()
-    };
-
-    // A peer sees the shared account but did not make it.
-    let denied = test
-        .db
-        .update_connector_account(&side.ctx, &viewer(&side, "peer"), &mine.id, &rename("x"))
-        .await;
-    assert!(matches!(denied, Err(StoreError::Denied(_))), "{denied:?}");
-    let denied = test
-        .db
-        .delete_connector_account(&side.ctx, &viewer(&side, "peer"), &mine.id)
-        .await;
-    assert!(matches!(denied, Err(StoreError::Denied(_))), "{denied:?}");
+    let names: Vec<_> = seen.items.into_iter().map(|a| a.name).collect();
+    assert_eq!(names, ["shared", "of-open", "mine"]);
 
     let renamed = test
         .db
         .update_connector_account(
             &side.ctx,
-            &viewer(&side, "member"),
             &mine.id,
-            &rename("new"),
+            &ConnectorAccountPatch {
+                name: Some("new".to_owned()),
+                ..Default::default()
+            },
         )
         .await
         .unwrap()
         .unwrap();
     assert_eq!(renamed.name, "new");
-    let by_admin = test
-        .db
-        .update_connector_account(
-            &side.ctx,
-            &viewer(&side, "admin"),
-            &mine.id,
-            &rename("admin"),
-        )
-        .await
-        .unwrap()
-        .unwrap();
-    assert_eq!(by_admin.name, "admin");
 
-    // A scope may list only agents the actor sees.
-    let hidden = agent(&test.db, &side, Visibility::Private).await;
+    // A scope may list only agents of the home.
     let refused = test
         .db
         .update_connector_account(
             &side.ctx,
-            &viewer(&side, "member"),
             &mine.id,
             &ConnectorAccountPatch {
-                scope: Some(ConnectorScope::Agents(vec![hidden])),
+                scope: Some(ConnectorScope::Agents(vec![AgentId::new("agt_never")])),
                 ..Default::default()
             },
         )
         .await;
     assert!(matches!(refused, Err(StoreError::InvalidWorkspace(_))));
+    assert!(
+        test.db
+            .delete_connector_account(&side.ctx, &mine.id)
+            .await
+            .unwrap()
+    );
     test.stop().await;
 }
 
@@ -289,7 +213,7 @@ async fn the_secret_lives_in_the_vault_and_goes_with_the_account() {
 
     assert!(
         test.db
-            .delete_connector_account(&side.ctx, &viewer(&side, "admin"), &made.id)
+            .delete_connector_account(&side.ctx, &made.id)
             .await
             .unwrap()
     );
@@ -309,20 +233,19 @@ async fn tenant_b_reaches_nothing_of_tenant_a() {
     let sides = TwoTenants::seed(&test.db).await;
     let (a, b) = (sides.a, sides.b);
     let theirs = account(&test.db, &a, "admin", "theirs", ConnectorScope::Shared).await;
-    let b_agent = agent(&test.db, &b, Visibility::Workspace).await;
+    let b_agent = agent(&test.db, &b).await;
 
     // B's agent reaches none of A's shared accounts, and B's admin sees, changes, deletes nothing.
     assert!(reached(&test.db, &b, &b_agent).await.is_empty());
-    let admin_b = viewer(&b, "admin");
     let list = test
         .db
-        .list_connector_accounts(&b.ctx, &admin_b, None, 50)
+        .list_connector_accounts(&b.ctx, None, 50)
         .await
         .unwrap();
     assert!(list.items.is_empty());
     assert!(
         test.db
-            .connector_account(&b.ctx, &admin_b, &theirs.id)
+            .connector_account(&b.ctx, &theirs.id)
             .await
             .unwrap()
             .is_none()
@@ -330,7 +253,7 @@ async fn tenant_b_reaches_nothing_of_tenant_a() {
     assert!(
         !test
             .db
-            .delete_connector_account(&b.ctx, &admin_b, &theirs.id)
+            .delete_connector_account(&b.ctx, &theirs.id)
             .await
             .unwrap()
     );
@@ -387,7 +310,7 @@ async fn importing_the_old_mcp_servers_twice_writes_one_shared_account_and_one_s
 
     let page = test
         .db
-        .list_connector_accounts(&side.ctx, &viewer(&side, "admin"), None, 50)
+        .list_connector_accounts(&side.ctx, None, 50)
         .await
         .unwrap();
     let imported: Vec<&ConnectorAccount> =

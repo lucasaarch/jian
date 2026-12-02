@@ -1,24 +1,22 @@
-//! Who may open an artifact, and the link it can be opened by.
+//! The public link an artifact can be opened by from outside its home.
 //!
 //! # Visibility
 //!
-//! `owner` (the default: only the member the artifact belongs to), `members` (the owner and a list
-//! of members), `workspace` (every member) or `external` (anyone with the link, no sign-in, with
-//! a password when one is set). Each level admits everyone the one before it did. An artifact is
-//! never given a password by itself: `external` starts with none, and only `external` has one.
+//! `owner` (the default: only the home's owner opens it) or `external` (anyone with the link, no
+//! sign-in, with a password when one is set). An artifact is never given a password by itself:
+//! `external` starts with none, and only `external` has one.
 //!
-//! Only the owner changes any of this, and a run of the agent in the artifact's own thread (or
-//! its project), which can already read and edit it. An admin is not the owner: a private
-//! artifact is private from admins too.
+//! Whoever sees the artifact changes this: the home's owner, and a run of the agent in the
+//! artifact's own thread (or its project), which can already read and edit it.
 //!
 //! # The link
 //!
-//! On a server every artifact has a link from the moment it exists, in any visibility; a row older
-//! than the column gets one the first time it is read for sharing. On a gateway for one computer
-//! ([`Database::with_artifact_links`] off) there is none: the token is null and `external` is
-//! refused. Whoever sees an artifact may copy its link, so the token is kept as an envelope under
-//! the tenant's data key, bound to the artifact; a dump of the database holds none. A new link
-//! (Change Link) is a new token, and the old one is a 404.
+//! On a server every artifact has a link from the moment it exists, in either visibility; a row
+//! older than the column gets one the first time it is read for sharing. On a gateway for one
+//! computer ([`Database::with_artifact_links`] off) there is none: the token is null and
+//! `external` is refused. Whoever sees an artifact may copy its link, so the token is kept as an
+//! envelope under the tenant's data key, bound to the artifact; a dump of the database holds none.
+//! A new link (Change Link) is a new token, and the old one is a 404.
 //!
 //! # Where a link is found
 //!
@@ -36,24 +34,17 @@ use crate::artifact_password::is_artifact_password_hash;
 use crate::artifacts::{Artifact, ArtifactActor, ArtifactId};
 use crate::machines::iso;
 use crate::secrets::{Secret, open_envelope, seal_envelope};
-use crate::tokens::{AccountId, TokenHash, generate_prefixed};
+use crate::tokens::{TokenHash, generate_prefixed};
 use crate::{Database, StoreError, TenantCtx, TenantId};
 
 /// The length of a link's token in characters: 32 bytes in unpadded base64url.
 pub const PUBLIC_TOKEN_LEN: usize = 43;
 
-/// The most members one artifact is shared with.
-pub const MAX_ARTIFACT_MEMBERS: usize = 200;
-
 /// Who may open an artifact.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ArtifactVisibility {
-    /// Only its owner.
+    /// Only the home's owner.
     Owner,
-    /// Its owner and the members listed.
-    Members,
-    /// Every member of the workspace.
-    Workspace,
     /// Anyone with the link, signed in or not; with a password when it has one.
     External,
 }
@@ -64,8 +55,6 @@ impl ArtifactVisibility {
     pub fn as_str(self) -> &'static str {
         match self {
             Self::Owner => "owner",
-            Self::Members => "members",
-            Self::Workspace => "workspace",
             Self::External => "external",
         }
     }
@@ -75,21 +64,23 @@ impl ArtifactVisibility {
     pub fn parse(text: &str) -> Option<Self> {
         match text {
             "owner" => Some(Self::Owner),
-            "members" => Some(Self::Members),
-            "workspace" => Some(Self::Workspace),
             "external" => Some(Self::External),
             _ => None,
         }
     }
+
+    /// The level a stored row says. Rows from before a home had one person may still say
+    /// `members` or `workspace`: neither opened the link to anyone outside, so both are `owner`.
+    pub(crate) fn stored(text: &str) -> Self {
+        Self::parse(text).unwrap_or(Self::Owner)
+    }
 }
 
-/// How an artifact is shared, as the person who sees it may read it.
+/// How an artifact is shared, as the home's owner reads it.
 #[derive(Debug)]
 pub struct ArtifactShare {
     /// Who may open it.
     pub visibility: ArtifactVisibility,
-    /// The members it is shared with besides its owner; empty unless `members`.
-    pub members: Vec<AccountId>,
     /// The link's token, which is the end of its address; `None` where there are no links.
     pub token: Option<Secret>,
     /// Whether the link asks for a password.
@@ -256,13 +247,6 @@ impl Database {
                 .fetch_one(&mut *tx)
                 .await
                 .map_err(StoreError::query("read an artifact's link"))?;
-        let members: Vec<String> = sqlx::query_scalar(
-            "SELECT account_id FROM artifact_members WHERE artifact_id = $1 ORDER BY account_id",
-        )
-        .bind(id.as_str())
-        .fetch_all(&mut *tx)
-        .await
-        .map_err(StoreError::query("read who an artifact is shared with"))?;
         drop(tx);
         let token = match envelope {
             Some(envelope) => {
@@ -278,82 +262,27 @@ impl Database {
         };
         Ok(Some(ArtifactShare {
             visibility: artifact.visibility,
-            members: if artifact.visibility == ArtifactVisibility::Members {
-                members.into_iter().map(AccountId::new).collect()
-            } else {
-                Vec::new()
-            },
             token,
             has_password: artifact.has_password,
         }))
     }
 
-    /// The artifact, when the actor sees it and may change who opens it: its owner, or a run
-    /// that already reads and edits it. [`StoreError::Denied`] for someone who only sees it.
-    async fn manageable(
-        &self,
-        ctx: &TenantCtx,
-        actor: ArtifactActor<'_>,
-        id: &ArtifactId,
-    ) -> Result<Option<Artifact>, StoreError> {
-        let Some(artifact) = self.artifact(ctx, actor, id).await? else {
-            return Ok(None);
-        };
-        let allowed = match actor {
-            ArtifactActor::Member(viewer) => artifact.owner.as_ref() == Some(&viewer.account),
-            ArtifactActor::Run { .. } => true,
-        };
-        if allowed {
-            Ok(Some(artifact))
-        } else {
-            Err(StoreError::Denied(
-                "only the owner of an artifact may change who can open it",
-            ))
-        }
-    }
-
-    /// Changes who may open the artifact. `members` is the list for `Members` (the owner is
-    /// implied; `None` keeps the list there is); any other level clears it. Leaving `External`
-    /// deletes the password. `Ok(None)` when the actor does not see it; [`StoreError::Denied`]
-    /// when they see it but may not change it; [`StoreError::Conflict`] for `External` where
-    /// there are no links.
+    /// Opens or closes the artifact's link to anyone outside the home. Leaving `External`
+    /// deletes the password. `Ok(None)` when the actor does not see it; [`StoreError::Conflict`]
+    /// for `External` where there are no links.
     pub async fn set_artifact_visibility(
         &self,
         ctx: &TenantCtx,
         actor: ArtifactActor<'_>,
         id: &ArtifactId,
         visibility: ArtifactVisibility,
-        members: Option<&[AccountId]>,
     ) -> Result<Option<Artifact>, StoreError> {
         const ACTION: &str = "change who can open an artifact";
-        let Some(artifact) = self.manageable(ctx, actor, id).await? else {
+        if self.artifact(ctx, actor, id).await?.is_none() {
             return Ok(None);
-        };
+        }
         if visibility == ArtifactVisibility::External && !self.artifact_links {
             return Err(no_links());
-        }
-        let mut list: Vec<&AccountId> = Vec::new();
-        if let (ArtifactVisibility::Members, Some(members)) = (visibility, members) {
-            for account in members {
-                if artifact.owner.as_ref() == Some(account) || list.contains(&account) {
-                    continue;
-                }
-                if self
-                    .member(ctx, account)
-                    .await?
-                    .is_none_or(|member| member.disabled)
-                {
-                    return Err(StoreError::InvalidWorkspace(
-                        "an artifact can only be shared with members of the workspace",
-                    ));
-                }
-                list.push(account);
-            }
-            if list.len() > MAX_ARTIFACT_MEMBERS {
-                return Err(StoreError::InvalidWorkspace(
-                    "an artifact is shared with at most 200 members",
-                ));
-            }
         }
         if visibility == ArtifactVisibility::External {
             self.ensure_link(ctx, id.as_str()).await?;
@@ -368,21 +297,6 @@ impl Database {
         .execute(&mut *tx)
         .await
         .map_err(StoreError::query(ACTION))?;
-        if visibility != ArtifactVisibility::Members || members.is_some() {
-            sqlx::query("DELETE FROM artifact_members WHERE artifact_id = $1")
-                .bind(id.as_str())
-                .execute(&mut *tx)
-                .await
-                .map_err(StoreError::query(ACTION))?;
-        }
-        for account in list {
-            sqlx::query("INSERT INTO artifact_members (artifact_id, account_id) VALUES ($1, $2)")
-                .bind(id.as_str())
-                .bind(account.as_str())
-                .execute(&mut *tx)
-                .await
-                .map_err(StoreError::query(ACTION))?;
-        }
         tx.commit().await.map_err(StoreError::query(ACTION))?;
         self.artifact(ctx, actor, id).await
     }
@@ -402,7 +316,7 @@ impl Database {
         if hash.is_some_and(|hash| !is_artifact_password_hash(hash)) {
             return Err(StoreError::InvalidWorkspace("that is not a password hash"));
         }
-        let Some(artifact) = self.manageable(ctx, actor, id).await? else {
+        let Some(artifact) = self.artifact(ctx, actor, id).await? else {
             return Ok(None);
         };
         let only_external = || StoreError::Conflict("only an external link has a password");
@@ -426,7 +340,7 @@ impl Database {
     }
 
     /// Replaces the artifact's link with a new one: the old token is a 404 from now on, and the
-    /// passes given under it end. Visibility, members and password stay. Answers as
+    /// passes given under it end. Visibility and password stay. Answers as
     /// [`Database::set_artifact_visibility`]; a [`StoreError::Conflict`] where there are no links.
     pub async fn rotate_artifact_link(
         &self,
@@ -435,7 +349,7 @@ impl Database {
         id: &ArtifactId,
     ) -> Result<Option<Artifact>, StoreError> {
         const ACTION: &str = "change an artifact's link";
-        if self.manageable(ctx, actor, id).await?.is_none() {
+        if self.artifact(ctx, actor, id).await?.is_none() {
             return Ok(None);
         }
         let Some(link) = self.new_link(ctx, id.as_str(), None).await? else {
@@ -508,14 +422,11 @@ impl Database {
         let Some((visibility, password_hash)) = found else {
             return Ok(None);
         };
-        let visibility = ArtifactVisibility::parse(&visibility).ok_or(
-            StoreError::InvalidWorkspace("a stored artifact has an unknown visibility"),
-        )?;
         Ok(Some(PublicLink {
             tenant: ctx,
             artifact: ArtifactId::new(artifact),
             token: hash,
-            visibility,
+            visibility: ArtifactVisibility::stored(&visibility),
             password_hash,
         }))
     }

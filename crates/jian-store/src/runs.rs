@@ -3,8 +3,8 @@
 //! The loop itself lives in `jian-runtime` and runs as a job; this is what it writes down as it
 //! goes, so a person can read it and a worker that takes the job over knows where it stood. A
 //! unique index allows one active run per thread and agent, whatever the number of workers.
-//! Like the other calls the loop makes, these take no viewer: the routes check who may see the
-//! thread first ([`Database::can_use_thread`]).
+//! The routes check that the thread is one the owner writes in first
+//! ([`Database::can_use_thread`]).
 //!
 //! Time is injected as `now_ms` (Unix milliseconds), as in memories.
 
@@ -12,9 +12,9 @@ use sqlx::AssertSqlSafe;
 use tokio::sync::broadcast;
 
 use crate::machines::iso;
-use crate::threads::{ThreadId, thread_visible_sql};
+use crate::threads::ThreadId;
 use crate::tokens::{AccountId, random_id};
-use crate::{AgentId, Database, StoreError, TenantCtx, Viewer};
+use crate::{AgentId, Database, StoreError, TenantCtx};
 
 /// Where a run is.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -296,16 +296,15 @@ async fn begin_run(
 }
 
 impl Database {
-    /// Whether the viewer sees the thread and is in it, which is who may start and stop a
-    /// run: `None` when they do not see it, else whether they are in it.
+    /// Whether the owner starts and stops runs in the thread: `None` when there is no such
+    /// thread, else whether they write in it (not in a channel's).
     pub async fn can_use_thread(
         &self,
         ctx: &TenantCtx,
-        viewer: &Viewer,
         thread: &ThreadId,
     ) -> Result<Option<bool>, StoreError> {
         Ok(self
-            .thread_access(ctx, viewer, thread)
+            .thread_access(ctx, thread)
             .await?
             .map(|(_, inside)| inside))
     }
@@ -418,13 +417,9 @@ impl Database {
         rows.into_iter().map(Run::try_from).collect()
     }
 
-    /// How it goes in every thread the viewer sees: the newest run of each agent there, where it is
+    /// How it goes in every thread of the home: the newest run of each agent there, where it is
     /// still going or failed. The ones still going first, at most [`MAX_CURRENT_RUNS`].
-    pub async fn current_runs(
-        &self,
-        ctx: &TenantCtx,
-        viewer: &Viewer,
-    ) -> Result<Vec<Run>, StoreError> {
+    pub async fn current_runs(&self, ctx: &TenantCtx) -> Result<Vec<Run>, StoreError> {
         let mut tx = self.begin(ctx).await?;
         let rows: Vec<RunRow> = sqlx::query_as(AssertSqlSafe(format!(
             "SELECT {RUN_COLUMNS} FROM runs \
@@ -432,12 +427,9 @@ impl Database {
                     WHERE n.thread_id = runs.thread_id AND n.agent_id = runs.agent_id \
                     AND n.seq > runs.seq))) \
                AND EXISTS (SELECT 1 FROM threads t WHERE t.id = runs.thread_id \
-                    AND t.archived_at IS NULL AND {}) \
-             ORDER BY state IN {ACTIVE} DESC, seq DESC LIMIT {MAX_CURRENT_RUNS}",
-            thread_visible_sql("t", "$1", "$2")
+                    AND t.archived_at IS NULL) \
+             ORDER BY state IN {ACTIVE} DESC, seq DESC LIMIT {MAX_CURRENT_RUNS}"
         )))
-        .bind(viewer.account.as_str())
-        .bind(viewer.admin)
         .fetch_all(&mut *tx)
         .await
         .map_err(StoreError::query("list the current runs"))?;

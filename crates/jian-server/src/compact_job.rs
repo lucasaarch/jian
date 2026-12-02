@@ -12,7 +12,7 @@ use jian_core::{ModelPrice, ProviderKind};
 use jian_llm::{Effort, LlmError, Provider};
 use jian_protocol::runs::ActivityKind;
 use jian_runtime::{CompactError, Compacted, Compactor};
-use jian_store::{AgentId, AgentModel, Database, StoreError, SubagentTier, TenantCtx, ThreadId};
+use jian_store::{AgentId, AgentModel, StoreError, SubagentTier, TenantCtx, ThreadId};
 
 use crate::events::EventBus;
 use crate::runs::activity_of;
@@ -106,7 +106,6 @@ impl ThreadCompactor {
     /// tells nobody.
     async fn tell(
         &self,
-        db: &Database,
         ctx: &TenantCtx,
         agent: Option<&AgentId>,
         thread: &ThreadId,
@@ -114,7 +113,7 @@ impl ThreadCompactor {
     ) {
         if let Some(agent) = agent {
             let activity = activity_of(agent, thread, kind);
-            announce_with(db, self.events.as_ref(), ctx, thread, None, activity).await;
+            announce_with(self.events.as_ref(), ctx, activity).await;
         }
     }
 }
@@ -139,7 +138,6 @@ impl JobHandler for ThreadCompactor {
             };
             let Some(model) = self.models.model_for(&tenant, chosen).await else {
                 self.tell(
-                    &db,
                     &tenant,
                     agent.as_ref(),
                     &thread,
@@ -161,7 +159,7 @@ impl JobHandler for ThreadCompactor {
                     _ => KEEP_RECENT,
                 },
             };
-            let tell = |kind| self.tell(&db, &tenant, agent.as_ref(), &thread, kind);
+            let tell = |kind| self.tell(&tenant, agent.as_ref(), &thread, kind);
             tell(ActivityKind::Summarizing).await;
             let done = compactor.compact(&thread, now_ms()).await;
             match &done {

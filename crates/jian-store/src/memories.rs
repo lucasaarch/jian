@@ -1,9 +1,8 @@
 //! What an agent remembers: notes under a key, permanent or flash, with where they were learned.
 //!
-//! A memory belongs to the AGENT, not to a person. Who may read or change an agent's memories is
-//! decided where the agent is: these calls take an [`AgentId`] and trust the caller to have
-//! checked [`Database::agent`] first (the routes do, and answer 404 to a viewer who does not see
-//! the agent); the runtime, which acts as the agent, calls them directly.
+//! A memory belongs to the AGENT, not to a person. These calls take an [`AgentId`] and trust the
+//! caller to have checked [`Database::agent`] first (the routes do, and answer 404 for an agent
+//! the home does not have); the runtime, which acts as the agent, calls them directly.
 //!
 //! # Time
 //!
@@ -100,7 +99,8 @@ pub struct MemoryOrigin {
     pub thread: Option<ThreadId>,
     /// What kind of place it was.
     pub kind: OriginKind,
-    /// Who was there: `member:<id>`, `agent:<id>` or `external:<id>`.
+    /// Who was there besides the owner: `agent:<id>` or `external:<id>`. One stored before a home
+    /// had one person may also name a `member:<id>`.
     pub participants: Vec<String>,
 }
 
@@ -509,10 +509,10 @@ async fn origin_of(
         return Err(StoreError::InvalidWorkspace("no such thread"));
     };
     let people: Vec<(String,)> = sqlx::query_as(
-        "SELECT CASE WHEN account_id IS NOT NULL THEN 'member:' || account_id \
-                     WHEN agent_id IS NOT NULL THEN 'agent:' || agent_id \
+        "SELECT CASE WHEN agent_id IS NOT NULL THEN 'agent:' || agent_id \
                      ELSE 'external:' || external_id END \
-         FROM thread_participants WHERE thread_id = $1 AND left_at IS NULL ORDER BY id",
+         FROM thread_participants \
+         WHERE thread_id = $1 AND left_at IS NULL AND account_id IS NULL ORDER BY id",
     )
     .bind(thread.as_str())
     .fetch_all(&mut *tx)

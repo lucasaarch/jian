@@ -6,7 +6,7 @@ import type { ArtifactView } from "./ArtifactView";
  */
 export type ArtifactsPage = { 
 /**
- * The artifacts the caller sees, newest first.
+ * The home's artifacts, newest first.
  */
 items: Array<ArtifactView>, 
 /**

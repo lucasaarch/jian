@@ -192,7 +192,7 @@ impl Database {
         if row.is_some() {
             crate::sessions::revoke_sessions(&mut tx, id, None, None).await?;
         }
-        self.commit_audience(None, ACTION, tx.commit()).await?;
+        tx.commit().await.map_err(StoreError::query(ACTION))?;
         Ok(row.map(Account::from))
     }
 }

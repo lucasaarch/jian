@@ -9,7 +9,7 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 
 use futures_util::future::BoxFuture;
 use futures_util::stream;
-use jian_core::{MessageParts, ModelInfo, ProviderKind, ThreadKind, Visibility};
+use jian_core::{MessageParts, ModelInfo, ProviderKind, ThreadKind};
 use jian_llm::{Event, EventStream, LlmError, Provider, Request, StopReason};
 use jian_protocol::client::{DeltaPayload, Topic};
 use jian_protocol::runs::ActivityKind;
@@ -18,8 +18,8 @@ use jian_server::{
     THREAD_COMPACT_KIND, ThreadCompactor,
 };
 use jian_store::{
-    AccountId, Database, DatabaseSource, NewAgent, NewJob, NewMessage, NewThread, Quotas,
-    TenantCtx, ThreadId, TokenCounts, Viewer, Who,
+    Database, DatabaseSource, NewAgent, NewJob, NewMessage, NewThread, Quotas, TenantCtx, ThreadId,
+    TokenCounts,
 };
 use jian_testkit::{Side, TestDb, TwoTenants};
 use serde_json::json;
@@ -69,10 +69,7 @@ impl ModelSource for Source {
 }
 
 async fn thread_of(db: &Database, side: &Side, count: usize) -> ThreadId {
-    let who = Viewer {
-        account: side.admin.account_id.clone(),
-        admin: true,
-    };
+    let who = side.admin.account_id.clone();
     let agent = db
         .create_agent(
             &side.ctx,
@@ -83,8 +80,6 @@ async fn thread_of(db: &Database, side: &Side, count: usize) -> ThreadId {
                 role: None,
                 instructions: String::new(),
                 avatar: None,
-                visibility: Visibility::Workspace,
-                viewers: Vec::new(),
             },
         )
         .await
@@ -92,7 +87,6 @@ async fn thread_of(db: &Database, side: &Side, count: usize) -> ThreadId {
     let new = NewThread {
         kind: ThreadKind::Dm,
         title: None,
-        members: Vec::new(),
         agents: vec![agent.id],
     };
     let thread = db
@@ -204,34 +198,16 @@ async fn a_compaction_job_runs_as_its_own_tenant_and_a_tenant_over_its_limit_cos
 #[tokio::test]
 async fn a_summary_a_person_asked_for_takes_in_all_but_the_last_two_messages() {
     let test = TestDb::start(env!("CARGO_TARGET_TMPDIR")).await;
-    let a = TwoTenants::seed(&test.db).await.a;
+    let tenants = TwoTenants::seed(&test.db).await;
+    let (a, b_id) = (tenants.a, tenants.b.id);
     let thread = thread_of(&test.db, &a, 8).await;
     let fake = Arc::new(Fake::default());
     let bus = Arc::new(MemoryEventBus::new());
     let handler = ThreadCompactor::new(Arc::new(Source(fake.clone())), bus.clone());
-    let follow = async |account: &AccountId| {
-        bus.subscribe_scoped(&a.id, Topic::Threads, Some(account.as_str()), None)
-            .await
-    };
-    let mut member = follow(&a.admin.account_id).await;
-    let mut peer = follow(&a.peer.account_id).await;
-    let who = Viewer {
-        account: a.admin.account_id.clone(),
-        admin: true,
-    };
-    let found = test
-        .db
-        .thread(&a.ctx, &who, &thread)
-        .await
-        .unwrap()
-        .unwrap();
-    let mut them = found.participants.into_iter().map(|p| p.who);
-    let agent = them
-        .find_map(|who| match who {
-            Who::Agent(agent) => Some(agent),
-            _ => None,
-        })
-        .unwrap();
+    let mut member = bus.subscribe(&a.id, Topic::Threads, None).await;
+    let mut other = bus.subscribe(&b_id, Topic::Threads, None).await;
+    let found = test.db.thread(&a.ctx, &thread).await.unwrap().unwrap();
+    let agent = found.agents[0].clone();
     let payload = json!({
         "threadId": thread.as_str(), "agentId": agent.as_str(), "asked": true,
     });
@@ -242,7 +218,7 @@ async fn a_summary_a_person_asked_for_takes_in_all_but_the_last_two_messages() {
     let saved = test.db.latest_checkpoint(&a.ctx, &thread).await.unwrap();
     assert_eq!(saved.map(|c| c.upto_seq), Some(6));
 
-    // Whoever is in it hears that it began and how it ended, and nobody else does.
+    // The home hears that it began and how it ended, and the other tenant does not.
     let payload = json!({ "threadId": thread.as_str(), "agentId": agent.as_str() });
     handler
         .handle(context(&test, &a, payload).await)
@@ -258,7 +234,7 @@ async fn a_summary_a_person_asked_for_takes_in_all_but_the_last_two_messages() {
             ActivityKind::NothingToSummarize,
         ]
     );
-    assert!(activities(&mut peer).is_empty());
+    assert!(activities(&mut other).is_empty());
 }
 
 fn activities(feed: &mut Subscription) -> Vec<ActivityKind> {

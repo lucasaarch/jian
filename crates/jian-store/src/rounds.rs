@@ -13,9 +13,9 @@
 //! that has had no round counts from the day it was made, so a new agent does not open with one.
 //!
 //! The reads below are what the round shows the model of the agent's usual work. They are
-//! limited in count here and the caller limits the text. What belongs to other people stays out:
-//! the round's suggestion lands in the direct chat with the agent's creator, so only the threads
-//! the creator is in are read.
+//! limited in count here and the caller limits the text. The round's suggestion lands in the direct
+//! chat with the home's owner, so only the owner's own conversations are read: never a channel's,
+//! which is between the agent and people outside the home.
 //!
 //! [`queue_due_rounds`]: Database::queue_due_rounds
 
@@ -25,7 +25,7 @@ use sqlx::AssertSqlSafe;
 use crate::machines::iso;
 use crate::messages::decode_parts;
 use crate::threads::ThreadId;
-use crate::tokens::{AccountId, random_id};
+use crate::tokens::random_id;
 use crate::{AgentId, Database, StoreError, TenantCtx};
 
 /// The kind of event a round is.
@@ -109,8 +109,7 @@ fn text_of(parts: &[MessagePart]) -> String {
         .to_owned()
 }
 
-const IN_THREAD: &str = "EXISTS (SELECT 1 FROM thread_participants p WHERE p.thread_id = {t} \
-    AND p.account_id = $2 AND p.left_at IS NULL)";
+const IN_THREAD: &str = "EXISTS (SELECT 1 FROM threads x WHERE x.id = {t} AND x.kind <> 'channel')";
 
 impl Database {
     /// Writes a round event for each agent of the tenant whose interval has passed at `now_ms`
@@ -216,13 +215,11 @@ impl Database {
         tx.commit().await.map_err(StoreError::query(ACTION))
     }
 
-    /// The threads `agent` spoke in last that `member` is in, newest first, with their last
-    /// messages.
+    /// The owner's threads `agent` spoke in last, newest first, with their last messages.
     pub async fn round_threads(
         &self,
         ctx: &TenantCtx,
         agent: &AgentId,
-        member: &AccountId,
     ) -> Result<Vec<RoundThread>, StoreError> {
         const ACTION: &str = "read the threads of a round";
         let mut tx = self.begin(ctx).await?;
@@ -231,11 +228,10 @@ impl Database {
              JOIN (SELECT thread_id, max(created_at) AS at FROM messages \
                    WHERE author_kind = 'agent' AND author_agent = $1 GROUP BY thread_id) m \
                ON m.thread_id = t.id \
-             WHERE t.archived_at IS NULL AND {} ORDER BY m.at DESC LIMIT $3",
+             WHERE t.archived_at IS NULL AND {} ORDER BY m.at DESC LIMIT $2",
             IN_THREAD.replace("{t}", "t.id")
         )))
         .bind(agent.as_str())
-        .bind(member.as_str())
         .bind(ROUND_THREADS)
         .fetch_all(&mut *tx)
         .await
@@ -274,21 +270,19 @@ impl Database {
         Ok(threads)
     }
 
-    /// The open objectives of `agent` in threads `member` is in, newest first.
+    /// The open objectives of `agent` in the owner's threads, newest first.
     pub async fn round_objectives(
         &self,
         ctx: &TenantCtx,
         agent: &AgentId,
-        member: &AccountId,
     ) -> Result<Vec<String>, StoreError> {
         let mut tx = self.begin(ctx).await?;
         sqlx::query_scalar(AssertSqlSafe(format!(
             "SELECT o.text FROM objectives o WHERE o.agent_id = $1 AND o.state = 'open' AND {} \
-             ORDER BY o.updated_at DESC LIMIT $3",
+             ORDER BY o.updated_at DESC LIMIT $2",
             IN_THREAD.replace("{t}", "o.thread_id")
         )))
         .bind(agent.as_str())
-        .bind(member.as_str())
         .bind(ROUND_OBJECTIVES)
         .fetch_all(&mut *tx)
         .await

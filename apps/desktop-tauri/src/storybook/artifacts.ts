@@ -15,7 +15,6 @@ export const artifact = (extra: Partial<ArtifactView> = {}): ArtifactView => ({
   projectId: null,
   createdBy: { kind: 'agent', id: 'agent-synthetic-1' },
   version: 1,
-  ownerId: 'owner-synthetic',
   visibility: 'owner',
   hasPassword: false,
   createdAt: '2026-01-01T00:00:00Z',

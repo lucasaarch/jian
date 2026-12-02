@@ -1,10 +1,9 @@
 //! Subagents of a thread: `/v1/threads/{id}/subagents*`, and the report that goes back to the
 //! thread that asked when a subagent's run ends.
 //!
-//! Whoever sees the thread reads its subagents; a member of the thread stops one. Anyone who
-//! does not see the thread gets 404 and a viewer who only sees it gets 403 on a stop, so a
-//! thread's subagents say nothing of themselves to people outside it. The child thread is an
-//! ordinary thread that the same people see, so its own runs and messages are read there.
+//! Whoever is signed in to the home reads a thread's subagents and stops one; a thread the home
+//! does not have is a 404, and a channel's conversation is a 403 on a stop. The child thread is an
+//! ordinary thread of the home, so its own runs and messages are read there.
 //!
 //! [`report_back`] is the one place a subagent ends. Every way its run can end calls it (the
 //! worker that ran it, a stop that ended it at once, a job that finds it ended), and the store
@@ -26,8 +25,8 @@ use crate::AppState;
 use crate::auth::Principal;
 use crate::events::EventBus;
 use crate::http::{Refusal, not_found, refuse, tenant_ctx};
-use crate::runs::member;
-use crate::workspace::{announce_with, failure, message_view, viewer};
+use crate::runs::writable;
+use crate::workspace::{acting, announce_with, failure, message_view};
 
 /// How much of the brief the message that carries the report quotes, in characters.
 const BRIEF_QUOTE_CHARS: usize = 100;
@@ -70,11 +69,11 @@ pub(crate) async fn list(
     principal: Principal,
     Path(id): Path<String>,
 ) -> Result<Json<SubagentsPage>, Refusal> {
-    let viewer = viewer(&principal)?;
+    acting(&principal)?;
     let ctx = tenant_ctx(&app, &principal.tenant).await?;
     let thread = ThreadId::new(id);
     app.db
-        .can_use_thread(&ctx, &viewer, &thread)
+        .can_use_thread(&ctx, &thread)
         .await
         .map_err(|e| failure(&e))?
         .ok_or_else(|| not_found("thread"))?;
@@ -96,10 +95,10 @@ pub(crate) async fn stop(
     principal: Principal,
     Path((id, child)): Path<(String, String)>,
 ) -> Result<Json<SubagentView>, Refusal> {
-    let viewer = viewer(&principal)?;
+    acting(&principal)?;
     let ctx = tenant_ctx(&app, &principal.tenant).await?;
     let thread = ThreadId::new(id);
-    member(&app, &ctx, &viewer, &thread).await?;
+    writable(&app, &ctx, &thread).await?;
     let child = ThreadId::new(child);
     let sub = app
         .db
@@ -182,7 +181,7 @@ async fn deliver(
         return Ok(());
     };
     let payload = DeltaPayload::SubagentUpdated(subagent_view(&sub));
-    announce_with(db, events, ctx, &sub.parent_thread, None, payload).await;
+    announce_with(events, ctx, payload).await;
 
     let parent_alive = db
         .run_by_id(ctx, &sub.parent_run)
@@ -228,7 +227,7 @@ async fn deliver(
         && posted.created
     {
         let payload = DeltaPayload::MessageCreated(message_view(&posted.message));
-        announce_with(db, events, ctx, &sub.parent_thread, None, payload).await;
+        announce_with(events, ctx, payload).await;
     }
     Ok(())
 }

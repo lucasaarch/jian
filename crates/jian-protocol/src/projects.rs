@@ -40,13 +40,9 @@ pub struct ProjectView {
     pub icon: Option<String>,
     /// A color name or `#rrggbb`.
     pub color: Option<String>,
-    /// `private`, `members` or `workspace`.
-    pub visibility: String,
-    /// The members who see it besides its creator, for `members`.
-    pub viewers: Vec<String>,
     /// The repositories attached, in the order they were.
     pub repositories: Vec<ProjectRepositoryView>,
-    /// The member who made it. Its creator and the admins change it.
+    /// The account that made it.
     pub created_by: String,
     /// When, UTC ISO 8601.
     pub created_at: String,
@@ -59,7 +55,7 @@ pub struct ProjectView {
 #[cfg_attr(feature = "ts-export", ts(export))]
 #[serde(rename_all = "camelCase")]
 pub struct ProjectsPage {
-    /// The projects the caller sees, oldest first.
+    /// The home's projects, oldest first.
     pub items: Vec<ProjectView>,
     /// Pass it as `cursor` for the next page; `null` on the last.
     pub next_cursor: Option<String>,
@@ -84,12 +80,6 @@ pub struct CreateProjectRequest {
     /// A color name or `#rrggbb`.
     #[serde(default)]
     pub color: Option<String>,
-    /// `private` (the default), `members` or `workspace`.
-    #[serde(default)]
-    pub visibility: Option<String>,
-    /// Accounts that see it besides the creator, for `members`.
-    #[serde(default)]
-    pub viewers: Vec<String>,
 }
 
 /// `PATCH /v1/projects/{id}`: a field left out stays as it is.
@@ -112,12 +102,6 @@ pub struct UpdateProjectRequest {
     /// A new color; an empty text removes it.
     #[serde(default)]
     pub color: Option<String>,
-    /// A new visibility.
-    #[serde(default)]
-    pub visibility: Option<String>,
-    /// The new list of viewers, replacing the old one.
-    #[serde(default)]
-    pub viewers: Option<Vec<String>>,
 }
 
 /// `POST /v1/projects/{id}/repositories`.
@@ -179,7 +163,7 @@ pub struct ProjectFiles {
 #[cfg_attr(feature = "ts-export", ts(export))]
 #[serde(rename_all = "camelCase")]
 pub struct ProjectThreadsPage {
-    /// The threads of the project the caller sees, newest first.
+    /// The threads of the project, newest first.
     pub items: Vec<ThreadSummary>,
     /// Pass it as `cursor` for the next page; `null` on the last.
     pub next_cursor: Option<String>,
@@ -228,8 +212,7 @@ pub struct ProjectThreadChange {
     pub linked: bool,
 }
 
-/// What `project.deleted` says. Whoever stops seeing a project gets it too, so a client drops
-/// the project either way.
+/// What `project.deleted` says.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[cfg_attr(feature = "ts-export", ts(export))]
 #[serde(rename_all = "camelCase")]

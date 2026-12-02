@@ -69,7 +69,7 @@ pub struct WriteMemoryRequest {
     /// never becomes flash).
     #[serde(default)]
     pub flash_hours: Option<u32>,
-    /// The thread the agent learned this in; it must be one the caller sees.
+    /// The thread the agent learned this in; it must be one of the home's.
     #[serde(default)]
     pub thread: Option<String>,
 }

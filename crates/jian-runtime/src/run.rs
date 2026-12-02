@@ -251,7 +251,7 @@ impl Runner<'_> {
         };
         let agent = self
             .db
-            .agent_for_run(self.ctx, &run.agent)
+            .agent(self.ctx, &run.agent)
             .await?
             .ok_or(StoreError::Vanished)?;
         // A stranger's run is given nothing of the workspace: no skill, no project, and not the

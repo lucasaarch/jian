@@ -19,7 +19,7 @@ use axum::response::Response;
 use axum::routing::post;
 use base64::Engine;
 use futures_util::future::BoxFuture;
-use jian_core::{MessagePart, MessageParts, ProviderKind, ThreadKind, Visibility};
+use jian_core::{MessagePart, MessageParts, ProviderKind, ThreadKind};
 use jian_exec::LocalExecutor;
 use jian_llm::{EventStream, LlmError, Provider, Request as LlmRequest};
 use jian_server::{
@@ -29,7 +29,7 @@ use jian_server::{
 use jian_store::secrets::Secret;
 use jian_store::{
     AgentId, AgentModel, ConnectorScope, Database, DatabaseSource, NewAgent, NewConnectorAccount,
-    NewJob, NewMessage, NewThread, RunOrigin, TenantCtx, Viewer, Window,
+    NewJob, NewMessage, NewThread, RunOrigin, TenantCtx, Window,
 };
 use jian_testkit::{FakeProvider, TestDb, TwoTenants, call, say};
 use serde_json::json;
@@ -231,10 +231,7 @@ async fn git_runs_with_the_token_on_the_one_command_and_refuses_the_wrong_reposi
 
     let test = TestDb::start(env!("CARGO_TARGET_TMPDIR")).await;
     let side = TwoTenants::seed(&test.db).await.a;
-    let who = Viewer {
-        account: side.admin.account_id.clone(),
-        admin: true,
-    };
+    let who = side.admin.account_id.clone();
     let agent = test
         .db
         .create_agent(
@@ -246,8 +243,6 @@ async fn git_runs_with_the_token_on_the_one_command_and_refuses_the_wrong_reposi
                 role: None,
                 instructions: String::new(),
                 avatar: None,
-                visibility: Visibility::Workspace,
-                viewers: Vec::new(),
             },
         )
         .await
@@ -261,7 +256,6 @@ async fn git_runs_with_the_token_on_the_one_command_and_refuses_the_wrong_reposi
             &NewThread {
                 kind: ThreadKind::Dm,
                 title: None,
-                members: Vec::new(),
                 agents: vec![AgentId::new(agent.as_str())],
             },
         )
@@ -392,7 +386,7 @@ async fn git_runs_with_the_token_on_the_one_command_and_refuses_the_wrong_reposi
 
     let page = test
         .db
-        .list_messages(&side.ctx, &who, &thread, Window::Latest, 100)
+        .list_messages(&side.ctx, &thread, Window::Latest, 100)
         .await
         .unwrap()
         .unwrap();

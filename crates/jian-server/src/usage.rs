@@ -12,8 +12,8 @@ use serde::Deserialize;
 use crate::AppState;
 use crate::auth::Principal;
 use crate::http::{Refusal, require_admin, tenant_ctx};
-use crate::memories::{seen_agent, seen_thread};
-use crate::workspace::{failure, now_ms, viewer};
+use crate::workspace::{acting, failure, now_ms};
+use crate::workspace::{seen_agent, seen_thread};
 
 /// How many days are shown when none are asked for.
 const DEFAULT_DAYS: u32 = 30;
@@ -66,17 +66,17 @@ pub(crate) struct ContextQuery {
     agent: String,
 }
 
-/// `GET /v1/threads/{id}/context?agent=`: whoever sees the thread and the agent.
+/// `GET /v1/threads/{id}/context?agent=`.
 pub(crate) async fn context(
     State(app): State<AppState>,
     principal: Principal,
     Path(id): Path<String>,
     Query(query): Query<ContextQuery>,
 ) -> Result<Json<ThreadContext>, Refusal> {
-    let viewer = viewer(&principal)?;
+    acting(&principal)?;
     let ctx = tenant_ctx(&app, &principal.tenant).await?;
-    let thread = seen_thread(&app, &ctx, &viewer, id).await?;
-    let agent = seen_agent(&app, &ctx, &viewer, query.agent).await?;
+    let thread = seen_thread(&app, &ctx, id).await?;
+    let agent = seen_agent(&app, &ctx, query.agent).await?;
     let usage = app
         .db
         .thread_usage(&ctx, &thread, &agent)

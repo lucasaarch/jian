@@ -16,6 +16,6 @@ account: ChannelAccountView,
  */
 connection: ChannelConnection, 
 /**
- * The code to show, while pairing and only for who manages the agent.
+ * The code to show, while pairing.
  */
 pairing: ChannelPairingView | null, };

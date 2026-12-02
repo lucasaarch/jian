@@ -11,16 +11,12 @@ export type ArtifactShareView = {
  */
 artifact: ArtifactView, 
 /**
- * `owner`, `members`, `workspace` or `external`.
+ * `owner` or `external`.
  */
 visibility: string, 
 /**
- * For `members`: the accounts it is shared with, besides the owner.
- */
-members: Array<string>, 
-/**
  * The path that opens its link on this gateway; `null` where the gateway has no links (one
- * computer). Whoever sees the artifact may copy it.
+ * computer). Whoever is signed in to the home may copy it.
  */
 url: string | null, 
 /**

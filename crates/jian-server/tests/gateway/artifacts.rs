@@ -1,6 +1,6 @@
-//! Artifacts through the gateway: who sees one (its owner, and whoever it is shared with;
-//! anyone else gets a 404 on every route, the same as for one that never was), versions by edit
-//! and by autosave, folders, and that only those who see an artifact hear of it.
+//! Artifacts through the gateway: whoever is signed in to the home sees and changes every one (one
+//! that never was is a 404 on every route), versions by edit and by autosave, folders, and that
+//! the home hears of them on its one feed.
 
 use std::time::Duration;
 
@@ -79,13 +79,7 @@ async fn sweep(gateway: &Gateway, token: &str, artifact: &str) -> Vec<u16> {
 
 /// A thread of the admin with one agent, and a project the thread is in.
 async fn thread_in_project(gateway: &Gateway, admin: &str) -> (String, String) {
-    let agent = made(
-        gateway,
-        admin,
-        "/v1/agents",
-        json!({ "name": "scribe", "visibility": "workspace" }),
-    )
-    .await;
+    let agent = made(gateway, admin, "/v1/agents", json!({ "name": "scribe" })).await;
     let thread = made(
         gateway,
         admin,
@@ -107,7 +101,7 @@ async fn thread_in_project(gateway: &Gateway, admin: &str) -> (String, String) {
 }
 
 #[tokio::test]
-async fn an_artifact_is_its_owners_alone_until_they_share_it() {
+async fn whoever_is_signed_in_to_the_home_sees_and_changes_every_artifact() {
     let (gateway, tenants) = start(open_settings()).await;
     let side = &tenants.a;
     let (admin, x) = (&side.admin_session, &side.member_session);
@@ -122,54 +116,14 @@ async fn an_artifact_is_its_owners_alone_until_they_share_it() {
     let never = sweep(&gateway, x, "art_never").await;
     assert!(never.iter().all(|s| *s == 404), "{never:?}");
 
-    // `owner` is the default: the member, who sees neither the thread nor the project, finds
-    // nothing, on every route and in the list.
-    assert_eq!(sweep(&gateway, x, &mine).await, never);
     let (_, list) = call(&gateway, "GET", "/v1/artifacts", x, None).await;
-    assert!(!list.to_string().contains(mine.as_str()), "{list}");
-    let (_, seen) = call(
-        &gateway,
-        "GET",
-        &format!("/v1/artifacts/{mine}"),
-        admin,
-        None,
-    )
-    .await;
-    assert_eq!(seen["artifact"]["visibility"], "owner");
-    assert_eq!(seen["artifact"]["hasPassword"], false);
-
-    // The member's own is theirs: an admin does not see it either.
-    let theirs = artifact(&gateway, x, "theirs", json!({})).await;
-    assert_eq!(sweep(&gateway, admin, &theirs).await, never);
-
-    // Shared with the workspace, the member reads it but does not own it.
-    let path = format!("/v1/artifacts/{mine}/visibility");
-    let set = |session: &str, level: &str| {
-        let (session, body) = (session.to_owned(), json!({ "visibility": level }));
-        let (gateway, path) = (&gateway, &path);
-        async move { call(gateway, "PUT", path, &session, Some(body)).await }
-    };
-    assert_eq!(set(admin, "workspace").await.0, 200);
+    assert!(list.to_string().contains(mine.as_str()), "{list}");
     let (status, seen) = call(&gateway, "GET", &format!("/v1/artifacts/{mine}"), x, None).await;
     assert_eq!(status, 200, "{seen}");
-    assert_eq!(seen["artifact"]["visibility"], "workspace");
-    let gone = call(
-        &gateway,
-        "DELETE",
-        &format!("/v1/artifacts/{mine}"),
-        x,
-        None,
-    )
-    .await;
-    assert_eq!(gone.0, 403, "{}", gone.1);
-    // Only who owns it changes who opens it: someone who only sees it gets a 403.
-    // (`external` is refused outright, as a 400, in a build without `public-artifacts`.)
-    let reshare = if cfg!(feature = "public-artifacts") {
-        "external"
-    } else {
-        "members"
-    };
-    assert_eq!(set(x, reshare).await.0, 403);
+    assert_eq!(seen["artifact"]["visibility"], "owner");
+    assert_eq!(seen["artifact"]["hasPassword"], false);
+    assert!(seen["artifact"].get("ownerId").is_none(), "{seen}");
+
     let (status, shared) = call(
         &gateway,
         "GET",
@@ -179,15 +133,23 @@ async fn an_artifact_is_its_owners_alone_until_they_share_it() {
     )
     .await;
     assert_eq!(status, 200, "{shared}");
-    assert_eq!(shared["visibility"], "workspace");
+    assert_eq!(shared["visibility"], "owner");
+    assert!(shared.get("members").is_none(), "{shared}");
+    // The route that set who among the members opens it is gone.
+    let old = format!("/v1/artifacts/{mine}/visibility");
+    let body = json!({ "visibility": "owner" });
+    assert_eq!(call(&gateway, "PUT", &old, admin, Some(body)).await.0, 404);
 
-    // Back to `owner`, and it is gone for the member again.
-    assert_eq!(set(admin, "owner").await.0, 200);
+    let gone = call(
+        &gateway,
+        "DELETE",
+        &format!("/v1/artifacts/{mine}"),
+        x,
+        None,
+    )
+    .await;
+    assert_eq!(gone.0, 204, "{}", gone.1);
     assert_eq!(sweep(&gateway, x, &mine).await, never);
-
-    // Only members of the workspace can be listed.
-    let body = json!({ "visibility": "members", "members": ["acc_nobody"] });
-    assert_eq!(call(&gateway, "PUT", &path, admin, Some(body)).await.0, 400);
     gateway.stop().await;
 }
 
@@ -268,14 +230,10 @@ async fn edits_and_autosaves_make_versions_and_what_cannot_be_stored_is_a_400() 
 }
 
 #[tokio::test]
-async fn a_folder_is_changed_by_its_maker_or_an_admin_and_deleting_it_keeps_its_artifacts() {
+async fn a_folder_is_changed_by_whoever_is_signed_in_and_deleting_it_keeps_its_artifacts() {
     let (gateway, tenants) = start(open_settings()).await;
     let side = &tenants.a;
-    let (admin, x, y) = (
-        &side.admin_session,
-        &side.member_session,
-        &side.peer_session,
-    );
+    let (admin, x) = (&side.admin_session, &side.member_session);
     let folder = made(
         &gateway,
         x,
@@ -285,13 +243,6 @@ async fn a_folder_is_changed_by_its_maker_or_an_admin_and_deleting_it_keeps_its_
     .await;
     let path = format!("/v1/artifact-folders/{}", id(&folder));
     let rename = json!({ "name": "final" });
-    assert_eq!(
-        call(&gateway, "PATCH", &path, y, Some(rename.clone()))
-            .await
-            .0,
-        403
-    );
-    assert_eq!(call(&gateway, "DELETE", &path, y, None).await.0, 403);
     assert_eq!(
         call(&gateway, "PATCH", &path, admin, Some(rename)).await.0,
         200
@@ -343,50 +294,37 @@ pub(super) async fn follow(client: &mut Client) {
 }
 
 #[tokio::test]
-async fn only_those_who_see_an_artifact_hear_of_it() {
+async fn the_home_hears_of_its_artifacts_on_one_feed() {
     let (gateway, tenants) = start(open_settings()).await;
     let side = &tenants.a;
     let admin = &side.admin_session;
     let mut x = Client::open(gateway.addr, &side.member_session).await;
-    let mut y = Client::open(gateway.addr, &side.peer_session).await;
-    follow(&mut x).await;
-    follow(&mut y).await;
     let mut boss = Client::open(gateway.addr, admin).await;
-    follow(&mut boss).await;
+    let mut other = Client::open(gateway.addr, &tenants.b.admin_session).await;
+    for client in [&mut x, &mut boss, &mut other] {
+        follow(client).await;
+    }
     let wait = Duration::from_millis(300);
 
-    // One made by the admin is the admin's: nobody else hears it.
     let mine = artifact(&gateway, admin, "one", json!({})).await;
-    assert!(x.quiet(wait).await);
-    assert!(y.quiet(wait).await);
-    assert!(matches!(
-        boss.delta().await.payload,
-        DeltaPayload::ArtifactCreated(c) if c.id == mine
-    ));
-
-    // Shared with the member alone, it is told to them as updated, and what follows too.
+    for client in [&mut x, &mut boss] {
+        assert!(matches!(
+            client.delta().await.payload,
+            DeltaPayload::ArtifactCreated(c) if c.id == mine
+        ));
+    }
     let path = format!("/v1/artifacts/{mine}");
-    let share = json!({
-        "visibility": "members",
-        "members": [side.member.account_id.as_str()],
-    });
-    let put = call(
-        &gateway,
-        "PUT",
-        &format!("{path}/visibility"),
-        admin,
-        Some(share),
-    )
-    .await;
-    assert_eq!(put.0, 200, "{}", put.1);
-    assert!(matches!(
-        x.delta().await.payload,
-        DeltaPayload::ArtifactUpdated(u) if u.id == mine && u.visibility == "members"
-    ));
     let edit = json!({ "edits": [{ "find": "one", "replace": "two" }] });
-    let edits = format!("{path}/edits");
     assert_eq!(
-        call(&gateway, "POST", &edits, admin, Some(edit)).await.0,
+        call(
+            &gateway,
+            "POST",
+            &format!("{path}/edits"),
+            admin,
+            Some(edit)
+        )
+        .await
+        .0,
         200
     );
     let DeltaPayload::ArtifactVersion(versioned) = x.delta().await.payload else {
@@ -396,25 +334,12 @@ async fn only_those_who_see_an_artifact_hear_of_it() {
         (versioned.artifact.id.as_str(), versioned.version),
         (mine.as_str(), 2)
     );
-
-    // Taking it back tells the member it is gone; deleting tells only the owner.
-    let back = json!({ "visibility": "owner" });
-    let put = call(
-        &gateway,
-        "PUT",
-        &format!("{path}/visibility"),
-        admin,
-        Some(back),
-    )
-    .await;
-    assert_eq!(put.0, 200);
+    assert_eq!(call(&gateway, "DELETE", &path, admin, None).await.0, 204);
     assert!(matches!(
         x.delta().await.payload,
         DeltaPayload::ArtifactDeleted(g) if g.artifact_id == mine
     ));
-    assert_eq!(call(&gateway, "DELETE", &path, admin, None).await.0, 204);
-    assert!(x.quiet(wait).await);
-    assert!(y.quiet(wait).await);
+    assert!(other.quiet(wait).await, "another tenant heard it");
     gateway.stop().await;
 }
 

@@ -7,7 +7,7 @@
 use axum::http::StatusCode;
 use jian_core::{MessagePart, MessageParts, ThreadKind};
 use jian_protocol::client::DeltaPayload;
-use jian_store::{AgentId, ConnectorAccount, NewMessage, NewThread, TenantCtx, Thread, Viewer};
+use jian_store::{AccountId, AgentId, ConnectorAccount, NewMessage, NewThread, TenantCtx, Thread};
 
 use crate::AppState;
 use crate::http::{Refusal, not_found, refuse};
@@ -35,17 +35,16 @@ pub(crate) async fn reaches(
     Ok(agents.contains(agent))
 }
 
-/// The agent `id`, when the person sees it (a 404 otherwise) and `account` reaches it (a 400).
+/// The agent `id`, when it exists (a 404 otherwise) and `account` reaches it (a 400).
 pub(crate) async fn agent_of(
     app: &AppState,
     ctx: &TenantCtx,
-    viewer: &Viewer,
     account: &ConnectorAccount,
     id: &str,
 ) -> Result<AgentId, Refusal> {
     let agent = AgentId::new(id);
     app.db
-        .agent(ctx, viewer, &agent)
+        .agent(ctx, &agent)
         .await
         .map_err(|e| failure(&e))?
         .ok_or_else(|| not_found("agent"))?;
@@ -69,18 +68,17 @@ pub(crate) fn clean_note(note: Option<&str>) -> Option<String> {
 pub(crate) async fn create(
     app: &AppState,
     ctx: &TenantCtx,
-    viewer: &Viewer,
+    caller: &AccountId,
     agent: &AgentId,
     title: String,
 ) -> Result<Thread, Refusal> {
     app.db
         .create_thread(
             ctx,
-            viewer,
+            caller,
             &NewThread {
                 kind: ThreadKind::Dm,
                 title: Some(title),
-                members: Vec::new(),
                 agents: vec![agent.clone()],
             },
         )
@@ -93,25 +91,18 @@ pub(crate) async fn create(
 pub(crate) async fn open(
     app: &AppState,
     ctx: &TenantCtx,
-    viewer: &Viewer,
+    caller: &AccountId,
     thread: &Thread,
     text: String,
 ) -> Result<(), Refusal> {
-    announce(
-        app,
-        ctx,
-        &thread.id,
-        None,
-        DeltaPayload::ThreadUpdated(thread_view(thread)),
-    )
-    .await;
+    announce(app, ctx, DeltaPayload::ThreadUpdated(thread_view(thread))).await;
     let parts = MessageParts::new(vec![MessagePart::Text(text)])
         .map_err(|e| bad("invalid_input", &e.to_string()))?;
     let posted = app
         .db
         .post_message(
             ctx,
-            viewer,
+            caller,
             &thread.id,
             NewMessage {
                 parts,
@@ -125,11 +116,9 @@ pub(crate) async fn open(
     announce(
         app,
         ctx,
-        &thread.id,
-        None,
         DeltaPayload::MessageCreated(message_view(&posted.message)),
     )
     .await;
-    announce_thread(app, ctx, viewer, &thread.id).await;
+    announce_thread(app, ctx, &thread.id).await;
     Ok(())
 }

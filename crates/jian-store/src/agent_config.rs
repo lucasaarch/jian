@@ -2,8 +2,8 @@
 //! and the machine its runs execute on.
 //!
 //! No row, or no model in it, means the workspace default (the first active account's first
-//! model). The routes check who may change it; like the other calls a run makes, these take no
-//! viewer. No machine choice means the deploy's default (see `AgentMachine`).
+//! model). Like the other calls a run makes, these take no caller: the routes check the agent is
+//! the home's. No machine choice means the deploy's default (see `AgentMachine`).
 
 use crate::{AgentId, Database, StoreError, TenantCtx};
 

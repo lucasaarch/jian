@@ -4,65 +4,54 @@
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
-use jian_core::{ThreadKind, Visibility};
+use jian_core::ThreadKind;
 use jian_store::{
-    Agent, AgentId, Database, MAX_MEMORY_LINKS, MemoryQuery, MemoryWrite, NewAgent, NewThread,
-    OriginKind, PersonRole, RecallScope, StoreError, Thread, ThreadId, Viewer, Who,
+    AccountId, Agent, AgentId, Database, MAX_MEMORY_LINKS, MemoryQuery, MemoryWrite, NewAgent,
+    NewThread, OriginKind, PersonRole, RecallScope, StoreError, Thread, ThreadId,
 };
 use jian_testkit::{Side, TestDb, TwoTenants};
 
 const HOUR: i64 = 3_600_000;
 const T0: i64 = 1_750_000_000_000;
 
-fn viewer(side: &Side, admin: bool) -> Viewer {
-    Viewer {
-        account: if admin {
-            side.admin.account_id.clone()
-        } else {
-            side.member.account_id.clone()
-        },
-        admin,
-    }
+fn owner(side: &Side) -> AccountId {
+    side.admin.account_id.clone()
 }
 
 async fn agent(db: &Database, side: &Side) -> Agent {
+    named(db, side, "remembers").await
+}
+
+async fn named(db: &Database, side: &Side, name: &str) -> Agent {
     db.create_agent(
         &side.ctx,
-        &viewer(side, true),
+        &owner(side),
         &NewAgent {
-            name: "remembers".to_owned(),
+            name: name.to_owned(),
             description: String::new(),
             role: None,
             instructions: String::new(),
             avatar: None,
-            visibility: Visibility::Workspace,
-            viewers: Vec::new(),
         },
     )
     .await
     .unwrap()
 }
 
-async fn thread(
-    db: &Database,
-    side: &Side,
-    by: &Viewer,
-    kind: ThreadKind,
-    agent: &Agent,
-) -> Thread {
-    let members = if kind == ThreadKind::Group {
-        vec![side.member.account_id.clone()]
+/// A conversation of the owner with `agents`: a direct chat with one, a group with more.
+async fn thread(db: &Database, side: &Side, agents: &[&Agent]) -> Thread {
+    let kind = if agents.len() == 1 {
+        ThreadKind::Dm
     } else {
-        Vec::new()
+        ThreadKind::Group
     };
     db.create_thread(
         &side.ctx,
-        by,
+        &owner(side),
         &NewThread {
             kind,
             title: None,
-            members,
-            agents: vec![agent.id.clone()],
+            agents: agents.iter().map(|a| a.id.clone()).collect(),
         },
     )
     .await
@@ -317,38 +306,26 @@ async fn search_finds_by_words_best_match_first_and_pages_by_key() {
 }
 
 #[tokio::test]
-async fn a_direct_chat_memory_is_not_recalled_where_someone_who_was_not_there_is() {
+async fn a_direct_chat_memory_is_not_recalled_where_an_agent_that_was_not_there_is() {
     let test = TestDb::start(env!("CARGO_TARGET_TMPDIR")).await;
     let side = TwoTenants::seed(&test.db).await.a;
     let db = &test.db;
     let a = agent(db, &side).await;
-    let admin = viewer(&side, true);
-    let member = viewer(&side, false);
-    let dm_admin = thread(db, &side, &admin, ThreadKind::Dm, &a).await;
-    let dm_member = thread(db, &side, &member, ThreadKind::Dm, &a).await;
-    let group = thread(db, &side, &admin, ThreadKind::Group, &a).await;
+    let b = named(db, &side, "listens").await;
+    let dm = thread(db, &side, &[&a]).await;
+    let dm_again = thread(db, &side, &[&a]).await;
+    let group = thread(db, &side, &[&a, &b]).await;
 
-    let mut secret = say("the admin is moving house");
-    secret.origin = Some(dm_admin.id.clone());
+    let mut secret = say("the owner is moving house");
+    secret.origin = Some(dm.id.clone());
     let stored = db
         .write_memory(&side.ctx, &a.id, "private", &secret, T0)
         .await
         .unwrap();
-    // The origin says where it came from and who was there.
+    // The origin says where it came from and who was there besides the owner.
     assert_eq!(stored.origin.kind, OriginKind::Dm);
-    assert_eq!(stored.origin.thread.as_ref(), Some(&dm_admin.id));
-    assert!(
-        stored
-            .origin
-            .participants
-            .contains(&format!("member:{}", side.admin.account_id))
-    );
-    assert!(
-        stored
-            .origin
-            .participants
-            .contains(&format!("agent:{}", a.id))
-    );
+    assert_eq!(stored.origin.thread.as_ref(), Some(&dm.id));
+    assert_eq!(stored.origin.participants, [format!("agent:{}", a.id)]);
     let mut open = say("the office is on the second floor");
     open.origin = Some(group.id.clone());
     db.write_memory(&side.ctx, &a.id, "office", &open, T0)
@@ -362,44 +339,22 @@ async fn a_direct_chat_memory_is_not_recalled_where_someone_who_was_not_there_is
         scope: RecallScope::Thread(thread.id.clone()),
         ..everything()
     };
-    // In the DM it was learned in, everything. In another person's DM the private one is held
-    // back, and so it is in a group with the same people and one more, who was not told.
-    assert_eq!(
-        keys(db, &side, &a.id, &recall(&dm_admin), T0).await,
-        ["office", "private", "typed"]
-    );
-    assert_eq!(
-        keys(db, &side, &a.id, &recall(&dm_member), T0).await,
-        ["office", "typed"]
-    );
+    // In the DM it was learned in, everything, and so in another DM with the same agent. In a
+    // group with an agent that was not told, the private one is held back.
+    for chat in [&dm, &dm_again] {
+        assert_eq!(
+            keys(db, &side, &a.id, &recall(chat), T0).await,
+            ["office", "private", "typed"]
+        );
+    }
     assert_eq!(
         keys(db, &side, &a.id, &recall(&group), T0).await,
         ["office", "typed"]
     );
     // Without a scope everything is there, marked with its origin.
     assert_eq!(keys(db, &side, &a.id, &everything(), T0).await.len(), 3);
-
-    // The member joins nothing new: someone who was never in the DM, in a group, is held back.
-    let outsider = db
-        .create_thread(
-            &side.ctx,
-            &member,
-            &NewThread {
-                kind: ThreadKind::Group,
-                title: None,
-                members: vec![side.peer.account_id.clone()],
-                agents: vec![a.id.clone()],
-            },
-        )
-        .await
-        .unwrap()
-        .unwrap();
-    assert_eq!(
-        keys(db, &side, &a.id, &recall(&outsider), T0).await,
-        ["typed"]
-    );
     // A search honours the scope too.
-    let mut search = recall(&outsider);
+    let mut search = recall(&group);
     search.search = Some("moving".to_owned());
     assert!(keys(db, &side, &a.id, &search, T0).await.is_empty());
     // A thread that is not there is a refusal, not a silent empty origin.
@@ -412,36 +367,41 @@ async fn a_direct_chat_memory_is_not_recalled_where_someone_who_was_not_there_is
     test.stop().await;
 }
 
-/// What was said of a person in private is told to whoever asks about them only where those
-/// present were there for it.
+/// What was said of a person in a direct chat is told to whoever asks about them only where
+/// those present were there for it.
 #[tokio::test]
 async fn a_note_about_a_person_stays_where_those_present_heard_it() {
     let test = TestDb::start(env!("CARGO_TARGET_TMPDIR")).await;
     let sides = TwoTenants::seed(&test.db).await;
     let (side, db) = (&sides.a, &test.db);
     let a = agent(db, side).await;
-    let dm_admin = thread(db, side, &viewer(side, true), ThreadKind::Dm, &a).await;
-    let dm_member = thread(db, side, &viewer(side, false), ThreadKind::Dm, &a).await;
+    let b = named(db, side, "listens").await;
+    let dm = thread(db, side, &[&a]).await;
+    let group = thread(db, side, &[&a, &b]).await;
     let ana = db
         .create_person(&side.ctx, &a.id, "Ana", PersonRole::Known, &[], "test")
         .await
         .unwrap();
-    for (text, origin) in [("is being let go", &dm_admin), ("likes tea", &dm_member)] {
+    for (text, origin) in [("is being let go", &dm), ("likes tea", &group)] {
         db.add_person_note(&side.ctx, &a.id, &ana.id, text, Some(origin.id.clone()), T0)
             .await
             .unwrap()
             .unwrap();
     }
-    for (asked, heard) in [(&dm_admin, "is being let go"), (&dm_member, "likes tea")] {
+    for (asked, heard) in [
+        (&dm, &["is being let go", "likes tea"][..]),
+        (&group, &["likes tea"][..]),
+    ] {
         let notes = db
             .person_notes(&side.ctx, &a.id, &ana.id, &asked.id, T0)
             .await
             .unwrap();
-        let notes: Vec<_> = notes.into_iter().map(|note| note.content).collect();
-        assert_eq!(notes, [heard]);
+        let mut notes: Vec<_> = notes.into_iter().map(|note| note.content).collect();
+        notes.sort();
+        assert_eq!(notes, heard);
     }
     let crossed = db
-        .person_notes(&sides.b.ctx, &a.id, &ana.id, &dm_admin.id, T0)
+        .person_notes(&sides.b.ctx, &a.id, &ana.id, &dm.id, T0)
         .await
         .unwrap();
     assert!(crossed.is_empty());
@@ -606,7 +566,7 @@ async fn chats<const N: usize>(
     agent: &Agent,
     people: [&str; N],
 ) -> [ThreadId; N] {
-    let by = viewer(side, true);
+    let by = owner(side);
     let account = db
         .create_channel_account(&side.ctx, &by, &agent.id, "whatsapp", None)
         .await
@@ -627,15 +587,13 @@ async fn nothing_learned_in_one_conversation_reaches_another_that_holds_anyone_e
     let side = TwoTenants::seed(&test.db).await.a;
     let db = &test.db;
     let a = agent(db, &side).await;
-    let (admin, member) = (viewer(&side, true), viewer(&side, false));
-    let dm = thread(db, &side, &admin, ThreadKind::Dm, &a).await.id;
-    let dm_again = thread(db, &side, &admin, ThreadKind::Dm, &a).await.id;
-    let dm_member = thread(db, &side, &member, ThreadKind::Dm, &a).await.id;
-    let group = thread(db, &side, &admin, ThreadKind::Group, &a).await.id;
+    let b = named(db, &side, "listens").await;
+    let dm = thread(db, &side, &[&a]).await.id;
+    let dm_again = thread(db, &side, &[&a]).await.id;
+    let group = thread(db, &side, &[&a, &b]).await.id;
     let [chat_one, chat_two] = chats(db, &side, &a, ["551100000001", "551100000002"]).await;
     let places = [
         ("dm", &dm),
-        ("dm_member", &dm_member),
         ("group", &group),
         ("chat_one", &chat_one),
         ("chat_two", &chat_two),
@@ -644,12 +602,12 @@ async fn nothing_learned_in_one_conversation_reaches_another_that_holds_anyone_e
         learned(db, &side, &a.id, place, "walrus", Some(at)).await;
     }
     learned(db, &side, &a.id, "typed", "walrus", None).await;
-    let expected: [(&ThreadId, &[&str]); 6] = [
+    let expected: [(&ThreadId, &[&str]); 5] = [
+        // A group's agents were all in the direct chat: it may be told there.
         (&dm, &["dm", "group", "typed"]),
-        // The same two in another chat: the same people hear it.
+        // The same agent in another chat: the same ones hear it.
         (&dm_again, &["dm", "group", "typed"]),
-        (&dm_member, &["dm_member", "group", "typed"]),
-        // The other member was in neither direct chat.
+        // The other agent was in no direct chat.
         (&group, &["group", "typed"]),
         (&chat_one, &["chat_one", "typed"]),
         (&chat_two, &["chat_two", "typed"]),
@@ -657,10 +615,10 @@ async fn nothing_learned_in_one_conversation_reaches_another_that_holds_anyone_e
     for (at, keys) in expected {
         let mut read = found(db, &side, &a.id, at, "walrus").await;
         read.sort();
-        // Six memories have the word and it is in all of them: they are few, so it is not enough
-        // to leave it out, and the scope alone says what is found.
+        // Five memories have the word and it is in all of them: they are few, so it is not
+        // enough to leave it out, and the scope alone says what is found.
         let mut may = Vec::new();
-        for key in ["dm", "dm_member", "group", "chat_one", "chat_two", "typed"] {
+        for key in ["dm", "group", "chat_one", "chat_two", "typed"] {
             let one = db.recallable_memory(&side.ctx, &a.id, at, key, T0).await;
             if one.unwrap().is_some() {
                 may.push(key);
@@ -669,30 +627,16 @@ async fn nothing_learned_in_one_conversation_reaches_another_that_holds_anyone_e
         assert_eq!(may, keys, "{at}");
         assert_eq!(read, keys, "{at}");
     }
-    // Somebody joins the group: what was said before they came is not for them to hear.
-    let peer = Who::Member(side.peer.account_id.clone());
-    db.add_participant(&side.ctx, &admin, &group, &peer)
-        .await
-        .unwrap()
-        .unwrap();
-    // It is still there in the group, which heard it, and no longer in the direct chats' reach.
-    assert_eq!(found(db, &side, &a.id, &group, "walrus").await.len(), 2);
-    assert_eq!(found(db, &side, &a.id, &dm, "walrus").await.len(), 3);
-    let dm_peer = Viewer {
-        account: side.peer.account_id.clone(),
-        admin: false,
-    };
-    let dm_peer = thread(db, &side, &dm_peer, ThreadKind::Dm, &a).await.id;
-    assert_eq!(found(db, &side, &a.id, &dm_peer, "walrus").await, ["typed"]);
     test.stop().await;
 }
 
 #[tokio::test]
-async fn a_memory_of_the_old_jian_comes_only_where_the_agents_maker_is_alone_with_it() {
+async fn a_memory_of_the_old_jian_comes_only_where_its_agent_is_alone_with_the_owner() {
     let test = TestDb::start(env!("CARGO_TARGET_TMPDIR")).await;
     let side = TwoTenants::seed(&test.db).await.a;
     let db = &test.db;
     let a = agent(db, &side).await;
+    let b = named(db, &side, "listens").await;
     learned(db, &side, &a.id, "old", "walrus", None).await;
     set(
         db,
@@ -700,22 +644,18 @@ async fn a_memory_of_the_old_jian_comes_only_where_the_agents_maker_is_alone_wit
         "UPDATE memories SET origin_kind = 'imported' WHERE key = 'old'",
     )
     .await;
-    let dm = thread(db, &side, &viewer(&side, true), ThreadKind::Dm, &a)
-        .await
-        .id;
-    let dm_member = thread(db, &side, &viewer(&side, false), ThreadKind::Dm, &a)
-        .await
-        .id;
-    let group = thread(db, &side, &viewer(&side, true), ThreadKind::Group, &a)
-        .await
-        .id;
+    let dm = thread(db, &side, &[&a]).await.id;
+    let dm_again = thread(db, &side, &[&a]).await.id;
+    let group = thread(db, &side, &[&a, &b]).await.id;
     let [outside] = chats(db, &side, &a, ["551100000001"]).await;
-    assert_eq!(found(db, &side, &a.id, &dm, "walrus").await, ["old"]);
-    for at in [&dm_member, &group, &outside] {
+    for at in [&dm, &dm_again] {
+        assert_eq!(found(db, &side, &a.id, at, "walrus").await, ["old"]);
+    }
+    for at in [&group, &outside] {
         assert!(found(db, &side, &a.id, at, "walrus").await.is_empty());
     }
     // A memory that says nobody was there when it was learned is nobody's to hear.
-    learned(db, &side, &a.id, "empty", "walrus", Some(&dm_member)).await;
+    learned(db, &side, &a.id, "empty", "walrus", Some(&dm_again)).await;
     set(
         db,
         &side,
@@ -738,9 +678,7 @@ async fn what_few_memories_say_is_found_and_a_word_many_have_is_not_looked_for()
     let side = TwoTenants::seed(&test.db).await.a;
     let db = &test.db;
     let a = agent(db, &side).await;
-    let dm = thread(db, &side, &viewer(&side, true), ThreadKind::Dm, &a)
-        .await
-        .id;
+    let dm = thread(db, &side, &[&a]).await.id;
     for n in 0..20 {
         let about = format!("about project number{n} with the team");
         learned(db, &side, &a.id, &format!("note-{n}"), &about, None).await;
@@ -812,15 +750,12 @@ async fn a_linked_memory_comes_with_it_and_a_link_carries_none_where_it_may_not_
     let side = TwoTenants::seed(&test.db).await.a;
     let db = &test.db;
     let a = agent(db, &side).await;
-    let dm = thread(db, &side, &viewer(&side, true), ThreadKind::Dm, &a)
-        .await
-        .id;
-    let dm_member = thread(db, &side, &viewer(&side, false), ThreadKind::Dm, &a)
-        .await
-        .id;
+    let b = named(db, &side, "listens").await;
+    let dm = thread(db, &side, &[&a]).await.id;
+    let group = thread(db, &side, &[&a, &b]).await.id;
     learned(db, &side, &a.id, "boat", "the boat is a ketch", None).await;
     learned(db, &side, &a.id, "harbour", "berth forty", None).await;
-    learned(db, &side, &a.id, "price", "what it cost", Some(&dm_member)).await;
+    learned(db, &side, &a.id, "price", "what it cost", Some(&dm)).await;
     learned(db, &side, &a.id, "mooring", "two links away", None).await;
     for (one, other) in [
         ("boat", "harbour"),
@@ -832,7 +767,7 @@ async fn a_linked_memory_comes_with_it_and_a_link_carries_none_where_it_may_not_
             .unwrap();
     }
     let recalled = db
-        .recall_memories(&side.ctx, &a.id, &dm, &["ketch".to_owned()], T0)
+        .recall_memories(&side.ctx, &a.id, &group, &["ketch".to_owned()], T0)
         .await
         .unwrap();
     let read: Vec<(&str, Option<&str>)> = recalled
@@ -841,7 +776,7 @@ async fn a_linked_memory_comes_with_it_and_a_link_carries_none_where_it_may_not_
         .collect();
     assert_eq!(read, [("boat", None), ("harbour", Some("boat"))]);
     assert_eq!(
-        found(db, &side, &a.id, &dm_member, "ketch").await,
+        found(db, &side, &a.id, &dm, "ketch").await,
         ["boat", "harbour", "price"]
     );
     test.stop().await;
@@ -855,9 +790,7 @@ async fn no_recall_of_one_tenant_finds_a_memory_of_the_other() {
     let mut made = Vec::new();
     for side in [&both.a, &both.b] {
         let a = agent(db, side).await;
-        let dm = thread(db, side, &viewer(side, true), ThreadKind::Dm, &a)
-            .await
-            .id;
+        let dm = thread(db, side, &[&a]).await.id;
         learned(
             db,
             side,

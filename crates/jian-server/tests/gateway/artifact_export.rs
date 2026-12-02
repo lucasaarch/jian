@@ -1,7 +1,6 @@
 //! Downloads of artifacts through the gateway: each kind's files, the Office files read back, a
 //! format the kind does not have, the drawn ones with no renderer, and that a download has the
-//! access rules of a read (a member who does not see it, a link that needs a password or a
-//! sign-in, another workspace).
+//! access rules of a read (a link that needs a password or a sign-in, another workspace).
 
 use std::io::{Cursor, Read};
 
@@ -234,19 +233,12 @@ async fn each_kind_downloads_as_the_files_it_has_and_nothing_else() {
 async fn a_download_is_for_whoever_may_read_the_artifact() {
     let (gateway, tenants) = start(open_settings()).await;
     let side = &tenants.a;
-    let (admin, x, y) = (
-        &side.admin_session,
-        &side.member_session,
-        &side.peer_session,
-    );
+    let (admin, x) = (&side.admin_session, &side.member_session);
     let artifact = make(&gateway, x, "markdown", "Private", "secret").await;
 
-    // Private to its owner: nobody else, an admin included, gets the file or even a 400.
-    assert_eq!(export(&gateway, x, &artifact, "md").await.0, 200);
-    for other in [y, admin] {
-        for format in ["md", "nonsense"] {
-            assert_eq!(export(&gateway, other, &artifact, format).await.0, 404);
-        }
+    // Whoever is signed in to the home gets the file.
+    for who in [x, admin] {
+        assert_eq!(export(&gateway, who, &artifact, "md").await.0, 200);
     }
     assert_eq!(
         fetch(
@@ -260,39 +252,11 @@ async fn a_download_is_for_whoever_may_read_the_artifact() {
         401
     );
 
-    // Shared with the workspace: every member, still not without a sign-in.
-    assert_eq!(
-        put(
-            &gateway,
-            x,
-            &artifact,
-            "visibility",
-            json!({ "visibility": "workspace" })
-        )
-        .await,
-        200
-    );
-    assert_eq!(export(&gateway, y, &artifact, "md").await.0, 200);
-    assert_eq!(export(&gateway, admin, &artifact, "docx").await.0, 200);
-
-    // Its link: a member who sees it gets the file, anyone else a 401 or a 404.
+    // Its link: whoever is signed in to the home gets the file, anyone else a 401.
     let link = link_of(&gateway, x, &artifact).await;
     let path = format!("/v1/public/artifacts/{link}/export?format=md");
-    assert_eq!(fetch(&gateway, &path, Some(y), None).await.0, 200);
+    assert_eq!(fetch(&gateway, &path, Some(admin), None).await.0, 200);
     assert_eq!(fetch(&gateway, &path, None, None).await.0, 401);
-    assert_eq!(
-        put(
-            &gateway,
-            x,
-            &artifact,
-            "visibility",
-            json!({ "visibility": "owner" })
-        )
-        .await,
-        200
-    );
-    assert_eq!(fetch(&gateway, &path, Some(y), None).await.0, 404);
-    assert_eq!(fetch(&gateway, &path, Some(x), None).await.0, 200);
 
     // External with a password: the file waits for the pass, as the page does, and without it
     // says nothing of the title.
@@ -301,7 +265,7 @@ async fn a_download_is_for_whoever_may_read_the_artifact() {
             &gateway,
             x,
             &artifact,
-            "visibility",
+            "share",
             json!({ "visibility": "external" })
         )
         .await,
@@ -373,8 +337,8 @@ async fn exports_of_artifacts_stay_inside_their_own_tenant() {
                 &gateway,
                 &victim.admin_session,
                 &theirs,
-                "visibility",
-                json!({ "visibility": "workspace" })
+                "share",
+                json!({ "visibility": "owner" })
             )
             .await,
             200
@@ -390,7 +354,7 @@ async fn exports_of_artifacts_stay_inside_their_own_tenant() {
                 &gateway,
                 who,
                 &mine,
-                "visibility",
+                "share",
                 json!({ "visibility": "external" })
             )
             .await,

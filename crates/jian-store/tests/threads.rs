@@ -1,49 +1,30 @@
-//! Agents, threads and messages against a real Postgres: who sees what inside a tenant, that
-//! another tenant sees nothing, that message numbers have no hole under concurrent writers, and
-//! that the import of the old conversations can run twice.
+//! Agents, threads and messages against a real Postgres: a home sees all of its own, another
+//! tenant sees nothing, message numbers have no hole under concurrent writers, and the import of
+//! the old conversations can run twice.
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
-use jian_core::{MessageParts, ThreadKind, Visibility};
+use jian_core::{MessageParts, ThreadKind};
 use jian_store::{
-    Agent, AgentId, AgentPatch, Author, Database, ImportOutcome, LegacyAgent, LegacyChat,
-    LegacyMessage, LegacyThread, MessageId, NewAgent, NewMessage, NewThread, StoreError, Thread,
-    ThreadId, Viewer, Who, Window,
+    AccountId, Agent, AgentId, AgentPatch, Author, Database, ImportOutcome, LegacyAgent,
+    LegacyChat, LegacyMessage, LegacyThread, MessageId, NewAgent, NewMessage, NewThread,
+    StoreError, Thread, Window,
 };
 use jian_testkit::{Side, TestDb, TwoTenants};
 
 const SCRATCH: &str = env!("CARGO_TARGET_TMPDIR");
 
-fn admin(side: &Side) -> Viewer {
-    Viewer {
-        account: side.admin.account_id.clone(),
-        admin: true,
-    }
+fn owner(side: &Side) -> AccountId {
+    side.admin.account_id.clone()
 }
 
-fn member(side: &Side) -> Viewer {
-    Viewer {
-        account: side.member.account_id.clone(),
-        admin: false,
-    }
-}
-
-fn peer(side: &Side) -> Viewer {
-    Viewer {
-        account: side.peer.account_id.clone(),
-        admin: false,
-    }
-}
-
-fn new_agent(name: &str, visibility: Visibility) -> NewAgent {
+fn new_agent(name: &str) -> NewAgent {
     NewAgent {
         name: name.to_owned(),
         description: String::new(),
         role: None,
         instructions: "be brief".to_owned(),
         avatar: None,
-        visibility,
-        viewers: Vec::new(),
     }
 }
 
@@ -51,7 +32,6 @@ fn dm(agent: &Agent) -> NewThread {
     NewThread {
         kind: ThreadKind::Dm,
         title: None,
-        members: Vec::new(),
         agents: vec![agent.id.clone()],
     }
 }
@@ -64,313 +44,84 @@ fn text(text: &str, key: Option<&str>) -> NewMessage {
     }
 }
 
-async fn make_agent(
-    db: &Database,
-    side: &Side,
-    by: &Viewer,
-    name: &str,
-    visibility: Visibility,
-) -> Agent {
-    // A plain member needs the grant; an admin never does.
-    db.grant(
-        &side.ctx,
-        &side.admin.account_id,
-        &by.account,
-        "agents.create",
-    )
-    .await
-    .unwrap();
-    db.create_agent(&side.ctx, by, &new_agent(name, visibility))
+async fn make_agent(db: &Database, side: &Side, name: &str) -> Agent {
+    db.create_agent(&side.ctx, &owner(side), &new_agent(name))
         .await
         .unwrap()
 }
 
 #[tokio::test]
-async fn only_an_admin_or_a_member_with_the_grant_makes_agents() {
+async fn a_home_lists_every_agent_and_thread_and_an_archived_agent_takes_no_new_one() {
     let test = TestDb::start(SCRATCH).await;
     let side = TwoTenants::seed(&test.db).await.a;
-    let (db, ctx) = (&test.db, &side.ctx);
-    let new = new_agent("Scout", Visibility::Workspace);
-    let denied = db
-        .create_agent(ctx, &member(&side), &new)
+    let (db, ctx, me) = (&test.db, &side.ctx, owner(&side));
+    let first = make_agent(db, &side, "First").await;
+    let second = db
+        .create_agent(ctx, &side.member.account_id, &new_agent("Second"))
         .await
-        .unwrap_err();
-    assert!(matches!(denied, StoreError::Denied(_)), "{denied}");
-    db.create_agent(ctx, &admin(&side), &new).await.unwrap();
-    db.grant(
-        ctx,
-        &side.admin.account_id,
-        &side.member.account_id,
-        "agents.create",
-    )
-    .await
-    .unwrap();
-    db.create_agent(ctx, &member(&side), &new).await.unwrap();
-    assert!(
-        db.grant(ctx, &side.admin.account_id, &side.member.account_id, "root")
-            .await
-            .is_err()
-    );
-    assert!(
-        db.revoke_grant(ctx, &side.member.account_id, "agents.create")
-            .await
-            .unwrap()
-    );
-    let denied = db
-        .create_agent(ctx, &member(&side), &new)
-        .await
-        .unwrap_err();
-    assert!(matches!(denied, StoreError::Denied(_)));
-}
-
-#[tokio::test]
-async fn an_agent_is_seen_as_its_visibility_says_and_changed_only_by_its_creator_or_an_admin() {
-    let test = TestDb::start(SCRATCH).await;
-    let side = TwoTenants::seed(&test.db).await.a;
-    let (db, ctx) = (&test.db, &side.ctx);
-    let (x, y, boss) = (member(&side), peer(&side), admin(&side));
-    let secret = make_agent(db, &side, &x, "Secret", Visibility::Private).await;
-
-    // Private: Y gets nothing, however they ask. Nor does the admin, who does not manage what
-    // they cannot see.
-    assert!(
-        db.list_agents(ctx, &y, None, 50)
-            .await
-            .unwrap()
-            .items
-            .is_empty()
-    );
-    assert!(db.agent(ctx, &y, &secret.id).await.unwrap().is_none());
-    assert!(db.agent(ctx, &boss, &secret.id).await.unwrap().is_none());
-    assert!(!db.can_see_agent(ctx, &y, &secret.id).await.unwrap());
-    assert!(
-        db.create_thread(ctx, &y, &dm(&secret))
-            .await
-            .unwrap()
-            .is_none()
-    );
-    let group = NewThread {
-        kind: ThreadKind::Group,
-        title: None,
-        members: vec![x.account.clone()],
-        agents: vec![secret.id.clone()],
-    };
-    assert!(db.create_thread(ctx, &y, &group).await.unwrap().is_none());
-    assert!(
-        db.update_agent(ctx, &y, &secret.id, &AgentPatch::default())
-            .await
-            .unwrap()
-            .is_none()
-    );
-
-    // Members: Y listed sees it, and stops when removed.
-    let patch = AgentPatch {
-        visibility: Some(Visibility::Members),
-        viewers: Some(vec![y.account.clone()]),
-        ..AgentPatch::default()
-    };
-    db.update_agent(ctx, &x, &secret.id, &patch)
-        .await
-        .unwrap()
         .unwrap();
+    let listed = db.list_agents(ctx, None, 50).await.unwrap().items;
     assert_eq!(
-        db.list_agents(ctx, &y, None, 50).await.unwrap().items.len(),
-        1
+        listed.iter().map(|a| &a.id).collect::<Vec<_>>(),
+        [&first.id, &second.id]
     );
-    assert!(
-        db.create_thread(ctx, &y, &dm(&secret))
-            .await
-            .unwrap()
-            .is_some()
-    );
-    let patch = AgentPatch {
-        viewers: Some(Vec::new()),
-        ..AgentPatch::default()
-    };
-    db.update_agent(ctx, &x, &secret.id, &patch)
-        .await
-        .unwrap()
-        .unwrap();
-    assert!(db.agent(ctx, &y, &secret.id).await.unwrap().is_none());
 
-    // Workspace: Y sees it but may not change it; the creator and the admin may.
-    let patch = AgentPatch {
-        visibility: Some(Visibility::Workspace),
-        ..AgentPatch::default()
-    };
-    db.update_agent(ctx, &x, &secret.id, &patch)
-        .await
-        .unwrap()
-        .unwrap();
-    let rename = AgentPatch {
-        name: Some("Renamed".to_owned()),
-        ..AgentPatch::default()
-    };
-    let denied = db
-        .update_agent(ctx, &y, &secret.id, &rename)
-        .await
-        .unwrap_err();
-    assert!(matches!(denied, StoreError::Denied(_)));
-    let denied = db.archive_agent(ctx, &y, &secret.id).await.unwrap_err();
-    assert!(matches!(denied, StoreError::Denied(_)));
-    let done = db
-        .update_agent(ctx, &boss, &secret.id, &rename)
-        .await
-        .unwrap()
-        .unwrap();
-    assert_eq!(done.name, "Renamed");
-    db.archive_agent(ctx, &x, &secret.id)
-        .await
-        .unwrap()
-        .unwrap();
-    assert!(
-        db.list_agents(ctx, &y, None, 50)
-            .await
-            .unwrap()
-            .items
-            .is_empty()
-    );
-    // An archived agent is not offered for a new thread.
-    assert!(
-        db.create_thread(ctx, &y, &dm(&secret))
-            .await
-            .unwrap()
-            .is_none()
-    );
-}
-
-#[tokio::test]
-async fn a_thread_is_seen_only_by_the_people_in_it_and_through_the_agent_too() {
-    let test = TestDb::start(SCRATCH).await;
-    let side = TwoTenants::seed(&test.db).await.a;
-    let (db, ctx) = (&test.db, &side.ctx);
-    let (x, y) = (member(&side), peer(&side));
-    let agent = make_agent(db, &side, &x, "Shared", Visibility::Workspace).await;
     let mine = db
-        .create_thread(ctx, &x, &dm(&agent))
+        .create_thread(ctx, &me, &dm(&first))
         .await
         .unwrap()
         .unwrap();
-    let hers = db
-        .create_thread(ctx, &y, &dm(&agent))
-        .await
-        .unwrap()
-        .unwrap();
-    // Several dms of one pair are allowed.
+    // Several direct chats with one agent are allowed.
     let again = db
-        .create_thread(ctx, &x, &dm(&agent))
+        .create_thread(ctx, &me, &dm(&first))
         .await
         .unwrap()
         .unwrap();
     assert_ne!(mine.id, again.id);
-
-    db.post_message(ctx, &x, &mine.id, text("secret plan", None))
-        .await
-        .unwrap()
-        .unwrap();
-    // Y: not in the list, not by id, not through the agent, cannot read or write or add.
-    let listed = db.list_threads(ctx, &y, None, None, 50).await.unwrap();
-    assert_eq!(
-        listed.items.iter().map(|t| &t.id).collect::<Vec<_>>(),
-        [&hers.id]
-    );
-    let through_agent = db
-        .list_agent_threads(ctx, &y, &agent.id, None, 50)
-        .await
-        .unwrap()
-        .unwrap();
-    assert_eq!(through_agent.items.len(), 1);
-    assert!(db.thread(ctx, &y, &mine.id).await.unwrap().is_none());
-    assert!(
-        db.list_messages(ctx, &y, &mine.id, Window::Latest, 10)
-            .await
-            .unwrap()
-            .is_none()
-    );
-    assert!(
-        db.post_message(ctx, &y, &mine.id, text("hi", None))
-            .await
-            .unwrap()
-            .is_none()
-    );
-    let who = Who::Member(y.account.clone());
-    assert!(
-        db.add_participant(ctx, &y, &mine.id, &who)
-            .await
-            .unwrap()
-            .is_none()
-    );
-    // The admin does not see it either: being an admin is not being in the thread.
-    assert!(
-        db.thread(ctx, &admin(&side), &mine.id)
-            .await
-            .unwrap()
-            .is_none()
-    );
-
-    // Only a group takes people, and the person taken in sees it from then on.
-    let denied = db
-        .add_participant(ctx, &x, &mine.id, &who)
-        .await
-        .unwrap_err();
-    assert!(matches!(denied, StoreError::InvalidWorkspace(_)));
     let group = NewThread {
         kind: ThreadKind::Group,
         title: Some("team".to_owned()),
-        members: Vec::new(),
-        agents: vec![agent.id.clone()],
+        agents: vec![first.id.clone(), second.id.clone()],
     };
-    let group = db.create_thread(ctx, &x, &group).await.unwrap().unwrap();
-    assert!(db.thread(ctx, &y, &group.id).await.unwrap().is_none());
-    db.add_participant(ctx, &x, &group.id, &who)
+    let group = db.create_thread(ctx, &me, &group).await.unwrap().unwrap();
+    assert_eq!(group.agents, [first.id.clone(), second.id.clone()]);
+    assert_eq!(
+        db.list_threads(ctx, None, None, 50)
+            .await
+            .unwrap()
+            .items
+            .len(),
+        3
+    );
+    let of_second = db
+        .list_agent_threads(ctx, &second.id, None, 50)
         .await
         .unwrap()
         .unwrap();
-    assert!(db.thread(ctx, &y, &group.id).await.unwrap().is_some());
-    assert_eq!(db.thread_audience(ctx, &group.id).await.unwrap().len(), 2);
-    assert!(
-        db.remove_participant(ctx, &x, &group.id, &who)
-            .await
-            .unwrap()
+    assert_eq!(
+        of_second.items.iter().map(|t| &t.id).collect::<Vec<_>>(),
+        [&group.id]
     );
-    assert!(db.thread(ctx, &y, &group.id).await.unwrap().is_none());
-    // Y can no longer write there.
+
+    let rename = AgentPatch {
+        name: Some("Renamed".to_owned()),
+        ..AgentPatch::default()
+    };
+    let done = db
+        .update_agent(ctx, &second.id, &rename)
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(done.name, "Renamed");
+    db.archive_agent(ctx, &second.id).await.unwrap().unwrap();
+    assert_eq!(db.list_agents(ctx, None, 50).await.unwrap().items.len(), 1);
+    // An archived agent is not offered for a new thread.
     assert!(
-        db.post_message(ctx, &y, &group.id, text("hi", None))
+        db.create_thread(ctx, &me, &dm(&second))
             .await
             .unwrap()
             .is_none()
     );
-    // The last member cannot leave.
-    let last = Who::Member(x.account.clone());
-    assert!(
-        db.remove_participant(ctx, &x, &group.id, &last)
-            .await
-            .is_err()
-    );
-}
-
-#[tokio::test]
-async fn an_agent_that_becomes_private_hides_the_threads_it_is_in_from_those_who_lose_it() {
-    let test = TestDb::start(SCRATCH).await;
-    let side = TwoTenants::seed(&test.db).await.a;
-    let (db, ctx) = (&test.db, &side.ctx);
-    let (x, y) = (member(&side), peer(&side));
-    let agent = make_agent(db, &side, &x, "Fickle", Visibility::Workspace).await;
-    let hers = db
-        .create_thread(ctx, &y, &dm(&agent))
-        .await
-        .unwrap()
-        .unwrap();
-    let patch = AgentPatch {
-        visibility: Some(Visibility::Private),
-        ..AgentPatch::default()
-    };
-    db.update_agent(ctx, &x, &agent.id, &patch)
-        .await
-        .unwrap()
-        .unwrap();
-    assert!(db.thread(ctx, &y, &hers.id).await.unwrap().is_none());
 }
 
 #[tokio::test]
@@ -379,8 +130,8 @@ async fn another_tenant_sees_nothing_of_an_agent_a_thread_or_a_message() {
     let sides = TwoTenants::seed(&test.db).await;
     let db = &test.db;
     let (a, b) = (&sides.a, &sides.b);
-    let x = member(a);
-    let agent = make_agent(db, a, &x, "Mine", Visibility::Workspace).await;
+    let x = owner(a);
+    let agent = make_agent(db, a, "Mine").await;
     let thread = db
         .create_thread(&a.ctx, &x, &dm(&agent))
         .await
@@ -393,25 +144,25 @@ async fn another_tenant_sees_nothing_of_an_agent_a_thread_or_a_message() {
         .unwrap();
 
     // B's people, with A's ids and B's context.
-    for who in [member(b), admin(b)] {
-        assert!(db.agent(&b.ctx, &who, &agent.id).await.unwrap().is_none());
+    for who in [b.member.account_id.clone(), owner(b)] {
+        assert!(db.agent(&b.ctx, &agent.id).await.unwrap().is_none());
         assert!(
-            db.list_agents(&b.ctx, &who, None, 50)
+            db.list_agents(&b.ctx, None, 50)
                 .await
                 .unwrap()
                 .items
                 .is_empty()
         );
-        assert!(db.thread(&b.ctx, &who, &thread.id).await.unwrap().is_none());
+        assert!(db.thread(&b.ctx, &thread.id).await.unwrap().is_none());
         assert!(
-            db.list_threads(&b.ctx, &who, None, None, 50)
+            db.list_threads(&b.ctx, None, None, 50)
                 .await
                 .unwrap()
                 .items
                 .is_empty()
         );
         assert!(
-            db.list_messages(&b.ctx, &who, &thread.id, Window::Latest, 10)
+            db.list_messages(&b.ctx, &thread.id, Window::Latest, 10)
                 .await
                 .unwrap()
                 .is_none()
@@ -423,7 +174,7 @@ async fn another_tenant_sees_nothing_of_an_agent_a_thread_or_a_message() {
                 .is_none()
         );
         assert!(
-            db.delete_message(&b.ctx, &who, &thread.id, &posted.message.id)
+            db.delete_message(&b.ctx, &thread.id, &posted.message.id)
                 .await
                 .unwrap()
                 .is_none()
@@ -435,7 +186,6 @@ async fn another_tenant_sees_nothing_of_an_agent_a_thread_or_a_message() {
                 .is_none()
         );
     }
-    assert!(db.list_grants(&b.ctx).await.unwrap().is_empty());
 }
 
 #[tokio::test]
@@ -443,17 +193,16 @@ async fn writers_at_once_get_numbers_from_one_to_n_and_a_key_makes_one_message()
     let test = TestDb::start(SCRATCH).await;
     let side = TwoTenants::seed(&test.db).await.a;
     let (db, ctx) = (&test.db, &side.ctx);
-    let (x, y) = (member(&side), peer(&side));
-    let agent = make_agent(db, &side, &x, "Busy", Visibility::Workspace).await;
+    let x = owner(&side);
+    let agent = make_agent(db, &side, "Busy").await;
     let group = NewThread {
         kind: ThreadKind::Group,
         title: None,
-        members: vec![y.account.clone()],
         agents: vec![agent.id.clone()],
     };
     let thread = db.create_thread(ctx, &x, &group).await.unwrap().unwrap();
 
-    let writer = |who: Viewer, tag: &'static str| {
+    let writer = |who: AccountId, tag: &'static str| {
         let (db, ctx, id) = (db, ctx, thread.id.clone());
         async move {
             for n in 0..20 {
@@ -464,9 +213,9 @@ async fn writers_at_once_get_numbers_from_one_to_n_and_a_key_makes_one_message()
             }
         }
     };
-    tokio::join!(writer(x.clone(), "x"), writer(y.clone(), "y"));
+    tokio::join!(writer(x.clone(), "x"), writer(x.clone(), "y"));
     let page = db
-        .list_messages(ctx, &x, &thread.id, Window::Latest, 100)
+        .list_messages(ctx, &thread.id, Window::Latest, 100)
         .await
         .unwrap()
         .unwrap();
@@ -481,9 +230,9 @@ async fn writers_at_once_get_numbers_from_one_to_n_and_a_key_makes_one_message()
     let (one, two) = (one.unwrap().unwrap(), two.unwrap().unwrap());
     assert_eq!(one.message.id, two.message.id);
     assert_eq!([one.created, two.created].iter().filter(|c| **c).count(), 1);
-    // Another author with the same key is another message.
+    // Another key is another message.
     let other = db
-        .post_message(ctx, &y, &thread.id, text("once", Some("k1")))
+        .post_message(ctx, &x, &thread.id, text("once", Some("k2")))
         .await
         .unwrap()
         .unwrap();
@@ -492,25 +241,19 @@ async fn writers_at_once_get_numbers_from_one_to_n_and_a_key_makes_one_message()
 
     // Cursors read both ways with no overlap.
     let newest = db
-        .list_messages(ctx, &x, &thread.id, Window::Latest, 10)
+        .list_messages(ctx, &thread.id, Window::Latest, 10)
         .await
         .unwrap()
         .unwrap();
     assert_eq!(newest.items.first().unwrap().seq, 33);
     let older = db
-        .list_messages(
-            ctx,
-            &x,
-            &thread.id,
-            Window::Before(newest.next.unwrap()),
-            10,
-        )
+        .list_messages(ctx, &thread.id, Window::Before(newest.next.unwrap()), 10)
         .await
         .unwrap()
         .unwrap();
     assert_eq!(older.items.last().unwrap().seq, 32);
     let newer = db
-        .list_messages(ctx, &x, &thread.id, Window::After(40), 10)
+        .list_messages(ctx, &thread.id, Window::After(40), 10)
         .await
         .unwrap()
         .unwrap();
@@ -522,16 +265,15 @@ async fn writers_at_once_get_numbers_from_one_to_n_and_a_key_makes_one_message()
 }
 
 #[tokio::test]
-async fn only_the_author_edits_or_deletes_and_a_deleted_message_keeps_its_place() {
+async fn a_person_edits_or_deletes_their_words_and_a_deleted_message_keeps_its_place() {
     let test = TestDb::start(SCRATCH).await;
     let side = TwoTenants::seed(&test.db).await.a;
     let (db, ctx) = (&test.db, &side.ctx);
-    let (x, y) = (member(&side), peer(&side));
-    let agent = make_agent(db, &side, &x, "Pal", Visibility::Workspace).await;
+    let x = owner(&side);
+    let agent = make_agent(db, &side, "Pal").await;
     let group = NewThread {
         kind: ThreadKind::Group,
         title: None,
-        members: vec![y.account.clone()],
         agents: vec![agent.id.clone()],
     };
     let thread = db.create_thread(ctx, &x, &group).await.unwrap().unwrap();
@@ -546,7 +288,7 @@ async fn only_the_author_edits_or_deletes_and_a_deleted_message_keeps_its_place(
         ..text("two", None)
     };
     let second = db
-        .post_message(ctx, &y, &thread.id, reply)
+        .post_message(ctx, &x, &thread.id, reply)
         .await
         .unwrap()
         .unwrap()
@@ -556,41 +298,29 @@ async fn only_the_author_edits_or_deletes_and_a_deleted_message_keeps_its_place(
         reply_to: Some(MessageId::new("msg_nowhere")),
         ..text("three", None)
     };
-    assert!(db.post_message(ctx, &y, &thread.id, stray).await.is_err());
+    assert!(db.post_message(ctx, &x, &thread.id, stray).await.is_err());
 
     let parts = MessageParts::text("edited").unwrap();
-    let denied = db
-        .edit_message(ctx, &y, &thread.id, &first.id, &parts)
-        .await
-        .unwrap_err();
-    assert!(matches!(denied, StoreError::Denied(_)));
-    let denied = db
-        .delete_message(ctx, &admin(&side), &thread.id, &first.id)
-        .await;
-    assert!(
-        denied.is_ok_and(|m| m.is_none()),
-        "the admin is not in the thread: 404"
-    );
     let edited = db
-        .edit_message(ctx, &x, &thread.id, &first.id, &parts)
+        .edit_message(ctx, &thread.id, &first.id, &parts)
         .await
         .unwrap()
         .unwrap();
     assert!(edited.edited_at.is_some());
     let gone = db
-        .delete_message(ctx, &x, &thread.id, &first.id)
+        .delete_message(ctx, &thread.id, &first.id)
         .await
         .unwrap()
         .unwrap();
     assert!(gone.deleted && gone.parts.is_empty() && gone.seq == 1);
     assert!(
-        db.delete_message(ctx, &x, &thread.id, &first.id)
+        db.delete_message(ctx, &thread.id, &first.id)
             .await
             .unwrap()
             .is_none()
     );
     let page = db
-        .list_messages(ctx, &y, &thread.id, Window::Latest, 10)
+        .list_messages(ctx, &thread.id, Window::Latest, 10)
         .await
         .unwrap()
         .unwrap();
@@ -610,6 +340,12 @@ async fn only_the_author_edits_or_deletes_and_a_deleted_message_keeps_its_place(
         .unwrap()
         .unwrap();
     assert_eq!(posted.message.author, Author::Agent(agent.id.clone()));
+    // What an agent said is not a person's to change.
+    let denied = db
+        .edit_message(ctx, &thread.id, &posted.message.id, &parts)
+        .await
+        .unwrap_err();
+    assert!(matches!(denied, StoreError::Denied(_)));
     let stranger = AgentId::new("agt_stranger");
     assert!(
         db.post_agent_message(ctx, &thread.id, &stranger, said, None)
@@ -649,7 +385,7 @@ async fn only_the_author_edits_or_deletes_and_a_deleted_message_keeps_its_place(
         .unwrap();
     assert_eq!(tools.message.parts, parts);
     let page = db
-        .list_messages(ctx, &y, &thread.id, Window::Latest, 1)
+        .list_messages(ctx, &thread.id, Window::Latest, 1)
         .await
         .unwrap()
         .unwrap();
@@ -673,7 +409,7 @@ async fn imported_conversations_keep_their_order_and_a_second_run_adds_nothing()
     let test = TestDb::start(SCRATCH).await;
     let sides = TwoTenants::seed(&test.db).await;
     let (db, a, b) = (&test.db, &sides.a, &sides.b);
-    let owner = a.admin.account_id.clone();
+    let owner = self::owner(a);
     let agent = LegacyAgent {
         id: "p-1".to_owned(),
         name: "Old agent".to_owned(),
@@ -733,19 +469,11 @@ async fn imported_conversations_keep_their_order_and_a_second_run_adds_nothing()
             .await
             .unwrap();
     }
-    let viewer = Viewer {
-        account: owner,
-        admin: true,
-    };
-    let threads: Vec<Thread> = db
-        .list_threads(&a.ctx, &viewer, None, None, 50)
-        .await
-        .unwrap()
-        .items;
+    let threads: Vec<Thread> = db.list_threads(&a.ctx, None, None, 50).await.unwrap().items;
     assert_eq!(threads.len(), 2, "no duplicates after the second run");
     let dm = threads.iter().find(|t| t.kind == ThreadKind::Dm).unwrap();
     let page = db
-        .list_messages(&a.ctx, &viewer, &dm.id, Window::Latest, 10)
+        .list_messages(&a.ctx, &dm.id, Window::Latest, 10)
         .await
         .unwrap()
         .unwrap();
@@ -761,7 +489,7 @@ async fn imported_conversations_keep_their_order_and_a_second_run_adds_nothing()
         .unwrap();
     assert!(channel.origin.is_some());
     let page = db
-        .list_messages(&a.ctx, &viewer, &channel.id, Window::Latest, 10)
+        .list_messages(&a.ctx, &channel.id, Window::Latest, 10)
         .await
         .unwrap()
         .unwrap();
@@ -772,26 +500,12 @@ async fn imported_conversations_keep_their_order_and_a_second_run_adds_nothing()
         "the reactions are kept as a legacy part"
     );
 
-    // The people who manage the agent see the channel thread; others do not.
-    let outsider = peer(a);
+    // The other tenant has none of it.
     assert!(
-        db.thread(&a.ctx, &outsider, &channel.id)
-            .await
-            .unwrap()
-            .is_none()
-    );
-    assert!(
-        db.list_threads(&b.ctx, &member(b), None, None, 50)
+        db.list_threads(&b.ctx, None, None, 50)
             .await
             .unwrap()
             .items
             .is_empty()
-    );
-    let id = ThreadId::new(channel.id.as_str());
-    assert!(
-        db.thread_audience(&a.ctx, &id)
-            .await
-            .unwrap()
-            .contains(&a.admin.account_id)
     );
 }

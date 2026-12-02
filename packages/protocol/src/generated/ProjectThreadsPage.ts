@@ -6,7 +6,7 @@ import type { ThreadSummary } from "./ThreadSummary";
  */
 export type ProjectThreadsPage = { 
 /**
- * The threads of the project the caller sees, newest first.
+ * The threads of the project, newest first.
  */
 items: Array<ThreadSummary>, 
 /**
