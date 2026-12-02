@@ -13,7 +13,7 @@ use super::run::{Limits, run_plan};
 /// The example the tool's own description gives, which models will copy.
 #[tokio::test]
 async fn the_example_of_the_description_does_what_it_says() {
-    let spec = crate::plan_tools::use_tools_spec();
+    let spec = crate::tools::plan_tools::use_tools_spec();
     let example = spec.description.split("Example, ").nth(1).unwrap();
     let example = &example[example.find('{').unwrap()..];
     let world = World::default()

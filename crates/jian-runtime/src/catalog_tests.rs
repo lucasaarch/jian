@@ -30,7 +30,7 @@ fn spec(name: &str, description: &str, arguments: &[&str]) -> ToolSpec {
     }
 }
 
-const GITHUB: &[(&str, &str, &[&str])] = &[
+const ATLAS: &[(&str, &str, &[&str])] = &[
     (
         "list_pulls",
         "Lists a repository's pull requests (30 a page).",
@@ -43,12 +43,12 @@ const GITHUB: &[(&str, &str, &[&str])] = &[
     ),
     (
         "merge_pull",
-        "Merges a pull request. If GitHub refuses, the answer is GitHub's own reason (a failing check, a required review, a conflict).",
+        "Merges a pull request. If Atlas refuses, the answer is Atlas's own reason (a failing check, a required review, a conflict).",
         &["repo", "number", "method", "commit_title", "sha"],
     ),
     (
         "update_pull_branch",
-        "Merges the base branch into a pull request's branch. GitHub does it in the background; the pull request stays open.",
+        "Merges the base branch into a pull request's branch. Atlas does it in the background; the pull request stays open.",
         &["repo", "number"],
     ),
     (
@@ -96,7 +96,7 @@ const GITHUB: &[(&str, &str, &[&str])] = &[
     ),
 ];
 
-const LINEAR: &[(&str, &str, &[&str])] = &[
+const BEACON: &[(&str, &str, &[&str])] = &[
     (
         "list_issues",
         "Lists issues, newest first, a page at a time (pass `after` from the last page's endCursor). Filter by team (key or id), project, cycle, state name, label name, assignee (`me` or a user id) and a search text.",
@@ -124,7 +124,7 @@ const LINEAR: &[(&str, &str, &[&str])] = &[
     ("list_labels", "Lists the labels.", &["first", "after"]),
     (
         "get_workspace",
-        "Says which Linear workspace this account is.",
+        "Says which Beacon workspace this account is.",
         &[],
     ),
     (
@@ -174,23 +174,23 @@ const LINEAR: &[(&str, &str, &[&str])] = &[
 
 const OTHERS: &[(&str, &str, &str)] = &[
     (
-        "mcp__notion__API_post_search",
-        "mcp notion",
+        "mcp__ledger__API_post_search",
+        "mcp ledger",
         "Search pages and databases by title",
     ),
     (
-        "mcp__notion__createPage",
-        "mcp notion",
+        "mcp__ledger__createPage",
+        "mcp ledger",
         "Create a page in a workspace",
     ),
     (
-        "mcp__slack__send_message",
-        "mcp slack",
+        "mcp__pager__send_message",
+        "mcp pager",
         "Posts a message to a channel or a direct message",
     ),
     (
-        "mcp__slack__list_channels",
-        "mcp slack",
+        "mcp__pager__list_channels",
+        "mcp pager",
         "Lists the channels of the workspace",
     ),
     (
@@ -208,7 +208,7 @@ fn everything() -> Vec<(ToolSpec, Family)> {
         .filter_map(|name| standard.get(name))
         .map(|tool| (tool.spec(), tool.family()))
         .collect();
-    for (plugin, list) in [("github", GITHUB), ("linear", LINEAR)] {
+    for (plugin, list) in [("atlas", ATLAS), ("beacon", BEACON)] {
         all.extend(list.iter().map(|(name, text, arguments)| {
             let name = format!("{plugin}__acme__{name}");
             (
@@ -281,50 +281,50 @@ fn find(catalog: &ToolCatalog, query: &str) -> Vec<String> {
 fn a_tool_is_found_by_what_it_does() {
     let catalog = catalog();
     for (query, wanted) in [
-        ("comment on a GitHub issue", "github__acme__comment"),
-        ("comment on a Linear issue", "linear__acme__comment"),
-        ("create a github issue", "github__acme__create_issue"),
-        ("create a Linear ticket", "linear__acme__create_issue"),
-        ("merge a pull request", "github__acme__merge_pull"),
+        ("comment on a Atlas issue", "atlas__acme__comment"),
+        ("comment on a Beacon issue", "beacon__acme__comment"),
+        ("create a atlas issue", "atlas__acme__create_issue"),
+        ("create a Beacon ticket", "beacon__acme__create_issue"),
+        ("merge a pull request", "atlas__acme__merge_pull"),
         (
-            "list open pull requests on GitHub",
-            "github__acme__list_pulls",
+            "list open pull requests on Atlas",
+            "atlas__acme__list_pulls",
         ),
         (
             "approve or request changes on a pull request review",
-            "github__acme__review_pull",
+            "atlas__acme__review_pull",
         ),
         (
             "read a pull request with its checks",
-            "github__acme__get_pull",
+            "atlas__acme__get_pull",
         ),
         (
             "update the branch of a pull request with its base",
-            "github__acme__update_pull_branch",
+            "atlas__acme__update_pull_branch",
         ),
         (
-            "close a github issue as not planned",
-            "github__acme__close_issue",
+            "close a atlas issue as not planned",
+            "atlas__acme__close_issue",
         ),
-        ("search Linear issues by label", "linear__acme__list_issues"),
+        ("search Beacon issues by label", "beacon__acme__list_issues"),
         (
-            "move a Linear issue to In Progress",
-            "linear__acme__set_state",
+            "move a Beacon issue to In Progress",
+            "beacon__acme__set_state",
         ),
         (
-            "assign an issue to someone in Linear",
-            "linear__acme__assign",
+            "assign an issue to someone in Beacon",
+            "beacon__acme__assign",
         ),
-        ("linear workflow states", "linear__acme__list_states"),
-        ("list linear teams", "linear__acme__list_teams"),
-        ("milestones of a project", "linear__acme__list_milestones"),
+        ("beacon workflow states", "beacon__acme__list_states"),
+        ("list beacon teams", "beacon__acme__list_teams"),
+        ("milestones of a project", "beacon__acme__list_milestones"),
         (
-            "change the priority of a linear issue",
-            "linear__acme__update_issue",
+            "change the priority of a beacon issue",
+            "beacon__acme__update_issue",
         ),
-        ("send a Slack message", "mcp__slack__send_message"),
-        ("create a Notion page", "mcp__notion__createPage"),
-        ("search notion", "mcp__notion__API_post_search"),
+        ("send a Pager message", "mcp__pager__send_message"),
+        ("create a Ledger page", "mcp__ledger__createPage"),
+        ("search ledger", "mcp__ledger__API_post_search"),
         ("find errors in sentry", "mcp__sentry__find__errors"),
     ] {
         let found = find(&catalog, query);
@@ -401,14 +401,14 @@ fn the_answer_does_not_depend_on_the_order_the_tools_came_in() {
 #[test]
 fn an_exact_name_loads_that_tool_and_nothing_else() {
     let catalog = catalog();
-    let found = find(&catalog, "`linear__acme__assign`, github__acme__get_pull");
-    assert_eq!(found, ["linear__acme__assign", "github__acme__get_pull"]);
+    let found = find(&catalog, "`beacon__acme__assign`, atlas__acme__get_pull");
+    assert_eq!(found, ["beacon__acme__assign", "atlas__acme__get_pull"]);
     // Even as one of several needs, and loading what one call looks for once.
-    let input = json!({ "queries": ["linear__acme__assign", "assign a linear issue"] });
+    let input = json!({ "queries": ["beacon__acme__assign", "assign a beacon issue"] });
     let load = catalog.find(&input, &[]).unwrap().load;
     assert_eq!(
         load.iter()
-            .filter(|name| *name == "linear__acme__assign")
+            .filter(|name| *name == "beacon__acme__assign")
             .count(),
         1
     );
@@ -417,13 +417,13 @@ fn an_exact_name_loads_that_tool_and_nothing_else() {
 #[test]
 fn what_is_loaded_already_is_not_loaded_again() {
     let catalog = catalog();
-    let loaded = vec!["linear__acme__assign".to_owned()];
-    let input = json!({ "queries": ["linear__acme__assign"] });
+    let loaded = vec!["beacon__acme__assign".to_owned()];
+    let input = json!({ "queries": ["beacon__acme__assign"] });
     assert_eq!(
         catalog.find(&input, &loaded).unwrap(),
         Found {
             load: Vec::new(),
-            text: "Already loaded: linear__acme__assign.".to_owned()
+            text: "Already loaded: beacon__acme__assign.".to_owned()
         }
     );
 }
@@ -434,7 +434,7 @@ fn a_search_that_finds_nothing_says_what_there_is() {
     for query in ["xylophone", "the of and", "♪"] {
         let found = catalog.find(&json!({ "queries": [query] }), &[]).unwrap();
         assert!(found.load.is_empty(), "{query}: {found:?}");
-        assert!(found.text.contains("linear acme (13)"), "{}", found.text);
+        assert!(found.text.contains("beacon acme (13)"), "{}", found.text);
     }
     for input in [
         json!({}),
@@ -482,7 +482,7 @@ fn a_core_tool_is_never_hidden_nor_loaded() {
         assert!(!catalog.hides(name), "{name}");
         assert!(!find(&catalog, name).contains(&name.to_owned()), "{name}");
     }
-    assert!(catalog.hides("create_artifact") && catalog.hides("linear__acme__assign"));
+    assert!(catalog.hides("create_artifact") && catalog.hides("beacon__acme__assign"));
     // What is run by other means is found by search all the same.
     let best = catalog.search("run a shell command", 1);
     assert_eq!(best[0].name, "shell");
@@ -517,7 +517,7 @@ fn a_run_with_little_to_load_is_given_everything() {
 fn the_line_names_the_sets_and_counts_the_accounts() {
     let line = catalog().line().unwrap();
     assert!(
-        line.contains("later and schedules, artifacts, sharing artifacts, people, browser; github acme (11), linear acme (13), mcp notion (2)"),
+        line.contains("later and schedules, artifacts, sharing artifacts, people, browser; atlas acme (11), beacon acme (13), mcp ledger (2)"),
         "{line}"
     );
     assert!(line.len() < 400, "{line}");
@@ -541,11 +541,11 @@ fn the_line_names_the_sets_and_counts_the_accounts() {
 fn a_tool_in_one_line() {
     assert_eq!(
         signature(&spec(
-            "linear__acme__comment",
+            "beacon__acme__comment",
             "Adds a comment\n(Markdown) to an issue. More.",
             &["id", "body"]
         )),
-        "linear__acme__comment(body: string, id: string): Adds a comment (Markdown) to an issue"
+        "beacon__acme__comment(body: string, id: string): Adds a comment (Markdown) to an issue"
     );
     let full = ToolSpec {
         name: "t".to_owned(),

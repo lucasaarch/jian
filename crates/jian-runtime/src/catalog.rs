@@ -13,9 +13,9 @@ use jian_llm::{ToolCall, ToolSpec};
 use serde_json::{Value, json};
 
 use crate::doing::{apart, tells, with_doing};
-use crate::plan_tools::{USE_TOOLS, use_tools_spec};
 use crate::search::Index;
 use crate::tool::{Family, Tools};
+use crate::tools::plan_tools::{USE_TOOLS, use_tools_spec};
 
 /// The tool that finds and loads the others.
 pub(crate) const FIND: &str = "find_tools";
@@ -66,7 +66,7 @@ pub(crate) struct ToolCatalog {
     /// Whether the tools that are not core wait to be looked for.
     on_demand: bool,
     index: Index,
-    /// Whether requests carry [`USE_TOOLS`](crate::plan_tools::USE_TOOLS).
+    /// Whether requests carry [`USE_TOOLS`](crate::tools::plan_tools::USE_TOOLS).
     plans: bool,
 }
 
@@ -278,7 +278,7 @@ fn find_spec() -> ToolSpec {
     ToolSpec {
         name: FIND.to_owned(),
         description: "Finds and loads more of your tools. Say in English what you want to do \
-                      (\"comment on a GitHub issue\"), or give exact tool names. What matches is \
+                      (\"add a note to a task\"), or give exact tool names. What matches is \
                       loaded at once: call it in your next step, with the schema you are then \
                       given. It stays loaded in this conversation."
             .to_owned(),

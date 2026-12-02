@@ -3,9 +3,9 @@
 
 use jian_llm::{Part, TextBlock, ToolCall};
 
-use crate::ask_tools::ASK;
+use crate::tools::ask_tools::ASK;
 #[cfg(feature = "machines")]
-use crate::machine_tools::{USE_MACHINE, asks};
+use crate::tools::machine_tools::{USE_MACHINE, asks};
 
 /// One tool result of a step, as the model and the thread read it.
 pub(super) struct Answered {
