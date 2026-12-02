@@ -72,6 +72,8 @@ impl Plugin for Probe {
                         kind: "x".to_owned(),
                         payload: json!({}),
                         key: None,
+                        item: None,
+                        agent: None,
                     })
                     .await?;
                     Ok(String::new())
@@ -368,6 +370,8 @@ async fn a_context_opens_only_the_doors_the_plugin_declared() {
             kind: "x".to_owned(),
             payload: json!({}),
             key: None,
+            item: None,
+            agent: None,
         })
         .await,
         Err(PluginError::NotPermitted(Permission::Events))

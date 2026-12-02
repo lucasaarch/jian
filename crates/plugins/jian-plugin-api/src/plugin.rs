@@ -4,7 +4,8 @@ use futures_util::future::BoxFuture;
 use serde_json::Value;
 
 use crate::account::AccountRef;
-use crate::error::ToolError;
+use crate::connect::{ConnectContext, ConnectFinish, ConnectStart, Started};
+use crate::error::{PluginError, ToolError};
 use crate::host::AccountContext;
 #[cfg(feature = "webhook-routes")]
 use crate::route::{RouteDef, WebhookRequest};
@@ -22,6 +23,10 @@ pub enum Permission {
     Http,
     /// Put an event in the box of the agents that reach the account.
     Events,
+    /// Create accounts while connecting.
+    Accounts,
+    /// Take one-time claims, so work happens once however often the service repeats itself.
+    Claims,
 }
 
 /// How far an account is ready for a run: what [`Plugin::prepare`] would still do.
@@ -98,5 +103,39 @@ pub trait Plugin: Send + Sync {
         _request: &'a WebhookRequest,
     ) -> BoxFuture<'a, Result<(), ToolError>> {
         Box::pin(async { Ok(()) })
+    }
+
+    /// Starts connecting an account: remembers what it needs and says where the person goes. The
+    /// default answers [`PluginError::Unsupported`].
+    fn connect_start<'a>(
+        &'a self,
+        _ctx: &'a ConnectContext<'a>,
+        _request: ConnectStart,
+    ) -> BoxFuture<'a, Result<Started, PluginError>> {
+        Box::pin(async { Err(PluginError::Unsupported) })
+    }
+
+    /// Finishes connecting once the person is back: recalls what it kept and creates the
+    /// account. The default answers [`PluginError::Unsupported`].
+    fn connect_finish<'a>(
+        &'a self,
+        _ctx: &'a ConnectContext<'a>,
+        _request: ConnectFinish,
+    ) -> BoxFuture<'a, Result<AccountRef, PluginError>> {
+        Box::pin(async { Err(PluginError::Unsupported) })
+    }
+
+    /// The service's own id for the account a relay-verified request is for (matched against the
+    /// account config key `externalId`). The default knows none. Only with `webhook-routes`.
+    #[cfg(feature = "webhook-routes")]
+    fn external_id(&self, _request: &WebhookRequest) -> Option<String> {
+        None
+    }
+
+    /// The service's id for this delivery, so a repeat counts once. The default knows none. Only
+    /// with `webhook-routes`.
+    #[cfg(feature = "webhook-routes")]
+    fn delivery_id(&self, _request: &WebhookRequest) -> Option<String> {
+        None
     }
 }

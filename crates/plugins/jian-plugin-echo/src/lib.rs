@@ -22,7 +22,8 @@ use std::sync::Arc;
 
 use futures_util::future::BoxFuture;
 use jian_plugin_api::{
-    AccountContext, AccountRef, AgentEvent, Permission, Plugin, ToolDef, ToolError,
+    AccountContext, AccountRef, AgentEvent, ConnectContext, ConnectFinish, ConnectStart, HostError,
+    NewAccount, PendingConnect, Permission, Plugin, PluginError, Started, ToolDef, ToolError,
 };
 use serde_json::{Value, json};
 
@@ -62,7 +63,7 @@ impl Plugin for Echo {
     }
 
     fn permissions(&self) -> &'static [Permission] {
-        &[Permission::Secret, Permission::Events]
+        &[Permission::Secret, Permission::Events, Permission::Accounts]
     }
 
     fn tools(&self, _account: &AccountRef) -> Vec<ToolDef> {
@@ -115,12 +116,57 @@ impl Plugin for Echo {
                         kind: "noted".to_owned(),
                         payload: json!({ "text": text }),
                         key: None,
+                        item: None,
+                        agent: None,
                     })
                     .await?;
                     Ok(format!("noted on {}", ctx.account().name))
                 }
                 other => Err(ToolError::new(format!("no tool named `{other}`"))),
             }
+        })
+    }
+
+    fn connect_start<'a>(
+        &'a self,
+        ctx: &'a ConnectContext<'a>,
+        request: ConnectStart,
+    ) -> BoxFuture<'a, Result<Started, PluginError>> {
+        Box::pin(async move {
+            let open_url = format!("{}?handle=echo", request.return_to);
+            ctx.remember(PendingConnect {
+                account_ref: request.account_ref,
+                verifier: None,
+                return_to: request.return_to,
+                data: json!({ "name": request.name }),
+            })
+            .await?;
+            Ok(Started { open_url })
+        })
+    }
+
+    fn connect_finish<'a>(
+        &'a self,
+        ctx: &'a ConnectContext<'a>,
+        request: ConnectFinish,
+    ) -> BoxFuture<'a, Result<AccountRef, PluginError>> {
+        Box::pin(async move {
+            let pending = ctx.recall(&request.account_ref).await?.ok_or_else(|| {
+                HostError::Refused("no pending connect for this reference".to_owned())
+            })?;
+            let name = pending
+                .data
+                .get("name")
+                .and_then(Value::as_str)
+                .unwrap_or_default()
+                .to_owned();
+            ctx.create_account(NewAccount {
+                name,
+                kind: "token".to_owned(),
+                config: json!({}),
+                secret: None,
+            })
+            .await
         })
     }
 }

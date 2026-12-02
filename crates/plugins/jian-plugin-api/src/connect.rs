@@ -1,0 +1,137 @@
+//! The connect flow: how a plugin turns a person's "connect this service" into an account.
+//!
+//! The gateway starts it ([`Plugin::connect_start`](crate::Plugin::connect_start)), the person
+//! goes to the service (or the relay) and comes back, and the gateway finishes it
+//! ([`Plugin::connect_finish`](crate::Plugin::connect_finish)). Between the two, the plugin keeps
+//! what it needs in a [`PendingConnect`] that the host holds for a short time and hands back once.
+
+use futures_util::future::BoxFuture;
+use serde_json::Value;
+
+use crate::account::AccountRef;
+use crate::error::{HostError, PluginError};
+use crate::host::{HttpRequest, HttpResponse};
+use crate::plugin::Permission;
+use crate::secret::Secret;
+
+/// What the gateway tells a plugin when a person starts connecting.
+#[derive(Clone, Debug)]
+pub struct ConnectStart {
+    /// A fresh, unguessable reference for this attempt; it comes back in [`ConnectFinish`].
+    pub account_ref: String,
+    /// The name the person gave the account.
+    pub name: String,
+    /// Where the person returns to when the service is done, already checked by the gateway.
+    pub return_to: String,
+    /// The plugin's own settings the person filled in.
+    pub settings: Value,
+}
+
+/// Where the person goes next.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Started {
+    /// The address to open in the person's browser.
+    pub open_url: String,
+}
+
+/// What the gateway tells a plugin when the person comes back.
+#[derive(Clone, Debug)]
+pub struct ConnectFinish {
+    /// The reference from [`ConnectStart::account_ref`].
+    pub account_ref: String,
+    /// The one-time handle the relay gave in place of a code, when a relay is involved.
+    pub handle: Option<String>,
+    /// The rest of what came back (query parameters), as the plugin reads them.
+    pub params: Value,
+}
+
+/// What a plugin keeps between start and finish.
+#[derive(Debug)]
+pub struct PendingConnect {
+    /// The reference it is kept under.
+    pub account_ref: String,
+    /// A PKCE verifier or similar secret that must not leave the gateway.
+    pub verifier: Option<Secret>,
+    /// Where the person returns to.
+    pub return_to: String,
+    /// Anything else the plugin needs to finish. Never a secret.
+    pub data: Value,
+}
+
+/// An account a plugin asks the host to create when a connect finishes.
+#[derive(Debug)]
+pub struct NewAccount {
+    /// The name people see.
+    pub name: String,
+    /// One of the plugin's [`kinds`](crate::Plugin::kinds).
+    pub kind: String,
+    /// The plugin's settings for the account. Never a secret.
+    pub config: Value,
+    /// The account's secret, which the host puts in the vault.
+    pub secret: Option<Secret>,
+}
+
+/// What the host gives a plugin while it connects. `jian-server` implements it, bound to one
+/// tenant.
+pub trait ConnectHost: Send + Sync {
+    /// Creates the account and stores its secret in the vault.
+    fn create_account(&self, new: NewAccount) -> BoxFuture<'_, Result<AccountRef, HostError>>;
+
+    /// Keeps `pending` until it is recalled or expires.
+    fn remember(&self, pending: PendingConnect) -> BoxFuture<'_, Result<(), HostError>>;
+
+    /// The pending connect for `account_ref`, if it is still there. One-time: it deletes what it
+    /// returns, so a replayed finish finds nothing.
+    fn recall<'a>(
+        &'a self,
+        account_ref: &'a str,
+    ) -> BoxFuture<'a, Result<Option<PendingConnect>, HostError>>;
+
+    /// Sends a request and reads the answer.
+    fn http(&self, request: HttpRequest) -> BoxFuture<'_, Result<HttpResponse, HostError>>;
+}
+
+/// The doors a plugin may use while connecting: the host's, narrowed to the plugin's declared
+/// permissions.
+pub struct ConnectContext<'a> {
+    host: &'a dyn ConnectHost,
+    granted: &'static [Permission],
+}
+
+impl<'a> ConnectContext<'a> {
+    /// A context with the doors `granted` (the plugin's
+    /// [`permissions`](crate::Plugin::permissions)).
+    pub fn new(host: &'a dyn ConnectHost, granted: &'static [Permission]) -> Self {
+        Self { host, granted }
+    }
+
+    fn allow(&self, permission: Permission) -> Result<(), PluginError> {
+        if self.granted.contains(&permission) {
+            Ok(())
+        } else {
+            Err(PluginError::NotPermitted(permission))
+        }
+    }
+
+    /// Creates the account. Needs [`Permission::Accounts`].
+    pub async fn create_account(&self, new: NewAccount) -> Result<AccountRef, PluginError> {
+        self.allow(Permission::Accounts)?;
+        Ok(self.host.create_account(new).await?)
+    }
+
+    /// Keeps a pending connect for [`recall`](Self::recall).
+    pub async fn remember(&self, pending: PendingConnect) -> Result<(), PluginError> {
+        Ok(self.host.remember(pending).await?)
+    }
+
+    /// Takes the pending connect for `account_ref`; a second call finds `None`.
+    pub async fn recall(&self, account_ref: &str) -> Result<Option<PendingConnect>, PluginError> {
+        Ok(self.host.recall(account_ref).await?)
+    }
+
+    /// Sends an outbound request. Needs [`Permission::Http`].
+    pub async fn http(&self, request: HttpRequest) -> Result<HttpResponse, PluginError> {
+        self.allow(Permission::Http)?;
+        Ok(self.host.http(request).await?)
+    }
+}

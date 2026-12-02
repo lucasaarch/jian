@@ -215,6 +215,8 @@ impl GithubWebhookHandler {
                     kind: kind.to_owned(),
                     payload: notice.clone(),
                     key: Some(format!("gh:{delivery}:{}", link.thread)),
+                    item: None,
+                    agent: None,
                 };
                 told += self
                     .plugins
@@ -228,6 +230,8 @@ impl GithubWebhookHandler {
                 kind: kind.to_owned(),
                 payload: notice.clone(),
                 key: Some(format!("gh:{delivery}")),
+                item: None,
+                agent: None,
             };
             self.plugins
                 .emit(&db, &tenant, &account, None, event)

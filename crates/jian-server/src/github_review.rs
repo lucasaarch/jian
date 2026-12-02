@@ -61,6 +61,8 @@ pub(crate) async fn ask(
             "review:{}#{number}@{head_sha}",
             repo.to_ascii_lowercase()
         )),
+        item: None,
+        agent: None,
     };
     let written = plugins.emit(db, ctx, account, Some(agent), event).await;
     match written {

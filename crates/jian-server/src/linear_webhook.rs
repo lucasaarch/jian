@@ -199,6 +199,8 @@ impl LinearWebhookHandler {
                     kind: kind.to_owned(),
                     payload: notice.clone(),
                     key: Some(format!("lin:{delivery}:{}", link.thread)),
+                    item: None,
+                    agent: None,
                 };
                 told += self
                     .plugins
@@ -212,6 +214,8 @@ impl LinearWebhookHandler {
                 kind: kind.to_owned(),
                 payload: notice.clone(),
                 key: Some(format!("lin:{delivery}")),
+                item: None,
+                agent: None,
             };
             self.plugins
                 .emit(&db, &tenant, &account, None, event)

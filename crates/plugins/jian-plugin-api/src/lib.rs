@@ -22,9 +22,17 @@
 //! over stdio sits behind `mcp-stdio` in its own crate.
 //! The routes and webhooks a plugin declares (`RouteDef`, `WebhookRequest`, `Plugin::routes`,
 //! `Plugin::handle`) exist only with `webhook-routes`; products compose that capability only into
-//! editions that provide externally reachable ingress.
+//! editions that provide externally reachable ingress. Ingress is relay-verified: the Jian relay
+//! checks the service's signature and forwards the request ([`Verification::Relay`]), so a
+//! gateway holds no webhook secret.
+//!
+//! # Connecting
+//!
+//! A plugin declares its own connect flow ([`Plugin::connect_start`], [`Plugin::connect_finish`])
+//! through a [`ConnectContext`], so the gateway knows nothing of any one provider.
 
 mod account;
+mod connect;
 mod error;
 mod host;
 mod plugin;
@@ -35,11 +43,16 @@ mod secret;
 mod tool;
 
 pub use account::{AccountId, AccountRef, AgentId, Choice, Scope, ScopedAccount};
+pub use connect::{
+    ConnectContext, ConnectFinish, ConnectHost, ConnectStart, NewAccount, PendingConnect, Started,
+};
 pub use error::{HostError, PluginError, ToolError};
-pub use host::{AccountContext, AgentEvent, HttpRequest, HttpResponse, PluginHost, SecretChange};
+pub use host::{
+    AccountContext, AgentEvent, HttpRequest, HttpResponse, ItemRef, PluginHost, SecretChange,
+};
 pub use plugin::{Permission, Plugin, Readiness};
 pub use registry::{MAX_TOOL_NAME_CHARS, PluginRegistry, ResolvedTool, shadows};
 #[cfg(feature = "webhook-routes")]
-pub use route::{Encoding, HttpMethod, RouteDef, Verification, WebhookRequest};
+pub use route::{HttpMethod, RouteDef, Verification, WebhookRequest};
 pub use secret::Secret;
 pub use tool::ToolDef;

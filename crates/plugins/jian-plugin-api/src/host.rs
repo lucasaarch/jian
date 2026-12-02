@@ -3,7 +3,7 @@
 use futures_util::future::BoxFuture;
 use serde_json::Value;
 
-use crate::account::{AccountId, AccountRef};
+use crate::account::{AccountId, AccountRef, AgentId};
 use crate::error::{HostError, PluginError};
 use crate::plugin::Permission;
 use crate::secret::Secret;
@@ -42,6 +42,23 @@ pub struct AgentEvent {
     pub payload: Value,
     /// A key that makes the same event count once, even if the service sends it twice.
     pub key: Option<String>,
+    /// The issue or pull request it is about, so the host can route it to the agent that works
+    /// on it.
+    pub item: Option<ItemRef>,
+    /// The agent it is addressed to, when the plugin knows; `None` goes to every agent that
+    /// reaches the account.
+    pub agent: Option<AgentId>,
+}
+
+/// An item of a service an event is about (a pull request, an issue).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ItemRef {
+    /// What it is, in the plugin's words (`pull_request`, `issue`).
+    pub kind: String,
+    /// Where it lives (`owner/repo`, a team key).
+    pub scope: String,
+    /// Its number in that scope.
+    pub number: u64,
 }
 
 /// What [`PluginHost::update_secret`] runs under the secret's lock: the current secret in, the new
@@ -81,6 +98,21 @@ pub trait PluginHost: Send + Sync {
         account: &'a AccountId,
         event: AgentEvent,
     ) -> BoxFuture<'a, Result<(), HostError>>;
+
+    /// Takes the claim `key` for the account, once: `true` for the first caller, `false` while
+    /// the claim is held. The default refuses, for hosts that keep no claims.
+    fn claim_once<'a>(
+        &'a self,
+        _account: &'a AccountId,
+        _key: &'a str,
+    ) -> BoxFuture<'a, Result<bool, HostError>> {
+        Box::pin(async { Err(HostError::Refused("claims are not supported".to_owned())) })
+    }
+
+    /// Gives the claim `key` back, so that a retry may take it again.
+    fn release_claim<'a>(&'a self, _account: &'a AccountId, _key: &'a str) -> BoxFuture<'a, ()> {
+        Box::pin(async {})
+    }
 }
 
 /// The one account a plugin call runs for, and the doors it may use: the host's, narrowed to the
@@ -148,5 +180,20 @@ impl<'a> AccountContext<'a> {
     pub async fn emit(&self, event: AgentEvent) -> Result<(), PluginError> {
         self.allow(Permission::Events)?;
         Ok(self.host.emit(&self.account.id, event).await?)
+    }
+
+    /// Takes the claim `key` for this account once (`true`), so that work done on a service's
+    /// say-so happens once. Needs [`Permission::Claims`].
+    pub async fn claim_once(&self, key: &str) -> Result<bool, PluginError> {
+        self.allow(Permission::Claims)?;
+        Ok(self.host.claim_once(&self.account.id, key).await?)
+    }
+
+    /// Gives the claim `key` back after the work failed. Needs [`Permission::Claims`]; without
+    /// it, nothing happens.
+    pub async fn release_claim(&self, key: &str) {
+        if self.allow(Permission::Claims).is_ok() {
+            self.host.release_claim(&self.account.id, key).await;
+        }
     }
 }

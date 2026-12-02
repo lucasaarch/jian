@@ -24,6 +24,9 @@ pub enum PluginError {
     /// The account has no secret stored.
     #[error("the account has no secret stored")]
     NoSecret,
+    /// The plugin has no such flow (it did not implement what was asked).
+    #[error("the plugin does not support this")]
+    Unsupported,
     /// The host failed or refused.
     #[error(transparent)]
     Host(#[from] HostError),
