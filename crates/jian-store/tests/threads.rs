@@ -406,7 +406,7 @@ async fn imported_conversations_keep_their_order_and_a_second_run_adds_nothing()
     let chat = LegacyThread {
         id: "s-2".to_owned(),
         chat: Some(LegacyChat {
-            channel: "whatsapp".to_owned(),
+            channel: "fakechat".to_owned(),
             chat_id: "5511999990000".to_owned(),
             title: Some("Ana".to_owned()),
         }),
@@ -488,7 +488,7 @@ async fn a_message_someone_outside_wrote_is_neither_edited_nor_deleted_here() {
     let thread = db.create_thread(ctx, &dm(&agent)).await.unwrap().unwrap();
     let said = MessageParts::text("hi from outside").unwrap();
     let theirs = db
-        .post_external_message(ctx, &thread.id, ("whatsapp:+15550100", "Ana"), said, None)
+        .post_external_message(ctx, &thread.id, ("fakechat:+15550100", "Ana"), said, None)
         .await
         .unwrap()
         .unwrap()

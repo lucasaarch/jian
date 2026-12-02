@@ -21,9 +21,12 @@ use jian_store::{
 };
 use jian_testkit::{Side, TestDb, TwoTenants};
 
-const OWNER: &str = "5511900000001@s.whatsapp.net";
-const STRANGER: &str = "5511900000002@s.whatsapp.net";
-const FRIEND: &str = "5511900000003@s.whatsapp.net";
+/// The name the tests give a chat channel; the store only checks that it is shaped like one.
+const FAKE_KIND: &str = "fakechat";
+const OTHER_KIND: &str = "otherchat";
+const OWNER: &str = "5511900000001@fakechat.test";
+const STRANGER: &str = "5511900000002@fakechat.test";
+const FRIEND: &str = "5511900000003@fakechat.test";
 const SESSION_KEY: &str = "SESSION-KEY-never-printed-0123456789";
 
 struct Rig {
@@ -43,7 +46,7 @@ async fn agent(db: &Database, side: &Side, name: &str) -> AgentId {
 }
 
 async fn account(db: &Database, side: &Side, agent: &AgentId) -> ChannelAccount {
-    db.create_channel_account(&side.ctx, agent, "whatsapp", Some(OWNER))
+    db.create_channel_account(&side.ctx, agent, FAKE_KIND, Some(OWNER))
         .await
         .unwrap()
 }
@@ -133,7 +136,7 @@ async fn an_unknown_sender_is_a_stranger_never_a_contact_and_the_first_time_is_m
 }
 
 async fn thread_of(db: &Database, a: &Side, acct: &ChannelAccount, chat: &str) -> ThreadId {
-    db.open_channel_thread(&a.ctx, acct, chat, "whatsapp: Someone", (chat, "Someone"))
+    db.open_channel_thread(&a.ctx, acct, chat, "fakechat: Someone", (chat, "Someone"))
         .await
         .unwrap()
 }
@@ -215,7 +218,7 @@ async fn what_a_known_person_and_the_creator_write_is_in_the_chats_thread_in_ord
         &pear,
         "Friend",
         PersonRole::Known,
-        &[Identity::new("whatsapp", FRIEND)],
+        &[Identity::new(FAKE_KIND, FRIEND)],
         by,
     )
     .await
@@ -263,8 +266,8 @@ async fn a_blocked_person_stays_silent_and_a_person_added_without_a_message_talk
     let acct = account(db, a, &pear).await;
     // Neither of them ever wrote: the creator added them.
     let by = "owner";
-    let friend = Identity::new("whatsapp", FRIEND);
-    let foe = Identity::new("whatsapp", STRANGER);
+    let friend = Identity::new(FAKE_KIND, FRIEND);
+    let foe = Identity::new(FAKE_KIND, STRANGER);
     db.create_person(&a.ctx, &pear, "Friend", PersonRole::Known, &[friend], by)
         .await
         .unwrap();
@@ -328,9 +331,9 @@ async fn the_same_person_is_recognised_on_two_channels() {
     let db = &rig.test.db;
     let a = &rig.tenants.a;
     let pear = agent(db, a, "pear").await;
-    let whatsapp = account(db, a, &pear).await;
-    let telegram = db
-        .create_channel_account(&a.ctx, &pear, "telegram", Some("1"))
+    let first = account(db, a, &pear).await;
+    let second = db
+        .create_channel_account(&a.ctx, &pear, OTHER_KIND, Some("1"))
         .await
         .unwrap();
     let ana = db
@@ -340,15 +343,15 @@ async fn the_same_person_is_recognised_on_two_channels() {
             "Ana",
             PersonRole::Known,
             &[
-                Identity::new("whatsapp", FRIEND),
-                Identity::new("telegram", "77"),
+                Identity::new(FAKE_KIND, FRIEND),
+                Identity::new(OTHER_KIND, "77"),
             ],
             "owner",
         )
         .await
         .unwrap();
 
-    for (acct, from) in [(&whatsapp, FRIEND), (&telegram, "77")] {
+    for (acct, from) in [(&first, FRIEND), (&second, "77")] {
         let got = receive(db, &a.ctx, acct, &said("m1", from, "oi"))
             .await
             .unwrap();
@@ -365,7 +368,7 @@ async fn the_same_person_is_recognised_on_two_channels() {
 
 #[tokio::test]
 async fn a_new_identity_for_a_person_is_linked_only_when_the_creator_confirms() {
-    const NEW: &str = "5511900000009@s.whatsapp.net";
+    const NEW: &str = "5511900000009@fakechat.test";
     let rig = Rig::new().await;
     let db = &rig.test.db;
     let a = &rig.tenants.a;
@@ -377,12 +380,12 @@ async fn a_new_identity_for_a_person_is_linked_only_when_the_creator_confirms() 
             &pear,
             "Ana",
             PersonRole::Known,
-            &[Identity::new("whatsapp", FRIEND)],
+            &[Identity::new(FAKE_KIND, FRIEND)],
             "owner",
         )
         .await
         .unwrap();
-    let new = Identity::new("whatsapp", NEW);
+    let new = Identity::new(FAKE_KIND, NEW);
     let asked = db
         .request_identity_link(&a.ctx, &pear, &ana.id, &new, "run:test")
         .await
@@ -397,7 +400,7 @@ async fn a_new_identity_for_a_person_is_linked_only_when_the_creator_confirms() 
         .unwrap()
         .unwrap();
     assert!(!twice.created && twice.request.code == code);
-    let held = Identity::new("whatsapp", FRIEND);
+    let held = Identity::new(FAKE_KIND, FRIEND);
     assert!(
         db.request_identity_link(&a.ctx, &pear, &ana.id, &held, "run:test")
             .await
@@ -525,7 +528,7 @@ async fn one_tenants_account_is_invisible_to_the_other() {
                 .is_none()
         );
         assert!(
-            db.create_channel_account(&actor.ctx, &owner, "whatsapp", None)
+            db.create_channel_account(&actor.ctx, &owner, FAKE_KIND, None)
                 .await
                 .is_err()
         );
@@ -541,7 +544,7 @@ async fn an_agent_never_sends_from_another_agents_account() {
     let plum = agent(db, a, "plum").await;
     let pears = account(db, a, &pear).await;
     let plums = account(db, a, &plum).await;
-    let channel = FakeChannel::new(ChannelKind::Whatsapp);
+    let channel = FakeChannel::new(ChannelKind::new(FAKE_KIND));
     channel.connect(PairingMethod::Resume).await.unwrap();
 
     let Intake::Delivered { thread, .. } = receive(db, &a.ctx, &pears, &said("m1", OWNER, "hello"))

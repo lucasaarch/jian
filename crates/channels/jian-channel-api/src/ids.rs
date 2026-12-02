@@ -35,7 +35,7 @@ macro_rules! id {
 }
 
 id! {
-    /// A conversation on the provider: one person, or a group. For `WhatsApp` the chat's JID.
+    /// A conversation on the provider: one person, or a group, in the provider's own words.
     ChatId
 }
 id! {

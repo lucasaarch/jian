@@ -4,8 +4,8 @@ use serde::{Deserialize, Serialize};
 
 use crate::ids::{ChatId, MediaRef, MessageId, ParticipantId};
 
-/// The most bytes one attachment may carry, in either direction. `WhatsApp`'s own ceiling is 16 MB;
-/// a channel with a lower one refuses sooner with [`ChannelError::MediaTooLarge`](crate::ChannelError).
+/// The most bytes one attachment may carry, in either direction. A channel whose provider has a lower
+/// ceiling refuses sooner with [`ChannelError::MediaTooLarge`](crate::ChannelError).
 pub const MAX_MEDIA_BYTES: usize = 16 * 1024 * 1024;
 
 /// Whether a chat is one person or a group.

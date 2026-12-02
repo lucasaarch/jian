@@ -5,8 +5,8 @@
  */
 export type IdentityRequest = { 
 /**
- * `whatsapp`, `telegram`, `discord`, `slack`, `teams` or `jian`. On Telegram the bot only
- * writes to someone who already sent it `/start`.
+ * A registered channel's name, or `jian`. A channel may say more about how it addresses
+ * someone; the tool descriptions an agent reads carry it.
  */
 channel: string, 
 /**

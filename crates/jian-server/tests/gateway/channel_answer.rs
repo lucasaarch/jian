@@ -16,7 +16,7 @@ use jian_testkit::{FakeExecutor, FakeMachineScript, FakeProvider, TwoTenants, sa
 use serde_json::json;
 
 use super::channel_hub::{NUMBER, Rig, eventually, hub, quick};
-use super::support::Gateway;
+use super::support::{FAKE_KIND, Gateway};
 
 /// Every tenant gets the same scripted model.
 struct Scripted(Arc<FakeProvider>);
@@ -55,7 +55,7 @@ impl Chat {
         let gateway = Gateway::start(jian_server::Settings::default()).await;
         let tenants = TwoTenants::seed(&gateway.db).await;
         let rig = Rig::new(&gateway, &tenants).await;
-        let fake = FakeChannel::new(ChannelKind::Whatsapp);
+        let fake = FakeChannel::new(ChannelKind::new(FAKE_KIND));
         let hub = hub(&gateway, quick(), &fake);
         assert_eq!(hub.reconcile().await.unwrap(), 1);
         eventually("the connection", async || fake.connections().len() == 1).await;
@@ -77,7 +77,7 @@ impl Chat {
                 ctx,
                 &self.rig.account,
                 NUMBER,
-                "whatsapp: ana",
+                "fakechat: ana",
                 ("ana", "Ana"),
             )
             .await

@@ -5,7 +5,7 @@ use futures_util::future::BoxFuture;
 use crate::ChannelError;
 
 /// A small key-value store the gateway gives a channel for its session: the identity keys,
-/// ratchets and pre-keys a provider like `WhatsApp` has to remember between runs.
+/// ratchets and pre-keys a provider with end-to-end encryption has to remember between runs.
 ///
 /// Everything in it is secret. The gateway backs it with its vault, so a value is encrypted at
 /// rest, bound to the account it belongs to and never written to a plain column or a file. A

@@ -28,9 +28,11 @@ const CAPABILITY_ROUTES: &[(&str, bool)] = &[
     ("/v1/agents/{id}/channels", cfg!(feature = "channels")),
     ("/v1/public/channels/", cfg!(feature = "channel-webhooks")),
     (
-        "/v1/public/slack/events",
-        cfg!(feature = "slack-events-api"),
+        "/v1/public/channel-events/",
+        cfg!(feature = "channel-webhooks"),
     ),
+    ("/v1/public/channel-callback/", cfg!(feature = "channels")),
+    ("/v1/channels/{id}/connect", cfg!(feature = "channels")),
     ("/v1/machines/connect", cfg!(feature = "machines")),
     (
         "/v1/threads/{id}/agents/{agent_id}/machine",

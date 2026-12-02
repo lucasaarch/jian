@@ -3,12 +3,14 @@
 //! An installation is one Slack workspace. Its bot token is read from the encrypted
 //! [`jian_channel_api::SessionStore`]; the signing secret and Socket Mode app token belong to the
 //! Slack app and are supplied as gateway configuration. A public URL selects Events API delivery;
-//! otherwise the channel connects with Socket Mode.
+//! otherwise the channel connects with Socket Mode. [`SlackProvider`] is what the binary
+//! registers: it also carries the workspace install and the shared Events API URL.
 
 mod api;
 mod channel;
 mod oauth;
 mod outbound;
+mod provider;
 mod signature;
 mod socket;
 mod wire;
@@ -19,6 +21,11 @@ use zeroize::Zeroizing;
 
 pub use channel::SlackChannel;
 pub use oauth::SlackInstallation;
+pub use provider::SlackProvider;
+
+/// The name Slack is registered under, as a channel. The Slack plugin, which acts as a person,
+/// is registered separately and shares nothing with it.
+pub const KIND: &str = "slack";
 
 /// Slack app credentials and endpoints shared by the app's workspace installations.
 #[derive(Clone)]

@@ -9,7 +9,7 @@ export type ThreadOrigin = {
  */
 agentId: string, 
 /**
- * `whatsapp`, `telegram`, `email`.
+ * The channel's registered name, or `email`.
  */
 channel: string, 
 /**

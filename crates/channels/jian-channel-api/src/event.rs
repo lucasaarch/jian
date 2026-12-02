@@ -80,7 +80,7 @@ pub enum ChannelEvent {
     /// Linking worked. `account` is the provider's id for the account that was linked, which the
     /// caller compares with the one it expected: a different phone is a different account.
     Paired {
-        /// The linked account's id on the provider (for `WhatsApp`, its JID).
+        /// The linked account's id on the provider (a phone-linked provider's JID, a workspace id).
         account: String,
     },
     /// A message arrived, or one the account sent from another device.

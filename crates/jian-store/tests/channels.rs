@@ -26,13 +26,13 @@ async fn the_first_number_sticks_until_the_account_is_disconnected() {
     let db = &test.db;
     let bot = agent(db, &side).await;
     let made = db
-        .create_channel_account(&side.ctx, &bot, "whatsapp", None)
+        .create_channel_account(&side.ctx, &bot, "fakechat", None)
         .await
         .unwrap();
     assert_eq!(made.status, ChannelStatus::NeedsPairing);
     // One account per agent and provider.
     assert!(
-        db.create_channel_account(&side.ctx, &bot, "whatsapp", None)
+        db.create_channel_account(&side.ctx, &bot, "fakechat", None)
             .await
             .is_err()
     );
@@ -67,7 +67,7 @@ async fn an_unknown_sender_stays_unknown_and_the_owner_number_is_the_creator() {
     let db = &test.db;
     let bot = agent(db, &side).await;
     let acct = db
-        .create_channel_account(&side.ctx, &bot, "whatsapp", Some("999@s"))
+        .create_channel_account(&side.ctx, &bot, "fakechat", Some("999@s"))
         .await
         .unwrap();
 
@@ -91,7 +91,7 @@ async fn the_old_jians_account_comes_over_once_and_asks_to_be_paired_again() {
     let legacy = LegacyChannelAccount {
         legacy_id: "old-1".to_owned(),
         agent: bot.clone(),
-        provider: "whatsapp".to_owned(),
+        provider: "fakechat".to_owned(),
         owner_address: Some("999@s".to_owned()),
         approved: vec![("444@s".to_owned(), Some("Bia".to_owned()))],
         token: None,

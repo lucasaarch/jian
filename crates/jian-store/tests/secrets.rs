@@ -324,7 +324,7 @@ async fn a_dump_of_every_table_shows_no_secret_and_no_data_key() {
     let db = database(&server, Arc::clone(&keys)).await;
     for name in ["alpha", "beta"] {
         let ctx = tenant(&db, name).await;
-        for owner in ["provider:openai", "channel:telegram"] {
+        for owner in ["provider:openai", "channel:fakechat"] {
             db.vault()
                 .put(&ctx, owner, &Secret::new(MARKER))
                 .await
@@ -355,7 +355,7 @@ async fn a_dump_of_every_table_shows_no_secret_and_no_data_key() {
     }
     // The dump is not vacuous: the rows are in it, as ciphertext.
     assert!(tables.iter().any(|(_, table)| table == "tenant_keys"));
-    assert!(dump.contains("provider:openai") && dump.contains("channel:telegram"));
+    assert!(dump.contains("provider:openai") && dump.contains("channel:fakechat"));
 
     let hex = |bytes: &[u8]| {
         bytes.iter().fold(String::new(), |mut text, byte| {

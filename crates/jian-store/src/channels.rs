@@ -1,4 +1,4 @@
-//! Chat channel accounts (`WhatsApp` and the like). A chat's thread is a thread of kind
+//! Chat channel accounts. A chat's thread is a thread of kind
 //! `channel`.
 //!
 //! An account belongs to one agent, and a person sees it when they see the agent. The session's
@@ -64,7 +64,7 @@ pub struct ChannelAccount {
     pub id: ChannelAccountId,
     /// The agent whose number it is.
     pub agent: AgentId,
-    /// `whatsapp`, `telegram`...
+    /// The channel's registered name.
     pub provider: String,
     /// Where it stands.
     pub status: ChannelStatus,
@@ -74,7 +74,7 @@ pub struct ChannelAccount {
     pub owner_address: Option<String>,
 }
 
-/// An account of the old Jian, as far as it can come over: no session but a Telegram bot's
+/// An account of the old Jian, as far as it can come over: no session but a bot
 /// token, and who may talk and which conversation each chat was.
 #[derive(Debug)]
 pub struct LegacyChannelAccount {
@@ -88,7 +88,7 @@ pub struct LegacyChannelAccount {
     pub owner_address: Option<String>,
     /// People who were approved: address and name.
     pub approved: Vec<(String, Option<String>)>,
-    /// A Telegram bot's token, opened from the old vault. It is put in the new account's session
+    /// A bot's token, opened from the old vault. It is put in the new account's session
     /// only when the account is made by this call, so a later run never brings back a token the
     /// person has since replaced or wiped.
     pub token: Option<Secret>,
@@ -140,14 +140,39 @@ fn unique_or(action: &'static str) -> impl FnOnce(sqlx::Error) -> StoreError {
 }
 
 impl Database {
-    /// Makes an account for an agent. One agent has one account per provider,
-    /// except Slack, which has one account per workspace installation. It starts as `needs_pairing`.
+    /// Makes an account for an agent, which may hold one account on the channel. It starts as
+    /// `needs_pairing`.
     pub async fn create_channel_account(
         &self,
         ctx: &TenantCtx,
         agent: &AgentId,
         provider: &str,
         owner_address: Option<&str>,
+    ) -> Result<ChannelAccount, StoreError> {
+        self.insert_channel_account(ctx, agent, provider, owner_address, false)
+            .await
+    }
+
+    /// Makes an account on a channel that lets an agent hold several, each at its own address
+    /// (see `channel_accounts_by_address`). It starts as `needs_pairing`.
+    pub async fn create_multi_channel_account(
+        &self,
+        ctx: &TenantCtx,
+        agent: &AgentId,
+        provider: &str,
+        owner_address: Option<&str>,
+    ) -> Result<ChannelAccount, StoreError> {
+        self.insert_channel_account(ctx, agent, provider, owner_address, true)
+            .await
+    }
+
+    async fn insert_channel_account(
+        &self,
+        ctx: &TenantCtx,
+        agent: &AgentId,
+        provider: &str,
+        owner_address: Option<&str>,
+        multi_account: bool,
     ) -> Result<ChannelAccount, StoreError> {
         const ACTION: &str = "create a channel account";
         if !self.live_agent(ctx, agent).await? {
@@ -156,13 +181,14 @@ impl Database {
         let id = ChannelAccountId::new(random_id("cha_")?);
         let mut tx = self.begin(ctx).await?;
         let row: Row = sqlx::query_as(AssertSqlSafe(format!(
-            "INSERT INTO channel_accounts (id, agent_id, provider, owner_address) \
-             VALUES ($1, $2, $3, $4) RETURNING {COLUMNS}"
+            "INSERT INTO channel_accounts (id, agent_id, provider, owner_address, multi_account) \
+             VALUES ($1, $2, $3, $4, $5) RETURNING {COLUMNS}"
         )))
         .bind(id.as_str())
         .bind(agent.as_str())
         .bind(provider)
         .bind(owner_address)
+        .bind(multi_account)
         .fetch_one(&mut *tx)
         .await
         .map_err(unique_or(ACTION))?;
@@ -204,23 +230,24 @@ impl Database {
         Ok(rows.into_iter().map(Row::account).collect())
     }
 
-    /// The Slack installations of one workspace, within this tenant.
-    pub async fn slack_accounts_in_workspace(
+    /// The accounts of `provider` linked at `address`, within this tenant: what a delivery for
+    /// that address fans out to.
+    pub async fn channel_accounts_by_address(
         &self,
         ctx: &TenantCtx,
+        provider: &str,
         address: &str,
     ) -> Result<Vec<ChannelAccount>, StoreError> {
         let mut tx = self.begin(ctx).await?;
         let rows: Vec<Row> = sqlx::query_as(AssertSqlSafe(format!(
             "SELECT {COLUMNS} FROM channel_accounts \
-             WHERE provider = 'slack' AND provider_address = $1 ORDER BY seq"
+             WHERE provider = $1 AND provider_address = $2 ORDER BY seq"
         )))
+        .bind(provider)
         .bind(address)
         .fetch_all(&mut *tx)
         .await
-        .map_err(StoreError::query(
-            "find channel accounts in a provider workspace",
-        ))?;
+        .map_err(StoreError::query("find channel accounts at an address"))?;
         Ok(rows.into_iter().map(Row::account).collect())
     }
 

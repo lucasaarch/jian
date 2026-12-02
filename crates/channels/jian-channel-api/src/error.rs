@@ -43,6 +43,12 @@ pub enum ChannelError {
     /// The session store failed. The text never holds key material.
     #[error("the session store failed: {0}")]
     Store(String),
+    /// This gateway has no credentials for the channel (an app registration that was not set up).
+    #[error("this gateway is not set up for that channel")]
+    NotConfigured,
+    /// A delivery over the size the gateway queues.
+    #[error("the delivery is too large")]
+    TooLarge,
     /// The channel was shut down, and its event stream ended.
     #[error("the channel is closed")]
     Closed,

@@ -11,8 +11,9 @@ use futures_util::stream::{self, BoxStream, StreamExt};
 use tokio::sync::broadcast;
 
 use crate::{
-    Channel, ChannelError, ChannelEvent, ChannelKind, ChatId, ConnectionState, Disconnect, Group,
-    MediaRef, MessageId, OutboundMessage, PairingMethod, PairingPrompt, Reaction, SentMessage,
+    Channel, ChannelConnect, ChannelError, ChannelEvent, ChannelKind, ChannelProvider, ChannelSpec,
+    ChannelWebhook, ChatId, ConnectionState, Disconnect, Group, MediaRef, MessageId,
+    OutboundMessage, PairingMethod, PairingPrompt, Reaction, SentMessage, SessionStore,
 };
 
 #[derive(Default)]
@@ -106,7 +107,7 @@ impl FakeChannel {
 
 impl Channel for FakeChannel {
     fn kind(&self) -> ChannelKind {
-        self.kind
+        self.kind.clone()
     }
 
     fn state(&self) -> ConnectionState {
@@ -211,5 +212,80 @@ impl Channel for FakeChannel {
             Ok(())
         }
         .boxed()
+    }
+}
+
+/// How a [`FakeProvider`] makes the channel of an account.
+type Opener = Box<dyn Fn(Arc<dyn SessionStore>) -> Option<Arc<dyn Channel>> + Send + Sync>;
+
+/// A [`ChannelProvider`] for tests: a spec, a function that makes each account's channel, and
+/// optionally a connect flow and a shared webhook.
+pub struct FakeProvider {
+    spec: ChannelSpec,
+    opener: Opener,
+    connect: Option<Arc<dyn ChannelConnect>>,
+    webhook: Option<Arc<dyn ChannelWebhook>>,
+}
+
+impl FakeProvider {
+    /// A provider that opens `opener`'s channels, declaring `spec`.
+    pub fn new(
+        spec: ChannelSpec,
+        opener: impl Fn(Arc<dyn SessionStore>) -> Arc<dyn Channel> + Send + Sync + 'static,
+    ) -> Self {
+        Self {
+            spec,
+            opener: Box::new(move |store| Some(opener(store))),
+            connect: None,
+            webhook: None,
+        }
+    }
+
+    /// A provider that is registered but cannot open a channel, as a build whose app was never
+    /// set up.
+    pub fn unavailable(spec: ChannelSpec) -> Self {
+        Self {
+            spec,
+            opener: Box::new(|_| None),
+            connect: None,
+            webhook: None,
+        }
+    }
+
+    /// A provider whose every account is `channel` (they share its state).
+    pub fn sharing(spec: ChannelSpec, channel: FakeChannel) -> Self {
+        Self::new(spec, move |_| Arc::new(channel.clone()))
+    }
+
+    /// Gives it a connect flow.
+    #[must_use]
+    pub fn with_connect(mut self, connect: Arc<dyn ChannelConnect>) -> Self {
+        self.connect = Some(connect);
+        self
+    }
+
+    /// Gives it a shared webhook.
+    #[must_use]
+    pub fn with_webhook(mut self, webhook: Arc<dyn ChannelWebhook>) -> Self {
+        self.webhook = Some(webhook);
+        self
+    }
+}
+
+impl ChannelProvider for FakeProvider {
+    fn spec(&self) -> &ChannelSpec {
+        &self.spec
+    }
+
+    fn open(&self, store: Arc<dyn SessionStore>) -> Option<Arc<dyn Channel>> {
+        (self.opener)(store)
+    }
+
+    fn connect(&self) -> Option<&dyn ChannelConnect> {
+        self.connect.as_deref()
+    }
+
+    fn webhook(&self) -> Option<&dyn ChannelWebhook> {
+        self.webhook.as_deref()
     }
 }

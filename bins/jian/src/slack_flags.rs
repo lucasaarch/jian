@@ -62,7 +62,7 @@ impl SlackFlags {
         let app_token = nonempty(self.app_token.as_deref());
         let redirect_uri = nonempty(self.redirect_uri.as_deref())
             .map(str::to_owned)
-            .or_else(|| public_url.map(PublicUrl::slack_oauth_callback));
+            .or_else(|| public_url.and_then(|url| url.channel_callback(jian_channel_slack::KIND)));
 
         if client_id.is_some() != client_secret.is_some() {
             anyhow::bail!("JIAN_SLACK_CLIENT_ID and JIAN_SLACK_CLIENT_SECRET must be set together");

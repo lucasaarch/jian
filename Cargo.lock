@@ -2669,12 +2669,16 @@ dependencies = [
  "jian-store",
  "jian-testkit",
  "jiff 1.0.3",
+ "reqwest",
+ "ring",
  "serde_json",
  "tempfile",
  "tokio",
  "tokio-util",
  "tracing",
  "tracing-subscriber",
+ "url",
+ "whatsapp-rust",
 ]
 
 [[package]]
@@ -2704,8 +2708,10 @@ dependencies = [
  "futures-util",
  "jian-channel-api",
  "serde",
+ "serde_json",
  "thiserror 2.0.21",
  "tokio",
+ "zeroize",
 ]
 
 [[package]]
@@ -3063,8 +3069,6 @@ dependencies = [
  "include_dir",
  "jian-browser",
  "jian-channel-api",
- "jian-channel-slack",
- "jian-channel-whatsapp",
  "jian-core",
  "jian-exec",
  "jian-llm",
@@ -3094,7 +3098,6 @@ dependencies = [
  "tower-http",
  "tracing",
  "url",
- "whatsapp-rust",
  "zip",
 ]
 

@@ -24,7 +24,10 @@ mod wire;
 use std::sync::Arc;
 use std::time::Duration;
 
-use jian_channel_api::{Backoff, Channel, SessionStore};
+use jian_channel_api::{
+    Backoff, Channel, ChannelKind, ChannelProvider, ChannelSpec, CredentialSpec, IngressSpec,
+    SessionStore,
+};
 
 pub use channel::TelegramChannel;
 
@@ -53,4 +56,49 @@ impl Default for TelegramConfig {
 #[must_use]
 pub fn open(store: Arc<dyn SessionStore>, config: TelegramConfig) -> Arc<dyn Channel> {
     Arc::new(TelegramChannel::new(store, config))
+}
+
+/// The name Telegram is registered under.
+pub const KIND: &str = "telegram";
+
+/// The header Telegram puts the webhook's secret in.
+const SECRET_HEADER: &str = "x-telegram-bot-api-secret-token";
+
+/// Telegram as a registrable channel: accounts take a bot token and are told of pushes through
+/// the secret header.
+pub struct TelegramProvider {
+    spec: ChannelSpec,
+    config: TelegramConfig,
+}
+
+impl TelegramProvider {
+    /// The provider for bots reached through `config`.
+    #[must_use]
+    pub fn new(config: TelegramConfig) -> Self {
+        let mut spec = ChannelSpec::new(ChannelKind::new(KIND));
+        spec.credential = Some(CredentialSpec {
+            label: "bot token".to_owned(),
+            required: false,
+        });
+        spec.ingress = IngressSpec {
+            secret_header: Some(SECRET_HEADER.to_owned()),
+            webhook_headers: Vec::new(),
+        };
+        spec.help = Some(
+            "A bot can only write to someone who already sent it /start, so that person has to \
+             start the bot first."
+                .to_owned(),
+        );
+        Self { spec, config }
+    }
+}
+
+impl ChannelProvider for TelegramProvider {
+    fn spec(&self) -> &ChannelSpec {
+        &self.spec
+    }
+
+    fn open(&self, store: Arc<dyn SessionStore>) -> Option<Arc<dyn Channel>> {
+        Some(open(store, self.config.clone()))
+    }
 }

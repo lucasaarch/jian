@@ -1,8 +1,8 @@
 //! People: what an agent knows about someone, whichever channel they come by.
 //!
 //! A person is a profile of KNOWLEDGE, not of access. It names someone, says how the agent
-//! treats them ([`PersonRole`]) and lists their identities: a number on `WhatsApp`, a chat on
-//! `Telegram`, an account in Jian. One address is one person of an agent, so a message from any
+//! treats them ([`PersonRole`]) and lists their identities: a number, a chat, an account in
+//! Jian. One address is one person of an agent, so a message from any
 //! of them finds the same person ([`Database::resolve_sender`]).
 //!
 //! A person belongs to ONE agent, never to the workspace: another agent and another tenant see
@@ -23,9 +23,15 @@ subject_id! {
     PersonId,
 }
 
-/// The channels an identity can be on: the chat providers and the Jian panel.
-pub const IDENTITY_CHANNELS: [&str; 6] =
-    ["whatsapp", "telegram", "discord", "slack", "teams", "jian"];
+/// Whether `name` is shaped like a channel an identity can be on: a registered chat channel or
+/// `jian`, the panel. Which channels exist is the gateway's registry, not the store's.
+#[must_use]
+pub fn is_identity_channel(name: &str) -> bool {
+    (1..=32).contains(&name.len())
+        && name
+            .bytes()
+            .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'_')
+}
 /// The longest name, in characters.
 pub const MAX_PERSON_NAME: usize = 100;
 /// How many people a search returns at most.
@@ -65,7 +71,7 @@ impl PersonRole {
 /// One way to reach a person.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Identity {
-    /// `whatsapp`, `telegram`, `discord`, `slack`, `teams` or `jian`.
+    /// A registered channel's name, or `jian`.
     pub channel: String,
     /// The provider's id for them; for `jian`, `owner`.
     pub address: String,
@@ -85,9 +91,9 @@ impl Identity {
     }
 
     pub(crate) fn check(&self) -> Result<(), StoreError> {
-        if !IDENTITY_CHANNELS.contains(&self.channel.as_str()) {
+        if !is_identity_channel(&self.channel) {
             return Err(StoreError::InvalidWorkspace(
-                "an identity's channel is whatsapp, telegram, discord, slack, teams or jian",
+                "an identity's channel is a name of 1 to 32 lowercase letters, digits or _",
             ));
         }
         if self.address.is_empty() || self.address.len() > 200 {

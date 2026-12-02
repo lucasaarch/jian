@@ -12,7 +12,7 @@ use ts_rs::TS;
 #[cfg_attr(feature = "ts-export", ts(export))]
 #[serde(rename_all = "camelCase")]
 pub struct IdentityView {
-    /// `whatsapp`, `telegram`, `discord`, `slack`, `teams` or `jian`.
+    /// A registered channel's name, or `jian`.
     pub channel: String,
     /// The provider's id for them (a number, a chat id); for `jian`, `owner`.
     pub address: String,
@@ -49,8 +49,8 @@ pub struct PeopleView {
 #[cfg_attr(feature = "ts-export", ts(export))]
 #[serde(rename_all = "camelCase")]
 pub struct IdentityRequest {
-    /// `whatsapp`, `telegram`, `discord`, `slack`, `teams` or `jian`. On Telegram the bot only
-    /// writes to someone who already sent it `/start`.
+    /// A registered channel's name, or `jian`. A channel may say more about how it addresses
+    /// someone; the tool descriptions an agent reads carry it.
     pub channel: String,
     /// The provider's id for them.
     pub address: String,

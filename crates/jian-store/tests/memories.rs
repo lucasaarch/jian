@@ -565,7 +565,7 @@ async fn chats<const N: usize>(
     people: [&str; N],
 ) -> [ThreadId; N] {
     let account = db
-        .create_channel_account(&side.ctx, &agent.id, "whatsapp", None)
+        .create_channel_account(&side.ctx, &agent.id, "fakechat", None)
         .await
         .unwrap();
     let mut made = Vec::new();

@@ -7,11 +7,11 @@ use std::fmt::Write as _;
 use std::sync::{Arc, Mutex, OnceLock};
 use std::time::Duration;
 
-use jian_channel_api::fake::FakeChannel;
+use jian_channel_api::fake::{FakeChannel, FakeProvider};
 use jian_channel_api::{
-    Backoff, Channel, ChannelEvent, ChannelKind, ChatId, ChatKind, ConnectionState, Disconnect,
-    InboundBody, InboundMessage, MessageId, OutboundContent, PairingMethod, PairingPrompt,
-    Participant, ParticipantId, SessionStore,
+    Backoff, Channel, ChannelEvent, ChannelKind, ChannelRegistry, ChatId, ChatKind,
+    ConnectionState, Disconnect, InboundBody, InboundMessage, MessageId, OutboundContent,
+    PairingMethod, PairingPrompt, Participant, ParticipantId, SessionStore,
 };
 use jian_core::{MessagePart, MessageParts};
 use jian_server::{CHANNEL_MESSAGE_EVENT, ChannelHub, ReplyError, Settings};
@@ -21,11 +21,11 @@ use tokio::time::Instant;
 use tokio_util::sync::CancellationToken;
 
 use super::channels::named_agent;
-use super::support::Gateway;
+use super::support::{FAKE_KIND, Gateway, fake_provider, fake_spec};
 
-const OWNER: &str = "5511900000001@s.whatsapp.net";
-pub(super) const NUMBER: &str = "5511900000099@s.whatsapp.net";
-const OTHER_NUMBER: &str = "5511900000098@s.whatsapp.net";
+const OWNER: &str = "5511900000001@fakechat.test";
+pub(super) const NUMBER: &str = "5511900000099@fakechat.test";
+const OTHER_NUMBER: &str = "5511900000098@fakechat.test";
 const WAIT: Duration = Duration::from_secs(20);
 
 /// A lease no test outlasts: only a release can explain a slot changing hands within it.
@@ -118,7 +118,7 @@ impl Rig {
         let agent = AgentId::new(named_agent(gateway, &a.session, "pear").await);
         let account = gateway
             .db
-            .create_channel_account(&a.ctx, &agent, "whatsapp", Some(OWNER))
+            .create_channel_account(&a.ctx, &agent, FAKE_KIND, Some(OWNER))
             .await
             .unwrap();
         assert!(
@@ -159,12 +159,9 @@ pub(super) fn hub(gateway: &Gateway, backoff: Backoff, fake: &FakeChannel) -> Ch
         gateway.slots(),
         CancellationToken::new(),
         backoff,
+        ChannelRegistry::new(),
     );
-    let fake = fake.clone();
-    hub.register(
-        ChannelKind::Whatsapp,
-        Arc::new(move |_, _| Arc::new(fake.clone()) as Arc<dyn Channel>),
-    );
+    hub.register(fake_provider(fake_spec(FAKE_KIND), fake));
     hub
 }
 
@@ -178,16 +175,17 @@ fn hub_keeping_store(gateway: &Gateway, fake: &FakeChannel) -> (ChannelHub, Kept
         gateway.slots(),
         CancellationToken::new(),
         quick(),
+        ChannelRegistry::new(),
     );
     let kept = Kept::default();
     let (fake, into) = (fake.clone(), kept.clone());
-    hub.register(
-        ChannelKind::Whatsapp,
-        Arc::new(move |_, store| {
+    hub.register(Arc::new(FakeProvider::new(
+        fake_spec(FAKE_KIND),
+        move |store| {
             *into.lock().unwrap() = Some(store);
             Arc::new(fake.clone()) as Arc<dyn Channel>
-        }),
-    );
+        },
+    )));
     (hub, kept)
 }
 
@@ -201,7 +199,7 @@ async fn a_dropped_connection_is_made_again_after_the_backoff_and_messages_keep_
     let tenants = TwoTenants::seed(&gateway.db).await;
     let rig = Rig::new(&gateway, &tenants).await;
     let first_wait = Duration::from_millis(300);
-    let fake = FakeChannel::new(ChannelKind::Whatsapp);
+    let fake = FakeChannel::new(ChannelKind::new(FAKE_KIND));
     let hub = hub(
         &gateway,
         Backoff::new(first_wait, Duration::from_secs(2)),
@@ -256,7 +254,7 @@ async fn an_instance_that_loses_the_slot_lets_the_connection_go_and_the_next_tak
     let mut first = Gateway::start_with(Settings::default(), LONG).await;
     let tenants = TwoTenants::seed(&first.db).await;
     let rig = Rig::new(&first, &tenants).await;
-    let fake_a = FakeChannel::new(ChannelKind::Whatsapp);
+    let fake_a = FakeChannel::new(ChannelKind::new(FAKE_KIND));
     let hub_a = hub(&first, quick(), &fake_a);
     hub_a
         .connect(&rig.ctx, &rig.account, PairingMethod::Resume)
@@ -280,7 +278,7 @@ async fn an_instance_that_loses_the_slot_lets_the_connection_go_and_the_next_tak
     let owner = second.slots();
     eventually("b to take the slot", async || owner.owns(rig.ctx.id())).await;
 
-    let fake_b = FakeChannel::new(ChannelKind::Whatsapp);
+    let fake_b = FakeChannel::new(ChannelKind::new(FAKE_KIND));
     let hub_b = hub(&second, quick(), &fake_b);
     assert_eq!(hub_b.reconcile().await.unwrap(), 1);
     eventually("b to connect", async || fake_b.connections().len() == 1).await;
@@ -304,7 +302,7 @@ async fn a_restarted_hub_resumes_the_linked_accounts_without_losing_or_repeating
     let gateway = Gateway::start(jian_server::Settings::default()).await;
     let tenants = TwoTenants::seed(&gateway.db).await;
     let rig = Rig::new(&gateway, &tenants).await;
-    let before = FakeChannel::new(ChannelKind::Whatsapp);
+    let before = FakeChannel::new(ChannelKind::new(FAKE_KIND));
     let hub_before = hub(&gateway, quick(), &before);
     assert_eq!(hub_before.reconcile().await.unwrap(), 1);
     eventually("the connection", async || before.connections().len() == 1).await;
@@ -323,7 +321,7 @@ async fn a_restarted_hub_resumes_the_linked_accounts_without_losing_or_repeating
         .unwrap();
     assert_eq!(kept.status, ChannelStatus::Connected);
 
-    let after = FakeChannel::new(ChannelKind::Whatsapp);
+    let after = FakeChannel::new(ChannelKind::new(FAKE_KIND));
     let hub_after = hub(&gateway, quick(), &after);
     assert_eq!(hub_after.reconcile().await.unwrap(), 1);
     eventually("the new connection", async || {
@@ -346,7 +344,7 @@ async fn disconnecting_with_forget_ends_the_session_and_frees_the_number_but_kee
     let gateway = Gateway::start(jian_server::Settings::default()).await;
     let tenants = TwoTenants::seed(&gateway.db).await;
     let rig = Rig::new(&gateway, &tenants).await;
-    let fake = FakeChannel::new(ChannelKind::Whatsapp);
+    let fake = FakeChannel::new(ChannelKind::new(FAKE_KIND));
     let hub = hub(&gateway, quick(), &fake);
     let read = async || {
         gateway
@@ -386,7 +384,7 @@ async fn the_store_a_channel_gets_is_its_accounts_own_and_logging_out_empties_it
     let gateway = Gateway::start(jian_server::Settings::default()).await;
     let tenants = TwoTenants::seed(&gateway.db).await;
     let rig = Rig::new(&gateway, &tenants).await;
-    let fake = FakeChannel::new(ChannelKind::Whatsapp);
+    let fake = FakeChannel::new(ChannelKind::new(FAKE_KIND));
     let (hub, kept) = hub_keeping_store(&gateway, &fake);
     let stored = async |key: &str| {
         gateway
@@ -446,7 +444,7 @@ async fn a_pairing_code_is_in_no_debug_no_log_and_a_different_phone_is_refused()
         .clear_channel_address(&rig.ctx, &rig.account.id)
         .await
         .unwrap();
-    let fake = FakeChannel::new(ChannelKind::Whatsapp);
+    let fake = FakeChannel::new(ChannelKind::new(FAKE_KIND));
     let hub = hub(&gateway, quick(), &fake);
 
     hub.connect(
@@ -524,7 +522,7 @@ async fn answered(
             &rig.ctx,
             &rig.account,
             chat,
-            "whatsapp: ana",
+            "fakechat: ana",
             ("ana", "Ana"),
         )
         .await
@@ -552,7 +550,7 @@ async fn what_an_agent_answers_in_a_chat_thread_leaves_once_through_its_own_chan
     let gateway = Gateway::start(jian_server::Settings::default()).await;
     let tenants = TwoTenants::seed(&gateway.db).await;
     let rig = Rig::new(&gateway, &tenants).await;
-    let fake = FakeChannel::new(ChannelKind::Whatsapp);
+    let fake = FakeChannel::new(ChannelKind::new(FAKE_KIND));
     let hub = hub(&gateway, quick(), &fake);
     assert_eq!(hub.reconcile().await.unwrap(), 1);
     eventually("the connection", async || fake.connections().len() == 1).await;
@@ -580,55 +578,5 @@ async fn what_an_agent_answers_in_a_chat_thread_leaves_once_through_its_own_chan
     assert_eq!(fake.sent().len(), 1);
 
     hub.shutdown().await;
-    gateway.stop().await;
-}
-
-#[tokio::test]
-async fn the_whatsapp_backend_keeps_its_session_in_the_database_across_a_restart_and_forgets_it() {
-    use jian_channel_whatsapp::SessionBackend;
-    use whatsapp_rust::wacore::store::traits::{DeviceStore as _, SignalStore as _};
-
-    let gateway = Gateway::start(jian_server::Settings::default()).await;
-    let tenants = TwoTenants::seed(&gateway.db).await;
-    let rig = Rig::new(&gateway, &tenants).await;
-    let fake = FakeChannel::new(ChannelKind::Whatsapp);
-    let (hub, kept) = hub_keeping_store(&gateway, &fake);
-    hub.connect(&rig.ctx, &rig.account, PairingMethod::Resume)
-        .unwrap();
-    let store = kept
-        .lock()
-        .unwrap()
-        .clone()
-        .expect("the opener got a store");
-
-    let first = SessionBackend::new(store.clone());
-    first.create().await.unwrap();
-    first
-        .put_session("a@s.whatsapp.net", b"ratchet")
-        .await
-        .unwrap();
-    // A restart builds a new backend over the same account's store.
-    let second = SessionBackend::new(store.clone());
-    assert!(second.exists().await.unwrap());
-    assert_eq!(
-        second
-            .get_session("a@s.whatsapp.net")
-            .await
-            .unwrap()
-            .as_deref(),
-        Some(&b"ratchet"[..])
-    );
-    // The other tenant has no such account, so its rows hold nothing of it.
-    let rows = gateway
-        .db
-        .channel_session_keys(&tenants.b.ctx, &rig.account.id, "")
-        .await
-        .unwrap();
-    assert!(rows.is_empty());
-
-    hub.disconnect(&rig.ctx, &rig.account, Disconnect::LogOut)
-        .await
-        .unwrap();
-    assert!(!second.exists().await.unwrap());
     gateway.stop().await;
 }

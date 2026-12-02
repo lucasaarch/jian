@@ -42,7 +42,7 @@ pub(crate) enum Who {
 pub struct ChannelOrigin {
     /// The agent the channel belongs to.
     pub agent: AgentId,
-    /// The channel (`whatsapp`, `telegram`, `email`).
+    /// The channel's name, or `email`.
     pub channel: String,
     /// The id the channel gives the chat.
     pub external_id: String,

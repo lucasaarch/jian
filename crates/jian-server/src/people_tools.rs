@@ -22,8 +22,14 @@ pub const TELL_CREATOR: &str = "tell_creator";
 
 /// Short: how a channel is named is said once, where a person is added.
 const LINK_IDENTITY: &str = "Asks your creator to confirm, by code, one more identity for a person you know. Not linked until then; tell whoever asked. Channels are as in person_create.";
-/// What an identity of a person says about channels, for the tool descriptions that take one.
-const CHANNELS_HELP: &str = "channel is whatsapp, telegram, discord, slack, teams or jian (the owner, address `owner`). On Telegram a bot can only write to someone who already sent it /start, so a Telegram person has to start the bot first.";
+/// What the tool descriptions that take an identity say about channels: the registry's names,
+/// and what each channel declared about addressing someone on it.
+fn channels_help(channels: Option<&ChannelHub>) -> String {
+    channels.map_or_else(
+        || "channel is jian (the owner, address `owner`).".to_owned(),
+        ChannelHub::identity_channels_help,
+    )
+}
 
 /// The tools of a run for a stranger: tell the creator, and nothing that reads or changes data.
 #[must_use]
@@ -37,7 +43,9 @@ pub fn people_tools(channels: Option<ChannelHub>) -> Vec<Arc<dyn Tool>> {
     vec![
         Arc::new(Find),
         Arc::new(Get),
-        Arc::new(Create),
+        Arc::new(Create {
+            channels: channels.clone(),
+        }),
         Arc::new(Update),
         Arc::new(Note),
         Arc::new(Link { channels }),
@@ -53,11 +61,15 @@ fn text_of<'a>(input: &'a Value, key: &str) -> Result<&'a str, String> {
         .ok_or_else(|| format!("`{key}` is required and must be a non-empty string"))
 }
 
-fn identity_of(value: &Value) -> Result<Identity, String> {
-    Ok(Identity::new(
-        text_of(value, "channel")?,
-        text_of(value, "address")?,
-    ))
+/// The identity `value` names. With a hub, its channel must be one the gateway carries.
+fn identity_of(value: &Value, channels: Option<&ChannelHub>) -> Result<Identity, String> {
+    let channel = text_of(value, "channel")?;
+    if let Some(channels) = channels
+        && !channels.knows_identity_channel(channel)
+    {
+        return Err(format!("`{channel}` is not a channel this gateway carries"));
+    }
+    Ok(Identity::new(channel, text_of(value, "address")?))
 }
 
 fn role_of(input: &Value) -> Result<Option<PersonRole>, String> {
@@ -196,7 +208,9 @@ impl Tool for Get {
     }
 }
 
-struct Create;
+struct Create {
+    channels: Option<ChannelHub>,
+}
 
 impl Tool for Create {
     fn name(&self) -> &'static str {
@@ -205,7 +219,8 @@ impl Tool for Create {
 
     fn spec(&self) -> ToolSpec {
         let description = format!(
-            "Adds someone you know and how to reach them. role: known (default) or blocked. If an identity is already someone's, use person_link_identity. {CHANNELS_HELP}"
+            "Adds someone you know and how to reach them. role: known (default) or blocked. If an identity is already someone's, use person_link_identity. {}",
+            channels_help(self.channels.as_ref())
         );
         spec(
             "person_create",
@@ -240,7 +255,11 @@ impl Tool for Create {
             let identities = input
                 .get("identities")
                 .and_then(Value::as_array)
-                .map(|list| list.iter().map(identity_of).collect::<Result<Vec<_>, _>>())
+                .map(|list| {
+                    list.iter()
+                        .map(|item| identity_of(item, self.channels.as_ref()))
+                        .collect::<Result<Vec<_>, _>>()
+                })
                 .transpose()?
                 .unwrap_or_default();
             let role = role_of(input)?.unwrap_or(PersonRole::Known);
@@ -393,7 +412,7 @@ impl Tool for Link {
     ) -> BoxFuture<'a, Result<String, String>> {
         Box::pin(async move {
             let id = PersonId::new(text_of(input, "id")?.to_owned());
-            let identity = identity_of(input)?;
+            let identity = identity_of(input, self.channels.as_ref())?;
             let asked = env
                 .db
                 .request_identity_link(

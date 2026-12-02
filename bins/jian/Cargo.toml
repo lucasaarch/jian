@@ -19,7 +19,6 @@ self-hosted = [
     "public-artifacts",
     "plugin-webhooks",
     "channel-webhooks",
-    "slack-events-api",
     "machines",
 ]
 cloud = [
@@ -29,13 +28,11 @@ cloud = [
     "public-artifacts",
     "plugin-webhooks",
     "channel-webhooks",
-    "slack-events-api",
     "machines",
 ]
 public-artifacts = ["jian-server/public-artifacts"]
 plugin-webhooks = ["jian-server/plugin-webhooks"]
 channel-webhooks = ["jian-server/channel-webhooks"]
-slack-events-api = ["jian-server/slack-events-api"]
 machines = ["jian-server/machines"]
 channels = [
     "jian-server/channels",
@@ -72,6 +69,11 @@ tracing-subscriber.workspace = true
 
 [dev-dependencies]
 base64.workspace = true
+jian-channel-api = { workspace = true, features = ["fake"] }
+reqwest.workspace = true
+ring.workspace = true
+url.workspace = true
+whatsapp-rust.workspace = true
 jian-core.workspace = true
 jian-llm.workspace = true
 jian-testkit.workspace = true

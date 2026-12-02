@@ -35,7 +35,8 @@ const MCP_FILE: &str = include_str!("mcp_servers.rs");
 const PLUGIN_ITEMS_FILE: &str = include_str!("plugin_items.rs");
 const CHANNELS_FILE: &str = include_str!("channels.rs");
 const CHANNEL_PUSH_FILE: &str = include_str!("channel_push.rs");
-const SLACK_FILE: &str = include_str!("slack.rs");
+const CHANNEL_CONNECT_FILE: &str = include_str!("channel_connect.rs");
+const CHANNEL_WEBHOOK_FILE: &str = include_str!("channel_webhook.rs");
 const PEOPLE_FILE: &str = include_str!("people.rs");
 
 pub async fn start() -> (Gateway, TwoTenants) {
@@ -66,7 +67,8 @@ fn is_a_test_here(name: &str) -> bool {
         || PLUGIN_ITEMS_FILE.contains(&declared)
         || CHANNELS_FILE.contains(&declared)
         || CHANNEL_PUSH_FILE.contains(&declared)
-        || SLACK_FILE.contains(&declared)
+        || CHANNEL_CONNECT_FILE.contains(&declared)
+        || CHANNEL_WEBHOOK_FILE.contains(&declared)
         || PEOPLE_FILE.contains(&declared)
 }
 
@@ -133,9 +135,9 @@ const ROUTE_TESTS: &[(&str, &str)] = &[
     #[cfg(feature = "channels")]
     ("POST /v1/channels/{id}/pairing", CHANNELS_TEST),
     #[cfg(feature = "channels")]
-    ("POST /v1/channels/{id}/slack/install", SLACK_INSTALL_TEST),
+    ("POST /v1/channels/{id}/connect", CONNECT_TEST),
     #[cfg(feature = "channels")]
-    ("GET /v1/slack/oauth/callback", SLACK_INSTALL_TEST),
+    ("GET /v1/public/channel-callback/{kind}", CONNECT_TEST),
     #[cfg(feature = "channels")]
     ("POST /v1/channels/{id}/disconnect", CHANNELS_TEST),
     ("GET /v1/agents/{id}/people", PEOPLE_TEST),
@@ -165,8 +167,8 @@ const ROUTE_TESTS: &[(&str, &str)] = &[
         "POST /v1/public/channels/{tenant}/{account}/webhook",
         CHANNEL_PUSH_TEST,
     ),
-    #[cfg(feature = "slack-events-api")]
-    ("POST /v1/public/slack/events", SLACK_EVENT_TEST),
+    #[cfg(feature = "channel-webhooks")]
+    ("POST /v1/public/channel-events/{kind}", CHANNEL_EVENTS_TEST),
     #[cfg(any(feature = "mcp-http", feature = "mcp-stdio"))]
     ("POST /v1/mcp-servers", MCP_CREATE_TEST),
     ("GET /v1/skills", SKILLS_TEST),
@@ -360,13 +362,13 @@ const CHANNEL_PUSH_TEST: &str =
     "a_push_enters_only_with_the_channels_secret_and_only_in_its_own_workspace";
 #[cfg(feature = "channels")]
 const CHANNELS_TEST: &str = "a_channel_account_is_the_workspaces_own_and_paired_from_its_home";
-/// The test that shows Slack OAuth installs a workspace account and token only in its tenant.
+/// The test that shows a connect flow installs an account and its session only in its tenant.
 #[cfg(feature = "channels")]
-const SLACK_INSTALL_TEST: &str =
-    "oauth_installs_a_workspace_and_keeps_its_token_in_its_tenant_session";
-/// The test that shows an Events API delivery is queued only for the tenant with that workspace.
-#[cfg(feature = "slack-events-api")]
-const SLACK_EVENT_TEST: &str = "slack_events_are_queued_only_for_the_matching_workspace";
+const CONNECT_TEST: &str = "connect_installs_an_account_and_keeps_its_session_in_its_tenant";
+/// The test that shows a delivery to a channel's shared webhook is queued only for the tenants
+/// that have an account at its address.
+#[cfg(feature = "channel-webhooks")]
+const CHANNEL_EVENTS_TEST: &str = "channel_events_are_queued_only_for_the_tenants_at_that_address";
 /// The test that shows another workspace, another agent and a member who only sees the agent
 /// reach none of its people or identity requests.
 const PEOPLE_TEST: &str =

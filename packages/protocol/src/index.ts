@@ -35,6 +35,7 @@ export type { AuthorView } from "./generated/AuthorView";
 export type { BudgetLimitView } from "./generated/BudgetLimitView";
 export type { ChannelAccountView } from "./generated/ChannelAccountView";
 export type { ChannelAccountsView } from "./generated/ChannelAccountsView";
+export type { ChannelConnectView } from "./generated/ChannelConnectView";
 export type { ChannelConnection } from "./generated/ChannelConnection";
 export type { ChannelPairingMethod } from "./generated/ChannelPairingMethod";
 export type { ChannelPairingView } from "./generated/ChannelPairingView";

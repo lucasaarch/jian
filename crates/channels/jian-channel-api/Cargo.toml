@@ -13,9 +13,11 @@ fake = ["dep:tokio"]
 futures-util.workspace = true
 serde.workspace = true
 thiserror.workspace = true
+zeroize.workspace = true
 tokio = { workspace = true, features = ["sync"], optional = true }
 
 [dev-dependencies]
+serde_json.workspace = true
 # Itself, with the test double on: the tests here use it, and `cargo test -p` must find it
 # without a flag.
 jian-channel-api = { path = ".", features = ["fake"] }

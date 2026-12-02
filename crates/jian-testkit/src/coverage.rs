@@ -35,6 +35,10 @@ pub const JOB_KINDS: &[(&str, &str)] = &[
         "jian-server/tests/gateway/wake.rs: an_event_of_one_tenant_never_wakes_the_agent_of_another",
     ),
     (
+        "channel.webhook",
+        "jian-server/tests/gateway/channel_webhook.rs: channel_events_are_queued_only_for_the_tenants_at_that_address",
+    ),
+    (
         "plugin.webhook",
         "jian-server/tests/gateway/plugin_webhook.rs: a_job_runs_as_its_own_tenant",
     ),

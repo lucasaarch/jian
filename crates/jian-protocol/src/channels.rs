@@ -1,6 +1,6 @@
 //! Chat channels: the JSON bodies of `/v1/agents/{id}/channels` and `/v1/channels/{id}`.
 //!
-//! A channel account is the signed-in account of one chat provider (`WhatsApp` first) and belongs
+//! A channel account is the signed-in account of one chat channel and belongs
 //! to one agent: the number is the agent's. Whoever is signed in to the home sees the account and
 //! where it stands, pairs it, disconnects it, and is shown the pairing code.
 //! Nothing here carries a message, and a session key never leaves the vault.
@@ -10,22 +10,33 @@ use std::fmt;
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
-/// `POST /v1/agents/{id}/channels`: the agent gets an account on a provider. One account per
-/// agent and provider; a second is a 409.
+/// `POST /v1/agents/{id}/channels`: the agent gets an account on a channel. One account per
+/// agent and channel, unless the channel lets an agent hold several; a second is a 409.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[cfg_attr(feature = "ts-export", ts(export))]
 #[serde(rename_all = "camelCase")]
 pub struct CreateChannelAccountRequest {
-    /// The provider's name: `whatsapp`, `telegram`, `discord`, `slack` or `teams`.
+    /// The channel's registered name. A name the gateway does not carry is a 400.
     pub provider: String,
-    /// The agent's owner as the provider names them (for `WhatsApp`, their JID). Their messages
+    /// The agent's owner as the provider names them (a phone-linked channel's JID, say). Their messages
     /// are orders to the agent and are never news to them.
     #[serde(default)]
     pub owner_address: Option<String>,
-    /// A Telegram or Discord bot token. It goes to the vault and is never returned: no response,
-    /// event or log carries it. Refused for a provider that has no token.
+    /// The credential the channel declares (a bot token, say). It goes to the vault and is never
+    /// returned: no response, event or log carries it. Refused for a channel that takes none, and
+    /// required by one that does not work without it.
     #[serde(default)]
     pub token: Option<String>,
+}
+
+/// `POST /v1/channels/{id}/connect`: where to send the person so the channel can link the account.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[cfg_attr(feature = "ts-export", ts(export))]
+#[serde(rename_all = "camelCase")]
+pub struct ChannelConnectView {
+    /// The address to open in the person's browser. The channel sends them back to the gateway
+    /// when it is done.
+    pub open_url: String,
 }
 
 /// One channel account of an agent.

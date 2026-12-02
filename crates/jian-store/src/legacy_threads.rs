@@ -41,7 +41,7 @@ pub struct LegacyAgent {
 /// The chat of a channel that a session belonged to, from the old `contacts` and `channels`.
 #[derive(Clone, Debug)]
 pub struct LegacyChat {
-    /// The channel's type: `whatsapp`, `telegram`, `email`, `api`.
+    /// The channel's type, as the old Jian named it: a chat channel, `email` or `api`.
     pub channel: String,
     /// The id the channel gives the chat.
     pub chat_id: String,

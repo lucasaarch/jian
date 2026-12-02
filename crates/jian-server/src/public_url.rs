@@ -53,16 +53,18 @@ impl PublicUrl {
         self.id_link("v1/public/channels/x", account).map(|_| url)
     }
 
-    /// Where Slack delivers Events API callbacks for the configured app.
+    /// Where a channel's provider sends a person back after they link an account. `None` for a
+    /// channel name that is not URL-safe.
     #[must_use]
-    pub fn slack_events(&self) -> String {
-        format!("{}/v1/public/slack/events", self.0)
+    pub fn channel_callback(&self, kind: &str) -> Option<String> {
+        self.id_link("v1/public/channel-callback", kind)
     }
 
-    /// Where Slack returns a workspace installation after OAuth authorization.
+    /// Where a channel's provider delivers events for all of its accounts. `None` for a channel
+    /// name that is not URL-safe.
     #[must_use]
-    pub fn slack_oauth_callback(&self) -> String {
-        format!("{}/v1/slack/oauth/callback", self.0)
+    pub fn channel_events(&self, kind: &str) -> Option<String> {
+        self.id_link("v1/public/channel-events", kind)
     }
 
     /// The panel's page for one thread, what a link handed to another service points at. `None` for an

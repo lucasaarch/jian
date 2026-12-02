@@ -88,12 +88,12 @@ capabilities explicitly:
 | Profile | Capabilities |
 | --- | --- |
 | `local` | `mcp-http`, `mcp-stdio`, `local-process` |
-| `self-hosted` | `local` plus `channels`, `public-artifacts`, `plugin-webhooks`, `channel-webhooks`, `slack-events-api`, `machines` |
+| `self-hosted` | `local` plus `channels`, `public-artifacts`, `plugin-webhooks`, `channel-webhooks`, `machines` |
 | `cloud` | Server capabilities except `mcp-stdio` and `local-process`; adds `multi-tenant` |
 
 `plugin-webhooks` lets a plugin handle deliveries the relay verified (the `plugin.webhook` job); it
-opens no HTTP route. `channels` controls channel providers and their authenticated routes; `channel-webhooks` and
-`slack-events-api` independently add inbound HTTP delivery. `mcp-http` is outbound MCP
+opens no HTTP route. `channels` controls channel providers and their authenticated routes; `channel-webhooks`
+independently adds inbound HTTP delivery (a channel's per-account push and its shared webhook). `mcp-http` is outbound MCP
 Streamable HTTP, while `mcp-stdio` runs a command on the gateway machine. The `--public-url`
 setting supplies a canonical external address to whichever enabled capability needs links or
 callbacks; it does not enable those capabilities.
