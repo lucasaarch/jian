@@ -11,7 +11,9 @@
 //!   Redirects and proxies are off there for the same reason;
 //! - the path stays inside the repository: it is read from the committed tree, so nothing on a
 //!   disk is followed, and a symlink is refused instead of read;
-//! - the file is capped at [`MAX_SKILL_FILE_BYTES`] and the whole fetch at [`TIMEOUT`];
+//! - the file is capped at [`MAX_SKILL_FILE_BYTES`], what git may write to the scratch folder at
+//!   [`MAX_FETCH_BYTES`] and the whole fetch at [`TIMEOUT`]; git runs in its own process group,
+//!   and the group is killed when a bound is passed, so no helper outlives it;
 //! - the scratch repository is a temporary folder that is removed when the fetch ends.
 
 use std::net::SocketAddr;
@@ -29,6 +31,13 @@ use crate::parse::SkillError;
 /// The largest `SKILL.md` taken, in bytes. How long a skill is, is for who wrote it: this only keeps
 /// a hostile or mistaken file out of memory.
 pub const MAX_SKILL_FILE_BYTES: usize = 1024 * 1024;
+/// The most git may write to the scratch folder, in bytes: a blob that is bigger is refused while
+/// it downloads, not after it has filled the disk.
+pub const MAX_FETCH_BYTES: u64 = 16 * 1024 * 1024;
+/// How often the scratch folder's size is looked at.
+const WATCH_EVERY: Duration = Duration::from_millis(50);
+/// The oldest git that has `http.curloptResolve`, which pins the checked addresses.
+const MIN_GIT: (u32, u32) = (2, 37);
 /// The longest a whole fetch may take.
 const TIMEOUT: Duration = Duration::from_secs(60);
 /// The longest a name may take to resolve.
@@ -223,6 +232,18 @@ async fn git(
         "GIT_SSH_COMMAND",
         "GIT_PROXY_COMMAND",
         "GIT_ALLOW_PROTOCOL",
+        "GIT_EXEC_PATH",
+        "GIT_SSL_NO_VERIFY",
+        "GIT_SSL_CAINFO",
+        "GIT_CURL_VERBOSE",
+        "GIT_TRACE",
+        "GIT_TRACE_PACKET",
+        "GIT_TRACE_CURL",
+        "GIT_TRACE_PERFORMANCE",
+        "GIT_TRACE_SETUP",
+        "GIT_TRACE2",
+        "GIT_TRACE2_EVENT",
+        "GIT_TRACE2_PERF",
     ] {
         command.env_remove(key);
     }
@@ -247,14 +268,86 @@ async fn git(
             ("GIT_LITERAL_PATHSPECS", "1"),
         ])
         .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
         .kill_on_drop(true);
-    command.output().await.map_err(|e| {
+    #[cfg(unix)]
+    command.process_group(0);
+    let child = command.spawn().map_err(|e| {
         if e.kind() == std::io::ErrorKind::NotFound {
             unreachable("git is not installed on this gateway")
         } else {
             unreachable("git could not run")
         }
-    })
+    })?;
+    // Dropping this (an error, or the timeout dropping the fetch) kills git and its helpers.
+    let group = Group(child.id());
+    let mut done = std::pin::pin!(child.wait_with_output());
+    let mut tick = tokio::time::interval(WATCH_EVERY);
+    let output = loop {
+        tokio::select! {
+            out = &mut done => break out,
+            _ = tick.tick() => {
+                if folder_bytes(dir) > MAX_FETCH_BYTES {
+                    drop(group);
+                    return Err(SkillError::TooLarge(usize::try_from(MAX_FETCH_BYTES).unwrap_or(usize::MAX)));
+                }
+            }
+        }
+    };
+    drop(group);
+    output.map_err(|_| unreachable("git could not run"))
+}
+
+/// The process group of a git command: killed when this is dropped.
+struct Group(Option<u32>);
+
+impl Drop for Group {
+    fn drop(&mut self) {
+        #[cfg(unix)]
+        if let Some(pid) = self.0 {
+            // A finished group is a no-op; the group id is the leader's pid.
+            drop(
+                std::process::Command::new("kill")
+                    .args(["-KILL", "--"])
+                    .arg(format!("-{pid}"))
+                    .stderr(Stdio::null())
+                    .status(),
+            );
+        }
+    }
+}
+
+/// The bytes under `dir`.
+fn folder_bytes(dir: &Path) -> u64 {
+    let Ok(entries) = std::fs::read_dir(dir) else {
+        return 0;
+    };
+    entries
+        .flatten()
+        .map(|entry| match entry.metadata() {
+            Ok(meta) if meta.is_dir() => folder_bytes(&entry.path()),
+            Ok(meta) => meta.len(),
+            Err(_) => 0,
+        })
+        .sum()
+}
+
+/// Refuses a git that has no `http.curloptResolve`, which the Cloud's address pinning needs.
+async fn check_git_version(dir: &Path, access: &GitAccess) -> Result<(), SkillError> {
+    let out = git(dir, access, None, &["--version"]).await?;
+    let text = String::from_utf8_lossy(&out.stdout).into_owned();
+    let mut numbers = text
+        .split_whitespace()
+        .nth(2)
+        .unwrap_or_default()
+        .split('.')
+        .map(|n| n.parse::<u32>().unwrap_or(0));
+    let found = (numbers.next().unwrap_or(0), numbers.next().unwrap_or(0));
+    if found < MIN_GIT {
+        return Err(unreachable("git 2.37 or newer is needed on this gateway"));
+    }
+    Ok(())
 }
 
 /// Why a fetch that git refused failed, without repeating what the host said.
@@ -313,6 +406,9 @@ async fn fetch_into(
     reference: &str,
     file: &str,
 ) -> Result<String, SkillError> {
+    if pin.is_some() {
+        check_git_version(dir, access).await?;
+    }
     let started = git(dir, access, None, &["init", "--quiet"]).await?;
     if !started.status.success() {
         return Err(unreachable("git could not make a scratch repository"));

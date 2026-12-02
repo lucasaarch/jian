@@ -154,6 +154,17 @@ impl GitHost {
         git(&dir, &["commit", "--quiet", "--message", "change"]);
     }
 
+    /// A commit that writes `bytes` at `path` of the repository `name`.
+    pub fn commit_bytes(&self, name: &str, path: &str, bytes: &[u8]) {
+        self.commit(name, &[("README", "x")]);
+        let file = self.repo(name).join(path);
+        std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+        std::fs::write(file, bytes).unwrap();
+        let dir = self.repo(name);
+        git(&dir, &["add", "--all"]);
+        git(&dir, &["commit", "--quiet", "--message", "bytes"]);
+    }
+
     /// A commit that adds a symbolic link at `path` pointing at `target`.
     #[cfg(unix)]
     pub fn commit_symlink(&self, name: &str, path: &str, target: &str) {

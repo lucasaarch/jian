@@ -30,5 +30,5 @@ mod git;
 mod parse;
 
 pub use catalog::{BuiltinSkill, CORE_BUILTINS, Catalog, RunSkill, RunSkills};
-pub use git::{FetchedSkill, GitAccess, GitSource, MAX_SKILL_FILE_BYTES, fetch};
+pub use git::{FetchedSkill, GitAccess, GitSource, MAX_FETCH_BYTES, MAX_SKILL_FILE_BYTES, fetch};
 pub use parse::{SkillError, parse_skill};

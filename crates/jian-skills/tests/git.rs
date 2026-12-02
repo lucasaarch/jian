@@ -6,7 +6,7 @@
 mod git_host;
 
 use git_host::GitHost;
-use jian_skills::{GitAccess, GitSource, MAX_SKILL_FILE_BYTES, SkillError, fetch};
+use jian_skills::{GitAccess, GitSource, MAX_FETCH_BYTES, MAX_SKILL_FILE_BYTES, SkillError, fetch};
 use jian_store::SkillSource;
 
 const SKILL: &str = "---\nname: brief-writer\ndescription: d\n---\nbody\n";
@@ -193,4 +193,31 @@ async fn a_path_outside_the_repository_is_refused() {
             "{reference}: {got:?}"
         );
     }
+}
+
+#[tokio::test]
+async fn a_huge_file_is_refused_before_it_fills_the_disk() {
+    let host = GitHost::start().await;
+    // Bytes git cannot compress, so the blob is as big on the wire as it is in the repository.
+    let mut state = 0x9e37_79b9_7f4a_7c15_u64;
+    let huge: Vec<u8> = (0..4 * MAX_FETCH_BYTES)
+        .map(|_| {
+            state ^= state << 13;
+            state ^= state >> 7;
+            state ^= state << 17;
+            state.to_le_bytes()[3]
+        })
+        .collect();
+    host.commit_bytes("acme/skills", "huge/SKILL.md", &huge);
+    let scratch = tempfile::tempdir().unwrap();
+    let access = GitAccess {
+        work_dir: Some(scratch.path().to_path_buf()),
+        ..host.access()
+    };
+    let started = std::time::Instant::now();
+    let got = fetch(&source(host.url("acme/skills"), "huge", None), &access).await;
+    assert!(matches!(got, Err(SkillError::TooLarge(_))), "{got:?}");
+    assert!(started.elapsed() < std::time::Duration::from_secs(30));
+    // The scratch folder is gone, and git is not left writing into it.
+    assert_eq!(std::fs::read_dir(scratch.path()).unwrap().count(), 0);
 }
