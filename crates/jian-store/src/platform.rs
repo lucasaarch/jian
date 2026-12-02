@@ -76,18 +76,21 @@ impl Database {
         self.migrate_platform().await?;
         let tenants = self.list_tenants().await?;
         let mut report = MigrationReport::default();
-        let mut results: Vec<_> = stream::iter(&tenants)
-            .map(|tenant| async move { (tenant, self.migrate_tenant(tenant).await) })
+        let mut results: Vec<_> = stream::iter(tenants.iter().cloned())
+            .map(|tenant| async move {
+                let result = self.migrate_tenant(&tenant).await;
+                (tenant, result)
+            })
             .buffer_unordered(concurrency)
             .collect()
             .await;
-        results.sort_by_key(|(tenant, _)| *tenant);
+        results.sort_by(|(a, _), (b, _)| a.cmp(b));
         for (tenant, result) in results {
             match result {
-                Ok(()) => report.migrated.push(tenant.clone()),
+                Ok(()) => report.migrated.push(tenant),
                 Err(error) => {
                     tracing::error!(%tenant, %error, "tenant migration failed; the tenant is unchanged");
-                    report.failed.push((tenant.clone(), error));
+                    report.failed.push((tenant, error));
                 }
             }
         }
@@ -186,7 +189,8 @@ impl Database {
         scope_to_platform(&mut tx).await?;
         self.migrations
             .platform
-            .run(&mut *tx)
+            // `run` takes `impl Acquire`, whose higher-ranked bound makes the future non-`Send`.
+            .run_direct(None, &mut *tx, false)
             .await
             .map_err(StoreError::PlatformMigration)?;
         tx.commit()
@@ -217,7 +221,7 @@ impl Database {
         scope_to_tenant(tx, tenant).await?;
         self.migrations
             .tenant
-            .run(&mut *tx)
+            .run_direct(None, &mut *tx, false)
             .await
             .map_err(|source| StoreError::TenantMigration {
                 tenant: tenant.clone(),

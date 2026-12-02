@@ -91,8 +91,8 @@ impl Database {
         tenants: &[TenantId],
         concurrency: usize,
     ) -> Vec<Result<TenantVersion, StoreError>> {
-        let mut found: Vec<_> = stream::iter(tenants.iter().enumerate())
-            .map(|(index, tenant)| async move { (index, self.tenant_version(tenant).await) })
+        let mut found: Vec<_> = stream::iter(tenants.iter().cloned().enumerate())
+            .map(|(index, tenant)| async move { (index, self.tenant_version(&tenant).await) })
             .buffer_unordered(concurrency)
             .collect()
             .await;
