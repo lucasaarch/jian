@@ -6,7 +6,7 @@
 //!
 //! What the mapping decides:
 //! - The old library was the installation's, one skill per name, so every skill goes to the
-//!   home's library. Whether it came from GitHub is not kept:
+//!   home's library. Where it came from is not kept:
 //!   the old `origin` held a page address, not a repository and a path, so the skill becomes a
 //!   user's one (its license is kept).
 //! - The old Jian offered a skill to every agent unless it was switched off, so a skill that was
@@ -92,7 +92,7 @@ impl Database {
         }
         let id = random_id("skl_")?;
         sqlx::query(
-            "INSERT INTO skills (id, name, description, instructions, license, origin, \
+            "INSERT INTO skills (id, name, description, instructions, license, source_kind, \
                 created_at, updated_at, legacy_id) \
              VALUES ($1, $2, $3, $4, $5, 'user', $6::timestamptz, $7::timestamptz, $2)",
         )

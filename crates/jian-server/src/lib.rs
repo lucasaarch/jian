@@ -430,8 +430,13 @@ pub struct Settings {
     /// The configured Slack app, when this build includes channel integrations.
     #[cfg(feature = "channels")]
     pub slack: Option<jian_channel_slack::SlackConfig>,
-    /// Where a skill import reads GitHub files from. Tests and a mirror give another one.
-    pub skills_github_base: String,
+    /// Whether a skill import may fetch from a private network: true unless the build is
+    /// multi-tenant (the Cloud), where the repository must be on a public address.
+    pub skills_allow_internal: bool,
+    /// Where a skill import makes its scratch repository; the system's temporary folder when none.
+    pub skills_work_dir: Option<std::path::PathBuf>,
+    /// Extra `name=value` settings for the `git` a skill import runs (a mirror, a CA bundle).
+    pub skills_git_config: Vec<String>,
     /// Whether an agent's runs may use the gateway's own machine. A choice at start-up, on top
     /// of the `local-process` capability (see [`Settings::gateway_machine`]), which a build
     /// without it (the Cloud) never has: there it would be the operator's machine shared by
@@ -482,7 +487,9 @@ impl Default for Settings {
             public_url: None,
             #[cfg(feature = "channels")]
             slack: None,
-            skills_github_base: jian_skills::DEFAULT_GITHUB_BASE.to_owned(),
+            skills_allow_internal: !cfg!(feature = "multi-tenant"),
+            skills_work_dir: None,
+            skills_git_config: Vec::new(),
             local_machine: true,
             working: Working::default(),
             #[cfg(feature = "computer-use")]

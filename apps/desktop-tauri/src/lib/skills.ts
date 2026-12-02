@@ -1,32 +1,25 @@
 import type { SkillOriginView, SkillView } from '@jian/protocol';
 
-/** Where on GitHub a skill is. */
+/** Where a skill is: a git repository on any host, a place in it, and which ref. */
 export interface SkillSource {
-  repo: string;
+  url: string;
   path: string | null;
-  gitRef: string | null;
+  reference: string | null;
 }
 
-/** `owner/name`, or a link to a repository, or to a folder or file of one; nothing when it is neither. */
-export function sourceOf(typed: string): SkillSource | null {
-  const text = typed
-    .trim()
-    .replace(/^(?:https?:\/\/)?(?:www\.)?github\.com\//i, '')
-    .replace(/[?#].*$/, '')
-    .replace(/\/+$/, '');
-  const [owner, name, kind, gitRef, ...path] = text.split('/');
-  const part = /^[\w.-]+$/;
-  if (!owner || !name || !part.test(owner) || !part.test(name)) return null;
-  const repo = `${owner}/${name.replace(/\.git$/, '')}`;
-  if (!kind) return { repo, path: null, gitRef: null };
-  // As a link has it: a folder, or a file, of a branch, a tag or a commit.
-  if ((kind !== 'tree' && kind !== 'blob') || !gitRef) return null;
-  return { repo, path: path.join('/') || null, gitRef };
+/** Whether `typed` is an `https://` repository address with no login in it. */
+export function isRepositoryUrl(typed: string): boolean {
+  try {
+    const url = new URL(typed.trim());
+    return url.protocol === 'https:' && !url.username && !url.password && !url.search && !url.hash;
+  } catch {
+    return false;
+  }
 }
 
-export const fromGithub = (origin: SkillOriginView): SkillSource | null =>
-  origin.kind === 'github'
-    ? { repo: origin.repo, path: origin.path || null, gitRef: origin.gitRef }
+export const fromGit = (origin: SkillOriginView): SkillSource | null =>
+  origin.kind === 'git'
+    ? { url: origin.url, path: origin.path || null, reference: origin.reference }
     : null;
 
 /**

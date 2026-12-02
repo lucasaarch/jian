@@ -12,7 +12,7 @@ use jian_protocol::skills::{
     SkillOriginView, SkillSummary, SkillVersionView, SkillVersions, SkillView, SkillsList,
     SwitchSkillRequest, WriteSkillRequest,
 };
-use jian_skills::{GithubSource, RunSkill, SkillError, parse_skill};
+use jian_skills::{GitAccess, GitSource, RunSkill, SkillError, fetch, parse_skill};
 use jian_store::{AgentId, MAX_LIBRARY_SKILLS, Skill, SkillDraft, SkillSource, TenantCtx};
 
 use crate::AppState;
@@ -33,16 +33,11 @@ fn skill_failure(error: &SkillError) -> Refusal {
         | SkillError::NotText => refuse(StatusCode::BAD_REQUEST, "invalid_input", &message),
         SkillError::BuiltinName(_) => refuse(StatusCode::CONFLICT, "name_taken", &message),
         SkillError::NotFound => refuse(StatusCode::NOT_FOUND, "source_not_found", &message),
-        SkillError::RateLimited => refuse(
-            StatusCode::TOO_MANY_REQUESTS,
-            "github_rate_limited",
-            &message,
-        ),
         SkillError::TooLarge(_) => {
             refuse(StatusCode::PAYLOAD_TOO_LARGE, "file_too_large", &message)
         }
         SkillError::Unreachable(_) => {
-            refuse(StatusCode::BAD_GATEWAY, "github_unreachable", &message)
+            refuse(StatusCode::BAD_GATEWAY, "source_unreachable", &message)
         }
         SkillError::DuplicateBuiltin(_) => refuse(
             StatusCode::INTERNAL_SERVER_ERROR,
@@ -63,14 +58,14 @@ fn read_only() -> Refusal {
 fn origin(source: &SkillSource) -> SkillOriginView {
     match source {
         SkillSource::User => SkillOriginView::User,
-        SkillSource::Github {
-            repo,
+        SkillSource::Git {
+            url,
             path,
-            git_ref,
-        } => SkillOriginView::Github {
-            repo: repo.clone(),
+            reference,
+        } => SkillOriginView::Git {
+            url: url.clone(),
             path: path.clone(),
-            git_ref: git_ref.clone(),
+            reference: reference.clone(),
         },
     }
 }
@@ -322,17 +317,21 @@ pub(crate) async fn versions(
 }
 
 /// The name a `SKILL.md` without one takes: the last part of its path, else the repository's.
-fn folder_name(repo: &str, path: Option<&str>) -> String {
+fn folder_name(url: &str, path: Option<&str>) -> String {
     let last = path
         .map(|p| p.trim_matches('/'))
         .and_then(|p| p.rsplit('/').next())
         .map(|p| p.strip_suffix(".md").unwrap_or(p))
         .filter(|p| !p.is_empty() && !p.eq_ignore_ascii_case("skill"))
-        .unwrap_or_else(|| repo.rsplit('/').next().unwrap_or(repo));
+        .unwrap_or_else(|| {
+            let repo = url.trim_end_matches('/');
+            let repo = repo.rsplit('/').next().unwrap_or(repo);
+            repo.strip_suffix(".git").unwrap_or(repo)
+        });
     last.to_ascii_lowercase()
 }
 
-/// `POST /v1/skills/import`: a `SKILL.md` from a public GitHub repository. Importing the same
+/// `POST /v1/skills/import`: a `SKILL.md` from a git repository. Importing the same
 /// repository and path again brings the new text in as a new version.
 pub(crate) async fn import(
     State(app): State<AppState>,
@@ -341,14 +340,21 @@ pub(crate) async fn import(
 ) -> Result<(StatusCode, Json<SkillView>), Refusal> {
     require_owner(&principal)?;
     let ctx = tenant_ctx(&app, &principal.tenant).await?;
-    let path = body.path.as_deref().unwrap_or("");
-    let github =
-        GithubSource::new(&app.settings.skills_github_base).map_err(|e| skill_failure(&e))?;
-    let (source, markdown) = github
-        .fetch(&body.repo, path, body.git_ref.as_deref())
+    let requested = GitSource {
+        url: body.source.url.clone(),
+        path: body.source.path.clone().unwrap_or_default(),
+        reference: body.source.reference.clone(),
+    };
+    let access = GitAccess {
+        allow_internal: app.settings.skills_allow_internal,
+        work_dir: app.settings.skills_work_dir.clone(),
+        git_config: app.settings.skills_git_config.clone(),
+    };
+    let fetched = fetch(&requested, &access)
         .await
         .map_err(|e| skill_failure(&e))?;
-    let fallback = folder_name(&body.repo, body.path.as_deref());
+    let (source, markdown) = (fetched.source, fetched.markdown);
+    let fallback = folder_name(&body.source.url, body.source.path.as_deref());
     let (name, text) = parse_skill(&markdown, Some(&fallback)).map_err(|e| skill_failure(&e))?;
     app.catalog
         .check_name(&name)
@@ -387,13 +393,13 @@ pub(crate) async fn import(
 fn same_place(held: &SkillSource, new: &SkillSource) -> bool {
     match (held, new) {
         (
-            SkillSource::Github { repo, path, .. },
-            SkillSource::Github {
-                repo: new_repo,
+            SkillSource::Git { url, path, .. },
+            SkillSource::Git {
+                url: new_url,
                 path: new_path,
                 ..
             },
-        ) => repo == new_repo && path == new_path,
+        ) => url == new_url && path == new_path,
         _ => false,
     }
 }

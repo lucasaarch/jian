@@ -3104,12 +3104,13 @@ name = "jian-skills"
 version = "0.1.0"
 dependencies = [
  "axum",
+ "jian-core",
  "jian-store",
- "reqwest",
- "rustls",
+ "tempfile",
  "thiserror 2.0.21",
  "tokio",
  "tracing",
+ "url",
 ]
 
 [[package]]

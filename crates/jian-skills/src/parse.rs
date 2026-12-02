@@ -26,23 +26,21 @@ pub enum SkillError {
     /// Two built-in skills have one name (a plugin's against the core's).
     #[error("two built-in skills have the name {0}")]
     DuplicateBuiltin(String),
-    /// The repository, ref or path of an import is not one GitHub could have.
+    /// The address, ref or path of an import is one this gateway does not fetch from.
     #[error("{0}")]
     BadSource(&'static str),
-    /// GitHub has nothing at that address.
-    #[error("GitHub has no SKILL.md at that repository, path and ref")]
+    /// The repository, ref or path has no `SKILL.md` (or the repository is not readable without a
+    /// login, which looks the same from here).
+    #[error("there is no SKILL.md at that repository, path and ref")]
     NotFound,
-    /// GitHub refused for now: too many requests.
-    #[error("GitHub is limiting requests; try again in a few minutes")]
-    RateLimited,
     /// The file is over the cap.
     #[error("the SKILL.md is over {0} bytes")]
     TooLarge(usize),
     /// The file is not UTF-8 text.
     #[error("the SKILL.md is not text")]
     NotText,
-    /// GitHub did not answer, or answered something unexpected.
-    #[error("GitHub could not be reached ({0})")]
+    /// The repository's host did not answer, or git could not be run.
+    #[error("the repository could not be fetched ({0})")]
     Unreachable(String),
 }
 

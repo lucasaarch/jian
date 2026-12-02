@@ -90,7 +90,7 @@ export const ReadsAndEdits: Story = {
     await userEvent.click(await screen.findByRole('button', { name: 'changelog' }));
     const dialog = await screen.findByRole('dialog', { name: 'changelog' });
     await expect(
-      await within(dialog).findByText('From example/skills on GitHub'),
+      await within(dialog).findByText('From https://git.example.com/skills.git'),
     ).toBeInTheDocument();
     await userEvent.click(within(dialog).getByRole('button', { name: 'Edit' }));
     await expect(await screen.findByRole('textbox', { name: 'Instructions' })).toBeInTheDocument();
@@ -174,14 +174,14 @@ export const Imports: Story = {
     await userEvent.click(await screen.findByRole('button', { name: 'Import' }));
     const dialog = await screen.findByRole('dialog', { name: 'Import a skill' });
     await userEvent.type(
-      within(dialog).getByRole('textbox', { name: 'Where it is' }),
-      'example/skills',
+      within(dialog).getByRole('textbox', { name: 'Repository' }),
+      'https://git.example.com/skills.git',
     );
     await userEvent.click(within(dialog).getByRole('button', { name: 'Import' }));
     await expect(api.importSkill).toHaveBeenCalledWith(args.gatewayUrl, {
-      repo: 'example/skills',
+      url: 'https://git.example.com/skills.git',
       path: null,
-      gitRef: null,
+      reference: null,
     });
     await closed();
     await expect(await screen.findByText('brought was imported.')).toBeInTheDocument();
@@ -196,9 +196,9 @@ export const BringsInAgain: Story = {
   play: async ({ args }) => {
     await choose('changelog', 'Bring in again');
     await expect(api.importSkill).toHaveBeenCalledWith(args.gatewayUrl, {
-      repo: 'example/skills',
+      url: 'https://git.example.com/skills.git',
       path: 'changelog',
-      gitRef: 'main',
+      reference: 'main',
     });
     await expect(await screen.findByText('changelog has not changed.')).toBeInTheDocument();
   },

@@ -3,11 +3,11 @@
 /**
  * Where a skill came from.
  */
-export type SkillOriginView = { "kind": "builtin" } | { "kind": "user" } | { "kind": "github", 
+export type SkillOriginView = { "kind": "builtin" } | { "kind": "user" } | { "kind": "git", 
 /**
- * `owner/name`.
+ * The `https://` address of the repository.
  */
-repo: string, 
+url: string, 
 /**
  * The folder in the repository; empty for its root.
  */
@@ -15,4 +15,4 @@ path: string,
 /**
  * The branch, tag or commit.
  */
-gitRef: string, };
+reference: string, };

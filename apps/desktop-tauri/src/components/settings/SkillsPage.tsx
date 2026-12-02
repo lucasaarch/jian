@@ -4,7 +4,7 @@ import { useState } from 'react';
 import { toast } from 'sonner';
 import { messageOf } from '../../hooks/threadKeys';
 import { useSkill, useSkillActions, useSkills } from '../../hooks/useSkills';
-import { fromGithub } from '../../lib/skills';
+import { fromGit } from '../../lib/skills';
 import { Button } from '../Button';
 import { ConfirmDialog } from '../ConfirmDialog';
 import { Page } from '../Page';
@@ -34,7 +34,7 @@ export function SkillsPage({ gatewayUrl }: { gatewayUrl: string }) {
   const builtin = data?.items.filter(({ origin }) => origin.kind === 'builtin') ?? [];
 
   const row = (skill: SkillSummary) => {
-    const source = fromGithub(skill.origin);
+    const source = fromGit(skill.origin);
     const { name, available } = skill;
     const again = source && {
       label: 'Bring in again',
@@ -45,7 +45,7 @@ export function SkillsPage({ gatewayUrl }: { gatewayUrl: string }) {
             toast.success(
               version === skill.version
                 ? `${name} has not changed.`
-                : `${name} is what it says on GitHub now.`,
+                : `${name} is what its repository says now.`,
             ),
         }),
     };
@@ -96,7 +96,7 @@ export function SkillsPage({ gatewayUrl }: { gatewayUrl: string }) {
             {own.map(row)}
           </Group>
         ) : (
-          <Empty>None of your own yet. Write one, or import one from GitHub.</Empty>
+          <Empty>None of your own yet. Write one, or import one from a git repository.</Empty>
         )
       ) : null}
       {builtin.length > 0 ? (

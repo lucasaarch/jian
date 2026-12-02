@@ -146,10 +146,10 @@ async fn an_edit_is_a_version_and_the_same_text_is_not() {
     );
 
     // A reimport changes where it came from, and is a version too.
-    let source = SkillSource::Github {
-        repo: "acme/skills".to_owned(),
+    let source = SkillSource::Git {
+        url: "https://git.example.test/acme/skills".to_owned(),
         path: "notes".to_owned(),
-        git_ref: "HEAD".to_owned(),
+        reference: "HEAD".to_owned(),
     };
     let v3 = db
         .update_skill(ctx, "notes", &text("v3"), Some(&source), None)

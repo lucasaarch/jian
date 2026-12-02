@@ -8,7 +8,7 @@
 //! - [`Catalog`]: the built-in skills, which ship in the binary (`skills/builtin/*.md`), and the
 //!   rule that a library skill may not take a built-in's name.
 //! - [`Catalog::select`] and [`Catalog::skills_for_run`]: the skills one run may offer an agent.
-//! - [`GithubSource`]: a `SKILL.md` fetched from a public GitHub repository.
+//! - [`fetch`]: a `SKILL.md` fetched from any git repository over HTTPS, with the `git` program.
 //!
 //! # No skill cites a tool the run lacks
 //!
@@ -26,9 +26,9 @@
 //! next to [`CORE_BUILTINS`], and nothing here changes.
 
 mod catalog;
-mod github;
+mod git;
 mod parse;
 
 pub use catalog::{BuiltinSkill, CORE_BUILTINS, Catalog, RunSkill, RunSkills};
-pub use github::{DEFAULT_GITHUB_BASE, GithubSource, MAX_SKILL_FILE_BYTES};
+pub use git::{FetchedSkill, GitAccess, GitSource, MAX_SKILL_FILE_BYTES, fetch};
 pub use parse::{SkillError, parse_skill};
