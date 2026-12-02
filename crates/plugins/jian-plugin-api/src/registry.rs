@@ -2,7 +2,7 @@
 
 use std::sync::Arc;
 
-use crate::account::{AccountRef, AgentId, ScopedAccount};
+use crate::account::{AccountRef, AgentId, Scope, ScopedAccount};
 use crate::plugin::Plugin;
 use crate::tool::ToolDef;
 
@@ -69,19 +69,36 @@ impl PluginRegistry {
     /// nothing, whatever the caller put in the list: this is the check that does not trust the
     /// store's own filter. Nor do an account of a plugin this build does not carry, or of a kind
     /// the plugin does not accept. Two tools never share a name.
+    ///
+    /// When the agent reaches an account made for some agents ([`Scope::Agents`]) and one made for
+    /// the workspace ([`Scope::Shared`]) of the same plugin whose names read the same
+    /// ([`shadows`]), it gets only its own: the workspace's is left out for this agent, not
+    /// renamed. Other agents still get the workspace's. Two accounts of the same level with the
+    /// same name are both kept, the later as `name_2`. Which shadows which does not depend on the
+    /// order of `accounts`.
     #[must_use]
     pub fn resolve(&self, agent: &AgentId, accounts: &[ScopedAccount]) -> Vec<ResolvedTool> {
+        let usable: Vec<(&ScopedAccount, &Arc<dyn Plugin>)> = accounts
+            .iter()
+            .filter(|scoped| scoped.scope.reaches(agent))
+            .filter_map(|scoped| {
+                let plugin = self.get(&scoped.account.plugin)?;
+                plugin
+                    .kinds()
+                    .contains(&scoped.account.kind.as_str())
+                    .then_some((scoped, plugin))
+            })
+            .collect();
+        let own: Vec<&AccountRef> = usable
+            .iter()
+            .filter(|(scoped, _)| matches!(scoped.scope, Scope::Agents(_)))
+            .map(|(scoped, _)| &scoped.account)
+            .collect();
         let mut taken: Vec<String> = Vec::new();
         let mut resolved = Vec::new();
-        for scoped in accounts {
+        for (scoped, plugin) in usable {
             let account = &scoped.account;
-            if !scoped.scope.reaches(agent) {
-                continue;
-            }
-            let Some(plugin) = self.get(&account.plugin) else {
-                continue;
-            };
-            if !plugin.kinds().contains(&account.kind.as_str()) {
+            if scoped.scope == Scope::Shared && own.iter().any(|mine| shadows(mine, account)) {
                 continue;
             }
             let slug = unique_slug(&account.name, plugin.id(), &taken);
@@ -101,6 +118,14 @@ impl PluginRegistry {
         }
         resolved
     }
+}
+
+/// Whether `own`, an account made for some agents, takes the place of `workspace`, one made for
+/// the whole workspace, for those agents: the same plugin and names that read the same in a
+/// tool name. The caller says which is which; the scopes are not looked at here.
+#[must_use]
+pub fn shadows(own: &AccountRef, workspace: &AccountRef) -> bool {
+    own.plugin == workspace.plugin && slug(&own.name) == slug(&workspace.name)
 }
 
 /// `{plugin}__{slug}__{tool}`, with the slug cut so the whole fits a provider's limit.

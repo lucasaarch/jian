@@ -35,6 +35,9 @@ pub struct ConnectorAccountView {
     pub name: String,
     /// Which agents reach it.
     pub scope: ConnectorScopeView,
+    /// For an account made for some agents: the ids of the workspace's accounts of the same
+    /// plugin and name that these agents do not get because of it. Empty otherwise.
+    pub overrides: Vec<String>,
     /// The member who made it.
     pub created_by: String,
     /// Whether the caller may rename it, change its scope and delete it.

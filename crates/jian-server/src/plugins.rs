@@ -503,7 +503,7 @@ impl Plugins {
     }
 }
 
-fn scoped(account: &ConnectorAccount) -> ScopedAccount {
+pub(crate) fn scoped(account: &ConnectorAccount) -> ScopedAccount {
     ScopedAccount {
         account: AccountRef {
             id: AccountId::new(account.id.as_str()),

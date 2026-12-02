@@ -5,21 +5,25 @@
 //! Accounts are made by a plugin's own flow (`POST /v1/mcp-servers`, a sign-in), not by a
 //! generic route here: what an account needs to be made, and tried, is the plugin's to say.
 
+use std::collections::HashMap;
+
 use axum::Json;
 use axum::extract::{Path, Query, State};
 use axum::http::StatusCode;
+use jian_plugin_api::shadows;
 use jian_protocol::connectors::{
     ConnectorAccountView, ConnectorAccountsPage, ConnectorScopeView, UpdateConnectorAccountRequest,
 };
 use jian_store::{
-    AgentId, ConnectorAccount, ConnectorAccountId, ConnectorAccountPatch, ConnectorScope, Viewer,
-    can_manage_connector,
+    AgentId, ConnectorAccount, ConnectorAccountId, ConnectorAccountPatch, ConnectorScope,
+    TenantCtx, Viewer, can_manage_connector,
 };
 use serde::Deserialize;
 
 use crate::AppState;
 use crate::auth::Principal;
 use crate::http::{Refusal, not_found, tenant_ctx};
+use crate::plugins::scoped;
 use crate::workspace::{DEFAULT_PAGE, cursor, failure, viewer};
 
 #[derive(Deserialize)]
@@ -40,11 +44,62 @@ pub(crate) fn view(account: &ConnectorAccount, viewer: &Viewer) -> ConnectorAcco
                 agents: agents.iter().map(ToString::to_string).collect(),
             },
         },
+        overrides: Vec::new(),
         created_by: account.created_by.to_string(),
         can_manage: can_manage_connector(account, viewer),
         created_at: account.created_at.clone(),
         updated_at: account.updated_at.clone(),
     }
+}
+
+/// [`view`] for each account, with what each made for some agents takes the place of: the
+/// workspace's accounts of the same plugin that [`shadows`] it. Only the workspace's accounts
+/// are read for that, which every member sees anyway.
+pub(crate) async fn views(
+    app: &AppState,
+    ctx: &TenantCtx,
+    accounts: &[ConnectorAccount],
+    viewer: &Viewer,
+) -> Result<Vec<ConnectorAccountView>, Refusal> {
+    let mut shared: HashMap<&str, Vec<ConnectorAccount>> = HashMap::new();
+    let mut out = Vec::with_capacity(accounts.len());
+    for account in accounts {
+        let mut item = view(account, viewer);
+        if matches!(account.scope, ConnectorScope::Agents(_)) {
+            if !shared.contains_key(account.plugin.as_str()) {
+                let all = app
+                    .db
+                    .plugin_connector_accounts(ctx, &account.plugin)
+                    .await
+                    .map_err(|e| failure(&e))?;
+                shared.insert(
+                    &account.plugin,
+                    all.into_iter()
+                        .filter(|a| a.scope == ConnectorScope::Shared)
+                        .collect(),
+                );
+            }
+            let mine = scoped(account).account;
+            item.overrides = shared[account.plugin.as_str()]
+                .iter()
+                .filter(|other| shadows(&mine, &scoped(other).account))
+                .map(|other| other.id.to_string())
+                .collect();
+        }
+        out.push(item);
+    }
+    Ok(out)
+}
+
+/// [`views`] for one account.
+pub(crate) async fn view_of(
+    app: &AppState,
+    ctx: &TenantCtx,
+    account: &ConnectorAccount,
+    viewer: &Viewer,
+) -> Result<ConnectorAccountView, Refusal> {
+    let mut all = views(app, ctx, std::slice::from_ref(account), viewer).await?;
+    all.pop().ok_or_else(|| not_found("connector account"))
 }
 
 /// `GET /v1/connector-accounts`: an admin sees every account; a member sees the shared ones, the
@@ -63,7 +118,7 @@ pub(crate) async fn list(
         .await
         .map_err(|e| failure(&e))?;
     Ok(Json(ConnectorAccountsPage {
-        items: page.items.iter().map(|a| view(a, &viewer)).collect(),
+        items: views(&app, &ctx, &page.items, &viewer).await?,
         next_cursor: page.next.map(|n| n.to_string()),
     }))
 }
@@ -82,7 +137,7 @@ pub(crate) async fn get(
         .await
         .map_err(|e| failure(&e))?
         .ok_or_else(|| not_found("connector account"))?;
-    Ok(Json(view(&account, &viewer)))
+    Ok(Json(view_of(&app, &ctx, &account, &viewer).await?))
 }
 
 /// `PATCH /v1/connector-accounts/{id}`: rename it or change its scope. Its creator or an admin.
@@ -109,7 +164,7 @@ pub(crate) async fn update(
         .await
         .map_err(|e| failure(&e))?
         .ok_or_else(|| not_found("connector account"))?;
-    Ok(Json(view(&account, &viewer)))
+    Ok(Json(view_of(&app, &ctx, &account, &viewer).await?))
 }
 
 /// `DELETE /v1/connector-accounts/{id}`: its creator or an admin. Its secret goes with it.

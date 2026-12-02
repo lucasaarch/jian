@@ -203,6 +203,91 @@ fn two_accounts_of_a_plugin_give_tools_that_do_not_collide() {
     assert_eq!(tools[2].account.id.as_str(), "a2");
 }
 
+fn mine(id: &str, name: &str, agents: &[&str]) -> ScopedAccount {
+    let agents = agents.iter().map(|a| AgentId::new(*a)).collect();
+    account(id, "probe", name, Scope::Agents(agents))
+}
+
+fn owners(tools: &[jian_plugin_api::ResolvedTool]) -> Vec<&str> {
+    tools.iter().map(|tool| tool.account.id.as_str()).collect()
+}
+
+#[test]
+fn an_agents_own_account_replaces_the_workspaces_of_the_same_name() {
+    let accounts = [
+        account("ws", "probe", "Docs", Scope::Shared),
+        mine("own", "docs", &["a"]),
+    ];
+    let tools = registry().resolve(&AgentId::new("a"), &accounts);
+    // Its own, under the name it would have had: not `docs_2`.
+    assert_eq!(names(&tools), ["probe__docs__look", "probe__docs__change"]);
+    assert_eq!(owners(&tools), ["own", "own"]);
+}
+
+#[test]
+fn another_agent_still_gets_the_workspaces_account() {
+    let accounts = [
+        account("ws", "probe", "Docs", Scope::Shared),
+        mine("own", "docs", &["a"]),
+    ];
+    let tools = registry().resolve(&AgentId::new("b"), &accounts);
+    assert_eq!(names(&tools), ["probe__docs__look", "probe__docs__change"]);
+    assert_eq!(owners(&tools), ["ws", "ws"]);
+}
+
+#[test]
+fn the_order_of_the_list_does_not_change_what_replaces_what() {
+    let ws = account("ws", "probe", "Docs", Scope::Shared);
+    let other = account("other", "probe", "Wiki", Scope::Shared);
+    let own = mine("own", "Docs", &["a", "b"]);
+    for accounts in [
+        [ws.clone(), other.clone(), own.clone()],
+        [own.clone(), other.clone(), ws.clone()],
+        [other.clone(), own.clone(), ws.clone()],
+    ] {
+        let tools = registry().resolve(&AgentId::new("a"), &accounts);
+        let mut got = owners(&tools);
+        got.sort_unstable();
+        got.dedup();
+        assert_eq!(got, ["other", "own"]);
+    }
+}
+
+#[test]
+fn two_workspace_accounts_of_the_same_name_still_get_a_suffix() {
+    let accounts = [
+        account("w1", "probe", "Docs", Scope::Shared),
+        account("w2", "probe", "docs", Scope::Shared),
+        mine("o1", "Wiki", &["a"]),
+        mine("o2", "wiki", &["a"]),
+    ];
+    let tools = registry().resolve(&AgentId::new("a"), &accounts);
+    assert_eq!(
+        names(&tools),
+        [
+            "probe__docs__look",
+            "probe__docs__change",
+            "probe__docs_2__look",
+            "probe__docs_2__change",
+            "probe__wiki__look",
+            "probe__wiki__change",
+            "probe__wiki_2__look",
+            "probe__wiki_2__change",
+        ]
+    );
+}
+
+#[test]
+fn only_the_same_plugin_and_name_shadow() {
+    let own = mine("own", "Docs", &["a"]).account;
+    let same = account("1", "probe", "docs!", Scope::Shared).account;
+    let other_name = account("2", "probe", "Wiki", Scope::Shared).account;
+    let other_plugin = account("3", "other", "Docs", Scope::Shared).account;
+    assert!(jian_plugin_api::shadows(&own, &same));
+    assert!(!jian_plugin_api::shadows(&own, &other_name));
+    assert!(!jian_plugin_api::shadows(&own, &other_plugin));
+}
+
 #[test]
 fn a_long_account_name_is_cut_so_the_tool_name_fits() {
     let accounts = [account("a1", "probe", &"x".repeat(200), Scope::Shared)];

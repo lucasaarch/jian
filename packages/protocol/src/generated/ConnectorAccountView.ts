@@ -26,6 +26,11 @@ name: string,
  */
 scope: ConnectorScopeView, 
 /**
+ * For an account made for some agents: the ids of the workspace's accounts of the same
+ * plugin and name that these agents do not get because of it. Empty otherwise.
+ */
+overrides: Array<string>, 
+/**
  * The member who made it.
  */
 createdBy: string, 

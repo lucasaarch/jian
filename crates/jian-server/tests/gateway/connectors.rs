@@ -299,3 +299,66 @@ async fn no_connector_account_body_carries_the_secret_or_the_settings() {
         );
     }
 }
+
+#[tokio::test]
+async fn an_account_of_agents_says_which_workspace_account_it_replaces() {
+    let (gateway, tenants) = start(open_settings()).await;
+    let side = &tenants.a;
+    let shared = account(&gateway, side, &admin(side), "Docs", ConnectorScope::Shared).await;
+    let wiki = account(&gateway, side, &admin(side), "Wiki", ConnectorScope::Shared).await;
+    let open = agent(&gateway, side, Visibility::Workspace).await;
+    let own = account(
+        &gateway,
+        side,
+        &admin(side),
+        "docs",
+        ConnectorScope::Agents(vec![open.clone()]),
+    )
+    .await;
+    let other = account(
+        &gateway,
+        side,
+        &admin(side),
+        "Notes",
+        ConnectorScope::Agents(vec![open]),
+    )
+    .await;
+
+    for session in [&side.admin_session, &side.member_session] {
+        let list = call(&gateway, "GET", "/v1/connector-accounts", session, None)
+            .await
+            .1;
+        let overrides: Vec<(String, Vec<String>)> = list["items"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|a| {
+                let ids = a["overrides"].as_array().unwrap();
+                (
+                    a["name"].as_str().unwrap().to_owned(),
+                    ids.iter().map(|i| i.as_str().unwrap().to_owned()).collect(),
+                )
+            })
+            .collect();
+        assert_eq!(
+            overrides,
+            [
+                ("Docs".to_owned(), vec![]),
+                ("Wiki".to_owned(), vec![]),
+                ("docs".to_owned(), vec![shared.id.to_string()]),
+                ("Notes".to_owned(), vec![]),
+            ]
+        );
+    }
+    let (status, one) = call(
+        &gateway,
+        "GET",
+        &format!("/v1/connector-accounts/{}", own.id),
+        &side.member_session,
+        None,
+    )
+    .await;
+    assert_eq!(status, 200);
+    assert_eq!(one["overrides"], json!([shared.id.to_string()]));
+    let _ = (wiki, other);
+}

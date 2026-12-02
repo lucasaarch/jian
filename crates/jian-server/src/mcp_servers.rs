@@ -34,7 +34,7 @@ use jian_store::{ConnectorAccount, ConnectorAccountId, TenantCtx, can_manage_con
 
 use crate::AppState;
 use crate::auth::Principal;
-use crate::connector_accounts::view;
+use crate::connector_accounts::view_of;
 use crate::http::{Refusal, refuse, tenant_ctx};
 #[cfg(feature = "mcp-http")]
 use crate::http::{forbidden, not_found};
@@ -95,7 +95,8 @@ pub(crate) async fn create(
         .await
         .map_err(|e| failure(&e))?;
     if body.oauth {
-        return Ok((StatusCode::CREATED, Json(view(&account, &viewer))));
+        let created = view_of(&app, &ctx, &account, &viewer).await?;
+        return Ok((StatusCode::CREATED, Json(created)));
     }
     if let Err(why) = app.plugins.probe(&app.db, &ctx, &account).await {
         // Not kept: an account that never worked would sit in the list until someone noticed.
@@ -105,7 +106,8 @@ pub(crate) async fn create(
             .map_err(|e| failure(&e))?;
         return Err(bad("server_unreachable", &why));
     }
-    Ok((StatusCode::CREATED, Json(view(&account, &viewer))))
+    let created = view_of(&app, &ctx, &account, &viewer).await?;
+    Ok((StatusCode::CREATED, Json(created)))
 }
 
 /// The MCP server `id`, for a member who may manage it (its creator or an admin). One they do
@@ -168,5 +170,5 @@ pub(crate) async fn login_finish(
         .probe(&app.db, &ctx, &account)
         .await
         .map_err(|why| bad("server_unreachable", &why))?;
-    Ok(Json(view(&account, &viewer)))
+    Ok(Json(view_of(&app, &ctx, &account, &viewer).await?))
 }
