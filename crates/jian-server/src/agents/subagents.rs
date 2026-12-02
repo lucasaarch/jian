@@ -22,11 +22,13 @@ use jian_store::{
 };
 
 use crate::AppState;
+use crate::events::announce::announce_with;
 use crate::events::bus::EventBus;
 use crate::http::auth::Principal;
-use crate::http::records::{announce_with, failure, message_view};
+use crate::http::shared::failure;
 use crate::http::{Refusal, not_found, refuse, require_owner, tenant_ctx};
 use crate::runs::writable;
+use crate::threads::views::message_view;
 
 /// How much of the brief the message that carries the report quotes, in characters.
 const BRIEF_QUOTE_CHARS: usize = 100;

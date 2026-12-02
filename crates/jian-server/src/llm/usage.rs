@@ -11,8 +11,8 @@ use serde::Deserialize;
 
 use crate::AppState;
 use crate::http::auth::Principal;
-use crate::http::records::{failure, now_ms};
-use crate::http::records::{seen_agent, seen_thread};
+use crate::http::shared::{failure, now_ms};
+use crate::http::shared::{seen_agent, seen_thread};
 use crate::http::{Refusal, require_owner, tenant_ctx};
 
 /// How many days are shown when none are asked for.

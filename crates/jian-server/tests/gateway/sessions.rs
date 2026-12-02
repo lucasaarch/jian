@@ -1,6 +1,7 @@
 //! How a home is opened now that the gateway knows no people: the owner token and a session the
-//! control plane asked for both act as the owner, and nothing signs anyone in with a password,
-//! an invitation, a third-party sign-in or an e-mailed link. Tenant against tenant is in `isolation.rs`.
+//! control plane asked for both act as the owner, and nothing signs anyone in with a password, an
+//! invitation, a third-party sign-in or an e-mailed link. Tenant against tenant is in
+//! `isolation.rs`.
 
 use jian_protocol::auth::Me;
 use jian_protocol::client::{CLIENT_PATH, ClientRequest, ClientResponse, Topic};

@@ -8,9 +8,9 @@
 //! of scope is in force from the next run.
 //!
 //! A tool is a [`jian_runtime::Tool`]: `read_only` is what its plugin declared, so a run that may
-//! only suggest (`Tools::read_only`) loses the writing ones without this module knowing why.
-//! Each call gets a [`ServerHost`](crate::ServerHost) bound to that one account: it reads that account's secret,
-//! sends HTTP and writes events for the agents that reach that account, and nothing else.
+//! only suggest (`Tools::read_only`) loses the writing ones without this module knowing why. Each
+//! call gets a [`ServerHost`](crate::ServerHost) bound to that one account: it reads that account's
+//! secret, sends HTTP and writes events for the agents that reach that account, and nothing else.
 //!
 //! Before the tools are listed, each reached account's plugin gets to [`prepare`] (a service's tool
 //! catalog is read there), in parallel and within [`PREPARE_TIMEOUT`]; one that fails or is slow

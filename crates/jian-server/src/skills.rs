@@ -1,20 +1,14 @@
 //! The skill library: `/v1/skills*`, and which skills an agent uses: `/v1/agents/{id}/skills*`.
 //!
 //! Whoever is signed in to the home sees and changes the whole library, built-in skills first; a
-//! built-in skill is read-only. What an agent uses is the home's choice too. A skill is named in a path by its name, which is unique.
+//! built-in skill is read-only. What an agent uses is the home's choice too. A skill is named in a
+//! path by its name, which is unique.
 
 mod git_import;
 
-use git_import::import;
-
-use axum::extract::DefaultBodyLimit;
-use axum::{Router, routing};
-
-use crate::http::MAX_SMALL_BODY;
-
-use axum::Json;
-use axum::extract::{Path, State};
+use axum::extract::{DefaultBodyLimit, Path, State};
 use axum::http::StatusCode;
+use axum::{Json, Router, routing};
 use jian_protocol::client::{DeltaPayload, Topic};
 use jian_protocol::skills::{
     AgentSkillView, AgentSkillsList, SetAgentSkillRequest, SkillGone, SkillOriginView,
@@ -24,10 +18,12 @@ use jian_protocol::skills::{
 use jian_skills::{RunSkill, SkillError, parse_skill};
 use jian_store::{AgentId, MAX_LIBRARY_SKILLS, Skill, SkillDraft, SkillSource, TenantCtx};
 
+use git_import::import;
+
 use crate::AppState;
 use crate::http::auth::Principal;
-use crate::http::records::{failure, seen_agent};
-use crate::http::{Refusal, not_found, refuse, require_owner, tenant_ctx};
+use crate::http::shared::{failure, seen_agent};
+use crate::http::{MAX_SMALL_BODY, Refusal, not_found, refuse, require_owner, tenant_ctx};
 
 /// A skill's text refused, or its source unreachable, as the caller should be told.
 fn skill_failure(error: &SkillError) -> Refusal {

@@ -1,8 +1,8 @@
 //! The files of a thread's messages: `/v1/threads/{id}/attachments*`.
 //!
 //! As a project's files, an upload is the raw body of a `POST` and a download is an attachment with
-//! `nosniff` and a sandbox policy: what someone sent is data here, and never a page of the gateway's
-//! origin. Whoever is in the thread attaches; whoever sees it reads what was sent.
+//! `nosniff` and a sandbox policy: what someone sent is data here, and never a page of the
+//! gateway's origin. Whoever is in the thread attaches; whoever sees it reads what was sent.
 
 use axum::Json;
 use axum::body::{Body, to_bytes};
@@ -15,7 +15,7 @@ use serde::Deserialize;
 
 use crate::AppState;
 use crate::http::auth::Principal;
-use crate::http::records::failure;
+use crate::http::shared::failure;
 use crate::http::{Refusal, internal, not_found, refuse, require_owner, tenant_ctx};
 use crate::projects::files::disposition;
 

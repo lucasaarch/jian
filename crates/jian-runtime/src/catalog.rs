@@ -35,9 +35,14 @@ const CLOSE_ENOUGH: f64 = 0.4;
 /// The most accounts named in the line about what there is.
 const MAX_NAMED: usize = 20;
 
+/// A tool as the catalog is made of it: what the model reads, what it belongs with, and the
+/// words its plugin says it may be looked for by.
+pub(crate) type Listed = (ToolSpec, Family, &'static [&'static str]);
+
 struct Entry {
     spec: ToolSpec,
     family: Family,
+    keywords: &'static [&'static str],
     /// Its calls say what they are for.
     tells: bool,
 }
@@ -78,26 +83,32 @@ impl ToolCatalog {
         let names = tools.names();
         let all = names.into_iter().filter_map(|name| tools.get(name));
         let mut catalog = Self::of(
-            all.map(|tool| (tool.spec(), tool.family())).collect(),
+            all.map(|tool| (tool.spec(), tool.family(), tool.keywords()))
+                .collect(),
             loaded,
         );
         catalog.plans = tools.any_composable();
         catalog
     }
 
-    fn of(tools: Vec<(ToolSpec, Family)>, loaded: bool) -> Self {
+    fn of(tools: Vec<Listed>, loaded: bool) -> Self {
         let tools: Vec<Entry> = tools
             .into_iter()
-            .map(|(spec, family)| Entry {
+            .map(|(spec, family, keywords)| Entry {
                 tells: tells(&spec.name, &family, &spec.input_schema),
                 spec,
                 family,
+                keywords,
             })
             .collect();
         let later = || tools.iter().filter(|tool| tool.family != Family::Core);
         let weight: usize = later().map(Entry::weight).sum();
         let on_demand = weight >= WORTH_LOADING || (loaded && weight > 0);
-        let index = Index::new(tools.iter().map(|tool| (&tool.spec, &tool.family)));
+        let index = Index::new(
+            tools
+                .iter()
+                .map(|tool| (&tool.spec, &tool.family, tool.keywords)),
+        );
         Self {
             tools,
             on_demand,

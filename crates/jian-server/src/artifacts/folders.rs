@@ -10,7 +10,7 @@ use jian_store::ArtifactFolderId;
 use crate::AppState;
 use crate::artifacts::events::folder_view;
 use crate::http::auth::Principal;
-use crate::http::records::failure;
+use crate::http::shared::failure;
 use crate::http::{Refusal, not_found, require_owner, tenant_ctx};
 
 /// `GET /v1/artifact-folders`.

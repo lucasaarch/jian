@@ -11,9 +11,9 @@ pub(crate) mod listener;
 pub(crate) mod panel;
 pub(crate) mod public_url;
 pub(crate) mod rate;
-pub(crate) mod records;
 pub(crate) mod route_table;
 pub(crate) mod router;
+pub(crate) mod shared;
 
 pub(crate) use router::MAX_SMALL_BODY;
 

@@ -10,8 +10,10 @@ use jian_protocol::client::DeltaPayload;
 use jian_store::{AgentId, ConnectorAccount, NewMessage, NewThread, TenantCtx, Thread};
 
 use crate::AppState;
-use crate::http::records::{announce, announce_thread, failure, message_view, thread_view};
+use crate::events::announce::{announce, announce_thread};
+use crate::http::shared::failure;
 use crate::http::{Refusal, not_found, refuse};
+use crate::threads::views::{message_view, thread_view};
 
 /// The longest note a person adds to the first message.
 pub(crate) const MAX_NOTE_CHARS: usize = 2_000;

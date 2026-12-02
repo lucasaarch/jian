@@ -10,7 +10,7 @@ use jian_store::{ProjectId, TenantCtx};
 
 use crate::AppState;
 use crate::http::auth::Principal;
-use crate::http::records::failure;
+use crate::http::shared::failure;
 use crate::http::{Refusal, not_found, require_owner, tenant_ctx};
 use crate::projects::events::{announce_updated, repository_view};
 

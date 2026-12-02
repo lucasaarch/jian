@@ -1,9 +1,9 @@
 //! The page an artifact is drawn in: `GET /v1/artifact-frame.html`.
 //!
 //! What an agent wrote runs in there, so the page is sealed. Its policy fetches nothing, from the
-//! gateway included, and its sandbox gives it an origin that is nobody's: no cookie, no storage, and
-//! no way to ask anything as the person who looks at it. That matters most on one's own computer,
-//! where whoever asks from it is the owner.
+//! gateway included, and its sandbox gives it an origin that is nobody's: no cookie, no storage,
+//! and no way to ask anything as the person who looks at it. That matters most on one's own
+//! computer, where whoever asks from it is the owner.
 //!
 //! It is the same for everyone and holds nothing: the artifact goes in as a message from the panel,
 //! which read it as whoever is signed in there. So it asks for no token.

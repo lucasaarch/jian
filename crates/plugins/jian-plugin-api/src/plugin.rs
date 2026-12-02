@@ -239,7 +239,7 @@ pub trait Plugin: Send + Sync {
     ///
     /// # Errors
     ///
-    /// A refusal in words for the person ([`HostError::Refused`]).
+    /// A refusal in words for the person ([`HostError::Refused`](crate::HostError::Refused)).
     fn account_settings(
         &self,
         _current: &Value,
@@ -255,7 +255,7 @@ pub trait Plugin: Send + Sync {
     ///
     /// # Errors
     ///
-    /// A refusal in words for the person ([`HostError::Refused`]).
+    /// A refusal in words for the person ([`HostError::Refused`](crate::HostError::Refused)).
     fn new_account(&self, _name: &str, _settings: &Value) -> Result<NewAccount, PluginError> {
         Err(PluginError::Unsupported)
     }

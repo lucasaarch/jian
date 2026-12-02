@@ -104,8 +104,9 @@ impl ChannelHub {
             .collect()
     }
 
-    /// Whether `provider` is registered. A registered channel may still be unable to open here
-    /// (its app was never set up), which [`HubError::NoProvider`](super::HubError::NoProvider) reports at connect.
+    /// Whether `provider` is registered. A registered channel may still be unable to open here (its
+    /// app was never set up), which [`HubError::NoProvider`](super::HubError::NoProvider) reports
+    /// at connect.
     #[must_use]
     pub fn provides(&self, provider: &str) -> bool {
         self.provider(provider).is_some()

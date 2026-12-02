@@ -74,6 +74,10 @@ impl Tool for PluginTool {
         Family::Account(label.join(" "))
     }
 
+    fn keywords(&self) -> &'static [&'static str] {
+        self.tool.def.keywords
+    }
+
     fn needs_machine(&self) -> bool {
         false
     }

@@ -30,8 +30,9 @@ use serde_json::json;
 
 use crate::AppState;
 use crate::agents::subagents::report_back;
+use crate::events::announce::announce;
 use crate::http::auth::Principal;
-use crate::http::records::{announce, failure};
+use crate::http::shared::failure;
 use crate::http::{Refusal, forbidden, not_found, refuse, require_owner, tenant_ctx};
 use crate::runs::run_job::RUN_KIND;
 use jian_runtime::THREAD_COMPACT_KIND;

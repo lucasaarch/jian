@@ -26,7 +26,7 @@ use jian_store::{ChannelAccount, ChannelAccountId, TenantCtx};
 use crate::AppState;
 use crate::channels::hub::HubError;
 use crate::http::auth::Principal;
-use crate::http::records::{failure, seen_agent};
+use crate::http::shared::{failure, seen_agent};
 use crate::http::{Refusal, not_found, refuse, require_owner, tenant_ctx};
 
 fn view(account: &ChannelAccount) -> ChannelAccountView {

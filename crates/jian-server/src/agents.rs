@@ -23,8 +23,9 @@ use serde::Deserialize;
 
 use crate::AppState;
 use crate::http::auth::Principal;
-use crate::http::records::{DEFAULT_PAGE, agent_view, cursor, failure, thread_view};
+use crate::http::shared::{DEFAULT_PAGE, cursor, failure};
 use crate::http::{Refusal, not_found, refuse, require_owner, tenant_ctx};
+use crate::threads::views::{agent_view, thread_view};
 
 #[derive(Deserialize)]
 pub(crate) struct ListQuery {

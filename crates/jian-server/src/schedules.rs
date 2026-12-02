@@ -2,8 +2,9 @@
 //!
 //! A schedule is an instruction the agent carries out, with every tool it has, for whoever made it.
 //! Whoever is signed in to the home sees and changes every schedule and inbox of its agents; one
-//! that does not exist is a 404. A schedule that has an unsupported time (a past one-shot, a cron more often than every 5
-//! minutes, an unknown zone) is a 400. Firing is `schedule_job.rs`, not a route.
+//! that does not exist is a 404. A schedule that has an unsupported time (a past one-shot, a cron
+//! more often than every 5 minutes, an unknown zone) is a 400. Firing is `schedule_job.rs`, not a
+//! route.
 
 pub(crate) mod job;
 pub(crate) mod run_job;
@@ -28,7 +29,7 @@ use serde::Deserialize;
 
 use crate::AppState;
 use crate::http::auth::Principal;
-use crate::http::records::{DEFAULT_PAGE, cursor, failure, now_ms, seen_agent, seen_thread};
+use crate::http::shared::{DEFAULT_PAGE, cursor, failure, now_ms, seen_agent, seen_thread};
 use crate::http::{Refusal, not_found, refuse, require_owner, tenant_ctx};
 
 #[derive(Deserialize)]

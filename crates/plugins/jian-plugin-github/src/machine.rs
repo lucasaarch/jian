@@ -1,7 +1,7 @@
 //! `git` as a tool that runs on the agent's machine: clone, fetch, pull and push of a repository
 //! the installation reaches, with the installation's token lent to that one command.
 //!
-//! [`command`] only makes the command (see [`git`]): the gateway runs it on the run's machine.
+//! The command is only made here (see [`git`]): the gateway runs it on the run's machine.
 //! It picks nothing the account does not own (a repository on another owner builds no command and
 //! asks for no token), looks at a checkout's origin before any token exists, and hands the token
 //! over as environment, never in the command's text.
@@ -40,6 +40,7 @@ pub fn def() -> jian_plugin_api::ToolDef {
         }),
         read_only: false,
         machine: true,
+        keywords: &[],
     }
 }
 

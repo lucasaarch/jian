@@ -35,7 +35,7 @@ use crate::AppState;
 use crate::connectors::item_threads::{self, agent_of, bad, clean_note};
 use crate::connectors::plugin_host::{ServerHost, failed};
 use crate::http::auth::Principal;
-use crate::http::records::failure;
+use crate::http::shared::failure;
 use crate::http::{Refusal, not_found, refuse, require_owner, tenant_ctx};
 
 /// The threads an event about `item` is told to: the agent and thread of each link of the

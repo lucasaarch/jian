@@ -26,7 +26,7 @@ use crate::AppState;
 use crate::connectors::accounts::views;
 use crate::connectors::plugin_tools::scoped;
 use crate::http::auth::Principal;
-use crate::http::records::{failure, seen_agent};
+use crate::http::shared::{failure, seen_agent};
 use crate::http::{Refusal, not_found, refuse, require_owner, tenant_ctx};
 
 /// The agent's accounts, oldest first; with `service_tools`, only those whose plugin reads the
@@ -83,7 +83,8 @@ async fn accounts_of(
         .collect())
 }
 
-/// One of the agent's accounts, as the choice is made: the agent must reach it. Anything else is the same 404 as one that does not exist.
+/// One of the agent's accounts, as the choice is made: the agent must reach it. Anything else is
+/// the same 404 as one that does not exist.
 async fn reached(
     app: &AppState,
     ctx: &TenantCtx,

@@ -5,8 +5,8 @@
 //! `external` visibility are not there without it (the desktop app has no address to give).
 //!
 //! Whoever is signed in to the home reads how an artifact is shared, copies its link and changes
-//! it. The token is in the answer of the share route and nowhere else: no event, list or log has it,
-//! and neither has the password.
+//! it. The token is in the answer of the share route and nowhere else: no event, list or log has
+//! it, and neither has the password.
 
 use axum::Json;
 use axum::extract::{Path, State};
@@ -21,7 +21,7 @@ use jian_store::{Artifact, ArtifactActor, ArtifactId, ArtifactVisibility};
 use crate::AppState;
 use crate::artifacts::events::{announce_updated, artifact_view};
 use crate::http::auth::Principal;
-use crate::http::records::failure;
+use crate::http::shared::failure;
 use crate::http::{Refusal, not_found, refuse, require_owner, tenant_ctx};
 
 /// Where a link is opened on this gateway.

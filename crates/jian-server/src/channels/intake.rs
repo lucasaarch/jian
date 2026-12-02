@@ -137,7 +137,7 @@ fn body_json(body: &InboundBody) -> Value {
 }
 
 fn now_ms() -> i64 {
-    crate::http::records::now_ms()
+    crate::http::shared::now_ms()
 }
 
 /// Decides what a received message is worth and records it. Safe to call again with the same

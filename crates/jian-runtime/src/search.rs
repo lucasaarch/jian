@@ -2,6 +2,9 @@
 //! and its arguments, each field with its own weight. A word counts once, for the heaviest field
 //! it is in: a tool is not more about Acme for saying so three times.
 //!
+//! A plugin may declare words a tool is also looked for by; the runtime has no synonyms of its
+//! own, so a word that no tool says or declares matches only itself.
+//!
 //! A model asks in words ("create a task") and a server names its tools its own way
 //! (`createTask`, `tasks.create`): everything is broken into the same lower-case words, and a
 //! word is also found by its beginning.
@@ -15,6 +18,9 @@ use crate::tool::Family;
 
 const NAME: f64 = 4.0;
 const FAMILY: f64 = 2.0;
+/// What a plugin declares a tool may be looked for by: it chose them, so they weigh as much as
+/// the family.
+const KEYWORDS: f64 = 2.0;
 const DESCRIPTION: f64 = 1.0;
 const ARGUMENTS: f64 = 0.5;
 
@@ -48,8 +54,12 @@ pub(crate) struct Index {
 }
 
 impl Index {
-    pub(crate) fn new<'a>(tools: impl Iterator<Item = (&'a ToolSpec, &'a Family)>) -> Self {
-        let documents: Vec<Document> = tools.map(|(spec, family)| document(spec, family)).collect();
+    pub(crate) fn new<'a>(
+        tools: impl Iterator<Item = (&'a ToolSpec, &'a Family, &'a [&'static str])>,
+    ) -> Self {
+        let documents: Vec<Document> = tools
+            .map(|(spec, family, keywords)| document(spec, family, keywords))
+            .collect();
         let total: f64 = documents.iter().map(|document| document.length).sum();
         Self {
             average: total / documents.len().max(1) as f64,
@@ -97,7 +107,7 @@ impl Index {
     }
 }
 
-fn document(spec: &ToolSpec, family: &Family) -> Document {
+fn document(spec: &ToolSpec, family: &Family, keywords: &[&str]) -> Document {
     let mut all: BTreeMap<String, f64> = BTreeMap::new();
     let mut add = |text: &str, weight: f64| {
         for word in words(text, weight >= NAME) {
@@ -117,6 +127,9 @@ fn document(spec: &ToolSpec, family: &Family) -> Document {
             add(words, FAMILY);
         }
         Family::Core => add(&spec.name, NAME),
+    }
+    for keyword in keywords {
+        add(keyword, KEYWORDS);
     }
     add(&spec.description, DESCRIPTION);
     arguments(&spec.input_schema, MAX_DEPTH, &mut |text| {
@@ -167,11 +180,6 @@ fn words(text: &str, names: bool) -> Vec<String> {
     }
     out.into_iter()
         .filter(|word| word.chars().count() > 1 && !STOPWORDS.contains(&word.as_str()))
-        .map(|word| match word.as_str() {
-            "pr" | "prs" => "pull".to_owned(),
-            "ticket" | "tickets" => "issue".to_owned(),
-            _ => word,
-        })
         .collect()
 }
 

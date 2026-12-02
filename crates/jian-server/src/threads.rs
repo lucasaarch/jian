@@ -5,6 +5,7 @@
 pub(crate) mod attachments;
 pub(crate) mod messages;
 pub(crate) mod summary;
+pub(crate) mod views;
 
 use axum::extract::DefaultBodyLimit;
 use axum::{Router, routing};
@@ -21,9 +22,11 @@ use jian_store::{AgentId, NewThread, ThreadId};
 use serde::Deserialize;
 
 use crate::AppState;
+use crate::events::announce::announce;
 use crate::http::auth::Principal;
-use crate::http::records::{DEFAULT_PAGE, announce, cursor, failure, thread_view};
+use crate::http::shared::{DEFAULT_PAGE, cursor, failure};
 use crate::http::{Refusal, not_found, refuse, require_owner, tenant_ctx};
+use crate::threads::views::thread_view;
 
 #[derive(Deserialize)]
 pub(crate) struct ListQuery {

@@ -79,6 +79,7 @@ impl Plugin for Echo {
                 input_schema: text.clone(),
                 read_only: true,
                 machine: false,
+                keywords: &[],
             },
             ToolDef {
                 name: "check_secret",
@@ -86,6 +87,7 @@ impl Plugin for Echo {
                 input_schema: json!({ "type": "object", "properties": {} }),
                 read_only: true,
                 machine: false,
+                keywords: &[],
             },
             ToolDef {
                 name: "note",
@@ -93,6 +95,7 @@ impl Plugin for Echo {
                 input_schema: text,
                 read_only: false,
                 machine: false,
+                keywords: &[],
             },
         ]
     }

@@ -17,12 +17,12 @@ use jian_store::{AgentId, MessageId, NewMessage, ThreadId, Window};
 use serde::Deserialize;
 
 use crate::AppState;
+use crate::events::announce::{announce, announce_thread};
 use crate::http::auth::Principal;
-use crate::http::records::{
-    DEFAULT_PAGE, announce, announce_thread, failure, message_view, number,
-};
+use crate::http::shared::{DEFAULT_PAGE, failure, number};
 use crate::http::{Refusal, not_found, refuse, require_owner, tenant_ctx};
 use crate::runs::{agent_in_thread, answer, run_view};
+use crate::threads::views::message_view;
 
 #[derive(Deserialize)]
 pub(crate) struct ListQuery {

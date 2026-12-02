@@ -34,8 +34,9 @@ use jian_store::{
 use serde_json::json;
 
 use super::{BUSY_RETRY_MS, JobError, LINE_CHARS, SUGGEST_ONLY, Work, store};
-use crate::http::records::{announce_with, message_view};
+use crate::events::announce::announce_with;
 use crate::runs::run_view;
+use crate::threads::views::message_view;
 
 /// The most schedules a round lists.
 const MAX_SCHEDULES: usize = 20;

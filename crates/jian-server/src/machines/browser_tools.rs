@@ -1,11 +1,11 @@
 //! The agent's browser tools, and the artifact renderer the same browser gives the gateway.
 //!
-//! A run has the `browser_*` tools only on a gateway that has a browser program
-//! (the binary decides; see `AgentRunner::with_browser`), so the model is never offered a tool
-//! that cannot work. A page is of an agent in a conversation, and goes on from one run to the next: it
-//! is kept under the three, so no other tenant, agent or conversation reaches its cookies, and it
-//! closes with `browser_close` or when it has not been used for a while. In the desktop app the
-//! person sees it too, and may have moved it. Results are text, so there is no screenshot tool: a picture
+//! A run has the `browser_*` tools only on a gateway that has a browser program (the binary
+//! decides; see `AgentRunner::with_browser`), so the model is never offered a tool that cannot
+//! work. A page is of an agent in a conversation, and goes on from one run to the next: it is kept
+//! under the three, so no other tenant, agent or conversation reaches its cookies, and it closes
+//! with `browser_close` or when it has not been used for a while. In the desktop app the person
+//! sees it too, and may have moved it. Results are text, so there is no screenshot tool: a picture
 //! would have nowhere to go (the browser draws PDF and PNG for artifacts instead).
 
 use std::sync::Arc;

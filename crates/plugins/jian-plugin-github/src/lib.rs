@@ -26,7 +26,7 @@
 //! what an agent is told (`webhook`, `handle`) and, for a pull request that wants a review, asks
 //! the installation's review agent once per head commit (`review`). The plugin also answers the
 //! gateway's other questions about GitHub: what an item is called ([`Plugin::item`]), a review a
-//! person asks for ([`Plugin::review`]) and the git command a machine runs ([`machine`]).
+//! person asks for ([`review`]) and the git command a machine runs ([`machine`]).
 
 pub mod account;
 pub mod api;

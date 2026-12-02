@@ -25,9 +25,10 @@ use serde::Deserialize;
 
 use crate::AppState;
 use crate::http::auth::Principal;
-use crate::http::records::{DEFAULT_PAGE, cursor, failure, thread_view};
+use crate::http::shared::{DEFAULT_PAGE, cursor, failure};
 use crate::http::{Refusal, not_found, require_owner, tenant_ctx};
 use crate::projects::events::{announce_gone, announce_thread, announce_updated, project_view};
+use crate::threads::views::thread_view;
 
 #[derive(Deserialize)]
 pub(crate) struct ListQuery {
@@ -195,7 +196,8 @@ pub(crate) async fn of_thread(
     }))
 }
 
-/// `PUT /v1/threads/{id}/project`: puts the thread in a project, or in none. It leaves the project it was in: a thread is in one at most.
+/// `PUT /v1/threads/{id}/project`: puts the thread in a project, or in none. It leaves the project
+/// it was in: a thread is in one at most.
 pub(crate) async fn set_for_thread(
     State(app): State<AppState>,
     principal: Principal,

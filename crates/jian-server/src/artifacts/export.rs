@@ -1,6 +1,6 @@
-//! Downloads of an artifact's latest version: `GET /v1/artifacts/{id}/export?format=` for a
-//! member, and, with `public-artifacts`, `GET /v1/public/artifacts/{token}/export?format=` for whoever
-//! its link opens.
+//! Downloads of an artifact's latest version: `GET /v1/artifacts/{id}/export?format=` for a member,
+//! and, with `public-artifacts`, `GET /v1/public/artifacts/{token}/export?format=` for whoever its
+//! link opens.
 //!
 //! Who may download is who may read, and nothing else: the member route has the rules of
 //! `GET /v1/artifacts/{id}` (an artifact the caller does not see is a 404, whatever the format
@@ -40,7 +40,7 @@ use crate::artifacts::public::readable;
 use crate::http::auth::Principal;
 #[cfg(feature = "public-artifacts")]
 use crate::http::auth::{Address, AuthRejection};
-use crate::http::records::failure;
+use crate::http::shared::failure;
 use crate::http::{Refusal, not_found, refuse, require_owner, tenant_ctx};
 
 /// A file only a browser can draw.

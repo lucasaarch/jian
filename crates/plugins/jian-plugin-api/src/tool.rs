@@ -23,4 +23,9 @@ pub struct ToolDef {
     /// it there. One such tool is offered per plugin, named `{plugin}_{name}`, for all the
     /// accounts the agent reaches.
     pub machine: bool,
+    /// Words someone may look for it by that its name and description do not say: what the
+    /// service itself calls the thing (`ticket` for a task). The runtime searches these as it
+    /// searches the description and keeps no synonyms of its own. Empty when the text says it
+    /// all.
+    pub keywords: &'static [&'static str],
 }

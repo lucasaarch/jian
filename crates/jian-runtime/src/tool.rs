@@ -359,6 +359,12 @@ pub trait Tool: Send + Sync {
         Family::Core
     }
 
+    /// Words someone may look for it by that its name and description do not say. The default
+    /// is none: the runtime keeps no synonyms of its own.
+    fn keywords(&self) -> &'static [&'static str] {
+        &[]
+    }
+
     /// Runs the call.
     fn call<'a>(
         &'a self,

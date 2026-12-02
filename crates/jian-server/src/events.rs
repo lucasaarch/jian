@@ -1,5 +1,6 @@
 //! The change feed and the sockets that carry it to clients.
 
+pub(crate) mod announce;
 pub(crate) mod bus;
 pub(crate) mod client_ws;
 

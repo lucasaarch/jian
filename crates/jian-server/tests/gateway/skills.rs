@@ -1,6 +1,6 @@
 //! The skill library through the gateway: that a workspace's skills are its own, that whoever is
-//! signed in changes any of them, the built-in ones being read-only, the limit of the library, what an agent uses, and
-//! importing from a git host on a local port.
+//! signed in changes any of them, the built-in ones being read-only, the limit of the library, what
+//! an agent uses, and importing from a git host on a local port.
 
 use std::time::Duration;
 
