@@ -23,7 +23,7 @@ replacedBy: string | null,
  */
 id: string, 
 /**
- * The plugin that runs it (`mcp`, `linear`).
+ * The id of the plugin that runs it.
  */
 plugin: string, 
 /**

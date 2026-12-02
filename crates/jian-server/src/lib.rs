@@ -90,7 +90,6 @@ mod http;
 mod hub;
 mod item_threads;
 mod jobs;
-mod linear;
 mod listener;
 mod llm_access;
 #[cfg(feature = "machines")]
@@ -238,11 +237,6 @@ pub const ROUTES: &[&str] = &[
     "DELETE /v1/agents/{id}/memories/{key} (whoever is signed in)",
     "PUT /v1/agents/{id}/memories/{key}/links/{other} (whoever is signed in)",
     "DELETE /v1/agents/{id}/memories/{key}/links/{other} (whoever is signed in)",
-    "POST /v1/linear/accounts (whoever is signed in)",
-    "POST /v1/linear/accounts/{id}/login (whoever is signed in)",
-    "POST /v1/linear/accounts/{id}/login/finish (whoever is signed in)",
-    "POST /v1/linear/threads (whoever is signed in)",
-    "GET /v1/linear/threads (whoever is signed in)",
     #[cfg(feature = "channel-webhooks")]
     "POST /v1/public/channels/{tenant}/{account}/webhook (no token; the provider's secret header; 401 for any other, 404 for an account not held here)",
     #[cfg(feature = "slack-events-api")]
@@ -424,7 +418,7 @@ pub struct Settings {
     /// How many public artifact links one network address may open, and how fast it earns them
     /// back: a link's token is a secret, so guessing one is slowed per address.
     pub public_per_address: Limit,
-    /// Where the gateway is on the internet: what a link it hands out (a Linear comment, a
+    /// Where the gateway is on the internet: what a link it hands out (a thread's page, a
     /// channel's pairing page) points at.
     pub public_url: Option<PublicUrl>,
     /// The configured Slack app, when this build includes channel integrations.
@@ -633,16 +627,6 @@ pub fn router_with(state: AppState, extra: Router<AppState>) -> Router {
         .route(
             "/v1/agents/{id}/proactivity",
             get(agent_events::get_proactivity).put(agent_events::put_proactivity),
-        )
-        .route("/v1/linear/accounts", post(linear::create))
-        .route("/v1/linear/accounts/{id}/login", post(linear::login_start))
-        .route(
-            "/v1/linear/accounts/{id}/login/finish",
-            post(linear::login_finish),
-        )
-        .route(
-            "/v1/linear/threads",
-            post(linear::create_thread).get(linear::list_threads),
         )
         .route("/v1/plugins/{plugin}/connect", post(plugin_connect::start))
         .route(

@@ -2953,7 +2953,6 @@ dependencies = [
  "getrandom 0.3.4",
  "jian-plugin-api",
  "reqwest",
- "ring",
  "rustls",
  "serde",
  "serde_json",

@@ -1,5 +1,5 @@
 //! What a Linear account keeps: its settings (no secret) and its one vault
-//! secret (the OAuth client, the tokens, the login in progress, the webhook secret).
+//! secret (the OAuth client and the tokens).
 
 use jian_plugin_api::Secret;
 use serde::{Deserialize, Serialize};
@@ -26,13 +26,10 @@ pub struct Config {
     /// in: it can be assigned and mentioned, and its comments are not the person's.
     #[serde(default)]
     pub actor_app: bool,
-    /// The Linear workspace, known once someone has signed in. A webhook says which workspace it
-    /// is from, and this is how it finds the account.
+    /// Linear's id of the workspace, known once someone has signed in. A delivery says which
+    /// workspace it is from, and this is how the host finds the account (`Plugin::external_id`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub organization_id: Option<String>,
-    /// Where Linear's webhooks go for this gateway, when it has a public address.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub webhook_url: Option<String>,
+    pub external_id: Option<String>,
 }
 
 fn default_api() -> String {
@@ -72,17 +69,6 @@ impl Config {
     }
 }
 
-/// A sign-in that was started and not finished.
-#[derive(Clone, Default, Deserialize, Serialize)]
-pub struct Pending {
-    /// The `state` the callback must bring back.
-    pub state: String,
-    /// The PKCE verifier whose hash was sent as the challenge.
-    pub verifier: String,
-    /// Where Linear sends the person back to.
-    pub redirect_uri: String,
-}
-
 /// The account's vault secret.
 #[derive(Clone, Default, Deserialize, Serialize)]
 #[serde(default, rename_all = "camelCase")]
@@ -92,9 +78,6 @@ pub struct Credentials {
     /// Its secret. Optional: PKCE alone proves a public client.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub client_secret: Option<String>,
-    /// The secret Linear signs the webhook with.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub webhook_secret: Option<String>,
     /// The token sent with every request.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub access_token: Option<String>,
@@ -104,9 +87,6 @@ pub struct Credentials {
     /// When the access token lapses, in Unix seconds.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub expires_at: Option<i64>,
-    /// The sign-in in progress.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub pending: Option<Pending>,
 }
 
 /// Prints no value: a `{:?}` in a log must not show a secret or a token.

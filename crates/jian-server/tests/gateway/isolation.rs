@@ -33,7 +33,6 @@ const THREADS_FILE: &str = include_str!("threads.rs");
 const USAGE_FILE: &str = include_str!("usage.rs");
 const MCP_FILE: &str = include_str!("mcp_servers.rs");
 const PLUGIN_ITEMS_FILE: &str = include_str!("plugin_items.rs");
-const LINEAR_FILE: &str = include_str!("linear.rs");
 const CHANNELS_FILE: &str = include_str!("channels.rs");
 const CHANNEL_PUSH_FILE: &str = include_str!("channel_push.rs");
 const SLACK_FILE: &str = include_str!("slack.rs");
@@ -65,7 +64,6 @@ fn is_a_test_here(name: &str) -> bool {
         || THREADS_FILE.contains(&declared)
         || MCP_FILE.contains(&declared)
         || PLUGIN_ITEMS_FILE.contains(&declared)
-        || LINEAR_FILE.contains(&declared)
         || CHANNELS_FILE.contains(&declared)
         || CHANNEL_PUSH_FILE.contains(&declared)
         || SLACK_FILE.contains(&declared)
@@ -126,14 +124,6 @@ const ROUTE_TESTS: &[(&str, &str)] = &[
     ),
     ("POST /v1/plugins/{plugin}/threads", ITEMS_THREAD_TEST),
     ("GET /v1/plugins/{plugin}/threads", ITEMS_THREAD_TEST),
-    ("POST /v1/linear/accounts", LINEAR_ACCOUNT_TEST),
-    ("POST /v1/linear/accounts/{id}/login", LINEAR_ACCOUNT_TEST),
-    (
-        "POST /v1/linear/accounts/{id}/login/finish",
-        LINEAR_ACCOUNT_TEST,
-    ),
-    ("POST /v1/linear/threads", LINEAR_THREAD_TEST),
-    ("GET /v1/linear/threads", LINEAR_THREAD_TEST),
     #[cfg(feature = "channels")]
     ("POST /v1/agents/{id}/channels", CHANNELS_TEST),
     #[cfg(feature = "channels")]
@@ -362,12 +352,6 @@ const ITEMS_REVIEW_TEST: &str = "an_action_is_sent_once_per_version_and_never_wi
 /// The test that shows tenant B cannot start or find threads of tenant A's account.
 const ITEMS_THREAD_TEST: &str =
     "a_thread_started_from_an_item_is_linked_both_ways_and_is_the_workspaces_own";
-/// The test that shows tenant B cannot sign in to, nor use the name of, tenant A's Linear account.
-const LINEAR_ACCOUNT_TEST: &str =
-    "a_workspace_of_linear_is_kept_once_per_name_signed_in_with_its_state_and_never_shows_a_secret";
-/// The test that shows tenant B cannot start or find threads of tenant A's Linear account.
-const LINEAR_THREAD_TEST: &str =
-    "a_thread_started_from_an_issue_is_linked_both_ways_and_is_the_workspaces_own";
 /// The test that shows tenant B finds none of tenant A's agents' chat accounts, and that a
 /// member who is not the agent's manager cannot pair or disconnect one.
 /// The test that shows a push needs the channel's secret and never crosses to another workspace.

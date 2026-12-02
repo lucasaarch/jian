@@ -45,7 +45,7 @@ pub struct ConnectorAccount {
     pub id: ConnectorAccountId,
     /// Where it sits in the tenant's list: a number that only grows, used as the page cursor.
     pub seq: i64,
-    /// The plugin that runs it (`mcp`, `linear`).
+    /// The id of the plugin that runs it.
     pub plugin: String,
     /// Which way of signing in to that plugin's service it is.
     pub kind: String,

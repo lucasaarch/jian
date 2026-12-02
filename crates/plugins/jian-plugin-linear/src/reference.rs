@@ -1,5 +1,5 @@
-//! Small reads the gateway makes for its own routes (not tools of an agent): which issue a person
-//! named, and which workspace of Linear an account is.
+//! Small reads the plugin makes for its own actions (not tools of an agent): which issue a person
+//! named.
 //!
 //! They ask Linear for ids only. A title or a description is never read here, so nothing a
 //! stranger wrote can reach what the gateway stores, links or puts in a thread.
@@ -39,20 +39,4 @@ pub async fn issue<'a>(ctx: &'a AccountContext<'a>, issue: &str) -> Result<Issue
         id: issue_id.to_owned(),
         identifier: identifier(found["identifier"].as_str()).map(str::to_owned),
     })
-}
-
-/// The Linear workspace the account is signed in to: what a webhook's `organizationId` names.
-///
-/// # Errors
-///
-/// Linear's own errors, or [`LinearError::Input`] when it gives no usable id.
-pub async fn organization<'a>(ctx: &'a AccountContext<'a>) -> Result<String, LinearError> {
-    let data = Api::new(ctx)?
-        .graphql("query { organization { id } }", json!({}))
-        .await?;
-    data["organization"]["id"]
-        .as_str()
-        .and_then(id)
-        .map(str::to_owned)
-        .ok_or_else(|| LinearError::Input("Linear did not say which workspace this is".to_owned()))
 }

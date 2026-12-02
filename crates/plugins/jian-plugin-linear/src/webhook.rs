@@ -1,81 +1,20 @@
-//! Linear's webhook: believing a delivery, and turning it into what an agent is told.
-//!
-//! A delivery is believed only if its `Linear-Signature` (the hex HMAC-SHA256 of the raw body,
-//! keyed by the webhook's secret) is right, compared in constant time by `ring`, **and** its
-//! `webhookTimestamp` is recent. The timestamp is inside the signed body, so an attacker who
-//! recorded a real delivery cannot replay it later: it fails [`fresh`].
+//! What a Linear delivery means for agents. The relay has verified the delivery (its signature and
+//! timestamp) before the gateway hands it to the plugin, so this only translates.
 //!
 //! What an agent is told holds ids, a team-key identifier (`ENG-12`) and a Linear address, never
 //! the title, description or comment text, which strangers can write.
 
-use ring::hmac;
 use serde_json::{Value, json};
 
 use crate::ids::{id as plain_id, identifier};
 
-/// How far a delivery's own clock may be from ours, in milliseconds. Linear's guidance is one
-/// minute: wide enough for a skewed clock and a retry in flight, short enough that a recorded
-/// delivery is of no use.
-pub const TIMESTAMP_WINDOW_MS: i64 = 60_000;
-
-fn unhex(text: &str) -> Option<Vec<u8>> {
-    if !text.len().is_multiple_of(2) || !text.is_ascii() {
-        return None;
-    }
-    (0..text.len())
-        .step_by(2)
-        .map(|i| u8::from_str_radix(&text[i..i + 2], 16).ok())
-        .collect()
-}
-
-/// The `Linear-Signature` of `body` under `secret`: lowercase hex of its HMAC-SHA256. Linear
-/// makes these; this is for a test that plays Linear.
-#[must_use]
-pub fn sign(secret: &str, body: &[u8]) -> String {
-    const HEX: &[u8; 16] = b"0123456789abcdef";
-    let tag = hmac::sign(&hmac::Key::new(hmac::HMAC_SHA256, secret.as_bytes()), body);
-    let mut text = String::with_capacity(64);
-    for byte in tag.as_ref() {
-        text.push(char::from(HEX[usize::from(byte >> 4)]));
-        text.push(char::from(HEX[usize::from(byte & 15)]));
-    }
-    text
-}
-
-/// Whether `signature` (hex) is the HMAC-SHA256 of `body` under `secret`. An empty secret never
-/// verifies, so an account without one cannot be impersonated with an empty key.
-#[must_use]
-pub fn verify(secret: &str, body: &[u8], signature: &str) -> bool {
-    if secret.is_empty() {
-        return false;
-    }
-    let Some(expected) = unhex(signature.trim()) else {
-        return false;
-    };
-    hmac::verify(
-        &hmac::Key::new(hmac::HMAC_SHA256, secret.as_bytes()),
-        body,
-        &expected,
-    )
-    .is_ok()
-}
-
-/// Whether the delivery's `webhookTimestamp` (Unix milliseconds) is within the window of `now_ms`.
-/// A body without one is not fresh.
-#[must_use]
-pub fn fresh(payload: &Value, now_ms: i64) -> bool {
-    payload["webhookTimestamp"]
-        .as_i64()
-        .is_some_and(|at| (now_ms - at).abs() <= TIMESTAMP_WINDOW_MS)
-}
-
-/// The Linear workspace a delivery says it is from, to pick which secret to try.
+/// The Linear workspace a delivery says it is from: the account's `externalId`.
 #[must_use]
 pub fn organization_of(payload: &Value) -> Option<&str> {
-    payload["organizationId"].as_str()
+    payload["organizationId"].as_str().and_then(plain_id)
 }
 
-/// What a verified delivery means for agents.
+/// What a delivery means for agents.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Notice {
     /// `issue.created`, `issue.assigned` or `comment.created`.

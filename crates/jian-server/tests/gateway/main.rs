@@ -23,7 +23,6 @@ mod codex;
 mod connectors;
 mod editions;
 mod isolation;
-mod linear;
 #[cfg(feature = "machines")]
 mod machine_files;
 #[cfg(feature = "machines")]

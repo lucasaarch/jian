@@ -1,0 +1,267 @@
+//! Connecting a Linear workspace through the gateway's generic connect flow: [`start`] says where
+//! the person approves the sign-in, [`finish`] trades the code they come back with for tokens,
+//! asks Linear which workspace it is and makes the account.
+//!
+//! The settings of the start are the OAuth application the tenant made in Linear: `clientId`,
+//! `clientSecret` (optional), and `actorApp`, `apiBase` and `authBase` when they differ from the
+//! defaults. `accountId` instead signs in again to an account that exists, with the application's
+//! settings given again: a token that can no longer be refreshed is mended without making a
+//! second account. Until the relay holds the application (G3.5), the tenant's own is the one
+//! used.
+//!
+//! What is kept between the two calls is the gateway's pending connect. The PKCE verifier and the
+//! client secret are its one sealed secret; the rest, which is no secret, is its data. The
+//! `state` sent to Linear is the reference the gateway minted, and a callback that brings another
+//! one is refused. The client secret goes into the account's vault secret, never into its
+//! settings.
+
+use base64::Engine as _;
+use base64::engine::general_purpose::URL_SAFE_NO_PAD;
+use jian_plugin_api::{
+    AccountId, AccountRef, ConnectContext, ConnectFinish, ConnectStart, HostError, HttpRequest,
+    NewAccount, PendingConnect, PluginError, Secret, Started,
+};
+use serde::{Deserialize, Serialize};
+use serde_json::{Value, json};
+use sha2::{Digest, Sha256};
+use url::Url;
+
+use crate::KIND_WORKSPACE;
+use crate::config::{Config, Credentials, DEFAULT_API_BASE, DEFAULT_AUTH_BASE};
+use crate::error::LinearError;
+use crate::ids::id as plain_id;
+use crate::oauth::{APP_SCOPES, SCOPES, apply, random, read_tokens, same, token_http};
+
+const NOT_STARTED: &str = "this sign-in was not started here, or was already used";
+
+/// What a person says about the OAuth application they connect.
+#[derive(Default, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+struct Settings {
+    client_id: String,
+    client_secret: Option<String>,
+    api_base: Option<String>,
+    auth_base: Option<String>,
+    actor_app: bool,
+    /// The account to sign in to again, instead of making one.
+    account_id: Option<String>,
+}
+
+/// What the start keeps for the finish, besides the secret. No secret is in it.
+#[derive(Serialize, Deserialize)]
+struct Kept {
+    name: String,
+    client_id: String,
+    config: Config,
+    account_id: Option<String>,
+}
+
+/// The pending connect's one secret.
+#[derive(Serialize, Deserialize)]
+struct Sealed {
+    verifier: String,
+    client_secret: Option<String>,
+}
+
+/// What the callback brings.
+#[derive(Deserialize)]
+struct Callback {
+    code: String,
+    state: String,
+}
+
+fn refused(why: impl std::fmt::Display) -> PluginError {
+    PluginError::Host(HostError::Refused(why.to_string()))
+}
+
+fn config_of(settings: &Settings) -> Result<Config, LinearError> {
+    Config {
+        api_base: settings
+            .api_base
+            .clone()
+            .unwrap_or_else(|| DEFAULT_API_BASE.to_owned()),
+        auth_base: settings
+            .auth_base
+            .clone()
+            .unwrap_or_else(|| DEFAULT_AUTH_BASE.to_owned()),
+        actor_app: settings.actor_app,
+        external_id: None,
+    }
+    .validated()
+}
+
+/// Starts a sign-in: keeps the PKCE verifier and says where the person approves. `return_to` is
+/// where Linear sends them back, with `code` and `state`, for [`finish`].
+///
+/// # Errors
+///
+/// A refusal in words for the person, with no secret in it.
+pub(crate) async fn start(
+    ctx: &ConnectContext<'_>,
+    request: ConnectStart,
+) -> Result<Started, PluginError> {
+    let settings: Settings = serde_json::from_value(request.settings)
+        .map_err(|_| refused("the settings are not a Linear application's"))?;
+    let client_id = settings.client_id.trim().to_owned();
+    if client_id.is_empty() || client_id.len() > 200 {
+        return Err(refused("an account needs the OAuth client id"));
+    }
+    let redirect = Url::parse(&request.return_to)
+        .ok()
+        .filter(|url| matches!(url.scheme(), "http" | "https") && url.host().is_some())
+        .ok_or_else(|| refused("the redirect address must be an http or https URL"))?;
+    let config = config_of(&settings).map_err(refused)?;
+    if let Some(id) = &settings.account_id {
+        ctx.account(&AccountId::new(id.clone()))
+            .await?
+            .ok_or_else(|| refused("there is no such Linear account to sign in to"))?;
+    }
+    let verifier = random(32).map_err(refused)?;
+    let challenge = URL_SAFE_NO_PAD.encode(Sha256::digest(verifier.as_bytes()));
+    let scope = if config.actor_app {
+        format!("{SCOPES},{APP_SCOPES}")
+    } else {
+        SCOPES.to_owned()
+    };
+    let mut address = Url::parse(&format!("{}/oauth/authorize", config.auth_base))
+        .map_err(|_| refused("the authorization address is not a URL"))?;
+    {
+        let mut query = address.query_pairs_mut();
+        query
+            .append_pair("response_type", "code")
+            .append_pair("client_id", &client_id)
+            .append_pair("redirect_uri", redirect.as_str())
+            .append_pair("scope", &scope)
+            .append_pair("state", &request.account_ref)
+            .append_pair("code_challenge", &challenge)
+            .append_pair("code_challenge_method", "S256");
+        if config.actor_app {
+            query.append_pair("actor", "app");
+        }
+    }
+    let kept = Kept {
+        name: request.name,
+        client_id,
+        config,
+        account_id: settings.account_id,
+    };
+    let sealed = serde_json::to_string(&Sealed {
+        verifier,
+        client_secret: settings.client_secret.filter(|s| !s.is_empty()),
+    })
+    .map_err(|_| refused("the sign-in could not be kept"))?;
+    ctx.remember(PendingConnect {
+        account_ref: request.account_ref,
+        verifier: Some(Secret::new(sealed)),
+        return_to: redirect.into(),
+        data: json!(kept),
+    })
+    .await?;
+    Ok(Started {
+        open_url: address.into(),
+    })
+}
+
+/// Which Linear workspace the token is for: what a delivery's `organizationId` names. Best
+/// effort for a person who signs in again, required for a new account (a delivery could not find
+/// it otherwise).
+async fn workspace(
+    ctx: &ConnectContext<'_>,
+    config: &Config,
+    token: &str,
+) -> Result<String, LinearError> {
+    let response = ctx
+        .http(HttpRequest {
+            method: "POST".to_owned(),
+            url: format!("{}/graphql", config.api_base),
+            headers: vec![
+                ("authorization".to_owned(), format!("Bearer {token}")),
+                ("content-type".to_owned(), "application/json".to_owned()),
+                ("accept".to_owned(), "application/json".to_owned()),
+            ],
+            body: Some(
+                json!({ "query": "query { organization { id } }", "variables": {} })
+                    .to_string()
+                    .into_bytes(),
+            ),
+        })
+        .await
+        .map_err(|error| LinearError::Transport(error.to_string()))?;
+    let body: Value = serde_json::from_slice(&response.body).unwrap_or(Value::Null);
+    body["data"]["organization"]["id"]
+        .as_str()
+        .and_then(plain_id)
+        .filter(|_| response.status < 400)
+        .map(str::to_owned)
+        .ok_or_else(|| LinearError::Input("Linear did not say which workspace this is".to_owned()))
+}
+
+/// Finishes a sign-in: checks `state` against the reference the sign-in was started under,
+/// trades `code` for tokens, learns the workspace and makes the account with them, or replaces
+/// the secret of the one it was for. The gateway hands the pending connect back once, so a
+/// sign-in finishes once and a failed one makes nothing.
+///
+/// # Errors
+///
+/// A refusal in words for the person, with no secret or code in it.
+pub(crate) async fn finish(
+    ctx: &ConnectContext<'_>,
+    request: ConnectFinish,
+) -> Result<AccountRef, PluginError> {
+    let pending = ctx
+        .recall(&request.account_ref)
+        .await?
+        .ok_or_else(|| refused(NOT_STARTED))?;
+    let callback: Callback = serde_json::from_value(request.params)
+        .map_err(|_| refused("the address the person came back to has no code and state"))?;
+    if !same(&callback.state, &request.account_ref) {
+        return Err(refused(NOT_STARTED));
+    }
+    let kept: Kept = serde_json::from_value(pending.data).map_err(|_| refused(NOT_STARTED))?;
+    let sealed: Sealed = pending
+        .verifier
+        .and_then(|secret| serde_json::from_str(secret.expose()).ok())
+        .ok_or_else(|| refused(NOT_STARTED))?;
+    let mut form = vec![
+        ("grant_type", "authorization_code"),
+        ("code", callback.code.as_str()),
+        ("redirect_uri", pending.return_to.as_str()),
+        ("client_id", kept.client_id.as_str()),
+        ("code_verifier", sealed.verifier.as_str()),
+    ];
+    if let Some(secret) = &sealed.client_secret {
+        form.push(("client_secret", secret.as_str()));
+    }
+    let answer = ctx
+        .http(token_http(&kept.config, &form))
+        .await
+        .map_err(|error| refused(LinearError::Transport(error.to_string())))?;
+    let tokens = read_tokens(&answer).map_err(refused)?;
+    let mut credentials = Credentials {
+        client_id: kept.client_id,
+        client_secret: sealed.client_secret,
+        ..Credentials::default()
+    };
+    apply(&mut credentials, tokens);
+    let token = credentials.access_token.clone().unwrap_or_default();
+    let secret = credentials.seal().map_err(refused)?;
+    if let Some(id) = kept.account_id {
+        let id = AccountId::new(id);
+        let account = ctx
+            .account(&id)
+            .await?
+            .ok_or_else(|| refused("there is no such Linear account to sign in to"))?;
+        ctx.replace_secret(&id, secret).await?;
+        return Ok(account);
+    }
+    let mut config = kept.config;
+    config.external_id = Some(workspace(ctx, &config, &token).await.map_err(refused)?);
+    let config = serde_json::to_value(&config).map_err(|_| refused("the settings are unusable"))?;
+    ctx.create_account(NewAccount {
+        name: kept.name,
+        kind: KIND_WORKSPACE.to_owned(),
+        config,
+        secret: Some(secret),
+    })
+    .await
+}

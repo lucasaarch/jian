@@ -1,51 +1,11 @@
-//! Believing a Linear delivery: the signature, the timestamp window, and what an agent is told.
+//! What an agent is told of a Linear delivery. The relay has verified its signature and its
+//! timestamp, so none of that is the plugin's.
 
 #![cfg(feature = "webhooks")]
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
-use jian_plugin_linear::webhook::{TIMESTAMP_WINDOW_MS, fresh, translate, verify};
-use ring::hmac;
+use jian_plugin_linear::webhook::translate;
 use serde_json::{Value, json};
-
-fn sign(secret: &str, body: &[u8]) -> String {
-    let tag = hmac::sign(&hmac::Key::new(hmac::HMAC_SHA256, secret.as_bytes()), body);
-    let digit = |n: u8| char::from_digit(u32::from(n), 16).unwrap();
-    tag.as_ref()
-        .iter()
-        .flat_map(|b| [digit(b >> 4), digit(b & 15)])
-        .collect()
-}
-
-#[test]
-fn only_the_right_signature_of_the_exact_body_verifies() {
-    let body = br#"{"a":1}"#;
-    let good = sign("whsec-synthetic", body);
-    assert!(verify("whsec-synthetic", body, &good));
-    assert!(!verify("whsec-synthetic", br#"{"a":2}"#, &good));
-    assert!(!verify("other-secret", body, &good));
-    assert!(!verify("whsec-synthetic", body, ""));
-    assert!(!verify("whsec-synthetic", body, "zz"));
-    assert!(!verify("whsec-synthetic", body, &good[..good.len() - 2]));
-    // No secret set up: an empty key never verifies, even a signature made with it.
-    assert!(!verify("", body, &sign("", body)));
-}
-
-#[test]
-fn a_delivery_outside_the_window_or_without_a_timestamp_is_not_fresh() {
-    let now = 1_800_000_000_000_i64;
-    assert!(fresh(&json!({ "webhookTimestamp": now - 1000 }), now));
-    assert!(fresh(&json!({ "webhookTimestamp": now + 1000 }), now));
-    assert!(!fresh(
-        &json!({ "webhookTimestamp": now - TIMESTAMP_WINDOW_MS - 1 }),
-        now
-    ));
-    assert!(!fresh(
-        &json!({ "webhookTimestamp": now + TIMESTAMP_WINDOW_MS + 1 }),
-        now
-    ));
-    assert!(!fresh(&json!({}), now));
-    assert!(!fresh(&json!({ "webhookTimestamp": "soon" }), now));
-}
 
 fn issue(action: &str, extra: &Value) -> Value {
     let mut payload = json!({

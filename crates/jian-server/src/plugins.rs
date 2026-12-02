@@ -43,8 +43,6 @@ use tokio_util::sync::CancellationToken;
 use crate::guard::spawn_catching;
 use crate::machine_tool::MachineTool;
 
-mod linear;
-
 /// The most an answer to a plugin's request may hold; the rest is cut.
 const MAX_RESPONSE_BYTES: usize = 4 * 1024 * 1024;
 /// How long a plugin's request may take, whole.

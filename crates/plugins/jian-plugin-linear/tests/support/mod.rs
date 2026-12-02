@@ -3,7 +3,7 @@
 
 #![allow(dead_code, clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
-use std::collections::VecDeque;
+use std::collections::{HashMap, VecDeque};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
@@ -16,8 +16,9 @@ use axum::response::{IntoResponse, Response};
 use base64::Engine as _;
 use futures_util::future::BoxFuture;
 use jian_plugin_api::{
-    AccountContext, AccountId, AccountRef, AgentEvent, HostError, HttpRequest, HttpResponse,
-    Permission, PluginHost, Secret, SecretChange,
+    AccountContext, AccountId, AccountRef, AgentEvent, ConnectContext, ConnectHost, HostError,
+    HttpRequest, HttpResponse, NewAccount, PendingConnect, Permission, PluginHost, Secret,
+    SecretChange,
 };
 use serde_json::{Value, json};
 use sha2::Digest as _;
@@ -27,6 +28,7 @@ pub const PERMISSIONS: &[Permission] = &[
     Permission::SecretWrite,
     Permission::Http,
     Permission::Events,
+    Permission::Accounts,
 ];
 
 /// A canned GraphQL answer: status, extra headers, body.
@@ -283,4 +285,95 @@ pub fn account(name: &str, base: &str, actor_app: bool) -> AccountRef {
 
 pub fn context<'a>(host: &'a TestHost, account: &'a AccountRef) -> AccountContext<'a> {
     AccountContext::new(host, account, PERMISSIONS)
+}
+
+/// What the gateway does for a plugin that connects: keeps one pending connect, makes accounts
+/// (kept here, with their secrets), and sends real requests through the test host.
+pub struct Gateway {
+    pub host: TestHost,
+    pub pending: Mutex<HashMap<String, PendingConnect>>,
+    pub created: Mutex<Vec<NewAccount>>,
+    /// The accounts a person may sign in to again, and the secret each was given last.
+    pub accounts: Mutex<HashMap<String, (AccountRef, Option<String>)>>,
+}
+
+impl Gateway {
+    pub fn new() -> Self {
+        Self {
+            host: TestHost::with(&json!({})),
+            pending: Mutex::default(),
+            created: Mutex::default(),
+            accounts: Mutex::default(),
+        }
+    }
+
+    pub fn context(&self) -> ConnectContext<'_> {
+        ConnectContext::new(self, PERMISSIONS)
+    }
+}
+
+impl ConnectHost for Gateway {
+    fn create_account(&self, new: NewAccount) -> BoxFuture<'_, Result<AccountRef, HostError>> {
+        Box::pin(async move {
+            let made = AccountRef {
+                id: AccountId::new("cna_new"),
+                plugin: "linear".to_owned(),
+                kind: new.kind.clone(),
+                name: new.name.clone(),
+                config: new.config.clone(),
+            };
+            self.created.lock().unwrap().push(new);
+            Ok(made)
+        })
+    }
+
+    fn remember(&self, pending: PendingConnect) -> BoxFuture<'_, Result<(), HostError>> {
+        Box::pin(async move {
+            self.pending
+                .lock()
+                .unwrap()
+                .insert(pending.account_ref.clone(), pending);
+            Ok(())
+        })
+    }
+
+    fn recall<'a>(
+        &'a self,
+        account_ref: &'a str,
+    ) -> BoxFuture<'a, Result<Option<PendingConnect>, HostError>> {
+        Box::pin(async move { Ok(self.pending.lock().unwrap().remove(account_ref)) })
+    }
+
+    fn http(&self, request: HttpRequest) -> BoxFuture<'_, Result<HttpResponse, HostError>> {
+        PluginHost::http(&self.host, request)
+    }
+
+    fn account<'a>(
+        &'a self,
+        id: &'a AccountId,
+    ) -> BoxFuture<'a, Result<Option<AccountRef>, HostError>> {
+        Box::pin(async move {
+            Ok(self
+                .accounts
+                .lock()
+                .unwrap()
+                .get(id.as_str())
+                .map(|(account, _)| account.clone()))
+        })
+    }
+
+    fn replace_secret<'a>(
+        &'a self,
+        id: &'a AccountId,
+        secret: Secret,
+    ) -> BoxFuture<'a, Result<(), HostError>> {
+        Box::pin(async move {
+            let mut accounts = self.accounts.lock().unwrap();
+            let (_, kept) = accounts
+                .get_mut(id.as_str())
+                .ok_or_else(|| HostError::Refused("no such account".to_owned()))?;
+            *kept = Some(secret.expose().to_owned());
+            Ok(())
+        })
+    }
 }

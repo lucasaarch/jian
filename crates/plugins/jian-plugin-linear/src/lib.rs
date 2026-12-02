@@ -14,6 +14,12 @@
 //! find it lapsed. A refresh that fails is told and stores nothing. The token is never in a
 //! setting, a tool's answer, an error, an event or a `{:?}`.
 //!
+//! # Connecting, items and `start`
+//!
+//! `connect_start` and `connect_finish` sign a workspace in through the gateway's generic flow
+//! (`connect`). An issue is the item kind [`ISSUE`]; `start` is the action that sends one to an
+//! agent (`start`).
+//!
 //! # Actor
 //!
 //! With `actorApp` in the account's settings the sign-in asks for `actor=app`: the agent is an
@@ -23,23 +29,32 @@
 //! # Editions
 //!
 //! Without `webhooks` the plugin has no webhook; everything else works, and the sign-in's
-//! callback can be a loopback address. With it Linear can call back: `webhook` believes a
-//! delivery only if its signature is right and its timestamp is recent, and turns it into what an
-//! agent is told.
+//! callback can be a loopback address. With it Linear can call back: the relay has verified a
+//! delivery when it reaches [`Plugin::handle`], which turns it into what an agent is told, with
+//! the issue it is about.
 
-pub mod account;
 pub mod api;
 pub mod config;
+mod connect;
 pub mod error;
+#[cfg(feature = "webhooks")]
+mod handle;
 pub mod ids;
 pub mod oauth;
 pub mod reference;
+pub mod start;
 pub mod tools;
 #[cfg(feature = "webhooks")]
 pub mod webhook;
 
 use futures_util::future::BoxFuture;
-use jian_plugin_api::{AccountContext, AccountRef, Permission, Plugin, ToolDef, ToolError};
+#[cfg(feature = "webhooks")]
+use jian_plugin_api::WebhookRequest;
+use jian_plugin_api::{
+    AccountContext, AccountRef, ActionDef, ActionOutcome, ActionRequest, ConnectContext,
+    ConnectFinish, ConnectStart, ItemInfo, ItemRef, Permission, Plugin, PluginError, Started,
+    ToolDef, ToolError,
+};
 use serde_json::Value;
 use std::sync::Arc;
 
@@ -52,11 +67,15 @@ pub const LINEAR_ID: &str = "linear";
 /// The kind of account: one workspace of Linear.
 pub const KIND_WORKSPACE: &str = "workspace";
 
+/// The kind of item: an issue.
+pub const ISSUE: &str = "issue";
+
 /// The Linear plugin. One value serves every tenant and run; it keeps no state.
 #[derive(Default)]
 pub struct LinearPlugin;
 
-/// What the plugin may ask of the host: its own secret, HTTP, and events for its agents.
+/// What the plugin may ask of the host: its own secret, HTTP, events for its agents, and accounts
+/// while connecting.
 #[must_use]
 pub fn permissions() -> &'static [Permission] {
     &[
@@ -64,6 +83,7 @@ pub fn permissions() -> &'static [Permission] {
         Permission::SecretWrite,
         Permission::Http,
         Permission::Events,
+        Permission::Accounts,
     ]
 }
 
@@ -121,5 +141,60 @@ impl Plugin for LinearPlugin {
             });
             Ok(answer?)
         })
+    }
+
+    fn connect_start<'a>(
+        &'a self,
+        ctx: &'a ConnectContext<'a>,
+        request: ConnectStart,
+    ) -> BoxFuture<'a, Result<Started, PluginError>> {
+        Box::pin(connect::start(ctx, request))
+    }
+
+    fn connect_finish<'a>(
+        &'a self,
+        ctx: &'a ConnectContext<'a>,
+        request: ConnectFinish,
+    ) -> BoxFuture<'a, Result<AccountRef, PluginError>> {
+        Box::pin(connect::finish(ctx, request))
+    }
+
+    fn item<'a>(
+        &'a self,
+        ctx: &'a AccountContext<'a>,
+        request: ItemRef,
+    ) -> BoxFuture<'a, Result<ItemInfo, ToolError>> {
+        Box::pin(async move { Ok(start::item(ctx, &request)?) })
+    }
+
+    fn actions(&self) -> Vec<ActionDef> {
+        start::actions()
+    }
+
+    fn run_action<'a>(
+        &'a self,
+        ctx: &'a AccountContext<'a>,
+        request: ActionRequest,
+    ) -> BoxFuture<'a, Result<ActionOutcome, ToolError>> {
+        Box::pin(async move { Ok(start::run_action(ctx, &request).await?) })
+    }
+
+    #[cfg(feature = "webhooks")]
+    fn handle<'a>(
+        &'a self,
+        ctx: &'a AccountContext<'a>,
+        request: &'a WebhookRequest,
+    ) -> BoxFuture<'a, Result<(), ToolError>> {
+        Box::pin(handle::handle(ctx, request))
+    }
+
+    #[cfg(feature = "webhooks")]
+    fn external_id(&self, request: &WebhookRequest) -> Option<String> {
+        handle::external_id(request)
+    }
+
+    #[cfg(feature = "webhooks")]
+    fn delivery_id(&self, request: &WebhookRequest) -> Option<String> {
+        handle::delivery_id(request)
     }
 }

@@ -65,7 +65,7 @@ impl PublicUrl {
         format!("{}/v1/slack/oauth/callback", self.0)
     }
 
-    /// The panel's page for one thread, what a comment on a Linear issue links to. `None` for an
+    /// The panel's page for one thread, what a link handed to another service points at. `None` for an
     /// id that is not URL-safe.
     #[must_use]
     pub fn thread_page(&self, thread: &str) -> Option<String> {

@@ -16,7 +16,6 @@ pub mod client;
 pub mod connectors;
 pub mod health;
 pub mod items;
-pub mod linear;
 pub mod machine;
 pub mod mcp;
 pub mod memories;
