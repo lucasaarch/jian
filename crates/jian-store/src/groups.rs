@@ -59,7 +59,7 @@ impl Database {
     }
 
     /// Puts a group away, and gives it back as it was left (with `archived` set). `None` when the
-    /// viewer does not see it. From then on nobody sees it: see [`crate::threads::thread_visible_sql`].
+    /// viewer does not see it. From then on nobody sees it: see `thread_visible_sql` in `threads.rs`.
     pub async fn archive_group(
         &self,
         ctx: &TenantCtx,

@@ -1,6 +1,6 @@
 //! MCP servers: the JSON body of `POST /v1/mcp-servers`.
 //!
-//! The answer is a [`ConnectorAccountView`](crate::connectors::ConnectorAccountView): a server is
+//! The answer is a [`ConnectorAccountView`]: a server is
 //! a connector account of the `mcp` plugin, so it is listed, renamed, re-scoped and deleted
 //! through `/v1/connector-accounts`.
 
