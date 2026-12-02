@@ -4,6 +4,15 @@
 //! Whoever is signed in to the home sees and changes every project; one that does not exist is a
 //! 404.
 
+pub(crate) mod events;
+pub(crate) mod files;
+pub(crate) mod repos;
+
+use axum::extract::DefaultBodyLimit;
+use axum::{Router, routing};
+
+use crate::http::MAX_SMALL_BODY;
+
 use axum::Json;
 use axum::extract::{Path, Query, State};
 use axum::http::StatusCode;
@@ -15,10 +24,10 @@ use jian_store::{NewProject, ProjectId, ProjectPatch, ThreadId};
 use serde::Deserialize;
 
 use crate::AppState;
-use crate::auth::Principal;
+use crate::http::auth::Principal;
+use crate::http::records::{DEFAULT_PAGE, cursor, failure, thread_view};
 use crate::http::{Refusal, not_found, require_owner, tenant_ctx};
-use crate::project_events::{announce_gone, announce_thread, announce_updated, project_view};
-use crate::workspace::{DEFAULT_PAGE, cursor, failure, thread_view};
+use crate::projects::events::{announce_gone, announce_thread, announce_updated, project_view};
 
 #[derive(Deserialize)]
 pub(crate) struct ListQuery {
@@ -212,4 +221,41 @@ pub(crate) async fn set_for_thread(
         }
     }
     of_thread(State(app), principal, Path(thread.to_string())).await
+}
+
+/// The projects' routes: the projects, their repositories and their files.
+pub(crate) fn routes() -> Router<AppState> {
+    let small = Router::new()
+        .route("/v1/projects", routing::get(list).post(create))
+        .route(
+            "/v1/projects/{id}",
+            routing::get(get).patch(update).delete(delete),
+        )
+        .route("/v1/projects/{id}/threads", routing::get(threads))
+        .route(
+            "/v1/projects/{id}/repositories",
+            routing::get(repos::list).post(repos::attach),
+        )
+        .route(
+            "/v1/projects/{id}/repositories/{repository_id}",
+            routing::delete(repos::detach),
+        )
+        .route(
+            "/v1/projects/{id}/files/{file_id}",
+            routing::get(files::download).delete(files::delete),
+        )
+        .route(
+            "/v1/threads/{id}/project",
+            routing::get(of_thread).put(set_for_thread),
+        )
+        .layer(DefaultBodyLimit::max(MAX_SMALL_BODY));
+    // A file is held in memory up to its limit, and the body is read by the handler, which
+    // answers a clear 413 (the layer would answer plain text).
+    let uploads = Router::new()
+        .route(
+            "/v1/projects/{id}/files",
+            routing::get(files::list).post(files::upload),
+        )
+        .layer(DefaultBodyLimit::disable());
+    small.merge(uploads)
 }

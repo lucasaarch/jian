@@ -5,6 +5,22 @@
 //! owner's own edits arrive as a save of the whole source (`PUT .../content`, which the editor
 //! repeats as it autosaves) or as exact-text edits.
 
+pub(crate) mod events;
+pub(crate) mod export;
+pub(crate) mod folders;
+pub(crate) mod frame;
+pub(crate) mod office;
+#[cfg(feature = "public-artifacts")]
+pub(crate) mod pass;
+#[cfg(feature = "public-artifacts")]
+pub(crate) mod public;
+pub(crate) mod share;
+
+use axum::extract::DefaultBodyLimit;
+use axum::{Router, routing};
+
+use crate::http::MAX_SMALL_BODY;
+
 use axum::Json;
 use axum::extract::{Path, Query, State};
 use axum::http::StatusCode;
@@ -20,13 +36,13 @@ use jian_store::{
 use serde::Deserialize;
 
 use crate::AppState;
-use crate::artifact_events::{
+use crate::artifacts::events::{
     announce_created, announce_gone, announce_updated, announce_version, artifact_view,
     version_info_view, version_view,
 };
-use crate::auth::Principal;
+use crate::http::auth::Principal;
+use crate::http::records::{DEFAULT_PAGE, cursor, failure};
 use crate::http::{Refusal, not_found, refuse, require_owner, tenant_ctx};
-use crate::workspace::{DEFAULT_PAGE, cursor, failure};
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -357,4 +373,56 @@ pub(crate) async fn duplicate(
             version: version_view(&version),
         }),
     ))
+}
+
+/// The most bytes the body of an artifact route may have: 2M characters of a deck at their
+/// widest in UTF-8, with room for the JSON around them.
+const MAX_ARTIFACT_BODY: usize = 9 * 1024 * 1024;
+
+/// The artifacts' routes, with their folders, their sharing and the links that open them.
+pub(crate) fn routes() -> Router<AppState> {
+    let small = Router::new()
+        .route("/v1/artifact-frame.html", routing::get(frame::page))
+        .route(
+            "/v1/artifact-folders",
+            routing::get(folders::list).post(folders::create),
+        )
+        .route(
+            "/v1/artifact-folders/{id}",
+            routing::patch(folders::rename).delete(folders::delete),
+        )
+        .layer(DefaultBodyLimit::max(MAX_SMALL_BODY));
+    // An artifact's source is up to 2M characters for a deck, which UTF-8 and JSON escaping can
+    // multiply; the store holds the real ceiling per kind.
+    let sources = Router::new()
+        .route("/v1/artifacts", routing::get(list).post(create))
+        .route(
+            "/v1/artifacts/{id}",
+            routing::get(get).patch(update).delete(delete),
+        )
+        .route("/v1/artifacts/{id}/versions", routing::get(versions))
+        .route("/v1/artifacts/{id}/content", routing::put(save))
+        .route("/v1/artifacts/{id}/edits", routing::post(edit))
+        .route("/v1/artifacts/{id}/duplicate", routing::post(duplicate))
+        .route(
+            "/v1/artifacts/{id}/share",
+            routing::get(share::get).put(share::set),
+        )
+        .route("/v1/artifacts/{id}/export", routing::get(export::export))
+        .layer(DefaultBodyLimit::max(MAX_ARTIFACT_BODY));
+    let router = small.merge(sources);
+    #[cfg(feature = "public-artifacts")]
+    let router = router
+        .route("/v1/artifacts/{id}/password", routing::put(share::password))
+        .route("/v1/artifacts/{id}/link", routing::post(share::rotate))
+        .route("/v1/public/artifacts/{token}", routing::get(public::get))
+        .route(
+            "/v1/public/artifacts/{token}/unlock",
+            routing::post(public::unlock),
+        )
+        .route(
+            "/v1/public/artifacts/{token}/export",
+            routing::get(export::export_public),
+        );
+    router
 }

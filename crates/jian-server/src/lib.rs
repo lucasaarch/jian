@@ -11,24 +11,26 @@
 //! [`Principal`] is how a handler asks who holds it: `jo_` is the owner's, `jrm_` a machine's,
 //! `jd_` a phone's. The local build serves only its loopback desktop and maps requests to its one
 //! owner internally, so the webview sends no credential. The self-hosted panel's static assets
-//! contain no workspace data and are public. Handlers never read a tenant from a path, header or
+//! contain no tenant data and are public. Handlers never read a tenant from a path, header or
 //! body; a bad bearer in authenticated builds is a 401 with no reason.
 //!
 //! # Homes, not people
 //!
 //! The gateway knows homes (tenants) and their tokens, not people. The owner token, a session
-//! and a paired phone (`jd_`) all act as the home's owner: a self-hosted install is opened with its owner token
-//! (`JIAN_API_TOKEN`), a Cloud home with a session (`js_`) that the control plane asked the store
-//! for once the person signed in there. A machine's token does what it is for and no more. Nobody signs in to the gateway itself: there is no password, no invitation and no member.
+//! and a paired phone (`jd_`) all act as the home's owner: a self-hosted install is opened with
+//! its owner token (`JIAN_API_TOKEN`), a Cloud home with a session (`js_`) that the control plane
+//! asked the store for once the person signed in there. A machine's token does what it is for and
+//! no more. Nobody signs in to the gateway itself: there is no password, no invitation and no
+//! member.
 //! `POST /v1/auth/logout` ends the session that calls it.
 //!
 //! # The two sockets
 //!
-//! - `/v1/machines/connect` is where Jian Remote's worker connects (`worker_ws`): it says hello,
-//!   is welcomed, and then takes tasks the `MachineHub` sends it. Its protocol is
+//! - `/v1/machines/connect` is where Jian Remote's worker connects (`machines::worker_ws`): it
+//!   says hello, is welcomed, and then takes tasks the `MachineHub` sends it. Its protocol is
 //!   `jian_protocol::machine`.
-//! - `/v1/ws` is the client's (`client_ws`): requests with ids, paged lists, and subscriptions to
-//!   topics fed by the [`EventBus`]. Its protocol is `jian_protocol::client`.
+//! - `/v1/ws` is the client's (`events::client_ws`): requests with ids, paged lists, and
+//!   subscriptions to topics fed by the [`EventBus`]. Its protocol is `jian_protocol::client`.
 //!
 //! # Which instance serves a tenant
 //!
@@ -45,455 +47,92 @@
 //! owns, with the handlers the domains register by kind; the queue is at-least-once, with retry,
 //! backoff and idempotency keys, and a drain hands back what it did not finish.
 //!
+//! # Where things are
+//!
+//! One folder per domain (`agents`, `artifacts`, `channels`, `connectors`, `events`, `http`, `llm`,
+//! `machines`, `people`, `projects`, `runs`, `schedules`, `skills`, `threads`), each with the
+//! routes it serves in its own `routes()`; `http::router` only merges them. [`ROUTES`] lists them
+//! all by hand, so a route that is added without a line there fails a test.
+//!
 //! # What is behind a trait
 //!
 //! The [`EventBus`] and the [`RateLimiter`] keep their state in this process. Both are traits so a
 //! gateway with several replicas can put a shared store behind them without touching a handler.
 
-mod account_models;
-mod agent_connectors;
-mod agent_events;
-mod agent_model;
 mod agents;
-mod artifact_events;
-mod artifact_export;
-mod artifact_folders;
-mod artifact_frame;
-mod artifact_office;
-#[cfg(feature = "public-artifacts")]
-mod artifact_pass;
-#[cfg(feature = "public-artifacts")]
-mod artifact_public;
-mod artifact_share;
 mod artifacts;
-mod attachments;
-mod auth;
-mod auto_continue;
-mod browser_tools;
-#[cfg(feature = "channels")]
-mod channel_connect;
-mod channel_hub;
-mod channel_intake;
-#[cfg(feature = "channel-webhooks")]
-mod channel_push;
-#[cfg(feature = "channels")]
-mod channel_routes;
-mod channel_session;
-#[cfg(feature = "channel-webhooks")]
-mod channel_webhook;
-mod client_ws;
-mod compact_job;
-#[cfg(feature = "computer-use")]
-mod computer_tools;
-mod connector_accounts;
+mod channels;
+mod connectors;
 mod events;
-mod guard;
 mod http;
-#[cfg(feature = "machines")]
-mod hub;
-mod item_threads;
 mod jobs;
-mod listener;
-mod llm_access;
-#[cfg(feature = "machines")]
-mod machine_exec;
-mod machine_tool;
-mod memories;
-mod objectives;
-pub mod outbound;
-#[cfg(feature = "web-panel")]
-mod panel;
-mod people_routes;
-mod people_tools;
-mod plugin_accounts;
-mod plugin_connect;
-mod plugin_host;
-mod plugin_items;
-mod plugin_tools;
-#[cfg(feature = "plugin-webhooks")]
-mod plugin_webhook;
-mod pointer;
-mod project_events;
-mod project_files;
-mod project_repos;
+mod llm;
+mod machines;
+mod people;
 mod projects;
-mod providers;
-mod public_url;
-mod rate;
-mod run_job;
 mod runs;
-mod schedule_job;
-mod schedule_run_job;
 mod schedules;
-mod sign_in;
+mod settings;
 mod skills;
 mod slots;
-mod subagents;
-mod summary;
 #[cfg(feature = "test-support")]
 pub mod testing;
-#[cfg(feature = "machines")]
-mod thread_machine;
-mod thread_messages;
 mod threads;
-mod usage;
-mod wake_job;
-#[cfg(feature = "machines")]
-mod worker_ws;
-mod working;
-mod workspace;
 
 use std::sync::Arc;
-use std::time::Duration;
 
-#[cfg(feature = "local")]
-use axum::extract::Request;
-use axum::extract::{DefaultBodyLimit, State};
-#[cfg(feature = "local")]
-use axum::middleware::{self, Next};
-#[cfg(feature = "local")]
-use axum::response::Response;
-use axum::routing::{delete, get, patch, post, put};
-use axum::{
-    Json, Router,
-    http::{HeaderValue, Method, StatusCode, header},
-    response::IntoResponse,
-};
-use jian_protocol::auth::Me;
-use jian_protocol::health::{GatewayHealth, GatewayMode};
-use jian_store::{Database, Subject};
+use jian_store::Database;
 use tokio_util::sync::CancellationToken;
-use tower_http::cors::{AllowOrigin, CorsLayer};
 
-pub use account_models::AccountModels;
-pub use artifact_export::{ArtifactRenderer, RenderFormat, Renderer};
-pub use auth::{AuthRejection, Principal};
-pub use auto_continue::MAX_IDLE_CONTINUATIONS;
-pub use browser_tools::{BrowserRenderer, browser_policy, browser_tools};
-pub use channel_hub::{ChannelHub, HubError, StrangerLimits};
-pub use channel_intake::{
+pub use artifacts::export::{ArtifactRenderer, RenderFormat, Renderer};
+pub use channels::hub::{ChannelHub, HubError, StrangerLimits};
+pub use channels::intake::{
     CHANNEL_MESSAGE_EVENT, CHANNEL_UNKNOWN_SENDER_EVENT, Intake, ReplyError, receive, reply,
 };
+pub use channels::outbound;
 #[cfg(feature = "channel-webhooks")]
-pub use channel_webhook::{CHANNEL_WEBHOOK_KIND, ChannelWebhookHandler};
-pub use compact_job::{Model, ModelSource, ThreadCompactor};
-#[cfg(feature = "computer-use")]
-pub use computer_tools::{Computer, HelperCommand, Uses};
-pub use events::{BUFFER_DELTAS, EventBus, MemoryEventBus, Subscription};
-#[cfg(feature = "machines")]
-pub use hub::{DispatchError, HubCommand, MachineHub};
-pub use jian_runtime::THREAD_COMPACT_KIND;
-pub use jobs::{JobContext, JobError, JobHandler, JobOptions, JobRegistry, JobRequeue, JobRunner};
-pub use listener::prompt as prompt_listener;
-pub use llm_access::{LlmAccess, PendingLogins};
-#[cfg(feature = "machines")]
-pub use machine_exec::AgentMachines;
-pub use people_tools::{TELL_CREATOR, people_tools, stranger_tools};
-pub use plugin_host::ServerHost;
-pub use plugin_tools::Plugins;
+pub use channels::webhook::{CHANNEL_WEBHOOK_KIND, ChannelWebhookHandler};
+pub use connectors::plugin_host::ServerHost;
+pub use connectors::plugin_tools::Plugins;
 #[cfg(feature = "plugin-webhooks")]
-pub use plugin_webhook::{
+pub use connectors::plugin_webhook::{
     DeliverError, Delivered, Delivery, MAX_DELIVERY_BODY, PLUGIN_WEBHOOK_KIND,
     PluginWebhookHandler, deliver,
 };
-pub use public_url::{InvalidPublicUrl, PublicUrl};
-pub use rate::{Clock, Limit, ManualClock, MemoryRateLimiter, RateLimiter, SystemClock, Verdict};
-pub use run_job::{AgentRunner, RUN_KIND};
-pub use schedule_job::{SCHEDULE_FIRE_KIND, ScheduleFirer, run_ticker, tick};
-pub use schedule_run_job::{SCHEDULE_RUN_KIND, ScheduleRunner, dispatch_tick};
+pub use events::bus::{BUFFER_DELTAS, EventBus, MemoryEventBus, Subscription};
+pub use http::auth::{AuthRejection, Principal};
+pub use http::listener::prompt as prompt_listener;
+pub use http::public_url::{InvalidPublicUrl, PublicUrl};
+pub use http::rate::{
+    Clock, Limit, ManualClock, MemoryRateLimiter, RateLimiter, SystemClock, Verdict,
+};
+pub use http::route_table::ROUTES;
+pub use http::router::{router, router_with};
+pub use jian_runtime::THREAD_COMPACT_KIND;
+pub use jobs::{JobContext, JobError, JobHandler, JobOptions, JobRegistry, JobRequeue, JobRunner};
+pub use llm::access::{LlmAccess, PendingLogins};
+pub use llm::account_models::AccountModels;
+pub use machines::browser_tools::{BrowserRenderer, browser_policy, browser_tools};
+#[cfg(feature = "computer-use")]
+pub use machines::computer_tools::{Computer, HelperCommand, Uses};
+#[cfg(feature = "machines")]
+pub use machines::exec::AgentMachines;
+#[cfg(feature = "machines")]
+pub use machines::hub::{DispatchError, HubCommand, MachineHub};
+pub use people::tools::{TELL_CREATOR, people_tools, stranger_tools};
+pub use runs::auto_continue::MAX_IDLE_CONTINUATIONS;
+pub use runs::compact_job::{Model, ModelSource, ThreadCompactor};
+pub use runs::run_job::{AgentRunner, RUN_KIND};
+pub use runs::wake_job::{
+    AGENT_WAKE_KIND, AgentWaker, NowMs, SETTLE_MS, round_tick, tick as wake_tick,
+};
+pub use runs::working::{Ended, EndedWatch, Left, Working, WorkingWatch};
+pub use schedules::job::{SCHEDULE_FIRE_KIND, ScheduleFirer, run_ticker, tick};
+pub use schedules::run_job::{SCHEDULE_RUN_KIND, ScheduleRunner, dispatch_tick};
+#[cfg(feature = "local")]
+pub use settings::LocalOwnerToken;
+pub use settings::Settings;
 pub use slots::{DrainReport, NoRunQueue, RunRequeue, SlotKeeper, SlotOwnership};
-pub use wake_job::{AGENT_WAKE_KIND, AgentWaker, NowMs, SETTLE_MS, round_tick, tick as wake_tick};
-pub use working::{Ended, EndedWatch, Left, Working, WorkingWatch};
-
-/// The routes `router` serves. Keep this in step with `router` and the edition capability tests.
-pub const ROUTES: &[&str] = &[
-    "GET /health",
-    #[cfg(feature = "web-panel")]
-    "GET / (self-hosted web panel)",
-    #[cfg(feature = "web-panel")]
-    "GET /assets/{*path} (self-hosted web panel)",
-    "GET /v1/me",
-    "POST /v1/auth/logout (a session)",
-    "GET /v1/providers (the owner)",
-    "POST /v1/providers (the owner)",
-    "PATCH /v1/providers/{id} (the owner)",
-    "POST /v1/providers/{id}/activate (the owner)",
-    "POST /v1/providers/{id}/revoke (the owner)",
-    "GET /v1/providers/{id}/usage (the owner)",
-    "GET /v1/providers/models (the owner)",
-    "POST /v1/providers/{provider}/sign-in/start (the owner)",
-    "POST /v1/providers/{provider}/sign-in/complete (the owner)",
-    "POST /v1/providers/{provider}/sign-in/device/start (the owner)",
-    "GET /v1/providers/{provider}/sign-in/device/{id} (the owner)",
-    "GET /v1/agents (whoever is signed in)",
-    "POST /v1/agents (whoever is signed in)",
-    "GET /v1/agents/{id} (whoever is signed in)",
-    "PATCH /v1/agents/{id} (whoever is signed in)",
-    "POST /v1/agents/{id}/archive (whoever is signed in)",
-    "GET /v1/agents/{id}/threads (whoever is signed in)",
-    "GET /v1/agents/{id}/model (whoever is signed in)",
-    "PUT /v1/agents/{id}/model (whoever is signed in)",
-    "POST /v1/agents/{id}/events (whoever is signed in, or the owner token)",
-    "GET /v1/agents/{id}/proactivity (whoever is signed in, or the owner token)",
-    "PUT /v1/agents/{id}/proactivity (whoever is signed in, or the owner token)",
-    "GET /v1/agents/{id}/memories (whoever is signed in; ?thread=: what may come into that thread)",
-    "GET /v1/agents/{id}/memories/{key} (whoever is signed in; ?thread=: as in the list)",
-    "PUT /v1/agents/{id}/memories/{key} (whoever is signed in)",
-    "DELETE /v1/agents/{id}/memories/{key} (whoever is signed in)",
-    "PUT /v1/agents/{id}/memories/{key}/links/{other} (whoever is signed in)",
-    "DELETE /v1/agents/{id}/memories/{key}/links/{other} (whoever is signed in)",
-    #[cfg(feature = "channel-webhooks")]
-    "POST /v1/public/channels/{tenant}/{account}/webhook (no token; the provider's secret header; 401 for any other, 404 for an account not held here)",
-    #[cfg(feature = "channel-webhooks")]
-    "POST /v1/public/channel-events/{kind} (no token; the channel verifies the request; queued once per account at the delivery's address)",
-    "POST /v1/plugins/{plugin}/accounts (owner only; the plugin tries the account before it is kept)",
-    "POST /v1/plugins/{plugin}/connect (owner only; return_to must sit under the public URL)",
-    "POST /v1/plugins/{plugin}/connect/finish (owner only; one-time account_ref, 404 once used or expired)",
-    "POST /v1/plugins/{plugin}/threads (owner only; an account and agent of the home)",
-    "GET /v1/plugins/{plugin}/threads (owner only; an account of the home)",
-    "GET /v1/plugins/{plugin}/actions (owner only)",
-    "POST /v1/plugins/{plugin}/actions/{action} (owner only; an account and agent of the home)",
-    "GET /v1/connector-accounts (whoever is signed in)",
-    "GET /v1/connector-accounts/{id} (whoever is signed in)",
-    "PATCH /v1/connector-accounts/{id} (whoever is signed in)",
-    "DELETE /v1/connector-accounts/{id} (whoever is signed in)",
-    "GET /v1/skills (whoever is signed in)",
-    "POST /v1/skills (whoever is signed in)",
-    "POST /v1/skills/import (whoever is signed in)",
-    "GET /v1/skills/{name} (whoever is signed in)",
-    "PUT /v1/skills/{name} (whoever is signed in)",
-    "PATCH /v1/skills/{name} (whoever is signed in; a built-in too)",
-    "DELETE /v1/skills/{name} (whoever is signed in)",
-    "GET /v1/skills/{name}/versions (whoever is signed in)",
-    "GET /v1/agents/{id}/skills (whoever is signed in)",
-    "PUT /v1/agents/{id}/skills/{name} (whoever is signed in)",
-    "GET /v1/agents/{id}/connectors (whoever is signed in)",
-    "PUT /v1/agents/{id}/connectors/{account} (whoever is signed in)",
-    "GET /v1/agents/{id}/connectors/{account}/tools (whoever is signed in)",
-    "PUT /v1/agents/{id}/connectors/{account}/tools (whoever is signed in)",
-    "GET /v1/projects (whoever is signed in)",
-    "POST /v1/projects (whoever is signed in)",
-    "GET /v1/projects/{id} (whoever is signed in)",
-    "PATCH /v1/projects/{id} (whoever is signed in)",
-    "DELETE /v1/projects/{id} (whoever is signed in)",
-    "GET /v1/projects/{id}/threads (whoever is signed in)",
-    "GET /v1/projects/{id}/repositories (whoever is signed in)",
-    "POST /v1/projects/{id}/repositories (whoever is signed in)",
-    "DELETE /v1/projects/{id}/repositories/{repository_id} (whoever is signed in)",
-    "GET /v1/projects/{id}/files (whoever is signed in)",
-    "POST /v1/projects/{id}/files (whoever is signed in)",
-    "GET /v1/projects/{id}/files/{file_id} (whoever is signed in)",
-    "DELETE /v1/projects/{id}/files/{file_id} (whoever is signed in)",
-    "GET /v1/threads/{id}/project (whoever is signed in)",
-    "PUT /v1/threads/{id}/project (whoever is signed in)",
-    "GET /v1/artifact-frame.html (no token: the empty page an artifact is drawn in)",
-    "GET /v1/artifacts (whoever is signed in)",
-    "POST /v1/artifacts (whoever is signed in)",
-    "GET /v1/artifacts/{id} (whoever is signed in)",
-    "PATCH /v1/artifacts/{id} (whoever is signed in)",
-    "DELETE /v1/artifacts/{id} (whoever is signed in)",
-    "GET /v1/artifacts/{id}/versions (whoever is signed in)",
-    "PUT /v1/artifacts/{id}/content (whoever is signed in)",
-    "POST /v1/artifacts/{id}/edits (whoever is signed in)",
-    "POST /v1/artifacts/{id}/duplicate (whoever is signed in)",
-    "GET /v1/artifacts/{id}/share (whoever is signed in: how it is shared, and its link)",
-    "PUT /v1/artifacts/{id}/share (owner or external; external needs a server)",
-    #[cfg(feature = "public-artifacts")]
-    "PUT /v1/artifacts/{id}/password (whoever is signed in; only for external; null removes it)",
-    #[cfg(feature = "public-artifacts")]
-    "POST /v1/artifacts/{id}/link (whoever is signed in: a new link, the old one stops)",
-    "GET /v1/artifacts/{id}/export (whoever is signed in; ?format=: its kind's files; pdf and png need a renderer)",
-    #[cfg(feature = "public-artifacts")]
-    "GET /v1/public/artifacts/{token} (the link: whoever is signed in to its home, or anyone for external, with its pass when it has a password)",
-    #[cfg(feature = "public-artifacts")]
-    "POST /v1/public/artifacts/{token}/unlock (no token; the link's password; 10 tries a minute)",
-    #[cfg(feature = "public-artifacts")]
-    "GET /v1/public/artifacts/{token}/export (the link, opened as for a read; ?format=)",
-    "GET /v1/artifact-folders (whoever is signed in)",
-    "POST /v1/artifact-folders (whoever is signed in)",
-    "PATCH /v1/artifact-folders/{id} (whoever is signed in)",
-    "DELETE /v1/artifact-folders/{id} (whoever is signed in)",
-    "GET /v1/agents/{id}/schedules (whoever is signed in)",
-    "POST /v1/agents/{id}/schedules (whoever is signed in)",
-    "GET /v1/agents/{id}/schedules/{scheduleId} (whoever is signed in)",
-    "PATCH /v1/agents/{id}/schedules/{scheduleId} (whoever is signed in)",
-    "DELETE /v1/agents/{id}/schedules/{scheduleId} (whoever is signed in)",
-    "GET /v1/agents/{id}/inbox (whoever is signed in)",
-    #[cfg(feature = "channels")]
-    "GET /v1/agents/{id}/channels (whoever is signed in)",
-    #[cfg(feature = "channels")]
-    "POST /v1/agents/{id}/channels (whoever is signed in)",
-    "GET /v1/agents/{id}/people (whoever is signed in)",
-    "POST /v1/agents/{id}/people (whoever is signed in)",
-    "GET /v1/agents/{id}/people/{person} (whoever is signed in)",
-    "PATCH /v1/agents/{id}/people/{person} (whoever is signed in)",
-    "DELETE /v1/agents/{id}/people/{person} (whoever is signed in)",
-    "POST /v1/agents/{id}/people/{person}/identities (whoever is signed in)",
-    "DELETE /v1/agents/{id}/people/{person}/identities/{channel}/{address} (whoever is signed in)",
-    "GET /v1/agents/{id}/identity-requests (whoever is signed in)",
-    "POST /v1/agents/{id}/identity-requests/{request}/confirm (whoever is signed in)",
-    "POST /v1/agents/{id}/identity-requests/{request}/decline (whoever is signed in)",
-    #[cfg(feature = "channels")]
-    "GET /v1/channels/{id} (whoever is signed in; with the pairing code)",
-    #[cfg(feature = "channels")]
-    "POST /v1/channels/{id}/pairing (whoever is signed in; 503 on an instance that does not serve the workspace)",
-    #[cfg(feature = "channels")]
-    "POST /v1/channels/{id}/connect (owner only; 501 for a channel that is not linked through its provider, 503 when it is not configured)",
-    #[cfg(feature = "channels")]
-    "GET /v1/public/channel-callback/{kind} (the provider's redirect; one-time state)",
-    #[cfg(feature = "channels")]
-    "POST /v1/channels/{id}/disconnect (whoever is signed in)",
-    "GET /v1/usage (the owner)",
-    "GET /v1/usage/daily (the owner)",
-    "GET /v1/threads/{id}/context (whoever is signed in)",
-    "GET /v1/threads (whoever is signed in)",
-    "POST /v1/threads (whoever is signed in)",
-    "GET /v1/threads/{id} (whoever is signed in)",
-    "GET /v1/threads/{id}/messages (whoever is signed in)",
-    "GET /v1/runs (whoever is signed in)",
-    "GET /v1/threads/{id}/runs (whoever is signed in)",
-    "POST /v1/threads/{id}/runs (whoever is signed in)",
-    "POST /v1/threads/{id}/compact (whoever is signed in)",
-    "POST /v1/threads/{id}/runs/{run_id}/stop (whoever is signed in)",
-    "GET /v1/threads/{id}/agents/{agent_id}/objective (whoever is signed in)",
-    "PUT /v1/threads/{id}/agents/{agent_id}/objective (whoever is signed in)",
-    "DELETE /v1/threads/{id}/agents/{agent_id}/objective (whoever is signed in)",
-    #[cfg(feature = "machines")]
-    "PUT /v1/threads/{id}/agents/{agent_id}/machine (in a conversation with that agent alone)",
-    "GET /v1/threads/{id}/subagents (whoever is signed in)",
-    "POST /v1/threads/{id}/subagents/{child_id}/stop (whoever is signed in)",
-    "POST /v1/threads/{id}/messages (whoever is signed in)",
-    "PATCH /v1/threads/{id}/messages/{message_id} (whoever is signed in)",
-    "DELETE /v1/threads/{id}/messages/{message_id} (whoever is signed in)",
-    "POST /v1/threads/{id}/attachments (whoever is signed in)",
-    "GET /v1/threads/{id}/attachments/{attachment_id}",
-    "DELETE /v1/threads/{id}/attachments/{attachment_id} (who sent it, before its message)",
-    #[cfg(feature = "machines")]
-    "GET /v1/machines/connect (WebSocket, a machine's token)",
-    "GET /v1/ws (WebSocket, the owner's or a phone's token)",
-];
-
-/// A local install's internal owner context. The token is never sent to or exposed by the webview.
-#[cfg(feature = "local")]
-#[derive(Clone)]
-pub struct LocalOwnerToken(String);
-
-#[cfg(feature = "local")]
-impl LocalOwnerToken {
-    /// Keeps the local owner's token inside the gateway for unauthenticated loopback API requests.
-    #[must_use]
-    pub fn new(token: String) -> Self {
-        Self(token)
-    }
-
-    pub(crate) fn as_str(&self) -> &str {
-        &self.0
-    }
-}
-
-#[cfg(feature = "local")]
-impl std::fmt::Debug for LocalOwnerToken {
-    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        formatter.write_str("LocalOwnerToken([redacted])")
-    }
-}
-
-/// The knobs of the server. The binary sets them; the defaults are what production runs with.
-#[derive(Debug, Clone)]
-pub struct Settings {
-    /// The gateway's release, told to peers in their welcome.
-    pub gateway_version: Option<String>,
-    /// The local install's owner context; local requests do not need a client bearer token.
-    #[cfg(feature = "local")]
-    pub local_owner_token: Option<LocalOwnerToken>,
-    /// How long a new socket may take to say hello.
-    pub hello_timeout: Duration,
-    /// How long a worker may say nothing before it is dropped. A worker pings much more often.
-    pub idle_timeout: Duration,
-    /// How often an open socket checks that its token is still valid, which is also how long a
-    /// revocation made on another replica takes to cut it off.
-    pub recheck_interval: Duration,
-    /// How many authenticated requests and socket messages one tenant may make in all, whoever
-    /// sends them. Per token limits stop one client; this one stops one tenant from taking the
-    /// shared database and CPU from the others.
-    pub tenant_requests: Limit,
-    /// How many messages a client may send, per token.
-    pub messages: Limit,
-    /// How many public artifact links one network address may open, and how fast it earns them
-    /// back: a link's token is a secret, so guessing one is slowed per address.
-    pub public_per_address: Limit,
-    /// Where the gateway is on the internet: what a link it hands out (a thread's page, a
-    /// channel's pairing page) points at.
-    pub public_url: Option<PublicUrl>,
-    /// Whether a skill import may fetch from a private network: true unless the build is
-    /// multi-tenant (the Cloud), where the repository must be on a public address.
-    pub skills_allow_internal: bool,
-    /// Where a skill import makes its scratch repository; the system's temporary folder when none.
-    pub skills_work_dir: Option<std::path::PathBuf>,
-    /// Extra `name=value` settings for the `git` a skill import runs (a mirror, a CA bundle).
-    pub skills_git_config: Vec<String>,
-    /// Whether an agent's runs may use the gateway's own machine. A choice at start-up, on top
-    /// of the `local-process` capability (see [`Settings::gateway_machine`]), which a build
-    /// without it (the Cloud) never has: there it would be the operator's machine shared by
-    /// every tenant.
-    pub local_machine: bool,
-    /// Told of the runs this process has going.
-    pub working: Working,
-    /// The screen of this computer, where the host has one to give.
-    #[cfg(feature = "computer-use")]
-    pub computer: Option<Arc<Computer>>,
-    /// How many password tries one reader may make on one public link: every try counts, right
-    /// or wrong. Kept in this process, so each replica gives its own allowance.
-    pub public_unlock: Limit,
-}
-
-impl Settings {
-    /// Whether runs may use the gateway's own machine: the start-up choice, in a build that has
-    /// `local-process`. The capability decides in the build, so no flag can turn it on in the
-    /// Cloud. (`LocalExecutor` itself stays compiled: it is a library type other crates and tests
-    /// use; only the gateway's use of it is gated.)
-    #[must_use]
-    pub fn gateway_machine(&self) -> bool {
-        self.local_machine && cfg!(feature = "local-process")
-    }
-}
-
-impl Default for Settings {
-    fn default() -> Self {
-        Self {
-            gateway_version: None,
-            #[cfg(feature = "local")]
-            local_owner_token: None,
-            hello_timeout: Duration::from_secs(10),
-            idle_timeout: Duration::from_secs(90),
-            recheck_interval: Duration::from_secs(30),
-            tenant_requests: Limit {
-                burst: 300,
-                per_second: 100.0,
-            },
-            messages: Limit {
-                burst: 60,
-                per_second: 20.0,
-            },
-            public_per_address: Limit {
-                burst: 30,
-                per_second: 0.5,
-            },
-            public_url: None,
-            skills_allow_internal: !cfg!(feature = "multi-tenant"),
-            skills_work_dir: None,
-            skills_git_config: Vec::new(),
-            local_machine: true,
-            working: Working::default(),
-            #[cfg(feature = "computer-use")]
-            computer: None,
-            public_unlock: Limit {
-                burst: 10,
-                per_second: 10.0 / 60.0,
-            },
-        }
-    }
-}
 
 /// What every handler shares. Cloning is cheap: it is handles.
 #[derive(Clone)]
@@ -559,460 +198,4 @@ impl AppState {
             plugins,
         }
     }
-}
-
-/// The gateway's routes: those in [`ROUTES`].
-pub fn router(state: AppState) -> Router {
-    router_with(state, Router::new())
-}
-
-/// [`router`] with more routes merged in, the extension point for what is not here yet (file
-/// upload, OAuth callbacks, webhooks). They get the same [`AppState`] and ask for a
-/// [`Principal`] the same way, or leave it out when the caller has no token, as a webhook has
-/// none.
-pub fn router_with(state: AppState, extra: Router<AppState>) -> Router {
-    // Small bodies: these are a handful of short fields, and some need no token to send.
-    let small = Router::new()
-        .route("/v1/auth/logout", post(auth::logout))
-        .route(
-            "/v1/providers",
-            get(providers::list).post(providers::create),
-        )
-        .route("/v1/providers/models", get(providers::catalog))
-        .route(
-            "/v1/providers/{provider}/sign-in/start",
-            post(sign_in::start),
-        )
-        .route(
-            "/v1/providers/{provider}/sign-in/complete",
-            post(sign_in::complete),
-        )
-        .route(
-            "/v1/providers/{provider}/sign-in/device/start",
-            post(sign_in::start_device),
-        )
-        .route(
-            "/v1/providers/{provider}/sign-in/device/{id}",
-            get(sign_in::device_status),
-        )
-        .route("/v1/providers/{id}", patch(providers::update))
-        .route("/v1/providers/{id}/activate", post(providers::activate))
-        .route("/v1/providers/{id}/revoke", post(providers::revoke))
-        .route("/v1/providers/{id}/usage", get(providers::usage))
-        .route("/v1/artifact-frame.html", get(artifact_frame::page))
-        .route("/v1/agents/{id}/archive", post(agents::archive))
-        .route("/v1/agents/{id}/threads", get(agents::threads))
-        .route("/v1/agents/{id}/memories", get(memories::list))
-        .route(
-            "/v1/agents/{id}/memories/{key}/links/{other}",
-            put(memories::link).delete(memories::unlink),
-        )
-        .route("/v1/agents/{id}/inbox", get(schedules::inbox))
-        .route(
-            "/v1/agents/{id}/people",
-            get(people_routes::list).post(people_routes::create),
-        )
-        .route(
-            "/v1/agents/{id}/people/{person}",
-            get(people_routes::get)
-                .patch(people_routes::update)
-                .delete(people_routes::delete),
-        )
-        .route(
-            "/v1/agents/{id}/people/{person}/identities",
-            post(people_routes::add_identity),
-        )
-        .route(
-            "/v1/agents/{id}/people/{person}/identities/{channel}/{address}",
-            delete(people_routes::remove_identity),
-        )
-        .route(
-            "/v1/agents/{id}/identity-requests",
-            get(people_routes::requests),
-        )
-        .route(
-            "/v1/agents/{id}/identity-requests/{request}/confirm",
-            post(people_routes::confirm),
-        )
-        .route(
-            "/v1/agents/{id}/identity-requests/{request}/decline",
-            post(people_routes::decline),
-        )
-        .route("/v1/agents/{id}/events", post(agent_events::post))
-        .route(
-            "/v1/agents/{id}/proactivity",
-            get(agent_events::get_proactivity).put(agent_events::put_proactivity),
-        )
-        .route("/v1/plugins/{plugin}/connect", post(plugin_connect::start))
-        .route(
-            "/v1/plugins/{plugin}/connect/finish",
-            post(plugin_connect::finish),
-        )
-        .route(
-            "/v1/plugins/{plugin}/threads",
-            post(plugin_items::create_thread).get(plugin_items::list_threads),
-        )
-        .route(
-            "/v1/plugins/{plugin}/actions",
-            get(plugin_items::list_actions),
-        )
-        .route(
-            "/v1/plugins/{plugin}/actions/{action}",
-            post(plugin_items::run_action),
-        )
-        .route("/v1/connector-accounts", get(connector_accounts::list))
-        .route(
-            "/v1/connector-accounts/{id}",
-            get(connector_accounts::get)
-                .patch(connector_accounts::update)
-                .delete(connector_accounts::delete),
-        )
-        .route("/v1/skills/import", post(skills::import))
-        .route("/v1/skills/{name}/versions", get(skills::versions))
-        .route(
-            "/v1/agents/{id}/model",
-            get(agent_model::get).put(agent_model::put),
-        )
-        .route("/v1/agents/{id}/skills", get(skills::agent_list))
-        .route("/v1/agents/{id}/skills/{name}", put(skills::agent_set))
-        .route("/v1/agents/{id}/connectors", get(agent_connectors::list))
-        .route(
-            "/v1/agents/{id}/connectors/{account}",
-            put(agent_connectors::set),
-        )
-        .route(
-            "/v1/agents/{id}/connectors/{account}/tools",
-            get(agent_connectors::tools).put(agent_connectors::set_tools),
-        )
-        .route("/v1/usage", get(usage::get))
-        .route("/v1/usage/daily", get(usage::daily))
-        .route("/v1/threads/{id}/context", get(usage::context))
-        .route("/v1/projects", get(projects::list).post(projects::create))
-        .route(
-            "/v1/projects/{id}",
-            get(projects::get)
-                .patch(projects::update)
-                .delete(projects::delete),
-        )
-        .route("/v1/projects/{id}/threads", get(projects::threads))
-        .route(
-            "/v1/projects/{id}/repositories",
-            get(project_repos::list).post(project_repos::attach),
-        )
-        .route(
-            "/v1/projects/{id}/repositories/{repository_id}",
-            delete(project_repos::detach),
-        )
-        .route(
-            "/v1/projects/{id}/files/{file_id}",
-            get(project_files::download).delete(project_files::delete),
-        )
-        .route(
-            "/v1/threads/{id}/attachments/{attachment_id}",
-            get(attachments::download).delete(attachments::delete),
-        )
-        .route(
-            "/v1/threads/{id}/project",
-            get(projects::of_thread).put(projects::set_for_thread),
-        )
-        .route(
-            "/v1/artifact-folders",
-            get(artifact_folders::list).post(artifact_folders::create),
-        )
-        .route(
-            "/v1/artifact-folders/{id}",
-            patch(artifact_folders::rename).delete(artifact_folders::delete),
-        )
-        .route("/v1/threads", get(threads::list).post(threads::create))
-        .route("/v1/threads/{id}", get(threads::get))
-        .route("/v1/runs", get(runs::current))
-        .route("/v1/threads/{id}/runs", get(runs::list).post(runs::start))
-        .route("/v1/threads/{id}/compact", post(runs::compact))
-        .route("/v1/threads/{id}/runs/{run_id}/stop", post(runs::stop))
-        .route(
-            "/v1/threads/{id}/agents/{agent_id}/objective",
-            get(objectives::get)
-                .put(objectives::put)
-                .delete(objectives::cancel),
-        )
-        .route("/v1/threads/{id}/subagents", get(subagents::list))
-        .route(
-            "/v1/threads/{id}/subagents/{child_id}/stop",
-            post(subagents::stop),
-        )
-        .layer(DefaultBodyLimit::max(MAX_SMALL_BODY));
-    #[cfg(feature = "channels")]
-    let small = small
-        .route(
-            "/v1/agents/{id}/channels",
-            get(channel_routes::list).post(channel_routes::create),
-        )
-        .route("/v1/channels/{id}", get(channel_routes::get))
-        .route("/v1/channels/{id}/pairing", post(channel_routes::pair))
-        .route("/v1/channels/{id}/connect", post(channel_connect::start))
-        .route(
-            "/v1/public/channel-callback/{kind}",
-            get(channel_connect::callback),
-        )
-        .route(
-            "/v1/channels/{id}/disconnect",
-            post(channel_routes::disconnect),
-        );
-    let small = small.route(
-        "/v1/plugins/{plugin}/accounts",
-        post(plugin_accounts::create),
-    );
-    let agent_records = Router::new()
-        .route("/v1/agents", get(agents::list).post(agents::create))
-        .route("/v1/agents/{id}", get(agents::get).patch(agents::update))
-        .route(
-            "/v1/agents/{id}/memories/{key}",
-            get(memories::get)
-                .put(memories::put)
-                .delete(memories::delete),
-        )
-        .route(
-            "/v1/agents/{id}/schedules",
-            get(schedules::list).post(schedules::create),
-        )
-        .route(
-            "/v1/agents/{id}/schedules/{scheduleId}",
-            get(schedules::get)
-                .patch(schedules::update)
-                .delete(schedules::delete),
-        )
-        .layer(DefaultBodyLimit::max(MAX_AGENT_BODY));
-    let skill_texts = Router::new()
-        .route("/v1/skills", get(skills::list).post(skills::create))
-        .route(
-            "/v1/skills/{name}",
-            get(skills::get)
-                .put(skills::put)
-                .patch(skills::switch)
-                .delete(skills::delete),
-        )
-        .layer(DefaultBodyLimit::max(MAX_SKILL_BODY));
-    // A message may carry up to 64 KiB of text, which JSON escaping can double.
-    let messages = Router::new()
-        .route(
-            "/v1/threads/{id}/messages",
-            get(thread_messages::list).post(thread_messages::post),
-        )
-        .route(
-            "/v1/threads/{id}/messages/{message_id}",
-            patch(thread_messages::edit).delete(thread_messages::delete),
-        )
-        .layer(DefaultBodyLimit::max(MAX_MESSAGE_BODY));
-    // An artifact's source is up to 2M characters for a deck, which UTF-8 and JSON escaping can
-    // multiply; the store holds the real ceiling per kind.
-    let artifacts = Router::new()
-        .route(
-            "/v1/artifacts",
-            get(artifacts::list).post(artifacts::create),
-        )
-        .route(
-            "/v1/artifacts/{id}",
-            get(artifacts::get)
-                .patch(artifacts::update)
-                .delete(artifacts::delete),
-        )
-        .route("/v1/artifacts/{id}/versions", get(artifacts::versions))
-        .route("/v1/artifacts/{id}/content", put(artifacts::save))
-        .route("/v1/artifacts/{id}/edits", post(artifacts::edit))
-        .route("/v1/artifacts/{id}/duplicate", post(artifacts::duplicate))
-        .route(
-            "/v1/artifacts/{id}/share",
-            get(artifact_share::get).put(artifact_share::set),
-        )
-        .route("/v1/artifacts/{id}/export", get(artifact_export::export))
-        .layer(DefaultBodyLimit::max(MAX_ARTIFACT_BODY));
-    let public: Router<AppState> = Router::new();
-    #[cfg(feature = "public-artifacts")]
-    let public = public
-        .route("/v1/artifacts/{id}/password", put(artifact_share::password))
-        .route("/v1/artifacts/{id}/link", post(artifact_share::rotate))
-        .route("/v1/public/artifacts/{token}", get(artifact_public::get))
-        .route(
-            "/v1/public/artifacts/{token}/unlock",
-            post(artifact_public::unlock),
-        )
-        .route(
-            "/v1/public/artifacts/{token}/export",
-            get(artifact_export::export_public),
-        );
-    #[cfg(feature = "channel-webhooks")]
-    let public = public.merge(
-        Router::new()
-            .route(
-                "/v1/public/channels/{tenant}/{account}/webhook",
-                post(channel_push::receive),
-            )
-            .layer(DefaultBodyLimit::max(channel_push::MAX_PUSH_BODY)),
-    );
-    #[cfg(feature = "channel-webhooks")]
-    let public = public.merge(
-        Router::new()
-            .route(
-                "/v1/public/channel-events/{kind}",
-                post(channel_webhook::receive),
-            )
-            .layer(DefaultBodyLimit::max(channel_webhook::MAX_BODY)),
-    );
-    // A file is held in memory up to its limit, and the body is read by the handler, which
-    // answers a clear 413 (the layer would answer plain text).
-    let files = Router::new()
-        .route(
-            "/v1/projects/{id}/files",
-            get(project_files::list).post(project_files::upload),
-        )
-        .route("/v1/threads/{id}/attachments", post(attachments::upload))
-        .layer(DefaultBodyLimit::disable());
-    let router = Router::new()
-        .route("/health", get(health))
-        .route("/v1/me", get(me))
-        .merge(small)
-        .merge(agent_records)
-        .merge(skill_texts)
-        .merge(messages)
-        .merge(artifacts)
-        .merge(public)
-        .merge(files)
-        .route(jian_protocol::client::CLIENT_PATH, get(client_ws::connect))
-        .merge(extra);
-    #[cfg(feature = "machines")]
-    let router = router
-        .route(
-            jian_protocol::machine::CONNECT_PATH,
-            get(worker_ws::connect),
-        )
-        .route(
-            "/v1/threads/{id}/agents/{agent_id}/machine",
-            put(thread_machine::put),
-        );
-    #[cfg(feature = "web-panel")]
-    let router = router.merge(panel::router());
-    #[cfg(feature = "local")]
-    let router = router.layer(middleware::from_fn(local_origin_guard));
-    router
-        // The ceiling for every route not given its own above, so a new route is bounded by
-        // default. The groups' own layers sit inside this one and win; the upload route reads
-        // its body itself, up to its own limit.
-        .layer(DefaultBodyLimit::max(MAX_SMALL_BODY))
-        .layer(desktop_cors())
-        .with_state(state)
-}
-
-/// How long a panel may go without asking again whether it may call a route. Without it a browser
-/// asks before almost every request, a round trip more; `WebKit` keeps an answer no longer than
-/// this whatever it is told.
-const CORS_MAX_AGE: Duration = Duration::from_mins(10);
-
-fn desktop_cors() -> CorsLayer {
-    CorsLayer::new()
-        .max_age(CORS_MAX_AGE)
-        .allow_origin(AllowOrigin::list(desktop_origins()))
-        .allow_methods([
-            Method::GET,
-            Method::POST,
-            Method::PUT,
-            Method::PATCH,
-            Method::DELETE,
-        ])
-        .allow_headers([header::ACCEPT, header::AUTHORIZATION, header::CONTENT_TYPE])
-        .allow_private_network(true)
-}
-
-fn desktop_origins() -> [HeaderValue; 5] {
-    [
-        HeaderValue::from_static("tauri://localhost"),
-        HeaderValue::from_static("http://tauri.localhost"),
-        HeaderValue::from_static("https://tauri.localhost"),
-        HeaderValue::from_static("http://127.0.0.1:5173"),
-        HeaderValue::from_static("http://localhost:5173"),
-    ]
-}
-
-/// Whether `origin` is one the desktop app's panel is served from.
-#[cfg(feature = "local")]
-pub(crate) fn desktop_origin(origin: &str) -> bool {
-    desktop_origins().iter().any(|trusted| trusted == origin)
-}
-
-#[cfg(feature = "local")]
-async fn local_origin_guard(request: Request, next: Next) -> Response {
-    if let Some(origin) = request.headers().get(header::ORIGIN)
-        && !desktop_origins().iter().any(|trusted| trusted == origin)
-    {
-        return StatusCode::FORBIDDEN.into_response();
-    }
-    next.run(request).await
-}
-
-/// The most bytes the body of a route of a few short fields may have.
-const MAX_SMALL_BODY: usize = 16 * 1024;
-
-/// The most bytes the body that makes or changes an agent, a memory or a schedule may have: an
-/// avatar (100 kB) and 20,000 characters of text at their widest in JSON, with room for the rest.
-const MAX_AGENT_BODY: usize = 256 * 1024;
-
-/// The most bytes the body of a skill may have: the largest file that is imported, each byte at its
-/// widest in JSON.
-const MAX_SKILL_BODY: usize = 6 * jian_skills::MAX_SKILL_FILE_BYTES + 64 * 1024;
-
-/// The most bytes the body of an artifact route may have: 2M characters of a deck at their
-/// widest in UTF-8, with room for the JSON around them.
-const MAX_ARTIFACT_BODY: usize = 9 * 1024 * 1024;
-
-/// The most bytes the body of a message route may have.
-const MAX_MESSAGE_BODY: usize = 160 * 1024;
-
-const fn gateway_mode() -> GatewayMode {
-    #[cfg(feature = "local")]
-    {
-        GatewayMode::Local
-    }
-    #[cfg(not(feature = "local"))]
-    {
-        GatewayMode::Server
-    }
-}
-
-/// `200` while the database answers, `503` when it does not, so a load balancer or an
-/// orchestrator takes the instance out of rotation.
-async fn health(State(state): State<AppState>) -> impl IntoResponse {
-    let (status, body) = if state.db.health().is_up().await {
-        (
-            StatusCode::OK,
-            Json(GatewayHealth {
-                status: "ok".to_owned(),
-                database: "up".to_owned(),
-                mode: gateway_mode(),
-            }),
-        )
-    } else {
-        (
-            StatusCode::SERVICE_UNAVAILABLE,
-            Json(GatewayHealth {
-                status: "unavailable".to_owned(),
-                database: "down".to_owned(),
-                mode: gateway_mode(),
-            }),
-        )
-    };
-    (status, body).into_response()
-}
-
-/// The home the token opens, for a client to check what it holds.
-async fn me(principal: Principal) -> Json<Me> {
-    let (kind, subject) = match &principal.subject {
-        Subject::Owner => ("owner", None),
-        Subject::Session => ("session", None),
-        Subject::Machine(id) => ("machine", Some(id.to_string())),
-        Subject::Device(id) => ("device", Some(id.to_string())),
-    };
-    Json(Me {
-        tenant: principal.tenant.to_string(),
-        kind: kind.to_owned(),
-        subject,
-    })
 }

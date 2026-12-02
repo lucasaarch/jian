@@ -3,22 +3,31 @@
 //! Whoever is signed in to the home sees and changes the whole library, built-in skills first; a
 //! built-in skill is read-only. What an agent uses is the home's choice too. A skill is named in a path by its name, which is unique.
 
+mod git_import;
+
+use git_import::import;
+
+use axum::extract::DefaultBodyLimit;
+use axum::{Router, routing};
+
+use crate::http::MAX_SMALL_BODY;
+
 use axum::Json;
 use axum::extract::{Path, State};
 use axum::http::StatusCode;
 use jian_protocol::client::{DeltaPayload, Topic};
 use jian_protocol::skills::{
-    AgentSkillView, AgentSkillsList, ImportSkillRequest, SetAgentSkillRequest, SkillGone,
-    SkillOriginView, SkillSummary, SkillVersionView, SkillVersions, SkillView, SkillsList,
-    SwitchSkillRequest, WriteSkillRequest,
+    AgentSkillView, AgentSkillsList, SetAgentSkillRequest, SkillGone, SkillOriginView,
+    SkillSummary, SkillVersionView, SkillVersions, SkillView, SkillsList, SwitchSkillRequest,
+    WriteSkillRequest,
 };
-use jian_skills::{GitAccess, GitSource, RunSkill, SkillError, fetch, parse_skill};
+use jian_skills::{RunSkill, SkillError, parse_skill};
 use jian_store::{AgentId, MAX_LIBRARY_SKILLS, Skill, SkillDraft, SkillSource, TenantCtx};
 
 use crate::AppState;
-use crate::auth::Principal;
+use crate::http::auth::Principal;
+use crate::http::records::{failure, seen_agent};
 use crate::http::{Refusal, not_found, refuse, require_owner, tenant_ctx};
-use crate::workspace::{failure, seen_agent};
 
 /// A skill's text refused, or its source unreachable, as the caller should be told.
 fn skill_failure(error: &SkillError) -> Refusal {
@@ -126,7 +135,7 @@ async fn written(app: &AppState, ctx: &TenantCtx, skill: &Skill) -> Result<Skill
     Ok(view)
 }
 
-/// The names switched off in the workspace.
+/// The names switched off in the tenant.
 async fn off(app: &AppState, ctx: &TenantCtx) -> Result<Vec<String>, Refusal> {
     app.db.skills_off(ctx).await.map_err(|e| failure(&e))
 }
@@ -233,7 +242,7 @@ pub(crate) async fn put(
     Ok(Json(written(&app, &ctx, &skill).await?))
 }
 
-/// `PATCH /v1/skills/{name}`: on in the workspace, or off for every agent.
+/// `PATCH /v1/skills/{name}`: on in the tenant, or off for every agent.
 pub(crate) async fn switch(
     State(app): State<AppState>,
     principal: Principal,
@@ -316,94 +325,6 @@ pub(crate) async fn versions(
     }))
 }
 
-/// The name a `SKILL.md` without one takes: the last part of its path, else the repository's.
-fn folder_name(url: &str, path: Option<&str>) -> String {
-    let last = path
-        .map(|p| p.trim_matches('/'))
-        .and_then(|p| p.rsplit('/').next())
-        .map(|p| p.strip_suffix(".md").unwrap_or(p))
-        .filter(|p| !p.is_empty() && !p.eq_ignore_ascii_case("skill"))
-        .unwrap_or_else(|| {
-            let repo = url.trim_end_matches('/');
-            let repo = repo.rsplit('/').next().unwrap_or(repo);
-            repo.strip_suffix(".git").unwrap_or(repo)
-        });
-    last.to_ascii_lowercase()
-}
-
-/// `POST /v1/skills/import`: a `SKILL.md` from a git repository. Importing the same
-/// repository and path again brings the new text in as a new version.
-pub(crate) async fn import(
-    State(app): State<AppState>,
-    principal: Principal,
-    Json(body): Json<ImportSkillRequest>,
-) -> Result<(StatusCode, Json<SkillView>), Refusal> {
-    require_owner(&principal)?;
-    let ctx = tenant_ctx(&app, &principal.tenant).await?;
-    let requested = GitSource {
-        url: body.source.url.clone(),
-        path: body.source.path.clone().unwrap_or_default(),
-        reference: body.source.reference.clone(),
-    };
-    let access = GitAccess {
-        allow_internal: app.settings.skills_allow_internal,
-        work_dir: app.settings.skills_work_dir.clone(),
-        git_config: app.settings.skills_git_config.clone(),
-    };
-    let fetched = fetch(&requested, &access)
-        .await
-        .map_err(|e| skill_failure(&e))?;
-    let (source, markdown) = (fetched.source, fetched.markdown);
-    let fallback = folder_name(&body.source.url, body.source.path.as_deref());
-    let (name, text) = parse_skill(&markdown, Some(&fallback)).map_err(|e| skill_failure(&e))?;
-    app.catalog
-        .check_name(&name)
-        .map_err(|e| skill_failure(&e))?;
-    let held = app.db.skill(&ctx, &name).await.map_err(|e| failure(&e))?;
-    let (status, skill) = match held {
-        None => {
-            let skill = app
-                .db
-                .create_skill(&ctx, &SkillDraft { name, text, source })
-                .await
-                .map_err(|e| failure(&e))?;
-            (StatusCode::CREATED, skill)
-        }
-        Some(held) if same_place(&held.source, &source) => {
-            let skill = app
-                .db
-                .update_skill(&ctx, &name, &text, Some(&source), None)
-                .await
-                .map_err(|e| failure(&e))?
-                .ok_or_else(|| not_found("skill"))?;
-            (StatusCode::OK, skill)
-        }
-        Some(_) => {
-            return Err(refuse(
-                StatusCode::CONFLICT,
-                "name_taken",
-                "the library has another skill with that name",
-            ));
-        }
-    };
-    Ok((status, Json(written(&app, &ctx, &skill).await?)))
-}
-
-/// Whether two sources are the same repository and path (the ref may differ).
-fn same_place(held: &SkillSource, new: &SkillSource) -> bool {
-    match (held, new) {
-        (
-            SkillSource::Git { url, path, .. },
-            SkillSource::Git {
-                url: new_url,
-                path: new_path,
-                ..
-            },
-        ) => url == new_url && path == new_path,
-        _ => false,
-    }
-}
-
 /// Every skill with the agent's choice about it.
 async fn agent_skills(
     app: &AppState,
@@ -470,4 +391,26 @@ pub(crate) async fn agent_set(
         .find(|s| s.skill.name == name)
         .map(Json)
         .ok_or_else(|| not_found("skill"))
+}
+
+/// The most bytes the body of a skill may have: the largest file that is imported, each byte at its
+/// widest in JSON.
+const MAX_SKILL_BODY: usize = 6 * jian_skills::MAX_SKILL_FILE_BYTES + 64 * 1024;
+
+/// The skills' routes, and the skills each agent has switched on.
+pub(crate) fn routes() -> Router<AppState> {
+    let small = Router::new()
+        .route("/v1/skills/import", routing::post(import))
+        .route("/v1/skills/{name}/versions", routing::get(versions))
+        .route("/v1/agents/{id}/skills", routing::get(agent_list))
+        .route("/v1/agents/{id}/skills/{name}", routing::put(agent_set))
+        .layer(DefaultBodyLimit::max(MAX_SMALL_BODY));
+    let texts = Router::new()
+        .route("/v1/skills", routing::get(list).post(create))
+        .route(
+            "/v1/skills/{name}",
+            routing::get(get).put(put).patch(switch).delete(delete),
+        )
+        .layer(DefaultBodyLimit::max(MAX_SKILL_BODY));
+    small.merge(texts)
 }

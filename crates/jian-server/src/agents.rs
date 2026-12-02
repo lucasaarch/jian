@@ -1,6 +1,16 @@
 //! A home's agents: `/v1/agents*`. Whoever is signed in to the home sees and changes every one
 //! of them; one that does not exist is a 404.
 
+pub(crate) mod events;
+pub(crate) mod memories;
+pub(crate) mod objectives;
+pub(crate) mod subagents;
+
+use axum::extract::DefaultBodyLimit;
+use axum::{Router, routing};
+
+use crate::http::MAX_SMALL_BODY;
+
 use axum::Json;
 use axum::extract::{Path, Query, State};
 use axum::http::StatusCode;
@@ -12,9 +22,9 @@ use jian_store::{AgentId, AgentPatch, NewAgent};
 use serde::Deserialize;
 
 use crate::AppState;
-use crate::auth::Principal;
+use crate::http::auth::Principal;
+use crate::http::records::{DEFAULT_PAGE, agent_view, cursor, failure, thread_view};
 use crate::http::{Refusal, not_found, refuse, require_owner, tenant_ctx};
-use crate::workspace::{DEFAULT_PAGE, agent_view, cursor, failure, thread_view};
 
 #[derive(Deserialize)]
 pub(crate) struct ListQuery {
@@ -158,4 +168,48 @@ pub(crate) async fn threads(
         items: page.items.iter().map(thread_view).collect(),
         next_cursor: page.next.map(|n| n.to_string()),
     }))
+}
+
+/// The most bytes the body that makes or changes an agent, a memory or a schedule may have: an
+/// avatar (100 kB) and 20,000 characters of text at their widest in JSON, with room for the rest.
+pub(crate) const MAX_AGENT_BODY: usize = 256 * 1024;
+
+/// The agents' routes, with their memories, events, objectives and sub-agents.
+pub(crate) fn routes() -> Router<AppState> {
+    let small = Router::new()
+        .route("/v1/agents/{id}/archive", routing::post(archive))
+        .route("/v1/agents/{id}/threads", routing::get(threads))
+        .route("/v1/agents/{id}/memories", routing::get(memories::list))
+        .route(
+            "/v1/agents/{id}/memories/{key}/links/{other}",
+            routing::put(memories::link).delete(memories::unlink),
+        )
+        .route("/v1/agents/{id}/events", routing::post(events::post))
+        .route(
+            "/v1/agents/{id}/proactivity",
+            routing::get(events::get_proactivity).put(events::put_proactivity),
+        )
+        .route(
+            "/v1/threads/{id}/agents/{agent_id}/objective",
+            routing::get(objectives::get)
+                .put(objectives::put)
+                .delete(objectives::cancel),
+        )
+        .route("/v1/threads/{id}/subagents", routing::get(subagents::list))
+        .route(
+            "/v1/threads/{id}/subagents/{child_id}/stop",
+            routing::post(subagents::stop),
+        )
+        .layer(DefaultBodyLimit::max(MAX_SMALL_BODY));
+    let records = Router::new()
+        .route("/v1/agents", routing::get(list).post(create))
+        .route("/v1/agents/{id}", routing::get(get).patch(update))
+        .route(
+            "/v1/agents/{id}/memories/{key}",
+            routing::get(memories::get)
+                .put(memories::put)
+                .delete(memories::delete),
+        )
+        .layer(DefaultBodyLimit::max(MAX_AGENT_BODY));
+    small.merge(records)
 }

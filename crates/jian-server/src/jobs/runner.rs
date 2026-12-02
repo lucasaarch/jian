@@ -16,7 +16,7 @@ use tracing::Instrument as _;
 
 use super::{JobContext, JobError, JobRegistry};
 use crate::SlotOwnership;
-use crate::guard::catching;
+use crate::http::guard::catching;
 
 /// The most jobs one claim asks for, so a backlog is taken in a few short statements and not one
 /// that locks hundreds of rows.
