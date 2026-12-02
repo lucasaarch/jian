@@ -1,10 +1,7 @@
-import { useComputerAllowed } from '../../hooks/useComputer';
 import { useNotifies } from '../../hooks/useNotifies';
 import { useOpenAtLogin } from '../../hooks/useOpenAtLogin';
 import { useTauri } from '../../hooks/useTauri';
-import { askComputer } from '../../platform/desktop';
 import { type ThemeChoice, useThemeStore } from '../../stores/themeStore';
-import { Button } from '../Button';
 import { Page } from '../Page';
 import { Segmented } from '../Segmented';
 import { Switch } from '../Switch';
@@ -16,10 +13,10 @@ const themes: { value: ThemeChoice; label: string }[] = [
   { value: 'dark', label: 'Dark' },
 ];
 
-export function GeneralPage({ gatewayUrl }: { gatewayUrl: string }) {
+export function GeneralPage() {
   const choice = useThemeStore((store) => store.choice);
   const choose = useThemeStore((store) => store.choose);
-  const { tauri, platform } = useTauri();
+  const { tauri } = useTauri();
 
   return (
     <Page title="General">
@@ -29,54 +26,7 @@ export function GeneralPage({ gatewayUrl }: { gatewayUrl: string }) {
         </Row>
       </Group>
       {tauri ? <Background /> : null}
-      {platform === 'macos' ? <Screen /> : null}
-      <Group title="Gateway">
-        <Row title="Address" note={gatewayUrl} />
-      </Group>
     </Page>
-  );
-}
-
-/** What agents may do on this computer's screen, as the system allows them. */
-function Screen() {
-  const allowed = useComputerAllowed();
-  const rows = [
-    {
-      permission: 'screen',
-      title: 'Screen Recording',
-      note: 'To see the screen.',
-      on: allowed?.screen,
-    },
-    {
-      permission: 'input',
-      title: 'Accessibility',
-      note: 'To move the pointer, click and type.',
-      on: allowed?.input,
-    },
-  ] as const;
-
-  return (
-    <Group
-      title="Using this computer"
-      note="When you ask, agents use the screen with a pointer of their own, and yours stays yours. Press Esc to stop them."
-    >
-      {rows.map(({ permission, title, note, on }) => (
-        <Row key={permission} title={title} note={note}>
-          {on ? (
-            <span className="text-[13px] text-muted">Allowed</span>
-          ) : (
-            <Button
-              type="button"
-              size="sm"
-              disabled={on === undefined}
-              onClick={() => void askComputer(permission)}
-            >
-              Allow…
-            </Button>
-          )}
-        </Row>
-      ))}
-    </Group>
   );
 }
 

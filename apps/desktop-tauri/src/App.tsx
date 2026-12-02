@@ -14,7 +14,6 @@ import { useTheme } from './hooks/useTheme';
 import { drawn } from './platform/desktop';
 import { listChannelAccounts, readChannelState } from './platform/gatewayApi';
 import { openChatGptAuthorization } from './platform/openExternalUrl';
-import { useAppStore } from './stores/appStore';
 
 function errorMessage(error: unknown): string {
   if (error instanceof Error) return error.message;
@@ -28,10 +27,6 @@ export default function App() {
   const { theme } = useTheme();
   const gatewaySetup = useGatewaySetup(gatewayUrl, gateway.state === 'connected');
   const gatewayMutations = useGatewayMutations(gatewayUrl);
-  const hasCompletedWelcome = useAppStore((store) =>
-    store.completedWelcomeGateways.includes(gateway.gatewayUrl),
-  );
-  const markWelcomeCompleted = useAppStore((store) => store.markWelcomeCompleted);
 
   useEffect(() => {
     if (tauri) {
@@ -71,8 +66,6 @@ export default function App() {
                 agents={gatewaySetup.data.agents}
                 mode={gateway.mode}
                 providers={gatewaySetup.data.providers}
-                welcomeCompleted={hasCompletedWelcome}
-                onWelcomeCompleted={() => markWelcomeCompleted(gatewayUrl)}
                 onSaveProvider={gatewayMutations.saveProvider}
                 onActivateProvider={gatewayMutations.activateProvider}
                 onStartCodexDeviceLogin={gatewayMutations.startCodexDeviceLogin}

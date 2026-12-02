@@ -1,5 +1,5 @@
 import type { AgentSummary } from '@jian/protocol';
-import { useRef, useState } from 'react';
+import { useState } from 'react';
 import {
   type AgentCreationProps,
   type CreationStep,
@@ -7,37 +7,20 @@ import {
   useAgentCreation,
 } from './creation/useAgentCreation';
 import { Step, Stepper } from './Stepper';
-import { ExistingAgentStep } from './welcome/ExistingAgentStep';
 import { IntroStep } from './welcome/IntroStep';
 
-type StepId = 'intro' | 'existing' | CreationStep;
+type StepId = 'intro' | CreationStep;
 
 export interface WelcomeProps extends AgentCreationProps {
-  agents: AgentSummary[];
-  onComplete: (agent: AgentSummary, existing: boolean) => void;
+  onComplete: (agent: AgentSummary) => void;
 }
 
-export function Welcome({ agents, onComplete, ...props }: WelcomeProps) {
+/** The first run, shown only while the gateway has no agent: it ends with the first one made. */
+export function Welcome({ onComplete, ...props }: WelcomeProps) {
   const creation = useAgentCreation(props);
-  const [creatingNewAgent, setCreatingNewAgent] = useState(agents.length === 0);
-  const [selectedAgentId, setSelectedAgentId] = useState(agents[0]?.id ?? '');
   const [currentStep, setCurrentStep] = useState(1);
-  // The stepper finishes from the render that was pressed.
-  const existing = useRef<AgentSummary | null>(null);
-  const stepIds: StepId[] = [
-    'intro',
-    ...(agents.length > 0 && !creatingNewAgent ? (['existing'] as const) : []),
-    ...(creatingNewAgent ? (['provider', ...creation.steps] as const) : []),
-  ];
+  const stepIds: StepId[] = ['intro', 'provider', ...creation.steps];
   const activeStepId = stepIds[currentStep - 1];
-
-  const handleNext = (stepNumber: number) => {
-    const stepId = stepIds[stepNumber - 1];
-    if (stepId !== 'existing') return creation.next(stepId);
-    const selected = agents.find((item) => item.id === selectedAgentId);
-    if (!selected) return false;
-    existing.current = selected;
-  };
 
   const steps = stepIds.map((stepId) => {
     switch (stepId) {
@@ -45,21 +28,6 @@ export function Welcome({ agents, onComplete, ...props }: WelcomeProps) {
         return (
           <Step key={stepId} title="Welcome" description="Set up your first Jian workspace.">
             <IntroStep />
-          </Step>
-        );
-      case 'existing':
-        return (
-          <Step
-            key={stepId}
-            title="Choose an agent"
-            description="Continue with one you already have, or start fresh."
-          >
-            <ExistingAgentStep
-              agents={agents}
-              selectedAgentId={selectedAgentId}
-              onSelectAgent={setSelectedAgentId}
-              onCreate={() => setCreatingNewAgent(true)}
-            />
           </Step>
         );
       default:
@@ -71,17 +39,12 @@ export function Welcome({ agents, onComplete, ...props }: WelcomeProps) {
     <Stepper
       step={currentStep}
       onStepChange={setCurrentStep}
-      onNext={handleNext}
+      onNext={(stepNumber) => creation.next(stepIds[stepNumber - 1])}
       onFinalStepCompleted={() => {
         const made = creation.created.current;
-        if (made) onComplete(made, false);
-        else if (existing.current) onComplete(existing.current, true);
+        if (made) onComplete(made);
       }}
-      nextDisabled={
-        activeStepId === 'existing'
-          ? !agents.some((item) => item.id === selectedAgentId)
-          : creation.nextDisabled(activeStepId)
-      }
+      nextDisabled={creation.nextDisabled(activeStepId)}
       backButtonProps={{ disabled: creation.noWayBack(activeStepId) }}
       busy={creation.busy}
       indicator="bars"
@@ -91,7 +54,7 @@ export function Welcome({ agents, onComplete, ...props }: WelcomeProps) {
       className="min-h-[calc(100vh-8.75rem)] select-none"
       width={800}
       nextButtonText={activeStepId === 'identity' ? 'Create agent' : 'Continue'}
-      completeButtonText={activeStepId === 'existing' ? 'Open agent' : completeText(activeStepId)}
+      completeButtonText={completeText(activeStepId)}
     >
       {steps}
     </Stepper>

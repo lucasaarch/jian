@@ -69,7 +69,6 @@ const meta = {
   component: Welcome,
   args: {
     gatewayUrl: 'http://example.test',
-    agents: [],
     mode: 'local',
     providers: [],
     onSaveProvider: fn(async () => activeProvider),
@@ -108,12 +107,6 @@ export const ClaudeSetupToken: Story = {};
 export const ProviderAlreadyActive: Story = {
   args: {
     providers: [activeProvider],
-  },
-};
-
-export const ExistingAgentSelection: Story = {
-  args: {
-    agents: [createdAgent],
   },
 };
 
