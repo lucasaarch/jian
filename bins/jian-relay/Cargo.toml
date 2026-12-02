@@ -1,0 +1,19 @@
+[package]
+name = "jian-relay-bin"
+version.workspace = true
+edition.workspace = true
+description = "The Jian OAuth relay service"
+license.workspace = true
+publish = false
+
+[[bin]]
+name = "jian-relay"
+path = "src/main.rs"
+# Its docs would land on the path of the `jian-relay` library.
+doc = false
+
+[dependencies]
+jian-relay.workspace = true
+
+[lints]
+workspace = true
