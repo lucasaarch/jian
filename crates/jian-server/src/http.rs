@@ -61,8 +61,8 @@ pub(crate) fn forbidden(message: &str) -> Refusal {
     refuse(StatusCode::FORBIDDEN, "forbidden", message)
 }
 
-/// The caller must act as the home's owner: the owner token or a session. A machine's or a
-/// phone's token does only what it is for.
+/// The caller must act as the home's person: the owner token, a session or a paired phone. A
+/// machine's token does only what it is for.
 pub(crate) fn require_owner(principal: &Principal) -> Result<(), Refusal> {
     if principal.is_owner() {
         Ok(())

@@ -50,7 +50,8 @@ impl Database {
     }
 
     /// Ends every live session of the home, as when the control plane disables the person who
-    /// owns it, and says how many it ended. The owner token, machines and phones keep working.
+    /// owns it, and says how many it ended. The owner token, machines and phones keep working. A session's open
+    /// sockets close at their next recheck, which is 30 s or less.
     pub async fn revoke_sessions(&self, tenant: &TenantId) -> Result<u64, StoreError> {
         const ACTION: &str = "end a home's sessions";
         let mut tx = self.platform_tx(ACTION).await?;

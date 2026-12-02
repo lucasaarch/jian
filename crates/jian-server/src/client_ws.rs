@@ -330,16 +330,14 @@ impl Session {
         if let Some(old) = self.forwarders.remove(&topic) {
             old.abort();
         }
-        // The home's conversations, projects and artifacts are its owner's, as on the HTTP
-        // routes: the owner token and a session follow them, a phone's token does not.
-        if matches!(topic, Topic::Threads | Topic::Projects | Topic::Artifacts)
-            && !self.principal.is_owner()
-        {
+        // Every topic is the home's person's, as on the HTTP routes: the owner token, a session
+        // and a phone follow them, a machine's token does not.
+        if !self.principal.is_owner() {
             return self
                 .send(&refusal(
                     Some(id),
                     ErrorCode::Forbidden,
-                    "only the home's owner follows threads, projects and artifacts",
+                    "only the home's owner follows the home",
                 ))
                 .await;
         }

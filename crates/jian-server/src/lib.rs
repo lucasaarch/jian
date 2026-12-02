@@ -16,11 +16,10 @@
 //!
 //! # Homes, not people
 //!
-//! The gateway knows homes (tenants) and their tokens, not people. The owner token and a session
-//! both act as the home's owner: a self-hosted install is opened with its owner token
+//! The gateway knows homes (tenants) and their tokens, not people. The owner token, a session
+//! and a paired phone (`jd_`) all act as the home's owner: a self-hosted install is opened with its owner token
 //! (`JIAN_API_TOKEN`), a Cloud home with a session (`js_`) that the control plane asked the store
-//! for once the person signed in there. A machine's or a phone's token does what it is for and no
-//! more. Nobody signs in to the gateway itself: there is no password, no invitation and no member.
+//! for once the person signed in there. A machine's token does what it is for and no more. Nobody signs in to the gateway itself: there is no password, no invitation and no member.
 //! `POST /v1/auth/logout` ends the session that calls it.
 //!
 //! # The two sockets

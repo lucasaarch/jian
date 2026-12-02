@@ -14,10 +14,7 @@ import { McpLoginDialog } from './McpLoginDialog';
 export interface Flow {
   /** Asks what a new server takes. For one agent alone when `only` is given. */
   add: (only?: AgentSummary) => void;
-  /**
-   * What the person may do to a server, which is nothing to one they may not manage. `extra` goes
-   * after Edit.
-   */
+  /** What the person may do to a server. `extra` goes after Edit. */
   actionsOf: (server: ConnectorAccountView, extra?: MenuAction[]) => MenuAction[];
 }
 

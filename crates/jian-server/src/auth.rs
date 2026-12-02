@@ -47,10 +47,14 @@ pub struct Principal {
 }
 
 impl Principal {
-    /// Whether this caller acts as the home's owner: the owner token or a session. A home has one
-    /// person, so either may do anything in it; a machine's or a phone's token may not.
+    /// Whether this caller acts as the home's person: the owner token, a session or a paired
+    /// phone. A home has one person and a phone is a client of it, so any of them may do anything
+    /// in it, tokens and devices included; a machine's token may not.
     pub fn is_owner(&self) -> bool {
-        matches!(self.kind, TokenKind::Owner | TokenKind::Session)
+        matches!(
+            self.kind,
+            TokenKind::Owner | TokenKind::Session | TokenKind::Device
+        )
     }
 }
 

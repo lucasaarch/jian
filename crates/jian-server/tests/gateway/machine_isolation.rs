@@ -87,9 +87,12 @@ async fn client_requests_aimed_at_the_other_tenant_find_nothing() {
             let refused = owner.call(aimed.clone()).await.unwrap_err();
             assert_eq!(refused.code, ErrorCode::NotFound, "{aimed:?}");
             assert_eq!(refused, owner.call(unknown).await.unwrap_err(), "{aimed:?}");
-            // A phone's token may not do these at all, and says so before it looks at the id.
-            let forbidden = phone.call(aimed.clone()).await.unwrap_err();
-            assert_eq!(forbidden.code, ErrorCode::Forbidden, "{aimed:?}");
+            // A phone is the person too: the same answer, and nothing of the victim.
+            assert_eq!(
+                refused,
+                phone.call(aimed.clone()).await.unwrap_err(),
+                "{aimed:?}"
+            );
         }
 
         // What the actor issues is the actor's: it is in its list and not in the victim's.

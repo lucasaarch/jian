@@ -69,8 +69,8 @@ async fn usage_is_each_workspaces_own_and_a_workspace_over_its_limit_is_refused(
     assert_eq!(b["maxConcurrentRuns"], Value::Null);
     assert_eq!(b["machineMinuteLimit"], Value::Null);
     assert_eq!(b["concurrentRuns"], 0);
-    // A phone's token is not the owner.
-    let (status, _) = call(&gateway, "GET", "/v1/usage", &tenants.a.device_token, None).await;
+    // A machine's token is not the owner.
+    let (status, _) = call(&gateway, "GET", "/v1/usage", &tenants.a.machine_token, None).await;
     assert_eq!(status, 403);
 
     // A is out of disk: its writes are refused with a 429, and B's go through.
@@ -176,7 +176,7 @@ async fn what_was_spent_by_day_is_the_owners_to_see_and_of_their_own_home() {
         assert_eq!(day["costMicrousd"], cost);
         assert_eq!(day["unpricedCalls"], 1);
         for path in ["/v1/usage/daily", path] {
-            let (status, _) = call(&gateway, "GET", path, &side.device_token, None).await;
+            let (status, _) = call(&gateway, "GET", path, &side.machine_token, None).await;
             assert_eq!(status, 403);
         }
     }

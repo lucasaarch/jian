@@ -26,8 +26,8 @@ async fn provider_accounts_of_the_other_tenant_are_out_of_reach() {
     let (gateway, tenants) = start(jian_server::Settings::default()).await;
     let (a, b) = (&tenants.a, &tenants.b);
 
-    // The owner only: a phone's token and a caller with no token get nothing, not even the list.
-    for token in [Some(a.device_token.as_str()), None] {
+    // The owner only: a machine's token and a caller with no token get nothing, not even the list.
+    for token in [Some(a.machine_token.as_str()), None] {
         let (status, _) = http_get(gateway.addr, "/v1/providers", token).await;
         assert!(matches!(status, 401 | 403), "{status}");
         let body = json!({ "provider": "openai", "apiKey": KEY_A });
@@ -91,7 +91,7 @@ async fn provider_accounts_of_the_other_tenant_are_out_of_reach() {
         refused,
         rename("prv_nothing", Some(&b.session), "Mine now").await
     );
-    for token in [Some(a.device_token.as_str()), None] {
+    for token in [Some(a.machine_token.as_str()), None] {
         let (status, _) = rename(&made.id, token, "Mine now").await;
         assert!(matches!(status, 401 | 403), "{status}");
     }
@@ -142,7 +142,7 @@ async fn provider_accounts_of_the_other_tenant_are_out_of_reach() {
     let (status, text) = http_get(gateway.addr, &usage, Some(&b.session)).await;
     assert_eq!(status, 404);
     assert_eq!(text, other);
-    let (status, _) = http_get(gateway.addr, &usage, Some(&a.device_token)).await;
+    let (status, _) = http_get(gateway.addr, &usage, Some(&a.machine_token)).await;
     assert!(matches!(status, 401 | 403), "{status}");
     // A key account has no windows to show.
     let (status, _) = http_get(
@@ -188,7 +188,7 @@ async fn provider_accounts_of_the_other_tenant_are_out_of_reach() {
             .accounts
             .is_empty()
     );
-    let (status, _) = http_get(gateway.addr, "/v1/providers/models", Some(&a.device_token)).await;
+    let (status, _) = http_get(gateway.addr, "/v1/providers/models", Some(&a.machine_token)).await;
     assert!(matches!(status, 401 | 403), "{status}");
 
     // The owner revokes their own.

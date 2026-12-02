@@ -3,9 +3,29 @@
 //! an invitation, GitHub or an e-mailed link. Tenant against tenant is in `isolation.rs`.
 
 use jian_protocol::auth::Me;
+use jian_protocol::client::{CLIENT_PATH, ClientRequest, ClientResponse, Topic};
 use serde_json::json;
 
-use super::support::{http_get, http_post, start};
+use super::support::{Client, dial, http_get, http_post, start};
+
+/// Every topic of the client socket.
+const TOPICS: [Topic; 5] = [
+    Topic::Machines,
+    Topic::Threads,
+    Topic::Projects,
+    Topic::Artifacts,
+    Topic::Skills,
+];
+
+/// Routes only the home's person may call: a machine's token gets none of them.
+const OWNER_ROUTES: [&str; 6] = [
+    "/v1/providers",
+    "/v1/usage",
+    "/v1/threads",
+    "/v1/projects",
+    "/v1/skills",
+    "/v1/agents",
+];
 
 #[tokio::test]
 async fn there_is_no_password_sign_in() {
@@ -57,8 +77,8 @@ async fn the_owner_token_and_a_session_both_open_the_home_and_only_a_session_sig
         let (status, body) = http_get(gateway.addr, "/v1/providers", Some(token)).await;
         assert_eq!(status, 200, "{kind}: {body}");
     }
-    // A phone's token is not the owner.
-    let (status, _) = http_get(gateway.addr, "/v1/providers", Some(&side.device_token)).await;
+    // A machine's token is not the owner.
+    let (status, _) = http_get(gateway.addr, "/v1/providers", Some(&side.machine_token)).await;
     assert_eq!(status, 403);
 
     // The owner token is changed where it is configured, not signed out.
@@ -119,5 +139,111 @@ async fn changing_jian_api_token_cuts_the_old_owner_token() {
     // The other home's owner token is untouched.
     let theirs = tenants.b.owner_token.as_str();
     assert_eq!(http_get(gateway.addr, "/v1/me", Some(theirs)).await.0, 200);
+    gateway.stop().await;
+}
+
+#[tokio::test]
+async fn a_phone_follows_threads_projects_and_artifacts() {
+    let (gateway, tenants) = start(jian_server::Settings::default()).await;
+    let side = &tenants.a;
+    let mut phone = Client::open(gateway.addr, &side.device_token).await;
+    for topic in TOPICS {
+        let answer = phone
+            .call(ClientRequest::Subscribe {
+                topic,
+                resume: None,
+            })
+            .await;
+        assert!(
+            matches!(answer, Ok(ClientResponse::Subscribed(_))),
+            "{topic:?}: {answer:?}"
+        );
+    }
+    #[cfg(feature = "machines")]
+    {
+        let machines = phone
+            .call(ClientRequest::ListMachines {
+                cursor: None,
+                limit: None,
+            })
+            .await;
+        assert!(
+            matches!(machines, Ok(ClientResponse::Machines(_))),
+            "{machines:?}"
+        );
+    }
+    // What the person reads over HTTP is theirs from the phone too.
+    for path in OWNER_ROUTES {
+        let (status, body) = http_get(gateway.addr, path, Some(&side.device_token)).await;
+        assert_eq!(status, 200, "{path}: {body}");
+    }
+    gateway.stop().await;
+}
+
+#[tokio::test]
+async fn a_phone_can_pair_and_revoke_devices_and_machines() {
+    let (gateway, tenants) = start(jian_server::Settings::default()).await;
+    let side = &tenants.a;
+    let mut phone = Client::open(gateway.addr, &side.device_token).await;
+    let made = phone
+        .call(ClientRequest::IssueDevice {
+            name: "second".into(),
+        })
+        .await;
+    let Ok(ClientResponse::DeviceToken { device, .. }) = made else {
+        panic!("expected a device token, got {made:?}");
+    };
+    let rotated = phone
+        .call(ClientRequest::RotateDevice {
+            id: device.id.clone(),
+        })
+        .await;
+    assert!(
+        matches!(rotated, Ok(ClientResponse::DeviceToken { .. })),
+        "{rotated:?}"
+    );
+    let revoked = phone
+        .call(ClientRequest::RevokeDevice { id: device.id })
+        .await;
+    assert!(
+        matches!(revoked, Ok(ClientResponse::Device(_))),
+        "{revoked:?}"
+    );
+    #[cfg(feature = "machines")]
+    {
+        let made = phone
+            .call(ClientRequest::IssueMachine { name: "box".into() })
+            .await;
+        let Ok(ClientResponse::MachineToken { machine, .. }) = made else {
+            panic!("expected a machine token, got {made:?}");
+        };
+        let id = machine.id;
+        let rotated = phone
+            .call(ClientRequest::RotateMachine { id: id.clone() })
+            .await;
+        assert!(
+            matches!(rotated, Ok(ClientResponse::MachineToken { .. })),
+            "{rotated:?}"
+        );
+        let revoked = phone.call(ClientRequest::RevokeMachine { id }).await;
+        assert!(
+            matches!(revoked, Ok(ClientResponse::Machine(_))),
+            "{revoked:?}"
+        );
+    }
+    gateway.stop().await;
+}
+
+#[tokio::test]
+async fn a_machine_token_is_refused_on_owner_routes() {
+    let (gateway, tenants) = start(jian_server::Settings::default()).await;
+    let side = &tenants.a;
+    for path in OWNER_ROUTES {
+        let (status, body) = http_get(gateway.addr, path, Some(&side.machine_token)).await;
+        assert_eq!(status, 403, "{path}: {body}");
+    }
+    // And the client socket does not open for it at all.
+    let refused = dial(gateway.addr, CLIENT_PATH, Some(&side.machine_token)).await;
+    assert_eq!(refused.err(), Some(403));
     gateway.stop().await;
 }

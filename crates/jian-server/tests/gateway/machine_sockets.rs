@@ -332,14 +332,10 @@ async fn a_worker_socket_obeys_its_token_and_the_protocol() {
         .unwrap_err();
     assert_eq!(missing.code, ErrorCode::NotFound);
 
-    // A phone may not make tokens, and malformed input is an answer, not a dropped connection.
+    // A phone is a client like any other, and malformed input is an answer, not a dropped
+    // connection.
     let (_, phone) = gateway.db.issue_device(&ctx, "phone").await.unwrap();
     let mut device = Client::open(addr, phone.expose()).await;
-    let forbidden = device
-        .call(ClientRequest::IssueMachine { name: "x".into() })
-        .await
-        .unwrap_err();
-    assert_eq!(forbidden.code, ErrorCode::Forbidden);
     device.send_raw("{ nope").await;
     assert!(matches!(
         device.next().await,

@@ -242,8 +242,8 @@ async fn a_chatgpt_sign_in_belongs_to_the_workspace_that_started_it() {
         }
     };
 
-    // The owner only: a phone's token and a caller with no token get nothing.
-    for token in [Some(a.device_token.as_str()), None] {
+    // The owner only: a machine's token and a caller with no token get nothing.
+    for token in [Some(a.machine_token.as_str()), None] {
         let (status, _) =
             http_post(gateway.addr, "/v1/providers/codex/start", token, &json!({})).await;
         assert!(matches!(status, 401 | 403), "{status}");
@@ -338,8 +338,8 @@ async fn a_chatgpt_device_sign_in_belongs_to_the_workspace_that_started_it() {
     let (gateway, tenants) = gateway_for(&fake).await;
     for (other, owner) in tenants.crossings() {
         let start = "/v1/providers/codex/device/start";
-        // The owner only: a phone's token and a caller with no token get nothing.
-        for token in [Some(owner.device_token.as_str()), None] {
+        // The owner only: a machine's token and a caller with no token get nothing.
+        for token in [Some(owner.machine_token.as_str()), None] {
             let (status, _) = http_post(gateway.addr, start, token, &json!({})).await;
             assert!(matches!(status, 401 | 403), "{status}");
         }
@@ -352,7 +352,7 @@ async fn a_chatgpt_device_sign_in_belongs_to_the_workspace_that_started_it() {
             "/v1/providers/codex/device/{}",
             started["loginId"].as_str().unwrap()
         );
-        for token in [Some(owner.device_token.as_str()), None] {
+        for token in [Some(owner.machine_token.as_str()), None] {
             let (status, _) = http_get(gateway.addr, &path, token).await;
             assert!(matches!(status, 401 | 403), "{status}");
         }

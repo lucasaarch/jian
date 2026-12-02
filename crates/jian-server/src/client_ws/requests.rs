@@ -81,6 +81,7 @@ pub(super) async fn handle(
     match request {
         #[cfg(feature = "machines")]
         ClientRequest::ListMachines { cursor, limit } => {
+            as_owner()?;
             let limit = limit.unwrap_or(DEFAULT_PAGE_ITEMS).clamp(1, MAX_PAGE_ITEMS);
             let page = app
                 .db
