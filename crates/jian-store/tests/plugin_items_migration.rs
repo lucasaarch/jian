@@ -7,11 +7,9 @@
 mod support;
 
 use jian_core::ThreadKind;
-use jian_store::{
-    ConnectorScope, Migrations, NewAgent, NewConnectorAccount, NewThread, PluginThreadLink,
-};
+use jian_store::{Migrations, NewAgent, NewThread, PluginThreadLink};
 use serde_json::json;
-use support::{Server, exec, id, migrator, platform_migrator, tenant, texts};
+use support::{Server, exec, id, migrator, old_account, platform_migrator, tenant, texts};
 
 const TENANT: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/migrations/tenant");
 
@@ -66,38 +64,24 @@ async fn the_per_provider_links_and_claims_are_copied_into_the_generic_tables() 
         .id
     };
     let (t1, t2, t3) = (thread().await, thread().await, thread().await);
-    let account = |plugin: &str, name: &str| NewConnectorAccount {
-        unique_name: false,
-        plugin: plugin.to_owned(),
-        kind: "x".to_owned(),
-        name: name.to_owned(),
-        scope: ConnectorScope::Shared,
-        config: json!({}),
-    };
-    let gh = old
-        .create_connector_account(&alpha, &account("github", "gh"), None)
-        .await
-        .unwrap();
-    let ln = old
-        .create_connector_account(&alpha, &account("linear", "ln"), None)
-        .await
-        .unwrap();
+    let gh = old_account(&old, &alpha, ("github", "gh"), &json!({})).await;
+    let ln = old_account(&old, &alpha, ("linear", "ln"), &json!({})).await;
     let rows = [
         format!(
             "INSERT INTO github_threads (thread_id, account_id, agent_id, repo, kind, number) \
              VALUES ('{t1}', '{gh}', '{agent}', 'acme/web', 'pull', 7), \
                     ('{t2}', '{gh}', '{agent}', 'acme/web', 'issue', 3)",
-            gh = gh.id,
+            gh = gh,
         ),
         format!(
             "INSERT INTO linear_threads (thread_id, account_id, agent_id, issue_id, identifier) \
              VALUES ('{t3}', '{ln}', '{agent}', 'iss-1', 'ENG-12')",
-            ln = ln.id,
+            ln = ln,
         ),
         format!(
             "INSERT INTO github_reviews (account_id, repo, pull_number, head_sha, agent_id) \
              VALUES ('{gh}', 'acme/web', 7, 'a1b2c3d', '{agent}')",
-            gh = gh.id,
+            gh = gh,
         ),
     ];
     for sql in rows {
@@ -133,7 +117,12 @@ async fn the_per_provider_links_and_claims_are_copied_into_the_generic_tables() 
         );
     }
     let found = new
-        .plugin_threads_of(&alpha, "github", &gh.id, ("pull_request", "ACME/web#7"))
+        .plugin_threads_of(
+            &alpha,
+            "github",
+            &jian_store::ConnectorAccountId::new(&gh),
+            ("pull_request", "ACME/web#7"),
+        )
         .await
         .unwrap();
     assert_eq!(found.len(), 1);

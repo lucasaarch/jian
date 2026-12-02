@@ -64,6 +64,32 @@ pub async fn exec(db: &Database, ctx: &TenantCtx, sql: &'static str) {
     tx.commit().await.unwrap();
 }
 
+/// A shared connector account written the way the schema before `unique_name` took it, for the
+/// migration tests that stop there: the store's own insert names a column those schemas lack.
+/// Returns its id.
+pub async fn old_account(
+    db: &Database,
+    ctx: &TenantCtx,
+    (plugin, name): (&str, &str),
+    config: &serde_json::Value,
+) -> String {
+    let id = format!("cna_{plugin}_{name}");
+    let mut tx = db.begin(ctx).await.unwrap();
+    sqlx::query(
+        "INSERT INTO connector_accounts (id, plugin, kind, name, scope, config) \
+         VALUES ($1, $2, 'x', $3, 'shared', $4::text::jsonb)",
+    )
+    .bind(&id)
+    .bind(plugin)
+    .bind(name)
+    .bind(config.to_string())
+    .execute(&mut *tx)
+    .await
+    .unwrap();
+    tx.commit().await.unwrap();
+    id
+}
+
 /// The first column of every row `sql` returns, as the tenant.
 pub async fn texts(db: &Database, ctx: &TenantCtx, sql: &'static str) -> Vec<String> {
     let mut tx = db.begin(ctx).await.unwrap();

@@ -16,7 +16,7 @@ async fn the_migration_turns_github_skills_into_git_sources() {
     let mut before = Vec::new();
     for entry in std::fs::read_dir(TENANT).unwrap() {
         let name = entry.unwrap().file_name().into_string().unwrap();
-        if name.as_str() < "0054" {
+        if name.as_str() < "0053" {
             let text = std::fs::read_to_string(format!("{TENANT}/{name}")).unwrap();
             before.push((name, text));
         }
