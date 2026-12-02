@@ -377,6 +377,10 @@ impl HubMachine {
 }
 
 impl jian_exec::Machine for HubMachine {
+    fn counts(&self) -> bool {
+        false
+    }
+
     fn files(&self, op: FilesOp) -> BoxFuture<'_, Result<FilesAnswer, ExecError>> {
         Box::pin(self.answer(op))
     }

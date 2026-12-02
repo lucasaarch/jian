@@ -165,6 +165,8 @@ pub struct FakeMachineScript {
     pub gate: Option<Gate>,
     /// Every command and file read panics.
     pub panics: bool,
+    /// It is a machine connected through Jian Remote: its time is not the gateway's.
+    pub connected: bool,
 }
 
 /// A machine that is a script. It counts how often it was woken and what ran on it.
@@ -237,6 +239,10 @@ impl FakeMachine {
 }
 
 impl Machine for FakeMachine {
+    fn counts(&self) -> bool {
+        !self.script.connected
+    }
+
     /// A read gives the script's output, a write or an edit is only noted; nothing else exists.
     fn files(&self, op: FilesOp) -> BoxFuture<'_, Result<FilesAnswer, ExecError>> {
         Box::pin(async move {

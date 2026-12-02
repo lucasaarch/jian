@@ -1,5 +1,7 @@
 //! `use_machine` in a run: it goes on elsewhere, or asks the person where.
 
+use std::sync::atomic::{AtomicBool, Ordering};
+
 use futures_util::future::BoxFuture;
 use jian_exec::{ExecError, Executor, Machine, Place, PlaceKind, Scope};
 use jian_runtime::machine_tool;
@@ -9,16 +11,26 @@ use super::*;
 /// Two machines, and which of them the conversation works on.
 struct Two {
     inner: Arc<FakeExecutor>,
+    laptop: Arc<FakeExecutor>,
     at: Mutex<String>,
     opened: Mutex<Vec<String>>,
+    /// The person moved the conversation back to the gateway after the places were read: the
+    /// places still say the laptop, and the gateway is what opens.
+    switched: AtomicBool,
 }
 
 impl Two {
     fn new() -> Arc<Self> {
+        let laptop = FakeMachineScript {
+            connected: true,
+            ..FakeMachineScript::default()
+        };
         Arc::new(Self {
             inner: FakeExecutor::new(FakeMachineScript::default()),
+            laptop: FakeExecutor::new(laptop),
             at: Mutex::new("gateway".to_owned()),
             opened: Mutex::default(),
+            switched: AtomicBool::new(false),
         })
     }
 }
@@ -45,9 +57,17 @@ impl Executor for Two {
     }
 
     fn open<'a>(&'a self, scope: &'a Scope) -> BoxFuture<'a, Result<Box<dyn Machine>, ExecError>> {
-        let at = self.at.lock().unwrap().clone();
+        let mut at = self.at.lock().unwrap().clone();
+        if self.switched.load(Ordering::SeqCst) {
+            "gateway".clone_into(&mut at);
+        }
+        let executor = if at == "gateway" {
+            &self.inner
+        } else {
+            &self.laptop
+        };
         self.opened.lock().unwrap().push(at);
-        self.inner.open(scope)
+        executor.open(scope)
     }
 }
 
@@ -130,7 +150,7 @@ async fn a_connected_machine_runs_code_tools_with_no_machine_minutes() {
     assert_eq!(parts.run(&slot_on(&set, &two)).await, Outcome::Done);
 
     assert_eq!(*two.opened.lock().unwrap(), ["mch_1"]);
-    assert_eq!(two.inner.commands(), ["ls"]);
+    assert_eq!(two.laptop.commands(), ["ls"]);
     let results = tool_results(&thread_parts(&set).await);
     assert!(!results[0].1, "{results:?}");
     assert_eq!(the_run(&set).await.machine_ms, 0);
@@ -183,5 +203,37 @@ async fn a_run_that_moves_to_a_connected_machine_stops_counting_machine_time() {
     // What the run's job records when the loop is over, as the gateway's own time.
     let ms = slot.machine_ms().unwrap();
     assert!((1..1_000).contains(&ms), "{ms}");
+    set.test.stop().await;
+}
+
+/// What the places said is not what opened: the machine that opened decides, and when it is the
+/// gateway's, the spent month refuses the call and the time it was awake counts.
+#[tokio::test]
+async fn a_gateway_machine_that_opens_where_a_connected_one_was_said_still_counts() {
+    let set = setup().await;
+    limit_machine_minutes(&set, 0).await;
+    let two = Two::new();
+    "mch_1".clone_into(&mut two.at.lock().unwrap());
+    two.switched.store(true, Ordering::SeqCst);
+    let turns = vec![
+        call("c1", "shell", json!({ "command": "ls" })),
+        call("c2", "shell", json!({ "command": "pwd" })),
+        say("done"),
+    ];
+    let parts = Parts::new(&set, turns, FakeMachineScript::default());
+    let slot = slot_on(&set, &two);
+    assert_eq!(parts.run(&slot).await, Outcome::Done);
+
+    assert_eq!(*two.opened.lock().unwrap(), ["gateway"]);
+    assert!(two.inner.commands().is_empty());
+    let results = tool_results(&thread_parts(&set).await);
+    assert_eq!(results.len(), 2, "{results:?}");
+    for (text, is_error) in &results {
+        assert!(
+            *is_error && text.contains("machine minutes used up this month"),
+            "{text}"
+        );
+    }
+    assert!(slot.machine_ms().is_some_and(|ms| ms >= 1));
     set.test.stop().await;
 }

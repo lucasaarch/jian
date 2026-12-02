@@ -133,6 +133,12 @@ pub trait Executor: Send + Sync {
 
 /// A machine awake for one run.
 pub trait Machine: Send + Sync {
+    /// Whether the time it is awake counts toward the month's machine minutes. The gateway's own
+    /// machine does; one connected through Jian Remote is the person's, and says it does not.
+    fn counts(&self) -> bool {
+        true
+    }
+
     /// Runs `command` in a shell, for at most `timeout_ms`.
     fn shell<'a>(
         &'a self,

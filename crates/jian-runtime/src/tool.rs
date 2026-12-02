@@ -30,7 +30,7 @@ pub struct MachineSlot {
     scope: Scope,
     machine: tokio::sync::Mutex<Option<Arc<dyn Machine>>>,
     clock: Mutex<Clock>,
-    /// Whether the awake machine counts toward the month's machine minutes, as read when it woke.
+    /// Whether the awake machine counts toward the month's machine minutes, as it said itself.
     counted: Mutex<Option<bool>>,
     /// Machine time the run spent in earlier jobs (it was parked on a subagent and resumed):
     /// each job has its own slot, and the run's recorded time must only ever grow.
@@ -147,7 +147,7 @@ impl MachineSlot {
         }
         let machine: Arc<dyn Machine> = self.executor.open(&self.scope).await?.into();
         let woke = Instant::now();
-        let counted = self.place_counted().await;
+        let counted = machine.counts();
         if let Ok(mut known) = self.counted.lock() {
             *known = Some(counted);
         }
@@ -200,32 +200,39 @@ impl MachineSlot {
         Ok(())
     }
 
-    /// Whether the machine the run works on counts toward the month's machine minutes: the
-    /// gateway's own does, one connected through Jian Remote never does. While a machine is awake
-    /// it is what was read when it woke; until then it is read each time, because the person can
-    /// still change where the conversation works.
+    /// Whether the machine the run works on counts toward the month's machine minutes, as the
+    /// machine that opened says: the gateway's own does, one connected through Jian Remote never
+    /// does. Before one is awake, a place the executor calls connected is woken now so that what
+    /// opens decides: the person can change where the conversation works between the read of
+    /// the places and the open, and waking a connected machine costs nothing. In doubt, it counts.
+    #[cfg_attr(
+        not(feature = "machines"),
+        allow(
+            clippy::unused_async,
+            clippy::unused_async_trait_impl,
+            reason = "only the gateway's own machine exists, and nothing is asked"
+        )
+    )]
     pub(crate) async fn counted(&self) -> bool {
-        match self.counted.lock().ok().and_then(|known| *known) {
-            Some(counted) => counted,
-            None => self.place_counted().await,
+        if let Some(counted) = self.counted.lock().ok().and_then(|known| *known) {
+            return counted;
         }
+        #[cfg(feature = "machines")]
+        if self.looks_connected().await {
+            return match self.get().await {
+                Ok(machine) => machine.counts(),
+                Err(_) => true,
+            };
+        }
+        true
     }
 
     #[cfg(feature = "machines")]
-    /// A place the executor cannot name counts, as the gateway's own machine always did.
-    async fn place_counted(&self) -> bool {
-        !self
-            .places()
+    async fn looks_connected(&self) -> bool {
+        self.places()
             .await
             .iter()
             .any(|place| place.current && place.kind == PlaceKind::Connected)
-    }
-
-    #[cfg(not(feature = "machines"))]
-    /// Without connected machines there is only the gateway's own.
-    #[allow(clippy::unused_async, clippy::unused_async_trait_impl)]
-    async fn place_counted(&self) -> bool {
-        true
     }
 
     /// How long the gateway's own machine has been awake for the run in milliseconds, earlier
