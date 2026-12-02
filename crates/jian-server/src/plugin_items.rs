@@ -19,7 +19,9 @@
 use axum::Json;
 use axum::extract::{Path, Query, State};
 use axum::http::StatusCode;
-use jian_plugin_api::{AccountId, ActionRequest, HostError, ItemInfo, ItemRef};
+use std::sync::Mutex;
+
+use jian_plugin_api::{AccountId, ActionRequest, AgentEvent, HostError, ItemInfo, ItemRef};
 use jian_protocol::items::{
     ActionView, ActionsView, CreateItemThreadRequest, ItemThreadView, ItemThreadsView,
     RunActionRequest, RunActionView,
@@ -113,7 +115,7 @@ impl ServerHost<'_> {
             http: self.http,
             allow_internal: self.allow_internal,
             registry: self.registry,
-            thread: None,
+            held: None,
         };
         let context = jian_plugin_api::AccountContext::new(&host, &reference, plugin.permissions());
         let token = plugin
@@ -282,53 +284,69 @@ pub(crate) async fn list_actions(
     Ok(Json(ActionsView { actions }))
 }
 
-/// The thread `agent` has about `item`, for an action that opens one: the one already linked, or a
-/// new direct thread that opens with the plugin's own words for the item and is linked both ways.
-async fn thread_for(
+/// Delivers the events an action that opens a thread held, once the plugin has accepted it: the
+/// thread `agent` has about `item` (the one already linked, or a new direct thread that opens
+/// with the plugin's own words for the item) and the events written into it. One thread per agent
+/// and item, however many ask at once ([`Database::open_plugin_item_thread`]). An event that is
+/// not addressed to that agent is refused, so the plugin never picks who hears it.
+async fn deliver_in_thread(
     app: &AppState,
     ctx: &TenantCtx,
     (plugin_id, account): (&str, &ConnectorAccount),
-    agent: &AgentId,
-    item: &ItemRef,
-) -> Result<ThreadId, Refusal> {
-    let linked = app
-        .db
-        .plugin_threads_of(ctx, plugin_id, &account.id, (&item.kind, &item.id))
-        .await
-        .map_err(|e| failure(&e))?;
-    for link in linked.iter().filter(|link| link.agent == *agent) {
-        let seen = app
-            .db
-            .thread(ctx, &link.thread)
-            .await
-            .map_err(|e| failure(&e))?;
-        if seen.is_some() {
-            return Ok(link.thread.clone());
-        }
+    (agent, item): (&AgentId, &ItemRef),
+    events: Vec<AgentEvent>,
+) -> Result<(), Refusal> {
+    if events.is_empty() {
+        return Ok(());
+    }
+    let sent_elsewhere = events.iter().any(|event| {
+        event.agent.as_ref().map(jian_plugin_api::AgentId::as_str) != Some(agent.as_str())
+    });
+    if sent_elsewhere {
+        return Err(refuse(
+            StatusCode::BAD_GATEWAY,
+            "plugin_unavailable",
+            "the action sent to an agent other than the one chosen",
+        ));
     }
     let info = app
         .plugins
         .item(&app.db, ctx, account, item.clone())
         .await
         .map_err(|why| bad("invalid_input", &why))?;
-    let thread = item_threads::create(app, ctx, agent, info.label.clone()).await?;
-    let link = PluginThreadLink {
-        thread: thread.id.clone(),
-        account: account.id.clone(),
-        agent: agent.clone(),
-        kind: item.kind.clone(),
-        item_id: item.id.clone(),
-    };
-    app.db
-        .link_plugin_thread(ctx, plugin_id, &link)
+    let (thread, made) = app
+        .db
+        .open_plugin_item_thread(
+            ctx,
+            plugin_id,
+            (&account.id, agent),
+            (&item.kind, &item.id),
+            &info.label,
+        )
         .await
-        .map_err(|e| failure(&e))?;
-    let name = app
-        .plugins
-        .plugin(plugin_id)
-        .map_or(plugin_id, |plugin| plugin.name());
-    item_threads::open(app, ctx, &thread, opening(name, &account.name, &info, None)).await?;
-    Ok(thread.id)
+        .map_err(|e| failure(&e))?
+        .ok_or_else(|| not_found("agent"))?;
+    if made {
+        let name = app
+            .plugins
+            .plugin(plugin_id)
+            .map_or(plugin_id, |plugin| plugin.name());
+        let text = opening(name, &account.name, &info, None);
+        item_threads::open(app, ctx, &thread, text).await?;
+    }
+    let id = ConnectorAccountId::new(account.id.as_str());
+    for event in events {
+        crate::plugins::deliver(&app.db, ctx, (plugin_id, Some(&thread.id)), &id, event)
+            .await
+            .map_err(|why| {
+                refuse(
+                    StatusCode::BAD_GATEWAY,
+                    "plugin_unavailable",
+                    &format!("could not deliver the action: {why}"),
+                )
+            })?;
+    }
+    Ok(())
 }
 
 /// `POST /v1/plugins/{plugin}/actions/{action}`: sends something about an item to an agent. 404
@@ -375,21 +393,20 @@ pub(crate) async fn run_action(
         (true, Some(id)) => Some(agent_of(&app, &ctx, &account, id).await?),
         (false, _) => None,
     };
-    let thread = match (&agent, def.opens_thread) {
-        (Some(agent), true) => {
-            Some(thread_for(&app, &ctx, (&plugin_id, &account), agent, &item).await?)
-        }
-        _ => None,
-    };
+    let held = Mutex::new(Vec::new());
+    let opens = agent.as_ref().filter(|_| def.opens_thread);
+    let target = item.clone();
     let request = ActionRequest {
         action: action_id,
         item,
-        agent: agent.map(|agent| jian_plugin_api::AgentId::new(agent.as_str())),
+        agent: agent
+            .as_ref()
+            .map(|agent| jian_plugin_api::AgentId::new(agent.as_str())),
         params: body.params.unwrap_or(serde_json::Value::Null),
     };
     let outcome = app
         .plugins
-        .run_action(&app.db, &ctx, &account, request, thread.as_ref())
+        .run_action(&app.db, &ctx, &account, request, opens.map(|_| &held))
         .await
         .map_err(|why| {
             refuse(
@@ -398,5 +415,15 @@ pub(crate) async fn run_action(
                 &format!("could not run the action: {why}"),
             )
         })?;
+    if let Some(agent) = opens {
+        let events = std::mem::take(&mut *held.lock().map_err(|_| {
+            refuse(
+                StatusCode::INTERNAL_SERVER_ERROR,
+                "internal",
+                "the action's events are unreadable",
+            )
+        })?);
+        deliver_in_thread(&app, &ctx, (&plugin_id, &account), (agent, &target), events).await?;
+    }
     Ok(Json(RunActionView { sent: outcome.sent }))
 }

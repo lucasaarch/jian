@@ -283,7 +283,7 @@ impl Plugins {
             http: &self.http,
             allow_internal: self.allow_internal,
             registry: &self.registry,
-            thread: None,
+            held: None,
         };
         let context = AccountContext::new(&host, account, plugin.permissions());
         tokio::time::timeout(PREPARE_TIMEOUT, plugin.prepare(&context))
@@ -365,12 +365,12 @@ impl Plugins {
         ctx: &TenantCtx,
         account: &ConnectorAccount,
         request: ActionRequest,
-        thread: Option<&jian_store::ThreadId>,
+        held: Option<&Mutex<Vec<AgentEvent>>>,
     ) -> Result<ActionOutcome, String> {
         let account = scoped(account).account;
         let plugin = self.plugin_of(&account)?;
         let mut host = self.host(db, ctx, plugin, &account.id);
-        host.thread = thread;
+        host.held = held;
         let context = AccountContext::new(&host, &account, plugin.permissions());
         tokio::time::timeout(PREPARE_TIMEOUT, plugin.run_action(&context, request))
             .await
@@ -400,7 +400,7 @@ impl Plugins {
             http: &self.http,
             allow_internal: self.allow_internal,
             registry: &self.registry,
-            thread: None,
+            held: None,
         }
     }
 }
@@ -498,7 +498,7 @@ impl Tool for PluginTool {
                 http: &self.http,
                 allow_internal: self.allow_internal,
                 registry: &self.registry,
-                thread: None,
+                held: None,
             };
             let plugin: &dyn Plugin = self.tool.plugin.as_ref();
             let context = AccountContext::new(&host, &self.tool.account, plugin.permissions());
@@ -520,8 +520,9 @@ pub struct ServerHost<'a> {
     pub(crate) http: &'a reqwest::Client,
     pub(crate) allow_internal: bool,
     pub(crate) registry: &'a PluginRegistry,
-    /// The thread an event addressed to an agent is delivered into (an action that opens one).
-    pub(crate) thread: Option<&'a jian_store::ThreadId>,
+    /// Where the events of an action that opens a thread are held until the plugin has accepted
+    /// it; the host then delivers them into the thread. `None` delivers at once.
+    pub(crate) held: Option<&'a Mutex<Vec<AgentEvent>>>,
 }
 
 pub(crate) fn failed(error: impl std::fmt::Display) -> HostError {
@@ -605,7 +606,11 @@ impl PluginHost for ServerHost<'_> {
     ) -> BoxFuture<'a, Result<(), HostError>> {
         Box::pin(async move {
             let id = self.own(account)?;
-            deliver(self.db, self.ctx, (self.plugin, self.thread), &id, event)
+            if let Some(held) = self.held {
+                held.lock().map_err(|_| failed("poisoned"))?.push(event);
+                return Ok(());
+            }
+            deliver(self.db, self.ctx, (self.plugin, None), &id, event)
                 .await
                 .map(drop)
         })
@@ -630,13 +635,20 @@ impl PluginHost for ServerHost<'_> {
 /// An event addressed to an agent goes to that agent alone, and it is refused when the agent does
 /// not reach the account. One about an item goes to the threads linked to that item, and to every
 /// agent that reaches the account when none is linked (or none of those agents still reaches it).
-async fn deliver(
+pub(crate) async fn deliver(
     db: &Database,
     ctx: &TenantCtx,
     (plugin, into): (&str, Option<&jian_store::ThreadId>),
     account: &ConnectorAccountId,
     event: AgentEvent,
 ) -> Result<usize, HostError> {
+    // Only an event addressed to an agent may be written into a thread, and only to that agent:
+    // the host never decides who hears it.
+    if into.is_some() && event.agent.is_none() {
+        return Err(HostError::Refused(
+            "an event without an agent cannot be written into a thread".to_owned(),
+        ));
+    }
     let kind = format!("plugin.{plugin}.{}", event.kind);
     if event.agent.is_none()
         && let Some(item) = &event.item

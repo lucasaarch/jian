@@ -75,8 +75,9 @@ fn brief(account: &str, which: &str, id: &str) -> String {
 }
 
 /// Runs the `start` action: reads the issue through the account (proving it exists and giving
-/// its identifier) and tells the agent about it, in the thread the host opened. With `moveToInProgress` in the params the issue is
-/// moved to the team's `In Progress` state first, and a move that fails sends nothing, so asking
+/// its identifier) and tells the agent about it. The host holds what is sent until this has
+/// succeeded, then opens the thread and delivers it there. With `moveToInProgress` in the params
+/// the issue is moved to the team's `In Progress` state first, and a move that fails sends nothing, so asking
 /// again is clean.
 pub async fn run_action<'a>(
     ctx: &'a AccountContext<'a>,

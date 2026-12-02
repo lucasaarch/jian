@@ -7,7 +7,9 @@
 //! is in it. A claim is a row of `plugin_claims`.
 
 use crate::connectors::ConnectorAccountId;
-use crate::{AgentId, Database, StoreError, TenantCtx, ThreadId};
+use crate::threads::{Who, clean_title, insert_participant};
+use crate::tokens::random_id;
+use crate::{AgentId, Database, StoreError, TenantCtx, Thread, ThreadId};
 
 /// A thread linked to an item.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -56,6 +58,90 @@ impl Database {
         .await
         .map_err(StoreError::query(ACTION))?;
         tx.commit().await.map_err(StoreError::query(ACTION))
+    }
+
+    /// The direct thread `agent` has about the item: the one already linked, or a new one
+    /// with `title`, linked in the same step. `true` when it was made now. The lookup, the thread
+    /// and the link happen in one transaction under a lock on the agent and the item, so however
+    /// many ask at once there is one. `None` when the agent does not exist or is archived.
+    ///
+    /// # Errors
+    ///
+    /// [`StoreError`] for an invalid title or a failed query.
+    pub async fn open_plugin_item_thread(
+        &self,
+        ctx: &TenantCtx,
+        plugin: &str,
+        (account, agent): (&ConnectorAccountId, &AgentId),
+        (kind, item_id): (&str, &str),
+        title: &str,
+    ) -> Result<Option<(Thread, bool)>, StoreError> {
+        const ACTION: &str = "open the thread of an item";
+        let title = clean_title(Some(title))?;
+        if !self.live_agent(ctx, agent).await? {
+            return Ok(None);
+        }
+        let mut tx = self.begin(ctx).await?;
+        let key = format!(
+            "item_thread:{plugin}:{}:{}:{}:{}",
+            account.as_str(),
+            kind,
+            item_id.to_lowercase(),
+            agent.as_str()
+        );
+        sqlx::query("SELECT pg_advisory_xact_lock(hashtextextended($1, 0))")
+            .bind(&key)
+            .execute(&mut *tx)
+            .await
+            .map_err(StoreError::query(ACTION))?;
+        let existing: Option<String> = sqlx::query_scalar(
+            "SELECT l.thread_id FROM plugin_item_threads l \
+             JOIN thread_participants p ON p.thread_id = l.thread_id \
+                 AND p.agent_id = $5 AND p.left_at IS NULL \
+             WHERE l.plugin = $1 AND l.account_id = $2 AND l.kind = $3 \
+                 AND lower(l.item_id) = lower($4) \
+             ORDER BY l.created_at, l.thread_id LIMIT 1",
+        )
+        .bind(plugin)
+        .bind(account.as_str())
+        .bind(kind)
+        .bind(item_id)
+        .bind(agent.as_str())
+        .fetch_optional(&mut *tx)
+        .await
+        .map_err(StoreError::query(ACTION))?;
+        let (id, made) = if let Some(id) = existing {
+            (id, false)
+        } else {
+            let id = random_id("thr_")?;
+            sqlx::query(
+                "INSERT INTO threads (id, kind, title, owner_started) VALUES ($1, 'dm', $2, true)",
+            )
+            .bind(&id)
+            .bind(&title)
+            .execute(&mut *tx)
+            .await
+            .map_err(StoreError::query(ACTION))?;
+            insert_participant(&mut tx, &id, &Who::Agent(agent.clone())).await?;
+            sqlx::query(
+                "INSERT INTO plugin_item_threads (plugin, account_id, kind, item_id, thread_id) \
+                 VALUES ($1, $2, $3, $4, $5)",
+            )
+            .bind(plugin)
+            .bind(account.as_str())
+            .bind(kind)
+            .bind(item_id)
+            .bind(&id)
+            .execute(&mut *tx)
+            .await
+            .map_err(StoreError::query(ACTION))?;
+            (id, true)
+        };
+        tx.commit().await.map_err(StoreError::query(ACTION))?;
+        Ok(self
+            .thread(ctx, &ThreadId::new(id))
+            .await?
+            .map(|thread| (thread, made)))
     }
 
     /// The threads linked to one item, oldest first, whoever may see them. A thread with

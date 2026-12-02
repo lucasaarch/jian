@@ -46,6 +46,8 @@ pub struct Seen {
 pub struct Fake {
     /// Refresh-token requests the token endpoint got.
     pub refreshes: AtomicUsize,
+    /// Authorization-code exchanges the token endpoint got.
+    pub exchanges: AtomicUsize,
     pub refresh_delay: Mutex<Duration>,
     pub refresh_fails: Mutex<bool>,
     /// The challenge the authorization-code exchange must prove.
@@ -89,6 +91,7 @@ async fn handle(
             }))
             .into_response();
         }
+        fake.exchanges.fetch_add(1, Ordering::SeqCst);
         let proof = base64::engine::general_purpose::URL_SAFE_NO_PAD
             .encode(sha2::Sha256::digest(get("code_verifier").as_bytes()));
         let wanted = fake.challenge.lock().unwrap().clone();

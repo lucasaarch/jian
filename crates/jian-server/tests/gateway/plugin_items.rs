@@ -137,12 +137,20 @@ impl Plugin for Stub {
     ) -> BoxFuture<'a, Result<ActionOutcome, ToolError>> {
         Box::pin(async move {
             if request.action == "open" {
+                // The plugin looks at its service first: there is no item number 404.
+                if request.item.id.ends_with("#404") {
+                    return Err(ToolError::new("the service has no such item"));
+                }
                 ctx.emit(AgentEvent {
                     kind: "open_requested".to_owned(),
                     payload: json!({ "id": request.item.id }),
                     key: None,
                     item: Some(request.item.clone()),
-                    agent: request.agent.clone(),
+                    agent: if request.params["anonymous"] == true {
+                        None
+                    } else {
+                        request.agent.clone()
+                    },
                 })
                 .await?;
                 return Ok(ActionOutcome { sent: true });
@@ -403,6 +411,142 @@ async fn account_for(
         Some(vec![agent]),
     )
     .await
+}
+
+/// Presses `open` for `item_id` with `helper`, as the person of `token`.
+async fn press_open(
+    gateway: &Gateway,
+    token: &str,
+    (account, helper): (&ConnectorAccountId, &str),
+    (item_id, params): (&str, Value),
+) -> (u16, Value) {
+    let body = json!({
+        "accountId": account.as_str(), "agentId": helper, "item": item(item_id),
+        "params": params,
+    });
+    call(
+        gateway,
+        "POST",
+        "/v1/plugins/stub/actions/open",
+        token,
+        Some(body),
+    )
+    .await
+}
+
+async fn threads_of(
+    gateway: &Gateway,
+    token: &str,
+    account: &ConnectorAccountId,
+    item_id: &str,
+) -> usize {
+    let path = format!(
+        "/v1/plugins/stub/threads?accountId={}&kind=note&id={}",
+        account.as_str(),
+        item_id.replace('#', "%23")
+    );
+    let found = call(gateway, "GET", &path, token, None).await;
+    assert_eq!(found.0, 200, "{}", found.1);
+    found.1["threads"].as_array().unwrap().len()
+}
+
+#[tokio::test]
+async fn a_bogus_item_leaves_no_thread_behind() {
+    let (gateway, tenants) = start_stub().await;
+    let token = tenants.a.session.as_str();
+    let account = account(&gateway, &tenants.a, ("Acme", "acme", "678"), None).await;
+    let helper = agent(&gateway, token).await;
+
+    // The service has no such item: the action fails, and nothing is opened, linked or said.
+    let bogus = press_open(
+        &gateway,
+        token,
+        (&account, &helper),
+        ("acme/web#404", json!({})),
+    )
+    .await;
+    assert_eq!(bogus.0, 502, "{}", bogus.1);
+    assert_eq!(
+        threads_of(&gateway, token, &account, "acme/web#404").await,
+        0
+    );
+    let all = gateway
+        .db
+        .list_agent_threads(&tenants.a.ctx, &jian_store::AgentId::new(&helper), None, 50)
+        .await
+        .unwrap()
+        .unwrap();
+    assert!(all.items.is_empty(), "{:?}", all.items);
+    assert!(inbox(&gateway, &tenants.a, &helper).await.is_empty());
+
+    // An item the plugin does not accept at all is refused before anything is opened either.
+    let odd = press_open(
+        &gateway,
+        token,
+        (&account, &helper),
+        ("other/web#7", json!({})),
+    )
+    .await;
+    assert!(matches!(odd.0, 400 | 502), "{}", odd.1);
+    assert_eq!(
+        threads_of(&gateway, token, &account, "other/web#7").await,
+        0
+    );
+    assert!(inbox(&gateway, &tenants.a, &helper).await.is_empty());
+}
+
+#[tokio::test]
+async fn an_event_for_nobody_in_particular_is_never_written_into_a_thread() {
+    let (gateway, tenants) = start_stub().await;
+    let token = tenants.a.session.as_str();
+    let account = account(&gateway, &tenants.a, ("Acme", "acme", "678"), None).await;
+    let (helper, watcher) = (
+        named_agent(&gateway, token, "helper").await,
+        named_agent(&gateway, token, "watcher").await,
+    );
+    let refused = press_open(
+        &gateway,
+        token,
+        (&account, &helper),
+        ("acme/web#7", json!({ "anonymous": true })),
+    )
+    .await;
+    assert_eq!(refused.0, 502, "{}", refused.1);
+    assert_eq!(threads_of(&gateway, token, &account, "acme/web#7").await, 0);
+    for agent in [&helper, &watcher] {
+        assert!(inbox(&gateway, &tenants.a, agent).await.is_empty());
+    }
+}
+
+#[tokio::test]
+async fn two_presses_at_once_make_one_thread() {
+    let (gateway, tenants) = start_stub().await;
+    let token = tenants.a.session.as_str();
+    let account = account(&gateway, &tenants.a, ("Acme", "acme", "678"), None).await;
+    let helper = agent(&gateway, token).await;
+    let presses = (0..24).map(|_| {
+        press_open(
+            &gateway,
+            token,
+            (&account, &helper),
+            ("acme/web#7", json!({})),
+        )
+    });
+    for (status, answer) in futures_util::future::join_all(presses).await {
+        assert_eq!(status, 200, "{answer}");
+    }
+    assert_eq!(threads_of(&gateway, token, &account, "acme/web#7").await, 1);
+    let heard = inbox(&gateway, &tenants.a, &helper).await;
+    assert_eq!(heard.len(), 24);
+    let first = heard[0].thread.clone().expect("in the thread");
+    assert!(heard.iter().all(|e| e.thread.as_ref() == Some(&first)));
+    let all = gateway
+        .db
+        .list_agent_threads(&tenants.a.ctx, &jian_store::AgentId::new(&helper), None, 50)
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(all.items.len(), 1);
 }
 
 #[tokio::test]

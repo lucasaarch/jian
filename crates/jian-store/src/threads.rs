@@ -163,7 +163,7 @@ async fn assemble(tx: &mut sqlx::PgConnection, rows: Vec<Row>) -> Result<Vec<Thr
         .collect()
 }
 
-fn clean_title(title: Option<&str>) -> Result<Option<String>, StoreError> {
+pub(crate) fn clean_title(title: Option<&str>) -> Result<Option<String>, StoreError> {
     let Some(title) = title.map(str::trim).filter(|t| !t.is_empty()) else {
         return Ok(None);
     };

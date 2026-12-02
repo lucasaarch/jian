@@ -13,6 +13,7 @@ pub const MAX_TOOL_NAME_CHARS: usize = 64;
 #[derive(Clone, Default)]
 pub struct PluginRegistry {
     plugins: Vec<Arc<dyn Plugin>>,
+    rejected: Vec<(String, String)>,
 }
 
 /// A tool an agent has because it reaches an account: the name the model calls it by, what the
@@ -39,11 +40,36 @@ impl PluginRegistry {
     /// Adds a plugin. One whose id is already there is ignored: the first to claim an id keeps
     /// it, so a stored account never changes plugin because of the order of a list.
     #[must_use]
+    ///
+    /// A plugin whose [`actions`](Plugin::actions) contradict themselves (an action that opens a
+    /// thread with an agent but is not sent to one) is not added: it is listed in
+    /// [`rejected`](Self::rejected) with the reason.
     pub fn with(mut self, plugin: Arc<dyn Plugin>) -> Self {
-        if self.get(plugin.id()).is_none() {
-            self.plugins.push(plugin);
+        if self.get(plugin.id()).is_some() {
+            return self;
         }
+        if let Some(why) = plugin
+            .actions()
+            .iter()
+            .find(|action| action.opens_thread && !action.needs_agent)
+            .map(|action| {
+                format!(
+                    "the action `{}` opens a thread with an agent but is not sent to one",
+                    action.id
+                )
+            })
+        {
+            self.rejected.push((plugin.id().to_owned(), why));
+            return self;
+        }
+        self.plugins.push(plugin);
         self
+    }
+
+    /// The plugins [`with`](Self::with) refused, each with its id and why.
+    #[must_use]
+    pub fn rejected(&self) -> &[(String, String)] {
+        &self.rejected
     }
 
     /// Adds several plugins.

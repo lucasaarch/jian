@@ -96,7 +96,7 @@ impl MachineTool {
                 http: &self.http,
                 allow_internal: self.allow_internal,
                 registry: &self.registry,
-                thread: None,
+                held: None,
             };
             let context = AccountContext::new(&host, account, self.plugin.permissions());
             match self.on(&context, machine.as_ref(), &asked).await {

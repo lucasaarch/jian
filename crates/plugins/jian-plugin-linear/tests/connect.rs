@@ -212,18 +212,24 @@ async fn a_finish_with_the_wrong_state_is_refused_and_makes_no_account() {
     *fake.challenge.lock().unwrap() = Some(query_of(&started.open_url)["code_challenge"].clone());
     let refused = LinearPlugin
         .connect_finish(&ctx, back("good-code", "not-the-state"))
-        .await;
-    assert!(refused.is_err());
+        .await
+        .unwrap_err();
+    assert!(
+        refused.to_string().contains("not started here"),
+        "{refused}"
+    );
     assert!(gateway.created.lock().unwrap().is_empty());
     // Linear was never asked for tokens or for the workspace.
     assert!(fake.graphql.lock().unwrap().is_empty());
-    assert_eq!(fake.refreshes.load(std::sync::atomic::Ordering::SeqCst), 0);
+    for count in [&fake.exchanges, &fake.refreshes] {
+        assert_eq!(count.load(std::sync::atomic::Ordering::SeqCst), 0);
+    }
     // The attempt is spent: the right state afterwards finds nothing pending either.
-    assert!(
-        LinearPlugin
-            .connect_finish(&ctx, back("good-code", REF))
-            .await
-            .is_err()
-    );
+    let spent = LinearPlugin
+        .connect_finish(&ctx, back("good-code", REF))
+        .await
+        .unwrap_err();
+    assert!(spent.to_string().contains("not started here"), "{spent}");
+    assert_eq!(fake.exchanges.load(std::sync::atomic::Ordering::SeqCst), 0);
     assert!(gateway.created.lock().unwrap().is_empty());
 }

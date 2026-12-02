@@ -474,3 +474,65 @@ fn an_item_is_bounded_so_it_cannot_carry_free_text() {
     }
     item(&"k".repeat(32), &"i".repeat(200)).check().unwrap();
 }
+
+/// A plugin whose one action opens a thread with an agent without being sent to one.
+struct Contradiction {
+    opens_thread: bool,
+    needs_agent: bool,
+}
+
+impl Plugin for Contradiction {
+    fn id(&self) -> &'static str {
+        "odd"
+    }
+    fn name(&self) -> &'static str {
+        "Odd"
+    }
+    fn kinds(&self) -> &'static [&'static str] {
+        &["token"]
+    }
+    fn permissions(&self) -> &'static [Permission] {
+        &[]
+    }
+    fn tools(&self, _account: &AccountRef) -> Vec<ToolDef> {
+        Vec::new()
+    }
+    fn actions(&self) -> Vec<jian_plugin_api::ActionDef> {
+        vec![jian_plugin_api::ActionDef {
+            id: "go".to_owned(),
+            label: "Go".to_owned(),
+            item_kinds: vec!["thing".to_owned()],
+            needs_agent: self.needs_agent,
+            opens_thread: self.opens_thread,
+        }]
+    }
+    fn call<'a>(
+        &'a self,
+        _ctx: &'a AccountContext<'a>,
+        _tool: &'a str,
+        _input: &'a Value,
+    ) -> BoxFuture<'a, Result<String, ToolError>> {
+        Box::pin(async { Ok(String::new()) })
+    }
+}
+
+#[test]
+fn an_action_that_opens_a_thread_without_an_agent_is_not_registered() {
+    let bad = PluginRegistry::new().with(Arc::new(Contradiction {
+        opens_thread: true,
+        needs_agent: false,
+    }));
+    assert!(bad.get("odd").is_none());
+    assert_eq!(bad.rejected().len(), 1);
+    assert_eq!(bad.rejected()[0].0, "odd");
+    assert!(bad.rejected()[0].1.contains("`go`"), "{:?}", bad.rejected());
+    // The consistent ones are registered.
+    for (opens_thread, needs_agent) in [(true, true), (false, true), (false, false)] {
+        let fine = PluginRegistry::new().with(Arc::new(Contradiction {
+            opens_thread,
+            needs_agent,
+        }));
+        assert!(fine.get("odd").is_some());
+        assert_eq!(fine.rejected().len(), 0);
+    }
+}
