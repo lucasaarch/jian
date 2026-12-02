@@ -29,6 +29,8 @@ pub struct NewPendingConnect {
     pub return_to: String,
     /// What else the plugin needs to finish. Never a secret.
     pub data: Value,
+    /// The agents the account will be for; `None` is every agent of the workspace.
+    pub agents: Option<Vec<String>>,
 }
 
 /// A pending connect, as taken.
@@ -44,10 +46,19 @@ pub struct PendingConnect {
     pub return_to: String,
     /// What else the plugin kept.
     pub data: Value,
+    /// The agents the account will be for; `None` is every agent of the workspace.
+    pub agents: Option<Vec<String>>,
 }
 
-/// `plugin, verifier, return_to, data, not expired`.
-type TakenRow = (String, Option<Vec<u8>>, String, Value, bool);
+/// `plugin, verifier, return_to, data, agents, not expired`.
+type TakenRow = (
+    String,
+    Option<Vec<u8>>,
+    String,
+    Value,
+    Option<Vec<String>>,
+    bool,
+);
 
 /// What a pending connect's verifier is bound to.
 fn verifier_owner(account_ref: &str) -> String {
@@ -81,11 +92,12 @@ impl Database {
             .await
             .map_err(StoreError::query(ACTION))?;
         sqlx::query(
-            "INSERT INTO pending_connects (account_ref, plugin, verifier, return_to, data, expires_at) \
-             VALUES ($1, $2, $3, $4, $5, now() + make_interval(secs => $6)) \
+            "INSERT INTO pending_connects \
+             (account_ref, plugin, verifier, return_to, data, agents, expires_at) \
+             VALUES ($1, $2, $3, $4, $5, $7, now() + make_interval(secs => $6)) \
              ON CONFLICT (account_ref) DO UPDATE SET plugin = EXCLUDED.plugin, \
              verifier = EXCLUDED.verifier, return_to = EXCLUDED.return_to, \
-             data = EXCLUDED.data, expires_at = EXCLUDED.expires_at",
+             data = EXCLUDED.data, agents = EXCLUDED.agents, expires_at = EXCLUDED.expires_at",
         )
         .bind(&pending.account_ref)
         .bind(&pending.plugin)
@@ -93,6 +105,7 @@ impl Database {
         .bind(&pending.return_to)
         .bind(&pending.data)
         .bind(PENDING_CONNECT_TTL.as_secs_f64())
+        .bind(&pending.agents)
         .execute(&mut *tx)
         .await
         .map_err(StoreError::query(ACTION))?;
@@ -112,7 +125,7 @@ impl Database {
         let mut tx = self.begin(ctx).await?;
         let row: Option<TakenRow> = sqlx::query_as(
             "DELETE FROM pending_connects WHERE account_ref = $1 AND plugin = $2 \
-             RETURNING plugin, verifier, return_to, data, expires_at > now()",
+             RETURNING plugin, verifier, return_to, data, agents, expires_at > now()",
         )
         .bind(account_ref)
         .bind(plugin)
@@ -120,7 +133,7 @@ impl Database {
         .await
         .map_err(StoreError::query(ACTION))?;
         tx.commit().await.map_err(StoreError::query(ACTION))?;
-        let Some((plugin, sealed, return_to, data, live)) = row else {
+        let Some((plugin, sealed, return_to, data, agents, live)) = row else {
             return Ok(None);
         };
         if !live {
@@ -145,6 +158,7 @@ impl Database {
             verifier,
             return_to,
             data,
+            agents,
         }))
     }
 }

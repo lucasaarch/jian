@@ -406,6 +406,65 @@ async fn signing_in_again_to_an_account_keeps_the_account_and_replaces_its_token
     gateway.stop().await;
 }
 
+#[cfg(not(feature = "multi-tenant"))]
+#[tokio::test]
+async fn signing_in_again_to_another_plugins_account_is_refused_and_changes_nothing() {
+    use jian_plugin_api::PluginRegistry;
+    let gateway = Gateway::start_with_plugins(
+        jian_server::Settings {
+            public_url: Some(jian_server::PublicUrl::parse(PUBLIC).unwrap()),
+            ..jian_server::Settings::default()
+        },
+        PluginRegistry::new()
+            .with_all(jian_plugin_echo::plugins())
+            .with_all(jian_plugin_mcp::plugins()),
+    )
+    .await;
+    let tenants = jian_testkit::TwoTenants::seed(&gateway.db).await;
+    let token = tenants.a.session.as_str();
+    let base = serve().await.trim_end_matches("/mcp").to_owned();
+
+    // An account of the echo plugin, with a secret of its own.
+    let started = call(
+        &gateway,
+        "POST",
+        "/v1/plugins/echo/connect",
+        token,
+        Some(json!({ "name": "ops", "returnTo": REDIRECT })),
+    )
+    .await;
+    let echo = call(
+        &gateway,
+        "POST",
+        "/v1/plugins/echo/connect/finish",
+        token,
+        Some(json!({ "accountRef": started.1["accountRef"] })),
+    )
+    .await;
+    assert_eq!(echo.0, 201, "{}", echo.1);
+    let id = echo.1["id"].as_str().unwrap();
+    let account_id = jian_store::ConnectorAccountId::new(id);
+    let ctx = &tenants.a.ctx;
+    let sealed = jian_store::secrets::Secret::new("echo-secret");
+    gateway
+        .db
+        .replace_connector_secret(ctx, &account_id, &sealed)
+        .await
+        .unwrap();
+
+    let refused = connect(&gateway, token, &base, json!({ "accountId": id })).await;
+    assert_eq!(refused.0, 400, "{}", refused.1);
+    assert_eq!(names(&gateway, token).await, ["ops"]);
+    let kept = gateway
+        .db
+        .connector_account_secret(ctx, &account_id)
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(kept.expose(), "echo-secret");
+    gateway.stop().await;
+}
+
 async fn new_agent(gateway: &Gateway, token: &str) -> String {
     let made = call(
         gateway,

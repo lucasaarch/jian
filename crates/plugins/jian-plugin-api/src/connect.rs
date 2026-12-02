@@ -91,7 +91,8 @@ pub trait ConnectHost: Send + Sync {
     fn http(&self, request: HttpRequest) -> BoxFuture<'_, Result<HttpResponse, HostError>>;
 
     /// One of this plugin's accounts in the tenant, to sign in to again. `None` when there is no
-    /// such account, or it is another plugin's. The default knows none.
+    /// such account, or it is another plugin's. The default knows none: it fails closed, so a host
+    /// that does not override it is read-only for the plugin.
     fn account<'a>(
         &'a self,
         _id: &'a AccountId,
@@ -100,7 +101,8 @@ pub trait ConnectHost: Send + Sync {
     }
 
     /// Replaces the secret of one of this plugin's accounts, keeping the account. Refused for an
-    /// account that is not the plugin's. The default refuses every one.
+    /// account that is not the plugin's. The default refuses every one: it fails closed, so a host
+    /// that does not override it cannot have an account's secret replaced.
     fn replace_secret<'a>(
         &'a self,
         _id: &'a AccountId,

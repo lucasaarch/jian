@@ -18,6 +18,7 @@ fn pending(account_ref: &str) -> NewPendingConnect {
         verifier: Some(Secret::new(VERIFIER)),
         return_to: "https://jian.example.com/settings".to_owned(),
         data: json!({ "name": "ops" }),
+        agents: None,
     }
 }
 
@@ -174,4 +175,25 @@ async fn another_plugin_cannot_take_a_pending_connect_and_it_stays() {
             .unwrap()
             .is_some()
     );
+}
+
+#[tokio::test]
+async fn the_agents_a_connect_is_for_are_kept_with_it() {
+    let test = TestDb::start(env!("CARGO_TARGET_TMPDIR")).await;
+    let sides = TwoTenants::seed(&test.db).await;
+    let (db, ctx) = (&test.db, &sides.a.ctx);
+    let mut kept = pending("ref-1");
+    kept.agents = Some(vec!["agt_1".to_owned(), "agt_2".to_owned()]);
+    db.put_pending_connect(ctx, &kept).await.unwrap();
+    db.put_pending_connect(ctx, &pending("ref-2"))
+        .await
+        .unwrap();
+
+    let taken = db.take_pending_connect(ctx, "echo", "ref-1").await.unwrap();
+    assert_eq!(
+        taken.unwrap().agents,
+        Some(vec!["agt_1".to_owned(), "agt_2".to_owned()])
+    );
+    let taken = db.take_pending_connect(ctx, "echo", "ref-2").await.unwrap();
+    assert_eq!(taken.unwrap().agents, None);
 }

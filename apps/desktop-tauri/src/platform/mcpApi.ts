@@ -3,6 +3,7 @@ import type {
   AgentMcpServerView,
   ConnectorAccountsPage,
   ConnectorAccountView,
+  ConnectorScopeView,
   ConnectStartedView,
   CreateMcpServerRequest,
   McpToolsList,
@@ -95,12 +96,22 @@ export const deleteMcpServer = (gatewayUrl: string, id: string): Promise<null> =
  */
 export const startMcpLogin = (
   gatewayUrl: string,
-  start: { name: string; settings: { url: string; transport: 'http' } | { accountId: string } },
+  start: {
+    name: string;
+    /** Who reaches the account once it is made; `null` is every agent. */
+    scope: ConnectorScopeView | null;
+    settings: { url: string; transport: 'http' } | { accountId: string };
+  },
   returnTo: string,
 ): Promise<ConnectStartedView> =>
   request(gatewayUrl, `/v1/plugins/${PLUGIN}/connect`, {
     method: 'POST',
-    body: JSON.stringify({ name: start.name, returnTo, settings: start.settings }),
+    body: JSON.stringify({
+      name: start.name,
+      returnTo,
+      scope: start.scope,
+      settings: start.settings,
+    }),
   });
 
 /** What the authorization server sent back, with the reference the start gave. */

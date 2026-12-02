@@ -78,6 +78,10 @@ pub struct ConnectStartRequest {
     /// Where the person returns to when the service is done: an address under the gateway's own
     /// public URL.
     pub return_to: String,
+    /// Which agents reach the account once it is made. Every agent when left out. It is kept
+    /// with the attempt and applied when the account is created, never after.
+    #[serde(default)]
+    pub scope: Option<ConnectorScopeView>,
     /// The plugin's own settings, as the plugin reads them.
     #[serde(default)]
     #[ts(type = "unknown")]

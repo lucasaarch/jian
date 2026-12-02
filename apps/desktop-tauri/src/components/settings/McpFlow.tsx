@@ -37,12 +37,8 @@ export function McpFlow({
   const [chosen, setChosen] = useState<ConnectorAccountView | null>(null);
   const [only, setOnly] = useState<AgentSummary | undefined>();
   const [asking, setAsking] = useState<'add' | 'edit' | 'remove' | 'login' | null>(null);
-  // A sign-in under way: the reference that finishes it, and who the server is for once made.
-  const [login, setLogin] = useState<{
-    accountRef: string;
-    name: string;
-    scope: ConnectorScopeView | null;
-  } | null>(null);
+  // A sign-in under way: the reference that finishes it.
+  const [login, setLogin] = useState<{ accountRef: string; name: string } | null>(null);
   const onOpenChange = (open: boolean) => {
     if (!open) setAsking(null);
   };
@@ -53,12 +49,12 @@ export function McpFlow({
     scope: ConnectorScopeView | null,
   ) =>
     startLogin.mutate(
-      { name, settings },
+      { name, settings, scope },
       {
         onSuccess: ({ openUrl, accountRef }) => {
           const address = webAddress(openUrl);
           if (address) void openLink(address);
-          setLogin({ accountRef, name, scope });
+          setLogin({ accountRef, name });
           setAsking('login');
         },
       },
@@ -127,12 +123,8 @@ export function McpFlow({
           finishLogin.mutate(
             { accountRef: login.accountRef, ...answer },
             {
-              onSuccess: (server) => {
+              onSuccess: () => {
                 setAsking(null);
-                // The account is made for the workspace; one added for an agent alone is narrowed.
-                if (login.scope && login.scope.type !== 'shared') {
-                  change.mutate({ id: server.id, name: null, scope: login.scope });
-                }
                 toast.success(`Signed in to ${login.name}.`);
               },
             },

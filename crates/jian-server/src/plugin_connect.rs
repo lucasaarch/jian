@@ -24,10 +24,11 @@ use jian_plugin_api::{
 };
 use jian_protocol::connectors::{
     ConnectFinishRequest, ConnectStartRequest, ConnectStartedView, ConnectorAccountView,
+    ConnectorScopeView,
 };
 use jian_store::{
-    ConnectorAccount, ConnectorAccountId, ConnectorScope, Database, MAX_CONNECTOR_NAME_CHARS,
-    NewConnectorAccount, NewPendingConnect, TenantCtx,
+    AgentId, ConnectorAccount, ConnectorAccountId, ConnectorScope, Database,
+    MAX_CONNECTOR_NAME_CHARS, NewConnectorAccount, NewPendingConnect, TenantCtx,
 };
 use url::Url;
 
@@ -48,6 +49,8 @@ pub(crate) struct ServerConnect<'a> {
     plugin: &'a str,
     kinds: &'static [&'static str],
     account_ref: &'a str,
+    /// Who the account made is for: set at start, kept with the attempt, applied at finish.
+    scope: ConnectorScope,
     http: &'a reqwest::Client,
     allow_internal: bool,
     /// What `finish` took from the store, for the plugin to recall once.
@@ -81,7 +84,7 @@ impl ConnectHost for ServerConnect<'_> {
                         plugin: self.plugin.to_owned(),
                         kind: new.kind,
                         name: new.name,
-                        scope: ConnectorScope::Shared,
+                        scope: self.scope.clone(),
                         config: new.config,
                     },
                     secret.as_ref(),
@@ -117,6 +120,12 @@ impl ConnectHost for ServerConnect<'_> {
                             .map(|v| jian_store::secrets::Secret::new(v.expose())),
                         return_to: pending.return_to,
                         data: pending.data,
+                        agents: match &self.scope {
+                            ConnectorScope::Shared => None,
+                            ConnectorScope::Agents(list) => {
+                                Some(list.iter().map(|a| a.as_str().to_owned()).collect())
+                            }
+                        },
                     },
                 )
                 .await
@@ -204,7 +213,7 @@ fn return_to_is_ours(return_to: &str, public_url: Option<&PublicUrl>) -> bool {
         return false;
     }
     #[cfg(feature = "local")]
-    if crate::desktop_origin(&target.origin().ascii_serialization()) {
+    if crate::desktop_origin(&target.origin().ascii_serialization()) || loopback(&target) {
         return true;
     }
     let Some(base) = public_url.and_then(|p| Url::parse(p.home()).ok()) else {
@@ -219,6 +228,22 @@ fn return_to_is_ours(return_to: &str, public_url: Option<&PublicUrl>) -> bool {
         || path
             .strip_prefix(root)
             .is_some_and(|rest| rest.starts_with('/'))
+}
+
+/// An http address on this machine, whatever the port: where the desktop app has a sign-in come
+/// back to, since authorization servers take plain http only for loopback (RFC 8252). Only the
+/// local build trusts it; it is not a CORS origin, which stays the fixed desktop list.
+#[cfg(feature = "local")]
+fn loopback(target: &Url) -> bool {
+    target.scheme() == "http"
+        && matches!(
+            target.host(),
+            Some(
+                url::Host::Domain("localhost")
+                    | url::Host::Ipv4(std::net::Ipv4Addr::LOCALHOST)
+                    | url::Host::Ipv6(std::net::Ipv6Addr::LOCALHOST)
+            )
+        )
 }
 
 fn new_account_ref() -> Result<String, Refusal> {
@@ -294,6 +319,12 @@ pub(crate) async fn start(
         plugin: plugin.id(),
         kinds: plugin.kinds(),
         account_ref: &account_ref,
+        scope: match body.scope {
+            None | Some(ConnectorScopeView::Shared) => ConnectorScope::Shared,
+            Some(ConnectorScopeView::Agents { agents }) => {
+                ConnectorScope::Agents(agents.into_iter().map(AgentId::new).collect())
+            }
+        },
         http,
         allow_internal,
         taken: Mutex::new(None),
@@ -341,6 +372,12 @@ pub(crate) async fn finish(
         plugin: plugin.id(),
         kinds: plugin.kinds(),
         account_ref: &body.account_ref,
+        scope: pending
+            .agents
+            .as_ref()
+            .map_or(ConnectorScope::Shared, |agents| {
+                ConnectorScope::Agents(agents.iter().map(AgentId::new).collect())
+            }),
         http,
         allow_internal,
         taken: Mutex::new(Some(pending)),
@@ -394,6 +431,26 @@ mod tests {
         assert!(ours("https://x.com/panel", "https://x.com/panel/a"));
         assert!(!ours("https://x.com/panel", "https://x.com/panelx"));
         assert!(!ours("https://x.com/panel", "https://x.com/other"));
+    }
+
+    #[test]
+    fn a_loopback_return_to_is_ours_only_on_the_local_build() {
+        let base = "https://jian.example.com";
+        for return_to in [
+            "http://127.0.0.1:1/jian/mcp",
+            "http://localhost:5173/x",
+            "http://[::1]:9/x",
+        ] {
+            assert_eq!(
+                ours(base, return_to),
+                cfg!(feature = "local"),
+                "{return_to}"
+            );
+        }
+        // Never a host that only looks like loopback, nor a credentialed one.
+        assert!(!ours(base, "http://127.0.0.1.evil.com/"));
+        assert!(!ours(base, "http://localhost@evil.com/"));
+        assert!(!ours(base, "https://evil.com/?http://127.0.0.1/"));
     }
 
     #[test]

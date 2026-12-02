@@ -1,11 +1,12 @@
 import type { ConnectorScopeView, CreateMcpServerRequest } from '@jian/protocol';
 
 /**
- * Where the authorization server sends the person back to: an origin the gateway accepts for the
- * app. Nothing answers there in a browser: the page does not load, and the address in the
- * browser's bar, which has the code, is pasted back.
+ * Where the authorization server sends the person back to. Nothing of the app listens there: the
+ * page does not load, and the address in the browser's bar, which has the code, is pasted back.
+ * It is loopback because authorization servers take plain http only there; the local gateway
+ * accepts it as a `returnTo`.
  */
-export const LOGIN_REDIRECT = 'http://tauri.localhost/jian/mcp';
+export const LOGIN_REDIRECT = 'http://127.0.0.1:1/jian/mcp';
 
 /** What the person typed to add a server. */
 export interface McpForm {

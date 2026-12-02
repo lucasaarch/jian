@@ -289,3 +289,73 @@ async fn without_a_public_url_the_refusal_says_how_to_set_one() {
     );
     gateway.stop().await;
 }
+
+#[tokio::test]
+async fn an_agent_scoped_connect_creates_the_account_with_that_scope_only() {
+    let (gateway, tenants) = start_gateway().await;
+    let side = &tenants.a;
+    let (status, agent) = post(
+        &gateway,
+        "/v1/agents",
+        &side.owner_token,
+        json!({ "name": "pear" }),
+    )
+    .await;
+    assert_eq!(status, 201, "{agent}");
+    let agent = agent["id"].as_str().unwrap();
+
+    let (status, started) = post(
+        &gateway,
+        "/v1/plugins/echo/connect",
+        &side.owner_token,
+        json!({ "name": "ops", "returnTo": format!("{PUBLIC}/settings/connect"),
+                "scope": { "type": "agents", "agents": [agent] } }),
+    )
+    .await;
+    assert_eq!(status, 200, "{started}");
+    // Nothing exists between start and finish, so nothing is shared with every agent meanwhile.
+    assert_eq!(accounts(&gateway, side).await, 0);
+
+    let (status, account) = post(
+        &gateway,
+        "/v1/plugins/echo/connect/finish",
+        &side.owner_token,
+        json!({ "accountRef": started["accountRef"] }),
+    )
+    .await;
+    assert_eq!(status, 201, "{account}");
+    assert_eq!(
+        account["scope"],
+        json!({ "type": "agents", "agents": [agent] })
+    );
+
+    // Without a scope the account is for every agent; an agent that does not exist is refused
+    // and makes nothing.
+    let shared = begin(&gateway, side, "all").await;
+    let (_, account) = post(
+        &gateway,
+        "/v1/plugins/echo/connect/finish",
+        &side.owner_token,
+        json!({ "accountRef": shared }),
+    )
+    .await;
+    assert_eq!(account["scope"], json!({ "type": "shared" }));
+    let (_, started) = post(
+        &gateway,
+        "/v1/plugins/echo/connect",
+        &side.owner_token,
+        json!({ "name": "ghost", "returnTo": format!("{PUBLIC}/settings/connect"),
+                "scope": { "type": "agents", "agents": ["agt_nobody"] } }),
+    )
+    .await;
+    let (status, _) = post(
+        &gateway,
+        "/v1/plugins/echo/connect/finish",
+        &side.owner_token,
+        json!({ "accountRef": started["accountRef"] }),
+    )
+    .await;
+    assert_eq!(status, 400);
+    assert_eq!(accounts(&gateway, side).await, 2);
+    gateway.stop().await;
+}
