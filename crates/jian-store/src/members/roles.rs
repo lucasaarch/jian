@@ -57,7 +57,9 @@ impl Database {
             return Ok(None);
         }
         let member = member_in(&mut tx, ctx.id().as_str(), account).await?;
-        tx.commit().await.map_err(StoreError::query(ACTION))?;
+        // A demoted admin stops hearing the chats they managed as one: an audience change.
+        self.commit_audience(Some(ctx.id()), ACTION, tx.commit())
+            .await?;
         Ok(member)
     }
 

@@ -244,6 +244,57 @@ async fn an_admin_who_is_disabled_hears_nothing_more_of_the_chats_they_managed_a
     home.remove().await;
 }
 
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn an_admin_who_is_demoted_hears_nothing_more_of_the_chats_they_managed_at_once() {
+    let (db, home, tenants) = shared().await;
+    for side in [&tenants.a, &tenants.b] {
+        let who = side.peer.account_id.clone();
+        // The peer is made an admin first; the tenant's own admin stays.
+        db.set_member_role(&side.ctx, &who, Role::Admin)
+            .await
+            .unwrap()
+            .unwrap();
+        // The member's agent: the admin sees its chats for being an admin, and for nothing else.
+        let maker = Viewer {
+            account: side.member.account_id.clone(),
+            admin: false,
+        };
+        let new = NewAgent {
+            name: "fig".to_owned(),
+            description: String::new(),
+            role: None,
+            instructions: String::new(),
+            avatar: None,
+            visibility: Visibility::Workspace,
+            viewers: Vec::new(),
+        };
+        // Made as an admin lets a member make one.
+        let allowed = Viewer {
+            admin: true,
+            ..maker.clone()
+        };
+        let agent = db.create_agent(&side.ctx, &allowed, &new).await.unwrap();
+        let account = db
+            .create_channel_account(&side.ctx, &maker, &agent.id, "whatsapp", None)
+            .await
+            .unwrap();
+        let thread = db
+            .open_channel_thread(&side.ctx, &account, "chat-1", "Ann", ("u1", "Ann"))
+            .await
+            .unwrap();
+        assert!(hears(&db, side, &thread, &maker.account).await);
+        never_after(&db, side, &thread, &who, async {
+            db.set_member_role(&side.ctx, &who, Role::Member)
+                .await
+                .unwrap()
+                .unwrap();
+        })
+        .await;
+        assert!(hears(&db, side, &thread, &maker.account).await);
+    }
+    home.remove().await;
+}
+
 #[tokio::test]
 async fn text_that_follows_text_asks_the_database_nothing_and_not_for_long() {
     let test = TestDb::start(SCRATCH).await;
