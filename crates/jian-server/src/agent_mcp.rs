@@ -5,7 +5,7 @@
 //! else about a workspace server changes from here (its address, its name and its sign-in are
 //! changed in Settings, through `/v1/connector-accounts*`). What is chosen is stored by
 //! [`jian_store::Database::set_agent_connector_enabled`] and applied when a run starts
-//! ([`crate::plugins::Plugins::tools`]), not by the screen.
+//! ([`crate::plugin_tools::Plugins::tools`]), not by the screen.
 //!
 //! Whoever is signed in to the home lists and chooses. The list of what a server offers contacts
 //! the server with the credentials the home gave it.
@@ -14,7 +14,6 @@ use axum::Json;
 use axum::extract::{Path, State};
 use axum::http::StatusCode;
 use jian_plugin_api::shadows;
-use jian_plugin_mcp::MCP_ID;
 use jian_protocol::mcp::{
     AgentMcpServerView, AgentMcpServersList, McpToolView, McpToolsList, SetAgentMcpServerRequest,
     SetAgentMcpToolsRequest,
@@ -27,7 +26,7 @@ use crate::AppState;
 use crate::auth::Principal;
 use crate::connector_accounts::views;
 use crate::http::{Refusal, not_found, refuse, require_owner, tenant_ctx};
-use crate::plugins::scoped;
+use crate::plugin_tools::scoped;
 use crate::workspace::{failure, seen_agent};
 
 /// The agent's MCP servers, oldest first.
@@ -42,7 +41,7 @@ async fn servers(
         .await
         .map_err(|e| failure(&e))?
         .into_iter()
-        .filter(|account| account.plugin == MCP_ID)
+        .filter(|account| app.plugins.serves_tools(&account.plugin))
         .collect();
     let choices = app
         .db
@@ -82,8 +81,8 @@ async fn servers(
         .collect())
 }
 
-/// One of the agent's servers, as the choice is made: the agent must reach it and it must be an
-/// MCP server. Anything else is the same 404 as one that does not exist.
+/// One of the agent's servers, as the choice is made: the agent must reach it and its plugin must
+/// read its tools from the service. Anything else is the same 404 as one that does not exist.
 async fn reached(
     app: &AppState,
     ctx: &TenantCtx,
@@ -96,7 +95,7 @@ async fn reached(
         .await
         .map_err(|e| failure(&e))?
         .into_iter()
-        .find(|account| account.id == id && account.plugin == MCP_ID)
+        .find(|account| account.id == id && app.plugins.serves_tools(&account.plugin))
         .ok_or_else(|| not_found("MCP server"))
 }
 
@@ -161,7 +160,7 @@ pub(crate) async fn tools(
     app.plugins
         .probe(&app.db, &ctx, &account)
         .await
-        .map_err(|why| refuse(StatusCode::BAD_REQUEST, "server_unreachable", &why))?;
+        .map_err(|why| refuse(StatusCode::BAD_REQUEST, "account_unreachable", &why))?;
     Ok(Json(McpToolsList {
         items: app
             .plugins

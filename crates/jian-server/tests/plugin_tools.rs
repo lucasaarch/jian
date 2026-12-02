@@ -123,6 +123,7 @@ async fn account(
         .create_connector_account(
             &side.ctx,
             &NewConnectorAccount {
+                unique_name: false,
                 plugin: plugin.to_owned(),
                 kind: kind.to_owned(),
                 name: name.to_owned(),
@@ -279,6 +280,7 @@ async fn a_change_of_scope_is_in_force_from_the_next_run() {
     let patch = |scope| jian_store::ConnectorAccountPatch {
         name: None,
         scope: Some(scope),
+        unique_name: false,
     };
     let move_to_b = patch(ConnectorScope::Agents(vec![b.id.clone()]));
     test.db

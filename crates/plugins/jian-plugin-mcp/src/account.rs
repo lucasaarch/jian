@@ -7,6 +7,7 @@
 use std::collections::BTreeMap;
 
 use jian_plugin_api::Secret;
+use serde::Deserialize;
 use serde_json::{Value, json};
 
 use crate::config::{Credentials, Transport};
@@ -134,4 +135,42 @@ pub fn build(server: &NewServer) -> Result<(Value, Option<Secret>), String> {
         Some(credentials.seal().map_err(|error| error.to_string())?)
     };
     Ok((config, secret))
+}
+
+/// What a person types for a server, as a plugin's `settings` carry it.
+#[derive(Default, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+struct Typed {
+    transport: Option<String>,
+    url: Option<String>,
+    headers: BTreeMap<String, String>,
+    command: Option<String>,
+    args: Vec<String>,
+    env: BTreeMap<String, String>,
+}
+
+/// [`build`] for the settings of `POST /v1/plugins/mcp/accounts`: `{ transport, url, headers,
+/// command, args, env }`, with `transport` `http` unless it says `stdio`.
+///
+/// # Errors
+///
+/// A sentence for the person when the settings are not a server's or [`build`] refuses them.
+pub fn from_settings(settings: &Value) -> Result<(Value, Option<Secret>), String> {
+    let typed: Typed = serde_json::from_value(settings.clone())
+        .map_err(|_| "the settings are not an MCP server's".to_owned())?;
+    let transport = match typed.transport.as_deref() {
+        None | Some("http") => Transport::Http,
+        Some("stdio") => Transport::Stdio,
+        Some(_) => return Err("an MCP server is reached over http or stdio".to_owned()),
+    };
+    build(&NewServer {
+        transport,
+        url: typed.url,
+        headers: typed.headers,
+        command: typed.command,
+        args: typed.args,
+        env: typed.env,
+        oauth: false,
+        oauth_client_id: None,
+    })
 }

@@ -32,7 +32,7 @@ use crate::AppState;
 use crate::auth::Principal;
 use crate::http::{Refusal, not_found, refuse, require_owner, tenant_ctx};
 use crate::item_threads::{self, agent_of, bad, clean_note};
-use crate::plugins::{ServerHost, failed};
+use crate::plugin_host::{ServerHost, failed};
 use crate::workspace::failure;
 
 /// The threads an event about `item` is told to: the agent and thread of each link of the
@@ -81,7 +81,7 @@ impl ServerHost<'_> {
     /// The token an account that borrows one (`borrowFrom`) is called with: asked of the plugin
     /// of the account it names, at each use, so a renewed one is the one sent, and never stored
     /// by the borrower. `None` when the account borrows nothing.
-    pub(crate) async fn borrowed_token(
+    pub(crate) async fn lent_token(
         &self,
         id: &ConnectorAccountId,
     ) -> Result<Option<String>, HostError> {
@@ -100,7 +100,7 @@ impl ServerHost<'_> {
             .await
             .map_err(failed)?
             .ok_or_else(|| failed("the account this one borrows from is gone"))?;
-        let reference = crate::plugins::scoped(&lender).account;
+        let reference = crate::plugin_tools::scoped(&lender).account;
         let plugin = self.registry.get(&lender.plugin).ok_or_else(|| {
             failed("no plugin of this build runs the account this one borrows from")
         })?;

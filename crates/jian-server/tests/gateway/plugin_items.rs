@@ -12,8 +12,9 @@ use std::time::Duration;
 use futures_util::future::BoxFuture;
 use jian_core::MessagePart;
 use jian_plugin_api::{
-    AccountContext, AccountRef, ActionDef, ActionOutcome, ActionRequest, AgentEvent, AgentId,
-    ItemInfo, ItemRef, Permission, Plugin, PluginRegistry, Secret, ToolDef, ToolError,
+    AccountContext, AccountRef, AccountSettings, ActionDef, ActionOutcome, ActionRequest,
+    AgentEvent, AgentId, HostError, ItemInfo, ItemRef, NewAccount, Permission, Plugin, PluginError,
+    PluginRegistry, Secret, ToolDef, ToolError,
 };
 use jian_store::{ConnectorAccountId, ThreadId, Window};
 use serde_json::{Value, json};
@@ -74,6 +75,47 @@ impl Plugin for Stub {
     }
     fn permissions(&self) -> &'static [Permission] {
         &[Permission::Events, Permission::Claims, Permission::Secret]
+    }
+    fn unique_account_names(&self) -> bool {
+        true
+    }
+    fn new_account(&self, name: &str, settings: &Value) -> Result<NewAccount, PluginError> {
+        let team = settings["team"]
+            .as_str()
+            .filter(|team| !team.is_empty())
+            .ok_or_else(|| PluginError::Host(HostError::Refused("a team is needed".to_owned())))?;
+        Ok(NewAccount {
+            name: name.to_owned(),
+            kind: "token".to_owned(),
+            config: json!({ "team": team }),
+            secret: Some(Secret::new("stub-key")),
+        })
+    }
+    fn account_settings(
+        &self,
+        current: &Value,
+        patch: &Value,
+    ) -> Result<AccountSettings, PluginError> {
+        let only_reviewer = patch
+            .as_object()
+            .is_some_and(|map| map.len() == 1 && map.contains_key("reviewAgent"));
+        if !only_reviewer {
+            return Err(PluginError::Host(HostError::Refused(
+                "the only setting is reviewAgent".to_owned(),
+            )));
+        }
+        let agent = patch["reviewAgent"].as_str().filter(|id| !id.is_empty());
+        let mut config = current.clone();
+        match agent {
+            Some(agent) => config["reviewAgent"] = json!(agent),
+            None => {
+                config.as_object_mut().map(|map| map.remove("reviewAgent"));
+            }
+        }
+        Ok(AccountSettings {
+            config,
+            agents: agent.map(AgentId::new).into_iter().collect(),
+        })
     }
     fn tools(&self, _account: &AccountRef) -> Vec<ToolDef> {
         Vec::new()
@@ -530,6 +572,108 @@ async fn the_review_agent_is_changed_only_inside_its_workspace() {
     .await;
     assert_eq!(off.0, 200, "{}", off.1);
     assert_eq!(reviewer().await, None);
+}
+
+async fn add_stub(gateway: &Gateway, token: &str, name: &str) -> (u16, Value) {
+    call(
+        gateway,
+        "POST",
+        "/v1/plugins/stub/accounts",
+        token,
+        Some(json!({ "name": name, "settings": { "team": "acme" } })),
+    )
+    .await
+}
+
+#[tokio::test]
+async fn a_plugin_that_wants_unique_names_gets_them_whatever_the_capitals() {
+    let (gateway, tenants) = start_stub().await;
+    let token = tenants.a.session.as_str();
+    let other = tenants.b.session.as_str();
+    let add = |token, name| add_stub(&gateway, token, name);
+    let first = add(token, "Acme").await;
+    assert_eq!(first.0, 201, "{}", first.1);
+    let clash = add(token, "ACME").await;
+    assert_eq!(clash.0, 409, "{}", clash.1);
+    // Another workspace has its own names, and a plugin's other accounts are not in the way.
+    assert_eq!(add(other, "acme").await.0, 201);
+    let second = add(token, "Other").await;
+    assert_eq!(second.0, 201, "{}", second.1);
+
+    // A rename onto a taken name is refused, and onto itself in other capitals is not.
+    let id = second.1["id"].as_str().unwrap();
+    let path = format!("/v1/connector-accounts/{id}");
+    let clash_rename = call(
+        &gateway,
+        "PATCH",
+        &path,
+        token,
+        Some(json!({ "name": "aCmE" })),
+    )
+    .await;
+    assert_eq!(clash_rename.0, 409, "{}", clash_rename.1);
+    let own = call(
+        &gateway,
+        "PATCH",
+        &path,
+        token,
+        Some(json!({ "name": "OTHER" })),
+    )
+    .await;
+    assert_eq!(own.0, 200, "{}", own.1);
+
+    // What the plugin refuses is told and nothing is kept.
+    let bad = call(
+        &gateway,
+        "POST",
+        "/v1/plugins/stub/accounts",
+        token,
+        Some(json!({ "name": "Third", "settings": {} })),
+    )
+    .await;
+    assert_eq!(bad.0, 400, "{}", bad.1);
+    let unknown = call(
+        &gateway,
+        "POST",
+        "/v1/plugins/nothing/accounts",
+        token,
+        Some(json!({ "name": "Third", "settings": {} })),
+    )
+    .await;
+    assert_eq!(unknown.0, 404, "{}", unknown.1);
+}
+
+#[tokio::test]
+async fn settings_the_plugin_does_not_have_are_refused_for_it_to_say() {
+    let (gateway, tenants) = start_stub().await;
+    let token = tenants.a.session.as_str();
+    // The plugin of this account has no settings to change: the default says so.
+    let lender = tenants.a.ctx.clone();
+    let mcp = gateway
+        .db
+        .create_connector_account(
+            &lender,
+            &jian_store::NewConnectorAccount {
+                unique_name: false,
+                plugin: "mcp".to_owned(),
+                kind: "server".to_owned(),
+                name: "docs".to_owned(),
+                scope: jian_store::ConnectorScope::Shared,
+                config: json!({ "url": "http://127.0.0.1:9/mcp" }),
+            },
+            None,
+        )
+        .await
+        .unwrap();
+    let got = call(
+        &gateway,
+        "PATCH",
+        &format!("/v1/connector-accounts/{}", mcp.id),
+        token,
+        Some(json!({ "settings": { "anything": 1 } })),
+    )
+    .await;
+    assert_eq!(got.0, 400, "{}", got.1);
 }
 
 #[tokio::test]

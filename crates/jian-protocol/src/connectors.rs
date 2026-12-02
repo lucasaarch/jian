@@ -66,12 +66,31 @@ pub struct UpdateConnectorAccountRequest {
     /// A new scope, from the next run on.
     #[serde(default)]
     pub scope: Option<ConnectorScopeView>,
-    /// Settings the person changes on the account itself. The only one taken is `reviewAgent`:
-    /// the agent (an id of the home that reaches the account) that reviews what the service says
-    /// was opened or pushed to, or `null` to stop reviews on their own. Others are refused.
+    /// Settings the person changes on the account itself, as its plugin reads them: the plugin
+    /// says which exist and what they may hold, and refuses the rest. An agent a setting names
+    /// must be one of the home that the account reaches.
     #[serde(default)]
     #[ts(type = "unknown", optional)]
     pub settings: Option<serde_json::Value>,
+}
+
+/// `POST /v1/plugins/{plugin}/accounts`: add an account by typing its settings, for a service
+/// that needs no sign-in. It is tried before it is kept: one that cannot be reached is refused
+/// with the reason.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[cfg_attr(feature = "ts-export", ts(export))]
+#[serde(rename_all = "camelCase")]
+pub struct CreatePluginAccountRequest {
+    /// What it is called; the agent sees its tools under this name.
+    pub name: String,
+    /// Which agents reach it. Every agent when left out.
+    #[serde(default)]
+    pub scope: Option<ConnectorScopeView>,
+    /// The plugin's own settings, as the plugin reads them. Credentials in them go to the vault
+    /// and never come back in a body.
+    #[serde(default)]
+    #[ts(type = "unknown")]
+    pub settings: serde_json::Value,
 }
 
 /// `POST /v1/plugins/{plugin}/connect`: start connecting an account for a plugin.

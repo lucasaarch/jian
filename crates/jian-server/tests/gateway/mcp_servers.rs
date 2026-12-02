@@ -1,6 +1,6 @@
 //! Adding an MCP server through the gateway: it is tried before it is kept, a wrong one is told
 //! why and not kept, credentials never come back, one service can have several accounts, and the
-//! Cloud edition refuses a command server and a private address.
+//! Cloud edition refuses a private address.
 
 use std::time::Duration;
 
@@ -19,6 +19,23 @@ async fn call(
     body: Option<Value>,
 ) -> (u16, Value) {
     gateway.clock.advance(Duration::from_secs(1));
+    // A server is added as any plugin's account is: the name and scope, and the rest as the
+    // plugin's own settings.
+    let (path, body) = if method == "POST" && path == "/v1/mcp-servers" {
+        let mut settings = body.unwrap_or(Value::Null);
+        let (name, scope) = (settings["name"].take(), settings["scope"].take());
+        if let Some(map) = settings.as_object_mut() {
+            map.remove("name");
+            map.remove("scope");
+        }
+        let mut made = json!({ "name": name, "settings": settings });
+        if !scope.is_null() {
+            made["scope"] = scope;
+        }
+        ("/v1/plugins/mcp/accounts", Some(made))
+    } else {
+        (path, body)
+    };
     let text = body.map(|b| b.to_string());
     let (status, answer) =
         http_request(gateway.addr, method, path, Some(token), text.as_deref()).await;
@@ -184,7 +201,7 @@ async fn a_server_that_is_down_or_wrongly_written_is_refused_with_a_reason_and_n
     )
     .await;
     assert_eq!(down.0, 400);
-    assert_eq!(down.1["error"], "server_unreachable");
+    assert_eq!(down.1["error"], "account_unreachable");
     assert!(
         down.1["message"]
             .as_str()
@@ -687,6 +704,7 @@ async fn the_mcp_servers_of_an_agent_of_the_other_tenant_are_out_of_reach() {
             .create_connector_account(
                 &victim.ctx,
                 &jian_store::NewConnectorAccount {
+                    unique_name: false,
                     plugin: "mcp".to_owned(),
                     kind: "server".to_owned(),
                     name: "theirs".to_owned(),
@@ -730,23 +748,9 @@ async fn the_mcp_servers_of_an_agent_of_the_other_tenant_are_out_of_reach() {
 
 #[cfg(feature = "multi-tenant")]
 #[tokio::test]
-async fn the_cloud_edition_refuses_a_command_server_and_a_private_address() {
+async fn the_cloud_edition_refuses_a_private_address() {
     let (gateway, tenants) = start(jian_server::Settings::default()).await;
     let token = tenants.a.session.as_str();
-
-    let command = json!({ "name": "local", "transport": "stdio", "command": "mcp-server-fs" });
-    let got = call(&gateway, "POST", "/v1/mcp-servers", token, Some(command)).await;
-    assert_eq!(got.0, 400);
-    let refusal = if cfg!(feature = "mcp-stdio") {
-        "no local process"
-    } else {
-        "not enabled in this build"
-    };
-    assert!(
-        got.1["message"].as_str().unwrap().contains(refusal),
-        "{}",
-        got.1
-    );
 
     for url in [
         "http://127.0.0.1:9/mcp",

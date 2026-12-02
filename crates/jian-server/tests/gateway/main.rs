@@ -32,7 +32,6 @@ mod machine_isolation;
 mod machine_sockets;
 #[cfg(feature = "machines")]
 mod machines;
-#[cfg(any(feature = "mcp-http", feature = "mcp-stdio"))]
 mod mcp_servers;
 mod memories;
 mod people;

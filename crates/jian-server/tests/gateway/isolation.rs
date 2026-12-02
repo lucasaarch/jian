@@ -177,8 +177,7 @@ const ROUTE_TESTS: &[(&str, &str)] = &[
     ),
     #[cfg(feature = "slack-events-api")]
     ("POST /v1/public/slack/events", SLACK_EVENT_TEST),
-    #[cfg(any(feature = "mcp-http", feature = "mcp-stdio"))]
-    ("POST /v1/mcp-servers", MCP_CREATE_TEST),
+    ("POST /v1/plugins/{plugin}/accounts", MCP_CREATE_TEST),
     ("GET /v1/skills", SKILLS_TEST),
     ("POST /v1/skills", SKILLS_TEST),
     ("POST /v1/skills/import", SKILLS_TEST),
@@ -388,7 +387,6 @@ const SLACK_EVENT_TEST: &str = "slack_events_are_queued_only_for_the_matching_wo
 const PEOPLE_TEST: &str =
     "the_people_of_an_agent_are_invisible_to_other_agents_and_other_workspaces";
 /// The test that shows a server tenant A adds is not listed for tenant B.
-#[cfg(any(feature = "mcp-http", feature = "mcp-stdio"))]
 const MCP_CREATE_TEST: &str = "a_server_that_answers_is_kept_renamed_and_never_shows_its_headers";
 
 /// The test that shows tenant B reaches no file or repository of tenant A's projects.

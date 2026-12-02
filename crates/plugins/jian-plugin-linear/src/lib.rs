@@ -86,6 +86,11 @@ impl Plugin for LinearPlugin {
         &[KIND_WORKSPACE]
     }
 
+    /// The name picks the workspace in a tool's name (`linear__<name>__...`).
+    fn unique_account_names(&self) -> bool {
+        true
+    }
+
     fn permissions(&self) -> &'static [Permission] {
         permissions()
     }

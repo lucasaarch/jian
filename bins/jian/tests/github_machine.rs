@@ -10,11 +10,11 @@ use axum::http::StatusCode;
 use axum::routing::post;
 use base64::Engine;
 use futures_util::future::BoxFuture;
+use jian::plugins::builtin_plugins;
 use jian_core::{MessagePart, MessageParts, ProviderKind, ThreadKind};
 use jian_llm::{EventStream, LlmError, Provider, Request};
 use jian_server::{
     AgentRunner, JobContext, JobHandler, MemoryEventBus, Model, ModelSource, Plugins, RUN_KIND,
-    builtin_plugins,
 };
 use jian_store::{
     AgentModel, ConnectorScope, Database, DatabaseSource, NewAgent, NewConnectorAccount, NewJob,
@@ -135,6 +135,7 @@ async fn run(
         .create_connector_account(
             &side.ctx,
             &NewConnectorAccount {
+                unique_name: false,
                 plugin: plugin.to_owned(),
                 kind: kind.to_owned(),
                 name: "Acme".to_owned(),

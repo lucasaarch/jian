@@ -187,6 +187,7 @@ async fn a_run_does_not_wait_for_an_mcp_server_to_list_its_tools_again() {
     let (service, url) = serve().await;
     let (reaches, other) = (bot(&db, a).await, bot(&db, a).await);
     let new = NewConnectorAccount {
+        unique_name: false,
         plugin: "mcp".to_owned(),
         kind: "server".to_owned(),
         name: "docs".to_owned(),

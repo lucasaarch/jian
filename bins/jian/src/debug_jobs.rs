@@ -77,7 +77,7 @@ mod tests {
             &(Arc::new(jian_exec::NoMachine) as Arc<dyn jian_exec::Executor>),
             None,
             None,
-            jian_server::Plugins::new(jian_server::builtin_plugins()),
+            jian_server::Plugins::new(crate::plugins::builtin_plugins()),
         )
         .kinds()
         {

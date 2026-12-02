@@ -3,8 +3,8 @@
 use futures_util::future::BoxFuture;
 use serde_json::Value;
 
-use crate::account::AccountRef;
-use crate::connect::{ConnectContext, ConnectFinish, ConnectStart, Started};
+use crate::account::{AccountRef, AgentId};
+use crate::connect::{ConnectContext, ConnectFinish, ConnectStart, NewAccount, Started};
 use crate::error::{PluginError, ToolError};
 use crate::host::AccountContext;
 use crate::host::ItemRef;
@@ -42,6 +42,17 @@ pub enum Readiness {
     Stale,
     /// The account's tools are not there without it.
     Missing,
+}
+
+/// What a plugin makes of a change to an account's settings: the settings to keep, and the agents
+/// they name, which the host checks exist and reach the account.
+#[derive(Clone, Debug, PartialEq)]
+pub struct AccountSettings {
+    /// The account's whole config after the change; a JSON object. Never a secret.
+    pub config: Value,
+    /// The agents the new settings refer to. The host refuses the change when one is not an
+    /// agent of the workspace or is not reached by the account.
+    pub agents: Vec<AgentId>,
 }
 
 /// A connector: one service Jian can reach for an agent, through accounts people add.
@@ -206,5 +217,46 @@ pub trait Plugin: Send + Sync {
         _ctx: &'a AccountContext<'a>,
     ) -> BoxFuture<'a, Result<Secret, ToolError>> {
         Box::pin(async { Err(ToolError::new("this plugin lends no credential")) })
+    }
+
+    /// Whether two accounts of this plugin may not share a name, whatever the capitals: the name
+    /// is what the agent uses to pick the account in a tool's name. The host enforces it when
+    /// accounts are made and renamed. The default allows repeats.
+    fn unique_account_names(&self) -> bool {
+        false
+    }
+
+    /// Whether the account's tools are read from its service (see [`prepare`](Self::prepare)), so
+    /// that a person may look at the list and choose which of them an agent gets.
+    fn service_tools(&self) -> bool {
+        false
+    }
+
+    /// Makes an account's settings from what a person changed: `patch` is the change as sent,
+    /// `current` the settings now. The plugin alone says which settings exist and what they may
+    /// hold; the host keeps what it returns and reads none of it. It does no IO. The default
+    /// answers [`PluginError::Unsupported`]: the plugin has no settings to change.
+    ///
+    /// # Errors
+    ///
+    /// A refusal in words for the person ([`HostError::Refused`]).
+    fn account_settings(
+        &self,
+        _current: &Value,
+        _patch: &Value,
+    ) -> Result<AccountSettings, PluginError> {
+        Err(PluginError::Unsupported)
+    }
+
+    /// Makes the account a person asked for by typing its settings (an address, a command), with
+    /// no sign-in to wait for. It does no IO and may refuse the settings. The host stores the
+    /// account and its secret, then tries it ([`prepare`](Self::prepare)) and removes it again
+    /// when that fails. The default answers [`PluginError::Unsupported`].
+    ///
+    /// # Errors
+    ///
+    /// A refusal in words for the person ([`HostError::Refused`]).
+    fn new_account(&self, _name: &str, _settings: &Value) -> Result<NewAccount, PluginError> {
+        Err(PluginError::Unsupported)
     }
 }

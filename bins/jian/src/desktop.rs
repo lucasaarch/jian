@@ -330,7 +330,7 @@ where
         chat.push_through(url.clone());
     }
     let ticking = CancellationToken::new();
-    let plugins = jian_server::Plugins::new(jian_server::builtin_plugins())
+    let plugins = jian_server::Plugins::new(crate::plugins::builtin_plugins())
         .refreshing(database, ticking.clone());
     let runner = JobRunner::start(
         database.clone(),
@@ -356,10 +356,15 @@ where
         tokio::spawn(async move { computer.look_after(until).await })
     });
     let ticker = tokio::spawn(jian_server::run_ticker(database.clone(), ticking.clone()));
-    let mut state = AppState::new(database.clone(), slots, closing.clone(), settings);
+    let mut state = AppState::new(
+        database.clone(),
+        slots,
+        closing.clone(),
+        settings,
+        // The same ones the runs get, so an account that was just tried is ready for its first run.
+        plugins,
+    );
     state.channels = chat;
-    // The same ones, so an account that was just tried is ready for its first run.
-    state.plugins = plugins;
     let channels = state.channels.clone();
     #[cfg(feature = "channels")]
     let reconciling = tokio::spawn({

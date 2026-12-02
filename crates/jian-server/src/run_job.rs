@@ -60,7 +60,7 @@ use crate::events::EventBus;
 use crate::guard::catching;
 use crate::objectives::objective_view;
 use crate::people_tools::{people_tools, stranger_tools};
-use crate::plugins::Plugins;
+use crate::plugin_tools::Plugins;
 use crate::runs::run_view;
 use crate::subagents::{report_back, subagent_view};
 use crate::working::{Ended, Left, Working};

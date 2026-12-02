@@ -1,6 +1,6 @@
 //! Where a plugin's outbound requests may go.
 //!
-//! A plugin sends to an address a person typed (an MCP server's URL). In the Cloud edition that
+//! A plugin sends to an address a person typed (a service's URL). In the Cloud edition that
 //! is a way to make our network call our own: the metadata service at 169.254.169.254, the
 //! database, another tenant's gateway. So there the destination must be a public address, and it
 //! is checked where it cannot be argued with:
@@ -14,8 +14,8 @@
 //!   request on to a private one;
 //! - the client uses no proxy, which would resolve names where this code cannot see.
 //!
-//! A build without the `multi-tenant` capability (local, self-hosted) allows everything: an MCP
-//! server on the same machine or the same LAN is the common case there, and the operator owns
+//! A build without the `multi-tenant` capability (local, self-hosted) allows everything: a service
+//! on the same machine or the same LAN is the common case there, and the operator owns
 //! the network.
 
 use std::net::{IpAddr, SocketAddr};

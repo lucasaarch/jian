@@ -35,7 +35,8 @@ use url::Url;
 use crate::auth::Principal;
 use crate::connector_accounts::view_of;
 use crate::http::{Refusal, not_found, refuse, require_owner, tenant_ctx};
-use crate::plugins::{scoped, send};
+use crate::plugin_host::send;
+use crate::plugin_tools::scoped;
 use crate::workspace::failure;
 use crate::{AppState, PublicUrl};
 
@@ -48,6 +49,7 @@ pub(crate) struct ServerConnect<'a> {
     ctx: &'a TenantCtx,
     plugin: &'a str,
     kinds: &'static [&'static str],
+    unique_names: bool,
     account_ref: &'a str,
     /// Who the account made is for: set at start, kept with the attempt, applied at finish.
     scope: ConnectorScope,
@@ -81,6 +83,7 @@ impl ConnectHost for ServerConnect<'_> {
                 .create_connector_account(
                     self.ctx,
                     &NewConnectorAccount {
+                        unique_name: self.unique_names,
                         plugin: self.plugin.to_owned(),
                         kind: new.kind,
                         name: new.name,
@@ -91,9 +94,8 @@ impl ConnectHost for ServerConnect<'_> {
                 )
                 .await
                 .map_err(|error| match error {
-                    jian_store::StoreError::InvalidWorkspace(why) => {
-                        HostError::Refused(why.to_owned())
-                    }
+                    jian_store::StoreError::InvalidWorkspace(why)
+                    | jian_store::StoreError::Conflict(why) => HostError::Refused(why.to_owned()),
                     other => failed(other),
                 })?;
             Ok(scoped(&account).account)
@@ -318,6 +320,7 @@ pub(crate) async fn start(
         ctx: &ctx,
         plugin: plugin.id(),
         kinds: plugin.kinds(),
+        unique_names: plugin.unique_account_names(),
         account_ref: &account_ref,
         scope: match body.scope {
             None | Some(ConnectorScopeView::Shared) => ConnectorScope::Shared,
@@ -371,6 +374,7 @@ pub(crate) async fn finish(
         ctx: &ctx,
         plugin: plugin.id(),
         kinds: plugin.kinds(),
+        unique_names: plugin.unique_account_names(),
         account_ref: &body.account_ref,
         scope: pending
             .agents
@@ -437,7 +441,7 @@ mod tests {
     fn a_loopback_return_to_is_ours_only_on_the_local_build() {
         let base = "https://jian.example.com";
         for return_to in [
-            "http://127.0.0.1:1/jian/mcp",
+            "http://127.0.0.1:1/jian/settings",
             "http://localhost:5173/x",
             "http://[::1]:9/x",
         ] {

@@ -25,8 +25,9 @@ pub enum McpTransportView {
     Stdio,
 }
 
-/// `POST /v1/mcp-servers`: add a server. It is tried before it is kept: one that cannot be reached
-/// or listed is refused with the reason.
+/// What a person types to add a server: sent as the `settings` of
+/// `POST /v1/plugins/mcp/accounts`, which tries it before it is kept and refuses one that cannot be
+/// reached or listed, with the reason.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[cfg_attr(feature = "ts-export", ts(export))]
 #[serde(rename_all = "camelCase")]

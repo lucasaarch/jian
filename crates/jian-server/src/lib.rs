@@ -96,8 +96,6 @@ mod llm_access;
 #[cfg(feature = "machines")]
 mod machine_exec;
 mod machine_tool;
-#[cfg(any(feature = "mcp-http", feature = "mcp-stdio"))]
-mod mcp_servers;
 mod memories;
 mod objectives;
 pub mod outbound;
@@ -105,11 +103,13 @@ pub mod outbound;
 mod panel;
 mod people_routes;
 mod people_tools;
+mod plugin_accounts;
 mod plugin_connect;
+mod plugin_host;
 mod plugin_items;
+mod plugin_tools;
 #[cfg(feature = "plugin-webhooks")]
 mod plugin_webhook;
-mod plugins;
 mod pointer;
 mod project_events;
 mod project_files;
@@ -184,12 +184,13 @@ pub use llm_access::{LlmAccess, PendingLogins};
 #[cfg(feature = "machines")]
 pub use machine_exec::AgentMachines;
 pub use people_tools::{TELL_CREATOR, people_tools, stranger_tools};
+pub use plugin_host::ServerHost;
+pub use plugin_tools::Plugins;
 #[cfg(feature = "plugin-webhooks")]
 pub use plugin_webhook::{
     DeliverError, Delivered, Delivery, MAX_DELIVERY_BODY, PLUGIN_WEBHOOK_KIND,
     PluginWebhookHandler, deliver,
 };
-pub use plugins::{Plugins, ServerHost, builtin_plugins};
 pub use public_url::{InvalidPublicUrl, PublicUrl};
 pub use rate::{Clock, Limit, ManualClock, MemoryRateLimiter, RateLimiter, SystemClock, Verdict};
 pub use run_job::{AgentRunner, RUN_KIND};
@@ -247,8 +248,7 @@ pub const ROUTES: &[&str] = &[
     "POST /v1/public/channels/{tenant}/{account}/webhook (no token; the provider's secret header; 401 for any other, 404 for an account not held here)",
     #[cfg(feature = "slack-events-api")]
     "POST /v1/public/slack/events (no token; Slack request signature; queued to workspace slot owner)",
-    #[cfg(any(feature = "mcp-http", feature = "mcp-stdio"))]
-    "POST /v1/mcp-servers (whoever is signed in)",
+    "POST /v1/plugins/{plugin}/accounts (owner only; the plugin tries the account before it is kept)",
     "POST /v1/plugins/{plugin}/connect (owner only; return_to must sit under the public URL)",
     "POST /v1/plugins/{plugin}/connect/finish (owner only; one-time account_ref, 404 once used or expired)",
     "POST /v1/plugins/{plugin}/threads (owner only; an account and agent of the home)",
@@ -424,7 +424,7 @@ pub struct Settings {
     /// How many public artifact links one network address may open, and how fast it earns them
     /// back: a link's token is a secret, so guessing one is slowed per address.
     pub public_per_address: Limit,
-    /// Where the gateway is on the internet: what a link it hands out (a Linear comment, a
+    /// Where the gateway is on the internet: what a link it hands out (a comment on an item, a
     /// channel's pairing page) points at.
     pub public_url: Option<PublicUrl>,
     /// The configured Slack app, when this build includes channel integrations.
@@ -520,20 +520,22 @@ pub struct AppState {
     /// What draws an artifact as PDF or PNG, which needs a browser. `None` where there is none:
     /// those two downloads answer 501.
     pub renderer: Option<Renderer>,
-    /// The plugins of this build, which a route uses to try an account before it keeps it.
+    /// The plugins this process carries, which a route uses to try an account before it keeps it.
     pub plugins: Plugins,
     /// The chat accounts this instance holds a connection for.
     pub channels: ChannelHub,
 }
 
 impl AppState {
-    /// A state with this process's own hub, bus and limiter, serving the slots `slots` says.
+    /// A state with this process's own hub, bus and limiter, serving the slots `slots` says, with
+    /// the plugins the composition root built: the server knows no plugin of its own.
     #[must_use]
     pub fn new(
         db: Arc<Database>,
         slots: SlotOwnership,
         shutdown: CancellationToken,
         settings: Settings,
+        plugins: Plugins,
     ) -> Self {
         Self {
             channels: ChannelHub::new(
@@ -553,7 +555,7 @@ impl AppState {
             llm: LlmAccess::default(),
             catalog: Arc::new(jian_skills::Catalog::core()),
             renderer: None,
-            plugins: Plugins::new(builtin_plugins()),
+            plugins,
         }
     }
 }
@@ -753,10 +755,10 @@ pub fn router_with(state: AppState, extra: Router<AppState>) -> Router {
             "/v1/channels/{id}/disconnect",
             post(channel_routes::disconnect),
         );
-    #[cfg(feature = "mcp-http")]
-    let small = small.route("/v1/mcp-servers", post(mcp_servers::create));
-    #[cfg(all(feature = "mcp-stdio", not(feature = "mcp-http")))]
-    let small = small.route("/v1/mcp-servers", post(mcp_servers::create));
+    let small = small.route(
+        "/v1/plugins/{plugin}/accounts",
+        post(plugin_accounts::create),
+    );
     let agent_records = Router::new()
         .route("/v1/agents", get(agents::list).post(agents::create))
         .route("/v1/agents/{id}", get(agents::get).patch(agents::update))

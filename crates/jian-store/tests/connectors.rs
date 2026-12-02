@@ -44,6 +44,7 @@ async fn account(
     db.create_connector_account(
         &side.ctx,
         &NewConnectorAccount {
+            unique_name: false,
             plugin: "echo".to_owned(),
             kind: "token".to_owned(),
             name: name.to_owned(),
@@ -307,6 +308,130 @@ async fn importing_the_old_mcp_servers_twice_writes_one_shared_account_and_one_s
             .unwrap()
             .expose(),
         TOKEN
+    );
+    test.stop().await;
+}
+
+fn named(plugin: &str, name: &str, unique_name: bool) -> NewConnectorAccount {
+    NewConnectorAccount {
+        unique_name,
+        plugin: plugin.to_owned(),
+        kind: "token".to_owned(),
+        name: name.to_owned(),
+        scope: ConnectorScope::Shared,
+        config: json!({}),
+    }
+}
+
+async fn make(
+    db: &Database,
+    side: &Side,
+    new: NewConnectorAccount,
+) -> Result<ConnectorAccount, StoreError> {
+    db.create_connector_account(&side.ctx, &new, None).await
+}
+
+#[tokio::test]
+async fn a_plugin_that_asks_for_unique_names_gets_them_and_others_may_repeat() {
+    let test = TestDb::start(env!("CARGO_TARGET_TMPDIR")).await;
+    let two = TwoTenants::seed(&test.db).await;
+    let db = &test.db;
+    let made = |side, plugin, name, unique| make(db, side, named(plugin, name, unique));
+
+    made(&two.a, "one", "Acme", true).await.unwrap();
+    assert!(matches!(
+        made(&two.a, "one", "ACME", true).await,
+        Err(StoreError::Conflict(_))
+    ));
+    // Another plugin's, another tenant's, and a plugin that does not ask: repeats are fine.
+    made(&two.a, "two", "Acme", true).await.unwrap();
+    made(&two.b, "one", "Acme", true).await.unwrap();
+    made(&two.a, "free", "docs", false).await.unwrap();
+    made(&two.a, "free", "docs", false).await.unwrap();
+
+    // A rename is checked against the plugin's other accounts, and not against itself.
+    let spare = made(&two.a, "one", "Spare", true).await.unwrap();
+    let rename = |name: &str| ConnectorAccountPatch {
+        name: Some(name.to_owned()),
+        unique_name: true,
+        ..Default::default()
+    };
+    assert!(matches!(
+        db.update_connector_account(&two.a.ctx, &spare.id, &rename("acme"))
+            .await,
+        Err(StoreError::Conflict(_))
+    ));
+    db.update_connector_account(&two.a.ctx, &spare.id, &rename("SPARE"))
+        .await
+        .unwrap()
+        .unwrap();
+
+    // Two requests for one new name at once: one wins, the other is a conflict.
+    let (x, y) = tokio::join!(
+        made(&two.a, "one", "Racer", true),
+        made(&two.a, "one", "racer", true)
+    );
+    assert_eq!(usize::from(x.is_ok()) + usize::from(y.is_ok()), 1);
+    test.stop().await;
+}
+
+#[tokio::test]
+async fn changes_to_an_accounts_settings_read_the_latest_and_take_turns() {
+    let test = TestDb::start(env!("CARGO_TARGET_TMPDIR")).await;
+    let side = TwoTenants::seed(&test.db).await.a;
+    let made = account(&test.db, &side, "keys", ConnectorScope::Shared).await;
+    let add = |key: &'static str| {
+        let (db, ctx, id) = (&test.db, &side.ctx, &made.id);
+        async move {
+            db.change_connector_config::<()>(ctx, id, |current| {
+                let mut next = current.clone();
+                next[key] = json!(true);
+                Ok(next)
+            })
+            .await
+            .unwrap()
+            .unwrap()
+            .unwrap()
+        }
+    };
+    tokio::join!(add("a"), add("b"), add("c"), add("d"));
+    let stored = test
+        .db
+        .connector_account(&side.ctx, &made.id)
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(
+        stored.config,
+        json!({ "a": true, "b": true, "c": true, "d": true })
+    );
+
+    // A refusal from the change leaves the settings as they were.
+    let refused = test
+        .db
+        .change_connector_config(&side.ctx, &made.id, |_| Err("no"))
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(refused.unwrap_err(), "no");
+    let after = test
+        .db
+        .connector_account(&side.ctx, &made.id)
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(after.config, stored.config);
+    // An account that is not there is nothing to change.
+    assert!(
+        test.db
+            .change_connector_config::<()>(
+                &side.ctx,
+                &ConnectorAccountId::new("cna_missing"),
+                |c| { Ok(c.clone()) }
+            )
+            .await
+            .unwrap()
+            .is_none()
     );
     test.stop().await;
 }

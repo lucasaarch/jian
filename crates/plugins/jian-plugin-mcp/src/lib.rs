@@ -47,10 +47,9 @@ use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::{Duration, Instant};
 
 use futures_util::future::BoxFuture;
-#[cfg(any(feature = "mcp-http", feature = "mcp-stdio"))]
-use jian_plugin_api::PluginError;
 use jian_plugin_api::{
-    AccountContext, AccountId, AccountRef, Permission, Plugin, Readiness, ToolDef, ToolError,
+    AccountContext, AccountId, AccountRef, HostError, NewAccount, Permission, Plugin, PluginError,
+    Readiness, ToolDef, ToolError,
 };
 #[cfg(feature = "mcp-http")]
 use jian_plugin_api::{ConnectContext, ConnectFinish, ConnectStart, Started};
@@ -221,6 +220,15 @@ impl McpPlugin {
             Err(PluginError::NoSecret) => Credentials::default(),
             Err(error) => return Err(error.into()),
         };
+        // The vault holds the other headers; the token an account borrows is added to what is
+        // read, and goes nowhere else.
+        #[cfg(any(feature = "mcp-http", feature = "mcp-stdio"))]
+        if let Some(token) = ctx.borrowed_token().await? {
+            credentials.headers.insert(
+                "Authorization".to_owned(),
+                format!("Bearer {}", token.expose()),
+            );
+        }
         #[cfg(feature = "mcp-http")]
         // Signed in with OAuth: the token, renewed first when it has lapsed.
         #[cfg(feature = "mcp-http")]
@@ -365,6 +373,21 @@ impl Plugin for McpPlugin {
         #[cfg(not(feature = "mcp-http"))]
         let permissions = &[Permission::Secret, Permission::SecretWrite];
         permissions
+    }
+
+    fn service_tools(&self) -> bool {
+        true
+    }
+
+    fn new_account(&self, name: &str, settings: &Value) -> Result<NewAccount, PluginError> {
+        let (config, secret) = account::from_settings(settings)
+            .map_err(|why| PluginError::Host(HostError::Refused(why)))?;
+        Ok(NewAccount {
+            name: name.to_owned(),
+            kind: "server".to_owned(),
+            config,
+            secret,
+        })
     }
 
     fn tools(&self, account: &AccountRef) -> Vec<ToolDef> {

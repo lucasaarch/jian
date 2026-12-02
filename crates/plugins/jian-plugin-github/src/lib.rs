@@ -49,8 +49,8 @@ use futures_util::future::BoxFuture;
 #[cfg(feature = "webhooks")]
 use jian_plugin_api::WebhookRequest;
 use jian_plugin_api::{
-    AccountContext, AccountRef, ActionDef, ActionOutcome, ActionRequest, ItemInfo, ItemRef,
-    MachineCommand, Permission, Plugin, Secret, ToolDef, ToolError,
+    AccountContext, AccountRef, AccountSettings, ActionDef, ActionOutcome, ActionRequest, ItemInfo,
+    ItemRef, MachineCommand, Permission, Plugin, PluginError, Secret, ToolDef, ToolError,
 };
 use serde_json::Value;
 use std::sync::Arc;
@@ -103,6 +103,19 @@ impl Plugin for GithubPlugin {
 
     fn permissions(&self) -> &'static [Permission] {
         permissions()
+    }
+
+    /// The name picks the installation in a tool's name (`github__<name>__...`).
+    fn unique_account_names(&self) -> bool {
+        true
+    }
+
+    fn account_settings(
+        &self,
+        current: &Value,
+        patch: &Value,
+    ) -> Result<AccountSettings, PluginError> {
+        account::changed_settings(current, patch)
     }
 
     fn tools(&self, _account: &AccountRef) -> Vec<ToolDef> {

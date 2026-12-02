@@ -76,8 +76,13 @@ export const setMcpTools = (
 export const createMcpServer = (
   gatewayUrl: string,
   made: CreateMcpServerRequest,
-): Promise<ConnectorAccountView> =>
-  request(gatewayUrl, '/v1/mcp-servers', { method: 'POST', body: JSON.stringify(made) });
+): Promise<ConnectorAccountView> => {
+  const { name, scope, ...settings } = made;
+  return request(gatewayUrl, `/v1/plugins/${PLUGIN}/accounts`, {
+    method: 'POST',
+    body: JSON.stringify({ name, scope, settings }),
+  });
+};
 
 export const updateMcpServer = (
   gatewayUrl: string,

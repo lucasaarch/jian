@@ -10,7 +10,8 @@ use jian_plugin_linear::{LINEAR_ID, oauth};
 use jian_store::{ConnectorAccount, Database, TenantCtx};
 use serde_json::{Value, json};
 
-use super::{PREPARE_TIMEOUT, Plugins, ServerHost, scoped};
+use crate::plugin_host::ServerHost;
+use crate::plugin_tools::{PREPARE_TIMEOUT, Plugins, scoped};
 
 const SLOW: &str = "Linear did not answer in time";
 

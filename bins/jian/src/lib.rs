@@ -7,3 +7,4 @@ pub mod debug_jobs;
 pub mod desktop;
 pub mod log;
 pub mod owner_token;
+pub mod plugins;

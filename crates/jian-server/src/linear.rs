@@ -78,6 +78,7 @@ pub(crate) async fn create(
         .create_connector_account(
             &ctx,
             &NewConnectorAccount {
+                unique_name: true,
                 plugin: LINEAR_ID.to_owned(),
                 kind: KIND_WORKSPACE.to_owned(),
                 name,

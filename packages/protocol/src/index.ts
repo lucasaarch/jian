@@ -68,6 +68,7 @@ export type { CreateLinearAccountRequest } from "./generated/CreateLinearAccount
 export type { CreateLinearThreadRequest } from "./generated/CreateLinearThreadRequest";
 export type { CreateMcpServerRequest } from "./generated/CreateMcpServerRequest";
 export type { CreatePersonRequest } from "./generated/CreatePersonRequest";
+export type { CreatePluginAccountRequest } from "./generated/CreatePluginAccountRequest";
 export type { CreateProjectRequest } from "./generated/CreateProjectRequest";
 export type { CreateProviderRequest } from "./generated/CreateProviderRequest";
 export type { CreateScheduleRequest } from "./generated/CreateScheduleRequest";
