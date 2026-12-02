@@ -1,9 +1,10 @@
-import type { GatewayMode } from '@jian/protocol';
+import type { AgentSummary, GatewayMode } from '@jian/protocol';
 import { contentPlace } from '../../lib/places';
 import { Pages } from '../shell/Pages';
 import { Sidebar, ToolbarItem } from '../shell/slots';
 import { GeneralPage } from './GeneralPage';
 import { MachinesPage } from './MachinesPage';
+import { McpPage } from './McpPage';
 import { ProvidersPage } from './ProvidersPage';
 import { SettingsNav } from './SettingsNav';
 import { SkillsPage } from './SkillsPage';
@@ -12,16 +13,20 @@ import { SkillsPage } from './SkillsPage';
 export const SettingsContent = ({
   gatewayUrl,
   mode,
+  agents,
   page,
 }: {
   gatewayUrl: string;
   mode: GatewayMode;
+  agents: AgentSummary[];
   page: string;
 }) =>
   page === 'providers' ? (
     <ProvidersPage gatewayUrl={gatewayUrl} />
   ) : page === 'skills' ? (
     <SkillsPage gatewayUrl={gatewayUrl} />
+  ) : page === 'mcp' ? (
+    <McpPage gatewayUrl={gatewayUrl} mode={mode} agents={agents} />
   ) : page === 'machines' && mode === 'server' ? (
     <MachinesPage gatewayUrl={gatewayUrl} />
   ) : (
@@ -32,12 +37,14 @@ export const SettingsContent = ({
 export function Settings({
   gatewayUrl,
   mode,
+  agents,
   page,
   onGo,
   onBack,
 }: {
   gatewayUrl: string;
   mode: GatewayMode;
+  agents: AgentSummary[];
   page: string;
   onGo: (page: string) => void;
   onBack: () => void;
@@ -51,7 +58,7 @@ export function Settings({
         <span className="pointer-events-none truncate text-[13px] text-muted">Settings</span>
       </ToolbarItem>
       <Pages place={contentPlace(`settings/${page}`, [])}>
-        <SettingsContent gatewayUrl={gatewayUrl} mode={mode} page={page} />
+        <SettingsContent gatewayUrl={gatewayUrl} mode={mode} agents={agents} page={page} />
       </Pages>
     </>
   );

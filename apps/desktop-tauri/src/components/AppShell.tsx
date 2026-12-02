@@ -95,7 +95,14 @@ export function AppShell({
 
   const content = () => {
     if (settingsOpen)
-      return <SettingsContent gatewayUrl={gatewayUrl} mode={mode} page={part ?? 'general'} />;
+      return (
+        <SettingsContent
+          gatewayUrl={gatewayUrl}
+          mode={mode}
+          agents={agents}
+          page={part ?? 'general'}
+        />
+      );
     if (artifactsOpen && part)
       return (
         <ArtifactStage
@@ -136,7 +143,9 @@ export function AppShell({
       return (
         <AgentPage
           gatewayUrl={gatewayUrl}
+          mode={mode}
           agent={selected}
+          agents={agents}
           onGo={(to) => configure(selected.id, to)}
           onArchived={() => navigation.go(agents.find(({ id }) => id !== selected.id)?.id ?? '')}
         />

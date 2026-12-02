@@ -5,6 +5,7 @@ import * as gateway from '../../platform/gatewayApi';
 import { listMachines } from '../../platform/machinesApi';
 import { useShellStore } from '../../stores/shellStore';
 import { useThemeStore } from '../../stores/themeStore';
+import { mira } from '../../storybook/settings';
 import { mockThreads } from '../../storybook/threads';
 import { Shell } from '../shell/Shell';
 import { Settings } from './Settings';
@@ -51,6 +52,7 @@ const meta = {
   args: {
     gatewayUrl: '',
     mode: 'local',
+    agents: [mira],
     page: 'general',
     onGo: fn(),
     onBack: fn(),

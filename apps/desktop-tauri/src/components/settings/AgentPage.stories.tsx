@@ -29,7 +29,14 @@ const meta = {
   title: 'Components/Settings/Agent Page',
   component: AgentPage,
   parameters: { layout: 'fullscreen' },
-  args: { gatewayUrl: '', agent: mira, onGo: fn(), onArchived: fn() },
+  args: {
+    gatewayUrl: '',
+    mode: 'local',
+    agent: mira,
+    agents: [mira, theo],
+    onGo: fn(),
+    onArchived: fn(),
+  },
   render: (args) => (
     <div className="flex h-dvh flex-col bg-canvas text-ink">
       <AgentPage {...args} />
