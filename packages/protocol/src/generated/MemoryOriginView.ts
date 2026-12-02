@@ -14,6 +14,6 @@ thread: string | null,
 kind: string, 
 /**
  * Who was there: `agent:<id>` or `external:<id>`. A memory written before a home had one
- * person may still name `member:<id>`; it means nothing now.
+ * person may still name `member:<id>`; that form is legacy-only and means nothing now.
  */
 participants: Array<string>, };

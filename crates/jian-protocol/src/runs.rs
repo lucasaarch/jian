@@ -1,5 +1,8 @@
 //! Runs of an agent in a thread: the JSON bodies of `/v1/threads/{id}/runs*` and what a client
-//! hears while a run works.
+//! hears while a run works. [`wake`] and [`subagents`] hold the held wake-ups and the child runs.
+
+pub mod subagents;
+pub mod wake;
 
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
