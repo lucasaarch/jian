@@ -19,7 +19,7 @@ export type Block =
       /** It is text and files: what else it held would be lost if it were written again. */
       plain: boolean;
     }
-  | { type: 'text'; id: string; text: string }
+  | { type: 'text'; id: string; text: string /** The agent that said it. */; agent?: string | null }
   | { type: 'tools'; id: string; uses: ToolUse[] }
   | { type: 'artifact'; id: string; work: ArtifactWork; working: boolean }
   | { type: 'subagent'; id: string; use: ToolUse; subagent: SubagentView }
@@ -92,7 +92,7 @@ export function blocksOf(
       continue;
     }
     const text = textOf(message);
-    if (text) add({ type: 'text', id, text });
+    if (text) add({ type: 'text', id, text, agent: author.id });
     for (const part of parts) {
       const use = part.type === 'toolCall' ? uses.get(part.id) : undefined;
       if (!use) continue;

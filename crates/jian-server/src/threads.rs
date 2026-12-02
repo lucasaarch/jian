@@ -17,7 +17,9 @@ use axum::extract::{Path, Query, State};
 use axum::http::StatusCode;
 use jian_core::ThreadKind;
 use jian_protocol::client::DeltaPayload;
-use jian_protocol::threads::{CreateThreadRequest, ThreadSummary, ThreadsPage};
+use jian_protocol::threads::{
+    AddThreadAgentRequest, CreateThreadRequest, RenameThreadRequest, ThreadSummary, ThreadsPage,
+};
 use jian_store::{AgentId, NewThread, ThreadId};
 use serde::Deserialize;
 
@@ -102,6 +104,115 @@ pub(crate) async fn get(
     Ok(Json(thread_view(&thread)))
 }
 
+/// `PATCH /v1/threads/{id}`: a group is renamed.
+pub(crate) async fn rename(
+    State(app): State<AppState>,
+    principal: Principal,
+    Path(id): Path<String>,
+    Json(body): Json<RenameThreadRequest>,
+) -> Result<Json<ThreadSummary>, Refusal> {
+    require_owner(&principal)?;
+    let ctx = tenant_ctx(&app, &principal.tenant).await?;
+    let thread = app
+        .db
+        .rename_group(&ctx, &ThreadId::new(id), &body.title)
+        .await
+        .map_err(|e| failure(&e))?
+        .ok_or_else(|| not_found("thread"))?;
+    let view = thread_view(&thread);
+    announce(&app, &ctx, DeltaPayload::ThreadUpdated(view.clone())).await;
+    Ok(Json(view))
+}
+
+/// `DELETE /v1/threads/{id}`: a group is put away: what was going on in it stops, and nothing new
+/// can start.
+pub(crate) async fn delete(
+    State(app): State<AppState>,
+    principal: Principal,
+    Path(id): Path<String>,
+) -> Result<StatusCode, Refusal> {
+    require_owner(&principal)?;
+    let ctx = tenant_ctx(&app, &principal.tenant).await?;
+    let thread_id = ThreadId::new(id);
+    let thread = app
+        .db
+        .archive_group(&ctx, &thread_id)
+        .await
+        .map_err(|e| failure(&e))?
+        .ok_or_else(|| not_found("thread"))?;
+    let runs = app
+        .db
+        .list_runs(&ctx, &thread_id, 100)
+        .await
+        .map_err(|e| failure(&e))?;
+    for run in runs.iter().filter(|run| !run.state.is_terminal()) {
+        if let Err(error) = app.db.request_run_stop(&ctx, &thread_id, &run.id).await {
+            tracing::warn!(%error, "could not stop a run of a group put away");
+        }
+    }
+    // `archived` tells every window to drop it.
+    announce(
+        &app,
+        &ctx,
+        DeltaPayload::ThreadUpdated(thread_view(&thread)),
+    )
+    .await;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+/// `POST /v1/threads/{id}/agents`: an agent joins a group.
+pub(crate) async fn add_agent(
+    State(app): State<AppState>,
+    principal: Principal,
+    Path(id): Path<String>,
+    Json(body): Json<AddThreadAgentRequest>,
+) -> Result<Json<ThreadSummary>, Refusal> {
+    require_owner(&principal)?;
+    let ctx = tenant_ctx(&app, &principal.tenant).await?;
+    let thread = app
+        .db
+        .add_group_agent(&ctx, &ThreadId::new(id), &AgentId::new(body.agent_id))
+        .await
+        .map_err(|e| failure(&e))?
+        .ok_or_else(|| not_found("thread or agent"))?;
+    let view = thread_view(&thread);
+    announce(&app, &ctx, DeltaPayload::ThreadUpdated(view.clone())).await;
+    Ok(Json(view))
+}
+
+/// `DELETE /v1/threads/{id}/agents/{agent_id}`: an agent leaves a group.
+pub(crate) async fn remove_agent(
+    State(app): State<AppState>,
+    principal: Principal,
+    Path((id, agent_id)): Path<(String, String)>,
+) -> Result<StatusCode, Refusal> {
+    require_owner(&principal)?;
+    let ctx = tenant_ctx(&app, &principal.tenant).await?;
+    let thread_id = ThreadId::new(id);
+    let gone = app
+        .db
+        .remove_group_agent(&ctx, &thread_id, &AgentId::new(agent_id))
+        .await
+        .map_err(|e| failure(&e))?;
+    if !gone {
+        return Err(not_found("agent in the thread"));
+    }
+    if let Some(thread) = app
+        .db
+        .thread(&ctx, &thread_id)
+        .await
+        .map_err(|e| failure(&e))?
+    {
+        announce(
+            &app,
+            &ctx,
+            DeltaPayload::ThreadUpdated(thread_view(&thread)),
+        )
+        .await;
+    }
+    Ok(StatusCode::NO_CONTENT)
+}
+
 /// The most bytes the body of a message route may have. A message may carry up to 64 KiB of text,
 /// which JSON escaping can double.
 const MAX_MESSAGE_BODY: usize = 160 * 1024;
@@ -110,7 +221,15 @@ const MAX_MESSAGE_BODY: usize = 160 * 1024;
 pub(crate) fn routes() -> Router<AppState> {
     let small = Router::new()
         .route("/v1/threads", routing::get(list).post(create))
-        .route("/v1/threads/{id}", routing::get(get))
+        .route(
+            "/v1/threads/{id}",
+            routing::get(get).patch(rename).delete(delete),
+        )
+        .route("/v1/threads/{id}/agents", routing::post(add_agent))
+        .route(
+            "/v1/threads/{id}/agents/{agent_id}",
+            routing::delete(remove_agent),
+        )
         .route(
             "/v1/threads/{id}/attachments/{attachment_id}",
             routing::get(attachments::download).delete(attachments::delete),

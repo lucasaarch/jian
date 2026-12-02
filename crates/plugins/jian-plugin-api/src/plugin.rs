@@ -4,7 +4,9 @@ use futures_util::future::BoxFuture;
 use serde_json::Value;
 
 use crate::account::{AccountRef, AgentId};
-use crate::connect::{ConnectContext, ConnectFinish, ConnectStart, NewAccount, Started};
+use crate::connect::{
+    ConnectContext, ConnectField, ConnectFinish, ConnectStart, NewAccount, Started,
+};
 use crate::error::{PluginError, ToolError};
 use crate::host::AccountContext;
 use crate::host::ItemRef;
@@ -55,6 +57,31 @@ pub struct AccountSettings {
     pub agents: Vec<AgentId>,
 }
 
+/// What a plugin shows of an account in its settings screen: nothing secret, and nothing the host
+/// reads.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct AccountDetails {
+    /// How the account is reached, as the plugin's own screen reads it (names of the credentials
+    /// it holds, never their values). The host passes it on untouched.
+    pub shown: Value,
+    /// The account is waiting for its person to sign in, so it cannot be tried yet.
+    pub needs_sign_in: bool,
+    /// Why the settings cannot be used at all, in words for the person.
+    pub broken: Option<String>,
+}
+
+/// An account as its person changed it: the plugin's whole settings and secret after the change.
+#[derive(Debug)]
+pub struct AccountEdit {
+    /// The account's whole config after the change; a JSON object. Never a secret.
+    pub config: Value,
+    /// The account's whole secret after the change; `None` removes it.
+    pub secret: Option<Secret>,
+    /// The host tries the account with the change and puts the old one back when it fails. `false`
+    /// for one that cannot be tried until its person signs in.
+    pub try_it: bool,
+}
+
 /// A connector: one service Jian can reach for an agent, through accounts people add.
 ///
 /// A plugin holds no per-account or per-run state: the same value serves every tenant and every
@@ -66,6 +93,18 @@ pub trait Plugin: Send + Sync {
 
     /// What people call it.
     fn name(&self) -> &'static str;
+
+    /// A sentence on what the plugin gives the agents, for the screen that lists plugins. The
+    /// default says nothing.
+    fn description(&self) -> &'static str {
+        ""
+    }
+
+    /// What a person fills in to connect it through the generic connect flow, so a screen can ask
+    /// for it. A plugin that is connected some other way (a sign-in on its own page) has none.
+    fn connect_fields(&self) -> Vec<ConnectField> {
+        Vec::new()
+    }
 
     /// The kinds of account it accepts (`oauth`, `token`, `app`), in the words it stores them.
     fn kinds(&self) -> &'static [&'static str];
@@ -88,6 +127,12 @@ pub trait Plugin: Send + Sync {
     /// default makes every run wait for it.
     fn readiness(&self, _account: &AccountRef) -> Readiness {
         Readiness::Missing
+    }
+
+    /// Why the last attempt to get the account ready failed, in words for the owner. It does no
+    /// IO and is `None` once an attempt worked (or none was made). The default has no memory.
+    fn last_problem(&self, _account: &AccountRef) -> Option<String> {
+        None
     }
 
     /// Gets ready for a run that starts now: reads from the service what [`tools`](Self::tools)
@@ -245,6 +290,30 @@ pub trait Plugin: Send + Sync {
         _current: &Value,
         _patch: &Value,
     ) -> Result<AccountSettings, PluginError> {
+        Err(PluginError::Unsupported)
+    }
+
+    /// What the plugin shows of `account` in its settings screen. `secret` is the account's, for a
+    /// plugin that reports which credentials are set. It does no IO. The default shows nothing.
+    fn account_details(&self, _account: &AccountRef, _secret: Option<&Secret>) -> AccountDetails {
+        AccountDetails::default()
+    }
+
+    /// Makes the change a person typed to an account: `settings` is the whole of what they typed
+    /// (as for [`new_account`](Self::new_account)), `current` and `secret` what the account holds
+    /// now, so a credential left blank keeps its value. It does no IO and may refuse. The default
+    /// answers [`PluginError::Unsupported`].
+    ///
+    /// # Errors
+    ///
+    /// A refusal in words for the person ([`HostError::Refused`](crate::HostError::Refused)).
+    fn edit_account(
+        &self,
+        _current: &AccountRef,
+        _secret: Option<&Secret>,
+        _name: &str,
+        _settings: &Value,
+    ) -> Result<AccountEdit, PluginError> {
         Err(PluginError::Unsupported)
     }
 

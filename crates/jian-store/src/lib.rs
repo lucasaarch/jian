@@ -132,6 +132,7 @@ mod devices;
 pub mod embedded;
 mod error;
 mod gate;
+mod groups;
 mod identity_links;
 mod imports;
 mod jobs;

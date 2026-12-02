@@ -65,7 +65,7 @@ pub(crate) async fn command<'a>(
         .is_some_and(|(owner, _)| owner.eq_ignore_ascii_case(&config.login));
     if !on_owner {
         return Err(GithubError::Input(format!(
-            "no GitHub installation this agent reaches is on the owner of {}",
+            "no GitHub account this agent reaches is on the owner of {}",
             request.repo
         )));
     }

@@ -37,7 +37,7 @@ export function McpPage({ gatewayUrl, mode }: { gatewayUrl: string; mode: Gatewa
           {servers && servers.length > 0 ? (
             <Group title="Servers">
               {servers.map((server) => (
-                <McpRow key={server.id} name={server.name} actions={flow.actionsOf(server)} />
+                <McpRow key={server.id} server={server} actions={flow.actionsOf(server)} />
               ))}
             </Group>
           ) : null}

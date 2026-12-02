@@ -7,4 +7,9 @@ export type StartRunRequest = {
 /**
  * The agent that answers; it must be in the thread.
  */
-agentId: string, };
+agentId: string, 
+/**
+ * The message to answer, by its `seq`. Without it, the newest one. Several agents asked about
+ * one message each pass it, or a second would answer the first one's reply. `compact` ignores it.
+ */
+answersSeq?: bigint, };

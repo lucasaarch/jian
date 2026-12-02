@@ -87,13 +87,12 @@ impl Plugins {
         self
     }
 
-    /// The plugin with this id, if this build carries it.
     /// The plugins this set carries.
-    #[cfg(feature = "plugin-webhooks")]
     pub(crate) fn registry(&self) -> &PluginRegistry {
         &self.registry
     }
 
+    /// The plugin with this id, if this build carries it.
     pub(crate) fn plugin(&self, id: &str) -> Option<&Arc<dyn Plugin>> {
         self.registry.get(id)
     }

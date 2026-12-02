@@ -21,6 +21,7 @@ pub mod machine;
 pub mod memories;
 pub mod objectives;
 pub mod people;
+pub mod plugins;
 pub mod projects;
 pub mod relay;
 pub mod runs;

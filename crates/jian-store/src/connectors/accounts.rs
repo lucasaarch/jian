@@ -318,6 +318,29 @@ impl Database {
         self.connector_account(ctx, id).await
     }
 
+    /// Replaces an account's settings and its secret together: a secret of `None` is removed. The
+    /// secret goes first, as when the account is made. `None` when there is no such account.
+    /// Calling it again with the old values is how a change that did not work is taken back.
+    pub async fn replace_connector(
+        &self,
+        ctx: &TenantCtx,
+        id: &ConnectorAccountId,
+        config: &Value,
+        secret: Option<&Secret>,
+    ) -> Result<Option<ConnectorAccount>, StoreError> {
+        if self.connector_account(ctx, id).await?.is_none() {
+            return Ok(None);
+        }
+        let owner = connector_secret_owner(id);
+        match secret {
+            Some(secret) => self.vault().put(ctx, &owner, secret).await?,
+            None => {
+                self.vault().discard(ctx, &owner).await?;
+            }
+        }
+        self.set_connector_config(ctx, id, config).await
+    }
+
     /// Deletes an account and its secret. `false` when there is no such account.
     pub async fn delete_connector_account(
         &self,

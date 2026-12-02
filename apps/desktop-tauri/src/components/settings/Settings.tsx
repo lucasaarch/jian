@@ -28,7 +28,7 @@ export const SettingsContent = ({
   ) : page === 'machines' && mode === 'server' ? (
     <MachinesPage gatewayUrl={gatewayUrl} />
   ) : (
-    <GeneralPage gatewayUrl={gatewayUrl} />
+    <GeneralPage />
   );
 
 /** The app's own settings, in the place of the agents and of what is said with them. */

@@ -37,6 +37,19 @@ pub async fn bearer<'a>(
     stale: Option<&str>,
 ) -> Result<Secret, GithubError> {
     let credentials = Credentials::read(&ctx.secret().await?)?;
+    if config.is_token() {
+        // A personal token does not lapse and cannot be renewed: a refused one means the person
+        // revoked it, and says so instead of asking for another.
+        return credentials
+            .token
+            .as_deref()
+            .filter(|token| Some(*token) != stale)
+            .map(Secret::new)
+            .ok_or_else(|| GithubError::Api {
+                status: 401,
+                message: "the token was refused; connect GitHub again".to_owned(),
+            });
+    }
     if let Some(token) = usable(&credentials, stale) {
         return Ok(Secret::new(token));
     }

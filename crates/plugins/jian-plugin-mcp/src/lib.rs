@@ -32,6 +32,7 @@ pub mod catalog;
 pub mod config;
 #[cfg(feature = "mcp-http")]
 mod connect;
+mod edit;
 pub mod error;
 #[cfg(feature = "mcp-http")]
 pub mod http;
@@ -48,8 +49,8 @@ use std::time::{Duration, Instant};
 
 use futures_util::future::BoxFuture;
 use jian_plugin_api::{
-    AccountContext, AccountId, AccountRef, HostError, NewAccount, Permission, Plugin, PluginError,
-    Readiness, ToolDef, ToolError,
+    AccountContext, AccountDetails, AccountEdit, AccountId, AccountRef, HostError, NewAccount,
+    Permission, Plugin, PluginError, Readiness, Secret, ToolDef, ToolError,
 };
 #[cfg(feature = "mcp-http")]
 use jian_plugin_api::{ConnectContext, ConnectFinish, ConnectStart, Started};
@@ -357,6 +358,24 @@ impl Plugin for McpPlugin {
         "MCP"
     }
 
+    fn description(&self) -> &'static str {
+        "Servers that give agents tools over the Model Context Protocol."
+    }
+
+    fn account_details(&self, account: &AccountRef, secret: Option<&Secret>) -> AccountDetails {
+        edit::details(account, secret)
+    }
+
+    fn edit_account(
+        &self,
+        current: &AccountRef,
+        secret: Option<&Secret>,
+        _name: &str,
+        settings: &Value,
+    ) -> Result<AccountEdit, PluginError> {
+        edit::edit(current, secret, settings)
+    }
+
     fn kinds(&self) -> &'static [&'static str] {
         // `server` is the kind the import of the old Jian's servers wrote.
         &["server"]
@@ -411,6 +430,16 @@ impl Plugin for McpPlugin {
             },
             _ => Readiness::Missing,
         }
+    }
+
+    fn last_problem(&self, account: &AccountRef) -> Option<String> {
+        let state = self.state(&account.id);
+        let failure = locked(&state.failure);
+        // A failure of other settings is not this account's: it was edited since.
+        failure
+            .as_ref()
+            .filter(|(_, config, _)| *config == account.config)
+            .map(|(_, _, why)| why.clone())
     }
 
     fn prepare<'a>(&'a self, ctx: &'a AccountContext<'a>) -> BoxFuture<'a, Result<(), String>> {

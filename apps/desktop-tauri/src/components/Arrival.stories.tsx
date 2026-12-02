@@ -18,7 +18,7 @@ const agent: AgentSummary = {
 const meta = {
   title: 'Components/Arrival',
   component: Arrival,
-  args: { agent, existing: false, onDone: fn() },
+  args: { agent, onDone: fn() },
   parameters: { layout: 'fullscreen' },
   decorators: [
     (Story) => (
@@ -40,5 +40,3 @@ export const New: Story = {
     await waitFor(() => expect(args.onDone).toHaveBeenCalledOnce(), { timeout: 8000 });
   },
 };
-
-export const Back: Story = { args: { existing: true } };

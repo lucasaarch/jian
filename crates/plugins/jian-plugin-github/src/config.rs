@@ -14,9 +14,12 @@ pub const DEFAULT_API_BASE: &str = "https://api.github.com";
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Config {
-    /// The GitHub App's id (a number, kept as text because that is how the JWT wants it).
+    /// The GitHub App's id (a number, kept as text because that is how the JWT wants it). Empty
+    /// for a personal access token, which has no App.
+    #[serde(default)]
     pub app_id: String,
-    /// The installation this account acts as.
+    /// The installation this account acts as. Zero for a personal access token.
+    #[serde(default)]
     pub installation_id: u64,
     /// The user or organization the installation is on. Which installation owns a repo is
     /// decided by this (see [`crate::account::owner_of`]).
@@ -42,6 +45,12 @@ impl Config {
         parsed.validated()
     }
 
+    /// Whether the account acts with a personal access token instead of an App installation.
+    #[must_use]
+    pub fn is_token(&self) -> bool {
+        self.app_id.is_empty()
+    }
+
     /// The same, when the values are usable: an http(s) base and a login that is a name.
     pub fn validated(mut self) -> Result<Self, GithubError> {
         let url = url::Url::parse(&self.api_base)
@@ -56,7 +65,7 @@ impl Config {
         }
         let trimmed = self.api_base.trim_end_matches('/').len();
         self.api_base.truncate(trimmed);
-        if self.app_id.is_empty() || !self.app_id.bytes().all(|b| b.is_ascii_digit()) {
+        if !self.app_id.bytes().all(|b| b.is_ascii_digit()) {
             return Err(GithubError::Config("the app id is a number"));
         }
         if !is_name(&self.login) {

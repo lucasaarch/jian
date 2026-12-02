@@ -1,7 +1,7 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
 import { expect, fn, mocked, screen, userEvent, waitFor, within } from 'storybook/test';
 import * as api from '../../platform/artifactsApi';
-import { mockArtifacts } from '../../storybook/artifacts';
+import { clickable, mockArtifacts } from '../../storybook/artifacts';
 import { FolderMenu } from './FolderMenu';
 
 let gateways = 0;
@@ -29,9 +29,18 @@ export default meta;
 type Story = StoryObj<typeof meta>;
 
 const choose = async (action: string) => {
-  await userEvent.click(screen.getByRole('button', { name: 'More about Work' }));
-  await waitFor(() => expect(screen.getByRole('menuitem', { name: action })).toBeVisible());
-  await userEvent.click(screen.getByRole('menuitem', { name: action }));
+  const more = screen.getByRole('button', { name: 'More about Work' });
+  await clickable(more);
+  await userEvent.click(more);
+  // The item is read again with its ancestors: a menu that is still closing holds the page.
+  const item = await waitFor(() => {
+    const found = screen.getByRole('menuitem', { name: action });
+    expect(found).toBeVisible();
+    for (let part: Element | null = found; part; part = part.parentElement)
+      expect(getComputedStyle(part).pointerEvents).not.toBe('none');
+    return found;
+  });
+  await userEvent.click(item);
   return screen.findByRole('dialog');
 };
 

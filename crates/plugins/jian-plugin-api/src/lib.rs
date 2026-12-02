@@ -46,7 +46,8 @@ mod tool;
 
 pub use account::{AccountId, AccountRef, AgentId, Choice, Scope, ScopedAccount};
 pub use connect::{
-    ConnectContext, ConnectFinish, ConnectHost, ConnectStart, NewAccount, PendingConnect, Started,
+    ConnectContext, ConnectField, ConnectFinish, ConnectHost, ConnectStart, NewAccount,
+    PendingConnect, Started,
 };
 pub use error::{HostError, PluginError, ToolError};
 pub use host::{
@@ -55,7 +56,7 @@ pub use host::{
 };
 pub use item::{ActionDef, ActionOutcome, ActionRequest, ItemInfo};
 pub use machine::{MACHINE_CHECK_KEY, MachineCommand};
-pub use plugin::{AccountSettings, Permission, Plugin, Readiness};
+pub use plugin::{AccountDetails, AccountEdit, AccountSettings, Permission, Plugin, Readiness};
 pub use registry::{MAX_TOOL_NAME_CHARS, PluginRegistry, ResolvedTool, shadows};
 #[cfg(feature = "webhook-routes")]
 pub use route::{HttpMethod, RouteDef, Verification, WebhookRequest};

@@ -35,6 +35,7 @@ pub(crate) fn thread_view(thread: &Thread) -> ThreadSummary {
         last_message_at: thread.last_message_at.clone(),
         parent_thread_id: thread.parent.as_ref().map(ToString::to_string),
         agents: thread.agents.iter().map(ToString::to_string).collect(),
+        archived: thread.archived.then_some(true),
     }
 }
 

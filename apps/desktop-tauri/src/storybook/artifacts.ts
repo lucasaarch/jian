@@ -1,6 +1,13 @@
 import type { ArtifactDetail, ArtifactFolderView, ArtifactView } from '@jian/protocol';
-import { mocked } from 'storybook/test';
+import { expect, mocked, waitFor } from 'storybook/test';
 import * as api from '../platform/artifactsApi';
+
+/** A dialog that is closing still holds the page: nothing under it takes a click until it is gone. */
+export const clickable = (target: Element) =>
+  waitFor(() => {
+    for (let part: Element | null = target; part; part = part.parentElement)
+      expect(getComputedStyle(part).pointerEvents).not.toBe('none');
+  });
 
 /** The stories' own server has the page artifacts are drawn in, where a gateway would. */
 export const FRAMES = window.location.origin;

@@ -127,6 +127,11 @@ pub struct ThreadSummary {
     pub parent_thread_id: Option<String>,
     /// The ids of the agents in it, in the order they joined.
     pub agents: Vec<String>,
+    /// `true` once a group was put away; only the event that tells of it says so, since no read
+    /// finds it after. Left out otherwise.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts-export", ts(optional))]
+    pub archived: Option<bool>,
 }
 
 /// `GET /v1/threads` and `GET /v1/agents/{id}/threads`: the home's threads, newest first.
@@ -153,6 +158,24 @@ pub struct CreateThreadRequest {
     /// The agents' ids.
     #[serde(default)]
     pub agents: Vec<String>,
+}
+
+/// `PATCH /v1/threads/{id}`: a group's new name.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[cfg_attr(feature = "ts-export", ts(export))]
+#[serde(rename_all = "camelCase")]
+pub struct RenameThreadRequest {
+    /// The name; never empty.
+    pub title: String,
+}
+
+/// `POST /v1/threads/{id}/agents`: an agent joins a group.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[cfg_attr(feature = "ts-export", ts(export))]
+#[serde(rename_all = "camelCase")]
+pub struct AddThreadAgentRequest {
+    /// The agent's id.
+    pub agent_id: String,
 }
 
 /// One part of a message.

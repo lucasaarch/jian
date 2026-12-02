@@ -2,7 +2,14 @@ import type { AgentConnectorView } from '@jian/protocol';
 import type { Meta, StoryObj } from '@storybook/react-vite';
 import { expect, fn, mocked, screen, userEvent, waitFor, within } from 'storybook/test';
 import * as api from '../../platform/mcpApi';
-import { agentServer, miraServers, offeredTools, server } from '../../storybook/mcp';
+import {
+  agentServer,
+  manyTools,
+  mcpServer,
+  miraServers,
+  offeredTools,
+  server,
+} from '../../storybook/mcp';
 import { choose, closed, mira, PageRoom } from '../../storybook/settings';
 import { mockThreads } from '../../storybook/threads';
 import { AgentMcpPage } from './AgentMcpPage';
@@ -33,6 +40,11 @@ const meta = {
       held = held.map((one) => (one.id === id ? { ...one, enabled } : one));
       return agentServer({ enabled });
     });
+    // Which of them sign in is read from how the gateway describes them.
+    mocked(api.listMcpServers).mockResolvedValue([
+      mcpServer({ id: 'account-wiki-mira', name: 'Wiki', auth: 'headers' }),
+      mcpServer({ id: 'account-notes-mira', name: 'Notes', auth: 'oauth' }),
+    ]);
     mocked(api.listMcpTools).mockResolvedValue({ items: offeredTools });
     mocked(api.setMcpTools).mockReset();
     mocked(api.setMcpTools).mockImplementation(async (_url, _agent, id, tools) => {
@@ -99,7 +111,7 @@ export const StaysOffWhenNotKept: Story = {
   },
 };
 
-/** The workspace's has one thing to do, choose its tools; the agent's own has all four. */
+/** The workspace's has one thing to do, choose its tools; the agent's own has all four, but only a server that signs in has Sign in. */
 export const Menus: Story = {
   play: async () => {
     const items = async (name: string) => {
@@ -116,6 +128,16 @@ export const Menus: Story = {
       'Sign in',
       'Delete',
     ]);
+    await userEvent.keyboard('{Escape}');
+    await waitFor(() => expect(screen.queryByRole('menu')).toBeNull());
+    // The workspace's Wiki is listed too; its own comes second.
+    const wikis = await screen.findAllByRole('button', { name: 'More about Wiki' });
+    await userEvent.click(wikis[1]);
+    await expect((await screen.findAllByRole('menuitem')).map((item) => item.textContent)).toEqual([
+      'Edit',
+      'Choose tools',
+      'Delete',
+    ]);
   },
 };
 
@@ -126,9 +148,9 @@ export const ChoosesTools: Story = {
     const dialog = await screen.findByRole('dialog');
     await expect(await within(dialog).findByText('lookup')).toBeVisible();
     await expect(within(dialog).getByText(/Finds pages that match/)).toBeVisible();
-    await expect(within(dialog).getByRole('switch', { name: 'All tools' })).toBeChecked();
+    await expect(within(dialog).getByText('3 of 3 on')).toBeVisible();
     await userEvent.click(within(dialog).getByRole('switch', { name: 'write' }));
-    await expect(within(dialog).getByRole('switch', { name: 'All tools' })).not.toBeChecked();
+    await expect(within(dialog).getByText('2 of 3 on')).toBeVisible();
     await userEvent.click(within(dialog).getByRole('button', { name: 'Save' }));
     await waitFor(() =>
       expect(api.setMcpTools).toHaveBeenCalledWith(args.gatewayUrl, mira.id, 'account-docs', [
@@ -154,8 +176,8 @@ export const BackToAllTools: Story = {
       expect(within(dialog).getByRole('switch', { name: 'lookup' })).toBeChecked(),
     );
     await expect(within(dialog).getByRole('switch', { name: 'write' })).not.toBeChecked();
-    await expect(within(dialog).getByRole('switch', { name: 'All tools' })).not.toBeChecked();
-    await userEvent.click(within(dialog).getByRole('switch', { name: 'All tools' }));
+    await expect(within(dialog).getByText('2 of 3 on')).toBeVisible();
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Turn all on' }));
     await userEvent.click(within(dialog).getByRole('button', { name: 'Save' }));
     await waitFor(() =>
       expect(api.setMcpTools).toHaveBeenCalledWith(
@@ -168,14 +190,74 @@ export const BackToAllTools: Story = {
   },
 };
 
-/** None at all is the switch's to say. */
+/** None at all is the server switch's to say. */
 export const NoToolsNeedsTheSwitch: Story = {
   play: async () => {
     await choose('Docs', 'Choose tools');
     const dialog = await screen.findByRole('dialog');
-    await userEvent.click(await within(dialog).findByRole('switch', { name: 'All tools' }));
+    await userEvent.click(await within(dialog).findByRole('button', { name: 'Turn all off' }));
     await expect(within(dialog).getByText(/switch the server off/)).toBeVisible();
     await expect(within(dialog).getByRole('button', { name: 'Save' })).toBeDisabled();
+  },
+};
+
+/** A server with many tools: search narrows the list, and all / none apply to what is shown. */
+export const ManyTools: Story = {
+  beforeEach: () => {
+    mocked(api.listMcpTools).mockResolvedValue({ items: manyTools(120) });
+  },
+  play: async ({ args }) => {
+    await choose('Docs', 'Choose tools');
+    const dialog = await screen.findByRole('dialog');
+    await expect(await within(dialog).findByText('120 of 120 on')).toBeVisible();
+    // The list scrolls in a box of its own, so the buttons stay in reach.
+    const list = within(dialog).getByRole('list', { name: 'Tools' });
+    await expect(list.scrollHeight).toBeGreaterThan(list.clientHeight);
+    const search = within(dialog).getByRole('searchbox', { name: 'Search tools' });
+    await waitFor(() => expect(search).toHaveFocus());
+    // The description is searched too: every fifth tool finds records.
+    await userEvent.type(search, 'finds');
+    await expect(await within(dialog).findByText(/120 of 120 on . 24 shown/)).toBeVisible();
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Turn shown off' }));
+    await expect(within(dialog).getByText(/96 of 120 on . 24 shown/)).toBeVisible();
+    await userEvent.clear(search);
+    await expect(within(dialog).getByText('96 of 120 on')).toBeVisible();
+    await expect(within(dialog).getByRole('switch', { name: 'tool_001' })).not.toBeChecked();
+    await expect(within(dialog).getByRole('switch', { name: 'tool_002' })).toBeChecked();
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Save' }));
+    await waitFor(() =>
+      expect(api.setMcpTools).toHaveBeenCalledWith(
+        args.gatewayUrl,
+        mira.id,
+        'account-docs',
+        expect.arrayContaining(['tool_002']),
+      ),
+    );
+    const sent = mocked(api.setMcpTools).mock.calls.at(-1)?.[3] ?? [];
+    await expect(sent).toHaveLength(96);
+    await expect(sent).not.toContain('tool_001');
+  },
+};
+
+/** A search with no match says so, and offers nothing to turn on. */
+export const NoToolMatches: Story = {
+  play: async () => {
+    await choose('Docs', 'Choose tools');
+    const dialog = await screen.findByRole('dialog');
+    await userEvent.type(
+      await within(dialog).findByRole('searchbox', { name: 'Search tools' }),
+      'zzz',
+    );
+    await expect(within(dialog).getByText('No tool matches "zzz".')).toBeVisible();
+    await expect(within(dialog).getByRole('button', { name: 'Turn shown on' })).toBeDisabled();
+  },
+};
+
+/** Every row of the agent's list has the plug of the Settings list. */
+export const RowsHaveTheMcpIcon: Story = {
+  play: async () => {
+    const row = (await screen.findByText('Docs')).closest('.group\\/row') as HTMLElement;
+    await expect(row.querySelector('svg.lucide-plug')).not.toBeNull();
   },
 };
 

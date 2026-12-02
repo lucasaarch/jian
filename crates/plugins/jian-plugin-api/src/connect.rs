@@ -14,6 +14,26 @@ use crate::host::{HttpRequest, HttpResponse};
 use crate::plugin::Permission;
 use crate::secret::Secret;
 
+/// One thing a person fills in to connect: the plugin declares these
+/// ([`Plugin::connect_fields`](crate::Plugin::connect_fields)) and a screen draws them without
+/// knowing the plugin. The answers arrive as [`ConnectStart::settings`], an object keyed by
+/// [`key`](Self::key).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ConnectField {
+    /// The key of the answer in the settings.
+    pub key: &'static str,
+    /// What the person reads beside the field.
+    pub label: &'static str,
+    /// A credential: drawn hidden, and never shown again once kept.
+    pub secret: bool,
+    /// The person may leave it empty.
+    pub optional: bool,
+    /// A sentence of help under the field.
+    pub help: &'static str,
+    /// Where the person can get what the field asks for, when there is a page for it.
+    pub help_url: Option<&'static str>,
+}
+
 /// What the gateway tells a plugin when a person starts connecting.
 #[derive(Clone, Debug)]
 pub struct ConnectStart {

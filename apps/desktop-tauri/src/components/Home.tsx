@@ -10,24 +10,21 @@ import { Welcome, type WelcomeProps } from './Welcome';
 type Phase =
   | { name: 'welcome' }
   | { name: 'creating'; from: string }
-  | { name: 'arrival'; agent: AgentSummary; existing: boolean }
+  | { name: 'arrival'; agent: AgentSummary }
   | { name: 'shell'; place?: string; entering: boolean };
 
 export interface HomeProps extends Omit<WelcomeProps, 'onComplete'> {
-  welcomeCompleted: boolean;
-  onWelcomeCompleted: () => void;
+  agents: AgentSummary[];
 }
 
 /**
- * The welcome, the agent's arrival and the shell, and from the shell the making of another agent,
+ * The welcome while there is no agent, the agent's arrival and the shell, and from the shell the making of another agent,
  * which arrives as the first one did. The phase is decided once, when the setup is first known:
  * creating an agent refreshes the setup, and that must not skip the arrival.
  */
-export function Home({ welcomeCompleted, onWelcomeCompleted, ...welcome }: HomeProps) {
+export function Home({ agents, ...creation }: HomeProps) {
   const [phase, setPhase] = useState<Phase>(() =>
-    welcomeCompleted && welcome.agents.length > 0
-      ? { name: 'shell', entering: false }
-      : { name: 'welcome' },
+    agents.length > 0 ? { name: 'shell', entering: false } : { name: 'welcome' },
   );
   // An agent's face and name travel from phase to phase of one act, from where it is made to where
   // it lives. Another act is of another agent, and theirs do not become one another.
@@ -36,7 +33,6 @@ export function Home({ welcomeCompleted, onWelcomeCompleted, ...welcome }: HomeP
     setAct((current) => current + 1);
     setPhase(next);
   };
-  const { agents, ...creation } = welcome;
 
   return (
     <AnimatePresence>
@@ -44,32 +40,25 @@ export function Home({ welcomeCompleted, onWelcomeCompleted, ...welcome }: HomeP
         <LayoutGroup id={String(act)}>
           {phase.name === 'welcome' ? (
             <Stage>
-              <Welcome
-                {...welcome}
-                onComplete={(agent, existing) => {
-                  onWelcomeCompleted();
-                  setPhase({ name: 'arrival', agent, existing });
-                }}
-              />
+              <Welcome {...creation} onComplete={(agent) => setPhase({ name: 'arrival', agent })} />
             </Stage>
           ) : phase.name === 'creating' ? (
             <Stage>
               <NewAgent
                 {...creation}
-                onComplete={(agent) => setPhase({ name: 'arrival', agent, existing: false })}
+                onComplete={(agent) => setPhase({ name: 'arrival', agent })}
                 onCancel={() => begin({ name: 'shell', place: phase.from, entering: false })}
               />
             </Stage>
           ) : phase.name === 'arrival' ? (
             <Arrival
               agent={phase.agent}
-              existing={phase.existing}
               onDone={() => setPhase({ name: 'shell', place: phase.agent.id, entering: true })}
             />
           ) : (
             <AppShell
-              mode={welcome.mode}
-              gatewayUrl={welcome.gatewayUrl}
+              mode={creation.mode}
+              gatewayUrl={creation.gatewayUrl}
               agents={agents}
               initialPlace={phase.place}
               entering={phase.entering}

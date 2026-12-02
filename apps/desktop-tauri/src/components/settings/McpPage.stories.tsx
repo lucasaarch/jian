@@ -1,14 +1,14 @@
-import type { ConnectorAccountView } from '@jian/protocol';
 import type { Meta, StoryObj } from '@storybook/react-vite';
 import { expect, mocked, screen, userEvent, waitFor, within } from 'storybook/test';
+import type { McpServerView } from '../../lib/mcpServer';
 import * as api from '../../platform/mcpApi';
-import { server, workspaceServers } from '../../storybook/mcp';
+import { mcpServer, workspaceServers } from '../../storybook/mcp';
 import { choose, closed, mira, PageRoom, refusal } from '../../storybook/settings';
 import { mockThreads } from '../../storybook/threads';
 import { McpPage } from './McpPage';
 
 let gateways = 0;
-let held: ConnectorAccountView[] = [];
+let held: McpServerView[] = [];
 
 const meta = {
   title: 'Components/Settings/Mcp Page',
@@ -29,7 +29,7 @@ const meta = {
     // Mira's own is listed by the gateway too, and is not for this page.
     held = [
       ...workspaceServers(),
-      server({
+      mcpServer({
         id: 'account-wiki-mira',
         name: 'Wiki',
         scope: { type: 'agents', agents: [mira.id] },
@@ -38,12 +38,16 @@ const meta = {
     mocked(api.listMcpServers).mockImplementation(async () => held);
     mocked(api.createMcpServer).mockReset();
     mocked(api.createMcpServer).mockImplementation(async (_url, made) => {
-      const added = server({ id: 'account-new', name: made.name, scope: made.scope ?? undefined });
+      const added = mcpServer({
+        id: 'account-new',
+        name: made.name,
+        scope: made.scope ?? undefined,
+      });
       held = [...held, added];
       return added;
     });
     mocked(api.updateMcpServer).mockReset();
-    mocked(api.updateMcpServer).mockImplementation(async () => server());
+    mocked(api.updateMcpServer).mockImplementation(async () => mcpServer());
     mocked(api.deleteMcpServer).mockReset();
     mocked(api.deleteMcpServer).mockImplementation(async (_url, id) => {
       held = held.filter((one) => one.id !== id);
@@ -83,33 +87,71 @@ export const Failed: Story = {
   },
 };
 
-/** What somebody else made is listed, and has no menu. */
-export const NotManaged: Story = {
+const typeIn = async (dialog: HTMLElement, name: string, text: string) =>
+  userEvent.type(within(dialog).getByRole('textbox', { name }), text);
+
+/** Each server says whether it works, and what it offers. */
+export const ShowsStatus: Story = {
   beforeEach: () => {
-    held = [server()];
+    held = [
+      mcpServer(),
+      mcpServer({ id: 'one', name: 'One', toolCount: 1 }),
+      mcpServer({ id: 'wait', name: 'Wait', status: 'checking', toolCount: null }),
+      mcpServer({
+        id: 'sign',
+        name: 'Sign',
+        status: 'needsSignIn',
+        toolCount: null,
+        auth: 'oauth',
+      }),
+      mcpServer({
+        id: 'down',
+        name: 'Down',
+        status: 'failed',
+        toolCount: null,
+        problem: 'could not reach the MCP server',
+      }),
+    ];
   },
   play: async () => {
-    await expect(await screen.findByText('Docs')).toBeVisible();
-    await expect(screen.queryByRole('button', { name: 'More about Docs' })).toBeNull();
+    const row = async (name: string) =>
+      within((await screen.findByText(name)).closest('.group\\/row') as HTMLElement);
+    await expect((await row('Docs')).getByText('Connected')).toBeVisible();
+    await expect((await row('Docs')).getByText('3 tools')).toBeVisible();
+    await expect((await row('One')).getByText('1 tool')).toBeVisible();
+    await expect((await row('Wait')).getByText('Checking…')).toBeVisible();
+    await expect((await row('Sign')).getByText('Needs sign-in')).toBeVisible();
+    await expect((await row('Down')).getByText('Not connected')).toBeVisible();
+    await expect((await row('Down')).getByText('could not reach the MCP server')).toBeVisible();
   },
 };
 
+/** The Add button waits until the form is valid; a problem is told once the field was visited. */
 export const Adds: Story = {
   play: async ({ args }) => {
     await userEvent.click(await screen.findByRole('button', { name: /Add a server/ }));
     const dialog = await screen.findByRole('dialog');
-    await userEvent.click(within(dialog).getByRole('button', { name: 'Add' }));
-    await expect(await within(dialog).findByRole('alert')).toHaveTextContent('Give it a name.');
-    await userEvent.type(within(dialog).getByRole('textbox', { name: 'Name' }), 'Wiki');
-    await userEvent.type(
-      within(dialog).getByRole('textbox', { name: 'Address' }),
-      'https://mcp.example.com/mcp',
+    await waitFor(() =>
+      expect(within(dialog).getByRole('textbox', { name: 'Name' })).toHaveFocus(),
     );
-    await userEvent.click(within(dialog).getByRole('button', { name: 'Add' }));
+    const add = within(dialog).getByRole('button', { name: 'Add' });
+    await expect(add).toBeDisabled();
+    await userEvent.tab();
+    await expect(await within(dialog).findByRole('alert')).toHaveTextContent('Give it a name.');
+    await typeIn(dialog, 'Name', 'Wiki');
+    await typeIn(dialog, 'Address', 'https://mcp.example.com/mcp');
+    await expect(add).toBeEnabled();
+    await userEvent.type(within(dialog).getByRole('textbox', { name: 'Address' }), '{Enter}');
     await waitFor(() =>
       expect(api.createMcpServer).toHaveBeenCalledWith(
         args.gatewayUrl,
-        expect.objectContaining({ name: 'Wiki', transport: 'http', scope: { type: 'shared' } }),
+        expect.objectContaining({
+          name: 'Wiki',
+          transport: 'http',
+          oauth: false,
+          headers: {},
+          scope: { type: 'shared' },
+        }),
       ),
     );
     await closed();
@@ -117,7 +159,7 @@ export const Adds: Story = {
   },
 };
 
-/** The gateway tries a server before it keeps it, and says why it will not. */
+/** The gateway tries a server before it keeps it, and says why it will not, in the dialog. */
 export const Refused: Story = {
   beforeEach: () => {
     mocked(api.createMcpServer).mockRejectedValue(refusal(422, 'The server did not answer.'));
@@ -125,15 +167,121 @@ export const Refused: Story = {
   play: async () => {
     await userEvent.click(await screen.findByRole('button', { name: /Add a server/ }));
     const dialog = await screen.findByRole('dialog');
-    await userEvent.type(within(dialog).getByRole('textbox', { name: 'Name' }), 'Wiki');
+    await typeIn(dialog, 'Name', 'Wiki');
+    await typeIn(dialog, 'Address', 'https://mcp.example.com/mcp');
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Add' }));
+    await expect(await within(dialog).findByText('The server did not answer.')).toBeVisible();
+    await expect(dialog).toBeVisible();
+    // Typing on is a new try: what was said of the last one goes.
+    await typeIn(dialog, 'Name', '2');
+    await waitFor(() =>
+      expect(within(dialog).queryByText('The server did not answer.')).toBeNull(),
+    );
+  },
+};
+
+/** Escape leaves without adding anything. */
+export const Cancels: Story = {
+  play: async () => {
+    await userEvent.click(await screen.findByRole('button', { name: /Add a server/ }));
+    await screen.findByRole('dialog');
+    await userEvent.keyboard('{Escape}');
+    await closed();
+    await expect(api.createMcpServer).not.toHaveBeenCalled();
+  },
+};
+
+/** Headers are rows of a name and a masked value, which can be shown, and added and removed. */
+export const AddsWithHeaders: Story = {
+  play: async ({ args }) => {
+    await userEvent.click(await screen.findByRole('button', { name: /Add a server/ }));
+    const dialog = await screen.findByRole('dialog');
+    await typeIn(dialog, 'Name', 'Wiki');
+    await typeIn(dialog, 'Address', 'https://mcp.example.com/mcp');
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Headers' }));
+    const add = within(dialog).getByRole('button', { name: 'Add' });
+    await expect(add).toBeDisabled();
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Add header' }));
+    const name = within(dialog).getByRole('textbox', { name: 'Name of header new' });
+    await waitFor(() => expect(name).toHaveFocus());
+    await userEvent.type(name, 'Authorization');
+    const value = within(dialog).getByLabelText('Value of header Authorization');
+    await expect(value).toHaveAttribute('type', 'password');
+    await userEvent.type(value, 'Bearer sk-synthetic');
+    await userEvent.click(
+      within(dialog).getByRole('button', { name: 'Show the value of header Authorization' }),
+    );
+    await expect(value).toHaveAttribute('type', 'text');
+    // A second one, left half done, stops it; removing it lets it go on.
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Add header' }));
     await userEvent.type(
-      within(dialog).getByRole('textbox', { name: 'Address' }),
-      'https://mcp.example.com/mcp',
+      within(dialog).getByRole('textbox', { name: 'Name of header new' }),
+      'X-Team',
+    );
+    await expect(add).toBeDisabled();
+    await expect(await within(dialog).findByText('Give X-Team a value.')).toBeVisible();
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Remove header X-Team' }));
+    await userEvent.click(add);
+    await waitFor(() =>
+      expect(api.createMcpServer).toHaveBeenCalledWith(
+        args.gatewayUrl,
+        expect.objectContaining({
+          headers: { Authorization: 'Bearer sk-synthetic' },
+          oauth: false,
+        }),
+      ),
+    );
+  },
+};
+
+/** OAuth is a choice of its own: no headers, and the sign-in follows. */
+export const AddsWithOauth: Story = {
+  play: async ({ args }) => {
+    await userEvent.click(await screen.findByRole('button', { name: /Add a server/ }));
+    const dialog = await screen.findByRole('dialog');
+    await typeIn(dialog, 'Name', 'Wiki');
+    await typeIn(dialog, 'Address', 'https://mcp.example.com/mcp');
+    await userEvent.click(within(dialog).getByRole('button', { name: 'OAuth' }));
+    await expect(within(dialog).queryByRole('group', { name: 'Headers' })).toBeNull();
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Add' }));
+    await waitFor(() =>
+      expect(api.createMcpServer).toHaveBeenCalledWith(
+        args.gatewayUrl,
+        expect.objectContaining({ oauth: true, headers: {} }),
+      ),
+    );
+  },
+};
+
+/** A command server has environment variables, with the same masked rows. */
+export const AddsACommand: Story = {
+  play: async ({ args }) => {
+    await userEvent.click(await screen.findByRole('button', { name: /Add a server/ }));
+    const dialog = await screen.findByRole('dialog');
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Command' }));
+    await typeIn(dialog, 'Name', 'Files');
+    await typeIn(dialog, 'Command', 'npx -y @example/mcp-server --root /data');
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Add variable' }));
+    await userEvent.type(
+      within(dialog).getByRole('textbox', { name: 'Name of variable new' }),
+      'API_KEY',
+    );
+    await userEvent.type(
+      within(dialog).getByLabelText('Value of variable API_KEY'),
+      'sk-synthetic',
     );
     await userEvent.click(within(dialog).getByRole('button', { name: 'Add' }));
-    // In a toast, which comes in.
-    await waitFor(() => expect(screen.getByText('The server did not answer.')).toBeVisible());
-    await expect(screen.getByRole('dialog')).toBeVisible();
+    await waitFor(() =>
+      expect(api.createMcpServer).toHaveBeenCalledWith(
+        args.gatewayUrl,
+        expect.objectContaining({
+          transport: 'stdio',
+          command: 'npx',
+          args: ['-y', '@example/mcp-server', '--root', '/data'],
+          env: { API_KEY: 'sk-synthetic' },
+        }),
+      ),
+    );
   },
 };
 
@@ -155,18 +303,93 @@ export const Deletes: Story = {
   },
 };
 
-export const Renames: Story = {
+/** What is changed starts from the server: a saved value is said to be set and is never shown. */
+export const Edits: Story = {
   play: async ({ args }) => {
-    await choose('Tracker', 'Edit');
-    const field = await screen.findByRole('textbox', { name: 'Name' });
-    await userEvent.clear(field);
-    await userEvent.type(field, 'Issues{Enter}');
-    await waitFor(() =>
-      expect(api.updateMcpServer).toHaveBeenCalledWith(args.gatewayUrl, 'account-tracker', {
-        name: 'Issues',
-        scope: null,
-      }),
+    await choose('Docs', 'Edit');
+    const dialog = await screen.findByRole('dialog');
+    await expect(await within(dialog).findByRole('textbox', { name: 'Name' })).toHaveValue('Docs');
+    await expect(within(dialog).getByRole('textbox', { name: 'Address' })).toHaveValue(
+      'https://mcp.example.com/mcp',
     );
+    // Nothing changed yet, so nothing to save; the transport is not asked again.
+    const save = within(dialog).getByRole('button', { name: 'Save' });
+    await expect(save).toBeDisabled();
+    await expect(within(dialog).queryByRole('button', { name: 'Command' })).toBeNull();
+    const value = within(dialog).getByLabelText('Value of header Authorization');
+    await expect(value).toHaveValue('');
+    await expect(value).toHaveAttribute('placeholder', 'Saved. Type to replace it.');
+    await expect(
+      within(dialog).getByRole('button', { name: 'Show the value of header Authorization' }),
+    ).toBeDisabled();
+    // Renamed with the saved value left alone: it is kept, not sent.
+    const field = within(dialog).getByRole('textbox', { name: 'Name' });
+    await userEvent.clear(field);
+    await userEvent.type(field, 'Wiki{Enter}');
+    await waitFor(() =>
+      expect(api.updateMcpServer).toHaveBeenCalledWith(
+        args.gatewayUrl,
+        'account-docs',
+        expect.objectContaining({ name: 'Wiki', headers: { Authorization: null }, oauth: false }),
+      ),
+    );
+    await closed();
+  },
+};
+
+/** A saved value is replaced by typing, and taken away with its row. */
+export const EditsSecrets: Story = {
+  play: async ({ args }) => {
+    await choose('Docs', 'Edit');
+    const dialog = await screen.findByRole('dialog');
+    await userEvent.type(
+      await within(dialog).findByLabelText('Value of header Authorization'),
+      'Bearer sk-synthetic-2',
+    );
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Save' }));
+    await waitFor(() =>
+      expect(api.updateMcpServer).toHaveBeenLastCalledWith(
+        args.gatewayUrl,
+        'account-docs',
+        expect.objectContaining({ headers: { Authorization: 'Bearer sk-synthetic-2' } }),
+      ),
+    );
+    await closed();
+    await choose('Docs', 'Edit');
+    const again = await screen.findByRole('dialog');
+    await userEvent.click(
+      await within(again).findByRole('button', { name: 'Remove header Authorization' }),
+    );
+    // Headers with none is nothing to save: no authentication is the way to have none.
+    await expect(await within(again).findByText('Add at least one header.')).toBeVisible();
+    await expect(within(again).getByRole('button', { name: 'Save' })).toBeDisabled();
+    await userEvent.click(within(again).getByRole('button', { name: 'None' }));
+    await userEvent.click(within(again).getByRole('button', { name: 'Save' }));
+    await waitFor(() =>
+      expect(api.updateMcpServer).toHaveBeenLastCalledWith(
+        args.gatewayUrl,
+        'account-docs',
+        expect.objectContaining({ headers: {}, oauth: false }),
+      ),
+    );
+  },
+};
+
+/** A change the server does not answer to is refused, and said where the person is. */
+export const EditRefused: Story = {
+  beforeEach: () => {
+    mocked(api.updateMcpServer).mockRejectedValue(refusal(400, 'The server refused the key.'));
+  },
+  play: async () => {
+    await choose('Docs', 'Edit');
+    const dialog = await screen.findByRole('dialog');
+    await userEvent.type(
+      await within(dialog).findByLabelText('Value of header Authorization'),
+      'wrong',
+    );
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Save' }));
+    await expect(await within(dialog).findByText('The server refused the key.')).toBeVisible();
+    await expect(within(dialog).getByRole('button', { name: 'Save' })).toBeEnabled();
   },
 };
 

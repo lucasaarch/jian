@@ -13,3 +13,4 @@ use jian_server::testing as support;
 #[cfg(not(feature = "cloud"))]
 mod mcp_borrow;
 mod mcp_servers;
+mod plugins;

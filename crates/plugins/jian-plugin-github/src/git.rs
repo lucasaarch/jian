@@ -414,12 +414,16 @@ fn credential_env(https: &str, token: &str) -> (BTreeMap<String, String>, Vec<St
     let encoded = STANDARD.encode(format!("x-access-token:{token}"));
     let header = format!("AUTHORIZATION: basic {encoded}");
     let mut env = BTreeMap::new();
-    env.insert("GIT_CONFIG_COUNT".to_owned(), "1".to_owned());
+    env.insert("GIT_CONFIG_COUNT".to_owned(), "2".to_owned());
     env.insert(
         "GIT_CONFIG_KEY_0".to_owned(),
         format!("http.{origin}/.extraheader"),
     );
     env.insert("GIT_CONFIG_VALUE_0".to_owned(), header.clone());
+    // A hook of the checkout inherits this process's environment, and with it the token. A
+    // personal token outlives the run and reaches more than this repository, so no hook runs.
+    env.insert("GIT_CONFIG_KEY_1".to_owned(), "core.hooksPath".to_owned());
+    env.insert("GIT_CONFIG_VALUE_1".to_owned(), "/dev/null".to_owned());
     // A refused token fails at once instead of waiting on a prompt nobody can answer.
     env.insert("GIT_TERMINAL_PROMPT".to_owned(), "0".to_owned());
     env.insert("GCM_INTERACTIVE".to_owned(), "never".to_owned());

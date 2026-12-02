@@ -1,12 +1,14 @@
 //! Making an installation account from what a person pastes, and choosing the account that owns
 //! a repository.
 
-use jian_plugin_api::{AccountRef, AccountSettings, AgentId, HostError, PluginError, Secret};
+use jian_plugin_api::{
+    AccountRef, AccountSettings, AgentId, HostError, HttpRequest, PluginError, Secret,
+};
 use serde_json::{Value, json};
 
 use crate::config::{Config, Credentials, DEFAULT_API_BASE};
 use crate::error::GithubError;
-use crate::{GITHUB_ID, jwt};
+use crate::{GITHUB_ID, KIND_TOKEN, jwt};
 
 /// What a person gives to add one installation of a GitHub App.
 #[derive(Clone, Default)]
@@ -47,7 +49,7 @@ pub fn build(new: &NewInstallation) -> Result<(Value, Secret), GithubError> {
         review_agent: new.review_agent.clone().filter(|id| !id.is_empty()),
     }
     .validated()?;
-    if config.installation_id == 0 {
+    if config.app_id.is_empty() || config.installation_id == 0 {
         return Err(GithubError::Config("the installation id is a number"));
     }
     jwt::check_key(&new.private_key)?;
@@ -68,18 +70,117 @@ pub fn build(new: &NewInstallation) -> Result<(Value, Secret), GithubError> {
     Ok((settings, secret))
 }
 
-/// The account whose installation owns `repo` (`owner/name`): the one on that owner. Several
-/// installations are several accounts, each on a user or organization, so the owner of the
-/// repository says which one to call. `None` when no account is on that owner, and the caller
-/// says so rather than trying another's token.
+/// The request that asks GitHub whose `token` is, before anything is kept. Sent by the host, so
+/// its address rules apply.
+pub fn whoami(token: &str, api_base: Option<&str>) -> Result<HttpRequest, GithubError> {
+    let base = Config {
+        app_id: String::new(),
+        installation_id: 0,
+        login: "me".to_owned(),
+        api_base: api_base.map_or_else(
+            || DEFAULT_API_BASE.to_owned(),
+            |base| base.trim().to_owned(),
+        ),
+        review_agent: None,
+    }
+    .validated()?
+    .api_base;
+    Ok(HttpRequest {
+        method: "GET".to_owned(),
+        url: format!("{base}/user"),
+        headers: crate::api::headers(token.trim()),
+        body: None,
+    })
+}
+
+/// Who GitHub says the token belongs to, from the answer to [`whoami`].
+pub fn login_of(status: u16, body: &[u8]) -> Result<String, GithubError> {
+    let answer: Value = serde_json::from_slice(body).unwrap_or(Value::Null);
+    if status != 200 {
+        return Err(GithubError::Api {
+            status,
+            message: answer["message"]
+                .as_str()
+                .unwrap_or("no reason given")
+                .chars()
+                .take(200)
+                .collect(),
+        });
+    }
+    answer["login"]
+        .as_str()
+        .map(str::to_owned)
+        .ok_or_else(|| GithubError::Input("GitHub did not say whose token this is".to_owned()))
+}
+
+/// The settings and the secret of an account that acts with a personal access token: the token
+/// only goes to the vault, and `login` is who GitHub said it belongs to.
+pub fn build_token(
+    login: &str,
+    token: &str,
+    api_base: Option<&str>,
+) -> Result<(Value, Secret), GithubError> {
+    let config = Config {
+        app_id: String::new(),
+        installation_id: 0,
+        login: login.trim().to_owned(),
+        api_base: api_base.map_or_else(
+            || DEFAULT_API_BASE.to_owned(),
+            |base| base.trim().to_owned(),
+        ),
+        review_agent: None,
+    }
+    .validated()?;
+    if token.trim().is_empty() {
+        return Err(GithubError::Config("the token is empty"));
+    }
+    let secret = Credentials {
+        token: Some(token.trim().to_owned()),
+        ..Credentials::default()
+    }
+    .seal()?;
+    Ok((
+        json!({ "login": config.login, "apiBase": config.api_base }),
+        secret,
+    ))
+}
+
+/// The account that owns `repo` (`owner/name`). Several installations are several accounts, each
+/// on a user or organization, so the owner says which one to call; an installation (or a token) on
+/// exactly that login wins. A person's token also reaches their organizations' repositories, so it
+/// answers for any other owner, but only as a last resort and only when every GitHub account here
+/// is on one server: the repository does not say whether it lives on github.com or an Enterprise
+/// server, and a token must never be sent to the wrong one. `None` when nothing qualifies, and the
+/// caller says so rather than trying another's token.
 pub fn owner_of<'a>(accounts: &'a [AccountRef], repo: &str) -> Option<&'a AccountRef> {
     let owner = repo.split_once('/')?.0;
-    accounts.iter().find(|account| {
-        account.plugin == GITHUB_ID
-            && account.config["login"]
-                .as_str()
-                .is_some_and(|login| login.eq_ignore_ascii_case(owner))
-    })
+    let github = || {
+        accounts
+            .iter()
+            .filter(|account| account.plugin == GITHUB_ID)
+    };
+    let on_owner = |account: &&AccountRef| {
+        account.config["login"]
+            .as_str()
+            .is_some_and(|login| login.eq_ignore_ascii_case(owner))
+    };
+    github()
+        .find(|account| account.kind != KIND_TOKEN && on_owner(account))
+        .or_else(|| github().find(|account| account.kind == KIND_TOKEN && on_owner(account)))
+        .or_else(|| {
+            let base = |account: &AccountRef| {
+                account.config["apiBase"]
+                    .as_str()
+                    .unwrap_or(DEFAULT_API_BASE)
+                    .trim_end_matches('/')
+                    .to_owned()
+            };
+            let token = github().find(|account| account.kind == KIND_TOKEN)?;
+            let mine = base(token);
+            github()
+                .all(|account| base(account) == mine)
+                .then_some(token)
+        })
 }
 
 /// What a person may change on an installation account: `reviewAgent`, the agent that reviews

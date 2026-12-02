@@ -267,6 +267,30 @@ fn the_installation_on_the_repos_owner_is_the_one_chosen() {
 }
 
 #[test]
+fn a_token_never_shadows_an_installation_nor_crosses_servers() {
+    let token = |name: &str, login: &str, base: &str| {
+        let mut one = account(name, login, base);
+        one.kind = "token".to_owned();
+        one
+    };
+    // The token comes first, yet the installation on the owner is the one chosen.
+    let accounts = vec![
+        token("pat", "me", "https://api.github.com"),
+        account("org", "acme", "https://api.github.com"),
+    ];
+    assert_eq!(owner_of(&accounts, "acme/app").unwrap().name, "org");
+    // No installation on the owner: the token answers.
+    assert_eq!(owner_of(&accounts, "other/app").unwrap().name, "pat");
+    // A GitHub Enterprise account makes the server of the repository unknown: no token answers.
+    let mixed = vec![
+        token("pat", "me", "https://api.github.com"),
+        account("ghe", "acme", "https://git.example.test/api/v3"),
+    ];
+    assert!(owner_of(&mixed, "other/app").is_none());
+    assert_eq!(owner_of(&mixed, "acme/app").unwrap().name, "ghe");
+}
+
+#[test]
 fn a_new_account_checks_its_key_and_keeps_it_out_of_the_settings() {
     let ok = build(&NewInstallation {
         app_id: "12345".to_owned(),

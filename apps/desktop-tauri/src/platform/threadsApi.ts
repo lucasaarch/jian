@@ -49,6 +49,40 @@ export async function openHome(gatewayUrl: string, agentId: string): Promise<Thr
   );
 }
 
+/** Starts a group of the owner's agents. */
+export const createGroup = (
+  gatewayUrl: string,
+  title: string,
+  agentIds: string[],
+): Promise<ThreadSummary> =>
+  request(gatewayUrl, '/v1/threads', post({ kind: 'group', title, agents: agentIds }));
+
+export const renameGroup = (
+  gatewayUrl: string,
+  threadId: string,
+  title: string,
+): Promise<ThreadSummary> =>
+  request(gatewayUrl, thread(threadId), { method: 'PATCH', body: JSON.stringify({ title }) });
+
+/** Puts a group away: its messages stay where they are, and it is no longer listed. */
+export const deleteGroup = (gatewayUrl: string, threadId: string): Promise<unknown> =>
+  request(gatewayUrl, thread(threadId), { method: 'DELETE' });
+
+export const addToGroup = (
+  gatewayUrl: string,
+  threadId: string,
+  agentId: string,
+): Promise<ThreadSummary> => request(gatewayUrl, `${thread(threadId)}/agents`, post({ agentId }));
+
+export const removeFromGroup = (
+  gatewayUrl: string,
+  threadId: string,
+  agentId: string,
+): Promise<unknown> =>
+  request(gatewayUrl, `${thread(threadId)}/agents/${encodeURIComponent(agentId)}`, {
+    method: 'DELETE',
+  });
+
 /** The newest conversations. */
 export const listThreads = (gatewayUrl: string): Promise<ThreadsPage> =>
   request(gatewayUrl, '/v1/threads?limit=100');
@@ -153,9 +187,17 @@ export const deleteMessage = (
 export const listRuns = (gatewayUrl: string, threadId: string): Promise<RunsPage> =>
   request(gatewayUrl, `${thread(threadId)}/runs`);
 
-/** Asks the agent to answer. While it already works, that is the run this answers with. */
-export const startRun = (gatewayUrl: string, threadId: string, agentId: string): Promise<RunView> =>
-  request(gatewayUrl, `${thread(threadId)}/runs`, post({ agentId }));
+/**
+ * Asks the agent to answer, the newest message or the one with `answersSeq`. While it already
+ * works, that is the run this answers with.
+ */
+export const startRun = (
+  gatewayUrl: string,
+  threadId: string,
+  agentId: string,
+  answersSeq?: number,
+): Promise<RunView> =>
+  request(gatewayUrl, `${thread(threadId)}/runs`, post({ agentId, answersSeq }));
 
 /** Where the agent works in a conversation, from its next turn on. */
 export const setThreadMachine = (

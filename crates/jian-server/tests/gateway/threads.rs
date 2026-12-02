@@ -226,6 +226,22 @@ async fn agents_threads_and_messages_of_the_other_tenant_are_out_of_reach() {
             ("POST", format!("/v1/agents/{}/archive", id(&agent)), None),
             ("GET", format!("/v1/agents/{}/threads", id(&agent)), None),
             ("GET", format!("/v1/threads/{}", id(&thread)), None),
+            (
+                "PATCH",
+                format!("/v1/threads/{}", id(&thread)),
+                Some(json!({ "title": "x" })),
+            ),
+            ("DELETE", format!("/v1/threads/{}", id(&thread)), None),
+            (
+                "POST",
+                format!("/v1/threads/{}/agents", id(&thread)),
+                Some(json!({ "agentId": id(&agent) })),
+            ),
+            (
+                "DELETE",
+                format!("/v1/threads/{}/agents/{}", id(&thread), id(&agent)),
+                None,
+            ),
             ("GET", format!("/v1/threads/{}/messages", id(&thread)), None),
             (
                 "POST",
@@ -522,5 +538,233 @@ async fn a_file_is_sent_then_attached_and_read_as_a_download() {
     let over = vec![0_u8; 25 * 1024 * 1024 + 1];
     let (status, _, answer) = raw("POST", &format!("{files}?name=b"), x, Some(&over)).await;
     assert_eq!(status, 413, "{}", String::from_utf8_lossy(&answer));
+    gateway.stop().await;
+}
+
+#[tokio::test]
+async fn a_group_is_renamed_and_put_away_by_the_owner_and_only_a_group_is() {
+    let (gateway, tenants) = start(jian_server::Settings::default()).await;
+    let admin = tenants.a.session.as_str();
+    let agent = made(&gateway, admin, "/v1/agents", json!({ "name": "Pear" })).await;
+    let dm = made(
+        &gateway,
+        admin,
+        "/v1/threads",
+        json!({ "kind": "dm", "agents": [id(&agent)] }),
+    )
+    .await;
+    let group = made(
+        &gateway,
+        admin,
+        "/v1/threads",
+        json!({ "kind": "group", "title": "Plans", "agents": [id(&agent)] }),
+    )
+    .await;
+    let path = format!("/v1/threads/{}", id(&group));
+
+    let (status, renamed) = call(
+        &gateway,
+        "PATCH",
+        &path,
+        admin,
+        Some(json!({ "title": " Trip " })),
+    )
+    .await;
+    assert_eq!(
+        (status, renamed["title"].as_str()),
+        (200, Some("Trip")),
+        "{renamed}"
+    );
+    let (status, _) = call(
+        &gateway,
+        "PATCH",
+        &path,
+        admin,
+        Some(json!({ "title": " " })),
+    )
+    .await;
+    assert_eq!(status, 400, "a group is never nameless");
+    // An agent's home is not a group's to rename or put away.
+    let home = format!("/v1/threads/{}", id(&dm));
+    let (status, _) = call(
+        &gateway,
+        "PATCH",
+        &home,
+        admin,
+        Some(json!({ "title": "x" })),
+    )
+    .await;
+    assert_eq!(status, 400);
+    let (status, _) = call(&gateway, "DELETE", &home, admin, None).await;
+    assert_eq!(status, 400);
+
+    let (status, _) = call(&gateway, "DELETE", &path, admin, None).await;
+    assert_eq!(status, 204);
+    let (_, page) = call(&gateway, "GET", "/v1/threads", admin, None).await;
+    let ids: Vec<&str> = page["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter_map(|t| t["id"].as_str())
+        .collect();
+    assert!(
+        !ids.contains(&id(&group).as_str()) && ids.contains(&id(&dm).as_str()),
+        "{page}"
+    );
+}
+
+#[tokio::test]
+async fn a_group_put_away_is_gone_stops_its_runs_and_tells_the_windows() {
+    let (gateway, tenants) = start(jian_server::Settings::default()).await;
+    let a = &tenants.a;
+    let admin = a.session.as_str();
+    let agent = id(&made(&gateway, admin, "/v1/agents", json!({ "name": "Pear" })).await);
+    let group = made(
+        &gateway,
+        admin,
+        "/v1/threads",
+        json!({ "kind": "group", "title": "Plans", "agents": [agent] }),
+    )
+    .await;
+    let gid = id(&group);
+    let path = format!("/v1/threads/{gid}");
+    made(&gateway, admin, &format!("{path}/messages"), text("one")).await;
+
+    // A message that is not there cannot be the one to answer.
+    let runs = format!("{path}/runs");
+    let (status, _) = call(
+        &gateway,
+        "POST",
+        &runs,
+        admin,
+        Some(json!({ "agentId": agent, "answersSeq": 9 })),
+    )
+    .await;
+    assert_eq!(status, 400);
+    let (status, run) = call(
+        &gateway,
+        "POST",
+        &runs,
+        admin,
+        Some(json!({ "agentId": agent, "answersSeq": 1 })),
+    )
+    .await;
+    assert_eq!(status, 202, "{run}");
+
+    let mut window = Client::open(gateway.addr, admin).await;
+    follow(&mut window).await;
+    assert_eq!(call(&gateway, "DELETE", &path, admin, None).await.0, 204);
+    let DeltaPayload::ThreadUpdated(told) = window.delta().await.payload else {
+        panic!("expected the news of the group");
+    };
+    assert_eq!((told.id, told.archived), (gid.clone(), Some(true)));
+
+    // Nothing reads it, writes in it, renames it or starts a run in it.
+    for (method, url, body) in [
+        ("GET", path.clone(), None),
+        ("PATCH", path.clone(), Some(json!({ "title": "x" }))),
+        ("GET", format!("{path}/messages"), None),
+        ("POST", format!("{path}/messages"), Some(text("late"))),
+        ("POST", runs.clone(), Some(json!({ "agentId": agent }))),
+        ("DELETE", path.clone(), None),
+    ] {
+        assert_eq!(
+            call(&gateway, method, &url, admin, body).await.0,
+            404,
+            "{method} {url}"
+        );
+    }
+    let held = gateway
+        .db
+        .list_runs(&a.ctx, &jian_store::ThreadId::new(gid), 10)
+        .await
+        .unwrap();
+    assert!(
+        held.iter()
+            .all(|r| r.state.is_terminal() || r.stop_requested),
+        "a run of {} was left going",
+        run["id"]
+    );
+    gateway.stop().await;
+}
+
+#[tokio::test]
+async fn agents_join_and_leave_a_group_but_never_the_last_and_not_a_direct_chat() {
+    let (gateway, tenants) = start(jian_server::Settings::default()).await;
+    let admin = tenants.a.session.as_str();
+    let pear = id(&made(&gateway, admin, "/v1/agents", json!({ "name": "Pear" })).await);
+    let plum = id(&made(&gateway, admin, "/v1/agents", json!({ "name": "Plum" })).await);
+    let group = made(
+        &gateway,
+        admin,
+        "/v1/threads",
+        json!({ "kind": "group", "title": "Plans", "agents": [pear] }),
+    )
+    .await;
+    let path = format!("/v1/threads/{}/agents", id(&group));
+
+    let (status, joined) = call(
+        &gateway,
+        "POST",
+        &path,
+        admin,
+        Some(json!({ "agentId": plum })),
+    )
+    .await;
+    assert_eq!(status, 200, "{joined}");
+    assert_eq!(joined["agents"], json!([pear, plum]));
+    // Joining again changes nothing, and an agent that is not there is a 404.
+    let (status, again) = call(
+        &gateway,
+        "POST",
+        &path,
+        admin,
+        Some(json!({ "agentId": plum })),
+    )
+    .await;
+    assert_eq!((status, &again["agents"]), (200, &json!([pear, plum])));
+    let (status, _) = call(
+        &gateway,
+        "POST",
+        &path,
+        admin,
+        Some(json!({ "agentId": "agt_never" })),
+    )
+    .await;
+    assert_eq!(status, 404);
+
+    let (status, _) = call(&gateway, "DELETE", &format!("{path}/{pear}"), admin, None).await;
+    assert_eq!(status, 204);
+    let (_, now) = call(
+        &gateway,
+        "GET",
+        &format!("/v1/threads/{}", id(&group)),
+        admin,
+        None,
+    )
+    .await;
+    assert_eq!(now["agents"], json!([plum]));
+    // Gone is gone, and the last agent stays: a group needs one.
+    let (status, _) = call(&gateway, "DELETE", &format!("{path}/{pear}"), admin, None).await;
+    assert_eq!(status, 400);
+    let (status, _) = call(&gateway, "DELETE", &format!("{path}/{plum}"), admin, None).await;
+    assert_eq!(status, 400);
+
+    let dm = made(
+        &gateway,
+        admin,
+        "/v1/threads",
+        json!({ "kind": "dm", "agents": [pear] }),
+    )
+    .await;
+    let (status, _) = call(
+        &gateway,
+        "POST",
+        &format!("/v1/threads/{}/agents", id(&dm)),
+        admin,
+        Some(json!({ "agentId": plum })),
+    )
+    .await;
+    assert_eq!(status, 400);
     gateway.stop().await;
 }

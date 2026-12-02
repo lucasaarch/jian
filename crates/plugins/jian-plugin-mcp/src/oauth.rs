@@ -98,6 +98,12 @@ impl std::fmt::Debug for OAuthState {
 }
 
 impl OAuthState {
+    /// Whether someone has signed in: there is a token, or one that can be renewed.
+    #[must_use]
+    pub fn has_login(&self) -> bool {
+        self.access_token.is_some() || self.refresh_token.is_some()
+    }
+
     /// The values a message must never show.
     #[must_use]
     pub fn secret_values(&self) -> Vec<&str> {

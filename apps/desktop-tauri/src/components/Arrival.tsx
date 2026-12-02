@@ -11,15 +11,7 @@ const STILL_LINGER_MS = 1_200;
 const RELEASE_S = 1.4;
 const settle = [0.23, 1, 0.32, 1] as const;
 
-export function Arrival({
-  agent,
-  existing,
-  onDone,
-}: {
-  agent: AgentSummary;
-  existing: boolean;
-  onDone: () => void;
-}) {
+export function Arrival({ agent, onDone }: { agent: AgentSummary; onDone: () => void }) {
   const still = useReducedMotion() ?? false;
   const face = useRef<HTMLDivElement>(null);
   const done = useEffectEvent(onDone);
@@ -62,7 +54,7 @@ export function Arrival({
           animate={{ opacity: 1, filter: 'blur(0px)', y: 0 }}
           transition={{ duration: 0.9, delay: RELEASE_S + 0.35, ease: settle }}
         >
-          {existing ? 'Welcome back.' : 'This is the beginning.'}
+          This is the beginning.
         </motion.p>
       </div>
     </div>

@@ -245,7 +245,7 @@ impl Database {
     ) -> Result<Option<Thread>, StoreError> {
         let mut tx = self.begin(ctx).await?;
         let rows: Vec<Row> = sqlx::query_as(AssertSqlSafe(format!(
-            "SELECT {THREAD_COLUMNS} FROM threads t WHERE t.id = $1"
+            "SELECT {THREAD_COLUMNS} FROM threads t WHERE t.id = $1 AND t.archived_at IS NULL"
         )))
         .bind(id.as_str())
         .fetch_all(&mut *tx)
@@ -261,11 +261,12 @@ impl Database {
         id: &ThreadId,
     ) -> Result<Option<ThreadKind>, StoreError> {
         let mut tx = self.begin(ctx).await?;
-        let kind: Option<String> = sqlx::query_scalar("SELECT kind FROM threads WHERE id = $1")
-            .bind(id.as_str())
-            .fetch_optional(&mut *tx)
-            .await
-            .map_err(StoreError::query("read a thread's kind"))?;
+        let kind: Option<String> =
+            sqlx::query_scalar("SELECT kind FROM threads WHERE id = $1 AND archived_at IS NULL")
+                .bind(id.as_str())
+                .fetch_optional(&mut *tx)
+                .await
+                .map_err(StoreError::query("read a thread's kind"))?;
         Ok(kind.as_deref().and_then(ThreadKind::parse))
     }
 

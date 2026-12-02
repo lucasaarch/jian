@@ -15,7 +15,7 @@ COMPOSE_DEV := docker compose -f compose.dev.yaml
 
 .DEFAULT_GOAL := help
 
-.PHONY: help install setup up pull down logs ps dev db-up db-stop db-reset changelog check-rust rust-check rust-editions rust-dev rust-dev-reset protocol-gen protocol-check \
+.PHONY: help install setup up pull down logs ps dev db-up db-stop db-reset changelog check-rust rust-check rust-editions rust-dev rust-dev-reset protocol-gen protocol-check stories \
         check test test-integration lint format build image image-push \
         release rollback test-display image-test-display image-test-inspection image-test-network \
         preview-up preview-down preview-status preview-token
@@ -128,6 +128,16 @@ rust-dev: ## Run the Rust gateway and web panel on :4410 with its own Postgres i
 
 rust-dev-reset: ## Delete .jian-dev/ (the dev gateway's database), stopping its Postgres first
 	@sh scripts/rust-dev-reset.sh $(RUST_DEV_DIR)
+
+STORIES_PORT ?= 6016
+
+stories: ## Play the desktop stories in WebKit (macOS): `make stories ONLY=agent-list`; STORIES_PORT runs two at once
+	@mkdir -p target/stories
+	swiftc -O -swift-version 5 apps/desktop-tauri/scripts/stories.swift -o target/stories/run-$(STORIES_PORT)
+	@pnpm --filter @jian/desktop-tauri exec storybook dev --port $(STORIES_PORT) --host 127.0.0.1 --ci --no-open \
+	  > target/stories/storybook-$(STORIES_PORT).log 2>&1 & sb=$$!; trap 'kill $$sb; lsof -ti tcp:$(STORIES_PORT) -sTCP:LISTEN | xargs kill 2> /dev/null' EXIT; \
+	for i in $$(seq 90); do curl -sf http://127.0.0.1:$(STORIES_PORT)/index.json > /dev/null && break; sleep 1; done; \
+	STORYBOOK_URL=http://127.0.0.1:$(STORIES_PORT) target/stories/run-$(STORIES_PORT) '$(or $(ONLY),.)'
 
 protocol-gen: ## Regenerate packages/protocol (the TypeScript types) from crates/jian-protocol
 	rm -rf packages/protocol/src/generated

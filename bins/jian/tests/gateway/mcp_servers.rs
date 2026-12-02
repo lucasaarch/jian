@@ -517,3 +517,159 @@ async fn the_cloud_edition_refuses_a_private_address() {
     }
     assert!(names(&gateway, token).await.is_empty());
 }
+
+/// A server added through the plugin's accounts, as the Settings page does.
+#[cfg(not(feature = "cloud"))]
+async fn add(gateway: &Gateway, token: &str, url: &str) -> String {
+    let made = call(
+        gateway,
+        "POST",
+        "/v1/mcp-servers",
+        token,
+        Some(server("docs", url)),
+    )
+    .await;
+    assert_eq!(made.0, 201, "{}", made.1);
+    made.1["id"].as_str().unwrap().to_owned()
+}
+
+#[allow(clippy::needless_pass_by_value)] // call sites build the headers inline with `json!`
+fn change(name: &str, url: &str, headers: Value) -> Value {
+    json!({ "name": name, "settings": { "url": url, "headers": headers } })
+}
+
+#[cfg(not(feature = "cloud"))]
+#[tokio::test]
+async fn a_server_is_listed_with_its_status_and_a_change_that_fails_leaves_it_as_it_was() {
+    let (gateway, tenants) = start(jian_server::Settings::default()).await;
+    let token = tenants.a.session.as_str();
+    let url = serve().await;
+    let id = add(&gateway, token, &url).await;
+    let path = format!("/v1/plugins/mcp/accounts/{id}");
+
+    let listed = call(&gateway, "GET", "/v1/plugins/mcp/accounts", token, None).await;
+    let item = &listed.1["items"][0];
+    assert_eq!(item["status"], "connected", "{}", listed.1);
+    assert_eq!(item["toolCount"], 2);
+    assert_eq!(item["details"]["auth"], "headers");
+    assert_eq!(item["details"]["headers"], json!(["Authorization"]));
+
+    // A saved value is kept with `null`; a header left out is removed.
+    let kept = change("wiki", &url, json!({ "Authorization": null }));
+    let changed = call(&gateway, "PUT", &path, token, Some(kept)).await;
+    assert_eq!(changed.0, 200, "{}", changed.1);
+    assert_eq!(changed.1["name"], "wiki");
+    assert_eq!(changed.1["details"]["headers"], json!(["Authorization"]));
+    let dropped = change("wiki", &url, json!({}));
+    let changed = call(&gateway, "PUT", &path, token, Some(dropped)).await;
+    assert_eq!(changed.1["details"]["auth"], "none", "{}", changed.1);
+    // A header that was never saved has no value to keep.
+    let nothing = change("wiki", &url, json!({ "X-Key": null }));
+    assert_eq!(
+        call(&gateway, "PUT", &path, token, Some(nothing)).await.0,
+        400
+    );
+
+    // A change the server does not answer to is refused with the reason and not kept, name too.
+    let down = change(
+        "other",
+        "http://127.0.0.1:9/mcp",
+        json!({ "Authorization": KEY }),
+    );
+    let refused = call(&gateway, "PUT", &path, token, Some(down)).await;
+    assert_eq!(refused.0, 400);
+    assert_eq!(refused.1["error"], "account_unreachable");
+    let after = call(&gateway, "GET", "/v1/plugins/mcp/accounts", token, None).await;
+    assert_eq!(after.1["items"][0]["name"], "wiki");
+    assert_eq!(after.1["items"][0]["details"]["url"], url);
+    assert!(!format!("{after:?}{refused:?}").contains("sk-synthetic"));
+}
+
+#[cfg(not(feature = "cloud"))]
+#[tokio::test]
+async fn an_edit_keeps_the_disabled_tools_and_a_corrected_secret_is_really_tried() {
+    let (gateway, tenants) = start(jian_server::Settings::default()).await;
+    let side = &tenants.a;
+    let token = side.session.as_str();
+    let open = serve().await;
+    let strict = open.replace("/mcp", "/oauth/mcp");
+    let made = gateway
+        .db
+        .create_connector_account(
+            &side.ctx,
+            &jian_store::NewConnectorAccount {
+                plugin: "mcp".to_owned(),
+                kind: "server".to_owned(),
+                name: "docs".to_owned(),
+                scope: jian_store::ConnectorScope::Shared,
+                unique_name: false,
+                config: json!({ "transport": "http", "url": open, "auth": "none",
+                                "disabledTools": ["write"] }),
+            },
+            None,
+        )
+        .await
+        .unwrap();
+    let path = format!("/v1/plugins/mcp/accounts/{}", made.id);
+    let attempt = |key: &str| change("docs", &strict, json!({ "Authorization": key }));
+
+    // The wrong token is refused and taken back; the right one is tried at once, not answered
+    // from the failure just remembered for the same settings.
+    let wrong = call(&gateway, "PUT", &path, token, Some(attempt("Bearer nope"))).await;
+    assert_eq!(wrong.0, 400, "{}", wrong.1);
+    let right = call(&gateway, "PUT", &path, token, Some(attempt("Bearer at-1"))).await;
+    assert_eq!(right.0, 200, "{}", right.1);
+
+    // The form does not carry the tools switched off, so they stay switched off.
+    assert_eq!(right.1["toolCount"], 1, "{}", right.1);
+    let kept = gateway
+        .db
+        .connector_account(&side.ctx, &made.id)
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(kept.config["disabledTools"], json!(["write"]));
+}
+
+#[tokio::test]
+async fn the_mcp_servers_of_the_other_tenant_are_not_listed_or_changed() {
+    let (gateway, tenants) = start(jian_server::Settings::default()).await;
+    for (actor, victim) in tenants.crossings() {
+        let theirs = gateway
+            .db
+            .create_connector_account(
+                &victim.ctx,
+                &jian_store::NewConnectorAccount {
+                    plugin: "mcp".to_owned(),
+                    kind: "server".to_owned(),
+                    name: "theirs".to_owned(),
+                    scope: jian_store::ConnectorScope::Shared,
+                    unique_name: false,
+                    config: json!({ "transport": "http", "url": "http://127.0.0.1:9/mcp", "auth": "none" }),
+                },
+                None,
+            )
+            .await
+            .unwrap();
+        let token = actor.session.as_str();
+        let listed = call(&gateway, "GET", "/v1/plugins/mcp/accounts", token, None).await;
+        assert!(
+            !listed.1.to_string().contains(theirs.id.as_str()),
+            "{}",
+            listed.1
+        );
+        let body = change("mine", "http://127.0.0.1:9/mcp", json!({}));
+        let path = format!("/v1/plugins/mcp/accounts/{}", theirs.id);
+        let got = call(&gateway, "PUT", &path, token, Some(body.clone())).await;
+        assert_eq!(got.0, 404, "{}", got.1);
+        let never = call(
+            &gateway,
+            "PUT",
+            "/v1/plugins/mcp/accounts/cna_never",
+            token,
+            Some(body),
+        )
+        .await;
+        assert_eq!(got, never);
+    }
+}

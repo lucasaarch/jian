@@ -6,7 +6,9 @@ pub(crate) mod accounts;
 pub(crate) mod agent;
 pub(crate) mod item_threads;
 pub(crate) mod plugin_accounts;
+pub(crate) mod plugin_catalog;
 pub(crate) mod plugin_connect;
+pub(crate) mod plugin_edit;
 pub(crate) mod plugin_host;
 pub(crate) mod plugin_items;
 pub(crate) mod plugin_tools;
@@ -22,9 +24,14 @@ use crate::http::MAX_SMALL_BODY;
 /// The connectors' routes: a plugin's accounts and what it offers, and each agent's use of them.
 pub(crate) fn routes() -> Router<AppState> {
     Router::new()
+        .route("/v1/plugins", routing::get(plugin_catalog::list))
         .route(
             "/v1/plugins/{plugin}/accounts",
-            routing::post(plugin_accounts::create),
+            routing::post(plugin_accounts::create).get(plugin_edit::list),
+        )
+        .route(
+            "/v1/plugins/{plugin}/accounts/{id}",
+            routing::put(plugin_edit::update),
         )
         .route(
             "/v1/plugins/{plugin}/connect",

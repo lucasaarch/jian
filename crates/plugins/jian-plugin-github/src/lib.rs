@@ -31,6 +31,7 @@
 pub mod account;
 pub mod api;
 pub mod config;
+mod connect;
 pub mod error;
 pub mod git;
 #[cfg(feature = "webhooks")]
@@ -49,8 +50,9 @@ use futures_util::future::BoxFuture;
 #[cfg(feature = "webhooks")]
 use jian_plugin_api::WebhookRequest;
 use jian_plugin_api::{
-    AccountContext, AccountRef, AccountSettings, ActionDef, ActionOutcome, ActionRequest, ItemInfo,
-    ItemRef, MachineCommand, Permission, Plugin, PluginError, Secret, ToolDef, ToolError,
+    AccountContext, AccountRef, AccountSettings, ActionDef, ActionOutcome, ActionRequest,
+    ConnectContext, ConnectField, ConnectFinish, ConnectStart, ItemInfo, ItemRef, MachineCommand,
+    Permission, Plugin, PluginError, Secret, Started, ToolDef, ToolError,
 };
 use serde_json::Value;
 use std::sync::Arc;
@@ -63,6 +65,10 @@ pub const GITHUB_ID: &str = "github";
 
 /// The kind of account: one installation of an App.
 pub const KIND_INSTALLATION: &str = "installation";
+
+/// The kind of account that acts as a person, with a personal access token: no App to register
+/// and no webhook, so it needs nothing but the token.
+pub const KIND_TOKEN: &str = "token";
 
 /// The GitHub plugin. One value serves every tenant and run; it keeps no state.
 #[derive(Default)]
@@ -79,6 +85,7 @@ pub fn permissions() -> &'static [Permission] {
         Permission::Http,
         Permission::Events,
         Permission::Claims,
+        Permission::Accounts,
     ]
 }
 
@@ -97,8 +104,32 @@ impl Plugin for GithubPlugin {
         "GitHub"
     }
 
+    fn description(&self) -> &'static str {
+        "Repositories, issues and pull requests for every agent."
+    }
+
+    fn connect_fields(&self) -> Vec<ConnectField> {
+        connect::fields()
+    }
+
+    fn connect_start<'a>(
+        &'a self,
+        ctx: &'a ConnectContext<'a>,
+        request: ConnectStart,
+    ) -> BoxFuture<'a, Result<Started, PluginError>> {
+        Box::pin(connect::start(ctx, request))
+    }
+
+    fn connect_finish<'a>(
+        &'a self,
+        ctx: &'a ConnectContext<'a>,
+        request: ConnectFinish,
+    ) -> BoxFuture<'a, Result<AccountRef, PluginError>> {
+        Box::pin(connect::finish(ctx, request))
+    }
+
     fn kinds(&self) -> &'static [&'static str] {
-        &[KIND_INSTALLATION]
+        &[KIND_INSTALLATION, KIND_TOKEN]
     }
 
     fn permissions(&self) -> &'static [Permission] {

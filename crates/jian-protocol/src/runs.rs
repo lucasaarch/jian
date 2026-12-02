@@ -123,6 +123,11 @@ pub struct AgentActivity {
 pub struct StartRunRequest {
     /// The agent that answers; it must be in the thread.
     pub agent_id: String,
+    /// The message to answer, by its `seq`. Without it, the newest one. Several agents asked about
+    /// one message each pass it, or a second would answer the first one's reply. `compact` ignores it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts-export", ts(optional))]
+    pub answers_seq: Option<i64>,
 }
 
 /// `GET /v1/threads/{id}/runs`: the newest runs.

@@ -38,6 +38,7 @@ mod machine_sockets;
 mod machines;
 mod memories;
 mod people;
+mod plugin_catalog;
 mod plugin_connect;
 mod plugin_items;
 #[cfg(feature = "plugin-webhooks")]

@@ -20,6 +20,7 @@ const EXPORT_FILE: &str = include_str!("artifact_export.rs");
 const CODEX_FILE: &str = include_str!("codex.rs");
 const CONNECTORS_FILE: &str = include_str!("connectors.rs");
 const PLUGIN_CONNECT_FILE: &str = include_str!("plugin_connect.rs");
+const PLUGIN_CATALOG_FILE: &str = include_str!("plugin_catalog.rs");
 const PROVIDERS_FILE: &str = include_str!("providers.rs");
 const MEMORIES_FILE: &str = include_str!("memories.rs");
 const PROJECTS_FILE: &str = include_str!("projects.rs");
@@ -52,6 +53,7 @@ fn is_a_test_here(name: &str) -> bool {
         || CODEX_FILE.contains(&declared)
         || CONNECTORS_FILE.contains(&declared)
         || PLUGIN_CONNECT_FILE.contains(&declared)
+        || PLUGIN_CATALOG_FILE.contains(&declared)
         || PROVIDERS_FILE.contains(&declared)
         || MEMORIES_FILE.contains(&declared)
         || PROJECTS_FILE.contains(&declared)
@@ -126,6 +128,12 @@ const ROUTE_TESTS: &[(&str, &str)] = &[
     ("PATCH /v1/connector-accounts/{id}", CONNECTORS_TEST),
     ("DELETE /v1/connector-accounts/{id}", CONNECTORS_TEST),
     ("GET /v1/plugins/{plugin}/actions", ITEMS_ACTIONS_TEST),
+    ("GET /v1/plugins", PLUGIN_CATALOG_TEST),
+    ("GET /v1/plugins/{plugin}/accounts", PLUGIN_CATALOG_TEST),
+    (
+        "PUT /v1/plugins/{plugin}/accounts/{id}",
+        PLUGIN_CATALOG_TEST,
+    ),
     (
         "POST /v1/plugins/{plugin}/actions/{action}",
         ITEMS_REVIEW_TEST,
@@ -279,6 +287,10 @@ const ROUTE_TESTS: &[(&str, &str)] = &[
     ("GET /v1/threads", THREADS_TEST),
     ("POST /v1/threads", THREADS_TEST),
     ("GET /v1/threads/{id}", THREADS_TEST),
+    ("PATCH /v1/threads/{id}", THREADS_TEST),
+    ("DELETE /v1/threads/{id}", THREADS_TEST),
+    ("POST /v1/threads/{id}/agents", THREADS_TEST),
+    ("DELETE /v1/threads/{id}/agents/{agent_id}", THREADS_TEST),
     ("POST /v1/threads/{id}/attachments", THREADS_TEST),
     (
         "GET /v1/threads/{id}/attachments/{attachment_id}",
@@ -385,6 +397,9 @@ const PEOPLE_TEST: &str =
 /// The test that shows an account tenant A adds is not listed for tenant B.
 const PLUGIN_ACCOUNT_TEST: &str =
     "a_plugin_that_wants_unique_names_gets_them_whatever_the_capitals";
+/// The test that shows tenant B neither lists nor changes the accounts of tenant A, and sees
+/// the same catalog.
+const PLUGIN_CATALOG_TEST: &str = "the_accounts_of_the_other_tenant_are_not_listed_or_changed";
 
 /// The test that shows tenant B reaches no file or repository of tenant A's projects.
 const PROJECTS_TEST: &str =

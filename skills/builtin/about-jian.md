@@ -27,6 +27,13 @@ choose to run your own.
 - An **agent** is a bot of the home with its own role, instructions, memories and
   conversations. The owner and the agents talk in **threads**: direct chats and groups. Outside
   contacts reach an agent through its channels.
+- A **group** is a conversation of the owner with several of their agents, made with the **+** beside
+  Groups in the sidebar (a name and the agents), and renamed, given other agents or deleted from
+  the row's menu. It is shared by its agents only; each keeps its own memories and identity. When the
+  owner writes, the agents named with `@` and their name (any case) answer, each in its own run. With
+  no name, the agent that spoke last answers, or the first one of the group before anyone spoke, and
+  the panel puts its name in front of the message. An agent that was not named still sees the
+  message and may speak up on its own, through its wake-ups.
 - A **role** is chosen when the agent is made and never changes. The **instructions** are what the
   owner adds over it, and they can be changed at any time.
 - An agent answers with one model of one provider account. A provider has one account in use at a
@@ -71,6 +78,12 @@ choose to run your own.
   owner switched on, next to the built-in skills such as this one.
   One switched off under Settings, Skills is off for every agent, built-in ones too, and what was
   chosen for each is kept.
+- A **plugin** gives every agent of the workspace the tools of one service, once the owner has
+  connected it under Plugins in the sidebar. The first is GitHub: repositories, issues and pull
+  requests, connected with a personal access token that is kept in the vault and never shown again.
+  A plugin belongs to the workspace, so no agent switches it on or off, which is the difference from
+  an MCP server; disconnecting it takes its tools from every agent. A plugin is not a skill. Say an
+  agent has GitHub only when its tools are among the ones in the run.
 - A **schedule** is an instruction an agent carries out at its time, once or again and again, with
   every tool it has, in the chat of whoever made it. The owner makes it, or asks the agent to in a
   conversation with the owner alone; what an agent does with nobody asking makes none. A gateway that

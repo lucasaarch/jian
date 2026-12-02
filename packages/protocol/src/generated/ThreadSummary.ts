@@ -40,4 +40,9 @@ parentThreadId: string | null,
 /**
  * The ids of the agents in it, in the order they joined.
  */
-agents: Array<string>, };
+agents: Array<string>, 
+/**
+ * `true` once a group was put away; only the event that tells of it says so, since no read
+ * finds it after. Left out otherwise.
+ */
+archived?: boolean, };
