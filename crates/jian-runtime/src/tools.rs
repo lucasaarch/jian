@@ -1,26 +1,42 @@
 //! The tools every run has: `shell` and the programming tools (`code_tools`) on the run's
 //! machine, and those that need none: the agent's memory (`memory_tools`), `skill` and the rest.
 
+pub(crate) mod artifact_tools;
+pub(crate) mod ask_tools;
+#[cfg(test)]
+mod code_tests;
+pub(crate) mod code_tools;
+#[cfg(feature = "machines")]
+pub(crate) mod machine_tools;
+pub(crate) mod memory_tools;
+pub(crate) mod objective_tools;
+pub(crate) mod plan_tools;
+pub(crate) mod result_tools;
+pub(crate) mod schedule_tools;
+pub(crate) mod subagent_tools;
+pub(crate) mod summary_tools;
+pub(crate) mod wake_tools;
+
 use std::sync::Arc;
 
 use futures_util::future::BoxFuture;
 use jian_llm::ToolSpec;
 use serde_json::{Value, json};
 
-use crate::artifact_tools::artifact_tools;
-use crate::ask_tools::ask_tool;
-use crate::code_tools::code_tools;
+use self::artifact_tools::artifact_tools;
+use self::ask_tools::ask_tool;
+use self::code_tools::code_tools;
+use self::memory_tools::memory_tools;
+use self::objective_tools::objective_tools;
+use self::result_tools::result_tools;
+use self::schedule_tools::schedule_tools;
+use self::subagent_tools::subagent_tools;
+use self::summary_tools::summary_tool;
+use self::wake_tools::wake_tools;
 use crate::guard::Guarded;
-use crate::memory_tools::memory_tools;
-use crate::objective_tools::objective_tools;
-use crate::result_tools::result_tools;
 use crate::results::floor;
-use crate::schedule_tools::schedule_tools;
 use crate::script_ops;
-use crate::subagent_tools::subagent_tools;
-use crate::summary_tools::summary_tool;
 use crate::tool::{Tool, ToolEnv, Tools};
-use crate::wake_tools::wake_tools;
 
 /// The standard set. The tools that change something on the machine wait for a person; the
 /// rest run at once. The objective and subagent tools are in it; a run that must not have them

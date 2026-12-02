@@ -1,9 +1,9 @@
 //! Finding a tool by what it does: BM25 over the words of its name, its family, its description
 //! and its arguments, each field with its own weight. A word counts once, for the heaviest field
-//! it is in: a tool is not more about GitHub for saying so three times.
+//! it is in: a tool is not more about Acme for saying so three times.
 //!
-//! A model asks in words ("create an issue") and a server names its tools its own way
-//! (`createIssue`, `issues.create`): everything is broken into the same lower-case words, and a
+//! A model asks in words ("create a task") and a server names its tools its own way
+//! (`createTask`, `tasks.create`): everything is broken into the same lower-case words, and a
 //! word is also found by its beginning.
 
 use std::collections::BTreeMap;
@@ -147,9 +147,9 @@ fn arguments(schema: &Value, depth: usize, add: &mut impl FnMut(&str)) {
     }
 }
 
-/// The words of a text: `createIssue`, `create_issue` and "Create issue" are the same two. One
-/// that opens with a capital is a name in prose (`GitHub`) and stays whole, except in a tool's
-/// own name, where it is one more way to write it (`CreateIssue`).
+/// The words of a text: `createTask`, `create_task` and "Create task" are the same two. One
+/// that opens with a capital is a name in prose (`Acme`) and stays whole, except in a tool's
+/// own name, where it is one more way to write it (`CreateTask`).
 fn words(text: &str, names: bool) -> Vec<String> {
     let mut out = Vec::new();
     for run in text.split(|c: char| !c.is_alphanumeric()) {

@@ -16,9 +16,9 @@ use super::calls::{Checked, Exec};
 use super::step::Step;
 use crate::in_run::Session;
 use crate::plan::run::{CallError, Calls, Found, Limits, run_plan};
-use crate::result_tools::whole;
 use crate::results::result_room;
 use crate::signature::signature;
+use crate::tools::result_tools::whole;
 
 /// How many tools are named beside one there is not.
 const NEAR: usize = 3;
