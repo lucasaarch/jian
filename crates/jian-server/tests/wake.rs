@@ -370,7 +370,7 @@ async fn acting_opens_exactly_one_run_with_the_batch_and_never_a_second_in_the_t
 }
 
 #[tokio::test]
-async fn a_spent_wake_budget_costs_no_call_and_no_run_and_keeps_the_event() {
+async fn a_spent_budget_costs_no_call_and_no_run_and_keeps_the_event() {
     let rig = Rig::new(vec![decide("ignore", None), decide("ignore", None)]).await;
     let limits = BudgetLimits {
         wakes: Some(1),
@@ -418,10 +418,8 @@ async fn a_spent_wake_budget_costs_no_call_and_no_run_and_keeps_the_event() {
     rig.wake(&rig.pear, frees).await.unwrap();
     assert_eq!(rig.provider.streams(), 2);
     assert!(rig.pending(&rig.pear).await.is_empty());
-}
 
-#[tokio::test]
-async fn a_spent_run_budget_costs_no_call_and_no_run() {
+    // A run budget of nothing holds the same way.
     let rig = Rig::new(vec![decide("act", None)]).await;
     let limits = BudgetLimits {
         wakes: None,
@@ -666,92 +664,92 @@ const CHANGES: [&str; 12] = [
 ];
 
 #[tokio::test]
-async fn in_suggest_mode_a_wake_run_has_only_tools_that_read_and_a_forged_call_is_refused() {
-    let forged = call("s1", "shell", json!({ "command": "rm -rf /" }));
-    let rig = Rig::new(vec![
-        decide("act", None),
-        forged,
-        say("I would clean it up; say the word."),
-        say("hi"),
-    ])
-    .await;
-    // The default mode is `suggest`: nothing is set here.
-    rig.post(&rig.group, "the disk is full").await;
-    let ready = rig.settled(&rig.pear).await;
-    rig.wake(&rig.pear, ready).await.unwrap();
-    let run = rig.runs(&rig.group, &rig.pear).await.remove(0);
-    assert_eq!(run.origin, RunOrigin::Wake);
-    rig.work(&run.id).await;
+async fn a_wake_run_has_the_tools_of_its_mode_and_a_forged_call_is_refused_in_suggest() {
+    for mode in [Proactivity::Suggest, Proactivity::Act] {
+        let suggest = mode == Proactivity::Suggest;
+        let script = if suggest {
+            vec![
+                decide("act", None),
+                call("s1", "shell", json!({ "command": "rm -rf /" })),
+                say("I would clean it up; say the word."),
+                say("hi"),
+            ]
+        } else {
+            vec![decide("act", None), say("done")]
+        };
+        let rig = Rig::new(script).await;
+        // The default mode is `suggest`: nothing is set for it.
+        if !suggest {
+            rig.proactivity(&rig.pear, mode, BudgetLimits::default())
+                .await;
+        }
+        rig.post(&rig.group, "the disk is full").await;
+        let ready = rig.settled(&rig.pear).await;
+        rig.wake(&rig.pear, ready).await.unwrap();
+        let run = rig.runs(&rig.group, &rig.pear).await.remove(0);
+        assert_eq!(run.origin, RunOrigin::Wake);
+        rig.work(&run.id).await;
 
-    // The model was offered the reading tools and none that change anything.
-    let offered = rig.tools_of(1);
-    for name in READS {
-        assert!(offered.iter().any(|t| t == name), "{offered:?}");
-    }
-    for name in CHANGES {
-        assert!(!offered.iter().any(|t| t == name), "{name} in {offered:?}");
-    }
-    // It called `shell` anyway: refused, and the run still ends with its suggestion.
-    let page = rig
-        .db()
-        .list_messages(rig.ctx(), &rig.who, &rig.group, Window::Latest, 100)
-        .await
-        .unwrap()
-        .unwrap();
-    let refused = page.items.iter().flat_map(|m| m.parts.iter()).any(|part| {
-        matches!(part, MessagePart::ToolResult { id, text, is_error: true, .. }
-            if id == "s1" && text.contains("there is no tool called `shell`"))
-    });
-    assert!(refused);
-    let done = rig.runs(&rig.group, &rig.pear).await.remove(0);
-    assert_eq!(done.state, RunState::Done);
-    let texts = rig.texts(&rig.group).await;
-    assert!(
-        texts
-            .iter()
-            .any(|t| t.contains("You may only suggest: say what you would do")),
-        "{texts:?}"
-    );
+        let offered = rig.tools_of(1);
+        for name in READS {
+            assert!(offered.iter().any(|t| t == name), "{offered:?}");
+        }
+        for name in CHANGES {
+            assert_eq!(
+                offered.iter().any(|t| t == name),
+                !suggest,
+                "{name} in {offered:?}"
+            );
+        }
+        let texts = rig.texts(&rig.group).await;
+        if !suggest {
+            assert!(
+                !texts.iter().any(|t| t.contains("only suggest")),
+                "{texts:?}"
+            );
+            continue;
+        }
 
-    // The same agent, answering a person, has the whole set.
-    let (dm_run, _) = rig
-        .db()
-        .start_run(
-            rig.ctx(),
-            &rig.dm,
-            &rig.pear,
-            Some(&rig.who.account),
-            1,
-            RunOrigin::Message,
-        )
-        .await
-        .unwrap();
-    rig.work(&dm_run.id).await;
-    let full = rig.tools_of(3);
-    for name in READS.iter().chain(CHANGES.iter()) {
-        assert!(full.iter().any(|t| t == name), "{name} missing in {full:?}");
-    }
-}
+        // It called `shell` anyway: refused, and the run still ends with its suggestion.
+        let page = rig
+            .db()
+            .list_messages(rig.ctx(), &rig.who, &rig.group, Window::Latest, 100)
+            .await
+            .unwrap()
+            .unwrap();
+        let refused = page.items.iter().flat_map(|m| m.parts.iter()).any(|part| {
+            matches!(part, MessagePart::ToolResult { id, text, is_error: true, .. }
+                if id == "s1" && text.contains("there is no tool called `shell`"))
+        });
+        assert!(refused);
+        let done = rig.runs(&rig.group, &rig.pear).await.remove(0);
+        assert_eq!(done.state, RunState::Done);
+        assert!(
+            texts
+                .iter()
+                .any(|t| t.contains("You may only suggest: say what you would do")),
+            "{texts:?}"
+        );
 
-#[tokio::test]
-async fn in_act_mode_a_wake_run_has_every_tool() {
-    let rig = Rig::new(vec![decide("act", None), say("done")]).await;
-    rig.proactivity(&rig.pear, Proactivity::Act, BudgetLimits::default())
-        .await;
-    rig.post(&rig.group, "the build is red").await;
-    let ready = rig.settled(&rig.pear).await;
-    rig.wake(&rig.pear, ready).await.unwrap();
-    let run = rig.runs(&rig.group, &rig.pear).await.remove(0);
-    rig.work(&run.id).await;
-    let offered = rig.tools_of(1);
-    for name in READS.iter().chain(CHANGES.iter()) {
-        assert!(offered.iter().any(|t| t == name), "{name} in {offered:?}");
+        // The same agent, answering a person, has the whole set.
+        let (dm_run, _) = rig
+            .db()
+            .start_run(
+                rig.ctx(),
+                &rig.dm,
+                &rig.pear,
+                Some(&rig.who.account),
+                1,
+                RunOrigin::Message,
+            )
+            .await
+            .unwrap();
+        rig.work(&dm_run.id).await;
+        let full = rig.tools_of(3);
+        for name in READS.iter().chain(CHANGES.iter()) {
+            assert!(full.iter().any(|t| t == name), "{name} missing in {full:?}");
+        }
     }
-    let texts = rig.texts(&rig.group).await;
-    assert!(
-        !texts.iter().any(|t| t.contains("only suggest")),
-        "{texts:?}"
-    );
 }
 
 /// Its pages are signed in as the person, who is not behind a run that an event started: it reads

@@ -44,23 +44,22 @@ export default meta;
 type Story = StoryObj<typeof meta>;
 
 /** With no account yet, there is only what may be connected. */
-export const NoneYet: Story = {
-  play: async () => {
-    await expect(
-      await screen.findByRole('region', { name: 'Connect a provider' }),
-    ).toBeInTheDocument();
-    await expect(screen.queryByText('In use')).toBeNull();
-  },
-};
+export const NoneYet: Story = {};
 
-/** Two of one vendor, of which one is in use. */
-export const TwoOfOne: Story = {
+/**
+ * Two of one vendor, of which one is in use. One nobody named is called by how it signs in, which
+ * is then said once. Only one whose sign-in ended says so.
+ */
+export const Accounts: Story = {
   beforeEach: () => {
     mocked(gateway.loadGatewaySetup).mockResolvedValue({
       agents: [],
       providers: [
         account({ mode: 'api', label: 'Work key' }),
         account({ id: 'account-2', mode: 'api', label: 'Home key', active: false }),
+        account({ id: 'account-3', label: 'anthropic', active: false }),
+        account({ id: 'account-4', provider: 'openai', needsLogin: true, active: false }),
+        account({ id: 'account-5', provider: 'openai', label: 'Work', active: false }),
       ],
     });
   },
@@ -69,19 +68,9 @@ export const TwoOfOne: Story = {
     await expect(screen.getByText('Home key')).toBeInTheDocument();
     await expect(screen.getAllByText('In use')).toHaveLength(1);
     await expect(screen.getAllByText('API key')).toHaveLength(2);
-  },
-};
-
-/** One nobody named is called by how it signs in, which is then said once. */
-export const Unnamed: Story = {
-  beforeEach: () => {
-    mocked(gateway.loadGatewaySetup).mockResolvedValue({
-      agents: [],
-      providers: [account({ label: 'anthropic' })],
-    });
-  },
-  play: async () => {
-    await expect(await screen.findAllByText('Subscription')).toHaveLength(1);
+    // The two named subscriptions say it in a badge, and the unnamed one only as its name.
+    await expect(screen.getAllByText('Subscription')).toHaveLength(3);
+    await expect(screen.getAllByText('Sign in again')).toHaveLength(1);
   },
 };
 
@@ -91,21 +80,5 @@ export const LongName: Story = {
       agents: [],
       providers: [account({ label: 'An account with a name that goes on '.repeat(3) })],
     });
-  },
-};
-
-/** Only one whose sign-in ended says so. */
-export const SignedOut: Story = {
-  beforeEach: () => {
-    mocked(gateway.loadGatewaySetup).mockResolvedValue({
-      agents: [],
-      providers: [
-        account({ provider: 'openai', needsLogin: true }),
-        account({ id: 'account-2', provider: 'openai', label: 'Work', active: false }),
-      ],
-    });
-  },
-  play: async () => {
-    await expect(await screen.findAllByText('Sign in again')).toHaveLength(1);
   },
 };

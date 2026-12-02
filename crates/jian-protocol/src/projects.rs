@@ -10,7 +10,7 @@ use crate::threads::ThreadSummary;
 
 /// A repository attached to a project.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[ts(export)]
+#[cfg_attr(feature = "ts-export", ts(export))]
 #[serde(rename_all = "camelCase")]
 pub struct ProjectRepositoryView {
     /// Its id.
@@ -25,7 +25,7 @@ pub struct ProjectRepositoryView {
 
 /// One project.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[ts(export)]
+#[cfg_attr(feature = "ts-export", ts(export))]
 #[serde(rename_all = "camelCase")]
 pub struct ProjectView {
     /// Its id.
@@ -56,7 +56,7 @@ pub struct ProjectView {
 
 /// `GET /v1/projects`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[ts(export)]
+#[cfg_attr(feature = "ts-export", ts(export))]
 #[serde(rename_all = "camelCase")]
 pub struct ProjectsPage {
     /// The projects the caller sees, oldest first.
@@ -67,7 +67,7 @@ pub struct ProjectsPage {
 
 /// `POST /v1/projects`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[ts(export)]
+#[cfg_attr(feature = "ts-export", ts(export))]
 #[serde(rename_all = "camelCase")]
 pub struct CreateProjectRequest {
     /// 1 to 120 characters.
@@ -94,7 +94,7 @@ pub struct CreateProjectRequest {
 
 /// `PATCH /v1/projects/{id}`: a field left out stays as it is.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[ts(export)]
+#[cfg_attr(feature = "ts-export", ts(export))]
 #[serde(rename_all = "camelCase")]
 pub struct UpdateProjectRequest {
     /// A new name.
@@ -122,7 +122,7 @@ pub struct UpdateProjectRequest {
 
 /// `POST /v1/projects/{id}/repositories`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[ts(export)]
+#[cfg_attr(feature = "ts-export", ts(export))]
 #[serde(rename_all = "camelCase")]
 pub struct AttachRepositoryRequest {
     /// An HTTPS or SSH address.
@@ -134,7 +134,7 @@ pub struct AttachRepositoryRequest {
 
 /// `GET /v1/projects/{id}/repositories`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[ts(export)]
+#[cfg_attr(feature = "ts-export", ts(export))]
 #[serde(rename_all = "camelCase")]
 pub struct ProjectRepositories {
     /// The repositories attached.
@@ -143,7 +143,7 @@ pub struct ProjectRepositories {
 
 /// A file of a project, without its bytes.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[ts(export)]
+#[cfg_attr(feature = "ts-export", ts(export))]
 #[serde(rename_all = "camelCase")]
 pub struct ProjectFileView {
     /// Its id.
@@ -167,7 +167,7 @@ pub struct ProjectFileView {
 
 /// `GET /v1/projects/{id}/files`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[ts(export)]
+#[cfg_attr(feature = "ts-export", ts(export))]
 #[serde(rename_all = "camelCase")]
 pub struct ProjectFiles {
     /// The files, oldest first.
@@ -176,7 +176,7 @@ pub struct ProjectFiles {
 
 /// `GET /v1/projects/{id}/threads`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[ts(export)]
+#[cfg_attr(feature = "ts-export", ts(export))]
 #[serde(rename_all = "camelCase")]
 pub struct ProjectThreadsPage {
     /// The threads of the project the caller sees, newest first.
@@ -188,7 +188,7 @@ pub struct ProjectThreadsPage {
 /// `PUT /v1/threads/{id}/project`: the project the thread is in, or `null` for none. A thread is
 /// in one project at most, so this moves it.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[ts(export)]
+#[cfg_attr(feature = "ts-export", ts(export))]
 #[serde(rename_all = "camelCase")]
 pub struct ThreadProjectRequest {
     /// A project's id, or `null`.
@@ -197,7 +197,7 @@ pub struct ThreadProjectRequest {
 
 /// `GET /v1/threads/{id}/project`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[ts(export)]
+#[cfg_attr(feature = "ts-export", ts(export))]
 #[serde(rename_all = "camelCase")]
 pub struct ThreadProject {
     /// The project, or `null` when the thread is in none.
@@ -206,7 +206,7 @@ pub struct ThreadProject {
 
 /// What `project.file.added` and `project.file.removed` say.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[ts(export)]
+#[cfg_attr(feature = "ts-export", ts(export))]
 #[serde(rename_all = "camelCase")]
 pub struct ProjectFileChange {
     /// The project.
@@ -217,7 +217,7 @@ pub struct ProjectFileChange {
 
 /// What `project.thread.changed` says: a thread came into a project or left it.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[ts(export)]
+#[cfg_attr(feature = "ts-export", ts(export))]
 #[serde(rename_all = "camelCase")]
 pub struct ProjectThreadChange {
     /// The project.
@@ -231,7 +231,7 @@ pub struct ProjectThreadChange {
 /// What `project.deleted` says. Whoever stops seeing a project gets it too, so a client drops
 /// the project either way.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[ts(export)]
+#[cfg_attr(feature = "ts-export", ts(export))]
 #[serde(rename_all = "camelCase")]
 pub struct ProjectGone {
     /// The project.

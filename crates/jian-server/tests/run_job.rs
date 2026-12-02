@@ -1327,6 +1327,7 @@ fn refused() -> Vec<Vec<Script>> {
     vec![vec![Script::Fail(LlmError::Auth)]]
 }
 
+/// What the person is told after a run, by how it ended and who asked for it.
 #[tokio::test]
 async fn the_host_hears_what_a_run_left_for_the_person() {
     let left = |ends: Vec<Ended>| ends.into_iter().map(|e| e.left).collect::<Vec<_>>();
@@ -1343,24 +1344,19 @@ async fn the_host_hears_what_a_run_left_for_the_person() {
 
     let failed = left(left_by(refused(), false, RunOrigin::Message).await);
     assert!(matches!(failed[..], [Left::Failed(_)]), "{failed:?}");
-}
 
-/// Told of each run of an objective, the person would be told of nothing but that it goes on.
-#[tokio::test]
-async fn the_host_hears_of_an_objective_once_it_is_over() {
+    // Told of each run of an objective, the person would be told of nothing but that it goes on.
     let turns = vec![
         say("on it"),
         call("c1", "complete_objective", json!({ "note": "sent" })),
         say("all done"),
     ];
-    let ends = left_by(turns, true, RunOrigin::Message).await;
-    let left: Vec<_> = ends.into_iter().map(|e| e.left).collect();
-    assert_eq!(left, [Left::Said("all done".to_owned())]);
-}
+    let over = left(left_by(turns, true, RunOrigin::Message).await);
+    assert_eq!(over, [Left::Said("all done".to_owned())]);
 
-#[tokio::test]
-async fn the_host_hears_no_failure_of_what_nobody_asked_for() {
+    // A wake nobody asked for fails unheard; a schedule the person set up fails the same way
+    // a message does.
     assert_eq!(left_by(refused(), false, RunOrigin::Wake).await, []);
-    let failed = left_by(refused(), false, RunOrigin::Schedule).await;
-    assert!(matches!(failed[..], [_]), "{failed:?}");
+    let scheduled = left(left_by(refused(), false, RunOrigin::Schedule).await);
+    assert_eq!(scheduled, failed);
 }

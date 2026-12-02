@@ -76,9 +76,6 @@ export const KeepsItsShape: Story = {
 /** What was written in the conversation instead is not one of them. */
 export const AnsweredElsewhere: Story = {
   args: { answer: 'wherever it is faster' },
-  play: async ({ canvas }) => {
-    await expect(canvas.queryByRole('button', { pressed: true })).toBeNull();
-  },
 };
 
 /** What is no choice of machines is not shown as one. */

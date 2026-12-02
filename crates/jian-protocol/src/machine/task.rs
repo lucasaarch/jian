@@ -11,7 +11,7 @@ pub const TASK_TIMEOUT_MAX_MS: u64 = 600_000;
 
 /// One thing for the machine to do. `id` is the gateway's, echoed in every output and result.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
-#[ts(export)]
+#[cfg_attr(feature = "ts-export", ts(export))]
 #[serde(rename_all = "camelCase")]
 pub struct Task {
     /// The gateway's id for this task.
@@ -25,7 +25,7 @@ pub struct Task {
 
 /// The kind of work a [`Task`] asks for; each kind needs the matching capability.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
-#[ts(export)]
+#[cfg_attr(feature = "ts-export", ts(export))]
 #[serde(tag = "kind", rename_all = "camelCase")]
 pub enum TaskSpec {
     /// A shell command.
@@ -52,7 +52,7 @@ impl TaskSpec {
 
 /// A command in the machine's shell: `/bin/sh -lc` on Unix, PowerShell on Windows.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
-#[ts(export)]
+#[cfg_attr(feature = "ts-export", ts(export))]
 #[serde(rename_all = "camelCase")]
 pub struct ShellTask {
     /// The command line, run by the shell.
@@ -68,7 +68,7 @@ pub struct ShellTask {
 
 /// Bring the worker to a release: `1.2.3`, or `latest`.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
-#[ts(export)]
+#[cfg_attr(feature = "ts-export", ts(export))]
 #[serde(rename_all = "camelCase")]
 pub struct UpdateTask {
     /// The release to install.
@@ -77,7 +77,7 @@ pub struct UpdateTask {
 
 /// What came of a task. `exit_code` is null when the command never exited by itself.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, TS)]
-#[ts(export)]
+#[cfg_attr(feature = "ts-export", ts(export))]
 #[serde(rename_all = "camelCase")]
 pub struct TaskResult {
     /// The task this result answers.
@@ -121,7 +121,7 @@ impl TaskResult {
 
 /// The releases a worker moved between.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
-#[ts(export)]
+#[cfg_attr(feature = "ts-export", ts(export))]
 #[serde(rename_all = "camelCase")]
 pub struct UpdateOutcome {
     /// The release the worker ran before.

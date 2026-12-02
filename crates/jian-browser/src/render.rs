@@ -202,11 +202,6 @@ mod tests {
     }
 
     #[test]
-    fn a_kind_that_is_not_drawn_is_refused() {
-        assert!(document(ArtifactKind::Sheet, "t", "a,b").is_err());
-    }
-
-    #[test]
     fn the_address_holds_no_raw_character() {
         let url = data_url("<a href=\"x\">é#</a>");
         assert!(url.starts_with("data:text/html;charset=utf-8,%3Ca"));

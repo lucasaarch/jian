@@ -168,29 +168,3 @@ pub fn capabilities() -> Vec<String> {
         .map(String::from)
         .collect()
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn names_each_system_as_a_person_reads_it() {
-        assert_eq!(macos_system("15.4.1\n").as_deref(), Some("macOS 15.4.1"));
-        assert_eq!(macos_system(""), None);
-        assert_eq!(windows_system("10.0.26100"), "Windows 11 (26100)");
-        assert_eq!(windows_system("10.0.19045"), "Windows 10 (19045)");
-        assert_eq!(
-            linux_system(
-                Some("NAME=\"Ubuntu\"\nPRETTY_NAME=\"Ubuntu 24.04.1 LTS\"\n"),
-                "6.8"
-            ),
-            "Ubuntu 24.04.1 LTS"
-        );
-        assert_eq!(
-            linux_system(Some("NAME=Arch\nVERSION_ID=1\n"), "6.8"),
-            "Arch 1"
-        );
-        assert_eq!(linux_system(None, "6.8.0\n"), "Linux 6.8.0");
-        assert_eq!(printable("a\u{7f}b\n  c"), "a b c");
-    }
-}

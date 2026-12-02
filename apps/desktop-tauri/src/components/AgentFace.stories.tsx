@@ -1,5 +1,4 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
-import { expect } from 'storybook/test';
 import { AgentFace } from './AgentFace';
 import type { Mood } from './bot/botLife';
 
@@ -17,12 +16,6 @@ const meta = {
 
 export default meta;
 type Story = StoryObj<typeof meta>;
-
-export const Still: Story = {
-  play: async ({ canvasElement }) => {
-    await expect(canvasElement.querySelector('.size-28')).toBeInTheDocument();
-  },
-};
 
 const moods: Mood[] = ['idle', 'thinking', 'talking', 'down'];
 

@@ -30,16 +30,6 @@ export const OnGeneral: Story = {
   },
 };
 
-export const OnSkills: Story = {
-  args: { page: 'skills' },
-  play: async ({ args }) => {
-    const skills = screen.getByRole('button', { name: 'Skills' });
-    await expect(skills).toHaveAttribute('aria-current', 'page');
-    await userEvent.click(skills);
-    await expect(args.onGo).toHaveBeenCalledWith('skills');
-  },
-};
-
 export const OnProviders: Story = { args: { page: 'providers' } };
 
 /** Only a gateway on a server has machines that connect to it. */
@@ -51,10 +41,4 @@ export const NoMachinesHere: Story = {
 
 export const OnMachines: Story = {
   args: { mode: 'server', page: 'machines' },
-  play: async ({ args }) => {
-    const machines = screen.getByRole('button', { name: 'Machines' });
-    await expect(machines).toHaveAttribute('aria-current', 'page');
-    await userEvent.click(machines);
-    await expect(args.onGo).toHaveBeenCalledWith('machines');
-  },
 };

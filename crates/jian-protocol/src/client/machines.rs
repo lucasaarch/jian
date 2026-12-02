@@ -7,7 +7,7 @@ use crate::machine::MachineId;
 
 /// Whether a machine can be reached.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[ts(export)]
+#[cfg_attr(feature = "ts-export", ts(export))]
 #[serde(rename_all = "camelCase")]
 pub enum MachineStatus {
     /// A worker is connected with its token.
@@ -20,7 +20,7 @@ pub enum MachineStatus {
 
 /// A machine as the panel lists it. The token is never in it.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[ts(export)]
+#[cfg_attr(feature = "ts-export", ts(export))]
 #[serde(rename_all = "camelCase")]
 pub struct MachineSummary {
     /// Its id.
@@ -49,7 +49,7 @@ pub struct MachineSummary {
 
 /// A phone as the panel lists it. The token is never in it.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[ts(export)]
+#[cfg_attr(feature = "ts-export", ts(export))]
 #[serde(rename_all = "camelCase")]
 pub struct DeviceSummary {
     /// Its id.

@@ -13,7 +13,7 @@ use crate::connectors::ConnectorScopeView;
 /// `POST /v1/github/installations`: add one installation of a GitHub App from the values the
 /// person copies out of GitHub. It is tried (a token is requested) before it is kept.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[ts(export)]
+#[cfg_attr(feature = "ts-export", ts(export))]
 #[serde(rename_all = "camelCase")]
 pub struct CreateGithubInstallationRequest {
     /// What it is called; the agent sees its tools under this name. Not used by another GitHub
@@ -46,7 +46,7 @@ pub struct CreateGithubInstallationRequest {
 /// `POST /v1/github/reviews`: asks an agent to review a pull request by hand. One review is
 /// asked per head commit, whoever asks and however often.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[ts(export)]
+#[cfg_attr(feature = "ts-export", ts(export))]
 #[serde(rename_all = "camelCase")]
 pub struct GithubReviewRequest {
     /// The GitHub installation to read the pull request through.
@@ -62,7 +62,7 @@ pub struct GithubReviewRequest {
 
 /// What `POST /v1/github/reviews` answers.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[ts(export)]
+#[cfg_attr(feature = "ts-export", ts(export))]
 #[serde(rename_all = "camelCase")]
 pub struct GithubReviewView {
     /// The head commit the review is of.
@@ -73,7 +73,7 @@ pub struct GithubReviewView {
 
 /// `POST /v1/github/apps/manifest`: the first step of registering an App from a manifest.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[ts(export)]
+#[cfg_attr(feature = "ts-export", ts(export))]
 #[serde(rename_all = "camelCase")]
 pub struct GithubManifestRequest {
     /// The organization to register the App under; the person's own account when left out.
@@ -86,7 +86,7 @@ pub struct GithubManifestRequest {
 
 /// What the panel posts to GitHub, as a form, to register the App.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
-#[ts(export)]
+#[cfg_attr(feature = "ts-export", ts(export))]
 #[serde(rename_all = "camelCase")]
 pub struct GithubManifestView {
     /// The App's name, `Jian - <hash>`.
@@ -100,7 +100,7 @@ pub struct GithubManifestView {
 
 /// `POST /v1/github/apps`: finishes the registration with the code GitHub sent back.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[ts(export)]
+#[cfg_attr(feature = "ts-export", ts(export))]
 #[serde(rename_all = "camelCase")]
 pub struct CreateGithubAppRequest {
     /// What the App's account is called.
@@ -114,7 +114,7 @@ pub struct CreateGithubAppRequest {
 
 /// The App as GitHub has it now, read when asked.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[ts(export)]
+#[cfg_attr(feature = "ts-export", ts(export))]
 #[serde(rename_all = "camelCase")]
 pub struct GithubAppView {
     /// Its name on GitHub today.
@@ -133,7 +133,7 @@ pub struct GithubAppView {
 
 /// `POST /v1/github/apps/{id}/installations`: an installation of a registered App.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[ts(export)]
+#[cfg_attr(feature = "ts-export", ts(export))]
 #[serde(rename_all = "camelCase")]
 pub struct CreateGithubAppInstallationRequest {
     /// What it is called; not used by another GitHub account of the workspace.
@@ -152,7 +152,7 @@ pub struct CreateGithubAppInstallationRequest {
 /// `PUT /v1/github/installations/{id}/review-agent`: who reviews the pull requests of an
 /// installation from now on. `null` stops reviews on their own.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[ts(export)]
+#[cfg_attr(feature = "ts-export", ts(export))]
 #[serde(rename_all = "camelCase")]
 pub struct SetGithubReviewAgentRequest {
     /// An agent the person sees, or `null`.
@@ -162,7 +162,7 @@ pub struct SetGithubReviewAgentRequest {
 /// `POST /v1/github/installations/{id}/mcp`: adds GitHub's official MCP server for an
 /// installation. It calls GitHub with the installation's token, which is never copied into it.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[ts(export)]
+#[cfg_attr(feature = "ts-export", ts(export))]
 #[serde(rename_all = "camelCase")]
 pub struct CreateGithubMcpRequest {
     /// What it is called; the installation's name and "MCP" when left out.
@@ -175,7 +175,7 @@ pub struct CreateGithubMcpRequest {
 
 /// What a thread of a GitHub item is about.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[ts(export)]
+#[cfg_attr(feature = "ts-export", ts(export))]
 #[serde(rename_all = "lowercase")]
 pub enum GithubItemKind {
     /// An issue.
@@ -186,7 +186,7 @@ pub enum GithubItemKind {
 
 /// `POST /v1/github/threads`: starts a thread with an agent about an issue or a pull request.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[ts(export)]
+#[cfg_attr(feature = "ts-export", ts(export))]
 #[serde(rename_all = "camelCase")]
 pub struct CreateGithubThreadRequest {
     /// The installation the item is read through.
@@ -207,7 +207,7 @@ pub struct CreateGithubThreadRequest {
 
 /// A thread and the GitHub item it is about.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[ts(export)]
+#[cfg_attr(feature = "ts-export", ts(export))]
 #[serde(rename_all = "camelCase")]
 pub struct GithubThreadView {
     /// The thread.
@@ -227,7 +227,7 @@ pub struct GithubThreadView {
 
 /// What `GET /v1/github/threads` answers: the threads of one item the person sees.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[ts(export)]
+#[cfg_attr(feature = "ts-export", ts(export))]
 #[serde(rename_all = "camelCase")]
 pub struct GithubThreadsView {
     /// Oldest first.

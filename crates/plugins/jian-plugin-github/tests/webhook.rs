@@ -1,9 +1,9 @@
 //! What a webhook is worth and what it tells an agent: the signature, the notice with none of a
-//! stranger's words in it, the review brief, and the manifest.
+//! stranger's words in it, the review brief, and the app conversion.
 #![cfg(feature = "github-app")]
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
-use jian_plugin_github::app::{app_name, conversion_url, manifest, parse_conversion};
+use jian_plugin_github::app::{app_name, conversion_url, parse_conversion};
 use jian_plugin_github::review::request;
 use jian_plugin_github::webhook::{sign, translate, verify};
 use serde_json::{Value, json};
@@ -124,26 +124,13 @@ fn a_review_brief_names_the_pull_request_and_holds_none_of_its_words() {
 }
 
 #[test]
-fn a_manifest_names_the_app_by_hash_and_a_conversion_needs_an_app_in_it() {
+fn an_app_is_named_by_hash_and_a_conversion_needs_an_app_in_it() {
     let name = app_name("seed");
     assert!(
         name.starts_with("Jian - ") && name.len() == "Jian - ".len() + 6,
         "{name}"
     );
     assert_eq!(name, app_name("seed"));
-    let made = manifest(
-        &name,
-        "https://jian.example.test",
-        "https://jian.example.test/hook",
-        "https://jian.example.test/back",
-    );
-    assert_eq!(made["name"], name);
-    assert_eq!(
-        made["hook_attributes"]["url"],
-        "https://jian.example.test/hook"
-    );
-    assert_eq!(made["default_permissions"]["pull_requests"], "write");
-
     assert_eq!(
         conversion_url("https://api.github.com", "abc123").unwrap(),
         "https://api.github.com/app-manifests/abc123/conversions"

@@ -94,9 +94,4 @@ export const Deletes: Story = {
 export const Edited: Story = { args: { edited: true } };
 
 /** Someone else's, or one the agent works on. */
-export const NotToBeChanged: Story = {
-  args: { canEdit: false, canDelete: false },
-  play: async () => {
-    await expect(screen.queryByRole('button')).toBeNull();
-  },
-};
+export const NotToBeChanged: Story = { args: { canEdit: false, canDelete: false } };

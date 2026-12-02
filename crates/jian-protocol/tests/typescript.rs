@@ -7,6 +7,7 @@
 //! side no longer produces. `make protocol-gen` runs both and `make protocol-check` fails on any
 //! difference with the committed files.
 
+#![cfg(feature = "ts-export")]
 // clippy.toml excuses `#[test]` bodies, not the helpers they call.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 

@@ -14,6 +14,10 @@ fn a_valid_skill_gives_its_parts() {
     assert_eq!(text.license.as_deref(), Some("MIT"));
     assert_eq!(text.instructions, "# Brief\n\nAsk who reads it.");
     assert!(text.requires_tools.is_empty());
+
+    // A BOM and CRLF line ends (an editor on Windows) give the same parts.
+    let windows = format!("\u{feff}{}", VALID.replace('\n', "\r\n"));
+    assert_eq!(parse_skill(&windows, None).unwrap(), (name, text));
 }
 
 #[test]
@@ -55,15 +59,6 @@ fn a_skill_without_a_description_is_refused() {
     assert_eq!(parse_skill(markdown, None), Err(SkillError::NoDescription));
     let blank = "---\nname: x\ndescription:   \n---\nbody\n";
     assert_eq!(parse_skill(blank, None), Err(SkillError::NoDescription));
-}
-
-#[test]
-fn a_bom_and_crlf_line_ends_are_fine() {
-    let markdown = format!("\u{feff}{}", VALID.replace('\n', "\r\n"));
-    let (name, text) = parse_skill(&markdown, None).unwrap();
-    assert_eq!(name, "brief-writer");
-    assert_eq!(text.description, "Use when asked to write a brief.");
-    assert_eq!(text.instructions, "# Brief\n\nAsk who reads it.");
 }
 
 #[test]

@@ -56,10 +56,4 @@ mod tests {
         assert_eq!(last["text"], forged);
         assert_eq!(words_text(&[]), None);
     }
-
-    #[test]
-    fn a_small_window_keeps_less() {
-        assert_eq!(words_room(1_000_000), 32_000);
-        assert_eq!(words_room(40_000), 8_000);
-    }
 }

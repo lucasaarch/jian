@@ -14,7 +14,7 @@ use crate::connectors::ConnectorScopeView;
 /// `POST /v1/linear/accounts`: add a workspace of Linear from the OAuth application a person made
 /// in Linear. Nobody is signed in yet: see `POST /v1/linear/accounts/{id}/login`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[ts(export)]
+#[cfg_attr(feature = "ts-export", ts(export))]
 #[serde(rename_all = "camelCase")]
 pub struct CreateLinearAccountRequest {
     /// What it is called; the agent sees its tools under this name. Not used by another Linear
@@ -44,7 +44,7 @@ pub struct CreateLinearAccountRequest {
 
 /// `POST /v1/linear/accounts/{id}/login`: starts the sign-in.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[ts(export)]
+#[cfg_attr(feature = "ts-export", ts(export))]
 #[serde(rename_all = "camelCase")]
 pub struct LinearLoginRequest {
     /// Where Linear sends the person back to, with a `code` and a `state`: a page of the panel
@@ -54,7 +54,7 @@ pub struct LinearLoginRequest {
 
 /// Where the person approves the sign-in.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[ts(export)]
+#[cfg_attr(feature = "ts-export", ts(export))]
 #[serde(rename_all = "camelCase")]
 pub struct LinearLoginView {
     /// The address to open.
@@ -63,7 +63,7 @@ pub struct LinearLoginView {
 
 /// `POST /v1/linear/accounts/{id}/login/finish`: what Linear sent back.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[ts(export)]
+#[cfg_attr(feature = "ts-export", ts(export))]
 #[serde(rename_all = "camelCase")]
 pub struct LinearLoginFinishRequest {
     /// The authorization code.
@@ -74,7 +74,7 @@ pub struct LinearLoginFinishRequest {
 
 /// `POST /v1/linear/threads`: starts a thread with an agent about an issue.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[ts(export)]
+#[cfg_attr(feature = "ts-export", ts(export))]
 #[serde(rename_all = "camelCase")]
 pub struct CreateLinearThreadRequest {
     /// The Linear workspace the issue is read through.
@@ -96,7 +96,7 @@ pub struct CreateLinearThreadRequest {
 
 /// A thread and the Linear issue it is about.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[ts(export)]
+#[cfg_attr(feature = "ts-export", ts(export))]
 #[serde(rename_all = "camelCase")]
 pub struct LinearThreadView {
     /// The thread.
@@ -114,7 +114,7 @@ pub struct LinearThreadView {
 /// What `POST /v1/linear/threads` answers. The thread exists and is linked whatever happened to
 /// the optional steps; what did not work is said in `warnings`, in words for a person.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[ts(export)]
+#[cfg_attr(feature = "ts-export", ts(export))]
 #[serde(rename_all = "camelCase")]
 pub struct LinearThreadStartedView {
     /// The thread and its issue.
@@ -129,7 +129,7 @@ pub struct LinearThreadStartedView {
 
 /// What `GET /v1/linear/threads` answers: the threads of one issue the person sees.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[ts(export)]
+#[cfg_attr(feature = "ts-export", ts(export))]
 #[serde(rename_all = "camelCase")]
 pub struct LinearThreadsView {
     /// Oldest first.

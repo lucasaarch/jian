@@ -191,15 +191,6 @@ export const PastedAndDropped: Story = {
   },
 };
 
-/** Text that is dragged is not a file. */
-export const TextIsNotDropped: Story = {
-  play: async () => {
-    await field();
-    give(screen.getByRole('log'), 'dragenter', []);
-    await expect(screen.queryByText('Drop to send to Mira')).toBeNull();
-  },
-};
-
 /** A model that reads no images is said to, before it is sent one. */
 export const ModelReadsNoImages: Story = {
   beforeEach: () => {

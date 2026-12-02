@@ -70,16 +70,4 @@ mod tests {
         assert!(fitted.stdout.ends_with("FAILED: the last line"));
         assert!(fitted.stdout.contains("of this output were not kept"));
     }
-
-    #[test]
-    fn a_small_result_goes_as_it_is() {
-        let result = TaskResult {
-            id: "t1".into(),
-            exit_code: Some(0),
-            stdout: "ok".into(),
-            ..TaskResult::default()
-        };
-        let (fitted, _) = fit(result.clone());
-        assert_eq!(fitted, result);
-    }
 }

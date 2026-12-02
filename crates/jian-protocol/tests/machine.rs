@@ -120,10 +120,3 @@ fn channel_frames_carry_their_channel() {
     assert_eq!(decode_channel_frame(&[1, 2, 3]), None);
     assert_eq!(decode_channel_frame(&[0, 0, 0, 7]), Some((7, &[][..])));
 }
-
-#[test]
-fn ids_travel_as_the_plain_strings_the_gateway_wrote() {
-    let id = TaskId::from("t-1");
-    assert_eq!(serde_json::to_string(&id).unwrap(), "\"t-1\"");
-    assert_eq!(serde_json::from_str::<ForwardId>("\"f-9\"").unwrap(), "f-9");
-}

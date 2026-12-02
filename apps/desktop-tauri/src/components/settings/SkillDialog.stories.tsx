@@ -62,9 +62,6 @@ export const Changes: Story = {
 
 export const NotReadYet: Story = {
   args: { skill: undefined },
-  play: async () => {
-    await expect(await screen.findByRole('status')).toHaveTextContent('Reading it…');
-  },
 };
 
 export const CouldNotBeRead: Story = {

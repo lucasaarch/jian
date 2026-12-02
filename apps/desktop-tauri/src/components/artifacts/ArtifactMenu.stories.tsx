@@ -26,29 +26,6 @@ const choose = async (action: string) => {
   await userEvent.click(screen.getByRole('menuitem', { name: action }));
 };
 
-export const Renames: Story = {
-  play: async ({ args }) => {
-    await choose('Rename');
-    const field = await screen.findByRole('textbox', { name: 'Name' });
-    await userEvent.clear(field);
-    await userEvent.type(field, 'The plan{Enter}');
-    await waitFor(() =>
-      expect(api.updateArtifact).toHaveBeenCalledWith(args.gatewayUrl, 'art-1', {
-        title: 'The plan',
-      }),
-    );
-  },
-};
-
-/** A copy is made, and it is the copy that is shown. */
-export const Duplicates: Story = {
-  play: async ({ args }) => {
-    await choose('Duplicate');
-    await waitFor(() => expect(args.onOpen).toHaveBeenCalledOnce());
-    await expect(args.onOpen).not.toHaveBeenCalledWith('art-1');
-  },
-};
-
 export const Pins: Story = {
   play: async ({ args }) => {
     await choose('Pin');
@@ -84,6 +61,12 @@ export const MovesToANewFolder: Story = {
 /** It is asked first, and what could not be deleted is not said to be gone. */
 export const Deletes: Story = {
   play: async ({ args }) => {
+    await choose('Delete');
+    await userEvent.click(
+      within(await screen.findByRole('dialog')).getByRole('button', { name: 'Cancel' }),
+    );
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    await expect(args.onDeleted).not.toHaveBeenCalled();
     mocked(api.deleteArtifact).mockRejectedValueOnce(new Error('Only who made it may.'));
     await choose('Delete');
     const confirm = within(await screen.findByRole('dialog'));

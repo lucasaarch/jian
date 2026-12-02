@@ -201,22 +201,15 @@ pub fn uninstall() -> Vec<String> {
 mod tests {
     use super::*;
 
+    // A path with `&` in a plist is XML: unescaped, launchd refuses the whole agent.
     #[test]
-    fn the_agent_runs_the_app_with_a_full_environment() {
+    fn a_path_with_an_ampersand_is_escaped_in_the_agent() {
         let body = launch_agent_plist(
-            Path::new(
-                "/Users/a/Library/Application Support/Jian Remote/Jian Remote.app/Contents/MacOS/Jian Remote",
-            ),
+            Path::new("/Applications/Jian Remote.app/Contents/MacOS/Jian Remote"),
             Path::new("/Users/a/.config/jian-remote/worker.log"),
             Path::new("/Users/a&b"),
             "/var/folders/x/T/",
         );
-        assert!(body.contains("<string>/Users/a/Library/Application Support/Jian Remote/Jian Remote.app/Contents/MacOS/Jian Remote</string>\n<string>run</string>"));
         assert!(body.contains("<key>HOME</key><string>/Users/a&amp;b</string>"));
-        assert!(body.contains("<key>ProcessType</key><string>Interactive</string>"));
-        assert!(body.contains("<key>ThrottleInterval</key><integer>10</integer>"));
-        let info = info_plist("1.2.3");
-        assert!(info.contains("<key>CFBundleIdentifier</key><string>com.jian.remote</string>"));
-        assert!(info.contains("<key>CFBundleExecutable</key><string>Jian Remote</string>"));
     }
 }

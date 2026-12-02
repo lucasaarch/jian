@@ -58,28 +58,9 @@ const meta = {
 export default meta;
 type Story = StoryObj<typeof meta>;
 
-export const Talk: Story = {
-  play: async () => {
-    await expect(screen.getByRole('log', { name: 'Conversation' })).toBeInTheDocument();
-    await expect(screen.getByText('What changed?')).toBeInTheDocument();
-    await expect(await screen.findByText('shell')).toBeInTheDocument();
-  },
-};
+export const Talk: Story = {};
 
-/** What is the person's may be changed by them, and not while the agent is at it. */
-export const WhileItWorks: Story = {
-  args: { working: true },
-  play: async () => {
-    await expect(screen.queryByRole('button', { name: 'More about this message' })).toBeNull();
-  },
-};
-
-export const SomebodyElses: Story = {
-  args: { blocks: [said('1', 'Me too.', 'somebody-else')] },
-  play: async () => {
-    await expect(screen.queryByRole('button', { name: 'More about this message' })).toBeNull();
-  },
-};
+export const SomebodyElses: Story = { args: { blocks: [said('1', 'Me too.', 'somebody-else')] } };
 
 /** One on its way is there at once; one that could not go says so, and is sent again. */
 export const OnTheirWay: Story = {

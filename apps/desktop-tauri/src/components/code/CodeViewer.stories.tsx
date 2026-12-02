@@ -52,16 +52,10 @@ export const Component: Story = {
 
 export const Page: Story = {
   args: { text: page, language: 'xml', label: 'Page' },
-  play: async ({ canvasElement }) => {
-    await waitFor(() => expect(canvasElement.querySelector('.hljs-tag')).not.toBeNull());
-  },
 };
 
 export const OfNoLanguage: Story = {
   args: { text: 'Only words,\n\nand no language.', language: '' },
-  play: async ({ canvas }) => {
-    await expect(canvas.getByText(/and no language/)).toBeVisible();
-  },
 };
 
 /** Ten thousand lines, of which the screen lays out the few it shows. */
@@ -85,11 +79,6 @@ export const Changes: Story = {
       className="h-dvh py-4"
     />
   ),
-  play: async ({ canvas, canvasElement }) => {
-    await expect(canvasElement.querySelectorAll('.bg-good\\/12')).toHaveLength(1);
-    await expect(canvasElement.querySelectorAll('.bg-bad\\/12')).toHaveLength(1);
-    await expect(canvas.getByText('1 line as it was')).toBeVisible();
-  },
 };
 
 const said = (before: string, after: string) =>

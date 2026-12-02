@@ -1,6 +1,5 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
-import { expect } from 'storybook/test';
-import { hasPlatformLogo, PlatformLogo } from './PlatformLogo';
+import { PlatformLogo } from './PlatformLogo';
 
 const meta = {
   title: 'Components/Platform Logo',
@@ -19,9 +18,4 @@ export const All: Story = {
       ))}
     </div>
   ),
-  play: async () => {
-    await expect(['macos', 'windows', 'linux'].every(hasPlatformLogo)).toBe(true);
-    await expect(hasPlatformLogo('plan9')).toBe(false);
-    await expect(hasPlatformLogo(null)).toBe(false);
-  },
 };

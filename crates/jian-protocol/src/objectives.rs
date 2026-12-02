@@ -6,7 +6,7 @@ use ts_rs::TS;
 
 /// Where an objective is.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[ts(export)]
+#[cfg_attr(feature = "ts-export", ts(export))]
 #[serde(rename_all = "snake_case")]
 pub enum ObjectiveStateView {
     /// The agent keeps working.
@@ -21,7 +21,7 @@ pub enum ObjectiveStateView {
 
 /// What an agent works toward in a thread.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[ts(export)]
+#[cfg_attr(feature = "ts-export", ts(export))]
 #[serde(rename_all = "camelCase")]
 pub struct ObjectiveView {
     /// The thread.
@@ -45,7 +45,7 @@ pub struct ObjectiveView {
 /// `PUT /v1/threads/{id}/agents/{agent_id}/objective`: sets the objective, or replaces it and
 /// reopens it.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[ts(export)]
+#[cfg_attr(feature = "ts-export", ts(export))]
 #[serde(rename_all = "camelCase")]
 pub struct SetObjectiveRequest {
     /// What to achieve.

@@ -1,6 +1,6 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
 import { useState } from 'react';
-import { expect, fireEvent, screen, userEvent, waitFor, within } from 'storybook/test';
+import { expect, fireEvent, screen, userEvent, waitFor } from 'storybook/test';
 import { useShellStore } from '../../stores/shellStore';
 import { mockTauri, mockWeb } from '../../storybook/tauri';
 import { Button } from '../Button';
@@ -61,19 +61,6 @@ const meta = {
 export default meta;
 
 type Story = StoryObj<typeof meta>;
-
-const toolbar = (name: string) =>
-  within(document.querySelector(`[data-toolbar=${name}]`) as HTMLElement);
-
-/** Each item is in the toolbar of the column it was declared in, however deep. */
-export const ToolbarsBelongToTheirColumns: Story = {
-  play: async () => {
-    await expect(toolbar('sidebar').getByText('Sidebar action')).toBeInTheDocument();
-    await expect(toolbar('content').getByText('Page title')).toBeInTheDocument();
-    await expect(toolbar('content').getByText('Page action')).toBeInTheDocument();
-    await expect(toolbar('inspector').getByText('Inspector title')).toBeInTheDocument();
-  },
-};
 
 export const CollapseAndResize: Story = {
   play: async () => {

@@ -6,7 +6,7 @@ use ts_rs::TS;
 
 /// `POST /v1/agents/{id}/events`: an event from outside, for the agent's wake to look at.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
-#[ts(export)]
+#[cfg_attr(feature = "ts-export", ts(export))]
 #[serde(rename_all = "camelCase")]
 pub struct PostAgentEventRequest {
     /// What it is, 1 to 64 bytes. `external` when left out.
@@ -26,7 +26,7 @@ pub struct PostAgentEventRequest {
 
 /// What `POST /v1/agents/{id}/events` made.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[ts(export)]
+#[cfg_attr(feature = "ts-export", ts(export))]
 #[serde(rename_all = "camelCase")]
 pub struct AgentEventAccepted {
     /// The event's id; `null` when the key had been used and nothing was written.
@@ -35,7 +35,7 @@ pub struct AgentEventAccepted {
 
 /// What an agent may do when something wakes it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[ts(export)]
+#[cfg_attr(feature = "ts-export", ts(export))]
 #[serde(rename_all = "snake_case")]
 pub enum ProactivityModeView {
     /// Nothing: events wait in its box and cost no model call.
@@ -48,7 +48,7 @@ pub enum ProactivityModeView {
 
 /// How much an agent may do on its own. How often is the gateway's to say.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[ts(export)]
+#[cfg_attr(feature = "ts-export", ts(export))]
 #[serde(rename_all = "camelCase")]
 pub struct AgentProactivityView {
     /// The mode.
@@ -57,7 +57,7 @@ pub struct AgentProactivityView {
 
 /// `PUT /v1/agents/{id}/proactivity`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[ts(export)]
+#[cfg_attr(feature = "ts-export", ts(export))]
 #[serde(rename_all = "camelCase")]
 pub struct SetAgentProactivityRequest {
     /// The mode.
@@ -66,7 +66,7 @@ pub struct SetAgentProactivityRequest {
 
 /// Which of the budget's limits held events back.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[ts(export)]
+#[cfg_attr(feature = "ts-export", ts(export))]
 #[serde(rename_all = "snake_case")]
 pub enum BudgetLimitView {
     /// The wakes per day.
@@ -79,7 +79,7 @@ pub enum BudgetLimitView {
 /// They stay in its box and are looked at when the budget has room again. Sent to the people
 /// who see the conversation of an event that waits.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[ts(export)]
+#[cfg_attr(feature = "ts-export", ts(export))]
 #[serde(rename_all = "camelCase")]
 pub struct WakeHeldView {
     /// The agent.

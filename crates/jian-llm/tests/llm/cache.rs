@@ -107,17 +107,26 @@ fn marks(body: &Value) -> Vec<String> {
 
 #[tokio::test]
 async fn a_run_marks_its_prompt_its_history_and_its_last_two_messages_and_no_more() {
-    let (body, _) = sent(ProviderKind::Anthropic, &turn(), DONE).await;
+    let mut first = turn();
+    first.messages = vec![Message::user("hello")];
     // Four is all Anthropic takes. A thinking block cannot carry one: the call after it does.
-    assert_eq!(
-        marks(&body),
-        [
-            "system 1",
-            "message 1 text",
-            "message 5 tool_use",
-            "message 6 tool_result"
-        ]
-    );
+    // The first message of a thread is marked once.
+    let rows: [(_, &[&str]); 2] = [
+        (
+            turn(),
+            &[
+                "system 1",
+                "message 1 text",
+                "message 5 tool_use",
+                "message 6 tool_result",
+            ],
+        ),
+        (first, &["system 1", "message 0 text"]),
+    ];
+    for (request, expected) in rows {
+        let (body, _) = sent(ProviderKind::Anthropic, &request, DONE).await;
+        assert_eq!(marks(&body), expected);
+    }
     // Without a hold nothing is marked but what the caller marked itself, and for five minutes.
     let mut plain = turn();
     plain.params.cache = None;
@@ -131,14 +140,6 @@ async fn a_run_marks_its_prompt_its_history_and_its_last_two_messages_and_no_mor
             .get("cache_control")
             .is_none()
     );
-}
-
-#[tokio::test]
-async fn the_first_message_of_a_thread_is_marked_once() {
-    let mut first = turn();
-    first.messages = vec![Message::user("hello")];
-    let (body, _) = sent(ProviderKind::Anthropic, &first, DONE).await;
-    assert_eq!(marks(&body), ["system 1", "message 0 text"]);
 }
 
 #[tokio::test]

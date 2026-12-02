@@ -184,6 +184,9 @@ mod tests {
         assert_eq!(channel.reply_to.unwrap().as_str(), "1700000000.000001");
         let direct = inbound(event("im", "message", "hello"), "U123").unwrap();
         assert_eq!(direct.chat_kind, ChatKind::Direct);
+        // A multi-person DM is a group, and needs no mention.
+        let mpim = inbound(event("mpim", "message", "hello"), "U123").unwrap();
+        assert_eq!(mpim.chat_kind, ChatKind::Group);
     }
 
     #[test]
@@ -208,11 +211,5 @@ mod tests {
         assert_eq!(info.kind, MediaKind::Image);
         assert_eq!(caption.as_deref(), Some("notes"));
         assert!(!format!("{info:?}").contains("files.slack.com"));
-    }
-
-    #[test]
-    fn multi_person_dms_are_groups_and_do_not_need_a_mention() {
-        let inbound = inbound(event("mpim", "message", "hello"), "U123").unwrap();
-        assert_eq!(inbound.chat_kind, ChatKind::Group);
     }
 }

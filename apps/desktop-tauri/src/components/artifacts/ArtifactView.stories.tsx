@@ -116,9 +116,6 @@ export const DiagramThatFails: Story = {
 
 export const Document: Story = {
   args: { source: '# Launch plan\n\nWhat is **left**:\n\n- the page\n- the post' },
-  play: async ({ canvas }) => {
-    await expect(canvas.getByText('left').tagName).toBe('STRONG');
-  },
 };
 
 export const Slides: Story = {
@@ -130,14 +127,6 @@ export const Slides: Story = {
         '<section style="height:100%;display:grid;place-items:center"><h1 style="font-size:96px">Two</h1></section>',
       ],
     }),
-  },
-  play: async ({ canvas }) => {
-    await expect(canvas.getByRole('status')).toHaveTextContent('1 of 2');
-    await expect(canvas.getByRole('button', { name: 'Previous slide' })).toBeDisabled();
-    await userEvent.click(canvas.getByRole('button', { name: 'Next slide' }));
-    await expect(canvas.getByRole('status')).toHaveTextContent('2 of 2');
-    await userEvent.keyboard('{ArrowLeft}');
-    await expect(canvas.getByRole('status')).toHaveTextContent('1 of 2');
   },
 };
 

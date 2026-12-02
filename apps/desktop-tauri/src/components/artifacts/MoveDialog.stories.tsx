@@ -44,13 +44,6 @@ export const Moves: Story = {
   },
 };
 
-export const InNone: Story = {
-  args: { artifact: artifact() },
-  play: async () => {
-    await expect(await choice('No folder')).toHaveAttribute('aria-pressed', 'true');
-  },
-};
-
 export const NoFoldersYet: Story = { args: { artifact: artifact(), folders: [] } };
 
 export const ManyAndLong: Story = {

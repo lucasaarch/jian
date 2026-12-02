@@ -83,7 +83,7 @@ pub const CAP_COMPUTER_WINDOWS: &str = "computer-windows";
 
 /// The first message on a connection: who this worker is and what it can do.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
-#[ts(export)]
+#[cfg_attr(feature = "ts-export", ts(export))]
 #[serde(rename_all = "camelCase")]
 pub struct Hello {
     /// The [`PROTOCOL_VERSION`] this worker speaks.
@@ -106,7 +106,7 @@ pub struct Hello {
 
 /// The gateway's answer to [`Hello`]: the connection is the machine's from here on.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
-#[ts(export)]
+#[cfg_attr(feature = "ts-export", ts(export))]
 #[serde(rename_all = "camelCase")]
 pub struct Welcome {
     /// The [`PROTOCOL_VERSION`] the gateway speaks.
@@ -120,7 +120,7 @@ pub struct Welcome {
 /// Whether the screen can be used: a locked machine is online, but Computer Use needs it
 /// unlocked. Only a Mac tells; elsewhere it is `unknown`.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[ts(export)]
+#[cfg_attr(feature = "ts-export", ts(export))]
 #[serde(rename_all = "snake_case")]
 pub enum UiState {
     /// The screen can be used.
@@ -136,7 +136,7 @@ pub enum UiState {
 
 /// Which of a command's outputs a chunk came from.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[ts(export)]
+#[cfg_attr(feature = "ts-export", ts(export))]
 #[serde(rename_all = "snake_case")]
 pub enum Stream {
     /// Standard output.
@@ -148,7 +148,7 @@ pub enum Stream {
 /// Output of a running task as it is written, for whoever watches. Best effort: chunks
 /// written while the connection is down are not sent again; the result keeps what counts.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
-#[ts(export)]
+#[cfg_attr(feature = "ts-export", ts(export))]
 #[serde(rename_all = "camelCase")]
 pub struct TaskOutput {
     /// The task the chunk belongs to.
@@ -161,7 +161,7 @@ pub struct TaskOutput {
 
 /// From the worker to the gateway.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
-#[ts(export)]
+#[cfg_attr(feature = "ts-export", ts(export))]
 #[serde(
     tag = "type",
     rename_all = "camelCase",
@@ -212,7 +212,7 @@ pub enum WorkerMessage {
 
 /// From the gateway to the worker.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
-#[ts(export)]
+#[cfg_attr(feature = "ts-export", ts(export))]
 #[serde(
     tag = "type",
     rename_all = "camelCase",

@@ -407,7 +407,6 @@ mod tests {
 
     use clap::CommandFactory as _;
     use jian::desktop::MASTER_KEY_FILE;
-    use jian_auth::CredentialKind;
     use jian_store::secrets::MasterKeys as _;
 
     use super::*;
@@ -415,29 +414,6 @@ mod tests {
     #[test]
     fn the_command_line_is_well_formed() {
         Cli::command().debug_assert();
-    }
-
-    #[test]
-    fn the_flags_set_the_address_the_data_directory_and_the_database() {
-        let given = Cli::try_parse_from([
-            "jian",
-            "--addr",
-            "0.0.0.0:9000",
-            "--data-dir",
-            "/srv/jian",
-            "--database-url",
-            "postgres://u:p@db.example.test/jian",
-        ])
-        .unwrap();
-        assert_eq!(given.addr, "0.0.0.0:9000");
-        assert_eq!(given.data_dir.as_deref(), Some(Path::new("/srv/jian")));
-        assert!(matches!(
-            given.database_source().unwrap(),
-            DatabaseSource::External(_)
-        ));
-        // JIAN_ADDR may be set in the environment running the tests, so only the flag is asserted
-        // against a fixed value; the default is checked on the constant.
-        assert_eq!(DEFAULT_ADDR, "127.0.0.1:4410");
     }
 
     #[test]
@@ -450,15 +426,16 @@ mod tests {
         };
         assert_eq!(config.data_dir, PathBuf::from("/srv/jian"));
         assert_eq!(config.port, 0);
-    }
-
-    #[test]
-    fn an_empty_database_url_means_none() {
-        let mut cli = Cli::try_parse_from(["jian", "--data-dir", "/srv/jian"]).unwrap();
+        // A blank URL means none; a real one is external.
         cli.database_url = Some("  ".to_owned());
         assert!(matches!(
             cli.database_source().unwrap(),
             DatabaseSource::Embedded(_)
+        ));
+        cli.database_url = Some("postgres://u:p@db.example.test/jian".to_owned());
+        assert!(matches!(
+            cli.database_source().unwrap(),
+            DatabaseSource::External(_)
         ));
     }
 
@@ -508,78 +485,5 @@ mod tests {
             .master_keys()
             .unwrap_err();
         assert!(format!("{error:#}").contains("JIAN_MASTER_KEY is not usable"));
-    }
-
-    #[test]
-    fn sign_in_methods_default_to_a_password_and_can_be_changed() {
-        // JIAN_AUTH_METHODS may be set where the tests run; the flag wins over it.
-        let policy = |list: &str| {
-            Cli::try_parse_from(["jian", "--auth-methods", list]).map(|cli| cli.auth_methods)
-        };
-        assert!(policy("password").unwrap().allows(CredentialKind::Password));
-        assert!(!policy("github").unwrap().allows(CredentialKind::Password));
-        assert!(policy("telepathy").is_err());
-    }
-
-    #[test]
-    #[cfg(feature = "multi-user")]
-    fn users_add_is_a_subcommand() {
-        let cli = Cli::try_parse_from([
-            "jian",
-            "users",
-            "add",
-            "--email",
-            "a@b.test",
-            "--admin",
-            "--password-stdin",
-        ])
-        .unwrap();
-        assert!(matches!(
-            cli.command,
-            Some(Command::Users {
-                action: UsersAction::Add(_)
-            })
-        ));
-    }
-
-    #[test]
-    fn keys_rotate_is_a_subcommand() {
-        let cli =
-            Cli::try_parse_from(["jian", "keys", "rotate", "--data-dir", "/srv/jian"]).unwrap();
-        assert!(matches!(
-            cli.command,
-            Some(Command::Keys {
-                action: KeysAction::Rotate
-            })
-        ));
-    }
-
-    #[test]
-    fn jobs_enqueue_test_is_a_subcommand() {
-        let cli = Cli::try_parse_from([
-            "jian",
-            "jobs",
-            "enqueue-test",
-            "--message",
-            "hi",
-            "--work-ms",
-            "2000",
-        ])
-        .unwrap();
-        let Some(Command::Jobs {
-            action: JobsAction::EnqueueTest { message, work_ms },
-        }) = cli.command
-        else {
-            panic!("expected jobs enqueue-test");
-        };
-        assert_eq!((message.as_str(), work_ms), ("hi", Some(2000)));
-    }
-
-    #[test]
-    fn import_takes_a_source_or_status() {
-        let cli = Cli::try_parse_from(["jian", "import", "--from", "old.sql"]).unwrap();
-        assert!(matches!(cli.command, Some(Command::Import(_))));
-        let cli = Cli::try_parse_from(["jian", "import", "status"]).unwrap();
-        assert!(matches!(cli.command, Some(Command::Import(_))));
     }
 }

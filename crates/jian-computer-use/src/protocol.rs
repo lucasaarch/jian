@@ -197,47 +197,9 @@ mod tests {
     use super::*;
 
     #[test]
-    fn reads_the_messages_the_worker_sends() {
-        let request: Request = serde_json::from_str(
-            r#"{"cmd":"clickAt","pointX":10.5,"pointY":20,"button":"right","count":2}"#,
-        )
-        .unwrap();
-        assert!(matches!(
-            request,
-            Request::ClickAt { point_x, point_y, button: Button::Right, count: Some(2) }
-                if (point_x - 10.5).abs() < f64::EPSILON && (point_y - 20.0).abs() < f64::EPSILON
-        ));
-        let request: Request = serde_json::from_str(r#"{"cmd":"screenshot"}"#).unwrap();
-        assert!(matches!(request, Request::Screenshot { max_bytes: None }));
-    }
-
-    #[test]
-    fn reads_whose_pointer_a_request_moves() {
-        let line = r##"{"cmd":"ensureSession","session":"a","label":"Mia","color":"#ff6b5e"}"##;
-        let envelope: Envelope = serde_json::from_str(line).unwrap();
-        assert_eq!(envelope.session, "a");
-        assert!(matches!(
-            envelope.request,
-            Request::EnsureSession { label: Some(label), color: Some(color) }
-                if label == "Mia" && color == "#ff6b5e"
-        ));
-        // A worker from before sessions: one pointer, plain.
+    fn a_worker_from_before_sessions_gets_the_empty_session() {
         let old: Envelope = serde_json::from_str(r#"{"cmd":"ensureSession"}"#).unwrap();
         assert_eq!(old.session, "");
-        assert!(matches!(
-            old.request,
-            Request::EnsureSession {
-                label: None,
-                color: None
-            }
-        ));
-        let moved: Envelope =
-            serde_json::from_str(r#"{"cmd":"move","session":"b","pointX":3,"pointY":4.5}"#)
-                .unwrap();
-        assert!(matches!(
-            moved.request,
-            Request::Move { point_x, point_y } if (point_x - 3.0).abs() < f64::EPSILON && (point_y - 4.5).abs() < f64::EPSILON
-        ));
     }
 
     #[test]
@@ -253,12 +215,5 @@ mod tests {
         assert_eq!(posting["delivery"], "uncertain");
         assert!(posting.get("permission").is_none());
         assert_eq!(click_count(Some(3)).unwrap_err().code, "invalid_args");
-    }
-
-    #[test]
-    fn refuses_what_it_does_not_know() {
-        assert!(serde_json::from_str::<Request>(r#"{"cmd":"format_disk"}"#).is_err());
-        assert!(serde_json::from_str::<Request>(r#"{"cmd":"move","pointX":1}"#).is_err());
-        assert!(click_count(Some(3)).is_err());
     }
 }

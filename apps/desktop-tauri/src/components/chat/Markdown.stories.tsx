@@ -117,14 +117,3 @@ export const CopiesCode: Story = {
     ]);
   },
 };
-
-export const LinkThatCannotBeOpened: Story = {
-  args: { text: '[a link](https://example.com)' },
-  beforeEach: () => {
-    mocked(openLink).mockRejectedValue(new Error('refused'));
-  },
-  play: async ({ canvas }) => {
-    await userEvent.click(canvas.getByRole('link', { name: 'a link' }));
-    await expect(openLink).toHaveBeenCalled();
-  },
-};

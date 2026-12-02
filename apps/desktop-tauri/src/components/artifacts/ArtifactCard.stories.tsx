@@ -44,24 +44,24 @@ export const Made: Story = {
 
 export const Changed: Story = {
   args: { work: { id: 'art-1', title: null, kind: null, version: 3 } },
-  play: async ({ canvas }) => {
-    await expect(await canvas.findByText('Page, version 3')).toBeVisible();
-  },
 };
 
-export const Writing: Story = {
-  args: { work: { id: null, title: 'Landing page', kind: 'html', version: null }, working: true },
+/** Neither can be opened: one is still being written, and the other is not there any more. */
+export const WritingAndGone: Story = {
+  render: (args) => (
+    <div className="grid gap-4">
+      <ArtifactCard
+        {...args}
+        work={{ id: null, title: 'Landing page', kind: 'html', version: null }}
+        working
+      />
+      <ArtifactCard {...args} work={{ id: 'art-9', title: 'Old page', kind: 'html', version: 1 }} />
+    </div>
+  ),
   play: async ({ canvas }) => {
-    await expect(canvas.getByRole('button')).toBeDisabled();
     await expect(canvas.getByText('Writing it…')).toBeVisible();
-  },
-};
-
-export const Gone: Story = {
-  args: { work: { id: 'art-9', title: 'Old page', kind: 'html', version: 1 } },
-  play: async ({ canvas }) => {
     await expect(await canvas.findByText('It is not there any more')).toBeVisible();
-    await expect(canvas.getByRole('button')).toBeDisabled();
+    for (const button of canvas.getAllByRole('button')) await expect(button).toBeDisabled();
   },
 };
 

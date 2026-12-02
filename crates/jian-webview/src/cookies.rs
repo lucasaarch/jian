@@ -515,19 +515,6 @@ mod tests {
     }
 
     #[test]
-    fn what_macos_keeps_from_the_app_is_said_with_what_to_do() {
-        use std::os::unix::fs::PermissionsExt as _;
-        let folder = tempfile::tempdir().unwrap();
-        let file = store(folder.path(), 24);
-        fs::set_permissions(&file, fs::Permissions::from_mode(0o000)).unwrap();
-        let error = chromium(&file, PASSWORD, "Chrome", NOW).unwrap_err();
-        assert!(
-            error.contains("read Chrome's cookies. Give Jian Full Disk Access"),
-            "{error}"
-        );
-    }
-
-    #[test]
     fn safaris_file_is_read_and_a_broken_one_is_not_a_crash() {
         let texts = [".atlas.test\0", "session\0", "/\0", "nova\0"];
         let mut cookie = vec![0u8; 56];

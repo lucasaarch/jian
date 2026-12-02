@@ -34,6 +34,12 @@ export const ChoosesTheTheme: Story = {
     const before = useThemeStore.getState().choice;
     await userEvent.click(await screen.findByRole('button', { name: 'Light' }));
     await expect(useThemeStore.getState().choice).toBe('light');
+    await userEvent.click(screen.getByRole('button', { name: 'Dark' }));
+    await expect(useThemeStore.getState().choice).toBe('dark');
+    await expect(localStorage.getItem('jian-theme')).toBe('dark');
+    // The system's is followed by keeping none.
+    await userEvent.click(screen.getByRole('button', { name: 'System' }));
+    await expect(localStorage.getItem('jian-theme')).toBeNull();
     useThemeStore.getState().choose(before);
     await expect(screen.getByText(args.gatewayUrl)).toBeVisible();
   },

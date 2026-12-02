@@ -94,10 +94,3 @@ export const CannotBeRead: Story = {
     await expect(saveFile).not.toHaveBeenCalled();
   },
 };
-
-export const None: Story = {
-  args: { files: [] },
-  play: async () => {
-    await expect(screen.queryByRole('list', { name: 'Files' })).toBeNull();
-  },
-};

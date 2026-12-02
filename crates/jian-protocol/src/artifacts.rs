@@ -9,7 +9,7 @@ use ts_rs::TS;
 
 /// Who made an artifact or wrote a version of it.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[ts(export)]
+#[cfg_attr(feature = "ts-export", ts(export))]
 #[serde(rename_all = "camelCase")]
 pub struct ArtifactAuthorView {
     /// `agent` or `member`.
@@ -20,7 +20,7 @@ pub struct ArtifactAuthorView {
 
 /// One artifact, without its content.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[ts(export)]
+#[cfg_attr(feature = "ts-export", ts(export))]
 #[serde(rename_all = "camelCase")]
 pub struct ArtifactView {
     /// Its id.
@@ -57,7 +57,7 @@ pub struct ArtifactView {
 
 /// One version of an artifact, with its content.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[ts(export)]
+#[cfg_attr(feature = "ts-export", ts(export))]
 #[serde(rename_all = "camelCase")]
 pub struct ArtifactVersionView {
     /// Its artifact.
@@ -76,7 +76,7 @@ pub struct ArtifactVersionView {
 
 /// An artifact with the content of one of its versions.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[ts(export)]
+#[cfg_attr(feature = "ts-export", ts(export))]
 #[serde(rename_all = "camelCase")]
 pub struct ArtifactDetail {
     /// The artifact.
@@ -87,7 +87,7 @@ pub struct ArtifactDetail {
 
 /// A version in a list: who and when, without its content.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[ts(export)]
+#[cfg_attr(feature = "ts-export", ts(export))]
 #[serde(rename_all = "camelCase")]
 pub struct ArtifactVersionInfoView {
     /// Its number.
@@ -103,7 +103,7 @@ pub struct ArtifactVersionInfoView {
 
 /// `GET /v1/artifacts/{id}/versions`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[ts(export)]
+#[cfg_attr(feature = "ts-export", ts(export))]
 #[serde(rename_all = "camelCase")]
 pub struct ArtifactVersionsList {
     /// The versions, oldest first.
@@ -112,7 +112,7 @@ pub struct ArtifactVersionsList {
 
 /// `GET /v1/artifacts`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[ts(export)]
+#[cfg_attr(feature = "ts-export", ts(export))]
 #[serde(rename_all = "camelCase")]
 pub struct ArtifactsPage {
     /// The artifacts the caller sees, newest first.
@@ -123,7 +123,7 @@ pub struct ArtifactsPage {
 
 /// `POST /v1/artifacts`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[ts(export)]
+#[cfg_attr(feature = "ts-export", ts(export))]
 #[serde(rename_all = "camelCase")]
 pub struct CreateArtifactRequest {
     /// What it is drawn as.
@@ -142,7 +142,7 @@ pub struct CreateArtifactRequest {
 
 /// `PATCH /v1/artifacts/{id}`: only what is set changes.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[ts(export)]
+#[cfg_attr(feature = "ts-export", ts(export))]
 #[serde(rename_all = "camelCase")]
 pub struct UpdateArtifactRequest {
     /// A new title.
@@ -158,7 +158,7 @@ pub struct UpdateArtifactRequest {
 
 /// `PUT /v1/artifacts/{id}/content`: the editor's save of the whole source.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[ts(export)]
+#[cfg_attr(feature = "ts-export", ts(export))]
 #[serde(rename_all = "camelCase")]
 pub struct SaveArtifactRequest {
     /// The whole source.
@@ -171,7 +171,7 @@ pub struct SaveArtifactRequest {
 
 /// One exact-text change.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[ts(export)]
+#[cfg_attr(feature = "ts-export", ts(export))]
 #[serde(rename_all = "camelCase")]
 pub struct SourceEditView {
     /// Text that occurs exactly once in the source the edits before it left.
@@ -182,7 +182,7 @@ pub struct SourceEditView {
 
 /// `POST /v1/artifacts/{id}/edits`: changes the latest source by exact text, all or nothing.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[ts(export)]
+#[cfg_attr(feature = "ts-export", ts(export))]
 #[serde(rename_all = "camelCase")]
 pub struct EditArtifactRequest {
     /// The changes, applied in order.
@@ -191,7 +191,7 @@ pub struct EditArtifactRequest {
 
 /// A folder of artifacts.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[ts(export)]
+#[cfg_attr(feature = "ts-export", ts(export))]
 #[serde(rename_all = "camelCase")]
 pub struct ArtifactFolderView {
     /// Its id.
@@ -206,7 +206,7 @@ pub struct ArtifactFolderView {
 
 /// `GET /v1/artifact-folders`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[ts(export)]
+#[cfg_attr(feature = "ts-export", ts(export))]
 #[serde(rename_all = "camelCase")]
 pub struct ArtifactFoldersList {
     /// The folders, oldest first.
@@ -215,7 +215,7 @@ pub struct ArtifactFoldersList {
 
 /// `POST /v1/artifact-folders` and `PATCH /v1/artifact-folders/{id}`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[ts(export)]
+#[cfg_attr(feature = "ts-export", ts(export))]
 #[serde(rename_all = "camelCase")]
 pub struct ArtifactFolderRequest {
     /// The folder's name.
@@ -225,7 +225,7 @@ pub struct ArtifactFolderRequest {
 /// An artifact got a new version: the artifact as it is now, and who wrote which version. The
 /// content is read with `GET /v1/artifacts/{id}`, so a delta stays small.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[ts(export)]
+#[cfg_attr(feature = "ts-export", ts(export))]
 #[serde(rename_all = "camelCase")]
 pub struct ArtifactVersioned {
     /// The artifact now.
@@ -240,7 +240,7 @@ pub struct ArtifactVersioned {
 /// so this comes once per call, just before the artifact is saved; `artifact.created` or
 /// `artifact.version` follows. Not replayed: a client that missed it reads the artifact.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[ts(export)]
+#[cfg_attr(feature = "ts-export", ts(export))]
 #[serde(rename_all = "camelCase")]
 pub struct ArtifactWriting {
     /// The run.
@@ -259,7 +259,7 @@ pub struct ArtifactWriting {
 
 /// An artifact was deleted, or the client no longer sees it.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[ts(export)]
+#[cfg_attr(feature = "ts-export", ts(export))]
 #[serde(rename_all = "camelCase")]
 pub struct ArtifactGone {
     /// Its id.
@@ -268,7 +268,7 @@ pub struct ArtifactGone {
 
 /// `PUT /v1/artifacts/{id}/visibility`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[ts(export)]
+#[cfg_attr(feature = "ts-export", ts(export))]
 #[serde(rename_all = "camelCase")]
 pub struct ShareArtifactRequest {
     /// `owner`, `members`, `workspace` or `external`.
@@ -282,7 +282,7 @@ pub struct ShareArtifactRequest {
 /// How an artifact is shared: the answer of `GET /v1/artifacts/{id}/share` and of every change
 /// to it.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[ts(export)]
+#[cfg_attr(feature = "ts-export", ts(export))]
 #[serde(rename_all = "camelCase")]
 pub struct ArtifactShareView {
     /// The artifact as it is now.
@@ -300,7 +300,7 @@ pub struct ArtifactShareView {
 
 /// `PUT /v1/artifacts/{id}/password`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[ts(export)]
+#[cfg_attr(feature = "ts-export", ts(export))]
 #[serde(rename_all = "camelCase")]
 pub struct SetArtifactPasswordRequest {
     /// 4 to 128 characters; `null` takes the password away.
@@ -309,7 +309,7 @@ pub struct SetArtifactPasswordRequest {
 
 /// `POST /v1/public/artifacts/{token}/unlock`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[ts(export)]
+#[cfg_attr(feature = "ts-export", ts(export))]
 #[serde(rename_all = "camelCase")]
 pub struct UnlockArtifactRequest {
     /// The link's password.
@@ -318,7 +318,7 @@ pub struct UnlockArtifactRequest {
 
 /// `GET /v1/public/artifacts/{token}`: what a reader of the link sees, and nothing else.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[ts(export)]
+#[cfg_attr(feature = "ts-export", ts(export))]
 #[serde(rename_all = "camelCase")]
 pub struct PublicArtifactView {
     /// `html`, `react`, `markdown`, `mermaid`, `deck`, `sheet` or `diagram`.

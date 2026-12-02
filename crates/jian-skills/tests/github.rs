@@ -73,41 +73,19 @@ async fn a_skill_is_fetched_with_where_it_came_from() {
 }
 
 #[tokio::test]
-async fn a_missing_file_is_not_found() {
-    let github = GithubSource::new(&fake().await).unwrap();
-    assert_eq!(
-        github
-            .fetch("acme/skills", "nothing", None)
-            .await
-            .unwrap_err(),
-        SkillError::NotFound
-    );
-}
-
-#[tokio::test]
-async fn too_many_requests_is_said_as_such() {
-    let github = GithubSource::new(&fake().await).unwrap();
-    assert_eq!(
-        github
-            .fetch("acme/skills", "limited", None)
-            .await
-            .unwrap_err(),
-        SkillError::RateLimited
-    );
-}
-
-#[tokio::test]
-async fn a_file_over_the_cap_is_refused() {
-    let github = GithubSource::new(&fake().await).unwrap();
-    assert_eq!(
-        github.fetch("acme/skills", "big", None).await.unwrap_err(),
-        SkillError::TooLarge(MAX_SKILL_FILE_BYTES)
-    );
-}
-
-#[tokio::test]
 async fn other_failures_are_not_taken_for_a_skill() {
     let github = GithubSource::new(&fake().await).unwrap();
+    for (path, error) in [
+        ("nothing", SkillError::NotFound),
+        ("limited", SkillError::RateLimited),
+        ("big", SkillError::TooLarge(MAX_SKILL_FILE_BYTES)),
+    ] {
+        assert_eq!(
+            github.fetch("acme/skills", path, None).await.unwrap_err(),
+            error,
+            "{path}"
+        );
+    }
     for path in ["broken", "moved"] {
         assert!(
             matches!(

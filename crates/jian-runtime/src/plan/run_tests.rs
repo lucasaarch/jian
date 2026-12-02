@@ -235,12 +235,7 @@ async fn a_mistake_anywhere_is_found_before_anything_is_called() {
     ] {
         assert!(plan(&world, nonsense).await.is_err());
     }
-    assert_eq!(world.calls(), 0);
-}
-
-#[tokio::test]
-async fn a_hole_in_the_last_items_input_is_found_before_the_first_call() {
-    let world = office();
+    // A hole in the last item's input is found before the first item is called.
     let error = plan(&world, json!({"steps": [
         {"as": "w", "call": "write", "each": "[{id: 1}, {name: 'x'}]", "input": {"id": "${item.id}"}}
     ]}))

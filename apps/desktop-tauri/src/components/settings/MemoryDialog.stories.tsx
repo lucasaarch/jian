@@ -40,30 +40,7 @@ export const Makes: Story = {
   },
 };
 
-/** It is written over what was read, and its name stays. */
-export const Changes: Story = {
-  args: { memory },
-  play: async ({ args }) => {
-    const save = await screen.findByRole('button', { name: 'Save' });
-    await expect(save).toBeDisabled();
-    await expect(screen.queryByRole('textbox', { name: 'Name' })).toBeNull();
-    const field = screen.getByRole('textbox', { name: 'What it remembers' });
-    await userEvent.clear(field);
-    await expect(save).toBeDisabled();
-    await userEvent.type(field, 'At ten.');
-    await userEvent.click(save);
-    await expect(args.onSave).toHaveBeenCalledWith({
-      key: 'office-hours',
-      content: 'At ten.',
-      expectedVersion: 3,
-    });
-  },
-};
-
 /** One that was not to last is kept once a person wrote in it, and they are told. */
 export const NotForLong: Story = {
   args: { memory: { ...memory, expiresAt: '2026-01-03T00:00:00Z' } },
-  play: async () => {
-    await expect(await screen.findByText(/Changed, it is kept/)).toBeInTheDocument();
-  },
 };

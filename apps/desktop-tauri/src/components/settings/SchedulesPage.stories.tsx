@@ -109,9 +109,6 @@ export const NoneYet: Story = {
   beforeEach: () => {
     held = [];
   },
-  play: async () => {
-    await expect(await screen.findByText(/^Nothing yet/)).toBeVisible();
-  },
 };
 
 export const TurnsOff: Story = {

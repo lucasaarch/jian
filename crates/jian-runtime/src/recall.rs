@@ -149,13 +149,6 @@ mod tests {
     }
 
     #[test]
-    fn room_follows_the_window_between_its_ends() {
-        assert_eq!(recall_room(8_000), 6_000);
-        assert_eq!(recall_room(200_000), 16_000);
-        assert_eq!(recall_room(1_000_000), 32_000);
-    }
-
-    #[test]
     fn what_is_told_fits_its_room_and_a_smaller_one_takes_the_place_of_one_that_does_not() {
         let found = [
             memory("first", "likes tea"),

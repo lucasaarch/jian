@@ -7,7 +7,7 @@ use ts_rs::TS;
 
 /// One account, as listed.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[ts(export)]
+#[cfg_attr(feature = "ts-export", ts(export))]
 #[serde(rename_all = "camelCase")]
 pub struct ProviderAccountSummary {
     /// The account's id.
@@ -34,7 +34,7 @@ pub struct ProviderAccountSummary {
 
 /// `GET /v1/providers`: the workspace's live accounts, oldest first.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[ts(export)]
+#[cfg_attr(feature = "ts-export", ts(export))]
 #[serde(rename_all = "camelCase")]
 pub struct ProvidersPage {
     /// The accounts.
@@ -43,7 +43,7 @@ pub struct ProvidersPage {
 
 /// `POST /v1/providers`: a new account. It starts inactive; activate it to use it.
 #[derive(Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[ts(export)]
+#[cfg_attr(feature = "ts-export", ts(export))]
 #[serde(rename_all = "camelCase")]
 pub struct CreateProviderRequest {
     /// The vendor, as in [`ProviderAccountSummary::provider`].
@@ -65,7 +65,7 @@ pub struct CreateProviderRequest {
 
 /// `PATCH /v1/providers/{id}`: what to call an account from now on.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[ts(export)]
+#[cfg_attr(feature = "ts-export", ts(export))]
 #[serde(rename_all = "camelCase")]
 pub struct UpdateProviderRequest {
     /// What to call it, 1 to 60 characters.
@@ -86,7 +86,7 @@ impl std::fmt::Debug for CreateProviderRequest {
 /// One model an account says it may call. Everything but the id may be missing: a vendor that
 /// does not say is a gap, never a guess.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[ts(export)]
+#[cfg_attr(feature = "ts-export", ts(export))]
 #[serde(rename_all = "camelCase")]
 pub struct ModelSummary {
     /// The id a request sends.
@@ -113,7 +113,7 @@ pub struct ModelSummary {
 
 /// One account and the models it sees.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[ts(export)]
+#[cfg_attr(feature = "ts-export", ts(export))]
 #[serde(rename_all = "camelCase")]
 pub struct AccountModels {
     /// The account.
@@ -133,7 +133,7 @@ pub struct AccountModels {
 /// `GET /v1/providers/models`: what each of the workspace's accounts sees, read from the
 /// provider and kept a few hours. Never a list from memory.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[ts(export)]
+#[cfg_attr(feature = "ts-export", ts(export))]
 #[serde(rename_all = "camelCase")]
 pub struct ModelCatalog {
     /// One entry per live account.
@@ -142,7 +142,7 @@ pub struct ModelCatalog {
 
 /// One usage window of a subscription.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
-#[ts(export)]
+#[cfg_attr(feature = "ts-export", ts(export))]
 #[serde(rename_all = "camelCase")]
 pub struct UsageWindow {
     /// How much is spent, in percent. It may pass 100 when the window is over its limit.
@@ -156,7 +156,7 @@ pub struct UsageWindow {
 /// the provider's last answer to this gateway said, never a request made to find out, so it is
 /// `unavailable` until the account has been used since the gateway started.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
-#[ts(export)]
+#[cfg_attr(feature = "ts-export", ts(export))]
 #[serde(rename_all = "camelCase")]
 pub struct SubscriptionUsage {
     /// The vendor of the account.
@@ -171,7 +171,7 @@ pub struct SubscriptionUsage {
 
 /// `POST /v1/providers/codex/start`: where to send the person to sign in to ChatGPT.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[ts(export)]
+#[cfg_attr(feature = "ts-export", ts(export))]
 #[serde(rename_all = "camelCase")]
 pub struct CodexLoginStarted {
     /// The page to open in a browser. It ends on an address that does not load (`localhost`):
@@ -184,7 +184,7 @@ pub struct CodexLoginStarted {
 /// `POST /v1/providers/codex/complete`: the end of a ChatGPT sign-in. It makes the account,
 /// inactive, with its tokens in the vault.
 #[derive(Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[ts(export)]
+#[cfg_attr(feature = "ts-export", ts(export))]
 #[serde(rename_all = "camelCase")]
 pub struct CompleteCodexLogin {
     /// The `state` of `start`.
@@ -201,7 +201,7 @@ pub struct CompleteCodexLogin {
 
 /// `POST /v1/providers/codex/device/start`: the code ChatGPT asks the person to enter.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[ts(export)]
+#[cfg_attr(feature = "ts-export", ts(export))]
 #[serde(rename_all = "camelCase")]
 pub struct StartCodexDeviceLogin {
     /// What to call the account. Default: `ChatGPT`.
@@ -211,7 +211,7 @@ pub struct StartCodexDeviceLogin {
 
 /// The device code and sign-in page to show after starting a ChatGPT login.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[ts(export)]
+#[cfg_attr(feature = "ts-export", ts(export))]
 #[serde(rename_all = "camelCase")]
 pub struct CodexDeviceLoginStarted {
     /// The opaque id used to read this login's status.
@@ -224,7 +224,7 @@ pub struct CodexDeviceLoginStarted {
 
 /// The gateway's progress polling ChatGPT after a device code is issued.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[ts(export)]
+#[cfg_attr(feature = "ts-export", ts(export))]
 #[serde(rename_all = "camelCase")]
 pub struct CodexDeviceLoginStatus {
     /// `pending`, `connected` or `failed`.

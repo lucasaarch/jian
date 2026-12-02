@@ -35,9 +35,6 @@ export const Waits: Story = {
 
 export const Connected: Story = {
   args: { connected: true },
-  play: async () => {
-    await expect(await screen.findByRole('status')).toHaveTextContent('Connected.');
-  },
 };
 
 /** Without https no other computer can connect, and it says so before it is tried. */

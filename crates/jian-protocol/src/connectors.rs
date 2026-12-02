@@ -8,7 +8,7 @@ use ts_rs::TS;
 
 /// Which agents reach an account.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[ts(export)]
+#[cfg_attr(feature = "ts-export", ts(export))]
 #[serde(tag = "type", rename_all = "camelCase")]
 pub enum ConnectorScopeView {
     /// Every agent of the workspace.
@@ -22,7 +22,7 @@ pub enum ConnectorScopeView {
 
 /// One connector account, as the caller may see it.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[ts(export)]
+#[cfg_attr(feature = "ts-export", ts(export))]
 #[serde(rename_all = "camelCase")]
 pub struct ConnectorAccountView {
     /// The account's id.
@@ -50,7 +50,7 @@ pub struct ConnectorAccountView {
 
 /// A page of accounts, oldest first; pass `nextCursor` back for the next.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[ts(export)]
+#[cfg_attr(feature = "ts-export", ts(export))]
 #[serde(rename_all = "camelCase")]
 pub struct ConnectorAccountsPage {
     /// The accounts.
@@ -61,7 +61,7 @@ pub struct ConnectorAccountsPage {
 
 /// `PATCH /v1/connector-accounts/{id}`: what is given changes, the rest stays.
 #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize, TS)]
-#[ts(export)]
+#[cfg_attr(feature = "ts-export", ts(export))]
 #[serde(rename_all = "camelCase")]
 pub struct UpdateConnectorAccountRequest {
     /// A new name.

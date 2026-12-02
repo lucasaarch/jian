@@ -261,17 +261,14 @@ mod tests {
     }
 
     #[test]
-    fn text_and_a_reaction_are_told_apart() {
+    fn an_image_becomes_a_media_ref_that_names_the_file_and_nothing_else_of_the_chat() {
+        // Text is told apart from media and from an empty message.
         let text = wa::Message {
             conversation: Some("hello".to_owned()),
             ..Default::default()
         };
         assert!(matches!(body(&text), InboundBody::Text { text } if text == "hello"));
         assert!(matches!(body(&wa::Message::default()), InboundBody::Other));
-    }
-
-    #[test]
-    fn an_image_becomes_a_media_ref_that_names_the_file_and_nothing_else_of_the_chat() {
         let image = wa::Message {
             image_message: wa::message::ImageMessage {
                 direct_path: Some("/v/t62/abc".to_owned()),

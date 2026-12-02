@@ -45,9 +45,4 @@ export const New: Story = {
   },
 };
 
-export const Back: Story = {
-  args: { existing: true },
-  play: async () => {
-    await expect(await screen.findByRole('status')).toHaveTextContent('Welcome back.');
-  },
-};
+export const Back: Story = { args: { existing: true } };

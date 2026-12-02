@@ -141,13 +141,9 @@ mod tests {
         assert_eq!(group.chat_kind, ChatKind::Group);
         assert_eq!(direct.chat_kind, ChatKind::Direct);
         assert_eq!(group.reply_to.unwrap().as_str(), "1440000000000000003");
-    }
-
-    #[test]
-    fn group_dms_are_groups_without_requiring_a_mention() {
-        let message = message(Scope::GroupDm, false);
-        let inbound = inbound(message, "1440000000000000004").unwrap();
-        assert_eq!(inbound.chat_kind, ChatKind::Group);
+        // A group DM is a group, and needs no mention.
+        let group_dm = inbound(message(Scope::GroupDm, false), "1440000000000000004").unwrap();
+        assert_eq!(group_dm.chat_kind, ChatKind::Group);
     }
 
     #[test]

@@ -6,18 +6,19 @@
 
 mod support;
 
-use jian_store::{Database, MigrateOptions, Migrations, SchemaState, StoreError};
+use jian_store::{Database, MigrateOptions, Migrations, SchemaState, StoreError, TenantStatus};
 use support::{Server, exec, id, migrator, platform_migrator, tenant, texts};
 
 const ITEMS: (&str, &str) = ("0001_items.sql", "CREATE TABLE items (name text NOT NULL);");
 
 /// Fails for a tenant that has a table `blocker`, so a test chooses who fails by data, and the
-/// same file can succeed later (a migration that was applied must not change).
+/// same file can succeed later (a migration that was applied must not change). A tenant named
+/// `doomed` always fails, to show one that cannot be migrated when it is created.
 const GUARDED: (&str, &str) = (
     "0002_guarded.sql",
     "CREATE TABLE guarded (n int); \
-     DO $$ BEGIN IF to_regclass('blocker') IS NOT NULL THEN RAISE EXCEPTION 'blocked'; END IF; \
-     END $$;",
+     DO $$ BEGIN IF to_regclass('blocker') IS NOT NULL OR current_schema() = 'tenant_doomed' \
+     THEN RAISE EXCEPTION 'blocked'; END IF; END $$;",
 );
 
 const SLOW: (&str, &str) = (
@@ -57,15 +58,21 @@ async fn a_failed_tenant_stays_behind_and_the_next_run_applies_only_what_is_miss
     let gamma = tenant(&db, "gamma").await;
     let delta = tenant(&db, "delta").await;
     exec(&db, &beta, "CREATE TABLE blocker (n int)").await;
+    exec(&db, &beta, "INSERT INTO items VALUES ('beta data')").await;
 
     let db = db.with_migrations(build(&server, "v2", &[ITEMS, GUARDED]).await);
     let report = db.migrate_with(&options(2)).await.unwrap();
 
     assert_eq!(report.migrated, [id("alpha"), id("delta"), id("gamma")]);
-    let [(failed, _)] = &report.failed[..] else {
+    let [(failed, why)] = &report.failed[..] else {
         panic!("expected one failure, got {:?}", report.failed);
     };
     assert_eq!(failed, &id("beta"));
+    let why = why.to_string();
+    assert!(
+        why.contains("tenant beta") && why.contains("migration 2") && why.contains("blocked"),
+        "{why}"
+    );
     let behind: Vec<_> = report.behind().collect();
     assert_eq!(behind.len(), 1);
     assert_eq!(
@@ -101,9 +108,25 @@ async fn a_failed_tenant_stays_behind_and_the_next_run_applies_only_what_is_miss
     ));
     let installed = texts(&db, &alpha, INSTALLED).await;
 
+    // A tenant that cannot be migrated when it is created is not created at all.
+    let error = db.create_tenant(&id("doomed")).await.unwrap_err();
+    assert!(error.to_string().contains("tenant doomed"), "{error}");
+    assert!(!db.list_tenants().await.unwrap().contains(&id("doomed")));
+    let traces = "SELECT 'schema' FROM pg_namespace WHERE nspname = 'tenant_doomed' \
+                  UNION ALL SELECT 'role' FROM pg_roles WHERE rolname = 'tenant_doomed'";
+    assert!(texts(&db, &alpha, traces).await.is_empty());
+
     // The data that blocked it is cleared (through the build it is still at), and the next run
     // finishes beta without touching the others.
     let db = db.with_migrations(build(&server, "v1", &[ITEMS]).await);
+    // The failed migration left nothing half done, and beta's data.
+    let half = "SELECT tablename::text FROM pg_tables \
+                WHERE tablename = 'guarded' AND schemaname = current_schema()";
+    assert!(texts(&db, &beta, half).await.is_empty());
+    assert_eq!(
+        texts(&db, &beta, "SELECT name FROM items").await,
+        ["beta data"]
+    );
     exec(&db, &beta, "DROP TABLE blocker").await;
     let db = db.with_migrations(build(&server, "v2", &[ITEMS, GUARDED]).await);
     let report = db.migrate().await.unwrap();
@@ -211,6 +234,15 @@ async fn many_tenants_migrate_in_parallel_and_two_gateways_take_turns() {
             .unwrap()
             .failed
             .is_empty()
+    );
+    // The same goes for two gateways creating the same tenant on their first start.
+    let late = id("late");
+    let (from_a, from_b) = tokio::join!(a.create_tenant(&late), b.create_tenant(&late));
+    let mut statuses = [from_a.unwrap(), from_b.unwrap()];
+    statuses.sort_by_key(|status| *status == TenantStatus::AlreadyExisted);
+    assert_eq!(
+        statuses,
+        [TenantStatus::Created, TenantStatus::AlreadyExisted]
     );
     for db in [a, b, first] {
         db.close().await.unwrap();

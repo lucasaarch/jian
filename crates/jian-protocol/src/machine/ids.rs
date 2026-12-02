@@ -9,7 +9,7 @@ macro_rules! string_id {
     ($($(#[$doc:meta])+ $name:ident),+ $(,)?) => {$(
         $(#[$doc])+
         #[derive(Debug, Clone, Default, PartialEq, Eq, PartialOrd, Ord, Hash, ::serde::Serialize, ::serde::Deserialize, ::ts_rs::TS)]
-        #[ts(export)]
+        #[cfg_attr(feature = "ts-export", ts(export))]
         pub struct $name(String);
 
         impl $name {

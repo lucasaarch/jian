@@ -6,7 +6,7 @@ use ts_rs::TS;
 
 /// One schedule of an agent.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[ts(export)]
+#[cfg_attr(feature = "ts-export", ts(export))]
 #[serde(rename_all = "camelCase")]
 pub struct ScheduleView {
     /// Its id.
@@ -37,7 +37,7 @@ pub struct ScheduleView {
 
 /// `GET /v1/agents/{id}/schedules`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[ts(export)]
+#[cfg_attr(feature = "ts-export", ts(export))]
 #[serde(rename_all = "camelCase")]
 pub struct SchedulesPage {
     /// The schedules, oldest first.
@@ -48,7 +48,7 @@ pub struct SchedulesPage {
 
 /// `POST /v1/agents/{id}/schedules`: exactly one of `at` and `cron`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[ts(export)]
+#[cfg_attr(feature = "ts-export", ts(export))]
 #[serde(rename_all = "camelCase")]
 pub struct CreateScheduleRequest {
     /// 1 to 120 characters.
@@ -71,7 +71,7 @@ pub struct CreateScheduleRequest {
 
 /// `PATCH /v1/agents/{id}/schedules/{scheduleId}`: a field left out stays as it is.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[ts(export)]
+#[cfg_attr(feature = "ts-export", ts(export))]
 #[serde(rename_all = "camelCase")]
 pub struct UpdateScheduleRequest {
     /// A new name.
@@ -96,7 +96,7 @@ pub struct UpdateScheduleRequest {
 
 /// One thing in an agent's inbox.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[ts(export)]
+#[cfg_attr(feature = "ts-export", ts(export))]
 #[serde(rename_all = "camelCase")]
 pub struct InboxEventView {
     /// Its id.
@@ -118,7 +118,7 @@ pub struct InboxEventView {
 
 /// `GET /v1/agents/{id}/inbox`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[ts(export)]
+#[cfg_attr(feature = "ts-export", ts(export))]
 #[serde(rename_all = "camelCase")]
 pub struct InboxPage {
     /// The events, oldest first.

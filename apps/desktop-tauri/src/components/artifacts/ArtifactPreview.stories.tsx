@@ -49,12 +49,8 @@ export const EachKind: Story = {
       timeout: 20_000,
     });
     await waitFor(() => expect(document.querySelectorAll('iframe')).toHaveLength(0));
-  },
-};
-
-export const Document: Story = {
-  play: async () => {
-    await expect(await screen.findByText('Nothing goes out on a Friday.')).toBeInTheDocument();
+    await expect(screen.getByText('72')).toBeInTheDocument();
+    await expect(screen.getByText('Nothing goes out on a Friday.')).toBeInTheDocument();
   },
 };
 

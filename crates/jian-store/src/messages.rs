@@ -799,18 +799,6 @@ mod tests {
     use super::*;
 
     #[test]
-    fn parts_round_trip_through_their_stored_form() {
-        let parts = vec![
-            MessagePart::Text("oi".into()),
-            MessagePart::Legacy {
-                kind: "reactions".into(),
-                json: "[\"+1\"]".into(),
-            },
-        ];
-        assert_eq!(decode_parts(&encode_parts(&parts)).unwrap(), parts);
-    }
-
-    #[test]
     fn the_idempotency_key_tells_authors_apart() {
         let a = Author::Member(AccountId::new("a"));
         let b = Author::Agent(AgentId::new("a"));

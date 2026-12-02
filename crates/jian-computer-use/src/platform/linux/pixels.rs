@@ -270,10 +270,8 @@ mod tests {
         let (width, height, out) = shrink(&flat, 1920, 10, 1600);
         assert_eq!((width, height), (1600, 8));
         assert!(out.chunks(4).all(|p| p == [40, 80, 120, 255]));
-    }
 
-    #[test]
-    fn never_enlarges() {
+        // Never enlarges.
         let (width, height, out) = shrink(&[1, 2, 3, 4], 1, 1, 1600);
         assert_eq!((width, height, out), (1, 1, vec![1, 2, 3, 4]));
     }

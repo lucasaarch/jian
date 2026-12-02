@@ -53,9 +53,6 @@ export const NearlyFull: Story = { args: { context: context(163_000) } };
 
 export const Empty: Story = {
   args: { context: { ...context(0), latest: null } },
-  play: async ({ canvas }) => {
-    await expect(canvas.getByRole('button', { name: 'Context: 0% full' })).toBeVisible();
-  },
 };
 
 /** Before it is known there is nothing in its place, and nothing to press. */

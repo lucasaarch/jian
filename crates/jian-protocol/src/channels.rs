@@ -13,7 +13,7 @@ use ts_rs::TS;
 /// `POST /v1/agents/{id}/channels`: the agent gets an account on a provider. One account per
 /// agent and provider; a second is a 409.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[ts(export)]
+#[cfg_attr(feature = "ts-export", ts(export))]
 #[serde(rename_all = "camelCase")]
 pub struct CreateChannelAccountRequest {
     /// The provider's name: `whatsapp`, `telegram`, `discord`, `slack` or `teams`.
@@ -30,7 +30,7 @@ pub struct CreateChannelAccountRequest {
 
 /// One channel account of an agent.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[ts(export)]
+#[cfg_attr(feature = "ts-export", ts(export))]
 #[serde(rename_all = "camelCase")]
 pub struct ChannelAccountView {
     /// Its id.
@@ -50,7 +50,7 @@ pub struct ChannelAccountView {
 
 /// `GET /v1/agents/{id}/channels`: the agent's accounts, oldest first.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[ts(export)]
+#[cfg_attr(feature = "ts-export", ts(export))]
 #[serde(rename_all = "camelCase")]
 pub struct ChannelAccountsView {
     /// The accounts.
@@ -59,7 +59,7 @@ pub struct ChannelAccountsView {
 
 /// How a person links the account.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[ts(export)]
+#[cfg_attr(feature = "ts-export", ts(export))]
 #[serde(rename_all = "snake_case")]
 pub enum ChannelPairingMethod {
     /// Scan a QR code from the phone.
@@ -71,7 +71,7 @@ pub enum ChannelPairingMethod {
 /// `POST /v1/channels/{id}/pairing`: starts linking. The answer comes back at once; the code to
 /// show appears in `GET /v1/channels/{id}` a moment later, and again when it expires.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[ts(export)]
+#[cfg_attr(feature = "ts-export", ts(export))]
 #[serde(rename_all = "camelCase")]
 pub struct PairChannelRequest {
     /// QR code or typed code.
@@ -83,7 +83,7 @@ pub struct PairChannelRequest {
 
 /// Where a connection is, in this instance.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[ts(export)]
+#[cfg_attr(feature = "ts-export", ts(export))]
 #[serde(rename_all = "snake_case")]
 pub enum ChannelConnection {
     /// Not connected, and not trying (also: this instance does not hold the connection).
@@ -103,7 +103,7 @@ pub enum ChannelConnection {
 /// What a person who is pairing must be shown. It opens a session on their account until it
 /// expires, so it prints as a placeholder and goes only to who manages the agent.
 #[derive(Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[ts(export)]
+#[cfg_attr(feature = "ts-export", ts(export))]
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum ChannelPairingView {
     /// The text a QR code encodes.
@@ -129,7 +129,7 @@ impl fmt::Debug for ChannelPairingView {
 
 /// `GET /v1/channels/{id}`, and what starting a pairing answers.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[ts(export)]
+#[cfg_attr(feature = "ts-export", ts(export))]
 #[serde(rename_all = "camelCase")]
 pub struct ChannelStateView {
     /// The account.
@@ -142,7 +142,7 @@ pub struct ChannelStateView {
 
 /// `POST /v1/channels/{id}/disconnect`.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[ts(export)]
+#[cfg_attr(feature = "ts-export", ts(export))]
 #[serde(rename_all = "camelCase")]
 pub struct DisconnectChannelRequest {
     /// End the session at the provider and forget the number: the account must be paired again,

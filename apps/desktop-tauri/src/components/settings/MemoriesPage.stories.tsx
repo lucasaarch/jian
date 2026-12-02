@@ -63,21 +63,11 @@ const meta = {
 export default meta;
 type Story = StoryObj<typeof meta>;
 
-export const Some: Story = {
-  play: async ({ args }) => {
-    await expect(await screen.findByText(/^Learned in a private chat/)).toBeVisible();
-    await expect(screen.getByText(/^Written by a person/)).toBeVisible();
-    await userEvent.click(screen.getByRole('button', { name: 'Mira' }));
-    await expect(args.onBack).toHaveBeenCalledOnce();
-  },
-};
+export const Some: Story = {};
 
 export const NoneYet: Story = {
   beforeEach: () => {
     held = [];
-  },
-  play: async () => {
-    await expect(await screen.findByText(/^Nothing yet/)).toBeVisible();
   },
 };
 

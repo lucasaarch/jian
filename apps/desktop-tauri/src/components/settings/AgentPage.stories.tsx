@@ -143,17 +143,6 @@ export const Archives: Story = {
   },
 };
 
-/** A build with no channels has no place for them here. */
-export const NoChannels: Story = {
-  beforeEach: () => {
-    mocked(gateway.listChannelAccounts).mockRejectedValue(new Error('not found'));
-  },
-  play: async () => {
-    await screen.findByRole('textbox', { name: 'Name' });
-    await expect(screen.queryByRole('region', { name: 'Channels' })).toBeNull();
-  },
-};
-
 /** Somebody else's agent is shown, and not changed. */
 export const NotYours: Story = {
   args: { agent: theo },

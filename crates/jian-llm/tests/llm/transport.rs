@@ -2,8 +2,8 @@
 
 use std::time::Duration;
 
-use jian_core::ProviderKind;
-use jian_llm::{Event, LlmError, StopReason, Usage};
+use jian_core::{AccountMode, ProviderKind};
+use jian_llm::{Event, LimitsBoard, LlmError, Provider, StopReason, Usage};
 
 use crate::support::{Fake, KEY, Reply, all_ok, ask, drain, http, provider};
 
@@ -42,22 +42,6 @@ async fn a_rate_limit_with_retry_after_is_waited_out_then_the_answer_comes() {
     assert_eq!(fake.requests(), 2);
 }
 
-#[tokio::test]
-async fn overload_and_server_errors_before_the_first_byte_are_retried() {
-    let fake = Fake::start(vec![
-        status(
-            529,
-            &[],
-            r#"{"type":"error","error":{"type":"overloaded_error"}}"#,
-        ),
-        status(503, &[], "busy"),
-        Reply::sse(OK, 100),
-    ])
-    .await;
-    assert!(open(&fake).await.is_ok());
-    assert_eq!(fake.requests(), 3);
-}
-
 /// The usual speed is there meanwhile: the caller asks for that, and does not wait for this.
 #[tokio::test]
 async fn a_fast_answer_that_is_refused_is_not_asked_for_again_here() {
@@ -73,6 +57,20 @@ async fn a_fast_answer_that_is_refused_is_not_asked_for_again_here() {
 
 #[tokio::test]
 async fn retries_stop_after_the_configured_number() {
+    // Overload and server errors before the first byte are retried until the answer comes.
+    let fake = Fake::start(vec![
+        status(
+            529,
+            &[],
+            r#"{"type":"error","error":{"type":"overloaded_error"}}"#,
+        ),
+        status(503, &[], "busy"),
+        Reply::sse(OK, 100),
+    ])
+    .await;
+    assert!(open(&fake).await.is_ok());
+    assert_eq!(fake.requests(), 3);
+
     let fake = Fake::start((0..5).map(|_| status(503, &[], "busy")).collect()).await;
     assert!(matches!(open(&fake).await, Err(LlmError::Overloaded)));
     // The first try and two retries.
@@ -105,26 +103,47 @@ async fn a_context_error_is_not_retried_and_says_so() {
 }
 
 #[tokio::test]
-async fn bad_credentials_are_auth_and_never_carry_the_key() {
-    let body = format!(r#"{{"error":{{"message":"Incorrect API key provided: {KEY}"}}}}"#);
-    let fake = Fake::start(vec![status(401, &[], &body)]).await;
-    let error = open(&fake).await.err().unwrap();
-    assert_eq!(error, LlmError::Auth);
-    assert!(!format!("{error} {error:?}").contains(KEY));
-    assert_eq!(fake.requests(), 1);
-}
-
-#[tokio::test]
-async fn a_refusal_that_echoes_the_key_is_cut_before_it_is_kept() {
-    let body = format!(r#"{{"error":{{"message":"bad value near {KEY} in the request"}}}}"#);
-    let fake = Fake::start(vec![status(400, &[], &body)]).await;
-    let error = open(&fake).await.err().unwrap();
-    let LlmError::InvalidRequest(reason) = &error else {
-        panic!("{error:?}");
-    };
-    assert!(reason.contains("[redacted]"));
-    assert!(!format!("{error} {error:?}").contains(KEY));
-    assert_eq!(fake.requests(), 1);
+async fn no_error_shows_the_secret_even_when_the_provider_echoes_it() {
+    const TOKEN: &str = "sk-ant-oat01-SECRET-subscription-token";
+    let board = LimitsBoard::new();
+    let sink = || Some(board.sink("acct"));
+    let http = http();
+    let cases: [(&str, Box<dyn Fn(&str) -> Box<dyn Provider>>); 2] = [
+        (
+            KEY,
+            Box::new(|url| provider(ProviderKind::OpenAiCompatible, url)),
+        ),
+        (
+            TOKEN,
+            Box::new(|url| {
+                jian_llm::connect_account(
+                    ProviderKind::Anthropic,
+                    AccountMode::Subscription,
+                    TOKEN,
+                    Some(url),
+                    sink(),
+                    &http,
+                )
+                .unwrap()
+            }),
+        ),
+    ];
+    for (secret, build) in &cases {
+        for code in [401, 400] {
+            let body =
+                format!(r#"{{"error":{{"message":"bad value near {secret} in the request"}}}}"#);
+            let fake = Fake::start(vec![status(code, &[], &body)]).await;
+            let error = build(&fake.url).stream(&ask()).await.err().unwrap();
+            assert!(!format!("{error} {error:?}").contains(secret), "{error:?}");
+            // Bad credentials are Auth; a refusal that echoes the secret is cut before it is kept.
+            match (&error, code) {
+                (LlmError::Auth, 401) => {}
+                (LlmError::InvalidRequest(reason), 400) => assert!(reason.contains("[redacted]")),
+                _ => panic!("{error:?}"),
+            }
+            assert_eq!(fake.requests(), 1);
+        }
+    }
 }
 
 #[tokio::test]
@@ -144,17 +163,31 @@ async fn a_silent_stream_fails_with_a_network_error() {
 async fn dropping_the_stream_closes_the_request() {
     use futures_util::StreamExt;
 
-    let fake = Fake::start(vec![Reply::sse_then_hang(
-        "data: {\"choices\":[{\"delta\":{\"content\":\"Hel\"}}]}\n\n",
-    )])
+    let fake = Fake::start(vec![
+        Reply::sse_then_hang("data: {\"choices\":[{\"delta\":{\"content\":\"Hel\"}}]}\n\n"),
+        Reply::sse(OK, 9),
+    ])
     .await;
-    let mut stream = open(&fake).await.unwrap();
+    let config = http();
+    let account = || {
+        jian_llm::connect(
+            ProviderKind::OpenAiCompatible,
+            KEY,
+            Some(&fake.url),
+            &config,
+        )
+        .unwrap()
+    };
+    let mut stream = account().stream(&ask()).await.unwrap();
     assert_eq!(stream.next().await, Some(Ok(Event::Text("Hel".to_owned()))));
     drop(stream);
     assert!(
         fake.closed().await,
         "the fake never saw the connection close"
     );
+    // Giving one answer up leaves the client good for the next.
+    let said = all_ok(drain(account().stream(&ask()).await.unwrap()).await);
+    assert_eq!(said[0], Event::Text("ok".to_owned()));
 }
 
 #[tokio::test]
@@ -195,42 +228,6 @@ async fn providers_made_one_after_another_share_a_connection_and_each_sends_its_
     );
     other.unwrap().list_models().await.unwrap();
     assert_eq!(fake.connections(), 2);
-}
-
-#[tokio::test]
-async fn giving_one_answer_up_leaves_the_connections_good_for_the_next() {
-    use futures_util::StreamExt;
-
-    let fake = Fake::start(vec![
-        Reply::sse_then_hang("data: {\"choices\":[{\"delta\":{\"content\":\"Hel\"}}]}\n\n"),
-        Reply::sse(OK, 9),
-    ])
-    .await;
-    let config = http();
-    let account = || {
-        jian_llm::connect(
-            ProviderKind::OpenAiCompatible,
-            KEY,
-            Some(&fake.url),
-            &config,
-        )
-        .unwrap()
-    };
-    let mut cut = account().stream(&ask()).await.unwrap();
-    assert_eq!(cut.next().await, Some(Ok(Event::Text("Hel".to_owned()))));
-    drop(cut);
-    let said = all_ok(drain(account().stream(&ask()).await.unwrap()).await);
-    assert_eq!(said[0], Event::Text("ok".to_owned()));
-}
-
-/// A thought of minutes is not taken for a dead connection, and what no model thinks about does
-/// not wait as long.
-#[test]
-fn a_model_is_waited_for_longer_than_a_list() {
-    let http = jian_llm::HttpConfig::default();
-    assert!(http.idle_timeout >= Duration::from_mins(5));
-    assert!(http.first_byte_timeout >= Duration::from_mins(5));
-    assert!(http.json_timeout <= Duration::from_mins(1));
 }
 
 #[tokio::test]

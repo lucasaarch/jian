@@ -219,7 +219,13 @@ async fn search_find_and_list_see_the_folder() {
 #[test]
 fn a_run_that_may_only_suggest_gets_the_reads_and_no_tool_that_writes() {
     let names = standard_tools().read_only().names();
-    for read in ["read_file", "list_directory", "find_files", "search_files"] {
+    for read in [
+        "read_file",
+        "list_directory",
+        "find_files",
+        "search_files",
+        "read_artifact",
+    ] {
         assert!(names.contains(&read), "{read} in {names:?}");
     }
     for write in [
@@ -230,6 +236,8 @@ fn a_run_that_may_only_suggest_gets_the_reads_and_no_tool_that_writes() {
         "shell",
         "process_output",
         "stop_process",
+        "create_artifact",
+        "update_artifact",
     ] {
         assert!(!names.contains(&write), "{write} in {names:?}");
     }

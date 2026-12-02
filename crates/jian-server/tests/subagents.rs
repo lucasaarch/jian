@@ -618,7 +618,7 @@ async fn a_subagent_that_crashes_fails_alone_and_its_parent_goes_on() {
 /// The tier is said once, when the work is handed on, and holds each time the subagent is taken
 /// back up. The run that asked is not touched by it.
 #[tokio::test]
-async fn a_subagent_answers_with_the_model_of_its_tier_however_often_it_waits() {
+async fn a_subagent_answers_with_the_model_of_its_tier_and_a_bad_tier_is_refused() {
     let hand_on = |id: &str, tier: &str| {
         call(
             id,
@@ -626,7 +626,7 @@ async fn a_subagent_answers_with_the_model_of_its_tier_however_often_it_waits() 
             json!({ "brief": "look into it", "tier": tier, "wait": true }),
         )
     };
-    let rig = rig(
+    let waits = rig(
         vec![
             hand_on("c1", "light"),
             hand_on("g1", "deep"),
@@ -637,23 +637,23 @@ async fn a_subagent_answers_with_the_model_of_its_tier_however_often_it_waits() 
         false,
     )
     .await;
-    rig.work(&rig.run.id).await;
-    let child = rig.child("c1").await;
+    waits.work(&waits.run.id).await;
+    let child = waits.child("c1").await;
     assert_eq!(child.tier, SubagentTier::Light);
-    rig.work(&child.child_run).await;
-    let grand = rig
+    waits.work(&child.child_run).await;
+    let grand = waits
         .test
         .db
-        .subagent_by_call(rig.ctx(), &child.child_run, "g1")
+        .subagent_by_call(waits.ctx(), &child.child_run, "g1")
         .await
         .unwrap()
         .unwrap();
     assert_eq!(grand.tier, SubagentTier::Deep);
-    rig.work(&grand.child_run).await;
-    rig.go_on(&child.child_run, "g1").await;
-    rig.go_on(&rig.run.id, "c1").await;
-    assert_eq!(rig.run(&rig.run.id).await.state, RunState::Done);
-    let asked: Vec<String> = rig
+    waits.work(&grand.child_run).await;
+    waits.go_on(&child.child_run, "g1").await;
+    waits.go_on(&waits.run.id, "c1").await;
+    assert_eq!(waits.run(&waits.run.id).await.state, RunState::Done);
+    let asked: Vec<String> = waits
         .provider
         .requests()
         .into_iter()
@@ -663,11 +663,9 @@ async fn a_subagent_answers_with_the_model_of_its_tier_however_often_it_waits() 
         asked,
         ["fake", "fake-light", "fake-deep", "fake-light", "fake"]
     );
-    rig.test.stop().await;
-}
+    waits.test.stop().await;
 
-#[tokio::test]
-async fn a_tier_left_out_is_the_middle_one_and_one_that_is_none_is_refused() {
+    // A tier left out is the middle one; one that is none of them is refused.
     let rig = rig(
         vec![
             call("c1", "spawn_subagent", json!({ "brief": "look into it" })),

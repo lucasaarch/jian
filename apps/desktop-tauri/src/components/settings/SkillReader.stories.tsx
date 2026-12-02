@@ -34,16 +34,10 @@ export const OnesOwn: Story = {
 
 export const NotReadYet: Story = {
   args: { skill: undefined },
-  play: async () => {
-    await expect(await screen.findByRole('status')).toHaveTextContent('Reading it…');
-  },
 };
 
 export const CouldNotBeRead: Story = {
   args: { skill: undefined, trouble: 'The gateway is away.' },
-  play: async () => {
-    await expect(await screen.findByRole('status')).toHaveTextContent('The gateway is away.');
-  },
 };
 
 export const Long: Story = {

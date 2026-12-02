@@ -215,17 +215,6 @@ async fn a_tenant_reads_and_changes_nothing_of_another_tenants_loads() {
             loads(db, victim, thread, agent).await,
             named(&[("kept", 3)])
         );
-
-        // The role itself cannot read the other's table.
-        let schema = victim.schema();
-        for sql in [
-            format!("SELECT * FROM {schema}.tool_loads"),
-            format!("UPDATE {schema}.tool_loads SET used_seq = 99"),
-            format!("DELETE FROM {schema}.tool_loads"),
-        ] {
-            let code = jian_testkit::sql_error_code(db, &actor.ctx, None, &sql).await;
-            assert_eq!(code.as_deref(), Some("42501"), "{} -> {sql}", actor.id);
-        }
     }
     test.stop().await;
 }

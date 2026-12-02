@@ -131,7 +131,7 @@ rust-dev-reset: ## Delete .jian-dev/ (the dev gateway's database), stopping its 
 
 protocol-gen: ## Regenerate packages/protocol (the TypeScript types) from crates/jian-protocol
 	rm -rf packages/protocol/src/generated
-	cargo test -p jian-protocol
+	cargo test -p jian-protocol --features ts-export
 
 protocol-check: protocol-gen ## Fail when packages/protocol differs from what the Rust types generate
 	git diff --exit-code -- packages/protocol

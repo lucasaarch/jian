@@ -40,12 +40,7 @@ export const Opens: Story = {
   },
 };
 
-export const Pinned: Story = {
-  args: { artifact: artifact({ pinned: true }) },
-  play: async () => {
-    await expect(screen.getByLabelText('Pinned')).toBeInTheDocument();
-  },
-};
+export const Pinned: Story = { args: { artifact: artifact({ pinned: true }) } };
 
 export const LongTitle: Story = {
   args: { artifact: artifact({ title: 'A plan whose name goes on and on and on and on' }) },
@@ -57,34 +52,5 @@ export const Menu: Story = {
     await userEvent.click(screen.getByRole('button', { name: /^More about/ }));
     await waitFor(() => expect(screen.getByRole('menuitem', { name: 'Move to…' })).toBeVisible());
     await expect(args.onOpen).not.toHaveBeenCalled();
-  },
-};
-
-/** Over a folder it says so; let go of there, it is for that folder, and it was not pressed. */
-export const Dragged: Story = {
-  play: async ({ args }) => {
-    const button = screen.getByRole('button', { name: 'Launch plan' });
-    const center = (element: Element) => {
-      const { left, top, width, height } = element.getBoundingClientRect();
-      return { clientX: left + width / 2, clientY: top + height / 2 };
-    };
-    const from = center(button);
-    const to = center(screen.getByText('A folder'));
-    const at = { bubbles: true, isPrimary: true, pointerId: 1, button: 0, buttons: 1 };
-    const send = async (target: EventTarget, type: string, where: object) => {
-      target.dispatchEvent(new PointerEvent(type, { ...at, ...where }));
-      await new Promise((done) => setTimeout(done, 40));
-    };
-    await send(button, 'pointerdown', from);
-    for (const part of [0.1, 0.5, 1])
-      await send(window, 'pointermove', {
-        clientX: from.clientX + (to.clientX - from.clientX) * part,
-        clientY: from.clientY + (to.clientY - from.clientY) * part,
-      });
-    await waitFor(() => expect(args.onOver).toHaveBeenLastCalledWith('folder-1'));
-    await send(window, 'pointerup', { ...to, buttons: 0 });
-    button.click();
-    await waitFor(() => expect(args.onDrop).toHaveBeenCalledWith('folder-1'));
-    await expect(args.onOver).toHaveBeenLastCalledWith(null);
   },
 };

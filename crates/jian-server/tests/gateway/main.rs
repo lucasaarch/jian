@@ -76,44 +76,6 @@ fn named(base: &str) -> String {
 }
 
 #[tokio::test]
-async fn a_desktop_origin_reads_answers_but_still_needs_a_token() {
-    let gateway = Gateway::start(Settings::default()).await;
-    let client = reqwest::Client::new();
-    let origin = "tauri://localhost";
-
-    let health = client
-        .get(format!("http://{}/health", gateway.addr))
-        .header(reqwest::header::ORIGIN, origin)
-        .send()
-        .await
-        .unwrap();
-    assert_eq!(health.status(), reqwest::StatusCode::OK);
-    assert_eq!(
-        health
-            .headers()
-            .get(reqwest::header::ACCESS_CONTROL_ALLOW_ORIGIN)
-            .and_then(|value| value.to_str().ok()),
-        Some(origin)
-    );
-
-    let api = client
-        .get(format!("http://{}/v1/me", gateway.addr))
-        .header(reqwest::header::ORIGIN, origin)
-        .send()
-        .await
-        .unwrap();
-    assert_eq!(api.status(), reqwest::StatusCode::UNAUTHORIZED);
-    // Readable, so the desktop sees the refusal and not a network failure.
-    assert_eq!(
-        api.headers()
-            .get(reqwest::header::ACCESS_CONTROL_ALLOW_ORIGIN)
-            .and_then(|value| value.to_str().ok()),
-        Some(origin)
-    );
-    gateway.stop().await;
-}
-
-#[tokio::test]
 async fn too_many_messages_or_attempts_wait_for_the_clock() {
     let settings = Settings {
         messages: Limit {

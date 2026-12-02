@@ -6,7 +6,7 @@ use ts_rs::TS;
 
 /// `GET /v1/usage`: an admin's view of the limits the workspace is held to and where it stands.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[ts(export)]
+#[cfg_attr(feature = "ts-export", ts(export))]
 #[serde(rename_all = "camelCase")]
 pub struct UsageView {
     /// The most runs at the same time; `null` for no limit.
@@ -29,7 +29,7 @@ pub struct UsageView {
 
 /// What some calls of a model used. Prompt tokens are in exactly one of the three prompt counts.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[ts(export)]
+#[cfg_attr(feature = "ts-export", ts(export))]
 #[serde(rename_all = "camelCase")]
 pub struct UsageTotals {
     /// How many calls.
@@ -58,7 +58,7 @@ pub struct UsageTotals {
 
 /// One day's use of one model, in UTC days.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[ts(export)]
+#[cfg_attr(feature = "ts-export", ts(export))]
 #[serde(rename_all = "camelCase")]
 pub struct UsageDay {
     /// `YYYY-MM-DD`.
@@ -74,7 +74,7 @@ pub struct UsageDay {
 
 /// `GET /v1/usage/daily`: an admin's view of what the workspace's calls used, by day and model.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[ts(export)]
+#[cfg_attr(feature = "ts-export", ts(export))]
 #[serde(rename_all = "camelCase")]
 pub struct UsageDays {
     /// The days, newest first.
@@ -83,7 +83,7 @@ pub struct UsageDays {
 
 /// How full a conversation is.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[ts(export)]
+#[cfg_attr(feature = "ts-export", ts(export))]
 #[serde(rename_all = "camelCase")]
 pub struct ContextFill {
     /// The tokens the newest call sent.
@@ -103,7 +103,7 @@ pub struct ContextFill {
 
 /// `GET /v1/threads/{id}/context`: how full an agent's conversation is and what it took.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[ts(export)]
+#[cfg_attr(feature = "ts-export", ts(export))]
 #[serde(rename_all = "camelCase")]
 pub struct ThreadContext {
     /// As of the newest call; `null` before the first.

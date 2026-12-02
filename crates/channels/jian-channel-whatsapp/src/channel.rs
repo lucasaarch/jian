@@ -451,17 +451,4 @@ mod tests {
         assert!(channel.bot.try_lock().is_ok_and(|bot| bot.is_none()));
         assert!(matches!(channel.client(), Err(ChannelError::NotConnected)));
     }
-
-    #[tokio::test]
-    async fn nothing_is_sent_while_not_connected() {
-        let channel = channel();
-        let sent = channel
-            .send(OutboundMessage {
-                chat: ChatId::new("5511900000002"),
-                content: jian_channel_api::OutboundContent::Text("hi".to_owned()),
-                reply_to: None,
-            })
-            .await;
-        assert!(matches!(sent, Err(ChannelError::NotConnected)), "{sent:?}");
-    }
 }

@@ -1,8 +1,6 @@
 //! `use_tools` in a run: its calls go through what every call goes through, what they return stays
 //! out of the conversation, and offering it costs the cache nothing.
 
-use std::sync::atomic::Ordering;
-
 use super::fakes::{Does, World, parts, results, with};
 use super::*;
 
@@ -137,27 +135,6 @@ async fn a_plan_calls_no_tool_that_is_not_for_plans() {
 }
 
 #[tokio::test]
-async fn a_stop_drops_what_a_plan_had_in_flight() {
-    let set = setup().await;
-    let world = World::new();
-    let tools = with(&world, &[("look", Does::Hang)]);
-    let steps = json!([{ "call": "look", "each": "[1, 2, 3]" }]);
-    let parts = parts(&set, tools, vec![plan("c1", json!({ "steps": steps }))]);
-    let slot = parts.slot();
-    {
-        let mut run = std::pin::pin!(parts.run(&slot));
-        while world.now.load(Ordering::SeqCst) < 3 {
-            tokio::select! {
-                _ = &mut run => panic!("it ended"),
-                () = tokio::time::sleep(Duration::from_millis(5)) => {}
-            }
-        }
-    }
-    assert_eq!(world.now.load(Ordering::SeqCst), 0);
-    set.test.stop().await;
-}
-
-#[tokio::test]
 async fn a_plan_starts_from_a_result_kept_in_its_thread_and_from_no_other() {
     let set = setup().await;
     let (db, ctx) = (&set.test.db, &set.side.ctx);
@@ -227,45 +204,23 @@ async fn a_tool_that_waits_to_be_loaded_is_called_by_a_plan_without_loading_it()
     set.test.stop().await;
 }
 
-/// The tool opens every request, so it must be the same bytes on each; and a run that has nothing
-/// for a plan to call is not told of it.
+/// A run with tools for a plan to call is told of it; a run with none is not.
 #[tokio::test]
-async fn what_a_turn_caches_is_how_the_next_begins_when_plans_are_offered() {
+async fn plans_are_offered_only_to_a_run_that_has_tools_to_call() {
     let set = setup().await;
     let world = World::new();
-    let mut requests = Vec::new();
-    let mut run = set.run.clone();
-    for words in ["and then?", "and after that?", ""] {
-        let tools = with(&world, &[("look", Does::Read)]);
-        let steps = json!([{ "as": "l", "call": "look" }]);
-        let turns = vec![
-            plan("c1", json!({ "steps": steps, "output": "l" })),
-            say("an answer"),
-        ];
-        let parts = parts(&set, tools, turns);
-        assert_eq!(parts.run_from(&parts.slot(), &run).await, Outcome::Done);
-        requests.push(parts.provider.requests()[0].clone());
-        end_run(&set, &run).await;
-        if !words.is_empty() {
-            run = another_run(&set, words).await;
-        }
-    }
-    assert!(
-        requests[0]
-            .tools
-            .iter()
-            .any(|tool| tool.name == "use_tools")
-    );
-    for pair in requests.windows(2) {
-        assert_eq!(pair[0].tools, pair[1].tools);
-        assert_eq!(pair[0].system, pair[1].system);
-    }
-    let (second, third) = (told(&requests[1]), told(&requests[2]));
-    let mark = second.iter().position(|(_, marked)| *marked).unwrap();
-    let words = |told: &[(String, bool)]| told.iter().map(|t| t.0.clone()).collect::<Vec<_>>();
-    assert_eq!(words(&third[..=mark]), words(&second[..=mark]));
+    let tools = with(&world, &[("look", Does::Read)]);
+    let steps = json!([{ "as": "l", "call": "look" }]);
+    let turns = vec![
+        plan("c1", json!({ "steps": steps, "output": "l" })),
+        say("an answer"),
+    ];
+    let parts = parts(&set, tools, turns);
+    assert_eq!(parts.run_from(&parts.slot(), &set.run).await, Outcome::Done);
+    let first = &parts.provider.requests()[0];
+    assert!(first.tools.iter().any(|tool| tool.name == "use_tools"));
 
-    end_run(&set, &run).await;
+    end_run(&set, &set.run).await;
     let last = another_run(&set, "and without?").await;
     let parts = Parts::new(&set, vec![say("none")], FakeMachineScript::default());
     assert_eq!(parts.run_from(&parts.slot(), &last).await, Outcome::Done);

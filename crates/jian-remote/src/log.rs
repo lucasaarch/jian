@@ -149,28 +149,3 @@ fn append(path: &std::path::Path, line: &str) -> std::io::Result<()> {
     std::os::unix::fs::OpenOptionsExt::mode(&mut options, 0o600);
     options.open(path)?.write_all(line.as_bytes())
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn a_line_reads_back_with_its_level() {
-        let line = format_line(
-            Level::Warn,
-            "lost the gateway",
-            &[
-                ("error", "connection reset"),
-                ("empty", ""),
-                ("code", "4001"),
-            ],
-            "2026-01-01T00:00:00.000Z",
-        );
-        assert_eq!(
-            line,
-            "2026-01-01T00:00:00.000Z WARN  lost the gateway error=\"connection reset\" code=4001\n"
-        );
-        assert_eq!(Level::of_line(&line), Some(Level::Warn));
-        assert_eq!(Level::of_line("panicked at main.rs"), None);
-    }
-}

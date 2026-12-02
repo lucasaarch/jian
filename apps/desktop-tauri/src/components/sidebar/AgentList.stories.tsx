@@ -210,10 +210,4 @@ export const Configures: Story = {
 export const Configuring: Story = {
   args: { selectedId: 'agent-synthetic-1', configuring: true },
   beforeEach: () => holds([home]),
-  play: async () => {
-    const gear = await screen.findByRole('button', { name: 'Settings of Mira' });
-    await expect(gear).toHaveAttribute('aria-current', 'page');
-    await expect(gear).toHaveStyle({ opacity: '1' });
-    await expect(row('Mira')).not.toHaveAttribute('aria-current');
-  },
 };

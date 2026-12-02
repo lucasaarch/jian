@@ -63,7 +63,7 @@ string_id! {
 
 /// The first message on a connection: which protocol the client speaks.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[ts(export)]
+#[cfg_attr(feature = "ts-export", ts(export))]
 #[serde(rename_all = "camelCase")]
 pub struct ClientHello {
     /// The [`CLIENT_PROTOCOL_VERSION`] this client speaks.
@@ -72,7 +72,7 @@ pub struct ClientHello {
 
 /// The gateway's answer to [`ClientHello`].
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[ts(export)]
+#[cfg_attr(feature = "ts-export", ts(export))]
 #[serde(rename_all = "camelCase")]
 pub struct ClientWelcome {
     /// The [`CLIENT_PROTOCOL_VERSION`] the gateway speaks.
@@ -83,7 +83,7 @@ pub struct ClientWelcome {
 
 /// From a client to the gateway.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
-#[ts(export)]
+#[cfg_attr(feature = "ts-export", ts(export))]
 #[serde(
     tag = "type",
     rename_all = "camelCase",
@@ -103,7 +103,7 @@ pub enum ClientMessage {
 
 /// From the gateway to a client.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
-#[ts(export)]
+#[cfg_attr(feature = "ts-export", ts(export))]
 #[serde(
     tag = "type",
     rename_all = "camelCase",

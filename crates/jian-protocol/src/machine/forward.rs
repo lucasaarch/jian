@@ -11,7 +11,7 @@ pub const FORWARD_CONNECTIONS_MAX: usize = 64;
 
 /// A port on the gateway's side, to be reachable on the machine's loopback.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[ts(export)]
+#[cfg_attr(feature = "ts-export", ts(export))]
 #[serde(rename_all = "camelCase")]
 pub struct ForwardAssignment {
     /// The gateway's id for the forward.
@@ -30,7 +30,7 @@ fn loopback() -> String {
 
 /// What became of a forward's listener.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[ts(export)]
+#[cfg_attr(feature = "ts-export", ts(export))]
 #[serde(rename_all = "camelCase")]
 pub struct ForwardState {
     /// The forward this state is about.
@@ -42,7 +42,7 @@ pub struct ForwardState {
 
 /// Whether a forward's listener is up.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[ts(export)]
+#[cfg_attr(feature = "ts-export", ts(export))]
 #[serde(
     tag = "status",
     rename_all = "camelCase",

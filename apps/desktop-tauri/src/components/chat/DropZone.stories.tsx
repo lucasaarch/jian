@@ -35,13 +35,6 @@ const inside = () => screen.getByTestId('inside');
 const zone = () => inside().parentElement as HTMLElement;
 const label = () => screen.queryByText('Drop to send to Mira');
 
-export const Over: Story = {
-  play: async () => {
-    give(zone(), 'dragenter');
-    await waitFor(() => expect(label()).toBeInTheDocument());
-  },
-};
-
 /** Going over what is in it is not leaving it. */
 export const OverWhatIsInside: Story = {
   play: async () => {

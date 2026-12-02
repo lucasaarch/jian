@@ -1,6 +1,6 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
 import { expect } from 'storybook/test';
-import { type Bot, decodeBot, encodeBot, lovesBananas, optionsOf } from '../../lib/botAvatar';
+import { type Bot, decodeBot, encodeBot, optionsOf } from '../../lib/botAvatar';
 import { BotAvatar } from './BotAvatar';
 
 const bot: Bot = {
@@ -70,19 +70,6 @@ export const Shapes: Story = {
       ))}
     </div>
   ),
-};
-
-export const Bananas: Story = {
-  args: {
-    bot: { ...bot, shape: 'orb', color: 'lemon', eyes: 'cyclops', hat: 'none', glasses: 'goggles' },
-  },
-  play: async ({ args }) => {
-    await expect(lovesBananas(args.bot)).toBe(true);
-    await expect(lovesBananas({ ...args.bot, eyes: 'wide' })).toBe(true);
-    await expect(lovesBananas({ ...args.bot, eyes: 'sleepy' })).toBe(false);
-    await expect(lovesBananas({ ...args.bot, color: 'pearl' })).toBe(false);
-    await expect(lovesBananas({ ...args.bot, glasses: 'round' })).toBe(false);
-  },
 };
 
 /** Every hat on every shape: no head may show through one. */

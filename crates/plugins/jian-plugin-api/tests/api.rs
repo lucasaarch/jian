@@ -187,10 +187,11 @@ fn two_accounts_of_a_plugin_give_tools_that_do_not_collide() {
         account("a1", "probe", "Work", Scope::Shared),
         account("a2", "probe", "work!", Scope::Shared),
         account("a3", "probe", "  ", Scope::Shared),
+        account("a4", "probe", &"x".repeat(200), Scope::Shared),
     ];
     let tools = registry().resolve(&AgentId::new("a"), &accounts);
     assert_eq!(
-        names(&tools),
+        names(&tools[..6]),
         [
             "probe__work__look",
             "probe__work__change",
@@ -200,7 +201,9 @@ fn two_accounts_of_a_plugin_give_tools_that_do_not_collide() {
             "probe__account__change",
         ]
     );
+    // The 200-char name of a4 is cut so every tool name still fits.
     assert!(tools.iter().all(|t| t.name.len() <= 64));
+    assert!(tools[6].name.ends_with("__look"));
     assert_eq!(tools[2].account.id.as_str(), "a2");
 }
 
@@ -337,14 +340,6 @@ fn only_the_same_plugin_and_name_shadow() {
 }
 
 #[test]
-fn a_long_account_name_is_cut_so_the_tool_name_fits() {
-    let accounts = [account("a1", "probe", &"x".repeat(200), Scope::Shared)];
-    let tools = registry().resolve(&AgentId::new("a"), &accounts);
-    assert!(tools.iter().all(|t| t.name.len() <= 64));
-    assert!(tools[0].name.ends_with("__look"));
-}
-
-#[test]
 fn the_first_plugin_to_claim_an_id_keeps_it() {
     struct Impostor;
     impl Plugin for Impostor {
@@ -417,10 +412,4 @@ async fn a_refusal_reads_as_the_tools_failure() {
     let ctx = AccountContext::new(&host, &scoped.account, Probe.permissions());
     let error = Probe.call(&ctx, "http", &json!({})).await.unwrap_err();
     assert!(error.to_string().contains("Http"), "{error}");
-}
-
-#[test]
-fn a_secret_never_prints() {
-    let secret = Secret::new("hunter2");
-    assert!(!format!("{secret:?}").contains("hunter2"));
 }

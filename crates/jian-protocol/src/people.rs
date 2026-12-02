@@ -10,7 +10,7 @@ use ts_rs::TS;
 
 /// One way to reach a person.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[ts(export)]
+#[cfg_attr(feature = "ts-export", ts(export))]
 #[serde(rename_all = "camelCase")]
 pub struct IdentityView {
     /// `whatsapp`, `telegram`, `discord`, `slack`, `teams` or `jian`.
@@ -23,7 +23,7 @@ pub struct IdentityView {
 
 /// One person of an agent.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[ts(export)]
+#[cfg_attr(feature = "ts-export", ts(export))]
 #[serde(rename_all = "camelCase")]
 pub struct PersonView {
     /// Its id.
@@ -38,7 +38,7 @@ pub struct PersonView {
 
 /// `GET /v1/agents/{id}/people`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[ts(export)]
+#[cfg_attr(feature = "ts-export", ts(export))]
 #[serde(rename_all = "camelCase")]
 pub struct PeopleView {
     /// The agent's people, oldest first.
@@ -47,7 +47,7 @@ pub struct PeopleView {
 
 /// An identity to give a person.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[ts(export)]
+#[cfg_attr(feature = "ts-export", ts(export))]
 #[serde(rename_all = "camelCase")]
 pub struct IdentityRequest {
     /// `whatsapp`, `telegram`, `discord`, `slack`, `teams` or `jian`. On Telegram the bot only
@@ -60,7 +60,7 @@ pub struct IdentityRequest {
 /// `POST /v1/agents/{id}/people`: adds someone, even if they never wrote. A 409 when an identity
 /// is another person's.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[ts(export)]
+#[cfg_attr(feature = "ts-export", ts(export))]
 #[serde(rename_all = "camelCase")]
 pub struct CreatePersonRequest {
     /// Their name, 1 to 100 characters.
@@ -75,7 +75,7 @@ pub struct CreatePersonRequest {
 
 /// `PATCH /v1/agents/{id}/people/{person}`. The creator cannot be changed.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[ts(export)]
+#[cfg_attr(feature = "ts-export", ts(export))]
 #[serde(rename_all = "camelCase")]
 pub struct UpdatePersonRequest {
     /// A new name.
@@ -88,7 +88,7 @@ pub struct UpdatePersonRequest {
 
 /// One identity the agent asked to link to a person, waiting for the creator.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[ts(export)]
+#[cfg_attr(feature = "ts-export", ts(export))]
 #[serde(rename_all = "camelCase")]
 pub struct IdentityRequestView {
     /// Its id.
@@ -105,7 +105,7 @@ pub struct IdentityRequestView {
 
 /// `GET /v1/agents/{id}/identity-requests`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[ts(export)]
+#[cfg_attr(feature = "ts-export", ts(export))]
 #[serde(rename_all = "camelCase")]
 pub struct IdentityRequestsView {
     /// The requests that wait, oldest first.

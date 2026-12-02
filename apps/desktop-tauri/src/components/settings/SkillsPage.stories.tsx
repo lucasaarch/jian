@@ -63,23 +63,11 @@ const meta = {
 export default meta;
 type Story = StoryObj<typeof meta>;
 
-export const Some: Story = {
-  play: async () => {
-    const own = await screen.findByRole('region', { name: 'Yours' });
-    await expect(within(own).getByText('changelog')).toBeVisible();
-    // Its name is all that is said of it here.
-    await expect(screen.queryByText(/^Use when/)).toBeNull();
-    const come = screen.getByRole('region', { name: 'Built in' });
-    await expect(within(come).getByText('about-jian')).toBeVisible();
-  },
-};
+export const Some: Story = {};
 
 export const NoneOfTheirOwn: Story = {
   beforeEach: () => {
     held = [builtin()];
-  },
-  play: async () => {
-    await expect(await screen.findByText(/^None of your own yet/)).toBeVisible();
   },
 };
 

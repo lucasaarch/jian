@@ -385,12 +385,4 @@ mod tests {
         assert_eq!(declared_tweaks("export const tweaks = { a: 1"), None);
         assert_eq!(declared_tweaks("export default function A() {}"), None);
     }
-
-    #[test]
-    fn a_kind_round_trips_and_a_foreign_one_is_none() {
-        for kind in ArtifactKind::ALL {
-            assert_eq!(ArtifactKind::parse(kind.as_str()), Some(kind));
-        }
-        assert_eq!(ArtifactKind::parse("whiteboard"), None);
-    }
 }

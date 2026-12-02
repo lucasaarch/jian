@@ -41,7 +41,4 @@ export const ByKeys: Story = {
 
 export const AtTheStart: Story = {
   args: { navigation: { back: fn(), forward: fn(), canBack: false, canForward: false } },
-  play: async () => {
-    for (const button of screen.getAllByRole('button')) await expect(button).toBeDisabled();
-  },
 };

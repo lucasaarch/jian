@@ -7,7 +7,7 @@ use ts_rs::TS;
 /// The provider account and model an agent answers with, and how. Account and model absent: the
 /// workspace default.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[ts(export)]
+#[cfg_attr(feature = "ts-export", ts(export))]
 #[serde(rename_all = "camelCase")]
 pub struct AgentModelView {
     /// The provider account, by id.
@@ -22,7 +22,7 @@ pub struct AgentModelView {
 
 /// `PUT /v1/agents/{id}/model`. Account and model, or both `null` to go back to the default.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[ts(export)]
+#[cfg_attr(feature = "ts-export", ts(export))]
 #[serde(rename_all = "camelCase")]
 pub struct SetAgentModelRequest {
     /// The provider account, by id.

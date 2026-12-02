@@ -1,6 +1,6 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
-import { useState } from 'react';
-import { expect, fn, userEvent } from 'storybook/test';
+import { type ComponentProps, useState } from 'react';
+import { expect, fn, userEvent, within } from 'storybook/test';
 import { answersIn, questionsOf } from '../../lib/questions';
 import { Question } from './Question';
 
@@ -22,6 +22,12 @@ const checks = {
     { label: 'Types', detail: null },
   ],
 };
+
+/** A card that is answered as it would be in the conversation. */
+function Answering(args: ComponentProps<typeof Question>) {
+  const [answer, setAnswer] = useState<string | null>(null);
+  return <Question {...args} answer={answer} onAnswer={setAnswer} />;
+}
 
 const meta = {
   title: 'Components/Chat/Question',
@@ -100,78 +106,56 @@ export const ByKeyboard: Story = {
 };
 
 /** The very card that was answered, at the size it had, with what was picked in it. */
-export const Answered: Story = {
-  args: { answer: 'Redis' },
-  play: async ({ canvas }) => {
-    await expect(canvas.getByRole('button', { name: 'Redis', pressed: true })).toBeDisabled();
-    await expect(canvas.getByRole('button', { name: 'Postgres', pressed: false })).toBeDisabled();
-    await expect(canvas.getByText('Answered')).toBeInTheDocument();
-  },
-};
+export const Answered: Story = { args: { answer: 'Redis' } };
 
+/** Of a few, and of one, the card is the same size before it is answered and after. */
 export const KeepsItsShape: Story = {
-  args: { questions: [database, checks] },
-  render: function Answering(args) {
-    const [answer, setAnswer] = useState<string | null>(null);
-    return <Question {...args} answer={answer} onAnswer={setAnswer} />;
-  },
+  render: (args) => (
+    <div className="grid gap-6">
+      <Answering {...args} questions={[database, checks]} />
+      <Answering {...args} questions={[database]} />
+    </div>
+  ),
   play: async ({ canvas }) => {
+    const [first, second] = canvas.getAllByRole('form');
+    const many = within(first as HTMLElement);
     const size = () => {
-      const { width, height } = canvas.getByRole('form').getBoundingClientRect();
+      const { width, height } = (first as HTMLElement).getBoundingClientRect();
       return [width, height];
     };
-    await userEvent.click(canvas.getByText('Redis'));
-    await userEvent.click(canvas.getByText('Tests'));
-    await userEvent.click(canvas.getByRole('checkbox', { name: 'Something else' }));
-    await userEvent.type(await canvas.findByRole('textbox'), 'A spell check');
+    await userEvent.click(many.getByText('Redis'));
+    await userEvent.click(many.getByText('Tests'));
+    await userEvent.click(many.getByRole('checkbox', { name: 'Something else' }));
+    await userEvent.type(await many.findByRole('textbox'), 'A spell check');
     const before = size();
-    await userEvent.click(canvas.getByRole('button', { name: 'Answer' }));
-    await expect(await canvas.findByText('Answered')).toBeVisible();
+    await userEvent.click(many.getByRole('button', { name: 'Answer' }));
+    await expect(await many.findByText('Answered')).toBeVisible();
     await expect(size()).toEqual(before);
-    await expect(canvas.getByRole('checkbox', { name: 'Tests' })).toBeChecked();
-    await expect(canvas.getByRole('textbox')).toHaveValue('A spell check');
+    await expect(many.getByRole('checkbox', { name: 'Tests' })).toBeChecked();
+    await expect(many.getByRole('textbox')).toHaveValue('A spell check');
     // The other questions are still there to be read.
-    await userEvent.click(canvas.getByRole('button', { name: 'Back' }));
-    await expect(canvas.getByRole('button', { name: 'Redis', pressed: true })).toBeVisible();
-    await userEvent.click(canvas.getByRole('button', { name: 'Next' }));
-    await expect(canvas.getByText('Answered')).toBeVisible();
+    await userEvent.click(many.getByRole('button', { name: 'Back' }));
+    await expect(many.getByRole('button', { name: 'Redis', pressed: true })).toBeVisible();
+    await userEvent.click(many.getByRole('button', { name: 'Next' }));
+    await expect(many.getByText('Answered')).toBeVisible();
+
+    const one = within(second as HTMLElement);
+    const height = () => (second as HTMLElement).getBoundingClientRect().height;
+    const tall = height();
+    await userEvent.click(one.getByRole('button', { name: /Something else/ }));
+    await userEvent.type(await one.findByRole('textbox'), 'SQLite');
+    await expect(height()).toBe(tall);
+    await userEvent.click(one.getByRole('button', { name: 'Send answer' }));
+    await expect(one.getByRole('textbox')).toHaveValue('SQLite');
+    await expect(height()).toBe(tall);
   },
 };
 
-/** Of one of a few, the card is the same size before it is answered and after. */
-export const OneKeepsItsShape: Story = {
-  render: function Answering(args) {
-    const [answer, setAnswer] = useState<string | null>(null);
-    return <Question {...args} answer={answer} onAnswer={setAnswer} />;
-  },
-  play: async ({ canvas }) => {
-    const height = () => canvas.getByRole('form').getBoundingClientRect().height;
-    const before = height();
-    await userEvent.click(canvas.getByRole('button', { name: /Something else/ }));
-    await userEvent.type(await canvas.findByRole('textbox'), 'SQLite');
-    await expect(height()).toBe(before);
-    await userEvent.click(canvas.getByRole('button', { name: 'Send answer' }));
-    await expect(canvas.getByRole('textbox')).toHaveValue('SQLite');
-    await expect(height()).toBe(before);
-  },
-};
-
-export const AnsweredInOwnWords: Story = {
-  args: { answer: 'Use whatever is already there' },
-  play: async ({ canvas }) => {
-    await expect(canvas.getByRole('textbox')).toHaveValue('Use whatever is already there');
-    await expect(canvas.queryByRole('button', { name: 'Send answer' })).toBeNull();
-  },
-};
+export const AnsweredInOwnWords: Story = { args: { answer: 'Use whatever is already there' } };
 
 /** What was written in the conversation instead, and not in the card, answers none of them by name. */
 export const AnsweredElsewhere: Story = {
   args: { questions: [database, checks], answer: 'Not now' },
-  play: async ({ canvas }) => {
-    await expect(canvas.queryByRole('button', { pressed: true })).toBeNull();
-    await userEvent.click(canvas.getByRole('button', { name: 'Next' }));
-    await expect(canvas.getByText('Answered')).toBeVisible();
-  },
 };
 
 export const LongTexts: Story = {

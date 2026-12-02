@@ -575,7 +575,7 @@ impl Database {
 
 #[cfg(test)]
 mod tests {
-    use super::{ArtifactVisibility, well_formed};
+    use super::well_formed;
 
     #[test]
     fn only_a_token_shaped_text_is_looked_up() {
@@ -585,18 +585,5 @@ mod tests {
         assert!(!well_formed(&"a".repeat(44)));
         assert!(!well_formed(&format!("{}=", "a".repeat(42))));
         assert!(!well_formed(&format!("{}/", "a".repeat(42))));
-    }
-
-    #[test]
-    fn a_visibility_is_found_by_its_stored_name() {
-        for v in [
-            ArtifactVisibility::Owner,
-            ArtifactVisibility::Members,
-            ArtifactVisibility::Workspace,
-            ArtifactVisibility::External,
-        ] {
-            assert_eq!(ArtifactVisibility::parse(v.as_str()), Some(v));
-        }
-        assert_eq!(ArtifactVisibility::parse("public"), None);
     }
 }

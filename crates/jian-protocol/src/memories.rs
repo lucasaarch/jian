@@ -8,7 +8,7 @@ use ts_rs::TS;
 
 /// Where a memory was learned.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[ts(export)]
+#[cfg_attr(feature = "ts-export", ts(export))]
 #[serde(rename_all = "camelCase")]
 pub struct MemoryOriginView {
     /// The thread, when it still exists.
@@ -21,7 +21,7 @@ pub struct MemoryOriginView {
 
 /// One memory.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[ts(export)]
+#[cfg_attr(feature = "ts-export", ts(export))]
 #[serde(rename_all = "camelCase")]
 pub struct MemoryView {
     /// Its key, unique per agent.
@@ -45,7 +45,7 @@ pub struct MemoryView {
 
 /// `GET /v1/agents/{id}/memories`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[ts(export)]
+#[cfg_attr(feature = "ts-export", ts(export))]
 #[serde(rename_all = "camelCase")]
 pub struct MemoriesPage {
     /// The memories, by key (best match first with `q`).
@@ -56,7 +56,7 @@ pub struct MemoriesPage {
 
 /// `PUT /v1/agents/{id}/memories/{key}`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[ts(export)]
+#[cfg_attr(feature = "ts-export", ts(export))]
 #[serde(rename_all = "camelCase")]
 pub struct WriteMemoryRequest {
     /// The text, up to 20000 characters.

@@ -102,25 +102,27 @@ export const InAPage: Story = {
       },
     ),
   },
+  render: (args) => (
+    <div className="grid gap-4">
+      <ToolCall {...args} />
+      <ToolCall
+        use={use(
+          'browser_act',
+          { action: 'click', on: 12 },
+          {
+            outcome: 'failed',
+            result:
+              '"Pay now" was not pressed: it may spend or move money, and that is the person\'s.',
+          },
+        )}
+      />
+    </div>
+  ),
   play: async ({ canvas }) => {
-    await expect(canvas.getByRole('button')).toHaveTextContent('Pressed "Add to the list"');
+    const [done, failed] = canvas.getAllByRole('button');
+    await expect(done).toHaveTextContent('Pressed "Add to the list"');
     await expect(canvas.queryByText('flowers')).not.toBeInTheDocument();
-  },
-};
-
-export const InAPageFailed: Story = {
-  args: {
-    use: use(
-      'browser_act',
-      { action: 'click', on: 12 },
-      {
-        outcome: 'failed',
-        result: '"Pay now" was not pressed: it may spend or move money, and that is the person\'s.',
-      },
-    ),
-  },
-  play: async ({ canvas }) => {
-    await expect(canvas.getByRole('button')).toHaveTextContent('Used the page');
+    await expect(failed).toHaveTextContent('Used the page');
   },
 };
 
@@ -157,16 +159,16 @@ export const Unreadable: Story = {
 /** On the screen it says what was done there, and what was typed or pressed. */
 export const OnTheScreen: Story = {
   args: { use: use('computer', { action: 'type', text: 'Quarterly report\nsecond line' }) },
+  render: (args) => (
+    <div className="grid gap-4">
+      <ToolCall {...args} />
+      <ToolCall use={use('computer', { action: 'screenshot' }, { result: '1470x956 pixels' })} />
+    </div>
+  ),
   play: async ({ canvas }) => {
     await expect(canvas.getByRole('button', { name: /Typed/ })).toHaveTextContent(
       'TypedQuarterly report',
     );
-  },
-};
-
-export const LookedAtTheScreen: Story = {
-  args: { use: use('computer', { action: 'screenshot' }, { result: '1470x956 pixels' }) },
-  play: async ({ canvas }) => {
     await expect(canvas.getByRole('button', { name: /Looked at the screen/ })).toBeVisible();
   },
 };

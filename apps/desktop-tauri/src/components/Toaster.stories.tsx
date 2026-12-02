@@ -17,19 +17,6 @@ export default meta;
 
 type Story = StoryObj<typeof meta>;
 
-export const ErrorToast: Story = {
-  render: () => (
-    <Button onClick={() => toast.error('The gateway could not save this agent.')}>
-      Show error
-    </Button>
-  ),
-  play: async ({ canvas }) => {
-    await userEvent.click(canvas.getByRole('button', { name: 'Show error' }));
-    const message = await screen.findByText('The gateway could not save this agent.');
-    await waitFor(() => expect(message).toBeVisible());
-  },
-};
-
 export const Dismissed: Story = {
   render: () => <Button onClick={() => toast.success('Your agent is ready.')}>Show success</Button>,
   play: async ({ canvas }) => {

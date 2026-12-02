@@ -9,5 +9,9 @@ serde.workspace = true
 serde_json.workspace = true
 ts-rs.workspace = true
 
+# Writes packages/protocol/src/generated (make protocol-gen); off so plain test runs do not.
+[features]
+ts-export = []
+
 [lints]
 workspace = true

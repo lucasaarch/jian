@@ -6,7 +6,7 @@ use ts_rs::TS;
 
 /// Where a subagent is.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[ts(export)]
+#[cfg_attr(feature = "ts-export", ts(export))]
 #[serde(rename_all = "snake_case")]
 pub enum SubagentStateView {
     /// Its run has not ended.
@@ -21,7 +21,7 @@ pub enum SubagentStateView {
 
 /// How much model a subagent was given.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[ts(export)]
+#[cfg_attr(feature = "ts-export", ts(export))]
 #[serde(rename_all = "snake_case")]
 pub enum SubagentTierView {
     /// A small model.
@@ -34,7 +34,7 @@ pub enum SubagentTierView {
 
 /// A thread an agent opened to work on a brief, and what came of it.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[ts(export)]
+#[cfg_attr(feature = "ts-export", ts(export))]
 #[serde(rename_all = "camelCase")]
 pub struct SubagentView {
     /// The subagent's own thread.
@@ -69,7 +69,7 @@ pub struct SubagentView {
 
 /// `GET /v1/threads/{id}/subagents`: the subagents the thread asked for.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[ts(export)]
+#[cfg_attr(feature = "ts-export", ts(export))]
 #[serde(rename_all = "camelCase")]
 pub struct SubagentsPage {
     /// The subagents, newest first.

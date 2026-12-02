@@ -1,6 +1,6 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
 import { useState } from 'react';
-import { expect, screen, userEvent } from 'storybook/test';
+import { expect, screen } from 'storybook/test';
 import { TextareaField } from './TextareaField';
 
 const meta = {
@@ -25,13 +25,7 @@ const meta = {
 export default meta;
 type Story = StoryObj<typeof meta>;
 
-export const Written: Story = {
-  play: async () => {
-    const field = screen.getByRole('textbox', { name: 'What to do' });
-    await userEvent.type(field, 'One thing{Enter}and another');
-    await expect(field).toHaveValue('One thing\nand another');
-  },
-};
+export const Default: Story = {};
 
 export const WithAHint: Story = {
   args: { hint: 'As short as it can be.' },

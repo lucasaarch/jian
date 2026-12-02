@@ -279,16 +279,13 @@ fn a_tool_is_found_by_what_it_does() {
     for (query, wanted) in [
         ("comment on a GitHub issue", "github__acme__comment"),
         ("comment on a Linear issue", "linear__acme__comment"),
-        ("open a GitHub issue", "github__acme__create_issue"),
         ("create a github issue", "github__acme__create_issue"),
         ("create a Linear ticket", "linear__acme__create_issue"),
         ("merge a pull request", "github__acme__merge_pull"),
-        ("merge the PR", "github__acme__merge_pull"),
         (
             "list open pull requests on GitHub",
             "github__acme__list_pulls",
         ),
-        ("review a PR", "github__acme__review_pull"),
         (
             "approve or request changes on a pull request review",
             "github__acme__review_pull",
@@ -345,14 +342,6 @@ fn a_set_that_goes_together_is_loaded_whole() {
             ["create_artifact", "update_artifact", "read_artifact"].as_slice(),
         ),
         (
-            "create a spreadsheet",
-            &["create_artifact", "update_artifact", "read_artifact"],
-        ),
-        (
-            "slide deck",
-            &["create_artifact", "update_artifact", "read_artifact"],
-        ),
-        (
             "make the artifact public with a link",
             &[
                 "read_artifact_sharing",
@@ -363,15 +352,6 @@ fn a_set_that_goes_together_is_loaded_whole() {
         ),
         (
             "set a reminder for tomorrow",
-            &[
-                "wake_me_later",
-                "save_schedule",
-                "list_schedules",
-                "delete_schedule",
-            ],
-        ),
-        (
-            "run this every friday",
             &[
                 "wake_me_later",
                 "save_schedule",

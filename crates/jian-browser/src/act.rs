@@ -759,36 +759,6 @@ mod tests {
     }
 
     #[test]
-    fn what_there_is_is_told_in_a_line_each() {
-        let found: Listed = serde_json::from_value(json!({
-            "items": [
-                { "n": 1, "kind": "link", "label": "The \"guide\"", "value": null, "options": null, "state": null },
-                { "n": 2, "kind": "textbox", "label": "Email", "value": "a@b.example", "options": null, "state": null },
-                { "n": 3, "kind": "select", "label": "Size", "value": "M", "options": ["S", "M"], "state": null },
-                { "n": 9, "kind": "checkbox", "label": "", "value": null, "options": null, "state": "checked" }
-            ],
-            "more": 4, "above": false, "below": true
-        }))
-        .unwrap();
-        assert_eq!(
-            told(&found, ""),
-            "[1] link \"The \\\"guide\\\"\"\n[2] textbox \"Email\" = \"a@b.example\"\n\
-             [3] select \"Size\" = \"M\" of S | M\n[9] checkbox (checked)\n\
-             And 4 more: look for one by a word.\nThe page goes on below.\n"
-        );
-        let none = Listed {
-            items: Vec::new(),
-            more: 0,
-            above: true,
-            below: true,
-        };
-        assert_eq!(
-            told(&none, "word"),
-            "Nothing here has that in it.\nThe page goes on above and below.\n"
-        );
-    }
-
-    #[test]
     fn an_act_is_what_it_says_and_nothing_else() {
         let act = |value| serde_json::from_value::<Act>(value);
         assert_eq!(

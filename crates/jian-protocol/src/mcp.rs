@@ -13,7 +13,7 @@ use crate::connectors::{ConnectorAccountView, ConnectorScopeView};
 
 /// How a server is reached.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[ts(export)]
+#[cfg_attr(feature = "ts-export", ts(export))]
 #[serde(rename_all = "lowercase")]
 pub enum McpTransportView {
     /// Streamable HTTP, to an address.
@@ -25,7 +25,7 @@ pub enum McpTransportView {
 /// `POST /v1/mcp-servers`: add a server. It is tried before it is kept: one that cannot be reached
 /// or listed is refused with the reason.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[ts(export)]
+#[cfg_attr(feature = "ts-export", ts(export))]
 #[serde(rename_all = "camelCase")]
 pub struct CreateMcpServerRequest {
     /// What it is called; the agent sees its tools under this name.
@@ -63,7 +63,7 @@ pub struct CreateMcpServerRequest {
 
 /// `POST /v1/mcp-servers/{id}/login`: start signing in to an OAuth server.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[ts(export)]
+#[cfg_attr(feature = "ts-export", ts(export))]
 #[serde(rename_all = "camelCase")]
 pub struct StartMcpLoginRequest {
     /// Where the authorization server sends the person back to, with `code` and `state`: a page
@@ -73,7 +73,7 @@ pub struct StartMcpLoginRequest {
 
 /// The answer to [`StartMcpLoginRequest`].
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[ts(export)]
+#[cfg_attr(feature = "ts-export", ts(export))]
 #[serde(rename_all = "camelCase")]
 pub struct McpLoginStart {
     /// The address to open, where the person approves.
@@ -82,7 +82,7 @@ pub struct McpLoginStart {
 
 /// `POST /v1/mcp-servers/{id}/login/finish`: what the authorization server sent back.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[ts(export)]
+#[cfg_attr(feature = "ts-export", ts(export))]
 #[serde(rename_all = "camelCase")]
 pub struct FinishMcpLoginRequest {
     /// The authorization code.

@@ -368,28 +368,20 @@ async fn a_job_of_a_dead_instance_is_taken_after_its_deadline_and_the_late_answe
         db.job(&made.id).await.unwrap().unwrap().state,
         JobState::Done
     );
-    db.close().await.unwrap();
-    server.stop().await;
-}
 
-#[tokio::test]
-async fn an_instance_that_claims_its_own_expired_job_again_is_fenced_by_the_attempt() {
-    let server = Server::start().await;
-    let db = migrated(&server).await;
-    let alpha = tenant(&db, "alpha").await;
-    let (me, held) = instance(&db).await;
+    // An instance that claims its own expired job again is fenced by the attempt: same instance,
+    // same job, but the first attempt's answer is refused.
     db.enqueue_job(&alpha, echo()).await.unwrap();
     let old = db
-        .claim_jobs(&me, &held, &kinds(), 1, Duration::from_millis(200))
+        .claim_jobs(&first, &held, &kinds(), 1, Duration::from_millis(200))
         .await
         .unwrap()
         .pop()
         .unwrap();
-    let new = claim_after_reap(&db, &me, &held).await;
-    // Same instance, same job, but not the same attempt: the first attempt's answer is refused.
-    assert!(!db.complete_job(&me, &old).await.unwrap());
-    assert!(db.extend_job(&me, &new, VISIBLE).await.unwrap());
-    assert!(db.complete_job(&me, &new).await.unwrap());
+    let new = claim_after_reap(&db, &first, &held).await;
+    assert!(!db.complete_job(&first, &old).await.unwrap());
+    assert!(db.extend_job(&first, &new, VISIBLE).await.unwrap());
+    assert!(db.complete_job(&first, &new).await.unwrap());
     db.close().await.unwrap();
     server.stop().await;
 }

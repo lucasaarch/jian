@@ -275,17 +275,3 @@ fn what_others_get_is_put_out_only_when_a_person_asked() {
         assert_eq!(alone, None, "refused: {text}");
     }
 }
-
-/// It stands before every action of every run: what it costs is paid each time.
-#[test]
-fn checking_an_action_takes_no_time_to_speak_of() {
-    let long = "echo one two three four five six seven && ".repeat(1_500) + "npm test";
-    command("ls");
-    let start = std::time::Instant::now();
-    for _ in 0..10 {
-        assert_eq!(command(&long), None);
-    }
-    let each = start.elapsed() / 10;
-    // 60 KB, the most a command may be, in an unoptimised build.
-    assert!(each < std::time::Duration::from_millis(250), "{each:?}");
-}

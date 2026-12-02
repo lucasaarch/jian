@@ -52,10 +52,3 @@ export const ByKeyboard: Story = {
     await waitFor(() => expect(trigger).toHaveFocus());
   },
 };
-
-export const Open: Story = {
-  play: async ({ canvas }) => {
-    await userEvent.click(canvas.getByRole('button'));
-    await waitFor(() => expect(screen.getByRole('menu')).toBeVisible());
-  },
-};

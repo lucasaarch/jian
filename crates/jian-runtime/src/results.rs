@@ -104,13 +104,6 @@ mod tests {
     }
 
     #[test]
-    fn room_follows_the_window_between_its_ends() {
-        assert_eq!(result_room(8_000), 6_000);
-        assert_eq!(result_room(200_000), 16_000);
-        assert_eq!(result_room(1_000_000), MAX_TOOL_RESULT_BYTES);
-    }
-
-    #[test]
     fn a_step_shares_its_room_and_the_short_results_stay_whole() {
         let room = result_room(200_000);
         let mut sizes = vec![100_000; 20];

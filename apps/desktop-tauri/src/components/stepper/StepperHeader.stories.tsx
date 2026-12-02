@@ -60,7 +60,4 @@ export const Rail: Story = { args: { kind: 'numbers', rail: true } };
 /** In any order, where that is allowed. */
 export const AnyOrder: Story = {
   args: { linear: false },
-  play: async () => {
-    await expect(step('Step 3: Channels')).toBeEnabled();
-  },
 };

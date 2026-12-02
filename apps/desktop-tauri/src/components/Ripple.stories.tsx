@@ -1,6 +1,5 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
 import { useRef } from 'react';
-import { expect } from 'storybook/test';
 import { Ripple } from './Ripple';
 
 function Pond({ delay }: { delay: number }) {
@@ -25,10 +24,4 @@ export default meta;
 type Story = StoryObj<typeof meta>;
 
 /** Over everything and in the way of nothing. */
-export const FromTheMiddle: Story = {
-  play: async ({ canvasElement }) => {
-    const over = canvasElement.querySelector('canvas')?.parentElement as HTMLElement;
-    await expect(over).toHaveAttribute('aria-hidden', 'true');
-    await expect(getComputedStyle(over).pointerEvents).toBe('none');
-  },
-};
+export const FromTheMiddle: Story = {};

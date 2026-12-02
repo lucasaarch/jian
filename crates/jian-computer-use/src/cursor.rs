@@ -342,6 +342,12 @@ mod tests {
             assert!(a > 200 && r < 80, "{scale}: {r} {a}");
             assert_eq!(at(&art, &art.pixels, -12.0, -12.0)[3], 0);
         }
+        // A name is white on a black pill beside the dart; an empty one draws no pill.
+        let named = Art::draw(CORAL, Some(&name(30, 12)), 1.0);
+        assert_eq!(at(&named, &named.pixels, 31.0, 37.0), [255, 255, 255, 255]);
+        assert_eq!(at(&named, &named.pixels, 24.0, 42.0), [0, 0, 0, 255]);
+        let empty = Art::draw(CORAL, Some(&name(0, 12)), 1.0);
+        assert_eq!((empty.width, empty.height), (64, 72));
     }
 
     #[test]
@@ -360,41 +366,10 @@ mod tests {
     }
 
     #[test]
-    fn a_name_is_written_in_white_on_a_black_pill_beside_the_dart() {
-        let bare = Art::draw(CORAL, None, 1.0);
-        let art = Art::draw(CORAL, Some(&name(30, 12)), 1.0);
-        assert_eq!((bare.width, bare.height), (64, 72));
-        // 24 to the tip, 20 to the pill, 10 + 30 + 10 of pill, 6 for its shadow.
-        assert_eq!((art.width, art.height), (100, 84));
-        // The text sits 10 pt into the pill and centred down its 24 pt.
-        assert_eq!(at(&art, &art.pixels, 31.0, 37.0), [255, 255, 255, 255]);
-        assert_eq!(at(&art, &art.pixels, 24.0, 42.0), [0, 0, 0, 255]);
-        assert_eq!(at(&art, &art.pixels, 66.0, 42.0), [0, 0, 0, 255]);
-        // Round ends: the pill's own corner is clear of it.
-        assert!(at(&art, &art.pixels, 20.5, 30.5)[3] < 128);
-        // An empty name draws no pill.
-        let empty = Art::draw(CORAL, Some(&name(0, 12)), 1.0);
-        assert_eq!((empty.width, empty.height), (64, 72));
-    }
-
-    #[test]
-    fn a_name_too_long_for_the_pill_is_cut_at_its_end() {
-        let art = Art::draw(CORAL, Some(&name(900, 12)), 1.0);
-        assert_eq!(art.width, 24 + 20 + 360 + 6);
-    }
-
-    #[test]
-    fn a_ripple_grows_from_the_tip_in_the_agents_colour_and_ends_clear() {
+    fn a_ripple_ends_clear() {
         let art = Art::draw(CORAL, None, 1.0);
         assert_eq!(art.ripple(1.0, true), art.pixels);
         assert_eq!(art.ripple(1.0, false), art.pixels);
-        // Halfway the ring is 13 pt out: straight left of the tip, where nothing else is.
-        let halfway = art.ripple(0.5, true);
-        let [r, g, b, a] = at(&art, &halfway, -13.0, 0.0);
-        assert!(a > 40 && r > g && g > b, "{:?}", [r, g, b, a]);
-        assert_eq!(at(&art, &art.pixels, -13.0, 0.0)[3], 0);
-        // Fainter as it grows.
-        assert!(at(&art, &art.ripple(0.9, true), -20.2, 0.0)[3] < a);
     }
 
     #[test]

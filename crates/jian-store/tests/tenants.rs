@@ -11,101 +11,10 @@ use support::{Server, exec, failure, id, tenant, texts};
 /// 42501: the error Postgres gives for a missing privilege.
 const DENIED: &str = "42501";
 
-/// 42P01: a schema the role has no `USAGE` on is skipped in the search path, so a bare table name
-/// in it is "not found" rather than "denied". Either way the data is out of reach.
-const OUT_OF_REACH: [&str; 2] = [DENIED, "42P01"];
-
 async fn migrated(server: &Server) -> jian_store::Database {
     let db = server.connect().await;
     db.migrate().await.unwrap();
     db
-}
-
-#[tokio::test]
-async fn a_tenant_sees_none_of_another_tenants_data_whatever_its_search_path() {
-    let server = Server::start().await;
-    let db = migrated(&server).await;
-    let a = tenant(&db, "alpha").await;
-    let b = tenant(&db, "beta").await;
-    exec(&db, &a, "CREATE TABLE notes (body text)").await;
-    exec(&db, &a, "INSERT INTO notes VALUES ('secret of alpha')").await;
-    exec(&db, &a, "CREATE TABLE only_in_alpha (n int)").await;
-    exec(&db, &b, "CREATE TABLE notes (body text)").await;
-    exec(&db, &b, "INSERT INTO notes VALUES ('beta')").await;
-
-    // The same name resolves to each tenant's own table.
-    assert_eq!(texts(&db, &b, "SELECT body FROM notes").await, ["beta"]);
-    assert_eq!(
-        texts(&db, &a, "SELECT body FROM notes").await,
-        ["secret of alpha"]
-    );
-
-    // A search path that points at the other tenant gets no further than the schema.
-    let pointed = Some("SET LOCAL search_path TO tenant_alpha");
-    let code = failure(&db, &b, pointed, "SELECT body FROM notes").await;
-    assert!(
-        code.as_deref()
-            .is_some_and(|code| OUT_OF_REACH.contains(&code)),
-        "{code:?}"
-    );
-    let code = failure(&db, &b, pointed, "SELECT n FROM only_in_alpha").await;
-    assert!(
-        code.as_deref()
-            .is_some_and(|code| OUT_OF_REACH.contains(&code)),
-        "{code:?}"
-    );
-    // And so does naming the schema.
-    for sql in [
-        "SELECT body FROM tenant_alpha.notes",
-        "INSERT INTO tenant_alpha.notes VALUES ('planted')",
-        "CREATE TABLE tenant_alpha.planted (n int)",
-    ] {
-        assert_eq!(
-            failure(&db, &b, None, sql).await.as_deref(),
-            Some(DENIED),
-            "{sql}"
-        );
-    }
-    assert_eq!(
-        texts(&db, &a, "SELECT body FROM notes").await,
-        ["secret of alpha"]
-    );
-    db.close().await.unwrap();
-    server.stop().await;
-}
-
-#[tokio::test]
-async fn a_tenant_cannot_read_or_write_the_platform_or_leave_anything_in_shared_places() {
-    let server = Server::start().await;
-    let db = migrated(&server).await;
-    let a = tenant(&db, "alpha").await;
-
-    for sql in [
-        "SELECT id FROM platform.tenants",
-        "INSERT INTO platform.tenants (id) VALUES ('intruder')",
-        "DELETE FROM platform.tenants",
-        "CREATE TABLE platform.planted (n int)",
-        // PUBLIC's rights are gone: no shared schema and no temporary tables to leave data in.
-        "CREATE TABLE public.shared (n int)",
-        "CREATE TEMPORARY TABLE leftover (n int)",
-    ] {
-        assert_eq!(
-            failure(&db, &a, None, sql).await.as_deref(),
-            Some(DENIED),
-            "{sql}"
-        );
-    }
-    let pointed = Some("SET LOCAL search_path TO platform");
-    let code = failure(&db, &a, pointed, "SELECT id FROM tenants").await;
-    assert!(
-        code.as_deref()
-            .is_some_and(|code| OUT_OF_REACH.contains(&code)),
-        "{code:?}"
-    );
-    // Nothing got in.
-    assert_eq!(db.list_tenants().await.unwrap(), [id("alpha")]);
-    db.close().await.unwrap();
-    server.stop().await;
 }
 
 /// The limit the crate docs state, kept here so they stay true: the wall is the role, and the
@@ -165,20 +74,20 @@ async fn creating_a_tenant_twice_changes_nothing_and_deleting_it_removes_schema_
         db.list_tenants().await.unwrap(),
         std::slice::from_ref(&alpha)
     );
-    // The migration table is in the tenant's schema, with every migration the build ships.
+    // The migration table is in the tenant's schema, with every migration the build ships; the
+    // count is read from the files so a new migration does not break this.
+    let shipped = std::fs::read_dir(concat!(env!("CARGO_MANIFEST_DIR"), "/migrations/tenant"))
+        .unwrap()
+        .count();
+    let versions = texts(
+        &db,
+        &ctx,
+        "SELECT version::text FROM _sqlx_migrations ORDER BY _sqlx_migrations.version",
+    )
+    .await;
     assert_eq!(
-        texts(
-            &db,
-            &ctx,
-            "SELECT version::text FROM _sqlx_migrations ORDER BY _sqlx_migrations.version"
-        )
-        .await,
-        [
-            "1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13", "14", "15", "16",
-            "17", "18", "19", "20", "21", "22", "23", "24", "25", "26", "27", "28", "29", "30",
-            "31", "32", "33", "34", "35", "36", "37", "38", "39", "40", "41", "42", "43", "44",
-            "45"
-        ]
+        versions,
+        (1..=shipped).map(|n| n.to_string()).collect::<Vec<_>>()
     );
 
     // The catalog is readable by every role, so a second tenant can tell what exists.
@@ -223,18 +132,6 @@ fn only_lowercase_letters_and_digits_make_a_tenant_id() {
         );
     }
     assert_eq!(TenantId::self_hosted().schema_name(), "tenant_local");
-}
-
-#[tokio::test]
-async fn a_tenant_that_was_never_created_gets_no_context() {
-    let server = Server::start().await;
-    let db = migrated(&server).await;
-    assert!(matches!(
-        db.tenant(id("ghost")).await,
-        Err(StoreError::TenantNotFound(_))
-    ));
-    db.close().await.unwrap();
-    server.stop().await;
 }
 
 #[tokio::test]

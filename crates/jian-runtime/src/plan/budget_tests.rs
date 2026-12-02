@@ -196,11 +196,8 @@ fn a_smaller_budget_is_never_passed() {
     let result = Meter::new(FUEL, BYTES, Duration::ZERO)
         .timed(|meter| Eval::new(meter, &names).eval(&parsed.expr));
     assert_eq!(result.unwrap_err(), PlanError::Budget("computing time"));
-}
 
-/// Memory ends by its own count: this much text takes a small part of the work there is for it.
-#[test]
-fn what_is_asked_for_in_memory_is_counted_by_itself() {
+    // Memory ends by its own count: this much text takes a small part of the work there is for it.
     let result = run("Array.from({length: 60}, (_, i) => 'x'.repeat(700000) + i).length");
     assert_eq!(result.unwrap_err(), PlanError::Budget("memory"));
 }
@@ -417,11 +414,8 @@ fn programs_made_at_random_stay_within_every_budget() {
     });
     // Both ends are reached, so the programs are neither all nonsense nor all harmless.
     assert!(ended.0 > 500 && ended.1 > 500, "{ended:?}");
-}
 
-/// Text that is not a program at all: pieces of programs in any order, cut anywhere.
-#[test]
-fn nonsense_never_panics() {
+    // And text that is not a program at all: pieces in any order, cut anywhere.
     on_a_worker(|| {
         let names = data();
         let mut dice = Dice(42);

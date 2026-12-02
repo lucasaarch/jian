@@ -18,7 +18,6 @@ use crate::site::Site;
 type Case = fn() -> BoxFuture<'static, ()>;
 
 pub const ALL: &[(&str, Case)] = &[
-    ("a_local_page_is_read_as_text", || Box::pin(read())),
     ("a_page_a_script_writes_is_read_once_it_is_written", || {
         Box::pin(written())
     }),
@@ -126,17 +125,6 @@ fn html(body: &str) -> String {
     format!("data:text/html;charset=utf-8,{}", body.replace(' ', "%20"))
 }
 
-async fn read() {
-    let site = Site::start().await;
-    let mut page = open().await;
-    let found = page.navigate(&site.url("/")).await.unwrap();
-    assert_eq!(found.title, "Home");
-    assert_eq!(found.url, site.url("/"));
-    let text = page.text().await.unwrap();
-    assert!(text.contains("Hello readable world"), "{text}");
-    page.close().await;
-}
-
 async fn written() {
     let site = Site::start().await;
     let mut page = open().await;
@@ -146,9 +134,14 @@ async fn written() {
         assert!(text.contains("all of it is here"), "{path}: {text}");
     }
     for (path, most) in [("/ticks", 8), ("/", 2)] {
-        page.navigate(&site.url(path)).await.unwrap();
+        let found = page.navigate(&site.url(path)).await.unwrap();
         let start = Instant::now();
-        assert!(!page.text().await.unwrap().is_empty());
+        let text = page.text().await.unwrap();
+        assert!(!text.is_empty());
+        if path == "/" {
+            assert_eq!((found.title.as_str(), found.url), ("Home", site.url("/")));
+            assert!(text.contains("Hello readable world"), "{text}");
+        }
         let took = start.elapsed();
         assert!(took < Duration::from_secs(most), "{path}: {took:?}");
     }

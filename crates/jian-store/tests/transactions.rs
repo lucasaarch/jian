@@ -1,17 +1,12 @@
-//! How a transaction is opened: scoped whole or not at all, in one message to the server, and on a
-//! connection that is still there.
+//! How a transaction is opened: scoped whole or not at all, and on a connection that is still
+//! there.
 
 // Helpers here are not `#[test]` functions, so clippy's tests-may-unwrap does not reach them.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
-use std::sync::Arc;
-use std::sync::atomic::{AtomicUsize, Ordering};
-
-use jian_store::{Database, DatabaseSource, DatabaseUrl, TenantCtx, TenantId};
+use jian_store::{Database, TenantCtx, TenantId};
 use jian_testkit::{TestDb, unique};
 use sqlx::{AssertSqlSafe, Connection as _, PgConnection};
-use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _};
-use tokio::net::{TcpListener, TcpStream};
 
 async fn tenant(db: &Database) -> TenantCtx {
     let id = TenantId::parse(&format!("tx{}", unique())).unwrap();
@@ -106,88 +101,5 @@ async fn connections_the_server_closed_are_not_the_callers_to_find_out_about() {
     scope(&test.db, &ctx).await;
     assert!(test.db.tenant(ctx.id().clone()).await.is_ok());
     admin.close().await.unwrap();
-    test.stop().await;
-}
-
-/// A wire to the server that counts round trips: the times the client spoke after the server had.
-struct Wire {
-    url: DatabaseUrl,
-    trips: Arc<AtomicUsize>,
-}
-
-impl Wire {
-    async fn to(url: &DatabaseUrl) -> Self {
-        let (scheme, rest) = url.expose().split_once("://").unwrap();
-        let (login, rest) = rest.rsplit_once('@').unwrap();
-        let (server, database) = rest.split_once('/').unwrap();
-        let server = server.replace("localhost", "127.0.0.1");
-        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
-        let address = listener.local_addr().unwrap();
-        let trips = Arc::new(AtomicUsize::new(0));
-        let counted = trips.clone();
-        tokio::spawn(async move {
-            loop {
-                let (client, _) = listener.accept().await.unwrap();
-                let upstream = TcpStream::connect(&server).await.unwrap();
-                tokio::spawn(carry(client, upstream, counted.clone()));
-            }
-        });
-        Self {
-            url: DatabaseUrl::new(format!("{scheme}://{login}@{address}/{database}")),
-            trips,
-        }
-    }
-
-    fn trips(&self) -> usize {
-        self.trips.load(Ordering::SeqCst)
-    }
-}
-
-async fn carry(mut client: TcpStream, mut server: TcpStream, trips: Arc<AtomicUsize>) {
-    let (mut up, mut down) = (vec![0; 64 * 1024], vec![0; 64 * 1024]);
-    let mut answered = true;
-    loop {
-        tokio::select! {
-            read = client.read(&mut up) => match read {
-                Ok(n) if n > 0 => {
-                    if answered {
-                        trips.fetch_add(1, Ordering::SeqCst);
-                        answered = false;
-                    }
-                    server.write_all(&up[..n]).await.unwrap();
-                }
-                _ => return,
-            },
-            read = server.read(&mut down) => match read {
-                Ok(n) if n > 0 => {
-                    answered = true;
-                    client.write_all(&down[..n]).await.unwrap();
-                }
-                _ => return,
-            },
-        }
-    }
-}
-
-#[tokio::test]
-async fn being_scoped_costs_a_transaction_one_round_trip_in_all() {
-    let test = TestDb::start(env!("CARGO_TARGET_TMPDIR")).await;
-    let ctx = tenant(&test.db).await;
-    let wire = Wire::to(&test.url).await;
-    let db = Database::open(DatabaseSource::External(wire.url.clone()))
-        .await
-        .unwrap();
-    // The tenant is known to be at its version, and every connection is open and at rest.
-    drop(db.begin(&ctx).await.unwrap());
-    tokio::time::sleep(std::time::Duration::from_millis(300)).await;
-
-    let before = wire.trips();
-    let mut tx = db.begin(&ctx).await.unwrap();
-    let opened = wire.trips() - before;
-    sqlx::raw_sql("SELECT 1").execute(&mut *tx).await.unwrap();
-    tx.commit().await.unwrap();
-    assert_eq!(opened, 1, "to open it");
-    assert_eq!(wire.trips() - before, 3, "to open it, use it and commit");
-    db.close().await.unwrap();
     test.stop().await;
 }

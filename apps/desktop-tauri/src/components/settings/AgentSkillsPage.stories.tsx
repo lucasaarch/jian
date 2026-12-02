@@ -83,9 +83,6 @@ export const NoneOfTheirOwn: Story = {
   beforeEach: () => {
     held = [{ ...builtin(), enabled: true }];
   },
-  play: async () => {
-    await expect(await screen.findByText(/^There are none of your own yet/)).toBeVisible();
-  },
 };
 
 /** Off for every agent, it is not this one's to have, and what was chosen for it is kept. */

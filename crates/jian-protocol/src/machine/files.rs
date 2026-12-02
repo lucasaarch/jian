@@ -15,7 +15,7 @@ pub const FILES_MAX_SEARCH_CHARS: usize = 60_000;
 /// One file operation, run with the file system and git, never a shell. Every path is absolute
 /// on the machine; the worker checks the shape again, as the gateway's word is not proof.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
-#[ts(export)]
+#[cfg_attr(feature = "ts-export", ts(export))]
 #[serde(tag = "op", rename_all = "kebab-case", rename_all_fields = "camelCase")]
 pub enum FilesOp {
     /// Reads a text file.
@@ -169,7 +169,7 @@ impl FilesOp {
 
 /// What an edit does to one file.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
-#[ts(export)]
+#[cfg_attr(feature = "ts-export", ts(export))]
 #[serde(rename_all = "camelCase")]
 pub struct FileEdit {
     /// Absolute path of the file.
@@ -188,7 +188,7 @@ pub struct FileEdit {
 
 /// One exact substitution.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[ts(export)]
+#[cfg_attr(feature = "ts-export", ts(export))]
 #[serde(rename_all = "camelCase")]
 pub struct Replacement {
     /// The text to replace, exactly as in the file, not empty.
@@ -202,7 +202,7 @@ pub struct Replacement {
 
 /// The name of a [`FilesOp`] without its arguments.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[ts(export)]
+#[cfg_attr(feature = "ts-export", ts(export))]
 #[serde(rename_all = "kebab-case")]
 pub enum FilesOpName {
     /// [`FilesOp::Read`].
@@ -231,7 +231,7 @@ pub enum FilesOpName {
 
 /// What a search prints: matching lines (`rg -n`), the files with a match, or a count per file.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[ts(export)]
+#[cfg_attr(feature = "ts-export", ts(export))]
 #[serde(rename_all = "kebab-case")]
 pub enum SearchOutput {
     /// Matching lines.
@@ -244,7 +244,7 @@ pub enum SearchOutput {
 
 /// Why a file operation was refused, in words the agent can act on.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[ts(export)]
+#[cfg_attr(feature = "ts-export", ts(export))]
 #[serde(rename_all = "kebab-case")]
 pub enum FilesProblem {
     /// The path does not exist.
@@ -271,7 +271,7 @@ pub enum FilesProblem {
 
 /// The answer to a [`FilesOp`].
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
-#[ts(export)]
+#[cfg_attr(feature = "ts-export", ts(export))]
 #[serde(tag = "status", rename_all = "camelCase")]
 pub enum FilesAnswer {
     /// The operation succeeded.
@@ -282,7 +282,7 @@ pub enum FilesAnswer {
 
 /// A refused or failed operation.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
-#[ts(export)]
+#[cfg_attr(feature = "ts-export", ts(export))]
 #[serde(rename_all = "camelCase")]
 pub struct FilesFailure {
     /// The request's, so the gateway can match the two.
@@ -295,7 +295,7 @@ pub struct FilesFailure {
 
 /// What a directory entry is.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[ts(export)]
+#[cfg_attr(feature = "ts-export", ts(export))]
 #[serde(rename_all = "camelCase")]
 pub enum EntryKind {
     /// A regular file.
@@ -310,7 +310,7 @@ pub enum EntryKind {
 
 /// One entry of a directory listing.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[ts(export)]
+#[cfg_attr(feature = "ts-export", ts(export))]
 pub struct ListEntry {
     /// The entry's file name.
     pub name: String,
@@ -324,7 +324,7 @@ fn first_line() -> usize {
 
 /// One file an edit changed.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
-#[ts(export)]
+#[cfg_attr(feature = "ts-export", ts(export))]
 #[serde(rename_all = "camelCase")]
 pub struct EditedFile {
     /// The path, as the request gave it.
@@ -339,7 +339,7 @@ pub struct EditedFile {
 
 /// A successful answer; `op` repeats the request's.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
-#[ts(export)]
+#[cfg_attr(feature = "ts-export", ts(export))]
 #[serde(tag = "op", rename_all = "kebab-case", rename_all_fields = "camelCase")]
 pub enum FilesDone {
     /// The file's text.

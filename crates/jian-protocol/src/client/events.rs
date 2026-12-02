@@ -15,7 +15,7 @@ use crate::wake::WakeHeldView;
 
 /// What a client can subscribe to. One topic today; each domain adds its own with its issue.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize, TS)]
-#[ts(export)]
+#[cfg_attr(feature = "ts-export", ts(export))]
 #[serde(rename_all = "camelCase")]
 pub enum Topic {
     /// Machines being made, revoked, connecting and disconnecting.
@@ -37,7 +37,7 @@ pub enum Topic {
 /// Where a client left a topic: the gateway's `epoch` (it changes when the gateway restarts, and
 /// then the numbers start over) and the last `seq` the client applied.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[ts(export)]
+#[cfg_attr(feature = "ts-export", ts(export))]
 #[serde(rename_all = "camelCase")]
 pub struct Resume {
     /// The `epoch` the client saw.
@@ -50,7 +50,7 @@ pub struct Resume {
 /// What changed. Whole values, not patches: applying one twice is harmless, which is what lets a
 /// resume replay a few deltas the client already had.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
-#[ts(export)]
+#[cfg_attr(feature = "ts-export", ts(export))]
 #[serde(
     tag = "type",
     rename_all = "camelCase",
@@ -138,7 +138,7 @@ pub enum DeltaPayload {
 
 /// One change on a topic.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
-#[ts(export)]
+#[cfg_attr(feature = "ts-export", ts(export))]
 #[serde(rename_all = "camelCase")]
 pub struct Delta {
     /// The topic.
@@ -152,7 +152,7 @@ pub struct Delta {
 
 /// A topic the client must read again, and where deltas continue from.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[ts(export)]
+#[cfg_attr(feature = "ts-export", ts(export))]
 #[serde(rename_all = "camelCase")]
 pub struct Resync {
     /// The topic.
@@ -166,7 +166,7 @@ pub struct Resync {
 
 /// The answer to a subscribe.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[ts(export)]
+#[cfg_attr(feature = "ts-export", ts(export))]
 #[serde(rename_all = "camelCase")]
 pub struct Subscribed {
     /// The topic.

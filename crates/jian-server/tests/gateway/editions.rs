@@ -192,6 +192,21 @@ async fn desktop_webview_cors_is_limited_to_known_origins() {
         "600"
     );
 
+    // A known origin still needs a token, and sees the refusal rather than a network failure.
+    let api = client
+        .get(format!("http://{}/v1/me", gateway.addr))
+        .header(reqwest::header::ORIGIN, "tauri://localhost")
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(api.status(), reqwest::StatusCode::UNAUTHORIZED);
+    assert_eq!(
+        api.headers()
+            .get(reqwest::header::ACCESS_CONTROL_ALLOW_ORIGIN)
+            .unwrap(),
+        "tauri://localhost"
+    );
+
     let rejected = client
         .get(&url)
         .header(reqwest::header::ORIGIN, "https://untrusted.example")

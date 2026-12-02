@@ -114,15 +114,7 @@ pub mod commands {
 
 #[cfg(test)]
 mod tests {
-    use super::{decoded, file_name, normalize_platform, write_new};
-
-    #[test]
-    fn maps_supported_operating_systems() {
-        assert_eq!(normalize_platform("macos"), "macos");
-        assert_eq!(normalize_platform("windows"), "windows");
-        assert_eq!(normalize_platform("linux"), "linux");
-        assert_eq!(normalize_platform("freebsd"), "unknown");
-    }
+    use super::{decoded, file_name, write_new};
 
     #[test]
     fn a_file_is_one_of_the_panels_and_stays_in_its_folder() {

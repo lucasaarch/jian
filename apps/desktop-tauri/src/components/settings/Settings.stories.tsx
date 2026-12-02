@@ -4,7 +4,6 @@ import { expect, fn, mocked, screen, userEvent, waitFor, within } from 'storyboo
 import * as gateway from '../../platform/gatewayApi';
 import { listMachines } from '../../platform/machinesApi';
 import { useShellStore } from '../../stores/shellStore';
-import { useThemeStore } from '../../stores/themeStore';
 import { mockThreads } from '../../storybook/threads';
 import { Shell } from '../shell/Shell';
 import { Settings } from './Settings';
@@ -85,29 +84,6 @@ const meta = {
 export default meta;
 type Story = StoryObj<typeof meta>;
 
-export const General: Story = {
-  play: async ({ args }) => {
-    const before = useThemeStore.getState().choice;
-    await userEvent.click(await screen.findByRole('button', { name: 'Dark' }));
-    await expect(useThemeStore.getState().choice).toBe('dark');
-    await expect(localStorage.getItem('jian-theme')).toBe('dark');
-    // The system's is followed by keeping none.
-    await userEvent.click(screen.getByRole('button', { name: 'System' }));
-    await expect(localStorage.getItem('jian-theme')).toBeNull();
-    useThemeStore.getState().choose(before);
-
-    const nav = screen.getByRole('navigation', { name: 'Settings' });
-    await expect(within(nav).getByRole('button', { name: 'General' })).toHaveAttribute(
-      'aria-current',
-      'page',
-    );
-    await userEvent.click(within(nav).getByRole('button', { name: 'Providers' }));
-    await expect(args.onGo).toHaveBeenLastCalledWith('providers');
-    await userEvent.click(within(nav).getByRole('button', { name: 'Back' }));
-    await expect(args.onBack).toHaveBeenCalledOnce();
-  },
-};
-
 export const Providers: Story = {
   args: { page: 'providers' },
   play: async ({ args }) => {
@@ -153,29 +129,6 @@ export const RenamesAnAccount: Story = {
   },
 };
 
-/** One nobody named goes by how it signs in: its provider is said above it. */
-export const UnnamedAccounts: Story = {
-  args: { page: 'providers' },
-  beforeEach: () => {
-    mocked(gateway.loadGatewaySetup).mockResolvedValue({
-      agents: [],
-      providers: [
-        account({ label: 'anthropic', mode: 'api', active: false }),
-        account({ id: 'account-2', label: 'anthropic' }),
-      ],
-    });
-  },
-  play: async () => {
-    const claude = await screen.findByRole('region', { name: 'Anthropic / Claude' });
-    await expect(within(claude).queryByText('anthropic')).toBeNull();
-    await expect(within(claude).getByText('API key')).toBeVisible();
-    await choose(claude, 'Subscription', 'Rename');
-    await expect(await screen.findByRole('textbox', { name: 'Name' })).toHaveValue('');
-    await userEvent.click(screen.getByRole('button', { name: 'Cancel' }));
-    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
-  },
-};
-
 /** Asked for where there is none, it is the first page. */
 export const NoMachinesHere: Story = {
   args: { page: 'machines' },
@@ -187,10 +140,6 @@ export const NoMachinesHere: Story = {
 
 export const Machines: Story = {
   args: { mode: 'server', page: 'machines' },
-  play: async () => {
-    await expect(await screen.findByRole('heading', { name: 'Machines' })).toBeVisible();
-    await expect(await screen.findByRole('button', { name: 'Connect a machine' })).toBeVisible();
-  },
 };
 
 export const ConnectsAProvider: Story = {

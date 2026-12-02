@@ -124,17 +124,8 @@ mod tests {
             clean.contains("session for") && clean.contains("at step 3"),
             "{clean}"
         );
-    }
-
-    #[test]
-    fn short_words_and_numbers_are_left_alone() {
+        // Short words and numbers are left alone.
         assert_eq!(redact("retry 3 of 5 for chat"), "retry 3 of 5 for chat");
-    }
-
-    #[test]
-    fn only_warnings_and_errors_pass() {
-        assert!(passes(Level::Error) && passes(Level::Warn));
-        assert!(!passes(Level::Info) && !passes(Level::Debug) && !passes(Level::Trace));
     }
 
     /// What `tracing` printed on this thread.

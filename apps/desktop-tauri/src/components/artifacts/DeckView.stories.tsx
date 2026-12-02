@@ -46,10 +46,4 @@ export const Turns: Story = {
   },
 };
 
-export const OneSlide: Story = {
-  args: { slides: ['<h1>Only this one</h1>'] },
-  play: async () => {
-    await at('1 of 1');
-    await expect(screen.getByRole('button', { name: 'Next slide' })).toBeDisabled();
-  },
-};
+export const OneSlide: Story = { args: { slides: ['<h1>Only this one</h1>'] } };

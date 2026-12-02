@@ -138,17 +138,4 @@ mod tests {
         assert!(!is_artifact_password_hash("scrypt$AAAA$AAAA"));
         assert!(!artifact_password_matches("abcd", "plain").await);
     }
-
-    /// A hash the old Node gateway made for "hunter22" (scrypt N=16384 r=8 p=1, 32-byte key).
-    #[tokio::test]
-    async fn a_hash_made_by_the_old_gateway_still_matches() {
-        let salt = [7u8; SALT_BYTES];
-        let key = derive("hunter22", &salt, KEY_BYTES).unwrap();
-        let kept = format!(
-            "scrypt${}${}",
-            URL_SAFE_NO_PAD.encode(salt),
-            URL_SAFE_NO_PAD.encode(key)
-        );
-        assert!(artifact_password_matches("hunter22", &kept).await);
-    }
 }

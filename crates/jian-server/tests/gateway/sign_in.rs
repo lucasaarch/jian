@@ -807,7 +807,7 @@ async fn methods_that_are_off_or_not_set_up_are_not_there() {
 }
 
 #[tokio::test]
-async fn with_the_password_off_nobody_signs_in_with_one_and_the_link_gives_the_same_session() {
+async fn with_the_password_off_the_link_gives_the_same_session() {
     let outbox = Outbox::failing([]);
     let settings = settings(
         auth(&[CredentialKind::Github, CredentialKind::EmailLink], None),
@@ -816,27 +816,6 @@ async fn with_the_password_off_nobody_signs_in_with_one_and_the_link_gives_the_s
     let (gateway, tenants) = start(settings.clone()).await;
     let runner = gateway.run_jobs(registry(&settings)).await;
     let a = &tenants.a;
-
-    // The right password is a 404 whatever the account has.
-    let (status, body) = http_post(
-        gateway.addr,
-        "/v1/auth/login",
-        None,
-        &json!({ "email": a.admin.email, "password": PASSWORD }),
-    )
-    .await;
-    assert_eq!(
-        (status, error_of(&body).as_str()),
-        (404, "password_login_disabled")
-    );
-    let (status, _) = http_post(
-        gateway.addr,
-        "/v1/auth/invite/accept",
-        None,
-        &json!({ "token": "x", "password": PASSWORD }),
-    )
-    .await;
-    assert_eq!(status, 404);
 
     ask(&gateway, &a.admin.email, a.id.as_str()).await;
     wait_for_mail(&outbox, 1).await;

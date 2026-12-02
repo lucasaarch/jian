@@ -149,7 +149,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn a_link_keeps_the_token_in_the_fragment_and_a_trailing_slash_does_not_double() {
+    fn links_keep_the_token_in_the_fragment_under_one_base_with_or_without_a_trailing_slash() {
         for base in ["https://jian.example.com", "https://jian.example.com/"] {
             let link = PublicUrl::parse(base).unwrap().invite_link("ji_abc-123");
             assert_eq!(
@@ -162,10 +162,8 @@ mod tests {
             under_path.invite_link("ji_x").as_deref(),
             Some("http://localhost:3000/app/invite#token=ji_x")
         );
-    }
 
-    #[test]
-    fn the_sign_in_link_and_the_github_callback_sit_under_the_same_base() {
+        // The sign-in link and the callback sit under the same base.
         let base = PublicUrl::parse("https://jian.example.com/").unwrap();
         assert_eq!(
             base.login_link("jll_x").as_deref(),

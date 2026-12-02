@@ -100,7 +100,28 @@ async fn a_tenants_role_is_denied_every_table_of_another_tenant_and_of_the_platf
                 actor.id
             );
         }
+        // Writes to the platform, and PUBLIC's rights, which are gone: no shared schema and no
+        // temporary tables to leave data in.
+        for sql in [
+            "INSERT INTO platform.tenants (id) VALUES ('intruder')",
+            "DELETE FROM platform.tenants",
+            "CREATE TABLE platform.planted (n int)",
+            "CREATE TABLE public.shared (n int)",
+            "CREATE TEMPORARY TABLE leftover (n int)",
+        ] {
+            let code = sql_error_code(db, &actor.ctx, None, sql).await;
+            assert_eq!(code.as_deref(), Some(DENIED), "{} -> {sql}", actor.id);
+        }
+        let pointed = "SET LOCAL search_path TO platform";
+        let code = sql_error_code(db, &actor.ctx, Some(pointed), "SELECT id FROM tenants").await;
+        assert!(
+            code.as_deref()
+                .is_some_and(|code| OUT_OF_REACH.contains(&code)),
+            "{} -> bare tenants through the platform's search path: {code:?}",
+            actor.id
+        );
     }
+    assert_eq!(db.list_tenants().await.unwrap().len(), 2, "nothing got in");
     // Nothing above changed anything: both tenants still read their own.
     for side in [&tenants.a, &tenants.b] {
         assert_eq!(

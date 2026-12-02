@@ -6,7 +6,7 @@ use ts_rs::TS;
 
 /// Where a run is.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[ts(export)]
+#[cfg_attr(feature = "ts-export", ts(export))]
 #[serde(rename_all = "snake_case")]
 pub enum RunStateView {
     /// Waiting for a worker.
@@ -25,7 +25,7 @@ pub enum RunStateView {
 
 /// One run.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[ts(export)]
+#[cfg_attr(feature = "ts-export", ts(export))]
 #[serde(rename_all = "camelCase")]
 pub struct RunView {
     /// Its id.
@@ -59,7 +59,7 @@ pub struct RunView {
 
 /// What a run says as it goes, besides the messages it writes.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[ts(export)]
+#[cfg_attr(feature = "ts-export", ts(export))]
 #[serde(rename_all = "camelCase")]
 pub struct RunDelta {
     /// The run.
@@ -76,7 +76,7 @@ pub struct RunDelta {
 
 /// What an agent is at in a thread, besides writing and using tools.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[ts(export)]
+#[cfg_attr(feature = "ts-export", ts(export))]
 #[serde(rename_all = "snake_case")]
 pub enum ActivityKind {
     /// It makes calls: what for is in `text`, in its own words.
@@ -99,7 +99,7 @@ pub enum ActivityKind {
 
 /// An agent began or ended something in a thread. Not kept: who was not there goes without it.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[ts(export)]
+#[cfg_attr(feature = "ts-export", ts(export))]
 #[serde(rename_all = "camelCase")]
 pub struct AgentActivity {
     /// The agent.
@@ -115,7 +115,7 @@ pub struct AgentActivity {
 
 /// `POST /v1/threads/{id}/runs`: asks an agent of the thread to answer.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[ts(export)]
+#[cfg_attr(feature = "ts-export", ts(export))]
 #[serde(rename_all = "camelCase")]
 pub struct StartRunRequest {
     /// The agent that answers; it must be in the thread.
@@ -124,7 +124,7 @@ pub struct StartRunRequest {
 
 /// `GET /v1/threads/{id}/runs`: the newest runs.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[ts(export)]
+#[cfg_attr(feature = "ts-export", ts(export))]
 #[serde(rename_all = "camelCase")]
 pub struct RunsPage {
     /// The runs, newest first.

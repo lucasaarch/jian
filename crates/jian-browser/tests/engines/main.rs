@@ -9,7 +9,6 @@
 mod site;
 
 use std::path::{Path, PathBuf};
-use std::sync::Once;
 use std::time::Duration;
 
 use jian_browser::{
@@ -55,16 +54,6 @@ fn browser(engine: Engine, binary: &Path, policy: NetworkPolicy) -> CdpBrowser {
     CdpBrowser::new(EngineConfig::new(engine, binary.to_path_buf(), policy))
 }
 
-fn init_test_tracing() {
-    static INIT: Once = Once::new();
-    INIT.call_once(|| {
-        let _ = tracing_subscriber::fmt()
-            .with_test_writer()
-            .with_max_level(tracing::Level::DEBUG)
-            .try_init();
-    });
-}
-
 #[tokio::test(flavor = "multi_thread")]
 async fn an_artifact_is_drawn_as_a_pdf_and_a_png_even_with_no_network() {
     for (engine, binary) in engines() {
@@ -93,32 +82,6 @@ async fn an_artifact_is_drawn_as_a_pdf_and_a_png_even_with_no_network() {
     }
 }
 
-#[tokio::test(flavor = "multi_thread")]
-async fn a_local_page_is_read_as_text() {
-    init_test_tracing();
-    let site = Site::start().await;
-    for (engine, binary) in engines() {
-        let browser = browser(engine, &binary, NetworkPolicy::AnyNetwork);
-        let mut session = browser.open().await.unwrap_or_else(|error| {
-            panic!(
-                "{} at {} failed to initialize: {error}",
-                engine.name(),
-                binary.display()
-            );
-        });
-        let page = session.navigate(&site.url("/")).await.unwrap();
-        assert_eq!(page.title, "Home", "{}", engine.name());
-        let text = session.text().await.unwrap();
-        assert!(
-            text.contains("Hello readable world"),
-            "{}: {text}",
-            engine.name()
-        );
-        session.close().await;
-        browser.shutdown().await;
-    }
-}
-
 /// What most pages say is written by their scripts, after they loaded.
 #[tokio::test(flavor = "multi_thread")]
 async fn a_page_a_script_writes_is_read_once_it_is_written() {
@@ -134,9 +97,18 @@ async fn a_page_a_script_writes_is_read_once_it_is_written() {
         }
         // One that never stops changing is read as it is, and one with no script at once.
         for (page, most) in [("/ticks", 8), ("/", 2)] {
-            session.navigate(&site.url(page)).await.unwrap();
+            let loaded = session.navigate(&site.url(page)).await.unwrap();
             let start = std::time::Instant::now();
-            assert!(!session.text().await.unwrap().is_empty());
+            let text = session.text().await.unwrap();
+            assert!(!text.is_empty());
+            if page == "/" {
+                assert_eq!(loaded.title, "Home", "{}", engine.name());
+                assert!(
+                    text.contains("Hello readable world"),
+                    "{}: {text}",
+                    engine.name()
+                );
+            }
             let took = start.elapsed();
             assert!(took < Duration::from_secs(most), "{page}: {took:?}");
         }
@@ -201,24 +173,6 @@ async fn two_pages_do_not_see_each_others_cookies_or_storage() {
     }
 }
 
-#[tokio::test(flavor = "multi_thread")]
-async fn a_private_address_is_refused_only_where_the_network_is_public_only() {
-    let site = Site::start().await;
-    for (engine, binary) in engines() {
-        let browser = browser(engine, &binary, NetworkPolicy::PublicOnly);
-        let mut session = browser.open().await.unwrap();
-        let error = session.navigate(&site.url("/")).await.unwrap_err();
-        assert!(
-            matches!(error, BrowserError::Blocked(_)),
-            "{}: {error}",
-            engine.name()
-        );
-        session.close().await;
-        browser.shutdown().await;
-        assert!(site.hits().is_empty(), "{} reached the site", engine.name());
-    }
-}
-
 /// A page the browser may open (a `data:` document) that asks for a private address by an image,
 /// a script's request and a script's navigation.
 fn reaching_page(target: &Site) -> String {
@@ -254,6 +208,12 @@ async fn a_page_cannot_reach_a_private_address_by_a_subresource_or_a_redirect() 
         let closed = Site::start().await;
         let browser_closed = browser(engine, &binary, NetworkPolicy::PublicOnly);
         let mut session = browser_closed.open().await.unwrap();
+        let error = session.navigate(&closed.url("/")).await.unwrap_err();
+        assert!(
+            matches!(error, BrowserError::Blocked(_)),
+            "{}: {error}",
+            engine.name()
+        );
         session.navigate(&reaching_page(&closed)).await.unwrap();
         tokio::time::sleep(Duration::from_millis(1500)).await;
         session.close().await;

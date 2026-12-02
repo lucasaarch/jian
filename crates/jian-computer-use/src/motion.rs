@@ -87,10 +87,7 @@ mod tests {
         let first = distance(ORIGIN, steps[0].0);
         let final_step = distance(steps[steps.len() - 2].0, to);
         assert!(first > final_step);
-    }
-
-    #[test]
-    fn a_pointer_already_there_does_not_move() {
+        // A pointer already there does not move.
         assert_eq!(glide(ORIGIN, Point { x: 1.0, y: 0.0 }).len(), 1);
     }
 

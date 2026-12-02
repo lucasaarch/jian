@@ -42,105 +42,100 @@ fn text(words: &str) -> Value {
 }
 
 #[tokio::test]
-async fn an_agents_role_is_set_when_it_is_made_and_never_after() {
+async fn agent_fields_are_validated_on_create_and_patch() {
     let (gateway, tenants) = start(open_settings()).await;
     let admin = tenants.a.admin_session.as_str();
-    let new = json!({ "name": "Pear", "role": "developer", "instructions": "Be brief." });
-    let agent = made(&gateway, admin, "/v1/agents", new).await;
-    // The role's own text is the gateway's: what is asked over it is all that is shown.
-    assert_eq!(agent["role"], "developer");
-    assert_eq!(agent["instructions"], "Be brief.");
+    // A role is set when the agent is made and never after.
+    {
+        let new = json!({ "name": "Pear", "role": "developer", "instructions": "Be brief." });
+        let agent = made(&gateway, admin, "/v1/agents", new).await;
+        // The role's own text is the gateway's: what is asked over it is all that is shown.
+        assert_eq!(agent["role"], "developer");
+        assert_eq!(agent["instructions"], "Be brief.");
 
-    let path = format!("/v1/agents/{}", id(&agent));
-    let other = json!({ "role": "writing-partner", "instructions": "Be thorough." });
-    let (status, changed) = call(&gateway, "PATCH", &path, admin, Some(other)).await;
-    assert_eq!(status, 200, "{changed}");
-    assert_eq!(changed["role"], "developer");
-    assert_eq!(changed["instructions"], "Be thorough.");
+        let path = format!("/v1/agents/{}", id(&agent));
+        let other = json!({ "role": "writing-partner", "instructions": "Be thorough." });
+        let (status, changed) = call(&gateway, "PATCH", &path, admin, Some(other)).await;
+        assert_eq!(status, 200, "{changed}");
+        assert_eq!(changed["role"], "developer");
+        assert_eq!(changed["instructions"], "Be thorough.");
 
-    for bad in ["pirate", "", "Developer"] {
-        let new = json!({ "name": "Pear", "role": bad });
-        let (status, answer) = call(&gateway, "POST", "/v1/agents", admin, Some(new)).await;
-        assert_eq!(status, 400, "{bad}: {answer}");
+        for bad in ["pirate", "", "Developer"] {
+            let new = json!({ "name": "Pear", "role": bad });
+            let (status, answer) = call(&gateway, "POST", "/v1/agents", admin, Some(new)).await;
+            assert_eq!(status, 400, "{bad}: {answer}");
+        }
     }
-    gateway.stop().await;
-}
+    // At most one space in a name.
+    {
+        let valid = made(
+            &gateway,
+            admin,
+            "/v1/agents",
+            json!({ "name": "Jian Lucas" }),
+        )
+        .await;
+        let path = format!("/v1/agents/{}", id(&valid));
 
-#[tokio::test]
-async fn agent_names_allow_at_most_one_space() {
-    let (gateway, tenants) = start(open_settings()).await;
-    let admin = tenants.a.admin_session.as_str();
-    let valid = made(
-        &gateway,
-        admin,
-        "/v1/agents",
-        json!({ "name": "Jian Lucas" }),
-    )
-    .await;
-    let path = format!("/v1/agents/{}", id(&valid));
+        let (status, rejected) = call(
+            &gateway,
+            "PATCH",
+            &path,
+            admin,
+            Some(json!({ "name": "Jian  Lucas" })),
+        )
+        .await;
+        assert_eq!(status, 400, "{rejected}");
 
-    let (status, rejected) = call(
-        &gateway,
-        "PATCH",
-        &path,
-        admin,
-        Some(json!({ "name": "Jian  Lucas" })),
-    )
-    .await;
-    assert_eq!(status, 400, "{rejected}");
+        let (status, unchanged) = call(&gateway, "GET", &path, admin, None).await;
+        assert_eq!(status, 200);
+        assert_eq!(unchanged["name"], "Jian Lucas");
 
-    let (status, unchanged) = call(&gateway, "GET", &path, admin, None).await;
-    assert_eq!(status, 200);
-    assert_eq!(unchanged["name"], "Jian Lucas");
+        let (status, rejected) = call(
+            &gateway,
+            "POST",
+            "/v1/agents",
+            admin,
+            Some(json!({ "name": "Jian Lucas Agent" })),
+        )
+        .await;
+        assert_eq!(status, 400, "{rejected}");
+    }
+    // Every limit is accepted and a larger avatar is refused.
+    {
+        const PREFIX: &str = "bot:shape=";
+        let avatar = format!("{PREFIX}{}", "A".repeat(100_000 - PREFIX.len()));
+        let largest = json!({
+            "name": "Mira",
+            "description": "🦀".repeat(500),
+            "instructions": "🦀".repeat(20_000),
+            "avatar": avatar,
+            "visibility": "private",
+            "viewers": [],
+        });
+        let agent = made(&gateway, admin, "/v1/agents", largest.clone()).await;
+        assert_eq!(agent["avatar"], avatar);
 
-    let (status, rejected) = call(
-        &gateway,
-        "POST",
-        "/v1/agents",
-        admin,
-        Some(json!({ "name": "Jian Lucas Agent" })),
-    )
-    .await;
-    assert_eq!(status, 400, "{rejected}");
-    gateway.stop().await;
-}
+        let path = format!("/v1/agents/{}", id(&agent));
+        let (status, answer) = call(&gateway, "PATCH", &path, admin, Some(largest)).await;
+        assert_eq!(status, 200, "{answer}");
 
-#[tokio::test]
-async fn an_agent_at_every_limit_is_accepted_and_a_larger_avatar_is_refused() {
-    const PREFIX: &str = "bot:shape=";
-    let (gateway, tenants) = start(open_settings()).await;
-    let admin = tenants.a.admin_session.as_str();
-    let avatar = format!("{PREFIX}{}", "A".repeat(100_000 - PREFIX.len()));
-    let largest = json!({
-        "name": "Mira",
-        "description": "🦀".repeat(500),
-        "instructions": "🦀".repeat(20_000),
-        "avatar": avatar,
-        "visibility": "private",
-        "viewers": [],
-    });
-    let agent = made(&gateway, admin, "/v1/agents", largest.clone()).await;
-    assert_eq!(agent["avatar"], avatar);
-
-    let path = format!("/v1/agents/{}", id(&agent));
-    let (status, answer) = call(&gateway, "PATCH", &path, admin, Some(largest)).await;
-    assert_eq!(status, 200, "{answer}");
-
-    let larger = json!({ "name": "Mira", "avatar": format!("{avatar}A") });
-    let (status, answer) = call(&gateway, "POST", "/v1/agents", admin, Some(larger)).await;
-    assert_eq!(status, 400, "{answer}");
-    assert_eq!(answer["message"], "the avatar is too large");
-
-    // A bot is the only face an agent has.
-    for picture in ["data:image/png;base64,AAAA", "https://example.com/face.png"] {
-        let body = json!({ "name": "Mira", "avatar": picture });
-        let (status, answer) =
-            call(&gateway, "POST", "/v1/agents", admin, Some(body.clone())).await;
+        let larger = json!({ "name": "Mira", "avatar": format!("{avatar}A") });
+        let (status, answer) = call(&gateway, "POST", "/v1/agents", admin, Some(larger)).await;
         assert_eq!(status, 400, "{answer}");
-        assert_eq!(
-            call(&gateway, "PATCH", &path, admin, Some(body)).await.0,
-            400
-        );
+        assert_eq!(answer["message"], "the avatar is too large");
+
+        // A bot is the only face an agent has.
+        for picture in ["data:image/png;base64,AAAA", "https://example.com/face.png"] {
+            let body = json!({ "name": "Mira", "avatar": picture });
+            let (status, answer) =
+                call(&gateway, "POST", "/v1/agents", admin, Some(body.clone())).await;
+            assert_eq!(status, 400, "{answer}");
+            assert_eq!(
+                call(&gateway, "PATCH", &path, admin, Some(body)).await.0,
+                400
+            );
+        }
     }
     gateway.stop().await;
 }

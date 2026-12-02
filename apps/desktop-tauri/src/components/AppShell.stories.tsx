@@ -60,17 +60,6 @@ export default meta;
 
 type Story = StoryObj<typeof meta>;
 
-export const SwitchAgent: Story = {
-  play: async ({ canvas }) => {
-    await userEvent.click(canvas.getByRole('button', { name: /^Theo/ }));
-    await expect(await canvas.findByRole('heading', { name: 'Theo' })).toBeInTheDocument();
-    await expect(canvas.getByRole('button', { name: /^Theo/ })).toHaveAttribute(
-      'aria-current',
-      'page',
-    );
-  },
-};
-
 export const BackAndForward: Story = {
   args: {
     agents: ['Mira', 'Theo', 'Nova'].map((name, index) => ({

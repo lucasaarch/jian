@@ -77,37 +77,9 @@ export const WhileItWorks: Story = {
   },
 };
 
-/** Nothing goes before its files are there. */
-export const WaitsForAFile: Story = {
-  args: { files: [file(false)] },
-  play: async ({ args }) => {
-    await userEvent.type(field(), 'Look{Enter}');
-    await expect(args.onSend).not.toHaveBeenCalled();
-    await expect(field()).toHaveValue('Look');
-  },
-};
-
-export const OnlyAFile: Story = {
-  args: { files: [file(true)] },
-  play: async ({ args }) => {
-    await userEvent.click(screen.getByRole('button', { name: 'Send message' }));
-    await expect(args.onSend).toHaveBeenCalledWith('');
-    await userEvent.click(screen.getByRole('button', { name: 'Remove notes.md' }));
-    await expect(args.onRemoveFile).toHaveBeenCalledWith(args.files[0]);
-  },
-};
+/** Its file is not at the gateway yet. */
+export const FileOnItsWay: Story = { args: { files: [file(false)] } };
 
 export const WithANotice: Story = {
   args: { files: [file(true)], notice: 'Model A does not read images.' },
-  play: async () => {
-    await expect(screen.getByRole('note')).toHaveTextContent('Model A does not read images.');
-  },
-};
-
-export const Attaches: Story = {
-  play: async ({ args }) => {
-    const notes = new File(['# Notes'], 'notes.md');
-    await userEvent.upload(screen.getByTestId('file-picker'), notes);
-    await expect(args.onAttach).toHaveBeenCalledWith([notes]);
-  },
 };

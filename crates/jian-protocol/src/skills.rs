@@ -8,7 +8,7 @@ use ts_rs::TS;
 
 /// Where a skill came from.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[ts(export)]
+#[cfg_attr(feature = "ts-export", ts(export))]
 #[serde(
     tag = "kind",
     rename_all = "camelCase",
@@ -32,7 +32,7 @@ pub enum SkillOriginView {
 
 /// A skill in a list: no instructions.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[ts(export)]
+#[cfg_attr(feature = "ts-export", ts(export))]
 #[serde(rename_all = "camelCase")]
 pub struct SkillSummary {
     /// The name, unique in the workspace.
@@ -58,7 +58,7 @@ pub struct SkillSummary {
 
 /// One skill, with its text.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[ts(export)]
+#[cfg_attr(feature = "ts-export", ts(export))]
 #[serde(rename_all = "camelCase")]
 pub struct SkillView {
     /// The list entry.
@@ -76,7 +76,7 @@ pub struct SkillView {
 
 /// `GET /v1/skills`: the built-in skills, then the library's.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[ts(export)]
+#[cfg_attr(feature = "ts-export", ts(export))]
 #[serde(rename_all = "camelCase")]
 pub struct SkillsList {
     /// The skills.
@@ -87,7 +87,7 @@ pub struct SkillsList {
 
 /// `POST /v1/skills` and `PUT /v1/skills/{name}`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[ts(export)]
+#[cfg_attr(feature = "ts-export", ts(export))]
 #[serde(rename_all = "camelCase")]
 pub struct WriteSkillRequest {
     /// The whole `SKILL.md`: frontmatter with `name` and `description`, then the instructions. On
@@ -101,7 +101,7 @@ pub struct WriteSkillRequest {
 
 /// `PATCH /v1/skills/{name}`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[ts(export)]
+#[cfg_attr(feature = "ts-export", ts(export))]
 #[serde(rename_all = "camelCase")]
 pub struct SwitchSkillRequest {
     /// On in the workspace, or off for every agent.
@@ -110,7 +110,7 @@ pub struct SwitchSkillRequest {
 
 /// `POST /v1/skills/import`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[ts(export)]
+#[cfg_attr(feature = "ts-export", ts(export))]
 #[serde(rename_all = "camelCase")]
 pub struct ImportSkillRequest {
     /// `owner/name` of a public GitHub repository.
@@ -126,7 +126,7 @@ pub struct ImportSkillRequest {
 
 /// One past text of a skill.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[ts(export)]
+#[cfg_attr(feature = "ts-export", ts(export))]
 #[serde(rename_all = "camelCase")]
 pub struct SkillVersionView {
     /// Its version.
@@ -144,7 +144,7 @@ pub struct SkillVersionView {
 
 /// `GET /v1/skills/{name}/versions`: newest first, the current text on top.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[ts(export)]
+#[cfg_attr(feature = "ts-export", ts(export))]
 #[serde(rename_all = "camelCase")]
 pub struct SkillVersions {
     /// The versions.
@@ -153,7 +153,7 @@ pub struct SkillVersions {
 
 /// A skill and whether an agent uses it.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[ts(export)]
+#[cfg_attr(feature = "ts-export", ts(export))]
 #[serde(rename_all = "camelCase")]
 pub struct AgentSkillView {
     /// The skill.
@@ -166,7 +166,7 @@ pub struct AgentSkillView {
 
 /// `GET /v1/agents/{id}/skills`: every skill, with the agent's choice.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[ts(export)]
+#[cfg_attr(feature = "ts-export", ts(export))]
 #[serde(rename_all = "camelCase")]
 pub struct AgentSkillsList {
     /// The skills.
@@ -175,7 +175,7 @@ pub struct AgentSkillsList {
 
 /// `PUT /v1/agents/{id}/skills/{name}`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[ts(export)]
+#[cfg_attr(feature = "ts-export", ts(export))]
 #[serde(rename_all = "camelCase")]
 pub struct SetAgentSkillRequest {
     /// Offer the skill to the agent or not.
@@ -184,7 +184,7 @@ pub struct SetAgentSkillRequest {
 
 /// The delta of `skill.deleted`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[ts(export)]
+#[cfg_attr(feature = "ts-export", ts(export))]
 #[serde(rename_all = "camelCase")]
 pub struct SkillGone {
     /// The name of the skill that is no longer in the library.

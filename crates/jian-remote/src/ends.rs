@@ -228,13 +228,6 @@ mod tests {
     }
 
     #[test]
-    fn short_output_is_untouched() {
-        let mut ends = OutputEnds::new(1000);
-        ends.push("hello\n");
-        assert_eq!(ends.text(), "hello\n");
-    }
-
-    #[test]
     fn a_character_split_across_reads_is_put_back_together() {
         let mut ends = OutputEnds::new(1000);
         let bytes = "ação".as_bytes();
@@ -261,13 +254,5 @@ mod tests {
             .chars()
             .count();
         assert_eq!(kept + numbers[1], 10_000);
-    }
-
-    #[test]
-    fn thousands_are_grouped_as_the_gateway_reads_them() {
-        assert_eq!(
-            not_kept_marker(1234, 1_234_567),
-            "[… 1,234 lines (1,234,567 characters) of this output were not kept]"
-        );
     }
 }

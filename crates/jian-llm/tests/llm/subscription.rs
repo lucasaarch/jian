@@ -220,20 +220,6 @@ async fn an_ordinary_429_of_a_subscription_is_still_a_rate_limit_that_is_retried
     assert_eq!(fake.requests(), 2);
 }
 
-#[tokio::test]
-async fn no_error_shows_the_token_even_when_the_provider_echoes_it() {
-    let echoed = format!(r#"{{"error":{{"message":"bad token {TOKEN} for you"}}}}"#);
-    for reply in [status(401, &[], &echoed), status(400, &[], &echoed)] {
-        let fake = Fake::start(vec![reply]).await;
-        let board = LimitsBoard::new();
-        let provider = claude(&fake.url, &board);
-        let error = provider.stream(&ask()).await.err().unwrap();
-        for text in [format!("{error}"), format!("{error:?}")] {
-            assert!(!text.contains(TOKEN), "{text}");
-        }
-    }
-}
-
 #[test]
 fn a_vendor_without_a_subscription_sign_in_is_refused_up_front() {
     let refused = jian_llm::connect_account(

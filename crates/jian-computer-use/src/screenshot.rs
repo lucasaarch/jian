@@ -80,7 +80,17 @@ mod tests {
     }
 
     #[test]
-    fn sends_the_first_size_that_fits() {
+    fn steps_down_while_over_budget_and_sends_the_smallest() {
+        let mut asked = Vec::new();
+        let jpeg = fit(1_000, |width| {
+            asked.push(width);
+            Ok(noise(width))
+        })
+        .unwrap();
+        assert_eq!(asked, [1600, 1440, 1280]);
+        assert_eq!(jpeg.width, 1280);
+
+        // Within budget, the first size is sent and no other is tried.
         let mut asked = Vec::new();
         let jpeg = fit(DEFAULT_MAX_BYTES, |width| {
             asked.push(width);
@@ -94,17 +104,5 @@ mod tests {
         assert_eq!(asked, [1600]);
         assert_eq!((jpeg.width, jpeg.height), (1600, 10));
         assert!(jpeg.bytes.starts_with(&[0xFF, 0xD8]));
-    }
-
-    #[test]
-    fn steps_down_while_over_budget_and_sends_the_smallest() {
-        let mut asked = Vec::new();
-        let jpeg = fit(1_000, |width| {
-            asked.push(width);
-            Ok(noise(width))
-        })
-        .unwrap();
-        assert_eq!(asked, [1600, 1440, 1280]);
-        assert_eq!(jpeg.width, 1280);
     }
 }

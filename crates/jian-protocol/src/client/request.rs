@@ -12,7 +12,7 @@ pub const MAX_PAGE_ITEMS: u32 = 100;
 /// One page of a list. Pass `next_cursor` back to get the page after it; `None` is the last.
 /// The cursor is opaque: keep it, do not read it.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[ts(export)]
+#[cfg_attr(feature = "ts-export", ts(export))]
 #[serde(rename_all = "camelCase")]
 pub struct Page<T> {
     /// The items of this page.
@@ -23,7 +23,7 @@ pub struct Page<T> {
 
 /// What a client asks. Issuing, rotating and revoking a token are for the owner's token only.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
-#[ts(export)]
+#[cfg_attr(feature = "ts-export", ts(export))]
 #[serde(
     tag = "method",
     rename_all = "camelCase",
@@ -83,7 +83,7 @@ pub enum ClientRequest {
 
 /// A request's result.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
-#[ts(export)]
+#[cfg_attr(feature = "ts-export", ts(export))]
 #[serde(
     tag = "type",
     rename_all = "camelCase",
@@ -118,7 +118,7 @@ pub enum ClientResponse {
 
 /// Why a request failed.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[ts(export)]
+#[cfg_attr(feature = "ts-export", ts(export))]
 #[serde(rename_all = "camelCase")]
 pub enum ErrorCode {
     /// The message or a value in it is not valid.
@@ -135,7 +135,7 @@ pub enum ErrorCode {
 
 /// A refusal a client can show and act on.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[ts(export)]
+#[cfg_attr(feature = "ts-export", ts(export))]
 #[serde(rename_all = "camelCase")]
 pub struct ApiError {
     /// What kind of failure.

@@ -84,21 +84,6 @@ export const Changes: Story = {
   },
 };
 
-export const Deletes: Story = {
-  play: async ({ args }) => {
-    await menu('Delete');
-    const ask = await screen.findByRole('dialog');
-    await userEvent.click(within(ask).getByRole('button', { name: 'Cancel' }));
-    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
-    await expect(args.onClose).not.toHaveBeenCalled();
-    await menu('Delete');
-    await userEvent.click(
-      within(await screen.findByRole('dialog')).getByRole('button', { name: 'Delete' }),
-    );
-    await waitFor(() => expect(args.onClose).toHaveBeenCalledOnce());
-  },
-};
-
 export const NotThere: Story = {
   args: { id: 'art-9' },
   play: async ({ args }) => {

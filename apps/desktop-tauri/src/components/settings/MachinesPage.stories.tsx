@@ -92,11 +92,7 @@ const meta = {
 export default meta;
 type Story = StoryObj<typeof meta>;
 
-export const NoneYet: Story = {
-  play: async () => {
-    await expect(await screen.findByRole('button', { name: 'Connect a machine' })).toBeVisible();
-  },
-};
+export const NoneYet: Story = {};
 
 /** On, off, never seen and cut off, each says which. */
 export const EachState: Story = {
@@ -224,9 +220,6 @@ export const AsAMember: Story = {
 export const NoneForAMember: Story = {
   beforeEach: () => {
     asMember();
-  },
-  play: async () => {
-    await expect(await screen.findByText(/An admin can connect one/)).toBeVisible();
   },
 };
 

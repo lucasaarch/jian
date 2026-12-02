@@ -18,7 +18,7 @@ use ts_rs::TS;
 
 /// What a member may do in the workspace.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[ts(export)]
+#[cfg_attr(feature = "ts-export", ts(export))]
 #[serde(rename_all = "camelCase")]
 pub enum MemberRole {
     /// Manages the workspace's members, invitations, machines and phones.
@@ -29,7 +29,7 @@ pub enum MemberRole {
 
 /// A member as an admin lists them. The password, in any form, is never in it.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[ts(export)]
+#[cfg_attr(feature = "ts-export", ts(export))]
 #[serde(rename_all = "camelCase")]
 pub struct MemberSummary {
     /// The account's id: the same in every workspace the person belongs to.
@@ -52,7 +52,7 @@ pub struct MemberSummary {
 
 /// `POST /v1/auth/login`.
 #[derive(Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[ts(export)]
+#[cfg_attr(feature = "ts-export", ts(export))]
 #[serde(rename_all = "camelCase")]
 pub struct LoginRequest {
     /// The address, whatever its case and surrounding spaces.
@@ -77,7 +77,7 @@ impl std::fmt::Debug for LoginRequest {
 
 /// A new session, the answer to a login and to accepting an invitation.
 #[derive(Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[ts(export)]
+#[cfg_attr(feature = "ts-export", ts(export))]
 #[serde(rename_all = "camelCase")]
 pub struct LoginResponse {
     /// The bearer token to present from now on. Shown once; the gateway keeps its hash.
@@ -105,7 +105,7 @@ impl std::fmt::Debug for LoginResponse {
 /// `POST /v1/auth/password`: the signed-in person replaces their own password. Every other
 /// session of theirs ends, in every workspace.
 #[derive(Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[ts(export)]
+#[cfg_attr(feature = "ts-export", ts(export))]
 #[serde(rename_all = "camelCase")]
 pub struct ChangePasswordRequest {
     /// The password they have now.
@@ -123,7 +123,7 @@ impl std::fmt::Debug for ChangePasswordRequest {
 
 /// `POST /v1/auth/invite/accept`: someone invited joins the workspace and is signed in.
 #[derive(Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[ts(export)]
+#[cfg_attr(feature = "ts-export", ts(export))]
 #[serde(rename_all = "camelCase")]
 pub struct AcceptInviteRequest {
     /// The invitation token the admin passed on.
@@ -145,7 +145,7 @@ impl std::fmt::Debug for AcceptInviteRequest {
 
 /// `POST /v1/members`, for an admin: adds someone directly.
 #[derive(Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[ts(export)]
+#[cfg_attr(feature = "ts-export", ts(export))]
 #[serde(rename_all = "camelCase")]
 pub struct AddMemberRequest {
     /// The address they will sign in with.
@@ -172,7 +172,7 @@ impl std::fmt::Debug for AddMemberRequest {
 
 /// The answer to [`AddMemberRequest`].
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[ts(export)]
+#[cfg_attr(feature = "ts-export", ts(export))]
 #[serde(rename_all = "camelCase")]
 pub struct AddMemberResponse {
     /// The member that was added.
@@ -185,7 +185,7 @@ pub struct AddMemberResponse {
 /// at their next sign-in, and every session they have ends. Refused (409
 /// `account_in_other_workspaces`) when the account belongs to another workspace too.
 #[derive(Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[ts(export)]
+#[cfg_attr(feature = "ts-export", ts(export))]
 #[serde(rename_all = "camelCase")]
 pub struct ResetPasswordRequest {
     /// The provisional password.
@@ -201,7 +201,7 @@ impl std::fmt::Debug for ResetPasswordRequest {
 
 /// `GET /v1/members`: a page of the workspace's members, in the order they joined.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[ts(export)]
+#[cfg_attr(feature = "ts-export", ts(export))]
 #[serde(rename_all = "camelCase")]
 pub struct MembersPage {
     /// The members of this page.
@@ -213,7 +213,7 @@ pub struct MembersPage {
 /// `POST /v1/invites`, for an admin. Inviting an address that has a live invitation revokes it
 /// and makes a new one.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[ts(export)]
+#[cfg_attr(feature = "ts-export", ts(export))]
 #[serde(rename_all = "camelCase")]
 pub struct CreateInviteRequest {
     /// Who is invited.
@@ -230,7 +230,7 @@ pub struct CreateInviteRequest {
 
 /// How sending an invitation by e-mail stands. Nothing here says the person read it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[ts(export)]
+#[cfg_attr(feature = "ts-export", ts(export))]
 #[serde(rename_all = "camelCase")]
 pub enum InviteSendStatus {
     /// No e-mail was sent for the current token: a link only, or the link was copied.
@@ -245,7 +245,7 @@ pub enum InviteSendStatus {
 
 /// A pending invitation, as an admin lists it. There is no token in it: that was shown once.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[ts(export)]
+#[cfg_attr(feature = "ts-export", ts(export))]
 #[serde(rename_all = "camelCase")]
 pub struct InviteSummary {
     /// Names it in `POST /v1/invites/{id}/revoke`, `/link` and `/resend`. It does not change
@@ -272,7 +272,7 @@ pub struct InviteSummary {
 /// The answer to creating an invitation or copying its link: the invitation and its token,
 /// once.
 #[derive(Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[ts(export)]
+#[cfg_attr(feature = "ts-export", ts(export))]
 #[serde(rename_all = "camelCase")]
 pub struct InviteCreated {
     /// The invitation.
@@ -297,7 +297,7 @@ impl std::fmt::Debug for InviteCreated {
 /// What `GET /v1/settings/mail` says about how the workspace sends e-mail. The API key is never
 /// in it.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[ts(export)]
+#[cfg_attr(feature = "ts-export", ts(export))]
 #[serde(rename_all = "camelCase")]
 pub struct MailSettings {
     /// `resend` when e-mail can be sent, `none` otherwise.
@@ -313,7 +313,7 @@ pub struct MailSettings {
 
 /// `PUT /v1/settings/mail`, for an admin: the workspace's own Resend account.
 #[derive(Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[ts(export)]
+#[cfg_attr(feature = "ts-export", ts(export))]
 #[serde(rename_all = "camelCase")]
 pub struct PutMailSettingsRequest {
     /// The Resend API key. Left out: keep the one stored (the first time it is required).
@@ -334,7 +334,7 @@ impl std::fmt::Debug for PutMailSettingsRequest {
 
 /// `GET /v1/invites`: the workspace's pending invitations.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[ts(export)]
+#[cfg_attr(feature = "ts-export", ts(export))]
 #[serde(rename_all = "camelCase")]
 pub struct InvitesPage {
     /// The pending invitations, oldest first.
@@ -343,7 +343,7 @@ pub struct InvitesPage {
 
 /// `POST /v1/auth/github/start`: begins a sign-in with GitHub.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[ts(export)]
+#[cfg_attr(feature = "ts-export", ts(export))]
 #[serde(rename_all = "camelCase")]
 pub struct GithubStartRequest {
     /// The workspace to open. May be left out when the account belongs to exactly one.
@@ -353,7 +353,7 @@ pub struct GithubStartRequest {
 
 /// Where to send the person next: the answer of the routes that start a GitHub round trip.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[ts(export)]
+#[cfg_attr(feature = "ts-export", ts(export))]
 #[serde(rename_all = "camelCase")]
 pub struct AuthorizeUrlResponse {
     /// GitHub's authorize page, with the one-time `state` and the PKCE challenge in it.
@@ -363,7 +363,7 @@ pub struct AuthorizeUrlResponse {
 /// `POST /v1/auth/github/callback` and `POST /v1/auth/github/link/complete`: what GitHub's
 /// redirect brought back to the panel.
 #[derive(Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[ts(export)]
+#[cfg_attr(feature = "ts-export", ts(export))]
 #[serde(rename_all = "camelCase")]
 pub struct GithubCallbackRequest {
     /// The `code` GitHub put in the redirect.
@@ -381,7 +381,7 @@ impl std::fmt::Debug for GithubCallbackRequest {
 
 /// A GitHub user linked to an account.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[ts(export)]
+#[cfg_attr(feature = "ts-export", ts(export))]
 #[serde(rename_all = "camelCase")]
 pub struct GithubAccount {
     /// GitHub's numeric user id, as text: what identifies them.
@@ -392,7 +392,7 @@ pub struct GithubAccount {
 
 /// `GET /v1/auth/github`: the GitHub linked to the signed-in account, if any.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[ts(export)]
+#[cfg_attr(feature = "ts-export", ts(export))]
 #[serde(rename_all = "camelCase")]
 pub struct GithubStatus {
     /// `null` when none is linked.
@@ -401,7 +401,7 @@ pub struct GithubStatus {
 
 /// `POST /v1/auth/magic-link`: asks for a sign-in link by e-mail.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[ts(export)]
+#[cfg_attr(feature = "ts-export", ts(export))]
 #[serde(rename_all = "camelCase")]
 pub struct MagicLinkRequest {
     /// The address, whatever its case and surrounding spaces.
@@ -414,7 +414,7 @@ pub struct MagicLinkRequest {
 /// The answer to a magic-link request, the same whether or not the address is a member's: a link
 /// is sent only to a member.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[ts(export)]
+#[cfg_attr(feature = "ts-export", ts(export))]
 #[serde(rename_all = "camelCase")]
 pub struct MagicLinkAccepted {
     /// Always `true`: the request was taken.
@@ -424,7 +424,7 @@ pub struct MagicLinkAccepted {
 /// `POST /v1/auth/magic-link/redeem`: the token the e-mailed link carries. The answer is a
 /// [`LoginResponse`].
 #[derive(Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[ts(export)]
+#[cfg_attr(feature = "ts-export", ts(export))]
 #[serde(rename_all = "camelCase")]
 pub struct MagicLinkRedeemRequest {
     /// The token from the link's fragment. Works once, for fifteen minutes.
@@ -440,7 +440,7 @@ impl std::fmt::Debug for MagicLinkRedeemRequest {
 
 /// `GET /v1/me`: who the token is.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[ts(export)]
+#[cfg_attr(feature = "ts-export", ts(export))]
 #[serde(rename_all = "camelCase")]
 pub struct Me {
     /// The workspace the token belongs to.
@@ -462,7 +462,7 @@ pub struct Me {
 
 /// The body of every refusal of these routes.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[ts(export)]
+#[cfg_attr(feature = "ts-export", ts(export))]
 #[serde(rename_all = "camelCase")]
 pub struct ErrorBody {
     /// A short code that does not change: `invalid_credentials`, `forbidden`, `not_found`, ...

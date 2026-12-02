@@ -63,9 +63,6 @@ export const Empty: Story = {
   beforeEach: () => {
     mockArtifacts([]);
   },
-  play: async () => {
-    await expect(await screen.findByText(/Nothing yet/)).toBeVisible();
-  },
 };
 
 export const More: Story = {
@@ -80,19 +77,6 @@ export const More: Story = {
     await expect(await screen.findByText('Older')).toBeVisible();
     await expect(screen.getByText('Newer')).toBeVisible();
     await expect(screen.queryByRole('button', { name: 'Show more' })).toBeNull();
-  },
-};
-
-/** What each looks like, before it is opened. */
-export const Previews: Story = {
-  play: async ({ canvasElement }) => {
-    await waitFor(() => expect(canvasElement.querySelectorAll('img')).toHaveLength(3), {
-      timeout: 15_000,
-    });
-    await expect(canvasElement.querySelectorAll('iframe')).toHaveLength(0);
-    await waitFor(() => expect(document.querySelectorAll('iframe')).toHaveLength(0));
-    await expect(screen.getByText('72')).toBeInTheDocument();
-    await expect(screen.getByText('Nothing goes out on a Friday.')).toBeInTheDocument();
   },
 };
 

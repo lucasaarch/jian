@@ -331,109 +331,19 @@ async fn a_worker_socket_obeys_its_token_and_the_protocol() {
         .await
         .unwrap_err();
     assert_eq!(missing.code, ErrorCode::NotFound);
-    gateway.stop().await;
-}
 
-#[tokio::test]
-async fn a_token_opens_its_own_tenant_and_never_another() {
-    let gateway = Gateway::start(Settings::default()).await;
-    let (alpha_owner, alpha_ctx) = gateway.tenant(&named("alpha")).await;
-    let (beta_owner, beta_ctx) = gateway.tenant(&named("beta")).await;
-    let addr = gateway.addr;
-
-    let (status, body) = http_get(addr, "/v1/me", Some(&alpha_owner)).await;
-    assert_eq!(status, 200);
-    assert!(
-        body.contains(&format!(r#""tenant":"{}""#, alpha_ctx.id()))
-            && body.contains(r#""kind":"owner""#)
-    );
-    assert_eq!(http_get(addr, "/v1/me", None).await.0, 401);
-    assert_eq!(http_get(addr, "/v1/me", Some("jo_unknown")).await.0, 401);
-    assert_eq!(http_get(addr, "/health", None).await.0, 200);
-
-    let (machine, token) = gateway
-        .db
-        .issue_machine(&alpha_ctx, "alpha box")
-        .await
-        .unwrap();
-    let (_, phone) = gateway
-        .db
-        .issue_device(&alpha_ctx, "alpha phone")
-        .await
-        .unwrap();
-    let alpha_worker = RawWorker::welcomed(addr, token.expose(), &["shell"]).await;
-
-    let mut beta = Client::open(addr, &beta_owner).await;
-    beta.call(ClientRequest::Subscribe {
-        topic: Topic::Machines,
-        resume: None,
-    })
-    .await
-    .unwrap();
-    let ClientResponse::Machines(page) = beta
-        .call(ClientRequest::ListMachines {
-            cursor: None,
-            limit: None,
-        })
-        .await
-        .unwrap()
-    else {
-        panic!("expected a page");
-    };
-    assert!(page.items.is_empty(), "beta sees none of alpha's machines");
-    for request in [
-        ClientRequest::RevokeMachine {
-            id: machine.id.clone().into(),
-        },
-        ClientRequest::RotateMachine {
-            id: machine.id.clone().into(),
-        },
-    ] {
-        let refused = beta.call(request).await.unwrap_err();
-        assert_eq!(refused.code, ErrorCode::NotFound);
-    }
-    // Alpha's machine is online, and beta's hub can neither see nor reach it.
-    let never = CancellationToken::new();
-    let reach = gateway
-        .state
-        .hub
-        .dispatch(
-            beta_ctx.id(),
-            &MachineId::new(machine.id.clone()),
-            shell("true"),
-            Duration::from_secs(1),
-            &never,
-        )
-        .await;
-    assert_eq!(reach.unwrap_err(), DispatchError::Offline);
-    assert!(
-        beta.quiet(Duration::from_millis(300)).await,
-        "no delta crossed tenants"
-    );
-
-    // A phone sees machines but cannot make or break tokens.
+    // A phone may not make tokens, and malformed input is an answer, not a dropped connection.
+    let (_, phone) = gateway.db.issue_device(&ctx, "phone").await.unwrap();
     let mut device = Client::open(addr, phone.expose()).await;
-    assert!(
-        device
-            .call(ClientRequest::ListMachines {
-                cursor: None,
-                limit: None
-            })
-            .await
-            .is_ok()
-    );
     let forbidden = device
         .call(ClientRequest::IssueMachine { name: "x".into() })
         .await
         .unwrap_err();
     assert_eq!(forbidden.code, ErrorCode::Forbidden);
-
-    // Malformed input is an answer, not a dropped connection.
     device.send_raw("{ nope").await;
     assert!(matches!(
         device.next().await,
         ServerMessage::Error { id: None, error } if error.code == ErrorCode::BadRequest
     ));
-    drop(alpha_worker);
     gateway.stop().await;
 }

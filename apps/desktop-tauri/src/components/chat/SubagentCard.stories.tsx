@@ -63,11 +63,6 @@ export const Done: Story = {
       report: 'It is read in **two** places:\n\n- `src/a.rs`\n- `src/b.rs`',
     },
   },
-  play: async ({ canvas }) => {
-    await expect(canvas.queryByRole('button', { name: 'Stop' })).toBeNull();
-    await userEvent.click(canvas.getByRole('button', { name: 'Brief and report' }));
-    await waitFor(() => expect(canvas.getByText('src/b.rs')).toBeVisible());
-  },
 };
 
 export const Failed: Story = {

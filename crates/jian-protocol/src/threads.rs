@@ -15,7 +15,7 @@ use crate::runs::RunView;
 /// One agent, as the caller may see it. `instructions` and `viewers` are for the people who
 /// manage it; everyone else gets `null`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[ts(export)]
+#[cfg_attr(feature = "ts-export", ts(export))]
 #[serde(rename_all = "camelCase")]
 pub struct AgentSummary {
     /// The agent's id.
@@ -50,7 +50,7 @@ pub struct AgentSummary {
 
 /// `GET /v1/agents`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[ts(export)]
+#[cfg_attr(feature = "ts-export", ts(export))]
 #[serde(rename_all = "camelCase")]
 pub struct AgentsPage {
     /// The agents the caller sees, oldest first.
@@ -61,7 +61,7 @@ pub struct AgentsPage {
 
 /// `POST /v1/agents`: an admin, or a member with the `agents.create` grant.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[ts(export)]
+#[cfg_attr(feature = "ts-export", ts(export))]
 #[serde(rename_all = "camelCase")]
 pub struct CreateAgentRequest {
     /// What to call it, 1 to 80 characters.
@@ -89,7 +89,7 @@ pub struct CreateAgentRequest {
 
 /// `PATCH /v1/agents/{id}`: what is missing stays as it was. An agent's role cannot change.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[ts(export)]
+#[cfg_attr(feature = "ts-export", ts(export))]
 #[serde(rename_all = "camelCase")]
 pub struct UpdateAgentRequest {
     /// A new name.
@@ -114,7 +114,7 @@ pub struct UpdateAgentRequest {
 
 /// One grant a member holds.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[ts(export)]
+#[cfg_attr(feature = "ts-export", ts(export))]
 #[serde(rename_all = "camelCase")]
 pub struct GrantSummary {
     /// The member's account id.
@@ -129,7 +129,7 @@ pub struct GrantSummary {
 
 /// `GET /v1/grants`, for an admin.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[ts(export)]
+#[cfg_attr(feature = "ts-export", ts(export))]
 #[serde(rename_all = "camelCase")]
 pub struct GrantsPage {
     /// Every grant of the workspace.
@@ -138,7 +138,7 @@ pub struct GrantsPage {
 
 /// `POST /v1/grants` gives one; `POST /v1/grants/revoke` takes it back. Admins only.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[ts(export)]
+#[cfg_attr(feature = "ts-export", ts(export))]
 #[serde(rename_all = "camelCase")]
 pub struct GrantRequest {
     /// The member's account id.
@@ -149,7 +149,7 @@ pub struct GrantRequest {
 
 /// Someone in a thread.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[ts(export)]
+#[cfg_attr(feature = "ts-export", ts(export))]
 #[serde(rename_all = "camelCase")]
 pub struct ParticipantView {
     /// `member`, `agent` or `external` (someone a channel carries).
@@ -164,7 +164,7 @@ pub struct ParticipantView {
 
 /// Where a channel thread comes from.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[ts(export)]
+#[cfg_attr(feature = "ts-export", ts(export))]
 #[serde(rename_all = "camelCase")]
 pub struct ThreadOrigin {
     /// The agent the channel belongs to.
@@ -177,7 +177,7 @@ pub struct ThreadOrigin {
 
 /// One thread.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[ts(export)]
+#[cfg_attr(feature = "ts-export", ts(export))]
 #[serde(rename_all = "camelCase")]
 pub struct ThreadSummary {
     /// The thread's id.
@@ -206,7 +206,7 @@ pub struct ThreadSummary {
 /// `GET /v1/threads` and `GET /v1/agents/{id}/threads`: the threads the caller is in (and for
 /// channel threads, the ones of agents they manage), newest first.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[ts(export)]
+#[cfg_attr(feature = "ts-export", ts(export))]
 #[serde(rename_all = "camelCase")]
 pub struct ThreadsPage {
     /// The threads.
@@ -217,7 +217,7 @@ pub struct ThreadsPage {
 
 /// `POST /v1/threads`. The caller is always in it.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[ts(export)]
+#[cfg_attr(feature = "ts-export", ts(export))]
 #[serde(rename_all = "camelCase")]
 pub struct CreateThreadRequest {
     /// `dm` (the caller and one agent) or `group`.
@@ -235,7 +235,7 @@ pub struct CreateThreadRequest {
 
 /// `POST /v1/threads/{id}/participants`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[ts(export)]
+#[cfg_attr(feature = "ts-export", ts(export))]
 #[serde(rename_all = "camelCase")]
 pub struct AddParticipantRequest {
     /// `member` or `agent`.
@@ -246,7 +246,7 @@ pub struct AddParticipantRequest {
 
 /// One part of a message.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[ts(export)]
+#[cfg_attr(feature = "ts-export", ts(export))]
 #[serde(
     tag = "type",
     rename_all = "camelCase",
@@ -307,7 +307,7 @@ pub enum MessagePartView {
 
 /// Who wrote a message.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[ts(export)]
+#[cfg_attr(feature = "ts-export", ts(export))]
 #[serde(rename_all = "camelCase")]
 pub struct AuthorView {
     /// `member`, `agent`, `external` or `system`.
@@ -320,7 +320,7 @@ pub struct AuthorView {
 
 /// One message.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[ts(export)]
+#[cfg_attr(feature = "ts-export", ts(export))]
 #[serde(rename_all = "camelCase")]
 pub struct MessageView {
     /// The message's id.
@@ -348,7 +348,7 @@ pub struct MessageView {
 
 /// `GET /v1/threads/{id}/messages`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[ts(export)]
+#[cfg_attr(feature = "ts-export", ts(export))]
 #[serde(rename_all = "camelCase")]
 pub struct MessagesPage {
     /// The messages, oldest first.
@@ -361,7 +361,7 @@ pub struct MessagesPage {
 /// `POST /v1/threads/{id}/messages`. Answers 201 with the message, or 200 with the earlier one
 /// when `clientKey` was already used by the caller in this thread.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[ts(export)]
+#[cfg_attr(feature = "ts-export", ts(export))]
 #[serde(rename_all = "camelCase")]
 pub struct PostMessageRequest {
     /// What it says: text parts, at most 64 and 64 KiB of text in all. It may be empty when there
@@ -386,7 +386,7 @@ pub struct PostMessageRequest {
 /// What `POST /v1/threads/{id}/attachments?name=` answers: a file that is in no message yet. The
 /// body is the file's bytes, at most 25 MiB, and its `Content-Type` the type it is said to have.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[ts(export)]
+#[cfg_attr(feature = "ts-export", ts(export))]
 #[serde(rename_all = "camelCase")]
 pub struct AttachmentView {
     /// Its id, to give to the message.
@@ -404,7 +404,7 @@ pub struct AttachmentView {
 
 /// What `POST /v1/threads/{id}/messages` answers: the message, and the run that answers it.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[ts(export)]
+#[cfg_attr(feature = "ts-export", ts(export))]
 #[serde(rename_all = "camelCase")]
 pub struct PostedMessage {
     /// The message.
@@ -418,7 +418,7 @@ pub struct PostedMessage {
 
 /// `PATCH /v1/threads/{id}/messages/{messageId}`: the author's, as a member.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[ts(export)]
+#[cfg_attr(feature = "ts-export", ts(export))]
 #[serde(rename_all = "camelCase")]
 pub struct EditMessageRequest {
     /// The new content: text parts.
@@ -427,7 +427,7 @@ pub struct EditMessageRequest {
 
 /// Someone joined or left a thread.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[ts(export)]
+#[cfg_attr(feature = "ts-export", ts(export))]
 #[serde(rename_all = "camelCase")]
 pub struct ParticipantChange {
     /// The thread.
@@ -438,7 +438,7 @@ pub struct ParticipantChange {
 
 /// `PUT /v1/threads/{id}/agents/{agent_id}/machine`: where the agent works in this conversation.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[ts(export)]
+#[cfg_attr(feature = "ts-export", ts(export))]
 #[serde(rename_all = "camelCase")]
 pub struct SetThreadMachineRequest {
     /// `gateway`, or the id of a connected machine of the workspace.

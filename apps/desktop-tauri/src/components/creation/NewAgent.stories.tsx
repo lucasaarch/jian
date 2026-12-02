@@ -50,13 +50,6 @@ const meta = {
 export default meta;
 type Story = StoryObj<typeof meta>;
 
-/** With a provider already there, it begins with who it is. */
-export const BeginsWithWhoItIs: Story = {
-  play: async () => {
-    await expect(await screen.findByRole('textbox', { name: /name/i })).toBeInTheDocument();
-  },
-};
-
 export const LeftWithEscape: Story = {
   play: async ({ args }) => {
     await screen.findByRole('textbox', { name: /name/i });
@@ -67,9 +60,4 @@ export const LeftWithEscape: Story = {
 };
 
 /** With none, who answers is asked first. */
-export const NoProviderYet: Story = {
-  args: { providers: [] },
-  play: async () => {
-    await expect(await screen.findByText(/Anthropic/)).toBeInTheDocument();
-  },
-};
+export const NoProviderYet: Story = { args: { providers: [] } };

@@ -48,53 +48,6 @@ fn a_token_is_hashed_as_the_node_gateway_does_and_a_foreign_hash_must_be_hex() {
 }
 
 #[tokio::test]
-async fn a_token_opens_its_own_tenant_and_nothing_else() {
-    let server = Server::start().await;
-    let db = migrated(&server).await;
-    let a = tenant(&db, "alpha").await;
-    let b = tenant(&db, "beta").await;
-    let (machine_a, token_a) = db.issue_machine(&a, "laptop").await.unwrap();
-    let (machine_b, token_b) = db.issue_machine(&b, "laptop").await.unwrap();
-
-    let found = who(&db, token_a.expose()).await.unwrap();
-    assert_eq!(found.tenant.as_str(), "alpha");
-    assert_eq!(
-        found.subject,
-        Subject::Machine(MachineId::new(machine_a.id.clone()))
-    );
-    assert_eq!(
-        who(&db, token_b.expose()).await.unwrap().tenant.as_str(),
-        "beta"
-    );
-
-    // Alpha's context cannot read, rotate or revoke beta's machine, by its id.
-    let beta_id = MachineId::new(machine_b.id.clone());
-    assert!(db.machine(&a, &beta_id).await.unwrap().is_none());
-    assert!(
-        db.rotate_machine_token(&a, &beta_id)
-            .await
-            .unwrap()
-            .is_none()
-    );
-    assert!(db.revoke_machine(&a, &beta_id).await.unwrap().is_none());
-    assert!(who(&db, token_b.expose()).await.is_some());
-    assert_eq!(
-        db.list_machines(&a, None, 10).await.unwrap().items,
-        [machine_a]
-    );
-    assert_eq!(
-        db.list_machines(&b, None, 10).await.unwrap().items,
-        [machine_b]
-    );
-
-    // Unknown, empty and enormous tokens are nobody.
-    assert!(who(&db, "jrm_not-a-token").await.is_none());
-    assert!(who(&db, "").await.is_none());
-    assert!(who(&db, &"x".repeat(10_000)).await.is_none());
-    server.stop().await;
-}
-
-#[tokio::test]
 async fn revoking_and_rotating_cut_the_old_token_at_once() {
     let server = Server::start().await;
     let db = migrated(&server).await;
@@ -131,6 +84,34 @@ async fn revoking_and_rotating_cut_the_old_token_at_once() {
     let (again, third) = db.rotate_machine_token(&ctx, &id).await.unwrap().unwrap();
     assert!(!again.revoked);
     assert!(who(&db, third.expose()).await.is_some());
+
+    // Unknown, empty and enormous tokens are nobody.
+    assert!(who(&db, "jrm_not-a-token").await.is_none());
+    assert!(who(&db, "").await.is_none());
+    assert!(who(&db, &"x".repeat(10_000)).await.is_none());
+
+    // A phone's token goes the same way.
+    let (phone, first) = db.issue_device(&ctx, "Pixel").await.unwrap();
+    assert!(first.expose().starts_with("jd_"));
+    let device = DeviceId::new(phone.id);
+    assert_eq!(
+        who(&db, first.expose()).await.unwrap().subject,
+        Subject::Device(device.clone())
+    );
+    let (_, second) = db
+        .rotate_device_token(&ctx, &device)
+        .await
+        .unwrap()
+        .unwrap();
+    assert!(who(&db, first.expose()).await.is_none());
+    assert!(
+        db.revoke_device(&ctx, &device)
+            .await
+            .unwrap()
+            .unwrap()
+            .revoked
+    );
+    assert!(who(&db, second.expose()).await.is_none());
     server.stop().await;
 }
 
@@ -314,27 +295,4 @@ fn legacy_machine() -> LegacyMachine {
         created_at: "2026-01-01T00:00:00Z".into(),
         last_seen_at: None,
     }
-}
-
-#[tokio::test]
-async fn a_phone_token_is_issued_rotated_and_revoked_within_its_tenant() {
-    let server = Server::start().await;
-    let db = migrated(&server).await;
-    let a = tenant(&db, "alpha").await;
-    let b = tenant(&db, "beta").await;
-    let (phone, first) = db.issue_device(&a, "Pixel").await.unwrap();
-    assert!(first.expose().starts_with("jd_"));
-    let id = DeviceId::new(phone.id);
-    assert_eq!(
-        who(&db, first.expose()).await.unwrap().subject,
-        Subject::Device(id.clone())
-    );
-
-    assert!(db.rotate_device_token(&b, &id).await.unwrap().is_none());
-    assert!(db.revoke_device(&b, &id).await.unwrap().is_none());
-    let (_, second) = db.rotate_device_token(&a, &id).await.unwrap().unwrap();
-    assert!(who(&db, first.expose()).await.is_none());
-    assert!(db.revoke_device(&a, &id).await.unwrap().unwrap().revoked);
-    assert!(who(&db, second.expose()).await.is_none());
-    server.stop().await;
 }

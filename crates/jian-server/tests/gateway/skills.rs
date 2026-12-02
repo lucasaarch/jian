@@ -606,9 +606,10 @@ async fn a_change_to_the_library_is_heard_by_every_member() {
     gateway.stop().await;
 }
 
-/// A skill is as long as who wrote it made it: it is brought in, written, changed and kept whole.
+/// The largest value each route takes is accepted: a skill is brought in, written, changed and
+/// kept whole, and what a memory and a schedule may hold, the request that brings it may hold too.
 #[tokio::test]
-async fn a_long_skill_is_imported_written_and_changed_whole() {
+async fn the_largest_values_each_route_takes_are_accepted() {
     let (gateway, tenants, _) = start_with_github().await;
     let admin = &tenants.a.admin_session;
     let from = json!({ "repo": "acme/skills", "path": "long" });
@@ -628,14 +629,7 @@ async fn a_long_skill_is_imported_written_and_changed_whole() {
     assert_eq!(kept["instructions"], changed);
     let (_, versions) = call(&gateway, "GET", "/v1/skills/mine/versions", admin, None).await;
     assert_eq!(versions["items"][1]["instructions"], body);
-    gateway.stop().await;
-}
-
-/// What a memory and a schedule may hold, the request that brings it may hold too.
-#[tokio::test]
-async fn the_longest_memory_and_schedule_are_taken() {
-    let (gateway, tenants) = start(open_settings()).await;
-    let admin = &tenants.a.admin_session;
+    // A memory and a schedule at their longest.
     let agent = call(
         &gateway,
         "POST",

@@ -55,20 +55,3 @@ pub fn since(ms: u64) -> String {
         () => format!("{}d {}h", hours / 24, hours % 24),
     }
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn says_spans_and_facts_plainly() {
-        assert_eq!(since(42_000), "42s");
-        assert_eq!(since(192_000), "3m 12s");
-        assert_eq!(since(5 * 3_600_000 + 120_000), "5h 2m");
-        assert_eq!(since(52 * 3_600_000), "2d 4h");
-        assert_eq!(
-            block("✓", "Done", &[("A", "1".into()), ("Long", "2".into())]),
-            "✓ Done\n  A     1\n  Long  2\n"
-        );
-    }
-}

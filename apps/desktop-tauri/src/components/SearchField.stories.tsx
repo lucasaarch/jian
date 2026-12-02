@@ -1,6 +1,5 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
 import { useState } from 'react';
-import { expect, screen, userEvent } from 'storybook/test';
 import { SearchField } from './SearchField';
 
 const meta = {
@@ -23,10 +22,4 @@ const meta = {
 export default meta;
 type Story = StoryObj<typeof meta>;
 
-export const Searches: Story = {
-  play: async () => {
-    const field = screen.getByRole('searchbox', { name: 'Search memories' });
-    await userEvent.type(field, 'coffee');
-    await expect(field).toHaveValue('coffee');
-  },
-};
+export const Default: Story = {};

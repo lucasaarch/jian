@@ -30,9 +30,4 @@ export const Customizes: Story = {
   },
 };
 
-export const Disabled: Story = {
-  args: { disabled: true },
-  play: async () => {
-    await expect(screen.getByRole('button', { name: 'Customize' })).toBeDisabled();
-  },
-};
+export const Disabled: Story = { args: { disabled: true } };

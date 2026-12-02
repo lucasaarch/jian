@@ -181,24 +181,20 @@ mod tests {
 
     #[test]
     fn with_no_program_there_is_no_browser() {
-        let cli = Cli::parse_from(["jian"]);
         let empty = tempfile::tempdir().unwrap();
-        assert!(
-            cli.browser
-                .find_in(empty.path().as_os_str(), &[], NetworkPolicy::AnyNetwork)
-                .is_none()
-        );
-    }
-
-    #[test]
-    fn a_path_that_is_not_a_file_is_no_browser() {
-        let cli = Cli::parse_from(["jian", "--obscura-path", "/nowhere/obscura"]);
-        let empty = tempfile::tempdir().unwrap();
-        assert!(
-            cli.browser
-                .find_in(empty.path().as_os_str(), &[], NetworkPolicy::AnyNetwork)
-                .is_none()
-        );
+        // Nothing given, and a flag naming a path that is not a file.
+        for args in [
+            &["jian"][..],
+            &["jian", "--obscura-path", "/nowhere/obscura"],
+        ] {
+            let cli = Cli::parse_from(args);
+            assert!(
+                cli.browser
+                    .find_in(empty.path().as_os_str(), &[], NetworkPolicy::AnyNetwork)
+                    .is_none(),
+                "{args:?}"
+            );
+        }
     }
 
     #[test]
