@@ -19,7 +19,7 @@ use jian_store::{MAX_CONNECTOR_NAME_CHARS, NewConnectorAccount};
 use crate::AppState;
 use crate::connectors::accounts::{scope_of, view_of};
 use crate::http::auth::Principal;
-use crate::http::records::failure;
+use crate::http::shared::failure;
 use crate::http::{Refusal, refuse, require_owner, tenant_ctx};
 
 fn bad(code: &str, why: &str) -> Refusal {

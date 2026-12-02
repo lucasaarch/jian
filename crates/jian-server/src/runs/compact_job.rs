@@ -14,8 +14,9 @@ use jian_protocol::runs::ActivityKind;
 use jian_runtime::{CompactError, Compacted, Compactor};
 use jian_store::{AgentId, AgentModel, StoreError, SubagentTier, TenantCtx, ThreadId};
 
+use crate::events::announce::announce_with;
 use crate::events::bus::EventBus;
-use crate::http::records::{announce_with, now_ms};
+use crate::http::shared::now_ms;
 use crate::runs::activity_of;
 use crate::{JobContext, JobError, JobHandler};
 

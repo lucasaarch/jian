@@ -1,10 +1,11 @@
 //! The model a tenant's runs and summaries use, taken from its provider accounts.
 //!
-//! An agent that chose an account and a model answers with that model, through whichever account
-//! of that vendor is the active one now. One that did not choose, or whose account is gone, whose
-//! vendor has no active account, or whose model is no longer listed, answers with the first model of the
-//! tenant's first active account. The provider comes back behind the shared circuit breakers, so a vendor
-//! that is down is refused here for every tenant instead of being called again by each run.
+//! An agent that chose an account and a model answers with that model, through whichever account of
+//! that vendor is the active one now. One that did not choose, or whose account is gone, whose
+//! vendor has no active account, or whose model is no longer listed, answers with the first model
+//! of the tenant's first active account. The provider comes back behind the shared circuit
+//! breakers, so a vendor that is down is refused here for every tenant instead of being called
+//! again by each run.
 
 use std::sync::Arc;
 

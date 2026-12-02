@@ -23,7 +23,7 @@ use serde::{Deserialize, Serialize};
 use crate::AppState;
 use crate::channels::hub::HubError;
 use crate::http::auth::Principal;
-use crate::http::records::{failure, now_ms};
+use crate::http::shared::{failure, now_ms};
 use crate::http::{Refusal, not_found, refuse};
 
 const STATE_KEY: &str = "connect_state";

@@ -76,8 +76,8 @@ impl Computer {
         }
     }
 
-    /// The person takes their computer back: what is being done ends there, and so does each run that
-    /// uses the screen.
+    /// The person takes their computer back: what is being done ends there, and so does each run
+    /// that uses the screen.
     pub fn interrupt(&self) {
         let before = {
             let mut doing = self.doing.lock().unwrap_or_else(PoisonError::into_inner);
@@ -127,8 +127,8 @@ impl Computer {
         self.session.end().await;
     }
 
-    /// One action of `run`. It goes on by itself, so a run that is dropped half way through one ends
-    /// it as it should be ended, and not where it happened to be.
+    /// One action of `run`. It goes on by itself, so a run that is dropped half way through one
+    /// ends it as it should be ended, and not where it happened to be.
     async fn act(&self, run: &str, task: ComputerTask) -> TaskResult {
         let doing = {
             let doing = self.doing.lock().unwrap_or_else(PoisonError::into_inner);

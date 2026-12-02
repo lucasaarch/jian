@@ -95,7 +95,7 @@ async fn over_the_limits(
     sender: &str,
 ) -> Result<bool, StoreError> {
     let limits = *locked(&inner.stranger_limits);
-    let since = crate::http::records::now_ms() - limits.window_ms;
+    let since = crate::http::shared::now_ms() - limits.window_ms;
     let by_sender = inner
         .db
         .stranger_runs_since(

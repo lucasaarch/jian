@@ -21,7 +21,7 @@ use jian_store::{Database, Fired, NewJob, ScheduleId, StoreError, TenantCtx};
 use serde_json::json;
 use tokio_util::sync::CancellationToken;
 
-use crate::http::records::now_ms;
+use crate::http::shared::now_ms;
 use crate::{JobContext, JobError, JobHandler};
 
 /// The kind of job this handler runs.

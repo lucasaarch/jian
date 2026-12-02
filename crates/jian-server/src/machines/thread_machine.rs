@@ -12,7 +12,7 @@ use jian_store::{AgentId, MachineId, ThreadId, ThreadMachine};
 
 use crate::AppState;
 use crate::http::auth::Principal;
-use crate::http::records::failure;
+use crate::http::shared::failure;
 use crate::http::{Refusal, forbidden, refuse, require_owner, tenant_ctx};
 use crate::runs::{agent_in_thread, writable};
 

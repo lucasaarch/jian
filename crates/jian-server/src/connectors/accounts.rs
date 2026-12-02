@@ -23,7 +23,7 @@ use serde::Deserialize;
 use crate::AppState;
 use crate::connectors::plugin_tools::scoped;
 use crate::http::auth::Principal;
-use crate::http::records::{DEFAULT_PAGE, cursor, failure};
+use crate::http::shared::{DEFAULT_PAGE, cursor, failure};
 use crate::http::{Refusal, not_found, refuse, require_owner, tenant_ctx};
 
 #[derive(Deserialize)]

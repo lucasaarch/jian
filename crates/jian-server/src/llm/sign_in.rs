@@ -1,6 +1,6 @@
-//! Signing in to a provider that has an OAuth sign-in: `POST /v1/providers/{provider}/sign-in/start`
-//! and `.../complete`, and the device-code form. Only the tokens' own vault entry holds what comes
-//! back; no answer shows them.
+//! Signing in to a provider that has an OAuth sign-in: `POST
+//! /v1/providers/{provider}/sign-in/start` and `.../complete`, and the device-code form. Only the
+//! tokens' own vault entry holds what comes back; no answer shows them.
 
 use axum::Json;
 use axum::extract::{Path, State};

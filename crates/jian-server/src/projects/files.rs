@@ -21,7 +21,7 @@ use serde::Deserialize;
 
 use crate::AppState;
 use crate::http::auth::Principal;
-use crate::http::records::failure;
+use crate::http::shared::failure;
 use crate::http::{Refusal, internal, not_found, refuse, require_owner, tenant_ctx};
 use crate::projects::events::{announce_file, file_view};
 

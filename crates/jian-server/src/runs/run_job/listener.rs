@@ -14,9 +14,10 @@ use jian_store::{Database, Run, TenantCtx};
 use crate::agents::objectives::objective_view;
 use crate::agents::subagents::subagent_view;
 use crate::artifacts::events::{announce_created_with, announce_updated_with, announce_version};
+use crate::events::announce::announce_with;
 use crate::events::bus::EventBus;
-use crate::http::records::{announce_with, message_view};
 use crate::runs::run_view;
+use crate::threads::views::message_view;
 
 pub(super) enum Finish {
     Done,

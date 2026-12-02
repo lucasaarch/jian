@@ -10,10 +10,10 @@
 //!
 //! No run waits for a person to allow a tool: agents are bots. A run that waits for a subagent's
 //! report holds no job and no worker: its job ends with the run parked as `waiting`. The report
-//! queues a job of the same kind with the run's `callId` in the payload ([`crate::agents::subagents`]);
-//! it takes the run back to `running` and goes on from the call, which, run again, answers with
-//! the report. A second job for the same call finds the run no longer waiting on it and does
-//! nothing.
+//! queues a job of the same kind with the run's `callId` in the payload
+//! ([`crate::agents::subagents`]); it takes the run back to `running` and goes on from the call,
+//! which, run again, answers with the report. A second job for the same call finds the run no
+//! longer waiting on it and does nothing.
 //!
 //! A run that ends `done` while its thread has an open objective queues the next one
 //! ([`crate::runs::auto_continue`]); one that ends `failed` or `stopped` does not.

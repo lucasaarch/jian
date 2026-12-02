@@ -15,7 +15,7 @@ use jian_store::{AgentId, Identity, LinkRequest, Person, PersonId, PersonRole, T
 
 use crate::AppState;
 use crate::http::auth::Principal;
-use crate::http::records::{failure, seen_agent};
+use crate::http::shared::{failure, seen_agent};
 use crate::http::{Refusal, not_found, refuse, require_owner, tenant_ctx};
 
 fn person_view(person: &Person) -> PersonView {

@@ -6,8 +6,8 @@
 //! [`PENDING_CONNECT_TTL`](jian_store::PENDING_CONNECT_TTL), and creates the account the plugin
 //! asks for. Only the home's owner connects.
 //!
-//! A pending connect is taken, not read: a second `finish` for the same reference, an expired
-//! one, one for another plugin (which leaves it usable by its own) or another tenant's, is a 404 and
+//! A pending connect is taken, not read: a second `finish` for the same reference, an expired one,
+//! one for another plugin (which leaves it usable by its own) or another tenant's, is a 404 and
 //! creates nothing.
 
 use std::sync::Mutex;
@@ -36,7 +36,7 @@ use crate::connectors::accounts::view_of;
 use crate::connectors::plugin_host::send;
 use crate::connectors::plugin_tools::scoped;
 use crate::http::auth::Principal;
-use crate::http::records::failure;
+use crate::http::shared::failure;
 use crate::http::{Refusal, not_found, refuse, require_owner, tenant_ctx};
 use crate::{AppState, PublicUrl};
 

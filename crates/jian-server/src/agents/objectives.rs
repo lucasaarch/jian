@@ -12,8 +12,9 @@ use jian_protocol::objectives::{ObjectiveStateView, ObjectiveView, SetObjectiveR
 use jian_store::{AgentId, Objective, ObjectiveState, ThreadId};
 
 use crate::AppState;
+use crate::events::announce::announce;
 use crate::http::auth::Principal;
-use crate::http::records::{announce, failure};
+use crate::http::shared::failure;
 use crate::http::{Refusal, not_found, refuse, require_owner, tenant_ctx};
 use crate::runs::auto_continue::queue_continue;
 use crate::runs::{agent_in_thread, announce_run, bad, writable};

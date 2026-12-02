@@ -2,11 +2,11 @@
 //! `/v1/agents/{id}/proactivity`.
 //!
 //! `POST …/events` is the raw webhook: anything that holds a token of the home's owner writes an
-//! event into one agent's box and the
-//! agent's next wake looks at it. It is also the place a plugin (M4) hooks in: a plugin turns
-//! what it hears into an event, through this route or, in the gateway, through
-//! [`jian_store::Database::add_event`], which is all that route does. How often it wakes and makes its
-//! round (it looks over its usual work on its own, with no event) is the gateway's to say.
+//! event into one agent's box and the agent's next wake looks at it. It is also the place a plugin
+//! (M4) hooks in: a plugin turns what it hears into an event, through this route or, in the
+//! gateway, through [`jian_store::Database::add_event`], which is all that route does. How often it
+//! wakes and makes its round (it looks over its usual work on its own, with no event) is the
+//! gateway's to say.
 
 use axum::Json;
 use axum::extract::{Path, State};
@@ -20,7 +20,7 @@ use jian_store::{
 
 use crate::AppState;
 use crate::http::auth::Principal;
-use crate::http::records::{failure, now_ms, seen_agent};
+use crate::http::shared::{failure, now_ms, seen_agent};
 use crate::http::{Refusal, require_owner, tenant_ctx};
 
 /// The agent `id`, for whoever is signed in to the home or holds its owner's token.

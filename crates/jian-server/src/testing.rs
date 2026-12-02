@@ -66,8 +66,8 @@ pub struct Gateway {
 }
 
 impl Gateway {
-    /// A gateway on a database of its own (a copy in the run's shared server), with the default lease timing: the one instance, with
-    /// every slot.
+    /// A gateway on a database of its own (a copy in the run's shared server), with the default
+    /// lease timing: the one instance, with every slot.
     pub async fn start(settings: Settings) -> Self {
         Self::start_with(settings, SlotOptions::default()).await
     }

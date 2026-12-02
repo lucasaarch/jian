@@ -261,8 +261,8 @@ fn dm_of(agent: &AgentId) -> jian_store::NewThread {
     }
 }
 
-/// A person asks and the agent keeps the schedule; when it is due it runs in that conversation. What
-/// nobody asked for at the time makes none: a schedule would make others, with nobody there.
+/// A person asks and the agent keeps the schedule; when it is due it runs in that conversation.
+/// What nobody asked for at the time makes none: a schedule would make others, with nobody there.
 #[tokio::test]
 async fn an_agent_keeps_a_schedule_when_a_person_asks_and_at_no_other_time() {
     let rig = Rig::new(4).await;

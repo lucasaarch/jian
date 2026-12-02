@@ -45,10 +45,12 @@ use jian_store::{
 };
 use serde_json::json;
 
+use crate::events::announce::announce_with;
 use crate::events::bus::EventBus;
-use crate::http::records::{announce_with, message_view, now_ms};
+use crate::http::shared::now_ms;
 use crate::runs::compact_job::ModelSource;
 use crate::runs::run_view;
+use crate::threads::views::message_view;
 use crate::{JobContext, JobError, JobHandler};
 
 mod round;
