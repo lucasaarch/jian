@@ -29,6 +29,10 @@ pub struct ActionDef {
     pub item_kinds: Vec<String>,
     /// Whether a person must pick the agent it is sent to.
     pub needs_agent: bool,
+    /// Whether the host opens a thread with the agent about the item (or reuses the one already
+    /// linked) and delivers what the action sends into it, so later news of the item reaches that
+    /// agent. Needs an agent, and an item the plugin's [`item`](crate::Plugin::item) accepts.
+    pub opens_thread: bool,
 }
 
 /// A person pressed an action's button.

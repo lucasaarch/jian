@@ -113,12 +113,22 @@ impl Plugin for Stub {
         })
     }
     fn actions(&self) -> Vec<ActionDef> {
-        vec![ActionDef {
-            id: "send".to_owned(),
-            label: "Send".to_owned(),
-            item_kinds: vec!["note".to_owned()],
-            needs_agent: true,
-        }]
+        vec![
+            ActionDef {
+                id: "send".to_owned(),
+                label: "Send".to_owned(),
+                item_kinds: vec!["note".to_owned()],
+                needs_agent: true,
+                opens_thread: false,
+            },
+            ActionDef {
+                id: "open".to_owned(),
+                label: "Open".to_owned(),
+                item_kinds: vec!["note".to_owned()],
+                needs_agent: true,
+                opens_thread: true,
+            },
+        ]
     }
     fn run_action<'a>(
         &'a self,
@@ -126,6 +136,17 @@ impl Plugin for Stub {
         request: ActionRequest,
     ) -> BoxFuture<'a, Result<ActionOutcome, ToolError>> {
         Box::pin(async move {
+            if request.action == "open" {
+                ctx.emit(AgentEvent {
+                    kind: "open_requested".to_owned(),
+                    payload: json!({ "id": request.item.id }),
+                    key: None,
+                    item: Some(request.item.clone()),
+                    agent: request.agent.clone(),
+                })
+                .await?;
+                return Ok(ActionOutcome { sent: true });
+            }
             let version = request.params["version"].as_str().unwrap_or_default();
             let (Some(agent), true) = (&request.agent, !version.is_empty() && version != "closed")
             else {
@@ -916,6 +937,101 @@ mod news {
         );
         settle().await;
         assert_eq!(inbox(&gateway, &tenants.a, &helper).await.len(), 1);
+        stop(gateway, runner).await;
+    }
+
+    #[tokio::test]
+    async fn an_action_that_opens_a_thread_links_it_and_later_news_goes_there() {
+        let (gateway, tenants) = start_stub().await;
+        let plugins = plugins();
+        let runner = gateway.run_jobs(jobs(&plugins)).await;
+        let token = tenants.a.session.as_str();
+        let (helper, watcher) = (
+            named_agent(&gateway, token, "helper").await,
+            named_agent(&gateway, token, "watcher").await,
+        );
+        let account = account(&gateway, &tenants.a, ("Acme", "acme", "678"), None).await;
+        let press = || {
+            let body = json!({
+                "accountId": account.as_str(), "agentId": helper, "item": item("acme/web#7"),
+            });
+            call(
+                &gateway,
+                "POST",
+                "/v1/plugins/stub/actions/open",
+                token,
+                Some(body),
+            )
+        };
+
+        // The action opens a thread with the agent, in which the event is delivered.
+        let first = press().await;
+        assert_eq!(first.0, 200, "{}", first.1);
+        let heard = inbox(&gateway, &tenants.a, &helper).await;
+        assert_eq!(kinds(&heard), ["open_requested"]);
+        let thread = heard[0].thread.clone().expect("delivered into the thread");
+        let find = format!(
+            "/v1/plugins/stub/threads?accountId={}&kind=note&id=acme/web%237",
+            account.as_str()
+        );
+        let linked = call(&gateway, "GET", &find, token, None).await;
+        assert_eq!(
+            linked.1["threads"].as_array().unwrap().len(),
+            1,
+            "{}",
+            linked.1
+        );
+        assert_eq!(linked.1["threads"][0]["threadId"], thread.as_str());
+        assert_eq!(linked.1["threads"][0]["agentId"], helper.as_str());
+        // It opens with the plugin's words for the item, never anything a stranger wrote.
+        let page = gateway
+            .db
+            .list_messages(&tenants.a.ctx, &thread, Window::Latest, 10)
+            .await
+            .unwrap()
+            .unwrap();
+        let texts: Vec<String> = page
+            .items
+            .iter()
+            .flat_map(|m| m.parts.iter())
+            .filter_map(|part| match part {
+                MessagePart::Text(text) => Some(text.clone()),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(texts.len(), 1, "{texts:?}");
+        assert!(texts[0].contains("note #7 of acme/web"), "{}", texts[0]);
+
+        // Pressing it again reuses the thread: one thread, the second event in it.
+        let second = press().await;
+        assert_eq!(second.0, 200, "{}", second.1);
+        let linked = call(&gateway, "GET", &find, token, None).await;
+        assert_eq!(
+            linked.1["threads"].as_array().unwrap().len(),
+            1,
+            "{}",
+            linked.1
+        );
+        let heard = inbox(&gateway, &tenants.a, &helper).await;
+        assert_eq!(heard.len(), 2);
+        assert!(heard.iter().all(|e| e.thread.as_ref() == Some(&thread)));
+
+        // Later news of the item goes to that thread's agent and to no other.
+        let body = json!({ "event": "note.commented", "id": "acme/web#7", "by": "mona", "install": "678" });
+        assert_eq!(
+            forward(&plugins, &gateway, &tenants.a.id, "d-1", &body).await,
+            1
+        );
+        until_kind(&gateway, &tenants.a, (&helper, "note.commented"), 1).await;
+        settle().await;
+        let heard = inbox(&gateway, &tenants.a, &helper).await;
+        let news: Vec<_> = heard
+            .iter()
+            .filter(|e| e.kind.ends_with("note.commented"))
+            .collect();
+        assert_eq!(news.len(), 1);
+        assert_eq!(news[0].thread.as_ref(), Some(&thread));
+        assert!(inbox(&gateway, &tenants.a, &watcher).await.is_empty());
         stop(gateway, runner).await;
     }
 

@@ -283,6 +283,7 @@ impl Plugins {
             http: &self.http,
             allow_internal: self.allow_internal,
             registry: &self.registry,
+            thread: None,
         };
         let context = AccountContext::new(&host, account, plugin.permissions());
         tokio::time::timeout(PREPARE_TIMEOUT, plugin.prepare(&context))
@@ -364,10 +365,12 @@ impl Plugins {
         ctx: &TenantCtx,
         account: &ConnectorAccount,
         request: ActionRequest,
+        thread: Option<&jian_store::ThreadId>,
     ) -> Result<ActionOutcome, String> {
         let account = scoped(account).account;
         let plugin = self.plugin_of(&account)?;
-        let host = self.host(db, ctx, plugin, &account.id);
+        let mut host = self.host(db, ctx, plugin, &account.id);
+        host.thread = thread;
         let context = AccountContext::new(&host, &account, plugin.permissions());
         tokio::time::timeout(PREPARE_TIMEOUT, plugin.run_action(&context, request))
             .await
@@ -397,6 +400,7 @@ impl Plugins {
             http: &self.http,
             allow_internal: self.allow_internal,
             registry: &self.registry,
+            thread: None,
         }
     }
 }
@@ -494,6 +498,7 @@ impl Tool for PluginTool {
                 http: &self.http,
                 allow_internal: self.allow_internal,
                 registry: &self.registry,
+                thread: None,
             };
             let plugin: &dyn Plugin = self.tool.plugin.as_ref();
             let context = AccountContext::new(&host, &self.tool.account, plugin.permissions());
@@ -515,6 +520,8 @@ pub struct ServerHost<'a> {
     pub(crate) http: &'a reqwest::Client,
     pub(crate) allow_internal: bool,
     pub(crate) registry: &'a PluginRegistry,
+    /// The thread an event addressed to an agent is delivered into (an action that opens one).
+    pub(crate) thread: Option<&'a jian_store::ThreadId>,
 }
 
 pub(crate) fn failed(error: impl std::fmt::Display) -> HostError {
@@ -598,7 +605,7 @@ impl PluginHost for ServerHost<'_> {
     ) -> BoxFuture<'a, Result<(), HostError>> {
         Box::pin(async move {
             let id = self.own(account)?;
-            deliver(self.db, self.ctx, self.plugin, &id, event)
+            deliver(self.db, self.ctx, (self.plugin, self.thread), &id, event)
                 .await
                 .map(drop)
         })
@@ -626,7 +633,7 @@ impl PluginHost for ServerHost<'_> {
 async fn deliver(
     db: &Database,
     ctx: &TenantCtx,
-    plugin: &str,
+    (plugin, into): (&str, Option<&jian_store::ThreadId>),
     account: &ConnectorAccountId,
     event: AgentEvent,
 ) -> Result<usize, HostError> {
@@ -654,7 +661,7 @@ async fn deliver(
         db,
         ctx,
         account,
-        (only.as_ref(), None),
+        (only.as_ref(), into),
         (&kind, &event.payload, event.key.clone()),
     )
     .await?;

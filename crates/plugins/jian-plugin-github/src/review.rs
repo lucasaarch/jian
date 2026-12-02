@@ -205,6 +205,7 @@ pub fn actions() -> Vec<ActionDef> {
         label: "Review".to_owned(),
         item_kinds: vec!["pull_request".to_owned()],
         needs_agent: true,
+        opens_thread: false,
     }]
 }
 

@@ -3,8 +3,9 @@
 //!
 //! An issue is the item kind [`ISSUE`], identified by Linear's own id (what a delivery names, so
 //! the news of an issue reaches the threads started from it), never by its identifier
-//! (`ENG-12`), which changes when the issue moves to another team. `start` is the one place a
-//! person may say the identifier: it is read through the account and the agent is told the id.
+//! (`ENG-12`), which changes when the issue moves to another team. `start` opens a thread about
+//! the issue (the host does, from [`item`]) so the news of the issue reaches the agent that
+//! started it, and tells the agent in that thread.
 //!
 //! The request to the agent holds ids and a brief the plugin wrote. It never holds the issue's
 //! title, description or comments: strangers write those, and in a brief they would be
@@ -59,6 +60,7 @@ pub fn actions() -> Vec<ActionDef> {
         label: "Start".to_owned(),
         item_kinds: vec![ISSUE.to_owned()],
         needs_agent: true,
+        opens_thread: true,
     }]
 }
 
@@ -72,8 +74,8 @@ fn brief(account: &str, which: &str, id: &str) -> String {
     )
 }
 
-/// Runs the `start` action: reads the issue through the account (the person may name it by its
-/// identifier) and tells the agent about it. With `moveToInProgress` in the params the issue is
+/// Runs the `start` action: reads the issue through the account (proving it exists and giving
+/// its identifier) and tells the agent about it, in the thread the host opened. With `moveToInProgress` in the params the issue is
 /// moved to the team's `In Progress` state first, and a move that fails sends nothing, so asking
 /// again is clean.
 pub async fn run_action<'a>(
@@ -87,12 +89,8 @@ pub async fn run_action<'a>(
         .ok_or_else(|| {
             LinearError::Input("the only action is `start`, of an issue, with an agent".to_owned())
         })?;
-    let named = request.item.id.trim();
-    if plain_id(named).is_none() {
-        return Err(LinearError::Input(
-            "the issue is Linear's id or an identifier like ENG-12".to_owned(),
-        ));
-    }
+    item(ctx, &request.item)?;
+    let named = request.item.id.as_str();
     let issue = reference::issue(ctx, named).await?;
     if request.params["moveToInProgress"] == true {
         let input = json!({ "id": issue.id, "state": "In Progress" });

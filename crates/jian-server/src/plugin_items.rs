@@ -9,7 +9,8 @@
 //! - `GET /v1/plugins/{plugin}/actions` lists what a plugin lets a person send to an agent, and
 //!   `POST /v1/plugins/{plugin}/actions/{action}` sends it: validated against the plugin's own
 //!   declaration, then run by the plugin, which takes the claim that makes it happen once per
-//!   version of the item.
+//!   version of the item. An action that opens a thread (`opens_thread`) first opens, or reuses,
+//!   the thread of that agent about the item, and what it sends is delivered into it.
 //!
 //! What the plugin says of an item is ids only: the first message of a thread holds them and the
 //! person's own note, never a title or text a stranger wrote. An account or agent the person does
@@ -112,6 +113,7 @@ impl ServerHost<'_> {
             http: self.http,
             allow_internal: self.allow_internal,
             registry: self.registry,
+            thread: None,
         };
         let context = jian_plugin_api::AccountContext::new(&host, &reference, plugin.permissions());
         let token = plugin
@@ -280,9 +282,58 @@ pub(crate) async fn list_actions(
     Ok(Json(ActionsView { actions }))
 }
 
+/// The thread `agent` has about `item`, for an action that opens one: the one already linked, or a
+/// new direct thread that opens with the plugin's own words for the item and is linked both ways.
+async fn thread_for(
+    app: &AppState,
+    ctx: &TenantCtx,
+    (plugin_id, account): (&str, &ConnectorAccount),
+    agent: &AgentId,
+    item: &ItemRef,
+) -> Result<ThreadId, Refusal> {
+    let linked = app
+        .db
+        .plugin_threads_of(ctx, plugin_id, &account.id, (&item.kind, &item.id))
+        .await
+        .map_err(|e| failure(&e))?;
+    for link in linked.iter().filter(|link| link.agent == *agent) {
+        let seen = app
+            .db
+            .thread(ctx, &link.thread)
+            .await
+            .map_err(|e| failure(&e))?;
+        if seen.is_some() {
+            return Ok(link.thread.clone());
+        }
+    }
+    let info = app
+        .plugins
+        .item(&app.db, ctx, account, item.clone())
+        .await
+        .map_err(|why| bad("invalid_input", &why))?;
+    let thread = item_threads::create(app, ctx, agent, info.label.clone()).await?;
+    let link = PluginThreadLink {
+        thread: thread.id.clone(),
+        account: account.id.clone(),
+        agent: agent.clone(),
+        kind: item.kind.clone(),
+        item_id: item.id.clone(),
+    };
+    app.db
+        .link_plugin_thread(ctx, plugin_id, &link)
+        .await
+        .map_err(|e| failure(&e))?;
+    let name = app
+        .plugins
+        .plugin(plugin_id)
+        .map_or(plugin_id, |plugin| plugin.name());
+    item_threads::open(app, ctx, &thread, opening(name, &account.name, &info, None)).await?;
+    Ok(thread.id)
+}
+
 /// `POST /v1/plugins/{plugin}/actions/{action}`: sends something about an item to an agent. 404
 /// for a plugin or action it does not have, and for an account or agent the home does not have;
-/// 400 for an item of a kind the action is not for, a missing agent when the action needs one, or
+/// 400 for an item of a kind the action is not for (or one it cannot open a thread about), a missing agent when the action needs one, or
 /// an agent the account does not reach; 502 when the plugin cannot do it (the item is not open,
 /// the service does not answer).
 pub(crate) async fn run_action(
@@ -324,6 +375,12 @@ pub(crate) async fn run_action(
         (true, Some(id)) => Some(agent_of(&app, &ctx, &account, id).await?),
         (false, _) => None,
     };
+    let thread = match (&agent, def.opens_thread) {
+        (Some(agent), true) => {
+            Some(thread_for(&app, &ctx, (&plugin_id, &account), agent, &item).await?)
+        }
+        _ => None,
+    };
     let request = ActionRequest {
         action: action_id,
         item,
@@ -332,7 +389,7 @@ pub(crate) async fn run_action(
     };
     let outcome = app
         .plugins
-        .run_action(&app.db, &ctx, &account, request)
+        .run_action(&app.db, &ctx, &account, request, thread.as_ref())
         .await
         .map_err(|why| {
             refuse(

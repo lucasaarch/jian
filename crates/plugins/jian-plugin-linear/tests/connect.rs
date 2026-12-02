@@ -199,3 +199,31 @@ async fn signing_in_again_replaces_the_secret_of_the_account_and_makes_no_second
     let secret = accounts["cna_acme"].1.as_deref().unwrap();
     assert!(secret.contains("lin_at_first"));
 }
+
+#[tokio::test]
+async fn a_finish_with_the_wrong_state_is_refused_and_makes_no_account() {
+    let (fake, base) = serve().await;
+    let gateway = Gateway::new();
+    let ctx = gateway.context();
+    let started = LinearPlugin
+        .connect_start(&ctx, start(&base, app(&json!({}))))
+        .await
+        .unwrap();
+    *fake.challenge.lock().unwrap() = Some(query_of(&started.open_url)["code_challenge"].clone());
+    let refused = LinearPlugin
+        .connect_finish(&ctx, back("good-code", "not-the-state"))
+        .await;
+    assert!(refused.is_err());
+    assert!(gateway.created.lock().unwrap().is_empty());
+    // Linear was never asked for tokens or for the workspace.
+    assert!(fake.graphql.lock().unwrap().is_empty());
+    assert_eq!(fake.refreshes.load(std::sync::atomic::Ordering::SeqCst), 0);
+    // The attempt is spent: the right state afterwards finds nothing pending either.
+    assert!(
+        LinearPlugin
+            .connect_finish(&ctx, back("good-code", REF))
+            .await
+            .is_err()
+    );
+    assert!(gateway.created.lock().unwrap().is_empty());
+}

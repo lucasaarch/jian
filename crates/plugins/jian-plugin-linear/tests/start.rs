@@ -49,6 +49,8 @@ fn the_plugin_declares_one_action_that_needs_an_agent() {
     assert_eq!(actions[0].id, "start");
     assert_eq!(actions[0].item_kinds, ["issue"]);
     assert!(actions[0].needs_agent);
+    // The host opens the thread, so the issue's news reaches the agent that started it.
+    assert!(actions[0].opens_thread);
 }
 
 #[tokio::test]
@@ -114,9 +116,8 @@ async fn start_sends_the_issue_to_the_chosen_agent_with_ids_only() {
 }
 
 #[tokio::test]
-async fn a_person_may_name_the_issue_by_its_identifier_and_the_agent_is_told_its_id() {
+async fn start_is_of_an_issues_id_and_refuses_its_identifier() {
     let (fake, base) = serve().await;
-    answers(&fake, vec![found(ISSUE, "ENG-12")]);
     let host = TestHost::signed_in();
     let account = account("acme", &base, false);
     let ctx = context(&host, &account);
@@ -127,10 +128,10 @@ async fn a_person_may_name_the_issue_by_its_identifier_and_the_agent_is_told_its
     LinearPlugin
         .run_action(&ctx, start(named, Some("agt_helper"), json!({})))
         .await
-        .unwrap();
-    let events = host.events.lock().unwrap();
-    assert_eq!(events[0].item, Some(issue()));
-    assert_eq!(fake.graphql.lock().unwrap()[0].variables["id"], "ENG-12");
+        .unwrap_err();
+    // Refused before Linear is asked anything.
+    assert!(fake.graphql.lock().unwrap().is_empty());
+    assert!(host.events.lock().unwrap().is_empty());
 }
 
 #[tokio::test]
@@ -148,7 +149,11 @@ async fn start_refuses_what_is_not_an_issue_an_action_or_an_agent_and_sends_noth
         kind: "issue".to_owned(),
         id: id.to_owned(),
     };
-    let unknown = start(named("ENG-404"), Some("agt_helper"), json!({}));
+    let unknown = start(
+        named("5a1c0de0-0000-4000-8000-000000000404"),
+        Some("agt_helper"),
+        json!({}),
+    );
     LinearPlugin.run_action(&ctx, unknown).await.unwrap_err();
     // Not an id, no agent, another kind of item, another action: nothing is even asked of Linear.
     let asked = fake.graphql.lock().unwrap().len();
