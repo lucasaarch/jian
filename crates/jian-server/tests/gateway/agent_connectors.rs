@@ -50,6 +50,7 @@ impl Plugin for Catalog {
             input_schema: json!({ "type": "object" }),
             read_only: true,
             machine: false,
+            keywords: &[],
         };
         vec![
             def("lookup", "Finds a page"),

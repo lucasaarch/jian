@@ -36,6 +36,7 @@ impl Plugin for LocalEcho {
             }),
             read_only: true,
             machine: false,
+            keywords: &[],
         }]
     }
 

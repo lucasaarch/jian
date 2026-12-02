@@ -47,6 +47,7 @@ pub fn defs() -> Vec<ToolDef> {
                 "repo": repo, "state": { "enum": ["open", "closed", "all"] }, "page": number } }),
             read_only: true,
             machine: false,
+            keywords: &["pr", "prs"],
         },
         ToolDef {
             name: "get_pull",
@@ -57,6 +58,7 @@ pub fn defs() -> Vec<ToolDef> {
                 "properties": { "repo": repo, "number": number } }),
             read_only: true,
             machine: false,
+            keywords: &["pr", "prs"],
         },
         ToolDef {
             name: "merge_pull",
@@ -70,6 +72,7 @@ pub fn defs() -> Vec<ToolDef> {
                 "sha": { "type": "string", "description": "merge only if the head is still this commit" } } }),
             read_only: false,
             machine: false,
+            keywords: &["pr", "prs"],
         },
         ToolDef {
             name: "update_pull_branch",
@@ -80,6 +83,7 @@ pub fn defs() -> Vec<ToolDef> {
                 "properties": { "repo": repo, "number": number } }),
             read_only: false,
             machine: false,
+            keywords: &["pr", "prs"],
         },
         ToolDef {
             name: "review_pull",
@@ -90,6 +94,7 @@ pub fn defs() -> Vec<ToolDef> {
                 "body": { "type": "string" } } }),
             read_only: false,
             machine: false,
+            keywords: &["pr", "prs"],
         },
     ]
 }

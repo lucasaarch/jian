@@ -54,6 +54,7 @@ pub fn defs() -> Vec<ToolDef> {
                 "page": number } }),
             read_only: true,
             machine: false,
+            keywords: &["ticket", "tickets"],
         },
         ToolDef {
             name: "get_issue",
@@ -62,6 +63,7 @@ pub fn defs() -> Vec<ToolDef> {
                 "properties": { "repo": repo, "number": number } }),
             read_only: true,
             machine: false,
+            keywords: &["ticket", "tickets"],
         },
         ToolDef {
             name: "create_issue",
@@ -71,6 +73,7 @@ pub fn defs() -> Vec<ToolDef> {
                 "labels": texts, "assignees": texts } }),
             read_only: false,
             machine: false,
+            keywords: &["ticket", "tickets"],
         },
         ToolDef {
             name: "edit_issue",
@@ -81,6 +84,7 @@ pub fn defs() -> Vec<ToolDef> {
                 "state": { "enum": ["open", "closed"] } } }),
             read_only: false,
             machine: false,
+            keywords: &["ticket", "tickets"],
         },
         ToolDef {
             name: "comment",
@@ -89,6 +93,7 @@ pub fn defs() -> Vec<ToolDef> {
                 "properties": { "repo": repo, "number": number, "body": { "type": "string" } } }),
             read_only: false,
             machine: false,
+            keywords: &["pr", "prs", "ticket", "tickets"],
         },
         ToolDef {
             name: "close_issue",
@@ -98,6 +103,7 @@ pub fn defs() -> Vec<ToolDef> {
                 "reason": { "enum": ["completed", "not_planned"] } } }),
             read_only: false,
             machine: false,
+            keywords: &["ticket", "tickets"],
         },
     ]
 }

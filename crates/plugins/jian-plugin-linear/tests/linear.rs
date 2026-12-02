@@ -187,3 +187,17 @@ async fn what_a_model_writes_goes_as_variables_and_reads_are_marked_read_only() 
     let unknown = LinearPlugin.call(&ctx, "issue_delete", &Value::Null).await;
     assert!(unknown.is_err());
 }
+
+#[test]
+fn the_issue_tools_declare_ticket_as_a_keyword() {
+    let tools = LinearPlugin.tools(&account("keywords", "http://localhost", false));
+    let declared = |name: &str| {
+        tools
+            .iter()
+            .find(|tool| tool.name == name)
+            .unwrap()
+            .keywords
+    };
+    assert_eq!(declared("create_issue"), ["ticket", "tickets"]);
+    assert_eq!(declared("list_teams"), &[] as &[&str]);
+}

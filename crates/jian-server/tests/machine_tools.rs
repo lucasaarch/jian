@@ -91,6 +91,7 @@ impl Plugin for Probe {
             input_schema: json!({ "type": "object" }),
             read_only: false,
             machine: true,
+            keywords: &[],
         };
         vec![
             def("probe", "Echoes what the place looked like."),

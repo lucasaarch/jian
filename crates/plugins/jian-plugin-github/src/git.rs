@@ -79,7 +79,7 @@ pub struct Plan {
     pub argv: Vec<String>,
     /// The environment of that command alone: it holds the token.
     pub env: BTreeMap<String, String>,
-    /// Every form the token takes, for [`redact`].
+    /// Every form the token takes, for the output to be scrubbed of.
     pub secrets: Vec<String>,
 }
 

@@ -40,6 +40,7 @@ impl Plugin for Probe {
                 input_schema: json!({}),
                 read_only: true,
                 machine: false,
+                keywords: &[],
             },
             ToolDef {
                 name: "change",
@@ -47,6 +48,7 @@ impl Plugin for Probe {
                 input_schema: json!({}),
                 read_only: false,
                 machine: false,
+                keywords: &[],
             },
         ]
     }

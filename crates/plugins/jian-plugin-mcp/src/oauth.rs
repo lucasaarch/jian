@@ -1,4 +1,4 @@
-//! What an OAuth server needs besides the sign-in itself (see [`crate::connect`], which starts
+//! What an OAuth server needs besides the sign-in itself (see `crate::connect`, which starts
 //! and finishes it): discovery, dynamic client registration, the token endpoint, and refreshing
 //! the access token.
 //!

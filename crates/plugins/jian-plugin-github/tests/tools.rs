@@ -292,3 +292,19 @@ fn a_new_account_checks_its_key_and_keeps_it_out_of_the_settings() {
     });
     assert!(wrong.is_err());
 }
+
+#[test]
+fn the_tools_declare_the_words_people_look_for_them_by() {
+    let tools = GithubPlugin.tools(&account("keywords", "dev", "http://localhost"));
+    let declared = |name: &str| {
+        tools
+            .iter()
+            .find(|tool| tool.name == name)
+            .unwrap()
+            .keywords
+    };
+    assert_eq!(declared("list_pulls"), ["pr", "prs"]);
+    assert_eq!(declared("merge_pull"), ["pr", "prs"]);
+    assert_eq!(declared("create_issue"), ["ticket", "tickets"]);
+    assert_eq!(declared("comment"), ["pr", "prs", "ticket", "tickets"]);
+}
