@@ -1,10 +1,8 @@
-use std::fmt::Write as _;
-
 use base64::Engine as _;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use jian_protocol::relay::ProviderId;
+use jian_store::TokenHash;
 use jian_store::secrets::Secret;
-use sha2::{Digest as _, Sha256};
 use zeroize::Zeroizing;
 
 use crate::{BindingId, KeyId, RelayError, RelayStore};
@@ -52,7 +50,7 @@ impl RelayStore {
             .bind(id.as_str())
             .bind(label)
             .bind(origin)
-            .bind(hash_hex(key.expose()))
+            .bind(TokenHash::of(key.expose()).as_str())
             .execute(self.pool())
             .await
             .map_err(RelayError::query("issue a key"))?;
@@ -77,7 +75,10 @@ impl RelayStore {
         let Some((stored, revoked)) = row else {
             return Ok(None);
         };
-        let same = constant_time_eq(stored.as_bytes(), hash_hex(presented).as_bytes());
+        let same = constant_time_eq(
+            stored.as_bytes(),
+            TokenHash::of(presented).as_str().as_bytes(),
+        );
         Ok((same && !revoked).then_some(id))
     }
 
@@ -94,14 +95,6 @@ impl RelayStore {
         .rows_affected();
         Ok(changed > 0)
     }
-}
-
-fn hash_hex(text: &str) -> String {
-    let mut hex = String::with_capacity(64);
-    for byte in Sha256::digest(text.as_bytes()) {
-        let _ = write!(hex, "{byte:02x}");
-    }
-    hex
 }
 
 /// Compares without stopping at the first difference, so the time says nothing about how much of

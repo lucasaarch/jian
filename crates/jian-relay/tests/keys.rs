@@ -11,7 +11,7 @@ use sqlx::{AssertSqlSafe, Connection as _, PgConnection};
 const SCRATCH: &str = env!("CARGO_TARGET_TMPDIR");
 
 async fn relay_on(db: &TestDb) -> RelayStore {
-    let store = RelayStore::connect(&db.url).await.unwrap();
+    let store = RelayStore::connect(&db.url, 4).await.unwrap();
     store.migrate().await.unwrap();
     store
 }

@@ -10,11 +10,12 @@ publish = false
 base64.workspace = true
 getrandom.workspace = true
 jian-protocol.workspace = true
-jian-store.workspace = true
+# No `embedded` feature: the relay is a client of an external Postgres and must not build the
+# embedded server. The path is written here because a workspace entry cannot turn defaults off.
+jian-store = { path = "../jian-store", default-features = false }
 reqwest.workspace = true
 serde.workspace = true
 serde_json.workspace = true
-sha2.workspace = true
 sqlx.workspace = true
 thiserror.workspace = true
 tokio.workspace = true
@@ -22,6 +23,7 @@ tracing.workspace = true
 zeroize.workspace = true
 
 [dev-dependencies]
+sha2.workspace = true
 jian-testkit.workspace = true
 rustls.workspace = true
 

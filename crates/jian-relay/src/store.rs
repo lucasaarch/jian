@@ -26,10 +26,11 @@ pub struct RelayStore {
 }
 
 impl RelayStore {
-    /// Opens a pool on the relay's database. It does not migrate: call [`migrate`](Self::migrate).
-    pub async fn connect(url: &DatabaseUrl) -> Result<Self, RelayError> {
+    /// Opens a pool of at most `max_connections` on the relay's database. It does not migrate:
+    /// call [`migrate`](Self::migrate).
+    pub async fn connect(url: &DatabaseUrl, max_connections: u32) -> Result<Self, RelayError> {
         let pool = PgPoolOptions::new()
-            .max_connections(10)
+            .max_connections(max_connections)
             .connect(url.expose())
             .await
             .map_err(RelayError::Connect)?;
@@ -99,19 +100,22 @@ impl RelayStore {
         .fetch_all(&self.pool)
         .await
         .map_err(RelayError::query("list bindings"))?;
-        Ok(rows
-            .into_iter()
-            .filter_map(|(id, tenant, provider, external_id, created_at)| {
-                Some(Binding {
-                    id: BindingId::parse(&id)?,
+        rows.into_iter()
+            .map(|(id, tenant, provider, external_id, created_at)| {
+                let corrupt = |what| RelayError::Corrupt {
+                    what,
+                    id: id.clone(),
+                };
+                Ok(Binding {
+                    id: BindingId::parse(&id).ok_or_else(|| corrupt("binding id"))?,
                     key: key.clone(),
                     tenant,
-                    provider: ProviderId::try_from(provider).ok()?,
+                    provider: ProviderId::try_from(provider).map_err(|_| corrupt("provider"))?,
                     external_id,
                     created_at,
                 })
             })
-            .collect())
+            .collect()
     }
 
     pub(crate) fn pool(&self) -> &PgPool {

@@ -5,6 +5,7 @@ use std::future::Future;
 use std::pin::Pin;
 
 use jian_protocol::relay::connect::External;
+use jian_protocol::relay::link::UnboundReason;
 use jian_protocol::relay::token::{AccessToken, TokenPair};
 use jian_store::secrets::Secret;
 
@@ -92,11 +93,26 @@ pub struct Challenge {
     pub body: Vec<u8>,
 }
 
-/// What a verified webhook means for delivery.
+/// What a verified webhook means. Only an authenticated request ever gets one.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum WebhookOutcome {
     /// Deliver the webhook to the gateways bound to any of these external ids.
     Deliver(Delivery),
+    /// The webhook says these bindings ended on the provider's side (an uninstall, a revoked
+    /// grant, a suspension). The relay turns it into a `Unbound` link frame carrying `reason`
+    /// for every tenant bound to each external id, then removes those bindings, or marks them
+    /// suspended for [`UnboundReason::Suspended`] and revives them for
+    /// [`UnboundReason::Resumed`]. Nothing is delivered as a plain event.
+    Unbind {
+        /// The external ids whose bindings changed.
+        external_ids: Vec<String>,
+        /// What happened to them.
+        reason: UnboundReason,
+    },
+    /// Authentic, and the provider wants an immediate answer instead of a delivery, such as the
+    /// reply to a verification challenge that must be acknowledged within seconds. The relay
+    /// answers with it and delivers nothing.
+    Reply(Challenge),
     /// Authentic but of no interest: acknowledge it and deliver nothing.
     Ignore,
 }
@@ -116,6 +132,10 @@ pub struct Delivery {
 /// that service knows. It is registered in [`Providers`](crate::Providers) under a
 /// [`ProviderId`](jian_protocol::relay::ProviderId).
 ///
+/// The relay stores no token. The gateway owns and persists the tokens of a provider it calls
+/// itself; the relay's part is stateless: it exchanges a code once, refreshes on request with the
+/// app secret, or mints a short-lived token for a bound external id.
+///
 /// The methods that need no network are plain functions; the ones that call the provider return
 /// a [`BoxFuture`] and use [`ProviderCtx::http`]. A provider keeps no state of its own and
 /// never stores a token: the relay stores bindings only.
@@ -130,14 +150,17 @@ pub trait Provider: Send + Sync {
 
     /// Finishes a sign-in: swaps what the redirect brought back for tokens and the external id
     /// to bind. It must prove the person has access to that external id, and fail with
-    /// [`RelayError::AccessNotProven`] when it cannot; the relay binds nothing otherwise.
+    /// [`RelayError::AccessNotProven`] when it cannot; the relay binds nothing otherwise. A
+    /// provider that proves access with a user token may drop that token afterwards when the
+    /// relay later mints its tokens itself: [`Exchange::tokens`] is `None` then.
     fn exchange<'a>(
         &'a self,
         ctx: &'a ProviderCtx<'a>,
         request: ExchangeRequest<'a>,
     ) -> BoxFuture<'a, Result<Exchange, RelayError>>;
 
-    /// Swaps a refresh token for a new pair, which the caller persists. Fails with
+    /// Swaps a refresh token for a new pair, which the gateway persists: the relay keeps no copy.
+    /// A stateless pass-through that adds the app secret the gateway does not hold. Fails with
     /// [`RelayError::RefreshInvalid`] when the provider says the token is no longer valid, and
     /// with [`RelayError::Unsupported`] by default, for a provider that issues no refresh tokens.
     fn refresh<'a>(
@@ -152,7 +175,8 @@ pub trait Provider: Send + Sync {
         })
     }
 
-    /// Mints a short-lived access token for a bound external id. The relay has already checked
+    /// Mints a short-lived access token for a bound external id, with the time it expires
+    /// ([`AccessToken::expires_at`]) so the caller renews before then. The relay has already checked
     /// the binding. [`RelayError::Unsupported`] by default, for a provider whose tokens the
     /// gateway holds.
     fn mint_access<'a>(
@@ -167,20 +191,13 @@ pub trait Provider: Send + Sync {
         })
     }
 
-    /// Verifies a webhook (its signature, its age) and says whom it is for. A webhook that does
-    /// not verify is [`RelayError::WebhookRefused`]; the relay answers it with an error and
-    /// delivers nothing.
+    /// Verifies a webhook (its signature, its age) and says what it means. This is the only
+    /// method that sees a webhook, and it must authenticate it before answering anything, a
+    /// challenge included: a request that does not verify is [`RelayError::WebhookRefused`], the
+    /// relay answers it with an error, and nothing is delivered or replied.
     fn verify_webhook(
         &self,
         ctx: &ProviderCtx<'_>,
         webhook: &Webhook<'_>,
     ) -> Result<WebhookOutcome, RelayError>;
-
-    /// Answers a request that wants an immediate reply and is not an event, such as a
-    /// verification challenge that must be acknowledged within seconds. The relay asks before
-    /// [`verify_webhook`](Provider::verify_webhook) and, on `Some`, answers with it and delivers
-    /// nothing. `None` by default.
-    fn challenge(&self, _ctx: &ProviderCtx<'_>, _webhook: &Webhook<'_>) -> Option<Challenge> {
-        None
-    }
 }

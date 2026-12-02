@@ -6,6 +6,7 @@ use std::sync::Arc;
 
 use jian_protocol::relay::ProviderId;
 use jian_protocol::relay::connect::External;
+use jian_protocol::relay::link::UnboundReason;
 use jian_relay::{
     BoxFuture, Challenge, Delivery, Exchange, ExchangeRequest, Provider, ProviderApp, ProviderCtx,
     Providers, RelayError, StartRequest, Webhook, WebhookOutcome,
@@ -66,17 +67,21 @@ impl Provider for Echo {
         if !signed {
             return Err(RelayError::WebhookRefused("bad signature".into()));
         }
-        Ok(WebhookOutcome::Deliver(Delivery {
-            external_ids: vec![String::from_utf8_lossy(webhook.body).into_owned()],
-            delivery_id: None,
-        }))
-    }
-
-    fn challenge(&self, _ctx: &ProviderCtx<'_>, webhook: &Webhook<'_>) -> Option<Challenge> {
-        (webhook.body == b"ping").then(|| Challenge {
-            status: 200,
-            content_type: "text/plain".into(),
-            body: b"pong".to_vec(),
+        // Only a signed request gets this far, so a challenge is answered only after it verified.
+        Ok(match webhook.body {
+            b"ping" => WebhookOutcome::Reply(Challenge {
+                status: 200,
+                content_type: "text/plain".into(),
+                body: b"pong".to_vec(),
+            }),
+            b"uninstall" => WebhookOutcome::Unbind {
+                external_ids: vec!["ext-1".into()],
+                reason: UnboundReason::Removed,
+            },
+            body => WebhookOutcome::Deliver(Delivery {
+                external_ids: vec![String::from_utf8_lossy(body).into_owned()],
+                delivery_id: None,
+            }),
         })
     }
 }
@@ -124,51 +129,65 @@ async fn a_provider_without_refresh_or_minting_says_so() {
     ));
 }
 
-#[test]
-fn a_webhook_is_verified_before_it_names_who_it_is_for() {
-    let http = client();
+fn with_signing() -> (reqwest::Client, ProviderApp) {
     let mut app = ProviderApp::default();
     app.secrets
         .insert("signing".into(), jian_store::secrets::Secret::new("s3"));
+    (client(), app)
+}
+
+fn verify(headers: &[(String, String)], body: &[u8]) -> Result<WebhookOutcome, RelayError> {
+    let (http, app) = with_signing();
     let ctx = ProviderCtx {
         http: &http,
         app: &app,
         public_origin: "https://relay.example",
     };
-    let good = [("x-sig".to_owned(), "s3".to_owned())];
+    Echo.verify_webhook(&ctx, &Webhook { headers, body })
+}
 
-    let ok = Echo.verify_webhook(
-        &ctx,
-        &Webhook {
-            headers: &good,
-            body: b"ext-1",
-        },
-    );
+fn signed() -> [(String, String); 1] {
+    [("x-sig".to_owned(), "s3".to_owned())]
+}
+
+#[test]
+fn a_signed_webhook_names_who_it_is_for() {
     assert_eq!(
-        ok.unwrap(),
+        verify(&signed(), b"ext-1").unwrap(),
         WebhookOutcome::Deliver(Delivery {
             external_ids: vec!["ext-1".into()],
             delivery_id: None
         })
     );
-    let forged = Echo.verify_webhook(
-        &ctx,
-        &Webhook {
-            headers: &[],
-            body: b"ext-1",
-        },
-    );
-    assert!(matches!(forged, Err(RelayError::WebhookRefused(_))));
+}
+
+#[test]
+fn an_unsigned_webhook_is_refused() {
+    assert!(matches!(
+        verify(&[], b"ext-1"),
+        Err(RelayError::WebhookRefused(_))
+    ));
+}
+
+#[test]
+fn a_challenge_is_answered_only_when_signed() {
+    assert!(matches!(
+        verify(&[], b"ping"),
+        Err(RelayError::WebhookRefused(_))
+    ));
+    let WebhookOutcome::Reply(reply) = verify(&signed(), b"ping").unwrap() else {
+        panic!("a signed challenge is answered");
+    };
+    assert_eq!(reply.body, b"pong");
+}
+
+#[test]
+fn an_uninstall_unbinds_with_a_reason() {
     assert_eq!(
-        Echo.challenge(
-            &ctx,
-            &Webhook {
-                headers: &[],
-                body: b"ping"
-            }
-        )
-        .unwrap()
-        .body,
-        b"pong"
+        verify(&signed(), b"uninstall").unwrap(),
+        WebhookOutcome::Unbind {
+            external_ids: vec!["ext-1".into()],
+            reason: UnboundReason::Removed
+        }
     );
 }

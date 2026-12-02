@@ -19,6 +19,14 @@ pub enum RelayError {
         /// The database's reason.
         source: sqlx::Error,
     },
+    /// A stored row does not hold what the schema promises, such as an id of another shape.
+    #[error("row {id} has an invalid {what}")]
+    Corrupt {
+        /// The column that is wrong.
+        what: &'static str,
+        /// The row's id.
+        id: String,
+    },
     /// The system's random source failed.
     #[error("the system random source failed")]
     Random,

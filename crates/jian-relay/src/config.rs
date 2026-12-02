@@ -12,6 +12,8 @@ use crate::{Provider, ProviderApp};
 pub struct RelayConfig {
     /// The relay's own Postgres database.
     pub database_url: DatabaseUrl,
+    /// The most connections the database pool opens.
+    pub max_connections: u32,
     /// The origin the relay is reached at, such as `https://relay.example`. Callback and webhook
     /// URLs are built under it.
     pub public_origin: String,
