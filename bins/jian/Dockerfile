@@ -14,7 +14,7 @@
 #
 # Set DATABASE_URL to use a Postgres you run yourself; the embedded one then does not start.
 
-FROM rust:1.98.0-bookworm AS build
+FROM rust:1.99.1-bookworm AS build
 WORKDIR /src
 # Only what the Cargo workspace needs; the Node apps and packages are not part of this image.
 COPY Cargo.toml Cargo.lock ./
