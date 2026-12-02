@@ -6,7 +6,7 @@
 //!
 //! What the mapping decides:
 //! - The old library was the installation's, one skill per name, so every skill goes to the
-//!   workspace's library, made by the imported owner. Whether it came from GitHub is not kept:
+//!   home's library. Whether it came from GitHub is not kept:
 //!   the old `origin` held a page address, not a repository and a path, so the skill becomes a
 //!   user's one (its license is kept).
 //! - The old Jian offered a skill to every agent unless it was switched off, so a skill that was
@@ -18,7 +18,7 @@
 
 use crate::legacy::ImportOutcome;
 use crate::skills::{MAX_LIBRARY_SKILLS, SkillText, text_problem, valid_skill_name};
-use crate::tokens::{LOCAL_OWNER, random_id};
+use crate::tokens::random_id;
 use crate::{Database, StoreError, TenantCtx};
 
 /// A row of the old `skills`.
@@ -93,15 +93,14 @@ impl Database {
         let id = random_id("skl_")?;
         sqlx::query(
             "INSERT INTO skills (id, name, description, instructions, license, origin, \
-                created_by, updated_by, created_at, updated_at, legacy_id) \
-             VALUES ($1, $2, $3, $4, $5, 'user', $6, $6, $7::timestamptz, $8::timestamptz, $2)",
+                created_at, updated_at, legacy_id) \
+             VALUES ($1, $2, $3, $4, $5, 'user', $6::timestamptz, $7::timestamptz, $2)",
         )
         .bind(&id)
         .bind(&skill.name)
         .bind(&text.description)
         .bind(&text.instructions)
         .bind(&text.license)
-        .bind(LOCAL_OWNER)
         .bind(&skill.created_at)
         .bind(&skill.updated_at)
         .execute(&mut *tx)

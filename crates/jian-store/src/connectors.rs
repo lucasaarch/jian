@@ -16,7 +16,7 @@ use crate::agents::{AgentId, clean};
 use crate::legacy::ImportOutcome;
 use crate::machines::{MAX_PAGE, Page, iso};
 use crate::secrets::Secret;
-use crate::tokens::{LOCAL_OWNER, random_id, subject_id};
+use crate::tokens::{random_id, subject_id};
 use crate::{Database, StoreError, TenantCtx};
 
 subject_id! {
@@ -277,8 +277,8 @@ impl Database {
         let written = async {
             let mut tx = self.begin(ctx).await?;
             sqlx::query(
-                "INSERT INTO connector_accounts (id, plugin, kind, name, scope, config, created_by) \
-                 VALUES ($1, $2, $3, $4, $5, $6::text::jsonb, $7)",
+                "INSERT INTO connector_accounts (id, plugin, kind, name, scope, config) \
+                 VALUES ($1, $2, $3, $4, $5, $6::text::jsonb)",
             )
             .bind(id.as_str())
             .bind(&plugin)
@@ -286,7 +286,6 @@ impl Database {
             .bind(&name)
             .bind(scope_name(&scope))
             .bind(new.config.to_string())
-            .bind(LOCAL_OWNER)
             .execute(&mut *tx)
             .await
             .map_err(name_clash(ACTION))?;
@@ -543,14 +542,13 @@ impl Database {
             };
             sqlx::query(
                 "INSERT INTO connector_accounts (id, plugin, kind, name, scope, config, \
-                        created_by, created_at, updated_at, legacy_id) \
-                     VALUES ($1, 'mcp', 'server', $2, 'shared', $3::text::jsonb, $4, \
-                        $5::timestamptz, $6::timestamptz, $7)",
+                        created_at, updated_at, legacy_id) \
+                     VALUES ($1, 'mcp', 'server', $2, 'shared', $3::text::jsonb, \
+                        $4::timestamptz, $5::timestamptz, $6)",
             )
             .bind(id.as_str())
             .bind(repaired_name(&legacy.name))
             .bind(config)
-            .bind(LOCAL_OWNER)
             .bind(&legacy.created_at)
             .bind(&legacy.updated_at)
             .bind(&legacy.name)

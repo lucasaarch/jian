@@ -6,8 +6,8 @@
 //!
 //! What the mapping decides:
 //! - A schedule goes to the agent imported from its profile, and to the thread imported from its
-//!   session when there is one (else it keeps no conversation). `created_by` is the imported
-//!   owner: the old value was a label, not an account. The old per-schedule `model` has no place.
+//!   session when there is one (else it keeps no conversation). The old per-schedule `model` has no
+//!   place.
 //! - A repeating schedule's next time is worked out from now: the old one is stale by however
 //!   long the old gateway was off. A cron the core would refuse (too frequent, never firing) is
 //!   left out.
@@ -19,7 +19,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use jian_core::{Cron, is_time_zone};
 
 use crate::legacy::ImportOutcome;
-use crate::tokens::{LOCAL_OWNER, random_id};
+use crate::tokens::random_id;
 use crate::{Database, StoreError, TenantCtx};
 
 /// A row of the old `schedules`. Timestamps are ISO 8601 text, as the engine reads them.
@@ -132,11 +132,11 @@ impl Database {
         };
         let done = sqlx::query(
             "INSERT INTO schedules (id, agent_id, thread_id, name, instruction, run_at, cron, \
-                time_zone, enabled, next_run_at, last_run_at, last_error, created_by, created_at, \
+                time_zone, enabled, next_run_at, last_run_at, last_error, created_at, \
                 updated_at, legacy_id) \
              VALUES ($1, $2, $3, $4, $5, $6::timestamptz, $7, $8, $9, \
                 CASE WHEN $10::bigint IS NULL THEN NULL ELSE to_timestamp($10::bigint / 1000.0) END, \
-                $11::timestamptz, $12, $13, $14::timestamptz, $14::timestamptz, $15) \
+                $11::timestamptz, $12, $13::timestamptz, $13::timestamptz, $14) \
              ON CONFLICT (legacy_id) DO NOTHING",
         )
         .bind(random_id("sch_")?)
@@ -151,7 +151,6 @@ impl Database {
         .bind(next_ms)
         .bind(&schedule.last_run_at)
         .bind(&schedule.last_error)
-        .bind(LOCAL_OWNER)
         .bind(&schedule.created_at)
         .bind(&schedule.id)
         .execute(&mut *tx)

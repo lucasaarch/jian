@@ -85,7 +85,7 @@ impl Database {
             "SELECT EXISTS (SELECT 1 FROM threads t JOIN agents a ON a.id = $2 \
                WHERE t.id = $1 AND t.kind <> 'channel' \
                AND NOT EXISTS (SELECT 1 FROM thread_participants p WHERE p.thread_id = t.id \
-                   AND p.left_at IS NULL AND p.account_id IS NULL \
+                   AND p.left_at IS NULL \
                    AND (p.external_id IS NOT NULL OR p.agent_id <> a.id)))",
         )
         .bind(thread.as_str())

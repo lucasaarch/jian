@@ -1,4 +1,4 @@
-//! What an installation account keeps: its settings (shown to members, no secret) and its one
+//! What an installation account keeps: its settings (no secret) and its one
 //! vault secret (the App's key, the webhook secret, and the installation token between calls).
 
 use jian_plugin_api::Secret;
@@ -10,7 +10,7 @@ use crate::error::GithubError;
 /// GitHub's own API address; another one is a GitHub Enterprise server, or a test's.
 pub const DEFAULT_API_BASE: &str = "https://api.github.com";
 
-/// The settings of one installation. Nothing secret: members read this.
+/// The settings of one installation. Nothing secret: the owner reads this.
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Config {

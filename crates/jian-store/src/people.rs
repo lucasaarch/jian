@@ -67,7 +67,7 @@ impl PersonRole {
 pub struct Identity {
     /// `whatsapp`, `telegram`, `discord`, `slack`, `teams` or `jian`.
     pub channel: String,
-    /// The provider's id for them; for `jian`, the member's account id.
+    /// The provider's id for them; for `jian`, `owner`.
     pub address: String,
     /// The name the channel showed, when known.
     pub display_name: Option<String>,
@@ -203,8 +203,8 @@ async fn with_identities(
 }
 
 impl Database {
-    /// The agent's creator as a person, made on the first call: the member that made the agent,
-    /// by their Jian account. Safe to call again and from two places at once.
+    /// The agent's creator as a person, made on the first call: the home's owner, whose `jian`
+    /// address is `owner`. Safe to call again and from two places at once.
     pub async fn ensure_creator(
         &self,
         ctx: &TenantCtx,
@@ -214,7 +214,7 @@ impl Database {
         let mut tx = self.begin(ctx).await?;
         sqlx::query(
             "INSERT INTO people (id, agent_id, name, role, created_by) \
-             SELECT $1, id, 'Creator', 'creator', created_by FROM agents WHERE id = $2 \
+             SELECT $1, id, 'Creator', 'creator', 'owner' FROM agents WHERE id = $2 \
              ON CONFLICT DO NOTHING",
         )
         .bind(random_id("per_")?)
@@ -224,7 +224,7 @@ impl Database {
         .map_err(StoreError::query(ACTION))?;
         sqlx::query(
             "INSERT INTO person_identities (agent_id, channel, address, person_id) \
-             SELECT a.id, 'jian', a.created_by, p.id FROM agents a \
+             SELECT a.id, 'jian', 'owner', p.id FROM agents a \
              JOIN people p ON p.agent_id = a.id AND p.role = 'creator' WHERE a.id = $1 \
              ON CONFLICT DO NOTHING",
         )

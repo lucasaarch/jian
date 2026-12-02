@@ -112,7 +112,7 @@ pub(crate) async fn create(
             &body.name,
             role.unwrap_or(PersonRole::Known),
             &identities,
-            jian_store::LOCAL_OWNER,
+            "owner",
         )
         .await
         .map_err(|e| failure(&e))?;

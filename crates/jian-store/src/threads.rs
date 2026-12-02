@@ -9,7 +9,7 @@ use jian_core::ThreadKind;
 use sqlx::AssertSqlSafe;
 
 use crate::machines::{MAX_PAGE, Page, iso};
-use crate::tokens::{LOCAL_OWNER, random_id, subject_id};
+use crate::tokens::{random_id, subject_id};
 use crate::{AgentId, Database, StoreError, TenantCtx};
 
 subject_id! {
@@ -220,15 +220,16 @@ impl Database {
         }
         let id = random_id("thr_")?;
         let mut tx = self.begin(ctx).await?;
-        // A thread with a `created_by` is one the owner started: see `owner_started`.
-        sqlx::query("INSERT INTO threads (id, kind, title, created_by) VALUES ($1, $2, $3, $4)")
-            .bind(&id)
-            .bind(new.kind.as_str())
-            .bind(&title)
-            .bind(LOCAL_OWNER)
-            .execute(&mut *tx)
-            .await
-            .map_err(StoreError::query(ACTION))?;
+        // A thread made here is one the owner started: see `owner_started`.
+        sqlx::query(
+            "INSERT INTO threads (id, kind, title, owner_started) VALUES ($1, $2, $3, true)",
+        )
+        .bind(&id)
+        .bind(new.kind.as_str())
+        .bind(&title)
+        .execute(&mut *tx)
+        .await
+        .map_err(StoreError::query(ACTION))?;
         for agent in agents {
             insert_participant(&mut tx, &id, &Who::Agent(agent.clone())).await?;
         }

@@ -23,7 +23,7 @@ pub const TELL_CREATOR: &str = "tell_creator";
 /// Short: how a channel is named is said once, where a person is added.
 const LINK_IDENTITY: &str = "Asks your creator to confirm, by code, one more identity for a person you know. Not linked until then; tell whoever asked. Channels are as in person_create.";
 /// What an identity of a person says about channels, for the tool descriptions that take one.
-const CHANNELS_HELP: &str = "channel is whatsapp, telegram, discord, slack, teams or jian (a member's account id). On Telegram a bot can only write to someone who already sent it /start, so a Telegram person has to start the bot first.";
+const CHANNELS_HELP: &str = "channel is whatsapp, telegram, discord, slack, teams or jian (the owner, address `owner`). On Telegram a bot can only write to someone who already sent it /start, so a Telegram person has to start the bot first.";
 
 /// The tools of a run for a stranger: tell the creator, and nothing that reads or changes data.
 #[must_use]

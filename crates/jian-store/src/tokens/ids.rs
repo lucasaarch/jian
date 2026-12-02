@@ -73,8 +73,3 @@ impl Subject {
 
 /// The `subject_id` of an owner token and of a session, which act as no row of the tenant's.
 pub(crate) const OWNER_SUBJECT: &str = "owner";
-
-/// The home's owner, as the columns that still name who wrote something (`created_by`, a
-/// message's `author_account`) record them until those columns are dropped. A home has one
-/// person, so this is the only value they are written with.
-pub const LOCAL_OWNER: &str = "jian_local_owner";

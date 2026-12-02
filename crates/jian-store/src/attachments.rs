@@ -15,7 +15,7 @@ use crate::blobs::BlobKey;
 use crate::messages::MessageId;
 use crate::project_files::{mime_of, name_of, sha256_hex};
 use crate::threads::ThreadId;
-use crate::tokens::{LOCAL_OWNER, random_id, subject_id};
+use crate::tokens::{random_id, subject_id};
 use crate::{Database, StoreError, TenantCtx};
 
 subject_id! {
@@ -201,7 +201,7 @@ impl Database {
         blobs.put(ctx.id(), &key, bytes).await?;
         let inserted = sqlx::query_as::<_, Row>(AssertSqlSafe(format!(
             "INSERT INTO attachments (id, thread_id, name, size_bytes, mime, kind, sha256, \
-                uploaded_by, storage_key) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9) \
+                storage_key) VALUES ($1, $2, $3, $4, $5, $6, $7, $8) \
              RETURNING {COLUMNS}"
         )))
         .bind(random_id("att_")?)
@@ -211,7 +211,6 @@ impl Database {
         .bind(&mime)
         .bind(kind.as_str())
         .bind(&sha256)
-        .bind(LOCAL_OWNER)
         .bind(key.as_str())
         .fetch_one(&mut *tx)
         .await;

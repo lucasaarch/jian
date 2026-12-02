@@ -19,7 +19,7 @@ use base64::Engine as _;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use sha2::{Digest as _, Sha256};
 
-pub use ids::{DeviceId, LOCAL_OWNER, MachineId, Subject};
+pub use ids::{DeviceId, MachineId, Subject};
 pub(crate) use ids::{OWNER_SUBJECT, subject_id};
 
 use crate::secrets::Secret;

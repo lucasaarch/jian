@@ -18,7 +18,7 @@ use crate::agents::AgentId;
 use crate::legacy::ImportOutcome;
 use crate::messages::{Append, Author, MessageId, append};
 use crate::threads::{ThreadId, Who, insert_participant};
-use crate::tokens::{LOCAL_OWNER, random_id};
+use crate::tokens::random_id;
 use crate::{Database, StoreError, TenantCtx};
 
 /// A row of the old `profiles`. Timestamps are ISO 8601 text, as the engine reads them.
@@ -107,11 +107,10 @@ impl Database {
             return Err(StoreError::InvalidImport("a profile without a name"));
         }
         let mut tx = self.begin(ctx).await?;
-        // `visibility` is read by nothing and filled only until its column is dropped.
         let done = sqlx::query(
-            "INSERT INTO agents (id, name, description, instructions, avatar, visibility, \
-                created_by, created_at, updated_at, legacy_id) \
-             VALUES ($1, $2, $3, $4, $5, 'workspace', $6, $7::timestamptz, $7::timestamptz, $8) \
+            "INSERT INTO agents (id, name, description, instructions, avatar, created_at, \
+                updated_at, legacy_id) \
+             VALUES ($1, $2, $3, $4, $5, $6::timestamptz, $6::timestamptz, $7) \
              ON CONFLICT (legacy_id) DO NOTHING",
         )
         .bind(random_id("agt_")?)
@@ -119,7 +118,6 @@ impl Database {
         .bind(bounded(agent.summary.trim()))
         .bind(&agent.instructions)
         .bind(&agent.avatar)
-        .bind(LOCAL_OWNER)
         .bind(&agent.created_at)
         .bind(&agent.id)
         .execute(&mut *tx)
@@ -337,14 +335,14 @@ async fn insert_thread(
     thread: &LegacyThread,
 ) -> Result<(), StoreError> {
     sqlx::query(
-        "INSERT INTO threads (id, kind, title, created_by, origin_agent_id, origin_channel, \
+        "INSERT INTO threads (id, kind, title, owner_started, origin_agent_id, origin_channel, \
             origin_external_id, created_at, legacy_id) \
          VALUES ($1, $2, $3, $4, $5, $6, $7, $8::timestamptz, $9)",
     )
     .bind(id)
     .bind(kind)
     .bind(title)
-    .bind(by_owner.then_some(LOCAL_OWNER))
+    .bind(by_owner)
     .bind(origin.map(|o| o.0))
     .bind(origin.map(|o| o.1))
     .bind(origin.map(|o| o.2))

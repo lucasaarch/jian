@@ -512,7 +512,7 @@ async fn origin_of(
         "SELECT CASE WHEN agent_id IS NOT NULL THEN 'agent:' || agent_id \
                      ELSE 'external:' || external_id END \
          FROM thread_participants \
-         WHERE thread_id = $1 AND left_at IS NULL AND account_id IS NULL ORDER BY id",
+         WHERE thread_id = $1 AND left_at IS NULL ORDER BY id",
     )
     .bind(thread.as_str())
     .fetch_all(&mut *tx)

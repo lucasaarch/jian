@@ -7,7 +7,7 @@ use jian_core::AgentRole;
 use sqlx::AssertSqlSafe;
 
 use crate::machines::{MAX_PAGE, Page, iso};
-use crate::tokens::{LOCAL_OWNER, random_id, subject_id};
+use crate::tokens::{random_id, subject_id};
 use crate::{Database, StoreError, TenantCtx};
 
 subject_id! {
@@ -197,10 +197,8 @@ impl Database {
         let id = random_id("agt_")?;
         let mut tx = self.begin(ctx).await?;
         sqlx::query(
-            // `visibility` and `created_by` are read by nothing; they are filled only because their
-            // columns have no default until they are dropped.
-            "INSERT INTO agents (id, name, description, role, instructions, avatar, visibility, created_by) \
-             VALUES ($1, $2, $3, $4, $5, $6, 'workspace', $7)",
+            "INSERT INTO agents (id, name, description, role, instructions, avatar) \
+             VALUES ($1, $2, $3, $4, $5, $6)",
         )
         .bind(&id)
         .bind(&name)
@@ -208,7 +206,6 @@ impl Database {
         .bind(new.role.map(AgentRole::as_str))
         .bind(&instructions)
         .bind(&avatar)
-        .bind(LOCAL_OWNER)
         .execute(&mut *tx)
         .await
         .map_err(StoreError::query(ACTION))?;

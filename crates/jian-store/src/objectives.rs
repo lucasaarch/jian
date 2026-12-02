@@ -8,7 +8,6 @@ use sqlx::AssertSqlSafe;
 
 use crate::machines::iso;
 use crate::threads::ThreadId;
-use crate::tokens::LOCAL_OWNER;
 use crate::{AgentId, Database, StoreError, TenantCtx};
 
 /// Where an objective is.
@@ -77,7 +76,7 @@ struct ObjectiveRow {
 }
 
 const COLUMNS: &str = concat!(
-    "thread_id, agent_id, text, state, note, idle_runs, set_by IS NOT NULL AS set_by_owner, ",
+    "thread_id, agent_id, text, state, note, idle_runs, set_by_owner, ",
     iso!("updated_at"),
     " AS updated_at"
 );
@@ -141,16 +140,16 @@ impl Database {
         const ACTION: &str = "set an objective";
         let mut tx = self.begin(ctx).await?;
         let row: ObjectiveRow = sqlx::query_as(AssertSqlSafe(format!(
-            "INSERT INTO objectives (thread_id, agent_id, text, set_by) VALUES ($1, $2, $3, $4) \
+            "INSERT INTO objectives (thread_id, agent_id, text, set_by_owner) VALUES ($1, $2, $3, $4) \
              ON CONFLICT (thread_id, agent_id) DO UPDATE \
-             SET text = $3, set_by = $4, state = 'open', note = NULL, idle_runs = 0, \
+             SET text = $3, set_by_owner = $4, state = 'open', note = NULL, idle_runs = 0, \
                  updated_at = now() \
              RETURNING {COLUMNS}"
         )))
         .bind(thread.as_str())
         .bind(agent.as_str())
         .bind(clip(text))
-        .bind(by_owner.then_some(LOCAL_OWNER))
+        .bind(by_owner)
         .fetch_one(&mut *tx)
         .await
         .map_err(StoreError::query(ACTION))?;

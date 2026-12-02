@@ -34,7 +34,7 @@ use crate::artifact_sharing::ArtifactVisibility;
 use crate::machines::{MAX_PAGE, Page, iso};
 use crate::projects::ProjectId;
 use crate::threads::ThreadId;
-use crate::tokens::{LOCAL_OWNER, random_id, subject_id};
+use crate::tokens::{random_id, subject_id};
 use crate::{Database, StoreError, TenantCtx};
 
 subject_id! {
@@ -88,19 +88,18 @@ pub enum ArtifactAuthor {
 }
 
 impl ArtifactAuthor {
-    /// `agent` or `member`, as stored, and the id. The owner's id is a constant that is read by
-    /// nothing: the columns want one until they are dropped.
-    pub(crate) fn parts(&self) -> (&'static str, &str) {
+    /// `agent` or `member`, as stored, and the agent's id; the owner has none.
+    pub(crate) fn parts(&self) -> (&'static str, Option<&str>) {
         match self {
-            Self::Agent(id) => ("agent", id.as_str()),
-            Self::Owner => ("member", LOCAL_OWNER),
+            Self::Agent(id) => ("agent", Some(id.as_str())),
+            Self::Owner => ("member", None),
         }
     }
 
-    pub(crate) fn from_parts(kind: &str, id: String) -> Result<Self, StoreError> {
-        match kind {
-            "agent" => Ok(Self::Agent(AgentId::new(id))),
-            "member" => Ok(Self::Owner),
+    pub(crate) fn from_parts(kind: &str, id: Option<String>) -> Result<Self, StoreError> {
+        match (kind, id) {
+            ("agent", Some(id)) => Ok(Self::Agent(AgentId::new(id))),
+            ("member", None) => Ok(Self::Owner),
             _ => Err(StoreError::InvalidWorkspace(
                 "a stored artifact version has an unknown author",
             )),
@@ -239,7 +238,7 @@ struct Row {
 
 impl Row {
     fn into_artifact(self) -> Result<Artifact, StoreError> {
-        // A CHECK keeps exactly one of the two set, so no agent means the owner.
+        // No agent means the owner.
         let created_by = match self.created_by_agent {
             Some(agent) => ArtifactAuthor::Agent(AgentId::new(agent)),
             None => ArtifactAuthor::Owner,
@@ -257,7 +256,9 @@ impl Row {
             project: self.project_id.map(ProjectId::new),
             created_by,
             version: self.latest,
-            visibility: ArtifactVisibility::stored(&self.visibility),
+            visibility: ArtifactVisibility::parse(&self.visibility).ok_or(
+                StoreError::InvalidWorkspace("a stored artifact has an unknown visibility"),
+            )?,
             has_password: self.has_password,
             created_at: self.created_at,
             updated_at: self.updated_at,
@@ -282,7 +283,7 @@ struct VersionRow {
     content: String,
     tweaks: Option<String>,
     author_kind: String,
-    author_id: String,
+    author_id: Option<String>,
     created_at: String,
 }
 
@@ -376,9 +377,9 @@ impl Database {
         };
         let author = actor.author();
         let (kind, who) = author.parts();
-        let (account, agent) = match &author {
-            ArtifactAuthor::Owner => (Some(LOCAL_OWNER), None),
-            ArtifactAuthor::Agent(agent) => (None, Some(agent.as_str())),
+        let agent = match &author {
+            ArtifactAuthor::Owner => None,
+            ArtifactAuthor::Agent(agent) => Some(agent.as_str()),
         };
         let id = random_id("art_")?;
         // Every artifact starts `owner`: its link opens nothing, it has no password, and (on a
@@ -386,16 +387,14 @@ impl Database {
         let link = self.new_link(ctx, &id, None).await?;
         let mut tx = self.begin(ctx).await?;
         sqlx::query(
-            "INSERT INTO artifacts (id, kind, title, thread_id, project_id, created_by_account, \
-                created_by_agent, link_hash, link_envelope) \
-             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)",
+            "INSERT INTO artifacts (id, kind, title, thread_id, project_id, created_by_agent, \
+                link_hash, link_envelope) VALUES ($1, $2, $3, $4, $5, $6, $7, $8)",
         )
         .bind(&id)
         .bind(new.kind.as_str())
         .bind(&title)
         .bind(thread.as_ref().map(ThreadId::as_str))
         .bind(project.as_ref().map(ProjectId::as_str))
-        .bind(account)
         .bind(agent)
         .bind(link.as_ref().map(|l| l.hash.as_str()))
         .bind(link.as_ref().map(|l| &l.envelope))
@@ -499,18 +498,19 @@ impl Database {
         id: &ArtifactId,
     ) -> Result<Option<Vec<ArtifactVersionInfo>>, StoreError> {
         let mut tx = self.begin(ctx).await?;
-        let rows: Vec<(i32, String, String, i64, String)> = sqlx::query_as(AssertSqlSafe(format!(
-            "SELECT v.version, v.author_kind, v.author_id, length(v.content)::bigint, {} \
+        let rows: Vec<(i32, String, Option<String>, i64, String)> =
+            sqlx::query_as(AssertSqlSafe(format!(
+                "SELECT v.version, v.author_kind, v.author_id, length(v.content)::bigint, {} \
              FROM artifacts a JOIN artifact_versions v ON v.artifact_id = a.id \
              WHERE a.id = $1 AND {} ORDER BY v.version",
-            iso!("v.created_at"),
-            artifact_visible_sql("a", "$2")
-        )))
-        .bind(id.as_str())
-        .bind(actor.thread())
-        .fetch_all(&mut *tx)
-        .await
-        .map_err(StoreError::query("list an artifact's versions"))?;
+                iso!("v.created_at"),
+                artifact_visible_sql("a", "$2")
+            )))
+            .bind(id.as_str())
+            .bind(actor.thread())
+            .fetch_all(&mut *tx)
+            .await
+            .map_err(StoreError::query("list an artifact's versions"))?;
         if rows.is_empty() {
             return Ok(None);
         }

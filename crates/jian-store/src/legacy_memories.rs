@@ -9,13 +9,13 @@
 //!   origin `imported` (the conversation it came from is not known, so no recall scope hides it).
 //!   Its `legacy_id` is `<profile id>:<key>`.
 //! - A memory already past its end is not imported; a key the core does not accept is refused.
-//! - A project was the profile's; in the core it is the workspace's, made by the imported owner.
+//! - A project was the profile's; in the core it is the home's.
 //!   Which memories belonged to which project (`memory_projects`) has no place in the core, so
 //!   that table stays in the report of what was not imported.
 
 use crate::legacy::ImportOutcome;
 use crate::memories::{MAX_MEMORY_CHARS, valid_key};
-use crate::tokens::{LOCAL_OWNER, random_id};
+use crate::tokens::random_id;
 use crate::{Database, StoreError, TenantCtx};
 
 /// A row of the old `memories`. Timestamps are ISO 8601 text, as the engine reads them.
@@ -191,17 +191,15 @@ impl Database {
         let url = Some(project.repository_url.trim()).filter(|u| !u.is_empty());
         let mut tx = self.begin(ctx).await?;
         // Its repository becomes an attachment, made only with the project row: a second run adds
-        // neither. `visibility` is read by nothing and filled only until its column is dropped.
+        // neither.
         let id = random_id("prj_")?;
         let done = sqlx::query(
-            "INSERT INTO projects (id, name, visibility, created_by, created_at, updated_at, \
-                legacy_id) \
-             VALUES ($1, $2, 'workspace', $3, $4::timestamptz, $4::timestamptz, $5) \
+            "INSERT INTO projects (id, name, created_at, updated_at, legacy_id) \
+             VALUES ($1, $2, $3::timestamptz, $3::timestamptz, $4) \
              ON CONFLICT (legacy_id) DO NOTHING",
         )
         .bind(&id)
         .bind(name)
-        .bind(LOCAL_OWNER)
         .bind(&project.created_at)
         .bind(&project.id)
         .execute(&mut *tx)

@@ -1,4 +1,4 @@
-//! Making a Linear account from what a person types: the settings members read and the secret
+//! Making a Linear account from what a person types: the settings the owner reads and the secret
 //! the vault keeps.
 
 use jian_plugin_api::Secret;

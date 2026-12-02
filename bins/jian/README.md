@@ -102,7 +102,7 @@ capability-gated.
 
 ## Import from the old Jian
 
-The old Node Jian's secrets, machines and phones come over into the install's workspace. It
+The old Node Jian's secrets, machines and phones come over into the install's home. It
 only reads the old data. Everything else the old one held (conversations, agents, memories...) is
 listed with its row count and waits for the core to have a table for it.
 

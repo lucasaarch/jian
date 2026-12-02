@@ -203,12 +203,12 @@ impl MessageParts {
 /// What kind of conversation a thread is.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum ThreadKind {
-    /// One member and one agent. A pair may have many: each is a chat of its own.
+    /// The owner and one agent. A pair may have many: each is a chat of its own.
     Dm,
-    /// Members and agents together.
+    /// The owner and several agents together.
     Group,
     /// A conversation an agent has through an outside channel (a chat app, e-mail), with
-    /// people who are not members of the workspace.
+    /// people who are not the owner.
     Channel,
 }
 

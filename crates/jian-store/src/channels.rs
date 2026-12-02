@@ -10,7 +10,7 @@ use sqlx::AssertSqlSafe;
 
 use crate::agents::AgentId;
 use crate::secrets::{Secret, seal_envelope};
-use crate::tokens::{LOCAL_OWNER, random_id, subject_id};
+use crate::tokens::{random_id, subject_id};
 use crate::{Database, StoreError, TenantCtx, ThreadId};
 
 subject_id! {
@@ -156,14 +156,13 @@ impl Database {
         let id = ChannelAccountId::new(random_id("cha_")?);
         let mut tx = self.begin(ctx).await?;
         let row: Row = sqlx::query_as(AssertSqlSafe(format!(
-            "INSERT INTO channel_accounts (id, agent_id, provider, owner_address, created_by) \
-             VALUES ($1, $2, $3, $4, $5) RETURNING {COLUMNS}"
+            "INSERT INTO channel_accounts (id, agent_id, provider, owner_address) \
+             VALUES ($1, $2, $3, $4) RETURNING {COLUMNS}"
         )))
         .bind(id.as_str())
         .bind(agent.as_str())
         .bind(provider)
         .bind(owner_address)
-        .bind(LOCAL_OWNER)
         .fetch_one(&mut *tx)
         .await
         .map_err(unique_or(ACTION))?;
@@ -419,14 +418,13 @@ impl Database {
         const ACTION: &str = "import a channel account";
         let mut tx = self.begin(ctx).await?;
         let made: Option<String> = sqlx::query_scalar(
-            "INSERT INTO channel_accounts (id, agent_id, provider, owner_address, created_by, legacy_id) \
-             VALUES ($1, $2, $3, $4, $5, $6) ON CONFLICT DO NOTHING RETURNING id",
+            "INSERT INTO channel_accounts (id, agent_id, provider, owner_address, legacy_id) \
+             VALUES ($1, $2, $3, $4, $5) ON CONFLICT DO NOTHING RETURNING id",
         )
         .bind(random_id("cha_")?)
         .bind(legacy.agent.as_str())
         .bind(&legacy.provider)
         .bind(&legacy.owner_address)
-        .bind(LOCAL_OWNER)
         .bind(&legacy.legacy_id)
         .fetch_optional(&mut *tx)
         .await
@@ -474,7 +472,7 @@ impl Database {
             .bind(&person)
             .bind(legacy.agent.as_str())
             .bind(shown.unwrap_or(address))
-            .bind(LOCAL_OWNER)
+            .bind("owner")
             .bind(&legacy.provider)
             .bind(address)
             .execute(&mut *tx)

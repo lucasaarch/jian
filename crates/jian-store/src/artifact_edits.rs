@@ -49,16 +49,20 @@ async fn lock(
     let Some((kind, latest)) = row else {
         return Ok(None);
     };
-    let (content, author_kind, author_id, edit_key): (String, String, String, Option<String>) =
-        sqlx::query_as(
-            "SELECT content, author_kind, author_id, edit_key FROM artifact_versions \
+    let (content, author_kind, author_id, edit_key): (
+        String,
+        String,
+        Option<String>,
+        Option<String>,
+    ) = sqlx::query_as(
+        "SELECT content, author_kind, author_id, edit_key FROM artifact_versions \
              WHERE artifact_id = $1 AND version = $2",
-        )
-        .bind(id.as_str())
-        .bind(latest)
-        .fetch_one(&mut *tx)
-        .await
-        .map_err(StoreError::query(ACTION))?;
+    )
+    .bind(id.as_str())
+    .bind(latest)
+    .fetch_one(&mut *tx)
+    .await
+    .map_err(StoreError::query(ACTION))?;
     Ok(Some(Locked {
         kind: ArtifactKind::parse(&kind).ok_or(StoreError::InvalidWorkspace(
             "a stored artifact has an unknown kind",

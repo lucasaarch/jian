@@ -14,7 +14,7 @@ use ts_rs::TS;
 pub struct IdentityView {
     /// `whatsapp`, `telegram`, `discord`, `slack`, `teams` or `jian`.
     pub channel: String,
-    /// The provider's id for them (a number, a chat id); for `jian`, a member's account id.
+    /// The provider's id for them (a number, a chat id); for `jian`, `owner`.
     pub address: String,
     /// The name the channel showed, when known.
     pub name: Option<String>,

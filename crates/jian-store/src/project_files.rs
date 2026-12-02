@@ -25,7 +25,7 @@ use sqlx::AssertSqlSafe;
 use crate::blobs::{BlobError, BlobKey};
 use crate::machines::iso;
 use crate::projects::ProjectId;
-use crate::tokens::{LOCAL_OWNER, random_id, subject_id};
+use crate::tokens::{random_id, subject_id};
 use crate::{Database, StoreError, TenantCtx};
 
 subject_id! {
@@ -200,7 +200,7 @@ impl Database {
         blobs.put(ctx.id(), &key, bytes).await?;
         let inserted = sqlx::query_as::<_, Row>(AssertSqlSafe(format!(
             "INSERT INTO project_files (id, project_id, name, size_bytes, mime, sha256, \
-                uploaded_by, storage_key) VALUES ($1, $2, $3, $4, $5, $6, $7, $8) \
+                storage_key) VALUES ($1, $2, $3, $4, $5, $6, $7) \
              RETURNING {COLUMNS}"
         )))
         .bind(&id)
@@ -209,7 +209,6 @@ impl Database {
         .bind(i64::try_from(size).unwrap_or(i64::MAX))
         .bind(mime_of(mime))
         .bind(&sha256)
-        .bind(LOCAL_OWNER)
         .bind(key.as_str())
         .fetch_one(&mut *tx)
         .await;

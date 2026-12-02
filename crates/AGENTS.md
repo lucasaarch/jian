@@ -16,6 +16,10 @@ formatting in `rustfmt.toml`, tests-may-unwrap in `clippy.toml`, licenses and ad
   each library's typed config struct and passes it in. A library never reads configuration from
   the environment. The one exception is `jian-remote` handing the machine's own environment
   (`PATH`, `DISPLAY`, git variables) on to the commands and tools it runs for the user.
+- A home (a tenant) has one person, its owner. The gateway knows tenants and tokens (`owner`,
+  `session`, `machine`, `device`), never accounts, members, roles or invitations: who a person is
+  lives in the Cloud's control plane. Nothing is scoped to one person, so do not add per-person
+  columns, grants or visibility rules; sharing with the outside world is a public artifact link.
 - An id that crosses a crate is a newtype (`TaskId`, `ForwardId`), never a bare `String`. A state
   is an enum, not a bool.
 
@@ -67,7 +71,7 @@ data and as B on A's, and shows it finds nothing and changes nothing.
 - `jian-testkit` is the fixture: `TwoTenants::seed(&db)` gives two tenants with an owner token,
   machine, device, secret and queued job each, and `crossings()` yields (actor, victim) both ways.
   It is a dev-only crate (`publish = false`, under `[dev-dependencies]` only): never a normal
-  dependency. A kind of data the core starts storing (sandbox files, users inside a tenant) is
+  dependency. A kind of data the core starts storing (sandbox files, a new kind of token) is
   added to `Side` there, so every existing test loop covers it.
 - Examples: `jian-store/tests/isolation.rs` (role, tokens, secrets, jobs),
   `jian-server/tests/gateway/isolation.rs` (HTTP, WS, events, workers),

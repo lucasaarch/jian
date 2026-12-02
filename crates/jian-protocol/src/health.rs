@@ -3,14 +3,15 @@
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
-/// Whether this gateway offers server capabilities such as channels and connected machines.
+/// Whether this gateway offers server capabilities such as channels and connected machines. In
+/// either mode a home has one owner, and a token (not a person) opens it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[cfg_attr(feature = "ts-export", ts(export))]
 #[serde(rename_all = "snake_case")]
 pub enum GatewayMode {
-    /// A single-owner gateway hosted by the Jian desktop app.
+    /// The gateway the Jian desktop app hosts: no channels, machines or public links.
     Local,
-    /// A self-hosted or cloud gateway with server capabilities.
+    /// A self-hosted or Cloud gateway, with server capabilities.
     Server,
 }
 

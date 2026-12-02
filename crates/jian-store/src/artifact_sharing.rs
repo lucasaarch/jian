@@ -68,12 +68,6 @@ impl ArtifactVisibility {
             _ => None,
         }
     }
-
-    /// The level a stored row says. Rows from before a home had one person may still say
-    /// `members` or `workspace`: neither opened the link to anyone outside, so both are `owner`.
-    pub(crate) fn stored(text: &str) -> Self {
-        Self::parse(text).unwrap_or(Self::Owner)
-    }
 }
 
 /// How an artifact is shared, as the home's owner reads it.
@@ -426,7 +420,9 @@ impl Database {
             tenant: ctx,
             artifact: ArtifactId::new(artifact),
             token: hash,
-            visibility: ArtifactVisibility::stored(&visibility),
+            visibility: ArtifactVisibility::parse(&visibility).ok_or(
+                StoreError::InvalidWorkspace("a stored artifact has an unknown visibility"),
+            )?,
             password_hash,
         }))
     }

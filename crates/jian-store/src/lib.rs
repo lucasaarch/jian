@@ -16,8 +16,9 @@
 //! A tenant is a schema `tenant_<id>` and a role of the same name that cannot log in, owns the
 //! schema and has no right anywhere else. The platform's own data (the list of tenants) is in
 //! the schema `platform`, owned by the role `jian_platform`, which no tenant can reach. A shared
-//! Cloud gateway has many tenants; a desktop or self-hosted install has one,
-//! [`TenantId::self_hosted`].
+//! Cloud gateway has many tenants; a self-hosted install has one,
+//! [`TenantId::self_hosted`]. A tenant is a home with exactly one person, its owner, so no table
+//! records who made, changed or may see a row: the owner did, and may.
 //!
 //! There is one pool, and its user is the database's owner. Every tenant transaction starts with
 //! `SET LOCAL ROLE tenant_<id>` and `SET LOCAL search_path TO tenant_<id>` ([`Database::begin`]),
@@ -309,7 +310,7 @@ pub use threads::{
     ChannelOrigin, MAX_PARTICIPANTS, MAX_THREAD_TITLE_CHARS, NewThread, Thread, ThreadId,
 };
 pub use tokens::{
-    Authenticated, DeviceId, LOCAL_OWNER, MachineId, Subject, TokenHash, TokenKind, generate_token,
+    Authenticated, DeviceId, MachineId, Subject, TokenHash, TokenKind, generate_token,
 };
 pub use tool_loads::ToolLoad;
 pub use tool_results::{KEPT_DAYS, KEPT_PER_THREAD, MAX_KEPT_RESULT_BYTES};

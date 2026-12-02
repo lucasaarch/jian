@@ -29,7 +29,7 @@ use crate::artifact_password::is_artifact_password_hash;
 use crate::artifact_sharing::{ArtifactVisibility, well_formed};
 use crate::artifacts::tweaks_of;
 use crate::legacy::ImportOutcome;
-use crate::tokens::{LOCAL_OWNER, random_id};
+use crate::tokens::random_id;
 use crate::{Database, StoreError, TenantCtx};
 
 /// A row of the old `artifact_folders`.
@@ -138,12 +138,11 @@ impl Database {
         }
         let mut tx = self.begin(ctx).await?;
         let done = sqlx::query(
-            "INSERT INTO artifact_folders (id, name, created_by, created_at, legacy_id) \
-             VALUES ($1, $2, $3, $4::timestamptz, $5) ON CONFLICT (legacy_id) DO NOTHING",
+            "INSERT INTO artifact_folders (id, name, created_at, legacy_id) \
+             VALUES ($1, $2, $3::timestamptz, $4) ON CONFLICT (legacy_id) DO NOTHING",
         )
         .bind(random_id("afo_")?)
         .bind(name)
-        .bind(LOCAL_OWNER)
         .bind(&folder.created_at)
         .bind(&folder.id)
         .execute(&mut *tx)
@@ -246,17 +245,14 @@ impl Database {
                 .map_err(StoreError::query(ACTION))?,
             None => None,
         };
-        let (by_account, by_agent) = match &agent {
-            Some(agent) => (None, Some(agent.as_str())),
-            None => (Some(LOCAL_OWNER), None),
-        };
+        let by_agent = agent.as_deref();
         let latest = i32::try_from(versions.len()).unwrap_or(i32::MAX);
         let done = sqlx::query(
             "INSERT INTO artifacts (id, kind, title, folder_id, pinned, thread_id, project_id, \
-                created_by_account, created_by_agent, latest, created_at, updated_at, legacy_id, \
+                created_by_agent, latest, created_at, updated_at, legacy_id, \
                 visibility, link_hash, link_envelope, password_hash) \
-             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11::timestamptz, $12::timestamptz, \
-                $13, $14, $15, $16, $17) ON CONFLICT (legacy_id) DO NOTHING",
+             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10::timestamptz, $11::timestamptz, \
+                $12, $13, $14, $15, $16) ON CONFLICT (legacy_id) DO NOTHING",
         )
         .bind(&id)
         .bind(kind.as_str())
@@ -265,7 +261,6 @@ impl Database {
         .bind(artifact.pinned)
         .bind(&thread)
         .bind(&project)
-        .bind(by_account)
         .bind(by_agent)
         .bind(latest)
         .bind(&artifact.created_at)
@@ -281,8 +276,8 @@ impl Database {
         .rows_affected();
         for (at, version) in versions.iter().enumerate() {
             let (author_kind, author_id) = match (&agent, version.author.as_str()) {
-                (Some(agent), "agent") => ("agent", agent.as_str()),
-                _ => ("member", LOCAL_OWNER),
+                (Some(agent), "agent") => ("agent", Some(agent.as_str())),
+                _ => ("member", None),
             };
             sqlx::query(
                 "INSERT INTO artifact_versions (artifact_id, version, content, tweaks, \

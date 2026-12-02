@@ -44,7 +44,7 @@ export async function openHome(gatewayUrl: string, agentId: string): Promise<Thr
     request<ThreadSummary>(
       gatewayUrl,
       '/v1/threads',
-      post({ kind: 'dm', title: null, members: [], agents: [agentId] }),
+      post({ kind: 'dm', title: null, agents: [agentId] }),
     )
   );
 }

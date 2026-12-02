@@ -13,7 +13,7 @@ use sqlx::AssertSqlSafe;
 use crate::agents::clean;
 use crate::machines::{MAX_PAGE, Page, iso};
 use crate::project_repos::{ProjectRepository, repositories_of};
-use crate::tokens::{LOCAL_OWNER, random_id, subject_id};
+use crate::tokens::{random_id, subject_id};
 use crate::{Database, StoreError, TenantCtx};
 
 subject_id! {
@@ -196,10 +196,8 @@ impl Database {
         let id = random_id("prj_")?;
         let mut tx = self.begin(ctx).await?;
         sqlx::query(
-            // `visibility` and `created_by` are read by nothing; they are filled only because their
-            // columns have no default until they are dropped.
-            "INSERT INTO projects (id, name, description, instructions, icon, color, visibility, \
-                created_by) VALUES ($1, $2, $3, $4, $5, $6, 'workspace', $7)",
+            "INSERT INTO projects (id, name, description, instructions, icon, color) \
+             VALUES ($1, $2, $3, $4, $5, $6)",
         )
         .bind(&id)
         .bind(&name)
@@ -207,7 +205,6 @@ impl Database {
         .bind(&instructions)
         .bind(&icon)
         .bind(&color)
-        .bind(LOCAL_OWNER)
         .execute(&mut *tx)
         .await
         .map_err(StoreError::query(ACTION))?;

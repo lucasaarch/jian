@@ -33,7 +33,7 @@ use sqlx::AssertSqlSafe;
 use crate::machines::{MAX_PAGE, Page, iso};
 use crate::memories::at;
 use crate::threads::ThreadId;
-use crate::tokens::{LOCAL_OWNER, random_id, subject_id};
+use crate::tokens::{random_id, subject_id};
 use crate::{AgentId, Database, StoreError, TenantCtx};
 
 subject_id! {
@@ -322,13 +322,11 @@ impl Database {
             "CASE WHEN $6::bigint IS NULL THEN NULL ELSE {} END",
             at("$6")
         );
-        // `created_by` is read by nothing; it is filled only because its column has no default
-        // until it is dropped.
         let row: Row = sqlx::query_as(AssertSqlSafe(format!(
             "INSERT INTO schedules AS s (id, agent_id, thread_id, name, instruction, run_at, cron, \
-                time_zone, next_run_at, created_by) \
-             VALUES ($1, $2, $3, $4, $5, {run_at_sql}, $7, $8, {next_sql}, $9) RETURNING {COLUMNS}",
-            next_sql = at("$10"),
+                time_zone, next_run_at) \
+             VALUES ($1, $2, $3, $4, $5, {run_at_sql}, $7, $8, {next_sql}) RETURNING {COLUMNS}",
+            next_sql = at("$9"),
         )))
         .bind(&id)
         .bind(agent.as_str())
@@ -338,7 +336,6 @@ impl Database {
         .bind(run_at)
         .bind(cron)
         .bind(zone)
-        .bind(LOCAL_OWNER)
         .bind(next)
         .fetch_one(&mut *tx)
         .await

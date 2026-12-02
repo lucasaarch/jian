@@ -1,4 +1,4 @@
-//! What a Linear account keeps: its settings (shown to members, no secret) and its one vault
+//! What a Linear account keeps: its settings (no secret) and its one vault
 //! secret (the OAuth client, the tokens, the login in progress, the webhook secret).
 
 use jian_plugin_api::Secret;
@@ -12,7 +12,7 @@ pub const DEFAULT_API_BASE: &str = "https://api.linear.app";
 /// Where the person approves the sign-in.
 pub const DEFAULT_AUTH_BASE: &str = "https://linear.app";
 
-/// The settings of one workspace of Linear. Nothing secret: members read this.
+/// The settings of one workspace of Linear. Nothing secret: the owner reads this.
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Config {

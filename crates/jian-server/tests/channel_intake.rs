@@ -209,7 +209,7 @@ async fn what_a_known_person_and_the_creator_write_is_in_the_chats_thread_in_ord
     let a = &rig.tenants.a;
     let pear = agent(db, a, "pear").await;
     let acct = account(db, a, &pear).await;
-    let by = jian_store::LOCAL_OWNER;
+    let by = "owner";
     db.create_person(
         &a.ctx,
         &pear,
@@ -262,7 +262,7 @@ async fn a_blocked_person_stays_silent_and_a_person_added_without_a_message_talk
     let pear = agent(db, a, "pear").await;
     let acct = account(db, a, &pear).await;
     // Neither of them ever wrote: the creator added them.
-    let by = jian_store::LOCAL_OWNER;
+    let by = "owner";
     let friend = Identity::new("whatsapp", FRIEND);
     let foe = Identity::new("whatsapp", STRANGER);
     db.create_person(&a.ctx, &pear, "Friend", PersonRole::Known, &[friend], by)
@@ -343,7 +343,7 @@ async fn the_same_person_is_recognised_on_two_channels() {
                 Identity::new("whatsapp", FRIEND),
                 Identity::new("telegram", "77"),
             ],
-            jian_store::LOCAL_OWNER,
+            "owner",
         )
         .await
         .unwrap();
@@ -378,7 +378,7 @@ async fn a_new_identity_for_a_person_is_linked_only_when_the_creator_confirms() 
             "Ana",
             PersonRole::Known,
             &[Identity::new("whatsapp", FRIEND)],
-            jian_store::LOCAL_OWNER,
+            "owner",
         )
         .await
         .unwrap();

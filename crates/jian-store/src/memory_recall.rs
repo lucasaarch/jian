@@ -44,10 +44,8 @@ pub struct Recalled {
 /// Constants only.
 pub(crate) fn recallable(t: &str) -> String {
     let inside = format!("EXISTS (SELECT 1 FROM threads WHERE id = {t} AND kind <> 'channel')");
-    let present = format!(
-        "FROM thread_participants p WHERE p.thread_id = {t} AND p.left_at IS NULL \
-         AND p.account_id IS NULL"
-    );
+    let present =
+        format!("FROM thread_participants p WHERE p.thread_id = {t} AND p.left_at IS NULL");
     format!(
         "(m.origin_kind = 'manual' OR m.origin_thread_id = {t} \
           OR (m.origin_kind IN ('dm', 'group') AND {inside} \

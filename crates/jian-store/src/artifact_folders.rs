@@ -4,7 +4,7 @@ use sqlx::AssertSqlSafe;
 
 use crate::agents::clean;
 use crate::machines::iso;
-use crate::tokens::{LOCAL_OWNER, random_id, subject_id};
+use crate::tokens::{random_id, subject_id};
 use crate::{Database, StoreError, TenantCtx};
 
 subject_id! {
@@ -69,15 +69,12 @@ impl Database {
         if usize::try_from(count).unwrap_or(usize::MAX) >= MAX_ARTIFACT_FOLDERS {
             return Err(StoreError::Conflict("the workspace has too many folders"));
         }
-        // `created_by` is read by nothing; it is filled only because its column has no default
-        // until it is dropped.
         let row: FolderRow = sqlx::query_as(AssertSqlSafe(format!(
-            "INSERT INTO artifact_folders (id, name, created_by) VALUES ($1, $2, $3) \
+            "INSERT INTO artifact_folders (id, name) VALUES ($1, $2) \
              RETURNING {FOLDER_COLUMNS}"
         )))
         .bind(&id)
         .bind(&name)
-        .bind(LOCAL_OWNER)
         .fetch_one(&mut *tx)
         .await
         .map_err(StoreError::query(ACTION))?;

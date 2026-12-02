@@ -24,7 +24,7 @@ use sqlx::AssertSqlSafe;
 
 use crate::machines::{MAX_PAGE, iso};
 use crate::threads::ThreadId;
-use crate::tokens::{LOCAL_OWNER, random_id, subject_id};
+use crate::tokens::{random_id, subject_id};
 use crate::{AgentId, Database, StoreError, TenantCtx, TenantId};
 
 subject_id! {
@@ -66,7 +66,7 @@ impl Author {
 
     fn key(&self) -> String {
         match self {
-            Self::Owner => format!("member:{LOCAL_OWNER}"),
+            Self::Owner => "member:".to_owned(),
             Self::Agent(a) => format!("agent:{a}"),
             Self::External { id, .. } => format!("external:{id}"),
             Self::System => "system:".to_owned(),
@@ -415,28 +415,24 @@ pub(crate) async fn append(
             ));
         }
     }
-    let (account, agent, external, label) = match new.author {
-        // `author_account` is read by nothing; the owner's rows fill it only because a CHECK
-        // wants it until the column is dropped.
-        Author::Owner => (Some(LOCAL_OWNER), None, None, None),
-        Author::Agent(a) => (None, Some(a.as_str()), None, None),
-        Author::External { id, label } => (None, None, Some(id.as_str()), Some(label.as_str())),
-        Author::System => (None, None, None, None),
+    let (agent, external, label) = match new.author {
+        Author::Owner | Author::System => (None, None, None),
+        Author::Agent(a) => (Some(a.as_str()), None, None),
+        Author::External { id, label } => (None, Some(id.as_str()), Some(label.as_str())),
     };
     let id = random_id("msg_")?;
     let row: Row = sqlx::query_as(AssertSqlSafe(format!(
-        "WITH m AS (INSERT INTO messages (id, thread_id, seq, author_kind, author_account, \
+        "WITH m AS (INSERT INTO messages (id, thread_id, seq, author_kind, \
             author_agent, author_external_id, author_external_label, parts, reply_to, client_key, \
             created_at, legacy_id) \
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9::jsonb, $10, $11, \
-            COALESCE($12::timestamptz, now()), $13) RETURNING *) \
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8::jsonb, $9, $10, \
+            COALESCE($11::timestamptz, now()), $12) RETURNING *) \
          SELECT {MESSAGE_COLUMNS} FROM m"
     )))
     .bind(&id)
     .bind(new.thread.as_str())
     .bind(seq)
     .bind(new.author.kind())
-    .bind(account)
     .bind(agent)
     .bind(external)
     .bind(label)
@@ -790,7 +786,7 @@ mod tests {
     #[test]
     fn the_idempotency_key_tells_authors_apart() {
         let a = Author::Owner;
-        let b = Author::Agent(AgentId::new(LOCAL_OWNER));
+        let b = Author::Agent(AgentId::new("agt_1"));
         assert_ne!(a.key(), b.key());
     }
 }

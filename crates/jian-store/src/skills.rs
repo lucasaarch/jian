@@ -25,7 +25,7 @@
 use sqlx::PgConnection;
 
 use crate::machines::iso;
-use crate::tokens::{LOCAL_OWNER, random_id, subject_id};
+use crate::tokens::{random_id, subject_id};
 use crate::{AgentId, Database, StoreError, TenantCtx};
 
 subject_id! {
@@ -304,12 +304,10 @@ impl Database {
             return Err(StoreError::Conflict("a skill with that name exists"));
         }
         let (origin, repo, path, git_ref) = origin_columns(&draft.source);
-        // `created_by` and `updated_by` are read by nothing; they are filled only because their
-        // columns have no default until they are dropped.
         sqlx::query(
             "INSERT INTO skills (id, name, description, instructions, license, requires_tools, \
-                origin, source_repo, source_path, source_ref, created_by, updated_by) \
-             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $11)",
+                origin, source_repo, source_path, source_ref) \
+             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)",
         )
         .bind(random_id("skl_")?)
         .bind(&draft.name)
@@ -321,7 +319,6 @@ impl Database {
         .bind(repo)
         .bind(path)
         .bind(git_ref)
-        .bind(LOCAL_OWNER)
         .execute(&mut *tx)
         .await
         .map_err(StoreError::query(ACTION))?;
@@ -388,9 +385,9 @@ impl Database {
         }
         sqlx::query(
             "INSERT INTO skill_versions (skill_id, version, description, instructions, license, \
-                requires_tools, authored_by, authored_at) \
+                requires_tools, authored_at) \
              SELECT id, version, description, instructions, license, requires_tools, \
-                updated_by, updated_at FROM skills WHERE id = $1",
+                updated_at FROM skills WHERE id = $1",
         )
         .bind(held.id.as_str())
         .execute(&mut *tx)

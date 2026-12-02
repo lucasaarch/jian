@@ -173,6 +173,11 @@ async fn a_migration_changed_after_it_was_applied_is_refused_and_says_which() {
         "/migrations/platform/0013_sessions_open_a_home.sql"
     ))
     .unwrap();
+    let fourteenth = std::fs::read_to_string(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/migrations/platform/0014_drop_accounts.sql"
+    ))
+    .unwrap();
     let altered = migrator(
         server.dir.path(),
         "platform-edited",
@@ -193,6 +198,7 @@ async fn a_migration_changed_after_it_was_applied_is_refused_and_says_which() {
             ("0011_machine_minutes.sql", &eleventh),
             ("0012_public_artifact_links.sql", &twelfth),
             ("0013_sessions_open_a_home.sql", &thirteenth),
+            ("0014_drop_accounts.sql", &fourteenth),
         ],
     )
     .await;
@@ -467,6 +473,247 @@ async fn what_the_owner_decided_about_a_contact_becomes_a_person_and_a_pending_o
     assert_eq!(
         texts(&db, &alpha, "SELECT count(*)::text FROM channel_contacts").await,
         ["3"]
+    );
+    db.close().await.unwrap();
+    server.stop().await;
+}
+
+/// What a one-owner home has no use for: every table and column of people, accounts, grants and
+/// who-may-see-what.
+#[tokio::test]
+async fn migrations_drop_every_multi_user_and_account_object() {
+    const PLATFORM_TABLES: [&str; 6] = [
+        "accounts",
+        "credentials",
+        "members",
+        "invites",
+        "login_states",
+        "login_links",
+    ];
+    const TENANT_TABLES: [&str; 4] = [
+        "agent_viewers",
+        "project_viewers",
+        "member_grants",
+        "artifact_members",
+    ];
+    const TENANT_COLUMNS: [(&str, &str); 20] = [
+        ("agents", "visibility"),
+        ("agents", "created_by"),
+        ("projects", "visibility"),
+        ("projects", "created_by"),
+        ("schedules", "created_by"),
+        ("channel_accounts", "created_by"),
+        ("connector_accounts", "created_by"),
+        ("skills", "created_by"),
+        ("skills", "updated_by"),
+        ("skill_versions", "authored_by"),
+        ("artifact_folders", "created_by"),
+        ("project_files", "uploaded_by"),
+        ("attachments", "uploaded_by"),
+        ("runs", "started_by"),
+        ("messages", "author_account"),
+        ("artifacts", "created_by_account"),
+        ("artifacts", "owner_member"),
+        ("thread_participants", "account_id"),
+        ("threads", "created_by"),
+        ("objectives", "set_by"),
+    ];
+    let server = Server::start().await;
+    let db = server.connect().await;
+    db.migrate().await.unwrap();
+    tenant(&db, "alpha").await;
+    let pool = sqlx::PgPool::connect(server.url.expose()).await.unwrap();
+
+    let left_tables: Vec<String> = sqlx::query_scalar(
+        "SELECT table_schema::text || '.' || table_name::text FROM information_schema.tables \
+         WHERE (table_schema = 'platform' AND table_name = ANY($1)) \
+            OR (table_schema = 'tenant_alpha' AND table_name = ANY($2)) ORDER BY 1",
+    )
+    .bind(PLATFORM_TABLES.map(String::from).to_vec())
+    .bind(TENANT_TABLES.map(String::from).to_vec())
+    .fetch_all(&pool)
+    .await
+    .unwrap();
+    assert_eq!(left_tables, Vec::<String>::new());
+
+    let mut left_columns = Vec::new();
+    let mut columns = TENANT_COLUMNS
+        .map(|(t, c)| (format!("tenant_alpha.{t}"), c))
+        .to_vec();
+    columns.push(("platform.api_tokens".to_owned(), "account_id"));
+    for (table, column) in columns {
+        let (schema, name) = table.split_once('.').unwrap();
+        let found: Option<i32> = sqlx::query_scalar(
+            "SELECT 1 FROM information_schema.columns \
+             WHERE table_schema = $1 AND table_name = $2 AND column_name = $3",
+        )
+        .bind(schema)
+        .bind(name)
+        .bind(column)
+        .fetch_optional(&pool)
+        .await
+        .unwrap();
+        if found.is_some() {
+            left_columns.push(format!("{table}.{column}"));
+        }
+    }
+    assert_eq!(left_columns, Vec::<String>::new());
+
+    // Only the public link survives among an artifact's visibilities, and a thread's people are
+    // its agents and the outside contacts of a channel.
+    let source = sqlx::query_scalar::<_, String>(
+        "SELECT pg_get_constraintdef(c.oid) FROM pg_constraint c \
+         WHERE c.contype = 'c' \
+           AND c.conrelid IN ('tenant_alpha.artifacts'::regclass, \
+                              'tenant_alpha.thread_participants'::regclass) \
+         ORDER BY 1",
+    )
+    .fetch_all(&pool)
+    .await
+    .unwrap()
+    .join("\n");
+    assert!(
+        !source.contains("members") && !source.contains("workspace") && !source.contains("account"),
+        "{source}"
+    );
+    assert!(
+        source.contains("'owner'::text, 'external'::text"),
+        "{source}"
+    );
+    db.close().await.unwrap();
+    server.stop().await;
+}
+
+#[tokio::test]
+async fn what_a_person_column_still_said_is_kept_without_the_person() {
+    let server = Server::start().await;
+    let real = Path::new(env!("CARGO_MANIFEST_DIR")).join("migrations/tenant");
+    let mut shipped = std::fs::read_dir(&real)
+        .unwrap()
+        .map(|entry| entry.unwrap().file_name().into_string().unwrap())
+        .collect::<Vec<_>>();
+    shipped.sort();
+    let last = shipped.iter().position(|n| n.starts_with("0046_")).unwrap();
+    let before = shipped[..last]
+        .iter()
+        .map(|name| {
+            (
+                name.clone(),
+                std::fs::read_to_string(real.join(name)).unwrap(),
+            )
+        })
+        .collect::<Vec<_>>();
+    let files = before
+        .iter()
+        .map(|(name, sql)| (name.as_str(), sql.as_str()))
+        .collect::<Vec<_>>();
+    let db = database(&server, "before", &files).await;
+    db.migrate().await.unwrap();
+    let alpha = tenant(&db, "alpha").await;
+    exec(
+        &db,
+        &alpha,
+        "INSERT INTO agents (id, name, visibility, created_by) VALUES ('agt_1', 'A', 'private', 'acc_1')",
+    )
+    .await;
+    exec(
+        &db,
+        &alpha,
+        "INSERT INTO threads (id, kind, created_by) VALUES ('thr_1', 'dm', 'acc_1'), ('thr_2', 'dm', NULL)",
+    )
+    .await;
+    exec(
+        &db,
+        &alpha,
+        "INSERT INTO thread_participants (thread_id, account_id) VALUES ('thr_1', 'acc_1')",
+    )
+    .await;
+    exec(
+        &db,
+        &alpha,
+        "INSERT INTO thread_participants (thread_id, agent_id) VALUES ('thr_1', 'agt_1')",
+    )
+    .await;
+    exec(
+        &db,
+        &alpha,
+        "INSERT INTO messages (id, thread_id, seq, author_kind, author_account, parts) \
+         VALUES ('msg_1', 'thr_1', 1, 'member', 'acc_1', '[]')",
+    )
+    .await;
+    exec(
+        &db,
+        &alpha,
+        "INSERT INTO objectives (thread_id, agent_id, text, set_by) \
+         VALUES ('thr_1', 'agt_1', 'x', 'acc_1')",
+    )
+    .await;
+    exec(
+        &db,
+        &alpha,
+        "INSERT INTO artifacts (id, kind, title, created_by_account, visibility) \
+         VALUES ('art_1', 'html', 'T', 'acc_1', 'workspace')",
+    )
+    .await;
+    exec(
+        &db,
+        &alpha,
+        "INSERT INTO artifact_versions (artifact_id, version, content, author_kind, author_id) \
+         VALUES ('art_1', 1, 'c', 'member', 'acc_1')",
+    )
+    .await;
+
+    let db = db.with_migrations(Migrations::new(
+        platform_migrator().await,
+        migrator(server.dir.path(), "after", &{
+            let mut all = files.clone();
+            let new = std::fs::read_to_string(real.join(&shipped[last])).unwrap();
+            let new: &'static str = Box::leak(new.into_boxed_str());
+            let name: &'static str = Box::leak(shipped[last].clone().into_boxed_str());
+            all.push((name, new));
+            all
+        })
+        .await,
+    ));
+    let report = db.migrate().await.unwrap();
+    assert!(report.failed.is_empty(), "{:?}", report.failed);
+
+    assert_eq!(
+        texts(
+            &db,
+            &alpha,
+            "SELECT id || ':' || owner_started FROM threads ORDER BY id"
+        )
+        .await,
+        ["thr_1:true", "thr_2:false"]
+    );
+    assert_eq!(
+        texts(&db, &alpha, "SELECT set_by_owner::text FROM objectives").await,
+        ["true"]
+    );
+    // The member's participant row is gone; the agent's stays.
+    assert_eq!(
+        texts(&db, &alpha, "SELECT agent_id FROM thread_participants").await,
+        ["agt_1"]
+    );
+    assert_eq!(
+        texts(
+            &db,
+            &alpha,
+            "SELECT author_kind || ':' || author_key FROM messages"
+        )
+        .await,
+        ["member:member:"]
+    );
+    assert_eq!(
+        texts(
+            &db,
+            &alpha,
+            "SELECT visibility || ':' || (SELECT author_id IS NULL FROM artifact_versions) \
+             FROM artifacts"
+        )
+        .await,
+        ["owner:true"]
     );
     db.close().await.unwrap();
     server.stop().await;

@@ -1,76 +1,79 @@
 ---
 name: about-jian
-description: Use when asked what Jian is, who made it, where to read about it, what it costs, or how its workspaces, agents and skills fit together.
+description: Use when asked what Jian is, who made it, where to read about it, what it costs, or how its homes, agents and skills fit together.
 license: Apache-2.0
 ---
 
 # About Jian
 
-Jian is free, open-source software for running AI agents on your own computer or server. It was
-created by Lucas Larangeira and is licensed under Apache-2.0.
+Jian is free, open-source software for running AI agents. You sign in to the Jian Cloud, which
+hosts your home, or you run the gateway on your own server, the advanced path. It was created by
+Lucas Larangeira and is licensed under Apache-2.0.
 
 - Site: https://usejian.app
 - Source, issues and releases: https://github.com/lucasaarch/jian
 
 ## What it costs
 
-Nothing. There is no subscription and no hosted Jian account. The people running it pay their
-model providers directly, and a server only if they choose to run one.
+The software costs nothing. The Cloud has a Free plan; its plan, billing and usage belong to
+your account, not to a home. You pay your model providers directly, and a server only if you
+choose to run your own.
 
 ## How it is organised
 
-- A **workspace** is one installation's shared space. It has **members**, each an admin or a
-  member, and everything below belongs to the workspace rather than to one person.
-- An **agent** is a bot of the workspace with its own role, instructions, memories and
-  conversations. Agents and people talk in the same **threads**: direct chats and groups.
+- A **home** is one person's space, and it has exactly one owner. Everything below belongs to the
+  home. In the Cloud you sign in and your account opens your home; on a server you run yourself the
+  owner token does.
+- An **agent** is a bot of the home with its own role, instructions, memories and
+  conversations. The owner and the agents talk in **threads**: direct chats and groups. Outside
+  contacts reach an agent through its channels.
 - A **role** is chosen when the agent is made and never changes. The **instructions** are what the
-  people who manage the agent add over it, and they can change them at any time.
+  owner adds over it, and they can be changed at any time.
 - An agent answers with one model of one provider account. A provider has one account in use at a
   time, which the owner chooses; an agent keeps its model when that changes. The model's effort
   and, where it has one, its fast mode are chosen beside it. When the provider cannot be reached,
   the agent waits and asks again, for up to fifteen minutes, before the turn ends as failed.
 - A **memory** is kept by the agent that learned it, and those that fit what is
   said come with the turn. What was learned in a chat comes back there, and elsewhere only where
-  everyone present was in that chat; what is learned in a chat of an outside app stays in it. What a
-  person wrote for the agent in Jian is told in every conversation and changed only by people. All
-  of them are read and changed by the people who manage the agent; anyone else who sees the agent
-  reads only what may come into a conversation of theirs.
+  everyone present was in that chat; what is learned in a chat of an outside app stays in it. What
+  the owner wrote for the agent in Jian is told in every conversation and changed only by the owner.
+  The owner reads and changes all of them.
 - A **subagent** is the same agent at work on a brief in a conversation of its own, on a smaller
   model where the work is said to need less, never on one above the agent's own. In Jian what it was
-  asked and what it reported are in the chat for people to open.
-- People may attach **files** to a message in Jian, up to 10 of 25 MB each. The agent is shown images
+  asked and what it reported are in the chat to open.
+- The owner may attach **files** to a message in Jian, up to 10 of 25 MB each. The agent is shown images
   and text with the message that brings them, and later only that they were there, and reads one again
   when it needs it. Of any other file it knows the name, the type and the size.
-- An agent may put a **question** with choices to the people of a chat in Jian. Its turn ends there,
-  an open objective waits, and what they pick or write is their next message. A chat of an outside
+- An agent may put a **question** with choices to the owner in a chat in Jian. Its turn ends there,
+  an open objective waits, and what the owner picks or writes is the next message. A chat of an outside
   app has only text, so it has no such questions.
 - An agent works on the machine its gateway runs on, where that is allowed. A gateway on a server may
-  have **machines** too, the computers connected to it under Settings, Machines: an admin connects one,
-  gives it a new token or disconnects it, and every member sees them. It is then the conversation that
-  has a machine, and not the agent: the same bot may work in the cloud in one and on somebody's laptop
-  in another. In a conversation of its maker's alone it may move by itself or ask where something is to
+  have **machines** too, the computers connected to it under Settings, Machines: the owner connects one,
+  gives it a new token or disconnects it. It is then the conversation that
+  has a machine, and not the agent: the same bot may work in the cloud in one and on the owner's laptop
+  in another. In a conversation with the owner alone it may move by itself or ask where something is to
   be done. The gateway of the desktop app has no other machine than the computer it is on.
 - A conversation is **summarized** between 80% and 85% of what its model reads: the agent says when, at
   a point where nothing is half done, and if it does not it is done at 85%. A person may ask for it
   before. It is the same for every agent and nobody sets another size.
-- While an agent works, the people of a chat in Jian see what it is at, in the words it writes in
+- While an agent works, the owner sees in the chat what it is at, in the words it writes in
   `doing` with each call.
 - An agent may be **proactive**: it looks over its usual work now and then and speaks up with nobody
-  asking. It suggests, or, where its managers allow that too, it acts. How often is the same for every
+  asking. It suggests, or, where the owner allows that too, it acts. How often is the same for every
   agent and nobody sets it.
 - An agent's face is a **bot** made of parts. There are no pictures.
 - An **artifact** is a page, component, document, diagram, sheet or deck an agent makes. It opens
   beside the conversation, and all of them are under Artifacts; each keeps every version it had. What
   it draws is sealed: it fetches nothing and keeps nothing.
 - A **skill** is plain text, a `SKILL.md` file, that an agent reads when it fits the task. It
-  is not a plugin and it runs nothing by itself. The workspace keeps a library of them (up to
-  60) that members write or import from GitHub, and each agent uses the part of it that its
-  managers switched on, next to the built-in skills such as this one.
+  is not a plugin and it runs nothing by itself. The home keeps a library of them (up to
+  60) that the owner writes or imports from GitHub, and each agent uses the part of it that the
+  owner switched on, next to the built-in skills such as this one.
   One switched off under Settings, Skills is off for every agent, built-in ones too, and what was
   chosen for each is kept.
 - A **schedule** is an instruction an agent carries out at its time, once or again and again, with
-  every tool it has, in the chat of whoever made it. A person makes it, or asks the agent to in a
-  conversation that is theirs alone; what an agent does with nobody asking makes none. A gateway that
+  every tool it has, in the chat of whoever made it. The owner makes it, or asks the agent to in a
+  conversation with the owner alone; what an agent does with nobody asking makes none. A gateway that
   is off does a missed one once when it is back.
 - The desktop app goes on with its window closed: closing only hides it, and agents and schedules stop
   when it is quit, with Quit Jian in the menu bar or tray. Settings, General has Open at login. Quitting

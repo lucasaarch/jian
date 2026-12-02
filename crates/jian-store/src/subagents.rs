@@ -280,10 +280,10 @@ impl Database {
             .ok_or(StoreError::Vanished)?
             == ThreadKind::Channel.as_str();
         sqlx::query(
-            "INSERT INTO threads (id, kind, title, created_by, origin_agent_id, origin_channel, \
+            "INSERT INTO threads (id, kind, title, owner_started, origin_agent_id, origin_channel, \
                                   origin_external_id) \
              VALUES ($1, CASE WHEN $5 THEN 'channel' ELSE 'group' END, $2, \
-                     (SELECT created_by FROM threads WHERE id = $3), \
+                     (SELECT owner_started FROM threads WHERE id = $3), \
                      CASE WHEN $5 THEN $4 END, CASE WHEN $5 THEN 'subagent' END, \
                      CASE WHEN $5 THEN $1 END)",
         )

@@ -30,7 +30,7 @@ use crate::runs::{ACTIVE, RUN_COLUMNS, Run, RunOrigin, RunRow};
 use crate::schedules::ScheduleId;
 use crate::threads::{ThreadId, Who, insert_participant};
 use crate::tokens::random_id;
-use crate::{AgentId, Database, LOCAL_OWNER, StoreError, TenantCtx};
+use crate::{AgentId, Database, StoreError, TenantCtx};
 use jian_core::ThreadKind;
 
 /// The most firings one tick dispatches for one tenant; the rest wait for the next tick.
@@ -176,9 +176,8 @@ impl Database {
         thread: &ThreadId,
     ) -> Result<bool, StoreError> {
         let mut tx = self.begin(ctx).await?;
-        // `created_by` holds only the owner now, so being set is what it says.
         let started: Option<bool> = sqlx::query_scalar(
-            "SELECT created_by IS NOT NULL FROM threads WHERE id = $1 AND kind <> 'channel'",
+            "SELECT owner_started FROM threads WHERE id = $1 AND kind <> 'channel'",
         )
         .bind(thread.as_str())
         .fetch_optional(&mut *tx)
@@ -221,14 +220,15 @@ impl Database {
             return Ok(Some(id));
         }
         let id = random_id("thr_")?;
-        sqlx::query("INSERT INTO threads (id, kind, title, created_by) VALUES ($1, $2, $3, $4)")
-            .bind(&id)
-            .bind(ThreadKind::Dm.as_str())
-            .bind(None::<&str>)
-            .bind(LOCAL_OWNER)
-            .execute(&mut *tx)
-            .await
-            .map_err(StoreError::query(ACTION))?;
+        sqlx::query(
+            "INSERT INTO threads (id, kind, title, owner_started) VALUES ($1, $2, $3, true)",
+        )
+        .bind(&id)
+        .bind(ThreadKind::Dm.as_str())
+        .bind(None::<&str>)
+        .execute(&mut *tx)
+        .await
+        .map_err(StoreError::query(ACTION))?;
         insert_participant(&mut tx, &id, &Who::Agent(agent.clone())).await?;
         tx.commit().await.map_err(StoreError::query(ACTION))?;
         Ok(Some(ThreadId::new(id)))

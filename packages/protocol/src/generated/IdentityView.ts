@@ -9,7 +9,7 @@ export type IdentityView = {
  */
 channel: string, 
 /**
- * The provider's id for them (a number, a chat id); for `jian`, a member's account id.
+ * The provider's id for them (a number, a chat id); for `jian`, `owner`.
  */
 address: string, 
 /**
