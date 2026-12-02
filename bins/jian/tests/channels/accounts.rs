@@ -15,6 +15,16 @@ use serde_json::{Value, json};
 
 use super::support::Gateway;
 
+/// The registry leaves out a channel whose name is ill-formed, without a word, so a channel of
+/// this build that went missing would show nowhere else.
+#[test]
+fn every_channel_of_this_build_is_in_the_registry() {
+    assert_eq!(
+        jian::channels::registry(None).names(),
+        ["discord", "slack", "telegram", "whatsapp"]
+    );
+}
+
 #[tokio::test]
 async fn each_channel_takes_the_credential_it_declares() {
     let gateway = Gateway::start(jian::channels::registry(None), Settings::default()).await;

@@ -312,8 +312,11 @@ where
         chat.push_through(url.clone());
     }
     let ticking = CancellationToken::new();
-    let plugins = jian_server::Plugins::new(crate::plugins::builtin_plugins())
-        .refreshing(database, ticking.clone());
+    let registry = crate::plugins::builtin_plugins();
+    for (plugin, why) in registry.rejected() {
+        tracing::warn!(%plugin, %why, "a built-in plugin was rejected and is not available");
+    }
+    let plugins = jian_server::Plugins::new(registry).refreshing(database, ticking.clone());
     let runner = JobRunner::start(
         database.clone(),
         keeper.instance().clone(),

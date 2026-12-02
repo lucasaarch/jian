@@ -130,6 +130,8 @@ mod skills;
 mod slots;
 mod subagents;
 mod summary;
+#[cfg(feature = "test-support")]
+pub mod testing;
 #[cfg(feature = "machines")]
 mod thread_machine;
 mod thread_messages;

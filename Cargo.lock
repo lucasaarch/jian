@@ -3086,6 +3086,7 @@ dependencies = [
  "jian-protocol",
  "jian-remote",
  "jian-runtime",
+ "jian-server",
  "jian-skills",
  "jian-store",
  "jian-testkit",

@@ -71,17 +71,14 @@ async fn the_per_provider_links_and_claims_are_copied_into_the_generic_tables() 
             "INSERT INTO github_threads (thread_id, account_id, agent_id, repo, kind, number) \
              VALUES ('{t1}', '{gh}', '{agent}', 'acme/web', 'pull', 7), \
                     ('{t2}', '{gh}', '{agent}', 'acme/web', 'issue', 3)",
-            gh = gh,
         ),
         format!(
             "INSERT INTO linear_threads (thread_id, account_id, agent_id, issue_id, identifier) \
              VALUES ('{t3}', '{ln}', '{agent}', 'iss-1', 'ENG-12')",
-            ln = ln,
         ),
         format!(
             "INSERT INTO github_reviews (account_id, repo, pull_number, head_sha, agent_id) \
              VALUES ('{gh}', 'acme/web', 7, 'a1b2c3d', '{agent}')",
-            gh = gh,
         ),
     ];
     for sql in rows {

@@ -181,20 +181,21 @@ pub(crate) async fn callback(
     };
     let kept = stored.split_once('|');
     let matches = kept.is_some_and(|(_, kept)| same_state(kept, state));
+    // A stamp in the future is as unusable as one that ran out: only `0..=TTL` is fresh.
     let fresh = kept
         .and_then(|(created, _)| created.parse::<i64>().ok())
-        .is_some_and(|created| now_ms().saturating_sub(created) <= STATE_TTL_MS);
+        .is_some_and(|created| (0..=STATE_TTL_MS).contains(&now_ms().saturating_sub(created)));
+    if !fresh {
+        // A state that is no use any more goes whatever is presented, so a wrong guess does not
+        // leave it lying in the session.
+        spend(&app, &ctx, &account_id).await?;
+        return Err(not_found("connect state"));
+    }
     if !matches {
         return Err(not_found("connect state"));
     }
-    // One time: whatever comes next, this state is spent, and so is one that has expired.
-    app.db
-        .delete_channel_session(&ctx, &account_id, STATE_KEY)
-        .await
-        .map_err(|error| failure(&error))?;
-    if !fresh {
-        return Err(not_found("connect state"));
-    }
+    // One time: whatever comes next, this state is spent.
+    spend(&app, &ctx, &account_id).await?;
     if query.error.is_some() {
         return Err(refuse(
             StatusCode::BAD_REQUEST,
@@ -257,4 +258,16 @@ fn same_state(expected: &str, provided: &str) -> bool {
         expected_signature.as_ref(),
     )
     .is_ok()
+}
+
+/// Deletes the account's kept connect state.
+async fn spend(
+    app: &AppState,
+    ctx: &jian_store::TenantCtx,
+    account: &ChannelAccountId,
+) -> Result<(), Refusal> {
+    app.db
+        .delete_channel_session(ctx, account, STATE_KEY)
+        .await
+        .map_err(|error| failure(&error))
 }

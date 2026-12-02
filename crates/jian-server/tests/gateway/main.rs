@@ -50,7 +50,6 @@ mod send;
 mod sessions;
 mod skills;
 mod slots;
-mod support;
 mod threads;
 mod usage;
 mod wake;
@@ -58,6 +57,7 @@ mod wake;
 use std::time::Duration;
 
 use jian_protocol::client::{ClientRequest, ErrorCode, Topic};
+use jian_server::testing as support;
 use jian_server::{Limit, Settings};
 use support::{Client, Gateway, http_get};
 

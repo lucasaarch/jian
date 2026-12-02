@@ -345,6 +345,10 @@ impl Group {
             }
             tokio::time::sleep(Duration::from_millis(10)).await;
         }
+        tracing::warn!(
+            pid = pid.as_raw_nonzero().get(),
+            "a git command's process group was still there a second after it was killed"
+        );
     }
 }
 

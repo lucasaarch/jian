@@ -16,6 +16,17 @@ web-panel = ["dep:include_dir", "dep:mime_guess"]
 plugin-webhooks = ["jian-plugin-api/webhook-routes"]
 channel-webhooks = ["channels"]
 multi-tenant = []
+# The gateway harness (`testing`) that this crate's own tests and the tests of `jian`, which
+# composes the real plugins and channels, both run on. It is a feature of this crate so its
+# `cfg(feature = ..)` follows this crate's features, whoever includes it.
+test-support = [
+    "dep:jian-remote",
+    "dep:jian-testkit",
+    "dep:tokio-tungstenite",
+    "jian-channel-api/fake",
+    "tokio/io-util",
+    "tokio/net",
+]
 # Computers that run Jian Remote and connect here. A gateway on somebody's desk is reached by none.
 machines = ["jian-exec/machines", "jian-runtime/machines"]
 # The screen of the computer the gateway is on, for the agents: it has to be in front of somebody.
@@ -59,6 +70,8 @@ jian-remote = { workspace = true, optional = true }
 jian-runtime.workspace = true
 jian-skills.workspace = true
 jian-store.workspace = true
+# Only for the `test-support` harness; the tests-only rule holds for every other build.
+jian-testkit = { workspace = true, optional = true }
 mime_guess = { workspace = true, optional = true }
 reqwest.workspace = true
 ring.workspace = true
@@ -72,12 +85,14 @@ tower-http.workspace = true
 serde_json = { workspace = true, features = ["float_roundtrip"] }
 thiserror.workspace = true
 tokio = { workspace = true, features = ["sync", "time"] }
+tokio-tungstenite = { workspace = true, optional = true }
 tokio-util.workspace = true
 tracing.workspace = true
 url.workspace = true
 zip.workspace = true
 
 [dev-dependencies]
+jian-server = { workspace = true, features = ["test-support"] }
 jian-channel-api = { workspace = true, features = ["fake"] }
 jian-plugin-echo.workspace = true
 jian-remote.workspace = true

@@ -15,6 +15,12 @@ fn the_registry_carries_the_three_plugins() {
     }
 }
 
+/// The binary warns at boot about a plugin the registry rejects; a built-in one must never be.
+#[test]
+fn no_built_in_plugin_is_rejected() {
+    assert_eq!(builtin_plugins().rejected(), &[] as &[(String, String)]);
+}
+
 /// A command server runs a program on the gateway's machine, which only the editions with the
 /// `mcp-stdio` capability have.
 #[cfg(not(feature = "mcp-stdio"))]

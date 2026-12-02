@@ -351,9 +351,9 @@ async fn deliver_in_thread(
 
 /// `POST /v1/plugins/{plugin}/actions/{action}`: sends something about an item to an agent. 404
 /// for a plugin or action it does not have, and for an account or agent the home does not have;
-/// 400 for an item of a kind the action is not for (or one it cannot open a thread about), a missing agent when the action needs one, or
-/// an agent the account does not reach; 502 when the plugin cannot do it (the item is not open,
-/// the service does not answer).
+/// 400 for an item of a kind the action is not for (or one it cannot open a thread about), a
+/// missing agent when the action needs one, or an agent the account does not reach; 502 when the
+/// plugin cannot do it (the item is not open, the service does not answer).
 pub(crate) async fn run_action(
     State(app): State<AppState>,
     principal: Principal,

@@ -322,3 +322,103 @@ async fn an_expired_connect_state_is_refused_and_spent() {
     assert!(linked.provider_address.is_none());
     gateway.stop().await;
 }
+
+/// The kept state in a form `stored` makes of the real one and the time now, in milliseconds,
+/// then the callback with `presented` made of the real one: the answer, and whether the state is
+/// still kept.
+async fn call_back_with(
+    stored: impl FnOnce(&str, u128) -> String,
+    presented: impl FnOnce(&str) -> String,
+) -> (u16, bool) {
+    let (gateway, tenants) = start(jian_server::Settings::default()).await;
+    register(&gateway);
+    let admin = tenants.a.session.as_str();
+    let id = account(&gateway, admin, CONNECTING).await;
+    let (_, started) = call(
+        &gateway,
+        "POST",
+        &format!("/v1/channels/{id}/connect"),
+        admin,
+        None,
+    )
+    .await;
+    let state = state_of(started["openUrl"].as_str().unwrap());
+    let account_id = ChannelAccountId::new(&id);
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap()
+        .as_millis();
+    let kept = stored(&state, now);
+    gateway
+        .db
+        .put_channel_session(
+            &tenants.a.ctx,
+            &account_id,
+            "connect_state",
+            kept.as_bytes(),
+        )
+        .await
+        .unwrap();
+    let (status, _) = callback(
+        &gateway,
+        CONNECTING,
+        &format!("code=good&state={}", presented(&state)),
+    )
+    .await;
+    let still_kept = gateway
+        .db
+        .channel_session(&tenants.a.ctx, &account_id, "connect_state")
+        .await
+        .unwrap()
+        .is_some();
+    gateway.state.channels.shutdown().await;
+    gateway.stop().await;
+    (status, still_kept)
+}
+
+/// A wrong state with the right account and tenant in front of it.
+fn wrong(state: &str) -> String {
+    format!("{}x", &state[..state.len() - 1])
+}
+
+#[tokio::test]
+async fn an_expired_state_is_deleted_even_when_a_wrong_one_is_presented() {
+    let (status, kept) = call_back_with(
+        |state, now| format!("{}|{state}", now - 11 * 60 * 1000),
+        wrong,
+    )
+    .await;
+    assert_eq!(status, 404);
+    assert!(!kept);
+}
+
+#[tokio::test]
+async fn a_fresh_state_survives_a_wrong_guess() {
+    let (status, kept) = call_back_with(|state, now| format!("{now}|{state}"), wrong).await;
+    assert_eq!(status, 404);
+    assert!(kept, "a wrong state must not burn the right one");
+}
+
+#[tokio::test]
+async fn a_state_stamped_in_the_future_is_refused_and_spent() {
+    let (status, kept) = call_back_with(
+        |state, now| format!("{}|{state}", now + 60 * 1000),
+        str::to_owned,
+    )
+    .await;
+    assert_eq!(status, 404);
+    assert!(!kept);
+}
+
+#[tokio::test]
+async fn a_malformed_kept_state_is_refused_and_spent() {
+    // A stamp that is no number, and a value with no `|` at all.
+    for stored in [
+        (|state: &str, _| format!("soon|{state}")) as fn(&str, u128) -> String,
+        |state, _| state.to_owned(),
+    ] {
+        let (status, kept) = call_back_with(stored, str::to_owned).await;
+        assert_eq!(status, 404);
+        assert!(!kept);
+    }
+}
