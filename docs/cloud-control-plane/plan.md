@@ -17,7 +17,7 @@
 - Rust 1.99.1 is pinned. Rules in `AGENTS.md`, `crates/AGENTS.md`, `crates/CLAUDE.md`: modules near 400 lines; `foo.rs` beside `foo/`, never `mod.rs`; `///` on every `pub` item; no `unwrap`/`expect`/`panic!` outside tests; one `thiserror` enum per crate; `anyhow` only in `bins/`; libraries never read the environment; secrets only through the vault and `jian_store::secrets::Secret`, never logged.
 - **Standard gate** (every task ends with it, on the crates the task touched, plus the workspace check):
   - `cargo nextest run --locked -p <crates>`
-  - `cargo clippy -p <crates> --all-targets --locked -- -D warnings` for the default build, with `--features local`, and with `--no-default-features --features cloud`
+  - `cargo clippy -p <crates> --all-targets --locked -- -D warnings` for the default build and with `--no-default-features --features cloud` (the `local` edition was removed with the embedded desktop gateway)
   - `cargo fmt --all --check`
   - `cargo check --workspace --all-targets --locked`
   - `make protocol-check` when `crates/jian-protocol` changed (it regenerates `packages/protocol` with `cargo test -p jian-protocol --features ts-export`, fails on any diff or untracked file, then runs `tsc`).
