@@ -36,6 +36,7 @@ mod plugin_webhook;
 mod projects;
 mod provider_leaks;
 mod providers;
+mod relay;
 mod runs;
 mod schedules;
 mod send;

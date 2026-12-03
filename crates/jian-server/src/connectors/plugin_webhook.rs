@@ -133,10 +133,12 @@ pub async fn deliver(
     let plugin = plugins
         .plugin(&delivery.plugin)
         .ok_or(DeliverError::UnknownPlugin)?;
-    let ctx = db
-        .tenant(tenant.clone())
-        .await
-        .map_err(|_| DeliverError::UnknownTenant)?;
+    // Only a tenant that is not here is unknown: a store that failed, or a tenant whose schema this
+    // build does not serve, is worth asking again (the relay sends the event again).
+    let ctx = db.tenant(tenant.clone()).await.map_err(|e| match e {
+        jian_store::StoreError::TenantNotFound(_) => DeliverError::UnknownTenant,
+        other => DeliverError::Store(other.to_string()),
+    })?;
     let request = WebhookRequest {
         path: String::new(),
         headers: kept_headers(delivery.headers),
@@ -229,6 +231,7 @@ impl PluginWebhookHandler {
             http,
             allow_internal,
             registry: self.plugins.registry(),
+            relay: self.plugins.relay(),
             held: None,
         };
         let context = AccountContext::new(&host, &account, plugin.permissions());

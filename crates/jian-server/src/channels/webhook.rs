@@ -5,7 +5,7 @@
 //! only the headers it declared reach it. What it accepts is queued once per account linked at
 //! the delivery's address, in every tenant that has one, so the slot owner of each tenant hands
 //! it to that account's channel. A delivery nobody has an account for is acknowledged and
-//! dropped.
+//! dropped. A delivery the relay forwards names its tenant, and is queued there only ([`queue`]).
 
 use axum::Json;
 use axum::body::Bytes;
@@ -13,8 +13,10 @@ use axum::extract::{Path, State};
 use axum::http::{HeaderMap, StatusCode};
 use axum::response::{IntoResponse, Response};
 use futures_util::future::BoxFuture;
-use jian_channel_api::{ChannelError, MAX_WEBHOOK_BODY, WebhookOutcome, WebhookRequest};
-use jian_store::{ChannelAccountId, ChannelStatus, NewJob};
+use jian_channel_api::{
+    ChannelError, MAX_WEBHOOK_BODY, WebhookDelivery, WebhookOutcome, WebhookRequest,
+};
+use jian_store::{ChannelAccountId, ChannelStatus, Database, NewJob, StoreError, TenantCtx};
 use serde_json::{Value, json};
 
 use crate::AppState;
@@ -83,31 +85,40 @@ pub(crate) async fn receive(
         WebhookOutcome::Ignore => return Ok(StatusCode::NO_CONTENT.into_response()),
         WebhookOutcome::Deliver(delivery) => delivery,
     };
-    let body = String::from_utf8_lossy(&delivery.body).into_owned();
     for tenant in app.db.list_tenants().await.map_err(|e| internal(&e))? {
         let ctx = app.db.tenant(tenant).await.map_err(|e| internal(&e))?;
-        let accounts = app
-            .db
-            .channel_accounts_by_address(&ctx, &kind, &delivery.address)
+        queue(&app.db, &ctx, &kind, &delivery)
             .await
             .map_err(|e| internal(&e))?;
-        for account in accounts {
-            let job = NewJob::new(
-                CHANNEL_WEBHOOK_KIND,
-                json!({
-                    "accountId": account.id.as_str(),
-                    "address": delivery.address,
-                    "body": body,
-                }),
-            )
-            .idempotent(format!("{kind}:{}:{}", delivery.dedup, account.id));
-            app.db
-                .enqueue_job(&ctx, job)
-                .await
-                .map_err(|e| internal(&e))?;
-        }
     }
     Ok(StatusCode::ACCEPTED.into_response())
+}
+
+/// Queues `delivery` once for each account of the `kind` channel linked at its address in the
+/// tenant `ctx`, keyed `{kind}:{dedup}:{account}` so a repeat queues nothing new.
+pub(crate) async fn queue(
+    db: &Database,
+    ctx: &TenantCtx,
+    kind: &str,
+    delivery: &WebhookDelivery,
+) -> Result<(), StoreError> {
+    let body = String::from_utf8_lossy(&delivery.body).into_owned();
+    for account in db
+        .channel_accounts_by_address(ctx, kind, &delivery.address)
+        .await?
+    {
+        let job = NewJob::new(
+            CHANNEL_WEBHOOK_KIND,
+            json!({
+                "accountId": account.id.as_str(),
+                "address": delivery.address,
+                "body": body,
+            }),
+        )
+        .idempotent(format!("{kind}:{}:{}", delivery.dedup, account.id));
+        db.enqueue_job(ctx, job).await?;
+    }
+    Ok(())
 }
 
 /// Hands queued deliveries to their account's channel on the slot owner.

@@ -52,7 +52,8 @@
 //! One folder per domain (`agents`, `artifacts`, `channels`, `connectors`, `events`, `http`, `llm`,
 //! `machines`, `people`, `projects`, `runs`, `schedules`, `skills`, `threads`), each with the
 //! routes it serves in its own `routes()`; `http::router` only merges them. [`ROUTES`] lists them
-//! all by hand, so a route that is added without a line there fails a test.
+//! all by hand, so a route that is added without a line there fails a test. `relay` serves no
+//! route: it is the gateway's side of the Jian relay, its calls and its outbound link.
 //!
 //! # What is behind a trait
 //!
@@ -70,6 +71,7 @@ mod llm;
 mod machines;
 mod people;
 mod projects;
+mod relay;
 mod runs;
 mod schedules;
 mod settings;
@@ -114,6 +116,7 @@ pub use machines::browser_tools::{BrowserRenderer, browser_policy, browser_tools
 pub use machines::exec::AgentMachines;
 pub use machines::hub::{DispatchError, HubCommand, MachineHub};
 pub use people::tools::{TELL_CREATOR, people_tools, stranger_tools};
+pub use relay::{LinkEnd, RelayClient, RelayConfig, RelayError, run_link};
 pub use runs::auto_continue::MAX_IDLE_CONTINUATIONS;
 pub use runs::compact_job::{Model, ModelSource, ThreadCompactor};
 pub use runs::run_job::{AgentRunner, RUN_KIND};

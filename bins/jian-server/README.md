@@ -106,6 +106,21 @@ links and callbacks.
 This reference describes the self-hosted profile unless a route or flag is identified as
 edition-specific.
 
+## The relay
+
+A Jian relay holds the official app of a provider (its secrets and its webhook) for gateways
+that have none of their own. Point the gateway at one with `--relay-url` / `JIAN_RELAY_URL` and
+`--relay-key` / `JIAN_RELAY_KEY`, the key the relay issued for this deployment; set both or
+neither. The URL is `https`, or `http` on a loopback address only, since the key travels with
+every call. Both editions take it.
+
+With a relay, the gateway keeps one WebSocket open to it (`/v1/link`) and dials again with a
+growing delay when it drops. Each event the relay delivers becomes a job, and the gateway acks it
+only once the job is queued, so an event lost on the way comes back. If the relay closes the link
+because the key was revoked, the gateway logs it and stops dialling until it is restarted with
+another key. Without a relay the gateway runs as usual; a connect that needs one is refused with
+`503 not_configured`.
+
 ## Import from the old Jian
 
 The old Node Jian's secrets, machines and phones come over into the install's home. It

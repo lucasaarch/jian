@@ -50,7 +50,7 @@ pub use connect::{
 pub use error::{HostError, PluginError, ToolError};
 pub use host::{
     AccountContext, AgentEvent, HttpRequest, HttpResponse, ItemRef, MAX_ITEM_ID_CHARS,
-    MAX_ITEM_KIND_CHARS, PluginHost, SecretChange,
+    MAX_ITEM_KIND_CHARS, PluginHost, RelayCall, SecretChange,
 };
 pub use item::{ActionDef, ActionOutcome, ActionRequest, ItemInfo};
 pub use machine::{MACHINE_CHECK_KEY, MachineCommand};

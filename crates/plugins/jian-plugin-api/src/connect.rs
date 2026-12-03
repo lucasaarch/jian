@@ -10,7 +10,7 @@ use serde_json::Value;
 
 use crate::account::{AccountId, AccountRef};
 use crate::error::{HostError, PluginError};
-use crate::host::{HttpRequest, HttpResponse};
+use crate::host::{HttpRequest, HttpResponse, RelayCall};
 use crate::plugin::Permission;
 use crate::secret::Secret;
 
@@ -134,6 +134,13 @@ pub trait ConnectHost: Send + Sync {
             ))
         })
     }
+
+    /// Makes a call to the Jian relay and answers its JSON (see
+    /// [`PluginHost::relay`](crate::PluginHost::relay)). The default has no relay: it fails closed
+    /// with [`HostError::RelayNotConfigured`].
+    fn relay(&self, _call: RelayCall) -> BoxFuture<'_, Result<Value, HostError>> {
+        Box::pin(async { Err(HostError::RelayNotConfigured) })
+    }
 }
 
 /// The doors a plugin may use while connecting: the host's, narrowed to the plugin's declared
@@ -191,5 +198,11 @@ impl<'a> ConnectContext<'a> {
     pub async fn http(&self, request: HttpRequest) -> Result<HttpResponse, PluginError> {
         self.allow(Permission::Http)?;
         Ok(self.host.http(request).await?)
+    }
+
+    /// Calls the Jian relay: a sign-in's start or exchange. Needs [`Permission::Relay`].
+    pub async fn relay(&self, call: RelayCall) -> Result<Value, PluginError> {
+        self.allow(Permission::Relay)?;
+        Ok(self.host.relay(call).await?)
     }
 }

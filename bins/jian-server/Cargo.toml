@@ -50,11 +50,16 @@ base64.workspace = true
 jian-channel-api = { workspace = true, features = ["fake"] }
 reqwest.workspace = true
 ring.workspace = true
+rustls.workspace = true
+sqlx.workspace = true
 whatsapp-rust.workspace = true
 jian-core.workspace = true
 jian-llm.workspace = true
 jian-plugin-echo.workspace = true
 jian-protocol.workspace = true
+# The link is tested against the real relay (`tests/relay_link.rs`), which the server crate itself
+# must not depend on.
+jian-relay.workspace = true
 jian-remote.workspace = true
 jian-skills.workspace = true
 jian-testkit.workspace = true
