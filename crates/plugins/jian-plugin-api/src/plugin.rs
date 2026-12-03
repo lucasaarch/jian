@@ -32,6 +32,9 @@ pub enum Permission {
     Accounts,
     /// Take one-time claims, so work happens once however often the service repeats itself.
     Claims,
+    /// Call the Jian relay for the plugin's own provider (a sign-in, a token). The host adds the
+    /// relay key; the plugin never sees it.
+    Relay,
 }
 
 /// How far an account is ready for a run: what [`Plugin::prepare`] would still do.

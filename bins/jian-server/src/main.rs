@@ -7,6 +7,7 @@
 #![allow(clippy::print_stdout)]
 
 mod import_cli;
+mod relay_flags;
 mod shutdown;
 mod slack_flags;
 
@@ -122,6 +123,9 @@ struct Cli {
 
     #[command(flatten)]
     slack: slack_flags::SlackFlags,
+
+    #[command(flatten)]
+    relay: relay_flags::RelayFlags,
 
     #[command(flatten)]
     browser: browser_flags::BrowserFlags,
@@ -242,6 +246,7 @@ async fn run() -> anyhow::Result<()> {
         ..Settings::default()
     };
     let channels = jian_server_bin::channels::registry(cli.slack.config(cli.public_url.as_ref())?);
+    let relay = cli.relay.config()?;
     let source = cli.database_source()?;
     let data_dir = cli.data_dir()?;
     let (owner, owner_source) = owner_token::resolve(cli.api_token.as_deref(), &data_dir)
@@ -282,7 +287,11 @@ async fn run() -> anyhow::Result<()> {
                     &addr,
                     &database,
                     &owner_source,
-                    lifecycle::Wiring { settings, channels },
+                    lifecycle::Wiring {
+                        settings,
+                        channels,
+                        relay,
+                    },
                     &data_dir,
                     &cli.browser,
                     shutdown.wait(),

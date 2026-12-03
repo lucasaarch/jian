@@ -3172,6 +3172,7 @@ dependencies = [
  "tower-http",
  "tracing",
  "url",
+ "webpki-roots 1.0.12",
  "zip",
 ]
 
@@ -3201,6 +3202,7 @@ dependencies = [
  "jian-plugin-linear",
  "jian-plugin-mcp",
  "jian-protocol",
+ "jian-relay",
  "jian-remote",
  "jian-server",
  "jian-skills",
@@ -3209,7 +3211,9 @@ dependencies = [
  "jiff 1.0.3",
  "reqwest",
  "ring",
+ "rustls",
  "serde_json",
+ "sqlx",
  "tempfile",
  "tokio",
  "tokio-tungstenite",

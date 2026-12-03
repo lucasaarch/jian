@@ -20,7 +20,7 @@ use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use futures_util::future::BoxFuture;
 use jian_plugin_api::{
     AccountId, ConnectContext, ConnectFinish, ConnectHost, ConnectStart, HostError, HttpRequest,
-    HttpResponse, NewAccount, PendingConnect, Plugin, PluginError,
+    HttpResponse, NewAccount, PendingConnect, Plugin, PluginError, RelayCall,
 };
 use jian_protocol::connectors::{
     ConnectFinishRequest, ConnectStartRequest, ConnectStartedView, ConnectorAccountView,
@@ -30,6 +30,7 @@ use jian_store::{
     AgentId, ConnectorAccount, ConnectorAccountId, ConnectorScope, Database,
     MAX_CONNECTOR_NAME_CHARS, NewConnectorAccount, NewPendingConnect, TenantCtx,
 };
+use serde_json::Value;
 use url::Url;
 
 use crate::connectors::accounts::view_of;
@@ -55,6 +56,7 @@ pub(crate) struct ServerConnect<'a> {
     scope: ConnectorScope,
     http: &'a reqwest::Client,
     allow_internal: bool,
+    relay: &'a crate::RelayClient,
     /// What `finish` took from the store, for the plugin to recall once.
     taken: Mutex<Option<jian_store::PendingConnect>>,
 }
@@ -187,6 +189,10 @@ impl ConnectHost for ServerConnect<'_> {
             Ok(())
         })
     }
+
+    fn relay(&self, call: RelayCall) -> BoxFuture<'_, Result<Value, HostError>> {
+        Box::pin(self.relay.plugin_call(self.plugin, self.ctx.id(), call))
+    }
 }
 
 impl ServerConnect<'_> {
@@ -251,6 +257,14 @@ fn plugin_failure(error: &PluginError) -> Refusal {
         PluginError::Host(HostError::Refused(why)) => {
             refuse(StatusCode::BAD_REQUEST, "refused", why)
         }
+        PluginError::Host(HostError::RelayNotConfigured) => refuse(
+            StatusCode::SERVICE_UNAVAILABLE,
+            "not_configured",
+            "relay not configured",
+        ),
+        PluginError::Host(HostError::RelayRefused { message, .. }) => {
+            refuse(StatusCode::BAD_REQUEST, "refused", message)
+        }
         other => {
             tracing::warn!(%other, "a plugin failed to connect an account");
             refuse(
@@ -309,6 +323,7 @@ pub(crate) async fn start(
         },
         http,
         allow_internal,
+        relay: app.plugins.relay(),
         taken: Mutex::new(None),
     };
     let connect = ConnectContext::new(&host, plugin.permissions());
@@ -363,6 +378,7 @@ pub(crate) async fn finish(
             }),
         http,
         allow_internal,
+        relay: app.plugins.relay(),
         taken: Mutex::new(Some(pending)),
     };
     let connect = ConnectContext::new(&host, plugin.permissions());

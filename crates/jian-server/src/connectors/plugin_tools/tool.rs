@@ -57,6 +57,7 @@ pub(super) struct PluginTool {
     pub(super) http: reqwest::Client,
     pub(super) allow_internal: bool,
     pub(super) registry: PluginRegistry,
+    pub(super) relay: crate::RelayClient,
 }
 
 impl Tool for PluginTool {
@@ -112,6 +113,7 @@ impl Tool for PluginTool {
                 http: &self.http,
                 allow_internal: self.allow_internal,
                 registry: &self.registry,
+                relay: &self.relay,
                 held: None,
             };
             let plugin: &dyn Plugin = self.tool.plugin.as_ref();

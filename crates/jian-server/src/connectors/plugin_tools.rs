@@ -47,12 +47,13 @@ use crate::machines::tool::MachineTool;
 /// once a later run finds a fresh list.
 pub const PREPARE_TIMEOUT: Duration = Duration::from_secs(15);
 
-/// The plugins this build carries, and the one HTTP client they send through.
+/// The plugins this build carries, the one HTTP client they send through, and the relay they call.
 #[derive(Clone)]
 pub struct Plugins {
     registry: PluginRegistry,
     http: reqwest::Client,
     allow_internal: bool,
+    relay: crate::RelayClient,
     /// What reads again behind a run reads with, and what ends it.
     behind: Option<(Weak<Database>, CancellationToken)>,
 }
@@ -74,8 +75,22 @@ impl Plugins {
             registry,
             http: crate::channels::outbound::client(allow_internal, HTTP_TIMEOUT),
             allow_internal,
+            relay: crate::RelayClient::default(),
             behind: None,
         }
+    }
+
+    /// The same, with the relay the plugins' relay calls go to. Without it they fail with
+    /// "relay not configured".
+    #[must_use]
+    pub fn with_relay(mut self, relay: crate::RelayClient) -> Self {
+        self.relay = relay;
+        self
+    }
+
+    /// The relay the plugins call.
+    pub(crate) fn relay(&self) -> &crate::RelayClient {
+        &self.relay
     }
 
     /// The same with what an account's plugin only reads again (a service's tools, while the
@@ -164,6 +179,7 @@ impl Plugins {
                     http: self.http.clone(),
                     allow_internal: self.allow_internal,
                     registry: self.registry.clone(),
+                    relay: self.relay.clone(),
                     tool,
                 }) as Arc<dyn Tool>
             })
@@ -200,7 +216,7 @@ impl Plugins {
                     &def,
                     list,
                     (self.http.clone(), self.allow_internal),
-                    self.registry.clone(),
+                    (self.registry.clone(), self.relay.clone()),
                 )) as Arc<dyn Tool>
             })
             .collect()
@@ -272,6 +288,7 @@ impl Plugins {
             http: &self.http,
             allow_internal: self.allow_internal,
             registry: &self.registry,
+            relay: &self.relay,
             held: None,
         };
         let context = AccountContext::new(&host, account, plugin.permissions());
@@ -389,6 +406,7 @@ impl Plugins {
             http: &self.http,
             allow_internal: self.allow_internal,
             registry: &self.registry,
+            relay: &self.relay,
             held: None,
         }
     }

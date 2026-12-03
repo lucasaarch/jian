@@ -7,7 +7,7 @@ use std::time::Duration;
 use futures_util::future::BoxFuture;
 use jian_plugin_api::{
     AccountId, AgentEvent, HostError, HttpRequest, HttpResponse, PluginHost, PluginRegistry,
-    Secret, SecretChange,
+    RelayCall, Secret, SecretChange,
 };
 use jian_runtime::system_now_ms;
 use jian_store::secrets::RefreshError;
@@ -29,6 +29,8 @@ pub struct ServerHost<'a> {
     pub(crate) http: &'a reqwest::Client,
     pub(crate) allow_internal: bool,
     pub(crate) registry: &'a PluginRegistry,
+    /// The relay the plugin's calls go to, for its own provider and this tenant only.
+    pub(crate) relay: &'a crate::RelayClient,
     /// Where the events of an action that opens a thread are held until the plugin has accepted
     /// it; the host then delivers them into the thread. `None` delivers at once.
     pub(crate) held: Option<&'a Mutex<Vec<AgentEvent>>>,
@@ -133,6 +135,10 @@ impl PluginHost for ServerHost<'_> {
 
     fn release_claim<'a>(&'a self, account: &'a AccountId, key: &'a str) -> BoxFuture<'a, ()> {
         Box::pin(self.unclaim(account, key))
+    }
+
+    fn relay(&self, call: RelayCall) -> BoxFuture<'_, Result<Value, HostError>> {
+        Box::pin(self.relay.plugin_call(self.plugin, self.ctx.id(), call))
     }
 }
 

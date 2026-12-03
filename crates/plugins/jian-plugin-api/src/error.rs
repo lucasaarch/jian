@@ -13,6 +13,18 @@ pub enum HostError {
     /// no secret in them.
     #[error("{0}")]
     Failed(String),
+    /// This gateway has no relay configured, so a call that needs one cannot be made.
+    #[error("relay not configured")]
+    RelayNotConfigured,
+    /// The relay refused the call. `code` is its refusal code in `snake_case` (`not_bound`,
+    /// `refresh_invalid`, ...), for the plugin to act on; `message` is for a person.
+    #[error("{message}")]
+    RelayRefused {
+        /// What went wrong, as the relay names it.
+        code: String,
+        /// The relay's reason, for a person to read.
+        message: String,
+    },
 }
 
 /// Why an [`AccountContext`](crate::AccountContext) call failed.

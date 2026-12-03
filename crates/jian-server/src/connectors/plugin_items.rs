@@ -115,6 +115,7 @@ impl ServerHost<'_> {
             http: self.http,
             allow_internal: self.allow_internal,
             registry: self.registry,
+            relay: self.relay,
             held: None,
         };
         let context = jian_plugin_api::AccountContext::new(&host, &reference, plugin.permissions());

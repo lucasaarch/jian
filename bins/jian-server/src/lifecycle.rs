@@ -12,8 +12,8 @@ use jian_exec::Executor;
 use jian_server::{
     AGENT_WAKE_KIND, AccountModels, AgentRunner, AgentWaker, AppState, ChannelHub, EventBus,
     JobOptions, JobRegistry, JobRequeue, JobRunner, LlmAccess, MemoryEventBus, ModelSource,
-    RUN_KIND, SCHEDULE_FIRE_KIND, SCHEDULE_RUN_KIND, ScheduleFirer, ScheduleRunner, Settings,
-    THREAD_COMPACT_KIND, ThreadCompactor,
+    RUN_KIND, RelayClient, RelayConfig, SCHEDULE_FIRE_KIND, SCHEDULE_RUN_KIND, ScheduleFirer,
+    ScheduleRunner, Settings, THREAD_COMPACT_KIND, ThreadCompactor, run_link,
 };
 use jian_store::secrets::{LocalKeyring, MasterKeys as _};
 use jian_store::{Database, SlotOptions, TenantCtx, TenantId, TenantStatus};
@@ -221,6 +221,8 @@ pub struct Wiring {
     pub settings: Settings,
     /// The chat channels of this build.
     pub channels: ChannelRegistry,
+    /// The Jian relay to link to; `None` boots without one.
+    pub relay: Option<RelayConfig>,
 }
 
 /// Serves until the supplied host signal resolves, then drains leases, channels, jobs, and sockets.
@@ -236,7 +238,12 @@ pub async fn serve<F>(
 where
     F: Future<Output = ()> + Send,
 {
-    let Wiring { settings, channels } = wiring;
+    let Wiring {
+        settings,
+        channels,
+        relay,
+    } = wiring;
+    let relay = relay.map(Arc::new);
     let listener = tokio::net::TcpListener::bind(addr)
         .await
         .with_context(|| format!("cannot listen on {addr}"))?;
@@ -295,7 +302,10 @@ where
     for (plugin, why) in registry.rejected() {
         tracing::warn!(%plugin, %why, "a built-in plugin was rejected and is not available");
     }
-    let plugins = jian_server::Plugins::new(registry).refreshing(database, ticking.clone());
+    let mut plugins = jian_server::Plugins::new(registry).refreshing(database, ticking.clone());
+    if let Some(config) = &relay {
+        plugins = plugins.with_relay(RelayClient::new(config.clone()));
+    }
     let runner = JobRunner::start(
         database.clone(),
         keeper.instance().clone(),
@@ -347,6 +357,17 @@ where
     state.renderer = browsers
         .as_ref()
         .map(|b| Arc::new(jian_server::BrowserRenderer::new(Arc::clone(&b.browser))) as _);
+    // Ends with the ticker, before the leases and the database go: an event it took is queued and
+    // acked, or left for the relay to send again.
+    let link = relay.map(|config| {
+        tracing::info!(relay = config.url(), "linking to the relay");
+        tokio::spawn(run_link(
+            config,
+            state.clone(),
+            Backoff::DEFAULT,
+            ticking.clone(),
+        ))
+    });
     let (stop, stopped) = oneshot::channel::<()>();
     let mut server = tokio::spawn(
         axum::serve(
@@ -389,6 +410,9 @@ where
     ticking.cancel();
     let _ = ticker.await;
     let _ = reconciling.await;
+    if let Some(link) = link {
+        let _ = link.await;
+    }
     chat.shutdown().await;
     let stopped = runner.shutdown(jobs_until).await;
     if let Some(browsers) = &browsers {

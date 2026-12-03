@@ -17,7 +17,6 @@ cloud = []
 test-support = [
     "dep:jian-remote",
     "dep:jian-testkit",
-    "dep:tokio-tungstenite",
     "jian-channel-api/fake",
     "tokio/io-util",
     "tokio/net",
@@ -55,10 +54,13 @@ tower-http.workspace = true
 serde_json = { workspace = true, features = ["float_roundtrip"] }
 thiserror.workspace = true
 tokio = { workspace = true, features = ["sync", "time"] }
-tokio-tungstenite = { workspace = true, optional = true }
+# The relay link (`relay::link`), and the test harness's sockets.
+tokio-tungstenite.workspace = true
 tokio-util.workspace = true
 tracing.workspace = true
 url.workspace = true
+# The relay link's TLS roots, named so the link does not depend on what the host has installed.
+webpki-roots.workspace = true
 zip.workspace = true
 
 [dev-dependencies]
@@ -69,7 +71,6 @@ jian-remote.workspace = true
 jian-testkit.workspace = true
 tempfile.workspace = true
 tokio = { workspace = true, features = ["io-util", "process"] }
-tokio-tungstenite.workspace = true
 
 [lints]
 workspace = true

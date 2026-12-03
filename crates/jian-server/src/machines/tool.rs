@@ -44,6 +44,7 @@ pub(crate) struct MachineTool {
     http: reqwest::Client,
     allow_internal: bool,
     registry: PluginRegistry,
+    relay: crate::RelayClient,
 }
 
 /// What came of asking one account for the command.
@@ -60,7 +61,7 @@ impl MachineTool {
         def: &ToolDef,
         accounts: Vec<AccountRef>,
         (http, allow_internal): (reqwest::Client, bool),
-        registry: PluginRegistry,
+        (registry, relay): (PluginRegistry, crate::RelayClient),
     ) -> Self {
         let name = format!("{}_{}", plugin.id(), def.name);
         Self {
@@ -77,6 +78,7 @@ impl MachineTool {
             http,
             allow_internal,
             registry,
+            relay,
         }
     }
 
@@ -97,6 +99,7 @@ impl MachineTool {
                 http: &self.http,
                 allow_internal: self.allow_internal,
                 registry: &self.registry,
+                relay: &self.relay,
                 held: None,
             };
             let context = AccountContext::new(&host, account, self.plugin.permissions());

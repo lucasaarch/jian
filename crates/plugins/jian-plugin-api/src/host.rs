@@ -21,6 +21,26 @@ pub struct HttpRequest {
     pub body: Option<Vec<u8>>,
 }
 
+/// A call to the Jian relay. The host checks that `path` is one of the relay's calls for the
+/// plugin's own provider, sets the `tenant` of the calls that carry one to its own, adds the relay
+/// key and answers the relay's JSON.
+#[derive(Clone)]
+pub struct RelayCall {
+    /// The call's path under the relay's URL, as `jian_protocol::relay` builds it
+    /// (`/v1/connect/{provider}/start`).
+    pub path: String,
+    /// The JSON object the call takes. A refresh token may ride in it, so `Debug` never prints it.
+    pub body: Value,
+}
+
+impl std::fmt::Debug for RelayCall {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("RelayCall")
+            .field("path", &self.path)
+            .finish_non_exhaustive()
+    }
+}
+
 /// What came back.
 #[derive(Clone, Debug)]
 pub struct HttpResponse {
@@ -154,6 +174,12 @@ pub trait PluginHost: Send + Sync {
     ) -> BoxFuture<'a, Result<Option<Secret>, HostError>> {
         Box::pin(async { Ok(None) })
     }
+
+    /// Makes a call to the Jian relay and answers its JSON. The default has no relay: it fails
+    /// closed with [`HostError::RelayNotConfigured`].
+    fn relay(&self, _call: RelayCall) -> BoxFuture<'_, Result<Value, HostError>> {
+        Box::pin(async { Err(HostError::RelayNotConfigured) })
+    }
 }
 
 /// The one account a plugin call runs for, and the doors it may use: the host's, narrowed to the
@@ -243,5 +269,11 @@ impl<'a> AccountContext<'a> {
         if self.allow(Permission::Claims).is_ok() {
             self.host.release_claim(&self.account.id, key).await;
         }
+    }
+
+    /// Calls the Jian relay (see [`PluginHost::relay`]). Needs [`Permission::Relay`].
+    pub async fn relay(&self, call: RelayCall) -> Result<Value, PluginError> {
+        self.allow(Permission::Relay)?;
+        Ok(self.host.relay(call).await?)
     }
 }
