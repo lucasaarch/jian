@@ -8,6 +8,12 @@ The rules are in code, so the tools say when one is broken: lints in `[workspace
 formatting in `rustfmt.toml`, tests-may-unwrap in `clippy.toml`, licenses and advisories in
 `deny.toml`. `make rust-check` runs them all.
 
+Tests run with nextest (`.config/nextest.toml`). Its default profile, the one of `cargo nextest
+run` and `make rust-check`, leaves out a short list of slow tests, each measured and named there;
+the `ci` profile runs every test, as CI does (`make rust-check-full`, or `--profile ci`). A filter
+with `-E` is intersected with the default one, so a slow test is only found with `--profile ci`.
+A test that takes over ~20 s on its own joins that list, with its time.
+
 ## Boundaries
 
 - A crate talks to another only through its public types and traits. `jian-core` does no IO: no

@@ -15,7 +15,7 @@ COMPOSE_DEV := docker compose -f compose.dev.yaml
 
 .DEFAULT_GOAL := help
 
-.PHONY: help install setup up pull down logs ps dev db-up db-stop db-reset changelog check-rust rust-check rust-editions rust-dev rust-dev-reset protocol-gen protocol-check stories \
+.PHONY: help install setup up pull down logs ps dev db-up db-stop db-reset changelog check-rust rust-check rust-check-full rust-editions rust-dev rust-dev-reset protocol-gen protocol-check stories \
         check test test-integration lint format build image image-push \
         release rollback test-display image-test-display image-test-inspection image-test-network \
         preview-up preview-down preview-status preview-token
@@ -86,6 +86,7 @@ check-rust: ## Format, lint and test the Rust helper for this machine's OS
 	cargo nextest run --locked
 	cargo test --doc --locked
 
+# Without the slow tests: nextest's default profile leaves them out (.config/nextest.toml).
 rust-check: ## The Rust workspace: format, clippy, tests and docs, as the rules in crates/AGENTS.md ask
 	cargo fmt --all --check
 	cargo clippy --workspace --all-targets --locked -- -D warnings
@@ -94,6 +95,10 @@ rust-check: ## The Rust workspace: format, clippy, tests and docs, as the rules 
 	RUSTDOCFLAGS="-D warnings" cargo doc --workspace --no-deps --locked
 	$(MAKE) rust-editions
 	$(MAKE) rust-local
+
+# nextest reads its profile from NEXTEST_PROFILE, so every `cargo nextest run` below takes `ci`.
+rust-check-full: ## rust-check with the slow tests too, as CI runs it (nextest's `ci` profile)
+	NEXTEST_PROFILE=ci $(MAKE) rust-check
 
 # The default build is self-hosted. Editions compose capabilities such as `channels`,
 # `public-artifacts`, and `multi-tenant`; each build below proves what its profile leaves out.

@@ -42,6 +42,9 @@ env:
   # jian-store bundles Postgres: its build script lists and downloads the release from GitHub,
   # which rate limits anonymous callers (shared runner IPs hit it). The token only reads public data.
   GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+  # Every `cargo nextest run` here, filtered with -E or not, runs nextest's `ci` profile: all the
+  # tests, the slow ones the default profile leaves out too (.config/nextest.toml).
+  NEXTEST_PROFILE: ci
 
 jobs:
   # Checks that do not depend on the OS: formatting, docs, dependency rules, unused dependencies.

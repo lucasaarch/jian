@@ -219,7 +219,8 @@ jobs:
         run: cargo fmt --check
       - run: cargo clippy --all-targets --locked -- -D warnings
       - uses: taiki-e/install-action@nextest
-      - run: cargo nextest run --locked
+      # The `ci` profile runs the slow tests too (.config/nextest.toml).
+      - run: cargo nextest run --locked --profile ci
       - run: cargo test --doc --locked
   postgres:
     needs: changes
