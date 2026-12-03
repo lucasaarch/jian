@@ -60,7 +60,8 @@ impl SlackFlags {
         let client_secret = nonempty(self.client_secret.as_deref());
         let signing_secret = nonempty(self.signing_secret.as_deref());
         let app_token = nonempty(self.app_token.as_deref());
-        let redirect_uri = nonempty(self.redirect_uri.as_deref())
+        let explicit_redirect = nonempty(self.redirect_uri.as_deref());
+        let redirect_uri = explicit_redirect
             .map(str::to_owned)
             .or_else(|| public_url.and_then(|url| url.channel_callback(jian_channel_slack::KIND)));
 
@@ -70,10 +71,12 @@ impl SlackFlags {
         if client_id.is_some() && redirect_uri.is_none() {
             anyhow::bail!("Slack OAuth needs JIAN_SLACK_REDIRECT_URI or JIAN_PUBLIC_URL");
         }
+        // Only what the operator set turns Slack on: the callback derived from JIAN_PUBLIC_URL
+        // exists on every public gateway, Slack or not.
         let configured = client_id.is_some()
             || signing_secret.is_some()
             || app_token.is_some()
-            || redirect_uri.is_some();
+            || explicit_redirect.is_some();
         if !configured {
             return Ok(None);
         }
@@ -102,4 +105,33 @@ impl SlackFlags {
 
 fn nonempty(value: Option<&str>) -> Option<&str> {
     value.map(str::trim).filter(|value| !value.is_empty())
+}
+
+#[cfg(test)]
+mod tests {
+    #![allow(clippy::unwrap_used)]
+
+    use super::*;
+
+    #[test]
+    fn a_public_url_alone_does_not_turn_slack_on() {
+        let public = PublicUrl::parse("https://jian.example.test").unwrap();
+        assert!(
+            SlackFlags::default()
+                .config(Some(&public))
+                .unwrap()
+                .is_none()
+        );
+        assert!(SlackFlags::default().config(None).unwrap().is_none());
+    }
+
+    #[test]
+    fn slack_settings_without_its_credentials_are_refused() {
+        let public = PublicUrl::parse("https://jian.example.test").unwrap();
+        let flags = SlackFlags {
+            signing_secret: Some("synthetic-signing-secret".into()),
+            ..SlackFlags::default()
+        };
+        assert!(flags.config(Some(&public)).is_err());
+    }
 }
