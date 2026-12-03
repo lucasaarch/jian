@@ -88,11 +88,12 @@ choose to run your own.
   every tool it has, in the chat of whoever made it. The owner makes it, or asks the agent to in a
   conversation with the owner alone; what an agent does with nobody asking makes none. A gateway that
   is off does a missed one once when it is back.
-- The desktop app opens on Welcome until it has a session. "Use your own server" asks for the gateway's
+- The desktop app opens on Welcome until it has a session. "Sign in" opens the Jian Cloud in the
+  browser and the app takes the session when you come back; Cancel stops the wait, which also ends
+  after ten minutes. "Use your own server" asks for the gateway's
   address and its owner token (`JIAN_API_TOKEN`, or the `owner.token` file in its data folder); http is
   accepted only for this computer and private networks. The session lives in the system keychain, never
-  in a file, and a `401` from the gateway forgets it and brings Welcome back. Signing in to the Cloud
-  comes later.
+  in a file, and a `401` from the gateway forgets it and brings Welcome back.
 - The desktop app goes on with its window closed: closing only hides it, and agents and schedules stop
   when it is quit, with Quit Jian in the menu bar or tray. Settings, General has Open at login. Quitting
   ends what agents are doing within seconds. While one works the computer does not go to sleep by

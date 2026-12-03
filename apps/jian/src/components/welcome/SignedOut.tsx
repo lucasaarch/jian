@@ -1,9 +1,13 @@
-import { type FormEvent, useState } from 'react';
+import { type FormEvent, useRef, useState } from 'react';
 import mark from '../../assets/jian.svg';
 import { Button } from '../Button';
 import { InputField } from '../InputField';
 
 export interface SignedOutProps {
+  /** Opens the Cloud's sign-in in the browser. Resolves when the person is back, rejects with why. */
+  onSignIn: () => Promise<unknown>;
+  /** Stops waiting for the browser. */
+  onCancelSignIn: () => Promise<unknown>;
   /** Signs in to a server of the person's own. Rejects with why, in words. */
   onUseOwnServer: (gatewayUrl: string, token: string) => Promise<unknown>;
 }
@@ -14,12 +18,32 @@ function reason(error: unknown): string {
 }
 
 /** What the desktop app shows with no session: sign in, or the discreet way to an own server. */
-export function SignedOut({ onUseOwnServer }: SignedOutProps) {
+export function SignedOut({ onSignIn, onCancelSignIn, onUseOwnServer }: SignedOutProps) {
   const [ownServer, setOwnServer] = useState(false);
   const [gatewayUrl, setGatewayUrl] = useState('');
   const [token, setToken] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [waiting, setWaiting] = useState(false);
+  // Set by Cancel, so the rejection it causes is not shown as a failure.
+  const cancelled = useRef(false);
+
+  const signIn = () => {
+    cancelled.current = false;
+    setWaiting(true);
+    setError(null);
+    onSignIn()
+      .catch((failure: unknown) => {
+        if (!cancelled.current) setError(reason(failure));
+      })
+      .finally(() => setWaiting(false));
+  };
+
+  const cancelSignIn = () => {
+    cancelled.current = true;
+    setWaiting(false);
+    onCancelSignIn().catch(() => {});
+  };
 
   const submit = (event: FormEvent) => {
     event.preventDefault();
@@ -36,15 +60,23 @@ export function SignedOut({ onUseOwnServer }: SignedOutProps) {
       <h1 className="text-center text-3xl leading-tight font-medium tracking-[-0.03em] text-balance">
         Welcome to Jian
       </h1>
-      <Button
-        type="button"
-        variant="primary"
-        disabled
-        title="Signing in to the Cloud is coming soon."
-        className="w-full"
-      >
-        Sign in
-      </Button>
+      {waiting ? (
+        <div className="grid w-full justify-items-center gap-3" role="status">
+          <p className="text-center text-sm text-muted">Finish signing in in your browser…</p>
+          <Button type="button" variant="ghost" onClick={cancelSignIn}>
+            Cancel
+          </Button>
+        </div>
+      ) : (
+        <Button type="button" variant="primary" className="w-full" onClick={signIn}>
+          Sign in
+        </Button>
+      )}
+      {error && !ownServer && (
+        <p role="alert" className="text-xs leading-snug text-bad">
+          {error}
+        </p>
+      )}
       {ownServer ? (
         <form className="grid w-full gap-4" onSubmit={submit}>
           <InputField
@@ -85,7 +117,10 @@ export function SignedOut({ onUseOwnServer }: SignedOutProps) {
         <button
           type="button"
           className="text-xs text-muted underline-offset-4 hover:text-ink hover:underline"
-          onClick={() => setOwnServer(true)}
+          onClick={() => {
+            setError(null);
+            setOwnServer(true);
+          }}
         >
           Use your own server
         </button>

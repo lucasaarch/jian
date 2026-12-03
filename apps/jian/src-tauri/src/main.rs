@@ -3,6 +3,7 @@
 mod browser;
 mod computer;
 mod gateway;
+mod login;
 mod notices;
 #[cfg(unix)]
 mod path;
@@ -37,6 +38,7 @@ fn main() {
         )
         .manage(window::Drawn::default())
         .manage(session::Store::open())
+        .manage(session_commands::Login::default())
         .invoke_handler(tauri::generate_handler![
             jian_app::commands::get_platform,
             jian_app::commands::save_download,
@@ -47,6 +49,8 @@ fn main() {
             tray::runs_working,
             session_commands::session_current,
             session_commands::session_set_own,
+            session_commands::session_sign_in,
+            session_commands::session_cancel_sign_in,
             session_commands::session_clear,
             computer::computer_allowed,
             computer::computer_ask,

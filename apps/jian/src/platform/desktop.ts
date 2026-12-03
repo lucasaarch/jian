@@ -215,6 +215,12 @@ export const sessionCurrent = (): Promise<Session | null> => invoke('session_cur
 export const sessionSetOwn = (gatewayUrl: string, token: string): Promise<Session> =>
   invoke('session_set_own', { gatewayUrl, token });
 
+/** Opens the Cloud's sign-in in the browser; resolves once the person is back, rejects with why. */
+export const sessionSignIn = (): Promise<Session> => invoke('session_sign_in');
+
+/** Gives up waiting for the browser: the pending `sessionSignIn` rejects. */
+export const sessionCancelSignIn = (): Promise<void> => invoke('session_cancel_sign_in');
+
 /** Forgets the session: after a `401`, or when the person signs out. */
 export const sessionClear = (): Promise<void> => invoke('session_clear');
 

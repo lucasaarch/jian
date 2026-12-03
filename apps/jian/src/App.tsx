@@ -13,7 +13,13 @@ import { useGatewayConnection } from './hooks/useGatewayConnection';
 import { useSession } from './hooks/useSession';
 import { useTauri } from './hooks/useTauri';
 import { useTheme } from './hooks/useTheme';
-import { drawn, sessionClear, sessionSetOwn } from './platform/desktop';
+import {
+  drawn,
+  sessionCancelSignIn,
+  sessionClear,
+  sessionSetOwn,
+  sessionSignIn,
+} from './platform/desktop';
 import { GatewayError, listChannelAccounts, readChannelState } from './platform/gatewayApi';
 import { openChatGptAuthorization } from './platform/openExternalUrl';
 
@@ -78,7 +84,11 @@ export default function App() {
         <AnimatePresence mode="wait" initial={false}>
           {signedOut ? (
             <Screen key="welcome" centered>
-              <SignedOut onUseOwnServer={sessionSetOwn} />
+              <SignedOut
+                onSignIn={sessionSignIn}
+                onCancelSignIn={sessionCancelSignIn}
+                onUseOwnServer={sessionSetOwn}
+              />
             </Screen>
           ) : gateway.state === 'connected' && gatewaySetup.data && botsReady ? (
             <Screen key={`home ${gatewayUrl}`}>

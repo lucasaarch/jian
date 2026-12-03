@@ -5,7 +5,11 @@ import { SignedOut } from './SignedOut';
 const meta = {
   title: 'Components/Welcome/Signed Out',
   component: SignedOut,
-  args: { onUseOwnServer: fn(async () => ({})) },
+  args: {
+    onSignIn: fn(async () => ({})),
+    onCancelSignIn: fn(async () => ({})),
+    onUseOwnServer: fn(async () => ({})),
+  },
 } satisfies Meta<typeof SignedOut>;
 
 export default meta;
@@ -14,7 +18,7 @@ type Story = StoryObj<typeof meta>;
 
 export const WelcomeSignedOut: Story = {
   play: async ({ canvas }) => {
-    await expect(canvas.getByRole('button', { name: 'Sign in' })).toBeDisabled();
+    await expect(canvas.getByRole('button', { name: 'Sign in' })).toBeEnabled();
     await expect(canvas.getByRole('button', { name: 'Use your own server' })).toBeVisible();
   },
 };
@@ -45,5 +49,30 @@ export const WelcomeOwnServerRefused: Story = {
     await userEvent.type(canvas.getByLabelText('Token'), 'synthetic-owner-token');
     await userEvent.click(canvas.getByRole('button', { name: 'Connect' }));
     await expect(await canvas.findByRole('alert')).toHaveTextContent('needs https');
+  },
+};
+
+export const WelcomeWaitingForTheBrowser: Story = {
+  args: { onSignIn: fn(() => new Promise(() => {})) },
+  play: async ({ canvas, args }) => {
+    await userEvent.click(canvas.getByRole('button', { name: 'Sign in' }));
+    await expect(args.onSignIn).toHaveBeenCalledOnce();
+    await expect(await canvas.findByRole('status')).toHaveTextContent('browser');
+    await userEvent.click(canvas.getByRole('button', { name: 'Cancel' }));
+    await expect(args.onCancelSignIn).toHaveBeenCalledOnce();
+    await expect(canvas.getByRole('button', { name: 'Sign in' })).toBeVisible();
+  },
+};
+
+export const WelcomeSignInFailed: Story = {
+  args: {
+    onSignIn: fn(async () => {
+      throw new Error('Sign-in took too long. Try again.');
+    }),
+  },
+  play: async ({ canvas }) => {
+    await userEvent.click(canvas.getByRole('button', { name: 'Sign in' }));
+    await expect(await canvas.findByRole('alert')).toHaveTextContent('took too long');
+    await expect(canvas.getByRole('button', { name: 'Sign in' })).toBeVisible();
   },
 };

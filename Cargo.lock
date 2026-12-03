@@ -2707,6 +2707,8 @@ name = "jian-app"
 version = "0.1.0"
 dependencies = [
  "axum",
+ "base64 0.23.1",
+ "getrandom 0.3.4",
  "jian-computer-use",
  "jian-protocol",
  "jian-remote",
@@ -2720,6 +2722,7 @@ dependencies = [
  "reqwest",
  "serde",
  "serde_json",
+ "sha2 0.10.9",
  "tauri",
  "tauri-build",
  "tauri-plugin-autostart",

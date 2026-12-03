@@ -10,6 +10,8 @@ build = "build.rs"
 tauri-build.workspace = true
 
 [dependencies]
+base64.workspace = true
+getrandom.workspace = true
 jian-server-bin = { workspace = true, features = ["local"] }
 jian-computer-use.workspace = true
 jian-protocol.workspace = true
@@ -19,11 +21,12 @@ keepawake.workspace = true
 reqwest.workspace = true
 serde.workspace = true
 serde_json.workspace = true
+sha2.workspace = true
 tauri = { workspace = true, features = ["tray-icon"] }
 tauri-plugin-autostart.workspace = true
 tauri-plugin-opener.workspace = true
 tauri-plugin-single-instance.workspace = true
-tokio = { workspace = true, features = ["sync", "time"] }
+tokio = { workspace = true, features = ["sync", "time", "net", "io-util", "macros"] }
 tracing.workspace = true
 tokio-util.workspace = true
 url.workspace = true
@@ -45,4 +48,4 @@ notify-rust.workspace = true
 [dev-dependencies]
 axum.workspace = true
 tempfile.workspace = true
-tokio = { workspace = true, features = ["macros", "rt-multi-thread", "net"] }
+tokio = { workspace = true, features = ["macros", "rt-multi-thread", "net", "test-util"] }
