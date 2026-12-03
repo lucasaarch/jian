@@ -362,7 +362,13 @@ impl Drop for Group {
 #[cfg(not(unix))]
 struct Group;
 
+// Without process groups there is nothing to signal; the same methods keep the caller free of cfg.
 #[cfg(not(unix))]
+#[allow(
+    clippy::unused_self,
+    clippy::unused_async,
+    reason = "mirrors the unix Group, whose methods use self and await"
+)]
 impl Group {
     fn of(_: Option<u32>) -> Self {
         Self
