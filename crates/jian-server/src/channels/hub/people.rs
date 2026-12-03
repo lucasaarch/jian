@@ -4,7 +4,9 @@
 
 use jian_channel_api::{ChannelError, ChatId, OutboundContent, OutboundMessage};
 use jian_runtime::RUN_KIND;
-use jian_store::{AgentId, ChannelAccount, NewJob, RunOrigin, StoreError, TenantCtx, ThreadId};
+use jian_store::{
+    AgentId, ChannelAccount, ChannelAccountId, NewJob, RunOrigin, StoreError, TenantCtx, ThreadId,
+};
 use serde_json::json;
 
 use super::{ChannelHub, Inner, Live, locked};
@@ -116,7 +118,9 @@ async fn over_the_limits(
 }
 
 /// Sends `text` to the agent's creator, on the first channel the creator has an identity on and
-/// the agent has an account held here.
+/// the agent has an account held here. [`ReplyError::NoCreatorIdentity`] when the creator has an
+/// identity on none of the agent's channels, [`ChannelError::NotConnected`] when they have one but
+/// no such account is held here.
 pub(super) async fn tell_creator_via(
     inner: &Inner,
     ctx: &TenantCtx,
@@ -124,17 +128,20 @@ pub(super) async fn tell_creator_via(
     text: &str,
 ) -> Result<(), ReplyError> {
     let creator = inner.db.ensure_creator(ctx, agent).await?;
+    let mut known = false;
     for account in inner.db.channel_accounts_of(ctx, agent).await? {
+        let Some(identity) = creator
+            .identities
+            .iter()
+            .find(|identity| identity.channel == account.provider)
+        else {
+            continue;
+        };
+        known = true;
         let live = locked(&inner.running)
             .get(&(ctx.id().clone(), account.id.clone()))
             .cloned();
-        let (Some(live), Some(identity)) = (
-            live,
-            creator
-                .identities
-                .iter()
-                .find(|identity| identity.channel == account.provider),
-        ) else {
+        let Some(live) = live else {
             continue;
         };
         live.channel
@@ -146,7 +153,11 @@ pub(super) async fn tell_creator_via(
             .await?;
         return Ok(());
     }
-    Err(ReplyError::Channel(ChannelError::NotConnected))
+    Err(if known {
+        ReplyError::Channel(ChannelError::NotConnected)
+    } else {
+        ReplyError::NoCreatorIdentity
+    })
 }
 
 /// Answers the creator's `/confirm` or `/deny` in the chat it came from.
@@ -180,7 +191,8 @@ impl ChannelHub {
     ///
     /// # Errors
     ///
-    /// [`ChannelError::NotConnected`] when none of the creator's channels is held here.
+    /// [`ReplyError::NoCreatorIdentity`] when the creator has no identity on the agent's
+    /// channels; [`ChannelError::NotConnected`] when none of the creator's channels is held here.
     pub async fn tell_creator(
         &self,
         ctx: &TenantCtx,
@@ -188,6 +200,20 @@ impl ChannelHub {
         text: &str,
     ) -> Result<(), ReplyError> {
         tell_creator_via(&self.inner, ctx, agent, text).await
+    }
+
+    /// The link that opens the account's chat and sends `/start <start>`, when the account is
+    /// held here and its channel has one (see [`jian_channel_api::Channel::start_link`]).
+    pub(crate) fn start_link(
+        &self,
+        ctx: &TenantCtx,
+        account: &ChannelAccountId,
+        start: &str,
+    ) -> Option<String> {
+        let live = locked(&self.inner.running)
+            .get(&(ctx.id().clone(), account.clone()))
+            .cloned()?;
+        live.channel.start_link(start)
     }
 
     /// The chat of a thread, when it is a chat of one of the agent's accounts: where a stranger

@@ -128,6 +128,7 @@ pub const ROUTES: &[&str] = &[
     "POST /v1/channels/{id}/connect (owner only; 501 for a channel that is not linked through its provider, 503 when it is not configured)",
     "GET /v1/public/channel-callback/{kind} (the provider's redirect; one-time state)",
     "POST /v1/channels/{id}/disconnect (whoever is signed in)",
+    "POST /v1/channels/{id}/owner-code (whoever is signed in; the code is in this body only)",
     "GET /v1/usage (the owner)",
     "GET /v1/usage/daily (the owner)",
     "GET /v1/threads/{id}/context (whoever is signed in)",

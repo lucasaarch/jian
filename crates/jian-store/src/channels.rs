@@ -7,7 +7,10 @@
 //! `channel_contacts` table is no longer read or written.
 
 mod accounts;
+mod owner_codes;
 mod threads;
+
+pub use owner_codes::{OwnerCode, is_owner_code};
 
 use crate::StoreError;
 use crate::agents::AgentId;

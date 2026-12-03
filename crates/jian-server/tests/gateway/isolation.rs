@@ -39,6 +39,7 @@ const CHANNEL_PUSH_FILE: &str = include_str!("channel_push.rs");
 const CHANNEL_CONNECT_FILE: &str = include_str!("channel_connect.rs");
 const CHANNEL_WEBHOOK_FILE: &str = include_str!("channel_webhook.rs");
 const PEOPLE_FILE: &str = include_str!("people.rs");
+const CHANNEL_OWNER_FILE: &str = include_str!("channel_owner.rs");
 
 pub async fn start() -> (Gateway, TwoTenants) {
     super::support::start(jian_server::Settings::default()).await
@@ -72,6 +73,7 @@ fn is_a_test_here(name: &str) -> bool {
         || CHANNEL_CONNECT_FILE.contains(&declared)
         || CHANNEL_WEBHOOK_FILE.contains(&declared)
         || PEOPLE_FILE.contains(&declared)
+        || CHANNEL_OWNER_FILE.contains(&declared)
 }
 
 #[cfg(feature = "self-hosted")]
@@ -147,6 +149,7 @@ const ROUTE_TESTS: &[(&str, &str)] = &[
     ("POST /v1/channels/{id}/connect", CONNECT_TEST),
     ("GET /v1/public/channel-callback/{kind}", CONNECT_TEST),
     ("POST /v1/channels/{id}/disconnect", CHANNELS_TEST),
+    ("POST /v1/channels/{id}/owner-code", OWNER_CODE_TEST),
     ("GET /v1/agents/{id}/people", PEOPLE_TEST),
     ("POST /v1/agents/{id}/people", PEOPLE_TEST),
     ("GET /v1/agents/{id}/people/{person}", PEOPLE_TEST),
@@ -366,6 +369,9 @@ const CHANNEL_PUSH_TEST: &str =
 const CHANNELS_TEST: &str = "a_channel_account_is_the_workspaces_own_and_paired_from_its_home";
 /// The test that shows a connect flow installs an account and its session only in its tenant.
 const CONNECT_TEST: &str = "connect_installs_an_account_and_keeps_its_session_in_its_tenant";
+/// The test that shows another workspace gets no owner code for an account, and that only the
+/// code waiting for that account names its creator.
+const OWNER_CODE_TEST: &str = "only_the_owner_code_sent_back_from_the_chat_names_the_creator";
 /// The test that shows a delivery to a channel's shared webhook is queued only for the tenants
 /// that have an account at its address.
 const CHANNEL_EVENTS_TEST: &str = "channel_events_are_queued_only_for_the_tenants_at_that_address";

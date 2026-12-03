@@ -151,6 +151,29 @@ pub struct ChannelStateView {
     pub pairing: Option<ChannelPairingView>,
 }
 
+/// `POST /v1/channels/{id}/owner-code`: how the person who connected the account tells the agent
+/// who they are on it, by sending `/start <code>` to it from their own account. The first to send
+/// it becomes the account's owner; it works once and expires. A new one replaces the last.
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[cfg_attr(feature = "ts-export", ts(export))]
+#[serde(rename_all = "camelCase")]
+pub struct ChannelOwnerCodeView {
+    /// The code to send after `/start`.
+    pub code: String,
+    /// A link that opens the account's chat with the command filled in (a Telegram bot's
+    /// `t.me` link), when the channel has one and is connected here.
+    pub link: Option<String>,
+    /// When the code stops working, in milliseconds since the epoch.
+    #[ts(type = "number")]
+    pub expires_at_ms: i64,
+}
+
+impl fmt::Debug for ChannelOwnerCodeView {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter.write_str("ChannelOwnerCodeView(<redacted>)")
+    }
+}
+
 /// `POST /v1/channels/{id}/disconnect`.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[cfg_attr(feature = "ts-export", ts(export))]

@@ -121,4 +121,12 @@ pub trait Channel: Send + Sync {
     fn receive_verified_push(&self, _body: &[u8]) -> BoxFuture<'_, Result<(), ChannelError>> {
         Box::pin(async { Err(ChannelError::Unsupported("take verified queued deliveries")) })
     }
+
+    /// An address that opens a chat with this account and has the person send `/start <start>`
+    /// to it, as Telegram's bot links do. `start` is letters, digits, `_` and `-`, at most 64.
+    /// `None` while the channel does not know its own name, or for a provider with no such link;
+    /// the person then types the command.
+    fn start_link(&self, _start: &str) -> Option<String> {
+        None
+    }
 }

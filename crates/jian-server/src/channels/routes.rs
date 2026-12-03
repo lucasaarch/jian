@@ -8,6 +8,9 @@
 //!   lives in this instance's [`ChannelHub`](crate::ChannelHub), which only the instance that
 //!   serves the tenant's slot may start (503 elsewhere).
 //! - `POST /v1/channels/{id}/disconnect` closes it, and with `forget` ends the session.
+//! - `POST /v1/channels/{id}/owner-code` gives the person who connected the account a one-time
+//!   code to send back from their own account (`/start <code>`), which names them its owner: a
+//!   bot made with a token knows nobody, and its creator would be a stranger to it.
 //!
 //! An agent or account that does not exist is a 404. The pairing code is in no error, no log
 //! line and no `Debug`: it is in the one success body that is for its owner.
@@ -17,9 +20,9 @@ use axum::extract::{Path, State};
 use axum::http::StatusCode;
 use jian_channel_api::{ConnectionState, Disconnect, PairingMethod, PairingPrompt};
 use jian_protocol::channels::{
-    ChannelAccountView, ChannelAccountsView, ChannelConnection, ChannelPairingMethod,
-    ChannelPairingView, ChannelStateView, CreateChannelAccountRequest, DisconnectChannelRequest,
-    PairChannelRequest,
+    ChannelAccountView, ChannelAccountsView, ChannelConnection, ChannelOwnerCodeView,
+    ChannelPairingMethod, ChannelPairingView, ChannelStateView, CreateChannelAccountRequest,
+    DisconnectChannelRequest, PairChannelRequest,
 };
 use jian_store::{ChannelAccount, ChannelAccountId, TenantCtx};
 
@@ -224,6 +227,27 @@ pub(crate) async fn pair(
         .connect(&ctx, &account, method)
         .map_err(hub_refusal)?;
     Ok((StatusCode::ACCEPTED, Json(state_view(&app, &ctx, &account))))
+}
+
+/// `POST /v1/channels/{id}/owner-code`: a new code, replacing one that was waiting, and the link
+/// that sends it when the channel has one and is held here.
+pub(crate) async fn owner_code(
+    State(app): State<AppState>,
+    principal: Principal,
+    Path(id): Path<String>,
+) -> Result<Json<ChannelOwnerCodeView>, Refusal> {
+    let (ctx, account) = seen(&app, &principal, &id).await?;
+    let made = app
+        .db
+        .issue_channel_owner_code(&ctx, &account.id)
+        .await
+        .map_err(|e| failure(&e))?;
+    let link = app.channels.start_link(&ctx, &account.id, &made.code);
+    Ok(Json(ChannelOwnerCodeView {
+        code: made.code,
+        link,
+        expires_at_ms: made.expires_ms,
+    }))
 }
 
 /// `POST /v1/channels/{id}/disconnect`.

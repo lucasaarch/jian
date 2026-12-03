@@ -90,7 +90,9 @@ async fn call(
         );
     }
     let answer = match method.as_str() {
-        "getMe" => json!({ "id": 42, "is_bot": true, "first_name": "Bot" }),
+        "getMe" => {
+            json!({ "id": 42, "is_bot": true, "first_name": "Bot", "username": "pear_test_bot" })
+        }
         "getUpdates" => {
             let offset = json["offset"].as_i64().unwrap_or(0);
             let ready: Vec<Value> = {
@@ -231,8 +233,16 @@ async fn polling_turns_updates_into_messages_with_who_and_where() {
         text_update(3, 100, 42, "the bot itself"),
     ]);
     let channel = open(vault_with_token(), config(&base));
+    // Before `getMe` the bot does not know its name, so it has no link to give.
+    assert_eq!(channel.start_link("code"), None);
     let mut events = channel.events();
     channel.connect(PairingMethod::Resume).await.unwrap();
+    assert_eq!(
+        channel.start_link("0a1b2c").as_deref(),
+        Some("https://t.me/pear_test_bot?start=0a1b2c")
+    );
+    // A parameter Telegram would drop makes no link at all.
+    assert_eq!(channel.start_link("two words"), None);
     let direct = next_message(&mut events).await;
     assert_eq!(direct.chat.as_str(), "100");
     assert_eq!(direct.sender.id.as_str(), "100");

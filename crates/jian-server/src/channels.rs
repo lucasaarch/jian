@@ -37,6 +37,10 @@ pub(crate) fn routes() -> Router<AppState> {
                 "/v1/channels/{id}/disconnect",
                 routing::post(routes::disconnect),
             )
+            .route(
+                "/v1/channels/{id}/owner-code",
+                routing::post(routes::owner_code),
+            )
             .layer(DefaultBodyLimit::max(MAX_SMALL_BODY)),
     );
     router
