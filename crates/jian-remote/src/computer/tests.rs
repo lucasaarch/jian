@@ -245,3 +245,69 @@ async fn taking_the_computer_back_ends_the_action_under_way() {
     assert!(result.cancelled && !result.timed_out);
     assert!(!session.helper_running().await);
 }
+
+/// A `--session-status` helper that answers the state written in `<dir>/state` and counts its
+/// starts, one line each, in `<dir>/starts`.
+fn status_helper(dir: &std::path::Path) -> HelperCommand {
+    let script =
+        r#"echo . >> "$1/starts"; printf '{"ok":true,"state":"%s"}\n' "$(cat "$1/state")""#;
+    HelperCommand {
+        program: "/bin/sh".into(),
+        args: vec![
+            "-c".into(),
+            script.into(),
+            "helper".into(),
+            dir.to_string_lossy().into_owned(),
+        ],
+        app: "Jian Remote",
+    }
+}
+
+#[test]
+fn prepare_probes_the_session_only_when_the_cached_state_is_not_unlocked() {
+    use jian_protocol::machine::UiState;
+
+    let dir = std::env::temp_dir().join(format!("jian-probe-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let screen = |state: &str| std::fs::write(dir.join("state"), state).unwrap();
+    let starts =
+        || std::fs::read_to_string(dir.join("starts")).map_or(0, |text| text.lines().count());
+    let helper = status_helper(&dir);
+    let window = Duration::from_millis(300);
+    let probe = macos::Probe::new(window);
+    let mut wakes = 0;
+    let mut prepare = || probe.before_action(|| macos::read_ui_state(&helper), || wakes += 1);
+
+    screen("unlocked");
+    for _ in 0..10 {
+        assert_eq!(prepare(), UiState::Unlocked);
+    }
+    assert_eq!(
+        starts(),
+        1,
+        "ten actions in one window start the helper once"
+    );
+    std::thread::sleep(window);
+    assert_eq!(prepare(), UiState::Unlocked);
+    assert_eq!(starts(), 2, "the next window reads it again");
+
+    // The screen locks: once the window is over it is read, read again, woken and read once more.
+    screen("locked");
+    std::thread::sleep(window);
+    assert_eq!(prepare(), UiState::Locked);
+    assert_eq!(starts(), 5);
+    // A locked answer is never trusted from the cache: the next action reads it again.
+    assert_eq!(prepare(), UiState::Locked);
+    assert_eq!(starts(), 7);
+    screen("unlocked");
+    assert_eq!(prepare(), UiState::Unlocked);
+    assert_eq!(starts(), 8);
+    assert_eq!(prepare(), UiState::Unlocked);
+    assert_eq!(starts(), 8, "unlocked again, it is trusted again");
+    drop(prepare);
+    assert_eq!(
+        wakes, 2,
+        "only a screen still locked after a fresh read is woken"
+    );
+    let _ = std::fs::remove_dir_all(&dir);
+}

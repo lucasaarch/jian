@@ -2,7 +2,7 @@
 //! agent about a locked screen and missing privacy permissions. Elsewhere every call is a no-op
 //! and the state is `unknown`.
 
-use std::sync::Mutex;
+use std::sync::{Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
 use jian_protocol::machine::{ComputerAction, Permission, UiState};
@@ -17,7 +17,7 @@ const SETTINGS: &str = "System Settings → Privacy & Security";
 const LOCKED_SCREENSHOT_NOTE: &str = "Note: Mac session reports locked — image may be the lock screen (or black if the display stayed asleep). Desktop apps behind loginwindow are often not visible.";
 const LOCKED_ACTION_HINT: &str = " Mac session reports locked; if this failed, unlock or keep the display awake (post-login lock ≠ FileVault loginwindow).";
 
-static CACHE: Mutex<Option<(Instant, UiState)>> = Mutex::new(None);
+static PROBE: Probe = Probe::new(UI_STATE_CACHE);
 
 /// A caffeinate process that keeps an assertion for the process named by `-w`; macOS drops the
 /// assertion by itself when that process dies, even if this one never gets to.
@@ -50,7 +50,8 @@ fn wake_display() {
     }
 }
 
-fn read_ui_state(helper: &HelperCommand) -> UiState {
+/// Starts the helper once to read the screen's state. Blocking.
+pub(crate) fn read_ui_state(helper: &HelperCommand) -> UiState {
     let mut command = std::process::Command::new(&helper.program);
     command.args(&helper.args).arg("--session-status");
     let Ok(output) = command.output() else {
@@ -79,18 +80,57 @@ pub fn ui_state(helper: Option<&HelperCommand>, force: bool) -> UiState {
     let Some(helper) = helper.filter(|_| MAC) else {
         return UiState::Unknown;
     };
-    let mut cache = CACHE
-        .lock()
-        .unwrap_or_else(std::sync::PoisonError::into_inner);
-    if let Some((at, state)) = *cache
-        && !force
-        && at.elapsed() < UI_STATE_CACHE
-    {
-        return state;
+    PROBE.state(force, || read_ui_state(helper))
+}
+
+/// The last state read and when, shared by the worker's polls and its actions: each read starts
+/// a process, which an action on an unlocked screen should not wait for.
+pub(crate) struct Probe {
+    fresh_for: Duration,
+    last: Mutex<Option<(Instant, UiState)>>,
+}
+
+impl Probe {
+    pub(crate) const fn new(fresh_for: Duration) -> Self {
+        Self {
+            fresh_for,
+            last: Mutex::new(None),
+        }
     }
-    let state = read_ui_state(helper);
-    *cache = Some((Instant::now(), state));
-    state
+
+    /// The last state while it is fresh, unless `force`; otherwise `read` again.
+    pub(crate) fn state(&self, force: bool, read: impl FnOnce() -> UiState) -> UiState {
+        let mut last = self.last.lock().unwrap_or_else(PoisonError::into_inner);
+        if let Some((at, state)) = *last
+            && !force
+            && at.elapsed() < self.fresh_for
+        {
+            return state;
+        }
+        let state = read();
+        *last = Some((Instant::now(), state));
+        state
+    }
+
+    /// The state an action starts from. A fresh `unlocked` is trusted, so a screen that locks
+    /// within the window is noticed one action later; anything else is read again, and a screen
+    /// still not unlocked is woken and read once more.
+    pub(crate) fn before_action(
+        &self,
+        mut read: impl FnMut() -> UiState,
+        wake: impl FnOnce(),
+    ) -> UiState {
+        let state = self.state(false, &mut read);
+        if state == UiState::Unlocked {
+            return state;
+        }
+        let state = self.state(true, &mut read);
+        if state == UiState::Unlocked {
+            return state;
+        }
+        wake();
+        self.state(true, read)
+    }
 }
 
 /// What a Mac learns just before an action: a locked or sleeping display is woken, and the
@@ -105,16 +145,12 @@ pub struct Preparation {
 
 /// Wakes a locked or sleeping display before an action; does nothing off a Mac.
 pub fn prepare(helper: Option<&HelperCommand>) -> Preparation {
-    if !MAC {
+    let Some(helper) = helper.filter(|_| MAC) else {
         return Preparation::default();
-    }
-    let mut state = ui_state(helper, true);
-    if state != UiState::Unlocked {
-        wake_display();
-        state = ui_state(helper, true);
-    }
+    };
+    let state = PROBE.before_action(|| read_ui_state(helper), wake_display);
     Preparation {
-        app: helper.map_or("", |helper| helper.app),
+        app: helper.app,
         locked: state == UiState::Locked,
     }
 }
