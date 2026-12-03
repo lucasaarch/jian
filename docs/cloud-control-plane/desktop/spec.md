@@ -467,7 +467,7 @@ and passed as `mode` to `components/settings/McpPage.tsx`.
 ### CI, Makefile, docs and skills
 
 - `.github/workflows/rust.yml:139-143`: the "clippy, local" and "tests, local" steps
-  (`--no-default-features --features jian/local`), and the comment at `:110` ("macOS and Windows
+  (`--no-default-features --features jian-server-bin/local`), and the comment at `:110` ("macOS and Windows
   run only the gateway of the desktop app"). macOS and Windows then check `jian-app`,
   `jian-remote` and `jian-computer-use` instead.
 - `Makefile:8` (`.PHONY` entry) and `:58-60` (`rust-local`).

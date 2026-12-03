@@ -137,10 +137,10 @@ jobs:
         run: cargo test --doc --workspace --locked
       # Local: no public URL, so what needs one is not compiled; its tests prove it.
       - name: clippy, local
-        run: cargo clippy --workspace --all-targets --locked --no-default-features --features jian/local -- -D warnings
+        run: cargo clippy --workspace --all-targets --locked --no-default-features --features jian-server-bin/local -- -D warnings
       # The system's web view is tested on a display, and the Linux runner has none of its own.
       - name: tests, local
-        run: ${{ runner.os == 'Linux' && 'xvfb-run -a' || '' }} cargo nextest run --workspace --locked --no-default-features --features jian/local
+        run: ${{ runner.os == 'Linux' && 'xvfb-run -a' || '' }} cargo nextest run --workspace --locked --no-default-features --features jian-server-bin/local
       # Cloud: no local process (so no stdio plugin; the fixture crate proves it with a doctest that
       # only runs without the capability) and no private network for a plugin.
       - if: runner.os == 'Linux'

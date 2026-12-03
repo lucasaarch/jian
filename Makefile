@@ -56,8 +56,8 @@ rust-editions: ## The Cloud edition (Linux only): no local process, and a privat
 	cargo test -p jian-plugin-echo --no-default-features --locked
 
 rust-local: ## The local edition (the desktop app): no channels, extra users, or public ingress
-	cargo clippy --workspace --all-targets --locked --no-default-features --features jian/local -- -D warnings
-	cargo nextest run --workspace --locked --no-default-features --features jian/local
+	cargo clippy --workspace --all-targets --locked --no-default-features --features jian-server-bin/local -- -D warnings
+	cargo nextest run --workspace --locked --no-default-features --features jian-server-bin/local
 
 # The Rust gateway on its own embedded Postgres, in .jian-dev/ (git-ignored). A DATABASE_URL in the
 # environment, or `make rust-dev DATABASE_URL=...`, points it at an external one instead.
