@@ -123,7 +123,11 @@ async fn the_relay_schema_is_separate_from_the_platform_schema() {
     let platform_after: i64 = scalar(&db, "SELECT count(*) FROM platform._sqlx_migrations").await;
     assert_eq!(platform_before, platform_after);
     let relay_migrations: i64 = scalar(&db, "SELECT count(*) FROM relay._sqlx_migrations").await;
-    assert_eq!(relay_migrations, 2);
+    // One row per file: every migration ran, each once, whichever task added the last one.
+    let files = std::fs::read_dir(concat!(env!("CARGO_MANIFEST_DIR"), "/migrations"))
+        .unwrap()
+        .count();
+    assert_eq!(relay_migrations, i64::try_from(files).unwrap());
     db.stop().await;
 }
 

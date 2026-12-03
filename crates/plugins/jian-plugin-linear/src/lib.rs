@@ -32,6 +32,9 @@
 //! callback can be a loopback address. With it Linear can call back: the relay has verified a
 //! delivery when it reaches [`Plugin::handle`], which turns it into what an agent is told, with
 //! the issue it is about.
+//!
+//! With `relay` the crate also carries the relay's side of Linear, `relay::LinearRelay`: the
+//! relay binary turns it on, a gateway never does.
 
 pub mod api;
 pub mod config;
@@ -42,6 +45,8 @@ mod handle;
 pub mod ids;
 pub mod oauth;
 pub mod reference;
+#[cfg(feature = "relay")]
+pub mod relay;
 pub mod start;
 pub mod tools;
 #[cfg(feature = "webhooks")]

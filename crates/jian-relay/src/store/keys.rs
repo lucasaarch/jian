@@ -99,6 +99,6 @@ impl RelayStore {
 
 /// Compares without stopping at the first difference, so the time says nothing about how much of
 /// a guess was right.
-fn constant_time_eq(a: &[u8], b: &[u8]) -> bool {
+pub(crate) fn constant_time_eq(a: &[u8], b: &[u8]) -> bool {
     a.len() == b.len() && a.iter().zip(b).fold(0_u8, |diff, (x, y)| diff | (x ^ y)) == 0
 }

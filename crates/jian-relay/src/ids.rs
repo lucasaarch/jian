@@ -9,7 +9,6 @@ macro_rules! relay_id {
         pub struct $name(String);
 
         impl $name {
-            #[allow(dead_code, reason = "G4.2 mints binding ids")]
             pub(crate) fn generate() -> Result<Self, RelayError> {
                 Ok(Self(random_id($prefix)?))
             }

@@ -4,10 +4,17 @@ version.workspace = true
 edition.workspace = true
 license.workspace = true
 
+[features]
+# The relay's side of Slack (`relay::SlackRelay`), for the relay binary only: a gateway never
+# turns it on.
+relay = ["dep:jian-protocol", "dep:jian-relay"]
+
 [dependencies]
 base64.workspace = true
 futures-util.workspace = true
 jian-channel-api.workspace = true
+jian-protocol = { workspace = true, optional = true }
+jian-relay = { workspace = true, optional = true }
 reqwest.workspace = true
 ring.workspace = true
 rustls.workspace = true

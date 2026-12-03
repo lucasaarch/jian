@@ -9,9 +9,9 @@ use zeroize::Zeroizing;
 
 use crate::SlackConfig;
 
-const OAUTH_AUTHORIZE: &str = "https://slack.com/oauth/v2/authorize";
+pub(crate) const OAUTH_AUTHORIZE: &str = "https://slack.com/oauth/v2/authorize";
 const REQUEST_TIMEOUT: Duration = Duration::from_secs(20);
-const BOT_SCOPES: &str = "app_mentions:read,channels:history,chat:write,files:read,files:write,groups:history,im:history,mpim:history";
+pub(crate) const BOT_SCOPES: &str = "app_mentions:read,channels:history,chat:write,files:read,files:write,groups:history,im:history,mpim:history";
 
 /// A successfully exchanged workspace installation. Its bot token is redacted and wiped on drop.
 pub struct SlackInstallation {
@@ -146,7 +146,7 @@ pub(super) async fn exchange_code(
     })
 }
 
-fn valid_workspace_id(id: &str, prefixes: &[u8]) -> bool {
+pub(crate) fn valid_workspace_id(id: &str, prefixes: &[u8]) -> bool {
     !id.is_empty()
         && id.len() <= 32
         && id.bytes().all(|byte| byte.is_ascii_alphanumeric())

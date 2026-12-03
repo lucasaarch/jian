@@ -5,12 +5,17 @@
 //! Slack app and are supplied as gateway configuration. A public URL selects Events API delivery;
 //! otherwise the channel connects with Socket Mode. [`SlackProvider`] is what the binary
 //! registers: it also carries the workspace install and the shared Events API URL.
+//!
+//! With `relay` the crate also carries the relay's side of Slack, `relay::SlackRelay`: the relay
+//! binary turns it on, a gateway never does.
 
 mod api;
 mod channel;
 mod oauth;
 mod outbound;
 mod provider;
+#[cfg(feature = "relay")]
+pub mod relay;
 mod signature;
 mod socket;
 mod wire;

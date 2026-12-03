@@ -63,9 +63,10 @@ pub(crate) fn same(a: &str, b: &str) -> bool {
 
 /// What a token request gave.
 pub(crate) struct Tokens {
-    access: String,
-    refresh: Option<String>,
-    lifetime: i64,
+    pub(crate) access: String,
+    pub(crate) refresh: Option<String>,
+    /// Seconds.
+    pub(crate) lifetime: i64,
 }
 
 /// The request that asks the token endpoint for tokens.

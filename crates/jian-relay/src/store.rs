@@ -1,9 +1,10 @@
-//! The relay's database: keys and bindings, in the `relay` schema.
+//! The relay's database: keys, bindings and connect handles, in the `relay` schema.
 //!
 //! The relay has its own database, its own migrations and its own control table
 //! (`relay._sqlx_migrations`). The schema is created with no grants, so PUBLIC, and with it every
 //! role of a gateway sharing the server, has no privilege on it.
 
+mod connect;
 mod keys;
 
 use jian_store::DatabaseUrl;
@@ -14,7 +15,9 @@ use jian_protocol::relay::ProviderId;
 
 use crate::{BindingId, KeyId, RelayError};
 
+pub(crate) use connect::NewHandle;
 pub use keys::Binding;
+pub(crate) use keys::constant_time_eq;
 
 /// The key of the transaction-scoped advisory lock a migration takes (the bytes of `jianrely`).
 const MIGRATION_LOCK: i64 = 0x6a69_616e_7265_6c79;
