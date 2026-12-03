@@ -84,11 +84,11 @@ confirm it on the real task.
 
 ## What the measurement has to watch
 
-- **Change 6 trusts the model to still have the last picture.** A seat's picture is sent once and
-  then answered `unchanged` while it stays the same. The worker forgets it when the seat ends (the
-  run's `end_session`, 30 minutes idle) and after an action it gave up on; a run that loses its
-  last picture in between (its conversation summarised, a seat left on the machine by a run whose
-  `end_session` never arrived) is told the screen did not change with no picture to look at.
+- **Change 6 trusts the model to still have the last picture.** The picture after an action is
+  answered `unchanged` when it is the one the seat was last sent. The worker forgets it when the
+  seat ends (the run's `end_session`, 30 minutes idle) and after an action it gave up on. A run
+  that lost its last picture (its conversation summarised) gets it back with an explicit
+  `screenshot`, which always carries its bytes.
 - **A worker newer than its gateway.** A gateway from before change 6 does not read `unchanged`
   and would show the model an empty picture. Update the gateway before the workers.
 - **Change 3 waits on every screenshot**, an explicit one too: up to 600 ms on a screen that keeps

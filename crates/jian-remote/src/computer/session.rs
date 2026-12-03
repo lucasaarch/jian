@@ -87,7 +87,7 @@ struct Seat {
     /// action of its own that was cut short. Its next screenshot clears it.
     stale: bool,
     /// The SHA-256 of the last picture this seat was sent, which its agent still holds: the
-    /// same picture again is answered `unchanged`, without its bytes.
+    /// same picture again after an action is answered `unchanged`, without its bytes.
     sent: Option<[u8; 32]>,
 }
 
@@ -295,8 +295,15 @@ impl Inner {
     }
 
     /// One request: the helper answers the picture with the display's geometry, read with it,
-    /// so pixels map to points of the screen they were taken from.
-    async fn screenshot(&mut self, id: &str, note: &str) -> Result<Done, ActionError> {
+    /// so pixels map to points of the screen they were taken from. Only the picture that follows
+    /// an action may be answered `unchanged`: an agent asks for one explicitly when it no longer
+    /// holds the last (its context was summarised), so that one always carries its bytes.
+    async fn screenshot(
+        &mut self,
+        id: &str,
+        note: &str,
+        may_skip: bool,
+    ) -> Result<Done, ActionError> {
         let began = Instant::now();
         let shot_reply = self
             .call(
@@ -345,7 +352,7 @@ impl Inner {
         let seat = self.seat(id);
         seat.shot = Some(shot);
         seat.stale = false;
-        let unchanged = seat.sent.replace(picture) == Some(picture);
+        let unchanged = seat.sent.replace(picture) == Some(picture) && may_skip;
         Ok(Done {
             width_px: Some(shot.width_px),
             height_px: Some(shot.height_px),
@@ -569,14 +576,14 @@ impl ComputerSession {
                 .ensure(self.command.as_ref(), &id, task.session.as_ref())
                 .await?;
             if task.action == ComputerAction::Screenshot {
-                return inner.screenshot(&id, preparation.note()).await;
+                return inner.screenshot(&id, preparation.note(), false).await;
             }
             inner.input(&id, task).await?;
             inner.changed(&id, task.action);
             if task.after && acts(task.action) {
                 // The action is done whatever the picture does: without one, the agent asks.
                 return Ok(inner
-                    .screenshot(&id, preparation.note())
+                    .screenshot(&id, preparation.note(), true)
                     .await
                     .unwrap_or_default());
             }

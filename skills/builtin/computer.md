@@ -18,7 +18,8 @@ the screen for what only a hand can do there.
 3. Click, type, press keys, scroll or drag. Each of these answers with the screen after it, once it
    stops moving, and that picture is your last screenshot. When one comes back without a picture,
    take a screenshot before you aim again. When the screen did not change, you are told so and get
-   no new picture: the last one you have still shows it.
+   no new picture: the last one you have still shows it. A `screenshot` you ask for always comes
+   with its picture, so take one whenever you no longer have the last.
 4. `end_session` when you are done, and your pointer leaves the screen.
 
 Your pointer has your name, and the person's own stays where it was: they can go on working, and

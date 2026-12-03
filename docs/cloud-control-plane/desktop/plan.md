@@ -434,7 +434,8 @@ number is reverted. One commit per change, plus the measurement document.
   and its result in the measurement document). The existing test stays and is updated to the new
   tries. Commit `perf(computer-use): send a smaller screenshot`.
 - [ ] **Step 7: Change 6, an unchanged screen sends no picture.** Tests first:
-  `an_identical_screenshot_is_answered_unchanged_with_no_bytes`,
+  `an_identical_picture_after_an_action_is_answered_unchanged_with_no_bytes`,
+  `an_explicit_screenshot_always_sends_its_picture`,
   `a_changed_screen_sends_its_picture` and `the_tool_tells_the_model_the_screen_did_not_change`.
   The worker keeps a hash of the last JPEG per seat; `ComputerOutcome.unchanged`; `make
   protocol-gen`. Commit `perf(remote): do not send a screenshot of a screen that did not change`.

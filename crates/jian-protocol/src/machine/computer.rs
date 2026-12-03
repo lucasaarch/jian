@@ -184,8 +184,8 @@ pub struct ComputerOutcome {
     /// The OS permission to grant, for `perm_denied`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub permission: Option<Permission>,
-    /// The screenshot is the same picture the seat was last sent, so its bytes were not sent
-    /// again: the agent still has it.
+    /// The picture after an action is the same one the seat was last sent, so its bytes were not
+    /// sent again: the agent still has it. An explicit screenshot is never answered this way.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     #[ts(as = "Option<bool>", optional)]
     pub unchanged: bool,

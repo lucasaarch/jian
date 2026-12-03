@@ -41,7 +41,7 @@ delivery?: Delivery | null,
  */
 permission?: Permission | null, 
 /**
- * The screenshot is the same picture the seat was last sent, so its bytes were not sent
- * again: the agent still has it.
+ * The picture after an action is the same one the seat was last sent, so its bytes were not
+ * sent again: the agent still has it. An explicit screenshot is never answered this way.
  */
 unchanged?: boolean, };

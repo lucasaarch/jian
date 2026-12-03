@@ -451,7 +451,7 @@ async fn an_action_after_picture_clears_the_look_again_mark() {
 }
 
 #[tokio::test]
-async fn an_identical_screenshot_is_answered_unchanged_with_no_bytes() {
+async fn an_identical_picture_after_an_action_is_answered_unchanged_with_no_bytes() {
     let session = session(SCREEN);
     let (cancel, wait) = (CancellationToken::new(), Duration::from_secs(10));
     let look = task(ComputerAction::Screenshot, "a", None);
@@ -459,24 +459,29 @@ async fn an_identical_screenshot_is_answered_unchanged_with_no_bytes() {
     assert_eq!(first.stdout, "AAAA");
     assert!(!first.computer.unwrap().unchanged);
 
-    let again = run_computer_task("t2", &look, wait, &cancel, &session, &Logger::silent()).await;
-    assert_eq!((again.exit_code, again.stdout.as_str()), (Some(0), ""));
-    let outcome = again.computer.unwrap();
+    let click = with_after(task(ComputerAction::LeftClick, "a", Some([10, 10])));
+    let clicked = run_computer_task("t2", &click, wait, &cancel, &session, &Logger::silent()).await;
+    assert_eq!((clicked.exit_code, clicked.stdout.as_str()), (Some(0), ""));
+    let outcome = clicked.computer.unwrap();
     assert!(outcome.ok && outcome.unchanged, "{outcome:?}");
     // The picture still maps: its coordinates are those of the one the agent has.
     assert_eq!(
         (outcome.width_px, outcome.height_px),
         (Some(200), Some(100))
     );
-    session
-        .act(&task(ComputerAction::LeftClick, "a", Some([199, 99])))
-        .await
-        .unwrap();
+    session.end().await;
+}
 
-    // The same picture after an action of its own is unchanged too.
-    let click = with_after(task(ComputerAction::LeftClick, "a", Some([10, 10])));
-    let clicked = session.act(&click).await.unwrap();
-    assert!(clicked.unchanged && clicked.stdout.is_empty());
+#[tokio::test]
+async fn an_explicit_screenshot_always_sends_its_picture() {
+    // An agent asks again when it lost the last picture, as a summarised context does: an
+    // `unchanged` answer would leave it blind for good.
+    let session = session(SCREEN);
+    let look = task(ComputerAction::Screenshot, "a", None);
+    for _ in 0..2 {
+        let shot = session.act(&look).await.unwrap();
+        assert_eq!((shot.stdout.as_str(), shot.unchanged), ("AAAA", false));
+    }
     session.end().await;
 }
 
