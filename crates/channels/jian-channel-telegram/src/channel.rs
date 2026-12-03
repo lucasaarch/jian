@@ -37,6 +37,8 @@ const OFFSET_KEY: &str = "offset";
 #[derive(Deserialize)]
 struct Me {
     id: i64,
+    /// Every bot has one; the field is optional in the Bot API only because users may lack it.
+    username: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -58,6 +60,8 @@ struct FilePath {
 struct Live {
     bot: Option<Arc<Bot>>,
     bot_id: i64,
+    /// The bot's `@name`, from `getMe`: what a `t.me` link opens.
+    username: Option<String>,
     /// The id of the next update wanted: one below it was already handed on.
     next: i64,
     /// The secret Telegram must send with each push, while the webhook is in use.
@@ -225,6 +229,7 @@ impl Inner {
             let mut live = locked(&self.live);
             live.bot = Some(bot.clone());
             live.bot_id = me.id;
+            live.username = me.username;
             live.next = next;
             live.secret = secret;
         }
@@ -459,6 +464,17 @@ impl Channel for TelegramChannel {
 
     fn use_push(&self, url: String) {
         *locked(&self.inner.push_url) = Some(url);
+    }
+
+    fn start_link(&self, start: &str) -> Option<String> {
+        // Telegram drops a start parameter outside this alphabet and length, and the person
+        // would land on a bare `/start`.
+        let fits = (1..=64).contains(&start.len())
+            && start
+                .chars()
+                .all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-');
+        let username = locked(&self.inner.live).username.clone()?;
+        fits.then(|| format!("https://t.me/{username}?start={start}"))
     }
 
     fn receive_push(

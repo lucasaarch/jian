@@ -1,6 +1,7 @@
 import type {
   ChannelAccountView,
   ChannelConnection,
+  ChannelOwnerCodeView,
   ChannelStateView,
   CreateChannelAccountRequest,
   PairChannelRequest,
@@ -9,6 +10,8 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { QRCodeSVG } from 'qrcode.react';
 import { type SubmitEvent, useEffect, useState } from 'react';
 import { gatewayQueryKeys } from '../../hooks/useGatewayApi';
+import { createChannelOwnerCode } from '../../platform/gatewayApi';
+import { openLink, webAddress } from '../../platform/openExternalUrl';
 import { Button } from '../Button';
 import { InputField } from '../InputField';
 import { SelectField } from '../SelectField';
@@ -29,6 +32,8 @@ interface ChannelStepProps {
   createChannel: (request: CreateChannelAccountRequest) => Promise<ChannelAccountView>;
   pairChannel: (id: string, request: PairChannelRequest) => Promise<ChannelStateView>;
   readChannel: (id: string, signal: AbortSignal) => Promise<ChannelStateView>;
+  /** Asks the gateway for the code that tells the agent which account on the channel is yours. */
+  makeOwnerCode?: (id: string) => Promise<ChannelOwnerCodeView>;
   onBusyChange?: (busy: boolean) => void;
 }
 
@@ -44,6 +49,7 @@ export function ChannelStep({
   createChannel,
   pairChannel,
   readChannel,
+  makeOwnerCode = (id) => createChannelOwnerCode(gatewayUrl, id),
   onBusyChange,
 }: ChannelStepProps) {
   const queryClient = useQueryClient();
@@ -53,6 +59,7 @@ export function ChannelStep({
   const [phone, setPhone] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const [ownerCode, setOwnerCode] = useState<ChannelOwnerCodeView | null>(null);
   const accountsQuery = useQuery({
     queryKey: gatewayQueryKeys.channels(gatewayUrl, agentId),
     queryFn: ({ signal }) => listChannels(signal),
@@ -62,8 +69,12 @@ export function ChannelStep({
     queryFn: ({ signal }) => readChannel(selectedChannelId as string, signal),
     enabled: selectedChannelId !== null,
     refetchInterval: (query) => {
-      const connection = query.state.data?.connection;
-      if (connection === 'connected' || connection === 'logged_out') return false;
+      const state = query.state.data;
+      if (state?.connection === 'logged_out') return false;
+      // Once connected, it only waits for the owner code to come back from the chat.
+      if (state?.connection === 'connected' && (state.account.ownerAddress || !ownerCode)) {
+        return false;
+      }
       return query.state.error ? 3_000 : 2_000;
     },
   });
@@ -78,8 +89,13 @@ export function ChannelStep({
     onBusyChange?.(busy);
   }, [busy, onBusyChange]);
 
+  const selectChannel = (id: string) => {
+    setOwnerCode(null);
+    setSelectedChannelId(id);
+  };
+
   const showChannelState = (state: ChannelStateView) => {
-    setSelectedChannelId(state.account.id);
+    selectChannel(state.account.id);
     queryClient.setQueryData(gatewayQueryKeys.channelState(gatewayUrl, state.account.id), state);
   };
 
@@ -103,7 +119,7 @@ export function ChannelStep({
               phone: pairingMethod === 'code' ? phone : null,
             });
       if (state) showChannelState(state);
-      else setSelectedChannelId(account.id);
+      else selectChannel(account.id);
     } catch (failure) {
       setError(messageOf(failure));
     } finally {
@@ -122,7 +138,7 @@ export function ChannelStep({
         token: telegramToken.trim(),
       });
       setTelegramToken('');
-      setSelectedChannelId(account.id);
+      selectChannel(account.id);
     } catch (failure) {
       setError(messageOf(failure));
     } finally {
@@ -132,7 +148,24 @@ export function ChannelStep({
 
   const inspectChannel = (id: string) => {
     setError('');
-    setSelectedChannelId(id);
+    selectChannel(id);
+  };
+
+  const linkOwner = async (id: string) => {
+    setBusy(true);
+    setError('');
+    try {
+      setOwnerCode(await makeOwnerCode(id));
+    } catch (failure) {
+      setError(messageOf(failure));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const ownerLink = ownerCode?.link ? webAddress(ownerCode.link) : null;
+  const openOwnerLink = (link: string) => {
+    openLink(link).catch((failure: unknown) => setError(messageOf(failure)));
   };
 
   return (
@@ -279,6 +312,59 @@ export function ChannelStep({
             <p className="max-w-sm text-xs leading-relaxed text-muted">
               Keep this QR code private. Scan it from WhatsApp’s Linked devices screen.
             </p>
+          ) : null}
+          {channelState.connection === 'connected' ? (
+            channelState.account.ownerAddress ? (
+              <p className="text-sm text-muted">Linked to you: your messages here are yours.</p>
+            ) : (
+              <div className="grid max-w-sm justify-items-center gap-3">
+                <p className="text-xs leading-relaxed text-muted">
+                  Your agent does not know you here yet. Send it a one-time code from your own
+                  account, or your messages are treated as a stranger’s.
+                </p>
+                {ownerCode ? (
+                  <>
+                    {ownerLink ? (
+                      <Button
+                        type="button"
+                        variant="primary"
+                        onClick={() => openOwnerLink(ownerLink)}
+                      >
+                        Open in Telegram
+                      </Button>
+                    ) : null}
+                    <p className="text-xs leading-relaxed text-muted">
+                      {ownerLink ? 'Then press Start, or send ' : 'Send '}
+                      <code className="font-mono text-ink">/start {ownerCode.code}</code> from your
+                      account. It works once, until{' '}
+                      {new Date(ownerCode.expiresAtMs).toLocaleTimeString([], {
+                        hour: '2-digit',
+                        minute: '2-digit',
+                      })}
+                      .
+                    </p>
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="sm"
+                      disabled={busy}
+                      onClick={() => void linkOwner(channelState.account.id)}
+                    >
+                      New code
+                    </Button>
+                  </>
+                ) : (
+                  <Button
+                    type="button"
+                    variant="primary"
+                    disabled={busy}
+                    onClick={() => void linkOwner(channelState.account.id)}
+                  >
+                    Link your account
+                  </Button>
+                )}
+              </div>
+            )
           ) : null}
         </section>
       ) : null}

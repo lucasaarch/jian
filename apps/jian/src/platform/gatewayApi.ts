@@ -5,6 +5,7 @@ import type {
   ApiError,
   ChannelAccountsView,
   ChannelAccountView,
+  ChannelOwnerCodeView,
   ChannelStateView,
   CreateAgentRequest,
   CreateChannelAccountRequest,
@@ -183,6 +184,18 @@ export function startChannelPairing(
     gatewayUrl,
     `/v1/channels/${encodeURIComponent(channelId)}/pairing`,
     { method: 'POST', body: JSON.stringify(body) },
+  );
+}
+
+/** A one-time code the person who connected the account sends back from it, to be its owner. */
+export function createChannelOwnerCode(
+  gatewayUrl: string,
+  channelId: string,
+): Promise<ChannelOwnerCodeView> {
+  return request<ChannelOwnerCodeView>(
+    gatewayUrl,
+    `/v1/channels/${encodeURIComponent(channelId)}/owner-code`,
+    { method: 'POST', body: '{}' },
   );
 }
 

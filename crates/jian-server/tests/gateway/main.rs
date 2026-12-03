@@ -15,6 +15,7 @@ mod artifacts;
 mod channel_answer;
 mod channel_connect;
 mod channel_hub;
+mod channel_owner;
 mod channel_push;
 mod channel_webhook;
 mod channels;

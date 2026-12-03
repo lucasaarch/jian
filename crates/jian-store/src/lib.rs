@@ -202,7 +202,8 @@ pub use attachments::{
 pub use backup::tenant_dump_args;
 pub use blobs::{BlobError, BlobKey, BlobStore, DiskBlobs};
 pub use channels::{
-    ChannelAccount, ChannelAccountId, ChannelStatus, LegacyChannelAccount, channel_secret_owner,
+    ChannelAccount, ChannelAccountId, ChannelStatus, LegacyChannelAccount, OwnerCode,
+    channel_secret_owner, is_owner_code,
 };
 pub use checkpoints::{Checkpoint, HistoryRow, MAX_HISTORY_PAGE, PersonWords};
 pub use connector_choices::{ConnectorChoice, MAX_CHOSEN_TOOL_CHARS, MAX_CHOSEN_TOOLS};

@@ -22,6 +22,11 @@
 //!   run with a few tools and no data (`RunOrigin::Stranger`); the creator is told once.
 //!   The person never becomes a contact of the tenant.
 //!
+//! Before any of that, `/start <code>` in a direct chat, with a code shaped like the one the
+//! panel hands the creator ([`Database::issue_channel_owner_code`]), is answered here in code:
+//! a code that is waiting makes the sender the account's owner, and one that is not changes
+//! nothing. Either way no run starts and the sender is not counted as a stranger.
+//!
 //! The event is the durable queue. It is written to the agent's inbox, keyed by the message's
 //! provider id, before the channel's event is considered handled: a restart finds it where it
 //! was, and the same message delivered twice (a reconnect replays a backlog) is one row.
@@ -42,7 +47,7 @@ use jian_channel_api::{
 use jian_core::MessageParts;
 use jian_store::{
     AgentId, ChannelAccount, Database, NewEvent, PersonRole, Posted, Sender, StoreError, TenantCtx,
-    ThreadId,
+    ThreadId, is_owner_code,
 };
 use serde_json::{Value, json};
 
@@ -82,9 +87,10 @@ pub enum Intake {
         /// The name the channel showed.
         label: String,
     },
-    /// The creator decided a waiting identity link: this is the answer to send back to them.
+    /// A command answered in code: the creator decided a waiting identity link, or someone sent
+    /// an owner code. This is the answer to send back to them.
     Decision {
-        /// What to tell the creator.
+        /// What to tell the sender.
         reply: String,
     },
     /// A blocked person, or something not worth a run (a reaction from a stranger): dropped.
@@ -97,6 +103,10 @@ pub enum ReplyError {
     /// The thread is not a chat of one of the agent's own accounts.
     #[error("that thread is not a chat of this agent's channel")]
     NotThisAgents,
+    /// Nobody knows where the creator is on any of the agent's channels: an account made without
+    /// their address, whose code they have not sent back yet. Connecting does not fix it.
+    #[error("the creator has no identity on this agent's channels")]
+    NoCreatorIdentity,
     /// The account is not connected, or the provider refused.
     #[error(transparent)]
     Channel(#[from] ChannelError),
@@ -155,6 +165,9 @@ pub async fn receive(
 ) -> Result<Intake, StoreError> {
     if message.from_self {
         return Ok(Intake::Own);
+    }
+    if let Some(reply) = owner_claim(db, ctx, account, message).await? {
+        return Ok(Intake::Decision { reply });
     }
     let sender = message.sender.id.as_str();
     let owner = match db.resolve_sender(ctx, account, sender).await? {
@@ -261,6 +274,38 @@ async fn decision(
         ),
         None => "No request is waiting under that code.".to_owned(),
     }))
+}
+
+/// `/start <code>` from a direct chat, with a code shaped like an owner code: claims the account
+/// for the sender and answers what happened. `None` for anything else, including a bare `/start`
+/// (what Telegram sends when anyone opens the bot), which the agent answers as any message.
+async fn owner_claim(
+    db: &Database,
+    ctx: &TenantCtx,
+    account: &ChannelAccount,
+    message: &InboundMessage,
+) -> Result<Option<String>, StoreError> {
+    let InboundBody::Text { text } = &message.body else {
+        return Ok(None);
+    };
+    if message.chat_kind != ChatKind::Direct {
+        return Ok(None);
+    }
+    let mut words = text.split_whitespace();
+    let (Some("/start"), Some(code), None) = (words.next(), words.next(), words.next()) else {
+        return Ok(None);
+    };
+    if !is_owner_code(code) {
+        return Ok(None);
+    }
+    let sender = message.sender.id.as_str();
+    Ok(Some(
+        if db.claim_channel_owner(ctx, account, code, sender).await? {
+            "Linked: you are my creator here now.".to_owned()
+        } else {
+            "That link has expired or was already used. Make a new one in Jian.".to_owned()
+        },
+    ))
 }
 
 /// What someone wrote as text for the thread, or `None` for what is not worth one (a reaction).

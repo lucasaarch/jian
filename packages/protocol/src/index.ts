@@ -46,6 +46,7 @@ export type { ChannelAccountView } from "./generated/ChannelAccountView";
 export type { ChannelAccountsView } from "./generated/ChannelAccountsView";
 export type { ChannelConnectView } from "./generated/ChannelConnectView";
 export type { ChannelConnection } from "./generated/ChannelConnection";
+export type { ChannelOwnerCodeView } from "./generated/ChannelOwnerCodeView";
 export type { ChannelPairingMethod } from "./generated/ChannelPairingMethod";
 export type { ChannelPairingView } from "./generated/ChannelPairingView";
 export type { ChannelStateView } from "./generated/ChannelStateView";
