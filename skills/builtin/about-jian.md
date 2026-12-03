@@ -69,6 +69,11 @@ choose to run your own.
   in another. In a conversation with the owner alone it may move by itself or ask where something is to
   be done. The desktop app makes the computer it runs on one of the machines of the gateway it signed
   in to, marked "This computer" in that list; Sign out under Settings, General disconnects it.
+  A Linux machine with no desktop app runs the standalone worker, `jian-remote`; it is installed with
+  `curl -fsSL https://raw.githubusercontent.com/lucasaarch/jian/core-rust/bins/jian-remote/install.sh | sh`,
+  then `jian-remote install --gateway <url> --token-prompt` pairs it. There is no standalone worker
+  for macOS or Windows. `jian-remote update` stays on final releases; `jian-remote update --pre`
+  follows release candidates too, and a gateway asks the same with the version `pre`.
 - A conversation is **summarized** between 80% and 85% of what its model reads: the agent says when, at
   a point where nothing is half done, and if it does not it is done at 85%. A person may ask for it
   before. It is the same for every agent and nobody sets another size.

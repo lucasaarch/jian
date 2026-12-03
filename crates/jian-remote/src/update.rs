@@ -4,6 +4,10 @@
 //!
 //! A release carries, per platform, `jian-remote-<os>-<arch>` (`.exe` on Windows) and
 //! `<that name>.sha256`, whose first word is the hex digest.
+//!
+//! There are two channels. `latest` (the default) is GitHub's latest release, which is never a
+//! pre-release or a draft, so a worker on it cannot be moved onto a release candidate. `pre` is the
+//! newest release of all, candidates included, and only a person or a gateway that names it gets it.
 
 use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
@@ -21,6 +25,8 @@ use crate::error::UpdateError;
 pub const REPOSITORY: &str = "lucasaarch/jian";
 /// The GitHub API's address.
 pub const GITHUB_API: &str = "https://api.github.com";
+/// The channel that follows the newest release, release candidates included. Stable is `latest`.
+pub const PRE: &str = "pre";
 /// Larger than any build of the worker; a bigger download is not one.
 const MAX_BINARY_BYTES: u64 = 200 * 1024 * 1024;
 const REQUEST_TIMEOUT: Duration = Duration::from_secs(300);
@@ -97,9 +103,10 @@ pub fn release_path(version: &str) -> Result<String, UpdateError> {
     }
     let bare = version.strip_prefix('v').unwrap_or(version);
     if !is_release_number(bare) {
-        return Err(
-            format!("Not a release: {version}. Use latest or a version such as 1.2.3.").into(),
-        );
+        return Err(format!(
+            "Not a release: {version}. Use latest, pre or a version such as 1.2.3."
+        )
+        .into());
     }
     Ok(format!("releases/tags/v{bare}"))
 }
@@ -110,10 +117,64 @@ pub fn parse_checksum(text: &str) -> Option<String> {
     (word.len() == 64 && word.bytes().all(|byte| byte.is_ascii_hexdigit())).then_some(word)
 }
 
+/// How two releases are ordered: the numbers, then a release over its own candidates, then the
+/// candidate's identifiers (`rc.2` after `rc.1`, `rc.10` after `rc.9`).
+#[derive(PartialEq, Eq, PartialOrd, Ord)]
+struct Precedence {
+    core: [u64; 3],
+    is_final: bool,
+    pre: Vec<Identifier>,
+}
+
+/// A numeric identifier is lower than a textual one, as in semver.
+#[derive(PartialEq, Eq, PartialOrd, Ord)]
+enum Identifier {
+    Number(u64),
+    Text(String),
+}
+
+impl Precedence {
+    /// `v1.2.3` or `1.2.3-rc.1`; a tag that is not a release has none.
+    fn of(tag: &str) -> Option<Self> {
+        let bare = tag.strip_prefix('v').unwrap_or(tag);
+        if !is_release_number(bare) {
+            return None;
+        }
+        let (core, pre) = bare.split_once('-').unwrap_or((bare, ""));
+        let mut numbers = core.split('.').map(|part| part.parse::<u64>().ok());
+        let core = [numbers.next()??, numbers.next()??, numbers.next()??];
+        let pre = pre
+            .split('.')
+            .filter(|part| !part.is_empty())
+            .map(|part| {
+                part.parse()
+                    .map_or_else(|_| Identifier::Text(part.to_owned()), Identifier::Number)
+            })
+            .collect::<Vec<_>>();
+        Some(Self {
+            core,
+            is_final: pre.is_empty(),
+            pre,
+        })
+    }
+}
+
 #[derive(Deserialize)]
 struct Release {
     tag_name: String,
+    #[serde(default)]
+    draft: bool,
     assets: Vec<Asset>,
+}
+
+/// The newest release that is not a draft, whatever its pre-release flag says: the `pre` channel.
+fn newest(releases: Vec<Release>) -> Option<Release> {
+    releases
+        .into_iter()
+        .filter(|release| !release.draft)
+        .filter_map(|release| Some((Precedence::of(&release.tag_name)?, release)))
+        .max_by(|(a, _), (b, _)| a.cmp(b))
+        .map(|(_, release)| release)
 }
 
 #[derive(Deserialize)]
@@ -220,16 +281,24 @@ fn install(new: &Path, binary: &Path) -> std::io::Result<()> {
 pub async fn update(version: &str, config: &UpdateConfig) -> Result<UpdateOutcome, UpdateError> {
     let client = client()?;
     let api = config.api_base.trim_end_matches('/');
-    let release_url = format!(
-        "{api}/repos/{}/{}",
-        config.repository,
-        release_path(version)?
-    );
-    let release: Release = get(&client, &release_url)
-        .await?
-        .json()
-        .await
-        .map_err(|error| format!("{release_url} did not answer a release: {error}"))?;
+    let repository = format!("{api}/repos/{}", config.repository);
+    let release = if version.trim() == PRE {
+        // The newest hundred: far more than the releases a candidate can trail.
+        let list_url = format!("{repository}/releases?per_page=100");
+        let releases: Vec<Release> = get(&client, &list_url)
+            .await?
+            .json()
+            .await
+            .map_err(|error| format!("{list_url} did not answer a list of releases: {error}"))?;
+        newest(releases).ok_or_else(|| format!("{list_url} lists no release to install."))?
+    } else {
+        let release_url = format!("{repository}/{}", release_path(version)?);
+        get(&client, &release_url)
+            .await?
+            .json()
+            .await
+            .map_err(|error| format!("{release_url} did not answer a release: {error}"))?
+    };
     let to = release.tag_name.trim_start_matches('v').to_owned();
     let from = config.current.clone();
     if to == from {
@@ -327,6 +396,10 @@ mod tests {
             "releases/tags/v1.2.3-rc.1"
         );
         assert!(release_path("../../etc").is_err());
+        assert!(
+            release_path("pre").is_err(),
+            "pre lists releases, it is not one path"
+        );
         let digest = "a".repeat(64);
         assert_eq!(
             parse_checksum(&format!("{digest}  jian-remote-linux-x86_64\n")),
@@ -335,5 +408,21 @@ mod tests {
         assert_eq!(parse_checksum("not a digest"), None);
         assert!(checked("http://example.com/x").is_err());
         assert!(checked("http://127.0.0.1:9/x").is_ok());
+    }
+
+    #[test]
+    fn orders_releases_as_semver_does() {
+        let order = |older: &str, newer: &str| {
+            assert!(
+                Precedence::of(older) < Precedence::of(newer),
+                "{older} < {newer}"
+            );
+        };
+        order("v0.1.0-rc.1", "v0.1.0-rc.2");
+        order("v0.1.0-rc.9", "v0.1.0-rc.10");
+        order("v0.1.0-rc.10", "v0.1.0");
+        order("v0.1.0", "v0.1.1-rc.1");
+        order("v0.9.0", "v0.10.0");
+        assert!(Precedence::of("nightly").is_none());
     }
 }

@@ -108,7 +108,7 @@ pub fn uninstall(purge: bool) -> anyhow::Result<()> {
     Ok(())
 }
 
-/// `update --version X`: the installed binary from a release, checked against its SHA-256,
+/// `update --version X` (or `--pre`, the newest release including candidates): the installed binary from a release, checked against its SHA-256,
 /// then the service restarted onto it. The gateway can ask a running worker for the same.
 pub async fn update(version: &str) -> anyhow::Result<()> {
     let binary = paths::installed_binary();

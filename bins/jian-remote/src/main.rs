@@ -20,6 +20,7 @@ use clap::Parser as _;
 use clap_complete::generate;
 
 use args::{Cli, Command};
+use jian_remote::update;
 
 fn main() {
     let cli = Cli::parse();
@@ -61,7 +62,10 @@ fn dispatch(command: Command) -> anyhow::Result<i32> {
             let count = usize::try_from(logs.lines).unwrap_or(usize::MAX);
             logs::logs(count, logs.level, logs.follow)?;
         }
-        Command::Update { version } => runtime()?.block_on(commands::update(&version))?,
+        Command::Update { version, pre } => {
+            let release = if pre { update::PRE } else { &version };
+            runtime()?.block_on(commands::update(release))?;
+        }
         Command::Completions { shell } => {
             generate(
                 shell,

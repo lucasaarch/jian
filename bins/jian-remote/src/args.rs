@@ -47,9 +47,12 @@ pub enum Command {
     Logs(LogsArgs),
     /// Install a release from GitHub, checked by SHA-256
     Update {
-        /// The release to install.
+        /// The release to install: `latest` (the newest final release, the default) or a version.
         #[arg(long, value_name = "X.Y.Z", default_value = "latest")]
         version: String,
+        /// Follow the newest release including candidates (`-rc.N`), which `latest` never installs.
+        #[arg(long, conflicts_with = "version")]
+        pre: bool,
     },
     /// Remove the service
     Uninstall {
@@ -166,5 +169,16 @@ mod tests {
         );
         assert!(parse("install --gateway http://jian.example.com --token a").is_err());
         assert!(parse("install --token a").is_err());
+    }
+
+    #[test]
+    fn update_follows_the_stable_channel_unless_told_otherwise() {
+        let channel = |line: &str| match parse(line).map(|cli| cli.command) {
+            Ok(Command::Update { version, pre }) => (version, pre),
+            _ => panic!("update did not parse"),
+        };
+        assert_eq!(channel("update"), ("latest".into(), false));
+        assert_eq!(channel("update --pre"), ("latest".into(), true));
+        assert!(parse("update --pre --version 1.2.3").is_err());
     }
 }

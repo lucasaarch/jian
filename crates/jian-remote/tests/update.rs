@@ -185,3 +185,92 @@ async fn a_matching_release_replaces_the_binary() {
     assert_eq!(std::fs::read(&binary).unwrap(), b"current build");
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+/// A fake repository: `latest` is GitHub's (never a candidate or a draft), and the list holds
+/// every release, drafts included. Each release's binary says its own tag.
+async fn repository(listed: &[(&str, bool, bool)], latest: &str) -> String {
+    let name = asset_name();
+    let mut files = HashMap::new();
+    for (tag, _, _) in listed {
+        let binary = format!("#!/bin/sh\necho {tag}\n").into_bytes();
+        files.insert(
+            format!("/{tag}/{name}.sha256"),
+            format!("{}  {name}\n", hex(&binary)).into_bytes(),
+        );
+        files.insert(format!("/{tag}/{name}"), binary);
+    }
+    let assets = serve(files).await;
+    let body = |tag: &str, draft: bool, prerelease: bool| {
+        serde_json::json!({
+            "tag_name": tag, "draft": draft, "prerelease": prerelease,
+            "assets": [
+                { "name": name, "browser_download_url": format!("{assets}/{tag}/{name}") },
+                { "name": format!("{name}.sha256"), "browser_download_url": format!("{assets}/{tag}/{name}.sha256") },
+            ]
+        })
+    };
+    let all: Vec<_> = listed
+        .iter()
+        .map(|&(tag, draft, pre)| body(tag, draft, pre))
+        .collect();
+    let newest_final = listed.iter().find(|(tag, ..)| *tag == latest).unwrap();
+    let mut api = HashMap::new();
+    api.insert(
+        "/repos/example/jian/releases?per_page=100".to_owned(),
+        serde_json::to_vec(&all).unwrap(),
+    );
+    api.insert(
+        "/repos/example/jian/releases/latest".to_owned(),
+        body(latest, newest_final.1, newest_final.2)
+            .to_string()
+            .into_bytes(),
+    );
+    serve(api).await
+}
+
+const RELEASES: [(&str, bool, bool); 4] = [
+    ("v2.0.0", false, false),
+    ("v2.1.0-rc.1", false, true),
+    ("v2.1.0-rc.10", false, true),
+    // Never listed to the public, but a token that can see drafts would list it first.
+    ("v2.2.0", true, false),
+];
+
+#[tokio::test]
+async fn the_stable_channel_never_installs_a_candidate() {
+    let (dir, binary) = installed("stable");
+    let api = repository(&RELEASES, "v2.0.0").await;
+    let outcome = update("latest", &config(api, binary.clone(), "1.0.0"))
+        .await
+        .unwrap();
+    assert_eq!(outcome.to, "2.0.0");
+    assert_eq!(std::fs::read(&binary).unwrap(), b"#!/bin/sh\necho v2.0.0\n");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[tokio::test]
+async fn the_pre_channel_installs_the_newest_candidate_and_never_a_draft() {
+    let (dir, binary) = installed("pre");
+    let api = repository(&RELEASES, "v2.0.0").await;
+    let outcome = update("pre", &config(api, binary.clone(), "1.0.0"))
+        .await
+        .unwrap();
+    assert_eq!(outcome.to, "2.1.0-rc.10");
+    assert_eq!(
+        std::fs::read(&binary).unwrap(),
+        b"#!/bin/sh\necho v2.1.0-rc.10\n"
+    );
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[tokio::test]
+async fn the_pre_channel_moves_on_to_the_final_version_once_it_exists() {
+    let (dir, binary) = installed("graduated");
+    let listed = [("v2.1.0-rc.1", false, true), ("v2.1.0", false, false)];
+    let api = repository(&listed, "v2.1.0").await;
+    let outcome = update("pre", &config(api, binary.clone(), "2.1.0-rc.1"))
+        .await
+        .unwrap();
+    assert_eq!(outcome.to, "2.1.0");
+    let _ = std::fs::remove_dir_all(&dir);
+}
