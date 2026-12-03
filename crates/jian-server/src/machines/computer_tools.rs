@@ -1,9 +1,8 @@
 //! The agent's `computer` tool: the screen, the pointer and the keys of the computer it works on.
 //!
-//! That is the computer the gateway is on, where the host gave the gateway a [`Computer`] (the
-//! person's own), or else the connected machine of the conversation, which gets each action as a
-//! computer task through the hub ([`Remote`]). The work is `jian-remote`'s either way: a helper
-//! process, a seat per agent and conversation, and no action on a screen another one changed.
+//! That is the connected machine of the conversation, which gets each action as a computer task
+//! through the hub ([`Remote`]). The work is its `jian-remote` worker's: a helper process, a seat
+//! per agent and conversation, and no action on a screen another one changed.
 //! Here is who may act, what the model reads of it, and what stops it: the run's end, and the
 //! person taking their computer back.
 
@@ -23,14 +22,8 @@ use tokio::sync::watch;
 
 use crate::machines::pointer::AgentPointer;
 
-#[cfg(feature = "computer-use")]
-mod local;
-#[cfg(feature = "machines")]
 mod remote;
 
-#[cfg(feature = "computer-use")]
-pub use local::{Computer, HelperCommand, Uses};
-#[cfg(feature = "machines")]
 pub(crate) use remote::Remote;
 
 /// The name of the tool.
@@ -50,7 +43,7 @@ struct Runs {
     stopped: HashSet<String>,
 }
 
-/// Who is on one screen. The same for the gateway's own and for a connected machine's.
+/// Who is on the screens of the connected machines.
 #[derive(Default)]
 struct Seats {
     runs: watch::Sender<Runs>,
@@ -67,17 +60,7 @@ impl Seats {
         })
     }
 
-    /// Every run that uses the screen is stopped.
-    #[cfg(feature = "computer-use")]
-    fn stop_all(&self) {
-        self.runs.send_modify(|runs| {
-            let using = std::mem::take(&mut runs.using);
-            runs.stopped.extend(using);
-        });
-    }
-
     /// `run` is stopped.
-    #[cfg(feature = "machines")]
     fn stop(&self, run: &str) {
         self.runs.send_modify(|runs| {
             runs.using.remove(run);
@@ -120,32 +103,15 @@ fn bare(action: ComputerAction) -> ComputerTask {
     }
 }
 
-/// The tool over the screen of the computer the gateway is on.
-#[cfg(feature = "computer-use")]
-pub(crate) fn computer_tool(computer: &Arc<Computer>) -> Arc<dyn Tool> {
-    Arc::new(Use {
-        screen: Screen::Here(Arc::clone(computer)),
-    })
-}
-
 /// The tool over the screen of the machine the conversation works on.
-#[cfg(feature = "machines")]
 pub(crate) fn machine_screen_tool(remote: &Arc<Remote>) -> Arc<dyn Tool> {
     Arc::new(Use {
-        screen: Screen::Machine(Arc::clone(remote)),
+        remote: Arc::clone(remote),
     })
-}
-
-/// Whose screen the tool drives.
-enum Screen {
-    #[cfg(feature = "computer-use")]
-    Here(Arc<Computer>),
-    #[cfg(feature = "machines")]
-    Machine(Arc<Remote>),
 }
 
 struct Use {
-    screen: Screen,
+    remote: Arc<Remote>,
 }
 
 /// What the model writes: as the models are taught to, where the protocol has names of its own.
@@ -243,12 +209,7 @@ impl Tool for Use {
                     color: pointer.color,
                 }),
             };
-            let result = match &self.screen {
-                #[cfg(feature = "computer-use")]
-                Screen::Here(computer) => computer.act(env.run, task).await,
-                #[cfg(feature = "machines")]
-                Screen::Machine(remote) => remote.act(env, task).await,
-            };
+            let result = self.remote.act(env, task).await;
             said(asked.action, result, env)
         })
     }

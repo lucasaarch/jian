@@ -1,4 +1,4 @@
-import type { AgentSummary, GatewayMode } from '@jian/protocol';
+import type { AgentSummary } from '@jian/protocol';
 import { type LucideIcon, Plug, Settings2, Shapes } from 'lucide-react';
 import { useEffect, useEffectEvent, useState } from 'react';
 import { useHostRuns } from '../hooks/useHostRuns';
@@ -29,15 +29,12 @@ import { AgentList } from './sidebar/AgentList';
 
 export function AppShell({
   gatewayUrl,
-  mode,
   agents,
   initialPlace,
   entering = false,
   onCreateAgent,
 }: {
   gatewayUrl: string;
-  /** What the gateway is: one on this computer has less than one on a server. */
-  mode: GatewayMode;
   agents: AgentSummary[];
   /** Where it opens: an agent, or one of the places that has. */
   initialPlace?: string;
@@ -50,7 +47,7 @@ export function AppShell({
   const navigation = useNavigation<string>(initialPlace ?? agents[0]?.id ?? '');
   useNotices(gatewayUrl, navigation.go);
   useHostRuns(gatewayUrl);
-  const thisMachineId = useThisMachine(gatewayUrl, mode === 'server');
+  const thisMachineId = useThisMachine(gatewayUrl);
   const { root, agentId, part, folderId, page } = whereOf(navigation.place);
   const settingsOpen = root === 'settings';
   const artifactsOpen = root === 'artifacts';
@@ -111,7 +108,6 @@ export function AppShell({
       return (
         <SettingsContent
           gatewayUrl={gatewayUrl}
-          mode={mode}
           page={part ?? 'general'}
           thisMachineId={thisMachineId}
         />
@@ -162,7 +158,7 @@ export function AppShell({
       const about = { gatewayUrl, agent: selected, onBack: () => configure(selected.id) };
       if (page === 'memories') return <MemoriesPage {...about} />;
       if (page === 'schedules') return <SchedulesPage {...about} />;
-      if (page === 'mcp') return <AgentMcpPage {...about} mode={mode} />;
+      if (page === 'mcp') return <AgentMcpPage {...about} />;
       if (page === 'skills')
         return <AgentSkillsPage {...about} onManage={() => navigation.go('settings/skills')} />;
       return (
@@ -201,7 +197,6 @@ export function AppShell({
         >
           {settingsOpen ? (
             <SettingsNav
-              mode={mode}
               page={part ?? 'general'}
               onGo={(page) => navigation.go(`settings/${page}`)}
               onBack={() => navigation.go(before)}

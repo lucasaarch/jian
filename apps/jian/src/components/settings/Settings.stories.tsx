@@ -49,7 +49,6 @@ const meta = {
   parameters: { layout: 'fullscreen' },
   args: {
     gatewayUrl: '',
-    mode: 'local',
     page: 'general',
     onGo: fn(),
     onBack: fn(),
@@ -139,7 +138,7 @@ export const NoMachinesHere: Story = {
 };
 
 export const Machines: Story = {
-  args: { mode: 'server', page: 'machines' },
+  args: { page: 'machines' },
 };
 
 export const ConnectsAProvider: Story = {

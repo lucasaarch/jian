@@ -1,4 +1,3 @@
-import type { GatewayMode } from '@jian/protocol';
 import { Plus } from 'lucide-react';
 import { messageOf } from '../../hooks/threadKeys';
 import { useMcpServers } from '../../hooks/useMcp';
@@ -9,17 +8,13 @@ import { McpRow } from './McpRow';
 import { Empty, Group, Trouble } from './parts';
 
 /** The MCP servers of the workspace. Each agent switches them on or off on its own page. */
-export function McpPage({ gatewayUrl, mode }: { gatewayUrl: string; mode: GatewayMode }) {
+export function McpPage({ gatewayUrl }: { gatewayUrl: string }) {
   const { data, error, refetch } = useMcpServers(gatewayUrl);
   // The ones that are an agent's own are listed on its page.
   const servers = data?.filter(({ scope }) => scope.type === 'shared');
 
   return (
-    <McpFlow
-      gatewayUrl={gatewayUrl}
-      // A program is run on the computer the gateway is on: only the one of the app is that.
-      stdio={mode === 'local'}
-    >
+    <McpFlow gatewayUrl={gatewayUrl}>
       {(flow) => (
         <Page
           title="MCP"

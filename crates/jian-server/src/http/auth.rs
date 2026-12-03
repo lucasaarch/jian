@@ -1,5 +1,5 @@
-//! Who is calling: an authenticated build's bearer token, or the local build's internal owner
-//! context, turned into a tenant and subject before any handler runs.
+//! Who is calling: the bearer token, turned into a tenant and subject before any handler runs.
+//! A caller on this computer shows one too: being on loopback proves nothing.
 //!
 //! The token is the only thing that names the tenant. No path, header or body field is read for
 //! it, so a caller cannot ask for another tenant's data by saying so. A refusal never says
@@ -182,17 +182,6 @@ impl FromRequestParts<AppState> for Principal {
         parts: &mut Parts,
         state: &AppState,
     ) -> Result<Self, Self::Rejection> {
-        #[cfg(feature = "local")]
-        if let Some(owner_token) = &state.settings.local_owner_token {
-            // Whoever asks from this computer is the owner, with no token to show for it. A page of
-            // the web whose name was pointed here asks from it too, under that name, and a browser
-            // sends no origin with what a page reads from its own.
-            if !asks_this_computer(parts) {
-                return Err(AuthRejection::Unauthorized);
-            }
-            return principal_for_token(state, owner_token.as_str()).await;
-        }
-
         // By address, when the server was started with connect info. Behind a reverse proxy that
         // is the proxy's, so the bucket is shared by everyone behind it: size it for that.
         let from = caller_address(parts);
@@ -206,22 +195,6 @@ impl FromRequestParts<AppState> for Principal {
             .ok_or(AuthRejection::Unauthorized)?;
         principal_for_token(state, token).await
     }
-}
-
-/// Whether the request was made to this computer by a name that is only ever its own.
-#[cfg(feature = "local")]
-fn asks_this_computer(parts: &Parts) -> bool {
-    let authority = match parts.headers.get(axum::http::header::HOST) {
-        Some(host) => host.to_str().ok().and_then(|host| host.parse().ok()),
-        None => parts.uri.authority().cloned(),
-    };
-    authority.is_some_and(|authority: axum::http::uri::Authority| {
-        let host = authority.host().trim_matches(['[', ']']);
-        host.eq_ignore_ascii_case("localhost")
-            || host
-                .parse::<std::net::IpAddr>()
-                .is_ok_and(|address| address.is_loopback())
-    })
 }
 
 async fn principal_for_token(state: &AppState, token: &str) -> Result<Principal, AuthRejection> {

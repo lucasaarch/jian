@@ -65,7 +65,6 @@ const meta = {
   component: Welcome,
   args: {
     gatewayUrl: 'http://example.test',
-    mode: 'local',
     providers: [],
     onSaveProvider: fn(async () => activeProvider),
     onActivateProvider: fn(async () => activeProvider),
@@ -91,12 +90,6 @@ export default meta;
 type Story = StoryObj<typeof meta>;
 
 export const FirstRun: Story = {};
-
-export const ServerFirstRun: Story = {
-  args: {
-    mode: 'server',
-  },
-};
 
 export const ClaudeSetupToken: Story = {};
 

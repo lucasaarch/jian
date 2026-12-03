@@ -1,7 +1,7 @@
-//! The gateway binary for a server. The desktop app uses the same local gateway lifecycle.
+//! The gateway binary for a server.
 //!
-//! The CLI maps flags and environment variables into server settings and commands. The shared
-//! `desktop` module owns the local gateway lifecycle and key setup for both this binary and Tauri.
+//! The CLI maps flags and environment variables into server settings and commands. The
+//! `lifecycle` module owns the gateway's start, drain and key setup.
 
 // What a server prints at start-up is this binary's interface to whoever runs it.
 #![allow(clippy::print_stdout)]
@@ -19,7 +19,7 @@ use clap::{ArgAction, Parser, Subcommand};
 use jian_server::{PublicUrl, Settings};
 use jian_server_bin::browser_flags;
 use jian_server_bin::debug_jobs;
-use jian_server_bin::desktop;
+use jian_server_bin::lifecycle;
 use jian_server_bin::owner_token;
 use jian_store::embedded::EmbeddedConfig;
 use jian_store::secrets::LocalKeyring;
@@ -73,7 +73,7 @@ struct Cli {
     #[arg(long, env = "JIAN_ACTIVE_KEY_ID", value_name = "ID", global = true)]
     active_key_id: Option<String>,
 
-    /// One master key, the base64 of 32 bytes, with the id `local`, as the desktop app takes it.
+    /// One master key, the base64 of 32 bytes, with the id `local`.
     /// Holds a key, so `--help` does not show its value.
     #[arg(
         long,
@@ -97,8 +97,8 @@ struct Cli {
     api_token: Option<String>,
 
     /// Whether agents may run their shell and file tools on this machine, when their workspace
-    /// chose it, in a folder of their own under the data directory. On for a self-hosted or
-    /// desktop install, where this machine is the owner's; a shared deployment turns it off, and
+    /// chose it, in a folder of their own under the data directory. On for a self-hosted
+    /// install, where this machine is the owner's; a shared deployment turns it off, and
     /// its agents then use connected machines only.
     #[arg(
         long,
@@ -179,11 +179,11 @@ impl Cli {
         }
     }
 
-    /// The master keys: the server's list, else the desktop's single key, else the file in the
+    /// The master keys: the server's list, else a single key, else the file in the
     /// data directory, made on the first start. An empty variable counts as not given. Only key
     /// ids are logged.
     fn master_keys(&self) -> anyhow::Result<LocalKeyring> {
-        desktop::master_keys(
+        lifecycle::master_keys(
             &self.data_dir()?,
             self.master_keys.as_deref(),
             self.active_key_id.as_deref(),
@@ -212,20 +212,20 @@ impl Cli {
 /// `~/.local/share/jian` on Linux, `~/Library/Application Support/jian` on macOS,
 /// `%APPDATA%\jian\data` on Windows.
 fn default_data_dir() -> anyhow::Result<PathBuf> {
-    desktop::default_data_dir()
+    lifecycle::default_data_dir()
 }
 
 fn main() -> anyhow::Result<()> {
     tokio::runtime::Builder::new_multi_thread()
         .enable_all()
-        .max_blocking_threads(desktop::MAX_BLOCKING_THREADS)
+        .max_blocking_threads(lifecycle::MAX_BLOCKING_THREADS)
         .build()
         .context("start the async runtime")?
         .block_on(run())
 }
 
 async fn run() -> anyhow::Result<()> {
-    desktop::init_observability();
+    lifecycle::init_observability();
     let mut cli = Cli::parse();
     let addr = cli.addr.clone();
     let keys = cli.master_keys()?;
@@ -260,8 +260,7 @@ async fn run() -> anyhow::Result<()> {
             .await
             .context("cannot open the database")?
             .with_master_keys(Arc::new(keys))
-            // A server is reachable from outside, so its artifacts have links; the desktop app
-            // embeds the store itself and keeps the default (none).
+            // A server is reachable from outside, so its artifacts have links.
             .with_artifact_links(true)
             .with_blobs(Arc::new(DiskBlobs::new(data_dir.join("files")))),
     );
@@ -274,14 +273,14 @@ async fn run() -> anyhow::Result<()> {
             action: JobsAction::EnqueueTest { message, work_ms },
         }) => enqueue_test(&database, &message, work_ms).await,
         Some(Command::Import(args)) => import_command(&database, &cli, args).await,
-        None => match desktop::prepare(&database, &owner).await {
+        None => match lifecycle::prepare(&database, &owner).await {
             Ok(ctx) => {
                 import_cli::at_boot(&database, &ctx, &cli.import, &data_dir).await;
-                desktop::serve(
+                lifecycle::serve(
                     &addr,
                     &database,
                     &owner_source,
-                    desktop::Wiring { settings, channels },
+                    lifecycle::Wiring { settings, channels },
                     &data_dir,
                     &cli.browser,
                     shutdown.wait(),
@@ -291,7 +290,7 @@ async fn run() -> anyhow::Result<()> {
             Err(error) => Err(error),
         },
     };
-    let closed = desktop::close(database).await;
+    let closed = lifecycle::close(database).await;
     served?;
     closed
 }
@@ -345,7 +344,7 @@ mod tests {
     use std::path::Path;
 
     use clap::CommandFactory as _;
-    use jian_server_bin::desktop::MASTER_KEY_FILE;
+    use jian_server_bin::lifecycle::MASTER_KEY_FILE;
     use jian_store::secrets::MasterKeys as _;
 
     use super::*;

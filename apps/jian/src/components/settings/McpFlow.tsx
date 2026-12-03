@@ -26,12 +26,9 @@ export interface Flow {
  */
 export function McpFlow({
   gatewayUrl,
-  stdio,
   children,
 }: {
   gatewayUrl: string;
-  /** Whether a program may be run here: not in every gateway. */
-  stdio: boolean;
   children: (flow: Flow) => ReactNode;
 }) {
   const { add, change, remove, startLogin, finishLogin } = useMcpActions(gatewayUrl);
@@ -100,7 +97,6 @@ export function McpFlow({
       <McpDialog
         open={asking === 'add'}
         only={only}
-        stdio={stdio}
         busy={add.isPending || startLogin.isPending}
         error={add.error ? messageOf(add.error) : undefined}
         onDirty={add.reset}
@@ -133,7 +129,6 @@ export function McpFlow({
       <McpDialog
         open={asking === 'edit'}
         server={edited ?? null}
-        stdio={stdio}
         busy={change.isPending}
         error={change.error ? messageOf(change.error) : undefined}
         onDirty={change.reset}

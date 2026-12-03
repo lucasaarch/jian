@@ -6,7 +6,6 @@ import type {
   CreateChannelAccountRequest,
   CreateProviderRequest,
   DeviceSignInStarted,
-  GatewayMode,
   PairChannelRequest,
   ProviderAccountSummary,
   StartDeviceSignIn,
@@ -25,7 +24,6 @@ export type CreationStep = 'provider' | 'identity' | 'channels';
 /** What making an agent needs of the gateway. */
 export interface AgentCreationProps {
   gatewayUrl: string;
-  mode: GatewayMode;
   providers: ProviderAccountSummary[];
   onSaveProvider: (request: CreateProviderRequest) => Promise<ProviderAccountSummary>;
   onActivateProvider: (providerId: string) => Promise<ProviderAccountSummary>;
@@ -71,7 +69,6 @@ function activateProvider(
  */
 export function useAgentCreation({
   gatewayUrl,
-  mode,
   providers: initialProviders,
   onSaveProvider,
   onActivateProvider,
@@ -178,8 +175,7 @@ export function useAgentCreation({
   };
 
   return {
-    /** A gateway that is reached from elsewhere can also answer in other apps. */
-    steps: ['identity', ...(mode === 'server' ? (['channels'] as const) : [])] as CreationStep[],
+    steps: ['identity', 'channels'] as CreationStep[],
     hadProvider,
     render,
     /** What is going on from a step does, and whether it may. */

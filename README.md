@@ -16,13 +16,11 @@ gateway of the 1.x releases is gone from the repository; its history stays in
 
 ## Editions
 
-One binary, built three ways. An edition is only a sum of capabilities (the features of
+One binary, built two ways. An edition is only a sum of capabilities (the features of
 `jian-server`):
 
 - **Self-hosted** (the default build): channels, webhooks, MCP over HTTP and stdio, machines, and
   the web panel embedded in the binary.
-- **Local** (`--no-default-features --features local`): the gateway the desktop app runs on your
-  computer, with Computer Use.
 - **Cloud** (`--no-default-features --features cloud`): no local process, and private addresses are
   refused.
 

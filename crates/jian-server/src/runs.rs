@@ -9,7 +9,6 @@ pub(crate) mod auto_continue;
 pub(crate) mod compact_job;
 pub(crate) mod run_job;
 pub(crate) mod wake_job;
-pub(crate) mod working;
 
 use axum::extract::DefaultBodyLimit;
 use axum::{Router, routing};

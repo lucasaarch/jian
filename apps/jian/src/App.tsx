@@ -95,7 +95,6 @@ export default function App() {
               <Home
                 gatewayUrl={gatewayUrl}
                 agents={gatewaySetup.data.agents}
-                mode={gateway.mode}
                 providers={gatewaySetup.data.providers}
                 onSaveProvider={gatewayMutations.saveProvider}
                 onActivateProvider={gatewayMutations.activateProvider}

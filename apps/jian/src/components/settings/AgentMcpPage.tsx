@@ -1,4 +1,4 @@
-import type { AgentConnectorView, AgentSummary, GatewayMode } from '@jian/protocol';
+import type { AgentConnectorView, AgentSummary } from '@jian/protocol';
 import { Plus, SlidersHorizontal } from 'lucide-react';
 import { useState } from 'react';
 import { messageOf } from '../../hooks/threadKeys';
@@ -14,13 +14,10 @@ import { SkillRow } from './SkillRow';
 /** Which MCP servers one agent gets, and which of their tools. The workspace's are not edited here. */
 export function AgentMcpPage({
   gatewayUrl,
-  mode,
   agent,
   onBack,
 }: {
   gatewayUrl: string;
-  /** What the gateway is: a program may be run only on the computer of the app. */
-  mode: GatewayMode;
   agent: AgentSummary;
   onBack: () => void;
 }) {
@@ -42,7 +39,7 @@ export function AgentMcpPage({
   });
 
   return (
-    <McpFlow gatewayUrl={gatewayUrl} stdio={mode === 'local'}>
+    <McpFlow gatewayUrl={gatewayUrl}>
       {(flow) => {
         const row = (server: AgentConnectorView, actions: MenuAction[]) => {
           const turning = set.isPending && set.variables.id === server.id;

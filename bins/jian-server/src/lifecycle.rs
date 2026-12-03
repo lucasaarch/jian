@@ -1,4 +1,4 @@
-//! Shared startup and drain lifecycle for a locally hosted Jian gateway.
+//! The gateway's lifecycle: its keys, its database, what it serves, and how it drains.
 
 use std::future::Future;
 use std::net::SocketAddr;
@@ -15,11 +15,8 @@ use jian_server::{
     RUN_KIND, SCHEDULE_FIRE_KIND, SCHEDULE_RUN_KIND, ScheduleFirer, ScheduleRunner, Settings,
     THREAD_COMPACT_KIND, ThreadCompactor,
 };
-use jian_store::embedded::EmbeddedConfig;
 use jian_store::secrets::{LocalKeyring, MasterKeys as _};
-use jian_store::{
-    Database, DatabaseSource, DiskBlobs, SlotOptions, TenantCtx, TenantId, TenantStatus,
-};
+use jian_store::{Database, SlotOptions, TenantCtx, TenantId, TenantStatus};
 use tokio::sync::oneshot;
 use tokio_util::sync::CancellationToken;
 
@@ -31,17 +28,13 @@ use jian_server::{PLUGIN_WEBHOOK_KIND, PluginWebhookHandler};
 /// How long requests and jobs may drain after the host asks the gateway to stop.
 const DRAIN_DEADLINE: Duration = Duration::from_secs(8);
 
-#[cfg(feature = "computer-use")]
-pub use jian_server::{Computer, HelperCommand};
-pub use jian_server::{Working, WorkingWatch};
-
 /// Bound blocking work because a password hash holds tens of MiB while it runs.
 pub const MAX_BLOCKING_THREADS: usize = 32;
 
 /// The file in the data directory that holds the master key when no variable gives one.
 pub const MASTER_KEY_FILE: &str = "master.key";
 
-/// Installs the same filtered tracing and redacted `WhatsApp` logging for both gateway hosts.
+/// Installs the filtered tracing and the redacted `WhatsApp` logging.
 pub fn init_observability() {
     let filter = tracing_subscriber::EnvFilter::try_from_default_env()
         .unwrap_or_else(|_| tracing_subscriber::EnvFilter::new("info"));
@@ -56,7 +49,7 @@ pub fn init_observability() {
     }
 }
 
-/// Resolves key material using the same precedence for the CLI and the desktop host.
+/// Resolves key material: `JIAN_MASTER_KEYS`, then `JIAN_MASTER_KEY`, then the key file.
 pub fn master_keys(
     data_dir: &Path,
     master_keys: Option<&str>,
@@ -97,7 +90,7 @@ pub fn master_keys(
     Ok(keyring)
 }
 
-/// The default per-user data directory used by the desktop and by the CLI.
+/// The default per-user data directory.
 pub fn default_data_dir() -> anyhow::Result<PathBuf> {
     let dirs = directories::ProjectDirs::from("", "", "jian")
         .context("no home directory to keep data in; pass --data-dir")?;
@@ -162,12 +155,7 @@ pub async fn close(mut database: Arc<Database>) -> anyhow::Result<()> {
 }
 
 /// Every job kind served by this gateway runtime.
-#[allow(
-    clippy::too_many_arguments,
-    reason = "each argument is one wired service, and the hub exists only with `machines`"
-)]
 pub fn job_registry(
-    settings: &Settings,
     models: &Arc<dyn ModelSource>,
     events: &Arc<dyn EventBus>,
     executor: &Arc<dyn Executor>,
@@ -194,7 +182,6 @@ pub fn job_registry(
     );
     let mut runner = AgentRunner::new(models.clone(), executor.clone(), events.clone())
         .with_plugin_set(plugins)
-        .with_working(settings.working.clone())
         .with_time_zone(&zone());
     if let Some(chat) = chat {
         runner = runner.with_channels(chat.clone());
@@ -205,10 +192,6 @@ pub fn job_registry(
     #[cfg(feature = "machines")]
     {
         runner = runner.with_machine_screens(hub.clone());
-    }
-    #[cfg(feature = "computer-use")]
-    if let Some(computer) = &settings.computer {
-        runner = runner.with_computer(Arc::clone(computer));
     }
     registry
         .register(SCHEDULE_FIRE_KIND, Arc::new(ScheduleFirer))
@@ -297,7 +280,7 @@ where
     // With no other machine there is one place to work: here, where the deploy allows it.
     #[cfg(not(feature = "machines"))]
     let executor: Arc<dyn Executor> = if settings.gateway_machine() {
-        Arc::new(jian_exec::LocalExecutor::new(data_dir.join("work")).with_whole_computer(data_dir))
+        Arc::new(jian_exec::LocalExecutor::new(data_dir.join("work")))
     } else {
         Arc::new(jian_exec::NoMachine)
     };
@@ -331,7 +314,6 @@ where
         keeper.instance().clone(),
         slots.clone(),
         job_registry(
-            &settings,
             &models,
             &events,
             &executor,
@@ -346,11 +328,6 @@ where
         JobOptions::default(),
     )
     .await;
-    #[cfg(feature = "computer-use")]
-    let screen = settings.computer.clone().map(|computer| {
-        let until = ticking.clone();
-        tokio::spawn(async move { computer.look_after(until).await })
-    });
     let ticker = tokio::spawn(jian_server::run_ticker(database.clone(), ticking.clone()));
     let mut state = AppState::new(
         database.clone(),
@@ -430,10 +407,6 @@ where
     ticking.cancel();
     let _ = ticker.await;
     let _ = reconciling.await;
-    #[cfg(feature = "computer-use")]
-    if let Some(screen) = screen {
-        let _ = screen.await;
-    }
     chat.shutdown().await;
     let stopped = runner.shutdown(jobs_until).await;
     if let Some(browsers) = &browsers {
@@ -454,72 +427,4 @@ where
         }
     }
     outcome
-}
-
-/// Starts the local edition embedded by the desktop host and waits for its shutdown token. `working`
-/// is told which agents are at work, and `browser` is the host's own.
-pub async fn run_desktop_gateway(
-    shutdown: CancellationToken,
-    working: jian_server::Working,
-    browser: Arc<dyn jian_browser::Browser>,
-    #[cfg(feature = "computer-use")] computer: Arc<Computer>,
-) -> anyhow::Result<()> {
-    let data_dir = default_data_dir()?;
-    let master_keys_json = std::env::var("JIAN_MASTER_KEYS").ok();
-    let active_key_id = std::env::var("JIAN_ACTIVE_KEY_ID").ok();
-    let master_key = std::env::var("JIAN_MASTER_KEY").ok();
-    let keys = master_keys(
-        &data_dir,
-        master_keys_json.as_deref(),
-        active_key_id.as_deref(),
-        master_key.as_deref(),
-    )?;
-    let api_token = std::env::var("JIAN_API_TOKEN").ok();
-    let (owner, owner_source) = crate::owner_token::resolve(api_token.as_deref(), &data_dir)
-        .context("cannot get the owner's token")?;
-    let source = DatabaseSource::Embedded(EmbeddedConfig {
-        data_dir: data_dir.clone(),
-        port: 0,
-    });
-    let database = Arc::new(
-        Database::open(source)
-            .await
-            .context("cannot open the local database")?
-            .with_master_keys(Arc::new(keys))
-            .with_blobs(Arc::new(DiskBlobs::new(data_dir.join("files")))),
-    );
-    let settings = Settings {
-        gateway_version: Some(env!("CARGO_PKG_VERSION").to_owned()),
-        #[cfg(feature = "local")]
-        local_owner_token: Some(jian_server::LocalOwnerToken::new(owner.clone())),
-        working,
-        #[cfg(feature = "computer-use")]
-        computer: Some(computer),
-        ..Settings::default()
-    };
-    let browser = crate::browser_flags::BrowserFlags::with_own(browser);
-    let served = match prepare(&database, &owner).await {
-        Ok(_) => {
-            serve(
-                "127.0.0.1:4410",
-                &database,
-                &owner_source,
-                Wiring {
-                    settings,
-                    #[cfg(feature = "channels")]
-                    channels: crate::channels::registry(None),
-                    #[cfg(not(feature = "channels"))]
-                    channels: ChannelRegistry::new(),
-                },
-                &data_dir,
-                &browser,
-                shutdown.cancelled_owned(),
-            )
-            .await
-        }
-        Err(error) => Err(error),
-    };
-    let closed = close(database).await;
-    served?;
-    closed
 }

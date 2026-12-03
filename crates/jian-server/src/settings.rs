@@ -1,48 +1,15 @@
 //! The knobs of the server, which the binary that embeds it sets.
 
-#[cfg(feature = "computer-use")]
-use std::sync::Arc;
 use std::time::Duration;
 
 use crate::http::public_url::PublicUrl;
 use crate::http::rate::Limit;
-#[cfg(feature = "computer-use")]
-use crate::machines::computer_tools::Computer;
-use crate::runs::working::Working;
-
-/// A local install's internal owner context. The token is never sent to or exposed by the webview.
-#[cfg(feature = "local")]
-#[derive(Clone)]
-pub struct LocalOwnerToken(String);
-
-#[cfg(feature = "local")]
-impl LocalOwnerToken {
-    /// Keeps the local owner's token inside the gateway for unauthenticated loopback API requests.
-    #[must_use]
-    pub fn new(token: String) -> Self {
-        Self(token)
-    }
-
-    pub(crate) fn as_str(&self) -> &str {
-        &self.0
-    }
-}
-
-#[cfg(feature = "local")]
-impl std::fmt::Debug for LocalOwnerToken {
-    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        formatter.write_str("LocalOwnerToken([redacted])")
-    }
-}
 
 /// The knobs of the server. The binary sets them; the defaults are what production runs with.
 #[derive(Debug, Clone)]
 pub struct Settings {
     /// The gateway's release, told to peers in their welcome.
     pub gateway_version: Option<String>,
-    /// The local install's owner context; local requests do not need a client bearer token.
-    #[cfg(feature = "local")]
-    pub local_owner_token: Option<LocalOwnerToken>,
     /// How long a new socket may take to say hello.
     pub hello_timeout: Duration,
     /// How long a worker may say nothing before it is dropped. A worker pings much more often.
@@ -74,11 +41,6 @@ pub struct Settings {
     /// without it (the Cloud) never has: there it would be the operator's machine shared by
     /// every tenant.
     pub local_machine: bool,
-    /// Told of the runs this process has going.
-    pub working: Working,
-    /// The screen of this computer, where the host has one to give.
-    #[cfg(feature = "computer-use")]
-    pub computer: Option<Arc<Computer>>,
     /// How many password tries one reader may make on one public link: every try counts, right
     /// or wrong. Kept in this process, so each replica gives its own allowance.
     pub public_unlock: Limit,
@@ -99,8 +61,6 @@ impl Default for Settings {
     fn default() -> Self {
         Self {
             gateway_version: None,
-            #[cfg(feature = "local")]
-            local_owner_token: None,
             hello_timeout: Duration::from_secs(10),
             idle_timeout: Duration::from_secs(90),
             recheck_interval: Duration::from_secs(30),
@@ -121,9 +81,6 @@ impl Default for Settings {
             skills_work_dir: None,
             skills_git_config: Vec::new(),
             local_machine: true,
-            working: Working::default(),
-            #[cfg(feature = "computer-use")]
-            computer: None,
             public_unlock: Limit {
                 burst: 10,
                 per_second: 10.0 / 60.0,

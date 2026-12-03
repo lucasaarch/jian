@@ -20,7 +20,7 @@ let held: AgentConnectorView[] = [];
 const meta = {
   title: 'Components/Settings/Agent Mcp Page',
   component: AgentMcpPage,
-  args: { gatewayUrl: '', mode: 'local', agent: mira, onBack: fn() },
+  args: { gatewayUrl: '', agent: mira, onBack: fn() },
   parameters: { layout: 'fullscreen' },
   decorators: [
     (Story) => (

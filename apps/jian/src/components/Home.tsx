@@ -57,7 +57,6 @@ export function Home({ agents, ...creation }: HomeProps) {
             />
           ) : (
             <AppShell
-              mode={creation.mode}
               gatewayUrl={creation.gatewayUrl}
               agents={agents}
               initialPlace={phase.place}

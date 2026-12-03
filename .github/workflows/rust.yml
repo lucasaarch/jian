@@ -107,8 +107,10 @@ jobs:
           components: clippy
       - uses: Swatinem/rust-cache@v2
       # An edition is a sum of specific capabilities (`channels`, `mcp-stdio`, `machines`, etc.),
-      # and the code tests those. macOS and Windows run only the gateway of the desktop app, the local
-      # edition; the Cloud is Linux only, so it is checked only there. Linux checks all three.
+      # and the code tests those. The gateway is a server: Linux checks both editions, self-hosted
+      # and Cloud, and the whole workspace with them. macOS and Windows check what runs on a
+      # person's computer: the desktop app, the Jian Remote it embeds (and ships alone), the screen
+      # helper, and on macOS the web view.
       - name: clippy, self-hosted (the default build)
         if: runner.os == 'Linux'
         run: cargo clippy --workspace --all-targets --locked -- -D warnings
@@ -129,18 +131,19 @@ jobs:
           ./obscura --help | head -3 || true
           for c in google-chrome chromium chromium-browser; do command -v $c && $c --version; done || true
       # nextest does not run doctests, and starts the shared test Postgres (.config/nextest.toml).
+      # The system's web view is tested on a display, and the Linux runner has none of its own.
       - name: tests, self-hosted
         if: runner.os == 'Linux'
-        run: cargo nextest run --workspace --locked
+        run: xvfb-run -a cargo nextest run --workspace --locked
       - name: doctests, self-hosted
         if: runner.os == 'Linux'
         run: cargo test --doc --workspace --locked
-      # Local: no public URL, so what needs one is not compiled; its tests prove it.
-      - name: clippy, local
-        run: cargo clippy --workspace --all-targets --locked --no-default-features --features jian-server-bin/local -- -D warnings
-      # The system's web view is tested on a display, and the Linux runner has none of its own.
-      - name: tests, local
-        run: ${{ runner.os == 'Linux' && 'xvfb-run -a' || '' }} cargo nextest run --workspace --locked --no-default-features --features jian-server-bin/local
+      - name: clippy, desktop
+        if: runner.os != 'Linux'
+        run: cargo clippy -p jian-app -p jian-remote -p jian-remote-bin -p jian-computer-use ${{ runner.os == 'macOS' && '-p jian-webview' || '' }} --all-targets --locked -- -D warnings
+      - name: tests, desktop
+        if: runner.os != 'Linux'
+        run: cargo nextest run -p jian-app -p jian-remote -p jian-remote-bin -p jian-computer-use ${{ runner.os == 'macOS' && '-p jian-webview' || '' }} --locked
       # Cloud: no local process (so no stdio plugin; the fixture crate proves it with a doctest that
       # only runs without the capability) and no private network for a plugin.
       - if: runner.os == 'Linux'

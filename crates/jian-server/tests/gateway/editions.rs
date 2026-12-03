@@ -2,7 +2,7 @@
 //! switch. `local-process` and `multi-tenant` are shown in their owning tests.
 
 use jian_server::ROUTES;
-#[cfg(any(feature = "local", not(feature = "public-artifacts")))]
+#[cfg(not(feature = "public-artifacts"))]
 use serde_json::{Value, json};
 
 use super::support::http_get;
@@ -120,7 +120,7 @@ async fn routes_are_present_only_with_their_capabilities() {
 }
 
 #[tokio::test]
-async fn desktop_webview_cors_is_limited_to_known_origins() {
+async fn the_packaged_app_origin_is_allowed_by_cors_in_every_edition() {
     let (gateway, _tenants) = start(jian_server::Settings::default()).await;
     let client = reqwest::Client::new();
     let url = format!("http://{}/health", gateway.addr);
@@ -232,69 +232,32 @@ async fn a_gateway_without_machines_lists_makes_and_connects_none() {
     gateway.stop().await;
 }
 
-#[cfg(feature = "local")]
+/// Being on this computer, or on the desktop app's origin, opens nothing: there is no owner
+/// without a token in any edition.
 #[tokio::test]
-async fn local_api_uses_internal_owner_without_a_bearer_token() {
-    let token = "jo_test-local-owner-token-with-enough-entropy-123456";
-    let gateway = super::support::Gateway::start_with_local_owner(token).await;
+async fn a_loopback_caller_without_a_token_is_refused() {
+    let (gateway, _tenants) = start(jian_server::Settings::default()).await;
     let client = reqwest::Client::new();
-    let providers_url = format!("http://{}/v1/providers", gateway.addr);
-
-    let allowed_origin = client
-        .get(&providers_url)
-        .header(reqwest::header::ORIGIN, "tauri://localhost")
-        .send()
-        .await
-        .unwrap();
-    assert_eq!(allowed_origin.status(), reqwest::StatusCode::OK);
-
-    let rejected_origin = client
-        .post(format!("http://{}/v1/agents", gateway.addr))
-        .header(reqwest::header::ORIGIN, "https://untrusted.example")
-        .json(&json!({ "name": "Mira", "instructions": "Keep the agent private." }))
-        .send()
-        .await
-        .unwrap();
-    assert_eq!(rejected_origin.status(), reqwest::StatusCode::FORBIDDEN);
-
-    let (status, body) = http_get(gateway.addr, "/v1/providers", None).await;
-    assert_eq!(status, 200, "{body}");
-
-    // A page whose name was pointed at this computer is not its owner, whatever token it makes up:
-    // it is asked under that name, and without an origin.
     let port = gateway.addr.port();
-    let asked = async |host: String, bearer: Option<&str>| {
-        let request = client
-            .get(&providers_url)
-            .header(reqwest::header::HOST, host);
-        let request = match bearer {
-            Some(bearer) => request.bearer_auth(bearer),
-            None => request,
-        };
-        request.send().await.unwrap().status().as_u16()
-    };
-    for ours in ["127.0.0.1", "localhost", "LOCALHOST", "[::1]", "127.8.8.8"] {
-        assert_eq!(asked(format!("{ours}:{port}"), None).await, 200, "{ours}");
-        assert_eq!(asked(ours.to_owned(), None).await, 200, "{ours}");
-    }
-    for theirs in [
-        "evil.example",
-        "localhost.evil.example",
-        "127.0.0.1.evil.example",
-        "evil.localhost",
-        "0.0.0.0",
-        "192.168.0.2",
-        "[::2]",
-        "127.0.0.1@evil.example",
-    ] {
-        for bearer in [None, Some("made-up")] {
-            let status = asked(format!("{theirs}:{port}"), bearer).await;
-            assert!(matches!(status, 400 | 401), "{theirs}: {status}");
+    for host in ["127.0.0.1", "localhost", "[::1]"] {
+        for origin in [None, Some("tauri://localhost")] {
+            let request = client
+                .get(format!("http://{}/v1/providers", gateway.addr))
+                .header(reqwest::header::HOST, format!("{host}:{port}"));
+            let request = match origin {
+                Some(origin) => request.header(reqwest::header::ORIGIN, origin),
+                None => request,
+            };
+            let status = request.send().await.unwrap().status();
+            assert_eq!(
+                status,
+                reqwest::StatusCode::UNAUTHORIZED,
+                "{host} {origin:?}"
+            );
         }
     }
     let socket = client
         .get(format!("http://{}/v1/ws", gateway.addr))
-        .header(reqwest::header::HOST, "evil.example")
         .header("connection", "upgrade")
         .header("upgrade", "websocket")
         .header("sec-websocket-version", "13")
@@ -303,69 +266,8 @@ async fn local_api_uses_internal_owner_without_a_bearer_token() {
         .await
         .unwrap();
     assert_eq!(socket.status(), reqwest::StatusCode::UNAUTHORIZED);
-
-    let agents_url = format!("http://{}/v1/agents", gateway.addr);
-    let empty_agents = client
-        .get(&agents_url)
-        .header(reqwest::header::ORIGIN, "tauri://localhost")
-        .send()
-        .await
-        .unwrap();
-    assert_eq!(empty_agents.status(), reqwest::StatusCode::OK);
-    let empty_agents: Value = empty_agents.json().await.unwrap();
-    assert_eq!(empty_agents["items"].as_array().unwrap().len(), 0);
-
-    let created_agent = client
-        .post(&agents_url)
-        .header(reqwest::header::ORIGIN, "tauri://localhost")
-        .json(&json!({ "name": "Mira", "instructions": "Help with useful next steps." }))
-        .send()
-        .await
-        .unwrap();
-    assert!(
-        matches!(
-            created_agent.status(),
-            reqwest::StatusCode::OK | reqwest::StatusCode::CREATED
-        ),
-        "{}",
-        created_agent.status()
-    );
-    let created_agent: Value = created_agent.json().await.unwrap();
-    assert_eq!(created_agent["name"], "Mira");
-
-    let listed_agents = client
-        .get(&agents_url)
-        .header(reqwest::header::ORIGIN, "tauri://localhost")
-        .send()
-        .await
-        .unwrap();
-    assert_eq!(listed_agents.status(), reqwest::StatusCode::OK);
-    let agents: Value = listed_agents.json().await.unwrap();
-    assert_eq!(agents["items"][0]["name"], "Mira");
-
-    // The local owner is the home's owner: what they write is theirs, and they may change it.
-    let root = format!("http://{}/v1", gateway.addr);
-    let ask = async |request: reqwest::RequestBuilder| {
-        let response = request.send().await.unwrap();
-        assert!(response.status().is_success(), "{}", response.status());
-        response.json::<Value>().await.unwrap()
-    };
-    let me = ask(client.get(format!("{root}/me"))).await;
-    assert_eq!(me["kind"], "owner");
-    let said = json!({ "parts": [{ "type": "text", "text": "hi" }] });
-    let agent = json!({ "name": "Pear" });
-    let agent = ask(client.post(format!("{root}/agents")).json(&agent)).await;
-    let thread = json!({ "kind": "dm", "agents": [agent["id"]] });
-    let thread = ask(client.post(format!("{root}/threads")).json(&thread)).await;
-    let messages = format!("{root}/threads/{}/messages", thread["id"].as_str().unwrap());
-    let posted = ask(client.post(&messages).json(&said)).await;
-    assert_eq!(posted["author"]["kind"], "member");
-    let own = format!("{messages}/{}", posted["id"].as_str().unwrap());
-    assert_ne!(
-        ask(client.patch(&own).json(&said)).await["editedAt"],
-        Value::Null
-    );
-    assert_eq!(ask(client.delete(&own)).await["deleted"], true);
+    let (status, body) = http_get(gateway.addr, "/v1/me", None).await;
+    assert_eq!(status, 401, "{body}");
     gateway.stop().await;
 }
 

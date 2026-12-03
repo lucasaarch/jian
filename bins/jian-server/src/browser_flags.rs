@@ -3,8 +3,7 @@
 //! Obscura is the default and Chromium the fallback for a site Obscura cannot run. A path given
 //! here wins; without one the program is looked for on `PATH`, and a Chromium where its installer
 //! puts it, as on no desktop but Linux's is it on `PATH`. Chrome, Edge and Brave are all that engine.
-//! The desktop app has the system's web view in Obscura's place ([`BrowserFlags::with_own`]). A
-//! gateway with none of them has no browser: the runs get no `browser_*` tool and PDF and PNG
+//! A gateway with none of them has no browser: the runs get no `browser_*` tool and PDF and PNG
 //! downloads answer 501.
 
 use std::ffi::OsStr;
@@ -32,10 +31,6 @@ pub struct BrowserFlags {
     /// on `PATH`.
     #[arg(long, env = "JIAN_CHROMIUM_PATH", value_name = "PATH")]
     chromium_path: Option<PathBuf>,
-
-    /// The host's own browser, which takes Obscura's place.
-    #[arg(skip)]
-    own: Option<Arc<dyn Browser>>,
 }
 
 /// The browser of this gateway, and the programs behind it.
@@ -115,15 +110,6 @@ fn installed(places: &[PathBuf]) -> Option<PathBuf> {
 }
 
 impl BrowserFlags {
-    /// The flags of an app that opens pages with `own`.
-    #[must_use]
-    pub fn with_own(own: Arc<dyn Browser>) -> Self {
-        Self {
-            own: Some(own),
-            ..Self::default()
-        }
-    }
-
     /// The browser, or `None` when no program is there. `path` is where a program is looked for
     /// when no flag names it.
     pub fn find(&self, path: &OsStr, policy: NetworkPolicy) -> Option<Browsers> {
@@ -146,18 +132,11 @@ impl BrowserFlags {
             tracing::info!(engine = engine.name(), path = %binary.display(), "browser found");
             Some(CdpBrowser::new(EngineConfig::new(engine, binary, policy)))
         };
-        let obscura = match self.own {
-            Some(_) => None,
-            None => make(Engine::Obscura, &self.obscura_path, &["obscura"]),
-        };
+        let obscura = make(Engine::Obscura, &self.obscura_path, &["obscura"]);
         let chromium = make(Engine::Chromium, &self.chromium_path, CHROMIUM_NAMES);
         let programs: Vec<CdpBrowser> = obscura.iter().chain(&chromium).cloned().collect();
         let shared = |program: CdpBrowser| Arc::new(program) as Arc<dyn Browser>;
-        let mut engines = self
-            .own
-            .clone()
-            .into_iter()
-            .chain(programs.iter().cloned().map(shared));
+        let mut engines = programs.iter().cloned().map(shared);
         let primary = engines.next()?;
         Some(Browsers {
             browser: Arc::new(WithFallback::new(primary, engines.next())),
@@ -170,7 +149,6 @@ impl BrowserFlags {
 mod tests {
     use super::*;
     use clap::Parser;
-    use futures_util::future::BoxFuture;
     use std::path::Path;
 
     #[derive(Parser)]
@@ -201,12 +179,7 @@ mod tests {
     fn a_program_on_the_path_is_found_and_the_flag_wins() {
         let dir = tempfile::tempdir().unwrap();
         let named = dir.path().join("obscura");
-        std::fs::write(&named, b"").unwrap();
-        #[cfg(unix)]
-        {
-            use std::os::unix::fs::PermissionsExt;
-            std::fs::set_permissions(&named, std::fs::Permissions::from_mode(0o755)).unwrap();
-        }
+        program(&named);
         let cli = Cli::parse_from(["jian-server"]);
         let found = cli
             .browser
@@ -257,45 +230,5 @@ mod tests {
             assert_eq!(find().unwrap().browser.engine(), "chromium");
             std::fs::remove_file(path).unwrap();
         }
-    }
-
-    struct Own;
-
-    impl Browser for Own {
-        fn engine(&self) -> &'static str {
-            "own"
-        }
-
-        fn open(
-            &self,
-        ) -> BoxFuture<'_, Result<Box<dyn jian_browser::Session>, jian_browser::BrowserError>>
-        {
-            Box::pin(async { Err(jian_browser::BrowserError::Closed) })
-        }
-    }
-
-    #[test]
-    fn the_hosts_own_browser_takes_the_place_of_obscura_alone() {
-        let dir = tempfile::tempdir().unwrap();
-        let find = || {
-            BrowserFlags::with_own(Arc::new(Own))
-                .find_in(dir.path().as_os_str(), &[], NetworkPolicy::AnyNetwork)
-                .unwrap()
-        };
-        let exe = |name: &str| {
-            dir.path().join(if cfg!(windows) {
-                format!("{name}.exe")
-            } else {
-                name.to_owned()
-            })
-        };
-        program(&exe("obscura"));
-        let found = find();
-        assert_eq!(found.browser.engine(), "own");
-        assert!(found.programs.is_empty());
-        program(&exe("chrome"));
-        let found = find();
-        assert_eq!(found.browser.engine(), "own");
-        assert_eq!(found.programs.len(), 1);
     }
 }

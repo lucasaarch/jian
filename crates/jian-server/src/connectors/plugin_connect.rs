@@ -202,8 +202,7 @@ impl ServerConnect<'_> {
 }
 
 /// Whether the person may be sent back to `return_to`: an address under the gateway's own public
-/// URL (same origin, and a path at or below the public URL's), with no credentials in it. The
-/// desktop app's own origins count too in the local build.
+/// URL (same origin, and a path at or below the public URL's), with no credentials in it.
 fn return_to_is_ours(return_to: &str, public_url: Option<&PublicUrl>) -> bool {
     if return_to.len() > MAX_RETURN_TO_BYTES {
         return false;
@@ -213,12 +212,6 @@ fn return_to_is_ours(return_to: &str, public_url: Option<&PublicUrl>) -> bool {
     };
     if !target.username().is_empty() || target.password().is_some() {
         return false;
-    }
-    #[cfg(feature = "local")]
-    if crate::http::router::desktop_origin(&target.origin().ascii_serialization())
-        || loopback(&target)
-    {
-        return true;
     }
     let Some(base) = public_url.and_then(|p| Url::parse(p.home()).ok()) else {
         return false;
@@ -232,22 +225,6 @@ fn return_to_is_ours(return_to: &str, public_url: Option<&PublicUrl>) -> bool {
         || path
             .strip_prefix(root)
             .is_some_and(|rest| rest.starts_with('/'))
-}
-
-/// An http address on this machine, whatever the port: where the desktop app has a sign-in come
-/// back to, since authorization servers take plain http only for loopback (RFC 8252). Only the
-/// local build trusts it; it is not a CORS origin, which stays the fixed desktop list.
-#[cfg(feature = "local")]
-fn loopback(target: &Url) -> bool {
-    target.scheme() == "http"
-        && matches!(
-            target.host(),
-            Some(
-                url::Host::Domain("localhost")
-                    | url::Host::Ipv4(std::net::Ipv4Addr::LOCALHOST)
-                    | url::Host::Ipv6(std::net::Ipv6Addr::LOCALHOST)
-            )
-        )
 }
 
 fn new_account_ref() -> Result<String, Refusal> {

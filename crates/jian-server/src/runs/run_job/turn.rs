@@ -141,7 +141,6 @@ impl AgentRunner {
         run: &Run,
         lease: &RunLease,
     ) {
-        let _at_work = self.working.begin(tenant.id(), &run.agent);
         let listener = Listener {
             db,
             ctx: tenant,

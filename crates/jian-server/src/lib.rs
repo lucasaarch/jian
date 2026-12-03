@@ -113,8 +113,6 @@ pub use jobs::{JobContext, JobError, JobHandler, JobOptions, JobRegistry, JobReq
 pub use llm::access::{LlmAccess, PendingLogins};
 pub use llm::account_models::AccountModels;
 pub use machines::browser_tools::{BrowserRenderer, browser_policy, browser_tools};
-#[cfg(feature = "computer-use")]
-pub use machines::computer_tools::{Computer, HelperCommand, Uses};
 #[cfg(feature = "machines")]
 pub use machines::exec::AgentMachines;
 #[cfg(feature = "machines")]
@@ -126,11 +124,8 @@ pub use runs::run_job::{AgentRunner, RUN_KIND};
 pub use runs::wake_job::{
     AGENT_WAKE_KIND, AgentWaker, NowMs, SETTLE_MS, round_tick, tick as wake_tick,
 };
-pub use runs::working::{Working, WorkingWatch};
 pub use schedules::job::{SCHEDULE_FIRE_KIND, ScheduleFirer, run_ticker, tick};
 pub use schedules::run_job::{SCHEDULE_RUN_KIND, ScheduleRunner, dispatch_tick};
-#[cfg(feature = "local")]
-pub use settings::LocalOwnerToken;
 pub use settings::Settings;
 pub use slots::{DrainReport, NoRunQueue, RunRequeue, SlotKeeper, SlotOwnership};
 

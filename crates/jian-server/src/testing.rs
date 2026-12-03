@@ -137,40 +137,6 @@ impl Gateway {
         gateway
     }
 
-    #[cfg(feature = "local")]
-    pub async fn start_with_local_owner(token: &str) -> Self {
-        let home = jian_testkit::TestDatabase::create(&scratch()).await;
-        let url = home.url.clone();
-        let blobs = home.dir.path().join("blobs");
-        let database = Database::open(DatabaseSource::External(url.clone()))
-            .await
-            .unwrap()
-            .with_master_keys(jian_testkit::master_keys())
-            .with_artifact_links(true)
-            .with_blobs(Arc::new(jian_store::DiskBlobs::new(blobs.clone())));
-        database.migrate().await.unwrap();
-        let tenant = TenantId::self_hosted();
-        database.create_tenant(&tenant).await.unwrap();
-        let ctx = database.tenant(tenant).await.unwrap();
-        database.set_owner_token(&ctx, token).await.unwrap();
-        let settings = Settings {
-            local_owner_token: Some(crate::LocalOwnerToken::new(token.to_owned())),
-            ..Settings::default()
-        };
-        let mut gateway = Self::serve(
-            Arc::new(database),
-            url,
-            settings,
-            SlotOptions::default(),
-            Some(home),
-            no_network(),
-            default_plugins(),
-        )
-        .await;
-        gateway.blobs = blobs;
-        gateway
-    }
-
     /// A second gateway on the same database, as another replica would be: its own pool, its own
     /// listener, its own slot keeper.
     pub async fn join(&self, settings: Settings, slots: SlotOptions) -> Self {

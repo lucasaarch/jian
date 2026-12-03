@@ -5,7 +5,7 @@ import { SettingsNav } from './SettingsNav';
 const meta = {
   title: 'Components/Settings/Nav',
   component: SettingsNav,
-  args: { mode: 'local', page: 'general', onGo: fn(), onBack: fn() },
+  args: { page: 'general', onGo: fn(), onBack: fn() },
   decorators: [
     (Story) => (
       <div className="flex h-80 w-64 flex-col bg-surface text-ink">
@@ -40,5 +40,5 @@ export const NoMachinesHere: Story = {
 };
 
 export const OnMachines: Story = {
-  args: { mode: 'server', page: 'machines' },
+  args: { page: 'machines' },
 };

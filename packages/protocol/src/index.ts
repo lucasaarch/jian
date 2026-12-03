@@ -107,7 +107,6 @@ export type { ForwardState } from "./generated/ForwardState";
 export type { ForwardStatus } from "./generated/ForwardStatus";
 export type { GatewayHealth } from "./generated/GatewayHealth";
 export type { GatewayMessage } from "./generated/GatewayMessage";
-export type { GatewayMode } from "./generated/GatewayMode";
 export type { Hello } from "./generated/Hello";
 export type { IdentityRequest } from "./generated/IdentityRequest";
 export type { IdentityRequestView } from "./generated/IdentityRequestView";

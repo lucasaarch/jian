@@ -44,7 +44,6 @@ const meta = {
   args: {
     onCreateAgent: fn(),
     gatewayUrl: 'http://example.test',
-    mode: 'local',
     agents: [
       mira,
       { ...mira, id: 'agent-synthetic-2', name: 'Theo', description: 'Keeps projects moving.' },

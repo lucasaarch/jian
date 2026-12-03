@@ -23,7 +23,6 @@ export const StartingWeb: Story = {
       state: 'connecting',
       retry: fn(),
       gatewayUrl: 'http://example.test',
-      mode: 'server',
     });
   },
 };

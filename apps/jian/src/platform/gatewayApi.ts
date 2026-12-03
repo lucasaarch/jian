@@ -99,9 +99,7 @@ export async function getGatewayHealth(
       !('status' in health) ||
       health.status !== 'ok' ||
       !('database' in health) ||
-      health.database !== 'up' ||
-      !('mode' in health) ||
-      (health.mode !== 'local' && health.mode !== 'server')
+      health.database !== 'up'
     ) {
       throw new Error('The Jian gateway is not healthy yet.');
     }

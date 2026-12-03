@@ -51,7 +51,7 @@ mod tests {
     use std::sync::Arc;
 
     use futures_util::future::BoxFuture;
-    use jian_server::{EventBus, MemoryEventBus, Model, ModelSource, Settings};
+    use jian_server::{EventBus, MemoryEventBus, Model, ModelSource};
     use jian_store::TenantCtx;
 
     struct NoModels;
@@ -70,8 +70,7 @@ mod tests {
             .iter()
             .map(|(kind, _)| *kind)
             .collect();
-        for kind in crate::desktop::job_registry(
-            &Settings::default(),
+        for kind in crate::lifecycle::job_registry(
             &(Arc::new(NoModels) as Arc<dyn ModelSource>),
             &(Arc::new(MemoryEventBus::new()) as Arc<dyn EventBus>),
             &(Arc::new(jian_exec::NoMachine) as Arc<dyn jian_exec::Executor>),

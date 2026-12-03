@@ -56,7 +56,6 @@ const meta = {
   args: {
     gatewayUrl: 'http://example.test',
     agents: [],
-    mode: 'local',
     providers: [provider],
     onSaveProvider: fn(async () => provider),
     onActivateProvider: fn(async () => provider),
@@ -87,6 +86,8 @@ export const CreateFirstAgent: Story = {
     await userEvent.type(await screen.findByRole('textbox', { name: 'Agent name' }), 'Mira');
     await userEvent.click(screen.getByRole('button', { name: 'Personal assistant' }));
     await userEvent.click(screen.getByRole('button', { name: 'Create agent' }));
+    // Channels can wait: the setup finishes without one.
+    await userEvent.click(await screen.findByRole('button', { name: 'Finish setup' }));
     await expect(await screen.findByText('This is the beginning.')).toBeInTheDocument();
     await waitFor(
       () => expect(screen.getByRole('navigation', { name: 'Agents' })).toBeInTheDocument(),
@@ -120,6 +121,7 @@ export const CreatesAnotherAgent: Story = {
     await userEvent.type(await screen.findByRole('textbox', { name: 'Agent name' }), 'Nova');
     await userEvent.click(screen.getByRole('button', { name: 'Developer' }));
     await userEvent.click(screen.getByRole('button', { name: 'Create agent' }));
+    await userEvent.click(await screen.findByRole('button', { name: 'Finish setup' }));
     await expect(await screen.findByText('This is the beginning.')).toBeInTheDocument();
     await expect(args.onCreateAgent).toHaveBeenCalledWith(
       expect.objectContaining({ name: 'Nova', role: 'developer' }),

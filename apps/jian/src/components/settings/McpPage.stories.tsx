@@ -13,7 +13,7 @@ let held: McpServerView[] = [];
 const meta = {
   title: 'Components/Settings/Mcp Page',
   component: McpPage,
-  args: { gatewayUrl: '', mode: 'local' },
+  args: { gatewayUrl: '' },
   parameters: { layout: 'fullscreen' },
   decorators: [
     (Story) => (
@@ -253,38 +253,6 @@ export const AddsWithOauth: Story = {
   },
 };
 
-/** A command server has environment variables, with the same masked rows. */
-export const AddsACommand: Story = {
-  play: async ({ args }) => {
-    await userEvent.click(await screen.findByRole('button', { name: /Add a server/ }));
-    const dialog = await screen.findByRole('dialog');
-    await userEvent.click(within(dialog).getByRole('button', { name: 'Command' }));
-    await typeIn(dialog, 'Name', 'Files');
-    await typeIn(dialog, 'Command', 'npx -y @example/mcp-server --root /data');
-    await userEvent.click(within(dialog).getByRole('button', { name: 'Add variable' }));
-    await userEvent.type(
-      within(dialog).getByRole('textbox', { name: 'Name of variable new' }),
-      'API_KEY',
-    );
-    await userEvent.type(
-      within(dialog).getByLabelText('Value of variable API_KEY'),
-      'sk-synthetic',
-    );
-    await userEvent.click(within(dialog).getByRole('button', { name: 'Add' }));
-    await waitFor(() =>
-      expect(api.createMcpServer).toHaveBeenCalledWith(
-        args.gatewayUrl,
-        expect.objectContaining({
-          transport: 'stdio',
-          command: 'npx',
-          args: ['-y', '@example/mcp-server', '--root', '/data'],
-          env: { API_KEY: 'sk-synthetic' },
-        }),
-      ),
-    );
-  },
-};
-
 export const Deletes: Story = {
   play: async ({ args }) => {
     await choose('Tracker', 'Delete');
@@ -403,9 +371,8 @@ export const NoSayOnWho: Story = {
   },
 };
 
-/** Only the app's own gateway runs programs: a server's has no command to give. */
-export const NoCommandOnAServer: Story = {
-  args: { mode: 'server' },
+/** A command would run on the gateway's server, not the person's computer: none is offered. */
+export const NoCommand: Story = {
   play: async () => {
     await userEvent.click(await screen.findByRole('button', { name: /Add a server/ }));
     const dialog = await screen.findByRole('dialog');

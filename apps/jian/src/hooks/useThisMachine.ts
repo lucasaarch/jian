@@ -27,14 +27,14 @@ function once(gatewayUrl: string, first: () => Promise<Standing>): Promise<Stand
 
 /**
  * Makes this computer a machine of the gateway the desktop app is signed in to, and says which one
- * it is. Nothing in a browser, nor on a gateway on this computer.
+ * it is. Nothing in a browser.
  */
-export function useThisMachine(gatewayUrl: string, server: boolean): string | null {
+export function useThisMachine(gatewayUrl: string): string | null {
   const { tauri } = useTauri();
   const [machineId, setMachineId] = useState<string | null>(null);
 
   useEffect(() => {
-    if (!tauri || !server) return;
+    if (!tauri) return;
     let active = true;
     const settle = (standing: Standing) => {
       if (active) setMachineId(standing.state === 'running' ? standing.machineId : null);
@@ -52,7 +52,7 @@ export function useThisMachine(gatewayUrl: string, server: boolean): string | nu
       active = false;
       void stop.then((unlisten) => unlisten());
     };
-  }, [tauri, server, gatewayUrl]);
+  }, [tauri, gatewayUrl]);
 
   return machineId;
 }

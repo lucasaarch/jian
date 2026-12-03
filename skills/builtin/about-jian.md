@@ -54,8 +54,8 @@ choose to run your own.
 - An agent may put a **question** with choices to the owner in a chat in Jian. Its turn ends there,
   an open objective waits, and what the owner picks or writes is the next message. A chat of an outside
   app has only text, so it has no such questions.
-- An agent works on the machine its gateway runs on, where that is allowed. A gateway on a server may
-  have **machines** too, the computers connected to it under Settings, Machines: the owner connects one,
+- An agent works on the machine its gateway runs on, where that is allowed. A gateway may also
+  have **machines**, the computers connected to it under Settings, Machines: the owner connects one,
   gives it a new token or disconnects it. It is then the conversation that
   has a machine, and not the agent: the same bot may work in the cloud in one and on the owner's laptop
   in another. In a conversation with the owner alone it may move by itself or ask where something is to
@@ -118,8 +118,8 @@ choose to run your own.
   one there only by pressing for it in a page, in a run the person asked for.
 - When the person asks, an agent sees the screen of the computer it works on and uses its mouse and
   keyboard, with a pointer of its own that has its name; the person's own stays theirs. That is
-  this computer in the desktop app, or a connected machine the conversation works on, when that
-  machine runs Jian Remote with screen access. A page of the browser shows the same pointer where
+  a connected machine the conversation works on, when that machine runs the desktop app or Jian
+  Remote with screen access. A page of the browser shows the same pointer where
   the agent acts. On macOS the person allows Screen Recording and Accessibility under Settings,
   Machines, This computer. Esc takes the computer back and ends what the agent is doing on the
   screen.

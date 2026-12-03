@@ -17,8 +17,6 @@ interface Props {
   loading?: boolean;
   /** The agent it is for, when it is added from the agent's page: no one else gets it. */
   only?: AgentSummary;
-  /** Whether a program may be run here: not in every gateway. */
-  stdio: boolean;
   busy: boolean;
   /** Why the gateway refused, to be read where the person is typing. */
   error?: string;
@@ -57,7 +55,6 @@ function Form({
   initial,
   server,
   only,
-  stdio,
   busy,
   error,
   onSubmit,
@@ -105,17 +102,6 @@ function Form({
         onBlur={() => touch('name')}
         onChange={(event) => edit({ name: event.target.value }, 'name')}
       />
-      {stdio && !editing ? (
-        <Segmented
-          label="How it is reached"
-          value={form.transport}
-          options={[
-            { value: 'http', label: 'Web address' },
-            { value: 'stdio', label: 'Command' },
-          ]}
-          onChange={(transport) => edit({ transport })}
-        />
-      ) : null}
       {form.transport === 'http' ? (
         <>
           <InputField

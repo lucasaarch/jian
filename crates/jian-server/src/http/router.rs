@@ -1,21 +1,11 @@
 //! The gateway's router: every domain's routes merged, and what applies to all of them (the
-//! default body limit, the desktop panel's CORS, the local build's origin guard).
+//! default body limit, the desktop panel's CORS).
 
 use std::time::Duration;
 
 use axum::Router;
 use axum::extract::DefaultBodyLimit;
-#[cfg(feature = "local")]
-use axum::extract::Request;
-#[cfg(feature = "local")]
-use axum::http::StatusCode;
 use axum::http::{HeaderValue, Method, header};
-#[cfg(feature = "local")]
-use axum::middleware::{self, Next};
-#[cfg(feature = "local")]
-use axum::response::IntoResponse;
-#[cfg(feature = "local")]
-use axum::response::Response;
 use tower_http::cors::{AllowOrigin, CorsLayer};
 
 use crate::{
@@ -54,8 +44,6 @@ pub fn router_with(state: AppState, extra: Router<AppState>) -> Router {
         .merge(extra);
     #[cfg(feature = "web-panel")]
     let router = router.merge(http::panel::router());
-    #[cfg(feature = "local")]
-    let router = router.layer(middleware::from_fn(local_origin_guard));
     router
         // The ceiling for every route not given its own by its domain, so a new route is bounded
         // by default. A domain's own layers sit inside this one and win; an upload route reads
@@ -94,20 +82,4 @@ fn desktop_origins() -> [HeaderValue; 6] {
         HeaderValue::from_static("http://localhost:5173"),
         HeaderValue::from_static("http://127.0.0.1:4420"),
     ]
-}
-
-/// Whether `origin` is one the desktop app's panel is served from.
-#[cfg(feature = "local")]
-pub(crate) fn desktop_origin(origin: &str) -> bool {
-    desktop_origins().iter().any(|trusted| trusted == origin)
-}
-
-#[cfg(feature = "local")]
-async fn local_origin_guard(request: Request, next: Next) -> Response {
-    if let Some(origin) = request.headers().get(header::ORIGIN)
-        && !desktop_origins().iter().any(|trusted| trusted == origin)
-    {
-        return StatusCode::FORBIDDEN.into_response();
-    }
-    next.run(request).await
 }

@@ -10,8 +10,9 @@
 //! and how a private network is refused; [`WithFallback`], which retries on the second engine
 //! when the first one cannot run a site; and [`discover`], which finds a binary.
 //!
-//! The desktop app has the system's own web view for this, with no program (`jian-webview`). It
-//! implements the same traits, and reads a page as these engines do ([`read`]).
+//! The desktop app has the system's own web view, with no program (`jian-webview`), which serves
+//! the machine link rather than a gateway. It implements the same traits, and reads a page as
+//! these engines do ([`read`]).
 //!
 //! What is not here: where the binary comes from or what a person may ask for (the binary that
 //! wires the gateway reads the configuration and builds the [`EngineConfig`]), and the agent's

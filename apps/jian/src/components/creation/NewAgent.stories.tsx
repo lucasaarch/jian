@@ -20,7 +20,6 @@ const meta = {
   component: NewAgent,
   args: {
     gatewayUrl: 'http://new-agent.test',
-    mode: 'local',
     providers: [account],
     onSaveProvider: fn(async () => account),
     onActivateProvider: fn(async () => account),

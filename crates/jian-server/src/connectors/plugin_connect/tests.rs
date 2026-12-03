@@ -24,20 +24,17 @@ fn return_to_sits_under_the_public_url_and_nowhere_else() {
 }
 
 #[test]
-fn a_loopback_return_to_is_ours_only_on_the_local_build() {
+fn a_loopback_or_desktop_return_to_is_not_ours() {
     let base = "https://jian.example.com";
     for return_to in [
         "http://127.0.0.1:1/jian/settings",
         "http://localhost:5173/x",
         "http://[::1]:9/x",
+        "tauri://localhost/settings",
     ] {
-        assert_eq!(
-            ours(base, return_to),
-            cfg!(feature = "local"),
-            "{return_to}"
-        );
+        assert!(!ours(base, return_to), "{return_to}");
     }
-    // Never a host that only looks like loopback, nor a credentialed one.
+    // Nor a host that only looks like loopback, nor a credentialed one.
     assert!(!ours(base, "http://127.0.0.1.evil.com/"));
     assert!(!ours(base, "http://localhost@evil.com/"));
     assert!(!ours(base, "https://evil.com/?http://127.0.0.1/"));

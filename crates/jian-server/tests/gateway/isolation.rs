@@ -80,7 +80,7 @@ const PANEL_TEST: &str = "the_panel_is_the_same_public_files_for_every_caller";
 /// Every route the router serves, and the test here that shows tenant B cannot use it on A's
 /// data. Keyed by method and path; `jian_server::ROUTES` is the list it must match.
 const ROUTE_TESTS: &[(&str, &str)] = &[
-    ("GET /health", "health_says_nothing_about_any_tenant"),
+    ("GET /health", "health_reports_status_and_database_only"),
     #[cfg(feature = "web-panel")]
     ("GET /", PANEL_TEST),
     #[cfg(feature = "web-panel")]
@@ -598,23 +598,16 @@ async fn the_page_of_an_artifact_is_the_same_for_everyone_and_lets_nothing_out()
     gateway.stop().await;
 }
 
+/// Health says nothing about any tenant, nor what the edition is: every edition answers alike.
 #[tokio::test]
-async fn health_says_nothing_about_any_tenant() {
+async fn health_reports_status_and_database_only() {
     let (gateway, tenants) = start().await;
     let (status, body) = http_get(gateway.addr, "/health", None).await;
     assert_eq!(status, 200);
     for side in [&tenants.a, &tenants.b] {
         assert!(!body.contains(side.id.as_str()), "{body}");
     }
-    let mode = if cfg!(feature = "local") {
-        "local"
-    } else {
-        "server"
-    };
-    assert_eq!(
-        body,
-        format!(r#"{{"status":"ok","database":"up","mode":"{mode}"}}"#)
-    );
+    assert_eq!(body, r#"{"status":"ok","database":"up"}"#);
     gateway.stop().await;
 }
 

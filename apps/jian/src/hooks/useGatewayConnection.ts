@@ -1,4 +1,3 @@
-import type { GatewayMode } from '@jian/protocol';
 import { useQuery } from '@tanstack/react-query';
 import { useEffect, useRef } from 'react';
 import { getGatewayHealth } from '../platform/gatewayApi';
@@ -18,7 +17,6 @@ export function useGatewayConnection(
   state: GatewayConnectionState;
   retry: () => void;
   gatewayUrl: string;
-  mode: GatewayMode;
 } {
   const selectedGatewayUrl = useAppStore((store) => store.selectedGatewayUrl);
   const lastConnectedGatewayUrl = useAppStore((store) => store.lastConnectedGatewayUrl);
@@ -57,10 +55,5 @@ export function useGatewayConnection(
           ? 'connected'
           : 'connecting';
 
-  return {
-    state,
-    retry,
-    gatewayUrl,
-    mode: healthQuery.data?.mode ?? 'server',
-  };
+  return { state, retry, gatewayUrl };
 }

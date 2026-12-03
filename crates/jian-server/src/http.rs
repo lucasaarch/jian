@@ -28,7 +28,7 @@ use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
 use axum::{Json, Router};
 use jian_protocol::auth::{ErrorBody, Me};
-use jian_protocol::health::{GatewayHealth, GatewayMode};
+use jian_protocol::health::GatewayHealth;
 use jian_store::{StoreError, Subject, TenantCtx, TenantId};
 
 use crate::AppState;
@@ -157,17 +157,6 @@ pub(crate) fn routes() -> Router<AppState> {
         )
 }
 
-const fn gateway_mode() -> GatewayMode {
-    #[cfg(feature = "local")]
-    {
-        GatewayMode::Local
-    }
-    #[cfg(not(feature = "local"))]
-    {
-        GatewayMode::Server
-    }
-}
-
 /// `200` while the database answers, `503` when it does not, so a load balancer or an
 /// orchestrator takes the instance out of rotation.
 async fn health(State(state): State<AppState>) -> impl IntoResponse {
@@ -177,7 +166,6 @@ async fn health(State(state): State<AppState>) -> impl IntoResponse {
             Json(GatewayHealth {
                 status: "ok".to_owned(),
                 database: "up".to_owned(),
-                mode: gateway_mode(),
             }),
         )
     } else {
@@ -186,7 +174,6 @@ async fn health(State(state): State<AppState>) -> impl IntoResponse {
             Json(GatewayHealth {
                 status: "unavailable".to_owned(),
                 database: "down".to_owned(),
-                mode: gateway_mode(),
             }),
         )
     };

@@ -35,8 +35,6 @@ pub struct AgentMachines {
     hub: MachineHub,
     /// The gateway's own machine; `None` where the deploy does not allow it.
     local: Option<LocalExecutor>,
-    /// The gateway runs on the person's own computer.
-    in_front: bool,
 }
 
 impl AgentMachines {
@@ -44,12 +42,7 @@ impl AgentMachines {
     /// gateway's own, which is `None` where the deploy forbids it.
     #[must_use]
     pub fn new(db: Arc<Database>, hub: MachineHub, local: Option<LocalExecutor>) -> Self {
-        Self {
-            db,
-            hub,
-            local,
-            in_front: false,
-        }
+        Self { db, hub, local }
     }
 
     /// The executor a deploy's settings call for: agents may run on this machine, in folders
@@ -64,10 +57,7 @@ impl AgentMachines {
         let local = settings
             .gateway_machine()
             .then(|| LocalExecutor::new(work_dir));
-        Self {
-            in_front: cfg!(feature = "local"),
-            ..Self::new(db, hub, local)
-        }
+        Self::new(db, hub, local)
     }
 
     async fn ctx(&self, scope: &Scope) -> Result<TenantCtx, ExecError> {
@@ -168,17 +158,8 @@ impl Executor for AgentMachines {
             let current = self.choose(scope).await.ok().flatten();
             let gateway = self.local.as_ref().map(|_| Place {
                 id: GATEWAY.to_owned(),
-                name: if self.in_front {
-                    "This computer"
-                } else {
-                    "The gateway"
-                }
-                .to_owned(),
-                kind: if self.in_front {
-                    PlaceKind::Computer
-                } else {
-                    PlaceKind::Cloud
-                },
+                name: "The gateway".to_owned(),
+                kind: PlaceKind::Cloud,
                 os: Some(std::env::consts::OS.to_owned()),
                 current: current == Some(ThreadMachine::Gateway),
             });

@@ -5,7 +5,7 @@
 
 .DEFAULT_GOAL := help
 
-.PHONY: help install check lint format changelog rust-check rust-check-full rust-editions rust-local \
+.PHONY: help install check lint format changelog rust-check rust-check-full rust-editions \
         rust-dev rust-dev-reset stories protocol-gen protocol-check
 
 ##@ General
@@ -36,7 +36,6 @@ rust-check: ## The Rust workspace: format, clippy, tests and docs, as the rules 
 	cargo test --doc --workspace --locked
 	RUSTDOCFLAGS="-D warnings" cargo doc --workspace --no-deps --locked
 	$(MAKE) rust-editions
-	$(MAKE) rust-local
 
 # nextest reads its profile from NEXTEST_PROFILE, so every `cargo nextest run` below takes `ci`.
 rust-check-full: ## rust-check with the slow tests too, as CI runs it (nextest's `ci` profile)
@@ -54,10 +53,6 @@ rust-editions: ## The Cloud edition (Linux only): no local process, and a privat
 	cargo nextest run -p jian-plugin-mcp --no-default-features --locked
 	cargo clippy -p jian-plugin-echo --no-default-features --all-targets --locked -- -D warnings
 	cargo test -p jian-plugin-echo --no-default-features --locked
-
-rust-local: ## The local edition (the desktop app): no channels, extra users, or public ingress
-	cargo clippy --workspace --all-targets --locked --no-default-features --features jian-server-bin/local -- -D warnings
-	cargo nextest run --workspace --locked --no-default-features --features jian-server-bin/local
 
 # The Rust gateway on its own embedded Postgres, in .jian-dev/ (git-ignored). A DATABASE_URL in the
 # environment, or `make rust-dev DATABASE_URL=...`, points it at an external one instead.

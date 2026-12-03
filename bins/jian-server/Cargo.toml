@@ -12,11 +12,8 @@ doc = false
 
 [features]
 # What this build is: an edition, which is only a sum of capabilities (see `jian-server`'s
-# features). The desktop app is `--no-default-features --features local`; the Cloud is
-# `--no-default-features --features cloud`.
+# features). The Cloud is `--no-default-features --features cloud`.
 default = ["self-hosted"]
-local = ["jian-server/local", "mcp-http", "mcp-stdio", "computer-use"]
-computer-use = ["jian-server/computer-use"]
 self-hosted = [
     "jian-server/self-hosted",
     "mcp-http",

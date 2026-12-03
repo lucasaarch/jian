@@ -1,9 +1,9 @@
 //! The computers an agent works on: the machines that connect to the gateway and the tasks sent to
-//! them, the gateway's own machine, the browser and the screen the agent drives, and the
-//! pointer that shows where it is working.
+//! them, the gateway's own machine, the browser, the screens of connected machines the agent
+//! drives, and the pointer that shows where it is working.
 
 pub(crate) mod browser_tools;
-#[cfg(any(feature = "computer-use", feature = "machines"))]
+#[cfg(feature = "machines")]
 pub(crate) mod computer_tools;
 #[cfg(feature = "machines")]
 pub(crate) mod exec;

@@ -27,14 +27,10 @@ test-support = [
     "tokio/io-util",
     "tokio/net",
 ]
-# Computers that run Jian Remote and connect here. A gateway on somebody's desk is reached by none.
+# Computers that run Jian Remote and connect here.
 machines = ["jian-exec/machines", "jian-runtime/machines"]
-# The screen of the computer the gateway is on, for the agents: it has to be in front of somebody.
-computer-use = ["dep:jian-remote"]
-# Editions: the desktop app, a self-hosted gateway and the Cloud. The local build intentionally
-# has no channels, machines, public artifact links, or public webhook ingress.
+# Editions: a self-hosted gateway and the Cloud.
 default = ["self-hosted"]
-local = ["local-process", "computer-use"]
 self-hosted = [
     "local-process",
     "channels",
