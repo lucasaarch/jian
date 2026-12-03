@@ -16,7 +16,9 @@ pub(crate) mod tool;
 #[cfg(feature = "machines")]
 pub(crate) mod worker_ws;
 
-use axum::{Router, routing};
+use axum::Router;
+#[cfg(feature = "machines")]
+use axum::routing;
 
 use crate::AppState;
 

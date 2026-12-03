@@ -55,7 +55,7 @@
             document.body.append(next);
           } else if (next && source === next.contentWindow) {
             // What was there stays until the other is: nothing blank is seen between them.
-            if (data && data.drawn) show();
+            if (data?.drawn) show();
             parent.postMessage({ said: data }, '*');
           } else if (inner && source === inner.contentWindow) {
             parent.postMessage({ said: data }, '*');

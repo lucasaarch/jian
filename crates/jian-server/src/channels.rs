@@ -14,10 +14,14 @@ pub(crate) mod session;
 #[cfg(feature = "channel-webhooks")]
 pub(crate) mod webhook;
 
+use axum::Router;
+#[cfg(feature = "channels")]
 use axum::extract::DefaultBodyLimit;
-use axum::{Router, routing};
+#[cfg(feature = "channels")]
+use axum::routing;
 
 use crate::AppState;
+#[cfg(feature = "channels")]
 use crate::http::MAX_SMALL_BODY;
 
 /// The channels' routes. Without the `channels` capability there are none.
