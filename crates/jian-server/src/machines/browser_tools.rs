@@ -1,12 +1,15 @@
 //! The agent's browser tools, and the artifact renderer the same browser gives the gateway.
 //!
-//! A run has the `browser_*` tools only on a gateway that has a browser program (the binary
-//! decides; see `AgentRunner::with_browser`), so the model is never offered a tool that cannot
-//! work. A page is of an agent in a conversation, and goes on from one run to the next: it is kept
-//! under the three, so no other tenant, agent or conversation reaches its cookies, and it closes
-//! with `browser_close` or when it has not been used for a while. In the desktop app the person
-//! sees it too, and may have moved it. Results are text, so there is no screenshot tool: a picture
-//! would have nowhere to go (the browser draws PDF and PNG for artifacts instead).
+//! A run has the `browser_*` tools only where there is a browser for it, so the model is never
+//! offered a tool that cannot work: the browser of the machine its conversation works on, when that
+//! machine has one (the desktop app's, which the person sees; see
+//! `AgentRunner::with_machine_browsers`), and otherwise the gateway's own program, where the binary
+//! has one (`AgentRunner::with_browser`). A page is of an agent in a conversation, and goes on
+//! from one run to the next: it is kept under the three, so no other tenant, agent or conversation
+//! reaches its cookies, and it closes with `browser_close` or when it has not been used for a
+//! while. On the person's computer they see it too, and may have moved it. Results are text, so
+//! there is no screenshot tool: a picture would have nowhere to go (the browser draws PDF and PNG
+//! for artifacts instead).
 
 use std::sync::Arc;
 
@@ -47,13 +50,28 @@ pub fn browser_policy() -> NetworkPolicy {
     }
 }
 
+/// The pages a run works in, and whether they are on the machine its conversation works on rather
+/// than on this gateway.
+pub(crate) struct RunPages {
+    pub sessions: Arc<Sessions>,
+    pub on_machine: bool,
+}
+
 /// The tools, over `sessions`. A run that nobody asked for (`asked`) only reads: the pages may be
-/// signed in as the person, who is not behind it.
+/// signed in as the person, who is not behind it. `on_machine` when the pages are on the person's
+/// computer, which reaches its own network whatever this gateway's [`browser_policy`] is.
 #[must_use]
-pub fn browser_tools(sessions: &Arc<Sessions>, asked: bool) -> Vec<Arc<dyn Tool>> {
+pub fn browser_tools(
+    sessions: &Arc<Sessions>,
+    asked: bool,
+    on_machine: bool,
+) -> Vec<Arc<dyn Tool>> {
     let shared = || Arc::clone(sessions);
     let mut tools: Vec<Arc<dyn Tool>> = vec![
-        Arc::new(Open { sessions: shared() }),
+        Arc::new(Open {
+            sessions: shared(),
+            on_machine,
+        }),
         Arc::new(ReadPage { sessions: shared() }),
         Arc::new(Close { sessions: shared() }),
     ];
@@ -85,6 +103,7 @@ fn told(read: &Read) -> String {
 
 struct Open {
     sessions: Arc<Sessions>,
+    on_machine: bool,
 }
 
 impl Tool for Open {
@@ -98,7 +117,10 @@ impl Tool for Open {
             description: format!(
                 "Opens a page in this conversation's browser, scripts and cookies included; returns its \
                  final address, title and text. {}",
-                if browser_policy() == NetworkPolicy::AnyNetwork {
+                if self.on_machine {
+                    "It opens on the computer this conversation works on, which the person \
+                     sees, and reaches what that computer reaches."
+                } else if browser_policy() == NetworkPolicy::AnyNetwork {
                     "A server on this machine or its network is opened too."
                 } else {
                     "Private addresses are refused."

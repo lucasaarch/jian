@@ -4,9 +4,6 @@
 //! A run that ends `done` in the thread of a chat channel sends what it said to that chat
 //! ([`crate::ChannelHub::deliver_answer`]), once: the run is terminal after it.
 
-use std::sync::Arc;
-
-use jian_browser::Sessions;
 use jian_core::ThreadKind;
 #[cfg(feature = "machines")]
 use jian_runtime::machine_tool;
@@ -18,7 +15,7 @@ use jian_store::{Database, Proactivity, Run, RunOrigin, TenantCtx};
 
 use crate::channels::hub::ChannelHub;
 use crate::connectors::plugin_tools::Plugins;
-use crate::machines::browser_tools::browser_tools;
+use crate::machines::browser_tools::{RunPages, browser_tools};
 use crate::people::tools::{people_tools, stranger_tools};
 
 /// The agent's own memory, which is told and kept in its conversations.
@@ -53,7 +50,7 @@ pub(super) async fn tools_for(
     ctx: &TenantCtx,
     run: &Run,
     plugins: &Plugins,
-    browser: Option<&Arc<Sessions>>,
+    browser: Option<&RunPages>,
     channels: Option<&ChannelHub>,
     machine: &MachineSlot,
 ) -> jian_runtime::Tools {
@@ -72,9 +69,9 @@ pub(super) async fn tools_for(
     let mut tools = standard_tools()
         .with_all(plugins.tools(db, ctx, &run.agent).await)
         .with_all(people_tools(channels.cloned()));
-    if let Some(sessions) = browser {
+    if let Some(pages) = browser {
         let asked = run.origin != RunOrigin::Wake;
-        tools = tools.with_all(browser_tools(sessions, asked));
+        tools = tools.with_all(browser_tools(&pages.sessions, asked, pages.on_machine));
     }
     if run.origin == RunOrigin::Wake {
         let mode = db

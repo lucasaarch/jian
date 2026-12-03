@@ -11,6 +11,7 @@ use jian_protocol::machine::{
 use tokio::sync::{Notify, watch};
 use tokio_util::sync::CancellationToken;
 
+use crate::browser::Pages;
 use crate::computer::{ComputerSession, run_computer_task};
 use crate::files::{FilesConfig, run_files_task};
 use crate::log::Logger;
@@ -32,6 +33,8 @@ pub struct Context {
     pub files: FilesConfig,
     /// The Computer Use session.
     pub computer: Arc<ComputerSession>,
+    /// The pages of the browser the person sees.
+    pub pages: Arc<Pages>,
     /// Where the worker records its state.
     pub state: StateFile,
     /// Where the worker logs.
@@ -242,6 +245,29 @@ impl Tasks {
                         self.restart_after(id);
                     }
                     result
+                }
+                TaskSpec::Browser(operation) => {
+                    context
+                        .log
+                        .debug("Task started", &[("taskId", id), ("kind", "browser")]);
+                    tokio::select! {
+                        answer = context.pages.run(operation) => TaskResult {
+                            id: id.into(),
+                            exit_code: Some(0),
+                            browser: Some(answer),
+                            ..TaskResult::default()
+                        },
+                        () = cancel.cancelled() => TaskResult {
+                            cancelled: true,
+                            exit_code: None,
+                            ..TaskResult::failed(id, "Cancelled.")
+                        },
+                        () = tokio::time::sleep(timeout) => TaskResult {
+                            timed_out: true,
+                            exit_code: None,
+                            ..TaskResult::failed(id, "The page did not answer in time.")
+                        },
+                    }
                 }
             }
         };

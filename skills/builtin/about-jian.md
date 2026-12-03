@@ -104,7 +104,10 @@ choose to run your own.
   WebView2 on Windows. A page it cannot run is tried in the Chrome, Edge, Brave or Chromium that is
   installed. An agent reads pages, and presses, writes, chooses and scrolls in them as a person does.
   Passwords, codes, cards, choosing files, paying and deleting an account are left to the person. In a
-  run nobody asked for, an agent only reads.
+  run nobody asked for, an agent only reads. That is so on any gateway, the Jian Cloud included: when
+  a conversation works on a computer that runs the desktop app, its pages open in that app's browser,
+  which the person sees and which reaches what that computer reaches. Elsewhere they open in the
+  gateway's own browser, where it has one.
 - On macOS the globe at the top of a conversation shows that browser beside it. Each conversation has
   its tabs, which are there the next time the app is opened. An agent works in a tab of its own, with
   its mark on it, and asked about what is open it works in the tab in front of the person. Logins, favorites and recent

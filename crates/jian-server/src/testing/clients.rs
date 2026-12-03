@@ -268,6 +268,15 @@ pub struct RealWorker {
 
 impl RealWorker {
     pub fn start(url: &str, token: &str) -> Self {
+        Self::with_browser(url, token, None)
+    }
+
+    /// The same, offering `browser` as the desktop app offers its web view.
+    pub fn with_browser(
+        url: &str,
+        token: &str,
+        browser: Option<Arc<dyn jian_browser::Browser>>,
+    ) -> Self {
         let worker = Worker::new(
             Box::new(WsTransport::new(url, token).unwrap()),
             WorkerConfig {
@@ -287,6 +296,7 @@ impl RealWorker {
                     ui_state: Duration::from_secs(60),
                     computer_tick: Duration::from_secs(60),
                 },
+                browser,
             },
         );
         let stop = CancellationToken::new();

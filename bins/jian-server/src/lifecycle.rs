@@ -191,7 +191,9 @@ pub fn job_registry(
     }
     #[cfg(feature = "machines")]
     {
-        runner = runner.with_machine_screens(hub.clone());
+        runner = runner
+            .with_machine_screens(hub.clone())
+            .with_machine_browsers(hub.clone());
     }
     registry
         .register(SCHEDULE_FIRE_KIND, Arc::new(ScheduleFirer))

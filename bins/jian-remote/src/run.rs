@@ -51,6 +51,8 @@ async fn work(config: config::Config) -> anyhow::Result<Exit> {
             state: state.clone(),
             log: log.clone(),
             timings: Timings::default(),
+            // The standalone worker never drives a browser the person sees.
+            browser: None,
         },
     );
     // Held for the life of the worker; dropping it lets the Mac sleep again.

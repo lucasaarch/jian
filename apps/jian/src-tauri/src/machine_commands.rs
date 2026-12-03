@@ -15,13 +15,15 @@ use crate::session::Store;
 
 const CHANGED: &str = "machine_changed";
 
-/// The machine of this app, on the keychain entry beside the panel's session.
-pub fn machine(app: &AppHandle) -> tauri::Result<Machine> {
+/// The machine of this app, on the keychain entry beside the panel's session, offering `browser`
+/// to the gateway's agents.
+pub fn machine(app: &AppHandle, browser: Arc<dyn jian_browser::Browser>) -> tauri::Result<Machine> {
     let emitter = app.clone();
     let setup = Setup {
         folder: app.path().app_data_dir()?,
         version: app.package_info().version.to_string(),
         helper: computer::helper(),
+        browser: Some(browser),
         timings: Timings::default(),
         connect: Box::new(|gateway_url, token| {
             jian_remote::tls::install_provider();

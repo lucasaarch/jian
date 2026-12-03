@@ -3,7 +3,9 @@ use std::collections::BTreeMap;
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
-use super::{ComputerOutcome, ComputerTask, FilesAnswer, FilesOp, TaskId};
+use super::{
+    BrowserAnswer, BrowserTask, ComputerOutcome, ComputerTask, FilesAnswer, FilesOp, TaskId,
+};
 
 /// The longest a task may take, in ms. Each kind stops itself at its own limit; the worker gives
 /// up on one that did not a little past it.
@@ -36,6 +38,8 @@ pub enum TaskSpec {
     Computer(ComputerTask),
     /// The worker's own update.
     Update(UpdateTask),
+    /// One operation on the browser the person sees.
+    Browser(BrowserTask),
 }
 
 impl TaskSpec {
@@ -46,6 +50,7 @@ impl TaskSpec {
             Self::Files(_) => "files",
             Self::Computer(_) => "computer",
             Self::Update(_) => "update",
+            Self::Browser(_) => "browser",
         }
     }
 }
@@ -105,6 +110,9 @@ pub struct TaskResult {
     /// The releases an update went from and to; the worker restarts after sending it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub update: Option<UpdateOutcome>,
+    /// The answer to a browser operation.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub browser: Option<BrowserAnswer>,
 }
 
 impl TaskResult {

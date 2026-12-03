@@ -319,29 +319,44 @@ async fn a_worker_of_one_tenant_neither_gets_nor_answers_the_others_tasks() {
 /// would send, is cut off, and the task reaches the screen of no machine, its own included.
 #[tokio::test]
 async fn a_machine_token_cannot_send_a_computer_task() {
+    use jian_protocol::machine::{ComputerAction, ComputerTask, TaskSpec};
+
+    let spec = TaskSpec::Computer(ComputerTask {
+        action: ComputerAction::Screenshot,
+        coordinate: None,
+        start_coordinate: None,
+        text: None,
+        key: None,
+        scroll_direction: None,
+        scroll_amount: None,
+        duration: None,
+        session: None,
+    });
+    a_forged_task_is_cut_off(&spec, &["computer-linux"]).await;
+}
+
+/// The same for the browser of a machine: no worker drives another's pages.
+#[tokio::test]
+async fn a_machine_token_cannot_send_a_browser_task() {
+    use jian_protocol::machine::{BrowserTask, CAP_BROWSER, TaskSpec};
+
+    let spec = TaskSpec::Browser(BrowserTask::Open { name: None });
+    a_forged_task_is_cut_off(&spec, &[CAP_BROWSER]).await;
+}
+
+async fn a_forged_task_is_cut_off(spec: &jian_protocol::machine::TaskSpec, caps: &[&str]) {
     use futures_util::StreamExt;
-    use jian_protocol::machine::{ComputerAction, ComputerTask, Task, TaskId, TaskSpec};
+    use jian_protocol::machine::{Task, TaskId};
 
     let (gateway, tenants) = start().await;
     let addr = gateway.addr;
     for (actor, victim) in tenants.crossings() {
-        let caps = ["computer-linux"];
-        let mut theirs = RawWorker::welcomed(addr, &victim.machine_token, &caps).await;
-        let mut ours = RawWorker::welcomed(addr, &actor.machine_token, &caps).await;
+        let mut theirs = RawWorker::welcomed(addr, &victim.machine_token, caps).await;
+        let mut ours = RawWorker::welcomed(addr, &actor.machine_token, caps).await;
         let forged = GatewayMessage::Task(Task {
             id: TaskId::from("forged"),
             timeout_ms: 1000,
-            spec: TaskSpec::Computer(ComputerTask {
-                action: ComputerAction::Screenshot,
-                coordinate: None,
-                start_coordinate: None,
-                text: None,
-                key: None,
-                scroll_direction: None,
-                scroll_amount: None,
-                duration: None,
-                session: None,
-            }),
+            spec: spec.clone(),
         });
         ours.socket
             .send(Message::text(serde_json::to_string(&forged).unwrap()))

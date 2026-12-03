@@ -1,8 +1,8 @@
 //! What this computer is, for the gateway's machine record.
 
 use jian_protocol::machine::{
-    CAP_COMPUTER_LINUX, CAP_COMPUTER_MACOS, CAP_COMPUTER_WINDOWS, CAP_FILES, CAP_FORWARDS,
-    CAP_SHELL, CAP_UPDATE,
+    CAP_BROWSER, CAP_COMPUTER_LINUX, CAP_COMPUTER_MACOS, CAP_COMPUTER_WINDOWS, CAP_FILES,
+    CAP_FORWARDS, CAP_SHELL, CAP_UPDATE,
 };
 
 /// The longest description sent, in characters; the gateway keeps no more.
@@ -153,8 +153,8 @@ pub fn hostname() -> String {
 /// used is told by `ui_state` and by each action's own answer. A Linux worker with no X display
 /// (a server, a container) has no screen to offer, and says so up front. `update` only from a
 /// build that `updates` itself: the desktop app's worker updates with the app, and the gateway
-/// must not offer to update it.
-pub fn capabilities(updates: bool) -> Vec<String> {
+/// must not offer to update it. `browser` only from a worker given one: the desktop app's.
+pub fn capabilities(updates: bool, browser: bool) -> Vec<String> {
     let computer = if cfg!(target_os = "macos") {
         Some(CAP_COMPUTER_MACOS)
     } else if cfg!(windows) {
@@ -168,19 +168,42 @@ pub fn capabilities(updates: bool) -> Vec<String> {
         .into_iter()
         .chain(updates.then_some(CAP_UPDATE))
         .chain(computer)
+        .chain(browser.then_some(CAP_BROWSER))
         .map(String::from)
         .collect()
 }
 
 #[cfg(test)]
 mod tests {
-    use jian_protocol::machine::CAP_UPDATE;
+    use jian_protocol::machine::{CAP_BROWSER, CAP_UPDATE};
 
     use super::capabilities;
 
     #[test]
     fn capabilities_offer_update_only_from_a_build_that_updates_itself() {
-        assert!(capabilities(true).iter().any(|cap| cap == CAP_UPDATE));
-        assert!(!capabilities(false).iter().any(|cap| cap == CAP_UPDATE));
+        assert!(
+            capabilities(true, false)
+                .iter()
+                .any(|cap| cap == CAP_UPDATE)
+        );
+        assert!(
+            !capabilities(false, false)
+                .iter()
+                .any(|cap| cap == CAP_UPDATE)
+        );
+    }
+
+    #[test]
+    fn a_worker_with_no_browser_does_not_advertise_it() {
+        assert!(
+            !capabilities(true, false)
+                .iter()
+                .any(|cap| cap == CAP_BROWSER)
+        );
+        assert!(
+            capabilities(false, true)
+                .iter()
+                .any(|cap| cap == CAP_BROWSER)
+        );
     }
 }

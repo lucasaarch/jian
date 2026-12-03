@@ -65,14 +65,25 @@ impl HubMachine {
         self.run(TaskSpec::Computer(task), timeout).await
     }
 
-    /// Sends `spec` and waits. The dispatch runs in a task of its own so that dropping this
-    /// future (a stopped run) cancels the token and the worker is told to stop the task; a
-    /// dropped dispatch would never get to say it.
     pub(super) async fn run(
         &self,
         spec: TaskSpec,
         timeout: Duration,
     ) -> Result<TaskResult, ExecError> {
+        match self.send(spec, timeout).await {
+            Some(result) => result.map_err(dispatch_error),
+            None => Err(ExecError::Failed("the call was interrupted".to_owned())),
+        }
+    }
+
+    /// Sends `spec` and waits; `None` when the wait itself was interrupted. The dispatch runs in
+    /// a task of its own so that dropping this future (a stopped run) cancels the token and the
+    /// worker is told to stop the task; a dropped dispatch would never get to say it.
+    pub(super) async fn send(
+        &self,
+        spec: TaskSpec,
+        timeout: Duration,
+    ) -> Option<Result<TaskResult, DispatchError>> {
         let cancel = CancellationToken::new();
         let _stop = cancel.clone().drop_guard();
         let (hub, tenant, machine) = (self.hub.clone(), self.tenant.clone(), self.machine.clone());
@@ -80,10 +91,7 @@ impl HubMachine {
             hub.dispatch(&tenant, &machine, spec, timeout, &cancel)
                 .await
         });
-        match sent.await {
-            Ok(result) => result.map_err(dispatch_error),
-            Err(_) => Err(ExecError::Failed("the call was interrupted".to_owned())),
-        }
+        sent.await.ok()
     }
 
     /// Where the shell starts: the file operations of the worker take absolute paths only, and

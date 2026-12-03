@@ -196,6 +196,16 @@ impl Running {
 }
 
 pub fn start_worker(gateway: &str, token: &str, files: FilesConfig) -> Running {
+    start_worker_with(gateway, token, files, None)
+}
+
+/// A worker given `browser`, as the desktop app gives its web view.
+pub fn start_worker_with(
+    gateway: &str,
+    token: &str,
+    files: FilesConfig,
+    browser: Option<Arc<dyn jian_browser::Browser>>,
+) -> Running {
     let state = StateFile::new(None, "0.0.0-test");
     let worker = Worker::new(
         Box::new(WsTransport::new(gateway, token).unwrap()),
@@ -207,6 +217,7 @@ pub fn start_worker(gateway: &str, token: &str, files: FilesConfig) -> Running {
             state: state.clone(),
             log: Arc::new(Logger::silent()),
             timings: quick_timings(),
+            browser,
         },
     );
     let stop = CancellationToken::new();

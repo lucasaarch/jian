@@ -15,12 +15,14 @@
 //! `bigint` (`#[ts(type = "number")]`): every one of them stays under 2^53, the largest integer a
 //! JavaScript number holds exactly, and a peer that sends more has already left the protocol.
 
+mod browser;
 mod computer;
 mod files;
 mod forward;
 mod ids;
 mod task;
 
+pub use browser::*;
 pub use computer::*;
 pub use files::*;
 pub use forward::*;
@@ -80,6 +82,8 @@ pub const CAP_COMPUTER_MACOS: &str = "computer-macos";
 pub const CAP_COMPUTER_LINUX: &str = "computer-linux";
 /// Computer Use on Windows.
 pub const CAP_COMPUTER_WINDOWS: &str = "computer-windows";
+/// Drives the browser the person sees: the desktop app's web view, never the standalone worker.
+pub const CAP_BROWSER: &str = "browser";
 
 /// The first message on a connection: who this worker is and what it can do.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]

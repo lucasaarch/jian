@@ -18,6 +18,8 @@ enum Fails {
     Unsupported,
     Network,
     Blocked,
+    /// The engine lost the page, as a machine that went away does.
+    Closed,
 }
 
 struct Fake {
@@ -76,6 +78,7 @@ impl Session for FakeSession {
                 Fails::Unsupported => Err(BrowserError::Unsupported("no such API".into())),
                 Fails::Network => Err(BrowserError::Network("timed out".into())),
                 Fails::Blocked => Err(BrowserError::Blocked("private".into())),
+                Fails::Closed => Err(BrowserError::Closed),
             }
         })
     }
@@ -218,6 +221,18 @@ async fn each_key_has_its_own_page_and_a_closed_one_is_made_again() {
         .await
         .unwrap();
     assert_eq!(count(&log, "obscura opened"), 3);
+}
+
+#[tokio::test]
+async fn a_page_its_engine_lost_is_opened_again_on_the_next_call() {
+    let (browser, log) = pair(Fails::Closed, LONG, false);
+    let pages = Sessions::new(Arc::new(browser), Duration::from_secs(60));
+    let url = "https://site.example/";
+    for _ in 0..2 {
+        let error = pages.read("k", "name", "run", url).await.unwrap_err();
+        assert!(matches!(error, BrowserError::Closed), "{error}");
+    }
+    assert_eq!(count(&log, "obscura opened"), 2, "the lost page was kept");
 }
 
 #[tokio::test]

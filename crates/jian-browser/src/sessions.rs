@@ -77,16 +77,16 @@ impl Sessions {
     ) -> Result<Read, BrowserError> {
         let held = self.held(key, name).await?;
         self.works(key, run, false);
-        let mut guard = held.session.lock().await;
-        let session = guard.as_mut().ok_or(BrowserError::Closed)?;
         let result = async {
+            let mut guard = held.session.lock().await;
+            let session = guard.as_mut().ok_or(BrowserError::Closed)?;
             let page = session.navigate(url).await?;
             let text = session.text().await?;
             Ok(Read { page, text })
         }
         .await;
         held.used_now();
-        result
+        self.lost(&held, result).await
     }
 
     /// Reads the page `run` works in, without loading it again. `None` when nothing is open.
@@ -102,15 +102,19 @@ impl Sessions {
         let Some(held) = self.target(key, name, run).await? else {
             return Ok(None);
         };
-        let mut guard = held.session.lock().await;
-        let session = guard.as_mut().ok_or(BrowserError::Closed)?;
-        let page = session.page().await?;
-        if is_nowhere(&page) {
-            return Ok(None);
+        let result = async {
+            let mut guard = held.session.lock().await;
+            let session = guard.as_mut().ok_or(BrowserError::Closed)?;
+            let page = session.page().await?;
+            if is_nowhere(&page) {
+                return Ok(None);
+            }
+            let text = session.text().await?;
+            held.used_now();
+            Ok(Some(Read { page, text }))
         }
-        let text = session.text().await?;
-        held.used_now();
-        Ok(Some(Read { page, text }))
+        .await;
+        self.lost(&held, result).await
     }
 
     /// What there is to press and to write in, on the page `run` works in. `None` when nothing is
@@ -128,11 +132,15 @@ impl Sessions {
         let Some(held) = self.target(key, name, run).await? else {
             return Ok(None);
         };
-        let guard = held.session.lock().await;
-        let session = guard.as_ref().ok_or(BrowserError::Closed)?;
-        let seen = act::look(session.evaluates(), find).await?;
-        held.used_now();
-        Ok(Some(seen).filter(|seen| !is_nowhere(&seen.page)))
+        let result = async {
+            let guard = held.session.lock().await;
+            let session = guard.as_ref().ok_or(BrowserError::Closed)?;
+            let seen = act::look(session.evaluates(), find).await?;
+            held.used_now();
+            Ok(Some(seen).filter(|seen| !is_nowhere(&seen.page)))
+        }
+        .await;
+        self.lost(&held, result).await
     }
 
     /// Does something on the page `run` works in, and says what there is then. `None` when nothing
@@ -151,15 +159,34 @@ impl Sessions {
         let Some(held) = self.target(key, name, run).await? else {
             return Ok(None);
         };
-        let mut guard = held.session.lock().await;
-        let session = guard.as_mut().ok_or(BrowserError::Closed)?;
-        if is_nowhere(&session.page().await?) {
-            return Ok(None);
+        let result = async {
+            let mut guard = held.session.lock().await;
+            let session = guard.as_mut().ok_or(BrowserError::Closed)?;
+            if is_nowhere(&session.page().await?) {
+                return Ok(None);
+            }
+            session.dress(who);
+            let seen = act::act(&mut **session, what).await;
+            held.used_now();
+            seen.map(Some)
         }
-        session.dress(who);
-        let seen = act::act(&mut **session, what).await;
-        held.used_now();
-        seen.map(Some)
+        .await;
+        self.lost(&held, result).await
+    }
+
+    /// A page the engine lost (it stopped, or the machine that held it went away) is forgotten,
+    /// so the next call opens one again rather than failing on it until it idles out, which a
+    /// page in use never does. Called once the page is no longer locked.
+    async fn lost<T>(
+        &self,
+        held: &Arc<Held>,
+        result: Result<T, BrowserError>,
+    ) -> Result<T, BrowserError> {
+        if matches!(result, Err(BrowserError::Closed)) {
+            let mut table = self.table.lock().await;
+            table.retain(|_, kept| !Arc::ptr_eq(kept, held));
+        }
+        result
     }
 
     fn works(&self, key: &str, run: &str, front: bool) {

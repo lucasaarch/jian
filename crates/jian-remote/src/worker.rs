@@ -17,6 +17,7 @@ use tokio_util::sync::CancellationToken;
 pub use tasks::Context;
 use tasks::Tasks;
 
+use crate::browser::Pages;
 use crate::computer::{ComputerSession, HelperCommand, macos};
 use crate::files::FilesConfig;
 use crate::forwards::Forwards;
@@ -80,6 +81,9 @@ pub struct WorkerConfig {
     pub log: Arc<Logger>,
     /// The loop's clocks.
     pub timings: Timings,
+    /// The browser the person sees, for the gateway's agents to drive: the desktop app's web
+    /// view. Without it the worker does not offer `browser`.
+    pub browser: Option<Arc<dyn jian_browser::Browser>>,
 }
 
 /// Why `run` returned.
@@ -108,6 +112,7 @@ pub struct Worker {
     events: Receiver,
     sender: outgoing::Sender,
     computer: Arc<ComputerSession>,
+    pages: Arc<Pages>,
     state: StateFile,
     log: Arc<Logger>,
     timings: Timings,
@@ -123,9 +128,11 @@ impl Worker {
         let (sender, events) = outgoing::channel();
         let computer = Arc::new(ComputerSession::new(config.helper));
         let updates = config.update.is_some();
+        let pages = Arc::new(Pages::new(config.browser));
         let context = Context {
             files: config.files,
             computer: computer.clone(),
+            pages: pages.clone(),
             state: config.state.clone(),
             log: config.log.clone(),
             update: config.update,
@@ -133,7 +140,7 @@ impl Worker {
         };
         config
             .state
-            .update(|state| state.capabilities = system::capabilities(updates));
+            .update(|state| state.capabilities = system::capabilities(updates, pages.offered()));
         Self {
             transport,
             tasks: Tasks::new(context, sender.clone()),
@@ -141,6 +148,7 @@ impl Worker {
             events,
             sender,
             computer,
+            pages,
             state: config.state,
             log: config.log,
             timings: config.timings,
@@ -183,6 +191,8 @@ impl Worker {
                         code,
                     } => {
                         self.forwards.disconnected();
+                        // The gateway forgot the pages it held; nobody would close them.
+                        drop(self.pages.close_all());
                         self.state.lost(&reason);
                         if welcomed {
                             attempt = 0;
@@ -214,6 +224,9 @@ impl Worker {
         background.cancel();
         self.tasks.cancel_all();
         self.forwards.close_all();
+        for closing in self.pages.close_all() {
+            let _ = closing.await;
+        }
         self.computer.end().await;
         self.state.update(|state| {
             state.connected = false;
@@ -313,7 +326,7 @@ impl Worker {
             arch: std::env::consts::ARCH.into(),
             hostname: system::hostname(),
             system: self.system.clone(),
-            capabilities: system::capabilities(self.updates),
+            capabilities: system::capabilities(self.updates, self.pages.offered()),
             ui_state,
         })
     }

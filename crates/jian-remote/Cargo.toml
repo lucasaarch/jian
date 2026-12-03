@@ -10,6 +10,8 @@ publish = false
 base64.workspace = true
 futures-util.workspace = true
 globset.workspace = true
+# The traits only: the desktop app hands its web view in, the worker never starts an engine.
+jian-browser.workspace = true
 jian-protocol.workspace = true
 regex.workspace = true
 reqwest = { workspace = true, features = ["stream"] }

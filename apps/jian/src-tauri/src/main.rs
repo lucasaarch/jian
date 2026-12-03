@@ -91,16 +91,15 @@ fn main() {
             }
 
             app.manage(tray::start(app.handle())?);
-            app.manage(machine_commands::machine(app.handle())?);
             app.manage(std::sync::Mutex::new(runs::Told::default()));
             browser::start(app.handle())?;
-            // Its pages live on this thread, the one of the windows. What it gives is kept in the
-            // app's state for the machine link, which is to drive it for a remote agent; until
-            // then no agent's page reaches the panel.
+            // Its pages live on this thread, the one of the windows. The machine link drives it
+            // for a remote agent, so an agent's page is the one the panel shows.
             let stop = CancellationToken::new();
             let pages = app.path().app_cache_dir()?.join("pages");
-            app.manage(jian_webview::browser(stop.clone(), &pages));
+            let pages = jian_webview::browser(stop.clone(), &pages);
             app.manage(PagesStop(stop));
+            app.manage(machine_commands::machine(app.handle(), pages)?);
             Ok(())
         })
         .on_window_event(|window, event| match event {

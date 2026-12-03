@@ -12,6 +12,7 @@ tauri-build.workspace = true
 [dependencies]
 base64.workspace = true
 getrandom.workspace = true
+jian-browser.workspace = true
 jian-computer-use.workspace = true
 jian-protocol.workspace = true
 jian-remote.workspace = true

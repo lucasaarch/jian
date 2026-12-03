@@ -111,6 +111,7 @@ fn home(folder: &Path) -> Home {
         folder: folder.to_owned(),
         version: "0.0.0-test".into(),
         helper: None,
+        browser: None,
         timings: Timings::default(),
         connect: Box::new({
             let gateway = gateway.clone();

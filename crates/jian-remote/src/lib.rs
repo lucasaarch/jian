@@ -2,6 +2,7 @@
 //! what it is sent — shell commands, file operations, port forwards, Computer Use and its own
 //! update. The CLI in `bins/jian-remote` installs it as a service and runs it.
 
+pub mod browser;
 pub mod clock;
 pub mod computer;
 pub mod ends;

@@ -75,6 +75,9 @@ pub struct Setup {
     pub version: String,
     /// The app started as the Computer Use helper.
     pub helper: Option<HelperCommand>,
+    /// The integrated browser, whose pages the person sees: a remote agent's `browser_*` tools
+    /// drive it through the worker, so its pages are the panel's.
+    pub browser: Option<Arc<dyn jian_browser::Browser>>,
     pub timings: Timings,
     pub connect: Connect,
     pub lock: Lock,
@@ -195,6 +198,7 @@ impl Machine {
                 state,
                 log: Arc::new(Logger::new(folder.join("worker.log"))),
                 timings: setup.timings.clone(),
+                browser: setup.browser.clone(),
             },
         );
         awake::start(worker.busy(), stop.clone(), setup.lock.clone());

@@ -49,8 +49,11 @@ use crate::channels::hub::ChannelHub;
 use crate::connectors::plugin_tools::Plugins;
 use crate::events::bus::EventBus;
 use crate::http::guard::catching;
+use crate::machines::browser_tools::RunPages;
 #[cfg(feature = "machines")]
 use crate::machines::computer_tools::{Remote, machine_screen_tool, seat};
+#[cfg(feature = "machines")]
+use crate::machines::exec::MachinePages;
 use crate::{JobContext, JobError, JobHandler, Model, ModelSource};
 
 /// How long a run holds its place under the tenant's concurrency limit. Long, because it is
@@ -80,6 +83,9 @@ pub struct AgentRunner {
     /// The screens of the connected machines, where the hub is known.
     #[cfg(feature = "machines")]
     screens: Option<Arc<Remote>>,
+    /// The pages on the browsers of the connected machines, where the hub is known.
+    #[cfg(feature = "machines")]
+    machine_pages: Option<Arc<MachinePages>>,
 }
 
 impl AgentRunner {
@@ -102,6 +108,8 @@ impl AgentRunner {
             channels: None,
             #[cfg(feature = "machines")]
             screens: None,
+            #[cfg(feature = "machines")]
+            machine_pages: None,
         }
     }
 
@@ -144,6 +152,16 @@ impl AgentRunner {
         self
     }
 
+    /// The same with the browsers of the machines connected to `hub`: a run whose conversation
+    /// works on a machine that has one (the desktop app) gets the `browser_*` tools over it,
+    /// rather than over this gateway's own engine.
+    #[cfg(feature = "machines")]
+    #[must_use]
+    pub fn with_machine_browsers(mut self, hub: crate::MachineHub) -> Self {
+        self.machine_pages = Some(Arc::new(MachinePages::new(hub)));
+        self
+    }
+
     /// The same telling agents the time in this IANA zone.
     #[must_use]
     pub fn with_time_zone(mut self, zone: &str) -> Self {
@@ -167,13 +185,14 @@ impl AgentRunner {
         };
         let machine = MachineSlot::new(self.executor.clone(), scope)
             .with_base_ms(u64::try_from(run.machine_ms).unwrap_or(0));
+        let browser = self.pages_for(db, ctx, run).await;
         let tools = if model.tools {
             tools_for(
                 db,
                 ctx,
                 run,
                 &self.plugins,
-                self.browser.as_ref(),
+                browser.as_ref(),
                 self.channels.as_ref(),
                 &machine,
             )
@@ -224,7 +243,7 @@ impl AgentRunner {
             Some(Some(Ok(Outcome::Stopped)) | None) => Finish::Stopped,
             None => Finish::Failed("the run crashed".to_owned()),
         };
-        if let Some(sessions) = &self.browser
+        if let Some(RunPages { sessions, .. }) = &browser
             && !matches!(finish, Finish::Waiting)
         {
             let key = format!("{}/{}/{}", ctx.id(), run.agent, run.thread);
@@ -248,6 +267,26 @@ impl AgentRunner {
 }
 
 impl AgentRunner {
+    /// Where the run's pages are: the browser of the machine its conversation works on when that
+    /// machine is connected and has one, and this gateway's own engine otherwise. Chosen once, at
+    /// the start, so the tools and the end of the run reach the same pages.
+    async fn pages_for(&self, db: &Database, ctx: &TenantCtx, run: &Run) -> Option<RunPages> {
+        #[cfg(feature = "machines")]
+        if let Some(machines) = &self.machine_pages
+            && let Some(sessions) = machines.of(db, ctx, run).await
+        {
+            return Some(RunPages {
+                sessions,
+                on_machine: true,
+            });
+        }
+        let _ = (db, ctx, run);
+        self.browser.clone().map(|sessions| RunPages {
+            sessions,
+            on_machine: false,
+        })
+    }
+
     /// Offers `computer` where the run may use a screen: the one of the machine the conversation
     /// works on.
     #[cfg(feature = "machines")]

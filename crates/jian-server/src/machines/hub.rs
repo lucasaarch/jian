@@ -11,8 +11,8 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use jian_protocol::machine::{
-    CAP_FILES, CAP_SHELL, CAP_UPDATE, CLOSE_REPLACED, TASK_TIMEOUT_MAX_MS, Task, TaskId,
-    TaskResult, TaskSpec,
+    CAP_BROWSER, CAP_FILES, CAP_SHELL, CAP_UPDATE, CLOSE_REPLACED, TASK_TIMEOUT_MAX_MS, Task,
+    TaskId, TaskResult, TaskSpec,
 };
 use jian_store::{MachineId, TenantId};
 use tokio::sync::{mpsc, oneshot};
@@ -122,6 +122,14 @@ impl MachineHub {
         self.lock()
             .get(&(tenant.clone(), machine.clone()))
             .is_some_and(|entry| screen(&entry.capabilities))
+    }
+
+    /// Whether the machine is connected and its worker advertised a browser the person sees.
+    #[must_use]
+    pub(crate) fn has_browser(&self, tenant: &TenantId, machine: &MachineId) -> bool {
+        self.lock()
+            .get(&(tenant.clone(), machine.clone()))
+            .is_some_and(|entry| entry.capabilities.iter().any(|cap| cap == CAP_BROWSER))
     }
 
     /// Runs `spec` on the machine and waits for its result: until `timeout` (and a short grace),
@@ -311,6 +319,7 @@ fn can_run(capabilities: &[String], spec: &TaskSpec) -> bool {
         TaskSpec::Files(_) => has(CAP_FILES),
         TaskSpec::Update(_) => has(CAP_UPDATE),
         TaskSpec::Computer(_) => screen(capabilities),
+        TaskSpec::Browser(_) => has(CAP_BROWSER),
     }
 }
 

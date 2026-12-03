@@ -8,8 +8,10 @@
 //! A hub machine is keyed by tenant and id, and the tenant comes from the run's scope, never
 //! from the agent's config, so a config that names another tenant's machine reaches nothing.
 
+mod browser_machine;
 mod hub_machine;
 
+pub(crate) use browser_machine::MachinePages;
 pub(crate) use hub_machine::HubMachine;
 
 use std::path::Path;

@@ -105,8 +105,195 @@ fn a_forward_listens_on_loopback_unless_told_otherwise() {
 fn refuses_what_it_does_not_know() {
     assert!(serde_json::from_value::<GatewayMessage>(json!({ "type": "format" })).is_err());
     let unknown_kind =
-        json!({ "type": "task", "id": "t", "timeoutMs": 1, "spec": { "kind": "browser" } });
+        json!({ "type": "task", "id": "t", "timeoutMs": 1, "spec": { "kind": "teleport" } });
     assert!(serde_json::from_value::<GatewayMessage>(unknown_kind).is_err());
+    let no_op = json!({ "type": "task", "id": "t", "timeoutMs": 1, "spec": { "kind": "browser" } });
+    assert!(serde_json::from_value::<GatewayMessage>(no_op).is_err());
+}
+
+#[test]
+fn a_browser_task_round_trips_every_operation() {
+    let page = || "p1".to_string();
+    let tasks = [
+        (BrowserTask::Open { name: None }, json!({ "op": "open" })),
+        (
+            BrowserTask::Open {
+                name: Some("a/t".into()),
+            },
+            json!({ "op": "open", "name": "a/t" }),
+        ),
+        (
+            BrowserTask::Front { name: "a/t".into() },
+            json!({ "op": "front", "name": "a/t" }),
+        ),
+        (
+            BrowserTask::Navigate {
+                page: page(),
+                url: "https://example.test/".into(),
+            },
+            json!({ "op": "navigate", "page": "p1", "url": "https://example.test/" }),
+        ),
+        (
+            BrowserTask::Page { page: page() },
+            json!({ "op": "page", "page": "p1" }),
+        ),
+        (
+            BrowserTask::Evaluate {
+                page: page(),
+                expression: "1+1".into(),
+            },
+            json!({ "op": "evaluate", "page": "p1", "expression": "1+1" }),
+        ),
+        (
+            BrowserTask::Input {
+                page: page(),
+                input: BrowserInput::Click { x: 1.5, y: 2.0 },
+            },
+            json!({ "op": "input", "page": "p1", "input": { "kind": "click", "x": 1.5, "y": 2.0 } }),
+        ),
+        (
+            BrowserTask::Input {
+                page: page(),
+                input: BrowserInput::Point {
+                    x: 1.0,
+                    y: 2.0,
+                    press: true,
+                },
+            },
+            json!({ "op": "input", "page": "p1",
+                    "input": { "kind": "point", "x": 1.0, "y": 2.0, "press": true } }),
+        ),
+        (
+            BrowserTask::Input {
+                page: page(),
+                input: BrowserInput::Text { text: "hi".into() },
+            },
+            json!({ "op": "input", "page": "p1", "input": { "kind": "text", "text": "hi" } }),
+        ),
+        (
+            BrowserTask::Input {
+                page: page(),
+                input: BrowserInput::Key {
+                    key: BrowserKey::Enter,
+                },
+            },
+            json!({ "op": "input", "page": "p1", "input": { "kind": "key", "key": "enter" } }),
+        ),
+        (
+            BrowserTask::Text { page: page() },
+            json!({ "op": "text", "page": "p1" }),
+        ),
+        (
+            BrowserTask::Screenshot { page: page() },
+            json!({ "op": "screenshot", "page": "p1" }),
+        ),
+        (
+            BrowserTask::Pdf { page: page() },
+            json!({ "op": "pdf", "page": "p1" }),
+        ),
+        (
+            BrowserTask::Dress {
+                page: page(),
+                name: "Mia".into(),
+                color: "#112233".into(),
+            },
+            json!({ "op": "dress", "page": "p1", "name": "Mia", "color": "#112233" }),
+        ),
+        (
+            BrowserTask::Leave { page: page() },
+            json!({ "op": "leave", "page": "p1" }),
+        ),
+        (
+            BrowserTask::Rest { page: page() },
+            json!({ "op": "rest", "page": "p1" }),
+        ),
+        (
+            BrowserTask::Follow { page: page() },
+            json!({ "op": "follow", "page": "p1" }),
+        ),
+        (
+            BrowserTask::Close { page: page() },
+            json!({ "op": "close", "page": "p1" }),
+        ),
+    ];
+    for (task, mut spec) in tasks {
+        spec["kind"] = json!("browser");
+        let message = GatewayMessage::Task(Task {
+            id: "t".into(),
+            timeout_ms: 1000,
+            spec: TaskSpec::Browser(task),
+        });
+        let line = json!({ "type": "task", "id": "t", "timeoutMs": 1000, "spec": spec });
+        assert_eq!(wire(&message), line);
+        assert_eq!(
+            serde_json::from_value::<GatewayMessage>(line).unwrap(),
+            message
+        );
+    }
+
+    let answers = [
+        (
+            BrowserAnswer::Opened { page: page() },
+            json!({ "answer": "opened", "page": "p1" }),
+        ),
+        (BrowserAnswer::Done, json!({ "answer": "done" })),
+        (
+            BrowserAnswer::Page {
+                url: "https://example.test/".into(),
+                title: "T".into(),
+            },
+            json!({ "answer": "page", "url": "https://example.test/", "title": "T" }),
+        ),
+        (
+            BrowserAnswer::Value {
+                value: json!({ "n": [1, null] }),
+            },
+            json!({ "answer": "value", "value": { "n": [1, null] } }),
+        ),
+        (
+            BrowserAnswer::Input { done: true },
+            json!({ "answer": "input", "done": true }),
+        ),
+        (
+            BrowserAnswer::Rest { told: None },
+            json!({ "answer": "rest" }),
+        ),
+        (
+            BrowserAnswer::Rest {
+                told: Some("asked".into()),
+            },
+            json!({ "answer": "rest", "told": "asked" }),
+        ),
+        (
+            BrowserAnswer::Text { text: "x".into() },
+            json!({ "answer": "text", "text": "x" }),
+        ),
+        (
+            BrowserAnswer::Bytes {
+                base64: "AAE=".into(),
+            },
+            json!({ "answer": "bytes", "base64": "AAE=" }),
+        ),
+        (
+            BrowserAnswer::Failed {
+                problem: BrowserProblem::Closed,
+                message: "gone".into(),
+            },
+            json!({ "answer": "failed", "problem": "closed", "message": "gone" }),
+        ),
+    ];
+    for (answer, value) in answers {
+        let result = WorkerMessage::Result(TaskResult {
+            id: "t".into(),
+            browser: Some(answer),
+            ..TaskResult::default()
+        });
+        assert_eq!(wire(&result)["browser"], value);
+        assert_eq!(
+            serde_json::from_value::<WorkerMessage>(wire(&result)).unwrap(),
+            result
+        );
+    }
 }
 
 #[test]
