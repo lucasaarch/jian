@@ -4,6 +4,7 @@
 use std::net::SocketAddr;
 
 use jian_protocol::client::CLIENT_PATH;
+#[cfg(feature = "machines")]
 use jian_protocol::machine::CONNECT_PATH;
 use jian_testkit::TwoTenants;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
@@ -119,9 +120,13 @@ async fn the_subprotocol_token_is_ignored_on_plain_http_routes() {
     let mut answer = String::new();
     raw.read_to_string(&mut answer).await.unwrap();
     assert!(answer.starts_with("HTTP/1.1 401"), "{answer}");
-    // Nor does the worker's socket take it: it is not the client socket.
-    let refused = dial_offering(gateway.addr, CONNECT_PATH, &offer(token)).await;
-    assert_eq!(refused.err(), Some(401));
+    // Nor does the worker's socket take it: it is not the client socket. Only an edition with
+    // machines has that route at all.
+    #[cfg(feature = "machines")]
+    {
+        let refused = dial_offering(gateway.addr, CONNECT_PATH, &offer(token)).await;
+        assert_eq!(refused.err(), Some(401));
+    }
     gateway.stop().await;
 }
 
