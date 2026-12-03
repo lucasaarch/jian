@@ -61,7 +61,7 @@ jobs:
       - run: pnpm install --frozen-lockfile --filter @jian/app...
       - name: Tauri system dependencies
         if: runner.os == 'Linux'
-        run: sudo apt-get update && sudo apt-get install --no-install-recommends -y libwebkit2gtk-4.1-dev build-essential curl wget file libxdo-dev libssl-dev librsvg2-dev patchelf
+        run: sudo apt-get update && sudo apt-get install --no-install-recommends -y libwebkit2gtk-4.1-dev libdbus-1-dev build-essential curl wget file libxdo-dev libssl-dev librsvg2-dev patchelf
       - uses: dtolnay/rust-toolchain@master
         with:
           toolchain: 1.99.1
@@ -100,7 +100,7 @@ jobs:
       - run: pnpm install --frozen-lockfile --filter @jian/app...
       - name: Tauri system dependencies
         if: runner.os == 'Linux'
-        run: sudo apt-get update && sudo apt-get install --no-install-recommends -y libwebkit2gtk-4.1-dev build-essential curl wget file libxdo-dev libssl-dev librsvg2-dev patchelf xvfb
+        run: sudo apt-get update && sudo apt-get install --no-install-recommends -y libwebkit2gtk-4.1-dev libdbus-1-dev build-essential curl wget file libxdo-dev libssl-dev librsvg2-dev patchelf xvfb
       - uses: dtolnay/rust-toolchain@master
         with:
           toolchain: 1.99.1

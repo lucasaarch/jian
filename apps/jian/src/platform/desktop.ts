@@ -199,3 +199,25 @@ export const onBrowserKeys = (
   pressed: (key: string, shift: boolean) => void,
 ): Promise<() => void> =>
   listen<[string, boolean]>('browser-keys', ({ payload: [key, shift] }) => pressed(key, shift));
+
+/** The credential the panel signs with, and the gateway it opens. The host keeps it in the keychain. */
+export interface Session {
+  kind: 'cloud' | 'own';
+  gatewayUrl: string;
+  token: string;
+  expiresAt: string | null;
+}
+
+/** The session in the keychain, or none: the person has to sign in. */
+export const sessionCurrent = (): Promise<Session | null> => invoke('session_current');
+
+/** Signs in to a server of the person's own. Refused with why in words. */
+export const sessionSetOwn = (gatewayUrl: string, token: string): Promise<Session> =>
+  invoke('session_set_own', { gatewayUrl, token });
+
+/** Forgets the session: after a `401`, or when the person signs out. */
+export const sessionClear = (): Promise<void> => invoke('session_clear');
+
+/** Calls back when the session was made or forgotten (`null`). */
+export const onSessionChanged = (changed: (session: Session | null) => void): Promise<() => void> =>
+  listen<Session | null>('session_changed', ({ payload }) => changed(payload));

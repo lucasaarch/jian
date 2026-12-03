@@ -7,6 +7,8 @@ mod notices;
 #[cfg(unix)]
 mod path;
 mod runs;
+mod session;
+mod session_commands;
 mod tray;
 mod window;
 
@@ -34,6 +36,7 @@ fn main() {
                 .build(),
         )
         .manage(window::Drawn::default())
+        .manage(session::Store::open())
         .invoke_handler(tauri::generate_handler![
             jian_app::commands::get_platform,
             jian_app::commands::save_download,
@@ -42,6 +45,9 @@ fn main() {
             notices::run_ended,
             notices::set_notifies,
             tray::runs_working,
+            session_commands::session_current,
+            session_commands::session_set_own,
+            session_commands::session_clear,
             computer::computer_allowed,
             computer::computer_ask,
             browser::browser_state,

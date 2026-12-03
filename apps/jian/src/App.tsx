@@ -7,12 +7,14 @@ import { KeepsRunning } from './components/KeepsRunning';
 import { StartupScreen } from './components/StartupScreen';
 import { TauriWindowControls } from './components/TauriWindowControls';
 import { Toolbar } from './components/Toolbar';
+import { SignedOut } from './components/welcome/SignedOut';
 import { useGatewayMutations, useGatewaySetup } from './hooks/useGatewayApi';
 import { useGatewayConnection } from './hooks/useGatewayConnection';
+import { useSession } from './hooks/useSession';
 import { useTauri } from './hooks/useTauri';
 import { useTheme } from './hooks/useTheme';
-import { drawn } from './platform/desktop';
-import { listChannelAccounts, readChannelState } from './platform/gatewayApi';
+import { drawn, sessionClear, sessionSetOwn } from './platform/desktop';
+import { GatewayError, listChannelAccounts, readChannelState } from './platform/gatewayApi';
 import { openChatGptAuthorization } from './platform/openExternalUrl';
 
 function errorMessage(error: unknown): string {
@@ -22,7 +24,12 @@ function errorMessage(error: unknown): string {
 
 export default function App() {
   const { tauri } = useTauri();
-  const gateway = useGatewayConnection(tauri !== null);
+  const session = useSession(tauri !== null);
+  const signedOut = tauri !== null && session.status === 'ready' && !session.session;
+  const gateway = useGatewayConnection(
+    tauri !== null,
+    session.status === 'ready' ? (session.session?.gatewayUrl ?? null) : null,
+  );
   const gatewayUrl = gateway.gatewayUrl;
   const { theme } = useTheme();
   const gatewaySetup = useGatewaySetup(gatewayUrl, gateway.state === 'connected');
@@ -35,6 +42,16 @@ export default function App() {
       });
     }
   }, [tauri]);
+
+  // The gateway refused the credential: it is forgotten and Welcome comes back.
+  const refused = gatewaySetup.error instanceof GatewayError && gatewaySetup.error.status === 401;
+  useEffect(() => {
+    if (tauri && refused) {
+      void sessionClear().catch((error: unknown) => {
+        console.error('Could not forget the session.', error);
+      });
+    }
+  }, [tauri, refused]);
 
   // Behind the startup screen, so the first bot does not keep anyone waiting.
   const [botsReady, setBotsReady] = useState(false);
@@ -59,7 +76,11 @@ export default function App() {
       <KeepsRunning />
       <main className="relative min-h-0 flex-1">
         <AnimatePresence mode="wait" initial={false}>
-          {gateway.state === 'connected' && gatewaySetup.data && botsReady ? (
+          {signedOut ? (
+            <Screen key="welcome" centered>
+              <SignedOut onUseOwnServer={sessionSetOwn} />
+            </Screen>
+          ) : gateway.state === 'connected' && gatewaySetup.data && botsReady ? (
             <Screen key={`home ${gatewayUrl}`}>
               <Home
                 gatewayUrl={gatewayUrl}

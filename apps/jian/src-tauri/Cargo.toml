@@ -12,9 +12,13 @@ tauri-build.workspace = true
 [dependencies]
 jian-server-bin = { workspace = true, features = ["local"] }
 jian-computer-use.workspace = true
+jian-protocol.workspace = true
+jian-remote.workspace = true
 jian-webview.workspace = true
 keepawake.workspace = true
+reqwest.workspace = true
 serde.workspace = true
+serde_json.workspace = true
 tauri = { workspace = true, features = ["tray-icon"] }
 tauri-plugin-autostart.workspace = true
 tauri-plugin-opener.workspace = true
@@ -22,10 +26,23 @@ tauri-plugin-single-instance.workspace = true
 tokio = { workspace = true, features = ["sync", "time"] }
 tracing.workspace = true
 tokio-util.workspace = true
+url.workspace = true
 
 [target.'cfg(target_os = "macos")'.dependencies]
+keyring = { workspace = true, features = ["apple-native"] }
 mac-usernotifications.workspace = true
 objc2.workspace = true
 
+[target.'cfg(target_os = "windows")'.dependencies]
+keyring = { workspace = true, features = ["windows-native"] }
+
+[target.'cfg(not(any(target_os = "macos", target_os = "windows")))'.dependencies]
+keyring = { workspace = true, features = ["sync-secret-service", "crypto-rust"] }
+
 [target.'cfg(not(target_os = "macos"))'.dependencies]
 notify-rust.workspace = true
+
+[dev-dependencies]
+axum.workspace = true
+tempfile.workspace = true
+tokio = { workspace = true, features = ["macros", "rt-multi-thread", "net"] }
