@@ -1,6 +1,6 @@
 # Part D: the desktop app becomes a Cloud client — design
 
-Status: draft, waiting for Lucas's approval
+Status: approved by Lucas on 2026-12-03, with the decisions below
 
 Date: 2026-12-02. Issue: LUC-142 (Part D). Repo: the Jian monorepo, branch `core-rust`. The app is
 `apps/jian` (React panel) and its Tauri host `apps/jian/src-tauri` (package `jian-app`). Binary
@@ -37,7 +37,8 @@ Verbatim from LUC-142:
   the `JIAN_API_TOKEN`, as in v1.
 - The computer becomes a machine of the tenant: Jian Remote is embedded as a library
   (`jian-remote`, `jian-computer-use`), and the permissions on the Mac are Jian.app's. Screen
-  control needs the best performance possible, even if with WebRTC.
+  control needs the best performance possible, even if with WebRTC. (Lucas's answer of 3 Dec
+  rules WebRTC out: the screenshot path gets fast instead. See "Decisions from Lucas" at the end.)
 - New screens: pair the phone (the QR of G5.3), connect official integrations (the generic connect
   through the relay) and the devices and machines.
 - The `local` edition GOES, along with what only existed for the embedded gateway.
@@ -55,17 +56,24 @@ Verbatim from LUC-142:
 - The computer the app runs on is a machine of the tenant, through Jian Remote embedded in the app,
   with the macOS permissions (Screen Recording, Accessibility) granted to Jian.app.
 - An agent on the remote gateway can use this computer's screen, as the local `computer` tool does
-  today.
+  today, and the app's integrated browser, the same way, through the same machine link.
+- The screenshot is never the bottleneck of a step: it is captured once the screen has settled,
+  compressed before it is sent, and comes back with the action that changed the screen.
+- The Mac is held awake only while a task for this machine runs.
 - `jian-server` has no `local` edition left: one edition fewer to build, test and reason about.
 
 ## Non-goals
 
 - No offline mode with local agents. Without the network the app cannot do anything useful.
-- No WebRTC or live screen video in this part (see "Screen control performance"): the agent reads
-  discrete screenshots; a live human view is a separate feature.
+- No WebRTC, no TURN and no live screen video (see "Screen control performance"): the agent keeps
+  the flow action → screenshot → look at what changed → action.
+- No import of the embedded gateway's data into the tenant, and no migration: that folder is
+  ignored.
 - No account picker or multi-tenant switch in the app: jian-cloud is single-user (addendum C1–C3)
   and its `/connect` has no picker.
-- No refresh tokens: jian-cloud issues a 30-day session and no refresh (see "Login").
+- No refresh endpoint in this part: jian-cloud issues a 30-day session and no refresh today. Lucas
+  wants one; it is a separate jian-cloud issue and the app uses it when it exists (see "Session
+  refresh").
 - No change to jian-cloud in this part. Where the app needs something jian-cloud does not do, this
   document says so and leaves it to a jian-cloud task.
 - No relay or tunnel work: G3.3 (gateway relay client) and G5.x (phone tunnel and pairing) are
@@ -76,10 +84,12 @@ Verbatim from LUC-142:
 ```text
 Jian.app (Tauri host, package jian-app)
 ├── panel (React, apps/jian/src)  ── HTTPS + WSS, Bearer js_ or owner token ──▶  gateway (Cloud tenant or own jian-server)
-├── session store (Rust)          ── OS keychain: gateway URL + credential
+├── session store (Rust)          ── OS keychain: gateway URL + credential (+ refresh token, when there is one)
 ├── login (Rust)                  ── PKCE ──▶ jian-cloud /connect, /api/connect/token
 ├── machine (jian-remote lib)     ── WSS /v1/machines/connect, Bearer jrm_ ──▶ same gateway
-│   └── computer helper           ── this same executable, run as a helper (computer::helps)
+│   ├── computer helper           ── this same executable, run as a helper (computer::helps)
+│   ├── integrated browser        ── jian-webview, driven by browser tasks of the same link
+│   └── awake                     ── held only while a task runs
 └── tray, notices, window         ── fed by the panel's WS events, not by an in-process gateway
 ```
 
@@ -128,8 +138,8 @@ computer.
 | Credential | `js_` session from `/api/connect/token` | the gateway's owner token (`JIAN_API_TOKEN`, or the `owner.token` file it generated) |
 | Principal on the gateway | `TokenKind::Session` | `TokenKind::Owner` |
 | Gateway URL | `gatewayUrl` of the token response | typed by the person |
-| Lifetime | 30 days, no refresh (`SESSION_TTL`, jian-cloud) | until the owner changes it |
-| On `401` | delete the keychain entry, back to Welcome | the same |
+| Lifetime | 30 days (`SESSION_TTL`, jian-cloud), renewed through the refresh once jian-cloud has one | until the owner changes it |
+| On `401` | refresh if there is a refresh token, else delete the keychain entry and go back to Welcome | delete the keychain entry, back to Welcome |
 
 Both are owner principals (`is_owner` is `TokenKind::Owner | Session | Device`,
 `crates/jian-server/src/http/auth.rs:53`), so the panel needs no branch on which one it holds.
@@ -140,8 +150,9 @@ least 32 characters) and otherwise writes `owner.token` in the data folder.
 
 In the OS keychain (macOS Keychain, Windows Credential Manager, Secret Service on Linux), through
 the `keyring` crate in the Tauri host, under the service `app.usejian.desktop` (the bundle
-identifier). One entry holds `{ kind: "cloud" | "own", gateway_url, token, expires_at? }`; a
-second holds the machine token. Never a file in the app data folder, never `localStorage`: the
+identifier). One entry holds `{ kind: "cloud" | "own", gateway_url, token, expires_at?, refresh_token? }`
+(the refresh token sits with the session it renews, never apart); a second holds the machine
+token. Never a file in the app data folder, never `localStorage`: the
 panel's `appStore` keeps only the non-secret `lastConnectedGatewayUrl`. On Linux without a Secret
 Service the app does not remember the credential and asks again on each start, rather than fall
 back to a plain file.
@@ -164,7 +175,7 @@ What jian-cloud does today (`main` at `8e2772e`; `src/actions/connections.rs`,
   (throttled 10/min, `Cache-Control: no-store`), spends the code once (`cache::add` of a "used"
   mark), checks the user is still active and still owns the tenant, starts a session with
   `SESSION_TTL` = 30 days, and answers `{ token, expiresAt, gatewayUrl }`. Every failure is
-  `400 { error: "invalid_grant" | "invalid_request" }`. There is no refresh.
+  `400 { error: "invalid_grant" | "invalid_request" }`. There is no refresh yet.
 - `gatewayUrl` comes from `JIAN_GATEWAY_URL` in jian-cloud's environment.
 
 Where the code and the plan differ, the code wins: `docs/cloud-control-plane/jian-cloud/plan.md`
@@ -182,7 +193,8 @@ neither, because the single-user addendum (C1–C3) left one tenant per user.
    and closes the listener. A wrong `state` or no callback within 10 minutes ends the attempt and
    the app shows Welcome again.
 4. The host posts `{ code, code_verifier, redirect_uri }` to `<cloud>/api/connect/token`, writes
-   `{ kind: "cloud", gateway_url, token, expires_at }` to the keychain, and tells the panel to
+   `{ kind: "cloud", gateway_url, token, expires_at }` (and the refresh token, once the response has
+   one) to the keychain, and tells the panel to
    load (`session_changed` event).
 
 Loopback, not `jian://connect`: both are accepted by B11, but loopback needs no URL scheme
@@ -193,11 +205,22 @@ accepted by jian-cloud for a later client that cannot listen (the phone).
 `<cloud>` is a build-time constant of the app (`JIAN_CLOUD_URL` when the app is built, the
 production URL otherwise), never typed by the person.
 
+### Session refresh (outside Part D)
+
+Lucas wants the `js_` session to be refreshable. That is jian-cloud work, tracked as its own issue
+there ("a refresh endpoint to be defined there"), and Part D does not design its API or change
+jian-cloud. It is an external dependency: the app only reserves where the refresh token lives (the
+keychain entry above, next to the session) and the one place that uses it (the `401` handling
+below). When the endpoint exists, the sign-in's token response carries the refresh token and the
+host stores it; no other part of the app changes.
+
 ### Expiry and sign-out
 
-- Any `401` from the gateway (HTTP or the WS close) deletes the panel credential from the keychain
-  and shows Welcome. With a 30-day session and no refresh, the person signs in again about once a
-  month; the app shows nothing special before that.
+- Any `401` from the gateway (HTTP or the WS close): if the entry has a `refresh_token`, the host
+  asks jian-cloud's refresh endpoint once and stores the new session; if there is none, or the
+  refresh is refused, it deletes the panel credential from the keychain and shows Welcome. Until
+  jian-cloud ships the refresh, no entry has one, so the person signs in again after the 30 days;
+  the app shows nothing special before that.
 - "Sign out" deletes both keychain entries, revokes this computer's machine (`RevokeMachine`,
   see below) while the credential still works, and shows Welcome.
 
@@ -242,10 +265,30 @@ In the app:
   and registers again once. Sign-out sends `RevokeMachine`.
 - **State and logs** of the worker go to the app's data folder, next to the window state, never
   the standalone program's paths, so both can run on one computer without sharing a lock.
-- **Awake.** The standalone worker holds the Mac awake for its whole life
-  (`jian_remote::computer::macos::hold_worker_awake()`, `bins/jian-remote/src/run.rs`). The app
-  does the same while it runs, so a remote agent can always reach this computer; the tray's own
-  `keepawake` while local agents work goes (see "Tray and notices").
+- **Browser.** The app's integrated browser (`crates/jian-webview`, shown by
+  `apps/jian/src-tauri/src/browser.rs`) is a capability of this machine, driven by the remote agent
+  the same way as the screen (see "The integrated browser through the machine link").
+- **Awake, only while there is a task.** Lucas's rule: the Mac is held awake only while a task
+  for this machine is in progress, not for as long as the app is open.
+  - Today: the standalone worker holds the Mac awake for its whole life
+    (`jian_remote::computer::macos::hold_worker_awake()`, `bins/jian-remote/src/run.rs:57`: a
+    `caffeinate -i -w <pid>`, a no-op off macOS), and the tray holds a separate `keepawake` while
+    local agents work (`apps/jian/src-tauri/src/tray.rs:104`, every OS). Neither exists in the
+    embedded worker yet.
+  - In the app: the worker counts the tasks it is running (`worker/tasks.rs`: `start` adds one,
+    the end of the spawned task removes it; any kind counts, whether a computer action, a shell
+    command, a file operation or a browser task) and publishes the count on a `watch` channel
+    (`Worker::busy()`). A follower on a thread of its own, since on Windows the lock belongs to the
+    thread that took it, takes the wake lock (`keepawake`, idle sleep only, as `tray.rs` does
+    today) when the count goes above 0 and drops it when the count is back to 0, after a 30 s
+    linger that covers the model's turns between two actions of one run. Nothing is held while the
+    app is open and idle, and nothing for the person's own use of the app.
+  - The standalone `jian-remote` is unchanged: it is a service someone installed so the computer
+    stays reachable, and it keeps its whole-life hold.
+  - A consequence to know, not to fix here: a Mac that sleeps by itself is offline to the gateway
+    (the worker's socket drops), and nothing wakes it. The agent then gets the existing
+    "machine offline" answer. The display wake before a screen action (`macos::prepare`) is
+    separate and stays.
 
 ### macOS permissions (TCC)
 
@@ -278,52 +321,117 @@ sends only `Shell` and `Files`. Part D adds that path: the `computer` tool, on a
 (`machines/thread_machine.rs`) when that machine has a `computer-*` capability, and the in-process
 path goes with the `computer-use` feature.
 
+## The integrated browser through the machine link
+
+The app has an integrated browser, and Lucas wants it to stay: the agent interacts with it exactly
+as it does with the machine through Computer Use, so `jian-webview` travels with `jian-computer-use`
+and `jian-remote`, embedded in the app. Nothing of it is deleted.
+
+How it works today:
+
+- The agent's `browser_*` tools (`crates/jian-server/src/machines/browser_tools.rs`) work over a
+  `jian_browser::Sessions` on a `Browser` (`crates/jian-browser/src/lib.rs`: `Browser::open`,
+  `open_named`, `front`; `Session::navigate`, `page`, `evaluates`, `input`, `text`, `screenshot`,
+  `pdf`, `close`). The reading and acting helpers (`jian_browser::read`, `act`) only need
+  `Evaluates::evaluate` and `Session::input`.
+- The embedded gateway gets the system's web view as that `Browser`:
+  `apps/jian/src-tauri/src/gateway.rs:28` calls `jian_webview::browser(shutdown, folder)` on the
+  thread of the windows and passes it to `run_desktop_gateway`, which wraps it in
+  `BrowserFlags::with_own(...)` (`bins/jian-server/src/desktop.rs:489`,
+  `bins/jian-server/src/browser_flags.rs:120`). `apps/jian/src-tauri/src/browser.rs` shows those
+  pages to the person (tabs, the agent's page, downloads). The panel code is macOS only
+  (`#[cfg(target_os = "macos")]` in `browser.rs` and in `jian-webview`'s `panel`).
+- On a Cloud gateway the same tools would drive the server's own engine (Obscura or Chromium), not
+  the person's.
+
+What Part D does:
+
+- **The browser stays in the app.** The host creates it itself (the `jian_webview::browser(..)` call
+  moves out of `gateway.rs`, which goes) and hands it to the embedded worker as
+  `WorkerConfig.browser: Option<Arc<dyn jian_browser::Browser>>`. `jian-remote` gains a dependency
+  on `jian-browser` for the traits only. `browser.rs` keeps showing the pages.
+- **A new capability, `browser`** (`CAP_BROWSER`, next to `CAP_COMPUTER_*`,
+  `crates/jian-protocol/src/machine.rs:70-82`), advertised only when `WorkerConfig.browser` is set:
+  the app on macOS, never the standalone `jian-remote`, never a build without a web view.
+- **A new task, `TaskSpec::Browser(BrowserTask)`** (`crates/jian-protocol/src/machine/task.rs`), one
+  task per operation of the traits above (open by name, navigate, page, evaluate, input, text,
+  screenshot, pdf, close, and the small ones the traits have: dress, leave, rest, follow, front). A
+  page is named by an id the open answer carries. The hub (`machines/hub.rs:305`, `can_run`) sends
+  it only to a machine that advertises `browser`; the worker runs it on its `Browser` and answers in
+  `TaskResult`.
+- **A `MachineBrowser` on the gateway**, which implements `jian_browser::Browser` over the hub for
+  the conversation's machine (`machines/thread_machine.rs`). Its sessions implement
+  `Evaluates::evaluate` as a browser task, so the `jian_browser` read and act code runs unchanged
+  and the `browser_*` tools do not change. `runs/run_job/tools.rs:76-78` builds the run's sessions
+  over the machine's browser when the conversation's machine advertises `browser`, and over the
+  gateway's own engine as now otherwise. Pages stay kept per tenant, agent and conversation.
+- **Same isolation as the screen.** A browser task reaches only the calling tenant's own machine,
+  and a machine token cannot send one. The page runs on the person's computer, so it reaches the
+  network the person has, as the desktop browser does today and as a shell task on that machine
+  does; `browser_policy()` keeps governing only the gateway's own engine.
+- **It counts as a task** for the wake lock (see "Awake, only while there is a task").
+
+Not checked here: everything that needs Tauri or WebKit (`jian-webview`'s macOS code, `browser.rs`,
+the host's wiring) does not build off macOS, so it is marked in the plan and checked on a Mac.
+
 ## Screen control performance
+
+Lucas's decision: no WebRTC. The agent's flow stays action → screenshot → look at what changed →
+action, and Part D makes the screenshot not be the bottleneck of a step: lowest latency, compressed
+before it is sent. A measurement proves each change; the change that does not show its number is
+not kept. The TURN service, the media stack and the second authenticated transport that WebRTC
+would bring are not built, and a live human view is not a goal.
 
 ### How the screen travels today
 
 - The model works in discrete steps: it asks for a screenshot, picks a coordinate, acts, and asks
   again ("Take a screenshot first, and again after what changes the screen",
-  `computer_tools.rs`). There is no live video anywhere.
-- A screenshot is a JPEG fitted under `DEFAULT_MAX_BYTES` = 280 000 bytes: tried at 1600 px wide,
-  quality 42, then (1440, 38), then (1280, 34) (`crates/jian-computer-use/src/screenshot.rs:27-30`).
-- On a remote machine the helper answers base64 to the worker, which puts it in
-  `TaskResult.stdout` (`crates/jian-remote/src/computer/session.rs:314`,
-  `computer/outcome.rs:88`), as JSON in a text frame on the worker socket. A result fits
+  `crates/jian-server/src/machines/computer_tools.rs`). The result of an action is only the word
+  "done" (`said`, same file), so "act, then look" is two tool calls, two task round trips and
+  two model turns.
+- Before every action the worker prepares the Mac: `ComputerSession::act`
+  (`crates/jian-remote/src/computer/session.rs:434`) runs `macos::prepare`, which calls
+  `ui_state(helper, true)` (`crates/jian-remote/src/computer/macos.rs`). `true` skips the 5 s cache
+  and starts the helper as a child process (`--session-status`) every time; in the app the helper
+  is Jian.app's own executable. A locked or asleep screen adds a second probe and a display wake of
+  about 3 s.
+- A screenshot is two helper requests, `geometry` and `screenshot`
+  (`session.rs:269-281`). The helper captures once and scales and encodes up to three times
+  (`crates/jian-computer-use/src/lib.rs:103-115`), as a JPEG fitted under `DEFAULT_MAX_BYTES` =
+  280 000 bytes: 1600 px wide at quality 42, then (1440, 38), then (1280, 34)
+  (`crates/jian-computer-use/src/screenshot.rs:27-30`).
+- The JPEG is base64 inside a JSON line from the helper, then in `TaskResult.stdout` as JSON in a
+  text frame on the worker socket (`session.rs:314`, `computer/outcome.rs:88`). A result fits
   `RESULT_BUDGET_BYTES` = 480 000 and a frame `MAX_TEXT_FRAME_BYTES` = 1 MiB
-  (`crates/jian-protocol/src/machine.rs:42-46`). Base64 adds a third: about 375 KB on the wire
-  for a 280 KB shot.
-- Each action is one task round trip: gateway → worker → helper → worker → gateway, then the
-  image goes to the model provider.
+  (`crates/jian-protocol/src/machine.rs:42-46`). Base64 adds a third: about 375 KB on the wire for a
+  280 KB shot. The worker's transport can already send a binary frame
+  (`crates/jian-remote/src/transport/ws.rs:125`), but the gateway reads only text frames from a
+  worker (`crates/jian-server/src/machines/worker_ws.rs:83,207`).
 
-### Options
+### What Part D changes
 
-| | Keep the per-action screenshot | WebRTC video |
-|---|---|---|
-| What the agent gets | the frame it asked for, at the moment it asked | a stream it does not read: the gateway would still cut one frame per step |
-| Latency per step | capture + encode + one RTT to the gateway + the model call | the same model call; saves only the capture/upload part |
-| Where the time goes | the model call (seconds) dominates; the upload of 375 KB is tens of ms on a normal link | unchanged |
-| New parts | none | STUN/TURN (the Cloud has no TURN), a media stack in the worker and in the gateway, a signalling path, video decode on the server |
-| Works through the existing socket and auth | yes | no, a second transport to secure |
-| Useful for | the agent | a person watching live |
+Each row has the number the measurement has to show, on the same 50-step task, signed build,
+against the Cloud gateway, compared with the baseline taken before the first change.
 
-### Recommendation
+| # | Change | Where | The number it must show |
+|---|---|---|---|
+| 1 | Probe the session only when the last known state was not unlocked: `prepare` reads the cached state (5 s) first and forces a probe only if it is not `Unlocked`. A screen that locks inside those 5 s is noticed one action later, and a refused action still names the lock. | `computer/macos.rs` (`prepare`) | `prepare` time per action: median under 5 ms on an unlocked screen (today one process start per action) |
+| 2 | One helper request per screenshot: the `screenshot` reply carries the geometry the helper already reads, and the worker stops sending `geometry` first. | `jian-computer-use/src/lib.rs`, `computer/session.rs:269` | helper requests per screenshot: 2 → 1; helper time per screenshot down by one round trip |
+| 3 | Capture once the screen has settled: the `screenshot` request takes `settle_ms`; the helper compares a small thumbnail every 50 ms (or a capture time, if longer) and captures when two in a row match, at most 600 ms. | `jian-computer-use/src/lib.rs`, `screenshot.rs`, `platform.rs` | screenshots that differ from one taken 500 ms later: under 2%; added wait: median under 150 ms |
+| 4 | The picture comes back with the action: `ComputerTask` (`crates/jian-protocol/src/machine/computer.rs:67`) gets `after: bool`, true for click, type, key, scroll and drag; the worker takes the settled screenshot in the same task, and the `computer` tool returns it with the action's result. The seat's "look again" mark clears with it. An older worker ignores the field and the tool falls back to asking for a screenshot. | `computer.rs`, `computer/session.rs`, `computer_tools.rs` | tool calls and model turns per step: 2 → 1; wall time per step |
+| 5 | Compress to what the model needs: retune the tries and the budget (`TRIES`, `DEFAULT_MAX_BYTES`, `screenshot.rs:27-30`) to the smallest width and quality at which the 50-step tasks still succeed as they do today. | `jian-computer-use/src/screenshot.rs` | median JPEG bytes at least 30% under today's, same task success |
+| 6 | An unchanged screen sends no picture: the worker keeps a hash of the last JPEG per seat; if the new one is identical, `ComputerOutcome` says `unchanged` with no bytes and the tool tells the model the screen did not change (it still has the last picture). | `computer/session.rs`, `computer/outcome.rs`, `computer_tools.rs`, protocol | bytes on the wire and image tokens on steps where nothing changed: 0 |
+| 7 | The JPEG as a binary frame, not base64 in JSON: the worker sends it as a binary frame tied to the task id right before the result, and the gateway accepts it. This is the last change and is kept only if the numbers still show a saving of at least 15% of the capture-to-gateway time; otherwise it is dropped from the task. | `computer/outcome.rs`, `transport/ws.rs`, `worker_ws.rs` | wire bytes −25% (375 → 280 KB); base64 encode and decode time gone |
 
-Keep the per-action screenshot in Part D. WebRTC serves a live human view, not an agent that
-reads one picture per step, and would add a TURN service, a media stack and a second
-authenticated transport. The cheap wins, if the measurement asks for them:
+### The measurement
 
-1. Send the JPEG as a binary WebSocket frame instead of base64 in JSON (a third less on the wire,
-   no encode/decode).
-2. Let an action return its after-picture in the same task, so the model's "act, then
-   screenshot" is one round trip, not two. `ComputerTask`
-   (`crates/jian-protocol/src/machine/computer.rs:67`) has no such field today; it is added only
-   if the measurement shows the second round trip matters.
-
-What to measure, on a signed build against the Cloud gateway, per action: capture time, encode
-time, bytes on the wire, worker↔gateway RTT, and the model call; for 50 steps of a real task. If
-capture to gateway is under 20% of the step, WebRTC cannot pay for itself. The plan's task D9
-records this, and the numbers go in the release note.
+Per action, with the existing `tracing` spans and no new telemetry: `prepare_ms`, `capture_ms`,
+`encode_ms`, `settle_ms`, JPEG bytes, bytes on the wire, worker↔gateway RTT, gateway task time
+(sent → result), model call time, and model turns per step. The baseline is the current code on a
+signed build against the Cloud gateway, 50 steps of a real task; then the same after each change.
+The numbers go in `docs/cloud-control-plane/desktop/screen-measurements.md` and in the release
+note. The target for the whole: the median time from "action sent" to "the picture is in the
+model's hands" at least halves, and one step costs one model turn, not two.
 
 ## New screens
 
@@ -347,12 +455,13 @@ records this, and the numbers go in the release note.
 
 ## Tray and notices
 
-`tray.rs` ("N agents are working", keep-awake) and `notices.rs` (system notifications when a run
+`tray.rs` ("N agents are working"; its own keep-awake goes, see "Awake, only while there is a task") and `notices.rs` (system notifications when a run
 ends while the window is hidden) read `jian_server_bin::desktop::WorkingWatch` and `EndedWatch`, channels of
 the in-process gateway (`crates/jian-server/src/runs/working.rs`). They move to the client socket
 the panel already holds: the panel forwards run started/ended events to the host through a Tauri
 command, and the host keeps its tray and notification code. The window keeps hiding on close: with
-no local agents it only keeps the machine worker and the notifications alive.
+no local agents it only keeps the machine worker and the notifications alive. Keeping them alive
+does not keep the Mac awake.
 
 ## Dependencies on unfinished work
 
@@ -362,6 +471,8 @@ no local agents it only keeps the machine worker and the notifications alive.
 | Official integrations | G3.3 (gateway relay client), G1.2 generic connect routes, and a relay key | hidden |
 | Sign in to the Cloud | jian-cloud B11 (done, `8e2772e`) and a deployed jian-cloud with `JIAN_GATEWAY_URL` | n/a |
 | Remote `computer` | the hub path of D7, in this part | the agent has no `computer` tool on a remote gateway |
+| Remote integrated browser | the `browser` capability and task of D13, in this part | the agent's `browser_*` tools use the gateway's own engine, if it has one |
+| Session refresh | a refresh endpoint to be defined in jian-cloud (a separate issue there, outside Part D) | the app goes back to Welcome when the 30-day session ends |
 
 "Hidden" is decided at run time, not with a build flag: the panel asks the gateway what it can do
 and shows a screen only when the gateway says so. `GET /health` answers `GatewayHealth { status,
@@ -427,22 +538,30 @@ and passed as `mode` to `components/settings/McpPage.tsx`.
 
 - `bins/jian-server/src/desktop.rs` (514 lines): `run_desktop_gateway` (450–514) with the embedded
   Postgres at `default_data_dir()` (`DatabaseSource::Embedded`, port 0, 469), the `master.key`,
-  the owner token, `127.0.0.1:4410` (493) and `BrowserFlags::with_own(webview)`; the `Computer`
-  and `HelperCommand` re-exports (34, 200, 338, 422, 454, 485). The rest of the module is the
+  the owner token, `127.0.0.1:4410` (493) and `BrowserFlags::with_own(webview)` (489); the
+  `Computer` and `HelperCommand` re-exports (34, 200, 338, 422, 454, 485). The rest of the module is the
   server's own lifecycle, used by `bins/jian-server/src/main.rs` (`master_keys`, `default_data_dir`,
   `prepare`, `serve`, `close`, `init_observability`, `MAX_BLOCKING_THREADS`): it stays, and the
   module is renamed `lifecycle.rs`, since no desktop is left in it. The server binary keeps its
-  own embedded Postgres (`bins/jian-server/src/main.rs:205`) for self-hosting.
+  own embedded Postgres (`bins/jian-server/src/main.rs:205`) for self-hosting. With the module
+  goes the one caller of `BrowserFlags::with_own` and the `own` field it fills
+  (`bins/jian-server/src/browser_flags.rs:6,120`): the web view no longer enters the gateway, it
+  enters the worker (see "The integrated browser through the machine link").
+- What the embedded gateway left in the person's data folder (its Postgres, `master.key`, owner
+  token) is ignored: no import, no migration, no cleanup. Lucas's answer: no v2 desktop shipped,
+  so there is nothing to carry.
 - `bins/jian-server/src/lib.rs:3,9` ("shared by the `jian` command and the Tauri desktop host") and
   `bins/jian-server/src/main.rs:1,4`: doc comments.
 - `apps/jian/src-tauri/src/gateway.rs` (73 lines): deleted.
-- `apps/jian/src-tauri/src/browser.rs` (352 lines, the panel showing the agent's in-process
-  WebKit page): deleted. A Cloud gateway browses with `jian-browser` on the server; there is no
-  page in this process to show.
-- `crates/jian-webview` (16 files): deleted. Its only users are
-  `apps/jian/src-tauri/src/{gateway,browser}.rs` (`rg -l jian_webview` finds no other crate;
-  `crates/jian-browser/src/lib.rs:13` only mentions it in a comment) and the workspace dependency
-  `Cargo.toml:68`; the workspace `members` glob `crates/jian-*` needs no edit.
+- `apps/jian/src-tauri/src/browser.rs` (352 lines, the panel showing the agent's WebKit page):
+  **stays**. It keeps showing the integrated browser; the agent now drives it from the remote
+  gateway through the machine link, like computer use (task D13). The host, not `gateway.rs`,
+  creates the browser it shows.
+- `crates/jian-webview` (16 files): **stays**, with `jian-computer-use` and `jian-remote`, which
+  come embedded in the app. Its users are `apps/jian/src-tauri/src/{gateway,browser}.rs`
+  (`rg -l jian_webview` finds no other crate; `crates/jian-browser/src/lib.rs:13` mentions it in
+  a comment, which D6 rewords) and the workspace dependency `Cargo.toml:68`, which stays. Only
+  the `gateway.rs` call site goes.
 - `jian_server_bin::desktop` (was `jian::desktop`) in the app: 12 hits in 6 files (`gateway.rs` 3, `computer.rs` 3, `notices.rs`
   2, `main.rs` 2, `tray.rs` 1, `path.rs` 1). `path.rs` (160 lines, the person's shell `PATH`)
   stays, because the embedded worker runs the agents' commands; it takes the app's data folder
@@ -457,12 +576,12 @@ and passed as `mode` to `components/settings/McpPage.tsx`.
 | Dependency | Fate |
 |---|---|
 | `jian` with `features = ["local"]` | removed: the app no longer links the gateway |
-| `jian-webview` | removed with the crate |
-| `keepawake` | removed: the worker holds the Mac awake through `jian-remote` |
+| `jian-webview` | kept: the integrated browser, driven through the machine link (D13) |
+| `keepawake` | kept, moved from `tray.rs` to the machine: held only while a task for this computer runs (D8) |
 | `jian-computer-use` | kept: the helper and the TCC prompts |
 | `tauri` (tray-icon), `tauri-plugin-{autostart,opener,single-instance}`, `serde`, `tokio`, `tokio-util`, `tracing` | kept |
 | `mac-usernotifications`, `objc2`, `notify-rust` | kept: notifications |
-| added: `jian-remote`, `keyring`, `reqwest`, `sha2`, `base64`, `getrandom`, `url` | the worker, the keychain, the token exchange and PKCE; all but `keyring` are workspace dependencies already (`Cargo.toml:24,27,92,97,123`) |
+| added: `jian-browser` (traits only, for the web view's `Browser`), `jian-remote`, `keyring`, `reqwest`, `sha2`, `base64`, `getrandom`, `url` | the worker, the keychain, the token exchange and PKCE; all but `keyring` are workspace dependencies already (`Cargo.toml:24,27,92,97,123`) |
 
 ### CI, Makefile, docs and skills
 
@@ -473,8 +592,8 @@ and passed as `mode` to `components/settings/McpPage.tsx`.
 - `Makefile:8` (`.PHONY` entry) and `:58-60` (`rust-local`).
 - `README.md:24` (the Local edition), `crates/AGENTS.md:4` (still true: the Tauri host stays in
   the workspace).
-- `skills/builtin/about-jian.md:62, 91, 95, 111, 118` (the desktop app's gateway, its browser,
-  the screen and the notifications) and `skills/builtin/coding.md:12` ("gateway is the desktop
+- `skills/builtin/about-jian.md:62, 91, 95, 111, 118` (the desktop app's gateway; its browser,
+  which stays and is driven through the machine link; the screen and the notifications) and `skills/builtin/coding.md:12` ("gateway is the desktop
   app"). Per `AGENTS.md`, they change in the same task as the behaviour.
 
 ### What looks local but stays
@@ -490,25 +609,18 @@ them is the desktop edition.
 app runs the local gateway, as today", and § 9.4 that the local gateway stops running external
 effects after sign-in. The owner's LUC-142 decision replaces both: there is no local gateway, with
 or without an account. § 9.1 (sign-in through `/connect`) and § 9.2 (this computer becomes a
-`jrm_` machine) are what this part builds. § 9.3 (a one-time import of the local data) is an open
-question below.
+`jrm_` machine) are what this part builds. § 9.3 (a one-time import of the local data) is dropped:
+no v2 desktop shipped.
 
-## Open questions for Lucas
+## Decisions from Lucas (2026-12-03)
 
-1. **Screen: WebRTC now or never?** The issue says "best performance possible, even if with
-   WebRTC". This spec keeps the per-action screenshot, adds the remote path, and measures (D9)
-   before any WebRTC, because the agent reads one picture per step and WebRTC needs TURN and a
-   second transport. Is that the call, or do you want a live view for the person in Part D?
-2. **Data already on the desktop.** Removing the embedded gateway leaves its Postgres in the data
-   folder (`ProjectDirs` "jian") unread. Does Part D owe the one-time import of jian-cloud spec
-   § 9.3 (local data up to the tenant), or has no v2 desktop shipped, so there is nothing to
-   carry and the folder is simply left alone?
-3. **Sessions expire after 30 days, with no refresh** (jian-cloud `SESSION_TTL`). Is signing in
-   again once a month acceptable, or does jian-cloud need a refresh (a jian-cloud task, not this
-   part)?
-4. **The agent's browser in the app goes.** Today the person sees, in the app, the WebKit page an
-   agent drives (`browser.rs`, `jian-webview`). On a remote gateway the page is on the server.
-   Accept losing that view in Part D?
-5. **The Mac stays awake while the app runs**, as the standalone Jian Remote does, so remote agents
-   can always reach it. Today it stays awake only while local agents work. Accept, or only while a
-   task for this machine runs?
+1. **WebRTC: out.** The flow stays action → screenshot → look → action, and Part D makes the
+   screenshot fast: measured, then optimized and compressed (task D9).
+2. **No import of the desktop v2 data:** v2 never shipped; the embedded gateway's data folder is
+   ignored.
+3. **Session: he wants a refresh.** It is a separate jian-cloud issue, outside Part D; the app
+   uses the refresh when it exists, and goes back to the login until then.
+4. **The integrated browser stays** with `jian-webview` and `browser.rs`; the remote agent drives
+   it through the machine link, like computer use (task D13).
+5. **The Mac is awake only while a task for this machine runs** (computer use, command, browser),
+   not the whole time the app is open.
