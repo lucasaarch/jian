@@ -44,13 +44,11 @@ rust-check-full: ## rust-check with the slow tests too, as CI runs it (nextest's
 # The default build is self-hosted. What both editions have is always built; each build below
 # proves what the Cloud leaves out.
 rust-editions: ## The Cloud edition (Linux only): no local process, and a private address is refused
-	cargo clippy -p jian-server --no-default-features --features cloud --all-targets --locked -- -D warnings
-	cargo nextest run -p jian-server --no-default-features --features cloud --locked -E 'binary(plugin_tools) | binary(mcp_tools) | binary(outbound) | (binary(gateway) & test(/mcp_servers|editions/))'
-	# The MCP plugin as the Cloud builds it (HTTP, no stdio: tests/cloud.rs).
-	cargo clippy -p jian-plugin-mcp --no-default-features --all-targets --locked -- -D warnings
-	cargo nextest run -p jian-plugin-mcp --no-default-features --locked
-	cargo clippy -p jian-plugin-echo --no-default-features --all-targets --locked -- -D warnings
-	cargo test -p jian-plugin-echo --no-default-features --locked
+	cargo clippy --no-default-features --features jian-server-bin/cloud -p jian-server-bin -p jian-server -p jian-plugin-mcp -p jian-plugin-echo --all-targets --locked -- -D warnings
+	# Only jian-server's Cloud-specific tests; the rest of it runs in the self-hosted build. The MCP and echo
+	# plugins run whole: tests/cloud.rs and the echo doctest exist only without the stdio capability.
+	cargo nextest run --no-default-features --features jian-server-bin/cloud -p jian-server-bin -p jian-server -p jian-plugin-mcp -p jian-plugin-echo --locked -E 'not package(jian-server) | binary(plugin_tools) | binary(mcp_tools) | binary(outbound) | (binary(gateway) & test(/mcp_servers|editions/))'
+	cargo test --doc --no-default-features -p jian-plugin-mcp -p jian-plugin-echo --locked
 
 # The Rust gateway on its own embedded Postgres, in .jian-dev/ (git-ignored). A DATABASE_URL in the
 # environment, or `make rust-dev DATABASE_URL=...`, points it at an external one instead.

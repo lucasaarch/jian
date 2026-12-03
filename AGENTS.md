@@ -24,7 +24,7 @@ make install                 # pnpm dependencies
 make rust-dev                # gateway and web panel on :4410, data in .jian-dev/
 make rust-check              # format, clippy, tests and docs of the Rust workspace
 make rust-check-full         # the same with every slow test, as CI runs them
-make rust-editions           # the local and Cloud editions
+make rust-editions           # the Cloud edition, as CI runs it
 make protocol-check          # packages/protocol matches the Rust types
 make check                   # the repository's lint and scripts, then rust-check
 ```

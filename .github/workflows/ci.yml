@@ -1,41 +1,186 @@
 name: CI
+
+# A push of docs alone skips this; docs/releases stays in because `pnpm changelog:check` reads it.
+# A pull request always runs: `check` is the branch rule's required check, and a skipped
+# workflow never reports it, which would leave a docs-only pull request unmergeable.
 on:
   push:
-    branches: [main]
-    tags: ['v*.*.*']
+    paths: ['**', '!docs/**', 'docs/releases/**']
   pull_request:
-permissions:
-  contents: read
+
 # A newer commit supersedes validation of an older commit on the same branch or pull request.
 concurrency:
   group: ci-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
-# The Rust workspace and the desktop app are checked by rust.yml.
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+  # jian-store bundles Postgres: its build script lists and downloads the release from GitHub,
+  # which rate limits anonymous callers (shared runner IPs hit it). The token only reads public data.
+  GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+  # Every `cargo nextest run` here, filtered with -E or not, runs nextest's `ci` profile: all the
+  # tests, the slow ones the default profile leaves out too (.config/nextest.toml).
+  NEXTEST_PROFILE: ci
+
+# Jobs do not wait for each other: `check` at the bottom joins them. Only branches that are
+# not pull requests write the Rust caches, so a pull request reads but never fills them.
 jobs:
-  triage:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 24
-      - run: node --test .github/scripts/issue-*.test.mjs .github/scripts/translate-*.test.mjs
-  quality:
+  # Checks that do not depend on the OS: the JavaScript lint and tests, formatting, clippy, docs,
+  # dependency rules, unused dependencies.
+  lint:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4
+        with:
+          version: 11.9.0
       - uses: actions/setup-node@v4
         with:
           node-version: 24
           cache: pnpm
       - run: pnpm install --frozen-lockfile
+      - run: node --test .github/scripts/issue-*.test.mjs .github/scripts/translate-*.test.mjs
       - run: pnpm lint
       - run: pnpm changelog:check
+      - name: Tauri system dependencies
+        run: sudo apt-get update && sudo apt-get install --no-install-recommends -y libwebkit2gtk-4.1-dev libdbus-1-dev build-essential curl wget file libxdo-dev libssl-dev librsvg2-dev patchelf
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: 1.99.1
+          components: rustfmt, clippy
+      - uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: lint
+          save-if: ${{ github.ref == 'refs/heads/core-rust' || github.ref == 'refs/heads/main' }}
+      - run: cargo fmt --all --check
+      # The gateway has two editions, `self-hosted` (the default build) and `cloud`. This is the
+      # whole workspace in the default build; the Cloud's clippy runs in its own job.
+      - name: clippy, self-hosted
+        run: cargo clippy --workspace --all-targets --locked -- -D warnings
+      # The TypeScript types are generated from the Rust ones; a stale copy, or a type that
+      # disagrees with what serde writes (tsc over check.ts), fails here.
+      - run: make protocol-check
+      - run: cargo doc --workspace --no-deps --locked
+        env:
+          RUSTDOCFLAGS: -D warnings
+      - uses: EmbarkStudios/cargo-deny-action@v2
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-machete
+      - run: cargo machete
+
+  # The self-hosted build, the whole workspace, split in two halves of the nextest run. Each half
+  # starts the shared test Postgres of its own (.config/nextest.toml), so the halves do not meet.
+  tests-self-hosted:
+    name: tests, self-hosted (${{ matrix.partition }}/2)
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        partition: [1, 2]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 11.9.0
+      - run: pnpm install --frozen-lockfile --filter @jian/app...
+      - name: Tauri system dependencies
+        run: sudo apt-get update && sudo apt-get install --no-install-recommends -y libwebkit2gtk-4.1-dev libdbus-1-dev build-essential curl wget file libxdo-dev libssl-dev librsvg2-dev patchelf xvfb
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: 1.99.1
+      - uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: tests-self-hosted
+          save-if: ${{ github.ref == 'refs/heads/core-rust' || github.ref == 'refs/heads/main' }}
+      - uses: taiki-e/install-action@nextest
+      # jian-browser's tests run the real engines. Obscura is a pinned release, checked against the
+      # hash of its binary; Chrome is already on the Linux runner (found on PATH). A test whose
+      # engine is missing says so and passes, so a runner without one cannot fail the build.
+      - name: Obscura, for the browser tests
+        run: |
+          mkdir -p "$RUNNER_TEMP/obscura" && cd "$RUNNER_TEMP/obscura"
+          curl -fsSL https://github.com/h4ckf0r0day/obscura/releases/download/v0.2.7/obscura-x86_64-linux.tar.gz | tar xz
+          echo "547f9d8a60048983f0e45c310f160d1239575af062af28e4f6755e361f8abcbf  obscura" | sha256sum -c -
+          echo "JIAN_TEST_OBSCURA=$PWD/obscura" >> "$GITHUB_ENV"
+          # Ubuntu 24.04 refuses Chrome's sandbox to a user without privileges; the runner is
+          # a throwaway machine, so the restriction is lifted here and nowhere else.
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0 || true
+          ./obscura --help | head -3 || true
+          for c in google-chrome chromium chromium-browser; do command -v $c && $c --version; done || true
+      # The system's web view is tested on a display, and the Linux runner has none of its own.
+      - name: tests, self-hosted
+        run: xvfb-run -a cargo nextest run --workspace --locked --partition hash:${{ matrix.partition }}/2
+      # nextest does not run doctests; the first half carries them.
+      - name: doctests, self-hosted
+        if: matrix.partition == 1
+        run: cargo test --doc --workspace --locked
+
+  # The Cloud edition: no local process (so no stdio plugin; the fixture crate proves it with a
+  # doctest that only runs without the capability) and no private network for a plugin. One build
+  # of the four crates that differ, so one clippy and one nextest; the rest of jian-server is
+  # the same code as in the self-hosted job and is left out of its test run.
+  tests-cloud:
+    name: clippy and tests, cloud
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: 1.99.1
+          components: clippy
+      - uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: tests-cloud
+          save-if: ${{ github.ref == 'refs/heads/core-rust' || github.ref == 'refs/heads/main' }}
+      - uses: taiki-e/install-action@nextest
+      - run: cargo clippy --no-default-features --features jian-server-bin/cloud -p jian-server-bin -p jian-server -p jian-plugin-mcp -p jian-plugin-echo --all-targets --locked -- -D warnings
+      - run: cargo nextest run --no-default-features --features jian-server-bin/cloud -p jian-server-bin -p jian-server -p jian-plugin-mcp -p jian-plugin-echo --locked -E 'not package(jian-server) | binary(plugin_tools) | binary(mcp_tools) | binary(outbound) | (binary(gateway) & test(/mcp_servers|editions/))'
+      - run: cargo test --doc --no-default-features -p jian-plugin-mcp -p jian-plugin-echo --locked
+
+  # Code behind cfg(target_os) compiles, lints and tests only on its own OS, so each runs here.
+  # macOS and Windows check what runs on a person's computer: the desktop app, the Jian Remote it
+  # embeds (and ships alone), the screen helper, and on macOS the web view. The gateway is a
+  # server, so Linux alone checks it.
+  desktop:
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, windows-latest]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 11.9.0
+      - run: pnpm install --frozen-lockfile --filter @jian/app...
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: 1.99.1
+          components: clippy
+      - uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: desktop-${{ runner.os }}
+          save-if: ${{ github.ref == 'refs/heads/core-rust' || github.ref == 'refs/heads/main' }}
+      - uses: taiki-e/install-action@nextest
+      - name: clippy, desktop
+        run: cargo clippy -p jian-app -p jian-remote -p jian-remote-bin -p jian-computer-use ${{ runner.os == 'macOS' && '-p jian-webview' || '' }} --all-targets --locked -- -D warnings
+      - name: tests, desktop
+        run: cargo nextest run -p jian-app -p jian-remote -p jian-remote-bin -p jian-computer-use ${{ runner.os == 'macOS' && '-p jian-webview' || '' }} --locked
+
   # This name remains the branch rule's single required check.
   check:
     if: always()
-    needs: [quality, triage]
+    needs: [lint, tests-self-hosted, tests-cloud, desktop]
     runs-on: ubuntu-latest
     steps:
       - name: Verify every gate
