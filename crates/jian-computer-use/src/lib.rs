@@ -92,7 +92,10 @@ impl<P: Platform, Q: Pointer> Helper<P, Q> {
                 let geometry = self.platform.geometry().map_err(Failure::unsent)?;
                 return Ok(ok(display(&geometry)));
             }
-            Request::Screenshot { max_bytes } => {
+            Request::Screenshot {
+                max_bytes,
+                settle_ms,
+            } => {
                 let platform = &self.platform;
                 platform.preflight(Need::Screen)?;
                 // Read with the picture, so the worker maps its pixels without a second request.
@@ -100,7 +103,14 @@ impl<P: Platform, Q: Pointer> Helper<P, Q> {
                 // can become primary, while the helper runs.
                 let geometry = platform.geometry().map_err(Failure::unsent)?;
                 let began = Instant::now();
-                let capture = platform.capture().map_err(Failure::unsent)?;
+                let (capture, waited) = screenshot::settle(
+                    Duration::from_millis(settle_ms.unwrap_or(0)),
+                    || platform.capture(),
+                    |capture| Ok(platform.scale(capture, screenshot::THUMB_WIDTH)?.rgba),
+                    || began.elapsed(),
+                    std::thread::sleep,
+                )
+                .map_err(Failure::unsent)?;
                 let captured = Instant::now();
                 let max_bytes = max_bytes.unwrap_or(screenshot::DEFAULT_MAX_BYTES);
                 let jpeg = screenshot::fit(max_bytes, |width| platform.scale(&capture, width))
@@ -111,7 +121,9 @@ impl<P: Platform, Q: Pointer> Helper<P, Q> {
                 reply["base64"] = jpeg.base64().into();
                 // For the worker's log only: what a screenshot costs, measured where it is made.
                 reply["jpegBytes"] = jpeg.bytes.len().into();
-                reply["captureMs"] = millis(captured - began).into();
+                reply["settleMs"] = millis(waited).into();
+                // The first capture's own cost: the wait comes after it.
+                reply["captureMs"] = millis((captured - began).saturating_sub(waited)).into();
                 reply["encodeMs"] = millis(captured.elapsed()).into();
                 return Ok(reply);
             }
@@ -357,5 +369,23 @@ mod tests {
                 .is_some_and(|data| !data.is_empty())
         );
         assert_eq!(helper.platform.captures.get(), 1);
+    }
+
+    #[test]
+    fn the_screenshot_waits_for_the_screen_it_is_asked_to_settle() {
+        let mut helper = helper(&[10, 20, 30]);
+        let reply = ask(&mut helper, json!({ "cmd": "screenshot", "settleMs": 600 }));
+        assert_eq!(reply["ok"], true, "{reply}");
+        assert_eq!(
+            helper.platform.captures.get(),
+            4,
+            "the last two looked the same"
+        );
+        assert!(
+            reply["settleMs"]
+                .as_u64()
+                .is_some_and(|waited| waited >= 150),
+            "{reply}"
+        );
     }
 }

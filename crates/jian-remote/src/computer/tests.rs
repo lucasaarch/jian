@@ -280,6 +280,7 @@ async fn a_screenshot_is_one_helper_request() {
         (1, 0),
         "{requests}"
     );
+    assert!(requests.contains(r#""settleMs":600"#), "{requests}");
 }
 
 /// A `--session-status` helper that answers the state written in `<dir>/state` and counts its

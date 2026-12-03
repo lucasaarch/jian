@@ -23,9 +23,11 @@ pub enum Request {
     Ping,
     SessionStatus,
     Geometry,
-    /// The primary display as a JPEG, fitted to `max_bytes` (280 KB unless asked otherwise).
+    /// The primary display as a JPEG, fitted to `max_bytes` (280 KB unless asked otherwise),
+    /// once it stops changing or `settle_ms` (at most 600) have passed; without it, at once.
     Screenshot {
         max_bytes: Option<usize>,
+        settle_ms: Option<u64>,
     },
     /// Shows the session's pointer. `label` is the name written beside it and `color` its body,
     /// as `#rrggbb`; without them it is the plain pointer in the default colour.

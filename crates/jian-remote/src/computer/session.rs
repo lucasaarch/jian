@@ -30,6 +30,9 @@ const LEAVE_WAIT: Duration = Duration::from_secs(5);
 const EXPIRED_KEPT: usize = 256;
 /// A gateway that names no seat shares this one: the helper's own default pointer.
 const SHARED_SEAT: &str = "";
+/// The longest a screenshot waits for the screen to stop moving: an action's menu, page or
+/// animation is on the picture rather than half drawn. The helper holds it to this too.
+const SETTLE_MS: u64 = 600;
 
 const SCREEN_CHANGED: &str = "The screen may have changed since your last screenshot: another agent used this computer, or an action was cut short. Nothing was sent. Take a screenshot and look again before acting.";
 
@@ -291,7 +294,11 @@ impl Inner {
     async fn screenshot(&mut self, id: &str, note: &str) -> Result<Done, ActionError> {
         let began = Instant::now();
         let shot_reply = self
-            .call(id, json!({ "cmd": "screenshot" }), "Screenshot failed.")
+            .call(
+                id,
+                json!({ "cmd": "screenshot", "settleMs": SETTLE_MS }),
+                "Screenshot failed.",
+            )
             .await?;
         let number = |key: &str| shot_reply.get(key).and_then(Value::as_f64);
         let (Some(base64), Some(width_px), Some(height_px)) = (
