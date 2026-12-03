@@ -6,7 +6,7 @@
 .DEFAULT_GOAL := help
 
 .PHONY: help install check lint format changelog rust-check rust-check-full rust-editions \
-        rust-dev rust-dev-reset stories protocol-gen protocol-check
+        rust-dev rust-dev-reset stories protocol-gen protocol-check version version-check
 
 ##@ General
 
@@ -102,3 +102,11 @@ format: ## Rewrite the formatting Biome expects
 
 changelog: ## Regenerate CHANGELOG.md from docs/releases
 	node scripts/changelog.mjs
+
+# The release workflow runs the check against the pushed tag; the tag must name this version.
+version: ## Set the version of every crate, package.json and the Tauri config: `make version V=0.1.0-rc.1`
+	@test -n "$(V)" || { echo "Usage: make version V=1.2.3 (or 1.2.3-rc.1)"; exit 2; }
+	node scripts/version.mjs "$(V)"
+
+version-check: ## Fail when a version file differs from the workspace's, or from `V=` / `V=v1.2.3` when given
+	node scripts/version.mjs --check $(V)

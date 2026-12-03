@@ -33,6 +33,12 @@ RUN cargo build --release --locked -p jian-relay-bin \
     && cp target/release/jian-relay /jian-relay
 
 FROM debian:bookworm-slim
+ARG VERSION=dev
+ARG REVISION=unknown
+LABEL org.opencontainers.image.source="https://github.com/lucasaarch/jian" \
+      org.opencontainers.image.version="$VERSION" \
+      org.opencontainers.image.revision="$REVISION" \
+      org.opencontainers.image.licenses="Apache-2.0"
 # tini is PID 1 and forwards SIGTERM to the relay; ca-certificates is for outgoing TLS (providers
 # and a Postgres reached over TLS).
 RUN apt-get update \

@@ -13,6 +13,14 @@ Lucas Larangeira and is licensed under Apache-2.0.
 - Site: https://usejian.app
 - Source, issues and releases: https://github.com/lucasaarch/jian
 
+## Running your own server
+
+The gateway is published as the image `ghcr.io/lucasaarch/jian-server:<version>` (a volume on
+`/data`, port 4410); `latest` follows the newest final release and never a release candidate
+(`-rc.N`), which is reached only by its own tag. The Cloud edition is `<version>-cloud`. To update a
+server, pull the newer tag and restart the container on the same volume. Releases and their notes
+are at https://github.com/lucasaarch/jian/releases.
+
 ## What it costs
 
 The software costs nothing. The Cloud has a Free plan; its plan, billing and usage belong to

@@ -60,7 +60,15 @@ it would own the schema, and a later start as `jian_relay` could not migrate it.
 
 ## Image
 
+Every release publishes it as `ghcr.io/lucasaarch/jian-relay:<version>` for amd64 and arm64; `latest`
+follows the newest final release, never a release candidate.
+
+```bash
+docker run -p 4420:4420 --env-file relay.env ghcr.io/lucasaarch/jian-relay:0.1.0-rc.1
+```
+
+To build it yourself:
+
 ```bash
 docker build -f bins/jian-relay/Dockerfile -t jian-relay .
-docker run -p 4420:4420 --env-file relay.env jian-relay
 ```

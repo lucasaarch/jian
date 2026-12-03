@@ -3,6 +3,19 @@
 The Jian gateway as one binary, with its own Postgres 18 inside. It serves `GET /health`,
 `GET /v1/me`, the home's routes and two WebSockets, behind bearer tokens.
 
+## Run the image
+
+```bash
+docker run -v jian-data:/data -p 4410:4410 ghcr.io/lucasaarch/jian-server:0.1.0-rc.1
+```
+
+The tag is the version of the release. `ghcr.io/lucasaarch/jian-server:latest` follows the newest
+final release and never a candidate (`-rc.N`); the Cloud edition is `<version>-cloud` (and `cloud`).
+The cluster, the master key and the owner token live in the `/data` volume: keep it. To update,
+pull the new tag and start the container on the same volume. Set `DATABASE_URL` to use a Postgres
+of your own. To build it yourself, `docker build -f bins/jian-server/Dockerfile .` makes the
+self-hosted image and `--build-arg EDITION=cloud` the Cloud's.
+
 ## Run it for development
 
 ```bash

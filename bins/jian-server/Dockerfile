@@ -1,18 +1,27 @@
 # The Rust gateway, with its Postgres inside. Build from the repository root:
 #
-#   docker build -f bins/jian-server/Dockerfile -t jian-gateway .
+#   docker build -f bins/jian-server/Dockerfile -t jian-server .
+#
+# The same file builds both editions. EDITION=cloud builds the Cloud's gateway (no local process,
+# no web panel, so no Node either); the default is the self-hosted one:
+#
+#   docker build -f bins/jian-server/Dockerfile --build-arg EDITION=cloud -t jian-server:cloud .
 #
 # The build downloads the Postgres archive that goes into the binary from GitHub, which rate
 # limits anonymous callers. Pass a token as a build secret when the build runs where many do
 # (CI, a shared NAT); it is not stored in the image:
 #
-#   docker build -f bins/jian-server/Dockerfile --secret id=github_token,env=GITHUB_TOKEN -t jian-gateway .
+#   docker build -f bins/jian-server/Dockerfile --secret id=github_token,env=GITHUB_TOKEN -t jian-server .
 #
 # Run it with a volume on /data: the cluster, the unpacked server and the password live there.
 #
-#   docker run -v jian-data:/data -p 4410:4410 jian-gateway
+#   docker run -v jian-data:/data -p 4410:4410 jian-server
 #
 # Set DATABASE_URL to use a Postgres you run yourself; the embedded one then does not start.
+
+# `self-hosted` (the default features of jian-server-bin) or `cloud`. Declared before the first
+# FROM so that the stage the final image copies from can be chosen by it.
+ARG EDITION=self-hosted
 
 # cargo-chef compiles the dependencies in their own layer, so a change to the Jian code recompiles
 # only Jian. The layer is an ordinary one, which a BuildKit cache (`type=gha`, `type=registry`)
@@ -33,20 +42,25 @@ RUN cargo chef prepare --recipe-path recipe.json
 # .cargo/config.toml pins the Postgres that `postgresql_embedded` bundles: it downloads the archive
 # here, which is why this step takes the token.
 FROM chef AS cook
+ARG EDITION
 COPY --from=planner /src/recipe.json recipe.json
 COPY .cargo .cargo
 # The cook runs twice because waproto's build script writes a file it also lists as an input, so
 # Cargo reruns it, and everything above it (the WhatsApp library), on the next invocation. Without
 # the second run, that rebuild would land in the `build` stage on every build.
+# The cook builds the dependencies of the edition that is shipped: another feature set would be
+# another set of dependencies, and the build stage would compile them all again.
 RUN --mount=type=secret,id=github_token \
     if [ -f /run/secrets/github_token ]; then GITHUB_TOKEN="$(cat /run/secrets/github_token)"; export GITHUB_TOKEN; fi \
-    && cargo chef cook --release --locked -p jian-server-bin --recipe-path recipe.json \
-    && cargo chef cook --release --locked -p jian-server-bin --recipe-path recipe.json
+    && if [ "$EDITION" = cloud ]; then flags="--no-default-features --features cloud"; else flags=""; fi \
+    && cargo chef cook --release --locked -p jian-server-bin $flags --recipe-path recipe.json \
+    && cargo chef cook --release --locked -p jian-server-bin $flags --recipe-path recipe.json
 
-FROM cook AS build
-# jian-server's build.rs builds the web panel with pnpm, so the build needs Node and the panel's
-# packages (no install scripts: the root one sets up git hooks). They come before the source, so
-# the layer holds until the lockfile changes.
+# jian-server's build.rs builds the web panel with pnpm in the self-hosted edition, so that build
+# needs Node and the panel's packages (no install scripts: the root one sets up git hooks). They
+# come before the source, so the layer holds until the lockfile changes. The Cloud has no panel
+# and skips all of it.
+FROM cook AS build-self-hosted
 COPY --from=node:24-bookworm-slim /usr/local /usr/local
 RUN npm install --global pnpm@11.9.0
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
@@ -57,7 +71,21 @@ COPY . .
 RUN cargo build --release --locked -p jian-server-bin \
     && cp target/release/jian-server /jian-server
 
+FROM cook AS build-cloud
+COPY . .
+RUN cargo build --release --locked -p jian-server-bin --no-default-features --features cloud \
+    && cp target/release/jian-server /jian-server
+
+FROM build-${EDITION} AS build
+
 FROM debian:bookworm-slim
+# The release workflow overrides the version and the revision (and the labels, from the tag).
+ARG VERSION=dev
+ARG REVISION=unknown
+LABEL org.opencontainers.image.source="https://github.com/lucasaarch/jian" \
+      org.opencontainers.image.version="$VERSION" \
+      org.opencontainers.image.revision="$REVISION" \
+      org.opencontainers.image.licenses="Apache-2.0"
 # tini is PID 1: it forwards SIGTERM to the gateway and reaps the Postgres processes that outlive
 # it, which a gateway as PID 1 would leave as zombies. ca-certificates is for outgoing TLS, and git
 # is what imports a skill from a repository.

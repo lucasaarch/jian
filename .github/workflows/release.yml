@@ -1,0 +1,387 @@
+name: Release
+
+# A tag `vX.Y.Z` or `vX.Y.Z-rc.N` publishes the release, and nothing else does. What it ships:
+#
+# - the gateway image, self-hosted and Cloud, and the relay image, on GHCR, for amd64 and arm64;
+# - `jian-remote`, the standalone worker, for Linux only (on macOS and Windows a machine is made
+#   by the desktop app);
+# - the desktop app (macOS signed and notarized, Windows NSIS unsigned, Linux AppImage and deb),
+#   only for a final version: a candidate (`-rc.N`) leaves the app to whoever builds it themselves.
+#
+# `make version V=...` stamps every file with the version first; the first job fails the tag when
+# the files, the tag and the note in docs/releases disagree. The GitHub release is a draft until
+# every job it waits for has passed, so nobody installs half of it.
+on:
+  push:
+    tags: ['v*.*.*']
+
+# One run per tag, never cancelled: a second push of the same tag waits for the first to end.
+concurrency:
+  group: release-${{ github.ref_name }}
+  cancel-in-progress: false
+
+permissions: {}
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  # Before anything is built: the tag, the version files and the note have to agree.
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+      # `1.2.3-rc.1` becomes `1.2.3-cloud-rc.1`, and `1.2.3` becomes `1.2.3-cloud`.
+      cloud-version: ${{ steps.version.outputs.cloud }}
+      # `true` for a candidate: it moves no floating tag and builds no desktop app.
+      prerelease: ${{ steps.version.outputs.prerelease }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: The tag names the version of every file
+        run: node scripts/version.mjs --check "$GITHUB_REF_NAME"
+      - name: The changelog is up to date
+        run: node scripts/changelog.mjs --check
+      - id: version
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          core="${version%%-*}"
+          if [ "$core" = "$version" ]; then
+            echo "prerelease=false" >> "$GITHUB_OUTPUT"
+            echo "cloud=$core-cloud" >> "$GITHUB_OUTPUT"
+          else
+            echo "prerelease=true" >> "$GITHUB_OUTPUT"
+            echo "cloud=$core-cloud-${version#*-}" >> "$GITHUB_OUTPUT"
+          fi
+      - name: The note of this version, without its front matter
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          note="docs/releases/$VERSION.md"
+          test -f "$note" || { echo "::error::$note is missing: write the release note first."; exit 1; }
+          awk 'NR == 1 && /^---$/ { front = 1; next } front && /^---$/ { front = 0; next } !front' "$note" > notes.md
+          test -s notes.md
+      - uses: actions/upload-artifact@v4
+        with:
+          name: notes
+          path: notes.md
+          retention-days: 1
+
+  # One native runner per image and architecture: the arm64 runner is free on a public repository,
+  # and emulation would make a Rust build crawl. Each pushes its layers by digest and no tag; the
+  # `index` job below names them. The two editions are one repository, `jian-server`, and two
+  # sets of tags.
+  images:
+    needs: verify
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 120
+    permissions:
+      contents: read
+      packages: write
+    strategy:
+      fail-fast: false
+      matrix:
+        image: [server, cloud, relay]
+        arch: [amd64, arm64]
+        include:
+          - { image: server, repo: jian-server, file: bins/jian-server/Dockerfile, args: 'EDITION=self-hosted' }
+          - { image: cloud, repo: jian-server, file: bins/jian-server/Dockerfile, args: 'EDITION=cloud' }
+          - { image: relay, repo: jian-relay, file: bins/jian-relay/Dockerfile, args: '' }
+          - { arch: amd64, runner: ubuntu-24.04, platform: linux/amd64 }
+          - { arch: arm64, runner: ubuntu-24.04-arm, platform: linux/arm64 }
+    env:
+      IMAGE: ghcr.io/lucasaarch/${{ matrix.repo }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - id: build
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: ${{ matrix.file }}
+          platforms: ${{ matrix.platform }}
+          build-args: |
+            VERSION=${{ needs.verify.outputs.version }}
+            REVISION=${{ github.sha }}
+            ${{ matrix.args }}
+          # The gateway's build downloads its embedded Postgres from GitHub; the token keeps
+          # the runner's shared address from being rate limited. It is not kept in the image.
+          secrets: |
+            github_token=${{ secrets.GITHUB_TOKEN }}
+          # Provenance and SBOM attestations would add unknown/unknown entries to the index.
+          provenance: false
+          sbom: false
+          outputs: type=image,name=${{ env.IMAGE }},push-by-digest=true,name-canonical=true,push=true
+          cache-from: type=gha,scope=${{ matrix.image }}-${{ matrix.arch }}
+          cache-to: type=gha,mode=max,scope=${{ matrix.image }}-${{ matrix.arch }}
+      - name: Record the digest
+        env:
+          DIGEST: ${{ steps.build.outputs.digest }}
+        run: |
+          mkdir -p /tmp/digests
+          touch "/tmp/digests/${DIGEST#sha256:}"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: digests-${{ matrix.image }}-${{ matrix.arch }}
+          path: /tmp/digests/*
+          if-no-files-found: error
+          retention-days: 1
+
+  # Joins the two architectures of each image under its tags. A candidate gets its own tag only,
+  # so an installation that never named a version is never moved onto one; a final version also
+  # moves `latest` (gateway and relay) or `cloud` (the Cloud's gateway).
+  index:
+    needs: [verify, images]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      packages: write
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { image: server, repo: jian-server }
+          - { image: cloud, repo: jian-server }
+          - { image: relay, repo: jian-relay }
+    env:
+      IMAGE: ghcr.io/lucasaarch/${{ matrix.repo }}
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: /tmp/digests
+          pattern: digests-${{ matrix.image }}-*
+          merge-multiple: true
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Create the index
+        working-directory: /tmp/digests
+        env:
+          KIND: ${{ matrix.image }}
+          VERSION: ${{ needs.verify.outputs.version }}
+          CLOUD_VERSION: ${{ needs.verify.outputs.cloud-version }}
+          PRERELEASE: ${{ needs.verify.outputs.prerelease }}
+        run: |
+          if [ "$KIND" = cloud ]; then tag="$CLOUD_VERSION"; floating=cloud; else tag="$VERSION"; floating=latest; fi
+          tags="-t $IMAGE:$tag"
+          if [ "$PRERELEASE" = false ]; then tags="$tags -t $IMAGE:$floating"; fi
+          [ "$(ls | wc -l)" = 2 ] || { echo "::error::Expected the amd64 and the arm64 digest."; exit 1; }
+          # shellcheck disable=SC2046,SC2086 # the tags and the digests are words by design
+          docker buildx imagetools create $tags $(printf "$IMAGE@sha256:%s " *)
+          docker buildx imagetools inspect "$IMAGE:$tag"
+          echo "Published $IMAGE:$tag" >> "$GITHUB_STEP_SUMMARY"
+
+  # The standalone worker, Linux only, for every tag. It is built on Ubuntu 22.04 so that its
+  # glibc is old enough for most distributions. Each runner builds natively and runs the result
+  # once, which proves it starts and reports the version of the tag. It is not signed.
+  remote:
+    needs: verify
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 45
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { runner: ubuntu-22.04, arch: x86_64 }
+          - { runner: ubuntu-22.04-arm, arch: aarch64 }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: 1.99.1
+      - run: cargo build --release --locked -p jian-remote-bin
+      # The names are the ones `jian-remote update` and install.sh look for: `asset_name` in
+      # crates/jian-remote/src/update.rs, and a `.sha256` whose first word is the hex digest.
+      - name: Name the binary and write its checksum
+        env:
+          NAME: jian-remote-linux-${{ matrix.arch }}
+          VERSION: ${{ needs.verify.outputs.version }}
+        run: |
+          mkdir dist
+          cp target/release/jian-remote "dist/$NAME"
+          [ "$("dist/$NAME" version)" = "$VERSION" ] || { echo "::error::The binary does not report $VERSION."; exit 1; }
+          cd dist
+          sha256sum "$NAME" > "$NAME.sha256"
+          cat "$NAME.sha256"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: remote-${{ matrix.arch }}
+          path: dist/*
+          if-no-files-found: error
+          retention-days: 1
+
+  # The desktop app, for a final version only: a candidate skips every step of this job. The
+  # Tauri CLI of @jian/app builds it directly (`tauri-action` would add a second owner of the
+  # release, which `release` below already is). macOS is one universal, signed with the Developer
+  # ID and notarized (Tauri notarizes with the App Store Connect key and staples the ticket to
+  # the app inside the dmg). Windows is NSIS only, unsigned: the MSI target rejects a version with
+  # a non-numeric pre-release. Linux is AppImage and deb.
+  desktop:
+    needs: verify
+    if: needs.verify.outputs.prerelease == 'false'
+    runs-on: ${{ matrix.runner }}
+    # Notarization waits on Apple, which is usually minutes and sometimes far more.
+    timeout-minutes: 120
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: mac, runner: macos-15, bundles: dmg, target: universal-apple-darwin }
+          - { os: windows, runner: windows-latest, bundles: nsis, target: '' }
+          - { os: linux, runner: ubuntu-24.04, bundles: 'appimage,deb', target: '' }
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 11.9.0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile --filter @jian/app...
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: 1.99.1
+          targets: ${{ matrix.os == 'mac' && 'aarch64-apple-darwin,x86_64-apple-darwin' || '' }}
+      - name: Tauri system dependencies
+        if: matrix.os == 'linux'
+        run: sudo apt-get update && sudo apt-get install --no-install-recommends -y libwebkit2gtk-4.1-dev libdbus-1-dev build-essential curl wget file libxdo-dev libssl-dev librsvg2-dev patchelf
+
+      # The certificate goes into a keychain of its own, and the identity is read from it by
+      # team, so no secret has to hold the identity's name. notarytool reads the App Store
+      # Connect key from a file.
+      - name: Developer ID certificate and notarization key
+        if: matrix.os == 'mac'
+        env:
+          APPLE_DEVELOPER_ID_P12: ${{ secrets.APPLE_DEVELOPER_ID_P12 }}
+          APPLE_DEVELOPER_ID_P12_PASSWORD: ${{ secrets.APPLE_DEVELOPER_ID_P12_PASSWORD }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          APPLE_API_KEY_ID: ${{ secrets.APPLE_API_KEY_ID }}
+          APPLE_API_ISSUER_ID: ${{ secrets.APPLE_API_ISSUER_ID }}
+          APPLE_API_KEY_P8: ${{ secrets.APPLE_API_KEY_P8 }}
+        run: |
+          for name in APPLE_DEVELOPER_ID_P12 APPLE_DEVELOPER_ID_P12_PASSWORD APPLE_TEAM_ID APPLE_API_KEY_ID APPLE_API_ISSUER_ID APPLE_API_KEY_P8; do
+            if [ -z "${!name:-}" ]; then
+              echo "::error::Missing repository secret $name: an unsigned or unnotarized Mac app does not open for most people."
+              exit 1
+            fi
+          done
+          keychain="$RUNNER_TEMP/jian-signing.keychain-db"
+          password="$(openssl rand -base64 32)"
+          echo "$APPLE_DEVELOPER_ID_P12" | base64 --decode > "$RUNNER_TEMP/developer-id.p12"
+          security create-keychain -p "$password" "$keychain"
+          security set-keychain-settings -lut 21600 "$keychain"
+          security unlock-keychain -p "$password" "$keychain"
+          security import "$RUNNER_TEMP/developer-id.p12" -P "$APPLE_DEVELOPER_ID_P12_PASSWORD" -A -t cert -f pkcs12 -k "$keychain"
+          security list-keychain -d user -s "$keychain" $(security list-keychain -d user | sed 's/"//g')
+          security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$password" "$keychain"
+          identity="$(security find-identity -v -p codesigning "$keychain" | grep "Developer ID Application" | grep "($APPLE_TEAM_ID)" | head -n 1 | awk -F'"' '{print $2}')"
+          if [ -z "$identity" ]; then
+            echo "::error::No Developer ID Application identity of team $APPLE_TEAM_ID in the certificate."
+            exit 1
+          fi
+          echo "APPLE_SIGNING_IDENTITY=$identity" >> "$GITHUB_ENV"
+          printf '%s' "$APPLE_API_KEY_P8" > "$RUNNER_TEMP/AuthKey.p8"
+          echo "APPLE_API_KEY_PATH=$RUNNER_TEMP/AuthKey.p8" >> "$GITHUB_ENV"
+
+      - name: Build the app
+        env:
+          # Read only when APPLE_SIGNING_IDENTITY is set, that is on macOS: Tauri then signs with
+          # the hardened runtime and notarizes with this App Store Connect key.
+          APPLE_API_KEY: ${{ matrix.os == 'mac' && secrets.APPLE_API_KEY_ID || '' }}
+          APPLE_API_ISSUER: ${{ matrix.os == 'mac' && secrets.APPLE_API_ISSUER_ID || '' }}
+          # AppImage tools need FUSE, which a runner does not have; they unpack themselves instead.
+          APPIMAGE_EXTRACT_AND_RUN: '1'
+          TARGET: ${{ matrix.target }}
+          BUNDLES: ${{ matrix.bundles }}
+        run: |
+          args=(--bundles "$BUNDLES")
+          if [ -n "$TARGET" ]; then args+=(--target "$TARGET"); fi
+          pnpm --filter @jian/app exec tauri build "${args[@]}"
+
+      - name: Check the signature and the notarization
+        if: matrix.os == 'mac'
+        run: |
+          app="$(find target/universal-apple-darwin/release/bundle/macos -maxdepth 1 -name '*.app' | head -n 1)"
+          test -n "$app"
+          codesign --verify --deep --strict --verbose=2 "$app"
+          xcrun stapler validate "$app"
+          spctl --assess --type execute --verbose=2 "$app"
+
+      - name: Gather the installers
+        run: |
+          mkdir installers
+          find target -path '*/release/bundle/*' -type f \( -name '*.dmg' -o -name '*-setup.exe' -o -name '*.AppImage' -o -name '*.deb' \) -exec cp {} installers/ \;
+          ls -la installers
+          test -n "$(ls installers)"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: desktop-${{ matrix.os }}
+          path: installers/*
+          if-no-files-found: error
+          retention-days: 1
+
+  # The release is a draft until every file is up, so no installer or `jian-remote update` ever
+  # reads one half uploaded. It publishes only when the images, the worker and, for a final
+  # version, the desktop app all passed; a candidate runs it with the desktop skipped.
+  release:
+    needs: [verify, index, remote, desktop]
+    if: ${{ !cancelled() && needs.verify.result == 'success' && needs.index.result == 'success' && needs.remote.result == 'success' && (needs.desktop.result == 'success' || needs.desktop.result == 'skipped') }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: notes
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: remote-*
+          path: assets
+          merge-multiple: true
+      - uses: actions/download-artifact@v4
+        if: needs.desktop.result == 'success'
+        with:
+          pattern: desktop-*
+          path: assets
+          merge-multiple: true
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+          PRERELEASE: ${{ needs.verify.outputs.prerelease }}
+        run: |
+          ls -la assets
+          if [ "$PRERELEASE" = true ]; then flags=(--prerelease --latest=false); else flags=(--latest); fi
+          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" > /dev/null 2>&1; then
+            # A re-run: the note is written again, and a file uploaded again replaces its copy.
+            gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --notes-file notes.md
+          else
+            gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --verify-tag --draft \
+              --title "Jian ${TAG#v}" --notes-file notes.md "${flags[@]}"
+          fi
+          gh release upload "$TAG" --repo "$GITHUB_REPOSITORY" --clobber assets/*
+          gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --draft=false "${flags[@]}"

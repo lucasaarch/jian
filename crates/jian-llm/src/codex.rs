@@ -69,7 +69,10 @@ impl Codex {
             ("authorization", format!("Bearer {}", self.http.key())),
             ("chatgpt-account-id", id),
             ("originator", ORIGINATOR.to_owned()),
-            ("user-agent", "Jian/0.1.0".to_owned()),
+            (
+                "user-agent",
+                concat!("Jian/", env!("CARGO_PKG_VERSION")).to_owned(),
+            ),
         ];
         if let Some(residency) = account.residency {
             headers.push(("x-openai-internal-codex-residency", residency));

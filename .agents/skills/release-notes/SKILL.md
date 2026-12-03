@@ -57,4 +57,17 @@ Use a fictional agent and no real data in a print.
 
 ## Releasing
 
-Only when asked. Jian 2 has no release target yet: ask the owner how to tag and publish.
+Only when asked. The tag is the release: `.github/workflows/release.yml` runs on a push of
+`vX.Y.Z` or `vX.Y.Z-rc.N`.
+
+1. Write `docs/releases/<version>.md` and run `make changelog`.
+2. `make version V=<version>` stamps the crates, `Cargo.lock`, every `package.json` and
+   `tauri.conf.json`. Commit the result with the note.
+3. Tag that commit `v<version>` and push the tag. The workflow's first job fails the run when the
+   tag, the files or the note disagree, before anything is built.
+
+It publishes the gateway images on GHCR (`jian-server` for the self-hosted edition,
+`jian-server` with the `-cloud` tag for the Cloud, `jian-relay`), the Linux `jian-remote` binaries,
+and the GitHub release, a draft until every job has passed. A candidate (`-rc.N`) is a pre-release
+that moves no floating tag (`latest`, `cloud`) and builds no desktop app; a final version moves
+those tags and also builds the desktop app (macOS signed and notarized, Windows, Linux).
