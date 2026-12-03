@@ -73,6 +73,6 @@ workspace.
 
 ## Status
 
-Early: Jian 2 has no release yet, and interfaces may still change.
+Early: Jian 2 is at its first release candidate (0.1.0-rc.1), and interfaces may still change.
 
 Apache 2.0 — see [LICENSE](LICENSE) and [CONTRIBUTING.md](CONTRIBUTING.md).

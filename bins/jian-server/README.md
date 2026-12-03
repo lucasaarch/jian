@@ -114,8 +114,8 @@ listed with its row count and waits for the core to have a table for it.
 
 ```sh
 # Stop the gateway first when it uses the embedded Postgres.
-jian import --from old.sql --import-master-key <base64>
-jian import status
+jian-server import --from old.sql --import-master-key <base64>
+jian-server import status
 ```
 
 - Source: a `.sql` dump made with `pg_dump` (the desktop app's PGlite database is not a native
