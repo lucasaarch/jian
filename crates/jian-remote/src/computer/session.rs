@@ -3,14 +3,16 @@
 //! conversation has its own seat, and is refused an action aimed at a screen another one has
 //! changed since its last screenshot.
 
-use std::collections::{HashMap, VecDeque};
+use std::collections::{HashMap, HashSet, VecDeque};
+use std::sync::PoisonError;
 use std::time::{Duration, Instant};
 
 use jian_protocol::machine::{
     ComputerAction, ComputerErrorCode, ComputerSeat, ComputerTask, Delivery, Scale, ScrollDirection,
 };
 use serde_json::{Value, json};
-use tokio::sync::Mutex;
+use tokio::sync::{Mutex, watch};
+use tokio_util::sync::CancellationToken;
 
 use super::helper::{Helper, HelperCommand};
 use super::macos;
@@ -97,11 +99,31 @@ struct Inner {
     display_hold: Option<(u32, std::process::Child)>,
 }
 
+/// What the person taking their computer back ends: the actions under way, and the seats on the
+/// screen then, whose next action is answered as cancelled so their runs stop.
+#[derive(Default)]
+struct Person {
+    now: CancellationToken,
+    /// The seats on the screen, as of the last change.
+    on_screen: HashSet<String>,
+    taken: HashSet<String>,
+}
+
 /// The worker's Computer Use state: the helper process, started on demand, and the seats using it.
 pub struct ComputerSession {
     inner: Mutex<Inner>,
     pub(super) command: Option<HelperCommand>,
     seat_idle: Duration,
+    /// A plain mutex: taking the computer back must not wait behind the action it ends.
+    person: std::sync::Mutex<Person>,
+    /// Whether any seat is on the screen.
+    used: watch::Sender<bool>,
+}
+
+fn seat_id(task: &ComputerTask) -> &str {
+    task.session
+        .as_ref()
+        .map_or(SHARED_SEAT, |seat| seat.id.as_str())
 }
 
 fn named(id: &str, mut payload: Value) -> Value {
@@ -421,7 +443,56 @@ impl ComputerSession {
             inner: Mutex::new(Inner::default()),
             command,
             seat_idle,
+            person: std::sync::Mutex::default(),
+            used: watch::Sender::new(false),
         }
+    }
+
+    fn person(&self) -> std::sync::MutexGuard<'_, Person> {
+        self.person.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// After the seats changed: who is on the screen, and whether anyone is.
+    fn publish(&self, inner: &Inner) {
+        let mut person = self.person();
+        person.on_screen = inner.seats.keys().cloned().collect();
+        let Person {
+            on_screen, taken, ..
+        } = &mut *person;
+        taken.retain(|id| on_screen.contains(id));
+        let used = !inner.seats.is_empty();
+        self.used
+            .send_if_modified(|was| std::mem::replace(was, used) != used);
+    }
+
+    /// Whether any conversation is on the screen, told each time that changes: what a host
+    /// watches for the key that takes the computer back.
+    pub fn uses(&self) -> watch::Receiver<bool> {
+        self.used.subscribe()
+    }
+
+    /// The person takes their computer back: the actions under way end, cancelled, and so does
+    /// the next action of each conversation on the screen now, for the gateway to stop its run.
+    /// Never waits on the action it ends.
+    pub fn take_back(&self) {
+        let ending = {
+            let mut person = self.person();
+            let on_screen = person.on_screen.clone();
+            person.taken.extend(on_screen);
+            std::mem::take(&mut person.now)
+        };
+        ending.cancel();
+    }
+
+    /// What ends the actions under way when the person takes the computer back.
+    pub(super) fn taking_back(&self) -> CancellationToken {
+        self.person().now.clone()
+    }
+
+    /// Whether `task`'s conversation was on the screen when the person took it back. Answered
+    /// once: the run it belongs to stops on that answer.
+    pub(super) fn taken_back(&self, task: &ComputerTask) -> bool {
+        task.action != ComputerAction::EndSession && self.person().taken.remove(seat_id(task))
     }
 
     /// The command that starts the helper, when there is one.
@@ -432,12 +503,14 @@ impl ComputerSession {
     /// One action, in turn. Dropping the future part way (a time limit, a cancel) leaves the
     /// helper mid-request: whoever drops it must call [`Self::abort`].
     pub async fn act(&self, task: &ComputerTask) -> Result<Done, ActionError> {
-        let id = task
-            .session
-            .as_ref()
-            .map_or(SHARED_SEAT, |seat| seat.id.as_str())
-            .to_owned();
         let mut inner = self.inner.lock().await;
+        let outcome = self.act_on(&mut inner, task).await;
+        self.publish(&inner);
+        outcome
+    }
+
+    async fn act_on(&self, inner: &mut Inner, task: &ComputerTask) -> Result<Done, ActionError> {
+        let id = seat_id(task).to_owned();
         match task.action {
             ComputerAction::EndSession => {
                 inner.expired.retain(|old| *old != id);
@@ -455,6 +528,7 @@ impl ComputerSession {
             _ => {}
         }
         inner.seat(&id);
+        self.publish(inner);
         let command = self.command.clone();
         let preparation = tokio::task::spawn_blocking(move || macos::prepare(command.as_ref()))
             .await
@@ -546,6 +620,7 @@ impl ComputerSession {
             }
             inner.leave(&id).await;
         }
+        self.publish(&inner);
     }
 
     /// Ends every seat and the helper, for a worker shutting down.
@@ -556,6 +631,7 @@ impl ComputerSession {
             inner.leave(&id).await;
         }
         inner.close();
+        self.publish(&inner);
     }
 
     #[cfg(all(test, unix))]

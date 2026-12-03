@@ -15,7 +15,7 @@ use jian_remote::state::StateFile;
 use jian_remote::transport::WsTransport;
 use jian_remote::worker::{Exit, Timings, Worker, WorkerConfig};
 use tokio::net::{TcpListener, TcpStream};
-use tokio::sync::mpsc;
+use tokio::sync::{mpsc, watch};
 use tokio::task::JoinHandle;
 use tokio_tungstenite::WebSocketStream;
 use tokio_tungstenite::tungstenite::Message;
@@ -181,6 +181,7 @@ pub fn quick_timings() -> Timings {
 pub struct Running {
     pub stop: CancellationToken,
     pub state: StateFile,
+    pub busy: watch::Receiver<usize>,
     handle: JoinHandle<Exit>,
 }
 
@@ -209,10 +210,12 @@ pub fn start_worker(gateway: &str, token: &str, files: FilesConfig) -> Running {
         },
     );
     let stop = CancellationToken::new();
+    let busy = worker.busy();
     let handle = tokio::spawn(worker.run(stop.clone()));
     Running {
         stop,
         state,
+        busy,
         handle,
     }
 }

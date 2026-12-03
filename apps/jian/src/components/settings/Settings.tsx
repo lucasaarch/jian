@@ -14,10 +14,13 @@ export const SettingsContent = ({
   gatewayUrl,
   mode,
   page,
+  thisMachineId = null,
 }: {
   gatewayUrl: string;
   mode: GatewayMode;
   page: string;
+  /** The machine this app is, once it is one. */
+  thisMachineId?: string | null;
 }) =>
   page === 'providers' ? (
     <ProvidersPage gatewayUrl={gatewayUrl} />
@@ -26,9 +29,9 @@ export const SettingsContent = ({
   ) : page === 'mcp' ? (
     <McpPage gatewayUrl={gatewayUrl} mode={mode} />
   ) : page === 'machines' && mode === 'server' ? (
-    <MachinesPage gatewayUrl={gatewayUrl} />
+    <MachinesPage gatewayUrl={gatewayUrl} thisMachineId={thisMachineId} />
   ) : (
-    <GeneralPage />
+    <GeneralPage gatewayUrl={gatewayUrl} />
   );
 
 /** The app's own settings, in the place of the agents and of what is said with them. */

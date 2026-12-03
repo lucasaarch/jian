@@ -3,6 +3,7 @@ import { type LucideIcon, Plug, Settings2, Shapes } from 'lucide-react';
 import { useEffect, useEffectEvent, useState } from 'react';
 import { useHostRuns } from '../hooks/useHostRuns';
 import { useNavigation } from '../hooks/useNavigation';
+import { useThisMachine } from '../hooks/useThisMachine';
 import { useActivity, useLiveThreads, useLooking, useNotices } from '../hooks/useThreads';
 import { contentPlace, whereOf } from '../lib/places';
 import { mac } from '../lib/platform';
@@ -49,6 +50,7 @@ export function AppShell({
   const navigation = useNavigation<string>(initialPlace ?? agents[0]?.id ?? '');
   useNotices(gatewayUrl, navigation.go);
   useHostRuns(gatewayUrl);
+  const thisMachineId = useThisMachine(gatewayUrl, mode === 'server');
   const { root, agentId, part, folderId, page } = whereOf(navigation.place);
   const settingsOpen = root === 'settings';
   const artifactsOpen = root === 'artifacts';
@@ -106,7 +108,14 @@ export function AppShell({
 
   const content = () => {
     if (settingsOpen)
-      return <SettingsContent gatewayUrl={gatewayUrl} mode={mode} page={part ?? 'general'} />;
+      return (
+        <SettingsContent
+          gatewayUrl={gatewayUrl}
+          mode={mode}
+          page={part ?? 'general'}
+          thisMachineId={thisMachineId}
+        />
+      );
     if (pluginsOpen) return <PluginsPage gatewayUrl={gatewayUrl} />;
     if (artifactsOpen && part)
       return (

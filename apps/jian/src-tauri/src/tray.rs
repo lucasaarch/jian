@@ -4,7 +4,6 @@ use std::panic::AssertUnwindSafe;
 use std::sync::mpsc;
 
 use crate::runs::agents_said;
-use keepawake::KeepAwake;
 use tauri::AppHandle;
 use tauri::menu::{Menu, MenuItem, PredefinedMenuItem};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
@@ -82,10 +81,9 @@ fn build(app: &AppHandle, status: &MenuItem<tauri::Wry>) -> tauri::Result<()> {
     Ok(())
 }
 
-/// Says who is at work and, while anybody is, keeps the computer from sleeping by itself. In a
-/// thread of its own: on Windows what keeps it awake belongs to the thread that asked.
+/// Says who is at work. The agents run on the gateway: this computer stays awake only for a task
+/// of its own machine (`machine::awake`).
 fn follow(app: &AppHandle, status: &MenuItem<tauri::Wry>, counts: &mpsc::Receiver<usize>) {
-    let mut awake: Option<KeepAwake> = None;
     let mut before = 0;
     for agents in counts {
         if before == 0 && agents > 0 {
@@ -93,22 +91,5 @@ fn follow(app: &AppHandle, status: &MenuItem<tauri::Wry>, counts: &mpsc::Receive
         }
         before = agents;
         let _ = status.set_text(agents_said(agents));
-        if agents == 0 {
-            awake = None;
-        } else if awake.is_none() {
-            awake = stay_awake();
-        }
     }
-}
-
-fn stay_awake() -> Option<KeepAwake> {
-    let asked = keepawake::Builder::default()
-        .idle(true)
-        .reason("An agent is working")
-        .app_name("Jian")
-        .app_reverse_domain("app.usejian.desktop")
-        .create();
-    asked
-        .inspect_err(|error| tracing::warn!(%error, "the computer may sleep while an agent works"))
-        .ok()
 }

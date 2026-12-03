@@ -227,3 +227,30 @@ export const sessionClear = (): Promise<void> => invoke('session_clear');
 /** Calls back when the session was made or forgotten (`null`). */
 export const onSessionChanged = (changed: (session: Session | null) => void): Promise<() => void> =>
   listen<Session | null>('session_changed', ({ payload }) => changed(payload));
+
+/**
+ * What this computer is to the home: a machine whose worker the host runs, one the panel has to
+ * register under `name`, or none.
+ */
+export type Standing =
+  | { state: 'running'; machineId: string }
+  | { state: 'register'; name: string }
+  | { state: 'off' };
+
+/** The panel has a session on `gatewayUrl`: the host runs as the machine it keeps for it, or asks. */
+export const machineStart = (gatewayUrl: string): Promise<Standing> =>
+  invoke('machine_start', { gatewayUrl });
+
+/** Hands the host the token of the machine the panel issued for this computer. */
+export const machineSet = (issued: {
+  gatewayUrl: string;
+  machineId: string;
+  token: string;
+}): Promise<Standing> => invoke('machine_set', { issued });
+
+/** Stops the worker and forgets its token: the machine to revoke, if this computer was one. */
+export const machineSignOut = (): Promise<string | null> => invoke('machine_sign_out');
+
+/** Calls back when the gateway refused the machine's token. */
+export const onMachineChanged = (changed: (standing: Standing) => void): Promise<() => void> =>
+  listen<Standing>('machine_changed', ({ payload }) => changed(payload));

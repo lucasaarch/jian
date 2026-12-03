@@ -8,7 +8,7 @@ mod session;
 
 use std::time::Duration;
 
-use jian_protocol::machine::{ComputerTask, TaskResult};
+use jian_protocol::machine::{ComputerErrorCode, ComputerTask, TaskResult};
 use tokio_util::sync::CancellationToken;
 
 pub use helper::HelperCommand;
@@ -17,6 +17,7 @@ pub use session::{ComputerSession, SEAT_IDLE};
 
 const TIMED_OUT: &str = "Computer action timed out. It was stopped, and part of it may have reached the screen: take a screenshot before going on.";
 const CANCELLED: &str = "Computer action was cancelled. It was stopped, and part of it may have reached the screen: take a screenshot before going on.";
+const TOOK_BACK: &str = "The person took their computer back.";
 
 /// Runs one action within its time limit. Always answers, so the gateway's task never waits on
 /// its own timeout instead.
@@ -27,10 +28,24 @@ pub async fn run_computer_task(
     cancel: &CancellationToken,
     session: &ComputerSession,
 ) -> TaskResult {
+    // Cancelled, so the gateway stops the run as it does when the person takes the computer back
+    // during an action.
+    if session.taken_back(task) {
+        return TaskResult {
+            exit_code: None,
+            cancelled: true,
+            ..failure(
+                id,
+                &ActionError::refused(TOOK_BACK, ComputerErrorCode::Failed),
+            )
+        };
+    }
+    let taking_back = session.taking_back();
     let outcome = tokio::select! {
         outcome = session.act(task) => Ok(outcome),
         () = tokio::time::sleep(timeout) => Err((TIMED_OUT, true)),
         () = cancel.cancelled() => Err((CANCELLED, false)),
+        () = taking_back.cancelled() => Err((TOOK_BACK, false)),
     };
     match outcome {
         Ok(Ok(done)) => TaskResult {

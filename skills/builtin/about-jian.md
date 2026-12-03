@@ -59,7 +59,8 @@ choose to run your own.
   gives it a new token or disconnects it. It is then the conversation that
   has a machine, and not the agent: the same bot may work in the cloud in one and on the owner's laptop
   in another. In a conversation with the owner alone it may move by itself or ask where something is to
-  be done. The gateway of the desktop app has no other machine than the computer it is on.
+  be done. The desktop app makes the computer it runs on one of the machines of the gateway it signed
+  in to, marked "This computer" in that list; Sign out under Settings, General disconnects it.
 - A conversation is **summarized** between 80% and 85% of what its model reads: the agent says when, at
   a point where nothing is half done, and if it does not it is done at 85%. A person may ask for it
   before. It is the same for every agent and nobody sets another size.
@@ -97,8 +98,8 @@ choose to run your own.
 - The desktop app runs no agents of its own: they work on the gateway it signed in to, the Jian Cloud
   or the owner's server, and go on with their schedules when the app is quit or the computer sleeps.
   Closing the window only hides it, so it can still notify; Quit Jian in the menu bar or tray ends it.
-  Settings, General has Open at login. While an agent works the computer does not go to sleep by
-  itself.
+  Settings, General has Open at login. While an agent's task runs on this computer it does not go to
+  sleep by itself, and half a minute after the last one ends it may again.
 - In the desktop app agents read pages with the system's own browser, WebKit on macOS and Linux and
   WebView2 on Windows. A page it cannot run is tried in the Chrome, Edge, Brave or Chromium that is
   installed. An agent reads pages, and presses, writes, chooses and scrolls in them as a person does.
@@ -120,7 +121,8 @@ choose to run your own.
   this computer in the desktop app, or a connected machine the conversation works on, when that
   machine runs Jian Remote with screen access. A page of the browser shows the same pointer where
   the agent acts. On macOS the person allows Screen Recording and Accessibility under Settings,
-  General, Using this computer. Esc ends what the agent is doing on the screen.
+  Machines, This computer. Esc takes the computer back and ends what the agent is doing on the
+  screen.
 - Commands find what the person's own shell finds; a change to that is in force the second time the
   app is opened after it.
 - While the desktop app is not in front, the system notifies of what an agent leaves there: its answer,

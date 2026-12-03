@@ -11,6 +11,7 @@ use jian_protocol::machine::{
     CLOSE_REPLACED, CLOSE_TOKEN_REVOKED, CLOSE_UNSUPPORTED_PROTOCOL, GatewayMessage, Hello,
     PROTOCOL_VERSION, UiState, WorkerMessage, decode_channel_frame,
 };
+use tokio::sync::watch;
 use tokio_util::sync::CancellationToken;
 
 pub use tasks::Context;
@@ -70,7 +71,8 @@ pub struct WorkerConfig {
     pub files: FilesConfig,
     /// The command that starts the Computer Use helper, where it is built.
     pub helper: Option<HelperCommand>,
-    /// How to update, or nothing when this build cannot.
+    /// How to update, or nothing when this build cannot. Without it the worker does not offer
+    /// `update` to the gateway.
     pub update: Option<UpdateConfig>,
     /// Where the worker records its state.
     pub state: StateFile,
@@ -111,6 +113,7 @@ pub struct Worker {
     timings: Timings,
     version: String,
     system: String,
+    updates: bool,
     nonce: u64,
 }
 
@@ -119,6 +122,7 @@ impl Worker {
     pub fn new(transport: Box<dyn Transport>, config: WorkerConfig) -> Self {
         let (sender, events) = outgoing::channel();
         let computer = Arc::new(ComputerSession::new(config.helper));
+        let updates = config.update.is_some();
         let context = Context {
             files: config.files,
             computer: computer.clone(),
@@ -129,7 +133,7 @@ impl Worker {
         };
         config
             .state
-            .update(|state| state.capabilities = system::capabilities());
+            .update(|state| state.capabilities = system::capabilities(updates));
         Self {
             transport,
             tasks: Tasks::new(context, sender.clone()),
@@ -142,8 +146,20 @@ impl Worker {
             timings: config.timings,
             version: config.version,
             system: system::detect_system(),
+            updates,
             nonce: 0,
         }
+    }
+
+    /// How many tasks are running, of every kind, from start to end: the desktop app keeps the
+    /// computer awake while it is above 0.
+    pub fn busy(&self) -> watch::Receiver<usize> {
+        self.tasks.busy()
+    }
+
+    /// The screen this worker drives, for a host that lets the person take it back.
+    pub fn computer(&self) -> Arc<ComputerSession> {
+        self.computer.clone()
     }
 
     /// Runs until `stop` or an update. Whatever happens to a connection, it connects again.
@@ -297,7 +313,7 @@ impl Worker {
             arch: std::env::consts::ARCH.into(),
             hostname: system::hostname(),
             system: self.system.clone(),
-            capabilities: system::capabilities(),
+            capabilities: system::capabilities(self.updates),
             ui_state,
         })
     }

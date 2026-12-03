@@ -8,7 +8,7 @@ use std::time::{Duration, Instant};
 use jian_protocol::machine::{
     TASK_TIMEOUT_MAX_MS, Task, TaskId, TaskOutput, TaskResult, TaskSpec, WorkerMessage,
 };
-use tokio::sync::Notify;
+use tokio::sync::{Notify, watch};
 use tokio_util::sync::CancellationToken;
 
 use crate::computer::{ComputerSession, run_computer_task};
@@ -44,6 +44,8 @@ pub struct Context {
 
 pub struct Tasks {
     running: Mutex<HashMap<TaskId, CancellationToken>>,
+    /// How many are in `running`, told each time it changes.
+    busy: watch::Sender<usize>,
     /// Results in the order they finished, as the frames that carry them.
     outbox: Mutex<Vec<(TaskId, String)>>,
     /// The update whose acknowledgement lets the worker restart.
@@ -64,12 +66,17 @@ impl Tasks {
     pub fn new(context: Context, events: Sender) -> Arc<Self> {
         Arc::new(Self {
             running: Mutex::default(),
+            busy: watch::Sender::new(0),
             outbox: Mutex::default(),
             update: Mutex::default(),
             restart: Notify::new(),
             context,
             events,
         })
+    }
+
+    pub fn busy(&self) -> watch::Receiver<usize> {
+        self.busy.subscribe()
     }
 
     /// Every unacknowledged result, oldest first, to send after a reconnect.
@@ -126,7 +133,11 @@ impl Tasks {
             return Some(frame);
         }
         let cancel = CancellationToken::new();
-        lock(&self.running).insert(task.id.clone(), cancel.clone());
+        {
+            let mut running = lock(&self.running);
+            running.insert(task.id.clone(), cancel.clone());
+            self.busy.send_replace(running.len());
+        }
         let tasks = self.clone();
         tokio::spawn(async move {
             let started = Instant::now();
@@ -143,7 +154,11 @@ impl Tasks {
             ];
             tasks.context.log.info("Task finished", &fields);
             tasks.context.state.ran(kind, ok, duration_ms);
-            lock(&tasks.running).remove(&task.id);
+            {
+                let mut running = lock(&tasks.running);
+                running.remove(&task.id);
+                tasks.busy.send_replace(running.len());
+            }
             tasks.finish(result).await;
         });
         None

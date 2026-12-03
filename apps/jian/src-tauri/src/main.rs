@@ -3,6 +3,8 @@
 mod browser;
 mod computer;
 mod login;
+mod machine;
+mod machine_commands;
 mod notices;
 #[cfg(unix)]
 mod path;
@@ -55,6 +57,9 @@ fn main() {
             session_commands::session_sign_in,
             session_commands::session_cancel_sign_in,
             session_commands::session_clear,
+            machine_commands::machine_start,
+            machine_commands::machine_set,
+            machine_commands::machine_sign_out,
             computer::computer_allowed,
             computer::computer_ask,
             browser::browser_state,
@@ -86,6 +91,7 @@ fn main() {
             }
 
             app.manage(tray::start(app.handle())?);
+            app.manage(machine_commands::machine(app.handle())?);
             app.manage(std::sync::Mutex::new(runs::Told::default()));
             browser::start(app.handle())?;
             // Its pages live on this thread, the one of the windows. What it gives is kept in the
@@ -114,6 +120,11 @@ fn main() {
                     stop.0.cancel();
                 }
                 jian_webview::end();
+                // The machine stays the home's, its token kept: only its commands end with the app.
+                if let Some(machine) = app.try_state::<machine::Machine>() {
+                    machine.stop();
+                }
+                jian_remote::process::reap_all();
             }
             // The Dock's icon.
             #[cfg(target_os = "macos")]

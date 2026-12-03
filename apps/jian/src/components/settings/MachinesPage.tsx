@@ -1,4 +1,5 @@
 import type { DeviceSummary, MachineSummary } from '@jian/protocol';
+import { useQuery } from '@tanstack/react-query';
 import { KeyRound, Plus, Server, Smartphone, Trash2, Unplug } from 'lucide-react';
 import { useState } from 'react';
 import { messageOf } from '../../hooks/threadKeys';
@@ -8,10 +9,13 @@ import {
   useMachines,
   useRemoveDevice,
 } from '../../hooks/useMachines';
+import { useTauri } from '../../hooks/useTauri';
 import { when } from '../../lib/format';
 import { cameWith } from '../../lib/machines';
+import { askComputer, computerAllowed } from '../../platform/desktop';
 import type { MachineToken } from '../../platform/machinesApi';
 import { ActionMenu } from '../ActionMenu';
+import { Button } from '../Button';
 import { ConfirmDialog } from '../ConfirmDialog';
 import { Page } from '../Page';
 import { hasPlatformLogo, PlatformLogo } from '../PlatformLogo';
@@ -52,6 +56,7 @@ export function MachinesPage({
   const onOpenChange = (open: boolean) => {
     if (!open) setAsking(null);
   };
+  const { platform } = useTauri();
 
   return (
     <Page
@@ -86,6 +91,7 @@ export function MachinesPage({
           </button>
         </Group>
       ) : null}
+      {thisMachineId && platform === 'macos' ? <ThisComputer /> : null}
       {devices?.some(({ revoked }) => !revoked) ? (
         <Group title="Phones">
           {devices
@@ -223,6 +229,54 @@ function Machine({
         />
       </div>
     </Row>
+  );
+}
+
+const permissions = [
+  {
+    permission: 'screen',
+    title: 'Screen Recording',
+    note: 'Your agents see the screen.',
+  },
+  {
+    permission: 'input',
+    title: 'Accessibility',
+    note: 'Your agents move the pointer and type. Press Escape to take your computer back.',
+  },
+] as const;
+
+/** What macOS lets agents do on this computer, and where the person allows it. */
+function ThisComputer() {
+  const { data: allowed } = useQuery({
+    queryKey: ['desktop', 'computerAllowed'],
+    queryFn: computerAllowed,
+    // Allowed in the system's settings, then back to the app.
+    refetchOnWindowFocus: true,
+  });
+
+  return (
+    <Group title="This computer" note="What macOS lets your agents do here.">
+      {permissions.map(({ permission, title, note }) => (
+        <Row key={permission} title={title} note={note}>
+          {allowed?.[permission] ? (
+            <span className="text-[13px] text-good">Allowed</span>
+          ) : (
+            <Button
+              type="button"
+              size="sm"
+              disabled={!allowed}
+              onClick={() =>
+                void askComputer(permission).catch((error: unknown) =>
+                  console.error('macOS was not asked.', error),
+                )
+              }
+            >
+              Allow
+            </Button>
+          )}
+        </Row>
+      ))}
+    </Group>
   );
 }
 

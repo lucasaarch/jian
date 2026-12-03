@@ -1,7 +1,12 @@
-//! The screen of this computer for the agents: the app as its own helper, and what the person allowed
-//! it.
+//! The screen of this computer for the agents: the app as its own helper, what the person allowed
+//! it, and how they take their computer back.
 
+use std::sync::Arc;
+
+use jian_remote::computer::{ComputerSession, HelperCommand};
 use serde::{Deserialize, Serialize};
+use tauri::AppHandle;
+use tokio_util::sync::CancellationToken;
 
 /// What the app is started with to be the helper, and then to say what it is allowed.
 const HELPER: &str = "computer-helper";
@@ -22,6 +27,41 @@ pub fn helps() -> bool {
         jian_computer_use::helper_main(args);
     }
     true
+}
+
+/// The app as the worker's helper.
+pub fn helper() -> Option<HelperCommand> {
+    Some(HelperCommand {
+        program: std::env::current_exe().ok()?,
+        args: vec![HELPER.to_owned()],
+        app: "Jian",
+    })
+}
+
+/// While an agent uses the screen of a worker, until `stop` ends it, Escape anywhere takes the
+/// computer back.
+pub fn watch_screen(
+    app: AppHandle,
+) -> impl Fn(Arc<ComputerSession>, CancellationToken) + Send + Sync + 'static {
+    move |screen, stop| {
+        let app = app.clone();
+        tauri::async_runtime::spawn(async move {
+            let mut uses = screen.uses();
+            loop {
+                let (in_use, over) = tokio::select! {
+                    changed = uses.changed() => {
+                        (changed.is_ok() && *uses.borrow_and_update(), changed.is_err())
+                    }
+                    () = stop.cancelled() => (false, true),
+                };
+                let watched = Arc::clone(&screen);
+                let _ = app.run_on_main_thread(move || native::watch(in_use, watched));
+                if over {
+                    break;
+                }
+            }
+        });
+    }
 }
 
 /// What macOS allows the app. Elsewhere nothing has to be allowed.
@@ -70,9 +110,19 @@ pub fn computer_ask(permission: Permission) {
 
 #[cfg(target_os = "macos")]
 mod native {
-    use jian_computer_use::person::{ask_to_act, ask_to_see, may_act, may_see, show_settings};
+    use std::cell::RefCell;
+    use std::sync::Arc;
+
+    use jian_computer_use::person::{
+        EscapeWatch, ask_to_act, ask_to_see, may_act, may_see, show_settings,
+    };
+    use jian_remote::computer::ComputerSession;
 
     use super::{Allowed, Permission};
+
+    thread_local! {
+        static WATCH: RefCell<Option<EscapeWatch>> = const { RefCell::new(None) };
+    }
 
     pub fn allowed() -> Allowed {
         Allowed {
@@ -91,10 +141,24 @@ mod native {
             Permission::Input => "Privacy_Accessibility",
         });
     }
+
+    /// On the thread of the windows.
+    pub fn watch(in_use: bool, screen: Arc<ComputerSession>) {
+        let Some(mtm) = objc2::MainThreadMarker::new() else {
+            return;
+        };
+        WATCH.with_borrow_mut(|watch| {
+            *watch = in_use.then(|| EscapeWatch::new(mtm, move || screen.take_back()));
+        });
+    }
 }
 
 #[cfg(not(target_os = "macos"))]
 mod native {
+    use std::sync::Arc;
+
+    use jian_remote::computer::ComputerSession;
+
     use super::{Allowed, Permission};
 
     pub fn allowed() -> Allowed {
@@ -105,4 +169,6 @@ mod native {
     }
 
     pub fn ask(_: Permission) {}
+
+    pub fn watch(_: bool, _: Arc<ComputerSession>) {}
 }

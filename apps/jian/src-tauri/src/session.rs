@@ -11,6 +11,7 @@ use std::time::Duration;
 
 use jian_protocol::auth::Me;
 use keyring::Entry;
+use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 use url::{Host, Url};
 
@@ -70,17 +71,34 @@ impl From<&Session> for SessionView {
     }
 }
 
-pub struct Store {
+/// One keychain entry of the app holding a `T` as JSON: the panel's session, or this computer's
+/// machine token.
+pub struct Store<T = Session> {
     entry: Option<Entry>,
-    /// Holds the session where the keychain cannot.
-    memory: Mutex<Option<Session>>,
+    /// Holds the value where the keychain cannot.
+    memory: Mutex<Option<T>>,
 }
 
 impl Store {
     /// The keychain of this system; memory only when it cannot make an entry.
     pub fn open() -> Self {
-        let entry = Entry::new(SERVICE, ENTRY)
-            .inspect_err(|error| tracing::warn!(%error, "no keychain: the session stays in memory"))
+        Self::named(ENTRY)
+    }
+
+    /// The gateway refused the credential with a `401`. Until jian-cloud has a refresh this only
+    /// forgets the session; when it does, this is where the host asks for a new one first.
+    pub fn expired(&self) {
+        self.clear();
+    }
+}
+
+impl<T: Clone + Serialize + DeserializeOwned> Store<T> {
+    /// The app's keychain entry `name`; memory only when it cannot make an entry.
+    pub fn named(name: &str) -> Self {
+        let entry = Entry::new(SERVICE, name)
+            .inspect_err(
+                |error| tracing::warn!(%error, entry = name, "no keychain: kept in memory"),
+            )
             .ok();
         Self::with(entry)
     }
@@ -92,12 +110,12 @@ impl Store {
         }
     }
 
-    pub fn current(&self) -> Option<Session> {
+    pub fn current(&self) -> Option<T> {
         if let Some(entry) = &self.entry {
             match entry.get_password() {
                 Ok(json) => match serde_json::from_str(&json) {
                     Ok(session) => return Some(session),
-                    Err(_) => tracing::warn!("the keychain entry is not a session"),
+                    Err(_) => tracing::warn!("the keychain entry is not what the app wrote"),
                 },
                 Err(keyring::Error::NoEntry) => {}
                 Err(error) => tracing::warn!(%error, "the keychain could not be read"),
@@ -106,22 +124,20 @@ impl Store {
         self.memory.lock().ok()?.clone()
     }
 
-    pub fn set(&self, session: &Session) {
+    pub fn set(&self, value: &T) {
         let kept = self.entry.as_ref().is_some_and(|entry| {
-            serde_json::to_string(session)
-                .map_err(|error| tracing::warn!(%error, "the session could not be written"))
+            serde_json::to_string(value)
+                .map_err(|error| tracing::warn!(%error, "the entry could not be written"))
                 .ok()
                 .is_some_and(|json| {
                     entry
                         .set_password(&json)
-                        .inspect_err(
-                            |error| tracing::warn!(%error, "the keychain refused the session"),
-                        )
+                        .inspect_err(|error| tracing::warn!(%error, "the keychain refused it"))
                         .is_ok()
                 })
         });
         if let Ok(mut memory) = self.memory.lock() {
-            *memory = (!kept).then(|| session.clone());
+            *memory = (!kept).then(|| value.clone());
         }
     }
 
@@ -135,12 +151,6 @@ impl Store {
         if let Ok(mut memory) = self.memory.lock() {
             *memory = None;
         }
-    }
-
-    /// The gateway refused the credential with a `401`. Until jian-cloud has a refresh this only
-    /// forgets the session; when it does, this is where the host asks for a new one first.
-    pub fn expired(&self) {
-        self.clear();
     }
 }
 

@@ -12,8 +12,9 @@ use std::sync::atomic::Ordering;
 use std::time::{Duration, Instant};
 
 use jian_protocol::machine::{
-    CLOSE_REPLACED, FilesAnswer, FilesOp, FilesProblem, ForwardAssignment, ForwardStatus,
-    GatewayMessage, STDOUT_CAP, ShellTask, Task, TaskResult, TaskSpec, WorkerMessage,
+    CAP_SHELL, CAP_UPDATE, CLOSE_REPLACED, ComputerAction, ComputerTask, FilesAnswer, FilesOp,
+    FilesProblem, ForwardAssignment, ForwardStatus, GatewayMessage, STDOUT_CAP, ShellTask, Task,
+    TaskResult, TaskSpec, WorkerMessage,
 };
 use jian_remote::files::FilesConfig;
 use jian_remote::worker::Exit;
@@ -361,4 +362,83 @@ async fn a_task_kind_from_a_newer_gateway_fails_at_once() {
     assert_eq!(done.exit_code, Some(1));
     assert!(done.stderr.contains("teleport"));
     assert_eq!(worker.stop().await, Exit::Stopped);
+}
+
+#[tokio::test]
+async fn an_app_build_does_not_advertise_update() {
+    let mut gateway = Gateway::start().await;
+    // No `UpdateConfig`, as the desktop app builds its worker: it updates with the app.
+    let worker = start_worker(&gateway.url, TOKEN, FilesConfig::default());
+    let mut peer = gateway.next().await;
+    let hello = peer.welcome().await;
+    assert!(hello.capabilities.iter().any(|cap| cap == CAP_SHELL));
+    assert!(!hello.capabilities.iter().any(|cap| cap == CAP_UPDATE));
+    assert_eq!(worker.stop().await, Exit::Stopped);
+}
+
+#[tokio::test]
+async fn the_busy_count_rises_with_a_running_task_and_falls_when_it_ends() {
+    let dir = scratch("busy");
+    std::fs::write(dir.join("notes.txt"), "plain").unwrap();
+    let mut gateway = Gateway::start().await;
+    let worker = start_worker(&gateway.url, TOKEN, FilesConfig::default());
+    let mut busy = worker.busy.clone();
+    let mut peer = gateway.next().await;
+    peer.welcome().await;
+    assert_eq!(
+        *busy.borrow_and_update(),
+        0,
+        "a connected worker with no task"
+    );
+
+    let wait = ComputerTask {
+        action: ComputerAction::Wait,
+        coordinate: None,
+        start_coordinate: None,
+        text: None,
+        key: None,
+        scroll_direction: None,
+        scroll_amount: None,
+        duration: Some(0.5),
+        session: None,
+    };
+    let read = FilesOp::Read {
+        path: dir.join("notes.txt").to_string_lossy().into_owned(),
+        max_bytes: 1000,
+        from_line: None,
+        max_lines: None,
+    };
+    let tasks = [
+        (
+            "shell",
+            TaskSpec::Shell(ShellTask {
+                command: "sleep 0.5".into(),
+                cwd: None,
+                env: BTreeMap::default(),
+            }),
+        ),
+        ("computer", TaskSpec::Computer(wait)),
+        ("files", TaskSpec::Files(read)),
+    ];
+    for (id, spec) in tasks {
+        let quick = matches!(spec, TaskSpec::Files(_));
+        peer.send(&GatewayMessage::Task(Task {
+            id: id.into(),
+            timeout_ms: 5_000,
+            spec,
+        }))
+        .await;
+        if !quick {
+            let running = tokio::time::timeout(WAIT, busy.wait_for(|count| *count == 1));
+            running.await.unwrap().unwrap();
+        }
+        let done = result(&mut peer, id).await;
+        assert_eq!(done.exit_code, Some(0), "{id}: {done:?}");
+        // Counted back down before the result is sent. A files task is over too quickly to be
+        // seen at 1, but it was counted: the count was told again.
+        assert!(!quick || busy.has_changed().unwrap(), "{id} was counted");
+        assert_eq!(*busy.borrow_and_update(), 0, "{id} ended");
+    }
+    assert_eq!(worker.stop().await, Exit::Stopped);
+    let _ = std::fs::remove_dir_all(&dir);
 }

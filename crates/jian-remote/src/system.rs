@@ -151,8 +151,10 @@ pub fn hostname() -> String {
 
 /// What this worker can do here. Computer Use is advertised by OS; whether the screen can be
 /// used is told by `ui_state` and by each action's own answer. A Linux worker with no X display
-/// (a server, a container) has no screen to offer, and says so up front.
-pub fn capabilities() -> Vec<String> {
+/// (a server, a container) has no screen to offer, and says so up front. `update` only from a
+/// build that `updates` itself: the desktop app's worker updates with the app, and the gateway
+/// must not offer to update it.
+pub fn capabilities(updates: bool) -> Vec<String> {
     let computer = if cfg!(target_os = "macos") {
         Some(CAP_COMPUTER_MACOS)
     } else if cfg!(windows) {
@@ -162,9 +164,23 @@ pub fn capabilities() -> Vec<String> {
             .filter(|display| !display.is_empty())
             .map(|_| CAP_COMPUTER_LINUX)
     };
-    [CAP_SHELL, CAP_FILES, CAP_FORWARDS, CAP_UPDATE]
+    [CAP_SHELL, CAP_FILES, CAP_FORWARDS]
         .into_iter()
+        .chain(updates.then_some(CAP_UPDATE))
         .chain(computer)
         .map(String::from)
         .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use jian_protocol::machine::CAP_UPDATE;
+
+    use super::capabilities;
+
+    #[test]
+    fn capabilities_offer_update_only_from_a_build_that_updates_itself() {
+        assert!(capabilities(true).iter().any(|cap| cap == CAP_UPDATE));
+        assert!(!capabilities(false).iter().any(|cap| cap == CAP_UPDATE));
+    }
 }

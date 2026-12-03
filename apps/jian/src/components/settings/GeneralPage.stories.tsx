@@ -8,6 +8,7 @@ import { GeneralPage } from './GeneralPage';
 const meta = {
   title: 'Components/Settings/General Page',
   component: GeneralPage,
+  args: { gatewayUrl: 'https://general.test' },
   parameters: { layout: 'fullscreen' },
   decorators: [
     (Story) => (

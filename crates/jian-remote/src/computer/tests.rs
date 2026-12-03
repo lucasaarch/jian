@@ -173,3 +173,62 @@ async fn a_stuck_action_is_given_up_and_its_helper_killed() {
     .await;
     assert!(result.cancelled && !result.timed_out);
 }
+
+#[tokio::test]
+async fn taking_the_computer_back_cancels_the_next_action_of_each_seat_on_it() {
+    let session = session(SCREEN);
+    let mut uses = session.uses();
+    let (cancel, wait) = (CancellationToken::new(), Duration::from_secs(10));
+    let look = |seat| task(ComputerAction::Screenshot, seat, None);
+    let first = run_computer_task("t1", &look("a"), wait, &cancel, &session).await;
+    assert_eq!(first.exit_code, Some(0));
+    assert!(*uses.borrow_and_update());
+
+    session.take_back();
+    let taken = run_computer_task("t2", &look("a"), wait, &cancel, &session).await;
+    assert!(taken.cancelled && !taken.timed_out);
+    let newcomer = run_computer_task("t3", &look("b"), wait, &cancel, &session).await;
+    assert_eq!(newcomer.exit_code, Some(0));
+
+    for seat in ["a", "b"] {
+        let gone = task(ComputerAction::EndSession, seat, None);
+        run_computer_task("end", &gone, wait, &cancel, &session).await;
+    }
+    assert!(!*uses.borrow_and_update());
+}
+
+#[tokio::test]
+async fn taking_the_computer_back_ends_the_action_under_way() {
+    let pid_file = std::env::temp_dir().join(format!("jian-taken-{}", std::process::id()));
+    let mut session = session(STUCK);
+    if let Some(command) = &mut session.command {
+        command.args.push(pid_file.to_string_lossy().into_owned());
+    }
+    let session = std::sync::Arc::new(session);
+    let screenshot = task(ComputerAction::Screenshot, "a", None);
+    let acting = tokio::spawn({
+        let session = session.clone();
+        async move {
+            let cancel = CancellationToken::new();
+            run_computer_task(
+                "t1",
+                &screenshot,
+                Duration::from_secs(30),
+                &cancel,
+                &session,
+            )
+            .await
+        }
+    });
+    let mut tries = 0;
+    while !pid_file.exists() {
+        tries += 1;
+        assert!(tries < 100, "the helper never got stuck");
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+    let _ = std::fs::remove_file(&pid_file);
+    session.take_back();
+    let result = acting.await.unwrap();
+    assert!(result.cancelled && !result.timed_out);
+    assert!(!session.helper_running().await);
+}

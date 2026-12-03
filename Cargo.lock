@@ -2718,6 +2718,7 @@ dependencies = [
  "keyring",
  "mac-usernotifications",
  "notify-rust",
+ "objc2",
  "reqwest",
  "serde",
  "serde_json",
