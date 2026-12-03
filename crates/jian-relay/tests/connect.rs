@@ -7,7 +7,7 @@ use std::sync::Arc;
 use base64::Engine as _;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use jian_protocol::relay::connect::External;
-use jian_protocol::relay::token::TokenPair;
+use jian_protocol::relay::token::{AccessToken, TokenPair};
 use jian_protocol::relay::{ProviderId, RefusalCode, RelayRefusal};
 use jian_relay::{
     BoxFuture, Clock, Exchange, ExchangeRequest, KeyId, Provider, ProviderApp, ProviderCtx,
@@ -25,7 +25,8 @@ const ORIGIN: &str = "https://home.example";
 const PUBLIC: &str = "https://relay.example";
 
 /// A provider whose answers are written here: the code names the organization the person
-/// proves, `no-proof` proves nothing, and only `rt-good` refreshes.
+/// proves, `no-proof` proves nothing, only `rt-good` refreshes, and every external id but
+/// `unmintable` gets an access token `mint-{id}`.
 struct Scripted;
 
 impl Provider for Scripted {
@@ -89,6 +90,24 @@ impl Provider for Scripted {
             } else {
                 Err(RelayError::RefreshInvalid)
             }
+        })
+    }
+
+    fn mint_access<'a>(
+        &'a self,
+        _ctx: &'a ProviderCtx<'a>,
+        external_id: &'a str,
+    ) -> BoxFuture<'a, Result<AccessToken, RelayError>> {
+        Box::pin(async move {
+            if external_id == "unmintable" {
+                return Err(RelayError::Unsupported {
+                    operation: "minting access tokens",
+                });
+            }
+            Ok(AccessToken {
+                token: format!("mint-{external_id}"),
+                expires_at: 1_800_003_600,
+            })
         })
     }
 
@@ -242,6 +261,15 @@ impl Relay {
             key,
             "/v1/token/scripted/refresh",
             json!({ "refreshToken": token }),
+        )
+        .await
+    }
+
+    async fn access(&self, key: &Secret, tenant: &str, external_id: &str) -> reqwest::Response {
+        self.post(
+            key,
+            "/v1/token/scripted/access",
+            json!({ "tenant": tenant, "externalId": external_id }),
         )
         .await
     }
@@ -562,4 +590,69 @@ async fn refresh_with_an_invalid_token_answers_refresh_invalid_and_stores_nothin
     };
     assert_eq!(handles, 0);
     assert_eq!(relay.bindings(&relay.key_id).await, NONE);
+}
+
+#[tokio::test]
+async fn access_is_minted_only_for_an_external_id_bound_to_the_key_and_tenant() {
+    let relay = Relay::start().await;
+    let handle = relay.sign_in("tenant-a", "org-1", VERIFIER).await;
+    relay.exchange(&relay.key, &handle, VERIFIER).await;
+
+    let minted = relay.access(&relay.key, "tenant-a", "org-1").await;
+    assert_eq!(minted.status(), StatusCode::OK);
+    let token: Value = minted.json().await.unwrap();
+    assert_eq!(token["token"], "mint-org-1");
+    assert_eq!(token["expiresAt"], 1_800_003_600);
+
+    // Another tenant of the same key, another external id, and another key under the same
+    // tenant name: none is bound, so none gets a token.
+    let (_, stranger) = relay.store.issue_key("other", ORIGIN).await.unwrap();
+    for (key, tenant, external_id) in [
+        (&relay.key, "tenant-b", "org-1"),
+        (&relay.key, "tenant-a", "org-2"),
+        (&stranger, "tenant-a", "org-1"),
+    ] {
+        let (status, code) = refusal(relay.access(key, tenant, external_id).await).await;
+        assert_eq!(
+            (status, code),
+            (StatusCode::NOT_FOUND, RefusalCode::NotBound),
+            "{tenant} {external_id}"
+        );
+    }
+    let no_key = relay
+        .access(&Secret::new("jrk_not-a-key"), "tenant-a", "org-1")
+        .await;
+    assert_eq!(no_key.status(), StatusCode::UNAUTHORIZED);
+    let unknown = relay
+        .post(
+            &relay.key,
+            "/v1/token/nowhere/access",
+            json!({ "tenant": "tenant-a", "externalId": "org-1" }),
+        )
+        .await;
+    let (status, code) = refusal(unknown).await;
+    assert_eq!(
+        (status, code),
+        (StatusCode::NOT_FOUND, RefusalCode::UnknownProvider)
+    );
+
+    // Unbound, the external id gets no more tokens.
+    relay.unbind(&relay.key, "tenant-a", "org-1").await;
+    let (status, code) = refusal(relay.access(&relay.key, "tenant-a", "org-1").await).await;
+    assert_eq!(
+        (status, code),
+        (StatusCode::NOT_FOUND, RefusalCode::NotBound)
+    );
+    assert!(!relay.dump().await.contains("mint-org-1"));
+}
+
+#[tokio::test]
+async fn access_from_a_provider_that_mints_nothing_answers_not_implemented() {
+    let relay = Relay::start().await;
+    let handle = relay.sign_in("tenant-a", "unmintable", VERIFIER).await;
+    relay.exchange(&relay.key, &handle, VERIFIER).await;
+
+    let answer = relay.access(&relay.key, "tenant-a", "unmintable").await;
+
+    assert_eq!(answer.status(), StatusCode::NOT_IMPLEMENTED);
 }

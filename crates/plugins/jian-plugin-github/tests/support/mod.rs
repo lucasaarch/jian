@@ -85,7 +85,9 @@ impl Fake {
     }
 }
 
-fn valid_jwt(jwt: &str, app_id: &str) -> bool {
+/// Whether `jwt` is an App JWT signed with the fixture key, naming `app_id`, that lives at most
+/// ten minutes: what GitHub checks.
+pub fn valid_jwt(jwt: &str, app_id: &str) -> bool {
     let parts: Vec<&str> = jwt.split('.').collect();
     let [header, claims, signature] = parts[..] else {
         return false;

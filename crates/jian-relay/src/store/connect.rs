@@ -139,6 +139,28 @@ impl RelayStore {
         Ok(())
     }
 
+    /// Whether `external_id` is bound to this key's tenant: the same external id bound to another
+    /// tenant, or by another key, does not count.
+    pub(crate) async fn is_bound(
+        &self,
+        key: &KeyId,
+        tenant: &str,
+        provider: &ProviderId,
+        external_id: &str,
+    ) -> Result<bool, RelayError> {
+        sqlx::query_scalar(
+            "SELECT EXISTS (SELECT 1 FROM relay.bindings \
+             WHERE key_id = $1 AND tenant = $2 AND provider = $3 AND external_id = $4)",
+        )
+        .bind(key.as_str())
+        .bind(tenant)
+        .bind(provider.as_str())
+        .bind(external_id)
+        .fetch_one(self.pool())
+        .await
+        .map_err(RelayError::query("check a binding"))
+    }
+
     /// Removes the binding of `external_id` to this key's tenant only: the same external id bound
     /// to another tenant, or by another key, stays. `false` when there was none.
     pub(crate) async fn unbind(

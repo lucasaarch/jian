@@ -121,6 +121,7 @@ pub fn router(state: RelayState) -> Router {
             post(crate::connect::unbind),
         )
         .route("/v1/token/{provider}/refresh", post(crate::token::refresh))
+        .route("/v1/token/{provider}/access", post(crate::token::access))
         .with_state(state)
 }
 

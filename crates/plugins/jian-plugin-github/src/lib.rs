@@ -22,11 +22,18 @@
 //!
 //! # Deliveries, items and git
 //!
-//! With `webhooks` a delivery the relay verified reaches [`Plugin::handle`]: it turns it into
+//! With `webhooks` a delivery the relay verified reaches `Plugin::handle`: it turns it into
 //! what an agent is told (`webhook`, `handle`) and, for a pull request that wants a review, asks
 //! the installation's review agent once per head commit (`review`). The plugin also answers the
 //! gateway's other questions about GitHub: what an item is called ([`Plugin::item`]), a review a
 //! person asks for ([`review`]) and the git command a machine runs ([`machine`]).
+//!
+//! # The relay
+//!
+//! With `relay` the crate also carries the relay's side of GitHub, `relay::GithubRelay`: the
+//! install of Jian's one App, the proof that the person can see the installation, and the
+//! installation tokens the relay mints with the App's key. The relay binary turns it on, a
+//! gateway never does.
 
 pub mod account;
 pub mod api;
@@ -41,6 +48,8 @@ pub mod issues;
 pub mod jwt;
 pub mod machine;
 pub mod pulls;
+#[cfg(feature = "relay")]
+pub mod relay;
 pub mod review;
 pub mod token;
 #[cfg(feature = "webhooks")]

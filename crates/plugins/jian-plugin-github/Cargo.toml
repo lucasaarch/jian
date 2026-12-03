@@ -8,11 +8,16 @@ license.workspace = true
 # Deliveries reach the plugin only where the build has externally reachable ingress: the relay
 # verifies them and the gateway hands them to `Plugin::handle`.
 webhooks = ["jian-plugin-api/webhook-routes"]
+# The relay's side of GitHub (`relay::GithubRelay`), for the relay binary only: a gateway never
+# turns it on, so the App's key never reaches a gateway build.
+relay = ["dep:jian-protocol", "dep:jian-relay"]
 
 [dependencies]
 base64.workspace = true
 futures-util.workspace = true
 jian-plugin-api.workspace = true
+jian-protocol = { workspace = true, optional = true }
+jian-relay = { workspace = true, optional = true }
 jiff.workspace = true
 ring.workspace = true
 serde.workspace = true
@@ -22,8 +27,11 @@ url.workspace = true
 
 [dev-dependencies]
 axum.workspace = true
+# The relay's tests (`tests/relay.rs`) run the whole relay on a test database.
+jian-testkit.workspace = true
 reqwest.workspace = true
 rustls.workspace = true
+sqlx.workspace = true
 tokio = { workspace = true, features = ["sync", "time"] }
 
 [lints]
