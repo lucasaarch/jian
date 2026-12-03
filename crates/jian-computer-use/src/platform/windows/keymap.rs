@@ -109,6 +109,9 @@ mod tests {
         let codes: Vec<u16> = held.iter().map(|key| key.code).collect();
         assert_eq!(codes, [0x11, 0x12, 0x10, 0x5B]);
         assert!(held[3].extended);
-        assert!(modifier_keys(parse_chord("t").unwrap().modifiers).is_empty());
+        assert_eq!(
+            modifier_keys(parse_chord("t").unwrap().modifiers),
+            Vec::<VirtualKey>::new()
+        );
     }
 }
