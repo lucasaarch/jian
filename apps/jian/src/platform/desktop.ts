@@ -15,6 +15,19 @@ export const notifies = (): Promise<boolean> => invoke('notifies');
 
 export const setNotifies = (on: boolean): Promise<void> => invoke('set_notifies', { on });
 
+/** Tells the tray how many agents are at work. */
+export const runsWorking = (agents: number): Promise<void> => invoke('runs_working', { agents });
+
+/** Tells the host a run ended, to be notified of if the window is not in front. */
+export const runEnded = (ended: {
+  runId: string;
+  agentId: string;
+  name: string;
+  threadId: string;
+  kind: 'said' | 'asked' | 'failed';
+  text: string;
+}): Promise<void> => invoke('run_ended', ended);
+
 /** What the system lets agents do on this computer's screen: read it, and move and type. */
 export interface ComputerAllowed {
   screen: boolean;

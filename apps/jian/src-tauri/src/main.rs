@@ -6,6 +6,7 @@ mod gateway;
 mod notices;
 #[cfg(unix)]
 mod path;
+mod runs;
 mod tray;
 mod window;
 
@@ -38,7 +39,9 @@ fn main() {
             jian_app::commands::save_download,
             window::drawn,
             notices::notifies,
+            notices::run_ended,
             notices::set_notifies,
+            tray::runs_working,
             computer::computer_allowed,
             computer::computer_ask,
             browser::browser_state,
@@ -70,8 +73,8 @@ fn main() {
             }
 
             let working = Working::default();
-            tray::start(app.handle(), working.watch())?;
-            notices::start(app.handle(), working.ends());
+            app.manage(tray::start(app.handle())?);
+            app.manage(std::sync::Mutex::new(runs::Told::default()));
             browser::start(app.handle())?;
             let pages = app.path().app_cache_dir()?.join("pages");
             let computer = computer::make()?;

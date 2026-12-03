@@ -2,19 +2,18 @@
 
 use std::fs;
 use std::path::PathBuf;
+use std::sync::Mutex;
 
-use jian_server_bin::desktop::{Ended, EndedWatch, Left};
 use serde::Serialize;
-use tauri::{AppHandle, Emitter, Manager};
+use tauri::{AppHandle, Emitter, Manager, State};
 
+use crate::runs::{Left, Told};
 use crate::window;
 
 /// Tells the panel which conversation was asked for.
 const OPEN: &str = "open-thread";
 /// There once the person wants none.
 const OFF: &str = "notifications-off";
-/// The most of what was left that is told, in characters.
-const MAX_CHARS: usize = 180;
 
 /// A conversation of an agent, as the panel is told of one.
 #[derive(Clone, Serialize)]
@@ -24,16 +23,31 @@ struct Place {
     thread_id: String,
 }
 
-/// Tells what runs leave, from now on.
-pub fn start(app: &AppHandle, mut ends: EndedWatch) {
-    let app = app.clone();
-    tauri::async_runtime::spawn(async move {
-        while let Some(ended) = ends.next().await {
-            if wanted(&app) && !in_front(&app) {
-                tauri::async_runtime::spawn(tell(app.clone(), ended));
-            }
-        }
-    });
+/// The panel heard a run end, and says what it left: `kind` is `said`, `asked` or `failed`. Told
+/// only when the person wants notices and does not have the window before them.
+#[tauri::command]
+#[allow(clippy::too_many_arguments)]
+pub fn run_ended(
+    app: AppHandle,
+    told: State<Mutex<Told>>,
+    run_id: String,
+    agent_id: String,
+    name: String,
+    thread_id: String,
+    kind: String,
+    text: String,
+) {
+    let Some(left) = Left::from_panel(&kind, text) else {
+        return;
+    };
+    let Ok(mut told) = told.lock() else { return };
+    if told.should_tell(&run_id, wanted(&app), in_front(&app)) {
+        let place = Place {
+            agent_id,
+            thread_id,
+        };
+        tauri::async_runtime::spawn(tell(app.clone(), place, name, left.said()));
+    }
 }
 
 /// Whether the person has the window before them: what is left there is seen, or marked unread.
@@ -43,41 +57,11 @@ fn in_front(app: &AppHandle) -> bool {
     })
 }
 
-async fn tell(app: AppHandle, ended: Ended) {
-    let text = said(&ended.left);
-    if native::tell(&app, &ended.thread, &ended.name, &text).await {
+async fn tell(app: AppHandle, place: Place, name: String, text: String) {
+    if native::tell(&app, &place.thread_id, &name, &text).await {
         window::show(&app);
-        let place = Place {
-            agent_id: ended.agent,
-            thread_id: ended.thread,
-        };
         let _ = app.emit_to(window::MAIN, OPEN, place);
     }
-}
-
-fn said(left: &Left) -> String {
-    match left {
-        Left::Said(text) | Left::Asked(text) => plain(text),
-        Left::Failed(why) => plain(&format!("It could not go on: {why}")),
-    }
-}
-
-/// Markdown as a line of plain words: a notice shows its marks as they are written.
-fn plain(text: &str) -> String {
-    let mut words: Vec<&str> = Vec::new();
-    for line in text.lines() {
-        let line = line.trim_start_matches(['#', '>', '-', '*', '+', ' ', '\t', '|']);
-        // The fence of some code, and what its language is.
-        if !line.starts_with("```") {
-            words.extend(line.split_whitespace());
-        }
-    }
-    let line = words.join(" ").replace("**", "").replace('`', "");
-    if line.chars().count() <= MAX_CHARS {
-        return line;
-    }
-    let cut: String = line.chars().take(MAX_CHARS).collect();
-    format!("{}…", cut.trim_end())
 }
 
 fn off(app: &AppHandle) -> Option<PathBuf> {
@@ -286,30 +270,4 @@ mod native {
     }
 
     pub fn clear() {}
-}
-
-#[cfg(test)]
-mod tests {
-    use super::{MAX_CHARS, plain, said};
-    use jian_server_bin::desktop::Left;
-
-    #[test]
-    fn what_is_told_has_no_marks_and_is_short() {
-        for (text, told) in [
-            ("It is **done**.", "It is done."),
-            ("# Report\n\n- One\n- Two `x`\n", "Report One Two x"),
-            (
-                "> quoted\n\n```rust\nfn main() {}\n```\nend",
-                "quoted fn main() {} end",
-            ),
-            ("2 * 3 < 7 & a_b", "2 * 3 < 7 & a_b"),
-            ("  \n\t", ""),
-        ] {
-            assert_eq!(plain(text), told, "{text}");
-        }
-        let long = plain(&"palavra é ".repeat(60));
-        assert!(long.ends_with('…') && long.chars().count() <= MAX_CHARS + 1);
-        let failed = said(&Left::Failed("the key was refused".to_owned()));
-        assert_eq!(failed, "It could not go on: the key was refused");
-    }
 }

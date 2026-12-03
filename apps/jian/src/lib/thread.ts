@@ -37,7 +37,7 @@ export function refreshed(held: ThreadData | undefined, read: ThreadData): Threa
   };
 }
 
-export const isActive = ({ state }: RunView) =>
+export const isActive = ({ state }: Pick<RunView, 'state'>) =>
   state === 'queued' || state === 'running' || state === 'waiting';
 
 export const activeRun = ({ runs }: ThreadData) => runs.find(isActive);
