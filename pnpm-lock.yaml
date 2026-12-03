@@ -30,7 +30,7 @@ importers:
         specifier: ^7.0.2
         version: 7.0.2
 
-  apps/desktop-tauri:
+  apps/jian:
     dependencies:
       '@base-ui/react':
         specifier: ^1.8.0

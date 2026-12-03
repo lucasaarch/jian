@@ -12,7 +12,7 @@ fn main() -> Result<(), Box<dyn Error>> {
         .map(PathBuf::from)
         .ok_or_else(|| io::Error::other("Cargo did not provide CARGO_MANIFEST_DIR"))?;
     let workspace_root = manifest_dir.join("../..");
-    let panel_dir = workspace_root.join("apps/desktop-tauri");
+    let panel_dir = workspace_root.join("apps/jian");
 
     for path in [
         workspace_root.join("package.json"),
@@ -28,7 +28,7 @@ fn main() -> Result<(), Box<dyn Error>> {
     }
 
     let status = Command::new("pnpm")
-        .args(["--filter", "@jian/desktop-tauri", "build:web"])
+        .args(["--filter", "@jian/app", "build:web"])
         .current_dir(&workspace_root)
         .status()
         .map_err(|error| {

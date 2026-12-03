@@ -8,8 +8,7 @@ use include_dir::{Dir, include_dir};
 
 use crate::AppState;
 
-static PANEL_ASSETS: Dir<'_> =
-    include_dir!("$CARGO_MANIFEST_DIR/../../apps/desktop-tauri/dist/web");
+static PANEL_ASSETS: Dir<'_> = include_dir!("$CARGO_MANIFEST_DIR/../../apps/jian/dist/web");
 
 pub(crate) fn router() -> Router<AppState> {
     Router::<AppState>::new()

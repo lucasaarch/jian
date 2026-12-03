@@ -420,7 +420,7 @@ This addendum supersedes Tasks A2 and A5 (`set_member_role`, `LastAdmin`, invite
 
 ### Task C1: one home, one view — remove visibility, grants, member participants and the audience
 
-**Scope:** jian-store, jian-runtime, jian-core, jian-server, jian-protocol and the generated TS, plus the desktop-tauri request fields.
+**Scope:** jian-store, jian-runtime, jian-core, jian-server, jian-protocol and the generated TS, plus the apps/jian request fields.
 
 **Remove:**
 - `Visibility` (jian-core `message.rs`), `agents.visibility`, `agent_viewers`, `projects.visibility`, `project_viewers`, `member_grants` and everything in `grants.rs`.
@@ -433,7 +433,7 @@ This addendum supersedes Tasks A2 and A5 (`set_member_role`, `LastAdmin`, invite
   - Route `/v1/artifacts/{id}/visibility`: drop it. Keep `/share`, `/link` and `/password` only for public links.
 - `/v1/grants`, `agents::{grants,give,revoke}`.
 - Protocol types: `GrantRequest`, `GrantsPage`, `GrantSummary`, `ParticipantView`, `ParticipantChange`, `AddParticipantRequest`, and any visibility fields. Regenerate `packages/protocol/src/generated/`.
-- The desktop-tauri `visibility` request fields (`platform/gatewayApi.ts`, `creation/useAgentCreation.tsx`) and the stories that use them.
+- The apps/jian `visibility` request fields (`platform/gatewayApi.ts`, `creation/useAgentCreation.tsx`) and the stories that use them.
 
 **Do not drop tables or columns here.** Stop reading and writing them; C3 drops them.
 
@@ -443,7 +443,7 @@ This addendum supersedes Tasks A2 and A5 (`set_member_role`, `LastAdmin`, invite
 - Keep `jian_testkit::TwoTenants` isolation coverage. Tenant isolation is untouched and must stay proven.
 - New test, `everything_in_a_home_is_visible_to_its_owner_session_and_owner_token`: an agent, a project and a thread created by one principal are listed by the other. Use the gateway integration style.
 
-**Checks:** nextest for every touched crate, clippy `-D warnings` for those crates, `cargo fmt --all`, and the protocol TS regeneration plus its check. In desktop-tauri, run the typecheck and lint scripts from its package.json.
+**Checks:** nextest for every touched crate, clippy `-D warnings` for those crates, `cargo fmt --all`, and the protocol TS regeneration plus its check. In apps/jian, run the typecheck and lint scripts from its package.json.
 
 **Commit:** `refactor: one home, one view — drop visibility, grants and the audience`
 
@@ -469,7 +469,7 @@ The desktop app keeps a discreet "Use your own server" link on its login screen 
 
 ### Task C2: the gateway knows homes, not people
 
-**Scope:** jian-store, jian-auth, jian-server, jian-protocol plus the generated TS, jian-runtime, jian-import, jian-testkit, `bins/jian` (CLI and features), desktop-tauri, the web panel if it signs in, and CI.
+**Scope:** jian-store, jian-auth, jian-server, jian-protocol plus the generated TS, jian-runtime, jian-import, jian-testkit, `bins/jian` (CLI and features), apps/jian, the web panel if it signs in, and CI.
 
 **Add:**
 - jian-store `start_session(&TenantCtx, ttl) -> NewSession`. A session belongs to a home, not to an account. `revoke_sessions(&TenantId) -> Result<u64>` lets the control plane cut every session of a home, for example when it disables a user.
@@ -485,7 +485,7 @@ The desktop app keeps a discreet "Use your own server" link on its login screen 
 - Protocol: the member, role, invite, reset-password and account types, plus `Me.role` and `Me`'s account fields. `Me` describes the home. Regenerate the TS.
 - Cargo features `multi-user`, `email-invitations`, `email-login` and `github-login`, in jian-server, bins/jian and `.github/workflows/rust.yml`.
 - `bins/jian` `users_cli.rs` and its `jian users …` commands. The owner token stays configured as it is today.
-- desktop-tauri `useIsAdmin` and its call sites, plus any account fields it reads from `Me`.
+- apps/jian `useIsAdmin` and its call sites, plus any account fields it reads from `Me`.
 
 **Refactor:**
 - `messages.author_kind 'member'` becomes "the owner wrote it", with no account. Keep the stored value or migrate it in C3; drop `author_account` usage.
@@ -534,7 +534,7 @@ The owner decided that a paired phone (`jd_`) is a client of the tenant, just li
 
 **Doc fixes:**
 - In `revoke_sessions`, say that open sockets close at the next recheck, which is 30 s or less.
-- Remove the stale `apps/desktop-tauri/src/components/settings/McpFlow.tsx:18` comment about `canManage`.
+- Remove the stale `apps/jian/src/components/settings/McpFlow.tsx:18` comment about `canManage`.
 
 **Commit:** `feat(server): a paired phone is a client of the tenant`
 
@@ -621,12 +621,12 @@ The owner decided that a paired phone (`jd_`) is a client of the tenant, just li
 ### Task V1 (jian-cloud): the Jian look
 
 **Sources:**
-- `/Volumes/Data/Developer/Jian/jian/.worktrees/cloud-control-plane/apps/desktop-tauri`: `src/styles.css` tokens, `src/assets/jian.svg`, and the components Button, Card, InputField, Dialog, Picker, Page, AppShell and CopyField.
+- `/Volumes/Data/Developer/Jian/jian/.worktrees/cloud-control-plane/apps/jian`: `src/styles.css` tokens, `src/assets/jian.svg`, and the components Button, Card, InputField, Dialog, Picker, Page, AppShell and CopyField.
 - `/Volumes/Data/Developer/Jian/usejian.app` for brand use: logo lockup, wordmark, favicon and type.
 
 **Do:**
 - Port the dark tokens only (`canvas #000`, `surface #111`, ink, muted, line, hover, accent, good, bad, and glass), set as the root values. There is no light theme and no theme toggle; remove the scaffold's appearance and theme code.
-- Fonts: Playfair Display for hero titles, via `@fontsource/playfair-display`, the same package desktop-tauri uses. Use the same sans stack as desktop-tauri.
+- Fonts: Playfair Display for hero titles, via `@fontsource/playfair-display`, the same package apps/jian uses. Use the same sans stack as apps/jian.
 - Bring over the logo and favicon.
 - Port the core components into `resources/js/components/`. Port them by adapting, not by importing across repos. Keep their structure and class names close to the source so future syncs are easy.
 - Restyle `AppLayout`: a sidebar or top bar with the logo and Overview, Usage, Billing and Account, with the account menu and sign-out. Then restyle every page: Auth (login, confirm link), Overview, Usage, Billing, Account and Connect.

@@ -192,7 +192,7 @@ Order inside G1 is fixed: the mechanism (G1.1, G1.2), then each provider onto it
 - Replace `crates/jian-skills/src/github.rs` with `git.rs` (a generic Git source).
 - Modify: `crates/jian-store/src/skills.rs`, with a new tenant migration `0054_skill_sources.sql`.
 - Modify: `crates/jian-protocol/src/skills.rs`, `crates/jian-server/src/skills.rs`, `crates/jian-server/src/lib.rs` (settings), `bins/jian` flags if any.
-- Modify: `apps/desktop-tauri/src/{lib/skills.ts,components/settings/ImportSkillDialog.tsx,SkillsPage.tsx,SkillReader.tsx}`.
+- Modify: `apps/jian/src/{lib/skills.ts,components/settings/ImportSkillDialog.tsx,SkillsPage.tsx,SkillReader.tsx}`.
 
 **Interfaces:**
 - `jian-skills` produces `pub struct GitSource { pub url: String, pub path: String, pub reference: Option<String> }` and `pub async fn fetch(source: &GitSource, http: …) -> Result<FetchedSkill, SkillsError>`.

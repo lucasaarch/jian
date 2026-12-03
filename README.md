@@ -33,7 +33,7 @@ bins/jian/            The gateway binary
 bins/jian-remote/     Jian Remote: pairs a machine with its gateway and runs what it is sent
 bins/jian-relay/      The OAuth relay service
 crates/               The Rust core: server, runtime, store, LLM, skills, channels, plugins
-apps/desktop-tauri/   The app: the panel (React, Vite) and its Tauri desktop host
+apps/jian/   The app: the panel (React, Vite) and its Tauri desktop host
 packages/protocol/    TypeScript types generated from crates/jian-protocol
 skills/builtin/       The skills every agent starts with
 docs/                 Release notes and the Cloud control plane design

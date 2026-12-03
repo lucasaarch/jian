@@ -68,7 +68,7 @@ export RUST_LOG
 rust-dev: ## Run the Rust gateway and web panel on :4410 with its own Postgres in .jian-dev/
 	@mkdir -p $(RUST_DEV_DIR)
 	@if cargo watch --version >/dev/null 2>&1; then \
-	  exec cargo watch -w Cargo.toml -w Cargo.lock -w crates -w bins -w apps/desktop-tauri/src -w apps/desktop-tauri/index.html -w apps/desktop-tauri/package.json -w apps/desktop-tauri/tsconfig.json -w apps/desktop-tauri/vite.config.ts -w package.json -w pnpm-lock.yaml -w pnpm-workspace.yaml -x 'run -p jian -- --data-dir $(RUST_DEV_DIR)'; \
+	  exec cargo watch -w Cargo.toml -w Cargo.lock -w crates -w bins -w apps/jian/src -w apps/jian/index.html -w apps/jian/package.json -w apps/jian/tsconfig.json -w apps/jian/vite.config.ts -w package.json -w pnpm-lock.yaml -w pnpm-workspace.yaml -x 'run -p jian -- --data-dir $(RUST_DEV_DIR)'; \
 	else \
 	  echo "cargo-watch is not installed, so the gateway will not restart on changes."; \
 	  echo "Install it once with: cargo install cargo-watch --locked"; \
@@ -82,8 +82,8 @@ STORIES_PORT ?= 6016
 
 stories: ## Play the desktop stories in WebKit (macOS): `make stories ONLY=agent-list`; STORIES_PORT runs two at once
 	@mkdir -p target/stories
-	swiftc -O -swift-version 5 apps/desktop-tauri/scripts/stories.swift -o target/stories/run-$(STORIES_PORT)
-	@pnpm --filter @jian/desktop-tauri exec storybook dev --port $(STORIES_PORT) --host 127.0.0.1 --ci --no-open \
+	swiftc -O -swift-version 5 apps/jian/scripts/stories.swift -o target/stories/run-$(STORIES_PORT)
+	@pnpm --filter @jian/app exec storybook dev --port $(STORIES_PORT) --host 127.0.0.1 --ci --no-open \
 	  > target/stories/storybook-$(STORIES_PORT).log 2>&1 & sb=$$!; trap 'kill $$sb; lsof -ti tcp:$(STORIES_PORT) -sTCP:LISTEN | xargs kill 2> /dev/null' EXIT; \
 	for i in $$(seq 90); do curl -sf http://127.0.0.1:$(STORIES_PORT)/index.json > /dev/null && break; sleep 1; done; \
 	STORYBOOK_URL=http://127.0.0.1:$(STORIES_PORT) target/stories/run-$(STORIES_PORT) '$(or $(ONLY),.)'

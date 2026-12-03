@@ -24,10 +24,10 @@ work/
 # The data of `make rust-dev`: its embedded Postgres and password.
 /.jian-dev/
 # Tauri renderer output; Rust builds use the root Cargo target directory.
-apps/desktop-tauri/dist/
-apps/desktop-tauri/storybook-static/
-apps/desktop-tauri/src-tauri/target/
-apps/desktop-tauri/src-tauri/gen/schemas/
+apps/jian/dist/
+apps/jian/storybook-static/
+apps/jian/src-tauri/target/
+apps/jian/src-tauri/gen/schemas/
 
 # Local dev data of `make rust-dev`.
 .jian-dev/

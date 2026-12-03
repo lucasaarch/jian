@@ -7,7 +7,7 @@ Rust gateway with an embedded PostgreSQL, and a React panel hosted by Tauri on t
 ```text
 bins/                 The programs: jian (the gateway), jian-remote, jian-relay
 crates/               The Rust core libraries; its rules are in crates/AGENTS.md
-apps/desktop-tauri/   The panel (React, Vite) and its Tauri desktop host in src-tauri/
+apps/jian/   The panel (React, Vite) and its Tauri desktop host in src-tauri/
 packages/protocol/    TypeScript types generated from crates/jian-protocol
 skills/builtin/       Built-in skills, loaded by jian-skills
 docs/releases/        One note per release; CHANGELOG.md is generated from them

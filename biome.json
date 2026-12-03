@@ -46,7 +46,7 @@
   },
   "overrides": [
     {
-      "includes": ["apps/desktop-tauri/**/*.css"],
+      "includes": ["apps/jian/**/*.css"],
       "css": {
         "parser": {
           "tailwindDirectives": true

@@ -34,8 +34,8 @@ fn main() {
         )
         .manage(window::Drawn::default())
         .invoke_handler(tauri::generate_handler![
-            jian_desktop_tauri::commands::get_platform,
-            jian_desktop_tauri::commands::save_download,
+            jian_app::commands::get_platform,
+            jian_app::commands::save_download,
             window::drawn,
             notices::notifies,
             notices::set_notifies,

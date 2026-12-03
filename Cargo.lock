@@ -2691,6 +2691,28 @@ dependencies = [
 ]
 
 [[package]]
+name = "jian-app"
+version = "0.1.0"
+dependencies = [
+ "jian",
+ "jian-computer-use",
+ "jian-webview",
+ "keepawake",
+ "mac-usernotifications",
+ "notify-rust",
+ "objc2",
+ "serde",
+ "tauri",
+ "tauri-build",
+ "tauri-plugin-autostart",
+ "tauri-plugin-opener",
+ "tauri-plugin-single-instance",
+ "tokio",
+ "tokio-util",
+ "tracing",
+]
+
+[[package]]
 name = "jian-browser"
 version = "0.1.0"
 dependencies = [
@@ -2822,28 +2844,6 @@ name = "jian-core"
 version = "0.1.0"
 dependencies = [
  "jiff 1.0.3",
-]
-
-[[package]]
-name = "jian-desktop-tauri"
-version = "0.1.0"
-dependencies = [
- "jian",
- "jian-computer-use",
- "jian-webview",
- "keepawake",
- "mac-usernotifications",
- "notify-rust",
- "objc2",
- "serde",
- "tauri",
- "tauri-build",
- "tauri-plugin-autostart",
- "tauri-plugin-opener",
- "tauri-plugin-single-instance",
- "tokio",
- "tokio-util",
- "tracing",
 ]
 
 [[package]]
