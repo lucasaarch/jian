@@ -1,12 +1,12 @@
 # The Rust gateway, with its Postgres inside. Build from the repository root:
 #
-#   docker build -f bins/jian/Dockerfile -t jian-gateway .
+#   docker build -f bins/jian-server/Dockerfile -t jian-gateway .
 #
 # The build downloads the Postgres archive that goes into the binary from GitHub, which rate
 # limits anonymous callers. Pass a token as a build secret when the build runs where many do
 # (CI, a shared NAT); it is not stored in the image:
 #
-#   docker build -f bins/jian/Dockerfile --secret id=github_token,env=GITHUB_TOKEN -t jian-gateway .
+#   docker build -f bins/jian-server/Dockerfile --secret id=github_token,env=GITHUB_TOKEN -t jian-gateway .
 #
 # Run it with a volume on /data: the cluster, the unpacked server and the password live there.
 #
@@ -40,8 +40,8 @@ COPY .cargo .cargo
 # the second run, that rebuild would land in the `build` stage on every build.
 RUN --mount=type=secret,id=github_token \
     if [ -f /run/secrets/github_token ]; then GITHUB_TOKEN="$(cat /run/secrets/github_token)"; export GITHUB_TOKEN; fi \
-    && cargo chef cook --release --locked -p jian --recipe-path recipe.json \
-    && cargo chef cook --release --locked -p jian --recipe-path recipe.json
+    && cargo chef cook --release --locked -p jian-server-bin --recipe-path recipe.json \
+    && cargo chef cook --release --locked -p jian-server-bin --recipe-path recipe.json
 
 FROM cook AS build
 # jian-server's build.rs builds the web panel with pnpm, so the build needs Node and the panel's
@@ -54,8 +54,8 @@ COPY apps/jian/package.json apps/jian/package.json
 COPY packages/protocol/package.json packages/protocol/package.json
 RUN pnpm install --frozen-lockfile --ignore-scripts --filter @jian/app...
 COPY . .
-RUN cargo build --release --locked -p jian \
-    && cp target/release/jian /jian
+RUN cargo build --release --locked -p jian-server-bin \
+    && cp target/release/jian-server /jian-server
 
 FROM debian:bookworm-slim
 # tini is PID 1: it forwards SIGTERM to the gateway and reaps the Postgres processes that outlive
@@ -67,12 +67,12 @@ RUN apt-get update \
 # initdb refuses to run as root, so the gateway does not either.
 RUN useradd --system --uid 10001 --home-dir /data --shell /usr/sbin/nologin jian \
     && mkdir /data && chown jian:jian /data
-COPY --from=build /jian /usr/local/bin/jian
+COPY --from=build /jian-server /usr/local/bin/jian-server
 USER jian
 ENV JIAN_DATA_DIR=/data
 VOLUME /data
 EXPOSE 4410
 # Under the 10 s `docker stop` allows: 8 s to drain requests, then the database stops.
 STOPSIGNAL SIGTERM
-ENTRYPOINT ["/usr/bin/tini", "--", "/usr/local/bin/jian"]
+ENTRYPOINT ["/usr/bin/tini", "--", "/usr/local/bin/jian-server"]
 CMD ["--addr", "0.0.0.0:4410"]

@@ -2646,56 +2646,11 @@ dependencies = [
 ]
 
 [[package]]
-name = "jian"
-version = "0.1.0"
-dependencies = [
- "anyhow",
- "axum",
- "base64 0.23.1",
- "clap",
- "directories",
- "futures-util",
- "jian-browser",
- "jian-channel-api",
- "jian-channel-discord",
- "jian-channel-slack",
- "jian-channel-telegram",
- "jian-channel-whatsapp",
- "jian-core",
- "jian-exec",
- "jian-import",
- "jian-llm",
- "jian-plugin-api",
- "jian-plugin-echo",
- "jian-plugin-github",
- "jian-plugin-linear",
- "jian-plugin-mcp",
- "jian-protocol",
- "jian-remote",
- "jian-server",
- "jian-skills",
- "jian-store",
- "jian-testkit",
- "jiff 1.0.3",
- "reqwest",
- "ring",
- "serde_json",
- "tempfile",
- "tokio",
- "tokio-tungstenite",
- "tokio-util",
- "tracing",
- "tracing-subscriber",
- "url",
- "whatsapp-rust",
-]
-
-[[package]]
 name = "jian-app"
 version = "0.1.0"
 dependencies = [
- "jian",
  "jian-computer-use",
+ "jian-server-bin",
  "jian-webview",
  "keepawake",
  "mac-usernotifications",
@@ -3072,7 +3027,7 @@ dependencies = [
 ]
 
 [[package]]
-name = "jian-remote-cli"
+name = "jian-remote-bin"
 version = "0.1.0"
 dependencies = [
  "anyhow",
@@ -3147,6 +3102,51 @@ dependencies = [
  "tracing",
  "url",
  "zip",
+]
+
+[[package]]
+name = "jian-server-bin"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "axum",
+ "base64 0.23.1",
+ "clap",
+ "directories",
+ "futures-util",
+ "jian-browser",
+ "jian-channel-api",
+ "jian-channel-discord",
+ "jian-channel-slack",
+ "jian-channel-telegram",
+ "jian-channel-whatsapp",
+ "jian-core",
+ "jian-exec",
+ "jian-import",
+ "jian-llm",
+ "jian-plugin-api",
+ "jian-plugin-echo",
+ "jian-plugin-github",
+ "jian-plugin-linear",
+ "jian-plugin-mcp",
+ "jian-protocol",
+ "jian-remote",
+ "jian-server",
+ "jian-skills",
+ "jian-store",
+ "jian-testkit",
+ "jiff 1.0.3",
+ "reqwest",
+ "ring",
+ "serde_json",
+ "tempfile",
+ "tokio",
+ "tokio-tungstenite",
+ "tokio-util",
+ "tracing",
+ "tracing-subscriber",
+ "url",
+ "whatsapp-rust",
 ]
 
 [[package]]

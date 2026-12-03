@@ -7,7 +7,7 @@ use super::support::Gateway;
 #[tokio::test]
 async fn no_route_serves_slack_oauth_or_events() {
     let gateway = Gateway::start(
-        jian::channels::registry(None),
+        jian_server_bin::channels::registry(None),
         jian_server::Settings::default(),
     )
     .await;

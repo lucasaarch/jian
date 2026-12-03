@@ -184,8 +184,8 @@ mod tests {
         let empty = tempfile::tempdir().unwrap();
         // Nothing given, and a flag naming a path that is not a file.
         for args in [
-            &["jian"][..],
-            &["jian", "--obscura-path", "/nowhere/obscura"],
+            &["jian-server"][..],
+            &["jian-server", "--obscura-path", "/nowhere/obscura"],
         ] {
             let cli = Cli::parse_from(args);
             assert!(
@@ -207,13 +207,13 @@ mod tests {
             use std::os::unix::fs::PermissionsExt;
             std::fs::set_permissions(&named, std::fs::Permissions::from_mode(0o755)).unwrap();
         }
-        let cli = Cli::parse_from(["jian"]);
+        let cli = Cli::parse_from(["jian-server"]);
         let found = cli
             .browser
             .find_in(dir.path().as_os_str(), &[], NetworkPolicy::AnyNetwork)
             .unwrap();
         assert_eq!(found.browser.engine(), "obscura");
-        let cli = Cli::parse_from(["jian", "--chromium-path", named.to_str().unwrap()]);
+        let cli = Cli::parse_from(["jian-server", "--chromium-path", named.to_str().unwrap()]);
         let found = cli
             .browser
             .find_in(OsStr::new(""), &[], NetworkPolicy::AnyNetwork)

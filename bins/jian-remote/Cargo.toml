@@ -1,5 +1,5 @@
 [package]
-name = "jian-remote-cli"
+name = "jian-remote-bin"
 version.workspace = true
 edition.workspace = true
 description = "Jian Remote: pairs a machine with its gateway, installs the worker as a service and runs it"

@@ -31,7 +31,7 @@ Esta pasta é o pacote de passagem do trabalho do Jian v2. Até 2 dez 2026 ele r
 1. Re-revisão da G2.5 e da G4.1, apagar o v1 (`apps/desktop-tauri` vira `apps/jian`) e o perfil de testes lentos só no CI.
 2. **G4.2, G4.3 e G4.4 em paralelo.** Os adaptadores implementam `jian_relay::Provider` dentro dos crates do provider, atrás de uma feature `relay`. O `jian-relay` nunca nomeia provider.
 3. **G4.5:** o `/v1/link`, com entrega e ack.
-4. **G3.3:** o cliente de relay do gateway, testado contra o relay **real** rodando no mesmo processo (testes em `bins/jian/tests`). A G3.2 (relay falso) e a G4.6 foram canceladas.
+4. **G3.3:** o cliente de relay do gateway, testado contra o relay **real** rodando no mesmo processo (testes em `bins/jian-server/tests`). A G3.2 (relay falso) e a G4.6 foram canceladas.
 5. **G3.4, G3.5 e G3.6 em paralelo:** GitHub, Linear e o canal Slack em modo relay. Chaves e secrets saem do gateway.
 6. **G3.7** (varredura do que sobrou e edições) e **G4.7** (o binário `jian-relay`: TLS com ring, papel de banco próprio e dono do schema `relay`).
 7. **G5.1 a G5.5:** o túnel do celular (`jian-tunnel` com Noise, o splice no relay, o pareamento, as sessões e o teste de ponta a ponta).
@@ -55,7 +55,7 @@ Depois vem o jian-cloud: R1, a tela de chaves do relay, V1 e B12.
 **Falhas conhecidas sob carga** (passam quando rodam sozinhas):
 - `jian-store::embedded` (pg_ctl);
 - `channel_hub` (backoff);
-- `jian::shutdown sigterm…`.
+- `jian-server-bin::shutdown sigterm…`.
 
 **Falha anterior a esta branch:** `jian-webview a_page_that_waits_to_be_drawn_is_read`.
 

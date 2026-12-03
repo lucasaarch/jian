@@ -1,4 +1,4 @@
-//! A gateway on loopback with the channels `bins/jian` builds: embedded Postgres, the real router
+//! A gateway on loopback with the channels `bins/jian-server` builds: embedded Postgres, the real router
 //! and the real hub, with the registry the binary would inject.
 
 use std::net::SocketAddr;
@@ -43,7 +43,7 @@ impl Gateway {
             keeper.ownership(),
             stop.clone(),
             settings,
-            jian_server::Plugins::new(jian::plugins::builtin_plugins()),
+            jian_server::Plugins::new(jian_server_bin::plugins::builtin_plugins()),
         );
         state.channels = ChannelHub::new(
             db.clone(),

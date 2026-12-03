@@ -24,7 +24,7 @@ pub fn take() {
     if std::io::stdin().is_terminal() || std::io::stdout().is_terminal() {
         return;
     }
-    let Ok(folder) = jian::desktop::default_data_dir() else {
+    let Ok(folder) = jian_server_bin::desktop::default_data_dir() else {
         return;
     };
     let file = folder.join(KEPT);

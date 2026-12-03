@@ -3,7 +3,7 @@
 //!
 //! It reads the old data (never writes it), maps what has a table in the core today and records,
 //! per domain, how it went (`platform.imports`, kept by `jian-store`). It has no HTTP, reads no
-//! environment and spawns nothing but the scratch Postgres of a dump: `bins/jian` decides when it
+//! environment and spawns nothing but the scratch Postgres of a dump: `bins/jian-server` decides when it
 //! runs and from where. It does not create a path for the Cloud: there the data of a person
 //! arrives through the account they sign in with.
 //!
@@ -32,7 +32,7 @@
 //! await fs.writeFile('<userData>/gateway/export.sql', await dump.text());
 //! ```
 //!
-//! `jian` looks for that `export.sql` next to the old `database` folder. Producing it is the
+//! `jian-server` looks for that `export.sql` next to the old `database` folder. Producing it is the
 //! desktop migration's job (LUC-94); until then a person can run the snippet by hand.
 //!
 //! # Domains, markers and repeating

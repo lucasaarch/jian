@@ -58,7 +58,7 @@ impl Plugin for Lender {
 }
 
 fn registry() -> PluginRegistry {
-    jian::plugins::builtin_plugins().with(Arc::new(Lender {
+    jian_server_bin::plugins::builtin_plugins().with(Arc::new(Lender {
         tokens: AtomicU32::new(0),
     }))
 }

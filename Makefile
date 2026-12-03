@@ -62,17 +62,17 @@ rust-local: ## The local edition (the desktop app): no channels, extra users, or
 # The Rust gateway on its own embedded Postgres, in .jian-dev/ (git-ignored). A DATABASE_URL in the
 # environment, or `make rust-dev DATABASE_URL=...`, points it at an external one instead.
 RUST_DEV_DIR := $(CURDIR)/.jian-dev
-RUST_LOG ?= info,sqlx=warn,jian=debug,jian_server=debug,jian_store=debug
+RUST_LOG ?= info,sqlx=warn,jian_server_bin=debug,jian_server=debug,jian_store=debug
 export RUST_LOG
 
 rust-dev: ## Run the Rust gateway and web panel on :4410 with its own Postgres in .jian-dev/
 	@mkdir -p $(RUST_DEV_DIR)
 	@if cargo watch --version >/dev/null 2>&1; then \
-	  exec cargo watch -w Cargo.toml -w Cargo.lock -w crates -w bins -w apps/jian/src -w apps/jian/index.html -w apps/jian/package.json -w apps/jian/tsconfig.json -w apps/jian/vite.config.ts -w package.json -w pnpm-lock.yaml -w pnpm-workspace.yaml -x 'run -p jian -- --data-dir $(RUST_DEV_DIR)'; \
+	  exec cargo watch -w Cargo.toml -w Cargo.lock -w crates -w bins -w apps/jian/src -w apps/jian/index.html -w apps/jian/package.json -w apps/jian/tsconfig.json -w apps/jian/vite.config.ts -w package.json -w pnpm-lock.yaml -w pnpm-workspace.yaml -x 'run -p jian-server-bin -- --data-dir $(RUST_DEV_DIR)'; \
 	else \
 	  echo "cargo-watch is not installed, so the gateway will not restart on changes."; \
 	  echo "Install it once with: cargo install cargo-watch --locked"; \
-	  exec cargo run -p jian -- --data-dir $(RUST_DEV_DIR); \
+	  exec cargo run -p jian-server-bin -- --data-dir $(RUST_DEV_DIR); \
 	fi
 
 rust-dev-reset: ## Delete .jian-dev/ (the dev gateway's database), stopping its Postgres first

@@ -1,6 +1,6 @@
 #![allow(clippy::print_stdout)]
 
-//! The gateway runtime shared by the `jian` command and the Tauri desktop host.
+//! The gateway runtime shared by the `jian-server` command and the Tauri desktop host.
 
 pub mod browser_flags;
 #[cfg(feature = "channels")]

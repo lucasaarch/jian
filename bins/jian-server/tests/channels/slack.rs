@@ -7,9 +7,9 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 use axum::routing::post;
 use axum::{Json, Router};
-use jian::channels::registry;
 use jian_channel_slack::SlackConfig;
 use jian_server::{CHANNEL_WEBHOOK_KIND, PublicUrl, Settings};
+use jian_server_bin::channels::registry;
 use jian_store::ChannelAccountId;
 use reqwest::Method;
 use serde_json::{Value, json};

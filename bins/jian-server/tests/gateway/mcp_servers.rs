@@ -10,7 +10,7 @@ use super::support::{Gateway, http_request, start_with_registry};
 
 /// The gateway with the plugins the binary builds, as the edition it was built as.
 async fn start(settings: jian_server::Settings) -> (Gateway, jian_testkit::TwoTenants) {
-    start_with_registry(settings, jian::plugins::builtin_plugins()).await
+    start_with_registry(settings, jian_server_bin::plugins::builtin_plugins()).await
 }
 
 const KEY: &str = "Bearer sk-synthetic-header-value";

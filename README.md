@@ -29,7 +29,7 @@ One binary, built three ways. An edition is only a sum of capabilities (the feat
 ## Repository
 
 ```text
-bins/jian/            The gateway binary
+bins/jian-server/            The gateway binary
 bins/jian-remote/     Jian Remote: pairs a machine with its gateway and runs what it is sent
 bins/jian-relay/      The OAuth relay service
 crates/               The Rust core: server, runtime, store, LLM, skills, channels, plugins
@@ -52,8 +52,8 @@ make install
 make rust-dev
 ```
 
-`make rust-dev` builds `bins/jian` and starts it on `127.0.0.1:4410`, with its data, Postgres and
-master key in `.jian-dev/`. [bins/jian/README.md](bins/jian/README.md) covers the master key, the
+`make rust-dev` builds `bins/jian-server` and starts it on `127.0.0.1:4410`, with its data, Postgres and
+master key in `.jian-dev/`. [bins/jian-server/README.md](bins/jian-server/README.md) covers the master key, the
 tokens and resetting that data. `make rust-check` runs the format, lint and tests of the Rust
 workspace.
 

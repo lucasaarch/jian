@@ -1,8 +1,14 @@
 [package]
-name = "jian"
+name = "jian-server-bin"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
+
+[[bin]]
+name = "jian-server"
+path = "src/main.rs"
+# Its docs would land on the path of the `jian-server` library.
+doc = false
 
 [features]
 # What this build is: an edition, which is only a sum of capabilities (see `jian-server`'s

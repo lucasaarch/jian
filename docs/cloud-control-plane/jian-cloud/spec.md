@@ -21,7 +21,7 @@ self-hosted e na Cloud".
 ## 2. Decisões já tomadas (pelo dono)
 
 1. **Control plane puro.** Nenhuma tela do gateway (chat, agentes, memórias) neste app.
-2. **Gateway compartilhado multi-tenant.** Instâncias de `bins/jian` com `--no-default-features
+2. **Gateway compartilhado multi-tenant.** Instâncias de `bins/jian-server` com `--no-default-features
    --features cloud` (capability `multi-tenant`) servem todos os clientes. Um workspace é um tenant
    (`platform.tenants`, um schema Postgres por tenant).
 3. **BYOK por padrão.** O cliente pluga a própria chave/login de provedor de modelo; a Cloud não

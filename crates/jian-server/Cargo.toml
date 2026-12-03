@@ -16,7 +16,7 @@ web-panel = ["dep:include_dir", "dep:mime_guess"]
 plugin-webhooks = ["jian-plugin-api/webhook-routes"]
 channel-webhooks = ["channels"]
 multi-tenant = []
-# The gateway harness (`testing`) that this crate's own tests and the tests of `jian`, which
+# The gateway harness (`testing`) that this crate's own tests and the tests of `jian-server-bin`, which
 # composes the real plugins and channels, both run on. It is a feature of this crate so its
 # `cfg(feature = ..)` follows this crate's features, whoever includes it.
 test-support = [

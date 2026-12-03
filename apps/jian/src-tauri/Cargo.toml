@@ -10,7 +10,7 @@ build = "build.rs"
 tauri-build.workspace = true
 
 [dependencies]
-jian = { workspace = true, features = ["local"] }
+jian-server-bin = { workspace = true, features = ["local"] }
 jian-computer-use.workspace = true
 jian-webview.workspace = true
 keepawake.workspace = true

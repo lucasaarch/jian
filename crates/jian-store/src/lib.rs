@@ -91,7 +91,7 @@
 //! the database holds ciphertext and wrapped keys, nothing readable. Rotating the master key
 //! ([`Database::rotate_master_keys`]) rewraps the data keys and leaves every secret as it is.
 //!
-//! The library reads no environment. The `jian` binary builds a [`secrets::LocalKeyring`] from
+//! The library reads no environment. The `jian-server` binary builds a [`secrets::LocalKeyring`] from
 //! `JIAN_MASTER_KEYS` (JSON of key ids to base64 keys) with `JIAN_ACTIVE_KEY_ID`, or from
 //! `JIAN_MASTER_KEY` (one base64 key, id `local`), and when neither is set from `master.key` in
 //! the data directory, generated on the first start (mode 0600 on Unix). A tenant made before

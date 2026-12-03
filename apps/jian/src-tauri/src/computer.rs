@@ -3,7 +3,7 @@
 
 use std::sync::Arc;
 
-use jian::desktop::{Computer, HelperCommand};
+use jian_server_bin::desktop::{Computer, HelperCommand};
 use serde::{Deserialize, Serialize};
 use tauri::AppHandle;
 
@@ -98,10 +98,10 @@ mod native {
     use std::cell::RefCell;
     use std::sync::Arc;
 
-    use jian::desktop::Computer;
     use jian_computer_use::person::{
         EscapeWatch, ask_to_act, ask_to_see, may_act, may_see, show_settings,
     };
+    use jian_server_bin::desktop::Computer;
 
     use super::{Allowed, Permission};
 
@@ -142,7 +142,7 @@ mod native {
 mod native {
     use std::sync::Arc;
 
-    use jian::desktop::Computer;
+    use jian_server_bin::desktop::Computer;
 
     use super::{Allowed, Permission};
 

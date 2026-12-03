@@ -60,7 +60,7 @@ fn sigterm_drains_stops_postgres_and_exits_zero() {
     let dir = tempfile::tempdir_in(env!("CARGO_TARGET_TMPDIR")).unwrap();
     let port = free_port();
     let mut gateway = Gateway(
-        Command::new(env!("CARGO_BIN_EXE_jian"))
+        Command::new(env!("CARGO_BIN_EXE_jian-server"))
             .args(["--addr", &format!("127.0.0.1:{port}")])
             .arg("--data-dir")
             .arg(dir.path())

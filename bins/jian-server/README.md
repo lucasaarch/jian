@@ -1,4 +1,4 @@
-# jian (Rust gateway)
+# jian-server (Rust gateway)
 
 The Jian gateway as one binary, with its own Postgres 18 inside. It serves `GET /health`,
 `GET /v1/me`, the home's routes and two WebSockets, behind bearer tokens.
@@ -9,7 +9,7 @@ The Jian gateway as one binary, with its own Postgres 18 inside. It serves `GET 
 make rust-dev
 ```
 
-It builds `bins/jian`, starts it on `127.0.0.1:4410` and prints the routes it serves. The first
+It builds `bins/jian-server`, starts it on `127.0.0.1:4410` and prints the routes it serves. The first
 start unpacks Postgres and creates the cluster, so it takes longer than the next ones.
 
 - **Data** lives in `.jian-dev/` at the repository root (git-ignored): `pgdata/` is the cluster,
@@ -18,7 +18,7 @@ start unpacks Postgres and creates the cluster, so it takes longer than the next
 - **Restart on change**: with [`cargo-watch`](https://crates.io/crates/cargo-watch) installed
   (`cargo install cargo-watch --locked`) the gateway rebuilds and restarts when `crates/`,
   `bins/` or a manifest changes. Without it, `make rust-dev` says so and runs plain `cargo run`.
-- **Logs** follow `RUST_LOG`, `info,sqlx=warn,jian=debug,jian_server=debug,jian_store=debug` by default:
+- **Logs** follow `RUST_LOG`, `info,sqlx=warn,jian_server_bin=debug,jian_server=debug,jian_store=debug` by default:
   `RUST_LOG=trace make rust-dev`.
 - **Reset**: `make rust-dev-reset` stops the Postgres of `.jian-dev/` if it is up and deletes
   that directory, nothing else.
@@ -80,7 +80,7 @@ it must. A session acts as the owner, like the owner token.
 
 ## Cargo capabilities
 
-`jian` profiles compose capabilities; `public-url` is configuration, not a Cargo feature. The
+`jian-server` profiles compose capabilities; `public-url` is configuration, not a Cargo feature. The
 local profile includes `mcp-http` and `mcp-stdio`, but not channels, public artifact links, the
 GitHub App, or webhook ingress. Server profiles add these
 capabilities explicitly:
@@ -161,7 +161,7 @@ instance that takes all 1024 slots when it starts, in one statement; the log say
 
   ```bash
   JIAN_API_TOKEN=$(cat .jian-dev/owner.token) JIAN_MASTER_KEY=$(cat .jian-dev/master.key) \
-    cargo run -p jian -- --addr 127.0.0.1:4411 --data-dir .jian-dev-2 \
+    cargo run -p jian-server-bin -- --addr 127.0.0.1:4411 --data-dir .jian-dev-2 \
     --database-url postgres://postgres:$(cat .jian-dev/password)@127.0.0.1:<port>/postgres
   ```
 
@@ -211,7 +211,7 @@ have an example. Until a domain has one, the binary registers a single `debug.lo
 line of `.jian-dev/pgdata/postmaster.pid`) and read the gateway's log:
 
 ```bash
-cargo run -p jian -- --data-dir .jian-dev jobs enqueue-test --message hello --work-ms 3000 \
+cargo run -p jian-server-bin -- --data-dir .jian-dev jobs enqueue-test --message hello --work-ms 3000 \
   --database-url postgres://postgres:$(cat .jian-dev/password)@127.0.0.1:<port>/postgres
 # enqueued job 0b0e...
 # gateway log: debug job started ... debug job finished
@@ -235,5 +235,5 @@ to create roles (`CREATEROLE`) and own the database, because each tenant gets a 
 A `DATABASE_URL` already exported in your shell is used the same way.
 
 ```bash
-cargo run -p jian -- --addr 127.0.0.1:9000 --data-dir ./my-data
+cargo run -p jian-server-bin -- --addr 127.0.0.1:9000 --data-dir ./my-data
 ```

@@ -31,7 +31,7 @@ Failure modes the spec implies that no phase's happy path covers, most likely fi
 
 
 ## Owner rule (2026-12-02): no provider leaks — binding on every task and every review
-- Generic crates (jian-plugin-api, jian-channel-api, jian-server, jian-store, jian-runtime, jian-protocol + packages/protocol, jian-core, jian-testkit, jian-exec, jian-skills, jian-remote, jian-import) never name an integration provider (GitHub, Linear, Slack, Telegram, WhatsApp, Discord, …) nor model a provider concept (pull request, repo, issue, commit, branch, installation, team key, owner/repo) — in code, types, tables, routes, docs, tests or examples. Provider code lives in its plugin/channel crate; `bins/jian` may name them only to wire them. Model providers belong in jian-llm.
+- Generic crates (jian-plugin-api, jian-channel-api, jian-server, jian-store, jian-runtime, jian-protocol + packages/protocol, jian-core, jian-testkit, jian-exec, jian-skills, jian-remote, jian-import) never name an integration provider (GitHub, Linear, Slack, Telegram, WhatsApp, Discord, …) nor model a provider concept (pull request, repo, issue, commit, branch, installation, team key, owner/repo) — in code, types, tables, routes, docs, tests or examples. Provider code lives in its plugin/channel crate; `bins/jian-server` may name them only to wire them. Model providers belong in jian-llm.
 - Every implementer runs a provider-vocabulary grep over the generic crates it touched and pastes the output; every reviewer checks it and treats a new leak as Important.
 
 ---
@@ -61,7 +61,7 @@ The rule is in Global Constraints, under "no provider leaks". The audit found ab
 
 - **Tests (every task).** Generic crates' tests use stub, echo or fake plugins and channels only.
   - A provider's behaviour tests go in its plugin or channel crate.
-  - End-to-end tests that need the real server plus a real provider go in `bins/jian/tests`. `bins/jian` is the composition root, the only crate allowed to name both.
+  - End-to-end tests that need the real server plus a real provider go in `bins/jian-server/tests`. `bins/jian-server` is the composition root, the only crate allowed to name both.
 - **G1.5 (in flight).**
   - `plugin_items.rs` imports no plugin crate.
   - Installation tokens are minted in the plugin.
@@ -73,7 +73,7 @@ The rule is in Global Constraints, under "no provider leaks". The audit found ab
   - Linear connects only through the generic connect flow and generic items.
   - `start` is an item action.
 - **G1.7 (registry).**
-  - `jian-server` takes the plugin registry injected from `bins/jian`. The server's Cargo.toml has no plugin or channel crate dependency.
+  - `jian-server` takes the plugin registry injected from `bins/jian-server`. The server's Cargo.toml has no plugin or channel crate dependency.
   - `MCP_ID` naming in the server goes. The MCP-specific create route becomes plugin-declared connect settings, or stays only if it is generic.
   - Per-provider unique account-name indexes become a plugin-declared `unique_account_names` flag.
 - **G1.8 (channels).**

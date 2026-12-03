@@ -21,13 +21,13 @@ use axum::response::Response;
 use axum::routing::post;
 use base64::Engine;
 use futures_util::future::BoxFuture;
-use jian::plugins::builtin_plugins;
 use jian_core::{MessagePart, MessageParts, ProviderKind, ThreadKind};
 use jian_exec::LocalExecutor;
 use jian_llm::{EventStream, LlmError, Provider, Request as LlmRequest};
 use jian_server::{
     AgentRunner, JobContext, JobHandler, MemoryEventBus, Model, ModelSource, Plugins, RUN_KIND,
 };
+use jian_server_bin::plugins::builtin_plugins;
 use jian_store::secrets::Secret;
 use jian_store::{
     AgentId, AgentModel, ConnectorScope, Database, DatabaseSource, NewAgent, NewConnectorAccount,

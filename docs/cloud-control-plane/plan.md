@@ -112,7 +112,7 @@ Order inside G1 is fixed: the mechanism (G1.1, G1.2), then each provider onto it
 
 **Files:**
 - Create: `crates/jian-server/src/plugin_webhook.rs`
-- Modify: `crates/jian-server/src/{lib.rs,public_url.rs,plugins.rs}`, `crates/jian-server/Cargo.toml`, `bins/jian/Cargo.toml`, `bins/jian/src/desktop.rs`, `crates/jian-testkit/src/coverage.rs`
+- Modify: `crates/jian-server/src/{lib.rs,public_url.rs,plugins.rs}`, `crates/jian-server/Cargo.toml`, `bins/jian-server/Cargo.toml`, `bins/jian-server/src/desktop.rs`, `crates/jian-testkit/src/coverage.rs`
 - Delete: `crates/jian-server/src/{github_webhook.rs,linear_webhook.rs}` and routes `/v1/public/github/webhook/{tenant}`, `/v1/public/linear/webhook/{tenant}` (their `ROUTES`, `ROUTE_TESTS`, tests and `PublicUrl::{github_webhook,linear_webhook}`)
 - Test: `crates/jian-server/tests/gateway/plugin_webhook.rs` (replaces `github_webhook.rs`, `linear_webhook.rs` and their `JOB_KINDS` entries)
 
@@ -121,7 +121,7 @@ Order inside G1 is fixed: the mechanism (G1.1, G1.2), then each provider onto it
 - Produces: `pub const PLUGIN_WEBHOOK_KIND: &str = "plugin.webhook"`; `pub struct Delivery { pub plugin: String, pub headers: Vec<(String, String)>, pub body: Vec<u8> }`; `pub async fn deliver(db: &Database, tenant: &TenantId, delivery: Delivery) -> Result<Delivered, DeliverError>` where `Delivered { queued: usize }` (accounts matched by `config["externalId"] == plugin.external_id(..)`); `pub struct PluginWebhookHandler` implementing `JobHandler`, which builds the `AccountContext` and calls `Plugin::handle`. One job per matching account, idempotency key `"{plugin}:{delivery_id}:{account_id}"`. The server features `github-app` and `linear-webhooks` become one capability `plugin-webhooks` (editions self-hosted and cloud; not local), in both `Cargo.toml` files.
 
 - [ ] **Step 1: Write failing tests:** `a_delivery_queues_one_job_per_matching_account` (two accounts with the same `externalId`, one other), `redelivery_queues_nothing_new` (same delivery twice → 1 job per account), `a_delivery_for_no_account_queues_nothing`, `a_job_runs_as_its_own_tenant` (the `JOB_KINDS` proof for `plugin.webhook`), using a stub plugin registered in the test.
-- [ ] **Step 2: Implement** `deliver` and the handler; replace the two `JOB_KINDS` entries with `("plugin.webhook", "jian-server/tests/gateway/plugin_webhook.rs: a_job_runs_as_its_own_tenant")`; register the one handler in `bins/jian/src/desktop.rs`.
+- [ ] **Step 2: Implement** `deliver` and the handler; replace the two `JOB_KINDS` entries with `("plugin.webhook", "jian-server/tests/gateway/plugin_webhook.rs: a_job_runs_as_its_own_tenant")`; register the one handler in `bins/jian-server/src/desktop.rs`.
 - [ ] **Step 3: Gate** (all three feature sets: the capability rename is the risk); **commit** `refactor(server): one plugin.webhook job instead of per-provider routes`. GitHub and Linear are not delivered until G1.5/G1.6 re-implement their `handle`; the old webhook tests are removed in this commit.
 
 ### Task G1.5: GitHub leaves the server
@@ -170,8 +170,8 @@ Order inside G1 is fixed: the mechanism (G1.1, G1.2), then each provider onto it
 ### Task G1.8: Slack leaves the server; channel connect is generic
 
 **Files:**
-- Delete: `crates/jian-server/src/slack.rs`, `bins/jian/src/slack_flags.rs`, `crates/channels/jian-channel-slack/src/{socket.rs,signature.rs}`, `JIAN_SLACK_CLIENT_ID|SECRET|SIGNING_SECRET|APP_TOKEN|REDIRECT_URI`, features `slack-events-api`, routes `/v1/channels/{id}/slack/install`, `/v1/slack/oauth/callback`, `/v1/public/slack/events`, `SLACK_EVENT_KIND`, `PublicUrl::{slack_events,slack_oauth_callback}`
-- Modify: `crates/channels/jian-channel-api/src/lib.rs` (+ new `connect.rs`), `crates/channels/jian-channel-slack/src/{lib.rs,oauth.rs,channel.rs}`, `crates/jian-server/src/channel_routes.rs`, `bins/jian/src/{main.rs,desktop.rs}`
+- Delete: `crates/jian-server/src/slack.rs`, `bins/jian-server/src/slack_flags.rs`, `crates/channels/jian-channel-slack/src/{socket.rs,signature.rs}`, `JIAN_SLACK_CLIENT_ID|SECRET|SIGNING_SECRET|APP_TOKEN|REDIRECT_URI`, features `slack-events-api`, routes `/v1/channels/{id}/slack/install`, `/v1/slack/oauth/callback`, `/v1/public/slack/events`, `SLACK_EVENT_KIND`, `PublicUrl::{slack_events,slack_oauth_callback}`
+- Modify: `crates/channels/jian-channel-api/src/lib.rs` (+ new `connect.rs`), `crates/channels/jian-channel-slack/src/{lib.rs,oauth.rs,channel.rs}`, `crates/jian-server/src/channel_routes.rs`, `bins/jian-server/src/{main.rs,desktop.rs}`
 - Test: `crates/channels/jian-channel-api/tests/connect.rs`, `crates/jian-server/tests/gateway/{channels.rs,slack.rs}`
 
 **Interfaces:**
@@ -181,7 +181,7 @@ Order inside G1 is fixed: the mechanism (G1.1, G1.2), then each provider onto it
 
 - [ ] **Step 1: Write failing tests:** channel-api `a_channel_without_connect_answers_unsupported`; gateway `connect_for_slack_answers_relay_not_configured` (503, `not_configured`), `connect_is_owner_only`, `no_route_serves_slack_oauth_or_events` (404 on the three removed paths).
 - [ ] **Step 2: Implement** the trait, the two routes, the deletions; `editions.rs` `CAPABILITY_ROUTES` loses the Slack and per-provider webhook rows.
-- [ ] **Step 3: Gate**; `rg -n "slack" crates/jian-server/src bins/jian/src` hits nothing but generic channel code. **Commit** `refactor(channels): Slack leaves the server, channel connect is generic`.
+- [ ] **Step 3: Gate**; `rg -n "slack" crates/jian-server/src bins/jian-server/src` hits nothing but generic channel code. **Commit** `refactor(channels): Slack leaves the server, channel connect is generic`.
 
 ---
 
@@ -191,7 +191,7 @@ Order inside G1 is fixed: the mechanism (G1.1, G1.2), then each provider onto it
 - Modify: `crates/jian-skills/src/{lib.rs,parse.rs}`.
 - Replace `crates/jian-skills/src/github.rs` with `git.rs` (a generic Git source).
 - Modify: `crates/jian-store/src/skills.rs`, with a new tenant migration `0054_skill_sources.sql`.
-- Modify: `crates/jian-protocol/src/skills.rs`, `crates/jian-server/src/skills.rs`, `crates/jian-server/src/lib.rs` (settings), `bins/jian` flags if any.
+- Modify: `crates/jian-protocol/src/skills.rs`, `crates/jian-server/src/skills.rs`, `crates/jian-server/src/lib.rs` (settings), `bins/jian-server` flags if any.
 - Modify: `apps/jian/src/{lib/skills.ts,components/settings/ImportSkillDialog.tsx,SkillsPage.tsx,SkillReader.tsx}`.
 
 **Interfaces:**
@@ -300,7 +300,7 @@ Remaining one-offs (`attachments`, `memories`, `objectives`, `subagents`, `summa
   - `a_declared_keyword_finds_the_tool`.
   - `the_runtime_has_no_synonyms_of_its_own`: a query word with no declared keyword matches only literally.
   - The `catalog_tests` fixtures use truly neutral vocabulary, not renamed code-host shapes, and declare their own keywords.
-  - The real-plugin search expectations move to the plugin crates' tests, or to `bins/jian/tests`.
+  - The real-plugin search expectations move to the plugin crates' tests, or to `bins/jian-server/tests`.
 - [ ] **Step 2:** Implement. Run the standard gate and the leak grep, `rg -in "pull|issue|ticket|github|linear" crates/jian-runtime/src`, which must find nothing.
 - [ ] **Step 3: Commit.** `refactor(runtime): tools declare their search keywords`.
 
@@ -340,7 +340,7 @@ Remaining one-offs (`attachments`, `memories`, `objectives`, `subagents`, `summa
 
 **Files:**
 - Create: `crates/jian-server/src/relay.rs` + `relay/{client.rs,link.rs,ingress.rs}`
-- Modify: `crates/jian-server/src/{lib.rs,plugin_host.rs}` (`AppState.relay: Option<RelayConfig>`), `crates/plugins/jian-plugin-api/src/{host.rs,plugin.rs}` (relay door), `bins/jian/src/{main.rs,desktop.rs}` (flags), `crates/jian-server/Cargo.toml` + `bins/jian/Cargo.toml` (capability `relay` in self-hosted and cloud, not local)
+- Modify: `crates/jian-server/src/{lib.rs,plugin_host.rs}` (`AppState.relay: Option<RelayConfig>`), `crates/plugins/jian-plugin-api/src/{host.rs,plugin.rs}` (relay door), `bins/jian-server/src/{main.rs,desktop.rs}` (flags), `crates/jian-server/Cargo.toml` + `bins/jian-server/Cargo.toml` (capability `relay` in self-hosted and cloud, not local)
 - Test: `crates/jian-server/tests/relay_link.rs`, `crates/jian-server/tests/gateway/relay.rs`
 
 **Interfaces:**
@@ -350,7 +350,7 @@ Remaining one-offs (`attachments`, `memories`, `objectives`, `subagents`, `summa
 
 - [ ] **Step 1: Write failing tests.** `relay_link.rs`: `an_event_is_acked_only_after_its_job_is_queued`, `a_redelivered_event_queues_nothing_new`, `an_event_for_a_tenant_this_database_does_not_hold_is_acked_and_dropped`, `the_link_reconnects_after_the_relay_drops_it`, `a_malformed_frame_closes_the_link_and_it_reconnects`. `gateway/relay.rs`: `connect_without_relay_config_is_503_not_configured_and_the_gateway_boots`.
 - [ ] **Step 2: Run** and see them fail.
-- [ ] **Step 3: Implement** client, link loop and ingress; wire `bins/jian` flags `--relay-url` / `--relay-key` (hidden env value, like the removed Slack flags); spawn `run_link` next to the job runner and cancel it in the drain.
+- [ ] **Step 3: Implement** client, link loop and ingress; wire `bins/jian-server` flags `--relay-url` / `--relay-key` (hidden env value, like the removed Slack flags); spawn `run_link` next to the job runner and cancel it in the drain.
 - [ ] **Step 4: Gate** (three feature sets, `make protocol-check` unaffected); **commit** `feat(relay): gateway link, client and ingress`.
 
 ### Task G3.4: GitHub in relay mode
@@ -383,7 +383,7 @@ Remaining one-offs (`attachments`, `memories`, `objectives`, `subagents`, `summa
 ### Task G3.6: Slack channel in relay mode
 
 **Files:**
-- Modify: `crates/channels/jian-channel-slack/src/{lib.rs,oauth.rs,channel.rs,wire.rs}`, `crates/jian-server/src/channel_routes.rs` + `relay/ingress.rs`, `bins/jian/src/desktop.rs`
+- Modify: `crates/channels/jian-channel-slack/src/{lib.rs,oauth.rs,channel.rs,wire.rs}`, `crates/jian-server/src/channel_routes.rs` + `relay/ingress.rs`, `bins/jian-server/src/desktop.rs`
 - Test: `crates/jian-server/tests/gateway/slack_relay.rs`, `crates/channels/jian-channel-slack/tests/relay.rs`
 
 **Interfaces:**
@@ -395,10 +395,10 @@ Remaining one-offs (`attachments`, `memories`, `objectives`, `subagents`, `summa
 
 ### Task G3.7: Removal sweep and editions
 
-**Files:** whatever the greps below find; `README`/docs under `docs/`, `Makefile`, `crates/jian-server/tests/gateway/editions.rs`, `bins/jian/Cargo.toml`, generated TS.
+**Files:** whatever the greps below find; `README`/docs under `docs/`, `Makefile`, `crates/jian-server/tests/gateway/editions.rs`, `bins/jian-server/Cargo.toml`, generated TS.
 
 - [ ] **Step 1: Run** `rg -n "manifest|set_up_webhook|webhook_secret|private_key|client_secret|signing_secret|SLACK_|socket mode|slack-events-api|github-app|linear-webhooks" --glob '!target' --glob '!docs/superpowers/**'` and remove every hit that served only a deleted flow (code, docs, protocol types, generated TS, tests); each remaining hit must be the relay's future code or a comment explaining why it stays.
-- [ ] **Step 2: Editions test:** extend `editions.rs` so `relay` is present in self-hosted and cloud and absent in local, and `JIAN_RELAY_*` only appear in `bins/jian`.
+- [ ] **Step 2: Editions test:** extend `editions.rs` so `relay` is present in self-hosted and cloud and absent in local, and `JIAN_RELAY_*` only appear in `bins/jian-server`.
 - [ ] **Step 3: Gate on all three feature sets and `make protocol-check`; commit** `chore: remove the bring-your-own-app flows for good`.
 
 ---
@@ -482,7 +482,7 @@ Remaining one-offs (`attachments`, `memories`, `objectives`, `subagents`, `summa
 ### Task G4.7: The `jian-relay` binary
 
 **Files:**
-- Modify: `bins/jian-relay/{Cargo.toml,src/main.rs}`, `Makefile`, `.github/workflows/*` (add the crate to rust checks), a `bins/jian-relay/Dockerfile` next to `bins/jian/Dockerfile`
+- Modify: `bins/jian-relay/{Cargo.toml,src/main.rs}`, `Makefile`, `.github/workflows/*` (add the crate to rust checks), a `bins/jian-relay/Dockerfile` next to `bins/jian-server/Dockerfile`
 - Test: `bins/jian-relay/tests/boot.rs`
 
 **Interfaces:** `main` reads environment and flags (`JIAN_RELAY_DATABASE_URL`, `JIAN_RELAY_PUBLIC_ORIGIN`, app secrets, `JIAN_RELAY_STATE_SECRET`) with `anyhow` + `.context(..)`, builds `RelayConfig`, migrates, serves `router` plus `GET /health`, drains on SIGTERM.
@@ -592,7 +592,7 @@ The rule is in Global Constraints, under "no provider leaks". The audit found ab
 
 - **Tests (every task).** Generic crates' tests use stub, echo or fake plugins and channels only.
   - A provider's behaviour tests go in its plugin or channel crate.
-  - End-to-end tests that need the real server plus a real provider go in `bins/jian/tests`. `bins/jian` is the composition root, the only crate allowed to name both.
+  - End-to-end tests that need the real server plus a real provider go in `bins/jian-server/tests`. `bins/jian-server` is the composition root, the only crate allowed to name both.
 - **G1.5 (in flight).**
   - `plugin_items.rs` imports no plugin crate.
   - Installation tokens are minted in the plugin.
@@ -604,7 +604,7 @@ The rule is in Global Constraints, under "no provider leaks". The audit found ab
   - Linear connects only through the generic connect flow and generic items.
   - `start` is an item action.
 - **G1.7 (registry).**
-  - `jian-server` takes the plugin registry injected from `bins/jian`. The server's Cargo.toml has no plugin or channel crate dependency.
+  - `jian-server` takes the plugin registry injected from `bins/jian-server`. The server's Cargo.toml has no plugin or channel crate dependency.
   - `MCP_ID` naming in the server goes. The MCP-specific create route becomes plugin-declared connect settings, or stays only if it is generic.
   - Per-provider unique account-name indexes become a plugin-declared `unique_account_names` flag.
 - **G1.8 (channels).**
@@ -647,4 +647,4 @@ The rule is in Global Constraints, under "no provider leaks". The audit found ab
 6. G3.4, G3.5 and G3.6 in parallel
 7. G3.7 and G4.7 (binary and sweep)
 
-**Testing.** Gateway↔relay tests live in `bins/jian/tests`, the composition root. Only the external providers' HTTP APIs are simulated, through scripted fake endpoints in `jian-testkit`, because tests can't call the real GitHub, Linear or Slack.
+**Testing.** Gateway↔relay tests live in `bins/jian-server/tests`, the composition root. Only the external providers' HTTP APIs are simulated, through scripted fake endpoints in `jian-testkit`, because tests can't call the real GitHub, Linear or Slack.

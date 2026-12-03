@@ -1,4 +1,4 @@
-//! The signals that ask the relay to stop, as `bins/jian` listens for them.
+//! The signals that ask the relay to stop, as `bins/jian-server` listens for them.
 
 use std::io;
 

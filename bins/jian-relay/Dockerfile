@@ -9,7 +9,7 @@
 #
 # It serves plain HTTP; the platform in front of it ends TLS.
 
-# Dependencies get their own layer, as in bins/jian/Dockerfile (see there for why). The two images
+# Dependencies get their own layer, as in bins/jian-server/Dockerfile (see there for why). The two images
 # do not share a cook: the relay builds without the embedded Postgres, so its dependencies differ,
 # and a joint cook would hand it the Postgres download and the `github_token` secret.
 FROM rust:1.99.1-bookworm AS chef

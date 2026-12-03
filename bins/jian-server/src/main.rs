@@ -16,11 +16,11 @@ use std::sync::Arc;
 
 use anyhow::Context as _;
 use clap::{ArgAction, Parser, Subcommand};
-use jian::browser_flags;
-use jian::debug_jobs;
-use jian::desktop;
-use jian::owner_token;
 use jian_server::{PublicUrl, Settings};
+use jian_server_bin::browser_flags;
+use jian_server_bin::debug_jobs;
+use jian_server_bin::desktop;
+use jian_server_bin::owner_token;
 use jian_store::embedded::EmbeddedConfig;
 use jian_store::secrets::LocalKeyring;
 use jian_store::{Database, DatabaseSource, DatabaseUrl, DiskBlobs, NewJob, TenantId};
@@ -34,7 +34,7 @@ const DEFAULT_ADDR: &str = "127.0.0.1:4410";
 
 /// The Jian gateway for a server.
 #[derive(Parser)]
-#[command(name = "jian", version, about)]
+#[command(name = "jian-server", version, about)]
 struct Cli {
     /// The address to listen on, as `host:port`.
     #[arg(long, env = "JIAN_ADDR", default_value = DEFAULT_ADDR, value_name = "HOST:PORT")]
@@ -237,7 +237,7 @@ async fn run() -> anyhow::Result<()> {
         ..Settings::default()
     };
     #[cfg(feature = "channels")]
-    let channels = jian::channels::registry(cli.slack.config(cli.public_url.as_ref())?);
+    let channels = jian_server_bin::channels::registry(cli.slack.config(cli.public_url.as_ref())?);
     #[cfg(not(feature = "channels"))]
     let channels = jian_channel_api::ChannelRegistry::new();
     let source = cli.database_source()?;
@@ -345,7 +345,7 @@ mod tests {
     use std::path::Path;
 
     use clap::CommandFactory as _;
-    use jian::desktop::MASTER_KEY_FILE;
+    use jian_server_bin::desktop::MASTER_KEY_FILE;
     use jian_store::secrets::MasterKeys as _;
 
     use super::*;
@@ -357,7 +357,7 @@ mod tests {
 
     #[test]
     fn without_a_database_url_the_embedded_server_is_used_in_the_given_directory() {
-        let mut cli = Cli::try_parse_from(["jian", "--data-dir", "/srv/jian"]).unwrap();
+        let mut cli = Cli::try_parse_from(["jian-server", "--data-dir", "/srv/jian"]).unwrap();
         // DATABASE_URL may be set where the tests run; the flag's absence is what is under test.
         cli.database_url = None;
         let DatabaseSource::Embedded(config) = cli.database_source().unwrap() else {
@@ -380,7 +380,8 @@ mod tests {
 
     /// A `Cli` with the key variables set as given, whatever the environment running the tests has.
     fn with_keys(dir: &Path, list: Option<&str>, single: Option<&str>) -> Cli {
-        let mut cli = Cli::try_parse_from(["jian", "--data-dir", dir.to_str().unwrap()]).unwrap();
+        let mut cli =
+            Cli::try_parse_from(["jian-server", "--data-dir", dir.to_str().unwrap()]).unwrap();
         cli.master_keys = list.map(str::to_owned);
         cli.master_key = single.map(str::to_owned);
         cli.active_key_id = None;

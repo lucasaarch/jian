@@ -20,14 +20,18 @@ use super::support::Gateway;
 #[test]
 fn every_channel_of_this_build_is_in_the_registry() {
     assert_eq!(
-        jian::channels::registry(None).names(),
+        jian_server_bin::channels::registry(None).names(),
         ["discord", "slack", "telegram", "whatsapp"]
     );
 }
 
 #[tokio::test]
 async fn each_channel_takes_the_credential_it_declares() {
-    let gateway = Gateway::start(jian::channels::registry(None), Settings::default()).await;
+    let gateway = Gateway::start(
+        jian_server_bin::channels::registry(None),
+        Settings::default(),
+    )
+    .await;
     let admin = gateway.tenants.a.session.clone();
     let agent = gateway.agent(&admin, "pear").await;
     let make = |body: Value| gateway.account(&admin, &agent, body);

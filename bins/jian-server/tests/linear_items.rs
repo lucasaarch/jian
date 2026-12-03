@@ -183,7 +183,7 @@ fn kinds(events: &[jian_store::AgentEvent]) -> Vec<&str> {
 async fn an_issues_news_goes_to_the_thread_started_from_it_and_to_no_other() {
     let test = TestDb::start(env!("CARGO_TARGET_TMPDIR")).await;
     let tenants = TwoTenants::seed(&test.db).await;
-    let plugins = Plugins::in_edition(jian::plugins::builtin_plugins(), true);
+    let plugins = Plugins::in_edition(jian_server_bin::plugins::builtin_plugins(), true);
     let (a, b) = (&tenants.a, &tenants.b);
     let account = workspace(&test.db, a).await;
     let theirs = workspace(&test.db, b).await;
@@ -300,7 +300,7 @@ async fn http(
 async fn start_opens_a_thread_and_later_issue_news_goes_there() {
     let test = TestDb::start(env!("CARGO_TARGET_TMPDIR")).await;
     let tenants = TwoTenants::seed(&test.db).await;
-    let plugins = Plugins::in_edition(jian::plugins::builtin_plugins(), true);
+    let plugins = Plugins::in_edition(jian_server_bin::plugins::builtin_plugins(), true);
     let db = Arc::new(
         Database::open(DatabaseSource::External(test.url.clone()))
             .await

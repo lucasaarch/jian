@@ -44,23 +44,23 @@ jian-exec = { path = "crates/jian-exec" }
 jian-import = { path = "crates/jian-import" }
 jian-llm = { path = "crates/jian-llm" }
 jian-plugin-api = { path = "crates/plugins/jian-plugin-api" }
-# `webhooks` is the GitHub and Linear plugins' own delivery feature, turned on by the `jian` binary's `plugin-webhooks`.
+# `webhooks` is the GitHub and Linear plugins' own delivery feature, turned on by the `jian-server` binary's `plugin-webhooks`.
 jian-plugin-github = { path = "crates/plugins/jian-plugin-github", default-features = false }
 # `webhooks` is the same for Linear.
 jian-plugin-linear = { path = "crates/plugins/jian-plugin-linear", default-features = false }
-# No default features: the `jian` binary's `mcp-stdio` capability turns the stdio transport on or
+# No default features: the `jian-server` binary's `mcp-stdio` capability turns the stdio transport on or
 # leaves it off.
 jian-plugin-mcp = { path = "crates/plugins/jian-plugin-mcp", default-features = false }
 jian-protocol = { path = "crates/jian-protocol" }
 jian-relay = { path = "crates/jian-relay" }
 jian-remote = { path = "crates/jian-remote" }
 jian-runtime = { path = "crates/jian-runtime" }
-# No default features: the edition is chosen by the binary (`bins/jian`'s features).
+# No default features: the edition is chosen by the binary (`bins/jian-server`'s features).
 jian-server = { path = "crates/jian-server", default-features = false }
 jian-skills = { path = "crates/jian-skills" }
 jian-store = { path = "crates/jian-store" }
 # The server CLI also exposes the local gateway lifecycle used by the Tauri desktop host.
-jian = { path = "bins/jian", default-features = false }
+jian-server-bin = { path = "bins/jian-server", default-features = false }
 # Test fixtures only: a crate lists them under [dev-dependencies].
 jian-plugin-echo = { path = "crates/plugins/jian-plugin-echo", default-features = false }
 jian-testkit = { path = "crates/jian-testkit" }

@@ -4,7 +4,7 @@ use std::path::Path;
 use std::sync::{Arc, Mutex};
 use std::thread::JoinHandle;
 
-use jian::desktop::{Computer, Working};
+use jian_server_bin::desktop::{Computer, Working};
 use tauri::{AppHandle, Manager};
 use tokio_util::sync::CancellationToken;
 
@@ -31,7 +31,7 @@ impl Gateway {
             .spawn(move || {
                 let runtime = match tokio::runtime::Builder::new_multi_thread()
                     .enable_all()
-                    .max_blocking_threads(jian::desktop::MAX_BLOCKING_THREADS)
+                    .max_blocking_threads(jian_server_bin::desktop::MAX_BLOCKING_THREADS)
                     .build()
                 {
                     Ok(runtime) => runtime,
@@ -40,7 +40,7 @@ impl Gateway {
                         return;
                     }
                 };
-                let result = runtime.block_on(jian::desktop::run_desktop_gateway(
+                let result = runtime.block_on(jian_server_bin::desktop::run_desktop_gateway(
                     task_shutdown,
                     working,
                     browser,

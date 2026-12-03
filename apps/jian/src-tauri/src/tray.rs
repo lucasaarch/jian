@@ -2,7 +2,7 @@
 
 use std::panic::AssertUnwindSafe;
 
-use jian::desktop::WorkingWatch;
+use jian_server_bin::desktop::WorkingWatch;
 use keepawake::KeepAwake;
 use tauri::AppHandle;
 use tauri::menu::{Menu, MenuItem, PredefinedMenuItem};

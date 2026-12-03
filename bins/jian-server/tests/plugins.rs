@@ -2,9 +2,9 @@
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
-use jian::plugins::builtin_plugins;
 #[cfg(not(feature = "mcp-stdio"))]
 use jian_plugin_api::{HostError, PluginError};
+use jian_server_bin::plugins::builtin_plugins;
 use serde_json::json;
 
 #[test]

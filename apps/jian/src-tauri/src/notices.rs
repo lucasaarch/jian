@@ -3,7 +3,7 @@
 use std::fs;
 use std::path::PathBuf;
 
-use jian::desktop::{Ended, EndedWatch, Left};
+use jian_server_bin::desktop::{Ended, EndedWatch, Left};
 use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager};
 
@@ -291,7 +291,7 @@ mod native {
 #[cfg(test)]
 mod tests {
     use super::{MAX_CHARS, plain, said};
-    use jian::desktop::Left;
+    use jian_server_bin::desktop::Left;
 
     #[test]
     fn what_is_told_has_no_marks_and_is_short() {

@@ -89,7 +89,7 @@ async fn github_connects_for_the_tenant_with_a_token_it_vouches_for_and_never_sh
             public_url: Some(jian_server::PublicUrl::parse("http://localhost:3000").unwrap()),
             ..jian_server::Settings::default()
         },
-        jian::plugins::builtin_plugins(),
+        jian_server_bin::plugins::builtin_plugins(),
     )
     .await;
     let token = tenants.a.session.as_str();

@@ -9,7 +9,7 @@ mod path;
 mod tray;
 mod window;
 
-use jian::desktop::Working;
+use jian_server_bin::desktop::Working;
 use tauri::{Manager, RunEvent, WindowEvent};
 
 fn main() {
@@ -18,7 +18,7 @@ fn main() {
     }
     #[cfg(unix)]
     path::take();
-    jian::desktop::init_observability();
+    jian_server_bin::desktop::init_observability();
     tauri::Builder::default()
         // Before everything: a second instance ends here, and the one that is there is shown.
         .plugin(tauri_plugin_single_instance::init(|app, args, _| {

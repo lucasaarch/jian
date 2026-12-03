@@ -41,7 +41,7 @@
 
 | File | Change |
 |---|---|
-| `Cargo.toml` (workspace), `crates/jian-store/Cargo.toml`, `bins/jian/Cargo.toml` | `postgresql_embedded` behind a new default feature `embedded` of `jian-store` |
+| `Cargo.toml` (workspace), `crates/jian-store/Cargo.toml`, `bins/jian-server/Cargo.toml` | `postgresql_embedded` behind a new default feature `embedded` of `jian-store` |
 | `crates/jian-store/src/database.rs`, `embedded.rs` | `DatabaseSource::Embedded` and the embedded module behind `cfg(feature = "embedded")` |
 | `crates/jian-store/src/platform.rs` | `Database::check_platform` |
 | `crates/jian-store/src/members.rs` | `account_tenants`, `set_member_role`, last-admin guard |
@@ -79,7 +79,7 @@
 ### Task A1: `embedded` feature in jian-store
 
 **Files:**
-- Modify: `Cargo.toml` (workspace, `postgresql_embedded` stays declared), `crates/jian-store/Cargo.toml`, `crates/jian-store/src/database.rs`, `crates/jian-store/src/lib.rs`, `bins/jian/Cargo.toml`, any other crate that uses `DatabaseSource::Embedded` (find with `grep -rn 'DatabaseSource::Embedded\|EmbeddedConfig' crates bins`)
+- Modify: `Cargo.toml` (workspace, `postgresql_embedded` stays declared), `crates/jian-store/Cargo.toml`, `crates/jian-store/src/database.rs`, `crates/jian-store/src/lib.rs`, `bins/jian-server/Cargo.toml`, any other crate that uses `DatabaseSource::Embedded` (find with `grep -rn 'DatabaseSource::Embedded\|EmbeddedConfig' crates bins`)
 
 **Interfaces:**
 - Produces: `jian-store` features `default = ["embedded"]`, `embedded = ["dep:postgresql_embedded"]`. `DatabaseSource::Embedded`, `EmbeddedConfig` and the embedded module exist only with `embedded`. `jian-store = { default-features = false }` builds with no `postgresql_embedded` (so no `POSTGRESQL_VERSION`/`GITHUB_TOKEN` at build time).
@@ -387,7 +387,7 @@ async fn the_platform_database_is_available(app: Application) -> laravel::Result
 - Modify: `Cargo.toml`, `README.md` (short "Running locally" section only), `docs/superpowers/specs/2026-12-01-jian-cloud-control-plane-design.md`
 
 - [ ] **Step 1:** Spec sync: §6 says jian-cloud's tables live in the default `public` schema of the shared database, not a `cloud` schema (decided in planning: the store revokes PUBLIC's rights on `public`, so tenant roles cannot read them, and Laravel's test databases are built from migrations without a pre-created schema); §7.1/§9 say `/connect` uses a PKCE code exchange and `jian_store::Database::start_session` (no `jian-auth` dependency was needed).
-- [ ] **Step 2:** README "Running locally": `docker compose up -d`, run the gateway with `DATABASE_URL` pointing at the compose Postgres (`cargo run -p jian --no-default-features --features cloud` in `../Jian/jian`), `laravel migrate`, `laravel dev`.
+- [ ] **Step 2:** README "Running locally": `docker compose up -d`, run the gateway with `DATABASE_URL` pointing at the compose Postgres (`cargo run -p jian-server-bin --no-default-features --features cloud` in `../Jian/jian`), `laravel migrate`, `laravel dev`.
 - [ ] **Step 3:** Leave `jian-store` as a path dependency until Part A is merged and pushed; then switch to `{ git = "https://github.com/lucasaarch/jian", rev = "<merged sha>", default-features = false }` and record that the production gateway must run the same `rev`.
 - [ ] **Step 4:** `cargo test`, `cargo clippy --all-targets`, `cargo fmt --check`, `npm run types:check`, `npm run check` → all pass.
 - [ ] **Step 5:** Commit `Document local setup and sync the design with planning decisions`.
@@ -469,11 +469,11 @@ The desktop app keeps a discreet "Use your own server" link on its login screen 
 
 ### Task C2: the gateway knows homes, not people
 
-**Scope:** jian-store, jian-auth, jian-server, jian-protocol plus the generated TS, jian-runtime, jian-import, jian-testkit, `bins/jian` (CLI and features), apps/jian, the web panel if it signs in, and CI.
+**Scope:** jian-store, jian-auth, jian-server, jian-protocol plus the generated TS, jian-runtime, jian-import, jian-testkit, `bins/jian-server` (CLI and features), apps/jian, the web panel if it signs in, and CI.
 
 **Add:**
 - jian-store `start_session(&TenantCtx, ttl) -> NewSession`. A session belongs to a home, not to an account. `revoke_sessions(&TenantId) -> Result<u64>` lets the control plane cut every session of a home, for example when it disables a user.
-- **Self-hosted sign-in is the owner token.** `JIAN_API_TOKEN`, or the generated owner token when it is unset, works the way it already does (`bins/jian/src/owner_token.rs`, `tokens/owner.rs`). There is nothing to add: the web panel and the desktop app's "Use your own server" take the gateway URL and that token. Remove every password sign-in.
+- **Self-hosted sign-in is the owner token.** `JIAN_API_TOKEN`, or the generated owner token when it is unset, works the way it already does (`bins/jian-server/src/owner_token.rs`, `tokens/owner.rs`). There is nothing to add: the web panel and the desktop app's "Use your own server" take the gateway URL and that token. Remove every password sign-in.
 
 **Remove:**
 - jian-store `accounts.rs`, `members.rs` + `members/roles.rs` and `invites.rs`, plus the account parts of `sessions.rs` (`login_candidate`, etc.).
@@ -483,8 +483,8 @@ The desktop app keeps a discreet "Use your own server" link on its login screen 
 - `Principal.role`, `is_admin()`, `require_admin`, `owner_only`, `workspace_account_id()`. Every principal of the home is the owner.
 - Routes `/v1/members…`, `/v1/invites…`, `/v1/auth/invite/accept`, `/v1/auth/login`, `/v1/auth/password`, and the GitHub/e-mail sign-in routes. Also the `invite.send` job and its testkit coverage entry, plus `mail_settings` if only invitations or link login used it.
 - Protocol: the member, role, invite, reset-password and account types, plus `Me.role` and `Me`'s account fields. `Me` describes the home. Regenerate the TS.
-- Cargo features `multi-user`, `email-invitations`, `email-login` and `github-login`, in jian-server, bins/jian and `.github/workflows/rust.yml`.
-- `bins/jian` `users_cli.rs` and its `jian users …` commands. The owner token stays configured as it is today.
+- Cargo features `multi-user`, `email-invitations`, `email-login` and `github-login`, in jian-server, bins/jian-server and `.github/workflows/rust.yml`.
+- `bins/jian-server` `users_cli.rs` and its `jian users …` commands. The owner token stays configured as it is today.
 - apps/jian `useIsAdmin` and its call sites, plus any account fields it reads from `Me`.
 
 **Refactor:**
@@ -604,7 +604,7 @@ The owner decided that a paired phone (`jd_`) is a client of the tenant, just li
 - Prove with grep that no code references a dropped object.
 
 **Docs:**
-- `bins/jian/README.md`: people, routes, e-mail and invitations go; sign-in is the owner token `JIAN_API_TOKEN`.
+- `bins/jian-server/README.md`: people, routes, e-mail and invitations go; sign-in is the owner token `JIAN_API_TOKEN`.
 - `crates/AGENTS.md`, `crates/CLAUDE.md`, and the `jian-store` lib docs.
 - `jian-protocol/src/health.rs`.
 - `skills/builtin/about-jian.md`: one owner per home, the Cloud is where you sign in, self-hosted is the advanced path.
