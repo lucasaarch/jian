@@ -509,12 +509,17 @@ async fn an_oversized_frame_closes_the_socket() {
     .await
     .expect("the relay closes the socket");
     // The relay stops reading at the frame's header, so the close frame comes before the reset of
-    // a connection closed with unread bytes, and the client reads it first.
-    let frame = ended.expect("a close frame");
-    assert_eq!(
-        (u16::from(frame.code), frame.reason.as_str()),
-        (1009, "link frame larger than 8 MiB")
-    );
+    // a connection closed with unread bytes, and the client reads it first. Windows throws away
+    // what it already received when that reset arrives, so there the frame can be lost; the relay
+    // itself runs on Linux.
+    match ended {
+        Some(frame) => assert_eq!(
+            (u16::from(frame.code), frame.reason.as_str()),
+            (1009, "link frame larger than 8 MiB")
+        ),
+        None if cfg!(windows) => {}
+        None => panic!("a close frame"),
+    }
 
     // Nothing is delivered to it any more: the event waits for another socket.
     relay.event("a-1").await;
