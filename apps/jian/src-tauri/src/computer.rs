@@ -1,11 +1,7 @@
-//! The screen of this computer for the agents: the app as its own helper, what the person allowed it,
-//! and how they take their computer back.
+//! The screen of this computer for the agents: the app as its own helper, and what the person allowed
+//! it.
 
-use std::sync::Arc;
-
-use jian_server_bin::desktop::{Computer, HelperCommand};
 use serde::{Deserialize, Serialize};
-use tauri::AppHandle;
 
 /// What the app is started with to be the helper, and then to say what it is allowed.
 const HELPER: &str = "computer-helper";
@@ -26,27 +22,6 @@ pub fn helps() -> bool {
         jian_computer_use::helper_main(args);
     }
     true
-}
-
-/// The screen, whose helper is this app.
-pub fn make() -> std::io::Result<Arc<Computer>> {
-    Ok(Computer::new(HelperCommand {
-        program: std::env::current_exe()?,
-        args: vec![HELPER.to_owned()],
-        app: "Jian",
-    }))
-}
-
-/// While an agent uses the screen, Escape anywhere ends it.
-pub fn start(app: &AppHandle, computer: &Arc<Computer>) {
-    let mut uses = computer.uses();
-    let (app, computer) = (app.clone(), Arc::clone(computer));
-    tauri::async_runtime::spawn(async move {
-        while let Some(in_use) = uses.next().await {
-            let computer = Arc::clone(&computer);
-            let _ = app.run_on_main_thread(move || native::watch(in_use, computer));
-        }
-    });
 }
 
 /// What macOS allows the app. Elsewhere nothing has to be allowed.
@@ -95,19 +70,9 @@ pub fn computer_ask(permission: Permission) {
 
 #[cfg(target_os = "macos")]
 mod native {
-    use std::cell::RefCell;
-    use std::sync::Arc;
-
-    use jian_computer_use::person::{
-        EscapeWatch, ask_to_act, ask_to_see, may_act, may_see, show_settings,
-    };
-    use jian_server_bin::desktop::Computer;
+    use jian_computer_use::person::{ask_to_act, ask_to_see, may_act, may_see, show_settings};
 
     use super::{Allowed, Permission};
-
-    thread_local! {
-        static WATCH: RefCell<Option<EscapeWatch>> = const { RefCell::new(None) };
-    }
 
     pub fn allowed() -> Allowed {
         Allowed {
@@ -126,24 +91,10 @@ mod native {
             Permission::Input => "Privacy_Accessibility",
         });
     }
-
-    /// On the thread of the windows.
-    pub fn watch(in_use: bool, computer: Arc<Computer>) {
-        let Some(mtm) = objc2::MainThreadMarker::new() else {
-            return;
-        };
-        WATCH.with_borrow_mut(|watch| {
-            *watch = in_use.then(|| EscapeWatch::new(mtm, move || computer.interrupt()));
-        });
-    }
 }
 
 #[cfg(not(target_os = "macos"))]
 mod native {
-    use std::sync::Arc;
-
-    use jian_server_bin::desktop::Computer;
-
     use super::{Allowed, Permission};
 
     pub fn allowed() -> Allowed {
@@ -154,6 +105,4 @@ mod native {
     }
 
     pub fn ask(_: Permission) {}
-
-    pub fn watch(_: bool, _: Arc<Computer>) {}
 }

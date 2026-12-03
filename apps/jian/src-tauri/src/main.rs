@@ -2,7 +2,6 @@
 
 mod browser;
 mod computer;
-mod gateway;
 mod login;
 mod notices;
 #[cfg(unix)]
@@ -13,16 +12,20 @@ mod session_commands;
 mod tray;
 mod window;
 
-use jian_server_bin::desktop::Working;
 use tauri::{Manager, RunEvent, WindowEvent};
+use tokio_util::sync::CancellationToken;
+
+/// Ends what waits on the thread of the windows for the integrated browser's pages, as the app ends.
+struct PagesStop(CancellationToken);
 
 fn main() {
     if computer::helps() {
         return;
     }
+    let context = tauri::generate_context!();
     #[cfg(unix)]
-    path::take();
-    jian_server_bin::desktop::init_observability();
+    path::take(&context.config().identifier);
+    observe();
     tauri::Builder::default()
         // Before everything: a second instance ends here, and the one that is there is shown.
         .plugin(tauri_plugin_single_instance::init(|app, args, _| {
@@ -82,14 +85,16 @@ fn main() {
                 window.set_decorations(false)?;
             }
 
-            let working = Working::default();
             app.manage(tray::start(app.handle())?);
             app.manage(std::sync::Mutex::new(runs::Told::default()));
             browser::start(app.handle())?;
+            // Its pages live on this thread, the one of the windows. What it gives is kept in the
+            // app's state for the machine link, which is to drive it for a remote agent; until
+            // then no agent's page reaches the panel.
+            let stop = CancellationToken::new();
             let pages = app.path().app_cache_dir()?.join("pages");
-            let computer = computer::make()?;
-            computer::start(app.handle(), &computer);
-            app.manage(gateway::Gateway::start(working, &pages, computer)?);
+            app.manage(jian_webview::browser(stop.clone(), &pages));
+            app.manage(PagesStop(stop));
             Ok(())
         })
         .on_window_event(|window, event| match event {
@@ -100,22 +105,26 @@ fn main() {
             WindowEvent::Focused(true) => notices::clear(),
             _ => {}
         })
-        .build(tauri::generate_context!())
+        .build(context)
         .expect("failed to start Jian Desktop")
         .run(|app, event| match event {
+            // Every way of quitting comes through here, the system's own included.
             RunEvent::Exit => {
-                // Gone at once, though the gateway takes a moment to end.
-                if let Some(window) = app.get_webview_window(window::MAIN) {
-                    let _ = window.hide();
+                if let Some(stop) = app.try_state::<PagesStop>() {
+                    stop.0.cancel();
                 }
-                if let Some(tray) = app.tray_by_id(tray::ID) {
-                    let _ = tray.set_visible(false);
-                }
-                gateway::stop(app);
+                jian_webview::end();
             }
             // The Dock's icon.
             #[cfg(target_os = "macos")]
             RunEvent::Reopen { .. } => window::show(app),
             _ => {}
         });
+}
+
+/// The log, filtered by `RUST_LOG`, `info` when it is not set.
+fn observe() {
+    let filter = tracing_subscriber::EnvFilter::try_from_default_env()
+        .unwrap_or_else(|_| tracing_subscriber::EnvFilter::new("info"));
+    tracing_subscriber::fmt().with_env_filter(filter).init();
 }

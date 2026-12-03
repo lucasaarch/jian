@@ -8,7 +8,7 @@ use std::process::{Command, Stdio};
 use std::sync::mpsc;
 use std::time::Duration;
 
-/// Where the last one is kept, in the app's data.
+/// Where the last one is kept, in the app's data folder.
 const KEPT: &str = "shell-path";
 /// What stands around it in what the shell prints, which may greet the person too. It begins with
 /// what no shell takes for the rest of the variable's name.
@@ -18,16 +18,17 @@ const PATIENCE: Duration = Duration::from_secs(5);
 
 /// Takes the PATH of the person's shell for this process: the one kept from the last start, so no
 /// start waits for a shell, while what it is now is kept for the next. Called first thing in `main`,
-/// before there is any other thread.
-pub fn take() {
+/// before there is any other thread, so before Tauri: `app` is the app's identifier, and the folder
+/// the one Tauri's `app_data_dir` gives for it.
+pub fn take(app: &str) {
     // From a terminal it is theirs already, and asking a shell there would take the terminal.
     if std::io::stdin().is_terminal() || std::io::stdout().is_terminal() {
         return;
     }
-    let Ok(folder) = jian_server_bin::desktop::default_data_dir() else {
+    let Some(dirs) = directories::BaseDirs::new() else {
         return;
     };
-    let file = folder.join(KEPT);
+    let file = dirs.data_dir().join(app).join(KEPT);
     let kept = std::fs::read_to_string(&file)
         .ok()
         .filter(|path| usable(path));

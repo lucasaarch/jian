@@ -31,7 +31,7 @@
       }
     ],
     "security": {
-      "csp": "default-src 'self'; connect-src ipc: http://ipc.localhost http://127.0.0.1:4420 ws://127.0.0.1:4420 http://127.0.0.1:4410 ws://127.0.0.1:4410 http: https:; img-src 'self' asset: data:; frame-src http: https:; style-src 'self' 'unsafe-inline';"
+      "csp": "default-src 'self'; connect-src ipc: http://ipc.localhost http://127.0.0.1:4420 ws://127.0.0.1:4420 http: https: ws: wss:; img-src 'self' asset: data:; frame-src http: https:; style-src 'self' 'unsafe-inline';"
     }
   },
   "bundle": {

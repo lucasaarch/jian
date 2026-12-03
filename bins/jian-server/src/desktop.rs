@@ -33,7 +33,7 @@ const DRAIN_DEADLINE: Duration = Duration::from_secs(8);
 
 #[cfg(feature = "computer-use")]
 pub use jian_server::{Computer, HelperCommand};
-pub use jian_server::{Ended, EndedWatch, Left, Working, WorkingWatch};
+pub use jian_server::{Working, WorkingWatch};
 
 /// Bound blocking work because a password hash holds tens of MiB while it runs.
 pub const MAX_BLOCKING_THREADS: usize = 32;

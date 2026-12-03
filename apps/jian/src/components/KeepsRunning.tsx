@@ -21,10 +21,10 @@ export function KeepsRunning() {
     <ConfirmDialog
       open={open}
       title="Jian keeps running"
-      text={`Your agents and their schedules go on while the window is closed. ${
+      text={`Jian stays open to tell you when your agents finish. ${
         platform === 'macos'
-          ? 'To stop them, choose Quit Jian in the menu bar or press ⌘Q.'
-          : 'To stop them, choose Quit Jian in the tray.'
+          ? 'To quit, choose Quit Jian in the menu bar or press ⌘Q.'
+          : 'To quit, choose Quit Jian in the tray.'
       }`}
       action="Close window"
       danger={false}

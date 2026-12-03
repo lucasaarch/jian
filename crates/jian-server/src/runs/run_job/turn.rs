@@ -18,7 +18,6 @@ use serde_json::json;
 use crate::agents::subagents::report_back;
 use crate::events::announce::announce_with;
 use crate::runs::auto_continue::{after_run, still_wanted};
-use crate::runs::working::{Ended, Left};
 use crate::{JobContext, JobError};
 
 /// How long a run holds its place under the tenant's concurrency limit. Long, because it is
@@ -240,7 +239,7 @@ impl AgentRunner {
                 .and_then(|input| {
                     let input: serde_json::Value = serde_json::from_str(&input).ok()?;
                     let asked = input["questions"][0]["question"].as_str()?;
-                    Some(Left::Asked(asked.to_owned()))
+                    Some((RunLeftKind::Asked, asked.to_owned()))
                 }),
             // The objective is still open: another run is on its way.
             Finish::Done
@@ -254,40 +253,29 @@ impl AgentRunner {
             Finish::Done => db
                 .run_answer(tenant, thread, agent, &run.id)
                 .await?
-                .map(Left::Said),
+                .map(|said| (RunLeftKind::Said, said)),
             // Nobody asked for it, and the agent is told.
             Finish::Failed(_) if run.origin == RunOrigin::Wake => None,
-            Finish::Failed(why) => Some(Left::Failed(why.clone())),
+            Finish::Failed(why) => Some((RunLeftKind::Failed, why.clone())),
             Finish::Waiting | Finish::Stopped => None,
         };
-        let Some(left) = left else { return Ok(()) };
+        let Some((kind, text)) = left else {
+            return Ok(());
+        };
         let Some(known) = db.agent(tenant, agent).await? else {
             return Ok(());
         };
         // The host decides nothing: it cannot see a run's origin or its objective, so what it
         // tells is what the server sends here.
-        let (kind, text) = match &left {
-            Left::Said(text) => (RunLeftKind::Said, text),
-            Left::Asked(text) => (RunLeftKind::Asked, text),
-            Left::Failed(text) => (RunLeftKind::Failed, text),
-        };
         let payload = DeltaPayload::RunLeft(RunLeft {
             run_id: run.id.clone(),
             agent_id: agent.to_string(),
-            name: known.name.clone(),
+            name: known.name,
             thread_id: thread.to_string(),
             kind,
-            text: text.clone(),
+            text,
         });
         announce_with(self.events.as_ref(), tenant, payload).await;
-        if self.working.heard() {
-            self.working.ended(Ended {
-                agent: agent.to_string(),
-                name: known.name,
-                thread: thread.to_string(),
-                left,
-            });
-        }
         Ok(())
     }
 }
