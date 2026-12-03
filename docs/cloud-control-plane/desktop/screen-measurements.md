@@ -5,9 +5,10 @@ screenshot must not be the bottleneck of a Computer Use step. Every number below
 same 50-step task, on a signed macOS build of Jian.app, against the Cloud gateway. None of it can be
 taken on CI or on a Linux machine.
 
-**Status: not measured yet.** The logs below are in the code; the baseline and the number of each
-change still have to be taken on a Mac. Changes 5 and 7 wait for those numbers (see "Next
-steps").
+**Status: not measured yet.** The logs below and changes 1, 2, 3, 4 and 6 are in the code, each in
+a commit of its own; the baseline and the number of each change still have to be taken on a Mac,
+the baseline on the commit before the first change. Changes 5 and 7 wait for those numbers (see
+"Next steps").
 
 ## The task
 
@@ -80,3 +81,15 @@ confirm it on the real task.
   at least 15% of the time from capture to the gateway; either way the decision and its numbers
   are written here.
 - The release note gets the final numbers.
+
+## What the measurement has to watch
+
+- **Change 6 trusts the model to still have the last picture.** A seat's picture is sent once and
+  then answered `unchanged` while it stays the same. The worker forgets it when the seat ends (the
+  run's `end_session`, 30 minutes idle) and after an action it gave up on; a run that loses its
+  last picture in between (its conversation summarised, a seat left on the machine by a run whose
+  `end_session` never arrived) is told the screen did not change with no picture to look at.
+- **A worker newer than its gateway.** A gateway from before change 6 does not read `unchanged`
+  and would show the model an empty picture. Update the gateway before the workers.
+- **Change 3 waits on every screenshot**, an explicit one too: up to 600 ms on a screen that keeps
+  moving (a video, a spinner), which `settleMs` shows.
