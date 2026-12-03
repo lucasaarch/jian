@@ -39,4 +39,9 @@ delivery?: Delivery | null,
 /**
  * The OS permission to grant, for `perm_denied`.
  */
-permission?: Permission | null, };
+permission?: Permission | null, 
+/**
+ * The screenshot is the same picture the seat was last sent, so its bytes were not sent
+ * again: the agent still has it.
+ */
+unchanged?: boolean, };

@@ -527,3 +527,50 @@ async fn an_after_picture_never_reaches_another_tenants_run() {
     assert!(seated(&our_screen, &ours) && seated(&their_screen, &theirs));
     gateway.stop().await;
 }
+
+#[tokio::test]
+async fn the_tool_tells_the_model_the_screen_did_not_change() {
+    let (gateway, tenants) = start(Settings::default()).await;
+    let a = &tenants.a;
+    let agent = agent(&gateway, a).await;
+    let mut worker = RawWorker::welcomed(gateway.addr, &a.machine_token, &SCREEN).await;
+    // The worker sends its picture once; every later screenshot is the same one.
+    let serving = tokio::spawn(async move {
+        let mut sent = false;
+        loop {
+            let GatewayMessage::Task(task) = worker.next().await else {
+                continue;
+            };
+            let TaskSpec::Computer(action) = task.spec else {
+                continue;
+            };
+            let mut result = answer(&action, task.id.as_str(), false, ("AAAA", true));
+            if action.action == ComputerAction::Screenshot && std::mem::replace(&mut sent, true) {
+                result.stdout.clear();
+                result.computer.as_mut().unwrap().unchanged = true;
+            }
+            let text = serde_json::to_string(&WorkerMessage::Result(result)).unwrap();
+            worker.socket.send(Message::text(text)).await.unwrap();
+        }
+    });
+    let run = asked(&gateway, a, &agent, ThreadMachine::Machine(a.machine_id())).await;
+    let shot = json!({ "action": "screenshot" });
+    let turns = vec![
+        call("c1", "computer", shot.clone()),
+        call("c2", "computer", shot),
+        say("done"),
+    ];
+
+    let (model, state) = handle(&gateway, a, &run, turns).await;
+
+    serving.abort();
+    assert_eq!(state, RunState::Done);
+    assert_eq!(pictures(&model), ["AAAA"], "no empty picture is shown");
+    let said: Vec<String> = results(&model).into_iter().map(|(_, text)| text).collect();
+    assert!(said[0].starts_with("200x100 pixels"), "{said:?}");
+    assert_eq!(
+        said[1],
+        "The screen has not changed since your last screenshot."
+    );
+    gateway.stop().await;
+}

@@ -28,11 +28,17 @@ const STUCK: &str = r#"while IFS= read -r line; do
   esac
 done"#;
 
-/// The screen of `SCREEN`, writing every request it reads to the file that is its `$0`.
-const COUNTING: &str = r#"while IFS= read -r line; do
+/// The screen of `SCREEN` showing `AAAA` and `BBBB` in turn, writing every request it reads to
+/// the file that is its `$0`.
+const COUNTING: &str = r#"shots=0
+while IFS= read -r line; do
   echo "$line" >> "$0"
   case "$line" in
-    *'"cmd":"screenshot"'*) echo '{"ok":true,"originX":0,"originY":0,"pointWidth":100,"pointHeight":50,"base64":"AAAA","widthPx":200,"heightPx":100}' ;;
+    *'"cmd":"screenshot"'*)
+      shots=$((shots + 1))
+      picture=AAAA
+      [ $((shots % 2)) = 0 ] && picture=BBBB
+      echo '{"ok":true,"originX":0,"originY":0,"pointWidth":100,"pointHeight":50,"widthPx":200,"heightPx":100,"base64":"'"$picture"'"}' ;;
     *) echo '{"ok":true}' ;;
   esac
 done"#;
@@ -387,7 +393,7 @@ async fn an_action_with_after_returns_the_settled_picture_in_the_same_task() {
     let click = with_after(task(ComputerAction::LeftClick, "a", Some([10, 10])));
     let clicked = run_computer_task("t2", &click, wait, &cancel, &session, &Logger::silent()).await;
     assert_eq!(clicked.exit_code, Some(0));
-    assert_eq!(clicked.stdout, "AAAA");
+    assert_eq!(clicked.stdout, "BBBB");
     let outcome = clicked.computer.unwrap();
     assert!(outcome.ok);
     assert_eq!(
@@ -442,4 +448,61 @@ async fn an_action_after_picture_clears_the_look_again_mark() {
         .unwrap_err();
     assert_eq!(refused.code, ComputerErrorCode::ScreenChanged);
     session.end().await;
+}
+
+#[tokio::test]
+async fn an_identical_screenshot_is_answered_unchanged_with_no_bytes() {
+    let session = session(SCREEN);
+    let (cancel, wait) = (CancellationToken::new(), Duration::from_secs(10));
+    let look = task(ComputerAction::Screenshot, "a", None);
+    let first = run_computer_task("t1", &look, wait, &cancel, &session, &Logger::silent()).await;
+    assert_eq!(first.stdout, "AAAA");
+    assert!(!first.computer.unwrap().unchanged);
+
+    let again = run_computer_task("t2", &look, wait, &cancel, &session, &Logger::silent()).await;
+    assert_eq!((again.exit_code, again.stdout.as_str()), (Some(0), ""));
+    let outcome = again.computer.unwrap();
+    assert!(outcome.ok && outcome.unchanged, "{outcome:?}");
+    // The picture still maps: its coordinates are those of the one the agent has.
+    assert_eq!(
+        (outcome.width_px, outcome.height_px),
+        (Some(200), Some(100))
+    );
+    session
+        .act(&task(ComputerAction::LeftClick, "a", Some([199, 99])))
+        .await
+        .unwrap();
+
+    // The same picture after an action of its own is unchanged too.
+    let click = with_after(task(ComputerAction::LeftClick, "a", Some([10, 10])));
+    let clicked = session.act(&click).await.unwrap();
+    assert!(clicked.unchanged && clicked.stdout.is_empty());
+    session.end().await;
+}
+
+#[tokio::test]
+async fn a_changed_screen_sends_its_picture() {
+    let log = std::env::temp_dir().join(format!("jian-blinking-{}", std::process::id()));
+    let mut blinking = session(COUNTING);
+    if let Some(command) = &mut blinking.command {
+        command.args.push(log.to_string_lossy().into_owned());
+    }
+    let look = |seat| task(ComputerAction::Screenshot, seat, None);
+    for picture in ["AAAA", "BBBB", "AAAA"] {
+        let shot = blinking.act(&look("a")).await.unwrap();
+        assert_eq!((shot.stdout.as_str(), shot.unchanged), (picture, false));
+    }
+    // A seat is sent the picture it has not had, whatever another seat was sent.
+    let other = blinking.act(&look("b")).await.unwrap();
+    assert_eq!((other.stdout.as_str(), other.unchanged), ("BBBB", false));
+    blinking.end().await;
+    let _ = std::fs::remove_file(&log);
+
+    // After an action given up on, nobody knows what the agent was shown: it is sent again.
+    let steady = session(SCREEN);
+    steady.act(&look("a")).await.unwrap();
+    steady.abort().await;
+    let shot = steady.act(&look("a")).await.unwrap();
+    assert_eq!((shot.stdout.as_str(), shot.unchanged), ("AAAA", false));
+    steady.end().await;
 }

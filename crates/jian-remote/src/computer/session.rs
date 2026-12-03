@@ -11,6 +11,7 @@ use jian_protocol::machine::{
     ComputerAction, ComputerErrorCode, ComputerSeat, ComputerTask, Delivery, Scale, ScrollDirection,
 };
 use serde_json::{Value, json};
+use sha2::{Digest, Sha256};
 use tokio::sync::{Mutex, watch};
 use tokio_util::sync::CancellationToken;
 
@@ -85,6 +86,9 @@ struct Seat {
     /// The screen was acted on since this seat last looked: by another conversation, or by an
     /// action of its own that was cut short. Its next screenshot clears it.
     stale: bool,
+    /// The SHA-256 of the last picture this seat was sent, which its agent still holds: the
+    /// same picture again is answered `unchanged`, without its bytes.
+    sent: Option<[u8; 32]>,
 }
 
 struct Running {
@@ -167,6 +171,7 @@ impl Inner {
             last: Instant::now(),
             idle_sent: false,
             stale,
+            sent: None,
         })
     }
 
@@ -336,15 +341,22 @@ impl Inner {
             jpeg_bytes: figure("jpegBytes"),
             ..Timings::default()
         };
+        let picture: [u8; 32] = Sha256::digest(base64.as_bytes()).into();
         let seat = self.seat(id);
         seat.shot = Some(shot);
         seat.stale = false;
+        let unchanged = seat.sent.replace(picture) == Some(picture);
         Ok(Done {
             width_px: Some(shot.width_px),
             height_px: Some(shot.height_px),
             scale: Some(shot.scale()),
-            stdout: base64.to_owned(),
+            stdout: if unchanged {
+                String::new()
+            } else {
+                base64.to_owned()
+            },
             stderr: note.to_owned(),
+            unchanged,
             timings,
         })
     }
@@ -600,6 +612,8 @@ impl ComputerSession {
         let mut inner = self.inner.lock().await;
         for seat in inner.seats.values_mut() {
             seat.stale = true;
+            // Nor whether the picture of the action reached the agent.
+            seat.sent = None;
         }
         inner.close();
     }

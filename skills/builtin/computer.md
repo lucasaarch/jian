@@ -17,7 +17,8 @@ the screen for what only a hand can do there.
 2. `screenshot` first. Coordinates are pixels of your last screenshot, from its top left.
 3. Click, type, press keys, scroll or drag. Each of these answers with the screen after it, once it
    stops moving, and that picture is your last screenshot. When one comes back without a picture,
-   take a screenshot before you aim again.
+   take a screenshot before you aim again. When the screen did not change, you are told so and get
+   no new picture: the last one you have still shows it.
 4. `end_session` when you are done, and your pointer leaves the screen.
 
 Your pointer has your name, and the person's own stays where it was: they can go on working, and

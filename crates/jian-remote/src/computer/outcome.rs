@@ -98,6 +98,8 @@ pub struct Done {
     pub stdout: String,
     /// A note for the agent, such as a locked screen.
     pub stderr: String,
+    /// The screenshot is the picture the seat was last sent: `stdout` is left empty.
+    pub unchanged: bool,
     /// What the action cost, for the worker's log.
     pub timings: Timings,
 }
@@ -153,6 +155,7 @@ pub fn done_outcome(done: &Done) -> ComputerOutcome {
         width_px: done.width_px,
         height_px: done.height_px,
         scale: done.scale,
+        unchanged: done.unchanged,
         ..ComputerOutcome::default()
     }
 }

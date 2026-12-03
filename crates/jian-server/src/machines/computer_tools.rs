@@ -265,16 +265,20 @@ fn said(action: ComputerAction, result: TaskResult, env: &ToolEnv<'_>) -> Result
             "done; no picture came with it: take a screenshot to see the screen now".to_owned(),
         );
     };
-    env.machine.show("image/jpeg", result.stdout);
-    let said = if shot {
-        ""
-    } else {
-        "done; the screen after it: "
-    };
     let note = result.stderr;
-    Ok(
-        format!("{said}{width}x{height} pixels, after these results. {note}")
-            .trim()
-            .to_owned(),
-    )
+    let said = match (shot, done.unchanged) {
+        // The worker sends a seat's picture once: the model has it, and sees nothing new.
+        (true, true) => "The screen has not changed since your last screenshot.".to_owned(),
+        (false, true) => {
+            "done; the screen did not change: your last screenshot still shows it.".to_owned()
+        }
+        (true, false) => format!("{width}x{height} pixels, after these results."),
+        (false, false) => {
+            format!("done; the screen after it: {width}x{height} pixels, after these results.")
+        }
+    };
+    if !done.unchanged {
+        env.machine.show("image/jpeg", result.stdout);
+    }
+    Ok(format!("{said} {note}").trim().to_owned())
 }
