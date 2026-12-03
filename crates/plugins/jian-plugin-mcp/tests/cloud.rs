@@ -22,5 +22,8 @@ async fn a_command_account_has_no_tools_and_says_the_edition_is_why() {
     );
     let error = plugin.prepare(&context(&host, &account)).await.unwrap_err();
     assert!(error.contains("stdio"), "{error}");
-    assert!(plugin.tools(&account).is_empty());
+    assert_eq!(
+        plugin.tools(&account),
+        Vec::<jian_plugin_api::ToolDef>::new()
+    );
 }

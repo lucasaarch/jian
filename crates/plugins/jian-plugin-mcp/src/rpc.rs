@@ -1,8 +1,9 @@
 //! JSON-RPC 2.0 as MCP speaks it, over a transport the caller chose.
 //!
-//! [`Rpc`] is the one door the catalog and the tool call go through; [`crate::http`] and
-//! `crate::stdio` implement it. This module holds what both share: the message shapes, the
-//! handshake's parameters, and reading an answer that may arrive as JSON or as an event stream.
+//! [`Rpc`] is the one door the catalog and the tool call go through; `crate::http` and
+//! `crate::stdio` implement it, each only in a build with its transport. This module holds what
+//! both share: the message shapes, the handshake's parameters, and reading an answer that may
+//! arrive as JSON or as an event stream.
 
 use std::sync::atomic::{AtomicU64, Ordering};
 
