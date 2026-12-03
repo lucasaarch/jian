@@ -1,12 +1,18 @@
+# Not `**/tests`: Cargo reads every workspace member's manifest, and one that names its test file
+# (jian-webview's `pages`) fails to load without it.
 **/node_modules
 **/dist
 .git
 .env
 .env.*
-**/tests
+**/target
+.jian-dev
 **/coverage
 work
 secrets
+# The Dockerfiles pin the toolchain in the image tag; this file would make rustup fetch clippy and
+# rustfmt on every build. Keep that tag equal to the channel here.
+rust-toolchain.toml
 
 **/.next
 **/out

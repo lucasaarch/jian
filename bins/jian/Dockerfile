@@ -14,18 +14,47 @@
 #
 # Set DATABASE_URL to use a Postgres you run yourself; the embedded one then does not start.
 
-FROM rust:1.99.1-bookworm AS build
+# cargo-chef compiles the dependencies in their own layer, so a change to the Jian code recompiles
+# only Jian. The layer is an ordinary one, which a BuildKit cache (`type=gha`, `type=registry`)
+# carries between CI runners; a cache mount would not. The image tag pins the toolchain, and the
+# .dockerignore leaves rust-toolchain.toml out (see why there).
+FROM rust:1.99.1-bookworm AS chef
+RUN cargo install cargo-chef --locked
 WORKDIR /src
-# Only what the Cargo workspace needs; the desktop app is not part of this image.
-COPY Cargo.toml Cargo.lock ./
+
+# recipe.json lists the dependencies and nothing else, so it stays the same while Cargo.lock and
+# the manifests do, whatever else changes. The Tauri host (apps/jian/src-tauri) is a workspace
+# member: Cargo reads its manifest even though nothing here builds it.
+FROM chef AS planner
+COPY . .
+RUN cargo chef prepare --recipe-path recipe.json
+
+# Only the recipe and .cargo come in, so this layer is reused until the dependencies change.
+# .cargo/config.toml pins the Postgres that `postgresql_embedded` bundles: it downloads the archive
+# here, which is why this step takes the token.
+FROM chef AS cook
+COPY --from=planner /src/recipe.json recipe.json
 COPY .cargo .cargo
-COPY crates crates
-COPY bins bins
+# The cook runs twice because waproto's build script writes a file it also lists as an input, so
+# Cargo reruns it, and everything above it (the WhatsApp library), on the next invocation. Without
+# the second run, that rebuild would land in the `build` stage on every build.
 RUN --mount=type=secret,id=github_token \
-    --mount=type=cache,target=/usr/local/cargo/registry \
-    --mount=type=cache,target=/src/target \
     if [ -f /run/secrets/github_token ]; then GITHUB_TOKEN="$(cat /run/secrets/github_token)"; export GITHUB_TOKEN; fi \
-    && cargo build --release --locked -p jian \
+    && cargo chef cook --release --locked -p jian --recipe-path recipe.json \
+    && cargo chef cook --release --locked -p jian --recipe-path recipe.json
+
+FROM cook AS build
+# jian-server's build.rs builds the web panel with pnpm, so the build needs Node and the panel's
+# packages (no install scripts: the root one sets up git hooks). They come before the source, so
+# the layer holds until the lockfile changes.
+COPY --from=node:24-bookworm-slim /usr/local /usr/local
+RUN npm install --global pnpm@11.9.0
+COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
+COPY apps/jian/package.json apps/jian/package.json
+COPY packages/protocol/package.json packages/protocol/package.json
+RUN pnpm install --frozen-lockfile --ignore-scripts --filter @jian/app...
+COPY . .
+RUN cargo build --release --locked -p jian \
     && cp target/release/jian /jian
 
 FROM debian:bookworm-slim

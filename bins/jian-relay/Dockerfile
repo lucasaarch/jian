@@ -7,21 +7,29 @@
 #
 #   docker run -p 4420:4420 --env-file relay.env jian-relay
 #
-# It serves plain HTTP; the platform in front of it ends TLS. BuildKit reads Dockerfile.dockerignore
-# beside this file instead of the repository's .dockerignore (see why there).
+# It serves plain HTTP; the platform in front of it ends TLS.
 
-FROM rust:1.99.1-bookworm AS build
+# Dependencies get their own layer, as in bins/jian/Dockerfile (see there for why). The two images
+# do not share a cook: the relay builds without the embedded Postgres, so its dependencies differ,
+# and a joint cook would hand it the Postgres download and the `github_token` secret.
+FROM rust:1.99.1-bookworm AS chef
+RUN cargo install cargo-chef --locked
 WORKDIR /src
-# Only what the Cargo workspace needs. The Tauri host is a workspace member, so its manifest must
-# be there for Cargo to read the workspace, though nothing here builds it.
-COPY Cargo.toml Cargo.lock ./
+
+# The Tauri host is a workspace member, so Cargo needs its manifest to read the workspace, though
+# nothing here builds it.
+FROM chef AS planner
+COPY . .
+RUN cargo chef prepare --recipe-path recipe.json
+
+FROM chef AS cook
+COPY --from=planner /src/recipe.json recipe.json
 COPY .cargo .cargo
-COPY crates crates
-COPY bins bins
-COPY apps/jian/src-tauri apps/jian/src-tauri
-RUN --mount=type=cache,target=/usr/local/cargo/registry \
-    --mount=type=cache,target=/src/target \
-    cargo build --release --locked -p jian-relay-bin \
+RUN cargo chef cook --release --locked -p jian-relay-bin --recipe-path recipe.json
+
+FROM cook AS build
+COPY . .
+RUN cargo build --release --locked -p jian-relay-bin \
     && cp target/release/jian-relay /jian-relay
 
 FROM debian:bookworm-slim
