@@ -78,6 +78,12 @@ impl RelayStore {
         tx.commit().await.map_err(RelayError::query(ACTION))
     }
 
+    /// Whether the database answers a trivial query: the binary's health check. It waits as long
+    /// as the pool does for a connection, so a caller that must answer fast bounds it.
+    pub async fn is_up(&self) -> bool {
+        sqlx::query("SELECT 1").execute(&self.pool).await.is_ok()
+    }
+
     /// Closes the pool, waiting for its connections to end.
     pub async fn close(&self) {
         self.pool.close().await;

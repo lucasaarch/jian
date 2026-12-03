@@ -1,4 +1,4 @@
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
 use jian_protocol::relay::ProviderId;
@@ -28,6 +28,9 @@ pub struct RelayConfig {
 #[derive(Default)]
 pub struct Providers {
     entries: HashMap<ProviderId, Entry>,
+    /// Providers this relay knows but has no app for. Refused like an unknown one (the contract
+    /// has one code for both), but saying so, so whoever runs the relay sees what to set.
+    unconfigured: HashSet<ProviderId>,
 }
 
 struct Entry {
@@ -44,8 +47,25 @@ impl Providers {
     /// Registers `provider` under `id` with its app configuration, replacing any earlier one.
     #[must_use]
     pub fn with(mut self, id: ProviderId, provider: Arc<dyn Provider>, app: ProviderApp) -> Self {
+        self.unconfigured.remove(&id);
         self.entries.insert(id, Entry { provider, app });
         self
+    }
+
+    /// Marks `id` as a provider this relay knows but has no app for: its calls are refused as
+    /// `unknown_provider` with a message that says it is not configured. A registered `id` is left
+    /// as it is.
+    #[must_use]
+    pub fn not_configured(mut self, id: ProviderId) -> Self {
+        if !self.entries.contains_key(&id) {
+            self.unconfigured.insert(id);
+        }
+        self
+    }
+
+    /// Whether `id` was marked with [`not_configured`](Self::not_configured).
+    pub(crate) fn is_unconfigured(&self, id: &ProviderId) -> bool {
+        self.unconfigured.contains(id)
     }
 
     /// The provider and its app configuration, when `id` is registered.

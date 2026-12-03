@@ -3030,7 +3030,22 @@ dependencies = [
 name = "jian-relay-bin"
 version = "0.1.0"
 dependencies = [
+ "anyhow",
+ "axum",
+ "jian-channel-slack",
+ "jian-plugin-github",
+ "jian-plugin-linear",
+ "jian-protocol",
  "jian-relay",
+ "jian-store",
+ "jian-testkit",
+ "reqwest",
+ "rustls",
+ "serde_json",
+ "sqlx",
+ "tokio",
+ "tracing",
+ "tracing-subscriber",
 ]
 
 [[package]]

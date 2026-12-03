@@ -83,7 +83,16 @@ impl Inner {
     ) -> Result<(ProviderId, &Arc<dyn Provider>, ProviderCtx<'_>), ApiError> {
         let unknown = || ApiError::refused(RefusalCode::UnknownProvider, "no such provider here");
         let id = ProviderId::try_from(segment).map_err(|_| unknown())?;
-        let (provider, app) = self.providers.get(&id).ok_or_else(unknown)?;
+        let Some((provider, app)) = self.providers.get(&id) else {
+            return Err(if self.providers.is_unconfigured(&id) {
+                ApiError::refused(
+                    RefusalCode::UnknownProvider,
+                    "this provider is not configured on this relay",
+                )
+            } else {
+                unknown()
+            });
+        };
         let ctx = self.ctx(app);
         Ok((id, provider, ctx))
     }
