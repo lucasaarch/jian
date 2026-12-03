@@ -19,7 +19,7 @@ use crate::{BindingId, KeyId, RelayError};
 pub(crate) use connect::NewHandle;
 pub use keys::Binding;
 pub(crate) use keys::constant_time_eq;
-pub(crate) use outbox::NewEvent;
+pub(crate) use outbox::{NewEvent, OUTBOX_CHANNEL};
 
 /// The key of the transaction-scoped advisory lock a migration takes (the bytes of `jianrely`).
 const MIGRATION_LOCK: i64 = 0x6a69_616e_7265_6c79;

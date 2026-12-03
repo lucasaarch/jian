@@ -50,7 +50,8 @@ relay_id! {
     BindingId, "rb_"
 }
 
-fn random_id(prefix: &str) -> Result<String, RelayError> {
+/// `prefix` and 128 random bits in hex.
+pub(crate) fn random_id(prefix: &str) -> Result<String, RelayError> {
     let mut bytes = [0_u8; 16];
     getrandom::fill(&mut bytes).map_err(|_| RelayError::Random)?;
     let mut id = String::from(prefix);

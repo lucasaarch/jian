@@ -1,7 +1,7 @@
 //! The relay's HTTP surface: the router, the state every handler shares, how a caller's key is
 //! checked and how a failure becomes an answer.
 
-use std::sync::Arc;
+use std::sync::{Arc, Weak};
 
 use axum::Json;
 use axum::Router;
@@ -9,7 +9,7 @@ use axum::extract::DefaultBodyLimit;
 use axum::http::{HeaderMap, HeaderValue, StatusCode, header};
 use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
-use jian_protocol::relay::link::MAX_EVENT_BODY_BYTES;
+use jian_protocol::relay::link::{LINK_PATH, MAX_EVENT_BODY_BYTES};
 use jian_protocol::relay::{ProviderId, RefusalCode, RelayRefusal};
 use ring::hmac;
 
@@ -30,6 +30,7 @@ pub(crate) struct Inner {
     pub(crate) state_key: hmac::Key,
     pub(crate) providers: crate::Providers,
     pub(crate) clock: Clock,
+    pub(crate) link: crate::link::LinkHub,
 }
 
 impl RelayState {
@@ -51,11 +52,17 @@ impl RelayState {
             state_key,
             providers: config.providers,
             clock,
+            link: crate::link::LinkHub::new(),
         }))
     }
 
     pub(crate) fn inner(&self) -> &Inner {
         &self.0
+    }
+
+    /// A handle that does not keep the relay alive, for a task that should end with it.
+    pub(crate) fn downgrade(&self) -> Weak<Inner> {
+        Arc::downgrade(&self.0)
     }
 }
 
@@ -109,10 +116,11 @@ impl Inner {
     }
 }
 
-/// The relay's routes. A route a later part of the relay adds (tokens, webhooks, the link) goes
-/// here too, so the binary serves one router.
+/// The relay's routes. A route a later part of the relay adds goes here too, so the binary serves
+/// one router.
 pub fn router(state: RelayState) -> Router {
     Router::new()
+        .route(LINK_PATH, get(crate::link::connect))
         .route("/v1/connect/{provider}/start", post(crate::connect::start))
         .route("/v1/callback/{provider}", get(crate::connect::callback))
         .route(

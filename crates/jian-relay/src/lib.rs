@@ -8,8 +8,8 @@
 //! endpoint, how its webhooks are signed) is behind the [`Provider`] trait, and the binary
 //! registers the implementations in [`Providers`]. It also keeps no token: the store holds relay
 //! keys (as hashes), bindings (external ids), for two minutes at most the one-time handles of a
-//! sign-in (as hashes), and the outbox of verified webhooks waiting for their gateway, in the
-//! `relay` schema of its own database.
+//! sign-in (as hashes), and the outbox of verified webhooks waiting for their gateway's ack (24
+//! hours at most), in the `relay` schema of its own database.
 //!
 //! It does not read the environment (the binary builds [`RelayConfig`]) and does not touch the
 //! gateway's `platform` or tenant schemas.
@@ -20,6 +20,7 @@ mod connect;
 mod error;
 mod http;
 mod ids;
+mod link;
 mod provider;
 mod store;
 mod token;
