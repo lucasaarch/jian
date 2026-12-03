@@ -298,8 +298,13 @@ async fn a_run_reaches_the_machine_its_agent_chose_and_never_another_tenants() {
 
 #[tokio::test]
 async fn the_gateways_own_machine_runs_only_where_the_deploy_allows_it() {
-    // Allowed: no choice means the gateway's machine, in a folder of the agent's own.
-    let (gateway, tenants) = start(jian_server::Settings::default()).await;
+    // Allowed: no choice means the gateway's machine, in a folder of the agent's own. The
+    // Cloud build has none even with the setting on.
+    let (gateway, tenants) = start(Settings {
+        local_machine: true,
+        ..jian_server::Settings::default()
+    })
+    .await;
     let a = &tenants.a;
     let agent = agent_of(&gateway, a).await;
     let work = tempfile::tempdir().unwrap();

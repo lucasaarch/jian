@@ -14,7 +14,9 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use anyhow::Context as _;
-use clap::{ArgAction, Parser, Subcommand};
+#[cfg(feature = "self-hosted")]
+use clap::ArgAction;
+use clap::{Parser, Subcommand};
 use jian_server::{PublicUrl, Settings};
 use jian_server_bin::browser_flags;
 use jian_server_bin::debug_jobs;
@@ -98,7 +100,9 @@ struct Cli {
     /// Whether agents may run their shell and file tools on this machine, when their workspace
     /// chose it, in a folder of their own under the data directory. On for a self-hosted
     /// install, where this machine is the owner's; a shared deployment turns it off, and
-    /// its agents then use connected machines only.
+    /// its agents then use connected machines only. The Cloud build has no such flag: its
+    /// gateway machine is shared by every tenant, so no setting can offer it.
+    #[cfg(feature = "self-hosted")]
     #[arg(
         long,
         env = "JIAN_LOCAL_MACHINE",
@@ -231,7 +235,10 @@ async fn run() -> anyhow::Result<()> {
     let settings = Settings {
         gateway_version: Some(env!("CARGO_PKG_VERSION").to_owned()),
         public_url: cli.public_url.clone(),
+        #[cfg(feature = "self-hosted")]
         local_machine: cli.local_machine,
+        #[cfg(not(feature = "self-hosted"))]
+        local_machine: false,
         ..Settings::default()
     };
     let channels = jian_server_bin::channels::registry(cli.slack.config(cli.public_url.as_ref())?);
@@ -347,6 +354,12 @@ mod tests {
     #[test]
     fn the_command_line_is_well_formed() {
         Cli::command().debug_assert();
+    }
+
+    #[cfg(feature = "cloud")]
+    #[test]
+    fn the_cloud_build_has_no_local_machine_flag() {
+        assert!(Cli::try_parse_from(["jian-server", "--local-machine", "true"]).is_err());
     }
 
     #[test]

@@ -100,8 +100,8 @@ links and callbacks.
 
 | Edition | Adds |
 | --- | --- |
-| `self-hosted` | `mcp-stdio` (runs a command on the gateway machine), a local process, the web panel |
-| `cloud` | Many tenants on one gateway; leaves out stdio, the local process and the web panel |
+| `self-hosted` | `mcp-stdio` (runs a command on the gateway machine), a local process, the web panel, the `--local-machine` flag (`JIAN_LOCAL_MACHINE`, on by default) |
+| `cloud` | Many tenants on one gateway; leaves out stdio, the local process, the web panel and `--local-machine`: agents never run commands on the gateway's own machine |
 
 This reference describes the self-hosted profile unless a route or flag is identified as
 edition-specific.
