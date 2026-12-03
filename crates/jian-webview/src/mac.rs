@@ -15,7 +15,7 @@ use std::fmt::Write as _;
 use std::path::Path;
 use std::ptr::NonNull;
 use std::rc::Rc;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use block2::RcBlock;
 use dispatch2::{DispatchQueue, DispatchTime};
@@ -80,6 +80,12 @@ const SIZE: NSSize = NSSize {
 
 /// How long a page that was closed has to end by itself.
 const CLOSES: Duration = Duration::from_millis(500);
+/// How long a press that opens a page waits for `WebKit` to ask for it. It asks a round trip to the
+/// page's process after it said the page is to open, which a slow Mac takes longer than the act
+/// waits for anything to begin; without the wait the agent stays on the page it pressed in.
+const OPENS: Duration = Duration::from_secs(2);
+/// How often it looks meanwhile.
+const OPENS_LOOK: Duration = Duration::from_millis(50);
 
 thread_local! {
     /// Only the main thread's has anything in these. What the gateway has open.
@@ -368,6 +374,8 @@ struct Waiting {
     told: RefCell<Vec<String>>,
     /// What it opened meanwhile.
     opened: RefCell<Option<Rc<Page>>>,
+    /// Whether what the agent did is opening a page that was not asked for yet.
+    opening: Cell<bool>,
 }
 
 impl Waiting {
@@ -420,12 +428,13 @@ define_class!(
             answer: &block2::DynBlock<dyn Fn(WKNavigationActionPolicy)>,
         ) {
             // SAFETY: the action is WebKit's, alive for this call and on this thread.
-            let (url, main, aside) = unsafe {
+            let (url, main, new, aside) = unsafe {
                 (
                     action.request().URL().and_then(|url| url.absoluteString()),
                     action
                         .targetFrame()
                         .is_some_and(|frame| frame.isMainFrame()),
+                    action.targetFrame().is_none(),
                     action.navigationType() == WKNavigationType::LinkActivated
                         && action
                             .modifierFlags()
@@ -454,6 +463,10 @@ define_class!(
             }
             if !allowed && main {
                 self.ivars().refused.set(Some(ONLY_WEB));
+            }
+            let of = self.ivars();
+            if allowed && new && of.acting.get() && of.tab().is_some() {
+                of.opening.set(true);
             }
             answer.call((if allowed {
                 WKNavigationActionPolicy::Allow
@@ -1127,10 +1140,42 @@ fn click(
 }
 
 /// Goes on in the page that the one of that number opened, if it did.
+///
+/// The click is over for the page only once its process took every part of it: `WebKit` holds the
+/// next part until the one before is answered. By then the page has said whether it opens another,
+/// and only then is that waited for, at most `OPENS`.
 pub fn follow(id: u64, reply: Reply<()>) {
     let Some((page, reply)) = page(id, reply) else {
         return;
     };
+    let until = Instant::now() + OPENS;
+    let after = sel!(_doAfterProcessingAllPendingMouseEvents:);
+    if !page.view.respondsToSelector(after) {
+        goes_on(id, until, reply);
+        return;
+    }
+    let reply = Cell::new(Some(reply));
+    let then = RcBlock::new(move || {
+        if let Some(reply) = reply.take() {
+            goes_on(id, until, reply);
+        }
+    });
+    // SAFETY: the view has it, and it takes a block of no arguments that it copies and calls on
+    // the main thread once.
+    let () = unsafe { msg_send![&page.view, _doAfterProcessingAllPendingMouseEvents: &*then] };
+}
+
+fn goes_on(id: u64, until: Instant, reply: Reply<()>) {
+    let Some((page, reply)) = page(id, reply) else {
+        return;
+    };
+    let waiting = page.delegate.ivars();
+    if waiting.opening.get() && waiting.opened.borrow().is_none() && Instant::now() < until {
+        let when = DispatchTime::try_from(OPENS_LOOK).unwrap_or(DispatchTime::NOW);
+        let _ = DispatchQueue::main().after(when, move || goes_on(id, until, reply));
+        return;
+    }
+    waiting.opening.set(false);
     if let Some(opened) = page.delegate.ivars().opened.take() {
         let to = opened.delegate.ivars();
         to.acting.set(page.delegate.ivars().acting.take());
@@ -1152,6 +1197,7 @@ pub fn rest(id: u64, reply: Reply<Option<String>>) {
     if let Some((page, reply)) = page(id, reply) {
         let waiting = page.delegate.ivars();
         waiting.acting.set(false);
+        waiting.opening.set(false);
         waiting.opened.take();
         let of = Rc::downgrade(&page);
         let of = dispatch2::MainThreadBound::new(of, MainThreadMarker::from(&*page.delegate));
