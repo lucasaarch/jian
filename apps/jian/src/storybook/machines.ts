@@ -1,4 +1,4 @@
-import type { MachineSummary } from '@jian/protocol';
+import type { DeviceSummary, MachineSummary } from '@jian/protocol';
 
 /** A machine that is on. */
 export const machine = (extra: Partial<MachineSummary> = {}): MachineSummary => ({
@@ -29,3 +29,14 @@ export const unseen = (extra: Partial<MachineSummary> = {}): MachineSummary =>
     lastSeenAt: null,
     ...extra,
   });
+
+/** A phone that has opened the app. */
+export const phone = (extra: Partial<DeviceSummary> = {}): DeviceSummary => ({
+  id: 'device-1',
+  name: 'Pocket',
+  platform: 'ios',
+  createdAt: '2026-01-01T00:00:00Z',
+  lastSeenAt: '2026-01-02T10:00:00Z',
+  revoked: false,
+  ...extra,
+});

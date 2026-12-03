@@ -1,8 +1,13 @@
-import type { MachineSummary } from '@jian/protocol';
-import { KeyRound, Plus, Server, Unplug } from 'lucide-react';
+import type { DeviceSummary, MachineSummary } from '@jian/protocol';
+import { KeyRound, Plus, Server, Smartphone, Trash2, Unplug } from 'lucide-react';
 import { useState } from 'react';
 import { messageOf } from '../../hooks/threadKeys';
-import { useMachineActions, useMachines } from '../../hooks/useMachines';
+import {
+  useDevices,
+  useMachineActions,
+  useMachines,
+  useRemoveDevice,
+} from '../../hooks/useMachines';
 import { when } from '../../lib/format';
 import { cameWith } from '../../lib/machines';
 import type { MachineToken } from '../../platform/machinesApi';
@@ -14,14 +19,28 @@ import { RenameDialog } from '../RenameDialog';
 import { MachineTokenDialog } from './MachineTokenDialog';
 import { Group, Row } from './parts';
 
-/** The computers connected to the gateway. The home's owner connects one or takes one away. */
-export function MachinesPage({ gatewayUrl }: { gatewayUrl: string }) {
+/**
+ * The computers and phones connected to the gateway. The home's owner connects a computer or
+ * takes either away. `thisMachineId` is the machine this app is, once it is one.
+ */
+export function MachinesPage({
+  gatewayUrl,
+  thisMachineId = null,
+}: {
+  gatewayUrl: string;
+  thisMachineId?: string | null;
+}) {
   const { data: machines, error } = useMachines(gatewayUrl);
+  const { data: devices, error: devicesError } = useDevices(gatewayUrl);
+  const removeDevice = useRemoveDevice(gatewayUrl);
+  const [leaving, setLeaving] = useState<DeviceSummary | null>(null);
   const { issue, rotate, revoke } = useMachineActions(gatewayUrl);
   const [made, setMade] = useState<MachineToken | null>(null);
   // The machine stays while its dialog leaves, so the words in it do too.
   const [chosen, setChosen] = useState<MachineSummary | null>(null);
-  const [asking, setAsking] = useState<'name' | 'rotate' | 'revoke' | 'token' | null>(null);
+  const [asking, setAsking] = useState<'name' | 'rotate' | 'revoke' | 'token' | 'remove' | null>(
+    null,
+  );
   const ask = (machine: MachineSummary, what: 'rotate' | 'revoke') => {
     setChosen(machine);
     setAsking(what);
@@ -36,12 +55,12 @@ export function MachinesPage({ gatewayUrl }: { gatewayUrl: string }) {
 
   return (
     <Page
-      title="Machines"
-      intro="The computers connected to this gateway. Your agents work on them when a conversation says so."
+      title="Devices and machines"
+      intro="The computers and phones connected to this gateway. Your agents work on the computers when a conversation says so."
     >
-      {error ? (
+      {error || devicesError ? (
         <p role="alert" className="text-sm text-bad">
-          {messageOf(error)}
+          {messageOf(error ?? devicesError)}
         </p>
       ) : null}
       {machines ? (
@@ -50,6 +69,7 @@ export function MachinesPage({ gatewayUrl }: { gatewayUrl: string }) {
             <Machine
               key={machine.id}
               machine={machine}
+              isThisComputer={machine.id === thisMachineId}
               onRotate={() => ask(machine, 'rotate')}
               onRevoke={() => ask(machine, 'revoke')}
             />
@@ -66,6 +86,33 @@ export function MachinesPage({ gatewayUrl }: { gatewayUrl: string }) {
           </button>
         </Group>
       ) : null}
+      {devices?.some(({ revoked }) => !revoked) ? (
+        <Group title="Phones">
+          {devices
+            .filter(({ revoked }) => !revoked)
+            .map((device) => (
+              <Phone
+                key={device.id}
+                device={device}
+                onRemove={() => {
+                  setLeaving(device);
+                  setAsking('remove');
+                }}
+              />
+            ))}
+        </Group>
+      ) : null}
+      <ConfirmDialog
+        open={asking === 'remove'}
+        title={`Remove ${leaving?.name ?? ''}?`}
+        text="Its token stops working at once. Pair it again to use the app on it."
+        action="Remove"
+        busy={removeDevice.isPending}
+        onOpenChange={onOpenChange}
+        onConfirm={() => {
+          if (leaving) removeDevice.mutate(leaving.id, { onSuccess: () => setAsking(null) });
+        }}
+      />
       <RenameDialog
         open={asking === 'name'}
         title="Connect a machine"
@@ -118,10 +165,12 @@ function about({ status, lastSeenAt }: MachineSummary): string | null {
 
 function Machine({
   machine,
+  isThisComputer,
   onRotate,
   onRevoke,
 }: {
   machine: MachineSummary;
+  isThisComputer: boolean;
   onRotate: () => void;
   onRevoke: () => void;
 }) {
@@ -143,6 +192,11 @@ function Machine({
       title={
         <span className="flex min-w-0 items-center gap-2">
           <span className="min-w-0 truncate">{name}</span>
+          {isThisComputer ? (
+            <span className="shrink-0 rounded-full bg-glass-hover px-2 py-0.5 text-[11px] text-muted">
+              This computer
+            </span>
+          ) : null}
           {status === 'online' ? (
             <span className="shrink-0 rounded-full bg-good/15 px-2 py-0.5 text-[11px] text-good">
               Online
@@ -166,6 +220,34 @@ function Machine({
               ? []
               : [{ label: 'Disconnect', icon: Unplug, danger: true, onSelect: onRevoke }]),
           ]}
+        />
+      </div>
+    </Row>
+  );
+}
+
+function Phone({ device, onRemove }: { device: DeviceSummary; onRemove: () => void }) {
+  const { name, platform, lastSeenAt } = device;
+  const kind = platform === 'ios' ? 'iPhone' : platform === 'android' ? 'Android' : null;
+  return (
+    <Row
+      icon={
+        <span className="grid size-6 shrink-0 place-items-center text-muted">
+          <Smartphone size={18} strokeWidth={1.75} aria-hidden="true" />
+        </span>
+      }
+      title={name}
+      note={
+        <>
+          {kind ? <p>{kind}</p> : null}
+          <p>{lastSeenAt ? `Last seen ${when(lastSeenAt)}` : 'Never opened'}</p>
+        </>
+      }
+    >
+      <div className="-mr-2">
+        <ActionMenu
+          label={`More about ${name}`}
+          actions={[{ label: 'Remove', icon: Trash2, danger: true, onSelect: onRemove }]}
         />
       </div>
     </Row>

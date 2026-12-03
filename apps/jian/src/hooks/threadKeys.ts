@@ -19,6 +19,7 @@ export const keys = {
   skills: (url: string) => ['gateway', url, 'skills'] as const,
   mcp: (url: string) => ['gateway', url, 'mcp'] as const,
   machines: (url: string) => ['gateway', url, 'machines'] as const,
+  devices: (url: string) => ['gateway', url, 'devices'] as const,
   models: (url: string) => ['gateway', url, 'models'] as const,
   // Under the models': which account an agent answers through changes as they do.
   model: (url: string, agentId: string) => ['gateway', url, 'models', agentId] as const,

@@ -1,22 +1,23 @@
-import type { MachineSummary } from '@jian/protocol';
+import type { DeviceSummary, MachineSummary } from '@jian/protocol';
 import type { Meta, StoryObj } from '@storybook/react-vite';
 import { expect, mocked, screen, userEvent, waitFor, within } from 'storybook/test';
 import { useLiveThreads } from '../../hooks/useThreads';
 import * as api from '../../platform/machinesApi';
-import { machine, unseen } from '../../storybook/machines';
+import { machine, phone, unseen } from '../../storybook/machines';
 import { mockThreads } from '../../storybook/threads';
 import { MachinesPage } from './MachinesPage';
 
 /** The page as the app has it, where what happens on the gateway is heard. */
-function Live({ gatewayUrl }: { gatewayUrl: string }) {
+function Live({ gatewayUrl, thisMachineId }: { gatewayUrl: string; thisMachineId?: string }) {
   useLiveThreads(gatewayUrl);
-  return <MachinesPage gatewayUrl={gatewayUrl} />;
+  return <MachinesPage gatewayUrl={gatewayUrl} thisMachineId={thisMachineId} />;
 }
 
 let gateways = 0;
 let threads: ReturnType<typeof mockThreads>;
 /** What the gateway has, as a story changes it. */
 let held: MachineSummary[] = [];
+let heldPhones: DeviceSummary[] = [];
 
 const has = (...machines: MachineSummary[]) => {
   held = machines;
@@ -57,6 +58,13 @@ const meta = {
     args.gatewayUrl = `https://machines-${gateways}.test`;
     threads = mockThreads();
     has();
+    heldPhones = [];
+    mocked(api.listDevices).mockReset();
+    mocked(api.listDevices).mockImplementation(async () => heldPhones);
+    mocked(api.revokeDevice).mockReset();
+    mocked(api.revokeDevice).mockImplementation(async (_url, id) => {
+      heldPhones = heldPhones.map((one) => (one.id === id ? { ...one, revoked: true } : one));
+    });
     mocked(api.listMachines).mockReset();
     mocked(api.listMachines).mockImplementation(async () => held);
     mocked(api.issueMachine).mockReset();
@@ -80,7 +88,46 @@ const meta = {
 export default meta;
 type Story = StoryObj<typeof meta>;
 
-export const NoneYet: Story = {};
+export const MachinesEmpty: Story = {
+  play: async () => {
+    await expect(await screen.findByRole('button', { name: 'Connect a machine' })).toBeVisible();
+    await expect(screen.queryByText('This computer')).toBeNull();
+    await expect(screen.queryByRole('heading', { name: 'Phones' })).toBeNull();
+  },
+};
+
+/** The machine this app is says so, and the others do not. */
+export const MachinesWithThisComputer: Story = {
+  args: { thisMachineId: 'machine-1' },
+  beforeEach: () => has(machine(), machine({ id: 'machine-2', name: 'Build box' })),
+  play: async () => {
+    await expect(await screen.findByText('Build box')).toBeVisible();
+    await expect(screen.getAllByText('This computer')).toHaveLength(1);
+  },
+};
+
+/** A phone is removed only once asked twice; a removed one leaves the list. */
+export const MachinesWithPhones: Story = {
+  beforeEach: () => {
+    heldPhones = [phone(), phone({ id: 'device-2', name: 'Old one', revoked: true })];
+  },
+  play: async ({ args }) => {
+    await expect(await screen.findByText('Pocket')).toBeVisible();
+    await expect(screen.queryByText('Old one')).toBeNull();
+    await choose('Pocket', 'Remove');
+    await userEvent.click(
+      within(await screen.findByRole('dialog')).getByRole('button', { name: 'Cancel' }),
+    );
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    await expect(api.revokeDevice).not.toHaveBeenCalled();
+    await choose('Pocket', 'Remove');
+    await userEvent.click(
+      within(await screen.findByRole('dialog')).getByRole('button', { name: 'Remove' }),
+    );
+    await expect(api.revokeDevice).toHaveBeenCalledWith(args.gatewayUrl, 'device-1');
+    await waitFor(() => expect(screen.queryByText('Pocket')).toBeNull());
+  },
+};
 
 /** On, off, never seen and cut off, each says which. */
 export const EachState: Story = {

@@ -249,3 +249,26 @@ async fn a_machine_token_is_refused_on_owner_routes() {
     assert_eq!(refused.err(), Some(403));
     gateway.stop().await;
 }
+
+#[tokio::test]
+async fn a_machine_token_cannot_list_devices() {
+    let (gateway, tenants) = start(jian_server::Settings::default()).await;
+    let side = &tenants.a;
+    // The owner lists its own phone and nobody else's.
+    let mut owner = Client::open(gateway.addr, &side.owner_token).await;
+    let answer = owner
+        .call(ClientRequest::ListDevices {
+            cursor: None,
+            limit: None,
+        })
+        .await;
+    let Ok(ClientResponse::Devices(page)) = answer else {
+        panic!("expected a page of devices, got {answer:?}");
+    };
+    let ids: Vec<&str> = page.items.iter().map(|device| device.id.as_str()).collect();
+    assert_eq!(ids, [side.device.id.as_str()]);
+    // A machine's token does not even open the socket the request travels on.
+    let refused = dial(gateway.addr, CLIENT_PATH, Some(&side.machine_token)).await;
+    assert_eq!(refused.err(), Some(403));
+    gateway.stop().await;
+}

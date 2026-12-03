@@ -52,6 +52,13 @@ pub enum ClientRequest {
         /// The machine.
         id: MachineId,
     },
+    /// A page of the tenant's phones.
+    ListDevices {
+        /// The previous page's `next_cursor`; absent for the first page.
+        cursor: Option<String>,
+        /// How many, up to [`MAX_PAGE_ITEMS`]; a default when absent.
+        limit: Option<u32>,
+    },
     /// Registers a phone and answers with its token.
     IssueDevice {
         /// What the phone is called.
@@ -101,6 +108,8 @@ pub enum ClientResponse {
         /// The token its worker connects with.
         token: String,
     },
+    /// A page of phones.
+    Devices(Page<DeviceSummary>),
     /// A phone's state after a revoke.
     Device(DeviceSummary),
     /// A phone and its new token, shown only here.

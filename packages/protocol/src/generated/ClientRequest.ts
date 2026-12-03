@@ -26,7 +26,15 @@ id: MachineId, } | { "method": "revokeMachine",
 /**
  * The machine.
  */
-id: MachineId, } | { "method": "issueDevice", 
+id: MachineId, } | { "method": "listDevices", 
+/**
+ * The previous page's `next_cursor`; absent for the first page.
+ */
+cursor: string | null, 
+/**
+ * How many, up to [`MAX_PAGE_ITEMS`]; a default when absent.
+ */
+limit: number | null, } | { "method": "issueDevice", 
 /**
  * What the phone is called.
  */

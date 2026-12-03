@@ -15,7 +15,7 @@ machine: MachineSummary,
 /**
  * The token its worker connects with.
  */
-token: string, } | { "type": "device" } & DeviceSummary | { "type": "deviceToken", 
+token: string, } | { "type": "devices" } & Page<DeviceSummary> | { "type": "device" } & DeviceSummary | { "type": "deviceToken", 
 /**
  * The phone.
  */

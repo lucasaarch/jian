@@ -1,6 +1,13 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
-import { issueMachine, listMachines, revokeMachine, rotateMachine } from '../platform/machinesApi';
+import {
+  issueMachine,
+  listDevices,
+  listMachines,
+  revokeDevice,
+  revokeMachine,
+  rotateMachine,
+} from '../platform/machinesApi';
 import { keys, messageOf } from './threadKeys';
 
 /** The machines of the workspace. Kept up to date by `useLiveThreads`. */
@@ -34,4 +41,22 @@ export function useMachineActions(gatewayUrl: string) {
     ...shared,
   });
   return { issue, rotate, revoke };
+}
+
+/** The phones of the workspace. The gateway sends no event for them: a change refetches. */
+export const useDevices = (gatewayUrl: string) =>
+  useQuery({
+    queryKey: keys.devices(gatewayUrl),
+    queryFn: () => listDevices(gatewayUrl),
+  });
+
+export function useRemoveDevice(gatewayUrl: string) {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (id: string) => revokeDevice(gatewayUrl, id),
+    onError: (error: unknown) => {
+      toast.error(messageOf(error));
+    },
+    onSettled: () => client.invalidateQueries({ queryKey: keys.devices(gatewayUrl) }),
+  });
 }

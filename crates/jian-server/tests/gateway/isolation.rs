@@ -442,6 +442,7 @@ fn request_test(request: &ClientRequest) -> &'static str {
         | ClientRequest::IssueMachine { .. }
         | ClientRequest::RotateMachine { .. }
         | ClientRequest::RevokeMachine { .. }
+        | ClientRequest::ListDevices { .. }
         | ClientRequest::IssueDevice { .. }
         | ClientRequest::RotateDevice { .. }
         | ClientRequest::RevokeDevice { .. } => {
@@ -528,6 +529,10 @@ async fn every_route_request_and_topic_has_an_isolation_test() {
         ClientRequest::IssueMachine { name: "x".into() },
         ClientRequest::RotateMachine { id: "x".into() },
         ClientRequest::RevokeMachine { id: "x".into() },
+        ClientRequest::ListDevices {
+            cursor: None,
+            limit: None,
+        },
         ClientRequest::IssueDevice { name: "x".into() },
         ClientRequest::RotateDevice { id: "x".into() },
         ClientRequest::RevokeDevice { id: "x".into() },

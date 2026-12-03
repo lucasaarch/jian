@@ -2,7 +2,6 @@
 //! the session got from the token: nothing here reads a tenant from the request.
 
 use jian_protocol::client::{ApiError, ClientRequest, ClientResponse, ErrorCode};
-#[cfg(feature = "machines")]
 use jian_protocol::client::{MAX_PAGE_ITEMS, Page};
 #[cfg(feature = "machines")]
 use jian_protocol::machine::CLOSE_TOKEN_REVOKED;
@@ -14,8 +13,7 @@ use crate::AppState;
 use crate::http::auth::Principal;
 use crate::threads::summary::device_summary;
 
-#[cfg(feature = "machines")]
-/// How many machines a page holds when the client does not say.
+/// How many items a page holds when the client does not say.
 const DEFAULT_PAGE_ITEMS: u32 = 50;
 
 fn refuse(code: ErrorCode, message: &str) -> ApiError {
@@ -44,7 +42,6 @@ fn failed(error: &StoreError) -> ApiError {
     }
 }
 
-#[cfg(feature = "machines")]
 /// The page cursor is the store's, written as text so the client treats it as opaque.
 fn after(cursor: Option<&str>) -> Result<Option<i64>, ApiError> {
     cursor
@@ -151,6 +148,19 @@ pub(super) async fn handle(
             ErrorCode::NotFound,
             "no machine connects to this gateway",
         )),
+        ClientRequest::ListDevices { cursor, limit } => {
+            as_owner()?;
+            let limit = limit.unwrap_or(DEFAULT_PAGE_ITEMS).clamp(1, MAX_PAGE_ITEMS);
+            let page = app
+                .db
+                .list_devices(ctx, after(cursor.as_deref())?, limit)
+                .await
+                .map_err(|error| failed(&error))?;
+            Ok(ClientResponse::Devices(Page {
+                items: page.items.iter().map(device_summary).collect(),
+                next_cursor: page.next.map(|next| next.to_string()),
+            }))
+        }
         ClientRequest::IssueDevice { name } => {
             as_owner()?;
             let (device, token) = app

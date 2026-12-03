@@ -2,7 +2,7 @@
 
 use sqlx::AssertSqlSafe;
 
-use crate::machines::iso;
+use crate::machines::{MAX_PAGE, Page, iso};
 use crate::secrets::Secret;
 use crate::subjects::Table;
 use crate::tokens::DeviceId;
@@ -13,6 +13,8 @@ use crate::{Database, StoreError, TenantCtx};
 pub struct Device {
     /// The device's id, which is what its token acts as.
     pub id: String,
+    /// Its place in the order devices were made; the cursor of [`Database::list_devices`].
+    pub seq: i64,
     /// The name it was given.
     pub name: String,
     /// `ios`, `android` or `unknown`.
@@ -26,7 +28,7 @@ pub struct Device {
 }
 
 pub(crate) const DEVICE_COLUMNS: &str = concat!(
-    "id, name, platform, ",
+    "id, seq, name, platform, ",
     iso!("created_at"),
     " AS created_at, ",
     iso!("last_seen_at"),
@@ -92,6 +94,35 @@ impl Database {
         .fetch_optional(&mut *tx)
         .await
         .map_err(StoreError::query("read a device"))
+    }
+
+    /// The tenant's devices in the order they were made, after `after` (a [`Device::seq`]) when
+    /// given, at most `limit` of them (and never more than [`MAX_PAGE`]).
+    pub async fn list_devices(
+        &self,
+        ctx: &TenantCtx,
+        after: Option<i64>,
+        limit: u32,
+    ) -> Result<Page<Device>, StoreError> {
+        let limit = limit.clamp(1, MAX_PAGE);
+        let mut tx = self.begin(ctx).await?;
+        // One more than asked, to know whether there is a next page without a second query.
+        let mut items: Vec<Device> = sqlx::query_as(AssertSqlSafe(format!(
+            "SELECT {DEVICE_COLUMNS} FROM devices WHERE seq > $1 ORDER BY seq LIMIT $2"
+        )))
+        .bind(after.unwrap_or(0))
+        .bind(i64::from(limit) + 1)
+        .fetch_all(&mut *tx)
+        .await
+        .map_err(StoreError::query("list devices"))?;
+        let more = items.len() > limit as usize;
+        items.truncate(limit as usize);
+        let next = if more {
+            items.last().map(|last| last.seq)
+        } else {
+            None
+        };
+        Ok(Page { items, next })
     }
 
     /// Marks the device seen now.
