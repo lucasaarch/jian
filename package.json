@@ -9,22 +9,13 @@
     "pnpm": ">=11 <12"
   },
   "scripts": {
-    "dev": "pnpm --filter @jian/contracts build && pnpm --filter @jian/sdk build && pnpm --parallel --filter @jian/contracts --filter @jian/gateway --filter @jian/web dev",
-    "build": "pnpm --filter @jian/gateway build && pnpm --filter @jian/sdk build && pnpm --filter @jian/web build && pnpm --filter @jian/desktop build",
-    "start": "pnpm --filter @jian/gateway start",
-    "typecheck": "pnpm --filter @jian/contracts build && pnpm --filter @jian/sdk build && pnpm -r --if-present run typecheck",
-    "test": "pnpm --filter @jian/contracts build && pnpm --filter @jian/gateway test && pnpm --filter @jian/ui test && pnpm --filter @jian/web test && pnpm --filter @jian/desktop test && pnpm --filter @jian/remote-core test && pnpm --filter @jian-ai/remote-control test",
-    "test:integration": "pnpm --filter @jian/contracts build && pnpm --filter @jian/gateway test:integration",
-    "test:triage": "node --test .github/scripts/issue-*.test.mjs .github/scripts/translate-*.test.mjs scripts/updater.test.mjs",
-    "check": "pnpm lint && pnpm test:triage && pnpm --filter @jian/web knip && pnpm --filter @jian/ui knip && pnpm typecheck && pnpm test && pnpm build && pnpm contracts:check && pnpm changelog:check",
-    "setup": "node scripts/setup.mjs",
+    "test:triage": "node --test .github/scripts/issue-*.test.mjs .github/scripts/translate-*.test.mjs",
+    "check": "pnpm lint && pnpm test:triage && pnpm changelog:check",
     "lint": "biome check . --error-on-warnings",
     "lint:fix": "biome check --write . --error-on-warnings",
     "format": "biome format --write .",
     "lint:staged": "lint-staged",
     "prepare": "node .husky/install.mjs",
-    "contracts:generate": "pnpm --filter @jian/contracts build && node packages/sdk/scripts/generate.mjs",
-    "contracts:check": "pnpm --filter @jian/contracts build && node packages/sdk/scripts/generate.mjs --check",
     "changelog:check": "node scripts/changelog.mjs --check"
   },
   "devDependencies": {
@@ -35,8 +26,7 @@
     "typescript": "^7.0.2"
   },
   "lint-staged": {
-    "*.{js,mjs,cjs,jsx,ts,mts,cts,tsx,json,jsonc}": "biome check --write --no-errors-on-unmatched --error-on-warnings",
-    "packages/contracts/src/**/*.ts": "sh -c 'pnpm contracts:generate'"
+    "*.{js,mjs,cjs,jsx,ts,mts,cts,tsx,json,jsonc}": "biome check --write --no-errors-on-unmatched --error-on-warnings"
   },
   "packageManager": "pnpm@11.9.0",
   "license": "Apache-2.0"

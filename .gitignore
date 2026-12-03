@@ -10,9 +10,6 @@ coverage/
 work/
 /secrets/
 
-# Gateway UI static export
-**/.next/
-apps/web/out/
 **/*.tsbuildinfo
 
 # Local design explorations are not part of the shipped gateway.
@@ -22,19 +19,10 @@ apps/web/out/
 .claude/worktrees/
 .claude/settings.local.json
 
-# Prebuilt macOS computer-use helper (Publish CI ships it in the npm tarball; do not commit)
-# The helpers native/build-*.sh write; Publish ships them in the npm package.
-packages/remote-core/native/bin/
 # Cargo builds into the workspace root.
 /target/
 # The data of `make rust-dev`: its embedded Postgres and password.
 /.jian-dev/
-# The desktop app's build and packages.
-apps/desktop/out/
-apps/desktop/release/
-apps/desktop/.gateway/
-# A copy of Electron named Jian, for running the app from source on macOS.
-apps/desktop/.dev/
 # Tauri renderer output; Rust builds use the root Cargo target directory.
 apps/desktop-tauri/dist/
 apps/desktop-tauri/storybook-static/

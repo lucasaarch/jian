@@ -1,8 +1,7 @@
 # Rust core
 
 The Rust side of Jian: `crates/` holds libraries, `bins/` the programs that wire them. One
-Cargo workspace at the repository root. `apps/` and `packages/` are the Node product and are not
-touched from here; `packages/remote-core/native` is a workspace member only to share the lockfile.
+Cargo workspace at the repository root, which also holds the desktop app's Tauri host in `apps/`.
 
 The rules are in code, so the tools say when one is broken: lints in `[workspace.lints]`,
 formatting in `rustfmt.toml`, tests-may-unwrap in `clippy.toml`, licenses and advisories in

@@ -1,4 +1,0 @@
-@import "tailwindcss";
-@import "@jian/ui/styles.css";
-/* The panel's markup lives in @jian/ui; Tailwind reads its classes there. */
-@source "../../../packages/ui/src";

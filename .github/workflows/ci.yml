@@ -10,70 +10,9 @@ permissions:
 concurrency:
   group: ci-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
+# The Rust workspace and the desktop app are checked by rust.yml.
 jobs:
-  changes:
-    permissions:
-      contents: read
-      actions: read
-    runs-on: ubuntu-latest
-    outputs:
-      quality: ${{ steps.plan.outputs.quality }}
-      gateway: ${{ steps.plan.outputs.gateway }}
-      web: ${{ steps.plan.outputs.web }}
-      ui: ${{ steps.plan.outputs.ui }}
-      desktop: ${{ steps.plan.outputs.desktop }}
-      remote: ${{ steps.plan.outputs.remote }}
-      rust: ${{ steps.plan.outputs.rust }}
-      postgres: ${{ steps.plan.outputs.postgres }}
-      triage: ${{ steps.plan.outputs.triage }}
-      contracts: ${{ steps.plan.outputs.contracts }}
-      display: ${{ steps.plan.outputs.display }}
-      imageGateway: ${{ steps.plan.outputs.imageGateway }}
-      imageWeb: ${{ steps.plan.outputs.imageWeb }}
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 24
-      - run: node --test .github/scripts/ci-plan.test.mjs
-      # Include earlier changes that have not passed CI yet, even after superseded runs cancel.
-      - id: baseline
-        if: github.event_name == 'push' && !startsWith(github.ref, 'refs/tags/')
-        env:
-          GH_TOKEN: ${{ github.token }}
-          BRANCH: ${{ github.ref_name }}
-        run: |
-          base="$(gh api --method GET "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs" \
-            -f branch="$BRANCH" -f event=push -f status=success -f per_page=1 \
-            --jq '.workflow_runs[0].head_sha // empty')" || base=''
-          if [[ "$base" =~ ^[a-f0-9]{40}$ ]]; then echo "base=$base" >> "$GITHUB_OUTPUT"; fi
-      # A push of a commit CI already passed on a push, such as a release tag on main's last
-      # commit or a re-run, has nothing left to prove: every gate is skipped and check passes.
-      # Pull requests are left out, since their runs test a merge with the base, not the commit.
-      - id: passed
-        if: github.event_name == 'push'
-        env:
-          GH_TOKEN: ${{ github.token }}
-          SHA: ${{ github.sha }}
-          RUN: ${{ github.run_id }}
-        run: |
-          found="$(gh api --method GET "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs" \
-            -f head_sha="$SHA" -f event=push -f status=success -f per_page=20 \
-            --jq "[.workflow_runs[] | select(.id != $RUN)] | length")" || found=0
-          if [[ "$found" =~ ^[1-9][0-9]*$ ]]; then echo "passed=true" >> "$GITHUB_OUTPUT"; fi
-      - id: plan
-        env:
-          CI_PASSED: ${{ steps.passed.outputs.passed }}
-          CI_BASE: ${{ github.event_name == 'pull_request' && github.event.pull_request.base.sha || steps.baseline.outputs.base }}
-          CI_HEAD: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.sha || github.sha }}
-          CI_PR: ${{ github.event_name == 'pull_request' }}
-          CI_FULL: ${{ startsWith(github.ref, 'refs/tags/') }}
-        run: node .github/scripts/ci-plan.mjs
   triage:
-    needs: changes
-    if: needs.changes.outputs.triage == 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -82,8 +21,6 @@ jobs:
           node-version: 24
       - run: node --test .github/scripts/issue-*.test.mjs .github/scripts/translate-*.test.mjs
   quality:
-    needs: changes
-    if: needs.changes.outputs.quality == 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -95,205 +32,19 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: pnpm lint
       - run: pnpm changelog:check
-      - if: needs.changes.outputs.contracts == 'true'
-        run: pnpm contracts:check
-  gateway:
-    needs: changes
-    if: needs.changes.outputs.gateway == 'true'
-    strategy:
-      fail-fast: false
-      matrix:
-        shard: ['1/2', '2/2']
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: pnpm/action-setup@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 24
-          cache: pnpm
-      - run: pnpm install --frozen-lockfile
-      - run: pnpm --filter @jian/contracts build
-      - run: pnpm exec biome check apps/gateway packages/contracts --error-on-warnings
-      - run: pnpm --filter @jian/gateway typecheck
-      - run: pnpm --filter @jian/gateway exec playwright install --with-deps chromium
-      # Ubuntu's AppArmor refuses the user namespaces Chromium's own sandbox runs in.
-      - run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
-      - run: pnpm --filter @jian/gateway test --shard=${{ matrix.shard }}
-      - if: matrix.shard == '1/2'
-        run: pnpm --filter @jian/gateway build
-  web:
-    needs: changes
-    if: needs.changes.outputs.web == 'true'
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: pnpm/action-setup@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 24
-          cache: pnpm
-      - run: pnpm install --frozen-lockfile
-      - run: pnpm --filter @jian/contracts build
-      - run: pnpm --filter @jian/sdk build
-      - run: pnpm exec biome check apps/web packages/ui packages/sdk --error-on-warnings
-      - run: pnpm --filter @jian/ui typecheck
-      - run: pnpm --filter @jian/web typecheck
-      - run: pnpm --filter @jian/web knip
-      - if: needs.changes.outputs.ui == 'true'
-        run: |
-          pnpm --filter @jian/ui knip
-          pnpm --filter @jian/ui test
-      - run: pnpm --filter @jian/web test
-      - run: pnpm --filter @jian/web build
-  remote:
-    needs: changes
-    if: needs.changes.outputs.remote == 'true'
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: pnpm/action-setup@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 24
-          cache: pnpm
-      - run: pnpm install --frozen-lockfile
-      - run: pnpm --filter @jian/contracts build
-      - run: pnpm exec biome check apps/remote-control packages/remote-core --error-on-warnings
-      - run: pnpm --filter @jian/remote-core typecheck
-      - run: pnpm --filter @jian-ai/remote-control typecheck
-      - run: pnpm --filter @jian/remote-core test
-      - run: pnpm --filter @jian-ai/remote-control test
-  desktop:
-    needs: changes
-    if: needs.changes.outputs.desktop == 'true'
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [ubuntu-latest, macos-latest, windows-latest]
-    runs-on: ${{ matrix.os }}
-    steps:
-      - uses: actions/checkout@v4
-      - uses: pnpm/action-setup@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 24
-          cache: pnpm
-      - uses: dtolnay/rust-toolchain@master
-        with:
-          toolchain: 1.99.1
-      - uses: Swatinem/rust-cache@v2
-      - name: Tauri system dependencies
-        if: runner.os == 'Linux'
-        run: sudo apt-get update && sudo apt-get install --no-install-recommends -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev build-essential curl wget file libxdo-dev libssl-dev librsvg2-dev patchelf
-      - run: pnpm install --frozen-lockfile
-      - run: pnpm --filter @jian/contracts build
-      - run: pnpm --filter @jian/sdk build
-      - run: pnpm exec biome check apps/desktop apps/desktop-tauri --error-on-warnings
-      - run: pnpm --filter @jian/desktop typecheck
-      - run: pnpm --filter @jian/desktop test
-      - run: pnpm --filter @jian/desktop build
-      - run: pnpm --filter @jian/desktop stage:gateway
-      - run: pnpm --filter @jian/desktop-tauri build
-  # The Computer Use helper on each OS it runs on: a platform's code compiles, lints and tests
-  # only on that platform.
-  rust:
-    needs: changes
-    if: needs.changes.outputs.rust == 'true'
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [ubuntu-latest, macos-latest, windows-latest]
-    runs-on: ${{ matrix.os }}
-    steps:
-      - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@master
-        with:
-          toolchain: 1.99.1
-          components: rustfmt, clippy
-      - uses: Swatinem/rust-cache@v2
-      - name: Tauri system dependencies
-        if: runner.os == 'Linux'
-        run: sudo apt-get update && sudo apt-get install --no-install-recommends -y libwebkit2gtk-4.1-dev build-essential curl wget file libxdo-dev libssl-dev librsvg2-dev patchelf
-      - if: matrix.os == 'ubuntu-latest'
-        run: cargo fmt --check
-      - run: cargo clippy --all-targets --locked -- -D warnings
-      - uses: taiki-e/install-action@nextest
-      # The `ci` profile runs the slow tests too (.config/nextest.toml).
-      - run: cargo nextest run --locked --profile ci
-      - run: cargo test --doc --locked
-  postgres:
-    needs: changes
-    if: needs.changes.outputs.postgres == 'true'
-    runs-on: ubuntu-latest
-    services:
-      postgres:
-        image: postgres:17
-        env:
-          POSTGRES_DB: jian_test
-          POSTGRES_USER: jian
-          POSTGRES_PASSWORD: ci-only-password
-        ports:
-          - 5432:5432
-        options: >-
-          --health-cmd "pg_isready -U jian -d jian_test"
-          --health-interval 5s
-          --health-timeout 5s
-          --health-retries 10
-    env:
-      TEST_DATABASE_URL: postgres://jian:ci-only-password@localhost:5432/jian_test
-    steps:
-      - uses: actions/checkout@v4
-      - uses: pnpm/action-setup@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 24
-          cache: pnpm
-      - run: pnpm install --frozen-lockfile
-      - run: pnpm run test:integration
-  display:
-    needs: changes
-    if: needs.changes.outputs.display == 'true'
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - run: make test-display
-      - run: python3 -m py_compile apps/gateway/test-display.py
-  image-gateway:
-    needs: changes
-    if: needs.changes.outputs.imageGateway == 'true'
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - run: docker build -f apps/gateway/Dockerfile -t jian:ci .
-      - run: make image-test-display IMAGE=jian VERSION=ci
-      - run: make image-test-inspection IMAGE=jian VERSION=ci
-      - run: make image-test-network IMAGE=jian VERSION=ci
-  image-web:
-    needs: changes
-    if: needs.changes.outputs.imageWeb == 'true'
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - run: docker build -f apps/web/Dockerfile -t jian-web:ci .
-  # This name remains the branch rule's single required check, even when every area is skipped.
+  # This name remains the branch rule's single required check.
   check:
     if: always()
-    needs: [changes, quality, gateway, web, remote, triage, desktop, rust, postgres, display, image-gateway, image-web]
+    needs: [quality, triage]
     runs-on: ubuntu-latest
     steps:
-      - name: Verify every selected gate
+      - name: Verify every gate
         env:
           RESULTS: ${{ toJSON(needs) }}
         run: |
           node --input-type=module <<'NODE'
           const jobs = JSON.parse(process.env.RESULTS);
-          if (jobs.changes.result !== 'success') throw new Error('Change detection failed.');
-          const areas = { quality: 'quality', gateway: 'gateway', web: 'web', remote: 'remote', triage: 'triage', desktop: 'desktop', rust: 'rust', postgres: 'postgres', display: 'display', 'image-gateway': 'imageGateway', 'image-web': 'imageWeb' };
-          for (const [job, area] of Object.entries(areas)) {
-            const selected = jobs.changes.outputs[area];
-            if (!['true', 'false'].includes(selected)) throw new Error(`Missing selection for ${area}.`);
-            const accepted = selected === 'true' ? ['success'] : ['success', 'skipped'];
-            if (!accepted.includes(jobs[job].result)) throw new Error(`${job}: ${jobs[job].result}`);
+          for (const [job, { result }] of Object.entries(jobs)) {
+            if (result !== 'success') throw new Error(`${job}: ${result}`);
           }
           NODE

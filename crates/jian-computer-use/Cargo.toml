@@ -2,7 +2,7 @@
 name = "jian-computer-use"
 version.workspace = true
 edition.workspace = true
-description = "Computer Use for the Rust core: screenshots, input and pointers. A copy of packages/remote-core/native, so the Node product stays untouched"
+description = "Computer Use for the Rust core: screenshots, input and pointers"
 license.workspace = true
 publish = false
 

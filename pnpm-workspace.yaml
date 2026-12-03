@@ -2,44 +2,16 @@ packages:
   - 'apps/*'
   - 'packages/*'
 allowBuilds:
-  baileys: false
-  # Downloads the Electron binary the desktop app runs on.
-  electron: true
-  # Squirrel.Windows installers; electron-builder makes NSIS ones instead.
-  electron-winstaller: false
   esbuild: true
   fsevents: false
-  # An optional peer of Vitest that stays in the lockfile; its install script is not needed.
-  msw: false
-  protobufjs: false
 overrides:
   source-map-js: '>=1.2.2'
-  # baileys declares ^11.12.3 — stay on the patched 11.x line
-  music-metadata: '11.16.1'
-  sharp: '>=0.35.5'
-  ip-address: '>=10.7.4'
-  zod: '>=4.6.6'
-  fast-uri: '4.2.3'
   # minimatch 10.x has a DoS advisory with the fix only in 11.0.1.
   'minimatch@10': '11.0.1'
   # Keep unrelated transitive dependencies within the existing release-age policy.
-  set-cookie-parser@^3: 3.1.2
   tslib: 2.8.1
-  # drizzle-kit still pulls @esbuild-kit → esbuild@0.18.x (GHSA-67mh-4wv8-2f99)
+  # Storybook's esbuild range still reaches the 0.18.x to 0.24.x lines (GHSA-67mh-4wv8-2f99)
   'esbuild@<=0.24.2': '0.25.12'
-  # Keep the Ollama adapter on the same AI SDK contracts as the gateway's pinned providers.
-  '@ai-sdk/provider': '4.0.17'
-  '@ai-sdk/provider-utils': '5.0.45'
 minimumReleaseAgeExclude:
-  - '@ai-sdk/gateway@4.0.88'
-  - '@ai-sdk/mcp@2.0.55'
-  - '@ai-sdk/openai@4.0.72'
-  - ai@7.0.108
-  - pg-boss@12.33.4
   # Security patches below the default minimum release age window
-  - next@16.3.8
-  - sharp@0.35.5
   - source-map-js@1.2.2
-  - music-metadata@11.16.1
-patchedDependencies:
-  baileys@7.0.0-rc14: patches/baileys@7.0.0-rc14.patch

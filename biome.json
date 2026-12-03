@@ -12,15 +12,9 @@
       "!!**/dist",
       "!!**/coverage",
       "!**/pnpm-lock.yaml",
-      "!packages/sdk/src/generated.ts",
       "!packages/protocol/src",
       "!packages/protocol/check.ts",
-      "!**/webstorm-cli.mjs",
-      "!apps/gateway/migrations",
-      "!packages/contracts/openapi.json",
-      "!!**/.next",
-      "!!apps/web/out",
-      "!apps/web/next-env.d.ts"
+      "!**/webstorm-cli.mjs"
     ]
   },
   "formatter": {
@@ -52,23 +46,10 @@
   },
   "overrides": [
     {
-      "includes": [
-        "apps/web/**/*.css",
-        "apps/desktop/**/*.css",
-        "apps/desktop-tauri/**/*.css",
-        "packages/ui/**/*.css"
-      ],
+      "includes": ["apps/desktop-tauri/**/*.css"],
       "css": {
         "parser": {
           "tailwindDirectives": true
-        }
-      }
-    },
-    {
-      "includes": ["apps/gateway/**"],
-      "linter": {
-        "domains": {
-          "react": "none"
         }
       }
     }

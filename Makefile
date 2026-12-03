@@ -1,24 +1,12 @@
-# Entry point of the repository. Every target delegates: pnpm owns the Node work, Docker
-# owns the containers. Nothing is reimplemented here.
+# Entry point of the repository. Every target delegates: Cargo owns the Rust work, pnpm the
+# desktop app's front end and the lint. Nothing is reimplemented here.
 # `make` alone prints the list below, built from the `##` comment on each target, so the
 # list cannot drift from the targets it describes.
 
-IMAGE ?= ghcr.io/lucasaarch/jian-gateway
-WEB_IMAGE ?= ghcr.io/lucasaarch/jian-web
-# The version `make release` writes, so a local image and a published one agree.
-# The newest release tag; a checkout without tags builds as a developer's image.
-VERSION ?= $(or $(patsubst v%,%,$(shell git describe --tags --abbrev=0 2>/dev/null)),0.0.0-dev)
-REVISION ?= $(shell git rev-parse HEAD)
-
-COMPOSE := docker compose -f compose.yaml
-COMPOSE_DEV := docker compose -f compose.dev.yaml
-
 .DEFAULT_GOAL := help
 
-.PHONY: help install setup up pull down logs ps dev db-up db-stop db-reset changelog check-rust rust-check rust-check-full rust-editions rust-dev rust-dev-reset protocol-gen protocol-check stories \
-        check test test-integration lint format build image image-push \
-        release rollback test-display image-test-display image-test-inspection image-test-network \
-        preview-up preview-down preview-status preview-token
+.PHONY: help install check lint format changelog rust-check rust-check-full rust-editions rust-local \
+        rust-dev rust-dev-reset stories protocol-gen protocol-check
 
 ##@ General
 
@@ -34,57 +22,11 @@ help: ## List the targets
 install: ## Install the workspace dependencies
 	pnpm install --frozen-lockfile
 
-setup: ## Write .env with local credentials, mode 0600, printing no secret
-	pnpm run setup
-
-##@ Production
-
-up: ## Start the panel, the gateway and the database from compose.yaml
-	$(COMPOSE) up -d --wait
-
-pull: ## Fetch the images compose.yaml names, before `make up` on an update
-	$(COMPOSE) pull
-
-down: ## Stop the production stack, keeping the volume
-	$(COMPOSE) down
-
-logs: ## Follow the production log
-	$(COMPOSE) logs -f
-
-ps: ## Show the state of the production containers
-	$(COMPOSE) ps
-
-##@ Development
-
-dev: db-up ## Run the gateway on :4310 and the panel on :3000, both reloading
-	pnpm run dev
-
-db-up: ## Start the development PostgreSQL on 127.0.0.1:5432
-	$(COMPOSE_DEV) up -d --wait postgres
-
-db-stop: ## Stop the development PostgreSQL, keeping its data
-	$(COMPOSE_DEV) stop postgres
-
-db-migration: ## Write a migration for what changed in the schema file
-	cd apps/gateway && pnpm exec drizzle-kit generate
-
-db-reset: ## Delete the development database volume and start an empty one
-	$(COMPOSE_DEV) down -v
-	$(COMPOSE_DEV) up -d --wait postgres
-
 ##@ Quality
 
-check: ## Lint, panel dead code, typecheck, unit tests, build, contract drift, and the Rust helper
+check: ## Lint, the triage scripts' tests and the changelog, then the Rust workspace
 	pnpm run check
-	$(MAKE) check-rust
-
-check-rust: ## Format, lint and test the Rust helper for this machine's OS
-	cargo fmt --check
-	cargo clippy --all-targets --locked -- -D warnings
-	# nextest runs every test in its own process and shares one Postgres through .config/nextest.toml;
-	# it does not run doctests.
-	cargo nextest run --locked
-	cargo test --doc --locked
+	$(MAKE) rust-check
 
 # Without the slow tests: nextest's default profile leaves them out (.config/nextest.toml).
 rust-check: ## The Rust workspace: format, clippy, tests and docs, as the rules in crates/AGENTS.md ask
@@ -159,89 +101,13 @@ protocol-check: protocol-gen ## Fail when packages/protocol differs from what th
 	# the version follows typescript in the root package.json.
 	npx --yes -p typescript@7.0.2 tsc --noEmit -p packages/protocol
 
-test: ## Unit tests, no Docker and no provider
-	pnpm run test
-
-test-display: ## Display supervisor tests; Python only, no graphics dependencies
-	PYTHONDONTWRITEBYTECODE=1 python3 apps/gateway/test-display-unit.py
-
-test-integration: ## Persistence tests; needs TEST_DATABASE_URL
-	pnpm run test:integration
-
 lint: ## Biome, warnings are errors
 	pnpm run lint
 
 format: ## Rewrite the formatting Biome expects
 	pnpm run format
 
-build: ## Compile the gateway and the panel's standalone server
-	pnpm run build
-
-##@ Image
-
-image: ## Build the gateway and web images for this machine's architecture
-	docker build -f apps/gateway/Dockerfile \
-		--build-arg JIAN_VERSION=$(VERSION) \
-		--build-arg JIAN_REVISION=$(REVISION) \
-		-t $(IMAGE):$(VERSION) .
-	docker build -f apps/web/Dockerfile \
-		--build-arg JIAN_VERSION=$(VERSION) \
-		--build-arg JIAN_REVISION=$(REVISION) \
-		-t $(WEB_IMAGE):$(VERSION) .
-
-image-test-display: ## Real image X11/GL/Vulkan capture, isolation and cleanup; requires Landlock
-	docker run --rm --security-opt=no-new-privileges --cap-drop=ALL \
-		-v "$(CURDIR)/apps/gateway/test-display.py:/usr/local/libexec/test-display.py:ro" \
-		--entrypoint python3 $(IMAGE):$(VERSION) /usr/local/libexec/test-display.py
-
-image-test-inspection: ## Real image page inspection, confined as in production; requires Landlock
-	docker run --rm --security-opt=no-new-privileges --cap-drop=ALL \
-		-v "$(CURDIR)/apps/gateway/test-inspection.mjs:/app/test-inspection.mjs:ro" \
-		--entrypoint node $(IMAGE):$(VERSION) /app/test-inspection.mjs
-
-image-test-network: ## Network tools run without NET_RAW, as on hosts that drop it
-	docker run --rm --security-opt=no-new-privileges --cap-drop=ALL --entrypoint sh \
-		$(IMAGE):$(VERSION) -c 'ping -c1 -W2 127.0.0.1 && mtr -r -n -c1 127.0.0.1 \
-		&& traceroute -n -m1 127.0.0.1 && dig -v && command -v whois'
-
-image-push: ## Push the locally built images; the multi-architecture indexes come from CI
-	docker push $(IMAGE):$(VERSION)
-	docker push $(WEB_IMAGE):$(VERSION)
-
-##@ Preview
-
-# A pull request or a branch on a Cubeship instance, to try before releasing: an environment of its
-# own with a database, from the images .github/workflows/preview.yml builds. PR is a pull request's
-# number or a branch's name, and TAG another tag of the images. Needs CUBESHIP_URL and
-# CUBESHIP_API_KEY; `node scripts/preview.mjs --help` says the rest.
-PREVIEW = node scripts/preview.mjs $(1) '$(PR)' $(if $(TAG),--tag '$(TAG)')
-
-preview-up: ## Deploy a pull request to its own environment, or update it: `make preview-up PR=157`
-	@$(call PREVIEW,up)
-
-preview-down: ## Delete a preview, its database included: `make preview-down PR=157`
-	@$(call PREVIEW,down)
-
-preview-status: ## Show what a preview is running and where: `make preview-status PR=157`
-	@$(call PREVIEW,status)
-
-preview-token: ## Print the host token a preview signs in with: `make preview-token PR=157`
-	@$(call PREVIEW,token)
-
 ##@ Release
 
 changelog: ## Regenerate CHANGELOG.md from docs/releases
 	node scripts/changelog.mjs
-
-# Releasing needs a note and its generated changelog; .github/workflows/publish.yml builds both
-# architectures, publishes @jian-ai/remote-control at the same version, packages the desktop app
-# at that version for every OS, and publishes the GitHub release with the note and the app in it. The script refuses to tag a dirty tree, a main that is not on
-# origin, or a tag that already exists.
-rollback: ## Withdraw a release: `make rollback VERSION=1.2.3` (TO=1.2.2 to choose, DELETE=1 to delete its tag)
-	@test "$(origin VERSION)" = "command line" || { echo "usage: make rollback VERSION=1.2.3 [TO=1.2.2] [DELETE=1]"; exit 1; }
-	gh workflow run rollback.yml -f version=$(VERSION) -f confirm=$(VERSION) -f restore=$(TO) -f delete=$(if $(DELETE),true,false)
-	@echo "Rollback of $(VERSION) started: gh run watch \$$(gh run list --workflow rollback.yml --limit 1 --json databaseId --jq '.[0].databaseId')"
-
-release: ## Cut a release: write the note, run `make changelog`, then `make release VERSION=1.2.3`
-	@test "$(origin VERSION)" = "command line" || { echo "usage: make release VERSION=1.2.3"; exit 1; }
-	node scripts/release.mjs $(VERSION)

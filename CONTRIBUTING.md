@@ -4,9 +4,9 @@ Thank you for contributing to Jian. Please keep changes focused, evidence-based,
 
 ## Prerequisites
 
+- Rust, with the toolchain pinned in `rust-toolchain.toml`.
 - Node.js 24 or newer.
 - pnpm 11.9.0, as pinned by the repository.
-- Docker for the local PostgreSQL database and integration checks.
 
 Install dependencies with:
 
@@ -14,12 +14,12 @@ Install dependencies with:
 make install
 ```
 
-For a local environment, run `make setup`, then `make db-up` and `make dev`. The setup command writes local credentials without printing secrets.
+For a local environment, run `make rust-dev`. It starts the gateway with its own PostgreSQL and keeps its data, password and master key in `.jian-dev/`.
 
 ## Where code goes
 
-- Products live in `apps`; shared libraries live in `packages`.
-- HTTP contracts live in `packages/contracts`. Change the Zod schemas, then run `pnpm contracts:generate`.
+- Rust libraries live in `crates`, the programs that wire them in `bins`, the app in `apps`.
+- The protocol lives in `crates/jian-protocol`. Change the Rust types, then run `make protocol-gen`.
 - Generated files have their own drift check. Never edit generated files by hand.
 - Published migrations are immutable. A later change gets a new migration.
 
@@ -38,10 +38,10 @@ Cover behavior that matters: authorization, isolation, persistence, concurrency,
 Before opening a pull request, run the checks relevant to your change. For a complete local check, run:
 
 ```bash
-pnpm check
+make check
 ```
 
-Unit tests need neither Docker nor a provider. Persistence tests need a disposable PostgreSQL database and `TEST_DATABASE_URL`.
+Tests need neither Docker nor a provider: the test kit (`crates/jian-testkit`) starts its own PostgreSQL.
 
 If a check cannot be run locally, state that clearly in the pull request and explain why.
 

@@ -43,6 +43,10 @@ const changelog = [
   '',
   'Every release of Jian, newest first.',
   '',
+  'Jian 2 is the Rust core in `crates/` and `bins/`, with its app in `apps/`. It has no release yet;',
+  'its notes will be added here from `docs/releases`. The 1.x releases below are the Node gateway',
+  'that Jian 2 replaces, kept as history.',
+  '',
   '<!-- Generated from docs/releases by scripts/changelog.mjs. Edit the release note, then run `make changelog`. -->',
   '',
   ...notes.flatMap((note) => [

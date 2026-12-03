@@ -1,6 +1,6 @@
 # Gateway: provider boundaries, domain layout and the OAuth relay — design
 
-Date: 2026-12-02. Repo: the Jian monorepo (`crates/`, `bins/`, `packages/protocol`; v1 apps such as `apps/web` are out of scope). Branch: `feat/cloud-control-plane` (worktree `.worktrees/cloud-control-plane`). The relay is a separate service in this same repo (G4). jian-cloud later only manages relay keys.
+Date: 2026-12-02. Repo: the Jian monorepo (`crates/`, `bins/`, `packages/protocol`; the v1 apps are out of scope). Branch: `feat/cloud-control-plane` (worktree `.worktrees/cloud-control-plane`). The relay is a separate service in this same repo (G4). jian-cloud later only manages relay keys.
 
 ## Why
 

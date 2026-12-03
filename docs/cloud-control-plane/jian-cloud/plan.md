@@ -152,7 +152,7 @@ async fn account_tenants_lists_active_memberships_oldest_first() {
 - [ ] **Step 2:** `cargo test -p jian-runtime --test run machine` → the connected test FAILS.
 - [ ] **Step 3:** Implement: decide the run's place kind before the quota check (the run already knows its place from the thread/agent machine choice); skip the check and the `woke_at` accounting when the kind is `Connected`. Read `jian-exec` first; prefer passing the `PlaceKind` the run already resolved over a new trait method.
 - [ ] **Step 4:** Tests PASS; `cargo test -p jian-server --test wake` still passes; `make rust-check` passes.
-- [ ] **Step 5:** Update the built-in skill that describes machine minutes if one mentions them (`grep -rn "machine minutes" apps/gateway/src/skills crates/*/src`), per the Jian rule that behavior changes update the skill. Commit `fix(runtime): machine minutes count the gateway's machines, never one connected by Jian Remote`.
+- [ ] **Step 5:** Update the built-in skill that describes machine minutes if one mentions them (`grep -rn "machine minutes" skills/builtin crates/*/src`), per the Jian rule that behavior changes update the skill. Commit `fix(runtime): machine minutes count the gateway's machines, never one connected by Jian Remote`.
 
 ---
 
@@ -469,7 +469,7 @@ The desktop app keeps a discreet "Use your own server" link on its login screen 
 
 ### Task C2: the gateway knows homes, not people
 
-**Scope:** jian-store, jian-auth, jian-server, jian-protocol plus the generated TS, jian-runtime, jian-import, jian-testkit, `bins/jian` (CLI and features), desktop-tauri, apps/web if it signs in, and CI.
+**Scope:** jian-store, jian-auth, jian-server, jian-protocol plus the generated TS, jian-runtime, jian-import, jian-testkit, `bins/jian` (CLI and features), desktop-tauri, the web panel if it signs in, and CI.
 
 **Add:**
 - jian-store `start_session(&TenantCtx, ttl) -> NewSession`. A session belongs to a home, not to an account. `revoke_sessions(&TenantId) -> Result<u64>` lets the control plane cut every session of a home, for example when it disables a user.

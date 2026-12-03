@@ -2,51 +2,34 @@
 
 Self-hosted agent gateway. One trusted owner per installation. Memories, conversations and identity
 are per agent; files are shared.
-TypeScript on Node 24+, Fastify, PostgreSQL, pg-boss.
+Rust gateway with an embedded PostgreSQL, and a React panel hosted by Tauri on the desktop.
 
 ```text
-apps/gateway/         HTTP API, agent runtime, workers
-apps/web/             Next.js host of the panel, in front of the gateway
-apps/desktop/         Electron host of the panel, with its local gateway and native browser
-apps/remote-control/  Published npm worker, the CLI around remote-core
-packages/ui/          Every screen, the glass kit, styles and client, for both hosts
-packages/remote-core/ The machine worker: polling, shell, Computer Use, native helpers
-packages/contracts/   Zod schemas, the source of the HTTP contract
-packages/sdk/         Generated client
-docs/releases/        One note per release; the only documentation kept
+bins/                 The programs: jian (the gateway), jian-remote, jian-relay
+crates/               The Rust core libraries; its rules are in crates/AGENTS.md
+apps/desktop-tauri/   The panel (React, Vite) and its Tauri desktop host in src-tauri/
+packages/protocol/    TypeScript types generated from crates/jian-protocol
+skills/builtin/       Built-in skills, loaded by jian-skills
+docs/releases/        One note per release; CHANGELOG.md is generated from them
+docs/cloud-control-plane/  The Cloud's design and its rules
 .agents/skills/       How to do the detailed work below
 ```
 
-Products share contracts, never each other's internals.
-
 ## Commands
 
-`make` lists every target, and anything that touches Docker lives there.
+`make` lists every target.
 
 ```bash
-make install && make setup   # dependencies, then .env with local credentials
-make db-up && make dev       # gateway on :4310, panel on :3000
-pnpm --filter @jian/desktop dev --watch   # the desktop app; a main process change restarts it
-make check                   # everything CI checks, slowly
-make preview-up PR=157       # a pull request on Cubeship, to try; preview-down deletes it
-make release VERSION=1.2.3   # only when asked; needs docs/releases/1.2.3.md
+make install                 # pnpm dependencies
+make rust-dev                # gateway and web panel on :4410, data in .jian-dev/
+make rust-check              # format, clippy, tests and docs of the Rust workspace
+make rust-check-full         # the same with every slow test, as CI runs them
+make rust-editions           # the local and Cloud editions
+make protocol-check          # packages/protocol matches the Rust types
+make check                   # the repository's lint and scripts, then rust-check
 ```
 
 ## Rules
-
-**UI**
-- The glass kit is the only visual language. Build with `packages/ui/src/kit` and its tokens; what
-  it lacks is added to it, not drawn in place. Read the `glass-kit` skill before UI work.
-- Every icon-only button in a bar is the kit's `iconButton`: round, no ground or border until
-  hovered. More than a few go behind one `Ellipsis` menu.
-- Every screen shares one anatomy (`kit/page-layout.tsx`): settings, schedules, Artifacts, pull
-  requests, activity, skills, memories. One width, heading, sticky toolbar, sections,
-  `surfaceCard`, all on one edge. A page in the chat's place, never an overlay; only settings
-  swap the sidebar. Read the `page-anatomy` skill before adding or changing a screen.
-- All UI lives in `packages/ui`, with relative imports. A host only supplies what it alone has.
-- A change on desktop or web is a change on both. Adapt it to the other host in the same work, or
-  say why it cannot apply. Read the `desktop-and-web` skill.
-- No UI file over 600 lines. Read the `ui-components` skill.
 
 **Writing**
 - English only in the product: UI, gateway messages, built-in skills, docs, fixtures. Examples use
@@ -56,13 +39,14 @@ make release VERSION=1.2.3   # only when asked; needs docs/releases/1.2.3.md
   says.
 
 **Code**
-- Change Zod schemas, never a generated file. Published migrations are immutable. Read the
-  `contracts-and-migrations` skill.
+- Change the Rust types in `crates/jian-protocol`, never `packages/protocol/src/generated`; run
+  `make protocol-gen`. Published migrations are immutable.
 - The agent is told only what it can do in that run: a tool, skill or reply never points at a tool
   the run does not have.
 - Built-in skills are what the agent believes about Jian. A change to a tool, a screen or how Jian
-  behaves updates the skill that describes it in the same work. Read the `built-in-skills` skill.
-- Biome formats and lints: two spaces, single quotes, semicolons, 100 columns. Keep modules small.
+  behaves updates the skill in `skills/builtin` that describes it in the same work.
+- Rust follows `crates/AGENTS.md`. Biome formats and lints the TypeScript: two spaces, single
+  quotes, semicolons, 100 columns. Keep modules small.
 
 **Tests and verification**
 - Test authorization, isolation, persistence, concurrency, delivery and failures with external
@@ -79,10 +63,6 @@ make release VERSION=1.2.3   # only when asked; needs docs/releases/1.2.3.md
 
 ## Traps
 
-- A gateway route outside `/v1` needs a handler on both hosts (`apps/web`, and `FORWARDED` in
-  `apps/desktop/src/main/protocol.ts`). The gateway does not serve the panel.
-- The gateway has no hot reload: after changing it, restart it (**Restart local gateway** in the
-  palette).
-- `POSTGRES_PASSWORD` applies only when the volume is created. A recreated `.env` fails with
-  `28P01`; `ALTER USER` fixes it without losing data.
-- Unit tests need no Docker and no provider. Persistence tests need `TEST_DATABASE_URL`.
+- The self-hosted build embeds the web panel (`web-panel`): `crates/jian-server/build.rs` builds
+  it with pnpm, so that build needs Node and the pnpm dependencies.
+- The gateway has no hot reload: `make rust-dev` restarts it on change only with `cargo-watch`.

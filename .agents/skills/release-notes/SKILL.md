@@ -51,11 +51,10 @@ gateway links to that anchor in 1.0.0. Do not change a published note's `date`.
 ## Pictures
 
 Save the print in `docs/releases/media/` and write `![What it shows](media/name.png)`. PNG, JPEG,
-WebP and GIF work. The panel reads it from the gateway and opens it full screen on a click. The
-release and changelog scripts turn the path into a full address for GitHub.
+WebP and GIF work. The changelog script turns the path into a full address for GitHub.
 
 Use a fictional agent and no real data in a print.
 
 ## Releasing
 
-Only when asked: `make release VERSION=1.2.3`. It tags and publishes.
+Only when asked. Jian 2 has no release target yet: ask the owner how to tag and publish.

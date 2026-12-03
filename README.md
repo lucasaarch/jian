@@ -1,86 +1,64 @@
-![Jian — self-hosted agent gateway.](apps/web/public/brand/readme-banner.png)
+![Jian — self-hosted agent gateway.](docs/readme-banner.png)
 
 # Jian
 
-Jian is a self-hosted gateway that gives AI agents a persistent identity. A profile keeps
-its own instructions, model, memory and tools, and every session and channel that belongs
-to it works from that same context — so a conversation started on WhatsApp continues in
-the web panel without repeating anything.
+Jian is a self-hosted gateway that gives AI agents a persistent identity. A profile keeps its own
+instructions, model, memory and tools, and every session and channel that belongs to it works from
+that same context, so a conversation started on WhatsApp continues in the panel without repeating
+anything.
 
-It runs on your own server. Provider keys stay in an encrypted vault on your machine, not
-in a vendor's account.
+It runs on your own machine or server. Provider keys, OAuth tokens and channel credentials are
+stored encrypted (AES-256-GCM) in its database, not in a vendor's account.
 
-Jian takes its name from the one-winged bird. Its new mark makes that wing a single,
-forward-moving shape: an agent with its own identity, connected to the person who owns it.
+This is Jian 2: the gateway rewritten in Rust as one binary with its own PostgreSQL inside. The Node
+gateway of the 1.x releases is gone from the repository; its history stays in
+[CHANGELOG.md](CHANGELOG.md).
 
-## What it does
+## Editions
 
-- **Profiles as identity.** Versioned role, tone, goals and boundaries, with their own
-  context budget and skills. Models and MCP servers are configured once and shared by every
-  profile.
-- **Memory that survives the session.** Explicit memories, paginated history search, and
-  messages passed between parallel sessions.
-- **A context budget you control.** Per-step and per-run limits, relevant memories only,
-  tool schemas loaded on demand instead of flooding the prompt.
-- **Channels.** WhatsApp, Telegram and an API server, one of each. A stranger's first
-  message becomes a contact request the owner approves; each approved conversation gets
-  its own session, so no channel inherits the owner's privileges.
-- **A vault, not a config file.** Provider, MCP and channel secrets are typed where the
-  thing is configured and stored encrypted with AES-256-GCM, never read back.
-- **A typed contract.** OpenAPI 3.1 generated from the schemas the server validates
-  against, with a TypeScript SDK generated from the same document.
-- **A web panel** for profiles, usage, memories, skills, MCP servers and channels.
+One binary, built three ways. An edition is only a sum of capabilities (the features of
+`jian-server`):
 
-Memories, conversations and identity are per agent; files are shared by every agent of an
-installation. One installation serves one trusted owner; it is not a multi-tenant SaaS.
-
-## Clients
-
-The web panel ships inside the gateway and talks to it through the same contract any
-other client would use.
+- **Self-hosted** (the default build): channels, webhooks, MCP over HTTP and stdio, machines, and
+  the web panel embedded in the binary.
+- **Local** (`--no-default-features --features local`): the gateway the desktop app runs on your
+  computer, with Computer Use.
+- **Cloud** (`--no-default-features --features cloud`): no local process, and private addresses are
+  refused.
 
 ## Repository
 
 ```text
-apps/gateway/       HTTP API, runtime and workers
-apps/web/    Web panel: its own Next.js server, in front of the gateway
-packages/contracts/ Zod schemas — the source of the HTTP contract
-packages/sdk/       Generated TypeScript client
-docs/               Architecture, security, channels, panel
+bins/jian/            The gateway binary
+bins/jian-remote/     Jian Remote: pairs a machine with its gateway and runs what it is sent
+bins/jian-relay/      The OAuth relay service
+crates/               The Rust core: server, runtime, store, LLM, skills, channels, plugins
+apps/desktop-tauri/   The app: the panel (React, Vite) and its Tauri desktop host
+packages/protocol/    TypeScript types generated from crates/jian-protocol
+skills/builtin/       The skills every agent starts with
+docs/                 Release notes and the Cloud control plane design
 ```
 
-## Hosting it
-
-Docker, and a clone of this repository. `make up` starts the published panel and gateway
-images with their own PostgreSQL; the panel answers on `127.0.0.1:4310`.
-
-```bash
-make setup
-make up
-```
-
-The same images run as plain containers against your own PostgreSQL, or in Kubernetes. What
-changed in each version, and what to do when updating to it, is in
-[docs/releases](docs/releases).
+Channels: WhatsApp, Telegram, Discord, Slack and an API channel. Plugins: GitHub, Linear and MCP
+servers.
 
 ## Developing it
 
-Node.js 24+, pnpm 11.9.0 and Docker for the local database. `make` alone lists the targets.
+Rust (the toolchain is pinned in `rust-toolchain.toml`), Node.js 24+ and pnpm 11.9.0. `make` alone
+lists the targets.
 
 ```bash
 make install
-make setup
-make db-up
-make dev
+make rust-dev
 ```
 
-`make setup` writes a `.env` with local credentials and an encryption key, and never
-prints a secret. `make dev` serves the API on `127.0.0.1:4310` and the panel with hot
-reload on `http://localhost:3000/`.
+`make rust-dev` builds `bins/jian` and starts it on `127.0.0.1:4410`, with its data, Postgres and
+master key in `.jian-dev/`. [bins/jian/README.md](bins/jian/README.md) covers the master key, the
+tokens and resetting that data. `make rust-check` runs the format, lint and tests of the Rust
+workspace.
 
 ## Status
 
-Early. The contract, the vault and the runtime are in place; the native client currently
-signs in and lists profiles. Interfaces may still change.
+Early: Jian 2 has no release yet, and interfaces may still change.
 
 Apache 2.0 — see [LICENSE](LICENSE) and [CONTRIBUTING.md](CONTRIBUTING.md).

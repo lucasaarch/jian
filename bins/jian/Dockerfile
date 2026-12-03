@@ -16,12 +16,11 @@
 
 FROM rust:1.99.1-bookworm AS build
 WORKDIR /src
-# Only what the Cargo workspace needs; the Node apps and packages are not part of this image.
+# Only what the Cargo workspace needs; the desktop app is not part of this image.
 COPY Cargo.toml Cargo.lock ./
 COPY .cargo .cargo
 COPY crates crates
 COPY bins bins
-COPY packages/remote-core/native packages/remote-core/native
 RUN --mount=type=secret,id=github_token \
     --mount=type=cache,target=/usr/local/cargo/registry \
     --mount=type=cache,target=/src/target \

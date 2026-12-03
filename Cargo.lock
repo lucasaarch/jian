@@ -2795,28 +2795,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "jian-computer-helper"
-version = "0.1.0"
-dependencies = [
- "base64 0.23.1",
- "core-foundation",
- "core-graphics",
- "dispatch2",
- "jpeg-encoder",
- "objc2",
- "objc2-app-kit",
- "objc2-core-foundation",
- "objc2-core-graphics",
- "objc2-foundation",
- "objc2-quartz-core",
- "png",
- "serde",
- "serde_json",
- "windows-sys 0.61.2",
- "x11rb",
-]
-
-[[package]]
 name = "jian-computer-use"
 version = "0.1.0"
 dependencies = [

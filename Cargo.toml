@@ -1,11 +1,11 @@
-# The Rust side of the repository: the native Computer Use helper, and the Rust core that will
-# replace the Node gateway. The Node apps and packages stay untouched; pnpm never reads this file.
+# Jian's Rust workspace: the libraries in `crates/`, the programs in `bins/` and the desktop app's
+# Tauri host. pnpm never reads this file.
 [workspace]
 resolver = "3"
 # `crates/*` would also match the folder that holds the plugin crates, which is not a crate, and
 # Cargo fails on a match with no manifest: every crate there is named `jian-*`.
 # Channels (WhatsApp, Telegram...) live in `crates/channels/`, one crate each, on `jian-channel-api`.
-members = ["packages/remote-core/native", "crates/jian-*", "crates/plugins/*", "crates/channels/*", "bins/*", "apps/desktop-tauri/src-tauri"]
+members = ["crates/jian-*", "crates/plugins/*", "crates/channels/*", "bins/*", "apps/desktop-tauri/src-tauri"]
 
 [workspace.package]
 version = "0.1.0"
