@@ -7,6 +7,10 @@ use zeroize::Zeroizing;
 
 use crate::{BindingId, KeyId, RelayError, RelayStore};
 
+/// The channel a key's revocation notifies (see migration `0005_key_revoked.sql`), so the link's
+/// sockets of that key close without polling. The payload is the key's id.
+pub(crate) const KEY_REVOKED_CHANNEL: &str = "relay_key_revoked";
+
 /// A key is `jrk_`, the key id's hex and 256 random bits. The id lets a lookup find one row
 /// instead of comparing against every hash.
 const KEY_PREFIX: &str = "jrk_";
@@ -82,7 +86,21 @@ impl RelayStore {
         Ok((same && !revoked).then_some(id))
     }
 
-    /// Revokes a key: it no longer verifies. Revoking twice, or a key that does not exist, is not
+    /// Whether the key `id` is revoked. A key that does not exist counts as revoked: nothing may
+    /// stay open for it.
+    pub(crate) async fn key_revoked(&self, id: &KeyId) -> Result<bool, RelayError> {
+        let live: bool = sqlx::query_scalar(
+            "SELECT EXISTS (SELECT 1 FROM relay.keys WHERE id = $1 AND revoked_at IS NULL)",
+        )
+        .bind(id.as_str())
+        .fetch_one(self.pool())
+        .await
+        .map_err(RelayError::query("look up a key"))?;
+        Ok(!live)
+    }
+
+    /// Revokes a key: it no longer verifies, and the link sockets it has open on any relay close
+    /// with `CLOSE_KEY_REVOKED`. Revoking twice, or a key that does not exist, is not
     /// an error; `false` says nothing changed.
     pub async fn revoke_key(&self, id: &KeyId) -> Result<bool, RelayError> {
         let changed = sqlx::query(

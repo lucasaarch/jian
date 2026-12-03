@@ -5,14 +5,15 @@
 //! The other sockets of the key take rows the same way, so the rows spread over them and none is
 //! taken by two. What the gateway may send is a ping, a pong or an ack. Anything else ends the
 //! socket with a close frame that says why: the relay opens no tunnelled stream yet, so a
-//! gateway's open, data or close has no stream to belong to.
+//! gateway's open, data or close has no stream to belong to. A socket whose key is revoked ends
+//! with 4003 and a reason (see `link`).
 
 use std::time::Duration;
 
 use axum::extract::ws::{CloseFrame, Message, WebSocket};
 use jian_protocol::relay::link::{
-    CLOSE_UNSUPPORTED_VERSION, CONTROL_STREAM, FrameError, LINK_PROTOCOL_VERSION, LinkFrame,
-    LinkKind, decode_frame, encode_frame,
+    CLOSE_KEY_REVOKED, CLOSE_UNSUPPORTED_VERSION, CONTROL_STREAM, FrameError,
+    LINK_PROTOCOL_VERSION, LinkFrame, LinkKind, decode_frame, encode_frame,
 };
 
 use crate::{KeyId, RelayState};
@@ -76,6 +77,9 @@ async fn run(relay: &RelayState, key: &KeyId, socket: &mut WebSocket) -> Result<
         End::Close(CLOSE_INTERNAL, "try again later")
     })?;
     let mut wake = relay.inner().link.subscribe();
+    let mut recheck = relay.inner().link.subscribe_recheck();
+    // Subscribed first, so a revocation between the key's check and here is not missed.
+    ensure_not_revoked(relay, key).await?;
     let claimer =
         crate::ids::random_id("ls_").map_err(|_| End::Close(CLOSE_INTERNAL, "try again later"))?;
     send(
@@ -91,6 +95,20 @@ async fn run(relay: &RelayState, key: &KeyId, socket: &mut WebSocket) -> Result<
             frame = next_frame(socket) => handle(relay, key, socket, frame?).await?,
             // The sender lives in the state this socket holds: it cannot be dropped first.
             _ = wake.changed() => {}
+            _ = recheck.changed() => ensure_not_revoked(relay, key).await?,
+        }
+    }
+}
+
+/// Ends the socket when its key was revoked. A failed look-up leaves it open: the next sweep asks
+/// again.
+async fn ensure_not_revoked(relay: &RelayState, key: &KeyId) -> Result<(), End> {
+    match relay.inner().store.key_revoked(key).await {
+        Ok(true) => Err(End::Close(CLOSE_KEY_REVOKED, "relay key revoked")),
+        Ok(false) => Ok(()),
+        Err(error) => {
+            tracing::warn!(%error, "cannot check whether a key is revoked");
+            Ok(())
         }
     }
 }

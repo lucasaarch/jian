@@ -11,8 +11,8 @@ use std::time::Duration;
 use futures_util::{SinkExt as _, StreamExt as _};
 use jian_protocol::relay::ProviderId;
 use jian_protocol::relay::link::{
-    CONTROL_STREAM, LINK_PATH, LINK_PROTOCOL_VERSION, LinkFrame, LinkKind, MAX_LINK_FRAME_BYTES,
-    RelayEvent, UnboundReason, decode_frame, encode_frame,
+    CLOSE_KEY_REVOKED, CONTROL_STREAM, LINK_PATH, LINK_PROTOCOL_VERSION, LinkFrame, LinkKind,
+    MAX_LINK_FRAME_BYTES, RelayEvent, UnboundReason, decode_frame, encode_frame,
 };
 use jian_relay::{
     BoxFuture, Clock, Delivery, Exchange, ExchangeRequest, KeyId, Provider, ProviderApp,
@@ -292,6 +292,12 @@ impl World {
     }
 }
 
+/// The id of the key `secret` is.
+async fn key_id(world: &World, secret: &Secret) -> KeyId {
+    let store = RelayStore::connect(&world.db.url, 2).await.unwrap();
+    store.verify_key(secret.expose()).await.unwrap().unwrap()
+}
+
 /// Reads events from all of `links` until `count` arrived, then makes sure none comes after.
 /// Answers how many times each event id arrived, and on which socket.
 async fn gather(links: &mut [Link], count: usize) -> HashMap<String, Vec<usize>> {
@@ -468,6 +474,62 @@ async fn an_unbound_arrives_as_an_unbound_frame_and_is_not_redelivered() {
     world.clock.advance(60);
     assert_eq!(relay.state.sweep().await.unwrap(), 1);
     assert!(link.next(QUIET).await.is_none());
+}
+
+#[tokio::test]
+async fn revoking_a_key_closes_its_open_link_sockets() {
+    let world = World::start().await;
+    let one = world.instance().await;
+    let two = world.instance().await;
+    let mut revoked = vec![one.link(&world.a).await, two.link(&world.a).await];
+    let mut other = one.link(&world.b).await;
+
+    // Straight through the store and with the clock and the sweep untouched: only the
+    // notification can close the sockets this fast.
+    let store = RelayStore::connect(&world.db.url, 2).await.unwrap();
+    let a_id = key_id(&world, &world.a).await;
+    assert!(store.revoke_key(&a_id).await.unwrap());
+
+    for link in &mut revoked {
+        let frame = link.closed().await.expect("a close frame");
+        assert_eq!(u16::from(frame.code), CLOSE_KEY_REVOKED);
+        assert_eq!(frame.reason.as_str(), "relay key revoked");
+    }
+    // The other key's socket lives on: it still answers and still gets its events.
+    one.event("b-1").await;
+    assert!(other.event(WAIT).await.is_some());
+}
+
+#[tokio::test]
+async fn a_revoked_key_gets_no_more_events() {
+    let world = World::start().await;
+    let relay = world.instance().await;
+    let mut link = relay.link(&world.a).await;
+    let a_id = key_id(&world, &world.a).await;
+    sqlx::query(
+        "INSERT INTO relay.outbox (id, key_id, tenant, provider, kind, created_at) \
+         VALUES ('ev_1', $1, 'tenant-a', 'open', 'event', to_timestamp($2::bigint))",
+    )
+    .bind(a_id.as_str())
+    .bind(NOW)
+    .execute(&mut world.conn().await)
+    .await
+    .unwrap();
+    let store = RelayStore::connect(&world.db.url, 2).await.unwrap();
+    store.revoke_key(&a_id).await.unwrap();
+
+    // Closed, and a socket of the key that dials now is refused: nothing takes the row.
+    assert!(link.closed().await.is_some());
+    assert!(matches!(
+        relay.dial(Some(world.a.expose())).await,
+        Err(tungstenite::Error::Http(answer)) if answer.status() == StatusCode::UNAUTHORIZED
+    ));
+    world.clock.advance(1);
+    relay.state.sweep().await.unwrap();
+    assert!(
+        world.outbox().await.is_empty(),
+        "the sweep drops a revoked key's rows"
+    );
 }
 
 #[tokio::test]

@@ -41,9 +41,11 @@ const ACK: &str = "UPDATE relay.outbox SET acked_at = to_timestamp($3::bigint) \
      WHERE id = $1 AND key_id = $2 AND kind = 'event' \
      AND claimed_at IS NOT NULL AND acked_at IS NULL";
 
-/// Deletes the rows that are done and those past the retention.
+/// Deletes the rows that are done, those past the retention and a revoked key's, which nothing
+/// can take any more.
 const SWEEP: &str = "DELETE FROM relay.outbox \
-     WHERE acked_at IS NOT NULL OR created_at <= to_timestamp($1::bigint - $2::bigint)";
+     WHERE acked_at IS NOT NULL OR created_at <= to_timestamp($1::bigint - $2::bigint) \
+     OR key_id IN (SELECT id FROM relay.keys WHERE revoked_at IS NOT NULL)";
 
 /// A row as [`CLAIM`] returns it.
 #[derive(sqlx::FromRow)]
@@ -94,7 +96,8 @@ impl RelayStore {
         Ok(changed > 0)
     }
 
-    /// Deletes the acked rows and the ones older than [`KEEP_SECONDS`], answering how many.
+    /// Deletes the acked rows, the ones older than [`KEEP_SECONDS`] and a revoked key's, answering
+    /// how many.
     pub(crate) async fn sweep_outbox(&self, now: i64) -> Result<u64, RelayError> {
         let removed = sqlx::query(SWEEP)
             .bind(now)

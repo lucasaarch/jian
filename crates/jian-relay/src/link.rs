@@ -9,7 +9,13 @@
 //! row older than 24 hours is dropped (`claim::ACK_WAIT_SECONDS`, `claim::KEEP_SECONDS`).
 //!
 //! Sockets wake on the outbox's `NOTIFY` and on [`RelayState::sweep`], which the relay also runs
-//! every [`SWEEP_EVERY`] as a safety net for a lost notification and to see expired claims. All
+//! every [`SWEEP_EVERY`] as a safety net for a lost notification and to see expired claims.
+//!
+//! A key revoked while its sockets are open ends them with `CLOSE_KEY_REVOKED` (4003): a trigger
+//! notifies `relay_key_revoked`, and on that, on every sweep and when the listener reconnects,
+//! each socket asks whether its own key is revoked. Only those moments ask, never an outbox
+//! event. A revoked key's rows are never claimed, so nothing is sent in the window before the
+//! close, and the sweep deletes them. All
 //! of it lives in the [`RelayState`], none in a global, so two relays in one process (two tests,
 //! or a test and the gateway it drives) never share it.
 
@@ -30,7 +36,7 @@ use tokio::sync::{OnceCell, watch};
 use tokio::time::MissedTickBehavior;
 
 use crate::http::Inner;
-use crate::store::OUTBOX_CHANNEL;
+use crate::store::{KEY_REVOKED_CHANNEL, OUTBOX_CHANNEL};
 use crate::{RelayError, RelayState};
 
 /// How often the relay sweeps the outbox and wakes its sockets without a notification.
@@ -41,6 +47,9 @@ const SWEEP_EVERY: Duration = Duration::from_secs(15);
 pub(crate) struct LinkHub {
     /// A counter bumped on every wake: a socket busy sending when it moves still sees the change.
     wake: watch::Sender<u64>,
+    /// A counter bumped when sockets must check whether their key is revoked: a revocation, a
+    /// sweep, a listener that reconnected.
+    recheck: watch::Sender<u64>,
     /// Set once the relay listens for the outbox's notifications.
     listening: OnceCell<()>,
 }
@@ -49,12 +58,21 @@ impl LinkHub {
     pub(crate) fn new() -> Self {
         Self {
             wake: watch::Sender::new(0),
+            recheck: watch::Sender::new(0),
             listening: OnceCell::new(),
         }
     }
 
     pub(crate) fn subscribe(&self) -> watch::Receiver<u64> {
         self.wake.subscribe()
+    }
+
+    pub(crate) fn subscribe_recheck(&self) -> watch::Receiver<u64> {
+        self.recheck.subscribe()
+    }
+
+    fn recheck(&self) {
+        self.recheck.send_modify(|n| *n = n.wrapping_add(1));
     }
 
     fn wake(&self) {
@@ -107,7 +125,7 @@ impl RelayState {
                     .await
                     .map_err(RelayError::query(ACTION))?;
                 listener
-                    .listen(OUTBOX_CHANNEL)
+                    .listen_all([OUTBOX_CHANNEL, KEY_REVOKED_CHANNEL])
                     .await
                     .map_err(RelayError::query(ACTION))?;
                 tokio::spawn(watch_outbox(self.downgrade(), listener));
@@ -121,6 +139,7 @@ impl RelayState {
 async fn sweep(relay: &Inner) -> Result<u64, RelayError> {
     let removed = relay.store.sweep_outbox(relay.clock.now()).await?;
     relay.link.wake();
+    relay.link.recheck();
     Ok(removed)
 }
 
@@ -134,6 +153,10 @@ async fn watch_outbox(relay: Weak<Inner>, mut listener: PgListener) {
             note = listener.recv() => {
                 let Some(relay) = relay.upgrade() else { return };
                 match note {
+                    Ok(note) if note.channel() == KEY_REVOKED_CHANNEL => {
+                        relay.link.recheck();
+                        continue;
+                    }
                     Ok(_) => {}
                     Err(sqlx::Error::PoolClosed) => return,
                     // The listener reconnects on the next `recv`; what was notified meanwhile is
@@ -141,6 +164,8 @@ async fn watch_outbox(relay: Weak<Inner>, mut listener: PgListener) {
                     Err(error) => {
                         tracing::warn!(%error, "lost the outbox listener");
                         tokio::time::sleep(Duration::from_secs(1)).await;
+                        // A revocation notified meanwhile is lost too.
+                        relay.link.recheck();
                     }
                 }
                 relay.link.wake();

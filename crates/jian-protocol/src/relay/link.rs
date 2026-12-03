@@ -57,7 +57,9 @@ pub const CONTROL_STREAM: u32 = 0;
 
 /// Close code: the peer's [`LINK_PROTOCOL_VERSION`] is not one this side serves.
 pub const CLOSE_UNSUPPORTED_VERSION: u16 = 4001;
-/// Close code: the relay key was revoked while connected.
+/// Close code: the relay key was revoked while connected. The gateway must not reconnect with
+/// that key: the relay would refuse it, so the gateway reports the key as unusable until a new
+/// one is configured.
 pub const CLOSE_KEY_REVOKED: u16 = 4003;
 
 /// One message on the link.
