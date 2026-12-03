@@ -170,6 +170,11 @@ impl Tasks {
     async fn finish(self: &Arc<Self>, result: TaskResult) {
         let id = result.id.clone();
         let (_, frame) = fit(result);
+        // What the result costs on the wire, for the screenshot measurements.
+        let bytes = frame.len().to_string();
+        self.context
+            .log
+            .debug("Result ready", &[("taskId", &id), ("frameBytes", &bytes)]);
         {
             let mut outbox = lock(&self.outbox);
             if !outbox.iter().any(|(held, _)| *held == id) {
@@ -228,7 +233,8 @@ impl Tasks {
                     context
                         .log
                         .debug("Task started", &[("taskId", id), ("kind", "computer")]);
-                    run_computer_task(id, action, timeout, cancel, &context.computer).await
+                    let session = &context.computer;
+                    run_computer_task(id, action, timeout, cancel, session, &context.log).await
                 }
                 TaskSpec::Update(update) => {
                     context.log.info(

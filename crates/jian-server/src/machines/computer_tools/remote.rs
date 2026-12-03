@@ -3,7 +3,7 @@
 
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex, PoisonError};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use jian_protocol::machine::{ComputerAction, ComputerSeat, ComputerTask, TaskResult};
 use jian_runtime::ToolEnv;
@@ -87,7 +87,21 @@ impl Remote {
             .unwrap_or_else(PoisonError::into_inner)
             .insert(env.run.to_owned(), (tenant.clone(), id.clone()));
         let machine = HubMachine::new(self.hub.clone(), tenant, id);
-        match machine.computer(task, TIMEOUT).await {
+        let (action, began) = (task.action, Instant::now());
+        let answered = machine.computer(task, TIMEOUT).await;
+        // The gateway's side of the screenshot measurements, joined by task id with the worker's
+        // log: `task_ms` less the worker's `durationMs` is the round trip between the two.
+        if let Ok(result) = &answered {
+            tracing::debug!(
+                run = env.run,
+                task = %result.id,
+                ?action,
+                task_ms = began.elapsed().as_millis(),
+                picture_bytes = result.stdout.len(),
+                "a computer task answered"
+            );
+        }
+        match answered {
             // The worker ended the action: the person took the computer back there.
             Ok(result) if result.cancelled && !result.timed_out => {
                 self.seats.stop(env.run);

@@ -19,7 +19,7 @@ mod text;
 
 use std::collections::HashMap;
 use std::io::{BufRead, Write};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use serde_json::{Value, json};
 
@@ -101,14 +101,20 @@ impl<P: Platform, Q: Pointer> Helper<P, Q> {
             Request::Screenshot { max_bytes } => {
                 let platform = &self.platform;
                 platform.preflight(Need::Screen)?;
+                let began = Instant::now();
                 let capture = platform.capture().map_err(Failure::unsent)?;
+                let captured = Instant::now();
                 let max_bytes = max_bytes.unwrap_or(screenshot::DEFAULT_MAX_BYTES);
                 let jpeg = screenshot::fit(max_bytes, |width| platform.scale(&capture, width))
                     .map_err(Failure::unsent)?;
+                // For the worker's log only: what a screenshot costs, measured where it is made.
                 return Ok(ok(json!({
                     "widthPx": jpeg.width,
                     "heightPx": jpeg.height,
                     "base64": jpeg.base64(),
+                    "jpegBytes": jpeg.bytes.len(),
+                    "captureMs": millis(captured - began),
+                    "encodeMs": millis(captured.elapsed()),
                 })));
             }
             // The pointer alone: the user's cursor stays where it is.
@@ -250,6 +256,10 @@ impl<P: Platform, Q: Pointer> Helper<P, Q> {
         }
         Ok(())
     }
+}
+
+fn millis(took: Duration) -> u64 {
+    u64::try_from(took.as_millis()).unwrap_or(u64::MAX)
 }
 
 fn session_status(platform: &impl Platform) -> Value {

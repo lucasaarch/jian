@@ -11,6 +11,8 @@ use std::time::Duration;
 use jian_protocol::machine::{ComputerErrorCode, ComputerTask, TaskResult};
 use tokio_util::sync::CancellationToken;
 
+use crate::log::Logger;
+
 pub use helper::HelperCommand;
 pub use outcome::{ActionError, Done};
 pub use session::{ComputerSession, SEAT_IDLE};
@@ -27,6 +29,7 @@ pub async fn run_computer_task(
     timeout: Duration,
     cancel: &CancellationToken,
     session: &ComputerSession,
+    log: &Logger,
 ) -> TaskResult {
     // Cancelled, so the gateway stops the run as it does when the person takes the computer back
     // during an action.
@@ -48,14 +51,21 @@ pub async fn run_computer_task(
         () = taking_back.cancelled() => Err((TOOK_BACK, false)),
     };
     match outcome {
-        Ok(Ok(done)) => TaskResult {
-            id: id.into(),
-            exit_code: Some(0),
-            stdout: done.stdout.clone(),
-            stderr: done.stderr.clone(),
-            computer: Some(outcome::done_outcome(&done)),
-            ..TaskResult::default()
-        },
+        Ok(Ok(done)) => {
+            let action = format!("{:?}", task.action);
+            let figures = done.timings.fields();
+            let mut fields = vec![("taskId", id), ("action", action.as_str())];
+            fields.extend(figures.iter().map(|(name, value)| (*name, value.as_str())));
+            log.debug("Computer action timed", &fields);
+            TaskResult {
+                id: id.into(),
+                exit_code: Some(0),
+                computer: Some(outcome::done_outcome(&done)),
+                stdout: done.stdout,
+                stderr: done.stderr,
+                ..TaskResult::default()
+            }
+        }
         Ok(Err(error)) => failure(id, &error),
         Err((message, timed_out)) => {
             // Answering alone would leave the helper at it: a stuck action could still press

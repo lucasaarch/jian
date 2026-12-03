@@ -81,6 +81,9 @@ impl Runner<'_> {
                 self.told(Activity::Answering).await;
             }
             let Some(error) = error else {
+                // The model's share of a step, for the remote screenshot measurements.
+                let model_ms = began.elapsed().as_millis();
+                tracing::debug!(run = %run.id, what, model_ms, "the model answered");
                 return Ok(Asked {
                     out,
                     spent,

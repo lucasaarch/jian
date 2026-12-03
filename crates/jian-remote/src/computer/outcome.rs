@@ -98,6 +98,53 @@ pub struct Done {
     pub stdout: String,
     /// A note for the agent, such as a locked screen.
     pub stderr: String,
+    /// What the action cost, for the worker's log.
+    pub timings: Timings,
+}
+
+/// Where the time of an action went, in milliseconds, and the size of its picture: what the
+/// measurements of `docs/cloud-control-plane/desktop/screen-measurements.md` read from the log.
+/// The helper's own figures are absent when it did not send them.
+#[derive(Debug, Default, Clone, Copy)]
+pub struct Timings {
+    /// Checking the screen's lock state, and waking it, before the action.
+    pub prepare_ms: u64,
+    /// The helper's requests of the action, the screenshot included.
+    pub helper_ms: u64,
+    /// The screenshot's requests alone.
+    pub shot_ms: Option<u64>,
+    /// Reading the display, in the helper.
+    pub capture_ms: Option<u64>,
+    /// Scaling and encoding the JPEG, in the helper.
+    pub encode_ms: Option<u64>,
+    /// Waiting for the screen to stop moving, in the helper.
+    pub settle_ms: Option<u64>,
+    /// The JPEG, before base64.
+    pub jpeg_bytes: Option<u64>,
+}
+
+impl Timings {
+    /// The figures as log fields; an absent one is left out.
+    pub fn fields(&self) -> Vec<(&'static str, String)> {
+        let some = |name, value: Option<u64>| value.map(|value| (name, value.to_string()));
+        [
+            Some(("prepareMs", self.prepare_ms.to_string())),
+            Some(("helperMs", self.helper_ms.to_string())),
+            some("shotMs", self.shot_ms),
+            some("captureMs", self.capture_ms),
+            some("encodeMs", self.encode_ms),
+            some("settleMs", self.settle_ms),
+            some("jpegBytes", self.jpeg_bytes),
+        ]
+        .into_iter()
+        .flatten()
+        .collect()
+    }
+}
+
+/// Milliseconds, for a log.
+pub fn millis(took: std::time::Duration) -> u64 {
+    u64::try_from(took.as_millis()).unwrap_or(u64::MAX)
 }
 
 pub fn done_outcome(done: &Done) -> ComputerOutcome {

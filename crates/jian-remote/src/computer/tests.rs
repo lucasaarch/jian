@@ -9,6 +9,7 @@ use jian_protocol::machine::{
 use tokio_util::sync::CancellationToken;
 
 use super::*;
+use crate::log::Logger;
 
 const SCREEN: &str = r#"while IFS= read -r line; do
   case "$line" in
@@ -141,8 +142,15 @@ async fn a_stuck_action_is_given_up_and_its_helper_killed() {
     }
     let cancel = CancellationToken::new();
     let screenshot = task(ComputerAction::Screenshot, "a", None);
-    let result =
-        run_computer_task("t1", &screenshot, Duration::from_secs(2), &cancel, &session).await;
+    let result = run_computer_task(
+        "t1",
+        &screenshot,
+        Duration::from_secs(2),
+        &cancel,
+        &session,
+        &Logger::silent(),
+    )
+    .await;
     let pid = std::fs::read_to_string(&pid_file).expect("the helper got as far as being stuck");
     let _ = std::fs::remove_file(&pid_file);
     let pid = rustix::process::Pid::from_raw(pid.trim().parse().unwrap()).unwrap();
@@ -169,6 +177,7 @@ async fn a_stuck_action_is_given_up_and_its_helper_killed() {
         Duration::from_secs(30),
         &cancel,
         &session,
+        &Logger::silent(),
     )
     .await;
     assert!(result.cancelled && !result.timed_out);
@@ -180,19 +189,22 @@ async fn taking_the_computer_back_cancels_the_next_action_of_each_seat_on_it() {
     let mut uses = session.uses();
     let (cancel, wait) = (CancellationToken::new(), Duration::from_secs(10));
     let look = |seat| task(ComputerAction::Screenshot, seat, None);
-    let first = run_computer_task("t1", &look("a"), wait, &cancel, &session).await;
+    let first =
+        run_computer_task("t1", &look("a"), wait, &cancel, &session, &Logger::silent()).await;
     assert_eq!(first.exit_code, Some(0));
     assert!(*uses.borrow_and_update());
 
     session.take_back();
-    let taken = run_computer_task("t2", &look("a"), wait, &cancel, &session).await;
+    let taken =
+        run_computer_task("t2", &look("a"), wait, &cancel, &session, &Logger::silent()).await;
     assert!(taken.cancelled && !taken.timed_out);
-    let newcomer = run_computer_task("t3", &look("b"), wait, &cancel, &session).await;
+    let newcomer =
+        run_computer_task("t3", &look("b"), wait, &cancel, &session, &Logger::silent()).await;
     assert_eq!(newcomer.exit_code, Some(0));
 
     for seat in ["a", "b"] {
         let gone = task(ComputerAction::EndSession, seat, None);
-        run_computer_task("end", &gone, wait, &cancel, &session).await;
+        run_computer_task("end", &gone, wait, &cancel, &session, &Logger::silent()).await;
     }
     assert!(!*uses.borrow_and_update());
 }
@@ -216,6 +228,7 @@ async fn taking_the_computer_back_ends_the_action_under_way() {
                 Duration::from_secs(30),
                 &cancel,
                 &session,
+                &Logger::silent(),
             )
             .await
         }

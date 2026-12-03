@@ -16,7 +16,7 @@ use tokio_util::sync::CancellationToken;
 
 use super::helper::{Helper, HelperCommand};
 use super::macos;
-use super::outcome::{ActionError, Done};
+use super::outcome::{ActionError, Done, Timings, millis};
 
 /// Without an action for this long, the helper is told to idle a seat's pointer.
 const IDLE: Duration = Duration::from_secs(30);
@@ -289,6 +289,7 @@ impl Inner {
     /// Read again for every screenshot, never kept: the display can change resolution or scale,
     /// or another can become primary, while the helper runs.
     async fn screenshot(&mut self, id: &str, note: &str) -> Result<Done, ActionError> {
+        let began = Instant::now();
         let geometry = self
             .call(
                 id,
@@ -326,6 +327,15 @@ impl Inner {
                 "Invalid screenshot geometry for coordinate mapping",
             ));
         }
+        let figure = |key: &str| shot_reply.get(key).and_then(Value::as_u64);
+        let timings = Timings {
+            shot_ms: Some(millis(began.elapsed())),
+            capture_ms: figure("captureMs"),
+            encode_ms: figure("encodeMs"),
+            settle_ms: figure("settleMs"),
+            jpeg_bytes: figure("jpegBytes"),
+            ..Timings::default()
+        };
         let seat = self.seat(id);
         seat.shot = Some(shot);
         seat.stale = false;
@@ -335,6 +345,7 @@ impl Inner {
             scale: Some(shot.scale()),
             stdout: base64.to_owned(),
             stderr: note.to_owned(),
+            timings,
         })
     }
 
@@ -530,9 +541,11 @@ impl ComputerSession {
         inner.seat(&id);
         self.publish(inner);
         let command = self.command.clone();
+        let began = Instant::now();
         let preparation = tokio::task::spawn_blocking(move || macos::prepare(command.as_ref()))
             .await
             .unwrap_or_default();
+        let prepared = Instant::now();
         let outcome = async {
             if inner.seat(&id).stale && acts(task.action) {
                 return Err(ActionError::refused(
@@ -554,6 +567,11 @@ impl ComputerSession {
         if let Some(seat) = inner.seats.get_mut(&id) {
             seat.last = Instant::now();
         }
+        let outcome = outcome.map(|mut done| {
+            done.timings.prepare_ms = millis(prepared - began);
+            done.timings.helper_ms = millis(prepared.elapsed());
+            done
+        });
         outcome.map_err(|mut error| {
             if error.delivery == Delivery::Uncertain {
                 inner.changed(&id, task.action);
