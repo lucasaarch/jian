@@ -31,9 +31,9 @@
 //! # The relay
 //!
 //! With `relay` the crate also carries the relay's side of GitHub, `relay::GithubRelay`: the
-//! install of Jian's one App, the proof that the person can see the installation, and the
-//! installation tokens the relay mints with the App's key. The relay binary turns it on, a
-//! gateway never does.
+//! install of Jian's one App, the proof that the person can see the installation, the
+//! installation tokens the relay mints with the App's key, and the check of the App's webhook
+//! deliveries (`webhook::verify`). The relay binary turns it on, a gateway never does.
 
 pub mod account;
 pub mod api;
@@ -52,7 +52,8 @@ pub mod pulls;
 pub mod relay;
 pub mod review;
 pub mod token;
-#[cfg(feature = "webhooks")]
+// The relay verifies deliveries with it, the gateway translates them with it.
+#[cfg(any(feature = "webhooks", feature = "relay"))]
 pub mod webhook;
 
 use futures_util::future::BoxFuture;

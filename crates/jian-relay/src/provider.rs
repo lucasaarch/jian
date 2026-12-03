@@ -33,6 +33,9 @@ pub struct ProviderCtx<'a> {
     pub app: &'a ProviderApp,
     /// The relay's public origin, with no trailing slash.
     pub public_origin: &'a str,
+    /// Now, in Unix seconds, by the relay's [`Clock`](crate::Clock): what a provider measures a
+    /// webhook's age against, so a test moves a manual clock instead of signing for the real time.
+    pub now: i64,
 }
 
 /// A sign-in to start.
@@ -194,10 +197,19 @@ pub trait Provider: Send + Sync {
     /// Verifies a webhook (its signature, its age) and says what it means. This is the only
     /// method that sees a webhook, and it must authenticate it before answering anything, a
     /// challenge included: a request that does not verify is [`RelayError::WebhookRefused`], the
-    /// relay answers it with an error, and nothing is delivered or replied.
+    /// relay answers it with a 401, and nothing is delivered or replied. It runs inside the
+    /// provider's HTTP request, which some providers give three seconds: it makes no call out.
     fn verify_webhook(
         &self,
         ctx: &ProviderCtx<'_>,
         webhook: &Webhook<'_>,
     ) -> Result<WebhookOutcome, RelayError>;
+
+    /// The request headers a delivered webhook keeps beside `content-type`, lowercase: the
+    /// provider's event and delivery ids, which the gateway's plugin reads. Every other header is
+    /// dropped before the outbox, and a signature never travels on, even if listed here: the
+    /// relay checked it, and the gateway trusts the relay. None by default.
+    fn webhook_headers(&self) -> &'static [&'static str] {
+        &[]
+    }
 }

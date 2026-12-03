@@ -3,8 +3,9 @@
 //! routes, the signed state, the handles and the bindings.
 //!
 //! The App is the relay's [`ProviderApp`]: its `config` is
-//! `{"appId": "…", "slug": "…", "clientId": "…"}` and its secrets hold [`CLIENT_SECRET`] and
-//! [`PRIVATE_KEY`] (the App's PEM). No gateway ever sees either. The App's registration must have
+//! `{"appId": "…", "slug": "…", "clientId": "…"}` and its secrets hold [`CLIENT_SECRET`],
+//! [`PRIVATE_KEY`] (the App's PEM) and [`WEBHOOK_SECRET`]. No gateway ever sees any of them. The
+//! App's webhook URL is the relay's `{public_origin}/v1/webhook/github`. Its registration must have
 //! "Request user authorization (OAuth) during installation" on, and its callback URL set to the
 //! relay's `{public_origin}/v1/callback/github`: GitHub then returns the browser there with the
 //! `installation_id`, a `code` and the relay's `state`.
@@ -17,6 +18,12 @@
 //! **Tokens.** [`Provider::mint_access`] signs the App's JWT (RS256, [`jwt::app_jwt`]) and asks
 //! GitHub for an installation token, which goes to the gateway and is not kept. The relay has
 //! checked that the installation is bound to the caller before it asks.
+//!
+//! **Deliveries.** [`Provider::verify_webhook`] checks `X-Hub-Signature-256` with the webhook
+//! secret and sends a delivery to whoever is bound to its `installation.id`; an installation
+//! deleted, suspended or unsuspended changes the bindings instead (see `webhook`).
+
+mod webhook;
 
 use jian_protocol::relay::ProviderId;
 use jian_protocol::relay::connect::External;
@@ -43,6 +50,9 @@ pub const CLIENT_ID: &str = "clientId";
 pub const CLIENT_SECRET: &str = "clientSecret";
 /// The name of the App's private key, a PEM, in [`ProviderApp::secrets`].
 pub const PRIVATE_KEY: &str = "privateKey";
+/// The name of the App's webhook secret, which GitHub signs every delivery with, in
+/// [`ProviderApp::secrets`].
+pub const WEBHOOK_SECRET: &str = "webhookSecret";
 
 /// GitHub's web address: the install page and the OAuth token endpoint.
 pub const DEFAULT_WEB_BASE: &str = "https://github.com";
@@ -67,9 +77,16 @@ pub struct GithubRelay {
 
 impl GithubRelay {
     /// GitHub's own addresses, for `app`, which the binary registers beside it. Fails when `app`
-    /// lacks an id, slug, client id or secret, or its private key cannot sign, so a wrong setting
-    /// stops the relay at start and not at the first install.
+    /// lacks an id, slug, client id, client or webhook secret, or its private key cannot sign, so
+    /// a wrong setting stops the relay at start and not at the first install or delivery.
     pub fn new(app: &ProviderApp) -> Result<Self, RelayError> {
+        if app
+            .secrets
+            .get(WEBHOOK_SECRET)
+            .is_none_or(|secret| secret.expose().is_empty())
+        {
+            return Err(failed("the relay's GitHub App has no webhook secret"));
+        }
         let app = Registration::read(app)?;
         jwt::check_key(app.private_key).map_err(|error| failed(error.to_string()))?;
         Ok(Self {
@@ -274,13 +291,14 @@ impl Provider for GithubRelay {
 
     fn verify_webhook(
         &self,
-        _ctx: &ProviderCtx<'_>,
-        _webhook: &Webhook<'_>,
+        ctx: &ProviderCtx<'_>,
+        webhook: &Webhook<'_>,
     ) -> Result<WebhookOutcome, RelayError> {
-        // Until the relay takes GitHub's deliveries (its webhook task), none is authentic here.
-        Err(RelayError::WebhookRefused(
-            "GitHub deliveries are not taken by the relay yet".to_owned(),
-        ))
+        webhook::outcome(ctx, webhook)
+    }
+
+    fn webhook_headers(&self) -> &'static [&'static str] {
+        webhook::HEADERS
     }
 }
 

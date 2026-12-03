@@ -7,8 +7,9 @@
 //! This crate knows no provider. What is specific to one service (its authorize URL, its token
 //! endpoint, how its webhooks are signed) is behind the [`Provider`] trait, and the binary
 //! registers the implementations in [`Providers`]. It also keeps no token: the store holds relay
-//! keys (as hashes), bindings (external ids) and, for two minutes at most, the one-time handles
-//! of a sign-in (as hashes), in the `relay` schema of its own database.
+//! keys (as hashes), bindings (external ids), for two minutes at most the one-time handles of a
+//! sign-in (as hashes), and the outbox of verified webhooks waiting for their gateway, in the
+//! `relay` schema of its own database.
 //!
 //! It does not read the environment (the binary builds [`RelayConfig`]) and does not touch the
 //! gateway's `platform` or tenant schemas.
@@ -22,6 +23,7 @@ mod ids;
 mod provider;
 mod store;
 mod token;
+mod webhook;
 
 pub use clock::Clock;
 pub use config::{Providers, RelayConfig};

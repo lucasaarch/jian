@@ -3,7 +3,9 @@
 //! [`LINEAR_ID`]; the relay owns the routes, the signed state, the handles and the bindings.
 //!
 //! The application is the relay's [`ProviderApp`](jian_relay::ProviderApp): its `config` is
-//! `{"clientId": "…"}` and its secrets hold [`CLIENT_SECRET`]. No gateway ever sees the secret.
+//! `{"clientId": "…"}` and its secrets hold [`CLIENT_SECRET`] and [`WEBHOOK_SECRET`]. No gateway
+//! ever sees either. The application's webhook URL is the relay's
+//! `{public_origin}/v1/webhook/linear`.
 //!
 //! **Proof of access.** Linear gives a code only to a person signed in to the organization they
 //! approve the application for. The relay swaps that code, then asks Linear, with the token it
@@ -12,6 +14,14 @@
 //!
 //! Linear's PKCE is end to end: the authorize URL carries the gateway's challenge and the swap
 //! carries its verifier, on top of the relay's own check of the verifier.
+//!
+//! **Deliveries.** [`Provider::verify_webhook`] checks `Linear-Signature` with the webhook secret
+//! and the signed `webhookTimestamp` against the relay's clock, then sends a delivery to whoever
+//! is bound to its `organizationId`; a revoked grant ends the bindings instead (see `webhook`).
+
+mod webhook;
+
+pub use webhook::{TIMESTAMP_WINDOW_MS, sign};
 
 use jian_plugin_api::HttpResponse;
 use jian_protocol::relay::ProviderId;
@@ -35,6 +45,9 @@ pub const CLIENT_ID: &str = "clientId";
 /// The name of the application's client secret in
 /// [`ProviderApp::secrets`](jian_relay::ProviderApp).
 pub const CLIENT_SECRET: &str = "clientSecret";
+/// The name of the application's webhook secret, which Linear signs every delivery with, in
+/// [`ProviderApp::secrets`](jian_relay::ProviderApp).
+pub const WEBHOOK_SECRET: &str = "webhookSecret";
 
 /// The longest code the relay forwards, in bytes.
 const CODE_MAX: usize = 2048;
@@ -229,13 +242,14 @@ impl Provider for LinearRelay {
 
     fn verify_webhook(
         &self,
-        _ctx: &ProviderCtx<'_>,
-        _webhook: &Webhook<'_>,
+        ctx: &ProviderCtx<'_>,
+        webhook: &Webhook<'_>,
     ) -> Result<WebhookOutcome, RelayError> {
-        // Until the relay takes Linear's deliveries (its webhook task), none is authentic here.
-        Err(RelayError::WebhookRefused(
-            "Linear deliveries are not taken by the relay yet".to_owned(),
-        ))
+        webhook::outcome(ctx, webhook)
+    }
+
+    fn webhook_headers(&self) -> &'static [&'static str] {
+        webhook::HEADERS
     }
 }
 

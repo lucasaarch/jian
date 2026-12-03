@@ -1,4 +1,5 @@
-//! The relay's side of Linear against a scripted Linear on a local port: never the real one.
+//! The relay's side of Linear against a scripted Linear on a local port, never the real one: the
+//! adapter on its own, and its deliveries through the whole relay (router, Postgres).
 
 #![cfg(feature = "relay")]
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
@@ -10,16 +11,25 @@ use axum::extract::State;
 use axum::http::{HeaderMap, StatusCode};
 use axum::routing::post;
 use axum::{Form, Json, Router};
-use jian_plugin_linear::relay::{CLIENT_ID, CLIENT_SECRET, LinearRelay};
+use jian_plugin_linear::relay::{CLIENT_ID, CLIENT_SECRET, LinearRelay, WEBHOOK_SECRET, sign};
+use jian_protocol::relay::ProviderId;
 use jian_protocol::relay::token::TokenPair;
 use jian_relay::{
-    ExchangeRequest, Provider, ProviderApp, ProviderCtx, RelayError, Secret, StartRequest,
+    Clock, ExchangeRequest, KeyId, Provider, ProviderApp, ProviderCtx, Providers, RelayConfig,
+    RelayError, RelayState, RelayStore, Secret, StartRequest, router,
 };
+use jian_testkit::TestDb;
 use serde_json::{Value, json};
+use sqlx::{Connection as _, PgConnection};
 
 const REDIRECT: &str = "https://relay.example/v1/callback/linear";
 const VERIFIER: &str = "a-synthetic-pkce-verifier-of-enough-length-0123456789";
 const CHALLENGE: &str = "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM";
+const SCRATCH: &str = env!("CARGO_TARGET_TMPDIR");
+const HOOK_SECRET: &str = "synthetic-linear-webhook-secret";
+const ORG: &str = "4b0e7c1d-0000-4000-8000-00000000000a";
+/// The relay's manual clock starts here, in Unix seconds.
+const NOW: i64 = 1_800_000_000;
 
 /// What the scripted Linear was sent.
 #[derive(Default)]
@@ -93,10 +103,13 @@ fn app() -> ProviderApp {
     config[CLIENT_ID] = json!("synthetic-client");
     ProviderApp {
         config,
-        secrets: BTreeMap::from([(
-            CLIENT_SECRET.to_owned(),
-            Secret::new("synthetic-linear-secret"),
-        )]),
+        secrets: BTreeMap::from([
+            (
+                CLIENT_SECRET.to_owned(),
+                Secret::new("synthetic-linear-secret"),
+            ),
+            (WEBHOOK_SECRET.to_owned(), Secret::new(HOOK_SECRET)),
+        ]),
     }
 }
 
@@ -114,6 +127,7 @@ async fn exchange(
         http: &http,
         app: &app,
         public_origin: "https://relay.example",
+        now: 0,
     };
     linear
         .exchange(
@@ -134,6 +148,7 @@ async fn refresh(linear: &LinearRelay, token: &str) -> Result<TokenPair, RelayEr
         http: &http,
         app: &app,
         public_origin: "https://relay.example",
+        now: 0,
     };
     linear.refresh(&ctx, &Secret::new(token)).await
 }
@@ -149,6 +164,7 @@ fn the_authorize_url_asks_for_pkce_and_carries_the_state() {
         http: &http,
         app: &app,
         public_origin: "https://relay.example",
+        now: 0,
     };
     let params = json!({ "actorApp": true });
     let url = LinearRelay::new()
@@ -239,4 +255,181 @@ async fn refresh_with_an_invalid_token_answers_refresh_invalid() {
     assert_eq!(pair.refresh_token.as_deref(), Some("lin-refresh-2"));
     let form = seen.forms.lock().unwrap()[2].clone();
     assert_eq!(form["client_secret"], "synthetic-linear-secret");
+}
+
+/// The whole relay with Linear registered, on a manual clock, and one key.
+struct Relay {
+    db: TestDb,
+    base: String,
+    http: reqwest::Client,
+    clock: Clock,
+    key_id: KeyId,
+}
+
+impl Relay {
+    async fn start() -> Self {
+        let db = TestDb::start(SCRATCH).await;
+        let store = RelayStore::connect(&db.url, 4).await.unwrap();
+        store.migrate().await.unwrap();
+        let (key_id, _) = store
+            .issue_key("home", "https://home.example")
+            .await
+            .unwrap();
+        let config = RelayConfig {
+            database_url: db.url.clone(),
+            max_connections: 4,
+            public_origin: "https://relay.example".to_owned(),
+            state_secret: Secret::new("synthetic-state-secret"),
+            providers: Providers::new().with(
+                ProviderId::try_from("linear").unwrap(),
+                Arc::new(LinearRelay::new()),
+                app(),
+            ),
+        };
+        let clock = Clock::manual(NOW);
+        let state = RelayState::new(config, store, http(), clock.clone());
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let base = format!("http://{}", listener.local_addr().unwrap());
+        tokio::spawn(async move { axum::serve(listener, router(state)).await });
+        Self {
+            db,
+            base,
+            http: http(),
+            clock,
+            key_id,
+        }
+    }
+
+    async fn conn(&self) -> PgConnection {
+        PgConnection::connect(self.db.url.expose()).await.unwrap()
+    }
+
+    /// Binds `ORG` to `tenant`, as a finished sign-in would.
+    async fn bind(&self, tenant: &str) {
+        sqlx::query(
+            "INSERT INTO relay.bindings (id, key_id, tenant, provider, external_id) \
+             VALUES ('rb_' || md5(random()::text), $1, $2, 'linear', $3)",
+        )
+        .bind(self.key_id.as_str())
+        .bind(tenant)
+        .bind(ORG)
+        .execute(&mut self.conn().await)
+        .await
+        .unwrap();
+    }
+
+    /// `body` posted to the relay's webhook route with `signature` as its `Linear-Signature`.
+    async fn deliver(&self, body: &[u8], signature: &str) -> reqwest::Response {
+        self.http
+            .post(format!("{}/v1/webhook/linear", self.base))
+            .header("content-type", "application/json")
+            .header("linear-delivery", "d-1")
+            .header("linear-event", "Issue")
+            .header("linear-signature", signature)
+            .body(body.to_vec())
+            .send()
+            .await
+            .unwrap()
+    }
+
+    /// `(tenant, kind, reason)` of every outbox row.
+    async fn outbox(&self) -> Vec<(String, String, Option<String>)> {
+        sqlx::query_as("SELECT tenant, kind, reason FROM relay.outbox ORDER BY tenant, kind")
+            .fetch_all(&mut self.conn().await)
+            .await
+            .unwrap()
+    }
+
+    async fn bindings(&self) -> i64 {
+        sqlx::query_scalar("SELECT count(*) FROM relay.bindings")
+            .fetch_one(&mut self.conn().await)
+            .await
+            .unwrap()
+    }
+}
+
+/// An issue created in `ORG`, stamped `at` Unix milliseconds.
+fn issue_at(at: i64) -> Vec<u8> {
+    json!({
+        "type": "Issue", "action": "create", "organizationId": ORG,
+        "webhookTimestamp": at, "data": { "id": "issue-1" },
+    })
+    .to_string()
+    .into_bytes()
+}
+
+#[tokio::test]
+async fn a_replayed_linear_timestamp_is_refused() {
+    let relay = Relay::start().await;
+    relay.bind("tenant-a").await;
+    let body = issue_at(NOW * 1000);
+    let signature = sign(HOOK_SECRET, &body);
+
+    let fresh = relay.deliver(&body, &signature).await;
+    assert_eq!(fresh.status(), StatusCode::OK);
+    // The same signed delivery, a minute and a second later: its timestamp is out of the window.
+    relay.clock.advance(61);
+    let replayed = relay.deliver(&body, &signature).await;
+
+    assert_eq!(replayed.status(), StatusCode::UNAUTHORIZED);
+    assert_eq!(
+        relay.outbox().await,
+        [("tenant-a".to_owned(), "event".to_owned(), None)]
+    );
+    // One stamped more than the window ahead of the clock is refused the same way.
+    let ahead = issue_at((NOW + 61 + 61) * 1000);
+    let refused = relay.deliver(&ahead, &sign(HOOK_SECRET, &ahead)).await;
+    assert_eq!(refused.status(), StatusCode::UNAUTHORIZED);
+}
+
+#[tokio::test]
+async fn a_linear_delivery_signed_with_another_secret_writes_nothing_and_answers_401() {
+    let relay = Relay::start().await;
+    relay.bind("tenant-a").await;
+    let body = issue_at(NOW * 1000);
+
+    for signature in [
+        sign("not-the-secret", &body),
+        String::new(),
+        "zz".to_owned(),
+    ] {
+        let answer = relay.deliver(&body, &signature).await;
+        assert_eq!(answer.status(), StatusCode::UNAUTHORIZED, "{signature:?}");
+    }
+    let unsigned = relay
+        .http
+        .post(format!("{}/v1/webhook/linear", relay.base))
+        .body(body.clone())
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(unsigned.status(), StatusCode::UNAUTHORIZED);
+
+    assert_eq!(relay.outbox().await, []);
+}
+
+#[tokio::test]
+async fn a_revoked_grant_unbinds_the_organization() {
+    let relay = Relay::start().await;
+    relay.bind("tenant-a").await;
+    relay.bind("tenant-b").await;
+    let body = json!({
+        "type": "OAuthApp", "action": "revoked", "organizationId": ORG,
+        "webhookTimestamp": NOW * 1000,
+    })
+    .to_string()
+    .into_bytes();
+
+    let answer = relay.deliver(&body, &sign(HOOK_SECRET, &body)).await;
+
+    assert_eq!(answer.status(), StatusCode::OK);
+    let revoked = Some("revoked".to_owned());
+    assert_eq!(
+        relay.outbox().await,
+        [
+            ("tenant-a".to_owned(), "unbound".to_owned(), revoked.clone()),
+            ("tenant-b".to_owned(), "unbound".to_owned(), revoked),
+        ]
+    );
+    assert_eq!(relay.bindings().await, 0);
 }

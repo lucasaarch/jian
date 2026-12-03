@@ -15,7 +15,10 @@ use axum::routing::{get, post};
 use axum::{Form, Json, Router};
 use base64::Engine as _;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
-use jian_plugin_github::relay::{APP_ID, CLIENT_ID, CLIENT_SECRET, GithubRelay, PRIVATE_KEY, SLUG};
+use jian_plugin_github::relay::{
+    APP_ID, CLIENT_ID, CLIENT_SECRET, GithubRelay, PRIVATE_KEY, SLUG, WEBHOOK_SECRET,
+};
+use jian_plugin_github::webhook::sign;
 use jian_protocol::relay::{ProviderId, RefusalCode, RelayRefusal};
 use jian_relay::{
     Clock, ExchangeRequest, KeyId, Provider, ProviderApp, ProviderCtx, Providers, RelayConfig,
@@ -37,6 +40,7 @@ const THE_APP: &str = "12345";
 const PERSON_TOKEN: &str = "ghu_synthetic_person";
 const STRANGER_TOKEN: &str = "ghu_synthetic_stranger";
 const INSTALLATION_TOKEN: &str = "ghs_synthetic_installation_42";
+const HOOK_SECRET: &str = "synthetic-webhook-secret";
 
 /// What the scripted GitHub was sent.
 #[derive(Default)]
@@ -160,6 +164,7 @@ fn app_with_key(key: &str) -> ProviderApp {
                 Secret::new("synthetic-github-secret"),
             ),
             (PRIVATE_KEY.to_owned(), Secret::new(key)),
+            (WEBHOOK_SECRET.to_owned(), Secret::new(HOOK_SECRET)),
         ]),
     }
 }
@@ -198,6 +203,7 @@ impl Adapter {
             http: &self.http,
             app: &self.app,
             public_origin: PUBLIC,
+            now: 0,
         }
     }
 
@@ -261,6 +267,9 @@ fn an_app_the_relay_cannot_sign_or_name_is_refused_at_start() {
     let mut no_secret = app();
     no_secret.secrets.remove(CLIENT_SECRET);
     assert!(GithubRelay::new(&no_secret).is_err());
+    let mut no_hook_secret = app();
+    no_hook_secret.secrets.remove(WEBHOOK_SECRET);
+    assert!(GithubRelay::new(&no_hook_secret).is_err());
 }
 
 #[tokio::test]
@@ -461,6 +470,34 @@ impl Relay {
             .collect()
     }
 
+    /// A delivery of `event` posted to the relay's webhook route, signed with `secret`.
+    async fn deliver(&self, event: &str, body: &Value, secret: &str) -> reqwest::Response {
+        let body = serde_json::to_vec(body).unwrap();
+        self.http
+            .post(format!("{}/v1/webhook/github", self.base))
+            .header("content-type", "application/json")
+            .header("x-github-event", event)
+            .header("x-github-delivery", "d-1")
+            .header("x-hub-signature-256", sign(secret, &body))
+            .body(body)
+            .send()
+            .await
+            .unwrap()
+    }
+
+    /// `(tenant, kind, reason)` of every outbox row, oldest first.
+    async fn outbox(&self) -> Vec<(String, String, Option<String>)> {
+        let mut conn = PgConnection::connect(self.db.url.expose()).await.unwrap();
+        let rows = sqlx::query_as(
+            "SELECT tenant, kind, reason FROM relay.outbox ORDER BY created_at, tenant, kind",
+        )
+        .fetch_all(&mut conn)
+        .await
+        .unwrap();
+        conn.close().await.unwrap();
+        rows
+    }
+
     /// Every row of every table in the `relay` schema, as text, whatever tables it has by now.
     async fn dump(&self) -> String {
         let mut conn = PgConnection::connect(self.db.url.expose()).await.unwrap();
@@ -567,8 +604,47 @@ async fn the_relay_stores_no_installation_token() {
         PERSON_TOKEN,
         "code-person",
         "synthetic-github-secret",
+        HOOK_SECRET,
         "BEGIN RSA PRIVATE KEY",
     ] {
         assert!(!dump.contains(secret), "{secret} is stored: {dump}");
     }
+}
+
+#[tokio::test]
+async fn a_delivery_signed_with_another_secret_writes_nothing_and_answers_401() {
+    let relay = Relay::start().await;
+    relay.install("tenant-a", "42", "code-person").await;
+    let push = json!({ "installation": { "id": 42 }, "ref": "refs/heads/main" });
+
+    let forged = relay.deliver("push", &push, "not-the-secret").await;
+
+    assert_eq!(forged.status(), StatusCode::UNAUTHORIZED);
+    assert_eq!(relay.outbox().await, []);
+    let signed = relay.deliver("push", &push, HOOK_SECRET).await;
+    assert_eq!(signed.status(), StatusCode::OK);
+    assert_eq!(
+        relay.outbox().await,
+        [("tenant-a".to_owned(), "event".to_owned(), None)]
+    );
+}
+
+#[tokio::test]
+async fn a_deleted_installation_unbinds_instead_of_delivering() {
+    let relay = Relay::start().await;
+    relay.install("tenant-a", "42", "code-person").await;
+    let deleted = json!({ "action": "deleted", "installation": { "id": 42 } });
+
+    let answer = relay.deliver("installation", &deleted, HOOK_SECRET).await;
+
+    assert_eq!(answer.status(), StatusCode::OK);
+    assert_eq!(
+        relay.outbox().await,
+        [(
+            "tenant-a".to_owned(),
+            "unbound".to_owned(),
+            Some("removed".to_owned())
+        )]
+    );
+    assert_eq!(relay.bindings(&relay.key_id).await, []);
 }

@@ -116,6 +116,7 @@ async fn a_provider_without_refresh_or_minting_says_so() {
         http: &http,
         app: &app,
         public_origin: "https://relay.example",
+        now: 0,
     };
     let secret = jian_store::secrets::Secret::new("r");
 
@@ -142,6 +143,7 @@ fn verify(headers: &[(String, String)], body: &[u8]) -> Result<WebhookOutcome, R
         http: &http,
         app: &app,
         public_origin: "https://relay.example",
+        now: 0,
     };
     Echo.verify_webhook(&ctx, &Webhook { headers, body })
 }

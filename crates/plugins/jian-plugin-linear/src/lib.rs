@@ -30,7 +30,7 @@
 //!
 //! Without `webhooks` the plugin has no webhook; everything else works, and the sign-in's
 //! callback can be a loopback address. With it Linear can call back: the relay has verified a
-//! delivery when it reaches [`Plugin::handle`], which turns it into what an agent is told, with
+//! delivery when it reaches `Plugin::handle`, which turns it into what an agent is told, with
 //! the issue it is about.
 //!
 //! With `relay` the crate also carries the relay's side of Linear, `relay::LinearRelay`: the

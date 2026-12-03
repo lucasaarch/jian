@@ -29,6 +29,9 @@ zeroize.workspace = true
 
 [dev-dependencies]
 axum.workspace = true
+# The relay's tests (`tests/relay.rs`) run the whole relay on a test database.
+jian-testkit.workspace = true
+sqlx.workspace = true
 tokio.workspace = true
 
 [lints]

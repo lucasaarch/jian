@@ -3,12 +3,21 @@
 //! [`KIND`]; the relay owns the routes, the signed state, the handles and the bindings.
 //!
 //! The app is the relay's [`ProviderApp`](jian_relay::ProviderApp): its `config` is
-//! `{"clientId": "…"}` and its secrets hold [`CLIENT_SECRET`]. No gateway ever sees the secret.
+//! `{"clientId": "…", "appId": "…"}` and its secrets hold [`CLIENT_SECRET`] and
+//! [`SIGNING_SECRET`]. No gateway ever sees either. The app's Events API request URL is the
+//! relay's `{public_origin}/v1/webhook/slack`.
 //!
 //! **Proof of access.** Slack gives a code only to the person who approved the install in that
 //! workspace, and `oauth.v2.access` answers it with the workspace (`team`) and that person
 //! (`authed_user`). The workspace is bound only when both are there; a code Slack refuses proves
 //! nothing.
+//!
+//! **Events.** [`Provider::verify_webhook`] checks `X-Slack-Signature` with the signing secret
+//! and the request's timestamp against the relay's clock, answers the URL verification itself,
+//! and sends this app's events to whoever is bound to their `team_id`; an uninstall or a revoked
+//! bot token ends the bindings instead (see `webhook`).
+
+mod webhook;
 
 use std::time::{SystemTime, UNIX_EPOCH};
 
@@ -30,6 +39,12 @@ use crate::oauth::{BOT_SCOPES, OAUTH_AUTHORIZE, valid_workspace_id};
 pub const CLIENT_ID: &str = "clientId";
 /// The name of the app's client secret in [`ProviderApp::secrets`](jian_relay::ProviderApp).
 pub const CLIENT_SECRET: &str = "clientSecret";
+/// The key of the app's id (`A…`) in [`ProviderApp::config`](jian_relay::ProviderApp): an event
+/// is believed only when its `api_app_id` is this one.
+pub const APP_ID: &str = "appId";
+/// The name of the app's signing secret, which Slack signs every request with, in
+/// [`ProviderApp::secrets`](jian_relay::ProviderApp).
+pub const SIGNING_SECRET: &str = "signingSecret";
 
 /// The longest code the relay forwards, in bytes.
 const CODE_MAX: usize = 2048;
@@ -239,13 +254,10 @@ impl Provider for SlackRelay {
 
     fn verify_webhook(
         &self,
-        _ctx: &ProviderCtx<'_>,
-        _webhook: &Webhook<'_>,
+        ctx: &ProviderCtx<'_>,
+        webhook: &Webhook<'_>,
     ) -> Result<WebhookOutcome, RelayError> {
-        // Until the relay takes Slack's events (its webhook task), none is authentic here.
-        Err(RelayError::WebhookRefused(
-            "Slack events are not taken by the relay yet".to_owned(),
-        ))
+        webhook::outcome(ctx, webhook)
     }
 }
 

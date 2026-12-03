@@ -14,7 +14,13 @@ pub(super) fn verify(secret: &str, timestamp: &str, signature: &str, body: &[u8]
     verify_at(secret, timestamp, signature, body, now)
 }
 
-fn verify_at(secret: &str, timestamp: &str, signature: &str, body: &[u8], now: i64) -> bool {
+pub(crate) fn verify_at(
+    secret: &str,
+    timestamp: &str,
+    signature: &str,
+    body: &[u8],
+    now: i64,
+) -> bool {
     let Ok(seconds) = timestamp.parse::<i64>() else {
         return false;
     };

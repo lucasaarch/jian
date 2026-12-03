@@ -5,9 +5,11 @@ use std::sync::Arc;
 
 use axum::Json;
 use axum::Router;
+use axum::extract::DefaultBodyLimit;
 use axum::http::{HeaderMap, HeaderValue, StatusCode, header};
 use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
+use jian_protocol::relay::link::MAX_EVENT_BODY_BYTES;
 use jian_protocol::relay::{ProviderId, RefusalCode, RelayRefusal};
 use ring::hmac;
 
@@ -84,6 +86,7 @@ impl Inner {
             http: &self.http,
             app,
             public_origin: &self.public_origin,
+            now: self.clock.now(),
         }
     }
 
@@ -122,6 +125,12 @@ pub fn router(state: RelayState) -> Router {
         )
         .route("/v1/token/{provider}/refresh", post(crate::token::refresh))
         .route("/v1/token/{provider}/access", post(crate::token::access))
+        .route(
+            "/v1/webhook/{provider}",
+            // axum's own limit is 2 MiB; a webhook may carry what one link event carries, and a
+            // larger body is a 413 before any handler code runs.
+            post(crate::webhook::receive).layer(DefaultBodyLimit::max(MAX_EVENT_BODY_BYTES)),
+        )
         .with_state(state)
 }
 
