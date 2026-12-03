@@ -402,6 +402,7 @@ async fn the_busy_count_rises_with_a_running_task_and_falls_when_it_ends() {
         scroll_amount: None,
         duration: Some(0.5),
         session: None,
+        after: false,
     };
     let read = FilesOp::Read {
         path: dir.join("notes.txt").to_string_lossy().into_owned(),

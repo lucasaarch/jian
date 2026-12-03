@@ -331,6 +331,7 @@ async fn a_machine_token_cannot_send_a_computer_task() {
         scroll_amount: None,
         duration: None,
         session: None,
+        after: false,
     });
     a_forged_task_is_cut_off(&spec, &["computer-linux"]).await;
 }

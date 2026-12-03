@@ -42,4 +42,9 @@ duration?: number | null,
 /**
  * The seat acting; absent for a one-off action with no pointer of its own.
  */
-session?: ComputerSeat | null, };
+session?: ComputerSeat | null, 
+/**
+ * After an action that changes the screen, answer with the screenshot that follows it, in
+ * the same task. A worker from before this field ignores it and answers no picture.
+ */
+after?: boolean, };

@@ -100,7 +100,17 @@ fn bare(action: ComputerAction) -> ComputerTask {
         scroll_amount: None,
         duration: None,
         session: None,
+        after: false,
     }
+}
+
+/// What changes the screen, and so is answered with the screenshot that follows it.
+fn changes_the_screen(action: ComputerAction) -> bool {
+    use ComputerAction::{DoubleClick, Key, LeftClick, LeftClickDrag, RightClick, Scroll, Type};
+    matches!(
+        action,
+        LeftClick | RightClick | DoubleClick | LeftClickDrag | Type | Key | Scroll
+    )
 }
 
 /// The tool over the screen of the machine the conversation works on.
@@ -136,8 +146,9 @@ impl Tool for Use {
         ToolSpec {
             name: TOOL.to_owned(),
             description: "Uses the screen of the computer you work on as a hand would, where no file, command or \
-                          page tool does it. Take a screenshot first, and again after what changes \
-                          the screen: coordinates are pixels of your last one. A failure that says \
+                          page tool does it. Take a screenshot first: coordinates are pixels of \
+                          your last one. A click, type, key, scroll or drag answers with the screen \
+                          after it; take a screenshot when one came without it. A failure that says \
                           nothing was sent may be tried again; after any other, look first. The \
                           person sees your pointer, and their mouse stays theirs. Passwords, codes, \
                           cards, paying, and allowing anything the system asks are the person's. \
@@ -208,6 +219,7 @@ impl Tool for Use {
                     name: pointer.name,
                     color: pointer.color,
                 }),
+                after: changes_the_screen(asked.action),
             };
             let result = self.remote.act(env, task).await;
             said(asked.action, result, env)
@@ -240,16 +252,28 @@ fn said(action: ComputerAction, result: TaskResult, env: &ToolEnv<'_>) -> Result
             _ => format!("{error} Part of it may have been done: look before anything else."),
         });
     }
-    if action != ComputerAction::Screenshot {
+    let shot = action == ComputerAction::Screenshot;
+    if !shot && !changes_the_screen(action) {
         return Ok("done".to_owned());
     }
     let (Some(width), Some(height)) = (done.width_px, done.height_px) else {
-        return Err("no picture of the screen came".to_owned());
+        if shot {
+            return Err("no picture of the screen came".to_owned());
+        }
+        // A worker from before `after`, or one whose picture failed: the action itself worked.
+        return Ok(
+            "done; no picture came with it: take a screenshot to see the screen now".to_owned(),
+        );
     };
     env.machine.show("image/jpeg", result.stdout);
+    let said = if shot {
+        ""
+    } else {
+        "done; the screen after it: "
+    };
     let note = result.stderr;
     Ok(
-        format!("{width}x{height} pixels, after these results. {note}")
+        format!("{said}{width}x{height} pixels, after these results. {note}")
             .trim()
             .to_owned(),
     )

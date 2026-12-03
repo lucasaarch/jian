@@ -37,6 +37,20 @@ const COUNTING: &str = r#"while IFS= read -r line; do
   esac
 done"#;
 
+/// A screen of 100×50 points whose first screenshot is 200×100 pixels and every later one
+/// 400×200.
+const GROWING: &str = r#"shots=0
+while IFS= read -r line; do
+  case "$line" in
+    *'"cmd":"screenshot"'*)
+      shots=$((shots + 1))
+      size='"widthPx":400,"heightPx":200'
+      [ "$shots" = 1 ] && size='"widthPx":200,"heightPx":100'
+      echo '{"ok":true,"originX":0,"originY":0,"pointWidth":100,"pointHeight":50,"base64":"AAAA",'"$size"'}' ;;
+    *) echo '{"ok":true}' ;;
+  esac
+done"#;
+
 fn session(script: &str) -> ComputerSession {
     ComputerSession::new(Some(HelperCommand {
         program: "/bin/sh".into(),
@@ -60,6 +74,15 @@ fn task(action: ComputerAction, seat: &str, coordinate: Option<[i64; 2]>) -> Com
             name: seat.into(),
             color: "#336699".into(),
         }),
+        after: false,
+    }
+}
+
+/// The same action, answered with the screenshot that follows it.
+fn with_after(task: ComputerTask) -> ComputerTask {
+    ComputerTask {
+        after: true,
+        ..task
     }
 }
 
@@ -347,4 +370,76 @@ fn prepare_probes_the_session_only_when_the_cached_state_is_not_unlocked() {
         "only a screen still locked after a fresh read is woken"
     );
     let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[tokio::test]
+async fn an_action_with_after_returns_the_settled_picture_in_the_same_task() {
+    let log = std::env::temp_dir().join(format!("jian-after-{}", std::process::id()));
+    let _ = std::fs::remove_file(&log);
+    let mut session = session(COUNTING);
+    if let Some(command) = &mut session.command {
+        command.args.push(log.to_string_lossy().into_owned());
+    }
+    let (cancel, wait) = (CancellationToken::new(), Duration::from_secs(10));
+    let look = task(ComputerAction::Screenshot, "a", None);
+    run_computer_task("t1", &look, wait, &cancel, &session, &Logger::silent()).await;
+
+    let click = with_after(task(ComputerAction::LeftClick, "a", Some([10, 10])));
+    let clicked = run_computer_task("t2", &click, wait, &cancel, &session, &Logger::silent()).await;
+    assert_eq!(clicked.exit_code, Some(0));
+    assert_eq!(clicked.stdout, "AAAA");
+    let outcome = clicked.computer.unwrap();
+    assert!(outcome.ok);
+    assert_eq!(
+        (outcome.width_px, outcome.height_px),
+        (Some(200), Some(100))
+    );
+
+    // Without `after`, the action answers no picture, as before.
+    let click = task(ComputerAction::LeftClick, "a", Some([10, 10]));
+    let plain = run_computer_task("t3", &click, wait, &cancel, &session, &Logger::silent()).await;
+    assert_eq!((plain.exit_code, plain.stdout.as_str()), (Some(0), ""));
+    session.end().await;
+    let requests = std::fs::read_to_string(&log).unwrap();
+    let _ = std::fs::remove_file(&log);
+    let asked: Vec<&str> = requests
+        .lines()
+        .filter_map(|line| {
+            ["screenshot", "clickAt"]
+                .into_iter()
+                .find(|cmd| line.contains(&format!(r#""cmd":"{cmd}""#)))
+        })
+        .collect();
+    assert_eq!(asked, ["screenshot", "clickAt", "screenshot", "clickAt"]);
+}
+
+#[tokio::test]
+async fn an_action_after_picture_clears_the_look_again_mark() {
+    let session = session(GROWING);
+    session
+        .act(&task(ComputerAction::Screenshot, "a", None))
+        .await
+        .unwrap();
+    let click = with_after(task(ComputerAction::LeftClick, "a", Some([10, 10])));
+    let after = session.act(&click).await.unwrap();
+    assert_eq!((after.width_px, after.height_px), (Some(400), Some(200)));
+    // The picture is the seat's last look: the next action is in its pixels, outside the first
+    // screenshot's, and is neither refused nor sent to look again.
+    session
+        .act(&task(ComputerAction::LeftClick, "a", Some([399, 199])))
+        .await
+        .unwrap();
+
+    // Another seat's mark stays: the action changed the screen under it.
+    session
+        .act(&task(ComputerAction::Screenshot, "b", None))
+        .await
+        .unwrap();
+    session.act(&click).await.unwrap();
+    let refused = session
+        .act(&task(ComputerAction::LeftClick, "b", Some([5, 5])))
+        .await
+        .unwrap_err();
+    assert_eq!(refused.code, ComputerErrorCode::ScreenChanged);
+    session.end().await;
 }

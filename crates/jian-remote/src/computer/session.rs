@@ -561,6 +561,13 @@ impl ComputerSession {
             }
             inner.input(&id, task).await?;
             inner.changed(&id, task.action);
+            if task.after && acts(task.action) {
+                // The action is done whatever the picture does: without one, the agent asks.
+                return Ok(inner
+                    .screenshot(&id, preparation.note())
+                    .await
+                    .unwrap_or_default());
+            }
             Ok(Done::default())
         }
         .await;

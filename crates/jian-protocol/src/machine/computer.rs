@@ -93,6 +93,11 @@ pub struct ComputerTask {
     /// The seat acting; absent for a one-off action with no pointer of its own.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub session: Option<ComputerSeat>,
+    /// After an action that changes the screen, answer with the screenshot that follows it, in
+    /// the same task. A worker from before this field ignores it and answers no picture.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    #[ts(as = "Option<bool>", optional)]
+    pub after: bool,
 }
 
 /// Why an action failed. `screen_changed`: another agent acted on the screen since this seat's

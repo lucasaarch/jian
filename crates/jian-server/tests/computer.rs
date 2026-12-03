@@ -69,8 +69,14 @@ impl ModelSource for Source {
     }
 }
 
-/// What a worker says to an action: a 200×100 picture for a screenshot, and `done` for the rest.
-fn answer(task: &ComputerTask, id: &str, cancelled: bool) -> TaskResult {
+/// What a worker says to an action: a 200×100 `picture` for a screenshot, and for an action
+/// asked `after` it when it `honours_after`; `done` for the rest.
+fn answer(
+    task: &ComputerTask,
+    id: &str,
+    cancelled: bool,
+    (picture, honours_after): (&str, bool),
+) -> TaskResult {
     if cancelled {
         return TaskResult {
             id: id.into(),
@@ -78,12 +84,12 @@ fn answer(task: &ComputerTask, id: &str, cancelled: bool) -> TaskResult {
             ..TaskResult::default()
         };
     }
-    let shot = task.action == ComputerAction::Screenshot;
+    let shot = task.action == ComputerAction::Screenshot || (honours_after && task.after);
     TaskResult {
         id: id.into(),
         exit_code: Some(0),
         stdout: if shot {
-            "AAAA".to_owned()
+            picture.to_owned()
         } else {
             String::new()
         },
@@ -106,7 +112,21 @@ struct Screen {
 }
 
 impl Screen {
-    fn serve(mut worker: RawWorker, interrupted: Option<ComputerAction>) -> Self {
+    /// A worker from before `after`: an action comes back without its picture.
+    fn serve(worker: RawWorker, interrupted: Option<ComputerAction>) -> Self {
+        Self::serving(worker, interrupted, ("AAAA", false))
+    }
+
+    /// A worker that answers an action asked `after` with `picture`, as a screenshot is.
+    fn honouring_after(worker: RawWorker, picture: &'static str) -> Self {
+        Self::serving(worker, None, (picture, true))
+    }
+
+    fn serving(
+        mut worker: RawWorker,
+        interrupted: Option<ComputerAction>,
+        answering: (&'static str, bool),
+    ) -> Self {
         let seen = Arc::new(Mutex::new(Vec::new()));
         let kept = Arc::clone(&seen);
         let serving = tokio::spawn(async move {
@@ -118,7 +138,7 @@ impl Screen {
                     continue;
                 };
                 let cancelled = interrupted == Some(action.action);
-                let result = answer(&action, task.id.as_str(), cancelled);
+                let result = answer(&action, task.id.as_str(), cancelled, answering);
                 kept.lock().unwrap().push(action);
                 let text = serde_json::to_string(&WorkerMessage::Result(result)).unwrap();
                 worker.socket.send(Message::text(text)).await.unwrap();
@@ -276,7 +296,7 @@ async fn a_screenshot_reaches_the_model_from_a_remote_machine() {
     );
     assert!(after_click.iter().any(|part| matches!(
         part,
-        Part::ToolResult { text, is_error: false, .. } if text == "done"
+        Part::ToolResult { text, is_error: false, .. } if text.starts_with("done")
     )));
     // The machine saw the agent's seat, with its name, and the click where the model aimed.
     let tasks = screen.tasks();
@@ -384,5 +404,126 @@ async fn an_interrupt_on_the_machine_ends_the_action_with_the_interrupted_code()
         screen.actions(),
         [ComputerAction::LeftClick, ComputerAction::EndSession]
     );
+    gateway.stop().await;
+}
+
+/// The pictures the model was shown, as the last request carries them.
+fn pictures(model: &FakeProvider) -> Vec<String> {
+    let requests = model.requests();
+    let last = requests.last().unwrap();
+    last.messages
+        .iter()
+        .flat_map(|message| &message.parts)
+        .filter_map(|part| match part {
+            Part::Image { data, .. } => Some(data.clone()),
+            _ => None,
+        })
+        .collect()
+}
+
+fn look_then_click() -> Vec<Vec<jian_testkit::Script>> {
+    let click = json!({ "action": "left_click", "coordinate": [10, 20] });
+    vec![
+        call("c1", "computer", json!({ "action": "screenshot" })),
+        call("c2", "computer", click),
+        say("done"),
+    ]
+}
+
+#[tokio::test]
+async fn the_computer_tool_returns_the_picture_with_the_action() {
+    let (gateway, tenants) = start(Settings::default()).await;
+    let a = &tenants.a;
+    let agent = agent(&gateway, a).await;
+    let worker = RawWorker::welcomed(gateway.addr, &a.machine_token, &SCREEN).await;
+    let screen = Screen::honouring_after(worker, "AAAA");
+    let run = asked(&gateway, a, &agent, ThreadMachine::Machine(a.machine_id())).await;
+
+    let (model, state) = handle(&gateway, a, &run, look_then_click()).await;
+
+    assert_eq!(state, RunState::Done);
+    let requests = model.requests();
+    let after_click = &requests[2].messages.last().unwrap().parts;
+    assert!(
+        after_click.iter().any(|part| matches!(
+            part,
+            Part::ToolResult { text, is_error: false, .. }
+                if text.starts_with("done; the screen after it: 200x100 pixels")
+        )),
+        "{after_click:?}"
+    );
+    assert!(after_click.iter().any(|part| matches!(
+        part,
+        Part::Image { media_type, data } if media_type == "image/jpeg" && data == "AAAA"
+    )));
+    let after: Vec<bool> = screen.tasks().iter().map(|task| task.after).collect();
+    assert_eq!(after, [false, true, false], "{:?}", screen.actions());
+    gateway.stop().await;
+}
+
+#[tokio::test]
+async fn a_worker_that_ignores_after_makes_the_tool_ask_for_a_screenshot() {
+    let (gateway, tenants) = start(Settings::default()).await;
+    let a = &tenants.a;
+    let agent = agent(&gateway, a).await;
+    let worker = RawWorker::welcomed(gateway.addr, &a.machine_token, &SCREEN).await;
+    let screen = Screen::serve(worker, None);
+    let run = asked(&gateway, a, &agent, ThreadMachine::Machine(a.machine_id())).await;
+
+    let (model, state) = handle(&gateway, a, &run, look_then_click()).await;
+
+    assert_eq!(state, RunState::Done);
+    let requests = model.requests();
+    let after_click = &requests[2].messages.last().unwrap().parts;
+    assert!(
+        after_click
+            .iter()
+            .all(|part| !matches!(part, Part::Image { .. }))
+    );
+    assert!(
+        after_click.iter().any(|part| matches!(
+            part,
+            Part::ToolResult { text, is_error: false, .. }
+                if text.starts_with("done") && text.contains("take a screenshot")
+        )),
+        "{after_click:?}"
+    );
+    assert!(screen.tasks()[1].after, "the tool asked for the picture");
+    gateway.stop().await;
+}
+
+#[tokio::test]
+async fn an_after_picture_never_reaches_another_tenants_run() {
+    let (gateway, tenants) = start(Settings::default()).await;
+    let (a, b) = (&tenants.a, &tenants.b);
+    let (ours, theirs) = (agent(&gateway, a).await, agent(&gateway, b).await);
+    let our_screen = Screen::honouring_after(
+        RawWorker::welcomed(gateway.addr, &a.machine_token, &SCREEN).await,
+        "AAAA",
+    );
+    let their_screen = Screen::honouring_after(
+        RawWorker::welcomed(gateway.addr, &b.machine_token, &SCREEN).await,
+        "BBBB",
+    );
+    let our_run = asked(&gateway, a, &ours, ThreadMachine::Machine(a.machine_id())).await;
+    let their_run = asked(&gateway, b, &theirs, ThreadMachine::Machine(b.machine_id())).await;
+
+    // Both tenants act on their screens at once.
+    let ((our_model, our_state), (their_model, their_state)) = tokio::join!(
+        handle(&gateway, a, &our_run, look_then_click()),
+        handle(&gateway, b, &their_run, look_then_click()),
+    );
+
+    assert_eq!((our_state, their_state), (RunState::Done, RunState::Done));
+    assert_eq!(pictures(&our_model), ["AAAA", "AAAA"]);
+    assert_eq!(pictures(&their_model), ["BBBB", "BBBB"]);
+    let seated = |screen: &Screen, agent: &AgentId| {
+        screen.tasks().iter().all(|task| {
+            task.session
+                .as_ref()
+                .is_some_and(|seat| seat.id.as_str().starts_with(&format!("{agent}/")))
+        })
+    };
+    assert!(seated(&our_screen, &ours) && seated(&their_screen, &theirs));
     gateway.stop().await;
 }
