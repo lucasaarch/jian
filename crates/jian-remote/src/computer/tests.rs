@@ -13,8 +13,7 @@ use crate::log::Logger;
 
 const SCREEN: &str = r#"while IFS= read -r line; do
   case "$line" in
-    *'"cmd":"geometry"'*) echo '{"ok":true,"originX":0,"originY":0,"pointWidth":100,"pointHeight":50}' ;;
-    *'"cmd":"screenshot"'*) echo '{"ok":true,"base64":"AAAA","widthPx":200,"heightPx":100}' ;;
+    *'"cmd":"screenshot"'*) echo '{"ok":true,"originX":0,"originY":0,"pointWidth":100,"pointHeight":50,"base64":"AAAA","widthPx":200,"heightPx":100}' ;;
     *'"cmd":"key"'*) echo '{"ok":false,"error":"Refused chord.","code":"policy_denied","delivery":"not_delivered"}' ;;
     *) echo '{"ok":true}' ;;
   esac
@@ -24,7 +23,16 @@ done"#;
 /// would outlive it. Where it is stuck, it writes its pid to the file that is its `$0`.
 const STUCK: &str = r#"while IFS= read -r line; do
   case "$line" in
-    *'"cmd":"geometry"'*) echo $$ > "$0"; exec sleep 30 ;;
+    *'"cmd":"screenshot"'*) echo $$ > "$0"; exec sleep 30 ;;
+    *) echo '{"ok":true}' ;;
+  esac
+done"#;
+
+/// The screen of `SCREEN`, writing every request it reads to the file that is its `$0`.
+const COUNTING: &str = r#"while IFS= read -r line; do
+  echo "$line" >> "$0"
+  case "$line" in
+    *'"cmd":"screenshot"'*) echo '{"ok":true,"originX":0,"originY":0,"pointWidth":100,"pointHeight":50,"base64":"AAAA","widthPx":200,"heightPx":100}' ;;
     *) echo '{"ok":true}' ;;
   esac
 done"#;
@@ -244,6 +252,34 @@ async fn taking_the_computer_back_ends_the_action_under_way() {
     let result = acting.await.unwrap();
     assert!(result.cancelled && !result.timed_out);
     assert!(!session.helper_running().await);
+}
+
+#[tokio::test]
+async fn a_screenshot_is_one_helper_request() {
+    let log = std::env::temp_dir().join(format!("jian-requests-{}", std::process::id()));
+    let _ = std::fs::remove_file(&log);
+    let mut session = session(COUNTING);
+    if let Some(command) = &mut session.command {
+        command.args.push(log.to_string_lossy().into_owned());
+    }
+    let shot = session
+        .act(&task(ComputerAction::Screenshot, "a", None))
+        .await
+        .unwrap();
+    assert_eq!((shot.width_px, shot.height_px), (Some(200), Some(100)));
+    assert!((shot.scale.unwrap().image_to_point_x - 0.5).abs() < f64::EPSILON);
+    session.end().await;
+    let requests = std::fs::read_to_string(&log).unwrap();
+    let _ = std::fs::remove_file(&log);
+    let asked = |cmd: &str| {
+        let cmd = format!(r#""cmd":"{cmd}""#);
+        requests.lines().filter(|line| line.contains(&cmd)).count()
+    };
+    assert_eq!(
+        (asked("screenshot"), asked("geometry")),
+        (1, 0),
+        "{requests}"
+    );
 }
 
 /// A `--session-status` helper that answers the state written in `<dir>/state` and counts its

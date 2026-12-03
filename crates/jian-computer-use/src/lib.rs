@@ -9,6 +9,8 @@
 //! the worker with it. One binary also means one identity for the OS's privacy permissions.
 
 mod cursor;
+#[cfg(test)]
+mod fake;
 mod keys;
 mod motion;
 mod platform;
@@ -88,34 +90,30 @@ impl<P: Platform, Q: Pointer> Helper<P, Q> {
             Request::SessionStatus => return Ok(session_status(&self.platform)),
             Request::Geometry => {
                 let geometry = self.platform.geometry().map_err(Failure::unsent)?;
-                return Ok(ok(json!({
-                    "originX": 0,
-                    "originY": 0,
-                    "pointWidth": geometry.point_width,
-                    "pointHeight": geometry.point_height,
-                    "pixelWidth": geometry.pixel_width,
-                    "pixelHeight": geometry.pixel_height,
-                    "scaleFactor": geometry.pixel_width / geometry.point_width,
-                })));
+                return Ok(ok(display(&geometry)));
             }
             Request::Screenshot { max_bytes } => {
                 let platform = &self.platform;
                 platform.preflight(Need::Screen)?;
+                // Read with the picture, so the worker maps its pixels without a second request.
+                // Read again each time: the display can change resolution or scale, or another
+                // can become primary, while the helper runs.
+                let geometry = platform.geometry().map_err(Failure::unsent)?;
                 let began = Instant::now();
                 let capture = platform.capture().map_err(Failure::unsent)?;
                 let captured = Instant::now();
                 let max_bytes = max_bytes.unwrap_or(screenshot::DEFAULT_MAX_BYTES);
                 let jpeg = screenshot::fit(max_bytes, |width| platform.scale(&capture, width))
                     .map_err(Failure::unsent)?;
+                let mut reply = ok(display(&geometry));
+                reply["widthPx"] = jpeg.width.into();
+                reply["heightPx"] = jpeg.height.into();
+                reply["base64"] = jpeg.base64().into();
                 // For the worker's log only: what a screenshot costs, measured where it is made.
-                return Ok(ok(json!({
-                    "widthPx": jpeg.width,
-                    "heightPx": jpeg.height,
-                    "base64": jpeg.base64(),
-                    "jpegBytes": jpeg.bytes.len(),
-                    "captureMs": millis(captured - began),
-                    "encodeMs": millis(captured.elapsed()),
-                })));
+                reply["jpegBytes"] = jpeg.bytes.len().into();
+                reply["captureMs"] = millis(captured - began).into();
+                reply["encodeMs"] = millis(captured.elapsed()).into();
+                return Ok(reply);
             }
             // The pointer alone: the user's cursor stays where it is.
             Request::Move { point_x, point_y } => self.glide(
@@ -258,6 +256,20 @@ impl<P: Platform, Q: Pointer> Helper<P, Q> {
     }
 }
 
+/// The primary display: where it is and its size in points, which input is addressed in, and in
+/// pixels.
+fn display(geometry: &platform::Geometry) -> Value {
+    json!({
+        "originX": 0,
+        "originY": 0,
+        "pointWidth": geometry.point_width,
+        "pointHeight": geometry.point_height,
+        "pixelWidth": geometry.pixel_width,
+        "pixelHeight": geometry.pixel_height,
+        "scaleFactor": geometry.pixel_width / geometry.point_width,
+    })
+}
+
 fn millis(took: Duration) -> u64 {
     u64::try_from(took.as_millis()).unwrap_or(u64::MAX)
 }
@@ -308,4 +320,42 @@ pub fn helper_main(args: impl IntoIterator<Item = String>) {
         return;
     }
     platform::run(serve);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn helper(shades: &[u8]) -> Helper<fake::Screen, fake::Drawn> {
+        Helper::new(fake::Screen::showing(shades))
+    }
+
+    fn ask(helper: &mut Helper<fake::Screen, fake::Drawn>, request: Value) -> Value {
+        helper.handle(serde_json::from_value(request).unwrap())
+    }
+
+    #[test]
+    fn the_screenshot_reply_carries_the_geometry() {
+        let mut helper = helper(&[90]);
+        let reply = ask(&mut helper, json!({ "cmd": "screenshot" }));
+        assert_eq!(reply["ok"], true, "{reply}");
+        assert_eq!(
+            (&reply["widthPx"], &reply["heightPx"]),
+            (&json!(200), &json!(100))
+        );
+        assert_eq!(
+            (&reply["originX"], &reply["originY"]),
+            (&json!(0), &json!(0))
+        );
+        assert_eq!(
+            (&reply["pointWidth"], &reply["pointHeight"]),
+            (&json!(100.0), &json!(50.0))
+        );
+        assert!(
+            reply["base64"]
+                .as_str()
+                .is_some_and(|data| !data.is_empty())
+        );
+        assert_eq!(helper.platform.captures.get(), 1);
+    }
 }

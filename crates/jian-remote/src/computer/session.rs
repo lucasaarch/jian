@@ -286,21 +286,14 @@ impl Inner {
         running.helper.call(&named(id, payload), failure).await
     }
 
-    /// Read again for every screenshot, never kept: the display can change resolution or scale,
-    /// or another can become primary, while the helper runs.
+    /// One request: the helper answers the picture with the display's geometry, read with it,
+    /// so pixels map to points of the screen they were taken from.
     async fn screenshot(&mut self, id: &str, note: &str) -> Result<Done, ActionError> {
         let began = Instant::now();
-        let geometry = self
-            .call(
-                id,
-                json!({ "cmd": "geometry" }),
-                "Could not read display geometry.",
-            )
-            .await?;
-        let number = |key: &str| geometry.get(key).and_then(Value::as_f64);
         let shot_reply = self
             .call(id, json!({ "cmd": "screenshot" }), "Screenshot failed.")
             .await?;
+        let number = |key: &str| shot_reply.get(key).and_then(Value::as_f64);
         let (Some(base64), Some(width_px), Some(height_px)) = (
             shot_reply.get("base64").and_then(Value::as_str),
             shot_reply.get("widthPx").and_then(Value::as_u64),
