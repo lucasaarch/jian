@@ -48,7 +48,7 @@ export function AppShell({
   useLiveThreads(gatewayUrl);
   const navigation = useNavigation<string>(initialPlace ?? agents[0]?.id ?? '');
   useNotices(gatewayUrl, navigation.go);
-  useHostRuns(gatewayUrl, agents);
+  useHostRuns(gatewayUrl);
   const { root, agentId, part, folderId, page } = whereOf(navigation.place);
   const settingsOpen = root === 'settings';
   const artifactsOpen = root === 'artifacts';

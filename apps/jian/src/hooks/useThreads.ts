@@ -14,6 +14,7 @@ import {
   useQuery,
   useQueryClient,
 } from '@tanstack/react-query';
+import { isTauri } from '@tauri-apps/api/core';
 import { useEffect, useEffectEvent } from 'react';
 import { toast } from 'sonner';
 import { type Activity, refreshedActivity, withMessage, withThread } from '../lib/activity';
@@ -30,7 +31,7 @@ import {
   withMessages,
   withRun,
 } from '../lib/thread';
-import { onOpenThread } from '../platform/desktop';
+import { onOpenThread, runEnded } from '../platform/desktop';
 import { followThreads } from '../platform/gatewaySocket';
 import {
   compactThread,
@@ -171,6 +172,11 @@ function apply(client: QueryClient, url: string, delta: DeltaPayload) {
       if (delta.clientKey) chat.take(delta.threadId, delta.clientKey);
       break;
     }
+    case 'run.left':
+      // The server chose it: which runs are worth a notice is not for the panel to guess.
+      if (isTauri())
+        runEnded(delta).catch((error: unknown) => console.error('The host was not told.', error));
+      break;
     case 'subagent.updated':
       putSubagent(client, url, delta);
       break;

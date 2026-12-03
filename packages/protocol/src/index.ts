@@ -175,6 +175,8 @@ export type { Resync } from "./generated/Resync";
 export type { RunActionRequest } from "./generated/RunActionRequest";
 export type { RunActionView } from "./generated/RunActionView";
 export type { RunDelta } from "./generated/RunDelta";
+export type { RunLeft } from "./generated/RunLeft";
+export type { RunLeftKind } from "./generated/RunLeftKind";
 export type { RunStateView } from "./generated/RunStateView";
 export type { RunView } from "./generated/RunView";
 export type { RunsPage } from "./generated/RunsPage";

@@ -17,11 +17,10 @@ use jian_core::{MessageParts, ProviderKind, ThreadKind};
 use jian_exec::Executor;
 use jian_llm::{BreakerConfig, CircuitBreakers, Event, EventStream, LlmError, Provider, Request};
 use jian_protocol::client::{Delta, DeltaPayload, Topic};
-use jian_protocol::runs::RunStateView;
+use jian_protocol::runs::{RunLeft, RunLeftKind, RunStateView};
 use jian_runtime::RunConfig;
 use jian_server::{
-    AgentRunner, Ended, EventBus, JobContext, JobHandler, Left, MemoryEventBus, Model, ModelSource,
-    RUN_KIND, Working,
+    AgentRunner, EventBus, JobContext, JobHandler, MemoryEventBus, Model, ModelSource, RUN_KIND,
 };
 use jian_store::{
     AgentModel, Database, DatabaseSource, NewAgent, NewJob, NewMessage, NewThread, Run, RunOrigin,
@@ -1198,11 +1197,15 @@ async fn a_model_that_calls_no_tools_is_offered_none_and_answers() {
     test.stop().await;
 }
 
-/// What the host of the gateway hears of the runs of one thread, one after another as the queue
-/// would run them, with an objective in it or not.
-async fn left_by(turns: Vec<Vec<Script>>, objective: bool, origin: RunOrigin) -> Vec<Ended> {
+/// What each tenant's sockets hear of the runs of one thread of tenant A, one after another as the
+/// queue would run them, with an objective in it or not: `(tenant A's, tenant B's)`.
+async fn left_by(
+    turns: Vec<Vec<Script>>,
+    objective: bool,
+    origin: RunOrigin,
+) -> (Vec<RunLeft>, Vec<RunLeft>) {
     let test = TestDb::start(env!("CARGO_TARGET_TMPDIR")).await;
-    let a = TwoTenants::seed(&test.db).await.a;
+    let TwoTenants { a, b } = TwoTenants::seed(&test.db).await;
     let w = world(&test, &a).await;
     if objective {
         test.db
@@ -1225,64 +1228,105 @@ async fn left_by(turns: Vec<Vec<Script>>, objective: bool, origin: RunOrigin) ->
         a.id.to_string(),
         Arc::new(Shared(FakeProvider::new(turns))) as Arc<dyn Provider>,
     );
-    let working = Working::default();
-    let mut ends = working.ends();
+    let bus = Arc::new(MemoryEventBus::new());
+    let sub_a = bus.subscribe(&a.id, Topic::Threads, None).await;
+    let sub_b = bus.subscribe(&b.id, Topic::Threads, None).await;
     let runner = AgentRunner::new(
         Arc::new(models),
         FakeExecutor::new(FakeMachineScript::default()),
-        Arc::new(MemoryEventBus::new()),
-    )
-    .with_working(working.clone());
+        bus.clone(),
+    );
     let queued = |runs: Vec<Run>| runs.into_iter().find(|run| run.state == RunState::Queued);
     while let Some(run) = queued(test.db.list_runs(&a.ctx, &w.thread, 50).await.unwrap()) {
         runner.handle(context(&test, &a, &run).await).await.unwrap();
     }
-    drop((runner, working));
-    let mut heard = Vec::new();
-    while let Some(ended) = ends.next().await {
-        assert_eq!(ended.name, "pear");
-        assert_eq!(ended.agent, w.run.agent.to_string());
-        assert_eq!(ended.thread, w.thread.to_string());
-        heard.push(ended);
+    let heard = |mut sub: jian_server::Subscription| {
+        let mut deltas = sub.replay.clone();
+        while let Ok(delta) = sub.live.try_recv() {
+            deltas.push(delta);
+        }
+        let left = deltas.into_iter().filter_map(|delta| match delta.payload {
+            DeltaPayload::RunLeft(left) => Some(left),
+            _ => None,
+        });
+        left.collect::<Vec<_>>()
+    };
+    let (heard_a, heard_b) = (heard(sub_a), heard(sub_b));
+    for left in &heard_a {
+        assert_eq!(left.name, "pear");
+        assert_eq!(left.agent_id, w.run.agent.to_string());
+        assert_eq!(left.thread_id, w.thread.to_string());
     }
     test.stop().await;
-    heard
+    (heard_a, heard_b)
+}
+
+/// What the person is told after a run, as `(kind, text)`.
+async fn told(
+    turns: Vec<Vec<Script>>,
+    objective: bool,
+    origin: RunOrigin,
+) -> Vec<(RunLeftKind, String)> {
+    let (heard, _) = left_by(turns, objective, origin).await;
+    heard.into_iter().map(|l| (l.kind, l.text)).collect()
 }
 
 fn refused() -> Vec<Vec<Script>> {
     vec![vec![Script::Fail(LlmError::Auth)]]
 }
 
-/// What the person is told after a run, by how it ended and who asked for it.
 #[tokio::test]
-async fn the_host_hears_what_a_run_left_for_the_person() {
-    let left = |ends: Vec<Ended>| ends.into_iter().map(|e| e.left).collect::<Vec<_>>();
-    let said = left(left_by(vec![say("It is **done**.")], false, RunOrigin::Message).await);
-    assert_eq!(said, [Left::Said("It is **done**.".to_owned())]);
+async fn an_ended_run_tells_only_its_tenants_sockets() {
+    let (a, b) = left_by(vec![say("It is **done**.")], false, RunOrigin::Message).await;
+    assert_eq!(a.len(), 1);
+    assert_eq!(a[0].kind, RunLeftKind::Said);
+    assert_eq!(a[0].text, "It is **done**.");
+    assert!(b.is_empty(), "{b:?}");
+}
 
-    let question = json!({
-        "question": "Ship it today?",
-        "options": [{ "label": "Yes" }, { "label": "No" }]
-    });
-    let asks = vec![call("c1", "ask", json!({ "questions": [question] }))];
-    let asked = left(left_by(asks, false, RunOrigin::Message).await);
-    assert_eq!(asked, [Left::Asked("Ship it today?".to_owned())]);
-
-    let failed = left(left_by(refused(), false, RunOrigin::Message).await);
-    assert!(matches!(failed[..], [Left::Failed(_)]), "{failed:?}");
-
-    // Told of each run of an objective, the person would be told of nothing but that it goes on.
+/// Told of each run of an objective, the person would be told of nothing but that it goes on.
+#[tokio::test]
+async fn a_done_run_with_an_open_objective_tells_nothing() {
     let turns = vec![
         say("on it"),
         call("c1", "complete_objective", json!({ "note": "sent" })),
         say("all done"),
     ];
-    let over = left(left_by(turns, true, RunOrigin::Message).await);
-    assert_eq!(over, [Left::Said("all done".to_owned())]);
+    let over = told(turns, true, RunOrigin::Message).await;
+    assert_eq!(over, [(RunLeftKind::Said, "all done".to_owned())]);
+}
 
-    // A wake nobody asked for fails unheard; a schedule the person set up fails the same way
-    // a message does.
-    assert_eq!(left_by(refused(), false, RunOrigin::Wake).await, []);
-    let scheduled = left(left_by(refused(), false, RunOrigin::Schedule).await);
-    assert_eq!(scheduled, failed);
+/// A wake nobody asked for fails unheard; a schedule the person set up fails as a message does.
+#[tokio::test]
+async fn a_failed_wake_run_tells_nothing() {
+    assert_eq!(told(refused(), false, RunOrigin::Wake).await, []);
+    let scheduled = told(refused(), false, RunOrigin::Schedule).await;
+    assert!(
+        matches!(scheduled[..], [(RunLeftKind::Failed, _)]),
+        "{scheduled:?}"
+    );
+}
+
+#[tokio::test]
+async fn a_subagent_run_tells_nothing() {
+    assert_eq!(
+        told(vec![say("done")], false, RunOrigin::Subagent).await,
+        []
+    );
+}
+
+#[tokio::test]
+async fn an_asked_run_tells_the_question() {
+    let question = json!({
+        "question": "Ship it today?",
+        "options": [{ "label": "Yes" }, { "label": "No" }]
+    });
+    let asks = vec![call("c1", "ask", json!({ "questions": [question] }))];
+    let asked = told(asks, false, RunOrigin::Message).await;
+    assert_eq!(asked, [(RunLeftKind::Asked, "Ship it today?".to_owned())]);
+    let failed = told(refused(), false, RunOrigin::Message).await;
+    assert!(
+        matches!(failed[..], [(RunLeftKind::Failed, _)]),
+        "{failed:?}"
+    );
 }

@@ -5,6 +5,8 @@
 //! ([`crate::ChannelHub::deliver_answer`]), once: the run is terminal after it.
 
 use jian_core::ThreadKind;
+use jian_protocol::client::DeltaPayload;
+use jian_protocol::runs::{RunLeft, RunLeftKind};
 use jian_runtime::{ASK, queue_compaction_if_due, system_now_ms};
 use jian_store::{
     Database, NewEvent, ObjectiveState, RUN_FAILED_EVENT, Run, RunLease, RunOrigin, RunState,
@@ -14,6 +16,7 @@ use jian_store::{
 use serde_json::json;
 
 use crate::agents::subagents::report_back;
+use crate::events::announce::announce_with;
 use crate::runs::auto_continue::{after_run, still_wanted};
 use crate::runs::working::{Ended, Left};
 use crate::{JobContext, JobError};
@@ -191,9 +194,7 @@ impl AgentRunner {
                 }
             }
         }
-        if self.working.heard()
-            && let Err(error) = self.tell_the_host(db, tenant, run, &finish).await
-        {
+        if let Err(error) = self.tell_the_host(db, tenant, run, &finish).await {
             tracing::warn!(%error, "could not tell the host what a run left");
         }
         if let Finish::Failed(why) = &finish {
@@ -263,12 +264,30 @@ impl AgentRunner {
         let Some(known) = db.agent(tenant, agent).await? else {
             return Ok(());
         };
-        self.working.ended(Ended {
-            agent: agent.to_string(),
-            name: known.name,
-            thread: thread.to_string(),
-            left,
+        // The host decides nothing: it cannot see a run's origin or its objective, so what it
+        // tells is what the server sends here.
+        let (kind, text) = match &left {
+            Left::Said(text) => (RunLeftKind::Said, text),
+            Left::Asked(text) => (RunLeftKind::Asked, text),
+            Left::Failed(text) => (RunLeftKind::Failed, text),
+        };
+        let payload = DeltaPayload::RunLeft(RunLeft {
+            run_id: run.id.clone(),
+            agent_id: agent.to_string(),
+            name: known.name.clone(),
+            thread_id: thread.to_string(),
+            kind,
+            text: text.clone(),
         });
+        announce_with(self.events.as_ref(), tenant, payload).await;
+        if self.working.heard() {
+            self.working.ended(Ended {
+                agent: agent.to_string(),
+                name: known.name,
+                thread: thread.to_string(),
+                left,
+            });
+        }
         Ok(())
     }
 }

@@ -7,7 +7,7 @@ use super::MachineSummary;
 use crate::artifacts::{ArtifactGone, ArtifactVersioned, ArtifactView, ArtifactWriting};
 use crate::objectives::ObjectiveView;
 use crate::projects::{ProjectFileChange, ProjectGone, ProjectThreadChange, ProjectView};
-use crate::runs::{AgentActivity, RunDelta, RunView};
+use crate::runs::{AgentActivity, RunDelta, RunLeft, RunView};
 use crate::skills::{SkillGone, SkillSummary};
 use crate::subagents::SubagentView;
 use crate::threads::{MessageView, ThreadSummary};
@@ -113,6 +113,10 @@ pub enum DeltaPayload {
     /// Not replayed.
     #[serde(rename = "agent.activity")]
     AgentActivity(AgentActivity),
+    /// A run of a conversation with the person ended and left something worth telling: what it
+    /// said, asked or why it failed. Not replayed as news: a host tells each run id once.
+    #[serde(rename = "run.left")]
+    RunLeft(RunLeft),
     /// The objective of an agent in a thread of the client was set, changed or ended: its state
     /// now.
     #[serde(rename = "objective.updated")]

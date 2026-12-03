@@ -116,6 +116,41 @@ pub struct AgentActivity {
     pub text: Option<String>,
 }
 
+/// What a run left for the person when it ended, for a host that tells it outside the panel
+/// (the desktop's notices). The server decides which runs are worth telling, so a host does not
+/// need to know a run's origin or its objective. Not kept: a host that was not there goes without
+/// it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[cfg_attr(feature = "ts-export", ts(export))]
+#[serde(rename_all = "camelCase")]
+pub struct RunLeft {
+    /// The run that ended; a host tells each run once.
+    pub run_id: String,
+    /// The agent.
+    pub agent_id: String,
+    /// What the agent is called.
+    pub name: String,
+    /// The thread.
+    pub thread_id: String,
+    /// What it left.
+    pub kind: RunLeftKind,
+    /// What it said, the question it asks, or why it failed.
+    pub text: String,
+}
+
+/// What a run that ended left.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[cfg_attr(feature = "ts-export", ts(export))]
+#[serde(rename_all = "snake_case")]
+pub enum RunLeftKind {
+    /// What it said last.
+    Said,
+    /// The question it waits for the answer to.
+    Asked,
+    /// Why it could not go on.
+    Failed,
+}
+
 /// `POST /v1/threads/{id}/runs`: asks an agent of the thread to answer.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[cfg_attr(feature = "ts-export", ts(export))]
