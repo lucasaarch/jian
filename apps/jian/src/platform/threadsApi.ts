@@ -15,7 +15,7 @@ import type {
   ThreadSummary,
   ThreadsPage,
 } from '@jian/protocol';
-import { GatewayError, request } from './gatewayApi';
+import { authHeaders, GatewayError, request } from './gatewayApi';
 
 const thread = (id: string) => `/v1/threads/${encodeURIComponent(id)}`;
 const agent = (id: string) => `/v1/agents/${encodeURIComponent(id)}`;
@@ -155,7 +155,7 @@ export const dropFile = (gatewayUrl: string, threadId: string, id: string): Prom
 export async function readFile(gatewayUrl: string, threadId: string, id: string): Promise<Blob> {
   const response = await fetch(
     new URL(attachment(threadId, id), gatewayUrl.endsWith('/') ? gatewayUrl : `${gatewayUrl}/`),
-    { cache: 'no-store' },
+    { cache: 'no-store', headers: authHeaders() },
   );
   if (!response.ok) throw new GatewayError('The file could not be read.', response.status);
   return response.blob();

@@ -24,6 +24,7 @@ mod channel_push;
 #[cfg(feature = "channel-webhooks")]
 mod channel_webhook;
 mod channels;
+mod client_socket_token;
 mod codex;
 mod connectors;
 mod editions;

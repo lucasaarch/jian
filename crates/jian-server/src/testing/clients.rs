@@ -114,7 +114,12 @@ pub struct Client {
 
 impl Client {
     pub async fn open(addr: SocketAddr, token: &str) -> Self {
-        let mut socket = dial(addr, CLIENT_PATH, Some(token)).await.unwrap();
+        let socket = dial(addr, CLIENT_PATH, Some(token)).await.unwrap();
+        Self::over(socket).await
+    }
+
+    /// Says hello on a socket that is already open, however it was authenticated.
+    pub async fn over(mut socket: Socket) -> Self {
         let hello = ClientMessage::Hello(ClientHello {
             protocol_version: CLIENT_PROTOCOL_VERSION,
         });

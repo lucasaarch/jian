@@ -7,6 +7,7 @@ import type {
   ServerMessage,
 } from '@jian/protocol';
 import { sentence } from '../lib/format';
+import { gatewayCredential } from './gatewayApi';
 
 /** The version of the socket's protocol this panel speaks. */
 const PROTOCOL_VERSION = 1;
@@ -33,10 +34,16 @@ function socketUrl(gatewayUrl: string): URL {
   return url;
 }
 
+/** A browser cannot set `Authorization` on a socket, so the token travels as a subprotocol. */
+function subprotocols(): string[] | undefined {
+  const token = gatewayCredential();
+  return token ? ['jian.v1', `jian.token.${token}`] : undefined;
+}
+
 /** Asks one thing of the gateway that only its socket answers, over a connection of its own. */
 export function ask(gatewayUrl: string, request: ClientRequest): Promise<ClientResponse> {
   return new Promise((resolve, reject) => {
-    const socket = new WebSocket(socketUrl(gatewayUrl));
+    const socket = new WebSocket(socketUrl(gatewayUrl), subprotocols());
     const send = (message: ClientMessage) => socket.send(JSON.stringify(message));
     const timer = window.setTimeout(() => socket.close(), ANSWER_MS);
     socket.onopen = () => send({ type: 'hello', protocolVersion: PROTOCOL_VERSION });
@@ -113,7 +120,7 @@ export function followThreads(gatewayUrl: string, listener: Listener): () => voi
 
   const connect = () => {
     window.clearTimeout(timer);
-    const opened = new WebSocket(url);
+    const opened = new WebSocket(url, subprotocols());
     socket = opened;
     opened.onopen = () => send({ type: 'hello', protocolVersion: PROTOCOL_VERSION });
     opened.onmessage = (event) => {

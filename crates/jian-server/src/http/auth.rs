@@ -10,10 +10,13 @@ use std::time::Duration;
 
 use axum::extract::State;
 use axum::extract::{ConnectInfo, FromRequestParts};
-use axum::http::header::{AUTHORIZATION, RETRY_AFTER, WWW_AUTHENTICATE};
+use axum::http::header::{
+    AUTHORIZATION, RETRY_AFTER, SEC_WEBSOCKET_PROTOCOL, UPGRADE, WWW_AUTHENTICATE,
+};
 use axum::http::request::Parts;
-use axum::http::{HeaderValue, StatusCode};
+use axum::http::{HeaderValue, Method, StatusCode};
 use axum::response::{IntoResponse, Response};
+use jian_protocol::client::{CLIENT_PATH, CLIENT_SUBPROTOCOL, CLIENT_TOKEN_SUBPROTOCOL_PREFIX};
 use jian_store::{Subject, TenantId, TokenHash, TokenKind};
 
 use crate::AppState;
@@ -118,6 +121,36 @@ fn bearer(parts: &Parts) -> Option<&str> {
     (scheme.eq_ignore_ascii_case("bearer") && !token.trim().is_empty()).then(|| token.trim())
 }
 
+/// The token a browser puts in `Sec-WebSocket-Protocol: jian.v1, jian.token.<token>`, because a
+/// page cannot set `Authorization` on a WebSocket. Only the client socket's upgrade reads it, so
+/// no other route takes a credential from a header the caller does not control, and the query
+/// string never carries one.
+fn socket_subprotocol_token(parts: &Parts) -> Option<&str> {
+    let upgrading = parts.headers.get(UPGRADE).is_some_and(|value| {
+        value
+            .to_str()
+            .is_ok_and(|value| value.eq_ignore_ascii_case("websocket"))
+    });
+    if parts.method != Method::GET || parts.uri.path() != CLIENT_PATH || !upgrading {
+        return None;
+    }
+    let offered = || {
+        parts
+            .headers
+            .get_all(SEC_WEBSOCKET_PROTOCOL)
+            .iter()
+            .filter_map(|value| value.to_str().ok())
+            .flat_map(|value| value.split(','))
+            .map(str::trim)
+    };
+    offered()
+        .any(|protocol| protocol == CLIENT_SUBPROTOCOL)
+        .then_some(())?;
+    offered()
+        .find_map(|protocol| protocol.strip_prefix(CLIENT_TOKEN_SUBPROTOCOL_PREFIX))
+        .filter(|token| !token.is_empty())
+}
+
 /// The caller's address, or `unknown` when the server was started without connect info.
 fn caller_address(parts: &Parts) -> String {
     parts
@@ -168,7 +201,9 @@ impl FromRequestParts<AppState> for Principal {
         {
             return Err(AuthRejection::TooMany(retry_after));
         }
-        let token = bearer(parts).ok_or(AuthRejection::Unauthorized)?;
+        let token = bearer(parts)
+            .or_else(|| socket_subprotocol_token(parts))
+            .ok_or(AuthRejection::Unauthorized)?;
         principal_for_token(state, token).await
     }
 }

@@ -18,7 +18,7 @@ use axum::response::{IntoResponse, Response};
 use futures_util::stream::SplitSink;
 use futures_util::{SinkExt, StreamExt};
 use jian_protocol::client::{
-    ApiError, CLIENT_PROTOCOL_VERSION, CLOSE_RECONNECT, CLOSE_TOKEN_REVOKED,
+    ApiError, CLIENT_PROTOCOL_VERSION, CLIENT_SUBPROTOCOL, CLOSE_RECONNECT, CLOSE_TOKEN_REVOKED,
     CLOSE_UNSUPPORTED_PROTOCOL, ClientMessage, ClientRequest, ClientResponse, ClientWelcome,
     ErrorCode, MAX_CLIENT_FRAME_BYTES, RequestId, Resume, Resync, ServerMessage, Subscribed, Topic,
 };
@@ -55,6 +55,7 @@ pub(crate) async fn connect(
         return StatusCode::FORBIDDEN.into_response();
     }
     upgrade
+        .protocols([CLIENT_SUBPROTOCOL])
         .max_message_size(MAX_CLIENT_FRAME_BYTES)
         .max_frame_size(MAX_CLIENT_FRAME_BYTES)
         .on_upgrade(move |socket| async move {

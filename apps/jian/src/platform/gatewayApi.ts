@@ -46,10 +46,25 @@ export class GatewayError extends Error {
   }
 }
 
+let credential = '';
+
+/** The token the panel signs its requests with. Held in memory only; empty until a session sets it. */
+export function setGatewayCredential(token: string): void {
+  credential = token;
+}
+
+export const gatewayCredential = (): string => credential;
+
+/** The headers that sign a request; none while there is no credential. */
+export function authHeaders(): Record<string, string> {
+  return credential ? { Authorization: `Bearer ${credential}` } : {};
+}
+
 export async function request<T>(gatewayUrl: string, path: string, init?: RequestInit): Promise<T> {
   const baseUrl = gatewayUrl.endsWith('/') ? gatewayUrl : `${gatewayUrl}/`;
   const url = new URL(path.replace(/^\//, ''), baseUrl);
   const headers = new Headers(init?.headers);
+  for (const [name, value] of Object.entries(authHeaders())) headers.set(name, value);
   headers.set('Accept', 'application/json');
   if (init?.body && !headers.has('Content-Type')) headers.set('Content-Type', 'application/json');
 

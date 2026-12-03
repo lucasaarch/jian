@@ -7,7 +7,7 @@ import type {
   ArtifactView,
   UpdateArtifactRequest,
 } from '@jian/protocol';
-import { GatewayError, request } from './gatewayApi';
+import { authHeaders, GatewayError, request } from './gatewayApi';
 
 const artifact = (id: string) => `/v1/artifacts/${encodeURIComponent(id)}`;
 
@@ -93,6 +93,7 @@ export async function exportArtifact(
   const query = new URLSearchParams({ format: file, version: String(version) });
   const response = await fetch(new URL(`${artifact(id)}/export?${query}`, gatewayUrl), {
     cache: 'no-store',
+    headers: authHeaders(),
   });
   if (!response.ok) {
     const said: unknown = await response.json().catch(() => null);

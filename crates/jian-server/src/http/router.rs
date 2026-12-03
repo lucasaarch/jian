@@ -85,13 +85,14 @@ fn desktop_cors() -> CorsLayer {
         .allow_private_network(true)
 }
 
-fn desktop_origins() -> [HeaderValue; 5] {
+fn desktop_origins() -> [HeaderValue; 6] {
     [
         HeaderValue::from_static("tauri://localhost"),
         HeaderValue::from_static("http://tauri.localhost"),
         HeaderValue::from_static("https://tauri.localhost"),
         HeaderValue::from_static("http://127.0.0.1:5173"),
         HeaderValue::from_static("http://localhost:5173"),
+        HeaderValue::from_static("http://127.0.0.1:4420"),
     ]
 }
 

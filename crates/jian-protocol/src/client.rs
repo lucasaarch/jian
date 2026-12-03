@@ -40,6 +40,13 @@ use crate::machine::string_id;
 /// Where the client connects, under the gateway's base URL.
 pub const CLIENT_PATH: &str = "/v1/ws";
 
+/// The WebSocket subprotocol a browser offers, with `jian.token.<token>` beside it, because a page
+/// cannot set `Authorization` on a socket. The gateway answers this one, never the token.
+pub const CLIENT_SUBPROTOCOL: &str = "jian.v1";
+
+/// What comes before the token in the second offered subprotocol.
+pub const CLIENT_TOKEN_SUBPROTOCOL_PREFIX: &str = "jian.token.";
+
 /// Bumped on any change a peer of the other version would misread. Independent of the worker's
 /// [`crate::machine::PROTOCOL_VERSION`]: the two sockets change for different reasons.
 pub const CLIENT_PROTOCOL_VERSION: u32 = 1;
