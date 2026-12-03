@@ -21,11 +21,6 @@
 //! `WWW-Authenticate` header of a 401, and a client secret is used when registration returns one
 //! but never asked for. No scope is requested: the server decides what the token may do.
 
-#![cfg_attr(
-    not(feature = "mcp-http"),
-    allow(dead_code, reason = "only the HTTP transport signs in")
-)]
-
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use base64::Engine as _;

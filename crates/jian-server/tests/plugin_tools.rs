@@ -573,7 +573,7 @@ async fn a_plan_reaches_nothing_of_another_tenant() {
     test.stop().await;
 }
 
-/// A capability is a build choice: the plugin that needs `local-process` gives its tools in a build
+/// The plugin that needs `local-process` gives its tools in the self-hosted build
 /// with it and is not compiled in one without (the Cloud). Run both ways: `cargo nextest run -p
 /// jian-server --no-default-features --features cloud -E 'binary(plugin_tools)'`.
 #[tokio::test]
@@ -591,7 +591,7 @@ async fn a_build_without_local_process_has_no_local_process_plugin() {
     )
     .await;
     let tools = tools_of(&test, &side, &a, RunOrigin::Message).await;
-    if cfg!(feature = "local-process") {
+    if cfg!(feature = "self-hosted") {
         assert_eq!(tools, ["echolocal__box__say"]);
     } else {
         // The account is stored, but no plugin of this build runs it.

@@ -28,10 +28,8 @@
 //!
 //! # Editions
 //!
-//! Without `webhooks` the plugin has no webhook; everything else works, and the sign-in's
-//! callback can be a loopback address. With it Linear can call back: the relay has verified a
-//! delivery when it reaches `Plugin::handle`, which turns it into what an agent is told, with
-//! the issue it is about.
+//! Linear can call back: the relay has verified a delivery when it reaches `Plugin::handle`,
+//! which turns it into what an agent is told, with the issue it is about.
 //!
 //! With `relay` the crate also carries the relay's side of Linear, `relay::LinearRelay`: the
 //! relay binary turns it on, a gateway never does.
@@ -40,7 +38,6 @@ pub mod api;
 pub mod config;
 mod connect;
 pub mod error;
-#[cfg(feature = "webhooks")]
 mod handle;
 pub mod ids;
 pub mod oauth;
@@ -49,11 +46,9 @@ pub mod reference;
 pub mod relay;
 pub mod start;
 pub mod tools;
-#[cfg(feature = "webhooks")]
 pub mod webhook;
 
 use futures_util::future::BoxFuture;
-#[cfg(feature = "webhooks")]
 use jian_plugin_api::WebhookRequest;
 use jian_plugin_api::{
     AccountContext, AccountRef, ActionDef, ActionOutcome, ActionRequest, ConnectContext,
@@ -189,7 +184,6 @@ impl Plugin for LinearPlugin {
         Box::pin(async move { Ok(start::run_action(ctx, &request).await?) })
     }
 
-    #[cfg(feature = "webhooks")]
     fn handle<'a>(
         &'a self,
         ctx: &'a AccountContext<'a>,
@@ -198,12 +192,10 @@ impl Plugin for LinearPlugin {
         Box::pin(handle::handle(ctx, request))
     }
 
-    #[cfg(feature = "webhooks")]
     fn external_id(&self, request: &WebhookRequest) -> Option<String> {
         handle::external_id(request)
     }
 
-    #[cfg(feature = "webhooks")]
     fn delivery_id(&self, request: &WebhookRequest) -> Option<String> {
         handle::delivery_id(request)
     }

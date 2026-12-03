@@ -39,11 +39,11 @@ pub const CLOSE: &str = "browser_close";
 /// The most artifact files drawn at once: a public link may ask for them as fast as it is let in.
 const MAX_RENDERS: usize = 2;
 
-/// What a page may reach on this build: in the Cloud (`multi-tenant`) only the public internet,
+/// What a page may reach on this build: in the Cloud only the public internet,
 /// the same rule as an outbound request (`outbound`); elsewhere the owner's own network too.
 #[must_use]
 pub fn browser_policy() -> NetworkPolicy {
-    if cfg!(feature = "multi-tenant") {
+    if cfg!(feature = "cloud") {
         NetworkPolicy::PublicOnly
     } else {
         NetworkPolicy::AnyNetwork

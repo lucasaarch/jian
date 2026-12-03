@@ -7,7 +7,6 @@ use jian_store::{Run, RunOrigin, StoreError, UsageOf};
 
 use crate::compact::{CLAIM_TTL_MS, THREAD_COMPACT_KIND};
 use crate::in_run::{CHECKPOINT_TASK, Session, push, summary_from};
-#[cfg(feature = "machines")]
 use crate::tools::machine_tools::USE_MACHINE;
 use crate::tools::summary_tools::SUMMARIZE;
 use crate::words::{words_room, words_text};
@@ -117,7 +116,6 @@ impl Runner<'_> {
         Ok(words_text(&words))
     }
 
-    #[cfg(feature = "machines")]
     /// Where the run may work, for a run that can move and has somewhere else to go.
     pub(super) async fn places(&self) -> Option<String> {
         self.tools.get(USE_MACHINE)?;

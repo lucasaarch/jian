@@ -3,9 +3,7 @@
 
 use jian_protocol::client::{ApiError, ClientRequest, ClientResponse, ErrorCode};
 use jian_protocol::client::{MAX_PAGE_ITEMS, Page};
-#[cfg(feature = "machines")]
 use jian_protocol::machine::CLOSE_TOKEN_REVOKED;
-#[cfg(feature = "machines")]
 use jian_store::MachineId;
 use jian_store::{DeviceId, StoreError, TenantCtx};
 
@@ -63,7 +61,6 @@ pub(super) async fn handle(
     ctx: &TenantCtx,
     request: ClientRequest,
 ) -> Result<ClientResponse, ApiError> {
-    #[cfg(feature = "machines")]
     let tenant = &principal.tenant;
     let as_owner = || {
         if principal.is_owner() {
@@ -76,7 +73,6 @@ pub(super) async fn handle(
         }
     };
     match request {
-        #[cfg(feature = "machines")]
         ClientRequest::ListMachines { cursor, limit } => {
             as_owner()?;
             let limit = limit.unwrap_or(DEFAULT_PAGE_ITEMS).clamp(1, MAX_PAGE_ITEMS);
@@ -94,7 +90,6 @@ pub(super) async fn handle(
                 next_cursor: page.next.map(|next| next.to_string()),
             }))
         }
-        #[cfg(feature = "machines")]
         ClientRequest::IssueMachine { name } => {
             as_owner()?;
             let (machine, token) = app
@@ -108,7 +103,6 @@ pub(super) async fn handle(
                 token: token.expose().to_owned(),
             })
         }
-        #[cfg(feature = "machines")]
         ClientRequest::RotateMachine { id } => {
             as_owner()?;
             let id = MachineId::new(id.as_str());
@@ -126,7 +120,6 @@ pub(super) async fn handle(
                 token: token.expose().to_owned(),
             })
         }
-        #[cfg(feature = "machines")]
         ClientRequest::RevokeMachine { id } => {
             as_owner()?;
             let id = MachineId::new(id.as_str());
@@ -140,14 +133,6 @@ pub(super) async fn handle(
             app.publish_machine(tenant, &machine).await;
             Ok(ClientResponse::Machine(app.summarize(tenant, &machine)))
         }
-        #[cfg(not(feature = "machines"))]
-        ClientRequest::ListMachines { .. }
-        | ClientRequest::IssueMachine { .. }
-        | ClientRequest::RotateMachine { .. }
-        | ClientRequest::RevokeMachine { .. } => Err(refuse(
-            ErrorCode::NotFound,
-            "no machine connects to this gateway",
-        )),
         ClientRequest::ListDevices { cursor, limit } => {
             as_owner()?;
             let limit = limit.unwrap_or(DEFAULT_PAGE_ITEMS).clamp(1, MAX_PAGE_ITEMS);

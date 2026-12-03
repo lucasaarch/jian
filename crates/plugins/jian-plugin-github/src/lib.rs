@@ -22,7 +22,7 @@
 //!
 //! # Deliveries, items and git
 //!
-//! With `webhooks` a delivery the relay verified reaches `Plugin::handle`: it turns it into
+//! A delivery the relay verified reaches `Plugin::handle`: it turns it into
 //! what an agent is told (`webhook`, `handle`) and, for a pull request that wants a review, asks
 //! the installation's review agent once per head commit (`review`). The plugin also answers the
 //! gateway's other questions about GitHub: what an item is called ([`Plugin::item`]), a review a
@@ -41,7 +41,6 @@ pub mod config;
 mod connect;
 pub mod error;
 pub mod git;
-#[cfg(feature = "webhooks")]
 mod handle;
 mod input;
 pub mod issues;
@@ -53,11 +52,9 @@ pub mod relay;
 pub mod review;
 pub mod token;
 // The relay verifies deliveries with it, the gateway translates them with it.
-#[cfg(any(feature = "webhooks", feature = "relay"))]
 pub mod webhook;
 
 use futures_util::future::BoxFuture;
-#[cfg(feature = "webhooks")]
 use jian_plugin_api::WebhookRequest;
 use jian_plugin_api::{
     AccountContext, AccountRef, AccountSettings, ActionDef, ActionOutcome, ActionRequest,
@@ -253,7 +250,6 @@ impl Plugin for GithubPlugin {
         machine::failure(input, output)
     }
 
-    #[cfg(feature = "webhooks")]
     fn handle<'a>(
         &'a self,
         ctx: &'a AccountContext<'a>,
@@ -262,12 +258,10 @@ impl Plugin for GithubPlugin {
         Box::pin(handle::handle(ctx, request))
     }
 
-    #[cfg(feature = "webhooks")]
     fn external_id(&self, request: &WebhookRequest) -> Option<String> {
         handle::external_id(request)
     }
 
-    #[cfg(feature = "webhooks")]
     fn delivery_id(&self, request: &WebhookRequest) -> Option<String> {
         handle::delivery_id(request)
     }

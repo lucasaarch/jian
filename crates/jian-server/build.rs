@@ -1,10 +1,10 @@
-//! Build the embedded self-hosted web panel when its Cargo capability is enabled.
+//! Build the embedded self-hosted web panel in the self-hosted edition.
 
 use std::{env, error::Error, io, path::PathBuf, process::Command};
 
 fn main() -> Result<(), Box<dyn Error>> {
-    println!("cargo:rerun-if-env-changed=CARGO_FEATURE_WEB_PANEL");
-    if env::var_os("CARGO_FEATURE_WEB_PANEL").is_none() {
+    println!("cargo:rerun-if-env-changed=CARGO_FEATURE_SELF_HOSTED");
+    if env::var_os("CARGO_FEATURE_SELF_HOSTED").is_none() {
         return Ok(());
     }
 

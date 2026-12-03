@@ -106,8 +106,7 @@ jobs:
           toolchain: 1.99.1
           components: clippy
       - uses: Swatinem/rust-cache@v2
-      # An edition is a sum of specific capabilities (`channels`, `mcp-stdio`, `machines`, etc.),
-      # and the code tests those. The gateway is a server: Linux checks both editions, self-hosted
+      # The gateway has two editions, `self-hosted` and `cloud`; what both have is always built. The gateway is a server: Linux checks both editions, self-hosted
       # and Cloud, and the whole workspace with them. macOS and Windows check what runs on a
       # person's computer: the desktop app, the Jian Remote it embeds (and ships alone), the screen
       # helper, and on macOS the web view.
@@ -155,10 +154,6 @@ jobs:
       - if: runner.os == 'Linux'
         run: cargo nextest run -p jian-server --no-default-features --features cloud --locked -E 'binary(plugin_tools) | binary(mcp_tools) | binary(outbound) | (binary(gateway) & test(/mcp_servers|editions/))'
       # The MCP plugin as the Cloud builds it (HTTP, no stdio): the only build that has tests/cloud.rs.
-      - if: runner.os == 'Linux'
-        run: cargo clippy -p jian-plugin-mcp --no-default-features --features mcp-http --all-targets --locked -- -D warnings
-      - if: runner.os == 'Linux'
-        run: cargo nextest run -p jian-plugin-mcp --no-default-features --features mcp-http --locked
       - if: runner.os == 'Linux'
         run: cargo clippy -p jian-plugin-mcp --no-default-features --all-targets --locked -- -D warnings
       - if: runner.os == 'Linux'

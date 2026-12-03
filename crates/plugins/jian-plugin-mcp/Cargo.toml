@@ -6,9 +6,8 @@ license.workspace = true
 autotests = false
 
 [features]
-# The two transports can be selected independently.
-default = ["mcp-http", "mcp-stdio"]
-mcp-http = []
+# The HTTP transport is always built; the command transport can be left out.
+default = ["mcp-stdio"]
 mcp-stdio = ["dep:tokio", "dep:rustix"]
 
 # A stand-in MCP command for the stdio tests: speaks the protocol over its pipes, and can crash.
@@ -21,26 +20,19 @@ required-features = ["mcp-stdio"]
 [[test]]
 name = "cloud"
 path = "tests/cloud.rs"
-required-features = ["mcp-http"]
 
 [[test]]
 name = "http"
 path = "tests/http.rs"
-required-features = ["mcp-http"]
 
 [[test]]
 name = "oauth"
 path = "tests/oauth.rs"
-required-features = ["mcp-http"]
 
 [[test]]
 name = "stdio"
 path = "tests/stdio.rs"
 required-features = ["mcp-stdio"]
-
-[[test]]
-name = "without_http"
-path = "tests/without_http.rs"
 
 [dependencies]
 base64.workspace = true

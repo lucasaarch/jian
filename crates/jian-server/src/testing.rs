@@ -174,7 +174,6 @@ impl Gateway {
         let stop = CancellationToken::new();
         let state = AppState {
             db: db.clone(),
-            #[cfg(feature = "machines")]
             hub: crate::MachineHub::new(),
             events: Arc::new(MemoryEventBus::new()),
             limiter: Arc::new(MemoryRateLimiter::new(clock.clone())),

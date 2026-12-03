@@ -41,14 +41,12 @@ rust-check: ## The Rust workspace: format, clippy, tests and docs, as the rules 
 rust-check-full: ## rust-check with the slow tests too, as CI runs it (nextest's `ci` profile)
 	NEXTEST_PROFILE=ci $(MAKE) rust-check
 
-# The default build is self-hosted. Editions compose capabilities such as `channels`,
-# `public-artifacts`, and `multi-tenant`; each build below proves what its profile leaves out.
+# The default build is self-hosted. What both editions have is always built; each build below
+# proves what the Cloud leaves out.
 rust-editions: ## The Cloud edition (Linux only): no local process, and a private address is refused
 	cargo clippy -p jian-server --no-default-features --features cloud --all-targets --locked -- -D warnings
 	cargo nextest run -p jian-server --no-default-features --features cloud --locked -E 'binary(plugin_tools) | binary(mcp_tools) | binary(outbound) | (binary(gateway) & test(/mcp_servers|editions/))'
-	# The MCP plugin as the Cloud builds it (HTTP, no stdio: tests/cloud.rs), then with no transport.
-	cargo clippy -p jian-plugin-mcp --no-default-features --features mcp-http --all-targets --locked -- -D warnings
-	cargo nextest run -p jian-plugin-mcp --no-default-features --features mcp-http --locked
+	# The MCP plugin as the Cloud builds it (HTTP, no stdio: tests/cloud.rs).
 	cargo clippy -p jian-plugin-mcp --no-default-features --all-targets --locked -- -D warnings
 	cargo nextest run -p jian-plugin-mcp --no-default-features --locked
 	cargo clippy -p jian-plugin-echo --no-default-features --all-targets --locked -- -D warnings

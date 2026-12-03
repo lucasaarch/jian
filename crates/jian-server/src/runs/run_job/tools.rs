@@ -5,7 +5,6 @@
 //! ([`crate::ChannelHub::deliver_answer`]), once: the run is terminal after it.
 
 use jian_core::ThreadKind;
-#[cfg(feature = "machines")]
 use jian_runtime::machine_tool;
 use jian_runtime::{
     ARTIFACT_TOOLS, ASK, MAX_SUBAGENT_DEPTH, MachineSlot, OBJECTIVE_TOOLS, SCHEDULE_TOOLS,
@@ -98,9 +97,6 @@ pub(super) async fn tools_for(
     }
     // By what the tenant has, and not by what is on just now: a tool that comes and goes
     // changes the request from its start, and none of it is read from the cache then.
-    #[cfg(not(feature = "machines"))]
-    let _ = machine;
-    #[cfg(feature = "machines")]
     if machine.several().await
         && db
             .alone_with_owner(ctx, &run.thread, &run.agent)

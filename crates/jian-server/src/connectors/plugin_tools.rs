@@ -58,12 +58,12 @@ pub struct Plugins {
 }
 
 impl Plugins {
-    /// A set of plugins: one built without `multi-tenant` may send to private
+    /// A set of plugins: one built without `cloud` may send to private
     /// addresses (a service on the same machine), one with it may not (see
     /// [`crate::channels::outbound`]).
     #[must_use]
     pub fn new(registry: PluginRegistry) -> Self {
-        Self::in_edition(registry, !cfg!(feature = "multi-tenant"))
+        Self::in_edition(registry, !cfg!(feature = "cloud"))
     }
 
     /// The same, with the choice of reaching private addresses made by the caller, so one build

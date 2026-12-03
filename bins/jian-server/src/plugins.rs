@@ -3,7 +3,7 @@
 use jian_plugin_api::PluginRegistry;
 
 /// The plugins of this build. MCP is in every build; its command transport is the part that needs
-/// the `mcp-stdio` capability, decided inside the crate by the same feature.
+/// `mcp-stdio`, which the self-hosted edition turns on.
 #[must_use]
 pub fn builtin_plugins() -> PluginRegistry {
     PluginRegistry::new()

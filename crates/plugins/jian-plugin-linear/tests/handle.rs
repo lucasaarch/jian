@@ -1,6 +1,5 @@
 //! What a delivery does once the relay has verified it: the news for the agents, with the issue it
 //! is about, and nothing for what means nothing to them.
-#![cfg(feature = "webhooks")]
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 mod support;

@@ -2,7 +2,6 @@
 //! conversation works on reaches the model as a picture, only that machine of that tenant is asked,
 //! the pointer leaves when the run ends, and the person taking the computer back ends the run.
 
-#![cfg(feature = "machines")]
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 #![allow(
     clippy::assert_is_empty,

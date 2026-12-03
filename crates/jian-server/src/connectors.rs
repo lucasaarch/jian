@@ -12,7 +12,6 @@ pub(crate) mod plugin_edit;
 pub(crate) mod plugin_host;
 pub(crate) mod plugin_items;
 pub(crate) mod plugin_tools;
-#[cfg(feature = "plugin-webhooks")]
 pub(crate) mod plugin_webhook;
 
 use axum::extract::DefaultBodyLimit;

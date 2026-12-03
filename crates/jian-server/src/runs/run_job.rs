@@ -39,7 +39,6 @@ use jian_plugin_api::PluginRegistry;
 pub use jian_runtime::RUN_KIND;
 use jian_runtime::{MachineSlot, ModelRef, Outcome, RunConfig, Runner, system_now_ms};
 use jian_skills::Catalog;
-#[cfg(feature = "machines")]
 use jian_store::RunOrigin;
 use jian_store::{Database, Run, TenantCtx};
 
@@ -50,9 +49,7 @@ use crate::connectors::plugin_tools::Plugins;
 use crate::events::bus::EventBus;
 use crate::http::guard::catching;
 use crate::machines::browser_tools::RunPages;
-#[cfg(feature = "machines")]
 use crate::machines::computer_tools::{Remote, machine_screen_tool, seat};
-#[cfg(feature = "machines")]
 use crate::machines::exec::MachinePages;
 use crate::{JobContext, JobError, JobHandler, Model, ModelSource};
 
@@ -81,10 +78,8 @@ pub struct AgentRunner {
     /// in a channel thread.
     channels: Option<ChannelHub>,
     /// The screens of the connected machines, where the hub is known.
-    #[cfg(feature = "machines")]
     screens: Option<Arc<Remote>>,
     /// The pages on the browsers of the connected machines, where the hub is known.
-    #[cfg(feature = "machines")]
     machine_pages: Option<Arc<MachinePages>>,
 }
 
@@ -106,9 +101,7 @@ impl AgentRunner {
             plugins: Plugins::new(PluginRegistry::new()),
             browser: None,
             channels: None,
-            #[cfg(feature = "machines")]
             screens: None,
-            #[cfg(feature = "machines")]
             machine_pages: None,
         }
     }
@@ -145,7 +138,6 @@ impl AgentRunner {
 
     /// The same with the screens of the machines connected to `hub`: a run that someone asked for
     /// gets `computer` when its conversation works on a machine that has one.
-    #[cfg(feature = "machines")]
     #[must_use]
     pub fn with_machine_screens(mut self, hub: crate::MachineHub) -> Self {
         self.screens = Some(Remote::new(hub));
@@ -155,7 +147,6 @@ impl AgentRunner {
     /// The same with the browsers of the machines connected to `hub`: a run whose conversation
     /// works on a machine that has one (the desktop app) gets the `browser_*` tools over it,
     /// rather than over this gateway's own engine.
-    #[cfg(feature = "machines")]
     #[must_use]
     pub fn with_machine_browsers(mut self, hub: crate::MachineHub) -> Self {
         self.machine_pages = Some(Arc::new(MachinePages::new(hub)));
@@ -200,7 +191,6 @@ impl AgentRunner {
         } else {
             jian_runtime::Tools::new()
         };
-        #[cfg(feature = "machines")]
         let tools = self.with_screen(tools, db, ctx, run, model).await;
         let listener = Listener {
             db,
@@ -249,7 +239,6 @@ impl AgentRunner {
             let key = format!("{}/{}/{}", ctx.id(), run.agent, run.thread);
             sessions.leave(&key, &run.id).await;
         }
-        #[cfg(feature = "machines")]
         if let Some(screens) = &self.screens
             && !matches!(finish, Finish::Waiting)
         {
@@ -271,7 +260,6 @@ impl AgentRunner {
     /// machine is connected and has one, and this gateway's own engine otherwise. Chosen once, at
     /// the start, so the tools and the end of the run reach the same pages.
     async fn pages_for(&self, db: &Database, ctx: &TenantCtx, run: &Run) -> Option<RunPages> {
-        #[cfg(feature = "machines")]
         if let Some(machines) = &self.machine_pages
             && let Some(sessions) = machines.of(db, ctx, run).await
         {
@@ -289,7 +277,6 @@ impl AgentRunner {
 
     /// Offers `computer` where the run may use a screen: the one of the machine the conversation
     /// works on.
-    #[cfg(feature = "machines")]
     async fn with_screen(
         &self,
         tools: jian_runtime::Tools,
@@ -312,7 +299,6 @@ impl AgentRunner {
 
     /// Resolves when the person took back the screen `run` was using.
     async fn interrupted(&self, run: &Run) {
-        #[cfg(feature = "machines")]
         if let Some(screens) = &self.screens {
             return screens.interrupted(&run.id).await;
         }
@@ -323,7 +309,6 @@ impl AgentRunner {
 
 /// Whether the screen may be used by `run`: one that someone asked for, and not a subagent of it,
 /// as there is one screen and one pointer of the agent to follow.
-#[cfg(feature = "machines")]
 async fn may_use_screen(db: &Database, ctx: &TenantCtx, run: &Run) -> bool {
     !matches!(run.origin, RunOrigin::Wake | RunOrigin::Stranger)
         && matches!(db.subagent_depth(ctx, &run.thread).await, Ok(0))

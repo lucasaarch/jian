@@ -8,7 +8,6 @@
 
 mod import_cli;
 mod shutdown;
-#[cfg(feature = "channels")]
 mod slack_flags;
 
 use std::path::PathBuf;
@@ -118,7 +117,6 @@ struct Cli {
     import: ImportFlags,
 
     #[command(flatten)]
-    #[cfg(feature = "channels")]
     slack: slack_flags::SlackFlags,
 
     #[command(flatten)]
@@ -236,10 +234,7 @@ async fn run() -> anyhow::Result<()> {
         local_machine: cli.local_machine,
         ..Settings::default()
     };
-    #[cfg(feature = "channels")]
     let channels = jian_server_bin::channels::registry(cli.slack.config(cli.public_url.as_ref())?);
-    #[cfg(not(feature = "channels"))]
-    let channels = jian_channel_api::ChannelRegistry::new();
     let source = cli.database_source()?;
     let data_dir = cli.data_dir()?;
     let (owner, owner_source) = owner_token::resolve(cli.api_token.as_deref(), &data_dir)

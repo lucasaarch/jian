@@ -214,7 +214,6 @@ impl Plugin for Stub {
             Ok(Secret::new(format!("tok-{n}")))
         })
     }
-    #[cfg(feature = "plugin-webhooks")]
     fn handle<'a>(
         &'a self,
         ctx: &'a AccountContext<'a>,
@@ -244,12 +243,10 @@ impl Plugin for Stub {
             Ok(())
         })
     }
-    #[cfg(feature = "plugin-webhooks")]
     fn external_id(&self, request: &jian_plugin_api::WebhookRequest) -> Option<String> {
         let body: Value = serde_json::from_slice(&request.body).ok()?;
         body["install"].as_str().map(str::to_owned)
     }
-    #[cfg(feature = "plugin-webhooks")]
     fn delivery_id(&self, request: &jian_plugin_api::WebhookRequest) -> Option<String> {
         request
             .headers
@@ -944,7 +941,6 @@ async fn a_thread_started_from_an_item_is_linked_both_ways_and_is_the_workspaces
     assert_eq!(nobody.0, 404, "{}", nobody.1);
 }
 
-#[cfg(feature = "plugin-webhooks")]
 mod news {
     use std::time::Instant;
 

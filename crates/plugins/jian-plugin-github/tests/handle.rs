@@ -1,6 +1,5 @@
 //! What a delivery does once the relay has verified it: the news for the agents, with the item it
 //! is about, and the review asked of the installation's agent, once per head commit.
-#![cfg(feature = "webhooks")]
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 mod support;

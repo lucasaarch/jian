@@ -42,7 +42,7 @@ pub fn router_with(state: AppState, extra: Router<AppState>) -> Router {
         .merge(events::routes())
         .merge(machines::routes())
         .merge(extra);
-    #[cfg(feature = "web-panel")]
+    #[cfg(feature = "self-hosted")]
     let router = router.merge(http::panel::router());
     router
         // The ceiling for every route not given its own by its domain, so a new route is bounded

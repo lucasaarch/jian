@@ -10,7 +10,6 @@ use super::{ChannelHub, locked};
 impl ChannelHub {
     /// Tells the hub the gateway's public address, so a provider that can push is asked to
     /// deliver there instead of being polled. Accounts connected after this call.
-    #[cfg(feature = "channel-webhooks")]
     pub fn push_through(&self, url: crate::PublicUrl) {
         *locked(&self.inner.public_url) = Some(url);
     }
@@ -53,7 +52,6 @@ impl ChannelHub {
 
     /// Delivers a webhook already authenticated by the public ingress and queued for this
     /// tenant's slot. Only the durable channel-webhook handler calls this path.
-    #[cfg(feature = "channel-webhooks")]
     pub(crate) async fn push_verified(
         &self,
         tenant: &TenantId,

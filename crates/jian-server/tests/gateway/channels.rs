@@ -5,19 +5,14 @@
 
 use std::time::Duration;
 
-#[cfg(feature = "channels")]
 use jian_channel_api::fake::FakeChannel;
-#[cfg(feature = "channels")]
 use jian_channel_api::{ChannelSpec, CredentialSpec, IngressSpec};
 use serde_json::{Value, json};
 
-#[cfg(feature = "channels")]
 use super::support::{FAKE_KIND, fake_provider, fake_spec, start, unavailable_provider};
 use super::support::{Gateway, http_request};
 
-#[cfg(feature = "channels")]
 const CODE: &str = "FAKE-CODE";
-#[cfg(feature = "channels")]
 const QR: &str = "fake-qr";
 
 /// One request as `token`, and the status and JSON body it got. The clock moves on so the
@@ -45,16 +40,12 @@ pub(super) async fn named_agent(gateway: &Gateway, token: &str, name: &str) -> S
 }
 
 /// A channel that takes a bot-like token, which is optional, and has a push secret header.
-#[cfg(feature = "channels")]
 pub(super) const TOKEN_KIND: &str = "tokenchat";
 /// A channel that does not work without its token.
-#[cfg(feature = "channels")]
 const STRICT_KIND: &str = "strictchat";
 /// A channel that lets an agent hold several accounts, at different addresses.
-#[cfg(feature = "channels")]
 pub(super) const MANY_KIND: &str = "manychat";
 
-#[cfg(feature = "channels")]
 pub(super) fn token_spec(kind: &str, required: bool) -> ChannelSpec {
     let mut spec = fake_spec(kind);
     spec.credential = Some(CredentialSpec {
@@ -69,7 +60,6 @@ pub(super) fn token_spec(kind: &str, required: bool) -> ChannelSpec {
 }
 
 /// Registers the four kinds, none of which can open a channel yet.
-#[cfg(feature = "channels")]
 fn register_declarations(gateway: &Gateway) {
     let mut many = fake_spec(MANY_KIND);
     many.multi_account = true;
@@ -83,13 +73,11 @@ fn register_declarations(gateway: &Gateway) {
     }
 }
 
-#[cfg(feature = "channels")]
 async fn state_of(gateway: &Gateway, token: &str, id: &str) -> (u16, Value) {
     call(gateway, "GET", &format!("/v1/channels/{id}"), token, None).await
 }
 
 #[tokio::test]
-#[cfg(feature = "channels")]
 async fn a_channel_account_is_the_workspaces_own_and_paired_from_its_home() {
     let (gateway, tenants) = start(jian_server::Settings::default()).await;
     register_declarations(&gateway);

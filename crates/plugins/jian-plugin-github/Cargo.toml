@@ -5,9 +5,6 @@ edition.workspace = true
 license.workspace = true
 
 [features]
-# Deliveries reach the plugin only where the build has externally reachable ingress: the relay
-# verifies them and the gateway hands them to `Plugin::handle`.
-webhooks = ["jian-plugin-api/webhook-routes"]
 # The relay's side of GitHub (`relay::GithubRelay`), for the relay binary only: a gateway never
 # turns it on, so the App's key never reaches a gateway build.
 relay = ["dep:jian-protocol", "dep:jian-relay"]

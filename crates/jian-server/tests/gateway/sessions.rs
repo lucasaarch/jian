@@ -161,7 +161,6 @@ async fn a_phone_follows_threads_projects_and_artifacts() {
             "{topic:?}: {answer:?}"
         );
     }
-    #[cfg(feature = "machines")]
     {
         let machines = phone
             .call(ClientRequest::ListMachines {
@@ -211,7 +210,6 @@ async fn a_phone_can_pair_and_revoke_devices_and_machines() {
         matches!(revoked, Ok(ClientResponse::Device(_))),
         "{revoked:?}"
     );
-    #[cfg(feature = "machines")]
     {
         let made = phone
             .call(ClientRequest::IssueMachine { name: "box".into() })

@@ -4,9 +4,9 @@
 /// The routes `router` serves. Keep this in step with `router` and the edition capability tests.
 pub const ROUTES: &[&str] = &[
     "GET /health",
-    #[cfg(feature = "web-panel")]
+    #[cfg(feature = "self-hosted")]
     "GET / (self-hosted web panel)",
-    #[cfg(feature = "web-panel")]
+    #[cfg(feature = "self-hosted")]
     "GET /assets/{*path} (self-hosted web panel)",
     "GET /v1/me",
     "POST /v1/auth/logout (a session)",
@@ -38,9 +38,7 @@ pub const ROUTES: &[&str] = &[
     "DELETE /v1/agents/{id}/memories/{key} (whoever is signed in)",
     "PUT /v1/agents/{id}/memories/{key}/links/{other} (whoever is signed in)",
     "DELETE /v1/agents/{id}/memories/{key}/links/{other} (whoever is signed in)",
-    #[cfg(feature = "channel-webhooks")]
     "POST /v1/public/channels/{tenant}/{account}/webhook (no token; the provider's secret header; 401 for any other, 404 for an account not held here)",
-    #[cfg(feature = "channel-webhooks")]
     "POST /v1/public/channel-events/{kind} (no token; the channel verifies the request; queued once per account at the delivery's address)",
     "GET /v1/plugins (owner only; what each plugin gives and what connecting it asks for)",
     "GET /v1/plugins/{plugin}/accounts (owner only; how each account is reached and whether it works)",
@@ -97,16 +95,11 @@ pub const ROUTES: &[&str] = &[
     "POST /v1/artifacts/{id}/duplicate (whoever is signed in)",
     "GET /v1/artifacts/{id}/share (whoever is signed in: how it is shared, and its link)",
     "PUT /v1/artifacts/{id}/share (owner or external; external needs a server)",
-    #[cfg(feature = "public-artifacts")]
     "PUT /v1/artifacts/{id}/password (whoever is signed in; only for external; null removes it)",
-    #[cfg(feature = "public-artifacts")]
     "POST /v1/artifacts/{id}/link (whoever is signed in: a new link, the old one stops)",
     "GET /v1/artifacts/{id}/export (whoever is signed in; ?format=: its kind's files; pdf and png need a renderer)",
-    #[cfg(feature = "public-artifacts")]
     "GET /v1/public/artifacts/{token} (the link: whoever is signed in to its home, or anyone for external, with its pass when it has a password)",
-    #[cfg(feature = "public-artifacts")]
     "POST /v1/public/artifacts/{token}/unlock (no token; the link's password; 10 tries a minute)",
-    #[cfg(feature = "public-artifacts")]
     "GET /v1/public/artifacts/{token}/export (the link, opened as for a read; ?format=)",
     "GET /v1/artifact-folders (whoever is signed in)",
     "POST /v1/artifact-folders (whoever is signed in)",
@@ -118,9 +111,7 @@ pub const ROUTES: &[&str] = &[
     "PATCH /v1/agents/{id}/schedules/{scheduleId} (whoever is signed in)",
     "DELETE /v1/agents/{id}/schedules/{scheduleId} (whoever is signed in)",
     "GET /v1/agents/{id}/inbox (whoever is signed in)",
-    #[cfg(feature = "channels")]
     "GET /v1/agents/{id}/channels (whoever is signed in)",
-    #[cfg(feature = "channels")]
     "POST /v1/agents/{id}/channels (whoever is signed in)",
     "GET /v1/agents/{id}/people (whoever is signed in)",
     "POST /v1/agents/{id}/people (whoever is signed in)",
@@ -132,15 +123,10 @@ pub const ROUTES: &[&str] = &[
     "GET /v1/agents/{id}/identity-requests (whoever is signed in)",
     "POST /v1/agents/{id}/identity-requests/{request}/confirm (whoever is signed in)",
     "POST /v1/agents/{id}/identity-requests/{request}/decline (whoever is signed in)",
-    #[cfg(feature = "channels")]
     "GET /v1/channels/{id} (whoever is signed in; with the pairing code)",
-    #[cfg(feature = "channels")]
     "POST /v1/channels/{id}/pairing (whoever is signed in; 503 on an instance that does not serve the workspace)",
-    #[cfg(feature = "channels")]
     "POST /v1/channels/{id}/connect (owner only; 501 for a channel that is not linked through its provider, 503 when it is not configured)",
-    #[cfg(feature = "channels")]
     "GET /v1/public/channel-callback/{kind} (the provider's redirect; one-time state)",
-    #[cfg(feature = "channels")]
     "POST /v1/channels/{id}/disconnect (whoever is signed in)",
     "GET /v1/usage (the owner)",
     "GET /v1/usage/daily (the owner)",
@@ -161,7 +147,6 @@ pub const ROUTES: &[&str] = &[
     "GET /v1/threads/{id}/agents/{agent_id}/objective (whoever is signed in)",
     "PUT /v1/threads/{id}/agents/{agent_id}/objective (whoever is signed in)",
     "DELETE /v1/threads/{id}/agents/{agent_id}/objective (whoever is signed in)",
-    #[cfg(feature = "machines")]
     "PUT /v1/threads/{id}/agents/{agent_id}/machine (in a conversation with that agent alone)",
     "GET /v1/threads/{id}/subagents (whoever is signed in)",
     "POST /v1/threads/{id}/subagents/{child_id}/stop (whoever is signed in)",
@@ -171,7 +156,6 @@ pub const ROUTES: &[&str] = &[
     "POST /v1/threads/{id}/attachments (whoever is signed in)",
     "GET /v1/threads/{id}/attachments/{attachment_id}",
     "DELETE /v1/threads/{id}/attachments/{attachment_id} (who sent it, before its message)",
-    #[cfg(feature = "machines")]
     "GET /v1/machines/connect (WebSocket, a machine's token)",
     "GET /v1/ws (WebSocket, the owner's or a phone's token)",
 ];

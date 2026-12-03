@@ -4,15 +4,12 @@
 use std::time::Duration;
 
 use jian_protocol::client::{CLIENT_PATH, CLOSE_RECONNECT};
-#[cfg(feature = "machines")]
 use jian_protocol::client::{ClientRequest, ClientResponse};
-#[cfg(feature = "machines")]
 use jian_protocol::machine::CONNECT_PATH;
 use jian_server::Settings;
 use jian_store::{SLOT_COUNT, SlotId, SlotOptions, TenantId, slot_of};
 use tokio::time::Instant;
 
-#[cfg(feature = "machines")]
 use super::support::RawWorker;
 use super::support::{Client, Gateway, closed_with, dial};
 
@@ -90,7 +87,6 @@ async fn a_socket_of_a_tenant_another_instance_serves_is_told_to_reconnect() {
     assert_eq!(closed_with(&mut wrong).await, Some(CLOSE_RECONNECT));
 
     // The worker's socket too, before it has said a word.
-    #[cfg(feature = "machines")]
     {
         let mut client = Client::open(first.addr, &mine_token).await;
         let ClientResponse::MachineToken { token, .. } = client

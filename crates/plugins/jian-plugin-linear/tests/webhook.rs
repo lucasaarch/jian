@@ -1,7 +1,6 @@
 //! What an agent is told of a Linear delivery. The relay has verified its signature and its
 //! timestamp, so none of that is the plugin's.
 
-#![cfg(feature = "webhooks")]
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use jian_plugin_linear::webhook::translate;

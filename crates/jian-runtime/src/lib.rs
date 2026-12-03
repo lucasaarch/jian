@@ -46,7 +46,6 @@ pub use run::{
 pub use tool::{Family, MachineSlot, Tool, ToolEnv, Tools};
 pub use tools::artifact_tools::{ARTIFACT_TOOLS, ArtifactEvent};
 pub use tools::ask_tools::ASK;
-#[cfg(feature = "machines")]
 pub use tools::machine_tools::{USE_MACHINE, machine_tool};
 pub use tools::objective_tools::{OBJECTIVE_TOOLS, is_objective_tool};
 pub use tools::schedule_tools::SCHEDULE_TOOLS;

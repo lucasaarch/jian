@@ -1,7 +1,6 @@
 //! Linking an account through a channel's connect flow, with a fake channel that declares one:
 //! the gateway makes the one-time state, the channel makes the address and reads the code, and
 //! the account, its address and its session land in the tenant that started it and nowhere else.
-#![cfg(feature = "channels")]
 
 use futures_util::future::BoxFuture;
 use jian_channel_api::fake::{FakeChannel, FakeProvider};

@@ -1,16 +1,12 @@
 //! Rows of the store as the protocol shows them, and the delta that says a machine changed.
 
 use jian_protocol::client::DeviceSummary;
-#[cfg(feature = "machines")]
 use jian_protocol::client::{DeltaPayload, MachineStatus, MachineSummary, Topic};
 use jian_store::Device;
-#[cfg(feature = "machines")]
 use jian_store::{Machine, MachineId, TenantId};
 
-#[cfg(feature = "machines")]
 use crate::AppState;
 
-#[cfg(feature = "machines")]
 /// A machine as a client sees it; whether it is online is the hub's word, not the database's.
 pub(crate) fn machine_summary(machine: &Machine, online: bool) -> MachineSummary {
     let status = if machine.revoked {
@@ -46,7 +42,6 @@ pub(crate) fn device_summary(device: &Device) -> DeviceSummary {
     }
 }
 
-#[cfg(feature = "machines")]
 impl AppState {
     /// The machine as clients see it now.
     pub(crate) fn summarize(&self, tenant: &TenantId, machine: &Machine) -> MachineSummary {

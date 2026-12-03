@@ -10,9 +10,6 @@ pub enum McpError {
     /// The account's settings are wrong.
     #[error("this MCP account is not set up right: {0}")]
     Config(&'static str),
-    /// An HTTP server, in a build without the `mcp-http` capability.
-    #[error("HTTP MCP servers are not enabled in this build")]
-    HttpUnavailable,
     /// The network, the host's refusal or the vault failed before an answer came.
     #[error("could not reach the MCP server: {0}")]
     Transport(String),

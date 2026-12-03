@@ -1,46 +1,33 @@
 //! Each edition's routes reflect the capabilities it includes, rather than a single public-URL
-//! switch. `local-process` and `multi-tenant` are shown in their owning tests.
+//! switch. `local-process` is shown in its own tests.
 
 use jian_server::ROUTES;
-#[cfg(not(feature = "public-artifacts"))]
-use serde_json::{Value, json};
 
 use super::support::http_get;
 use super::support::start;
-#[cfg(not(feature = "public-artifacts"))]
-use super::support::{http_post, http_request};
 
 const CAPABILITY_ROUTES: &[(&str, bool)] = &[
-    ("GET / (self-hosted web panel)", cfg!(feature = "web-panel")),
+    (
+        "GET / (self-hosted web panel)",
+        cfg!(feature = "self-hosted"),
+    ),
     (
         "GET /assets/{*path} (self-hosted web panel)",
-        cfg!(feature = "web-panel"),
+        cfg!(feature = "self-hosted"),
     ),
-    (
-        "/v1/artifacts/{id}/password",
-        cfg!(feature = "public-artifacts"),
-    ),
-    (
-        "/v1/artifacts/{id}/link",
-        cfg!(feature = "public-artifacts"),
-    ),
-    ("/v1/public/artifacts/", cfg!(feature = "public-artifacts")),
-    ("/v1/agents/{id}/channels", cfg!(feature = "channels")),
-    ("/v1/public/channels/", cfg!(feature = "channel-webhooks")),
-    (
-        "/v1/public/channel-events/",
-        cfg!(feature = "channel-webhooks"),
-    ),
-    ("/v1/public/channel-callback/", cfg!(feature = "channels")),
-    ("/v1/channels/{id}/connect", cfg!(feature = "channels")),
-    ("/v1/machines/connect", cfg!(feature = "machines")),
-    (
-        "/v1/threads/{id}/agents/{agent_id}/machine",
-        cfg!(feature = "machines"),
-    ),
+    ("/v1/artifacts/{id}/password", true),
+    ("/v1/artifacts/{id}/link", true),
+    ("/v1/public/artifacts/", true),
+    ("/v1/agents/{id}/channels", true),
+    ("/v1/public/channels/", true),
+    ("/v1/public/channel-events/", true),
+    ("/v1/public/channel-callback/", true),
+    ("/v1/channels/{id}/connect", true),
+    ("/v1/machines/connect", true),
+    ("/v1/threads/{id}/agents/{agent_id}/machine", true),
 ];
 
-#[cfg(feature = "web-panel")]
+#[cfg(feature = "self-hosted")]
 #[tokio::test]
 async fn self_hosted_panel_serves_assets_and_keeps_api_misses_as_404s() {
     let (gateway, _tenants) = start(jian_server::Settings::default()).await;
@@ -89,9 +76,9 @@ async fn self_hosted_panel_serves_assets_and_keeps_api_misses_as_404s() {
     gateway.stop().await;
 }
 
-#[cfg(not(feature = "web-panel"))]
+#[cfg(not(feature = "self-hosted"))]
 #[tokio::test]
-async fn panel_is_not_served_by_editions_without_web_panel() {
+async fn panel_is_not_served_by_the_cloud() {
     let (gateway, _tenants) = start(jian_server::Settings::default()).await;
     let (status, body) = http_get(gateway.addr, "/", None).await;
     assert_eq!(status, 404, "{body}");
@@ -108,14 +95,9 @@ async fn routes_are_present_only_with_their_capabilities() {
         );
     }
     let (gateway, _tenants) = start(jian_server::Settings::default()).await;
-    // A public artifact route exists only with its capability.
     let (status, body) = http_get(gateway.addr, "/v1/public/artifacts/nothing", None).await;
     assert_eq!(status, 404, "{body}");
-    assert_eq!(
-        body.contains("not_found"),
-        cfg!(feature = "public-artifacts"),
-        "{body}"
-    );
+    assert!(body.contains("not_found"), "{body}");
     gateway.stop().await;
 }
 
@@ -198,40 +180,6 @@ async fn the_packaged_app_origin_is_allowed_by_cors_in_every_edition() {
     gateway.stop().await;
 }
 
-/// Without the capability nothing about machines is there to be asked for, not even by the owner.
-#[cfg(not(feature = "machines"))]
-#[tokio::test]
-async fn a_gateway_without_machines_lists_makes_and_connects_none() {
-    use jian_protocol::client::{ClientRequest, ErrorCode};
-
-    let gateway = super::support::Gateway::start(jian_server::Settings::default()).await;
-    let (owner, ctx) = gateway
-        .tenant(&format!("alone{}", jian_testkit::unique()))
-        .await;
-    let mut client = super::support::Client::open(gateway.addr, &owner).await;
-    let id = || "mch_any".into();
-    for request in [
-        ClientRequest::ListMachines {
-            cursor: None,
-            limit: None,
-        },
-        ClientRequest::IssueMachine { name: "box".into() },
-        ClientRequest::RotateMachine { id: id() },
-        ClientRequest::RevokeMachine { id: id() },
-    ] {
-        let refused = client.call(request).await.unwrap_err();
-        assert_eq!(refused.code, ErrorCode::NotFound);
-    }
-    let page = gateway.db.list_machines(&ctx, None, 10).await.unwrap();
-    assert!(page.items.is_empty());
-    // A token from before, as from an imported install, opens nothing.
-    let (_, token) = gateway.db.issue_machine(&ctx, "box").await.unwrap();
-    let path = jian_protocol::machine::CONNECT_PATH;
-    let dialled = super::support::dial(gateway.addr, path, Some(token.expose())).await;
-    assert_eq!(dialled.err(), Some(404));
-    gateway.stop().await;
-}
-
 /// Being on this computer, or on the desktop app's origin, opens nothing: there is no owner
 /// without a token in any edition.
 #[tokio::test]
@@ -268,37 +216,5 @@ async fn a_loopback_caller_without_a_token_is_refused() {
     assert_eq!(socket.status(), reqwest::StatusCode::UNAUTHORIZED);
     let (status, body) = http_get(gateway.addr, "/v1/me", None).await;
     assert_eq!(status, 401, "{body}");
-    gateway.stop().await;
-}
-
-#[cfg(not(feature = "public-artifacts"))]
-#[tokio::test]
-async fn without_public_artifacts_an_artifact_cannot_be_shared_by_an_external_link() {
-    let (gateway, tenants) = start(jian_server::Settings::default()).await;
-    let session = tenants.a.session.as_str();
-    let (status, body) = http_post(
-        gateway.addr,
-        "/v1/artifacts",
-        Some(session),
-        &json!({ "kind": "markdown", "title": "Plan", "content": "# Plan" }),
-    )
-    .await;
-    assert_eq!(status, 201, "{body}");
-    let made: Value = serde_json::from_str(&body).unwrap();
-    let id = made["artifact"]["id"].as_str().unwrap().to_owned();
-
-    let path = format!("/v1/artifacts/{id}/share");
-    let external = json!({ "visibility": "external" }).to_string();
-    let (status, body) =
-        http_request(gateway.addr, "PUT", &path, Some(session), Some(&external)).await;
-    assert_eq!(status, 400, "{body}");
-    // What is still allowed is, and it has no link to give.
-    let owner = json!({ "visibility": "owner" }).to_string();
-    let (status, body) =
-        http_request(gateway.addr, "PUT", &path, Some(session), Some(&owner)).await;
-    assert_eq!(status, 200, "{body}");
-    let shared: Value = serde_json::from_str(&body).unwrap();
-    assert_eq!(shared["visibility"], "owner");
-    assert!(shared["url"].is_null(), "{body}");
     gateway.stop().await;
 }

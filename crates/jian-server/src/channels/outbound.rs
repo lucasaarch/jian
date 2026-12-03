@@ -14,7 +14,7 @@
 //!   request on to a private one;
 //! - the client uses no proxy, which would resolve names where this code cannot see.
 //!
-//! A build without the `multi-tenant` capability (local, self-hosted) allows everything: a service
+//! A build without the `cloud` feature (self-hosted) allows everything: a service
 //! on the same machine or the same LAN is the common case there, and the operator owns
 //! the network.
 

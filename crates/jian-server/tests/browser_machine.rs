@@ -3,7 +3,6 @@
 //! its pages there, one without a browser falls back to the gateway's own engine, a machine of
 //! another tenant is never reached, and two conversations never share a page.
 
-#![cfg(feature = "machines")]
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use std::sync::atomic::{AtomicUsize, Ordering};

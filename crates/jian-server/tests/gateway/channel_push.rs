@@ -1,7 +1,6 @@
 //! A provider's push to `/v1/public/channels/{tenant}/{account}/webhook`: it enters with the secret
 //! the channel declared a header for, and nowhere else. Needs a build that can be reached from
 //! outside.
-#![cfg(feature = "channel-webhooks")]
 
 use std::sync::{Arc, Mutex};
 

@@ -44,12 +44,12 @@ jian-exec = { path = "crates/jian-exec" }
 jian-import = { path = "crates/jian-import" }
 jian-llm = { path = "crates/jian-llm" }
 jian-plugin-api = { path = "crates/plugins/jian-plugin-api" }
-# `webhooks` is the GitHub and Linear plugins' own delivery feature, turned on by the `jian-server` binary's `plugin-webhooks`.
+# Only the relay binary turns the `relay` feature on.
 jian-plugin-github = { path = "crates/plugins/jian-plugin-github", default-features = false }
-# `webhooks` is the same for Linear.
+# The same for Linear.
 jian-plugin-linear = { path = "crates/plugins/jian-plugin-linear", default-features = false }
-# No default features: the `jian-server` binary's `mcp-stdio` capability turns the stdio transport on or
-# leaves it off.
+# No default features: the `jian-server` binary's `self-hosted` edition turns the stdio transport on
+# and the Cloud leaves it off.
 jian-plugin-mcp = { path = "crates/plugins/jian-plugin-mcp", default-features = false }
 jian-protocol = { path = "crates/jian-protocol" }
 jian-relay = { path = "crates/jian-relay" }

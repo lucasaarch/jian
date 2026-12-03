@@ -60,9 +60,6 @@ pub fn build(server: &NewServer) -> Result<(Value, Option<Secret>), String> {
     let mut credentials = Credentials::default();
     let config = match server.transport {
         Transport::Http => {
-            if !cfg!(feature = "mcp-http") {
-                return Err("HTTP MCP servers are not enabled in this build".to_owned());
-            }
             let text = server.url.as_deref().unwrap_or_default().trim();
             let url = url::Url::parse(text)
                 .map_err(|_| "the server address is not a valid URL".to_owned())?;

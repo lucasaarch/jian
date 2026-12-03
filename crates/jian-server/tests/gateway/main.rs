@@ -8,20 +8,14 @@
     reason = "a bare is_empty() assert reads better than assert_eq! against a typed empty array"
 )]
 
-// Features that expose public links are exercised in builds that include their specific capability.
 mod agent_connectors;
-#[cfg(feature = "public-artifacts")]
 mod artifact_export;
-#[cfg(feature = "public-artifacts")]
 mod artifact_sharing;
 mod artifacts;
 mod channel_answer;
-#[cfg(feature = "channels")]
 mod channel_connect;
 mod channel_hub;
-#[cfg(feature = "channel-webhooks")]
 mod channel_push;
-#[cfg(feature = "channel-webhooks")]
 mod channel_webhook;
 mod channels;
 mod client_socket_token;
@@ -29,20 +23,15 @@ mod codex;
 mod connectors;
 mod editions;
 mod isolation;
-#[cfg(feature = "machines")]
 mod machine_files;
-#[cfg(feature = "machines")]
 mod machine_isolation;
-#[cfg(feature = "machines")]
 mod machine_sockets;
-#[cfg(feature = "machines")]
 mod machines;
 mod memories;
 mod people;
 mod plugin_catalog;
 mod plugin_connect;
 mod plugin_items;
-#[cfg(feature = "plugin-webhooks")]
 mod plugin_webhook;
 mod projects;
 mod provider_leaks;

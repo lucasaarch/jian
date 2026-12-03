@@ -6,7 +6,6 @@ pub(crate) mod ask_tools;
 #[cfg(test)]
 mod code_tests;
 pub(crate) mod code_tools;
-#[cfg(feature = "machines")]
 pub(crate) mod machine_tools;
 pub(crate) mod memory_tools;
 pub(crate) mod objective_tools;

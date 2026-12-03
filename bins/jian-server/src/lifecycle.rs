@@ -20,9 +20,7 @@ use jian_store::{Database, SlotOptions, TenantCtx, TenantId, TenantStatus};
 use tokio::sync::oneshot;
 use tokio_util::sync::CancellationToken;
 
-#[cfg(feature = "channel-webhooks")]
 use jian_server::{CHANNEL_WEBHOOK_KIND, ChannelWebhookHandler};
-#[cfg(feature = "plugin-webhooks")]
 use jian_server::{PLUGIN_WEBHOOK_KIND, PluginWebhookHandler};
 
 /// How long requests and jobs may drain after the host asks the gateway to stop.
@@ -43,7 +41,6 @@ pub fn init_observability() {
         Ok(log) => format.with_writer(log).init(),
         Err(_) => format.init(),
     }
-    #[cfg(feature = "channels")]
     if let Err(error) = jian_channel_whatsapp::install_log_redaction() {
         tracing::warn!(%error, "the WhatsApp log redaction was not installed");
     }
@@ -159,13 +156,12 @@ pub fn job_registry(
     models: &Arc<dyn ModelSource>,
     events: &Arc<dyn EventBus>,
     executor: &Arc<dyn Executor>,
-    #[cfg(feature = "machines")] hub: &jian_server::MachineHub,
+    hub: &jian_server::MachineHub,
     pages: Option<Arc<jian_browser::Sessions>>,
     chat: Option<&ChannelHub>,
     plugins: jian_server::Plugins,
 ) -> JobRegistry {
     let registry = crate::debug_jobs::registry();
-    #[cfg(feature = "channel-webhooks")]
     let registry = if let Some(chat) = chat {
         registry.register(
             CHANNEL_WEBHOOK_KIND,
@@ -175,7 +171,6 @@ pub fn job_registry(
         registry
     };
     // The same plugins the runs get, so a delivery is handled by what the runs would use.
-    #[cfg(feature = "plugin-webhooks")]
     let registry = registry.register(
         PLUGIN_WEBHOOK_KIND,
         Arc::new(PluginWebhookHandler::new(plugins.clone())),
@@ -189,7 +184,6 @@ pub fn job_registry(
     if let Some(pages) = pages {
         runner = runner.with_browser(pages);
     }
-    #[cfg(feature = "machines")]
     {
         runner = runner
             .with_machine_screens(hub.clone())
@@ -270,9 +264,7 @@ where
     let llm = LlmAccess::default();
     let events: Arc<dyn EventBus> = Arc::new(MemoryEventBus::new());
     let models: Arc<dyn ModelSource> = Arc::new(AccountModels::new(database.clone(), llm.clone()));
-    #[cfg(feature = "machines")]
     let hub = jian_server::MachineHub::new();
-    #[cfg(feature = "machines")]
     let executor: Arc<dyn Executor> = Arc::new(jian_server::AgentMachines::from_settings(
         database.clone(),
         hub.clone(),
@@ -280,12 +272,6 @@ where
         &data_dir.join("work"),
     ));
     // With no other machine there is one place to work: here, where the deploy allows it.
-    #[cfg(not(feature = "machines"))]
-    let executor: Arc<dyn Executor> = if settings.gateway_machine() {
-        Arc::new(jian_exec::LocalExecutor::new(data_dir.join("work")))
-    } else {
-        Arc::new(jian_exec::NoMachine)
-    };
     let browsers = browser.find(
         &std::env::var_os("PATH").unwrap_or_default(),
         jian_server::browser_policy(),
@@ -301,7 +287,6 @@ where
         Backoff::DEFAULT,
         channels,
     );
-    #[cfg(feature = "channel-webhooks")]
     if let Some(url) = &settings.public_url {
         chat.push_through(url.clone());
     }
@@ -319,7 +304,6 @@ where
             &models,
             &events,
             &executor,
-            #[cfg(feature = "machines")]
             &hub,
             browsers
                 .as_ref()
@@ -341,7 +325,6 @@ where
     );
     state.channels = chat;
     let chat = state.channels.clone();
-    #[cfg(feature = "channels")]
     let reconciling = tokio::spawn({
         let (channels, ticking) = (chat.clone(), ticking.clone());
         async move {
@@ -356,10 +339,7 @@ where
             }
         }
     });
-    #[cfg(not(feature = "channels"))]
-    let reconciling = tokio::spawn(async {});
     state.events = events;
-    #[cfg(feature = "machines")]
     {
         state.hub = hub;
     }

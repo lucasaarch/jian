@@ -21,8 +21,7 @@
 //! What a plugin may need from the build is a Cargo capability, never an edition. A plugin that
 //! starts local processes sits behind a feature of its own crate.
 //! The routes and webhooks a plugin declares (`RouteDef`, `WebhookRequest`, `Plugin::routes`,
-//! `Plugin::handle`) exist only with `webhook-routes`; products compose that capability only into
-//! editions that provide externally reachable ingress. Ingress is relay-verified: the Jian relay
+//! `Plugin::handle`) are always there. Ingress is relay-verified: the Jian relay
 //! checks the service's signature and forwards the request (`Verification::Relay`), so a
 //! gateway holds no webhook secret.
 //!
@@ -39,7 +38,6 @@ mod item;
 mod machine;
 mod plugin;
 mod registry;
-#[cfg(feature = "webhook-routes")]
 mod route;
 mod secret;
 mod tool;
@@ -58,7 +56,6 @@ pub use item::{ActionDef, ActionOutcome, ActionRequest, ItemInfo};
 pub use machine::{MACHINE_CHECK_KEY, MachineCommand};
 pub use plugin::{AccountDetails, AccountEdit, AccountSettings, Permission, Plugin, Readiness};
 pub use registry::{MAX_TOOL_NAME_CHARS, PluginRegistry, ResolvedTool, shadows};
-#[cfg(feature = "webhook-routes")]
 pub use route::{HttpMethod, RouteDef, Verification, WebhookRequest};
 pub use secret::Secret;
 pub use tool::ToolDef;

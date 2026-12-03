@@ -5,17 +5,12 @@ edition.workspace = true
 license.workspace = true
 
 [features]
-# Editions are sums of capabilities. Code tests a capability, never an edition; capabilities only
-# add, so enabling two editions produces their union rather than a conflict.
-local-process = ["jian-plugin-echo/local-process"]
-channels = []
-public-artifacts = []
-web-panel = ["dep:include_dir", "dep:mime_guess"]
-# Webhook deliveries the relay verified, handled by each plugin (`Plugin::handle`). The binary
-# that builds the registry turns on each plugin crate's own `webhooks` feature.
-plugin-webhooks = ["jian-plugin-api/webhook-routes"]
-channel-webhooks = ["channels"]
-multi-tenant = []
+# The two editions: a self-hosted gateway (the default) and the Cloud. What both have is always
+# built, and the features only add, so enabling both produces their union rather than a conflict.
+default = ["self-hosted"]
+# Serves the web panel and runs the plugins that stand for a process on the gateway's machine.
+self-hosted = ["jian-plugin-echo/local-process", "dep:include_dir", "dep:mime_guess"]
+cloud = []
 # The gateway harness (`testing`) that this crate's own tests and the tests of `jian-server-bin`, which
 # composes the real plugins and channels, both run on. It is a feature of this crate so its
 # `cfg(feature = ..)` follows this crate's features, whoever includes it.
@@ -26,27 +21,6 @@ test-support = [
     "jian-channel-api/fake",
     "tokio/io-util",
     "tokio/net",
-]
-# Computers that run Jian Remote and connect here.
-machines = ["jian-exec/machines", "jian-runtime/machines"]
-# Editions: a self-hosted gateway and the Cloud.
-default = ["self-hosted"]
-self-hosted = [
-    "local-process",
-    "channels",
-    "public-artifacts",
-    "plugin-webhooks",
-    "channel-webhooks",
-    "machines",
-    "web-panel",
-]
-cloud = [
-    "channels",
-    "public-artifacts",
-    "plugin-webhooks",
-    "channel-webhooks",
-    "machines",
-    "multi-tenant",
 ]
 
 [dependencies]

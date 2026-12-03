@@ -30,15 +30,15 @@ pub struct Settings {
     /// channel's pairing page) points at.
     pub public_url: Option<PublicUrl>,
     /// Whether a skill import may fetch from a private network: true unless the build is
-    /// multi-tenant (the Cloud), where the repository must be on a public address.
+    /// the Cloud, where the repository must be on a public address.
     pub skills_allow_internal: bool,
     /// Where a skill import makes its scratch repository; the system's temporary folder when none.
     pub skills_work_dir: Option<std::path::PathBuf>,
     /// Extra `name=value` settings for the `git` a skill import runs (a mirror, a CA bundle).
     pub skills_git_config: Vec<String>,
     /// Whether an agent's runs may use the gateway's own machine. A choice at start-up, on top
-    /// of the `local-process` capability (see [`Settings::gateway_machine`]), which a build
-    /// without it (the Cloud) never has: there it would be the operator's machine shared by
+    /// of the self-hosted edition (see [`Settings::gateway_machine`]), which the Cloud
+    /// never is: there it would be the operator's machine shared by
     /// every tenant.
     pub local_machine: bool,
     /// How many password tries one reader may make on one public link: every try counts, right
@@ -47,13 +47,12 @@ pub struct Settings {
 }
 
 impl Settings {
-    /// Whether runs may use the gateway's own machine: the start-up choice, in a build that has
-    /// `local-process`. The capability decides in the build, so no flag can turn it on in the
-    /// Cloud. (`LocalExecutor` itself stays compiled: it is a library type other crates and tests
+    /// Whether runs may use the gateway's own machine: the start-up choice, in the self-hosted
+    /// build. The edition decides in the build, so no flag can turn it on in the Cloud. (`LocalExecutor` itself stays compiled: it is a library type other crates and tests
     /// use; only the gateway's use of it is gated.)
     #[must_use]
     pub fn gateway_machine(&self) -> bool {
-        self.local_machine && cfg!(feature = "local-process")
+        self.local_machine && cfg!(feature = "self-hosted")
     }
 }
 
@@ -77,7 +76,7 @@ impl Default for Settings {
                 per_second: 0.5,
             },
             public_url: None,
-            skills_allow_internal: !cfg!(feature = "multi-tenant"),
+            skills_allow_internal: !cfg!(feature = "cloud"),
             skills_work_dir: None,
             skills_git_config: Vec::new(),
             local_machine: true,

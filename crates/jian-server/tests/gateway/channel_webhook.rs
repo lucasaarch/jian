@@ -1,7 +1,6 @@
 //! A channel's shared webhook, with a fake channel that declares one: the channel verifies the
 //! request with only the headers it declared, and what it accepts is queued once per account at
 //! the delivery's address, in the tenants that have one, for that tenant's slot owner.
-#![cfg(feature = "channel-webhooks")]
 
 use std::net::SocketAddr;
 use std::sync::{Arc, Mutex};

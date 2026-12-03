@@ -21,8 +21,8 @@
 //!
 //! # Editions
 //!
-//! Streamable HTTP and command (stdio) are independent transports. HTTP is compiled only with
-//! `mcp-http`; stdio runs a program on the gateway's machine and is compiled only with `mcp-stdio`.
+//! Streamable HTTP is always compiled. Command (stdio) runs a program on the gateway's machine
+//! and is compiled only with `mcp-stdio`.
 //!
 //! This crate does not know the tenant: the host gives a context bound to one account of one
 //! tenant, and the state kept here (sessions, catalogs) is keyed by the account's id.
@@ -30,11 +30,9 @@
 pub mod account;
 pub mod catalog;
 pub mod config;
-#[cfg(feature = "mcp-http")]
 mod connect;
 mod edit;
 pub mod error;
-#[cfg(feature = "mcp-http")]
 pub mod http;
 pub mod names;
 pub mod oauth;
@@ -52,18 +50,14 @@ use jian_plugin_api::{
     AccountContext, AccountDetails, AccountEdit, AccountId, AccountRef, HostError, NewAccount,
     Permission, Plugin, PluginError, Readiness, Secret, ToolDef, ToolError,
 };
-#[cfg(feature = "mcp-http")]
 use jian_plugin_api::{ConnectContext, ConnectFinish, ConnectStart, Started};
 use serde_json::Value;
 
 use crate::catalog::Catalog;
-#[cfg(feature = "mcp-http")]
 use crate::config::Auth;
 use crate::config::ServerConfig;
-#[cfg(any(feature = "mcp-http", feature = "mcp-stdio"))]
 use crate::config::{Credentials, Transport};
 use crate::error::McpError;
-#[cfg(feature = "mcp-http")]
 use crate::http::{Http, Session};
 use crate::rpc::Rpc;
 
@@ -86,7 +80,6 @@ pub const RETRY_AFTER: Duration = Duration::from_secs(30);
 
 /// What the plugin keeps of one account between calls.
 struct AccountState {
-    #[cfg(feature = "mcp-http")]
     session: Mutex<Option<Session>>,
     /// The tools, and the settings they were read with.
     catalog: Mutex<Option<(Value, Catalog)>>,
@@ -103,7 +96,6 @@ impl AccountState {
     #[cfg_attr(not(feature = "mcp-stdio"), allow(unused_variables))]
     fn new(idle: Duration) -> Self {
         Self {
-            #[cfg(feature = "mcp-http")]
             session: Mutex::default(),
             catalog: Mutex::default(),
             failure: Mutex::default(),
@@ -172,10 +164,8 @@ pub fn plugins() -> Vec<Arc<dyn Plugin>> {
 /// What one operation needs of an account, read once.
 struct Prepared {
     config: ServerConfig,
-    #[cfg(any(feature = "mcp-http", feature = "mcp-stdio"))]
     credentials: Credentials,
     state: Arc<AccountState>,
-    #[cfg(feature = "mcp-http")]
     bearer: Option<String>,
 }
 
@@ -208,14 +198,8 @@ impl McpPlugin {
             .clone()
     }
 
-    #[cfg_attr(
-        not(any(feature = "mcp-http", feature = "mcp-stdio")),
-        allow(clippy::unused_async, clippy::unused_async_trait_impl)
-    )]
     async fn prepared<'a>(&self, ctx: &'a AccountContext<'a>) -> Result<Prepared, McpError> {
         let config = ServerConfig::parse(&ctx.account().config)?;
-        #[cfg(any(feature = "mcp-http", feature = "mcp-stdio"))]
-        #[allow(unused_mut)]
         let mut credentials = match ctx.secret().await {
             Ok(secret) => Credentials::read(&secret),
             Err(PluginError::NoSecret) => Credentials::default(),
@@ -223,16 +207,13 @@ impl McpPlugin {
         };
         // The vault holds the other headers; the token an account borrows is added to what is
         // read, and goes nowhere else.
-        #[cfg(any(feature = "mcp-http", feature = "mcp-stdio"))]
         if let Some(token) = ctx.borrowed_token().await? {
             credentials.headers.insert(
                 "Authorization".to_owned(),
                 format!("Bearer {}", token.expose()),
             );
         }
-        #[cfg(feature = "mcp-http")]
         // Signed in with OAuth: the token, renewed first when it has lapsed.
-        #[cfg(feature = "mcp-http")]
         let bearer = if config.auth == Auth::Oauth {
             Some(oauth::bearer(ctx, &mut credentials).await?)
         } else {
@@ -240,10 +221,8 @@ impl McpPlugin {
         };
         Ok(Prepared {
             config,
-            #[cfg(any(feature = "mcp-http", feature = "mcp-stdio"))]
             credentials,
             state: self.state(&ctx.account().id),
-            #[cfg(feature = "mcp-http")]
             bearer,
         })
     }
@@ -284,45 +263,29 @@ impl McpPlugin {
 
 /// The transport an operation runs over.
 enum Link<'a> {
-    #[cfg(feature = "mcp-http")]
     Http(Http<'a>),
     #[cfg(feature = "mcp-stdio")]
     Stdio(stdio::Command<'a>),
-    #[cfg(not(any(feature = "mcp-http", feature = "mcp-stdio")))]
-    Disabled(std::marker::PhantomData<&'a ()>),
 }
 
 impl Rpc for Link<'_> {
-    #[cfg_attr(
-        not(any(feature = "mcp-http", feature = "mcp-stdio")),
-        allow(unused_variables)
-    )]
     fn request<'a>(
         &'a self,
         method: &'a str,
         params: Value,
     ) -> BoxFuture<'a, Result<Value, McpError>> {
         match self {
-            #[cfg(feature = "mcp-http")]
             Self::Http(http) => http.request(method, params),
             #[cfg(feature = "mcp-stdio")]
             Self::Stdio(command) => command.request(method, params),
-            #[cfg(not(any(feature = "mcp-http", feature = "mcp-stdio")))]
-            Self::Disabled(_) => Box::pin(async { Err(McpError::HttpUnavailable) }),
         }
     }
 }
 
-// Only a build with both transports cannot refuse one of them.
-#[cfg_attr(
-    all(feature = "mcp-http", feature = "mcp-stdio"),
-    allow(clippy::unnecessary_wraps)
-)]
-#[cfg_attr(not(feature = "mcp-http"), allow(unused_variables))]
-#[cfg(any(feature = "mcp-http", feature = "mcp-stdio"))]
+// Only a build without the command transport can refuse one.
+#[cfg_attr(feature = "mcp-stdio", allow(clippy::unnecessary_wraps))]
 fn link<'a>(ctx: &'a AccountContext<'a>, prepared: &'a Prepared) -> Result<Link<'a>, McpError> {
     match prepared.config.transport {
-        #[cfg(feature = "mcp-http")]
         Transport::Http => Ok(Link::Http(Http {
             ctx,
             url: prepared.config.url.as_deref().unwrap_or_default(),
@@ -330,8 +293,6 @@ fn link<'a>(ctx: &'a AccountContext<'a>, prepared: &'a Prepared) -> Result<Link<
             bearer: prepared.bearer.clone(),
             session: &prepared.state.session,
         })),
-        #[cfg(not(feature = "mcp-http"))]
-        Transport::Http => Err(McpError::HttpUnavailable),
         #[cfg(feature = "mcp-stdio")]
         Transport::Stdio => Ok(Link::Stdio(stdio::Command {
             slot: &prepared.state.slot,
@@ -341,12 +302,6 @@ fn link<'a>(ctx: &'a AccountContext<'a>, prepared: &'a Prepared) -> Result<Link<
         #[cfg(not(feature = "mcp-stdio"))]
         Transport::Stdio => Err(McpError::StdioUnavailable),
     }
-}
-
-#[cfg(not(any(feature = "mcp-http", feature = "mcp-stdio")))]
-#[allow(clippy::unnecessary_wraps)]
-fn link<'a>(_: &'a AccountContext<'a>, _: &'a Prepared) -> Result<Link<'a>, McpError> {
-    Ok(Link::Disabled(std::marker::PhantomData))
 }
 
 impl Plugin for McpPlugin {
@@ -382,16 +337,12 @@ impl Plugin for McpPlugin {
     }
 
     fn permissions(&self) -> &'static [Permission] {
-        #[cfg(feature = "mcp-http")]
-        let permissions = &[
+        &[
             Permission::Secret,
             Permission::SecretWrite,
             Permission::Http,
             Permission::Accounts,
-        ];
-        #[cfg(not(feature = "mcp-http"))]
-        let permissions = &[Permission::Secret, Permission::SecretWrite];
-        permissions
+        ]
     }
 
     fn service_tools(&self) -> bool {
@@ -471,7 +422,6 @@ impl Plugin for McpPlugin {
         })
     }
 
-    #[cfg(feature = "mcp-http")]
     fn connect_start<'a>(
         &'a self,
         ctx: &'a ConnectContext<'a>,
@@ -480,7 +430,6 @@ impl Plugin for McpPlugin {
         Box::pin(connect::start(ctx, request))
     }
 
-    #[cfg(feature = "mcp-http")]
     fn connect_finish<'a>(
         &'a self,
         ctx: &'a ConnectContext<'a>,

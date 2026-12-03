@@ -2,7 +2,6 @@
 //! thread started from the issue and to no other, and an issue with no thread is told to every
 //! agent that reaches the account. A delivery only ever reaches its own workspace.
 
-#![cfg(feature = "plugin-webhooks")]
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 #![allow(
     clippy::assert_is_empty,

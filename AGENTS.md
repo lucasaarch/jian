@@ -63,6 +63,6 @@ make check                   # the repository's lint and scripts, then rust-chec
 
 ## Traps
 
-- The self-hosted build embeds the web panel (`web-panel`): `crates/jian-server/build.rs` builds
+- The self-hosted build embeds the web panel: `crates/jian-server/build.rs` builds
   it with pnpm, so that build needs Node and the pnpm dependencies.
 - The gateway has no hot reload: `make rust-dev` restarts it on change only with `cargo-watch`.

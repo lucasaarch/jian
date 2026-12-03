@@ -160,10 +160,8 @@ fn caller_address(parts: &Parts) -> String {
 }
 
 /// The caller's address, for routes that have no token to count by.
-#[cfg(feature = "public-artifacts")]
 pub(crate) struct Address(pub String);
 
-#[cfg(feature = "public-artifacts")]
 impl FromRequestParts<AppState> for Address {
     type Rejection = std::convert::Infallible;
 

@@ -137,7 +137,7 @@ async fn names(gateway: &Gateway, token: &str) -> Vec<String> {
         .collect()
 }
 
-// The fake listens on loopback: a gateway without `multi-tenant` reaches it, the Cloud must not.
+// The fake listens on loopback: a gateway without `cloud` reaches it, the Cloud must not.
 #[cfg(not(feature = "cloud"))]
 #[tokio::test]
 async fn a_server_that_answers_is_kept_renamed_and_never_shows_its_headers() {

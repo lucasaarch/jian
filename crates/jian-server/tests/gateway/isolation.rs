@@ -74,16 +74,16 @@ fn is_a_test_here(name: &str) -> bool {
         || PEOPLE_FILE.contains(&declared)
 }
 
-#[cfg(feature = "web-panel")]
+#[cfg(feature = "self-hosted")]
 const PANEL_TEST: &str = "the_panel_is_the_same_public_files_for_every_caller";
 
 /// Every route the router serves, and the test here that shows tenant B cannot use it on A's
 /// data. Keyed by method and path; `jian_server::ROUTES` is the list it must match.
 const ROUTE_TESTS: &[(&str, &str)] = &[
     ("GET /health", "health_reports_status_and_database_only"),
-    #[cfg(feature = "web-panel")]
+    #[cfg(feature = "self-hosted")]
     ("GET /", PANEL_TEST),
-    #[cfg(feature = "web-panel")]
+    #[cfg(feature = "self-hosted")]
     ("GET /assets/{*path}", PANEL_TEST),
     (
         "GET /v1/artifact-frame.html",
@@ -140,19 +140,12 @@ const ROUTE_TESTS: &[(&str, &str)] = &[
     ),
     ("POST /v1/plugins/{plugin}/threads", ITEMS_THREAD_TEST),
     ("GET /v1/plugins/{plugin}/threads", ITEMS_THREAD_TEST),
-    #[cfg(feature = "channels")]
     ("POST /v1/agents/{id}/channels", CHANNELS_TEST),
-    #[cfg(feature = "channels")]
     ("GET /v1/agents/{id}/channels", CHANNELS_TEST),
-    #[cfg(feature = "channels")]
     ("GET /v1/channels/{id}", CHANNELS_TEST),
-    #[cfg(feature = "channels")]
     ("POST /v1/channels/{id}/pairing", CHANNELS_TEST),
-    #[cfg(feature = "channels")]
     ("POST /v1/channels/{id}/connect", CONNECT_TEST),
-    #[cfg(feature = "channels")]
     ("GET /v1/public/channel-callback/{kind}", CONNECT_TEST),
-    #[cfg(feature = "channels")]
     ("POST /v1/channels/{id}/disconnect", CHANNELS_TEST),
     ("GET /v1/agents/{id}/people", PEOPLE_TEST),
     ("POST /v1/agents/{id}/people", PEOPLE_TEST),
@@ -176,12 +169,10 @@ const ROUTE_TESTS: &[(&str, &str)] = &[
         "POST /v1/agents/{id}/identity-requests/{request}/decline",
         PEOPLE_TEST,
     ),
-    #[cfg(feature = "channel-webhooks")]
     (
         "POST /v1/public/channels/{tenant}/{account}/webhook",
         CHANNEL_PUSH_TEST,
     ),
-    #[cfg(feature = "channel-webhooks")]
     ("POST /v1/public/channel-events/{kind}", CHANNEL_EVENTS_TEST),
     ("POST /v1/plugins/{plugin}/accounts", PLUGIN_ACCOUNT_TEST),
     ("GET /v1/skills", SKILLS_TEST),
@@ -192,7 +183,6 @@ const ROUTE_TESTS: &[(&str, &str)] = &[
     ("PATCH /v1/skills/{name}", SKILLS_TEST),
     ("DELETE /v1/skills/{name}", SKILLS_TEST),
     ("GET /v1/skills/{name}/versions", SKILLS_TEST),
-    #[cfg(feature = "machines")]
     (
         "PUT /v1/threads/{id}/agents/{agent_id}/machine",
         THREAD_MACHINE_TEST,
@@ -236,16 +226,11 @@ const ROUTE_TESTS: &[(&str, &str)] = &[
     ("POST /v1/artifacts/{id}/duplicate", ARTIFACTS_TEST),
     ("GET /v1/artifacts/{id}/share", SHARING_TEST),
     ("PUT /v1/artifacts/{id}/share", SHARING_TEST),
-    #[cfg(feature = "public-artifacts")]
     ("PUT /v1/artifacts/{id}/password", SHARING_TEST),
-    #[cfg(feature = "public-artifacts")]
     ("POST /v1/artifacts/{id}/link", SHARING_TEST),
     ("GET /v1/artifacts/{id}/export", EXPORT_TEST),
-    #[cfg(feature = "public-artifacts")]
     ("GET /v1/public/artifacts/{token}", SHARING_TEST),
-    #[cfg(feature = "public-artifacts")]
     ("GET /v1/public/artifacts/{token}/export", EXPORT_TEST),
-    #[cfg(feature = "public-artifacts")]
     ("POST /v1/public/artifacts/{token}/unlock", SHARING_TEST),
     ("GET /v1/artifact-folders", ARTIFACTS_TEST),
     ("POST /v1/artifact-folders", ARTIFACTS_TEST),
@@ -329,7 +314,6 @@ const ROUTE_TESTS: &[(&str, &str)] = &[
         "POST /v1/threads/{id}/subagents/{child_id}/stop",
         SUBAGENTS_TEST,
     ),
-    #[cfg(feature = "machines")]
     (
         "GET /v1/machines/connect",
         "a_worker_of_one_tenant_neither_gets_nor_answers_the_others_tasks",
@@ -357,7 +341,6 @@ const MEMORIES_TEST: &str = "memories_and_projects_of_the_other_tenant_are_out_o
 /// The test that shows tenant B reads and changes no model of tenant A's agents.
 /// The test that shows tenant B does not say where an agent of tenant A works, nor on a machine of
 /// its own.
-#[cfg(feature = "machines")]
 const THREAD_MACHINE_TEST: &str =
     "where_an_agent_works_is_said_alone_with_it_and_is_out_of_reach_of_another_tenant";
 const AGENT_MODEL_TEST: &str = "an_agents_model_is_out_of_reach_of_another_tenant";
@@ -378,17 +361,13 @@ const ITEMS_THREAD_TEST: &str =
 /// The test that shows tenant B finds none of tenant A's agents' chat accounts, and that a
 /// member who is not the agent's manager cannot pair or disconnect one.
 /// The test that shows a push needs the channel's secret and never crosses to another workspace.
-#[cfg(feature = "channel-webhooks")]
 const CHANNEL_PUSH_TEST: &str =
     "a_push_enters_only_with_the_channels_secret_and_only_in_its_own_workspace";
-#[cfg(feature = "channels")]
 const CHANNELS_TEST: &str = "a_channel_account_is_the_workspaces_own_and_paired_from_its_home";
 /// The test that shows a connect flow installs an account and its session only in its tenant.
-#[cfg(feature = "channels")]
 const CONNECT_TEST: &str = "connect_installs_an_account_and_keeps_its_session_in_its_tenant";
 /// The test that shows a delivery to a channel's shared webhook is queued only for the tenants
 /// that have an account at its address.
-#[cfg(feature = "channel-webhooks")]
 const CHANNEL_EVENTS_TEST: &str = "channel_events_are_queued_only_for_the_tenants_at_that_address";
 /// The test that shows another workspace, another agent and a member who only sees the agent
 /// reach none of its people or identity requests.
@@ -561,7 +540,7 @@ async fn every_route_request_and_topic_has_an_isolation_test() {
     gateway.stop().await;
 }
 
-#[cfg(feature = "web-panel")]
+#[cfg(feature = "self-hosted")]
 #[tokio::test]
 async fn the_panel_is_the_same_public_files_for_every_caller() {
     let (gateway, tenants) = start().await;

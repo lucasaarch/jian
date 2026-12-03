@@ -160,10 +160,7 @@ impl Runner<'_> {
         };
         let coming = context.messages[newest..].iter().map(|row| row.text.len());
         let full = session.fullness(coming.sum(), self.point());
-        #[cfg(feature = "machines")]
         let places = self.places().await;
-        #[cfg(not(feature = "machines"))]
-        let places = None;
         session.open(turn_context(
             run,
             objective.as_ref(),

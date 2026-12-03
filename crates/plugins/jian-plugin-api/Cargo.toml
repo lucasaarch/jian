@@ -4,10 +4,6 @@ version.workspace = true
 edition.workspace = true
 license.workspace = true
 
-[features]
-# Only plugins enabled for webhook ingress need to declare or handle routes.
-webhook-routes = []
-
 [dependencies]
 futures-util.workspace = true
 serde_json.workspace = true

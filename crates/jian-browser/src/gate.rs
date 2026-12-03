@@ -11,9 +11,9 @@ use crate::BrowserError;
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum NetworkPolicy {
     /// Anything: the owner's own gateway, where a page on `localhost` or the LAN is the common
-    /// case (the `multi-tenant` capability is off).
+    /// case (not the Cloud).
     AnyNetwork,
-    /// Public addresses only (the `multi-tenant` capability): not loopback, private, link-local,
+    /// Public addresses only (the Cloud): not loopback, private, link-local,
     /// the metadata address, nor any other range [`jian_core::is_internal`] names. Applies to
     /// the page, to every redirect and to every subresource.
     PublicOnly,

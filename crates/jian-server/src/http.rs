@@ -7,7 +7,7 @@
 pub(crate) mod auth;
 pub(crate) mod guard;
 pub(crate) mod listener;
-#[cfg(feature = "web-panel")]
+#[cfg(feature = "self-hosted")]
 pub(crate) mod panel;
 pub(crate) mod public_url;
 pub(crate) mod rate;
@@ -17,12 +17,10 @@ pub(crate) mod shared;
 
 pub(crate) use router::MAX_SMALL_BODY;
 
-#[cfg(feature = "public-artifacts")]
 use std::time::Duration;
 
 use axum::extract::{DefaultBodyLimit, State};
 use axum::http::StatusCode;
-#[cfg(feature = "public-artifacts")]
 use axum::http::header::RETRY_AFTER;
 use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
@@ -33,7 +31,6 @@ use jian_store::{StoreError, Subject, TenantCtx, TenantId};
 
 use crate::AppState;
 use crate::http::auth::Principal;
-#[cfg(feature = "public-artifacts")]
 use crate::http::rate::{Limit, Verdict};
 
 /// A refusal, ready to send. Boxed so that `Result<_, Refusal>` stays small: a [`Response`] is
@@ -114,7 +111,6 @@ pub(crate) fn store_failure(error: &StoreError) -> Refusal {
 }
 
 /// 429, with how long to wait.
-#[cfg(feature = "public-artifacts")]
 pub(crate) fn too_many(wait: Duration) -> Refusal {
     let mut response = refuse(
         StatusCode::TOO_MANY_REQUESTS,
@@ -129,7 +125,6 @@ pub(crate) fn too_many(wait: Duration) -> Refusal {
 }
 
 /// Spends one unit of `key`, or answers 429.
-#[cfg(feature = "public-artifacts")]
 pub(crate) async fn throttle(app: &AppState, key: &str, limit: Limit) -> Result<(), Refusal> {
     match app.limiter.take(key, limit).await {
         Verdict::Allowed => Ok(()),

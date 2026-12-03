@@ -4,10 +4,6 @@ version.workspace = true
 edition.workspace = true
 license.workspace = true
 
-[features]
-# A run may be moved to another machine than the gateway's own.
-machines = ["jian-exec/machines"]
-
 [dependencies]
 futures-util.workspace = true
 jian-core.workspace = true

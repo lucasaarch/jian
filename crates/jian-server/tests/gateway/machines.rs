@@ -125,7 +125,7 @@ async fn where_an_agent_works_is_said_alone_with_it_and_is_out_of_reach_of_anoth
     let (status, _) = put(&path(&mine.thread), &a.session, gateways).await;
     assert_eq!(
         status,
-        if cfg!(feature = "local-process") {
+        if cfg!(feature = "self-hosted") {
             204
         } else {
             400
@@ -182,7 +182,7 @@ async fn a_run_sees_what_is_on_and_moves_its_own_conversation_there() {
         &gateway.state.settings,
         work.path(),
     );
-    let own = usize::from(cfg!(feature = "local-process"));
+    let own = usize::from(cfg!(feature = "self-hosted"));
     let places = async |scope: &Scope| executor.places(scope).await;
 
     // Off, a machine is none to work on; but that there is one is known, on or off.
@@ -310,7 +310,7 @@ async fn the_gateways_own_machine_runs_only_where_the_deploy_allows_it() {
         work.path(),
     );
     let folder = work.path().join(a.id.as_str()).join(agent.as_str());
-    if cfg!(feature = "local-process") {
+    if cfg!(feature = "self-hosted") {
         let machine = allowed
             .open(&scope(&gateway, a, &agent).await)
             .await

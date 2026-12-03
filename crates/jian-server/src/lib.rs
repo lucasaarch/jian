@@ -90,11 +90,9 @@ pub use channels::intake::{
     CHANNEL_MESSAGE_EVENT, CHANNEL_UNKNOWN_SENDER_EVENT, Intake, ReplyError, receive, reply,
 };
 pub use channels::outbound;
-#[cfg(feature = "channel-webhooks")]
 pub use channels::webhook::{CHANNEL_WEBHOOK_KIND, ChannelWebhookHandler};
 pub use connectors::plugin_host::ServerHost;
 pub use connectors::plugin_tools::Plugins;
-#[cfg(feature = "plugin-webhooks")]
 pub use connectors::plugin_webhook::{
     DeliverError, Delivered, Delivery, MAX_DELIVERY_BODY, PLUGIN_WEBHOOK_KIND,
     PluginWebhookHandler, deliver,
@@ -113,9 +111,7 @@ pub use jobs::{JobContext, JobError, JobHandler, JobOptions, JobRegistry, JobReq
 pub use llm::access::{LlmAccess, PendingLogins};
 pub use llm::account_models::AccountModels;
 pub use machines::browser_tools::{BrowserRenderer, browser_policy, browser_tools};
-#[cfg(feature = "machines")]
 pub use machines::exec::AgentMachines;
-#[cfg(feature = "machines")]
 pub use machines::hub::{DispatchError, HubCommand, MachineHub};
 pub use people::tools::{TELL_CREATOR, people_tools, stranger_tools};
 pub use runs::auto_continue::MAX_IDLE_CONTINUATIONS;
@@ -134,7 +130,6 @@ pub use slots::{DrainReport, NoRunQueue, RunRequeue, SlotKeeper, SlotOwnership};
 pub struct AppState {
     /// The database. The binary keeps its own `Arc` to close it after the server stops.
     pub db: Arc<Database>,
-    #[cfg(feature = "machines")]
     /// The machines connected here.
     pub hub: MachineHub,
     /// Where changes are published for clients.
@@ -181,7 +176,6 @@ impl AppState {
             ),
             db,
             slots,
-            #[cfg(feature = "machines")]
             hub: MachineHub::new(),
             events: Arc::new(MemoryEventBus::new()),
             limiter: Arc::new(MemoryRateLimiter::new(SystemClock::new())),

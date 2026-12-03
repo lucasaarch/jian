@@ -1,6 +1,5 @@
 //! What a webhook is worth and what it tells an agent: the signature, the notice with none of a
 //! stranger's words in it, and the review brief.
-#![cfg(feature = "webhooks")]
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use jian_plugin_github::review::request;

@@ -1,9 +1,5 @@
 //! An artifact's public link: whether it opens to anyone, its password, and a new link.
 //!
-//! The external link needs the gateway to be reachable from outside, so it is compiled only with
-//! `public-artifacts`: the password and new-link routes, the link in the share view and the
-//! `external` visibility are not there without it (the desktop app has no address to give).
-//!
 //! Whoever is signed in to the home reads how an artifact is shared, copies its link and changes
 //! it. The token is in the answer of the share route and nowhere else: no event, list or log has
 //! it, and neither has the password.
@@ -11,10 +7,8 @@
 use axum::Json;
 use axum::extract::{Path, State};
 use axum::http::StatusCode;
-#[cfg(feature = "public-artifacts")]
 use jian_protocol::artifacts::SetArtifactPasswordRequest;
 use jian_protocol::artifacts::{ArtifactShareView, ShareArtifactRequest};
-#[cfg(feature = "public-artifacts")]
 use jian_store::hash_artifact_password;
 use jian_store::{Artifact, ArtifactActor, ArtifactId, ArtifactVisibility};
 
@@ -25,7 +19,6 @@ use crate::http::shared::failure;
 use crate::http::{Refusal, not_found, refuse, require_owner, tenant_ctx};
 
 /// Where a link is opened on this gateway.
-#[cfg(feature = "public-artifacts")]
 pub(crate) fn link_path(token: &str) -> String {
     format!("/v1/public/artifacts/{token}")
 }
@@ -43,11 +36,8 @@ async fn share_view(
         .await
         .map_err(|e| failure(&e))?
         .ok_or_else(|| not_found("artifact"))?;
-    #[cfg(feature = "public-artifacts")]
     let url = share.token.as_ref().map(|token| link_path(token.expose()));
     // No address to give: the field is there for the panel's types, and never has a link.
-    #[cfg(not(feature = "public-artifacts"))]
-    let url = None;
     Ok(Json(ArtifactShareView {
         artifact: artifact_view(artifact),
         visibility: share.visibility.as_str().to_owned(),
@@ -92,16 +82,6 @@ pub(crate) async fn set(
             "visibility is owner or external",
         ));
     };
-    #[cfg(not(feature = "public-artifacts"))]
-    {
-        if level == ArtifactVisibility::External {
-            return Err(refuse(
-                StatusCode::BAD_REQUEST,
-                "invalid_input",
-                "this gateway has no public URL, so an artifact cannot be shared by external link",
-            ));
-        }
-    }
     let artifact = app
         .db
         .set_artifact_visibility(&ctx, actor, &id, level)
@@ -114,7 +94,6 @@ pub(crate) async fn set(
 
 /// `PUT /v1/artifacts/{id}/password`: sets, changes or (with `null`) removes the password of an
 /// external link. It ends every pass already given.
-#[cfg(feature = "public-artifacts")]
 pub(crate) async fn password(
     State(app): State<AppState>,
     principal: Principal,
@@ -143,7 +122,6 @@ pub(crate) async fn password(
 }
 
 /// `POST /v1/artifacts/{id}/link`: a new link; the old one is a 404 from now on.
-#[cfg(feature = "public-artifacts")]
 pub(crate) async fn rotate(
     State(app): State<AppState>,
     principal: Principal,

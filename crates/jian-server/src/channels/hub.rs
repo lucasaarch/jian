@@ -97,9 +97,8 @@ pub(crate) struct Inner {
     registry: RwLock<ChannelRegistry>,
     pub(crate) running: Mutex<HashMap<Key, Arc<Live>>>,
     pub(crate) stranger_limits: Mutex<StrangerLimits>,
-    /// Where a provider that can push is told to push. Only a build that can be reached from
-    /// outside (`channel-webhooks`) has one; any other, or a gateway with no address, polls.
-    #[cfg(feature = "channel-webhooks")]
+    /// Where a provider that can push is told to push. A gateway with no address
+    /// polls.
     public_url: Mutex<Option<crate::PublicUrl>>,
 }
 
@@ -135,7 +134,6 @@ impl ChannelHub {
                 registry: RwLock::new(registry),
                 running: Mutex::default(),
                 stranger_limits: Mutex::default(),
-                #[cfg(feature = "channel-webhooks")]
                 public_url: Mutex::new(None),
             }),
         }
@@ -174,7 +172,6 @@ impl ChannelHub {
             return Err(HubError::NotServed);
         }
         let channel = self.open(&account.provider, self.session(ctx, account))?;
-        #[cfg(feature = "channel-webhooks")]
         if let Some(url) = locked(&self.inner.public_url)
             .as_ref()
             .and_then(|base| base.channel_webhook(ctx.id().as_str(), account.id.as_str()))

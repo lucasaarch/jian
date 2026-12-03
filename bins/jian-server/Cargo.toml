@@ -11,45 +11,11 @@ path = "src/main.rs"
 doc = false
 
 [features]
-# What this build is: an edition, which is only a sum of capabilities (see `jian-server`'s
-# features). The Cloud is `--no-default-features --features cloud`.
+# What this build is: an edition (see `jian-server`'s features). The Cloud is
+# `--no-default-features --features cloud`. Capabilities both editions have are not features.
 default = ["self-hosted"]
-self-hosted = [
-    "jian-server/self-hosted",
-    "mcp-http",
-    "mcp-stdio",
-    "channels",
-    "public-artifacts",
-    "plugin-webhooks",
-    "channel-webhooks",
-    "machines",
-]
-cloud = [
-    "jian-server/cloud",
-    "mcp-http",
-    "channels",
-    "public-artifacts",
-    "plugin-webhooks",
-    "channel-webhooks",
-    "machines",
-]
-public-artifacts = ["jian-server/public-artifacts"]
-plugin-webhooks = [
-    "jian-server/plugin-webhooks",
-    "jian-plugin-github/webhooks",
-    "jian-plugin-linear/webhooks",
-]
-channel-webhooks = ["jian-server/channel-webhooks"]
-machines = ["jian-server/machines"]
-channels = [
-    "jian-server/channels",
-    "dep:jian-channel-discord",
-    "dep:jian-channel-slack",
-    "dep:jian-channel-telegram",
-    "dep:jian-channel-whatsapp",
-]
-mcp-http = ["jian-plugin-mcp/mcp-http"]
-mcp-stdio = ["jian-server/local-process", "jian-plugin-mcp/mcp-stdio"]
+self-hosted = ["jian-server/self-hosted", "jian-plugin-mcp/mcp-stdio"]
+cloud = ["jian-server/cloud"]
 
 [dependencies]
 axum.workspace = true
@@ -61,10 +27,10 @@ futures-util.workspace = true
 jian-browser.workspace = true
 jian-exec.workspace = true
 jian-channel-api.workspace = true
-jian-channel-discord = { workspace = true, optional = true }
-jian-channel-slack = { workspace = true, optional = true }
-jian-channel-telegram = { workspace = true, optional = true }
-jian-channel-whatsapp = { workspace = true, optional = true }
+jian-channel-discord.workspace = true
+jian-channel-slack.workspace = true
+jian-channel-telegram.workspace = true
+jian-channel-whatsapp.workspace = true
 jian-import.workspace = true
 jian-plugin-api.workspace = true
 jian-plugin-github.workspace = true

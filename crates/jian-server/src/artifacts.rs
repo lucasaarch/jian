@@ -10,9 +10,7 @@ pub(crate) mod export;
 pub(crate) mod folders;
 pub(crate) mod frame;
 pub(crate) mod office;
-#[cfg(feature = "public-artifacts")]
 pub(crate) mod pass;
-#[cfg(feature = "public-artifacts")]
 pub(crate) mod public;
 pub(crate) mod share;
 
@@ -410,9 +408,8 @@ pub(crate) fn routes() -> Router<AppState> {
         )
         .route("/v1/artifacts/{id}/export", routing::get(export::export))
         .layer(DefaultBodyLimit::max(MAX_ARTIFACT_BODY));
-    let router = small.merge(sources);
-    #[cfg(feature = "public-artifacts")]
-    let router = router
+    small
+        .merge(sources)
         .route("/v1/artifacts/{id}/password", routing::put(share::password))
         .route("/v1/artifacts/{id}/link", routing::post(share::rotate))
         .route("/v1/public/artifacts/{token}", routing::get(public::get))
@@ -423,6 +420,5 @@ pub(crate) fn routes() -> Router<AppState> {
         .route(
             "/v1/public/artifacts/{token}/export",
             routing::get(export::export_public),
-        );
-    router
+        )
 }

@@ -78,28 +78,20 @@ member and no invitation. In the Cloud, who a person is lives in the control pla
 the store for a session of their home (`js_`, it expires) and ends every session of a home when
 it must. A session acts as the owner, like the owner token.
 
-## Cargo capabilities
+## Editions
 
-`jian-server` profiles compose capabilities; `public-url` is configuration, not a Cargo feature. The
-local profile includes `mcp-http` and `mcp-stdio`, but not channels, public artifact links, the
-GitHub App, or webhook ingress. Server profiles add these
-capabilities explicitly:
+There are two editions, `self-hosted` (the default) and `cloud`. Channels, public artifact links,
+webhook ingress, machines and MCP over HTTP are in both, so they are not Cargo features.
+`public-url` is configuration, not a Cargo feature: it supplies the canonical external address for
+links and callbacks.
 
-| Profile | Capabilities |
+| Edition | Adds |
 | --- | --- |
-| `local` | `mcp-http`, `mcp-stdio`, `local-process` |
-| `self-hosted` | `local` plus `channels`, `public-artifacts`, `plugin-webhooks`, `channel-webhooks`, `machines` |
-| `cloud` | Server capabilities except `mcp-stdio` and `local-process`; adds `multi-tenant` |
-
-`plugin-webhooks` lets a plugin handle deliveries the relay verified (the `plugin.webhook` job); it
-opens no HTTP route. `channels` controls channel providers and their authenticated routes; `channel-webhooks`
-independently adds inbound HTTP delivery (a channel's per-account push and its shared webhook). `mcp-http` is outbound MCP
-Streamable HTTP, while `mcp-stdio` runs a command on the gateway machine. The `--public-url`
-setting supplies a canonical external address to whichever enabled capability needs links or
-callbacks; it does not enable those capabilities.
+| `self-hosted` | `mcp-stdio` (runs a command on the gateway machine), a local process, the web panel |
+| `cloud` | Many tenants on one gateway; leaves out stdio, the local process and the web panel |
 
 This reference describes the self-hosted profile unless a route or flag is identified as
-capability-gated.
+edition-specific.
 
 ## Import from the old Jian
 

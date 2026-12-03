@@ -12,7 +12,6 @@ use crate::host::AccountContext;
 use crate::host::ItemRef;
 use crate::item::{ActionDef, ActionOutcome, ActionRequest, ItemInfo};
 use crate::machine::MachineCommand;
-#[cfg(feature = "webhook-routes")]
 use crate::route::{RouteDef, WebhookRequest};
 use crate::secret::Secret;
 use crate::tool::ToolDef;
@@ -112,9 +111,7 @@ pub trait Plugin: Send + Sync {
     /// What it may ask of Jian. Nothing outside this list is open to it.
     fn permissions(&self) -> &'static [Permission];
 
-    /// The routes and webhooks it answers. Only declared here: the server mounts them. Only with
-    /// `webhook-routes`.
-    #[cfg(feature = "webhook-routes")]
+    /// The routes and webhooks it answers. Only declared here: the server mounts them.
     fn routes(&self) -> &'static [RouteDef] {
         &[]
     }
@@ -155,8 +152,7 @@ pub trait Plugin: Send + Sync {
 
     /// A request to one of its [`routes`](Self::routes), already verified as the route says. It
     /// turns what the service said into events for the agents (through
-    /// [`AccountContext::emit`]). The default answers nothing. Only with `webhook-routes`.
-    #[cfg(feature = "webhook-routes")]
+    /// [`AccountContext::emit`]). The default answers nothing.
     fn handle<'a>(
         &'a self,
         _ctx: &'a AccountContext<'a>,
@@ -186,15 +182,12 @@ pub trait Plugin: Send + Sync {
     }
 
     /// The service's own id for the account a relay-verified request is for (matched against the
-    /// account config key `externalId`). The default knows none. Only with `webhook-routes`.
-    #[cfg(feature = "webhook-routes")]
+    /// account config key `externalId`). The default knows none.
     fn external_id(&self, _request: &WebhookRequest) -> Option<String> {
         None
     }
 
-    /// The service's id for this delivery, so a repeat counts once. The default knows none. Only
-    /// with `webhook-routes`.
-    #[cfg(feature = "webhook-routes")]
+    /// The service's id for this delivery, so a repeat counts once. The default knows none.
     fn delivery_id(&self, _request: &WebhookRequest) -> Option<String> {
         None
     }

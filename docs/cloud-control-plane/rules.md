@@ -2,6 +2,7 @@
 
 ## Global Constraints
 
+- Capabilities common to both editions are not Cargo features; only `self-hosted` and `cloud` are.
 - Rust 1.99.1 is pinned. Rules in `AGENTS.md`, `crates/AGENTS.md`, `crates/CLAUDE.md`: modules near 400 lines; `foo.rs` beside `foo/`, never `mod.rs`; `///` on every `pub` item; no `unwrap`/`expect`/`panic!` outside tests; one `thiserror` enum per crate; `anyhow` only in `bins/`; libraries never read the environment; secrets only through the vault and `jian_store::secrets::Secret`, never logged.
 - **Standard gate** (every task ends with it, on the crates the task touched, plus the workspace check):
   - `cargo nextest run --locked -p <crates>` (the default profile: it leaves out the slow tests listed in `.config/nextest.toml`; a task that wrote or changed one of them runs it with `--profile ci`)

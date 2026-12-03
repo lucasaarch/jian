@@ -2,7 +2,7 @@
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
-#[cfg(not(feature = "mcp-stdio"))]
+#[cfg(not(feature = "self-hosted"))]
 use jian_plugin_api::{HostError, PluginError};
 use jian_server_bin::plugins::builtin_plugins;
 use serde_json::json;
@@ -21,9 +21,9 @@ fn no_built_in_plugin_is_rejected() {
     assert_eq!(builtin_plugins().rejected(), &[] as &[(String, String)]);
 }
 
-/// A command server runs a program on the gateway's machine, which only the editions with the
-/// `mcp-stdio` capability have.
-#[cfg(not(feature = "mcp-stdio"))]
+/// A command server runs a program on the gateway's machine, which only the self-hosted
+/// edition has.
+#[cfg(not(feature = "self-hosted"))]
 #[test]
 fn a_build_without_the_command_transport_refuses_a_command_server() {
     let registry = builtin_plugins();
@@ -40,7 +40,7 @@ fn a_build_without_the_command_transport_refuses_a_command_server() {
     );
 }
 
-#[cfg(feature = "mcp-stdio")]
+#[cfg(feature = "self-hosted")]
 #[test]
 fn a_build_with_the_command_transport_takes_a_command_server() {
     let registry = builtin_plugins();

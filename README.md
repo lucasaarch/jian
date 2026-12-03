@@ -16,11 +16,11 @@ gateway of the 1.x releases is gone from the repository; its history stays in
 
 ## Editions
 
-One binary, built two ways. An edition is only a sum of capabilities (the features of
-`jian-server`):
+One binary, built two ways (the `self-hosted` and `cloud` features of `jian-server`). Channels,
+webhooks, machines, public artifact links and MCP over HTTP are in both:
 
-- **Self-hosted** (the default build): channels, webhooks, MCP over HTTP and stdio, machines, and
-  the web panel embedded in the binary.
+- **Self-hosted** (the default build): adds MCP over stdio, a local process on the gateway's
+  machine, and the web panel embedded in the binary.
 - **Cloud** (`--no-default-features --features cloud`): no local process, and private addresses are
   refused.
 

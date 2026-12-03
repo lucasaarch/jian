@@ -10,7 +10,6 @@ use std::time::Instant;
 
 use futures_util::future::BoxFuture;
 use jian_exec::{ExecError, Executor, Machine, Scope};
-#[cfg(feature = "machines")]
 use jian_exec::{Place, PlaceKind};
 use jian_llm::{Part, TextBlock, ToolSpec};
 use jian_skills::RunSkills;
@@ -158,19 +157,16 @@ impl MachineSlot {
         Ok(machine)
     }
 
-    #[cfg(feature = "machines")]
     /// Whether there is more than one machine to work on, on or not.
     pub async fn several(&self) -> bool {
         self.executor.several(&self.scope).await
     }
 
-    #[cfg(feature = "machines")]
     /// The places the run may work on now.
     pub async fn places(&self) -> Vec<Place> {
         self.executor.places(&self.scope).await
     }
 
-    #[cfg(feature = "machines")]
     /// Moves the run, and its conversation, to the place `id`. What was read and what was started
     /// on the other is not here.
     pub(crate) async fn use_place(&self, id: &str) -> Result<(), ExecError> {
@@ -205,19 +201,10 @@ impl MachineSlot {
     /// does. Before one is awake, a place the executor calls connected is woken now so that what
     /// opens decides: the person can change where the conversation works between the read of
     /// the places and the open, and waking a connected machine costs nothing. In doubt, it counts.
-    #[cfg_attr(
-        not(feature = "machines"),
-        allow(
-            clippy::unused_async,
-            clippy::unused_async_trait_impl,
-            reason = "only the gateway's own machine exists, and nothing is asked"
-        )
-    )]
     pub(crate) async fn counted(&self) -> bool {
         if let Some(counted) = self.counted.lock().ok().and_then(|known| *known) {
             return counted;
         }
-        #[cfg(feature = "machines")]
         if self.looks_connected().await {
             return match self.get().await {
                 Ok(machine) => machine.counts(),
@@ -227,7 +214,6 @@ impl MachineSlot {
         true
     }
 
-    #[cfg(feature = "machines")]
     async fn looks_connected(&self) -> bool {
         self.places()
             .await
