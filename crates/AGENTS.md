@@ -17,10 +17,11 @@ A test that takes over ~20 s on its own joins that list, with its time.
 
 - A crate talks to another only through its public types and traits. `jian-core` does no IO: no
   files, network, clock, environment or process. It takes what it needs through traits.
-- Binaries wire; libraries do not. A `bins/` crate reads the environment and arguments, builds
-  each library's typed config struct and passes it in. A library never reads configuration from
-  the environment. The one exception is `jian-remote` handing the machine's own environment
-  (`PATH`, `DISPLAY`, git variables) on to the commands and tools it runs for the user.
+- Binaries wire; libraries do not. Server binaries read their configuration from the environment,
+  build each library's typed config struct and pass it in; they do not accept command-line
+  arguments. `jian-remote` is a CLI and reads arguments. A library never reads configuration from
+  the environment. `jian-remote` hands the machine's own environment (`PATH`, `DISPLAY`, git
+  variables) on to the commands and tools it runs for the user.
 - A home (a tenant) has one person, its owner. The gateway knows tenants and tokens (`owner`,
   `session`, `machine`, `device`), never accounts, members, roles or invitations: who a person is
   lives in the Cloud's control plane. Nothing is scoped to one person, so do not add per-person

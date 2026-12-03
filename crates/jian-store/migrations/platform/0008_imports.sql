@@ -1,7 +1,7 @@
 -- What the import of the old Node Jian has done for each tenant, one row per domain (the
 -- owner, the secrets, the machines, the phones). It is in `platform` and not in the tenant's
--- schema so the marker survives whatever the import does to the tenant, and so `jian import
--- status` reads one place.
+-- schema so the marker survives whatever the import does to the tenant and the gateway's import
+-- report can read one place.
 --
 --   running  a run started and has not said how it ended; after a crash this is what is left, and
 --            the next run takes the domain again;

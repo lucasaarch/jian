@@ -1,57 +1,35 @@
-//! Slack app credentials, kept out of `--help` and the process's debug output.
+//! Slack app credentials, kept out of logs and the process's debug output.
 
-use clap::Args;
 use jian_server::PublicUrl;
 
-#[derive(Args, Clone, Default)]
+#[derive(Clone, Default)]
 pub struct SlackFlags {
     /// OAuth client id of the Slack app.
-    #[arg(
-        long = "slack-client-id",
-        id = "slack_client_id",
-        env = "JIAN_SLACK_CLIENT_ID",
-        global = true
-    )]
     client_id: Option<String>,
 
     /// OAuth client secret of the Slack app.
-    #[arg(
-        long = "slack-client-secret",
-        id = "slack_client_secret",
-        env = "JIAN_SLACK_CLIENT_SECRET",
-        hide_env_values = true,
-        global = true
-    )]
     client_secret: Option<String>,
 
     /// Signing secret for Events API requests.
-    #[arg(
-        long = "slack-signing-secret",
-        env = "JIAN_SLACK_SIGNING_SECRET",
-        hide_env_values = true,
-        global = true
-    )]
     signing_secret: Option<String>,
 
     /// App-level token with `connections:write` for Socket Mode.
-    #[arg(
-        long = "slack-app-token",
-        env = "JIAN_SLACK_APP_TOKEN",
-        hide_env_values = true,
-        global = true
-    )]
     app_token: Option<String>,
 
     /// OAuth callback URI, when this gateway is not reached through `JIAN_PUBLIC_URL`.
-    #[arg(
-        long = "slack-redirect-uri",
-        env = "JIAN_SLACK_REDIRECT_URI",
-        global = true
-    )]
     redirect_uri: Option<String>,
 }
 
 impl SlackFlags {
+    pub fn from_env() -> anyhow::Result<Self> {
+        Ok(Self {
+            client_id: crate::environment::optional_string("JIAN_SLACK_CLIENT_ID")?,
+            client_secret: crate::environment::optional_string("JIAN_SLACK_CLIENT_SECRET")?,
+            signing_secret: crate::environment::optional_string("JIAN_SLACK_SIGNING_SECRET")?,
+            app_token: crate::environment::optional_string("JIAN_SLACK_APP_TOKEN")?,
+            redirect_uri: crate::environment::optional_string("JIAN_SLACK_REDIRECT_URI")?,
+        })
+    }
     pub fn config(
         &self,
         public_url: Option<&PublicUrl>,

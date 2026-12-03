@@ -59,7 +59,7 @@ jian-runtime = { path = "crates/jian-runtime" }
 jian-server = { path = "crates/jian-server", default-features = false }
 jian-skills = { path = "crates/jian-skills" }
 jian-store = { path = "crates/jian-store" }
-# The server CLI also exposes the local gateway lifecycle used by the Tauri desktop host.
+# The server binary exposes the local gateway lifecycle used by the Tauri desktop host.
 jian-server-bin = { path = "bins/jian-server", default-features = false }
 # Test fixtures only: a crate lists them under [dev-dependencies].
 jian-plugin-echo = { path = "crates/plugins/jian-plugin-echo", default-features = false }

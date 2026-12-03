@@ -133,7 +133,7 @@ pub enum Scope {
     /// Only those not `done` yet: what the first boot does, so a finished import is never read
     /// again and an interrupted one picks up where it was.
     Pending,
-    /// Every domain, again. Rows already there are left as they are; this is `jian import --from`.
+    /// Every domain, again. Rows already there are left as they are.
     All,
 }
 

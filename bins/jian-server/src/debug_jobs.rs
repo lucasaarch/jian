@@ -1,6 +1,6 @@
 //! The one job kind the binary registers while no domain has a handler yet: `debug.log`, which
-//! writes its payload's `message` to the log. It exists so the queue can be tried end to end
-//! (`jian jobs enqueue-test`, then the log) and goes away with the first real handler.
+//! writes its payload's `message` to the log. It exists as a small handler for exercising the
+//! queue and goes away with the first real handler.
 
 use std::sync::Arc;
 use std::time::Duration;

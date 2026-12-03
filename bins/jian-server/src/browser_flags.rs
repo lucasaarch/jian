@@ -1,4 +1,4 @@
-//! The flags that say which browser programs the gateway may use for the agent's pages.
+//! The browser programs the gateway may use for the agent's pages.
 //!
 //! Obscura is the default and Chromium the fallback for a site Obscura cannot run. A path given
 //! here wins; without one the program is looked for on `PATH`, and a Chromium where its installer
@@ -11,7 +11,6 @@ use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Duration;
 
-use clap::Args;
 use jian_browser::{
     Browser, CdpBrowser, Engine, EngineConfig, NetworkPolicy, Sessions, WithFallback, discover,
 };
@@ -21,15 +20,13 @@ use jian_browser::{
 const PAGE_IDLE: Duration = Duration::from_mins(10);
 
 /// Where the browser programs are.
-#[derive(Args, Default)]
+#[derive(Debug, Default)]
 pub struct BrowserFlags {
     /// The Obscura program (the default browser). Without it, `obscura` on `PATH`.
-    #[arg(long, env = "JIAN_OBSCURA_PATH", value_name = "PATH")]
     obscura_path: Option<PathBuf>,
 
     /// The Chromium or Chrome program (the fallback). Without it, `chromium` or `google-chrome`
     /// on `PATH`.
-    #[arg(long, env = "JIAN_CHROMIUM_PATH", value_name = "PATH")]
     chromium_path: Option<PathBuf>,
 }
 
@@ -110,15 +107,23 @@ fn installed(places: &[PathBuf]) -> Option<PathBuf> {
 }
 
 impl BrowserFlags {
+    /// Builds the browser configuration from optional executable paths.
+    pub fn new(obscura_path: Option<PathBuf>, chromium_path: Option<PathBuf>) -> Self {
+        Self {
+            obscura_path,
+            chromium_path,
+        }
+    }
+
     /// The browser, or `None` when no program is there. `path` is where a program is looked for
-    /// when no flag names it.
+    /// when no path is configured.
     pub fn find(&self, path: &OsStr, policy: NetworkPolicy) -> Option<Browsers> {
         self.find_in(path, &places(), policy)
     }
 
     fn find_in(&self, path: &OsStr, places: &[PathBuf], policy: NetworkPolicy) -> Option<Browsers> {
-        let make = |engine: Engine, flag: &Option<PathBuf>, names: &[&str]| {
-            let binary = match flag {
+        let make = |engine: Engine, configured_path: &Option<PathBuf>, names: &[&str]| {
+            let binary = match configured_path {
                 Some(binary) if binary.is_file() => Some(binary.clone()),
                 Some(binary) => {
                     tracing::warn!(path = %binary.display(), "the browser program named is not a file");
@@ -148,47 +153,42 @@ impl BrowserFlags {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use clap::Parser;
     use std::path::Path;
-
-    #[derive(Parser)]
-    struct Cli {
-        #[command(flatten)]
-        browser: BrowserFlags,
-    }
 
     #[test]
     fn with_no_program_there_is_no_browser() {
         let empty = tempfile::tempdir().unwrap();
-        // Nothing given, and a flag naming a path that is not a file.
-        for args in [
-            &["jian-server"][..],
-            &["jian-server", "--obscura-path", "/nowhere/obscura"],
+        for browser in [
+            BrowserFlags::default(),
+            BrowserFlags {
+                obscura_path: Some(PathBuf::from("/nowhere/obscura")),
+                ..BrowserFlags::default()
+            },
         ] {
-            let cli = Cli::parse_from(args);
             assert!(
-                cli.browser
+                browser
                     .find_in(empty.path().as_os_str(), &[], NetworkPolicy::AnyNetwork)
                     .is_none(),
-                "{args:?}"
+                "{browser:?}"
             );
         }
     }
 
     #[test]
-    fn a_program_on_the_path_is_found_and_the_flag_wins() {
+    fn a_program_on_the_path_is_found_and_the_configured_path_wins() {
         let dir = tempfile::tempdir().unwrap();
         let named = dir.path().join("obscura");
         program(&named);
-        let cli = Cli::parse_from(["jian-server"]);
-        let found = cli
-            .browser
+        let browser = BrowserFlags::default();
+        let found = browser
             .find_in(dir.path().as_os_str(), &[], NetworkPolicy::AnyNetwork)
             .unwrap();
         assert_eq!(found.browser.engine(), "obscura");
-        let cli = Cli::parse_from(["jian-server", "--chromium-path", named.to_str().unwrap()]);
-        let found = cli
-            .browser
+        let browser = BrowserFlags {
+            chromium_path: Some(named),
+            ..BrowserFlags::default()
+        };
+        let found = browser
             .find_in(OsStr::new(""), &[], NetworkPolicy::AnyNetwork)
             .unwrap();
         assert_eq!(found.browser.engine(), "chromium");

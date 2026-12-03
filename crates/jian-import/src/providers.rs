@@ -33,9 +33,8 @@ pub(crate) async fn import(
     }
     let Some(keys) = keys else {
         return Ok(skipped(
-            "the old keys need the old install's master key: give it with \
-             --import-master-key or --import-master-keys (JIAN_IMPORT_MASTER_KEY, \
-             JIAN_IMPORT_MASTER_KEYS)",
+            "the old keys need the old install's master key: set JIAN_IMPORT_MASTER_KEY or \
+             JIAN_IMPORT_MASTER_KEYS",
         ));
     };
     let sealed = reader.secrets().await?;

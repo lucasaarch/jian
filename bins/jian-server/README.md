@@ -56,11 +56,8 @@ wins:
 The log names the key ids, never a key. **Back the key up with the database**: without it the
 secrets cannot be read, and a lost `master.key` is not recoverable.
 
-Rotate the master key: add the new key to `JIAN_MASTER_KEYS`, make it active with
-`JIAN_ACTIVE_KEY_ID`, and run `jian keys rotate`. It rewraps the data keys only (the secrets do not
-change), in batches, and prints how many; run it again and it changes nothing. Then remove the old
-key. With the embedded Postgres, stop the gateway first, because the command starts that database
-itself; with `DATABASE_URL` it can run beside the gateway.
+The `jian-server` binary only starts the gateway; master-key rotation is not available as a
+server command.
 
 ## Tokens
 
@@ -75,7 +72,7 @@ SHA-256 of a token.
 | `jd_` | a phone or other device | `/v1/ws` (cannot issue tokens) |
 | `js_` | the owner, by a session the Cloud's control plane asked for | everything the owner token opens; `POST /v1/auth/logout` ends it; see [Homes, not people](#homes-not-people) |
 
-The owner token is `JIAN_API_TOKEN` / `--api-token` when set (at least 32 characters). Otherwise it
+The owner token is `JIAN_API_TOKEN` when set (at least 32 characters). Otherwise it
 is generated on the first start into `owner.token` in the data directory (mode 0600 on Unix) and
 reused after; `make rust-dev` uses `.jian-dev/owner.token`. The log names the file, never the
 token. Machine and device tokens are issued, listed and revoked by the owner over `/v1/ws`; a token
@@ -100,19 +97,18 @@ links and callbacks.
 
 | Edition | Adds |
 | --- | --- |
-| `self-hosted` | `mcp-stdio` (runs a command on the gateway machine), a local process, the web panel, the `--local-machine` flag (`JIAN_LOCAL_MACHINE`, on by default) |
-| `cloud` | Many tenants on one gateway; leaves out stdio, the local process, the web panel and `--local-machine`: agents never run commands on the gateway's own machine |
+| `self-hosted` | `mcp-stdio` (runs a command on the gateway machine), a local process, the web panel, local-machine access (`JIAN_LOCAL_MACHINE`, on by default) |
+| `cloud` | Many tenants on one gateway; leaves out stdio, the local process, the web panel and local-machine access: agents never run commands on the gateway's own machine |
 
-This reference describes the self-hosted profile unless a route or flag is identified as
+This reference describes the self-hosted profile unless a route or setting is identified as
 edition-specific.
 
 ## The relay
 
 A Jian relay holds the official app of a provider (its secrets and its webhook) for gateways
-that have none of their own. Point the gateway at one with `--relay-url` / `JIAN_RELAY_URL` and
-`--relay-key` / `JIAN_RELAY_KEY`, the key the relay issued for this deployment; set both or
-neither. The URL is `https`, or `http` on a loopback address only, since the key travels with
-every call. Both editions take it.
+that have none of their own. Point the gateway at one with `JIAN_RELAY_URL` and `JIAN_RELAY_KEY`,
+the key the relay issued for this deployment; set both or neither. The URL is `https`, or `http` on
+a loopback address only, since the key travels with every call. Both editions take it.
 
 With a relay, the gateway keeps one WebSocket open to it (`/v1/link`) and dials again with a
 growing delay when it drops. Each event the relay delivers becomes a job, and the gateway acks it
@@ -123,23 +119,18 @@ another key. Without a relay the gateway runs as usual; a connect that needs one
 
 ## Import from the old Jian
 
-The old Node Jian's secrets, machines and phones come over into the install's home. It
-only reads the old data. Everything else the old one held (conversations, agents, memories...) is
-listed with its row count and waits for the core to have a table for it.
-
-```sh
-# Stop the gateway first when it uses the embedded Postgres.
-jian-server import --from old.sql --import-master-key <base64>
-jian-server import status
-```
+The old Node Jian's secrets, machines and phones come over into the install's home. It only reads
+the old data. Everything else the old one held (conversations, agents, memories...) is listed with
+its row count and waits for the core to have a table for it. Import is performed at startup, not
+through a server command.
 
 - Source: a `.sql` dump made with `pg_dump` (the desktop app's PGlite database is not a native
   Postgres, so it is exported to a dump first; see the `jian-import` crate docs), or the old
   gateway's `postgres://` URL.
-- Keys: `--import-master-key` / `JIAN_IMPORT_MASTER_KEY` (the desktop app's key),
-  `--import-master-keys` / `JIAN_IMPORT_MASTER_KEYS` (the server's JSON). Without them the
-  secrets are skipped. The desktop app's `local-gateway.json` is read when its key is not sealed.
-- At start, `--import-from` / `JIAN_IMPORT_FROM` (or an `export.sql` in the old desktop folder)
+- Keys: `JIAN_IMPORT_MASTER_KEY` (the desktop app's key), `JIAN_IMPORT_MASTER_KEYS` (the server's
+  JSON). Without either variable, secrets are skipped. The desktop app's `local-gateway.json` is
+  read when its key is not sealed.
+- At start, `JIAN_IMPORT_FROM` (or an `export.sql` in the old desktop folder)
   imports the domains not done yet. A failure is logged and never stops the start. Running again
   never duplicates and never overwrites a row.
 
@@ -181,8 +172,9 @@ instance that takes all 1024 slots when it starts, in one statement; the log say
 
   ```bash
   JIAN_API_TOKEN=$(cat .jian-dev/owner.token) JIAN_MASTER_KEY=$(cat .jian-dev/master.key) \
-    cargo run -p jian-server-bin -- --addr 127.0.0.1:4411 --data-dir .jian-dev-2 \
-    --database-url postgres://postgres:$(cat .jian-dev/password)@127.0.0.1:<port>/postgres
+  JIAN_ADDR=127.0.0.1:4411 JIAN_DATA_DIR=.jian-dev-2 \
+  DATABASE_URL=postgres://postgres:$(cat .jian-dev/password)@127.0.0.1:<port>/postgres \
+    cargo run -p jian-server-bin
   ```
 
   `<port>` is the fourth line of `.jian-dev/pgdata/postmaster.pid`. Delete `.jian-dev-2/` after.
@@ -227,24 +219,11 @@ kind, add it to the `JobRegistry` the binary passes to `JobRunner::start`, and e
 instance claims only the kinds it has a handler for. The module docs of `jian-server`'s `jobs`
 have an example. Until a domain has one, the binary registers a single `debug.log` kind.
 
-**Try it**: with `make rust-dev` running, enqueue a job on its Postgres (the port is the fourth
-line of `.jian-dev/pgdata/postmaster.pid`) and read the gateway's log:
-
-```bash
-cargo run -p jian-server-bin -- --data-dir .jian-dev jobs enqueue-test --message hello --work-ms 3000 \
-  --database-url postgres://postgres:$(cat .jian-dev/password)@127.0.0.1:<port>/postgres
-# enqueued job 0b0e...
-# gateway log: debug job started ... debug job finished
-```
-
-Without `--database-url` the command starts the embedded Postgres itself, so the gateway must be
-stopped first. `--work-ms` keeps the job running long enough to `kill -TERM` the gateway and see
-it handed back (`requeued=1`).
-
 ## Another address or another Postgres
 
-Flags, each with an environment variable: `--addr` / `JIAN_ADDR`, `--data-dir` / `JIAN_DATA_DIR`,
-`--database-url` / `DATABASE_URL`.
+The server reads configuration from environment variables only; it does not accept command-line
+arguments. The listen address is `JIAN_ADDR`, the data directory is `JIAN_DATA_DIR`, and an
+external Postgres URL is `DATABASE_URL`.
 
 ```bash
 make rust-dev DATABASE_URL=postgres://user:pass@127.0.0.1:5432/jian
@@ -255,5 +234,5 @@ to create roles (`CREATEROLE`) and own the database, because each tenant gets a 
 A `DATABASE_URL` already exported in your shell is used the same way.
 
 ```bash
-cargo run -p jian-server-bin -- --addr 127.0.0.1:9000 --data-dir ./my-data
+JIAN_ADDR=127.0.0.1:9000 JIAN_DATA_DIR=./my-data cargo run -p jian-server-bin
 ```

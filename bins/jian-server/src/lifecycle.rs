@@ -90,7 +90,7 @@ pub fn master_keys(
 /// The default per-user data directory.
 pub fn default_data_dir() -> anyhow::Result<PathBuf> {
     let dirs = directories::ProjectDirs::from("", "", "jian")
-        .context("no home directory to keep data in; pass --data-dir")?;
+        .context("no home directory to keep data in; set JIAN_DATA_DIR")?;
     Ok(dirs.data_dir().to_path_buf())
 }
 

@@ -1,11 +1,12 @@
 //! The gateway binary for a server.
 //!
-//! The CLI maps flags and environment variables into server settings and commands. The
-//! `lifecycle` module owns the gateway's start, drain and key setup.
+//! The environment maps into server settings. The `lifecycle` module owns the gateway's start,
+//! drain and key setup.
 
 // What a server prints at start-up is this binary's interface to whoever runs it.
 #![allow(clippy::print_stdout)]
 
+mod environment;
 mod import_cli;
 mod relay_flags;
 mod shutdown;
@@ -15,168 +16,110 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use anyhow::Context as _;
-#[cfg(feature = "self-hosted")]
-use clap::ArgAction;
-use clap::{Parser, Subcommand};
 use jian_server::{PublicUrl, Settings};
 use jian_server_bin::browser_flags;
-use jian_server_bin::debug_jobs;
 use jian_server_bin::lifecycle;
 use jian_server_bin::owner_token;
 use jian_store::embedded::EmbeddedConfig;
 use jian_store::secrets::LocalKeyring;
-use jian_store::{Database, DatabaseSource, DatabaseUrl, DiskBlobs, NewJob, TenantId};
+use jian_store::{Database, DatabaseSource, DatabaseUrl, DiskBlobs};
 
-use crate::import_cli::{ImportArgs, ImportFlags};
+use crate::import_cli::ImportFlags;
 use crate::shutdown::Shutdown;
 
 /// Where the gateway listens when nothing says otherwise: loopback only, so an unconfigured
 /// install is not reachable from the network.
 const DEFAULT_ADDR: &str = "127.0.0.1:4410";
 
-/// The Jian gateway for a server.
-#[derive(Parser)]
-#[command(name = "jian-server", version, about)]
-struct Cli {
-    /// The address to listen on, as `host:port`.
-    #[arg(long, env = "JIAN_ADDR", default_value = DEFAULT_ADDR, value_name = "HOST:PORT")]
+/// Settings read by the gateway process.
+struct Config {
+    /// `JIAN_ADDR`: the address to listen on, as `host:port`.
     addr: String,
 
-    /// Where the embedded Postgres keeps its data. Ignored when a database URL is given. Defaults
-    /// to the user's data directory for this operating system.
-    #[arg(long, env = "JIAN_DATA_DIR", value_name = "DIR", global = true)]
+    /// `JIAN_DATA_DIR`: where the embedded Postgres keeps its data. Ignored when a database URL is
+    /// given. Defaults to the user's data directory for this operating system.
     data_dir: Option<PathBuf>,
 
     /// A Postgres to use instead of the embedded one, as a `postgres://` URL. It holds a
-    /// password, so `--help` does not show its value.
-    #[arg(
-        long,
-        env = "DATABASE_URL",
-        value_name = "URL",
-        hide_env_values = true,
-        global = true
-    )]
+    /// password.
     database_url: Option<String>,
 
     /// Master keys as JSON, `{"<keyId>": "<base64 of 32 bytes>"}`, as the Node Jian takes them.
-    /// With more than one key, `--active-key-id` says which wraps. Holds keys, so `--help` does
-    /// not show its value.
-    #[arg(
-        long,
-        env = "JIAN_MASTER_KEYS",
-        value_name = "JSON",
-        hide_env_values = true,
-        global = true
-    )]
+    /// With more than one key, `JIAN_ACTIVE_KEY_ID` says which wraps. Holds keys.
     master_keys: Option<String>,
 
-    /// Which of the `--master-keys` wraps new data keys, and the one `jian keys rotate` moves
-    /// every data key to.
-    #[arg(long, env = "JIAN_ACTIVE_KEY_ID", value_name = "ID", global = true)]
+    /// Which of the `JIAN_MASTER_KEYS` wraps new data keys.
     active_key_id: Option<String>,
 
     /// One master key, the base64 of 32 bytes, with the id `local`.
-    /// Holds a key, so `--help` does not show its value.
-    #[arg(
-        long,
-        env = "JIAN_MASTER_KEY",
-        value_name = "BASE64",
-        hide_env_values = true,
-        global = true
-    )]
+    /// Holds a key.
     master_key: Option<String>,
 
     /// The owner's token, at least 32 characters. Without one, the first start generates a token
-    /// into `owner.token` in the data directory and later starts reuse it. Holds a secret, so
-    /// `--help` does not show its value.
-    #[arg(
-        long,
-        env = "JIAN_API_TOKEN",
-        value_name = "TOKEN",
-        hide_env_values = true,
-        global = true
-    )]
+    /// into `owner.token` in the data directory and later starts reuse it. Holds a secret.
     api_token: Option<String>,
 
-    /// Whether agents may run their shell and file tools on this machine, when their workspace
-    /// chose it, in a folder of their own under the data directory. On for a self-hosted
-    /// install, where this machine is the owner's; a shared deployment turns it off, and
-    /// its agents then use connected machines only. The Cloud build has no such flag: its
+    /// `JIAN_LOCAL_MACHINE`: whether agents may run their shell and file tools on this machine,
+    /// when their workspace chose it, in a folder of their own under the data directory. On for a
+    /// self-hosted install, where this machine is the owner's; a shared deployment turns it off,
+    /// and its agents then use connected machines only. The Cloud build has no such setting: its
     /// gateway machine is shared by every tenant, so no setting can offer it.
     #[cfg(feature = "self-hosted")]
-    #[arg(
-        long,
-        env = "JIAN_LOCAL_MACHINE",
-        default_value_t = true,
-        action = ArgAction::Set,
-        value_name = "BOOL"
-    )]
     local_machine: bool,
 
-    /// The external base address, such as `https://jian.example.com`, consumed by enabled
-    /// capabilities that create links or accept callbacks. It does not enable those capabilities.
-    #[arg(long, env = "JIAN_PUBLIC_URL", value_name = "URL", value_parser = PublicUrl::parse, global = true)]
+    /// `JIAN_PUBLIC_URL`: the external base address, such as `https://jian.example.com`, consumed
+    /// by enabled capabilities that create links or accept callbacks. It does not enable them.
     public_url: Option<PublicUrl>,
 
-    #[command(flatten)]
     import: ImportFlags,
 
-    #[command(flatten)]
     slack: slack_flags::SlackFlags,
 
-    #[command(flatten)]
     relay: relay_flags::RelayFlags,
 
-    #[command(flatten)]
     browser: browser_flags::BrowserFlags,
-
-    #[command(subcommand)]
-    command: Option<Command>,
 }
 
-#[derive(Subcommand)]
-enum Command {
-    /// Master key maintenance.
-    Keys {
-        #[command(subcommand)]
-        action: KeysAction,
-    },
-    /// Bring the old Node Jian's data over: `--from <dump.sql | postgres://...>`, or `status`.
-    /// With the embedded Postgres, stop the gateway first: this starts that database itself.
-    Import(ImportArgs),
-    /// The job queue, for trying it by hand.
-    Jobs {
-        #[command(subcommand)]
-        action: JobsAction,
-    },
-}
+impl Config {
+    fn from_env() -> anyhow::Result<Self> {
+        let public_url = environment::optional_string("JIAN_PUBLIC_URL")?
+            .map(|value| {
+                PublicUrl::parse(&value)
+                    .map_err(|error| anyhow::anyhow!("JIAN_PUBLIC_URL: {error}"))
+            })
+            .transpose()?;
+        #[cfg(feature = "self-hosted")]
+        let local_machine = environment::optional_string("JIAN_LOCAL_MACHINE")?
+            .map(|value| {
+                value
+                    .parse::<bool>()
+                    .map_err(|error| anyhow::anyhow!("JIAN_LOCAL_MACHINE: {error}"))
+            })
+            .transpose()?
+            .unwrap_or(true);
 
-#[derive(Subcommand)]
-enum JobsAction {
-    /// Enqueue a `debug.log` job for the installation's tenant: the running gateway picks it up and
-    /// logs the message. The gateway must have run once on this database. With the embedded
-    /// Postgres, stop the gateway first, because the command starts that database itself; with
-    /// `DATABASE_URL` or `--database-url` it runs beside the gateway.
-    EnqueueTest {
-        /// What the job logs.
-        #[arg(long, default_value = "hello from the queue")]
-        message: String,
-        /// How many milliseconds the job pretends to work, so a SIGTERM can find it running.
-        #[arg(long, value_name = "MS")]
-        work_ms: Option<u64>,
-    },
-}
+        Ok(Self {
+            addr: environment::optional_string("JIAN_ADDR")?
+                .unwrap_or_else(|| DEFAULT_ADDR.to_owned()),
+            data_dir: environment::optional_path("JIAN_DATA_DIR"),
+            database_url: environment::optional_string("DATABASE_URL")?,
+            master_keys: environment::optional_string("JIAN_MASTER_KEYS")?,
+            active_key_id: environment::optional_string("JIAN_ACTIVE_KEY_ID")?,
+            master_key: environment::optional_string("JIAN_MASTER_KEY")?,
+            api_token: environment::optional_string("JIAN_API_TOKEN")?,
+            #[cfg(feature = "self-hosted")]
+            local_machine,
+            public_url,
+            import: ImportFlags::from_env()?,
+            slack: slack_flags::SlackFlags::from_env()?,
+            relay: relay_flags::RelayFlags::from_env()?,
+            browser: browser_flags::BrowserFlags::new(
+                environment::optional_path("JIAN_OBSCURA_PATH"),
+                environment::optional_path("JIAN_CHROMIUM_PATH"),
+            ),
+        })
+    }
 
-#[derive(Subcommand)]
-enum KeysAction {
-    /// Rewrap every tenant's data key with the active master key. Make the new key active
-    /// (`JIAN_ACTIVE_KEY_ID`), keep the old one in `JIAN_MASTER_KEYS`, run this, and only then
-    /// remove the old key. Secrets are not touched, and a second run changes nothing. With the
-    /// embedded Postgres, stop the gateway first: this starts that database itself.
-    Rotate,
-}
-
-impl Cli {
     /// The directory of the embedded database and of the master key file.
     fn data_dir(&self) -> anyhow::Result<PathBuf> {
         match &self.data_dir {
@@ -232,24 +175,24 @@ fn main() -> anyhow::Result<()> {
 
 async fn run() -> anyhow::Result<()> {
     lifecycle::init_observability();
-    let mut cli = Cli::parse();
-    let addr = cli.addr.clone();
-    let keys = cli.master_keys()?;
-    let command = cli.command.take();
+    let config = Config::from_env()?;
+    let addr = config.addr.clone();
+    let keys = config.master_keys()?;
     let settings = Settings {
         gateway_version: Some(env!("CARGO_PKG_VERSION").to_owned()),
-        public_url: cli.public_url.clone(),
+        public_url: config.public_url.clone(),
         #[cfg(feature = "self-hosted")]
-        local_machine: cli.local_machine,
+        local_machine: config.local_machine,
         #[cfg(not(feature = "self-hosted"))]
         local_machine: false,
         ..Settings::default()
     };
-    let channels = jian_server_bin::channels::registry(cli.slack.config(cli.public_url.as_ref())?);
-    let relay = cli.relay.config()?;
-    let source = cli.database_source()?;
-    let data_dir = cli.data_dir()?;
-    let (owner, owner_source) = owner_token::resolve(cli.api_token.as_deref(), &data_dir)
+    let channels =
+        jian_server_bin::channels::registry(config.slack.config(config.public_url.as_ref())?);
+    let relay = config.relay.config()?;
+    let source = config.database_source()?;
+    let data_dir = config.data_dir()?;
+    let (owner, owner_source) = owner_token::resolve(config.api_token.as_deref(), &data_dir)
         .context("cannot get the owner's token")?;
     match &source {
         DatabaseSource::External(_) => println!("database: external, from DATABASE_URL"),
@@ -272,136 +215,87 @@ async fn run() -> anyhow::Result<()> {
             .with_blobs(Arc::new(DiskBlobs::new(data_dir.join("files")))),
     );
     // From here the database is up, so every way out goes through `close` below.
-    let served = match command {
-        Some(Command::Keys {
-            action: KeysAction::Rotate,
-        }) => rotate(&database).await,
-        Some(Command::Jobs {
-            action: JobsAction::EnqueueTest { message, work_ms },
-        }) => enqueue_test(&database, &message, work_ms).await,
-        Some(Command::Import(args)) => import_command(&database, &cli, args).await,
-        None => match lifecycle::prepare(&database, &owner).await {
-            Ok(ctx) => {
-                import_cli::at_boot(&database, &ctx, &cli.import, &data_dir).await;
-                lifecycle::serve(
-                    &addr,
-                    &database,
-                    &owner_source,
-                    lifecycle::Wiring {
-                        settings,
-                        channels,
-                        relay,
-                    },
-                    &data_dir,
-                    &cli.browser,
-                    shutdown.wait(),
-                )
-                .await
-            }
-            Err(error) => Err(error),
-        },
+    let served = match lifecycle::prepare(&database, &owner).await {
+        Ok(ctx) => {
+            import_cli::at_boot(&database, &ctx, &config.import, &data_dir).await;
+            lifecycle::serve(
+                &addr,
+                &database,
+                &owner_source,
+                lifecycle::Wiring {
+                    settings,
+                    channels,
+                    relay,
+                },
+                &data_dir,
+                &config.browser,
+                shutdown.wait(),
+            )
+            .await
+        }
+        Err(error) => Err(error),
     };
     let closed = lifecycle::close(database).await;
     served?;
     closed
 }
 
-/// `jian keys rotate`: moves every data key to the active master key and says how many.
-async fn rotate(database: &Database) -> anyhow::Result<()> {
-    let report = database
-        .rotate_master_keys()
-        .await
-        .context("cannot rotate the master key; has the gateway run once on this database?")?;
-    println!(
-        "data keys rewrapped: {}, already on the active key: {}",
-        report.rewrapped, report.already_current
-    );
-    Ok(())
-}
-
-/// `jian jobs enqueue-test`: puts one `debug.log` job on the queue and prints its id.
-async fn enqueue_test(
-    database: &Database,
-    message: &str,
-    work_ms: Option<u64>,
-) -> anyhow::Result<()> {
-    let tenant = database
-        .tenant(TenantId::self_hosted())
-        .await
-        .context("cannot open the tenant; has the gateway run once on this database?")?;
-    let mut payload = serde_json::json!({ "message": message });
-    if let Some(work_ms) = work_ms {
-        payload["workMs"] = work_ms.into();
-    }
-    let made = database
-        .enqueue_job(&tenant, NewJob::new(debug_jobs::KIND, payload))
-        .await
-        .context("cannot enqueue the job")?;
-    println!("enqueued job {}", made.job.id);
-    Ok(())
-}
-
-/// `jian import`: the installation's tenant must exist, so the gateway has run once on this database.
-async fn import_command(database: &Database, cli: &Cli, args: ImportArgs) -> anyhow::Result<()> {
-    let ctx = database
-        .tenant(TenantId::self_hosted())
-        .await
-        .context("cannot open the tenant; has the gateway run once on this database?")?;
-    import_cli::run(database, &ctx, &cli.import, &cli.data_dir()?, args).await
-}
-
 #[cfg(test)]
 mod tests {
     use std::path::Path;
 
-    use clap::CommandFactory as _;
     use jian_server_bin::lifecycle::MASTER_KEY_FILE;
     use jian_store::secrets::MasterKeys as _;
 
     use super::*;
 
-    #[test]
-    fn the_command_line_is_well_formed() {
-        Cli::command().debug_assert();
-    }
-
-    #[cfg(feature = "cloud")]
-    #[test]
-    fn the_cloud_build_has_no_local_machine_flag() {
-        assert!(Cli::try_parse_from(["jian-server", "--local-machine", "true"]).is_err());
+    fn config(data_dir: &Path) -> Config {
+        Config {
+            addr: DEFAULT_ADDR.to_owned(),
+            data_dir: Some(data_dir.to_owned()),
+            database_url: None,
+            master_keys: None,
+            active_key_id: None,
+            master_key: None,
+            api_token: None,
+            #[cfg(feature = "self-hosted")]
+            local_machine: true,
+            public_url: None,
+            import: ImportFlags::default(),
+            slack: slack_flags::SlackFlags::default(),
+            relay: relay_flags::RelayFlags::default(),
+            browser: browser_flags::BrowserFlags::default(),
+        }
     }
 
     #[test]
     fn without_a_database_url_the_embedded_server_is_used_in_the_given_directory() {
-        let mut cli = Cli::try_parse_from(["jian-server", "--data-dir", "/srv/jian"]).unwrap();
-        // DATABASE_URL may be set where the tests run; the flag's absence is what is under test.
-        cli.database_url = None;
-        let DatabaseSource::Embedded(config) = cli.database_source().unwrap() else {
+        let mut config = config(Path::new("/srv/jian"));
+        let DatabaseSource::Embedded(embedded) = config.database_source().unwrap() else {
             panic!("expected the embedded database");
         };
-        assert_eq!(config.data_dir, PathBuf::from("/srv/jian"));
-        assert_eq!(config.port, 0);
+        assert_eq!(embedded.data_dir, PathBuf::from("/srv/jian"));
+        assert_eq!(embedded.port, 0);
         // A blank URL means none; a real one is external.
-        cli.database_url = Some("  ".to_owned());
+        config.database_url = Some("  ".to_owned());
         assert!(matches!(
-            cli.database_source().unwrap(),
+            config.database_source().unwrap(),
             DatabaseSource::Embedded(_)
         ));
-        cli.database_url = Some("postgres://u:p@db.example.test/jian".to_owned());
+        config.database_url = Some("postgres://u:p@db.example.test/jian".to_owned());
         assert!(matches!(
-            cli.database_source().unwrap(),
+            config.database_source().unwrap(),
             DatabaseSource::External(_)
         ));
     }
 
-    /// A `Cli` with the key variables set as given, whatever the environment running the tests has.
-    fn with_keys(dir: &Path, list: Option<&str>, single: Option<&str>) -> Cli {
-        let mut cli =
-            Cli::try_parse_from(["jian-server", "--data-dir", dir.to_str().unwrap()]).unwrap();
-        cli.master_keys = list.map(str::to_owned);
-        cli.master_key = single.map(str::to_owned);
-        cli.active_key_id = None;
-        cli
+    /// A `Config` with key variables set as given, independent of the test process environment.
+    fn with_keys(dir: &Path, list: Option<&str>, single: Option<&str>) -> Config {
+        let mut config = config(dir);
+        config.master_keys = list.map(str::to_owned);
+        config.master_key = single.map(str::to_owned);
+        config.active_key_id = None;
+        config
     }
 
     // 32 bytes of 0x01, base64.

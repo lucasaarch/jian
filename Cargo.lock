@@ -3183,7 +3183,6 @@ dependencies = [
  "anyhow",
  "axum",
  "base64 0.23.1",
- "clap",
  "directories",
  "futures-util",
  "jian-browser",

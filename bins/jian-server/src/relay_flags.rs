@@ -1,35 +1,28 @@
-//! The Jian relay this gateway links to, with its key kept out of `--help`.
+//! The Jian relay this gateway links to, with its key kept out of logs.
 
-use clap::Args;
 use jian_server::RelayConfig;
 use jian_store::secrets::Secret;
 
-#[derive(Args, Clone, Default)]
+#[derive(Clone, Default)]
 pub struct RelayFlags {
-    /// The Jian relay's base URL, such as `https://relay.example.com`. With `--relay-key`, the
+    /// The Jian relay's base URL, such as `https://relay.example.com`. With `JIAN_RELAY_KEY`, the
     /// gateway links to it for webhooks and lets plugins call it to connect accounts.
-    #[arg(
-        long = "relay-url",
-        env = "JIAN_RELAY_URL",
-        value_name = "URL",
-        global = true
-    )]
     url: Option<String>,
 
-    /// The relay key this gateway was issued. Holds a secret, so `--help` does not show its
-    /// value.
-    #[arg(
-        long = "relay-key",
-        env = "JIAN_RELAY_KEY",
-        value_name = "KEY",
-        hide_env_values = true,
-        global = true
-    )]
+    /// The relay key this gateway was issued. Holds a secret, so it is never logged.
     key: Option<String>,
 }
 
 impl RelayFlags {
-    /// The relay to link to, or `None` when neither flag is set. A blank value counts as not set.
+    pub fn from_env() -> anyhow::Result<Self> {
+        Ok(Self {
+            url: crate::environment::optional_string("JIAN_RELAY_URL")?,
+            key: crate::environment::optional_string("JIAN_RELAY_KEY")?,
+        })
+    }
+
+    /// The relay to link to, or `None` when neither variable is set. A blank value counts as not
+    /// set.
     pub fn config(&self) -> anyhow::Result<Option<RelayConfig>> {
         let url = nonempty(self.url.as_deref());
         let key = nonempty(self.key.as_deref());

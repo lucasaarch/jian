@@ -20,7 +20,6 @@ cloud = ["jian-server/cloud"]
 [dependencies]
 axum.workspace = true
 anyhow.workspace = true
-clap.workspace = true
 directories.workspace = true
 jiff.workspace = true
 futures-util.workspace = true

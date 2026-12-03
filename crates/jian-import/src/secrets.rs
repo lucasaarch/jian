@@ -32,9 +32,8 @@ pub(crate) async fn import(
     }
     let Some(keys) = keys else {
         return Ok(skipped(
-            "the old secrets need the old install's master key: give it with \
-             --import-master-key or --import-master-keys (JIAN_IMPORT_MASTER_KEY, \
-             JIAN_IMPORT_MASTER_KEYS)",
+            "the old secrets need the old install's master key: set JIAN_IMPORT_MASTER_KEY or \
+             JIAN_IMPORT_MASTER_KEYS",
         ));
     };
     // A subscription's tokens go in with their account, which checks them: arriving here too

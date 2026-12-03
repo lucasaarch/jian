@@ -97,10 +97,9 @@ RUN useradd --system --uid 10001 --home-dir /data --shell /usr/sbin/nologin jian
     && mkdir /data && chown jian:jian /data
 COPY --from=build /jian-server /usr/local/bin/jian-server
 USER jian
-ENV JIAN_DATA_DIR=/data
+ENV JIAN_ADDR=0.0.0.0:4410 JIAN_DATA_DIR=/data
 VOLUME /data
 EXPOSE 4410
 # Under the 10 s `docker stop` allows: 8 s to drain requests, then the database stops.
 STOPSIGNAL SIGTERM
 ENTRYPOINT ["/usr/bin/tini", "--", "/usr/local/bin/jian-server"]
-CMD ["--addr", "0.0.0.0:4410"]
