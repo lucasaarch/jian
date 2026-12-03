@@ -1,13 +1,13 @@
 ---
 name: computer
-description: Use when asked to do something in an app or on the screen of this computer that no file, command or page tool reaches, or to look at what is on the screen.
+description: Use when asked to do something in an app or on the screen of the computer you work on that no file, command or page tool reaches, or to look at what is on the screen.
 license: Apache-2.0
 requires-tools: computer
 ---
 
-# Using this computer's screen
+# Using the computer's screen
 
-`computer` is the screen, mouse and keyboard of the computer the person is at. It is slow and it
+`computer` is the screen, mouse and keyboard of the computer you work on: the one the person is at, or the connected machine your conversation works on. It is slow and it
 moves things in front of them: use a command, a file tool or the browser when one does the job, and
 the screen for what only a hand can do there.
 

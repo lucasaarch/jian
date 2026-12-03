@@ -10,7 +10,7 @@
 
 mod hub_machine;
 
-use hub_machine::HubMachine;
+pub(crate) use hub_machine::HubMachine;
 
 use std::path::Path;
 use std::sync::Arc;
@@ -21,7 +21,6 @@ use jian_exec::{ExecError, Executor, GATEWAY, LocalExecutor, Place, PlaceKind, S
 use jian_store::{
     AgentId, Database, Machine, MachineId, TenantCtx, TenantId, ThreadId, ThreadMachine,
 };
-use tokio::sync::OnceCell;
 
 use crate::{MachineHub, Settings};
 
@@ -143,12 +142,7 @@ impl AgentMachines {
                 known.name
             )));
         }
-        Ok(HubMachine {
-            hub: self.hub.clone(),
-            tenant,
-            machine: id,
-            home: OnceCell::new(),
-        })
+        Ok(HubMachine::new(self.hub.clone(), tenant, id))
     }
 }
 

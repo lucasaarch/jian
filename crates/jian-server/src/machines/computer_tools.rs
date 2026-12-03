@@ -1,13 +1,14 @@
-//! The agent's `computer` tool: the screen, the pointer and the keys of the computer the gateway is
-//! on, which is the person's own.
+//! The agent's `computer` tool: the screen, the pointer and the keys of the computer it works on.
 //!
-//! A run has it only where the host gave the gateway a [`Computer`], the model reads pictures, and
-//! someone asked for the run. The work is `jian-remote`'s: a helper process, a seat per agent and
-//! conversation, and no action on a screen another one changed. Here is who may act, what the model
-//! reads of it, and what stops it: the run's end, and the person ([`Computer::interrupt`]).
+//! That is the computer the gateway is on, where the host gave the gateway a [`Computer`] (the
+//! person's own), or else the connected machine of the conversation, which gets each action as a
+//! computer task through the hub ([`Remote`]). The work is `jian-remote`'s either way: a helper
+//! process, a seat per agent and conversation, and no action on a screen another one changed.
+//! Here is who may act, what the model reads of it, and what stops it: the run's end, and the
+//! person taking their computer back.
 
 use std::collections::HashSet;
-use std::sync::{Arc, Mutex, PoisonError};
+use std::sync::Arc;
 use std::time::Duration;
 
 use futures_util::future::BoxFuture;
@@ -15,157 +16,88 @@ use jian_llm::ToolSpec;
 use jian_protocol::machine::{
     ComputerAction, ComputerErrorCode, ComputerSeat, ComputerTask, Delivery, TaskResult,
 };
-pub use jian_remote::computer::HelperCommand;
-use jian_remote::computer::{ComputerSession, run_computer_task};
 use jian_runtime::{COMPUTER, Family, Guarded, Tool, ToolEnv};
 use serde::Deserialize;
 use serde_json::{Value, json};
 use tokio::sync::watch;
-use tokio_util::sync::CancellationToken;
 
 use crate::machines::pointer::AgentPointer;
+
+#[cfg(feature = "computer-use")]
+mod local;
+#[cfg(feature = "machines")]
+mod remote;
+
+#[cfg(feature = "computer-use")]
+pub use local::{Computer, HelperCommand, Uses};
+#[cfg(feature = "machines")]
+pub(crate) use remote::Remote;
 
 /// The name of the tool.
 pub const TOOL: &str = "computer";
 /// The longest an action takes. A long `wait` is within it.
 const TIMEOUT: Duration = Duration::from_secs(30);
-/// How often pointers nobody moves are looked at.
-const TICK: Duration = Duration::from_secs(5);
+/// What the model reads once the person took their computer back.
+const TOOK_BACK: &str = "The person took their computer back.";
 const MAX_TEXT_CHARS: usize = 4000;
 const MAX_WAIT_SECONDS: f64 = 5.0;
 const MAX_LINES: u32 = 100;
 
-/// The screen of this computer, and who uses it. One per process: there is one screen.
-pub struct Computer {
-    session: Arc<ComputerSession>,
-    /// The runs that used it and did not end, and those of them the person stopped.
-    runs: watch::Sender<Runs>,
-    /// Ends what is being done. Another takes its place each time.
-    doing: Mutex<CancellationToken>,
-}
-
-impl std::fmt::Debug for Computer {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("Computer").finish_non_exhaustive()
-    }
-}
-
+/// The runs that used a screen and did not end, and those of them the person stopped.
 #[derive(Default)]
 struct Runs {
     using: HashSet<String>,
     stopped: HashSet<String>,
 }
 
-impl Computer {
-    /// The screen, through the helper that `command` starts when it is first needed.
-    #[must_use]
-    pub fn new(command: HelperCommand) -> Arc<Self> {
-        Arc::new(Self {
-            session: Arc::new(ComputerSession::new(Some(command))),
-            runs: watch::Sender::default(),
-            doing: Mutex::default(),
+/// Who is on one screen. The same for the gateway's own and for a connected machine's.
+#[derive(Default)]
+struct Seats {
+    runs: watch::Sender<Runs>,
+}
+
+impl Seats {
+    /// `run` acts: `false` when the person already stopped it.
+    fn begin(&self, run: &str) -> bool {
+        self.runs.send_if_modified(|runs| {
+            !runs.stopped.contains(run) && {
+                runs.using.insert(run.to_owned());
+                true
+            }
         })
     }
 
-    /// Tells when the screen begins and ceases to be used.
-    #[must_use]
-    pub fn uses(&self) -> Uses {
-        Uses {
-            runs: self.runs.subscribe(),
-            last: false,
-        }
-    }
-
-    /// The person takes their computer back: what is being done ends there, and so does each run
-    /// that uses the screen.
-    pub fn interrupt(&self) {
-        let before = {
-            let mut doing = self.doing.lock().unwrap_or_else(PoisonError::into_inner);
-            std::mem::take(&mut *doing)
-        };
-        before.cancel();
+    /// Every run that uses the screen is stopped.
+    #[cfg(feature = "computer-use")]
+    fn stop_all(&self) {
         self.runs.send_modify(|runs| {
             let using = std::mem::take(&mut runs.using);
             runs.stopped.extend(using);
         });
     }
 
-    /// Resolves when the person stopped `run` by taking their computer back.
-    pub(crate) async fn interrupted(&self, run: &str) {
+    /// `run` is stopped.
+    #[cfg(feature = "machines")]
+    fn stop(&self, run: &str) {
+        self.runs.send_modify(|runs| {
+            runs.using.remove(run);
+            runs.stopped.insert(run.to_owned());
+        });
+    }
+
+    /// Resolves when `run` was stopped.
+    async fn interrupted(&self, run: &str) {
         let mut runs = self.runs.subscribe();
         // It is closed only with this, which the caller holds.
         let _ = runs.wait_for(|runs| runs.stopped.contains(run)).await;
     }
 
-    /// `run` ended: its pointer leaves the screen.
-    pub(crate) async fn leave(&self, run: &str, seat: &str) {
-        let used = self.runs.send_if_modified(|runs| {
+    /// `run` ended: whether it had used the screen, and so has a pointer to take away.
+    fn end(&self, run: &str) -> bool {
+        self.runs.send_if_modified(|runs| {
             let using = runs.using.remove(run);
             runs.stopped.remove(run) || using
-        });
-        if used {
-            let gone = ComputerTask {
-                session: Some(ComputerSeat {
-                    id: seat.into(),
-                    name: String::new(),
-                    color: String::new(),
-                }),
-                ..bare(ComputerAction::EndSession)
-            };
-            let _ = self.session.act(&gone).await;
-        }
-    }
-
-    /// Looks after the pointers nobody moves until `until`, and takes all of them away then.
-    pub async fn look_after(&self, until: CancellationToken) {
-        loop {
-            tokio::select! {
-                () = until.cancelled() => break,
-                () = tokio::time::sleep(TICK) => self.session.tick().await,
-            }
-        }
-        self.session.end().await;
-    }
-
-    /// One action of `run`. It goes on by itself, so a run that is dropped half way through one
-    /// ends it as it should be ended, and not where it happened to be.
-    async fn act(&self, run: &str, task: ComputerTask) -> TaskResult {
-        let doing = {
-            let doing = self.doing.lock().unwrap_or_else(PoisonError::into_inner);
-            doing.child_token()
-        };
-        let known = self.runs.send_if_modified(|runs| {
-            !runs.stopped.contains(run) && {
-                runs.using.insert(run.to_owned());
-                true
-            }
-        });
-        if !known {
-            return TaskResult::failed("computer", "The person took their computer back.");
-        }
-        let _ends = doing.clone().drop_guard();
-        let session = Arc::clone(&self.session);
-        let done = tokio::spawn(async move {
-            run_computer_task("computer", &task, TIMEOUT, &doing, &session).await
-        });
-        done.await
-            .unwrap_or_else(|error| TaskResult::failed("computer", error.to_string()))
-    }
-}
-
-/// When the screen begins and ceases to be used: see [`Computer::uses`].
-pub struct Uses {
-    runs: watch::Receiver<Runs>,
-    last: bool,
-}
-
-impl Uses {
-    /// Whether it is used, once that is not what it was. `None` when nobody will use it any more.
-    pub async fn next(&mut self) -> Option<bool> {
-        let last = self.last;
-        let runs = self.runs.wait_for(|runs| runs.using.is_empty() == last);
-        self.last = !runs.await.ok()?.using.is_empty();
-        Some(self.last)
+        })
     }
 }
 
@@ -188,15 +120,32 @@ fn bare(action: ComputerAction) -> ComputerTask {
     }
 }
 
-/// The tool, over `computer`.
+/// The tool over the screen of the computer the gateway is on.
+#[cfg(feature = "computer-use")]
 pub(crate) fn computer_tool(computer: &Arc<Computer>) -> Arc<dyn Tool> {
     Arc::new(Use {
-        computer: Arc::clone(computer),
+        screen: Screen::Here(Arc::clone(computer)),
     })
 }
 
+/// The tool over the screen of the machine the conversation works on.
+#[cfg(feature = "machines")]
+pub(crate) fn machine_screen_tool(remote: &Arc<Remote>) -> Arc<dyn Tool> {
+    Arc::new(Use {
+        screen: Screen::Machine(Arc::clone(remote)),
+    })
+}
+
+/// Whose screen the tool drives.
+enum Screen {
+    #[cfg(feature = "computer-use")]
+    Here(Arc<Computer>),
+    #[cfg(feature = "machines")]
+    Machine(Arc<Remote>),
+}
+
 struct Use {
-    computer: Arc<Computer>,
+    screen: Screen,
 }
 
 /// What the model writes: as the models are taught to, where the protocol has names of its own.
@@ -220,7 +169,7 @@ impl Tool for Use {
     fn spec(&self) -> ToolSpec {
         ToolSpec {
             name: TOOL.to_owned(),
-            description: "Uses this computer's screen as a hand would, where no file, command or \
+            description: "Uses the screen of the computer you work on as a hand would, where no file, command or \
                           page tool does it. Take a screenshot first, and again after what changes \
                           the screen: coordinates are pixels of your last one. A failure that says \
                           nothing was sent may be tried again; after any other, look first. The \
@@ -294,7 +243,12 @@ impl Tool for Use {
                     color: pointer.color,
                 }),
             };
-            let result = self.computer.act(env.run, task).await;
+            let result = match &self.screen {
+                #[cfg(feature = "computer-use")]
+                Screen::Here(computer) => computer.act(env.run, task).await,
+                #[cfg(feature = "machines")]
+                Screen::Machine(remote) => remote.act(env, task).await,
+            };
             said(asked.action, result, env)
         })
     }

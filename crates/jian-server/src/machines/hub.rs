@@ -116,6 +116,14 @@ impl MachineHub {
         self.lock().contains_key(&(tenant.clone(), machine.clone()))
     }
 
+    /// Whether the machine is connected and its worker advertised a screen to act on.
+    #[must_use]
+    pub(crate) fn has_screen(&self, tenant: &TenantId, machine: &MachineId) -> bool {
+        self.lock()
+            .get(&(tenant.clone(), machine.clone()))
+            .is_some_and(|entry| screen(&entry.capabilities))
+    }
+
     /// Runs `spec` on the machine and waits for its result: until `timeout` (and a short grace),
     /// or until `cancel` fires, whichever comes first. In both cases the worker is told to stop
     /// the task. The task is checked against the capabilities the worker advertised, so a worker
@@ -302,6 +310,11 @@ fn can_run(capabilities: &[String], spec: &TaskSpec) -> bool {
         TaskSpec::Shell(_) => has(CAP_SHELL),
         TaskSpec::Files(_) => has(CAP_FILES),
         TaskSpec::Update(_) => has(CAP_UPDATE),
-        TaskSpec::Computer(_) => capabilities.iter().any(|cap| cap.starts_with("computer-")),
+        TaskSpec::Computer(_) => screen(capabilities),
     }
+}
+
+/// Whether the worker advertised a `computer-*` capability.
+fn screen(capabilities: &[String]) -> bool {
+    capabilities.iter().any(|cap| cap.starts_with("computer-"))
 }

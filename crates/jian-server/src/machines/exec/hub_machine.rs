@@ -6,8 +6,8 @@ use std::time::Duration;
 use futures_util::future::BoxFuture;
 use jian_exec::{ExecError, ShellOutput};
 use jian_protocol::machine::{
-    FILES_MAX_READ_BYTES, FilesAnswer, FilesDone, FilesOp, FilesProblem, ShellTask, TaskResult,
-    TaskSpec,
+    ComputerTask, FILES_MAX_READ_BYTES, FilesAnswer, FilesDone, FilesOp, FilesProblem, ShellTask,
+    TaskResult, TaskSpec,
 };
 use jian_store::{MachineId, TenantId};
 use tokio::sync::OnceCell;
@@ -17,7 +17,7 @@ use crate::{DispatchError, MachineHub};
 
 use super::FILES_TIMEOUT;
 /// One connected machine of one tenant.
-pub(super) struct HubMachine {
+pub(crate) struct HubMachine {
     pub(super) hub: MachineHub,
     pub(super) tenant: TenantId,
     pub(super) machine: MachineId,
@@ -46,6 +46,25 @@ pub(super) fn dispatch_error(error: DispatchError) -> ExecError {
 }
 
 impl HubMachine {
+    pub(crate) fn new(hub: MachineHub, tenant: TenantId, machine: MachineId) -> Self {
+        Self {
+            hub,
+            tenant,
+            machine,
+            home: OnceCell::new(),
+        }
+    }
+
+    /// One computer action on the machine's screen. The hub sends it only to a worker that
+    /// advertised a screen.
+    pub(crate) async fn computer(
+        &self,
+        task: ComputerTask,
+        timeout: Duration,
+    ) -> Result<TaskResult, ExecError> {
+        self.run(TaskSpec::Computer(task), timeout).await
+    }
+
     /// Sends `spec` and waits. The dispatch runs in a task of its own so that dropping this
     /// future (a stopped run) cancels the token and the worker is told to stop the task; a
     /// dropped dispatch would never get to say it.

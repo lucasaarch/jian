@@ -39,7 +39,7 @@ use jian_plugin_api::PluginRegistry;
 pub use jian_runtime::RUN_KIND;
 use jian_runtime::{MachineSlot, ModelRef, Outcome, RunConfig, Runner, system_now_ms};
 use jian_skills::Catalog;
-#[cfg(feature = "computer-use")]
+#[cfg(any(feature = "computer-use", feature = "machines"))]
 use jian_store::RunOrigin;
 use jian_store::{Database, Run, TenantCtx};
 
@@ -49,8 +49,12 @@ use crate::channels::hub::ChannelHub;
 use crate::connectors::plugin_tools::Plugins;
 use crate::events::bus::EventBus;
 use crate::http::guard::catching;
+#[cfg(any(feature = "computer-use", feature = "machines"))]
+use crate::machines::computer_tools::seat;
 #[cfg(feature = "computer-use")]
-use crate::machines::computer_tools::{Computer, computer_tool, seat};
+use crate::machines::computer_tools::{Computer, computer_tool};
+#[cfg(feature = "machines")]
+use crate::machines::computer_tools::{Remote, machine_screen_tool};
 use crate::runs::working::Working;
 use crate::{JobContext, JobError, JobHandler, Model, ModelSource};
 
@@ -82,6 +86,9 @@ pub struct AgentRunner {
     /// The screen of this computer, where there is one to use.
     #[cfg(feature = "computer-use")]
     computer: Option<Arc<Computer>>,
+    /// The screens of the connected machines, where the hub is known.
+    #[cfg(feature = "machines")]
+    screens: Option<Arc<Remote>>,
 }
 
 impl AgentRunner {
@@ -105,6 +112,8 @@ impl AgentRunner {
             working: Working::default(),
             #[cfg(feature = "computer-use")]
             computer: None,
+            #[cfg(feature = "machines")]
+            screens: None,
         }
     }
 
@@ -143,6 +152,15 @@ impl AgentRunner {
     #[must_use]
     pub fn with_computer(mut self, computer: Arc<Computer>) -> Self {
         self.computer = Some(computer);
+        self
+    }
+
+    /// The same with the screens of the machines connected to `hub`: a run that someone asked for
+    /// gets `computer` when its conversation works on a machine that has one.
+    #[cfg(feature = "machines")]
+    #[must_use]
+    pub fn with_machine_screens(mut self, hub: crate::MachineHub) -> Self {
+        self.screens = Some(Remote::new(hub));
         self
     }
 
@@ -190,13 +208,8 @@ impl AgentRunner {
         } else {
             jian_runtime::Tools::new()
         };
-        #[cfg(feature = "computer-use")]
-        let tools = match &self.computer {
-            Some(computer) if model.tools && model.images && may_use_screen(db, ctx, run).await => {
-                tools.with(computer_tool(computer))
-            }
-            _ => tools,
-        };
+        #[cfg(any(feature = "computer-use", feature = "machines"))]
+        let tools = self.with_screen(tools, db, ctx, run, model).await;
         let listener = Listener {
             db,
             ctx,
@@ -244,12 +257,17 @@ impl AgentRunner {
             let key = format!("{}/{}/{}", ctx.id(), run.agent, run.thread);
             sessions.leave(&key, &run.id).await;
         }
-        #[cfg(feature = "computer-use")]
-        if let Some(computer) = &self.computer
-            && !matches!(finish, Finish::Waiting)
-        {
+        #[cfg(any(feature = "computer-use", feature = "machines"))]
+        if !matches!(finish, Finish::Waiting) {
             let seat = seat(run.agent.as_str(), run.thread.as_str());
-            computer.leave(&run.id, &seat).await;
+            #[cfg(feature = "computer-use")]
+            if let Some(computer) = &self.computer {
+                computer.leave(&run.id, &seat).await;
+            }
+            #[cfg(feature = "machines")]
+            if let Some(screens) = &self.screens {
+                screens.leave(&run.id, &seat).await;
+            }
         }
         // Read after the loop is gone, however it went: the slot outlives it.
         if let Some(ms) = machine.machine_ms()
@@ -262,11 +280,47 @@ impl AgentRunner {
 }
 
 impl AgentRunner {
+    /// Offers `computer` where the run may use a screen: the gateway's own where the host gave
+    /// one, else the one of the machine the conversation works on.
+    #[cfg(any(feature = "computer-use", feature = "machines"))]
+    async fn with_screen(
+        &self,
+        tools: jian_runtime::Tools,
+        db: &Database,
+        ctx: &TenantCtx,
+        run: &Run,
+        model: &Model,
+    ) -> jian_runtime::Tools {
+        if !(model.tools && model.images) {
+            return tools;
+        }
+        #[cfg(feature = "computer-use")]
+        if let Some(computer) = &self.computer {
+            return if may_use_screen(db, ctx, run).await {
+                tools.with(computer_tool(computer))
+            } else {
+                tools
+            };
+        }
+        #[cfg(feature = "machines")]
+        if let Some(screens) = &self.screens
+            && may_use_screen(db, ctx, run).await
+            && screens.offered(db, ctx, run).await
+        {
+            return tools.with(machine_screen_tool(screens));
+        }
+        tools
+    }
+
     /// Resolves when the person took back the screen `run` was using.
     async fn interrupted(&self, run: &Run) {
         #[cfg(feature = "computer-use")]
         if let Some(computer) = &self.computer {
             return computer.interrupted(&run.id).await;
+        }
+        #[cfg(feature = "machines")]
+        if let Some(screens) = &self.screens {
+            return screens.interrupted(&run.id).await;
         }
         let _ = run;
         pending::<()>().await;
@@ -275,7 +329,7 @@ impl AgentRunner {
 
 /// Whether the screen may be used by `run`: one that someone asked for, and not a subagent of it,
 /// as there is one screen and one pointer of the agent to follow.
-#[cfg(feature = "computer-use")]
+#[cfg(any(feature = "computer-use", feature = "machines"))]
 async fn may_use_screen(db: &Database, ctx: &TenantCtx, run: &Run) -> bool {
     !matches!(run.origin, RunOrigin::Wake | RunOrigin::Stranger)
         && matches!(db.subagent_depth(ctx, &run.thread).await, Ok(0))

@@ -162,11 +162,16 @@ pub async fn close(mut database: Arc<Database>) -> anyhow::Result<()> {
 }
 
 /// Every job kind served by this gateway runtime.
+#[allow(
+    clippy::too_many_arguments,
+    reason = "each argument is one wired service, and the hub exists only with `machines`"
+)]
 pub fn job_registry(
     settings: &Settings,
     models: &Arc<dyn ModelSource>,
     events: &Arc<dyn EventBus>,
     executor: &Arc<dyn Executor>,
+    #[cfg(feature = "machines")] hub: &jian_server::MachineHub,
     pages: Option<Arc<jian_browser::Sessions>>,
     chat: Option<&ChannelHub>,
     plugins: jian_server::Plugins,
@@ -196,6 +201,10 @@ pub fn job_registry(
     }
     if let Some(pages) = pages {
         runner = runner.with_browser(pages);
+    }
+    #[cfg(feature = "machines")]
+    {
+        runner = runner.with_machine_screens(hub.clone());
     }
     #[cfg(feature = "computer-use")]
     if let Some(computer) = &settings.computer {
@@ -326,6 +335,8 @@ where
             &models,
             &events,
             &executor,
+            #[cfg(feature = "machines")]
+            &hub,
             browsers
                 .as_ref()
                 .map(crate::browser_flags::Browsers::sessions),

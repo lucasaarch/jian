@@ -108,11 +108,12 @@ choose to run your own.
 - What a page in that browser offers as a file goes to the person's Downloads folder, never over
   another file, and a button beside the menu lists it. It is never opened by itself. An agent brings
   one there only by pressing for it in a page, in a run the person asked for.
-- In the desktop app, when the person asks, an agent sees this computer's screen and uses its mouse
-  and keyboard, with a pointer of its own that has its name; the person's own stays theirs. A page of
-  the browser shows the same pointer where the agent acts. On macOS the person allows Screen Recording
-  and Accessibility under Settings, General, Using this computer. Esc ends what the agent is doing on
-  the screen.
+- When the person asks, an agent sees the screen of the computer it works on and uses its mouse and
+  keyboard, with a pointer of its own that has its name; the person's own stays theirs. That is
+  this computer in the desktop app, or a connected machine the conversation works on, when that
+  machine runs Jian Remote with screen access. A page of the browser shows the same pointer where
+  the agent acts. On macOS the person allows Screen Recording and Accessibility under Settings,
+  General, Using this computer. Esc ends what the agent is doing on the screen.
 - Commands find what the person's own shell finds; a change to that is in force the second time the
   app is opened after it.
 - While the desktop app is not in front, the system notifies of what an agent leaves there: its answer,

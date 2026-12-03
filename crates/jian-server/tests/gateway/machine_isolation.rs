@@ -314,3 +314,57 @@ async fn a_worker_of_one_tenant_neither_gets_nor_answers_the_others_tasks() {
     }
     gateway.stop().await;
 }
+
+/// A task is something only the gateway sends. A worker that sends one, in the frame the gateway
+/// would send, is cut off, and the task reaches the screen of no machine, its own included.
+#[tokio::test]
+async fn a_machine_token_cannot_send_a_computer_task() {
+    use futures_util::StreamExt;
+    use jian_protocol::machine::{ComputerAction, ComputerTask, Task, TaskId, TaskSpec};
+
+    let (gateway, tenants) = start().await;
+    let addr = gateway.addr;
+    for (actor, victim) in tenants.crossings() {
+        let caps = ["computer-linux"];
+        let mut theirs = RawWorker::welcomed(addr, &victim.machine_token, &caps).await;
+        let mut ours = RawWorker::welcomed(addr, &actor.machine_token, &caps).await;
+        let forged = GatewayMessage::Task(Task {
+            id: TaskId::from("forged"),
+            timeout_ms: 1000,
+            spec: TaskSpec::Computer(ComputerTask {
+                action: ComputerAction::Screenshot,
+                coordinate: None,
+                start_coordinate: None,
+                text: None,
+                key: None,
+                scroll_direction: None,
+                scroll_amount: None,
+                duration: None,
+                session: None,
+            }),
+        });
+        ours.socket
+            .send(Message::text(serde_json::to_string(&forged).unwrap()))
+            .await
+            .unwrap();
+
+        // Cut off for a message a worker never sends.
+        let closed = tokio::time::timeout(Duration::from_secs(5), async {
+            loop {
+                match ours.socket.next().await {
+                    Some(Ok(Message::Close(frame))) => return frame.map(|f| u16::from(f.code)),
+                    Some(Ok(_)) => {}
+                    _ => return None,
+                }
+            }
+        })
+        .await
+        .expect("the gateway closed the socket");
+        assert_eq!(closed, Some(1008));
+        assert!(
+            tokio::time::timeout(QUIET, theirs.next()).await.is_err(),
+            "the victim's worker was sent the forged task"
+        );
+    }
+    gateway.stop().await;
+}

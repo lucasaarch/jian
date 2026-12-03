@@ -3,7 +3,7 @@
 //! pointer that shows where it is working.
 
 pub(crate) mod browser_tools;
-#[cfg(feature = "computer-use")]
+#[cfg(any(feature = "computer-use", feature = "machines"))]
 pub(crate) mod computer_tools;
 #[cfg(feature = "machines")]
 pub(crate) mod exec;
