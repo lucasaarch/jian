@@ -6,7 +6,7 @@ name: Release
 # - `jian-remote`, the standalone worker, for Linux only (on macOS and Windows a machine is made
 #   by the desktop app);
 # - the desktop app (macOS signed and notarized, Windows NSIS unsigned, Linux AppImage and deb),
-#   only for a final version: a candidate (`-rc.N`) leaves the app to whoever builds it themselves.
+#   for final and prerelease versions.
 #
 # `make version V=...` stamps every file with the version first; the first job checks the tag and
 # files, and requires a note only for final releases. The GitHub release is a draft until every job
@@ -36,7 +36,7 @@ jobs:
       version: ${{ steps.version.outputs.version }}
       # `1.2.3-rc.1` becomes `1.2.3-cloud-rc.1`, and `1.2.3` becomes `1.2.3-cloud`.
       cloud-version: ${{ steps.version.outputs.cloud }}
-      # `true` for a candidate: it moves no floating tag and builds no desktop app.
+      # `true` for a candidate: it moves no floating tag.
       prerelease: ${{ steps.version.outputs.prerelease }}
     steps:
       - uses: actions/checkout@v4
@@ -230,15 +230,13 @@ jobs:
           if-no-files-found: error
           retention-days: 1
 
-  # The desktop app, for a final version only: a candidate skips every step of this job. The
-  # Tauri CLI of @jian/app builds it directly (`tauri-action` would add a second owner of the
-  # release, which `release` below already is). macOS is one universal, signed with the Developer
-  # ID and notarized (Tauri notarizes with the App Store Connect key and staples the ticket to
-  # the app inside the dmg). Windows is NSIS only, unsigned: the MSI target rejects a version with
-  # a non-numeric pre-release. Linux is AppImage and deb.
+  # The Tauri CLI in @jian/app builds directly; `tauri-action` would add a second release owner. The
+  # `release` job below already owns publishing. macOS is one universal, signed with the Developer
+  # ID and notarized (Tauri notarizes with the App Store Connect key and staples the ticket to the
+  # app inside the dmg). Windows is NSIS only, unsigned: the MSI target rejects a version with a
+  # non-numeric pre-release. Linux is AppImage and deb.
   desktop:
     needs: verify
-    if: needs.verify.outputs.prerelease == 'false'
     runs-on: ${{ matrix.runner }}
     # Notarization waits on Apple, which is usually minutes and sometimes far more.
     timeout-minutes: 120
@@ -357,11 +355,10 @@ jobs:
           retention-days: 1
 
   # The release is a draft until every file is up, so no installer or `jian-remote update` ever
-  # reads one half uploaded. It publishes only when the images, the worker and, for a final
-  # version, the desktop app all passed; a candidate runs it with the desktop skipped.
+  # reads one half uploaded. It publishes only when the images, worker and desktop app all passed.
   release:
     needs: [verify, index, remote, desktop]
-    if: ${{ !cancelled() && needs.verify.result == 'success' && needs.index.result == 'success' && needs.remote.result == 'success' && (needs.desktop.result == 'success' || needs.desktop.result == 'skipped') }}
+    if: ${{ !cancelled() && needs.verify.result == 'success' && needs.index.result == 'success' && needs.remote.result == 'success' && needs.desktop.result == 'success' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     permissions:
@@ -387,7 +384,7 @@ jobs:
           path: assets
           merge-multiple: true
       - name: Create the signed updater manifest
-        if: needs.desktop.result == 'success'
+        if: needs.desktop.result == 'success' && needs.verify.outputs.prerelease == 'false'
         env:
           VERSION: ${{ needs.verify.outputs.version }}
           TAG: ${{ github.ref_name }}
