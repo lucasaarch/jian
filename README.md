@@ -11,8 +11,7 @@ It runs on your own machine or server. Provider keys, OAuth tokens and channel c
 stored encrypted (AES-256-GCM) in its database, not in a vendor's account.
 
 This is Jian 2: the gateway rewritten in Rust as one binary with its own PostgreSQL inside. The Node
-gateway of the 1.x releases is gone from the repository; its history stays in
-[CHANGELOG.md](CHANGELOG.md).
+gateway of the 1.x releases is gone from the repository; its history stays in git.
 
 ## Editions
 
@@ -29,7 +28,7 @@ webhooks, machines, public artifact links and MCP over HTTP are in both:
 Self-hosted, from the image (the data lives in the volume, the panel is on port 4410):
 
 ```bash
-docker run -v jian-data:/data -p 4410:4410 ghcr.io/lucasaarch/jian-server:0.1.0-rc.1
+docker run -v jian-data:/data -p 4410:4410 ghcr.io/lucasaarch/jian-server:0.1.0-rc.2
 ```
 
 Every release publishes `ghcr.io/lucasaarch/jian-server:<version>` (self-hosted),
@@ -49,7 +48,7 @@ crates/               The Rust core: server, runtime, store, LLM, skills, channe
 apps/jian/   The app: the panel (React, Vite) and its Tauri desktop host
 packages/protocol/    TypeScript types generated from crates/jian-protocol
 skills/builtin/       The skills every agent starts with
-docs/                 Release notes and the Cloud control plane design
+docs/                 The Cloud control plane design
 .github/workflows/    CI, and the release workflow a version tag runs
 ```
 
@@ -73,6 +72,6 @@ workspace.
 
 ## Status
 
-Early: Jian 2 is at its first release candidate (0.1.0-rc.1), and interfaces may still change.
+Early: Jian 2 is at its second release candidate (0.1.0-rc.2), and interfaces may still change.
 
 Apache 2.0 — see [LICENSE](LICENSE) and [CONTRIBUTING.md](CONTRIBUTING.md).

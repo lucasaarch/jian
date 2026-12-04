@@ -10,7 +10,6 @@ crates/               The Rust core libraries; its rules are in crates/AGENTS.md
 apps/jian/   The panel (React, Vite) and its Tauri desktop host in src-tauri/
 packages/protocol/    TypeScript types generated from crates/jian-protocol
 skills/builtin/       Built-in skills, loaded by jian-skills
-docs/releases/        One note per release; CHANGELOG.md is generated from them
 .github/workflows/   ci.yml checks every push; release.yml publishes a `vX.Y.Z[-rc.N]` tag
 docs/cloud-control-plane/  The Cloud's design and its rules
 .agents/skills/       How to do the detailed work below
@@ -27,7 +26,7 @@ make rust-check              # format, clippy, tests and docs of the Rust worksp
 make rust-check-full         # the same with every slow test, as CI runs them
 make rust-editions           # the Cloud edition, as CI runs it
 make protocol-check          # packages/protocol matches the Rust types
-make version V=0.1.0-rc.1    # one version for the crates, package.json files and the Tauri config
+make version V=0.1.0-rc.2    # one version for the crates, package.json files and the Tauri config
 make version-check           # fails when a version file differs from the workspace's
 make check                   # the repository's lint and scripts, then rust-check
 ```
@@ -37,7 +36,6 @@ make check                   # the repository's lint and scripts, then rust-chec
 **Writing**
 - English only in the product: UI, gateway messages, built-in skills, docs, fixtures. Examples use
   fictional names and tests use synthetic credentials.
-- Release notes are written for people, through the `release-notes` skill, which runs `humanizer`.
 - Comments say why a rule exists, what it guarantees, its units and its traps, not what the code
   says.
 

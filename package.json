@@ -1,7 +1,7 @@
 {
   "name": "jian",
   "description": "Gateway de agentes com identidade e contexto compartilhados entre sess\u00f5es",
-  "version": "0.1.0-rc.1",
+  "version": "0.1.0-rc.2",
   "private": true,
   "type": "module",
   "engines": {
@@ -10,7 +10,8 @@
   },
   "scripts": {
     "test:triage": "node --test .github/scripts/issue-*.test.mjs .github/scripts/translate-*.test.mjs",
-    "check": "pnpm lint && pnpm test:triage && pnpm changelog:check",
+    "test:updater-manifest": "node --test scripts/updater-manifest.test.mjs",
+    "check": "pnpm lint && pnpm test:triage && pnpm test:updater-manifest && pnpm changelog:check",
     "lint": "biome check . --error-on-warnings",
     "lint:fix": "biome check --write . --error-on-warnings",
     "format": "biome format --write .",

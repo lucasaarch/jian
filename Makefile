@@ -104,7 +104,7 @@ changelog: ## Regenerate CHANGELOG.md from docs/releases
 	node scripts/changelog.mjs
 
 # The release workflow runs the check against the pushed tag; the tag must name this version.
-version: ## Set the version of every crate, package.json and the Tauri config: `make version V=0.1.0-rc.1`
+version: ## Set the version of every crate, package.json and the Tauri config: `make version V=0.1.0-rc.2`
 	@test -n "$(V)" || { echo "Usage: make version V=1.2.3 (or 1.2.3-rc.1)"; exit 2; }
 	node scripts/version.mjs "$(V)"
 

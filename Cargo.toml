@@ -8,7 +8,7 @@ resolver = "3"
 members = ["crates/jian-*", "crates/plugins/*", "crates/channels/*", "bins/*", "apps/jian/src-tauri"]
 
 [workspace.package]
-version = "0.1.0-rc.1"
+version = "0.1.0-rc.2"
 edition = "2024"
 license = "Apache-2.0"
 
@@ -104,7 +104,9 @@ tokio-util = { version = "0.7.15", default-features = false }
 tauri = "2"
 tauri-plugin-autostart = "2"
 tauri-plugin-opener = "2"
+tauri-plugin-process = "2"
 tauri-plugin-single-instance = "2"
+tauri-plugin-updater = "2"
 # Keeps the computer from sleeping while an agent of the desktop app works.
 # The system's notices of the desktop app: the way of macOS that is not deprecated, and the others'.
 mac-usernotifications = { version = "0.3.1", default-features = false }

@@ -6,7 +6,7 @@ The Jian gateway as one binary, with its own Postgres 18 inside. It serves `GET 
 ## Run the image
 
 ```bash
-docker run -v jian-data:/data -p 4410:4410 ghcr.io/lucasaarch/jian-server:0.1.0-rc.1
+docker run -v jian-data:/data -p 4410:4410 ghcr.io/lucasaarch/jian-server:0.1.0-rc.2
 ```
 
 The tag is the version of the release. `ghcr.io/lucasaarch/jian-server:latest` follows the newest

@@ -2,6 +2,7 @@ import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { Button } from './components/Button';
 import { prepareBots } from './components/bot/loadBots';
+import { DesktopUpdater } from './components/DesktopUpdater';
 import { Home } from './components/Home';
 import { KeepsRunning } from './components/KeepsRunning';
 import { StartupScreen } from './components/StartupScreen';
@@ -100,6 +101,7 @@ export default function App() {
       <div className="absolute top-0 right-0 z-30 flex h-11 items-center pr-4">
         <TauriWindowControls />
       </div>
+      <DesktopUpdater enabled={tauri !== null} />
       <KeepsRunning />
       <main className="relative min-h-0 flex-1">
         <AnimatePresence mode="wait" initial={false}>

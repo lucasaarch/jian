@@ -64,7 +64,7 @@ Every release publishes it as `ghcr.io/lucasaarch/jian-relay:<version>` for amd6
 follows the newest final release, never a release candidate.
 
 ```bash
-docker run -p 4420:4420 --env-file relay.env ghcr.io/lucasaarch/jian-relay:0.1.0-rc.1
+docker run -p 4420:4420 --env-file relay.env ghcr.io/lucasaarch/jian-relay:0.1.0-rc.2
 ```
 
 To build it yourself:

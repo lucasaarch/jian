@@ -1,5 +1,5 @@
 // One version for the whole repository: the Cargo workspace, its lockfile, every package.json and
-// the Tauri config. `node scripts/version.mjs 0.1.0-rc.1` writes it; `--check [version|tag]`
+// the Tauri config. `node scripts/version.mjs 0.1.0-rc.2` writes it; `--check [version|tag]`
 // fails when any of them differs (or, with nothing after it, when they differ from each other).
 // The release workflow runs the check against the pushed tag before it builds anything.
 import { execFileSync } from 'node:child_process';

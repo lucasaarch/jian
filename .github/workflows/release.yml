@@ -8,9 +8,9 @@ name: Release
 # - the desktop app (macOS signed and notarized, Windows NSIS unsigned, Linux AppImage and deb),
 #   only for a final version: a candidate (`-rc.N`) leaves the app to whoever builds it themselves.
 #
-# `make version V=...` stamps every file with the version first; the first job fails the tag when
-# the files, the tag and the note in docs/releases disagree. The GitHub release is a draft until
-# every job it waits for has passed, so nobody installs half of it.
+# `make version V=...` stamps every file with the version first; the first job checks the tag and
+# files, and requires a note only for final releases. The GitHub release is a draft until every job
+# it waits for has passed, so nobody installs half of it.
 on:
   push:
     tags: ['v*.*.*']
@@ -26,7 +26,7 @@ env:
   CARGO_TERM_COLOR: always
 
 jobs:
-  # Before anything is built: the tag, the version files and the note have to agree.
+  # Before anything is built: the tag and version files have to agree; only finals need a note.
   verify:
     runs-on: ubuntu-24.04
     timeout-minutes: 10
@@ -45,8 +45,6 @@ jobs:
           node-version: 24
       - name: The tag names the version of every file
         run: node scripts/version.mjs --check "$GITHUB_REF_NAME"
-      - name: The changelog is up to date
-        run: node scripts/changelog.mjs --check
       - id: version
         run: |
           version="${GITHUB_REF_NAME#v}"
@@ -59,7 +57,11 @@ jobs:
             echo "prerelease=true" >> "$GITHUB_OUTPUT"
             echo "cloud=$core-cloud-${version#*-}" >> "$GITHUB_OUTPUT"
           fi
+      - name: The changelog is up to date
+        if: steps.version.outputs.prerelease == 'false'
+        run: node scripts/changelog.mjs --check
       - name: The note of this version, without its front matter
+        if: steps.version.outputs.prerelease == 'false'
         env:
           VERSION: ${{ steps.version.outputs.version }}
         run: |
@@ -68,6 +70,7 @@ jobs:
           awk 'NR == 1 && /^---$/ { front = 1; next } front && /^---$/ { front = 0; next } !front' "$note" > notes.md
           test -s notes.md
       - uses: actions/upload-artifact@v4
+        if: steps.version.outputs.prerelease == 'false'
         with:
           name: notes
           path: notes.md
@@ -306,6 +309,15 @@ jobs:
           printf '%s' "$APPLE_API_KEY_P8" > "$RUNNER_TEMP/AuthKey.p8"
           echo "APPLE_API_KEY_PATH=$RUNNER_TEMP/AuthKey.p8" >> "$GITHUB_ENV"
 
+      - name: Check updater signing key
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+        run: |
+          if [ -z "$TAURI_SIGNING_PRIVATE_KEY" ]; then
+            echo "::error::Missing repository secret TAURI_SIGNING_PRIVATE_KEY."
+            exit 1
+          fi
+
       - name: Build the app
         env:
           # Read only when APPLE_SIGNING_IDENTITY is set, that is on macOS: Tauri then signs with
@@ -314,6 +326,7 @@ jobs:
           APPLE_API_ISSUER: ${{ matrix.os == 'mac' && secrets.APPLE_API_ISSUER_ID || '' }}
           # AppImage tools need FUSE, which a runner does not have; they unpack themselves instead.
           APPIMAGE_EXTRACT_AND_RUN: '1'
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TARGET: ${{ matrix.target }}
           BUNDLES: ${{ matrix.bundles }}
         run: |
@@ -333,7 +346,7 @@ jobs:
       - name: Gather the installers
         run: |
           mkdir installers
-          find target -path '*/release/bundle/*' -type f \( -name '*.dmg' -o -name '*-setup.exe' -o -name '*.AppImage' -o -name '*.deb' \) -exec cp {} installers/ \;
+          find target -path '*/release/bundle/*' -type f \( -name '*.dmg' -o -name '*-setup.exe' -o -name '*.AppImage' -o -name '*.deb' -o -name '*.app.tar.gz' -o -name '*.nsis.zip' -o -name '*.sig' \) -exec cp {} installers/ \;
           ls -la installers
           test -n "$(ls installers)"
       - uses: actions/upload-artifact@v4
@@ -354,7 +367,12 @@ jobs:
     permissions:
       contents: write
     steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
       - uses: actions/download-artifact@v4
+        if: needs.verify.outputs.prerelease == 'false'
         with:
           name: notes
       - uses: actions/download-artifact@v4
@@ -368,6 +386,12 @@ jobs:
           pattern: desktop-*
           path: assets
           merge-multiple: true
+      - name: Create the signed updater manifest
+        if: needs.desktop.result == 'success'
+        env:
+          VERSION: ${{ needs.verify.outputs.version }}
+          TAG: ${{ github.ref_name }}
+        run: node scripts/updater-manifest.mjs assets "$VERSION" "$TAG" notes.md
       - name: Publish
         env:
           GH_TOKEN: ${{ github.token }}
@@ -375,13 +399,19 @@ jobs:
           PRERELEASE: ${{ needs.verify.outputs.prerelease }}
         run: |
           ls -la assets
-          if [ "$PRERELEASE" = true ]; then flags=(--prerelease --latest=false); else flags=(--latest); fi
+          if [ "$PRERELEASE" = true ]; then
+            flags=(--prerelease --latest=false)
+            notes=(--notes "")
+          else
+            flags=(--latest)
+            notes=(--notes-file notes.md)
+          fi
           if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" > /dev/null 2>&1; then
-            # A re-run: the note is written again, and a file uploaded again replaces its copy.
-            gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --notes-file notes.md
+            # A re-run replaces the note when one is required and replaces every uploaded file.
+            gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" "${notes[@]}"
           else
             gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --verify-tag --draft \
-              --title "Jian ${TAG#v}" --notes-file notes.md "${flags[@]}"
+              --title "Jian ${TAG#v}" "${notes[@]}" "${flags[@]}"
           fi
           gh release upload "$TAG" --repo "$GITHUB_REPOSITORY" --clobber assets/*
           gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --draft=false "${flags[@]}"

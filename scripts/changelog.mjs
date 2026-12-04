@@ -1,5 +1,5 @@
 // Release notes are the source; the changelog is their checked, newest-first copy.
-import { readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -34,7 +34,7 @@ function newestFirst(a, b) {
   return (b.key[3] ?? '').localeCompare(a.key[3] ?? '', 'en', { numeric: true });
 }
 
-const notes = readdirSync(notesDir)
+const notes = (existsSync(notesDir) ? readdirSync(notesDir) : [])
   .filter((file) => file.endsWith('.md'))
   .map(parse)
   .sort(newestFirst);
@@ -63,6 +63,7 @@ if (process.argv[2] === '--check') {
   try {
     current = readFileSync(target, 'utf8');
   } catch {}
+  if (notes.length === 0 && current === '') process.exit(0);
   if (current !== changelog) {
     console.error('CHANGELOG.md is stale. Run make changelog.');
     process.exit(1);

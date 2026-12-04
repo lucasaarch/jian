@@ -48,6 +48,29 @@ async fn migrations_before(source: &Path, scratch: &Path, name: &str, before: &s
     migrator(scratch, name, &files).await
 }
 
+/// Copies every migration, changing the first one to simulate an already-applied edit.
+async fn migrations_with_first_edited(source: &Path, scratch: &Path, name: &str) -> Migrator {
+    let mut files = std::fs::read_dir(source)
+        .unwrap()
+        .map(|entry| {
+            let name = entry.unwrap().file_name().into_string().unwrap();
+            let sql = std::fs::read_to_string(source.join(&name)).unwrap();
+            (name, sql)
+        })
+        .collect::<Vec<_>>();
+    files.sort_by(|left, right| left.0.cmp(&right.0));
+    files
+        .first_mut()
+        .unwrap()
+        .1
+        .push_str("\n-- changed after applying\n");
+    let files = files
+        .iter()
+        .map(|(name, sql)| (name.as_str(), sql.as_str()))
+        .collect::<Vec<_>>();
+    migrator(scratch, name, &files).await
+}
+
 #[tokio::test]
 async fn a_new_migration_is_applied_and_the_data_is_still_there() {
     let server = Server::start().await;
@@ -215,115 +238,10 @@ async fn a_migration_changed_after_it_was_applied_is_refused_and_says_which() {
         report.failed
     );
 
-    // The platform's are held to the same rule, and that one stops the start.
-    // The later migrations stay as shipped, so only the first one is changed.
-    let second = std::fs::read_to_string(concat!(
-        env!("CARGO_MANIFEST_DIR"),
-        "/migrations/platform/0002_tenant_keys.sql"
-    ))
-    .unwrap();
-    let third = std::fs::read_to_string(concat!(
-        env!("CARGO_MANIFEST_DIR"),
-        "/migrations/platform/0003_api_tokens.sql"
-    ))
-    .unwrap();
-    let fourth = std::fs::read_to_string(concat!(
-        env!("CARGO_MANIFEST_DIR"),
-        "/migrations/platform/0004_slot_leases.sql"
-    ))
-    .unwrap();
-    let fifth = std::fs::read_to_string(concat!(
-        env!("CARGO_MANIFEST_DIR"),
-        "/migrations/platform/0005_jobs.sql"
-    ))
-    .unwrap();
-    let sixth = std::fs::read_to_string(concat!(
-        env!("CARGO_MANIFEST_DIR"),
-        "/migrations/platform/0006_accounts.sql"
-    ))
-    .unwrap();
-    let seventh = std::fs::read_to_string(concat!(
-        env!("CARGO_MANIFEST_DIR"),
-        "/migrations/platform/0007_invite_delivery.sql"
-    ))
-    .unwrap();
-    let eighth = std::fs::read_to_string(concat!(
-        env!("CARGO_MANIFEST_DIR"),
-        "/migrations/platform/0008_imports.sql"
-    ))
-    .unwrap();
-    let ninth = std::fs::read_to_string(concat!(
-        env!("CARGO_MANIFEST_DIR"),
-        "/migrations/platform/0009_quotas.sql"
-    ))
-    .unwrap();
-    let tenth = std::fs::read_to_string(concat!(
-        env!("CARGO_MANIFEST_DIR"),
-        "/migrations/platform/0010_github_and_links.sql"
-    ))
-    .unwrap();
-    let eleventh = std::fs::read_to_string(concat!(
-        env!("CARGO_MANIFEST_DIR"),
-        "/migrations/platform/0011_machine_minutes.sql"
-    ))
-    .unwrap();
-    let twelfth = std::fs::read_to_string(concat!(
-        env!("CARGO_MANIFEST_DIR"),
-        "/migrations/platform/0012_public_artifact_links.sql"
-    ))
-    .unwrap();
-    let thirteenth = std::fs::read_to_string(concat!(
-        env!("CARGO_MANIFEST_DIR"),
-        "/migrations/platform/0013_sessions_open_a_home.sql"
-    ))
-    .unwrap();
-    let fourteenth = std::fs::read_to_string(concat!(
-        env!("CARGO_MANIFEST_DIR"),
-        "/migrations/platform/0014_drop_accounts.sql"
-    ))
-    .unwrap();
-    let fifteenth = std::fs::read_to_string(concat!(
-        env!("CARGO_MANIFEST_DIR"),
-        "/migrations/platform/0015_job_scrub.sql"
-    ))
-    .unwrap();
-    let sixteenth = std::fs::read_to_string(concat!(
-        env!("CARGO_MANIFEST_DIR"),
-        "/migrations/platform/0016_drop_imports.sql"
-    ))
-    .unwrap();
-    let seventeenth = std::fs::read_to_string(concat!(
-        env!("CARGO_MANIFEST_DIR"),
-        "/migrations/platform/0017_instance_addresses.sql"
-    ))
-    .unwrap();
-    let altered = migrator(
-        server.dir.path(),
-        "platform-edited",
-        &[
-            (
-                "0001_tenants.sql",
-                "CREATE TABLE tenants (id text PRIMARY KEY);",
-            ),
-            ("0002_tenant_keys.sql", &second),
-            ("0003_api_tokens.sql", &third),
-            ("0004_slot_leases.sql", &fourth),
-            ("0005_jobs.sql", &fifth),
-            ("0006_accounts.sql", &sixth),
-            ("0007_invite_delivery.sql", &seventh),
-            ("0008_imports.sql", &eighth),
-            ("0009_quotas.sql", &ninth),
-            ("0010_github_and_links.sql", &tenth),
-            ("0011_machine_minutes.sql", &eleventh),
-            ("0012_public_artifact_links.sql", &twelfth),
-            ("0013_sessions_open_a_home.sql", &thirteenth),
-            ("0014_drop_accounts.sql", &fourteenth),
-            ("0015_job_scrub.sql", &fifteenth),
-            ("0016_drop_imports.sql", &sixteenth),
-            ("0017_instance_addresses.sql", &seventeenth),
-        ],
-    )
-    .await;
+    // Platform migrations are held to the same rule, and that one stops the start.
+    let platform_path = Path::new(env!("CARGO_MANIFEST_DIR")).join("migrations/platform");
+    let altered =
+        migrations_with_first_edited(&platform_path, server.dir.path(), "platform-edited").await;
     let db = db.with_migrations(Migrations::new(
         altered,
         migrator(server.dir.path(), "v1-again", &[ITEMS]).await,

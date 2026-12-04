@@ -27,11 +27,11 @@ a user one. Everything after a `--` of the script goes to `jian-remote install`:
 
 ## Release candidates
 
-A candidate (`0.1.0-rc.1`) is a pre-release. Nothing installs one unless asked:
+A candidate (`0.1.0-rc.2`) is a pre-release. Nothing installs one unless asked:
 
 | What | Final releases only (default) | Candidates too |
 | --- | --- | --- |
-| Install script | `sh` | `sh -s -- --pre` or `JIAN_REMOTE_PRE=1`; `--version 0.1.0-rc.1` for one |
+| Install script | `sh` | `sh -s -- --pre` or `JIAN_REMOTE_PRE=1`; `--version 0.1.0-rc.2` for one |
 | `jian-remote update` | `jian-remote update` (`--version X.Y.Z` for one) | `jian-remote update --pre` |
 | A task from the gateway | version `latest` | version `pre` |
 

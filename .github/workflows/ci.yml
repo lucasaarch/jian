@@ -1,6 +1,6 @@
 name: CI
 
-# A push of docs alone skips this; docs/releases stays in because `pnpm changelog:check` reads it.
+# A push of docs alone skips this; release-note changes stay in because the changelog check reads them.
 # A pull request always runs: `check` is the branch rule's required check, and a skipped
 # workflow never reports it, which would leave a docs-only pull request unmergeable.
 on:
