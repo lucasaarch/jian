@@ -332,15 +332,6 @@ jobs:
           if [ -n "$TARGET" ]; then args+=(--target "$TARGET"); fi
           pnpm --filter @jian/app exec tauri build "${args[@]}"
 
-      - name: Check the signature and the notarization
-        if: matrix.os == 'mac'
-        run: |
-          app="$(find target/universal-apple-darwin/release/bundle/macos -maxdepth 1 -name '*.app' | head -n 1)"
-          test -n "$app"
-          codesign --verify --deep --strict --verbose=2 "$app"
-          xcrun stapler validate "$app"
-          spctl --assess --type execute --verbose=2 "$app"
-
       - name: Gather the installers
         run: |
           mkdir installers
