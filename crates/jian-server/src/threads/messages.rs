@@ -31,15 +31,13 @@ pub(crate) struct ListQuery {
     limit: Option<u32>,
 }
 
-/// Parts a client may send: text only. `legacy` parts are what the import keeps; tool parts are
-/// written by a run.
+/// Parts a client may send: text only. Tool parts are written by a run.
 fn parts(views: Vec<MessagePartView>, files: Vec<MessagePart>) -> Result<MessageParts, Refusal> {
     let mut list = views
         .into_iter()
         .map(|view| match view {
             MessagePartView::Text { text } => Ok(MessagePart::Text(text)),
             MessagePartView::File { .. }
-            | MessagePartView::Legacy { .. }
             | MessagePartView::ToolCall { .. }
             | MessagePartView::ToolResult { .. } => Err("only text parts can be sent"),
         })

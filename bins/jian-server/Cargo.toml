@@ -30,7 +30,6 @@ jian-channel-discord.workspace = true
 jian-channel-slack.workspace = true
 jian-channel-telegram.workspace = true
 jian-channel-whatsapp.workspace = true
-jian-import.workspace = true
 jian-plugin-api.workspace = true
 jian-plugin-github.workspace = true
 jian-plugin-linear.workspace = true

@@ -31,7 +31,7 @@
 //! gateway instance at a time through a lease in `platform.slot_leases` that expires
 //! ([`Database::claim_slots`]). The store holds the SQL and the numbers; keeping the leases
 //! renewed and stopping to serve when one is lost is `jian-server`'s. The tables are ephemeral
-//! coordination state, so there is nothing of the old Jian to import into them.
+//! coordination state.
 //!
 //! # Jobs
 //!
@@ -39,8 +39,7 @@
 //! [`Database::claim_jobs`] and the calls that answer for a job). An instance takes only the jobs
 //! of the slots it owns, with `FOR UPDATE SKIP LOCKED`, and an answer counts only from the
 //! instance and attempt that holds the job. A payload holds ids and never a secret. The polling
-//! loop, the handlers and the drain are `jian-server`'s. Jobs of the old Node gateway's pg-boss
-//! are not imported.
+//! loop, the handlers and the drain are `jian-server`'s.
 //!
 //! # Sessions
 //!
@@ -50,14 +49,6 @@
 //! [`Database::revoke_sessions`]; in a self-hosted install there is one owner, who holds the
 //! owner token. A session is a token of kind `session` in `platform.api_tokens` that expires,
 //! opens ONE tenant and acts as its owner, like the owner token does.
-//!
-//! # Import markers
-//!
-//! `platform.imports` keeps one row per tenant and domain of the import of the old Node Jian
-//! ([`Database::start_import`], [`Database::finish_import`], [`Database::imports`]): where the
-//! data came from, how many rows went in and how it ended. The reading and mapping are
-//! `jian-import`'s; the store only keeps the place, so a run that stopped halfway is found by
-//! the next one.
 //!
 //! # Agents, threads and messages
 //!
@@ -134,9 +125,7 @@ mod error;
 mod gate;
 mod groups;
 mod identity_links;
-mod imports;
 mod jobs;
-mod legacy;
 mod machines;
 mod memories;
 mod messages;
@@ -202,13 +191,12 @@ pub use attachments::{
 pub use backup::tenant_dump_args;
 pub use blobs::{BlobError, BlobKey, BlobStore, DiskBlobs};
 pub use channels::{
-    ChannelAccount, ChannelAccountId, ChannelStatus, LegacyChannelAccount, OwnerCode,
-    channel_secret_owner, is_owner_code,
+    ChannelAccount, ChannelAccountId, ChannelStatus, OwnerCode, channel_secret_owner, is_owner_code,
 };
 pub use checkpoints::{Checkpoint, HistoryRow, MAX_HISTORY_PAGE, PersonWords};
 pub use connector_choices::{ConnectorChoice, MAX_CHOSEN_TOOL_CHARS, MAX_CHOSEN_TOOLS};
 pub use connectors::{
-    ConnectorAccount, ConnectorAccountId, ConnectorAccountPatch, ConnectorScope, LegacyConnector,
+    ConnectorAccount, ConnectorAccountId, ConnectorAccountPatch, ConnectorScope,
     MAX_CONNECTOR_AGENTS, MAX_CONNECTOR_NAME_CHARS, NewConnectorAccount, SettingsRefusal,
     connector_secret_owner,
 };
@@ -217,19 +205,10 @@ pub use devices::Device;
 pub use error::StoreError;
 pub use gate::{TenantLimits, TenantTx};
 pub use identity_links::{Asked, LinkRequest};
-pub use imports::{ImportMarker, ImportResult, ImportStatus};
 pub use jobs::{
     Enqueued, Failure, Job, JobId, JobState, JobWakeups, MAX_ATTEMPTS, MAX_ERROR_CHARS,
     MAX_PAYLOAD_BYTES, NewJob, PURGE_BATCH, RetryPolicy,
 };
-pub use legacy::artifacts::{
-    LegacyArtifact, LegacyArtifactFolder, LegacyArtifactVersion, LegacyPasswordHash,
-};
-pub use legacy::memories::{LegacyMemory, LegacyMemoryLink, LegacyProject};
-pub use legacy::schedules::LegacySchedule;
-pub use legacy::skills::LegacySkill;
-pub use legacy::threads::{LegacyAgent, LegacyChat, LegacyMessage, LegacyThread};
-pub use legacy::{DeviceImport, ImportOutcome, LegacyDevice, LegacyMachine, MachineImport};
 pub use machines::{MAX_PAGE, Machine, MachineReport, Page};
 pub use memories::recall::{MAX_RECALLED, Recalled};
 pub use memories::{
@@ -261,8 +240,7 @@ pub use projects::{
     NewProject, Project, ProjectId, ProjectPatch, ThreadMove,
 };
 pub use providers::{
-    LegacyProvider, MAX_ACCOUNTS, MAX_LABEL_CHARS, NewProviderAccount, ProviderAccount,
-    ProviderImport, provider_secret_owner,
+    MAX_ACCOUNTS, MAX_LABEL_CHARS, NewProviderAccount, ProviderAccount, provider_secret_owner,
 };
 pub use quotas::{QuotaUsage, Quotas, RunLease};
 pub use rounds::{

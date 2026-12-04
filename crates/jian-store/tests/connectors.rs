@@ -1,6 +1,5 @@
 //! Connector accounts against a real Postgres: which agents reach one, that the home sees and
-//! changes every one, where its secret lives, that tenant B reaches nothing of tenant A's, and that the import of
-//! the old MCP servers can repeat.
+//! changes every one, where its secret lives, and that tenant B reaches nothing of tenant A's.
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 #![allow(
@@ -11,8 +10,7 @@
 use jian_store::secrets::Secret;
 use jian_store::{
     AgentId, ConnectorAccount, ConnectorAccountId, ConnectorAccountPatch, ConnectorScope, Database,
-    ImportOutcome, LegacyConnector, NewAgent, NewConnectorAccount, SettingsRefusal, StoreError,
-    connector_secret_owner,
+    NewAgent, NewConnectorAccount, SettingsRefusal, StoreError, connector_secret_owner,
 };
 use jian_testkit::{Side, TestDb, TwoTenants};
 use serde_json::json;
@@ -261,53 +259,6 @@ async fn tenant_b_reaches_nothing_of_tenant_a() {
             .await
             .unwrap()
             .is_some()
-    );
-    test.stop().await;
-}
-
-#[tokio::test]
-async fn importing_the_old_mcp_servers_twice_writes_one_shared_account_and_one_secret() {
-    let test = TestDb::start(env!("CARGO_TARGET_TMPDIR")).await;
-    let side = TwoTenants::seed(&test.db).await.a;
-    let legacy = LegacyConnector {
-        name: "docs".to_owned(),
-        server: json!({"url": "https://docs.example.test/mcp"}),
-        created_at: "2025-01-02T03:04:05Z".to_owned(),
-        updated_at: "2025-01-02T03:04:05Z".to_owned(),
-    };
-
-    // The `secrets` import left the token under the old owner name; the account has none yet.
-    test.db
-        .vault()
-        .put(&side.ctx, "mcp:docs", &Secret::new(TOKEN))
-        .await
-        .unwrap();
-    let first = test.db.import_connector(&side.ctx, &legacy).await.unwrap();
-    let second = test.db.import_connector(&side.ctx, &legacy).await.unwrap();
-    assert_eq!(
-        (first, second),
-        (ImportOutcome::Imported, ImportOutcome::AlreadyThere)
-    );
-
-    let page = test
-        .db
-        .list_connector_accounts(&side.ctx, None, 50)
-        .await
-        .unwrap();
-    let imported: Vec<&ConnectorAccount> =
-        page.items.iter().filter(|a| a.plugin == "mcp").collect();
-    assert_eq!(imported.len(), 1);
-    assert_eq!(imported[0].scope, ConnectorScope::Shared);
-    assert_eq!(imported[0].name, "docs");
-    let id: &ConnectorAccountId = &imported[0].id;
-    assert_eq!(
-        test.db
-            .connector_account_secret(&side.ctx, id)
-            .await
-            .unwrap()
-            .unwrap()
-            .expose(),
-        TOKEN
     );
     test.stop().await;
 }

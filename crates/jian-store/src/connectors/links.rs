@@ -1,15 +1,13 @@
-//! Which agents use a connector account, its secret, and the import of the old Jian's.
+//! Which agents use a connector account and its secret.
 
 use crate::agents::AgentId;
-use crate::legacy::ImportOutcome;
 use crate::secrets::Secret;
-use crate::tokens::random_id;
 use crate::{Database, StoreError, TenantCtx};
 use sqlx::AssertSqlSafe;
 
 use super::{
-    COLUMNS, ConnectorAccount, ConnectorAccountId, ConnectorScope, LegacyConnector,
-    MAX_CONNECTOR_NAME_CHARS, Row, connector_secret_owner, fill,
+    COLUMNS, ConnectorAccount, ConnectorAccountId, ConnectorScope, Row, connector_secret_owner,
+    fill,
 };
 
 impl Database {
@@ -78,63 +76,6 @@ impl Database {
             .await?;
         Ok(true)
     }
-
-    /// Imports one MCP server of the old Jian as a `shared` account made by `owner`, and brings
-    /// the secret the `secrets` import left under `mcp:<name>` to the account. A second run
-    /// writes no second account; it only brings a secret that was not there yet.
-    pub async fn import_connector(
-        &self,
-        ctx: &TenantCtx,
-        legacy: &LegacyConnector,
-    ) -> Result<ImportOutcome, StoreError> {
-        const ACTION: &str = "import a connector account";
-        let mut tx = self.begin(ctx).await?;
-        sqlx::query("LOCK TABLE connector_accounts IN SHARE ROW EXCLUSIVE MODE")
-            .execute(&mut *tx)
-            .await
-            .map_err(StoreError::query(ACTION))?;
-        let held: Option<String> =
-            sqlx::query_scalar("SELECT id FROM connector_accounts WHERE legacy_id = $1")
-                .bind(&legacy.name)
-                .fetch_optional(&mut *tx)
-                .await
-                .map_err(StoreError::query(ACTION))?;
-        let (id, outcome) = if let Some(id) = held {
-            (ConnectorAccountId::new(id), ImportOutcome::AlreadyThere)
-        } else {
-            let id = ConnectorAccountId::new(random_id("cna_")?);
-            let config = if legacy.server.is_object() {
-                legacy.server.to_string()
-            } else {
-                "{}".to_owned()
-            };
-            sqlx::query(
-                "INSERT INTO connector_accounts (id, plugin, kind, name, scope, config, \
-                        created_at, updated_at, legacy_id) \
-                     VALUES ($1, 'mcp', 'server', $2, 'shared', $3::text::jsonb, \
-                        $4::timestamptz, $5::timestamptz, $6)",
-            )
-            .bind(id.as_str())
-            .bind(repaired_name(&legacy.name))
-            .bind(config)
-            .bind(&legacy.created_at)
-            .bind(&legacy.updated_at)
-            .bind(&legacy.name)
-            .execute(&mut *tx)
-            .await
-            .map_err(StoreError::query(ACTION))?;
-            (id, ImportOutcome::Imported)
-        };
-        tx.commit().await.map_err(StoreError::query(ACTION))?;
-        let vault = self.vault();
-        let owner_key = connector_secret_owner(&id);
-        if vault.read(ctx, &owner_key).await?.is_none()
-            && let Some(secret) = vault.read(ctx, &format!("mcp:{}", legacy.name)).await?
-        {
-            vault.put(ctx, &owner_key, &secret).await?;
-        }
-        Ok(outcome)
-    }
 }
 
 pub(super) fn scope_name(scope: &ConnectorScope) -> &'static str {
@@ -169,20 +110,4 @@ pub(super) async fn write_agents(
         }
     }
     Ok(())
-}
-
-/// An old key made to fit a name: a key the new rules would refuse (empty, too long, with control
-/// characters) must not stop a person's import.
-fn repaired_name(name: &str) -> String {
-    let name: String = name
-        .chars()
-        .filter(|c| !c.is_control())
-        .take(MAX_CONNECTOR_NAME_CHARS)
-        .collect();
-    let name = name.trim();
-    if name.is_empty() {
-        "MCP server".to_owned()
-    } else {
-        name.to_owned()
-    }
 }

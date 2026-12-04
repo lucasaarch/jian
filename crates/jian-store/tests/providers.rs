@@ -1,5 +1,5 @@
 //! Provider accounts and token usage against a real Postgres: one active account per vendor,
-//! the key only in the vault, tenants apart, and an import that can run twice.
+//! the key only in the vault, and tenants apart.
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 #![allow(
@@ -10,8 +10,8 @@
 use jian_core::{AccountMode, ProviderKind};
 use jian_store::secrets::Secret;
 use jian_store::{
-    AgentId, Database, ImportOutcome, LegacyProvider, NewProviderAccount, RUN_USAGE, StoreError,
-    TenantCtx, ThreadId, TokenCounts, UsageOf, provider_secret_owner,
+    AgentId, Database, NewProviderAccount, RUN_USAGE, StoreError, TenantCtx, ThreadId, TokenCounts,
+    UsageOf, provider_secret_owner,
 };
 use jian_testkit::{TestDb, TwoTenants, sql_error_code};
 use sqlx::PgPool;
@@ -365,88 +365,6 @@ async fn usage_is_summed_by_day_and_model_for_the_tenants_own_calls() {
     assert_eq!((find("gpt-5").calls, find("gpt-5").input), (1, 7));
     assert_eq!(find("huge").input, i64::MAX);
     assert_eq!(claude.day.len(), 10);
-    test.stop().await;
-}
-
-fn legacy(id: &str, kind: &str, auth_mode: Option<&str>, active: bool) -> LegacyProvider {
-    LegacyProvider {
-        id: id.to_owned(),
-        name: format!("Old {kind}"),
-        label: None,
-        kind: kind.to_owned(),
-        sign_in: auth_mode.is_some(),
-        credential: None,
-        base_url: None,
-        active,
-        created_at: "2026-11-25 17:45:03.577+00".to_owned(),
-    }
-}
-
-#[tokio::test]
-async fn an_old_account_comes_over_once_and_never_takes_the_active_place_back() {
-    let test = TestDb::start(SCRATCH).await;
-    let sides = TwoTenants::seed(&test.db).await;
-    let (db, ctx) = (&test.db, &sides.a.ctx);
-
-    let old = legacy("aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa", "openai", None, true)
-        .into_import()
-        .unwrap();
-    assert_eq!(old.mode(), AccountMode::Api);
-    assert_eq!(
-        db.import_provider(ctx, &old).await.unwrap(),
-        ImportOutcome::Imported
-    );
-    assert_eq!(
-        db.import_provider(ctx, &old).await.unwrap(),
-        ImportOutcome::AlreadyThere
-    );
-    let account = db.provider_account(ctx, old.id()).await.unwrap().unwrap();
-    assert_eq!(
-        (account.provider, account.active, account.label.as_str()),
-        (ProviderKind::OpenAi, true, "Old openai")
-    );
-
-    // The owner switches; a second account of the same vendor arrives still marked active.
-    let newer = make(db, ctx, ProviderKind::Groq, "groq").await;
-    db.activate_provider_account(ctx, &newer).await.unwrap();
-    let rival = legacy("bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb", "groq", None, true)
-        .into_import()
-        .unwrap();
-    db.import_provider(ctx, &rival).await.unwrap();
-    assert!(
-        !db.provider_account(ctx, rival.id())
-            .await
-            .unwrap()
-            .unwrap()
-            .active
-    );
-    assert_eq!(active_labels(db, ctx).await, ["Old openai", "groq"]);
-
-    // A ChatGPT sign-in and a Claude token are subscriptions; a vendor nobody knows is refused.
-    let codex = legacy(
-        "cccccccc-cccc-4ccc-8ccc-cccccccccccc",
-        "openai",
-        Some("codex"),
-        true,
-    );
-    let codex = codex.into_import().unwrap();
-    assert_eq!(codex.mode(), AccountMode::Subscription);
-    // The vendor's key is already the active one, and an import does not take its place.
-    db.import_provider(ctx, &codex).await.unwrap();
-    assert_eq!(active_labels(db, ctx).await, ["Old openai", "groq"]);
-    let mut claude = legacy(
-        "dddddddd-dddd-4ddd-8ddd-dddddddddddd",
-        "anthropic",
-        None,
-        true,
-    );
-    claude.credential = Some("subscription".to_owned());
-    assert_eq!(
-        claude.into_import().unwrap().mode(),
-        AccountMode::Subscription
-    );
-    assert!(legacy("e", "mistral", None, true).into_import().is_err());
-    assert!(legacy(" ", "openai", None, true).into_import().is_err());
     test.stop().await;
 }
 

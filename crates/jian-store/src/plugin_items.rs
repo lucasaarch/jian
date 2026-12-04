@@ -7,7 +7,7 @@
 //! is in it. A claim is a row of `plugin_claims`.
 
 use crate::connectors::ConnectorAccountId;
-use crate::threads::{Who, clean_title, insert_participant};
+use crate::threads::{clean_title, insert_participant};
 use crate::tokens::random_id;
 use crate::{AgentId, Database, StoreError, TenantCtx, Thread, ThreadId};
 
@@ -122,7 +122,7 @@ impl Database {
             .execute(&mut *tx)
             .await
             .map_err(StoreError::query(ACTION))?;
-            insert_participant(&mut tx, &id, &Who::Agent(agent.clone())).await?;
+            insert_participant(&mut tx, &id, agent).await?;
             sqlx::query(
                 "INSERT INTO plugin_item_threads (plugin, account_id, kind, item_id, thread_id) \
                  VALUES ($1, $2, $3, $4, $5)",

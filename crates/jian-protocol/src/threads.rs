@@ -229,14 +229,6 @@ pub enum MessagePartView {
         /// What the gateway found it to be: `image`, `text` or `other`.
         kind: String,
     },
-    /// Something of the old Jian that has no part yet, kept as it was. Read only: it cannot be
-    /// sent.
-    Legacy {
-        /// What it was.
-        kind: String,
-        /// It, as JSON text.
-        json: String,
-    },
 }
 
 /// Who wrote a message.

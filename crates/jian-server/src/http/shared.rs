@@ -5,7 +5,7 @@ use axum::http::StatusCode;
 use jian_store::{AgentId, StoreError, TenantCtx, ThreadId};
 
 use crate::AppState;
-use crate::http::{Refusal, forbidden, internal, not_found, refuse, store_failure};
+use crate::http::{Refusal, forbidden, not_found, refuse, store_failure};
 
 /// How many rows a page holds when the caller does not say.
 pub(crate) const DEFAULT_PAGE: u32 = 50;
@@ -46,7 +46,6 @@ pub(crate) fn failure(error: &StoreError) -> Refusal {
         StoreError::Denied(why) => forbidden(why),
         StoreError::InvalidWorkspace(why) => refuse(StatusCode::BAD_REQUEST, "invalid_input", why),
         StoreError::Edit(why) => refuse(StatusCode::BAD_REQUEST, "invalid_edit", &why.to_string()),
-        StoreError::InvalidImport(_) => internal(error),
         StoreError::Conflict(why) => refuse(StatusCode::CONFLICT, "conflict", why),
         StoreError::QuotaExceeded(what) => refuse(
             StatusCode::TOO_MANY_REQUESTS,

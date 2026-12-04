@@ -319,11 +319,10 @@ repositório do Jian, num projeto desenhado em seguida — e o lançamento esper
 2. **Este computador vira machine:** o app registra o computador como machine do workspace (token
    `jrm_`, emitido pelo gateway) e roda o Jian Remote, para os agentes usarem arquivos, shell e
    tela locais.
-3. **Importação única:** na primeira entrada, o app oferece subir os dados do gateway local
-   (agentes, conversas, memórias, skills, segredos re-criptografados) para o workspace. O
-   `jian-import` hoje importa o Jian antigo para um self-hosted e diz explicitamente que não tem
-   caminho para a Cloud; esse caminho é trabalho upstream. O control plane só precisa registrar
-   que a importação aconteceu (`platform.imports` já existe para isso).
+3. **One-time import:** on first sign-in, the app offers to upload data from the local gateway
+   (agents, conversations, memories, skills and re-encrypted secrets) to the workspace. This
+   app-to-Cloud transfer is separate from the removed legacy desktop importer and needs its own
+   control-plane state; it does not use a gateway `platform.imports` table.
 4. **Depois disso, o gateway local daquele app para de executar** coisas com efeito externo
    (agendamentos, canais) — uma casa por conta.
 

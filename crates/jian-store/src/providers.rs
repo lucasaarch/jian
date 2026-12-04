@@ -6,9 +6,6 @@
 //! partial unique index of the migration makes two active accounts impossible, and
 //! [`Database::activate_provider_account`] swaps them under a row lock.
 
-mod import;
-pub use import::{LegacyProvider, ProviderImport};
-
 use jian_core::{AccountMode, ProviderKind};
 use sqlx::AssertSqlSafe;
 

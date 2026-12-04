@@ -117,23 +117,6 @@ because the key was revoked, the gateway logs it and stops dialling until it is 
 another key. Without a relay the gateway runs as usual; a connect that needs one is refused with
 `503 not_configured`.
 
-## Import from the old Jian
-
-The old Node Jian's secrets, machines and phones come over into the install's home. It only reads
-the old data. Everything else the old one held (conversations, agents, memories...) is listed with
-its row count and waits for the core to have a table for it. Import is performed at startup, not
-through a server command.
-
-- Source: a `.sql` dump made with `pg_dump` (the desktop app's PGlite database is not a native
-  Postgres, so it is exported to a dump first; see the `jian-import` crate docs), or the old
-  gateway's `postgres://` URL.
-- Keys: `JIAN_IMPORT_MASTER_KEY` (the desktop app's key), `JIAN_IMPORT_MASTER_KEYS` (the server's
-  JSON). Without either variable, secrets are skipped. The desktop app's `local-gateway.json` is
-  read when its key is not sealed.
-- At start, `JIAN_IMPORT_FROM` (or an `export.sql` in the old desktop folder)
-  imports the domains not done yet. A failure is logged and never stops the start. Running again
-  never duplicates and never overwrites a row.
-
 ## Talk to it
 
 ```bash

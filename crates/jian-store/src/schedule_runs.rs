@@ -28,7 +28,7 @@ use sqlx::AssertSqlSafe;
 
 use crate::runs::{ACTIVE, RUN_COLUMNS, Run, RunOrigin, RunRow};
 use crate::schedules::ScheduleId;
-use crate::threads::{ThreadId, Who, insert_participant};
+use crate::threads::{ThreadId, insert_participant};
 use crate::tokens::random_id;
 use crate::{AgentId, Database, StoreError, TenantCtx};
 use jian_core::ThreadKind;
@@ -229,7 +229,7 @@ impl Database {
         .execute(&mut *tx)
         .await
         .map_err(StoreError::query(ACTION))?;
-        insert_participant(&mut tx, &id, &Who::Agent(agent.clone())).await?;
+        insert_participant(&mut tx, &id, agent).await?;
         tx.commit().await.map_err(StoreError::query(ACTION))?;
         Ok(Some(ThreadId::new(id)))
     }

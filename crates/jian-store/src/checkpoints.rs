@@ -88,27 +88,25 @@ fn as_text(parts: &[MessagePart], seq: i64, short: impl Fn(usize) -> bool) -> St
     parts
         .iter()
         .enumerate()
-        .filter_map(|(at, part)| match part {
-            MessagePart::Text(text) => Some(text.clone()),
-            MessagePart::ToolCall { name, input, .. } => {
-                Some(match cut(at, input, BRIEF_INPUT_CHARS) {
-                    Some(end) => {
-                        let more = input.len() - end;
-                        format!("[tool call {name}({}… ({more} bytes more))]", &input[..end])
-                    }
-                    None => format!("[tool call {name}({input})]"),
-                })
-            }
+        .map(|(at, part)| match part {
+            MessagePart::Text(text) => text.clone(),
+            MessagePart::ToolCall { name, input, .. } => match cut(at, input, BRIEF_INPUT_CHARS) {
+                Some(end) => {
+                    let more = input.len() - end;
+                    format!("[tool call {name}({}… ({more} bytes more))]", &input[..end])
+                }
+                None => format!("[tool call {name}({input})]"),
+            },
             MessagePart::ToolResult { text, is_error, .. } => {
                 let kind = if *is_error { "error" } else { "result" };
-                Some(match cut(at, text, BRIEF_RESULT_CHARS) {
+                match cut(at, text, BRIEF_RESULT_CHARS) {
                     Some(end) => {
                         let more = text.len() - end;
                         let start = &text[..end];
                         format!("[tool {kind}: {start}… ({more} bytes more: result m{seq}.{at})]")
                     }
                     None => format!("[tool {kind}: {text}]"),
-                })
+                }
             }
             MessagePart::File {
                 id,
@@ -116,8 +114,7 @@ fn as_text(parts: &[MessagePart], seq: i64, short: impl Fn(usize) -> bool) -> St
                 mime,
                 size,
                 ..
-            } => Some(format!("[file {id}: {name}, {mime}, {size} bytes]")),
-            MessagePart::Legacy { .. } => None,
+            } => format!("[file {id}: {name}, {mime}, {size} bytes]"),
         })
         .collect::<Vec<_>>()
         .join("\n\n")

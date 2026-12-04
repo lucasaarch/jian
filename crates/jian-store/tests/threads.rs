@@ -1,6 +1,5 @@
 //! Agents, threads and messages against a real Postgres: a home sees all of its own, another
-//! tenant sees nothing, message numbers have no hole under concurrent writers, and the import of
-//! the old conversations can run twice.
+//! tenant sees nothing, and message numbers have no hole under concurrent writers.
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 #![allow(
@@ -10,9 +9,8 @@
 
 use jian_core::{MessageParts, ThreadKind};
 use jian_store::{
-    Agent, AgentId, AgentPatch, Author, Database, ImportOutcome, LegacyAgent, LegacyChat,
-    LegacyMessage, LegacyThread, MessageId, NewAgent, NewMessage, NewThread, StoreError, Thread,
-    Window,
+    Agent, AgentId, AgentPatch, Author, Database, MessageId, NewAgent, NewMessage, NewThread,
+    StoreError, Window,
 };
 use jian_testkit::{Side, TestDb, TwoTenants};
 
@@ -333,7 +331,7 @@ async fn a_person_edits_or_deletes_their_words_and_a_deleted_message_keeps_its_p
             .is_none()
     );
 
-    // Tool parts and unmapped (legacy) content survive a write and a read, in order.
+    // Tool parts survive a write and a read, in order.
     let parts = vec![
         jian_core::MessagePart::ToolCall {
             id: "c1".into(),
@@ -345,10 +343,6 @@ async fn a_person_edits_or_deletes_their_words_and_a_deleted_message_keeps_its_p
             text: "a\nb".into(),
             is_error: true,
             ms: Some(1_240),
-        },
-        jian_core::MessagePart::Legacy {
-            kind: "reaction".into(),
-            json: r#"{"emoji":"x"}"#.into(),
         },
     ];
     let tools = db
@@ -369,114 +363,6 @@ async fn a_person_edits_or_deletes_their_words_and_a_deleted_message_keeps_its_p
         .unwrap()
         .unwrap();
     assert_eq!(page.items[0].parts, parts);
-}
-
-fn legacy_message(id: &str, role: &str, content: &str, at: &str) -> LegacyMessage {
-    LegacyMessage {
-        id: id.to_owned(),
-        role: role.to_owned(),
-        content: content.to_owned(),
-        created_at: at.to_owned(),
-        author_id: None,
-        author_name: None,
-        extras: None,
-    }
-}
-
-#[tokio::test]
-async fn imported_conversations_keep_their_order_and_a_second_run_adds_nothing() {
-    let test = TestDb::start(SCRATCH).await;
-    let sides = TwoTenants::seed(&test.db).await;
-    let (db, a, b) = (&test.db, &sides.a, &sides.b);
-    let agent = LegacyAgent {
-        id: "p-1".to_owned(),
-        name: "Old agent".to_owned(),
-        instructions: "x".to_owned(),
-        summary: "what it did".to_owned(),
-        avatar: None,
-        created_at: "2026-01-01 10:00:00+00".to_owned(),
-    };
-    let desk = LegacyThread {
-        id: "s-1".to_owned(),
-        agent_id: "p-1".to_owned(),
-        title: Some("desk".to_owned()),
-        created_at: "2026-01-02 10:00:00+00".to_owned(),
-        chat: None,
-    };
-    let chat = LegacyThread {
-        id: "s-2".to_owned(),
-        chat: Some(LegacyChat {
-            channel: "fakechat".to_owned(),
-            chat_id: "5511999990000".to_owned(),
-            title: Some("Ana".to_owned()),
-        }),
-        ..desk.clone()
-    };
-    let mut from_ana = legacy_message("m-3", "user", "oi", "2026-01-02 11:00:00+00");
-    from_ana.author_id = Some("5511999990000".to_owned());
-    from_ana.author_name = Some("Ana".to_owned());
-    from_ana.extras = Some("{\"reactions\":[\"+1\"]}".to_owned());
-    let desk_messages = [
-        legacy_message("m-1", "user", "first", "2026-01-02 10:01:00+00"),
-        legacy_message("m-2", "assistant", "second", "2026-01-02 10:02:00+00"),
-    ];
-    for round in 0..2 {
-        let expected = if round == 0 {
-            ImportOutcome::Imported
-        } else {
-            ImportOutcome::AlreadyThere
-        };
-        assert_eq!(db.import_agent(&a.ctx, &agent).await.unwrap(), expected);
-        assert_eq!(db.import_thread(&a.ctx, &desk).await.unwrap(), expected);
-        assert_eq!(db.import_thread(&a.ctx, &chat).await.unwrap(), expected);
-        let done = db
-            .import_messages(&a.ctx, "s-1", &desk_messages)
-            .await
-            .unwrap();
-        assert!(done.iter().all(|o| *o.as_ref().unwrap() == expected));
-        db.import_messages(&a.ctx, "s-2", std::slice::from_ref(&from_ana))
-            .await
-            .unwrap();
-    }
-    let threads: Vec<Thread> = db.list_threads(&a.ctx, None, None, 50).await.unwrap().items;
-    assert_eq!(threads.len(), 2, "no duplicates after the second run");
-    let dm = threads.iter().find(|t| t.kind == ThreadKind::Dm).unwrap();
-    let page = db
-        .list_messages(&a.ctx, &dm.id, Window::Latest, 10)
-        .await
-        .unwrap()
-        .unwrap();
-    let said: Vec<(i64, &str)> = page
-        .items
-        .iter()
-        .map(|m| (m.seq, m.author.kind()))
-        .collect();
-    assert_eq!(said, [(1, "member"), (2, "agent")]);
-    let channel = threads
-        .iter()
-        .find(|t| t.kind == ThreadKind::Channel)
-        .unwrap();
-    assert!(channel.origin.is_some());
-    let page = db
-        .list_messages(&a.ctx, &channel.id, Window::Latest, 10)
-        .await
-        .unwrap()
-        .unwrap();
-    assert_eq!(page.items.len(), 1);
-    assert_eq!(
-        page.items[0].parts.len(),
-        2,
-        "the reactions are kept as a legacy part"
-    );
-
-    // The other tenant has none of it.
-    assert!(
-        db.list_threads(&b.ctx, None, None, 50)
-            .await
-            .unwrap()
-            .items
-            .is_empty()
-    );
 }
 
 #[tokio::test]

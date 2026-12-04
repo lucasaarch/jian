@@ -14,7 +14,6 @@ pub use owner_codes::{OwnerCode, is_owner_code};
 
 use crate::StoreError;
 use crate::agents::AgentId;
-use crate::secrets::Secret;
 use crate::tokens::subject_id;
 
 subject_id! {
@@ -25,7 +24,7 @@ subject_id! {
 /// Where the account stands, as the person is told it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ChannelStatus {
-    /// New, or brought from the old Jian, whose session cannot be carried over: pair it.
+    /// New; pair it.
     NeedsPairing,
     /// Waiting for the code to be scanned or typed.
     Pairing,
@@ -76,26 +75,6 @@ pub struct ChannelAccount {
     pub provider_address: Option<String>,
     /// The agent's owner as the provider names them.
     pub owner_address: Option<String>,
-}
-
-/// An account of the old Jian, as far as it can come over: no session but a bot
-/// token, and who may talk and which conversation each chat was.
-#[derive(Debug)]
-pub struct LegacyChannelAccount {
-    /// The old account's id.
-    pub legacy_id: String,
-    /// The agent it becomes the number of.
-    pub agent: AgentId,
-    /// The provider's name.
-    pub provider: String,
-    /// The owner's address, when the old one knew it.
-    pub owner_address: Option<String>,
-    /// People who were approved: address and name.
-    pub approved: Vec<(String, Option<String>)>,
-    /// A bot's token, opened from the old vault. It is put in the new account's session
-    /// only when the account is made by this call, so a later run never brings back a token the
-    /// person has since replaced or wiped.
-    pub token: Option<Secret>,
 }
 
 /// The vault owner of one key of an account's session.

@@ -29,6 +29,25 @@ async fn database(server: &Server, name: &str, files: &[(&str, &str)]) -> Databa
     ))
 }
 
+/// Copies migrations before the next release number to simulate an already-running gateway.
+async fn migrations_before(source: &Path, scratch: &Path, name: &str, before: &str) -> Migrator {
+    let mut files = std::fs::read_dir(source)
+        .unwrap()
+        .map(|entry| {
+            let name = entry.unwrap().file_name().into_string().unwrap();
+            let sql = std::fs::read_to_string(source.join(&name)).unwrap();
+            (name, sql)
+        })
+        .filter(|(name, _)| name.as_str() < before)
+        .collect::<Vec<_>>();
+    files.sort_by(|left, right| left.0.cmp(&right.0));
+    let files = files
+        .iter()
+        .map(|(name, sql)| (name.as_str(), sql.as_str()))
+        .collect::<Vec<_>>();
+    migrator(scratch, name, &files).await
+}
+
 #[tokio::test]
 async fn a_new_migration_is_applied_and_the_data_is_still_there() {
     let server = Server::start().await;
@@ -65,6 +84,91 @@ async fn a_new_migration_is_applied_and_the_data_is_still_there() {
         ["1", "2"]
     );
     db.close().await.unwrap();
+    server.stop().await;
+}
+
+#[tokio::test]
+async fn the_old_import_data_and_schema_are_removed_on_upgrade() {
+    let server = Server::start().await;
+    let platform_path = Path::new(env!("CARGO_MANIFEST_DIR")).join("migrations/platform");
+    let tenant_path = Path::new(env!("CARGO_MANIFEST_DIR")).join("migrations/tenant");
+    let old = server.connect().await.with_migrations(Migrations::new(
+        migrations_before(&platform_path, server.dir.path(), "platform-before", "0016").await,
+        migrations_before(&tenant_path, server.dir.path(), "tenant-before", "0055").await,
+    ));
+    old.migrate().await.unwrap();
+    let admin = sqlx::PgPool::connect(server.url.expose()).await.unwrap();
+    let imports_table: bool =
+        sqlx::query_scalar("SELECT to_regclass('platform.imports') IS NOT NULL")
+            .fetch_one(&admin)
+            .await
+            .unwrap();
+    assert!(imports_table);
+    let alpha = tenant(&old, "alpha").await;
+    exec(
+        &old,
+        &alpha,
+        "INSERT INTO threads (id, kind, legacy_id) \
+         VALUES ('thr_old', 'dm', 'old-thread')",
+    )
+    .await;
+    exec(
+        &old,
+        &alpha,
+        "INSERT INTO messages (id, thread_id, seq, author_kind, parts, legacy_id) \
+         VALUES ('msg_mixed', 'thr_old', 1, 'member', \
+                 '[{\"type\":\"text\",\"text\":\"first\"}, \
+                   {\"type\":\"legacy\",\"kind\":\"reaction\",\"data\":{}}, \
+                   {\"type\":\"text\",\"text\":\"keep\"}]'::jsonb, 'old-message'), \
+                ('msg_legacy', 'thr_old', 2, 'member', \
+                 '[{\"type\":\"legacy\",\"kind\":\"attachment\",\"data\":{}}]'::jsonb, \
+                 'old-message-only')",
+    )
+    .await;
+
+    let new = old.with_migrations(Migrations::new(
+        platform_migrator().await,
+        Migrator::new(tenant_path.as_path()).await.unwrap(),
+    ));
+    let report = new.migrate().await.unwrap();
+    assert!(report.failed.is_empty(), "{:?}", report.failed);
+    let alpha = new.tenant(id("alpha")).await.unwrap();
+    assert!(
+        texts(
+            &new,
+            &alpha,
+            "SELECT table_name FROM information_schema.columns \
+             WHERE table_schema = current_schema() AND column_name = 'legacy_id'",
+        )
+        .await
+        .is_empty()
+    );
+    let parts = texts(
+        &new,
+        &alpha,
+        "SELECT parts::text FROM messages ORDER BY seq",
+    )
+    .await;
+    assert_eq!(
+        serde_json::from_str::<serde_json::Value>(&parts[0]).unwrap(),
+        serde_json::json!([
+            {"type": "text", "text": "first"},
+            {"type": "text", "text": "keep"}
+        ])
+    );
+    assert_eq!(
+        serde_json::from_str::<serde_json::Value>(&parts[1]).unwrap(),
+        serde_json::json!([])
+    );
+
+    let imports_table: bool =
+        sqlx::query_scalar("SELECT to_regclass('platform.imports') IS NOT NULL")
+            .fetch_one(&admin)
+            .await
+            .unwrap();
+    assert!(!imports_table);
+    admin.close().await;
+    new.close().await.unwrap();
     server.stop().await;
 }
 
@@ -183,6 +287,11 @@ async fn a_migration_changed_after_it_was_applied_is_refused_and_says_which() {
         "/migrations/platform/0015_job_scrub.sql"
     ))
     .unwrap();
+    let sixteenth = std::fs::read_to_string(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/migrations/platform/0016_drop_imports.sql"
+    ))
+    .unwrap();
     let altered = migrator(
         server.dir.path(),
         "platform-edited",
@@ -205,6 +314,7 @@ async fn a_migration_changed_after_it_was_applied_is_refused_and_says_which() {
             ("0013_sessions_open_a_home.sql", &thirteenth),
             ("0014_drop_accounts.sql", &fourteenth),
             ("0015_job_scrub.sql", &fifteenth),
+            ("0016_drop_imports.sql", &sixteenth),
         ],
     )
     .await;

@@ -7,7 +7,6 @@
 #![allow(clippy::print_stdout)]
 
 mod environment;
-mod import_cli;
 mod relay_flags;
 mod shutdown;
 mod slack_flags;
@@ -24,7 +23,6 @@ use jian_store::embedded::EmbeddedConfig;
 use jian_store::secrets::LocalKeyring;
 use jian_store::{Database, DatabaseSource, DatabaseUrl, DiskBlobs};
 
-use crate::import_cli::ImportFlags;
 use crate::shutdown::Shutdown;
 
 /// Where the gateway listens when nothing says otherwise: loopback only, so an unconfigured
@@ -71,8 +69,6 @@ struct Config {
     /// by enabled capabilities that create links or accept callbacks. It does not enable them.
     public_url: Option<PublicUrl>,
 
-    import: ImportFlags,
-
     slack: slack_flags::SlackFlags,
 
     relay: relay_flags::RelayFlags,
@@ -110,7 +106,6 @@ impl Config {
             #[cfg(feature = "self-hosted")]
             local_machine,
             public_url,
-            import: ImportFlags::from_env()?,
             slack: slack_flags::SlackFlags::from_env()?,
             relay: relay_flags::RelayFlags::from_env()?,
             browser: browser_flags::BrowserFlags::new(
@@ -216,8 +211,7 @@ async fn run() -> anyhow::Result<()> {
     );
     // From here the database is up, so every way out goes through `close` below.
     let served = match lifecycle::prepare(&database, &owner).await {
-        Ok(ctx) => {
-            import_cli::at_boot(&database, &ctx, &config.import, &data_dir).await;
+        Ok(_) => {
             lifecycle::serve(
                 &addr,
                 &database,
@@ -261,7 +255,6 @@ mod tests {
             #[cfg(feature = "self-hosted")]
             local_machine: true,
             public_url: None,
-            import: ImportFlags::default(),
             slack: slack_flags::SlackFlags::default(),
             relay: relay_flags::RelayFlags::default(),
             browser: browser_flags::BrowserFlags::default(),

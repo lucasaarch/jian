@@ -98,13 +98,6 @@ pub fn capabilities(kind: ProviderKind) -> Capabilities {
     }
 }
 
-/// Whether the old install's `auth_mode` named an OAuth sign-in. Read only when an old install's
-/// accounts are imported.
-#[must_use]
-pub fn is_legacy_sign_in_mode(auth_mode: &str) -> bool {
-    auth_mode == "codex"
-}
-
 /// Checks the token of a subscription added by token: the vendor must take one, and a plain API
 /// key sent as one would answer 401 on every call, so it is turned back here. The error is
 /// worded for the person.

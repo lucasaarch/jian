@@ -510,29 +510,3 @@ async fn the_master_key_comes_from_either_format_or_a_file_and_a_bad_one_says_wh
     assert!(matches!(error, StoreError::InvalidMasterKey(_)), "{error}");
     assert_eq!(std::fs::read_to_string(&path).unwrap(), "garbage");
 }
-
-#[test]
-fn an_envelope_of_the_node_jian_decrypts_with_its_old_key_and_profile() {
-    // Made with node:crypto, key bytes 1..=32, AAD `jian:secret:profile-7:provider:openai`.
-    const ENVELOPE: &str = r#"{"version":1,"keyId":"k1","iv":"AAECAwQFBgcICQoL","ciphertext":"Alss462uFSZDbvUAJ8Ha22jb6NA=","tag":"ivB39QBE/0llTAbx8WqZXQ=="}"#;
-    let key = STANDARD.encode((1..=32).collect::<Vec<u8>>());
-    let json = format!(r#"{{"k1":"{key}"}}"#);
-    let keyring = LocalKeyring::from_json(&json, Some("k1")).unwrap();
-    let secret = keyring
-        .decrypt_legacy("profile-7", "provider:openai", ENVELOPE)
-        .unwrap();
-    assert_eq!(secret.expose(), "sk-test-LEGACY-VALUE");
-    // Another profile or owner is another AAD.
-    for (profile, owner) in [
-        ("profile-8", "provider:openai"),
-        ("profile-7", "provider:x"),
-    ] {
-        assert!(keyring.decrypt_legacy(profile, owner, ENVELOPE).is_err());
-    }
-    // A keyring without the key the envelope names.
-    let other = ring(&[("z", 1)], "z");
-    assert!(matches!(
-        other.decrypt_legacy("profile-7", "provider:openai", ENVELOPE),
-        Err(StoreError::UnknownMasterKey(_))
-    ));
-}

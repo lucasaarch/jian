@@ -181,9 +181,6 @@ pub enum StoreError {
     /// The token's hash already belongs to another tenant or kind of token.
     #[error("that token already belongs to something else")]
     TokenInUse,
-    /// A row of the old gateway cannot be imported; the text says which part is wrong.
-    #[error("cannot import: {0}")]
-    InvalidImport(&'static str),
     /// A row written a moment ago is gone: another request deleted it in between.
     #[error("the row was deleted while it was being read")]
     Vanished,

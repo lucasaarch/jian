@@ -32,7 +32,7 @@ Failure modes the spec implies that no phase's happy path covers, most likely fi
 
 
 ## Owner rule (2026-12-02): no provider leaks — binding on every task and every review
-- Generic crates (jian-plugin-api, jian-channel-api, jian-server, jian-store, jian-runtime, jian-protocol + packages/protocol, jian-core, jian-testkit, jian-exec, jian-skills, jian-remote, jian-import) never name an integration provider (GitHub, Linear, Slack, Telegram, WhatsApp, Discord, …) nor model a provider concept (pull request, repo, issue, commit, branch, installation, team key, owner/repo) — in code, types, tables, routes, docs, tests or examples. Provider code lives in its plugin/channel crate; `bins/jian-server` may name them only to wire them. Model providers belong in jian-llm.
+- Generic crates (jian-plugin-api, jian-channel-api, jian-server, jian-store, jian-runtime, jian-protocol + packages/protocol, jian-core, jian-testkit, jian-exec, jian-skills, jian-remote) never name an integration provider (GitHub, Linear, Slack, Telegram, WhatsApp, Discord, …) nor model a provider concept (pull request, repo, issue, commit, branch, installation, team key, owner/repo) — in code, types, tables, routes, docs, tests or examples. Provider code lives in its plugin/channel crate; `bins/jian-server` may name them only to wire them. Model providers belong in jian-llm.
 - Every implementer runs a provider-vocabulary grep over the generic crates it touched and pastes the output; every reviewer checks it and treats a new leak as Important.
 
 ---

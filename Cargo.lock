@@ -2890,23 +2890,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "jian-import"
-version = "0.1.0-rc.1"
-dependencies = [
- "jian-core",
- "jian-llm",
- "jian-store",
- "jian-testkit",
- "serde_json",
- "sha2 0.10.9",
- "sqlx",
- "tempfile",
- "thiserror 2.0.21",
- "tokio",
- "tracing",
-]
-
-[[package]]
 name = "jian-llm"
 version = "0.1.0-rc.1"
 dependencies = [
@@ -3193,7 +3176,6 @@ dependencies = [
  "jian-channel-whatsapp",
  "jian-core",
  "jian-exec",
- "jian-import",
  "jian-llm",
  "jian-plugin-api",
  "jian-plugin-echo",

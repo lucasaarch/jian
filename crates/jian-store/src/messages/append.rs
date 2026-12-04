@@ -10,15 +10,13 @@ use super::MessageId;
 use super::parts::encode_parts;
 use super::{Author, MESSAGE_COLUMNS, Posted, Row};
 
-/// What [`append`] writes. `created_at` and `legacy_id` are for the import of the old Jian.
+/// What [`append`] writes.
 pub(crate) struct Append<'a> {
     pub thread: &'a ThreadId,
     pub author: &'a Author,
     pub parts: &'a [MessagePart],
     pub reply_to: Option<&'a MessageId>,
     pub client_key: Option<&'a str>,
-    pub created_at: Option<&'a str>,
-    pub legacy_id: Option<&'a str>,
 }
 
 /// Writes one message in the caller's transaction, under the thread's row lock. `None` when the
@@ -77,10 +75,8 @@ pub(crate) async fn append(
     let id = random_id("msg_")?;
     let row: Row = sqlx::query_as(AssertSqlSafe(format!(
         "WITH m AS (INSERT INTO messages (id, thread_id, seq, author_kind, \
-            author_agent, author_external_id, author_external_label, parts, reply_to, client_key, \
-            created_at, legacy_id) \
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8::jsonb, $9, $10, \
-            COALESCE($11::timestamptz, now()), $12) RETURNING *) \
+            author_agent, author_external_id, author_external_label, parts, reply_to, client_key) \
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8::jsonb, $9, $10) RETURNING *) \
          SELECT {MESSAGE_COLUMNS} FROM m"
     )))
     .bind(&id)
@@ -93,18 +89,15 @@ pub(crate) async fn append(
     .bind(encode_parts(new.parts))
     .bind(new.reply_to.map(MessageId::as_str))
     .bind(new.client_key)
-    .bind(new.created_at)
-    .bind(new.legacy_id)
     .fetch_one(&mut *tx)
     .await
     .map_err(StoreError::query(ACTION))?;
     sqlx::query(
         "UPDATE threads SET next_seq = next_seq + 1, \
          last_message_at = GREATEST(COALESCE(last_message_at, '-infinity'), \
-            COALESCE($2::timestamptz, now())) WHERE id = $1",
+            now()) WHERE id = $1",
     )
     .bind(new.thread.as_str())
-    .bind(new.created_at)
     .execute(&mut *tx)
     .await
     .map_err(StoreError::query(ACTION))?;

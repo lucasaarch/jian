@@ -405,10 +405,19 @@ async fn messages_read_back_by_cursor_and_a_person_edits_or_deletes_their_own() 
     );
     let (status, deleted) = call(&gateway, "DELETE", &one, x, None).await;
     assert!(status == 200 && deleted["deleted"] == true);
-    // Clients cannot send what only the import writes.
-    let legacy = json!({ "parts": [{ "type": "legacy", "kind": "k", "json": "{}" }] });
+    // Files are attached separately, not sent as message parts.
+    let file = json!({
+        "parts": [{
+            "type": "file",
+            "id": "att_1",
+            "name": "note.txt",
+            "mime": "text/plain",
+            "size": 1,
+            "kind": "text"
+        }]
+    });
     assert_eq!(
-        call(&gateway, "POST", &messages, x, Some(legacy)).await.0,
+        call(&gateway, "POST", &messages, x, Some(file)).await.0,
         400
     );
     gateway.stop().await;

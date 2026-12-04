@@ -39,8 +39,7 @@ pub fn cap_tool_result(text: &str) -> (String, bool) {
 
 /// One piece of a message's content.
 ///
-/// A stored message is a list of typed parts and never a bare string; code that reads one must not
-/// assume the list is only text.
+/// A stored message is a list of typed parts and never a bare string.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum MessagePart {
     /// Plain text.
@@ -78,15 +77,6 @@ pub enum MessagePart {
         size: u64,
         /// What its bytes are.
         kind: FileKind,
-    },
-    /// Content of the old Jian that the core has no part for yet (an attachment, a reaction),
-    /// kept as it was so nothing is lost. `kind` names what it was; `json` is its JSON text.
-    /// Nothing new is written as this.
-    Legacy {
-        /// What the old content was, such as `channel-message`.
-        kind: String,
-        /// The old content as JSON text.
-        json: String,
     },
 }
 

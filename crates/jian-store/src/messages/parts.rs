@@ -42,12 +42,6 @@ pub(crate) fn encode_parts(parts: &[MessagePart]) -> String {
                 "size": size,
                 "kind": kind.as_str(),
             }),
-            MessagePart::Legacy { kind, json } => serde_json::json!({
-                "type": "legacy",
-                "kind": kind,
-                "data": serde_json::from_str::<serde_json::Value>(json)
-                    .unwrap_or_else(|_| serde_json::Value::String(json.clone())),
-            }),
         })
         .collect();
     serde_json::Value::Array(list).to_string()
@@ -87,17 +81,6 @@ pub(crate) fn decode_parts(text: &str) -> Result<Vec<MessagePart>, StoreError> {
                     .and_then(serde_json::Value::as_u64)
                     .ok_or(BAD)?,
                 kind: FileKind::parse(&str_field(part, "kind").ok_or(BAD)?),
-            }),
-            Some("legacy") => Ok(MessagePart::Legacy {
-                kind: part
-                    .get("kind")
-                    .and_then(|k| k.as_str())
-                    .unwrap_or("unknown")
-                    .to_owned(),
-                json: part
-                    .get("data")
-                    .map(ToString::to_string)
-                    .unwrap_or_default(),
             }),
             _ => Err(BAD),
         })

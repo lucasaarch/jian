@@ -22,21 +22,6 @@ pub const MAX_THREAD_TITLE_CHARS: usize = 120;
 /// The most agents in one thread.
 pub const MAX_PARTICIPANTS: usize = 100;
 
-/// Who takes part in a thread besides the owner.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub(crate) enum Who {
-    /// An agent.
-    Agent(AgentId),
-    /// Someone outside the home that a channel carries: an id the channel gave them, and the
-    /// name it showed.
-    External {
-        /// The channel's id for the person.
-        id: String,
-        /// The name the channel showed.
-        label: String,
-    },
-}
-
 /// Where a channel thread comes from: the agent's channel and the chat's id there.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ChannelOrigin {
@@ -231,7 +216,7 @@ impl Database {
         .await
         .map_err(StoreError::query(ACTION))?;
         for agent in agents {
-            insert_participant(&mut tx, &id, &Who::Agent(agent.clone())).await?;
+            insert_participant(&mut tx, &id, agent).await?;
         }
         tx.commit().await.map_err(StoreError::query(ACTION))?;
         self.thread(ctx, &ThreadId::new(id)).await
@@ -342,20 +327,14 @@ impl Database {
 pub(crate) async fn insert_participant(
     tx: &mut sqlx::PgConnection,
     thread: &str,
-    who: &Who,
+    agent: &AgentId,
 ) -> Result<(), StoreError> {
-    let (agent, external, label) = match who {
-        Who::Agent(a) => (Some(a.as_str()), None, None),
-        Who::External { id, label } => (None, Some(id.as_str()), Some(label.as_str())),
-    };
     sqlx::query(
-        "INSERT INTO thread_participants (thread_id, agent_id, external_id, external_label) \
-         VALUES ($1, $2, $3, $4) ON CONFLICT DO NOTHING",
+        "INSERT INTO thread_participants (thread_id, agent_id) VALUES ($1, $2) \
+         ON CONFLICT DO NOTHING",
     )
     .bind(thread)
-    .bind(agent)
-    .bind(external)
-    .bind(label)
+    .bind(agent.as_str())
     .execute(&mut *tx)
     .await
     .map_err(StoreError::query("add a participant"))?;

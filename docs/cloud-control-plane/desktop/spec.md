@@ -599,9 +599,8 @@ and passed as `mode` to `components/settings/McpPage.tsx`.
 ### What looks local but stays
 
 `LOCAL_KEY_ID = "local"` (`crates/jian-store/src/secrets/keys.rs:20`), the self-hosted tenant
-slug `"local"` (`crates/jian-store/src/tenant.rs:11`), the `local-process` capability, the import
-of v1 desktop data (`crates/jian-import`, `bins/jian-server/README.md:116-121`) and its fixtures: none of
-them is the desktop edition.
+slug `"local"` (`crates/jian-store/src/tenant.rs:11`) and the `local-process` capability refer to
+the self-hosted gateway, not the desktop edition.
 
 ## Against the jian-cloud spec
 

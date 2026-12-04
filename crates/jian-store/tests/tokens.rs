@@ -1,14 +1,13 @@
 //! Tokens, sessions, machines and devices against a real Postgres: which tenant a token opens,
-//! that revoking and rotating cut access at once, that one tenant cannot touch another's, and that
-//! the old gateway's hashes keep working after an import.
+//! that revoking and rotating cut access at once, and that one tenant cannot touch another's.
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 mod support;
 
 use jian_store::{
-    Authenticated, DeviceId, ImportOutcome, LegacyDevice, LegacyMachine, MachineId, MachineReport,
-    StoreError, Subject, TokenHash, TokenKind, generate_token,
+    Authenticated, DeviceId, MachineId, MachineReport, StoreError, Subject, TokenHash, TokenKind,
+    generate_token,
 };
 use support::{Server, tenant};
 
@@ -246,105 +245,4 @@ async fn a_session_opens_one_home_and_revoking_the_homes_sessions_cuts_it() {
     tokio::time::sleep(std::time::Duration::from_millis(20)).await;
     assert!(who(&db, short.token.expose()).await.is_none());
     server.stop().await;
-}
-
-#[tokio::test]
-async fn an_imported_machine_and_phone_keep_their_old_token() {
-    let server = Server::start().await;
-    let db = migrated(&server).await;
-    let ctx = tenant(&db, "alpha").await;
-    let machine_token = "legacy-machine-token";
-    let device_token = "legacy-device-token";
-    let machine = LegacyMachine {
-        id: "6f1d1a52-0000-4000-8000-000000000001".into(),
-        name: "Studio Mac\u{7}".into(),
-        platform: "macos".into(),
-        token_hash: TokenHash::of(machine_token).as_str().to_uppercase(),
-        capabilities: vec!["shell".into()],
-        system: Some("macOS 15.4".into()),
-        version: Some("1.0.0".into()),
-        created_at: "2026-01-02T03:04:05.000Z".into(),
-        last_seen_at: Some("2026-02-03T04:05:06Z".into()),
-    }
-    .into_import()
-    .unwrap();
-    let device = LegacyDevice {
-        id: "6f1d1a52-0000-4000-8000-000000000002".into(),
-        name: "Phone".into(),
-        platform: "ios".into(),
-        token_hash: TokenHash::of(device_token).as_str().into(),
-        created_at: "2026-01-02T03:04:05Z".into(),
-        last_seen_at: None,
-        revoked_at: Some("2026-03-01T00:00:00Z".into()),
-    }
-    .into_import()
-    .unwrap();
-
-    assert_eq!(
-        db.import_machine(&ctx, &machine).await.unwrap(),
-        ImportOutcome::Imported
-    );
-    assert_eq!(
-        db.import_device(&ctx, &device).await.unwrap(),
-        ImportOutcome::Imported
-    );
-    // Running the import again changes nothing.
-    assert_eq!(
-        db.import_machine(&ctx, &machine).await.unwrap(),
-        ImportOutcome::AlreadyThere
-    );
-
-    let found = who(&db, machine_token).await.unwrap();
-    assert_eq!(found.subject.kind(), TokenKind::Machine);
-    let imported = db
-        .machine(
-            &ctx,
-            &MachineId::new("6f1d1a52-0000-4000-8000-000000000001"),
-        )
-        .await
-        .unwrap()
-        .unwrap();
-    assert_eq!(imported.name, "Studio Mac");
-    assert_eq!(imported.os.as_deref(), Some("macos"));
-    assert_eq!(imported.created_at, "2026-01-02T03:04:05.000Z");
-    // The phone was revoked in the old gateway and stays so.
-    assert!(who(&db, device_token).await.is_none());
-    let phone = db
-        .device(&ctx, &DeviceId::new("6f1d1a52-0000-4000-8000-000000000002"))
-        .await
-        .unwrap()
-        .unwrap();
-    assert!(phone.revoked);
-
-    let bad = LegacyMachine {
-        token_hash: "not hex".into(),
-        ..legacy_machine()
-    };
-    assert!(matches!(
-        bad.into_import(),
-        Err(StoreError::InvalidTokenHash)
-    ));
-    let no_id = LegacyMachine {
-        id: " ".into(),
-        ..legacy_machine()
-    };
-    assert!(matches!(
-        no_id.into_import(),
-        Err(StoreError::InvalidImport(_))
-    ));
-    server.stop().await;
-}
-
-fn legacy_machine() -> LegacyMachine {
-    LegacyMachine {
-        id: "m".into(),
-        name: "n".into(),
-        platform: "linux".into(),
-        token_hash: TokenHash::of("x").as_str().into(),
-        capabilities: Vec::new(),
-        system: None,
-        version: None,
-        created_at: "2026-01-01T00:00:00Z".into(),
-        last_seen_at: None,
-    }
 }

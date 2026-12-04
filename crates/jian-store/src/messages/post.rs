@@ -143,8 +143,6 @@ impl Database {
                 parts,
                 reply_to,
                 client_key,
-                created_at: None,
-                legacy_id: None,
             },
         )
         .await?;

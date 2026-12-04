@@ -264,13 +264,13 @@ async fn credentials_go_in_headers_and_never_come_back_in_a_message() {
 }
 
 #[tokio::test]
-async fn the_old_jians_bare_token_is_a_bearer_header() {
+async fn a_persisted_bare_mcp_token_is_a_bearer_header() {
     let (fake, url) = serve().await;
     fake.behaviour.lock().unwrap().pages = vec![vec![tool("search", Some(true))]];
     let plugin = McpPlugin::default();
-    // What the v1 import leaves in the vault: the token alone.
-    let host = TestHost::new(Some("legacy-token-value"));
-    // And the settings as the import wrote them: the v1 server JSON, with its extra fields.
+    // A previously persisted account keeps its token in the vault as plain text.
+    let host = TestHost::new(Some("persisted-mcp-token-value"));
+    // The stored v1 server settings have extra fields that the plugin can ignore.
     let account = account(
         "cna_1",
         "docs",
@@ -286,7 +286,7 @@ async fn the_old_jians_bare_token_is_a_bearer_header() {
     plugin.prepare(&context(&host, &account)).await.unwrap();
     assert_eq!(
         fake.seen.lock().unwrap()[0].authorization.as_deref(),
-        Some("Bearer legacy-token-value")
+        Some("Bearer persisted-mcp-token-value")
     );
     // `disabledTools` keeps a tool from the agent.
     assert_eq!(names(&plugin.tools(&account)), ["search"]);

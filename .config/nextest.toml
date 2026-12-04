@@ -30,8 +30,7 @@ max-threads = 4
 
 [[profile.default.overrides]]
 filter = """
-(package(jian-store) & binary(/^(embedded|imports|jobs|limits|migrations|project_migration|schema_versions|secrets|slots|tenants|tokens)$/))
-| (package(jian-import) & kind(test))
+(package(jian-store) & binary(/^(embedded|jobs|limits|migrations|project_migration|schema_versions|secrets|slots|tenants|tokens)$/))
 """
 test-group = "own-pg"
 
@@ -52,8 +51,6 @@ retries = 0
 # task gate) and run by the `ci` profile below. A test is here when it took over ~20 s on its own
 # in a measured run of the whole workspace, never by guess. Measured 3 Dec 2026 on a 12-core Linux
 # box (default build) and on CI's macOS runner (local build), the slower of the two:
-# - jian-import `telegram_token` and `import`, four tests that each import into a whole migrated
-#   tenant: 22-30 s on macOS (10-14 s on Linux);
 # - jian-webview `pages` pressing and writing: the system web view, alone on the machine (see the
 #   override above), 20 s on macOS;
 # - jian-server `artifact_sharing` eleventh try: it waits out the one-minute password limit, 21 s.
@@ -61,11 +58,7 @@ retries = 0
 # jian-store `embedded` (13-19 s). A filterset given with -E is intersected with this one.
 default-filter = """
 not (
-  (package(jian-import) & binary(telegram_token) & test(
-    /^(the_token_comes_with_its_account_and_a_later_run_leaves_what_the_owner_did|without_the_master_key_or_the_token_the_account_waits_to_be_paired)$/))
-  | (package(jian-import) & binary(import) & test(
-    /^(a_dump_of_the_old_desktop_database_comes_over_once|a_run_that_stopped_or_lacked_a_key_is_finished_by_the_next)$/))
-  | (package(jian-webview) & binary(pages) & test(=an_agent_presses_and_writes_what_it_is_told))
+  (package(jian-webview) & binary(pages) & test(=an_agent_presses_and_writes_what_it_is_told))
   | (package(jian-server) & binary(gateway)
      & test(=artifact_sharing::the_eleventh_try_in_a_minute_waits_even_with_the_right_password))
 )

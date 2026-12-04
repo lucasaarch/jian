@@ -7,7 +7,7 @@
 
 use jian_core::ThreadKind;
 
-use crate::threads::{MAX_PARTICIPANTS, Who, clean_title, insert_participant};
+use crate::threads::{MAX_PARTICIPANTS, clean_title, insert_participant};
 use crate::{AgentId, Database, StoreError, TenantCtx, Thread, ThreadId};
 
 impl Database {
@@ -99,7 +99,7 @@ impl Database {
         if usize::try_from(count).unwrap_or(usize::MAX) >= MAX_PARTICIPANTS {
             return Err(StoreError::InvalidWorkspace("too many participants"));
         }
-        insert_participant(&mut tx, thread.as_str(), &Who::Agent(agent.clone())).await?;
+        insert_participant(&mut tx, thread.as_str(), agent).await?;
         tx.commit()
             .await
             .map_err(StoreError::query("add an agent to a group"))?;

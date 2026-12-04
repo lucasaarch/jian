@@ -103,19 +103,6 @@ pub enum SettingsRefusal<E> {
     AgentNotReached(AgentId),
 }
 
-/// An account of the old Jian's `mcp_servers`.
-#[derive(Clone, Debug)]
-pub struct LegacyConnector {
-    /// The old row's name, which was its key: kept in `legacy_id`.
-    pub name: String,
-    /// The old `server` JSON: an address or a command, no secret.
-    pub server: Value,
-    /// `created_at`.
-    pub created_at: String,
-    /// `updated_at`.
-    pub updated_at: String,
-}
-
 /// Where an account's secret is in the vault.
 pub fn connector_secret_owner(id: &ConnectorAccountId) -> String {
     format!("connector:{id}")

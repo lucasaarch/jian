@@ -94,8 +94,6 @@ impl Database {
                 parts: &parts,
                 reply_to: None,
                 client_key: None,
-                created_at: None,
-                legacy_id: None,
             },
         )
         .await?

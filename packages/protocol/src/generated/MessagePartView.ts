@@ -55,12 +55,4 @@ size: number,
 /**
  * What the gateway found it to be: `image`, `text` or `other`.
  */
-kind: string, } | { "type": "legacy", 
-/**
- * What it was.
- */
-kind: string, 
-/**
- * It, as JSON text.
- */
-json: string, };
+kind: string, };

@@ -71,10 +71,6 @@ pub(crate) fn part_view(part: &MessagePart) -> MessagePartView {
             size: *size,
             kind: kind.as_str().to_owned(),
         },
-        MessagePart::Legacy { kind, json } => MessagePartView::Legacy {
-            kind: kind.clone(),
-            json: json.clone(),
-        },
     }
 }
 
