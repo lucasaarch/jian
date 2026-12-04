@@ -1,9 +1,9 @@
 //! The change feed clients subscribe to: numbered deltas per tenant and topic, with a short
 //! memory so a client that dropped can resume.
 //!
-//! [`EventBus`] is the seam. [`MemoryEventBus`] lives in this process, so a delta published on
-//! one gateway replica reaches only the clients connected to it; carrying deltas between replicas
-//! is a bus of its own behind the same trait (LUC-74), and until then a gateway runs alone.
+//! [`EventBus`] is the seam. [`MemoryEventBus`] lives in this process, and tenant HTTP and sockets
+//! are routed to the same slot owner so each delta reaches that tenant's connected clients without
+//! a cross-replica bus.
 
 use std::collections::{HashMap, VecDeque};
 use std::sync::Mutex;

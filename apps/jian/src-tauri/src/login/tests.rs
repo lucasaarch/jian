@@ -2,8 +2,8 @@ use std::net::SocketAddr;
 use std::sync::{Arc, Mutex};
 
 use axum::extract::State;
-use axum::http::StatusCode;
-use axum::routing::post;
+use axum::http::{HeaderMap, StatusCode};
+use axum::routing::{get as route_get, post};
 use axum::{Json, Router};
 use keyring::Entry;
 use serde_json::{Value, json};
@@ -12,7 +12,10 @@ use tokio::net::TcpStream;
 use tokio_util::sync::CancellationToken;
 use url::Url;
 
-use super::{Attempt, Kind, Store, WAIT, challenge, random_url_safe, sign_in};
+use super::{
+    Attempt, Kind, Session, Store, WAIT, challenge, random_url_safe, refresh_gateway,
+    revoke_refresh_token, sign_in,
+};
 use crate::session::SERVICE;
 
 fn mock_store() -> Store {
@@ -20,6 +23,16 @@ fn mock_store() -> Store {
         .build(None, SERVICE, "panel")
         .unwrap();
     Store::with(Some(Entry::new_with_credential(credential)))
+}
+
+fn cloud_session() -> Session {
+    Session {
+        kind: Kind::Cloud,
+        gateway_url: "https://gateway.old.example.test".to_owned(),
+        token: "js_synthetic".to_owned(),
+        expires_at: Some("2027-01-01T00:00:00Z".to_owned()),
+        refresh_token: None,
+    }
 }
 
 /// What the browser does: one `GET`, and the whole answer.
@@ -166,6 +179,58 @@ async fn fake_cloud(status: StatusCode, body: Value) -> (String, Arc<Mutex<Vec<V
     (url, seen)
 }
 
+/// A Cloud gateway lookup that records the bearer token it receives.
+async fn fake_gateway_cloud(status: StatusCode, body: Value) -> (String, Arc<Mutex<Vec<String>>>) {
+    let seen = Arc::new(Mutex::new(Vec::new()));
+    let app =
+        Router::new()
+            .route(
+                "/api/connect/gateway",
+                route_get(
+                    move |headers: HeaderMap,
+                          State((seen, status, body)): State<(
+                        Arc<Mutex<Vec<String>>>,
+                        _,
+                        Value,
+                    )>| async move {
+                        seen.lock().unwrap().push(
+                            headers
+                                .get("authorization")
+                                .and_then(|value| value.to_str().ok())
+                                .unwrap_or_default()
+                                .to_owned(),
+                        );
+                        (status, Json(body))
+                    },
+                ),
+            )
+            .with_state((seen.clone(), status, body));
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let url = format!("http://{}", listener.local_addr().unwrap());
+    tokio::spawn(async move { axum::serve(listener, app).await });
+    (url, seen)
+}
+
+/// A Cloud revocation endpoint that records refresh credentials sent by explicit sign-out.
+async fn fake_revoke_cloud() -> (String, Arc<Mutex<Vec<Value>>>) {
+    let seen = Arc::new(Mutex::new(Vec::new()));
+    let app = Router::new()
+        .route(
+            "/api/connect/revoke",
+            post(
+                move |State(seen): State<Arc<Mutex<Vec<Value>>>>, Json(sent): Json<Value>| async move {
+                    seen.lock().unwrap().push(sent);
+                    StatusCode::OK
+                },
+            ),
+        )
+        .with_state(seen.clone());
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let url = format!("http://{}", listener.local_addr().unwrap());
+    tokio::spawn(async move { axum::serve(listener, app).await });
+    (url, seen)
+}
+
 /// The browser: opens the URL it is given, and the Cloud sends it straight back with a code.
 fn browser(opened: Arc<Mutex<Option<Url>>>) -> impl FnOnce(&str) -> Result<(), String> {
     move |url| {
@@ -200,6 +265,7 @@ async fn a_good_answer_stores_the_gateway_url_and_the_session() {
             "token": "js_synthetic",
             "expiresAt": "2027-01-01T00:00:00Z",
             "gatewayUrl": "https://gateway.example.test/",
+            "refreshToken": "jrf_synthetic",
         }),
     )
     .await;
@@ -216,6 +282,10 @@ async fn a_good_answer_stores_the_gateway_url_and_the_session() {
     assert_eq!(session.kind, Kind::Cloud);
     assert_eq!(session.gateway_url, "https://gateway.example.test");
     assert_eq!(store.current().unwrap().token, "js_synthetic");
+    assert_eq!(
+        store.current().unwrap().refresh_token.as_deref(),
+        Some("jrf_synthetic")
+    );
     assert_eq!(
         store.current().unwrap().expires_at.as_deref(),
         Some("2027-01-01T00:00:00Z")
@@ -252,4 +322,97 @@ async fn a_gateway_in_clear_over_the_internet_is_not_kept() {
             .is_err()
     );
     assert!(store.current().is_none());
+}
+
+#[tokio::test]
+async fn a_cloud_session_follows_a_new_gateway_without_losing_its_token() {
+    let (cloud, seen) = fake_gateway_cloud(
+        StatusCode::OK,
+        json!({ "gatewayUrl": "http://127.0.0.1:4411" }),
+    )
+    .await;
+    let store = mock_store();
+    let original = cloud_session();
+    store.set(&original);
+
+    let updated = refresh_gateway(&store, &cloud).await.unwrap();
+
+    assert_eq!(updated.gateway_url, "http://127.0.0.1:4411");
+    assert_eq!(updated.token, original.token);
+    assert_eq!(store.current(), Some(updated));
+    assert_eq!(seen.lock().unwrap().as_slice(), ["Bearer js_synthetic"]);
+}
+
+#[tokio::test]
+async fn a_cloud_refusal_clears_the_session() {
+    let (cloud, _) =
+        fake_gateway_cloud(StatusCode::UNAUTHORIZED, json!({ "error": "unauthorized" })).await;
+    let store = mock_store();
+    store.set(&cloud_session());
+
+    assert!(refresh_gateway(&store, &cloud).await.is_none());
+    assert!(store.current().is_none());
+}
+
+#[tokio::test]
+async fn a_temporary_cloud_failure_keeps_the_session() {
+    let (cloud, _) = fake_gateway_cloud(StatusCode::SERVICE_UNAVAILABLE, json!({})).await;
+    let store = mock_store();
+    let original = cloud_session();
+    store.set(&original);
+
+    assert_eq!(
+        refresh_gateway(&store, &cloud).await,
+        Some(original.clone())
+    );
+    assert_eq!(store.current(), Some(original));
+}
+
+#[tokio::test]
+async fn an_own_session_never_asks_the_cloud() {
+    let store = mock_store();
+    let own = Session {
+        kind: Kind::Own,
+        gateway_url: "http://127.0.0.1:4410".to_owned(),
+        token: "jo_synthetic".to_owned(),
+        expires_at: None,
+        refresh_token: None,
+    };
+    store.set(&own);
+
+    assert_eq!(
+        refresh_gateway(&store, "not a URL").await,
+        Some(own.clone())
+    );
+    assert_eq!(store.current(), Some(own));
+}
+
+#[tokio::test]
+async fn explicit_sign_out_revokes_the_cloud_refresh_credential() {
+    let (cloud, seen) = fake_revoke_cloud().await;
+    let store = mock_store();
+    let mut session = cloud_session();
+    session.refresh_token = Some("jrf_synthetic".to_owned());
+    store.set(&session);
+
+    revoke_refresh_token(&store, &cloud).await.unwrap();
+
+    assert_eq!(
+        seen.lock().unwrap().as_slice(),
+        [json!({ "token": "jrf_synthetic" })]
+    );
+}
+
+#[tokio::test]
+async fn explicit_sign_out_never_asks_the_cloud_for_an_own_session() {
+    let store = mock_store();
+    store.set(&Session {
+        kind: Kind::Own,
+        gateway_url: "http://127.0.0.1:4410".to_owned(),
+        token: "jo_synthetic".to_owned(),
+        expires_at: None,
+        refresh_token: None,
+    });
+
+    revoke_refresh_token(&store, "not a URL").await.unwrap();
 }

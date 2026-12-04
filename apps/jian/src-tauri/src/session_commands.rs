@@ -17,10 +17,33 @@ fn changed(app: &AppHandle, view: Option<SessionView>) {
     }
 }
 
-/// The session the panel signs with, or none when it has to show Welcome.
+async fn current(app: &AppHandle, store: &Store) -> Option<SessionView> {
+    let before = store.current();
+    let session = login::refresh_gateway(store, login::CLOUD_URL).await;
+    let view = session.as_ref().map(SessionView::from);
+    if before != session {
+        changed(app, view.clone());
+    }
+    view
+}
+
+/// The session the panel signs with, or none when it has to show Welcome. A Cloud session asks
+/// where its gateway is now before the panel starts connecting.
 #[tauri::command]
-pub fn session_current(store: State<'_, Store>) -> Option<SessionView> {
-    store.current().as_ref().map(SessionView::from)
+pub async fn session_current(
+    app: AppHandle,
+    store: State<'_, Store>,
+) -> Result<Option<SessionView>, String> {
+    Ok(current(&app, &store).await)
+}
+
+/// Checks the Cloud's current gateway after the panel cannot reach its saved address.
+#[tauri::command]
+pub async fn session_refresh_gateway(
+    app: AppHandle,
+    store: State<'_, Store>,
+) -> Result<Option<SessionView>, String> {
+    Ok(current(&app, &store).await)
 }
 
 /// The Cloud sign-in in progress, if any: one at a time, so a new one ends the old.
@@ -83,9 +106,20 @@ pub async fn session_set_own(
     Ok(view)
 }
 
-/// The panel got a `401`, or the person signed out: forget the session and show Welcome.
+/// The Cloud rejected the session token: forget it locally and show Welcome.
 #[tauri::command]
 pub fn session_clear(app: AppHandle, store: State<'_, Store>) {
     store.expired();
     changed(&app, None);
+}
+
+/// Revokes a Cloud refresh family on explicit sign-out, then forgets this computer's session.
+#[tauri::command]
+pub async fn session_sign_out(app: AppHandle, store: State<'_, Store>) -> Result<(), String> {
+    if let Err(error) = login::revoke_refresh_token(&store, login::CLOUD_URL).await {
+        tracing::warn!(%error, "the Cloud session could not be revoked during sign-out");
+    }
+    store.expired();
+    changed(&app, None);
+    Ok(())
 }

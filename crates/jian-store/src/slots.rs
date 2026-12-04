@@ -1,31 +1,29 @@
 //! Slots: how tenants are spread over gateway instances, and the leases that say who serves what.
 //!
-//! A tenant belongs to one of [`SLOT_COUNT`] slots, by a hash of its id that never changes
-//! ([`slot_of`]). A slot is owned by at most one instance at a time, through a row of
-//! `platform.slot_leases` with an expiry. Everything here is SQL against that table; the loop that
-//! calls it every few seconds, and the decision to stop serving, are in `jian-server`.
+//! A tenant belongs to one of [`SLOT_COUNT`] slots by a stable hash of its id ([`slot_of`]); each
+//! slot has one expiring lease in `platform.slot_leases`. `jian-server` renews it and stops serving
+//! when it is lost.
 //!
 //! # Why two instances never own a slot together
 //!
-//! Every change of owner is one conditional `UPDATE` of one row, decided by Postgres under the
-//! row's lock: a slot is taken only while it is free or its lease has run out, and renewed only
-//! by the instance named in it while the lease is still valid. Time is the database's own `now()`
-//! in both cases, never an instance's clock. The instance side then stops serving a slot before
-//! the lease can have run out (see `SlotOwnership` in `jian-server`), so the window in which the
-//! old owner still serves and the new one has already taken over does not exist.
+//! Every owner change is a conditional `UPDATE` under Postgres' row lock: a slot is taken only
+//! while free or expired, and renewed only by its current owner while its lease is valid. Both
+//! operations use the database's `now()`. The instance stops serving before the lease can expire
+//! (see `SlotOwnership` in `jian-server`), so old and new owners never serve together.
 //!
 //! # Share of the slots
 //!
-//! Each call counts the instances that are alive and not draining, and aims for
-//! `ceil(1024 / alive)` slots. An instance above its share lets go of the excess a few slots per
-//! call ([`SlotOptions::release_batch`]), so tenants move gradually, and one below it takes free
-//! or expired slots up to its share. One instance alone aims for all 1024, which is the whole of a
-//! self-hosted install.
+//! Each call counts alive, non-draining instances and aims for `ceil(1024 / alive)` slots. An
+//! instance above its share releases up to [`SlotOptions::release_batch`] highest slots each round,
+//! so tenants move gradually; one below takes free or expired slots. Alone, an instance takes all
+//! 1024 in a self-hosted install.
 
 use std::fmt;
 use std::time::Duration;
 
 use crate::{Database, StoreError, TenantId};
+
+mod owner;
 
 /// How many slots there are. Part of [`slot_of`]: changing it moves every tenant, so it is a
 /// migration of its own and not a setting. The migration `0004_slot_leases` makes this many rows.
@@ -211,19 +209,23 @@ impl Database {
     /// A slot whose lease had already run out when this round started is taken again with a new
     /// epoch even if `me` was its owner, because the instance had stopped serving it by then and
     /// somebody else may have held it in between.
-    pub async fn claim_slots(
+    ///
+    /// This also publishes `address` for peers that forward tenant requests to the slot owner.
+    pub async fn claim_slots_with_address(
         &self,
         me: &InstanceId,
+        address: &str,
         options: &SlotOptions,
     ) -> Result<SlotClaim, StoreError> {
         const ACTION: &str = "claim slots";
         let lease = options.lease.as_secs_f64();
         let mut tx = self.platform_tx(ACTION).await?;
         sqlx::query(
-            "INSERT INTO instances (id) VALUES ($1::text::uuid) \
-             ON CONFLICT (id) DO UPDATE SET heartbeat_at = now()",
+            "INSERT INTO instances (id, address) VALUES ($1::text::uuid, $2) \
+             ON CONFLICT (id) DO UPDATE SET heartbeat_at = now(), address = EXCLUDED.address",
         )
         .bind(me.as_str())
+        .bind(address)
         .execute(&mut *tx)
         .await
         .map_err(StoreError::query(ACTION))?;

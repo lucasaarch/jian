@@ -7,12 +7,12 @@
 //! it: the socket drops, the worker is silent too long, a newer connection takes the machine
 //! (`CLOSE_REPLACED`), its token stops being valid (`CLOSE_TOKEN_REVOKED`), or the gateway stops.
 //!
-//! Not served yet, and ignored if sent: live task output, port forwards and their binary frames
-//! (the forward routing is LUC-74, which also needs the bus between replicas).
+//! Not served yet, and ignored if sent: live task output, port forwards and their binary frames;
+//! those need protocol and handler support beyond routing the worker socket.
 
 use axum::extract::State;
 use axum::extract::ws::{CloseFrame, Message, WebSocket, WebSocketUpgrade};
-use axum::http::StatusCode;
+use axum::http::{HeaderMap, StatusCode, Uri};
 use axum::response::{IntoResponse, Response};
 use jian_protocol::machine::{
     CLOSE_RECONNECT, CLOSE_REPLACED, CLOSE_TOKEN_REVOKED, CLOSE_UNSUPPORTED_PROTOCOL,
@@ -38,7 +38,27 @@ pub(crate) async fn connect(
     State(app): State<AppState>,
     principal: Principal,
     upgrade: WebSocketUpgrade,
+    headers: HeaderMap,
+    uri: Uri,
 ) -> Response {
+    match crate::http::forward::socket_target(&app, &principal.tenant, &uri, &headers).await {
+        crate::http::forward::SocketTarget::Remote(owner) => {
+            return upgrade
+                .max_message_size(MAX_TEXT_FRAME_BYTES)
+                .max_frame_size(MAX_TEXT_FRAME_BYTES)
+                .on_upgrade(move |client| crate::http::forward::bridge(client, *owner));
+        }
+        crate::http::forward::SocketTarget::Reconnect => {
+            return upgrade
+                .max_message_size(MAX_TEXT_FRAME_BYTES)
+                .max_frame_size(MAX_TEXT_FRAME_BYTES)
+                .on_upgrade(crate::http::forward::close_for_reconnect);
+        }
+        crate::http::forward::SocketTarget::Refused(status) => {
+            return crate::http::forward::refused(status);
+        }
+        crate::http::forward::SocketTarget::Local => {}
+    }
     let Subject::Machine(machine) = principal.subject.clone() else {
         // A valid token, but not a machine's.
         return StatusCode::FORBIDDEN.into_response();

@@ -14,7 +14,7 @@ use axum::http::header::{
     AUTHORIZATION, RETRY_AFTER, SEC_WEBSOCKET_PROTOCOL, UPGRADE, WWW_AUTHENTICATE,
 };
 use axum::http::request::Parts;
-use axum::http::{HeaderValue, Method, StatusCode};
+use axum::http::{Extensions, HeaderMap, HeaderValue, Method, StatusCode};
 use axum::response::{IntoResponse, Response};
 use jian_protocol::client::{CLIENT_PATH, CLIENT_SUBPROTOCOL, CLIENT_TOKEN_SUBPROTOCOL_PREFIX};
 use jian_store::{Subject, TenantId, TokenHash, TokenKind};
@@ -115,8 +115,8 @@ impl IntoResponse for AuthRejection {
 }
 
 /// The token in `Authorization: Bearer <token>`.
-fn bearer(parts: &Parts) -> Option<&str> {
-    let value = parts.headers.get(AUTHORIZATION)?.to_str().ok()?;
+pub(crate) fn bearer(headers: &HeaderMap) -> Option<&str> {
+    let value = headers.get(AUTHORIZATION)?.to_str().ok()?;
     let (scheme, token) = value.split_once(' ')?;
     (scheme.eq_ignore_ascii_case("bearer") && !token.trim().is_empty()).then(|| token.trim())
 }
@@ -153,10 +153,29 @@ fn socket_subprotocol_token(parts: &Parts) -> Option<&str> {
 
 /// The caller's address, or `unknown` when the server was started without connect info.
 fn caller_address(parts: &Parts) -> String {
-    parts
-        .extensions
+    caller_address_from_extensions(&parts.extensions)
+}
+
+fn caller_address_from_extensions(extensions: &Extensions) -> String {
+    extensions
         .get::<ConnectInfo<SocketAddr>>()
         .map_or_else(|| "unknown".to_owned(), |info| info.0.ip().to_string())
+}
+
+/// Authenticates a bearer request after its address bucket has admitted a lookup.
+pub(crate) async fn authenticate_bearer(
+    state: &AppState,
+    headers: &HeaderMap,
+    extensions: &Extensions,
+) -> Result<Principal, AuthRejection> {
+    let from = caller_address_from_extensions(extensions);
+    if let Verdict::Limited { retry_after } =
+        state.limiter.take(&format!("auth:{from}"), ATTEMPTS).await
+    {
+        return Err(AuthRejection::TooMany(retry_after));
+    }
+    let token = bearer(headers).ok_or(AuthRejection::Unauthorized)?;
+    principal_for_token(state, token).await
 }
 
 /// The caller's address, for routes that have no token to count by.
@@ -180,6 +199,9 @@ impl FromRequestParts<AppState> for Principal {
         parts: &mut Parts,
         state: &AppState,
     ) -> Result<Self, Self::Rejection> {
+        if let Some(principal) = parts.extensions.get::<Principal>() {
+            return Ok(principal.clone());
+        }
         // By address, when the server was started with connect info. Behind a reverse proxy that
         // is the proxy's, so the bucket is shared by everyone behind it: size it for that.
         let from = caller_address(parts);
@@ -188,7 +210,7 @@ impl FromRequestParts<AppState> for Principal {
         {
             return Err(AuthRejection::TooMany(retry_after));
         }
-        let token = bearer(parts)
+        let token = bearer(&parts.headers)
             .or_else(|| socket_subprotocol_token(parts))
             .ok_or(AuthRejection::Unauthorized)?;
         principal_for_token(state, token).await

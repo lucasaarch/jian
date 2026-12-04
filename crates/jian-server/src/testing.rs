@@ -20,8 +20,8 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use crate::{
-    AppState, JobRunner, ManualClock, MemoryEventBus, MemoryRateLimiter, NoRunQueue, Settings,
-    SlotKeeper,
+    AppState, JobRunner, ManualClock, MemoryEventBus, MemoryRateLimiter, NoRunQueue, RateLimiter,
+    Settings, SlotKeeper,
 };
 use jian_store::{Database, DatabaseSource, DatabaseUrl, SlotOptions, TenantCtx, TenantId};
 use tokio::net::TcpStream;
@@ -65,6 +65,17 @@ pub struct Gateway {
     home: Option<jian_testkit::TestDatabase>,
 }
 
+struct ServeOptions {
+    db: Arc<Database>,
+    url: DatabaseUrl,
+    settings: Settings,
+    slots: SlotOptions,
+    home: Option<jian_testkit::TestDatabase>,
+    llm: crate::LlmAccess,
+    plugins: crate::Plugins,
+    limiter: Option<Arc<dyn RateLimiter>>,
+}
+
 impl Gateway {
     /// A gateway on a database of its own (a copy in the run's shared server), with the default
     /// lease timing: the one instance, with every slot.
@@ -82,6 +93,24 @@ impl Gateway {
         slots: SlotOptions,
         llm: crate::LlmAccess,
     ) -> Self {
+        Self::start_with_llm_and_limiter(settings, slots, llm, None).await
+    }
+
+    /// As `start_with`, with a test-provided limiter for controlling an authentication boundary.
+    pub async fn start_with_rate_limiter(
+        settings: Settings,
+        slots: SlotOptions,
+        limiter: Arc<dyn RateLimiter>,
+    ) -> Self {
+        Self::start_with_llm_and_limiter(settings, slots, no_network(), Some(limiter)).await
+    }
+
+    async fn start_with_llm_and_limiter(
+        settings: Settings,
+        slots: SlotOptions,
+        llm: crate::LlmAccess,
+        limiter: Option<Arc<dyn RateLimiter>>,
+    ) -> Self {
         let home = jian_testkit::TestDatabase::create(&scratch()).await;
         let url = home.url.clone();
         let blobs = home.dir.path().join("blobs");
@@ -94,15 +123,16 @@ impl Gateway {
             .with_artifact_links(true)
             .with_blobs(Arc::new(jian_store::DiskBlobs::new(blobs.clone())));
         db.migrate().await.unwrap();
-        let mut gateway = Self::serve(
-            Arc::new(db),
+        let mut gateway = Self::serve(ServeOptions {
+            db: Arc::new(db),
             url,
             settings,
             slots,
-            Some(home),
+            home: Some(home),
             llm,
-            default_plugins(),
-        )
+            plugins: default_plugins(),
+            limiter,
+        })
         .await;
         gateway.blobs = blobs;
         gateway
@@ -123,15 +153,16 @@ impl Gateway {
             .with_artifact_links(true)
             .with_blobs(Arc::new(jian_store::DiskBlobs::new(blobs.clone())));
         db.migrate().await.unwrap();
-        let mut gateway = Self::serve(
-            Arc::new(db),
+        let mut gateway = Self::serve(ServeOptions {
+            db: Arc::new(db),
             url,
             settings,
-            SlotOptions::default(),
-            Some(home),
-            no_network(),
-            crate::Plugins::new(registry),
-        )
+            slots: SlotOptions::default(),
+            home: Some(home),
+            llm: no_network(),
+            plugins: crate::Plugins::new(registry),
+            limiter: None,
+        })
         .await;
         gateway.blobs = blobs;
         gateway
@@ -145,38 +176,46 @@ impl Gateway {
             .unwrap()
             .with_artifact_links(true)
             .with_blobs(Arc::new(jian_store::DiskBlobs::new(self.blobs.clone())));
-        let mut gateway = Self::serve(
-            Arc::new(db),
-            self.url.clone(),
+        let mut gateway = Self::serve(ServeOptions {
+            db: Arc::new(db),
+            url: self.url.clone(),
             settings,
             slots,
-            None,
-            no_network(),
-            default_plugins(),
-        )
+            home: None,
+            llm: no_network(),
+            plugins: default_plugins(),
+            limiter: None,
+        })
         .await;
         gateway.blobs.clone_from(&self.blobs);
         gateway
     }
 
-    async fn serve(
-        db: Arc<Database>,
-        url: DatabaseUrl,
-        settings: Settings,
-        slots: SlotOptions,
-        home: Option<jian_testkit::TestDatabase>,
-        llm: crate::LlmAccess,
-        plugins: crate::Plugins,
-    ) -> Self {
-        let keeper = SlotKeeper::start(db.clone(), slots).await.unwrap();
+    async fn serve(options: ServeOptions) -> Self {
+        let ServeOptions {
+            db,
+            url,
+            settings,
+            slots,
+            home,
+            llm,
+            plugins,
+            limiter,
+        } = options;
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        let keeper = SlotKeeper::start(db.clone(), slots, format!("http://{addr}"))
+            .await
+            .unwrap();
 
         let clock = Arc::new(ManualClock::default());
         let stop = CancellationToken::new();
         let state = AppState {
             db: db.clone(),
+            instance: keeper.instance().clone(),
             hub: crate::MachineHub::new(),
             events: Arc::new(MemoryEventBus::new()),
-            limiter: Arc::new(MemoryRateLimiter::new(clock.clone())),
+            limiter: limiter.unwrap_or_else(|| Arc::new(MemoryRateLimiter::new(clock.clone()))),
             slots: keeper.ownership(),
             shutdown: stop.clone(),
             settings,
@@ -192,8 +231,6 @@ impl Gateway {
                 jian_channel_api::ChannelRegistry::new(),
             ),
         };
-        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
-        let addr = listener.local_addr().unwrap();
         let app = crate::router(state.clone()).into_make_service_with_connect_info::<SocketAddr>();
         let ending = stop.clone();
         let server = tokio::spawn(async move {

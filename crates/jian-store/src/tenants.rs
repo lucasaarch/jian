@@ -134,12 +134,18 @@ impl Database {
                 .await
                 .map_err(StoreError::query(ACTION))?;
         let name = id.quoted();
-        let mut statements = vec![format!("DROP SCHEMA IF EXISTS {name} CASCADE")];
-        if role_exists {
-            // Anything else the role owns goes with it, or `DROP ROLE` would refuse.
-            statements.push(format!("DROP OWNED BY {name}"));
-            statements.push(format!("DROP ROLE {name}"));
-        }
+        let statements = if role_exists {
+            // Only the owner can drop its schema without superuser; this also clears other
+            // objects and grants before the login drops the role.
+            vec![
+                format!("SET ROLE {name}"),
+                format!("DROP OWNED BY {name}"),
+                "RESET ROLE".to_owned(),
+                format!("DROP ROLE {name}"),
+            ]
+        } else {
+            vec![format!("DROP SCHEMA IF EXISTS {name} CASCADE")]
+        };
         for statement in statements {
             sqlx::query(AssertSqlSafe(statement))
                 .execute(&mut *tx)

@@ -148,6 +148,11 @@ the database's clock). No two instances serve a tenant at once. A self-hosted in
 instance that takes all 1024 slots when it starts, in one statement; the log says
 `slots ... held=1024 target=1024 instances=1`.
 
+Each process publishes its internal address with its lease. The address uses the host IP selected by
+the bound socket's network route and its actual port. Set `JIAN_INSTANCE_URL` to an `http` origin
+with the reachable port when automatic discovery is unsuitable; it is per process, not a shared
+load-balancer URL.
+
 - **A second instance** on the same database takes its half: the first lets go of up to 128 slots
   per renewal until each holds 512, and a socket of a tenant that moves is closed with code `4004`
   (reconnect). Both instances need the same master key and owner token, because each start writes
@@ -161,10 +166,12 @@ instance that takes all 1024 slots when it starts, in one statement; the log say
   ```
 
   `<port>` is the fourth line of `.jian-dev/pgdata/postmaster.pid`. Delete `.jian-dev-2/` after.
-- **A socket for a tenant this instance does not serve** is closed at once with `4004`. Nothing
-  routes it to the right instance yet (the edge router is M6): behind a load balancer the client
-  just reconnects until it lands on the owner. The Jian Remote worker already retries with its
-  backoff after any close it was not told to give up on, and `4004` is not one of those.
+- **A socket or authenticated HTTP request for another instance's tenant** is forwarded directly to
+  the live owner using its published address; the owner authenticates the same credential again.
+  Forwarding is one hop only. If there is no live owner, the client socket gets `4004`; an already
+  forwarded socket that reaches another non-owner also gets `4004`. The Jian Remote worker retries
+  after `4004`.
+- **Public routes** such as `/health` and public artifact links can be served by any instance.
 - **An instance that dies** stops renewing, and its slots are taken by another one when the lease
   runs out (up to 30 s). It stops serving them before that, on its own monotonic clock.
 - **SIGTERM / SIGINT** drains: the instance stops serving tenants (open sockets get `4004`) and

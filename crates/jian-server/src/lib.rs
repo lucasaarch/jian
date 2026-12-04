@@ -35,10 +35,9 @@
 //! # Which instance serves a tenant
 //!
 //! Tenants are spread over 1024 slots, and each slot is leased to one gateway instance at a
-//! time (`slots`). A socket whose tenant is not served by this instance is closed with
-//! `CLOSE_RECONNECT`, and so is one whose slot is lost or whose instance drains. Routing the
-//! client to the right replica is the edge's job (M6); this crate guarantees only that no two
-//! instances serve a tenant at once.
+//! time (`slots`). Tenant HTTP requests and `WebSockets` are forwarded one hop to that owner; if no
+//! live owner is known, or an already-forwarded request reaches another non-owner, a socket closes
+//! with `CLOSE_RECONNECT`. A lost lease or drain closes existing sockets the same way.
 //!
 //! # Jobs
 //!
@@ -83,7 +82,7 @@ mod threads;
 
 use std::sync::Arc;
 
-use jian_store::Database;
+use jian_store::{Database, InstanceId};
 use tokio_util::sync::CancellationToken;
 
 pub use artifacts::export::{ArtifactRenderer, RenderFormat, Renderer};
@@ -133,6 +132,8 @@ pub use slots::{DrainReport, NoRunQueue, RunRequeue, SlotKeeper, SlotOwnership};
 pub struct AppState {
     /// The database. The binary keeps its own `Arc` to close it after the server stops.
     pub db: Arc<Database>,
+    /// This process's id in the platform lease table.
+    pub(crate) instance: InstanceId,
     /// The machines connected here.
     pub hub: MachineHub,
     /// Where changes are published for clients.
@@ -164,6 +165,7 @@ impl AppState {
     #[must_use]
     pub fn new(
         db: Arc<Database>,
+        instance: InstanceId,
         slots: SlotOwnership,
         shutdown: CancellationToken,
         settings: Settings,
@@ -178,6 +180,7 @@ impl AppState {
                 jian_channel_api::ChannelRegistry::new(),
             ),
             db,
+            instance,
             slots,
             hub: MachineHub::new(),
             events: Arc::new(MemoryEventBus::new()),

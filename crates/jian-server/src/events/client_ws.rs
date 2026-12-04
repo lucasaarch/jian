@@ -13,7 +13,7 @@ use std::collections::HashMap;
 
 use axum::extract::State;
 use axum::extract::ws::{CloseFrame, Message, WebSocket, WebSocketUpgrade};
-use axum::http::StatusCode;
+use axum::http::{HeaderMap, StatusCode, Uri};
 use axum::response::{IntoResponse, Response};
 use futures_util::stream::SplitSink;
 use futures_util::{SinkExt, StreamExt};
@@ -50,7 +50,29 @@ pub(crate) async fn connect(
     State(app): State<AppState>,
     principal: Principal,
     upgrade: WebSocketUpgrade,
+    headers: HeaderMap,
+    uri: Uri,
 ) -> Response {
+    match crate::http::forward::socket_target(&app, &principal.tenant, &uri, &headers).await {
+        crate::http::forward::SocketTarget::Remote(owner) => {
+            return upgrade
+                .protocols([CLIENT_SUBPROTOCOL])
+                .max_message_size(MAX_CLIENT_FRAME_BYTES)
+                .max_frame_size(MAX_CLIENT_FRAME_BYTES)
+                .on_upgrade(move |client| crate::http::forward::bridge(client, *owner));
+        }
+        crate::http::forward::SocketTarget::Reconnect => {
+            return upgrade
+                .protocols([CLIENT_SUBPROTOCOL])
+                .max_message_size(MAX_CLIENT_FRAME_BYTES)
+                .max_frame_size(MAX_CLIENT_FRAME_BYTES)
+                .on_upgrade(crate::http::forward::close_for_reconnect);
+        }
+        crate::http::forward::SocketTarget::Refused(status) => {
+            return crate::http::forward::refused(status);
+        }
+        crate::http::forward::SocketTarget::Local => {}
+    }
     if matches!(principal.subject, Subject::Machine(_)) {
         return StatusCode::FORBIDDEN.into_response();
     }

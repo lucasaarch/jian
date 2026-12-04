@@ -33,13 +33,17 @@ impl Gateway {
         db.migrate().await.unwrap();
         let db = Arc::new(db);
         let tenants = TwoTenants::seed(&db).await;
-        let keeper = SlotKeeper::start(db.clone(), SlotOptions::default())
-            .await
-            .unwrap();
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        let keeper =
+            SlotKeeper::start(db.clone(), SlotOptions::default(), format!("http://{addr}"))
+                .await
+                .unwrap();
         let stop = CancellationToken::new();
         let public_url = settings.public_url.clone();
         let mut state = AppState::new(
             db.clone(),
+            keeper.instance().clone(),
             keeper.ownership(),
             stop.clone(),
             settings,
@@ -55,8 +59,6 @@ impl Gateway {
         if let Some(url) = public_url {
             state.channels.push_through(url);
         }
-        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
-        let addr = listener.local_addr().unwrap();
         let app =
             jian_server::router(state.clone()).into_make_service_with_connect_info::<SocketAddr>();
         let ending = stop.clone();

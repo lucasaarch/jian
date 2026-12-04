@@ -29,9 +29,10 @@
 //!
 //! A tenant hashes to one of 1024 slots ([`slot_of`]), and a slot is owned by at most one
 //! gateway instance at a time through a lease in `platform.slot_leases` that expires
-//! ([`Database::claim_slots`]). The store holds the SQL and the numbers; keeping the leases
-//! renewed and stopping to serve when one is lost is `jian-server`'s. The tables are ephemeral
-//! coordination state.
+//! ([`Database::claim_slots`]). Each lease renewal also publishes the instance's internal address
+//! for forwarding. The store holds the SQL and the numbers; keeping the leases renewed and
+//! stopping to serve when one is lost is `jian-server`'s. The tables are ephemeral coordination
+//! state.
 //!
 //! # Jobs
 //!

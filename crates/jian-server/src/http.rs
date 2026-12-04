@@ -1,10 +1,11 @@
 //! What the plain HTTP routes share: how a refusal looks, and the checks that come before any
 //! work (is the caller the home's owner, has it tried too often).
 //!
-//! Sending a request to the replica that serves its tenant is the edge's job, as it is for the
-//! WebSocket.
+//! Tenant HTTP and socket requests are forwarded to the instance holding the tenant's slot; public
+//! routes remain available on every instance.
 
 pub(crate) mod auth;
+pub(crate) mod forward;
 pub(crate) mod guard;
 pub(crate) mod listener;
 #[cfg(feature = "self-hosted")]

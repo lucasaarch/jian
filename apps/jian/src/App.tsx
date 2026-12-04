@@ -1,5 +1,5 @@
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
-import { type ReactNode, useEffect, useState } from 'react';
+import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { Button } from './components/Button';
 import { prepareBots } from './components/bot/loadBots';
 import { Home } from './components/Home';
@@ -17,6 +17,7 @@ import {
   drawn,
   sessionCancelSignIn,
   sessionClear,
+  sessionRefreshGateway,
   sessionSetOwn,
   sessionSignIn,
 } from './platform/desktop';
@@ -50,7 +51,9 @@ export default function App() {
   }, [tauri]);
 
   // The gateway refused the credential: it is forgotten and Welcome comes back.
-  const refused = gatewaySetup.error instanceof GatewayError && gatewaySetup.error.status === 401;
+  const refused =
+    (gateway.error instanceof GatewayError && gateway.error.status === 401) ||
+    (gatewaySetup.error instanceof GatewayError && gatewaySetup.error.status === 401);
   useEffect(() => {
     if (tauri && refused) {
       void sessionClear().catch((error: unknown) => {
@@ -58,6 +61,24 @@ export default function App() {
       });
     }
   }, [tauri, refused]);
+
+  const cloudSession =
+    session.status === 'ready' && session.session?.kind === 'cloud' ? session.session : null;
+  const refreshKey = cloudSession ? `${cloudSession.token}:${cloudSession.gatewayUrl}` : null;
+  const refreshAttempt = useRef<string | null>(null);
+  const gatewayFailed =
+    (gateway.state === 'unavailable' && !refused) || (gatewaySetup.isError && !refused);
+  useEffect(() => {
+    if (!gatewayFailed) {
+      refreshAttempt.current = null;
+      return;
+    }
+    if (!tauri || !refreshKey || refreshAttempt.current === refreshKey) return;
+    refreshAttempt.current = refreshKey;
+    void sessionRefreshGateway().catch((error: unknown) => {
+      console.error('Could not check the Cloud gateway.', error);
+    });
+  }, [tauri, refreshKey, gatewayFailed]);
 
   // Behind the startup screen, so the first bot does not keep anyone waiting.
   const [botsReady, setBotsReady] = useState(false);

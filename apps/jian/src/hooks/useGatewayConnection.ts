@@ -15,6 +15,7 @@ export function useGatewayConnection(
   sessionUrl: string | null,
 ): {
   state: GatewayConnectionState;
+  error: unknown;
   retry: () => void;
   gatewayUrl: string;
 } {
@@ -55,5 +56,5 @@ export function useGatewayConnection(
           ? 'connected'
           : 'connecting';
 
-  return { state, retry, gatewayUrl };
+  return { state, error: healthQuery.error, retry, gatewayUrl };
 }

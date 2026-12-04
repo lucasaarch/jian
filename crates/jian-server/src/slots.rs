@@ -17,11 +17,9 @@
 //!
 //! # What is not here
 //!
-//! Nothing routes a connection to the instance that owns its tenant: a client that reaches the
-//! wrong replica is closed and reconnects, and finds the right one only if the load balancer
-//! sends it there. The edge router that does that is M6. Plain HTTP requests are not gated by
-//! slots yet either, for the same reason: only the long-lived sockets, whose state lives in one
-//! process, are.
+//! Each lease renewal publishes the instance's internal address alongside its slot ownership.
+//! Tenant HTTP and socket connections that arrive elsewhere are forwarded directly to that owner;
+//! an absent owner or a second forwarding hop is refused so clients reconnect.
 
 mod keeper;
 mod ownership;

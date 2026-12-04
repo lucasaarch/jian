@@ -21,6 +21,7 @@ export const StartingWeb: Story = {
     mockWeb();
     mocked(useGatewayConnection).mockReturnValue({
       state: 'connecting',
+      error: null,
       retry: fn(),
       gatewayUrl: 'http://example.test',
     });

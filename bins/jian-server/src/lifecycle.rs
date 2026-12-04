@@ -1,7 +1,7 @@
 //! The gateway's lifecycle: its keys, its database, what it serves, and how it drains.
 
 use std::future::Future;
-use std::net::SocketAddr;
+use std::net::{SocketAddr, UdpSocket};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
@@ -214,6 +214,58 @@ fn zone() -> String {
         .to_owned()
 }
 
+/// The address other replicas use for direct forwarding, independent of the public load balancer.
+fn internal_address(listener: SocketAddr) -> anyhow::Result<String> {
+    let configured = match std::env::var("JIAN_INSTANCE_URL") {
+        Ok(address) => Some(address),
+        Err(std::env::VarError::NotPresent) => None,
+        Err(std::env::VarError::NotUnicode(_)) => {
+            anyhow::bail!("JIAN_INSTANCE_URL must be valid UTF-8");
+        }
+    };
+    internal_address_from(listener, configured.as_deref())
+}
+
+fn internal_address_from(listener: SocketAddr, configured: Option<&str>) -> anyhow::Result<String> {
+    if let Some(address) = configured {
+        let parsed = url::Url::parse(address).context("JIAN_INSTANCE_URL is not a URL")?;
+        if parsed.scheme() != "http"
+            || parsed.host().is_none()
+            || !parsed.username().is_empty()
+            || parsed.password().is_some()
+            || parsed.path() != "/"
+            || parsed.query().is_some()
+            || parsed.fragment().is_some()
+        {
+            anyhow::bail!("JIAN_INSTANCE_URL must be an http origin without credentials or a path");
+        }
+        return Ok(parsed.origin().ascii_serialization());
+    }
+
+    let discovered = listener.ip().is_unspecified();
+    let ip = if discovered {
+        let (bind, destination) = if listener.is_ipv4() {
+            ("0.0.0.0:0", SocketAddr::from(([192, 0, 2, 1], 80)))
+        } else {
+            (
+                "[::]:0",
+                SocketAddr::from(([0x2001, 0x0db8, 0, 0, 0, 0, 0, 1], 80)),
+            )
+        };
+        let socket = UdpSocket::bind(bind).context("cannot discover the gateway's internal IP")?;
+        socket
+            .connect(destination)
+            .context("cannot discover the gateway's internal IP")?;
+        socket.local_addr()?.ip()
+    } else {
+        listener.ip()
+    };
+    if ip.is_unspecified() || (discovered && ip.is_loopback()) {
+        anyhow::bail!("cannot discover a routable gateway address; set JIAN_INSTANCE_URL");
+    }
+    Ok(format!("http://{}", SocketAddr::new(ip, listener.port())))
+}
+
 /// What the binary wires into the server: its knobs, and the channels it carries (the server
 /// names none of them).
 pub struct Wiring {
@@ -247,7 +299,8 @@ where
     let listener = tokio::net::TcpListener::bind(addr)
         .await
         .with_context(|| format!("cannot listen on {addr}"))?;
-    tracing::info!(address = %format!("http://{addr}"), "jian is listening");
+    let internal = internal_address(listener.local_addr()?)?;
+    tracing::info!(address = %format!("http://{addr}"), instance_address = %internal, "jian is listening");
     match owner_source {
         crate::owner_token::Source::Variable => {
             tracing::info!(source = "JIAN_API_TOKEN", "owner token is available");
@@ -259,9 +312,10 @@ where
             tracing::info!(source = "file", path = %path.display(), "owner token was loaded");
         }
     }
-    let mut keeper = jian_server::SlotKeeper::start(database.clone(), SlotOptions::default())
-        .await
-        .context("cannot take the slot leases")?;
+    let mut keeper =
+        jian_server::SlotKeeper::start(database.clone(), SlotOptions::default(), internal)
+            .await
+            .context("cannot take the slot leases")?;
     let slots = keeper.ownership();
     tracing::info!(
         instance = %keeper.instance(),
@@ -327,6 +381,7 @@ where
     let ticker = tokio::spawn(jian_server::run_ticker(database.clone(), ticking.clone()));
     let mut state = AppState::new(
         database.clone(),
+        keeper.instance().clone(),
         slots,
         closing.clone(),
         settings,
@@ -433,4 +488,38 @@ where
         }
     }
     outcome
+}
+
+#[cfg(test)]
+mod instance_address_tests {
+    #![allow(clippy::expect_used, clippy::unwrap_used)]
+
+    use super::internal_address_from;
+    use std::net::SocketAddr;
+
+    #[test]
+    fn a_loopback_bind_keeps_its_local_address() {
+        let listener: SocketAddr = "127.0.0.1:4410".parse().unwrap();
+        assert_eq!(
+            internal_address_from(listener, None).unwrap(),
+            "http://127.0.0.1:4410"
+        );
+    }
+
+    #[test]
+    fn the_instance_address_override_is_an_origin() {
+        let listener: SocketAddr = "0.0.0.0:4410".parse().unwrap();
+        assert_eq!(
+            internal_address_from(listener, Some("http://gateway.internal:4410/")).unwrap(),
+            "http://gateway.internal:4410"
+        );
+    }
+
+    #[test]
+    fn the_instance_address_override_rejects_a_path() {
+        let listener: SocketAddr = "0.0.0.0:4410".parse().unwrap();
+        assert!(
+            internal_address_from(listener, Some("http://gateway.internal:4410/path")).is_err()
+        );
+    }
 }

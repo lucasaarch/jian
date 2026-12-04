@@ -7,7 +7,7 @@ use std::time::Duration;
 
 use base64::Engine as _;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use serde_json::json;
 use sha2::{Digest, Sha256};
 use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _};
@@ -29,6 +29,7 @@ const READ_TIMEOUT: Duration = Duration::from_secs(5);
 const REQUEST_LIMIT: usize = 8 * 1024;
 const CALLBACK_PATH: &str = "/callback";
 const EXCHANGE_TIMEOUT: Duration = Duration::from_secs(15);
+const GATEWAY_TIMEOUT: Duration = Duration::from_secs(5);
 
 const DONE_PAGE: &str = "<!doctype html><meta charset=utf-8><title>Jian</title>\
 <p>You can close this tab and go back to Jian.</p>";
@@ -221,6 +222,129 @@ struct Granting {
     /// Once jian-cloud has a refresh it comes here, and goes into the same keychain entry.
     #[serde(default)]
     refresh_token: Option<String>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct GatewayLocation {
+    gateway_url: String,
+}
+
+#[derive(Serialize)]
+struct Revocation<'a> {
+    token: &'a str,
+}
+
+#[derive(Debug)]
+enum GatewayLookupError {
+    Unauthorized,
+    Unavailable,
+}
+
+/// Keeps a Cloud session on the gateway the Cloud currently assigns to it. A Cloud outage does
+/// not invalidate a session; only the Cloud refusing its token does.
+pub async fn refresh_gateway(store: &Store, cloud_url: &str) -> Option<Session> {
+    let mut session = store.current()?;
+    if session.kind != Kind::Cloud {
+        return Some(session);
+    }
+
+    match current_gateway_url(cloud_url, &session.token).await {
+        Ok(gateway_url) => {
+            let current = store.current()?;
+            if current.token != session.token || current.gateway_url != session.gateway_url {
+                return Some(current);
+            }
+            session = current;
+            if session.gateway_url != gateway_url {
+                session.gateway_url = gateway_url;
+                store.set(&session);
+            }
+        }
+        Err(GatewayLookupError::Unauthorized) => {
+            return match store.current() {
+                Some(current) if current.token == session.token => {
+                    store.clear();
+                    None
+                }
+                current => current,
+            };
+        }
+        Err(GatewayLookupError::Unavailable) => {
+            tracing::warn!("the Cloud could not confirm the gateway for this session");
+            return store.current();
+        }
+    }
+
+    Some(session)
+}
+
+/// Revokes a Cloud refresh family on explicit sign-out. Own sessions and older Cloud sessions
+/// without a refresh credential have nothing to revoke.
+pub async fn revoke_refresh_token(store: &Store, cloud_url: &str) -> Result<(), String> {
+    let Some(session) = store.current() else {
+        return Ok(());
+    };
+    if session.kind != Kind::Cloud {
+        return Ok(());
+    }
+    let Some(refresh_token) = session.refresh_token.as_deref() else {
+        return Ok(());
+    };
+
+    let endpoint = cloud(cloud_url)?
+        .join("api/connect/revoke")
+        .map_err(|_| "The Cloud address is not valid.".to_owned())?;
+    jian_remote::tls::install_provider();
+    let client = reqwest::Client::builder()
+        .timeout(GATEWAY_TIMEOUT)
+        .redirect(reqwest::redirect::Policy::none())
+        .build()
+        .map_err(|_| "The connection could not be set up.".to_owned())?;
+    let response = client
+        .post(endpoint)
+        .json(&Revocation {
+            token: refresh_token,
+        })
+        .send()
+        .await
+        .map_err(|_| "The Cloud did not answer.".to_owned())?;
+    if !response.status().is_success() {
+        return Err("The Cloud could not revoke this session.".to_owned());
+    }
+    Ok(())
+}
+
+async fn current_gateway_url(cloud_url: &str, token: &str) -> Result<String, GatewayLookupError> {
+    let endpoint = cloud(cloud_url)
+        .map_err(|_| GatewayLookupError::Unavailable)?
+        .join("api/connect/gateway")
+        .map_err(|_| GatewayLookupError::Unavailable)?;
+    jian_remote::tls::install_provider();
+    let client = reqwest::Client::builder()
+        .timeout(GATEWAY_TIMEOUT)
+        .redirect(reqwest::redirect::Policy::none())
+        .build()
+        .map_err(|_| GatewayLookupError::Unavailable)?;
+    let response = client
+        .get(endpoint)
+        .bearer_auth(token)
+        .send()
+        .await
+        .map_err(|_| GatewayLookupError::Unavailable)?;
+    if response.status().as_u16() == 401 {
+        return Err(GatewayLookupError::Unauthorized);
+    }
+    if !response.status().is_success() {
+        return Err(GatewayLookupError::Unavailable);
+    }
+    let location: GatewayLocation = response
+        .json()
+        .await
+        .map_err(|_| GatewayLookupError::Unavailable)?;
+    let gateway =
+        own_server_url(&location.gateway_url).map_err(|_| GatewayLookupError::Unavailable)?;
+    Ok(gateway.as_str().trim_end_matches('/').to_owned())
 }
 
 /// Trades the code for the session and keeps it, only when the Cloud agrees.

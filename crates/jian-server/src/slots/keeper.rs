@@ -41,14 +41,19 @@ impl SlotKeeper {
     ///
     /// When the database cannot be reached or the first round fails: the gateway does not
     /// start serving tenants it cannot say it owns.
-    pub async fn start(db: Arc<Database>, options: SlotOptions) -> Result<Self, StoreError> {
+    pub async fn start(
+        db: Arc<Database>,
+        options: SlotOptions,
+        address: String,
+    ) -> Result<Self, StoreError> {
         let me = InstanceId::generate()?;
         let ownership = SlotOwnership::new();
-        round(&db, &me, &options, &ownership, true).await?;
+        round(&db, &me, &address, &options, &ownership, true).await?;
         let stop = CancellationToken::new();
         let task = tokio::spawn(renew(
             db.clone(),
             me.clone(),
+            address,
             options,
             ownership.clone(),
             stop.clone(),
@@ -119,6 +124,7 @@ impl Drop for SlotKeeper {
 async fn renew(
     db: Arc<Database>,
     me: InstanceId,
+    address: String,
     options: SlotOptions,
     ownership: SlotOwnership,
     stop: CancellationToken,
@@ -137,7 +143,7 @@ async fn renew(
         // out, which is when the database would give them to another instance too.
         let outcome = tokio::select! {
             () = stop.cancelled() => return,
-            outcome = round(&db, &me, &options, &ownership, false) => outcome,
+            outcome = round(&db, &me, &address, &options, &ownership, false) => outcome,
         };
         if let Err(error) = outcome {
             tracing::warn!(%error, "could not renew the slot leases; serving until they run out");
@@ -149,6 +155,7 @@ async fn renew(
 async fn round(
     db: &Database,
     me: &InstanceId,
+    address: &str,
     options: &SlotOptions,
     ownership: &SlotOwnership,
     first: bool,
@@ -158,7 +165,7 @@ async fn round(
     let sent = Instant::now();
     let deadline = sent + options.lease.saturating_sub(options.lease / 10);
     let before = ownership.count();
-    let claim = db.claim_slots(me, options).await?;
+    let claim = db.claim_slots_with_address(me, address, options).await?;
     ownership.replace(&claim.held, deadline);
     let held = claim.held.len();
     if first || claim.acquired > 0 || claim.released > 0 || held != before {

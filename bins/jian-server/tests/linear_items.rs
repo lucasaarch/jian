@@ -251,18 +251,19 @@ async fn fake_linear() -> String {
 
 /// The real router on loopback, with the built-in plugins; the plugin may reach loopback.
 async fn serve(db: Arc<Database>, plugins: &Plugins) -> (SocketAddr, SlotKeeper) {
-    let keeper = SlotKeeper::start(db.clone(), SlotOptions::default())
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let addr = listener.local_addr().unwrap();
+    let keeper = SlotKeeper::start(db.clone(), SlotOptions::default(), format!("http://{addr}"))
         .await
         .unwrap();
     let state = AppState::new(
         db,
+        keeper.instance().clone(),
         keeper.ownership(),
         tokio_util::sync::CancellationToken::new(),
         Settings::default(),
         plugins.clone(),
     );
-    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
-    let addr = listener.local_addr().unwrap();
     let app = jian_server::router(state).into_make_service_with_connect_info::<SocketAddr>();
     tokio::spawn(async move { axum::serve(listener, app).await });
     (addr, keeper)

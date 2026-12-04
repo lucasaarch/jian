@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { useNotifies } from '../../hooks/useNotifies';
 import { useOpenAtLogin } from '../../hooks/useOpenAtLogin';
 import { useTauri } from '../../hooks/useTauri';
-import { machineSignOut, sessionClear } from '../../platform/desktop';
+import { machineSignOut, sessionSignOut } from '../../platform/desktop';
 import { revokeMachine } from '../../platform/machinesApi';
 import { type ThemeChoice, useThemeStore } from '../../stores/themeStore';
 import { Button } from '../Button';
@@ -47,7 +47,7 @@ async function signOut(gatewayUrl: string) {
       console.error('This computer was not revoked on the gateway.', error),
     );
   }
-  await sessionClear();
+  await sessionSignOut();
 }
 
 function Account({ gatewayUrl }: { gatewayUrl: string }) {

@@ -9,7 +9,9 @@
 
 mod support;
 
-use jian_store::{StoreError, TenantId, TenantStatus, tenant_dump_args};
+use jian_store::{
+    Database, DatabaseSource, DatabaseUrl, StoreError, TenantId, TenantStatus, tenant_dump_args,
+};
 use support::{Server, exec, failure, id, tenant, texts};
 
 /// 42501: the error Postgres gives for a missing privilege.
@@ -111,6 +113,54 @@ async fn creating_a_tenant_twice_changes_nothing_and_deleting_it_removes_schema_
     db.delete_tenant(&alpha).await.unwrap();
     assert_eq!(texts(&db, &beta, "SELECT 'up'").await, ["up"]);
     db.close().await.unwrap();
+    server.stop().await;
+}
+
+#[tokio::test]
+async fn a_createrole_login_can_migrate_and_delete_a_tenant() {
+    let server = Server::start().await;
+    let admin = sqlx::PgPool::connect(server.url.expose()).await.unwrap();
+    sqlx::query("CREATE ROLE jian_store LOGIN CREATEROLE PASSWORD 'synthetic-password'")
+        .execute(&admin)
+        .await
+        .unwrap();
+    sqlx::query("ALTER DATABASE postgres OWNER TO jian_store")
+        .execute(&admin)
+        .await
+        .unwrap();
+    let (superuser, can_create_roles): (bool, bool) =
+        sqlx::query_as("SELECT rolsuper, rolcreaterole FROM pg_roles WHERE rolname = 'jian_store'")
+            .fetch_one(&admin)
+            .await
+            .unwrap();
+    assert!(!superuser);
+    assert!(can_create_roles);
+
+    let address = server.url.expose().split_once('@').unwrap().1;
+    let db = Database::open(DatabaseSource::External(DatabaseUrl::new(format!(
+        "postgres://jian_store:synthetic-password@{address}"
+    ))))
+    .await
+    .unwrap();
+    db.migrate().await.unwrap();
+    let tenant = id("restricted");
+    db.create_tenant(&tenant).await.unwrap();
+
+    db.delete_tenant(&tenant).await.unwrap();
+    assert!(db.list_tenants().await.unwrap().is_empty());
+    let (role_exists, schema_exists): (bool, bool) = sqlx::query_as(
+        "SELECT EXISTS (SELECT FROM pg_roles WHERE rolname = $1), \
+         EXISTS (SELECT FROM pg_namespace WHERE nspname = $1)",
+    )
+    .bind("tenant_restricted")
+    .fetch_one(&admin)
+    .await
+    .unwrap();
+    assert!(!role_exists);
+    assert!(!schema_exists);
+
+    db.close().await.unwrap();
+    admin.close().await;
     server.stop().await;
 }
 

@@ -2,8 +2,8 @@
 //!
 //! A machine is keyed by its tenant and its id, so one tenant's code can never name another's
 //! connection. The hub holds one connection per machine: a second one replaces the first, which is
-//! told to close with `CLOSE_REPLACED`. It knows only the connections of this process; sending a
-//! task to a machine that is connected to another replica is for the bus of LUC-74.
+//! told to close with `CLOSE_REPLACED`. Worker sockets and jobs for a tenant run on its slot owner,
+//! so machine tasks do not need a cross-replica hub.
 
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicU64, Ordering};

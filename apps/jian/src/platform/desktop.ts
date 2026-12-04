@@ -211,6 +211,10 @@ export interface Session {
 /** The session in the keychain, or none: the person has to sign in. */
 export const sessionCurrent = (): Promise<Session | null> => invoke('session_current');
 
+/** Checks the Cloud's current gateway without changing the session token. */
+export const sessionRefreshGateway = (): Promise<Session | null> =>
+  invoke('session_refresh_gateway');
+
 /** Signs in to a server of the person's own. Refused with why in words. */
 export const sessionSetOwn = (gatewayUrl: string, token: string): Promise<Session> =>
   invoke('session_set_own', { gatewayUrl, token });
@@ -221,8 +225,11 @@ export const sessionSignIn = (): Promise<Session> => invoke('session_sign_in');
 /** Gives up waiting for the browser: the pending `sessionSignIn` rejects. */
 export const sessionCancelSignIn = (): Promise<void> => invoke('session_cancel_sign_in');
 
-/** Forgets the session: after a `401`, or when the person signs out. */
+/** Forgets the session after a `401` from the gateway. */
 export const sessionClear = (): Promise<void> => invoke('session_clear');
+
+/** Revokes this Cloud refresh family when possible, then forgets the session. */
+export const sessionSignOut = (): Promise<void> => invoke('session_sign_out');
 
 /** Calls back when the session was made or forgotten (`null`). */
 export const onSessionChanged = (changed: (session: Session | null) => void): Promise<() => void> =>

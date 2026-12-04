@@ -50,6 +50,10 @@ pub fn router_with(state: AppState, extra: Router<AppState>) -> Router {
         // its body itself, up to its own limit.
         .layer(DefaultBodyLimit::max(MAX_SMALL_BODY))
         .layer(desktop_cors())
+        .layer(axum::middleware::from_fn_with_state(
+            state.clone(),
+            http::forward::request,
+        ))
         .with_state(state)
 }
 

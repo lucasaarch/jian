@@ -142,7 +142,9 @@ struct Instance {
 impl Instance {
     async fn start(env: &Env) -> Self {
         let db = env.db().await;
-        let keeper = SlotKeeper::start(db.clone(), slot_options()).await.unwrap();
+        let keeper = SlotKeeper::start(db.clone(), slot_options(), "http://127.0.0.1:0".to_owned())
+            .await
+            .unwrap();
         Self { db, keeper }
     }
 
