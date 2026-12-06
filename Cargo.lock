@@ -2935,6 +2935,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "jian-plugin-formats"
+version = "0.1.0-rc.2"
+dependencies = [
+ "serde",
+ "serde_json",
+ "thiserror 2.0.21",
+]
+
+[[package]]
 name = "jian-plugin-github"
 version = "0.1.0-rc.2"
 dependencies = [
