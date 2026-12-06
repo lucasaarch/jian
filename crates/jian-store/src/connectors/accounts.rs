@@ -361,6 +361,10 @@ impl Database {
         self.vault()
             .discard(ctx, &connector_secret_owner(id))
             .await?;
+        // A plugin's server keeps the values filled in for it beside its secret.
+        self.vault()
+            .discard(ctx, &crate::plugin_installs::plugin_fields_owner(id))
+            .await?;
         Ok(true)
     }
 }

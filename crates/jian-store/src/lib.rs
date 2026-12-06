@@ -137,7 +137,9 @@ mod orphan;
 mod pending_connects;
 mod people;
 mod platform;
+mod plugin_installs;
 mod plugin_items;
+mod plugin_marketplaces;
 mod projects;
 mod providers;
 mod quotas;
@@ -227,7 +229,14 @@ pub use people::notes::MAX_PERSON_NOTES;
 pub use people::{
     Identity, MAX_PERSON_NAME, Person, PersonId, PersonRole, Sender, is_identity_channel,
 };
+pub use plugin_installs::{
+    AgentPluginSkill, InstalledServer, NewPluginInstall, PluginInstall, PluginInstallId,
+    PluginServerAccount, PluginSkill, plugin_fields_owner,
+};
 pub use plugin_items::PluginThreadLink;
+pub use plugin_marketplaces::{
+    MAX_MARKETPLACES, MarketplaceId, MarketplaceRead, StoredMarketplace,
+};
 pub use projects::files::{
     MAX_PROJECT_FILE_BYTES, MAX_PROJECT_FILE_NAME_CHARS, MAX_PROJECT_FILES, ProjectFile,
     ProjectFileId,

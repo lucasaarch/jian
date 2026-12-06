@@ -183,6 +183,64 @@ impl Vault<'_> {
     }
 }
 
+/// Seals secrets of one tenant without a query: for a caller that writes them in its own
+/// transaction, with the rows they belong to, so the rows and their secrets commit together.
+pub(crate) struct Sealer {
+    dek: std::sync::Arc<super::Dek>,
+    tenant: String,
+}
+
+impl Sealer {
+    /// The envelope [`Vault::put`] would store under `owner`.
+    pub(crate) fn seal(&self, owner: &str, secret: &Secret) -> Result<Vec<u8>, StoreError> {
+        seal_envelope(
+            self.dek.expose(),
+            &self.tenant,
+            owner,
+            secret.expose().as_bytes(),
+        )
+    }
+}
+
+impl Vault<'_> {
+    /// A [`Sealer`] for the tenant. Its data key is read here, before the caller's transaction,
+    /// so that transaction does not wait on a second connection.
+    pub(crate) async fn sealer(&self, ctx: &TenantCtx) -> Result<Sealer, StoreError> {
+        Ok(Sealer {
+            dek: self.db.data_key(ctx.id()).await?,
+            tenant: ctx.id().as_str().to_owned(),
+        })
+    }
+}
+
+/// Writes an envelope from a [`Sealer`] in the caller's transaction.
+pub(crate) async fn store_sealed(
+    tx: &mut sqlx::PgConnection,
+    owner: &str,
+    envelope: &[u8],
+) -> Result<(), StoreError> {
+    sqlx::query(
+        "INSERT INTO secrets (owner, envelope) VALUES ($1, $2) \
+         ON CONFLICT (owner) DO UPDATE SET envelope = EXCLUDED.envelope, updated_at = now()",
+    )
+    .bind(owner)
+    .bind(envelope)
+    .execute(tx)
+    .await
+    .map_err(StoreError::query("store a secret"))?;
+    Ok(())
+}
+
+/// Deletes a secret in the caller's transaction.
+pub(crate) async fn discard_in(tx: &mut sqlx::PgConnection, owner: &str) -> Result<(), StoreError> {
+    sqlx::query("DELETE FROM secrets WHERE owner = $1")
+        .bind(owner)
+        .execute(tx)
+        .await
+        .map_err(StoreError::query("discard a secret"))?;
+    Ok(())
+}
+
 fn secret_from(plain: &[u8]) -> Result<Secret, StoreError> {
     // Only text goes in, so only text comes out; anything else is a different writer's data.
     std::str::from_utf8(plain)

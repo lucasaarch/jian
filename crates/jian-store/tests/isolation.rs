@@ -45,7 +45,15 @@ async fn a_tenants_role_is_denied_every_table_of_another_tenant_and_of_the_platf
     let db = &test.db;
     for (actor, victim) in tenants.crossings() {
         let schema = victim.schema();
-        for table in ["machines", "devices", "secrets"] {
+        for table in [
+            "machines",
+            "devices",
+            "secrets",
+            "plugin_marketplaces",
+            "plugin_installs",
+            "plugin_skills",
+            "agent_plugin_skills_off",
+        ] {
             for sql in [
                 format!("SELECT * FROM {schema}.{table}"),
                 format!("DELETE FROM {schema}.{table}"),
@@ -425,5 +433,93 @@ async fn deleting_one_tenant_leaves_the_other_whole() {
         .unwrap()
         .unwrap();
     assert_eq!(secret.expose(), kept.secret_text);
+    test.stop().await;
+}
+
+#[tokio::test]
+async fn plugins_and_marketplaces_of_another_tenant_are_found_and_changed_by_nobody_else() {
+    let (test, tenants) = start().await;
+    let db = &test.db;
+    for (actor, victim) in tenants.crossings() {
+        let (market, install) = (&victim.marketplace.id, &victim.install.id);
+        assert!(
+            db.plugin_marketplace(&actor.ctx, market)
+                .await
+                .unwrap()
+                .is_none()
+        );
+        assert!(
+            !db.remove_plugin_marketplace(&actor.ctx, market)
+                .await
+                .unwrap()
+        );
+        let read = jian_store::MarketplaceRead::Failed("intruder".into());
+        assert!(
+            db.record_marketplace_read(&actor.ctx, market, &read)
+                .await
+                .unwrap()
+                .is_none()
+        );
+        assert!(
+            db.plugin_install(&actor.ctx, install)
+                .await
+                .unwrap()
+                .is_none()
+        );
+        assert_eq!(db.plugin_skills(&actor.ctx, install).await.unwrap(), []);
+        assert!(
+            !db.set_plugin_latest(&actor.ctx, install, &"d".repeat(40), &"e".repeat(64))
+                .await
+                .unwrap()
+        );
+        let new = jian_testkit::sample_plugin("acme-tools", None, "intruder-secret");
+        assert!(
+            db.update_plugin(&actor.ctx, install, &new)
+                .await
+                .unwrap()
+                .is_none()
+        );
+        assert!(!db.uninstall_plugin(&actor.ctx, install).await.unwrap());
+
+        // The actor's listings hold its own only.
+        let markets = db.plugin_marketplaces(&actor.ctx).await.unwrap();
+        assert!(markets.iter().all(|m| m.id != *market));
+        let installs = db.plugin_installs(&actor.ctx).await.unwrap();
+        assert_eq!(
+            installs,
+            vec![
+                db.plugin_install(&actor.ctx, &actor.install.id)
+                    .await
+                    .unwrap()
+                    .unwrap()
+            ]
+        );
+
+        // The victim's plugin is whole: its marketplace read, its install, its secret.
+        let mine = db
+            .plugin_marketplace(&victim.ctx, market)
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(mine.last_error, None);
+        let kept = db
+            .plugin_install(&victim.ctx, install)
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(kept, victim.install);
+        let account = &kept.servers[0].account;
+        let secret = db
+            .connector_account_secret(&victim.ctx, account)
+            .await
+            .unwrap();
+        assert_eq!(secret.unwrap().expose(), victim.plugin_secret);
+        assert!(
+            db.connector_account_secret(&actor.ctx, account)
+                .await
+                .unwrap()
+                .is_none()
+        );
+    }
     test.stop().await;
 }

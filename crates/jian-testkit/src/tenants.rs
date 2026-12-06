@@ -1,9 +1,13 @@
 //! Two tenants, each with data of every kind the core stores today: a machine, a phone, a
-//! secret, a job and a session.
+//! secret, a job, a session, a plugin marketplace and an installed plugin (a skill, and a server
+//! account with its secret).
+
+use std::collections::BTreeMap;
 
 use jian_store::secrets::Secret;
 use jian_store::{
-    Database, Device, DeviceId, Job, Machine, MachineId, NewJob, TenantCtx, TenantId,
+    Database, Device, DeviceId, Job, Machine, MachineId, NewJob, NewPluginInstall, PluginInstall,
+    PluginServerAccount, PluginSkill, StoredMarketplace, TenantCtx, TenantId,
 };
 use serde_json::json;
 
@@ -44,6 +48,49 @@ pub struct Side {
     pub job: Job,
     /// A session of the tenant, clear text: the owner, signed in through the control plane.
     pub session: String,
+    /// A marketplace the tenant added (besides the two every home starts with).
+    pub marketplace: StoredMarketplace,
+    /// A plugin installed from it: one skill, and one server account whose secret is
+    /// [`Side::plugin_secret`].
+    pub install: PluginInstall,
+    /// The text of the installed server's secret.
+    pub plugin_secret: String,
+}
+
+/// A plugin to install, from the marketplace `marketplace` (its id and name), with one skill
+/// `check` (a file beside it) and one server `api` whose secret is `secret`.
+pub fn sample_plugin(
+    name: &str,
+    marketplace: Option<&StoredMarketplace>,
+    secret: &str,
+) -> NewPluginInstall {
+    NewPluginInstall {
+        name: name.to_owned(),
+        marketplace: marketplace.map(|m| m.id.clone()),
+        marketplace_name: marketplace
+            .and_then(|m| m.name.clone())
+            .unwrap_or_else(|| "acme".to_owned()),
+        marketplace_repo: marketplace.map_or_else(|| "acme/plugins".to_owned(), |m| m.repo.clone()),
+        marketplace_ref: None,
+        marketplace_commit: "a".repeat(40),
+        source_repo: "acme/plugins".to_owned(),
+        source_commit: "b".repeat(40),
+        bundle_hash: "c".repeat(64),
+        bundle: json!({ "name": name }),
+        skills: vec![PluginSkill {
+            name: "check".to_owned(),
+            description: format!("Checks things for {name}"),
+            instructions: "Look, then say what you saw.".to_owned(),
+            files: BTreeMap::from([("reference.md".to_owned(), "More.".to_owned())]),
+        }],
+        servers: vec![PluginServerAccount {
+            server: "api".to_owned(),
+            account_name: format!("{name}:api"),
+            config: json!({ "transport": "http", "url": "https://mcp.acme.test/mcp" }),
+            secret: Some(Secret::new(secret.to_owned())),
+            fields: Some(Secret::new(r#"{"TEAM":"core"}"#.to_owned())),
+        }],
+    }
 }
 
 impl Side {
@@ -74,6 +121,18 @@ impl Side {
             .token
             .expose()
             .to_owned();
+        let marketplace = db
+            .add_plugin_marketplace(&ctx, "acme/plugins", None)
+            .await
+            .unwrap();
+        let plugin_secret = format!("plugin-secret-of-{id}");
+        let install = db
+            .install_plugin(
+                &ctx,
+                &sample_plugin("acme-tools", Some(&marketplace), &plugin_secret),
+            )
+            .await
+            .unwrap();
         Self {
             id,
             ctx,
@@ -85,6 +144,9 @@ impl Side {
             secret_text,
             job,
             session,
+            marketplace,
+            install,
+            plugin_secret,
         }
     }
 

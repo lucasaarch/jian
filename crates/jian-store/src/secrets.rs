@@ -33,3 +33,4 @@ pub use deks::RotationReport;
 pub use keys::{Dek, LOCAL_KEY_ID, LocalKeyring, MasterKeys, WrappedDek};
 pub use secret::Secret;
 pub use vault::{RefreshError, Vault};
+pub(crate) use vault::{Sealer, discard_in, store_sealed};
