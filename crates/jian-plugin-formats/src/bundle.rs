@@ -5,10 +5,11 @@ use std::collections::BTreeMap;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
+use crate::servers::Server;
 use crate::tree::FileTree;
-use crate::{FormatError, manifest, skills};
+use crate::{FormatError, manifest, servers, skills};
 
-/// A plugin, normalized: its skills, and what it carries that Jian does not support. The Cloud
+/// A plugin, normalized: its skills, its remote MCP servers, and what it carries that Jian does not support. The Cloud
 /// sends it to the gateway, which stores it as installed.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -19,6 +20,8 @@ pub struct Bundle {
     pub display: Display,
     /// Its skills, sorted by name.
     pub skills: Vec<Skill>,
+    /// Its remote MCP servers, sorted by name.
+    pub servers: Vec<Server>,
     /// What it carries that Jian does not support, sorted, each with the reason.
     pub unsupported: Vec<Unsupported>,
     /// Lowercase hex SHA-256 of the bundle's content.
@@ -26,9 +29,10 @@ pub struct Bundle {
 }
 
 impl Bundle {
-    /// Whether the plugin gives the bots anything: one skill at least.
+    /// Whether the plugin gives the bots anything: a skill or a server. One that does not is
+    /// listed but cannot be installed.
     pub fn installable(&self) -> bool {
-        !self.skills.is_empty()
+        !self.skills.is_empty() || !self.servers.is_empty()
     }
 }
 
@@ -118,12 +122,14 @@ pub fn read_plugin(entry_name: &str, tree: &FileTree) -> Result<Bundle, FormatEr
         .to_owned();
     let mut unsupported = manifest::unsupported(&manifest, tree);
     let skills = skills::read(&name, &manifest, tree, &mut unsupported);
+    let servers = servers::read(&manifest, tree, &mut unsupported);
     unsupported.sort();
     unsupported.dedup();
     Ok(Bundle {
         display: manifest::display(&manifest),
         name,
         skills,
+        servers,
         unsupported,
         hash: String::new(),
     })
