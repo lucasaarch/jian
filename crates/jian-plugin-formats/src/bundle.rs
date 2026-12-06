@@ -1,9 +1,11 @@
 //! A plugin as Jian takes it: a normalized bundle of what it can use and what it cannot.
 
 use std::collections::BTreeMap;
+use std::fmt::Write as _;
 
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
+use sha2::{Digest, Sha256};
 
 use crate::servers::Server;
 use crate::tree::FileTree;
@@ -24,11 +26,44 @@ pub struct Bundle {
     pub servers: Vec<Server>,
     /// What it carries that Jian does not support, sorted, each with the reason.
     pub unsupported: Vec<Unsupported>,
-    /// Lowercase hex SHA-256 of the bundle's content.
+    /// Lowercase hex SHA-256 of the bundle's content ([`Bundle::compute_hash`]). An update is
+    /// shown when the marketplace's bundle has another hash, so a commit that does not touch the
+    /// plugin shows none.
     pub hash: String,
 }
 
 impl Bundle {
+    /// Lowercase hex SHA-256 of the bundle's canonical JSON without `hash`. The order of the
+    /// input never changes it: maps are `BTreeMap`s and [`read_plugin`] sorts every list.
+    pub fn compute_hash(&self) -> String {
+        #[derive(Serialize)]
+        struct Content<'a> {
+            name: &'a str,
+            display: &'a Display,
+            skills: &'a [Skill],
+            servers: &'a [Server],
+            unsupported: &'a [Unsupported],
+        }
+        let content = Content {
+            name: &self.name,
+            display: &self.display,
+            skills: &self.skills,
+            servers: &self.servers,
+            unsupported: &self.unsupported,
+        };
+        #[allow(
+            clippy::expect_used,
+            reason = "these types have only string keys and no floats, so serializing cannot fail"
+        )]
+        let json = serde_json::to_vec(&content).expect("a bundle serializes");
+        Sha256::digest(json)
+            .iter()
+            .fold(String::with_capacity(64), |mut hex, byte| {
+                let _ = write!(hex, "{byte:02x}");
+                hex
+            })
+    }
+
     /// Whether the plugin gives the bots anything: a skill or a server. One that does not is
     /// listed but cannot be installed.
     pub fn installable(&self) -> bool {
@@ -125,12 +160,14 @@ pub fn read_plugin(entry_name: &str, tree: &FileTree) -> Result<Bundle, FormatEr
     let servers = servers::read(&manifest, tree, &mut unsupported);
     unsupported.sort();
     unsupported.dedup();
-    Ok(Bundle {
+    let mut bundle = Bundle {
         display: manifest::display(&manifest),
         name,
         skills,
         servers,
         unsupported,
         hash: String::new(),
-    })
+    };
+    bundle.hash = bundle.compute_hash();
+    Ok(bundle)
 }

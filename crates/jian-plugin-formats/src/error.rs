@@ -16,4 +16,27 @@ pub enum FormatError {
         /// What is wrong with it.
         message: String,
     },
+    /// A file, a plugin or a marketplace is over a bound of [`Limits`](crate::Limits).
+    #[error("{what} is over the limit of {limit}")]
+    TooLarge {
+        /// What is too large.
+        what: String,
+        /// The bound it is over: bytes, files or plugins.
+        limit: usize,
+    },
+    /// A plugin or skill name, or a skill file's path, that Jian does not take.
+    #[error("{name} is not a valid name: use lowercase letters, digits and dashes")]
+    BadName {
+        /// The name or path as given.
+        name: String,
+    },
+    /// A server whose URL is not https.
+    #[error("the server {server} is not reached over https")]
+    NotHttps {
+        /// The server's name.
+        server: String,
+    },
+    /// The bundle's `hash` is not the hash of its content: it changed on the way.
+    #[error("the plugin's content does not match its hash")]
+    HashMismatch,
 }
