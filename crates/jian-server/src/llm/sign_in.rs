@@ -172,7 +172,8 @@ async fn poll_device_login(
                 }
                 return;
             }
-            Err(_) => {
+            Err(error) => {
+                tracing::warn!(%error, "the device sign-in failed");
                 app.llm.logins.fail_device(&tenant, &login_id, service);
                 return;
             }

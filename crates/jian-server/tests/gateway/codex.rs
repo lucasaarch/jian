@@ -59,6 +59,8 @@ struct Openai {
     refreshes: AtomicUsize,
     /// The `code_verifier` of the last exchange.
     verifier: Mutex<Option<String>>,
+    /// The fake's own origin: the device flow's redirect is `{origin}/deviceauth/callback`.
+    origin: Mutex<String>,
 }
 
 type Shared = Arc<Openai>;
@@ -72,6 +74,16 @@ async fn token(State(openai): State<Shared>, body: Bytes) -> Response {
     };
     match field("grant_type").as_deref() {
         Some("authorization_code") => {
+            // Like OpenAI, a code only works with the redirect of the flow that made it.
+            let expected = match field("code").as_deref() {
+                Some("the-device-code") => {
+                    format!("{}/deviceauth/callback", openai.origin.lock().unwrap())
+                }
+                _ => "http://localhost:1455/auth/callback".to_owned(),
+            };
+            if field("redirect_uri") != Some(expected) {
+                return (StatusCode::BAD_REQUEST, "{\"error\":\"invalid_grant\"}").into_response();
+            }
             *openai.verifier.lock().unwrap() = field("code_verifier");
             axum::Json(json!({
                 "access_token": jwt(
@@ -115,6 +127,7 @@ async fn fake_openai(first_token_lives: i64) -> (String, Shared) {
         refuse_refresh: AtomicBool::new(false),
         refreshes: AtomicUsize::new(0),
         verifier: Mutex::new(None),
+        origin: Mutex::new(String::new()),
     });
     let app = Router::new()
         .route("/oauth/token", post(token))
@@ -131,7 +144,7 @@ async fn fake_openai(first_token_lives: i64) -> (String, Shared) {
         .route(
             "/api/accounts/deviceauth/token",
             post(async || {
-                axum::Json(json!({ "authorization_code": "the-code", "code_verifier": "v" }))
+                axum::Json(json!({ "authorization_code": "the-device-code", "code_verifier": "v" }))
             }),
         )
         .route("/models", get(models))
@@ -141,7 +154,9 @@ async fn fake_openai(first_token_lives: i64) -> (String, Shared) {
     tokio::spawn(async move {
         axum::serve(listener, app).await.unwrap();
     });
-    (format!("http://{addr}"), openai)
+    let origin = format!("http://{addr}");
+    openai.origin.lock().unwrap().clone_from(&origin);
+    (origin, openai)
 }
 
 async fn gateway_for(fake: &str) -> (Gateway, TwoTenants) {

@@ -4,7 +4,7 @@ import type {
   ProviderAccountSummary,
   StartDeviceSignIn,
 } from '@jian/protocol';
-import { ExternalLink } from 'lucide-react';
+import { Check, Copy, ExternalLink } from 'lucide-react';
 import { type SubmitEvent, useEffect, useId, useRef, useState } from 'react';
 import { useCodexDeviceLoginStatus } from '../../hooks/useGatewayApi';
 import { Button } from '../Button';
@@ -50,7 +50,14 @@ export function ProviderConnectDialog({
   const [codexLogin, setCodexLogin] = useState<DeviceSignInStarted | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const [copied, setCopied] = useState(false);
   const completedLoginId = useRef<string | null>(null);
+
+  useEffect(() => {
+    if (!copied) return;
+    const timer = setTimeout(() => setCopied(false), 2000);
+    return () => clearTimeout(timer);
+  }, [copied]);
 
   const isChatGpt = provider?.id === 'openai' && providerMode === 'chatgpt';
   const codexLoginStatus = useCodexDeviceLoginStatus(
@@ -123,6 +130,13 @@ export function ProviderConnectDialog({
             label: providerLabel.trim() || null,
           });
           setCodexLogin(login);
+          // Silent on failure: the Copy code button stays available.
+          setCopied(
+            await navigator.clipboard.writeText(login.userCode).then(
+              () => true,
+              () => false,
+            ),
+          );
           try {
             await onOpenAuthorizationUrl(login.verificationUrl);
           } catch {
@@ -165,6 +179,7 @@ export function ProviderConnectDialog({
     try {
       await navigator.clipboard.writeText(codexLogin.userCode);
       setError('');
+      setCopied(true);
     } catch {
       setError('Could not copy the code. Select it and copy it manually.');
     }
@@ -265,14 +280,24 @@ export function ProviderConnectDialog({
                     </Button>
                     <InputField
                       label="Code to enter on ChatGPT"
-                      hint="Copy this code, enter it on the page that opens, then approve Jian's access."
+                      hint="Paste this code on the page that opens, then approve Jian's access."
                       value={codexLogin.userCode}
                       readOnly
                       spellCheck={false}
                       className="font-mono text-base font-semibold tracking-widest"
                     />
-                    <Button type="button" variant="outline" onClick={() => void copyDeviceCode()}>
-                      Copy code
+                    <Button
+                      type="button"
+                      variant="outline"
+                      aria-live="polite"
+                      onClick={() => void copyDeviceCode()}
+                    >
+                      {copied ? (
+                        <Check size={15} aria-hidden="true" />
+                      ) : (
+                        <Copy size={15} aria-hidden="true" />
+                      )}
+                      {copied ? 'Copied' : 'Copy code'}
                     </Button>
                     <p className="text-xs leading-relaxed text-muted">
                       {codexLoginStatus.data?.status === 'failed'
@@ -296,7 +321,7 @@ export function ProviderConnectDialog({
                           Check again
                         </Button>
                       </div>
-                    ) : (
+                    ) : codexLoginStatus.data?.status === 'failed' ? null : (
                       <p role="status" className="text-xs text-muted">
                         {codexLoginStatus.data?.status === 'pending'
                           ? 'Waiting for ChatGPT authorization…'

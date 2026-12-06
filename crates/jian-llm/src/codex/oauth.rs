@@ -154,15 +154,28 @@ impl CodexAuth {
         let verifier = text(&answer, "code_verifier").ok_or(LlmError::Stream(
             "OpenAI's sign-in answer has no verifier".to_owned(),
         ))?;
-        self.exchange(code, verifier).await.map(Some)
+        // OpenAI ties a device code to the device callback, not to the browser flow's redirect.
+        let redirect = format!("{}/deviceauth/callback", self.origin);
+        self.exchange_with(code, verifier, &redirect)
+            .await
+            .map(Some)
     }
 
     /// Trades the code the browser came back with for the tokens.
     pub async fn exchange(&self, code: &str, verifier: &str) -> Result<Tokens, LlmError> {
+        self.exchange_with(code, verifier, REDIRECT_URI).await
+    }
+
+    async fn exchange_with(
+        &self,
+        code: &str,
+        verifier: &str,
+        redirect_uri: &str,
+    ) -> Result<Tokens, LlmError> {
         let form = [
             ("grant_type", "authorization_code"),
             ("code", code),
-            ("redirect_uri", REDIRECT_URI),
+            ("redirect_uri", redirect_uri),
             ("client_id", CLIENT_ID),
             ("code_verifier", verifier),
         ];
