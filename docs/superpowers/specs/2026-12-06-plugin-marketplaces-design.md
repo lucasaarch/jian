@@ -229,13 +229,15 @@ have. The owner chose:
   | `Read` | | `read_file` |
   | `Write` | | `write_file` |
   | `Edit`, `MultiEdit` | `apply_patch` | `edit_file`, `apply_patch` |
-  | `Glob` | | `glob` |
+  | `Glob` | | `find_files` |
+  | `Grep` | | `search_files` |
+  | `LS` | | `list_directory` |
   | `Task`, `Agent` | | `spawn_subagent` |
-  | `TodoWrite` | `update_plan` | the plan tools |
-  | `WebFetch`, `WebSearch` | | the browser tools, when the run has a machine with one |
+  | `WebFetch`, `WebSearch` | | `browser_open`, `browser_read`, when the run has a machine with a browser |
 
-  `Grep` has no tool of its own; the glossary says to search with `rg` through `shell` only when the
-  run has `shell`.
+  `TodoWrite` and Codex's `update_plan` have no counterpart: Jian's `use_tools` runs several calls at
+  once and is not a to-do list, so naming it would mislead the bot. (Table corrected on 2026-12-06
+  from the tools' real names; the first draft guessed `glob` and plan tools.)
 - **The install view lists what has no counterpart** ("this skill names `NotebookEdit`, which Jian
   does not have"), and the owner decides whether to install. The skill is installed as written.
 

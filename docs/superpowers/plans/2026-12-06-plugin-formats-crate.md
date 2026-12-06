@@ -145,8 +145,8 @@ Expected: FAIL to compile (`parse_marketplace` not found).
 **Interfaces:**
 - Produces:
   - `pub struct Counterpart { pub foreign: &'static str, pub jian: &'static [&'static str] }`
-  - `pub const COUNTERPARTS: &[Counterpart]` — the spec's table, exactly: `Bash`→`shell`; `Read`→`read_file`; `Write`→`write_file`; `Edit`,`MultiEdit`→`edit_file`,`apply_patch`; `Glob`→`glob`; `Task`,`Agent`→`spawn_subagent`; `apply_patch`→`apply_patch`; `shell`→`shell`; `TodoWrite`,`update_plan`→ the plan tools; `WebFetch`,`WebSearch`→ the browser tools; `Grep`→ `shell` (with `rg`). Plan and browser tool names: read them from `crates/jian-runtime/src/tools/plan_tools.rs` and `crates/jian-server/src/machines/browser_tools.rs` and list them.
-  - `pub const FOREIGN_TOOLS: &[&str]` — every known foreign name, those with a counterpart and those without (`NotebookEdit`, `NotebookRead`, `BashOutput`, `KillShell`, `SlashCommand`, `ExitPlanMode`, `LS`).
+  - `pub const COUNTERPARTS: &[Counterpart]` — the spec's corrected table, exactly: `Bash`,`shell`→`shell`; `Read`→`read_file`; `Write`→`write_file`; `Edit`,`MultiEdit`,`apply_patch`→`edit_file`,`apply_patch`; `Glob`→`find_files`; `Grep`→`search_files`; `LS`→`list_directory`; `Task`,`Agent`→`spawn_subagent`; `WebFetch`,`WebSearch`→`browser_open`,`browser_read`. `TodoWrite` and `update_plan` have no counterpart.
+  - `pub const FOREIGN_TOOLS: &[&str]` — every known foreign name, those with a counterpart and those without (`NotebookEdit`, `NotebookRead`, `BashOutput`, `KillShell`, `SlashCommand`, `ExitPlanMode`, `TodoWrite`, `update_plan`).
   - `pub fn mentions(skill_text: &str) -> Vec<String>` — foreign names that appear in the text as a whole word inside backticks or in the frontmatter's `allowed-tools`, sorted, unique.
   - The plan-3 glossary is built from `COUNTERPARTS` filtered by the run's tools; this crate does not know the run.
 
