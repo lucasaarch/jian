@@ -4,7 +4,7 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use jian_store::secrets::Secret;
-use jian_store::{NewPendingConnect, PENDING_CONNECT_TTL};
+use jian_store::{ConnectStatus, ConnectorAccountId, NewPendingConnect, PENDING_CONNECT_TTL};
 use jian_testkit::{TestDb, TwoTenants};
 use serde_json::json;
 use sqlx::PgPool;
@@ -196,4 +196,104 @@ async fn the_agents_a_connect_is_for_are_kept_with_it() {
     );
     let taken = db.take_pending_connect(ctx, "echo", "ref-2").await.unwrap();
     assert_eq!(taken.unwrap().agents, None);
+}
+
+#[tokio::test]
+async fn taking_by_reference_alone_finds_any_plugins_connect_once() {
+    let test = TestDb::start(env!("CARGO_TARGET_TMPDIR")).await;
+    let sides = TwoTenants::seed(&test.db).await;
+    let (db, ctx) = (&test.db, &sides.a.ctx);
+    db.put_pending_connect(ctx, &pending("ref-1"))
+        .await
+        .unwrap();
+
+    // Not from the other tenant, and that does not spend it.
+    assert!(
+        db.take_pending_connect_by_ref(&sides.b.ctx, "ref-1")
+            .await
+            .unwrap()
+            .is_none()
+    );
+    let taken = db
+        .take_pending_connect_by_ref(ctx, "ref-1")
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(taken.plugin, "echo");
+    assert_eq!(taken.verifier.unwrap().expose(), VERIFIER);
+    assert!(
+        db.take_pending_connect_by_ref(ctx, "ref-1")
+            .await
+            .unwrap()
+            .is_none()
+    );
+}
+
+#[tokio::test]
+async fn a_connect_reads_pending_then_how_it_ended_in_its_own_tenant_only() {
+    let test = TestDb::start(env!("CARGO_TARGET_TMPDIR")).await;
+    let sides = TwoTenants::seed(&test.db).await;
+    let (db, ctx) = (&test.db, &sides.a.ctx);
+    assert_eq!(db.connect_status(ctx, "echo", "ref-1").await.unwrap(), None);
+    db.put_pending_connect(ctx, &pending("ref-1"))
+        .await
+        .unwrap();
+    db.put_pending_connect(ctx, &pending("ref-2"))
+        .await
+        .unwrap();
+    assert_eq!(
+        db.connect_status(ctx, "echo", "ref-1").await.unwrap(),
+        Some(ConnectStatus::Pending)
+    );
+    // Another plugin's, or another tenant's, reads as nothing.
+    assert_eq!(db.connect_status(ctx, "mcp", "ref-1").await.unwrap(), None);
+    assert_eq!(
+        db.connect_status(&sides.b.ctx, "echo", "ref-1")
+            .await
+            .unwrap(),
+        None
+    );
+
+    db.take_pending_connect(ctx, "echo", "ref-1")
+        .await
+        .unwrap()
+        .unwrap();
+    let account = ConnectorAccountId::new("ca_1");
+    db.put_connect_outcome(ctx, "echo", "ref-1", Ok(&account))
+        .await
+        .unwrap();
+    db.take_pending_connect(ctx, "echo", "ref-2")
+        .await
+        .unwrap()
+        .unwrap();
+    db.put_connect_outcome(ctx, "echo", "ref-2", Err(&"x".repeat(5000)))
+        .await
+        .unwrap();
+    assert_eq!(
+        db.connect_status(ctx, "echo", "ref-1").await.unwrap(),
+        Some(ConnectStatus::Connected(account))
+    );
+    let Some(ConnectStatus::Failed(why)) = db.connect_status(ctx, "echo", "ref-2").await.unwrap()
+    else {
+        panic!("ref-2 failed");
+    };
+    assert_eq!(why.chars().count(), 1000);
+    assert_eq!(
+        db.connect_status(&sides.b.ctx, "echo", "ref-1")
+            .await
+            .unwrap(),
+        None
+    );
+
+    // An outcome lives as long as a pending connect, and not longer.
+    let pool = PgPool::connect(test.url.expose()).await.unwrap();
+    let schema = sides.a.schema();
+    sqlx::query(sqlx::AssertSqlSafe(format!(
+        "UPDATE {schema}.connect_outcomes SET expires_at = now() - interval '1 second' \
+         WHERE account_ref = 'ref-1'"
+    )))
+    .execute(&pool)
+    .await
+    .unwrap();
+    assert_eq!(db.connect_status(ctx, "echo", "ref-1").await.unwrap(), None);
 }

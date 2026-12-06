@@ -224,7 +224,7 @@ pub use messages::{
 };
 pub use migrate::{MigrateOptions, MigrationReport, Migrations};
 pub use objectives::{Objective, ObjectiveState};
-pub use pending_connects::{NewPendingConnect, PENDING_CONNECT_TTL, PendingConnect};
+pub use pending_connects::{ConnectStatus, NewPendingConnect, PENDING_CONNECT_TTL, PendingConnect};
 pub use people::notes::MAX_PERSON_NOTES;
 pub use people::{
     Identity, MAX_PERSON_NAME, Person, PersonId, PersonRole, Sender, is_identity_channel,
