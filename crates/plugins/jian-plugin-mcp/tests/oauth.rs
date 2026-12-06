@@ -459,3 +459,35 @@ async fn only_an_http_server_with_an_address_is_logged_in_to() {
     }
     assert!(gateway.pending.lock().unwrap().is_empty());
 }
+
+#[tokio::test]
+async fn a_plugin_server_signs_in_and_refreshes_through_the_public_door_only() {
+    // This host has no public door (the default refuses), so whatever goes out shows which door
+    // it took: nothing may reach the authorization server through the open one.
+    let world = world(true, json!({ "publicOnly": true })).await;
+    let gateway = Gateway::new(&world.host);
+    gateway.knows(&world.account);
+    let started = McpPlugin::default()
+        .connect_start(
+            &gateway.context(),
+            start_of(json!({ "accountId": "cna_1" })),
+        )
+        .await
+        .unwrap_err();
+    // Discovery found nothing, since every document it asked for was refused at the door; the
+    // same start on a hand-added server finds them (the tests above).
+    assert!(told(&started).contains("sign-in endpoints"), "{started}");
+    assert!(world.auth.registrations.lock().unwrap().is_empty());
+
+    // A login that is there already: its refresh takes the same door.
+    sign_in(&world).await;
+    expire(&world.host);
+    let ctx = context(&world.host, &world.account);
+    let error = McpPlugin::default().prepare(&ctx).await.unwrap_err();
+    assert!(error.contains("public addresses only"), "{error}");
+    let refreshes = world
+        .auth
+        .refreshes
+        .load(std::sync::atomic::Ordering::SeqCst);
+    assert_eq!(refreshes, 0);
+}

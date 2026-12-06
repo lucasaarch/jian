@@ -41,6 +41,8 @@ pub struct Http<'a> {
     pub bearer: Option<String>,
     /// Where the account's session is kept between operations.
     pub session: &'a Mutex<Option<Session>>,
+    /// Public https hosts only (see [`crate::config::ServerConfig::public_only`]).
+    pub public_only: bool,
 }
 
 impl Http<'_> {
@@ -82,18 +84,20 @@ impl Http<'_> {
         if let Some(token) = &self.bearer {
             headers.push(("authorization".to_owned(), format!("Bearer {token}")));
         }
-        let response = self
-            .ctx
-            .http(HttpRequest {
-                method: "POST".to_owned(),
-                url: self.url.to_owned(),
-                headers,
-                body: Some(body.to_string().into_bytes()),
-            })
-            .await
-            .map_err(|error| {
-                McpError::Transport(self.credentials.redact(&error.to_string(), 200))
-            })?;
+        let request = HttpRequest {
+            method: "POST".to_owned(),
+            url: self.url.to_owned(),
+            headers,
+            body: Some(body.to_string().into_bytes()),
+        };
+        let sent = if self.public_only {
+            self.ctx.http_public(request).await
+        } else {
+            self.ctx.http(request).await
+        };
+        let response = sent.map_err(|error| {
+            McpError::Transport(self.credentials.redact(&error.to_string(), 200))
+        })?;
         match response.status {
             200..=299 => Ok(response),
             401 if self.bearer.is_some() => Err(McpError::NeedsLogin),

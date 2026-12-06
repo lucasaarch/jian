@@ -55,6 +55,22 @@ impl Fetch for ConnectContext<'_> {
     }
 }
 
+/// A context whose requests go to public https hosts only: an account whose address came from a
+/// marketplace's plugin (see [`crate::config::ServerConfig::public_only`]).
+pub(crate) struct PublicOnly<'a, C>(pub &'a C);
+
+impl Fetch for PublicOnly<'_, AccountContext<'_>> {
+    fn fetch(&self, request: HttpRequest) -> BoxFuture<'_, Result<HttpResponse, PluginError>> {
+        Box::pin(self.0.http_public(request))
+    }
+}
+
+impl Fetch for PublicOnly<'_, ConnectContext<'_>> {
+    fn fetch(&self, request: HttpRequest) -> BoxFuture<'_, Result<HttpResponse, PluginError>> {
+        Box::pin(self.0.http_public(request))
+    }
+}
+
 /// A token is renewed this many seconds before it expires, so one that is about to lapse does not
 /// fail a request on the way.
 const EARLY: u64 = 60;
@@ -321,6 +337,7 @@ pub(crate) fn apply(oauth: &mut OAuthState, tokens: Tokens) {
 pub async fn bearer<'a>(
     ctx: &'a AccountContext<'a>,
     credentials: &mut Credentials,
+    public_only: bool,
 ) -> Result<String, McpError> {
     if let Some(token) = fresh(credentials) {
         return Ok(token);
@@ -358,7 +375,9 @@ pub async fn bearer<'a>(
             if let Some(secret) = &secret {
                 form.push(("client_secret", secret.as_str()));
             }
-            let tokens = token_request(ctx, &endpoint, &form).await?;
+            let public = PublicOnly(ctx);
+            let fetch: &dyn Fetch = if public_only { &public } else { ctx };
+            let tokens = token_request(fetch, &endpoint, &form).await?;
             apply(oauth, tokens);
             credentials.seal().map_err(|error| error.to_string())
         })

@@ -463,3 +463,28 @@ async fn an_edited_account_has_nothing_of_what_it_was() {
     assert!(plugin.prepare(&context(&host, &wrong)).await.is_err());
     plugin.prepare(&context(&host, &before)).await.unwrap();
 }
+
+#[tokio::test]
+async fn a_plugin_server_is_reached_through_the_hosts_public_door_and_a_hand_added_one_is_not() {
+    let (fake, url) = serve().await;
+    fake.behaviour.lock().unwrap().pages = vec![vec![tool("search", Some(true))]];
+    let plugin = McpPlugin::default();
+    // The test host has no public door: the default refuses, so a request that took it fails.
+    let host = TestHost::new(None);
+    let mut config = http_config(&url);
+    config["publicOnly"] = json!(true);
+    let from_plugin = account("cna_1", "docs", config);
+    let error = plugin
+        .prepare(&context(&host, &from_plugin))
+        .await
+        .unwrap_err();
+    assert!(error.contains("public addresses only"), "{error}");
+    assert!(
+        fake.seen.lock().unwrap().is_empty(),
+        "nothing went the open way"
+    );
+
+    let by_hand = account("cna_2", "docs", http_config(&url));
+    plugin.prepare(&context(&host, &by_hand)).await.unwrap();
+    assert_eq!(names(&plugin.tools(&by_hand)), ["search"]);
+}

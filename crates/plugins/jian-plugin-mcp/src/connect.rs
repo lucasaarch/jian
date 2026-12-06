@@ -30,7 +30,9 @@ use url::Url;
 
 use crate::account::{NewServer, build};
 use crate::config::{Auth, Credentials, ServerConfig, Transport};
-use crate::oauth::{OAuthState, apply, discover, random, register, same, token_request};
+use crate::oauth::{
+    Fetch, OAuthState, PublicOnly, apply, discover, random, register, same, token_request,
+};
 
 const NOT_STARTED: &str = "this sign-in was not started here, or was already used";
 
@@ -62,6 +64,9 @@ struct Kept {
     token_endpoint: String,
     oauth_client_id: Option<String>,
     account_id: Option<String>,
+    /// The account's requests go to public hosts only, the token request of the finish too.
+    #[serde(default)]
+    public_only: bool,
 }
 
 /// The pending connect's one secret.
@@ -87,6 +92,7 @@ struct Target {
     url: String,
     oauth_client_id: Option<String>,
     account: Option<AccountId>,
+    public_only: bool,
 }
 
 async fn target(ctx: &ConnectContext<'_>, settings: Settings) -> Result<Target, PluginError> {
@@ -104,6 +110,7 @@ async fn target(ctx: &ConnectContext<'_>, settings: Settings) -> Result<Target, 
             url: config.url.unwrap_or_default(),
             oauth_client_id: config.oauth_client_id,
             account: Some(id),
+            public_only: config.public_only,
         });
     }
     let transport = match settings.transport.as_deref() {
@@ -124,6 +131,7 @@ async fn target(ctx: &ConnectContext<'_>, settings: Settings) -> Result<Target, 
         url: server.url.unwrap_or_default().trim().to_owned(),
         oauth_client_id: server.oauth_client_id,
         account: None,
+        public_only: false,
     })
 }
 
@@ -148,10 +156,12 @@ pub(crate) async fn start(
         .filter(|url| matches!(url.scheme(), "http" | "https"))
         .ok_or_else(|| refused("the redirect address must be an http or https URL"))?;
     let target = target(ctx, settings).await?;
-    let endpoints = discover(ctx, &target.url).await.map_err(refused)?;
+    let public = PublicOnly(ctx);
+    let fetch: &dyn Fetch = if target.public_only { &public } else { ctx };
+    let endpoints = discover(fetch, &target.url).await.map_err(refused)?;
     let (client_id, client_secret) = match (&target.oauth_client_id, &endpoints.registration) {
         (Some(id), _) => (id.clone(), None),
-        (None, Some(registration)) => register(ctx, registration, redirect.as_str())
+        (None, Some(registration)) => register(fetch, registration, redirect.as_str())
             .await
             .map_err(refused)?,
         (None, None) => {
@@ -182,6 +192,7 @@ pub(crate) async fn start(
         token_endpoint: endpoints.token,
         oauth_client_id: target.oauth_client_id,
         account_id: target.account.map(|id| id.to_string()),
+        public_only: target.public_only,
     };
     let sealed = serde_json::to_string(&Sealed {
         verifier,
@@ -289,7 +300,9 @@ pub(crate) async fn finish(
     if let Some(secret) = &sealed.client_secret {
         form.push(("client_secret", secret.as_str()));
     }
-    let tokens = token_request(ctx, &kept.token_endpoint, &form)
+    let public = PublicOnly(ctx);
+    let fetch: &dyn Fetch = if kept.public_only { &public } else { ctx };
+    let tokens = token_request(fetch, &kept.token_endpoint, &form)
         .await
         .map_err(refused)?;
     let mut oauth = OAuthState {

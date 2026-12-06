@@ -34,7 +34,7 @@ use serde_json::Value;
 use url::Url;
 
 use crate::connectors::accounts::view_of;
-use crate::connectors::plugin_host::send;
+use crate::connectors::plugin_host::{send, send_public};
 use crate::connectors::plugin_tools::scoped;
 use crate::http::auth::Principal;
 use crate::http::shared::failure;
@@ -160,6 +160,10 @@ impl ConnectHost for ServerConnect<'_> {
 
     fn http(&self, request: HttpRequest) -> BoxFuture<'_, Result<HttpResponse, HostError>> {
         Box::pin(async move { send(self.http, request, self.allow_internal).await })
+    }
+
+    fn http_public(&self, request: HttpRequest) -> BoxFuture<'_, Result<HttpResponse, HostError>> {
+        Box::pin(send_public(request))
     }
 
     fn account<'a>(

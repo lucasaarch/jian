@@ -146,6 +146,17 @@ pub trait PluginHost: Send + Sync {
     /// Sends a request and reads the answer.
     fn http(&self, request: HttpRequest) -> BoxFuture<'_, Result<HttpResponse, HostError>>;
 
+    /// Sends a request that may reach only a public host over https, whatever the edition: for
+    /// an address a plugin from a marketplace gave, not one the owner typed. The default refuses,
+    /// so a host that cannot keep the rule fails closed.
+    fn http_public(&self, _request: HttpRequest) -> BoxFuture<'_, Result<HttpResponse, HostError>> {
+        Box::pin(async {
+            Err(HostError::Refused(
+                "this host cannot keep a request to public addresses only".to_owned(),
+            ))
+        })
+    }
+
     /// Puts `event` in the box of the agents that reach the account.
     fn emit<'a>(
         &'a self,
@@ -247,6 +258,13 @@ impl<'a> AccountContext<'a> {
     pub async fn http(&self, request: HttpRequest) -> Result<HttpResponse, PluginError> {
         self.allow(Permission::Http)?;
         Ok(self.host.http(request).await?)
+    }
+
+    /// [`http`](Self::http) to a public https address only, in every edition (see the host's
+    /// `http_public`). Needs [`Permission::Http`].
+    pub async fn http_public(&self, request: HttpRequest) -> Result<HttpResponse, PluginError> {
+        self.allow(Permission::Http)?;
+        Ok(self.host.http_public(request).await?)
     }
 
     /// Tells the agents that reach this account something happened. Needs

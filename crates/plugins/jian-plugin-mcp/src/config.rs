@@ -73,6 +73,10 @@ pub struct ServerConfig {
     pub oauth_client_id: Option<String>,
     /// Tools of the server the account never offers an agent (its own names).
     pub disabled_tools: Vec<String>,
+    /// The address came from a plugin of a marketplace, not from the owner: every request of
+    /// the account, its OAuth ones included, goes to a public https host only, in every edition
+    /// (the host's `http_public`). Kept through an edit, which keeps the keys it does not write.
+    pub public_only: bool,
 }
 
 impl ServerConfig {

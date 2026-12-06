@@ -215,7 +215,7 @@ impl McpPlugin {
         }
         // Signed in with OAuth: the token, renewed first when it has lapsed.
         let bearer = if config.auth == Auth::Oauth {
-            Some(oauth::bearer(ctx, &mut credentials).await?)
+            Some(oauth::bearer(ctx, &mut credentials, config.public_only).await?)
         } else {
             None
         };
@@ -292,6 +292,7 @@ fn link<'a>(ctx: &'a AccountContext<'a>, prepared: &'a Prepared) -> Result<Link<
             credentials: &prepared.credentials,
             bearer: prepared.bearer.clone(),
             session: &prepared.state.session,
+            public_only: prepared.config.public_only,
         })),
         #[cfg(feature = "mcp-stdio")]
         Transport::Stdio => Ok(Link::Stdio(stdio::Command {

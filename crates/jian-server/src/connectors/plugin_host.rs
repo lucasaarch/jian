@@ -108,6 +108,10 @@ impl PluginHost for ServerHost<'_> {
         Box::pin(async move { send(self.http, request, self.allow_internal).await })
     }
 
+    fn http_public(&self, request: HttpRequest) -> BoxFuture<'_, Result<HttpResponse, HostError>> {
+        Box::pin(send_public(request))
+    }
+
     fn emit<'a>(
         &'a self,
         account: &'a AccountId,
@@ -289,6 +293,22 @@ pub(crate) async fn send(
         headers,
         body,
     })
+}
+
+/// Sends a request that may reach only a public host over https, in every edition: what the
+/// plugin asks for an address a marketplace plugin gave rather than the owner. It goes through a
+/// client that resolves public addresses only and follows no redirect, so the rule holds for a
+/// name as for an IP (see [`crate::channels::outbound`]).
+pub(crate) async fn send_public(request: HttpRequest) -> Result<HttpResponse, HostError> {
+    static PUBLIC: std::sync::OnceLock<reqwest::Client> = std::sync::OnceLock::new();
+    let https = url::Url::parse(&request.url).is_ok_and(|url| url.scheme() == "https");
+    if !https {
+        return Err(HostError::Refused(
+            "a plugin's server is reached over https only".to_owned(),
+        ));
+    }
+    let client = PUBLIC.get_or_init(|| crate::channels::outbound::client(false, HTTP_TIMEOUT));
+    send(client, request, false).await
 }
 
 /// What went wrong with a request, with its causes (a DNS answer, a refused connection) and no
