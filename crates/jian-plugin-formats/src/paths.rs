@@ -19,3 +19,12 @@ pub(crate) fn inside(path: &str) -> Option<String> {
     }
     Some(parts.join("/"))
 }
+
+/// `base` and `rest` as one path; the root `""` adds nothing.
+pub(crate) fn join(base: &str, rest: &str) -> String {
+    match (base.is_empty(), rest.is_empty()) {
+        (true, _) => rest.to_owned(),
+        (_, true) => base.to_owned(),
+        _ => format!("{base}/{rest}"),
+    }
+}

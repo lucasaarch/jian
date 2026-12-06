@@ -1,0 +1,130 @@
+//! A plugin as Jian takes it: a normalized bundle of what it can use and what it cannot.
+
+use std::collections::BTreeMap;
+
+use serde::{Deserialize, Serialize};
+use serde_json::Value;
+
+use crate::tree::FileTree;
+use crate::{FormatError, manifest, skills};
+
+/// A plugin, normalized: its skills, and what it carries that Jian does not support. The Cloud
+/// sends it to the gateway, which stores it as installed.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Bundle {
+    /// The plugin's name: its manifest's, or else the marketplace entry's.
+    pub name: String,
+    /// What the plugin's page shows of it.
+    pub display: Display,
+    /// Its skills, sorted by name.
+    pub skills: Vec<Skill>,
+    /// What it carries that Jian does not support, sorted, each with the reason.
+    pub unsupported: Vec<Unsupported>,
+    /// Lowercase hex SHA-256 of the bundle's content.
+    pub hash: String,
+}
+
+impl Bundle {
+    /// Whether the plugin gives the bots anything: one skill at least.
+    pub fn installable(&self) -> bool {
+        !self.skills.is_empty()
+    }
+}
+
+/// What a plugin's page shows of it, from Claude's manifest fields or Codex's `interface`.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Display {
+    /// The name to show, when it differs from the plugin's name.
+    pub display_name: Option<String>,
+    /// What it does.
+    pub description: Option<String>,
+    /// Who made it.
+    pub author: Option<String>,
+    /// Its web page.
+    pub homepage: Option<String>,
+    /// Its version, as the plugin writes it.
+    pub version: Option<String>,
+}
+
+/// One skill of a plugin, installed as written.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Skill {
+    /// The skill's directory name (the plugin's name for a root `SKILL.md`).
+    pub name: String,
+    /// `SKILL.md` and the skill directory's other text files, by their path from it.
+    pub files: BTreeMap<String, String>,
+    /// Tools of other apps that the skill names, sorted.
+    pub mentions: Vec<String>,
+    /// Those of [`Skill::mentions`] that Jian has nothing for, sorted.
+    pub without_counterpart: Vec<String>,
+}
+
+/// A part of a plugin that Jian does not support, listed so the owner knows what is missing.
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Unsupported {
+    /// What kind of part it is.
+    pub kind: UnsupportedKind,
+    /// The part's name, or the path where it was found.
+    pub name: String,
+    /// Why Jian does not use it, for the owner.
+    pub reason: String,
+}
+
+/// The kinds of plugin part Jian does not support.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum UnsupportedKind {
+    /// A slash command.
+    Command,
+    /// A subagent definition.
+    Agent,
+    /// Hooks, which run code on events.
+    Hook,
+    /// A language server.
+    Lsp,
+    /// An output style.
+    OutputStyle,
+    /// A theme.
+    Theme,
+    /// Executables in `bin/`.
+    Bin,
+    /// A monitor.
+    Monitor,
+    /// A workflow.
+    Workflow,
+    /// A Codex app.
+    App,
+    /// Another plugin this one depends on.
+    Dependency,
+    /// An MCP server Jian cannot run.
+    Server,
+    /// A path in a manifest that leaves the plugin's directory.
+    Path,
+}
+
+/// The bundle of a plugin from its files. `entry_name` is the plugin's name in the marketplace,
+/// used when the plugin has no manifest. Errors only on a manifest that is not JSON: every other
+/// problem is a part listed in [`Bundle::unsupported`].
+pub fn read_plugin(entry_name: &str, tree: &FileTree) -> Result<Bundle, FormatError> {
+    let manifest = manifest::find(tree)?;
+    let name = manifest
+        .get("name")
+        .and_then(Value::as_str)
+        .unwrap_or(entry_name)
+        .to_owned();
+    let mut unsupported = manifest::unsupported(&manifest, tree);
+    let skills = skills::read(&name, &manifest, tree, &mut unsupported);
+    unsupported.sort();
+    unsupported.dedup();
+    Ok(Bundle {
+        display: manifest::display(&manifest),
+        name,
+        skills,
+        unsupported,
+        hash: String::new(),
+    })
+}
