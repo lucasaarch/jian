@@ -47,6 +47,8 @@ mod moves;
 mod on_demand;
 #[path = "run/plans.rs"]
 mod plans;
+#[path = "run/plugin_skills.rs"]
+mod plugin_skills;
 #[path = "run/schedules.rs"]
 mod schedules;
 #[path = "run/together.rs"]

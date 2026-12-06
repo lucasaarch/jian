@@ -1,6 +1,12 @@
 //! The built-in skills and what one run may offer an agent.
 
-use jian_store::{AgentId, AgentSkills, Database, SkillText, StoreError, TenantCtx};
+use std::collections::BTreeMap;
+use std::fmt::Write as _;
+
+use jian_plugin_formats::COUNTERPARTS;
+use jian_store::{
+    AgentId, AgentPluginSkill, AgentSkills, Database, SkillText, StoreError, TenantCtx,
+};
 
 use crate::parse::{SkillError, parse_skill};
 
@@ -52,6 +58,10 @@ pub struct RunSkill {
     pub requires_tools: Vec<String>,
     /// Whether it ships in the binary rather than being the workspace's.
     pub builtin: bool,
+    /// The plugin it comes from, for a skill of an installed plugin (named `<plugin>:<skill>`).
+    pub plugin: Option<String>,
+    /// The skill folder's other files, by path, which the agent reads by name.
+    pub files: BTreeMap<String, String>,
 }
 
 /// The skills of one run, in the order they are offered: built-in first, then the library's.
@@ -69,6 +79,53 @@ impl RunSkills {
     #[must_use]
     pub fn get(&self, name: &str) -> Option<&RunSkill> {
         self.0.iter().find(|s| s.name == name)
+    }
+
+    /// What the run tells the agent once when it carries a skill written for Claude Code or Codex:
+    /// which of its own tools stand for the tool names those skills use. Built from
+    /// [`COUNTERPARTS`] and `tools`, the run's tools: a counterpart the run lacks is left out, so
+    /// no tool the run does not have is named. `None` with no plugin skill, or nothing to say.
+    #[must_use]
+    pub fn glossary(&self, tools: &[&str]) -> Option<String> {
+        if !self.0.iter().any(|skill| skill.plugin.is_some()) {
+            return None;
+        }
+        // Foreign names that share the same tools of this run go on one line.
+        let mut lines: Vec<(Vec<&str>, Vec<&str>)> = Vec::new();
+        for counterpart in COUNTERPARTS {
+            let present: Vec<&str> = counterpart
+                .jian
+                .iter()
+                .copied()
+                .filter(|tool| tools.contains(tool))
+                .collect();
+            if present.is_empty() {
+                continue;
+            }
+            match lines.iter_mut().find(|(_, ours)| *ours == present) {
+                Some((foreign, _)) => foreign.push(counterpart.foreign),
+                None => lines.push((vec![counterpart.foreign], present)),
+            }
+        }
+        if lines.is_empty() {
+            return None;
+        }
+        let quoted = |names: &[&str]| {
+            names
+                .iter()
+                .map(|name| format!("`{name}`"))
+                .collect::<Vec<_>>()
+                .join(", ")
+        };
+        let lines: Vec<String> = lines
+            .iter()
+            .map(|(foreign, ours)| format!("- {} → {}", quoted(foreign), quoted(ours)))
+            .collect();
+        Some(format!(
+            "Skills named `<plugin>:<skill>` were written for another app and may name its tools. \
+             Use yours for them:\n{}",
+            lines.join("\n")
+        ))
     }
 
     /// The index the agent reads up front: one line per skill, its name and when to use it. It goes
@@ -111,6 +168,34 @@ fn run_skill(name: String, text: SkillText, builtin: bool) -> RunSkill {
         license: text.license,
         requires_tools: text.requires_tools,
         builtin,
+        plugin: None,
+        files: BTreeMap::new(),
+    }
+}
+
+/// A plugin's skill as a run offers it: `<plugin>:<skill>`, which no library or built-in name can
+/// be (they have no `:`), and its files named at the end of what the agent reads, so it knows to
+/// ask for them.
+fn plugin_skill(chosen: AgentPluginSkill) -> RunSkill {
+    let AgentPluginSkill { plugin, skill, .. } = chosen;
+    let mut instructions = skill.instructions;
+    if !skill.files.is_empty() {
+        let names: Vec<String> = skill.files.keys().map(|path| format!("`{path}`")).collect();
+        let _ = write!(
+            instructions,
+            "\n\n[This skill has these files, read with the `skill` tool and its `file`: {}.]",
+            names.join(", ")
+        );
+    }
+    RunSkill {
+        name: format!("{plugin}:{}", skill.name),
+        description: skill.description,
+        instructions,
+        license: None,
+        requires_tools: Vec::new(),
+        builtin: false,
+        plugin: Some(plugin),
+        files: skill.files,
     }
 }
 
@@ -191,7 +276,10 @@ impl Catalog {
         RunSkills(builtin.chain(library).collect())
     }
 
-    /// [`select`](Self::select) for an agent of a tenant: reads what the agent switched on.
+    /// [`select`](Self::select) for an agent of a tenant, with the skills of the installed
+    /// plugins after the library's: every one, as `<plugin>:<skill>`, unless switched off for
+    /// this agent. The library's switch for the whole home (`skills_off`) is for library skills
+    /// and does not reach them.
     pub async fn skills_for_run(
         &self,
         db: &Database,
@@ -199,6 +287,14 @@ impl Catalog {
         agent: &AgentId,
         tools: &[&str],
     ) -> Result<RunSkills, StoreError> {
-        Ok(self.select(&db.agent_skills(ctx, agent).await?, tools))
+        let mut skills = self.select(&db.agent_skills(ctx, agent).await?, tools);
+        let plugins = db.agent_plugin_skills(ctx, agent).await?;
+        skills.0.extend(
+            plugins
+                .into_iter()
+                .filter(|chosen| chosen.enabled)
+                .map(plugin_skill),
+        );
+        Ok(skills)
     }
 }

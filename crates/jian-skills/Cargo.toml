@@ -6,6 +6,7 @@ license.workspace = true
 
 [dependencies]
 jian-core.workspace = true
+jian-plugin-formats.workspace = true
 jian-store.workspace = true
 rustix = { workspace = true, features = ["process"] }
 tempfile.workspace = true

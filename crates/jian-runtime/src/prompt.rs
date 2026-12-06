@@ -140,6 +140,10 @@ pub(crate) fn system_blocks(
             skills.index()
         )));
     }
+    // Once, beside the index: the run's own tools for the names a plugin's skill may use.
+    if let Some(glossary) = skills.glossary(&tools.names()) {
+        blocks.push(TextBlock::new(glossary));
+    }
     if let Some(last) = blocks.last_mut() {
         last.cache = true;
     }

@@ -163,12 +163,14 @@ impl Tool for OpenSkill {
     fn spec(&self) -> ToolSpec {
         spec(
             SKILL,
-            "Reads the full instructions of one skill from the index in the system prompt. A long \
-             one is given in parts: read on from the `offset` it names.",
+            "Reads the full instructions of one skill from the index in the system prompt, or with \
+             `file` one of the files its instructions name. A long one is given in parts: read on \
+             from the `offset` it names.",
             json!({
                 "type": "object",
                 "properties": {
                     "name": { "type": "string" },
+                    "file": { "type": "string" },
                     "offset": { "type": "integer" }
                 },
                 "required": ["name"]
@@ -197,7 +199,14 @@ impl Tool for OpenSkill {
                 .ok_or_else(|| format!("no skill is offered under the name `{name}`"))?;
             let offset = input["offset"].as_u64().unwrap_or(0);
             let offset = usize::try_from(offset).unwrap_or(usize::MAX);
-            Ok(part(&skill.instructions, offset, env.room))
+            let text = match input.get("file").and_then(Value::as_str) {
+                Some(file) => skill
+                    .files
+                    .get(file)
+                    .ok_or_else(|| format!("the skill `{name}` has no file `{file}`"))?,
+                None => &skill.instructions,
+            };
+            Ok(part(text, offset, env.room))
         })
     }
 }

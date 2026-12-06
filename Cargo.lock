@@ -3226,6 +3226,7 @@ version = "0.1.0-rc.2"
 dependencies = [
  "axum",
  "jian-core",
+ "jian-plugin-formats",
  "jian-store",
  "rustix",
  "tempfile",
