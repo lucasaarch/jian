@@ -6,7 +6,9 @@
 //! each with the reason. Nothing of a plugin is run or expanded: `${…}` placeholders are kept as
 //! written. A skill also lists the tools of those apps it names ([`mentions`]) and which of them
 //! Jian has nothing for ([`COUNTERPARTS`]). [`validate`] bounds a bundle ([`Limits`]) and checks
-//! its hash; the Cloud runs it before serving one and the gateway again on receipt.
+//! its hash; the Cloud runs it before serving one and the gateway again on receipt. The JSON
+//! bodies between them are [`MarketplaceSnapshot`], [`PluginSnapshot`] and [`CloudError`], and
+//! [`parse_repo`] reads the repository an owner types to add a marketplace.
 //!
 //! This crate does no IO: no network, files, clock or environment. It takes file contents and
 //! returns typed values. The Cloud fetches the files from GitHub and calls it; the gateway uses its
@@ -24,6 +26,7 @@ mod paths;
 mod servers;
 mod skills;
 mod tree;
+mod wire;
 
 pub use bundle::{Bundle, Display, Skill, Unsupported, UnsupportedKind, read_plugin};
 pub use counterparts::{COUNTERPARTS, Counterpart, FOREIGN_TOOLS, mentions};
@@ -33,3 +36,4 @@ pub use limits::{Limits, check_marketplace, validate};
 pub use marketplace::{Entry, EntrySource, MARKETPLACE_FILES, Marketplace, parse_marketplace};
 pub use servers::{API_KEY_FIELD, Header, KeyScheme, OAuthClient, Server, ServerAuth};
 pub use tree::FileTree;
+pub use wire::{CloudError, CloudErrorCode, MarketplaceSnapshot, PluginSnapshot, parse_repo};

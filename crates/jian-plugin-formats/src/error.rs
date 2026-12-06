@@ -39,4 +39,12 @@ pub enum FormatError {
     /// The bundle's `hash` is not the hash of its content: it changed on the way.
     #[error("the plugin's content does not match its hash")]
     HashMismatch,
+    /// What the owner typed is not a GitHub repository Jian can read.
+    #[error(
+        "{input} is not a GitHub repository: use owner/repo, owner/repo@ref or a github.com URL"
+    )]
+    BadRepo {
+        /// What was typed.
+        input: String,
+    },
 }
