@@ -6,6 +6,7 @@ use std::collections::BTreeMap;
 use serde_json::{Map, Value};
 
 use crate::bundle::{Skill, Unsupported};
+use crate::counterparts::{mentions, without_counterpart};
 use crate::manifest::{inside_or_refuse, paths};
 use crate::paths::join;
 use crate::tree::FileTree;
@@ -57,13 +58,18 @@ pub(crate) fn read(
 }
 
 fn skill(name: &str, dir: &str, tree: &FileTree) -> Skill {
+    let files: BTreeMap<String, String> = tree
+        .under(dir)
+        .map(|(path, text)| (path.to_owned(), text.to_owned()))
+        .collect();
+    // Every file of the skill counts: the bot reads its references as it reads `SKILL.md`.
+    let mut mentions: Vec<String> = files.values().flat_map(|text| mentions(text)).collect();
+    mentions.sort();
+    mentions.dedup();
     Skill {
         name: name.to_owned(),
-        files: tree
-            .under(dir)
-            .map(|(path, text)| (path.to_owned(), text.to_owned()))
-            .collect(),
-        mentions: Vec::new(),
-        without_counterpart: Vec::new(),
+        without_counterpart: without_counterpart(&mentions),
+        mentions,
+        files,
     }
 }
