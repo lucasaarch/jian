@@ -33,6 +33,7 @@ jian-exec.workspace = true
 getrandom.workspace = true
 jian-llm.workspace = true
 jian-plugin-api.workspace = true
+jian-plugin-formats.workspace = true
 jian-channel-api.workspace = true
 jian-protocol.workspace = true
 jian-remote = { workspace = true, optional = true }

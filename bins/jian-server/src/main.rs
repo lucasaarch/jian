@@ -180,6 +180,7 @@ async fn run() -> anyhow::Result<()> {
         local_machine: config.local_machine,
         #[cfg(not(feature = "self-hosted"))]
         local_machine: false,
+        cloud: config.relay.cloud()?,
         ..Settings::default()
     };
     let channels =

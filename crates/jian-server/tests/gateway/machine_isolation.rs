@@ -333,7 +333,7 @@ async fn a_machine_token_cannot_send_a_computer_task() {
         session: None,
         after: false,
     });
-    a_forged_task_is_cut_off(&spec, &["computer-linux"]).await;
+    Box::pin(a_forged_task_is_cut_off(&spec, &["computer-linux"])).await;
 }
 
 /// The same for the browser of a machine: no worker drives another's pages.
@@ -342,7 +342,7 @@ async fn a_machine_token_cannot_send_a_browser_task() {
     use jian_protocol::machine::{BrowserTask, CAP_BROWSER, TaskSpec};
 
     let spec = TaskSpec::Browser(BrowserTask::Open { name: None });
-    a_forged_task_is_cut_off(&spec, &[CAP_BROWSER]).await;
+    Box::pin(a_forged_task_is_cut_off(&spec, &[CAP_BROWSER])).await;
 }
 
 async fn a_forged_task_is_cut_off(spec: &jian_protocol::machine::TaskSpec, caps: &[&str]) {

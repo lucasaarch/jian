@@ -117,6 +117,15 @@ because the key was revoked, the gateway logs it and stops dialling until it is 
 another key. Without a relay the gateway runs as usual; a connect that needs one is refused with
 `503 not_configured`.
 
+## Plugin marketplaces
+
+Plugins from Claude Code and Codex marketplaces (GitHub repositories) are read through the Jian
+Cloud at `JIAN_CLOUD_URL` (`https://cloud.usejian.app` when not set; `https`, or `http` on a
+loopback address only), with the same `JIAN_RELAY_KEY`. The gateway never calls GitHub. Without a
+key, the routes that read a marketplace answer `503 no_cloud_key`; MCP servers added by hand work
+as before. A plugin's remote MCP servers are reached at public `https` addresses only, in both
+editions.
+
 ## Talk to it
 
 ```bash

@@ -3147,6 +3147,7 @@ dependencies = [
  "jian-llm",
  "jian-plugin-api",
  "jian-plugin-echo",
+ "jian-plugin-formats",
  "jian-protocol",
  "jian-remote",
  "jian-runtime",

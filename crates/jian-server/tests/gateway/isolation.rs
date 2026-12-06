@@ -40,6 +40,7 @@ const CHANNEL_CONNECT_FILE: &str = include_str!("channel_connect.rs");
 const CHANNEL_WEBHOOK_FILE: &str = include_str!("channel_webhook.rs");
 const PEOPLE_FILE: &str = include_str!("people.rs");
 const CHANNEL_OWNER_FILE: &str = include_str!("channel_owner.rs");
+const MARKETPLACES_FILE: &str = include_str!("marketplaces.rs");
 
 pub async fn start() -> (Gateway, TwoTenants) {
     super::support::start(jian_server::Settings::default()).await
@@ -74,6 +75,7 @@ fn is_a_test_here(name: &str) -> bool {
         || CHANNEL_WEBHOOK_FILE.contains(&declared)
         || PEOPLE_FILE.contains(&declared)
         || CHANNEL_OWNER_FILE.contains(&declared)
+        || MARKETPLACES_FILE.contains(&declared)
 }
 
 #[cfg(feature = "self-hosted")]
@@ -197,6 +199,31 @@ const ROUTE_TESTS: &[(&str, &str)] = &[
     ("PUT /v1/agents/{id}/proactivity", WAKE_TEST),
     ("GET /v1/agents/{id}/skills", SKILLS_TEST),
     ("PUT /v1/agents/{id}/skills/{name}", SKILLS_TEST),
+    ("GET /v1/plugin-marketplaces", MARKETPLACES_TEST),
+    ("POST /v1/plugin-marketplaces", MARKETPLACES_TEST),
+    ("DELETE /v1/plugin-marketplaces/{id}", MARKETPLACES_TEST),
+    (
+        "POST /v1/plugin-marketplaces/{id}/refresh",
+        MARKETPLACES_TEST,
+    ),
+    (
+        "GET /v1/plugin-marketplaces/{id}/plugins/{name}",
+        MARKETPLACES_TEST,
+    ),
+    (
+        "POST /v1/plugin-marketplaces/{id}/plugins/{name}/install",
+        MARKETPLACES_TEST,
+    ),
+    ("GET /v1/plugin-installs", MARKETPLACES_TEST),
+    ("GET /v1/plugin-installs/{id}", MARKETPLACES_TEST),
+    ("DELETE /v1/plugin-installs/{id}", MARKETPLACES_TEST),
+    ("GET /v1/plugin-installs/{id}/update", MARKETPLACES_TEST),
+    ("POST /v1/plugin-installs/{id}/update", MARKETPLACES_TEST),
+    ("GET /v1/agents/{id}/plugin-skills", MARKETPLACES_TEST),
+    (
+        "PUT /v1/agents/{id}/plugin-skills/{install}/{skill}",
+        MARKETPLACES_TEST,
+    ),
     ("GET /v1/agents/{id}/connectors", AGENT_CONNECTORS_TEST),
     (
         "PUT /v1/agents/{id}/connectors/{account}",
@@ -350,6 +377,8 @@ const AGENT_MODEL_TEST: &str = "an_agents_model_is_out_of_reach_of_another_tenan
 const PLUGIN_CONNECT_TEST: &str = "tenant_b_cannot_finish_the_connect_tenant_a_started";
 const CONNECTORS_TEST: &str = "connector_accounts_of_the_other_tenant_are_out_of_reach";
 const SKILLS_TEST: &str = "skills_of_the_other_tenant_are_out_of_reach";
+const MARKETPLACES_TEST: &str =
+    "marketplaces_and_plugins_of_another_home_are_found_and_changed_by_nobody";
 /// The test that shows tenant B reads and chooses nothing about the MCP servers of tenant A's
 /// agents.
 const AGENT_CONNECTORS_TEST: &str =

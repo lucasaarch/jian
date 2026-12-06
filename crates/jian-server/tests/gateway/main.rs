@@ -28,6 +28,7 @@ mod machine_files;
 mod machine_isolation;
 mod machine_sockets;
 mod machines;
+mod marketplaces;
 mod memories;
 mod people;
 mod plugin_catalog;

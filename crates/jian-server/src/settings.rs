@@ -4,6 +4,7 @@ use std::time::Duration;
 
 use crate::http::public_url::PublicUrl;
 use crate::http::rate::Limit;
+use crate::marketplaces::cloud::CloudConfig;
 
 /// The knobs of the server. The binary sets them; the defaults are what production runs with.
 #[derive(Debug, Clone)]
@@ -44,6 +45,9 @@ pub struct Settings {
     /// How many password tries one reader may make on one public link: every try counts, right
     /// or wrong. Kept in this process, so each replica gives its own allowance.
     pub public_unlock: Limit,
+    /// The Jian Cloud this gateway reads plugin marketplaces through, and its relay key: without
+    /// a key, the marketplace routes refuse and say why.
+    pub cloud: CloudConfig,
 }
 
 impl Settings {
@@ -84,6 +88,7 @@ impl Default for Settings {
                 burst: 10,
                 per_second: 10.0 / 60.0,
             },
+            cloud: CloudConfig::default(),
         }
     }
 }

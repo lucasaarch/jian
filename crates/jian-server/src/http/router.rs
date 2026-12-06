@@ -9,8 +9,8 @@ use axum::http::{HeaderValue, Method, header};
 use tower_http::cors::{AllowOrigin, CorsLayer};
 
 use crate::{
-    AppState, agents, artifacts, channels, connectors, events, http, llm, machines, people,
-    projects, runs, schedules, skills, threads,
+    AppState, agents, artifacts, channels, connectors, events, http, llm, machines, marketplaces,
+    people, projects, runs, schedules, skills, threads,
 };
 
 /// The most bytes the body of a route of a few short fields may have.
@@ -33,6 +33,7 @@ pub fn router_with(state: AppState, extra: Router<AppState>) -> Router {
         .merge(people::routes())
         .merge(connectors::routes())
         .merge(skills::routes())
+        .merge(marketplaces::routes())
         .merge(projects::routes())
         .merge(artifacts::routes())
         .merge(schedules::routes())

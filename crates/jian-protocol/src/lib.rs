@@ -18,6 +18,7 @@ pub mod health;
 pub mod items;
 pub mod llm;
 pub mod machine;
+pub mod marketplaces;
 pub mod memories;
 pub mod objectives;
 pub mod people;
