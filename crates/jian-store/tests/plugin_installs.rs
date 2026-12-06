@@ -102,20 +102,21 @@ async fn a_marketplace_is_added_once_read_and_removed_keeping_its_plugins() {
         Some("the Cloud did not answer")
     );
 
+    let (with_server, _) = side.install_server_plugin(db).await;
     assert!(
         db.remove_plugin_marketplace(&side.ctx, &side.marketplace.id)
             .await
             .unwrap()
     );
     let kept = db
-        .plugin_install(&side.ctx, &side.install.id)
+        .plugin_install(&side.ctx, &with_server.id)
         .await
         .unwrap()
         .unwrap();
     assert_eq!(kept.marketplace, None);
     assert_eq!(kept.marketplace_repo, "acme/plugins");
     assert_eq!(
-        kept.servers, side.install.servers,
+        kept.servers, with_server.servers,
         "its servers keep running"
     );
     test.stop().await;
@@ -126,8 +127,9 @@ async fn an_install_is_whole_unique_by_name_and_an_uninstall_leaves_no_secret() 
     let test = TestDb::start(env!("CARGO_TARGET_TMPDIR")).await;
     let tenants = TwoTenants::seed(&test.db).await;
     let (db, side) = (&test.db, &tenants.a);
-    let install = &side.install;
-    assert_eq!(install.name, "acme-tools");
+    let (install, _) = side.install_server_plugin(db).await;
+    let install = &install;
+    assert_eq!(install.name, "acme-api");
     let skills = db.plugin_skills(&side.ctx, &install.id).await.unwrap();
     assert_eq!(skills.len(), 1);
     assert_eq!(skills[0].files["reference.md"], "More.");
@@ -140,12 +142,12 @@ async fn an_install_is_whole_unique_by_name_and_an_uninstall_leaves_no_secret() 
     assert_eq!(account.scope, jian_store::ConnectorScope::Shared);
 
     // A second plugin of the same name is refused, and nothing of it is left.
-    let again = sample_plugin("acme-tools", None, "other");
+    let again = sample_plugin("acme-api", None, "other");
     assert!(matches!(
         db.install_plugin(&side.ctx, &again).await,
         Err(StoreError::Conflict(_))
     ));
-    assert_eq!(db.plugin_installs(&side.ctx).await.unwrap().len(), 1);
+    assert_eq!(db.plugin_installs(&side.ctx).await.unwrap().len(), 2);
     let accounts = db
         .plugin_connector_accounts(&side.ctx, "mcp")
         .await
@@ -186,14 +188,15 @@ async fn an_update_keeps_choices_about_what_stays_and_drops_what_is_gone() {
     let tenants = TwoTenants::seed(&test.db).await;
     let (db, side) = (&test.db, &tenants.a);
     let bot = agent(db, side).await;
-    let install = &side.install;
+    let (install, _) = side.install_server_plugin(db).await;
+    let install = &install;
     let api = install.servers[0].account.clone();
 
     // A second server and skill to remove later, and choices about everything.
-    let mut two = sample_plugin("acme-tools", Some(&side.marketplace), "s1");
+    let mut two = sample_plugin("acme-api", Some(&side.marketplace), "s1");
     two.servers.push(PluginServerAccount {
         server: "old".into(),
-        account_name: "acme-tools:old".into(),
+        account_name: "acme-api:old".into(),
         config: json!({ "transport": "http", "url": "https://old.acme.test/mcp" }),
         secret: Some(Secret::new("old-secret".to_owned())),
         fields: Some(Secret::new(r#"{"OLD":"x"}"#.to_owned())),
@@ -233,12 +236,12 @@ async fn an_update_keeps_choices_about_what_stays_and_drops_what_is_gone() {
     );
 
     // The update: `api` stays with a new address and secret, `old` goes, `new` comes.
-    let mut three = sample_plugin("acme-tools", Some(&side.marketplace), "s2");
+    let mut three = sample_plugin("acme-api", Some(&side.marketplace), "s2");
     three.bundle_hash = "9".repeat(64);
     three.servers[0].config = json!({ "transport": "http", "url": "https://v2.acme.test/mcp" });
     three.servers.push(PluginServerAccount {
         server: "new".into(),
-        account_name: "acme-tools:new".into(),
+        account_name: "acme-api:new".into(),
         config: json!({ "transport": "http", "url": "https://new.acme.test/mcp" }),
         secret: None,
         fields: None,
@@ -268,7 +271,13 @@ async fn an_update_keeps_choices_about_what_stays_and_drops_what_is_gone() {
         assert!(db.vault().read(&side.ctx, &owner).await.unwrap().is_none());
     }
 
-    let skills = db.agent_plugin_skills(&side.ctx, &bot).await.unwrap();
+    let skills: Vec<_> = db
+        .agent_plugin_skills(&side.ctx, &bot)
+        .await
+        .unwrap()
+        .into_iter()
+        .filter(|s| s.install == install.id)
+        .collect();
     assert_eq!(skills.len(), 1);
     assert!(
         skills[0].skill.name == "check" && !skills[0].enabled,

@@ -1,5 +1,5 @@
-//! The plugin marketplaces the owner added: a GitHub repository (and a ref) that holds a Claude
-//! Code or Codex marketplace file, with what the Jian Cloud last said it lists.
+//! The plugin marketplaces the owner added: a GitHub repository (and a ref) that holds another
+//! coding agent's marketplace file, with what the Jian Cloud last said it lists.
 //!
 //! The store never reads GitHub or the Cloud. The gateway asks the Cloud and records the answer
 //! here ([`Database::record_marketplace_read`]); a marketplace with no snapshot yet (the two every

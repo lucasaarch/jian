@@ -440,8 +440,13 @@ async fn deleting_one_tenant_leaves_the_other_whole() {
 async fn plugins_and_marketplaces_of_another_tenant_are_found_and_changed_by_nobody_else() {
     let (test, tenants) = start().await;
     let db = &test.db;
+    let mut servers = std::collections::HashMap::new();
+    for side in [&tenants.a, &tenants.b] {
+        servers.insert(side.id.clone(), side.install_server_plugin(db).await);
+    }
     for (actor, victim) in tenants.crossings() {
-        let (market, install) = (&victim.marketplace.id, &victim.install.id);
+        let (victim_server, victim_secret) = &servers[&victim.id];
+        let (market, install) = (&victim.marketplace.id, &victim_server.id);
         assert!(
             db.plugin_marketplace(&actor.ctx, market)
                 .await
@@ -472,7 +477,7 @@ async fn plugins_and_marketplaces_of_another_tenant_are_found_and_changed_by_nob
                 .await
                 .unwrap()
         );
-        let new = jian_testkit::sample_plugin("acme-tools", None, "intruder-secret");
+        let new = jian_testkit::sample_plugin("acme-api", None, "intruder-secret");
         assert!(
             db.update_plugin(&actor.ctx, install, &new)
                 .await
@@ -485,15 +490,8 @@ async fn plugins_and_marketplaces_of_another_tenant_are_found_and_changed_by_nob
         let markets = db.plugin_marketplaces(&actor.ctx).await.unwrap();
         assert!(markets.iter().all(|m| m.id != *market));
         let installs = db.plugin_installs(&actor.ctx).await.unwrap();
-        assert_eq!(
-            installs,
-            vec![
-                db.plugin_install(&actor.ctx, &actor.install.id)
-                    .await
-                    .unwrap()
-                    .unwrap()
-            ]
-        );
+        let ids: Vec<_> = installs.iter().map(|i| &i.id).collect();
+        assert_eq!(ids, [&actor.install.id, &servers[&actor.id].0.id]);
 
         // The victim's plugin is whole: its marketplace read, its install, its secret.
         let mine = db
@@ -507,13 +505,13 @@ async fn plugins_and_marketplaces_of_another_tenant_are_found_and_changed_by_nob
             .await
             .unwrap()
             .unwrap();
-        assert_eq!(kept, victim.install);
+        assert_eq!(kept, *victim_server);
         let account = &kept.servers[0].account;
         let secret = db
             .connector_account_secret(&victim.ctx, account)
             .await
             .unwrap();
-        assert_eq!(secret.unwrap().expose(), victim.plugin_secret);
+        assert_eq!(secret.unwrap().expose(), victim_secret);
         assert!(
             db.connector_account_secret(&actor.ctx, account)
                 .await

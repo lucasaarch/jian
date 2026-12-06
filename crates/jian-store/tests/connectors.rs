@@ -55,14 +55,10 @@ async fn account(
     .unwrap()
 }
 
-/// The accounts of the test's own plugin: the fixture's installed plugin brings an `mcp` server,
-/// which these tests leave aside.
-fn own(accounts: Vec<ConnectorAccount>) -> Vec<ConnectorAccount> {
-    accounts.into_iter().filter(|a| a.plugin != "mcp").collect()
-}
-
 async fn reached(db: &Database, side: &Side, agent: &AgentId) -> Vec<String> {
-    own(db.agent_connector_accounts(&side.ctx, agent).await.unwrap())
+    db.agent_connector_accounts(&side.ctx, agent)
+        .await
+        .unwrap()
         .into_iter()
         .map(|a| a.name)
         .collect()
@@ -139,7 +135,7 @@ async fn the_home_sees_and_changes_every_account_and_a_scope_lists_only_its_agen
         .list_connector_accounts(&side.ctx, None, 50)
         .await
         .unwrap();
-    let names: Vec<_> = own(seen.items).into_iter().map(|a| a.name).collect();
+    let names: Vec<_> = seen.items.into_iter().map(|a| a.name).collect();
     assert_eq!(names, ["shared", "of-open", "mine"]);
 
     let renamed = test
@@ -234,7 +230,7 @@ async fn tenant_b_reaches_nothing_of_tenant_a() {
         .list_connector_accounts(&b.ctx, None, 50)
         .await
         .unwrap();
-    assert!(own(list.items).is_empty());
+    assert!(list.items.is_empty());
     assert!(
         test.db
             .connector_account(&b.ctx, &theirs.id)

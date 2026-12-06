@@ -1,6 +1,7 @@
 //! Two tenants, each with data of every kind the core stores today: a machine, a phone, a
-//! secret, a job, a session, a plugin marketplace and an installed plugin (a skill, and a server
-//! account with its secret).
+//! secret, a job, a session, a plugin marketplace and an installed plugin (a skill). A plugin with a
+//! server account is installed by the tests that need one ([`Side::install_server_plugin`]), so
+//! the tests that count a home's connector accounts find their own.
 
 use std::collections::BTreeMap;
 
@@ -50,11 +51,8 @@ pub struct Side {
     pub session: String,
     /// A marketplace the tenant added (besides the two every home starts with).
     pub marketplace: StoredMarketplace,
-    /// A plugin installed from it: one skill, and one server account whose secret is
-    /// [`Side::plugin_secret`].
+    /// A plugin installed from it, with one skill (`check`) and no server.
     pub install: PluginInstall,
-    /// The text of the installed server's secret.
-    pub plugin_secret: String,
 }
 
 /// A plugin to install, from the marketplace `marketplace` (its id and name), with one skill
@@ -125,14 +123,9 @@ impl Side {
             .add_plugin_marketplace(&ctx, "acme/plugins", None)
             .await
             .unwrap();
-        let plugin_secret = format!("plugin-secret-of-{id}");
-        let install = db
-            .install_plugin(
-                &ctx,
-                &sample_plugin("acme-tools", Some(&marketplace), &plugin_secret),
-            )
-            .await
-            .unwrap();
+        let mut tools = sample_plugin("acme-tools", Some(&marketplace), "");
+        tools.servers.clear();
+        let install = db.install_plugin(&ctx, &tools).await.unwrap();
         Self {
             id,
             ctx,
@@ -146,8 +139,15 @@ impl Side {
             session,
             marketplace,
             install,
-            plugin_secret,
         }
+    }
+
+    /// Installs `acme-api` from [`Side::marketplace`]: the sample plugin, whose server `api` is a
+    /// shared `mcp` account with the secret returned.
+    pub async fn install_server_plugin(&self, db: &Database) -> (PluginInstall, String) {
+        let secret = format!("plugin-secret-of-{}", self.id);
+        let new = sample_plugin("acme-api", Some(&self.marketplace), &secret);
+        (db.install_plugin(&self.ctx, &new).await.unwrap(), secret)
     }
 
     /// The machine's id in the form the store takes.
