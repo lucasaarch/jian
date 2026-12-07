@@ -138,6 +138,7 @@ fn start(base: &str) -> ConnectStart {
         account_ref: REF.to_owned(),
         name: "acme".to_owned(),
         return_to: CALLBACK.to_owned(),
+        callback_url: CALLBACK.to_owned(),
         // No client id: Jian's application. The bases are where the account's calls go.
         settings: json!({ "apiBase": base, "authBase": base }),
     }
