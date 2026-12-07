@@ -25,7 +25,9 @@ async fn a_plugin_skill_is_offered_by_its_plugins_name_and_its_file_is_read() {
         json!({ "name": "acme-tools:check", "file": "reference.md" }),
     );
     let parts = Parts::new(&set, vec![read, say("read")], FakeMachineScript::default());
-    let slot = parts.slot();
+    let slot = parts
+        .slot()
+        .with_ready_plugins(vec![set.side.install.id.clone()]);
     assert_eq!(parts.run(&slot).await, Outcome::Done);
     let prompt = prompt(&parts);
     assert!(
@@ -50,7 +52,9 @@ async fn the_glossary_names_only_tools_the_run_has() {
         "search_files",
         "list_directory",
     ]);
-    let slot = parts.slot();
+    let slot = parts
+        .slot()
+        .with_ready_plugins(vec![set.side.install.id.clone()]);
     assert_eq!(parts.run(&slot).await, Outcome::Done);
     let prompt = prompt(&parts);
     let told = glossary(&prompt).unwrap();
@@ -83,7 +87,9 @@ async fn a_plugin_skill_switched_off_for_the_agent_is_not_offered_nor_read() {
     );
     let read = call("c1", "skill", json!({ "name": "acme-tools:check" }));
     let parts = Parts::new(&set, vec![read, say("no")], FakeMachineScript::default());
-    let slot = parts.slot();
+    let slot = parts
+        .slot()
+        .with_ready_plugins(vec![set.side.install.id.clone()]);
     assert_eq!(parts.run(&slot).await, Outcome::Done);
     let prompt = prompt(&parts);
     assert!(!prompt.contains("acme-tools:check"), "{prompt}");
@@ -105,7 +111,9 @@ async fn another_tenants_plugin_skills_never_reach_a_run() {
     let set = setup_of(home, tenants.a).await;
     let read = call("c1", "skill", json!({ "name": "northwind-docs:check" }));
     let parts = Parts::new(&set, vec![read, say("no")], FakeMachineScript::default());
-    let slot = parts.slot();
+    let slot = parts
+        .slot()
+        .with_ready_plugins(vec![set.side.install.id.clone()]);
     assert_eq!(parts.run(&slot).await, Outcome::Done);
     let prompt = prompt(&parts);
     assert!(!prompt.contains("northwind-docs"), "{prompt}");
@@ -113,6 +121,23 @@ async fn another_tenants_plugin_skills_never_reach_a_run() {
         prompt.contains("acme-tools:check"),
         "its own is there: {prompt}"
     );
+    let (text, error) = results(&parts).remove(0);
+    assert!(error && text.contains("no skill is offered"), "{text}");
+    set.test.stop().await;
+}
+
+#[tokio::test]
+async fn an_installed_plugin_is_hidden_when_the_runs_machine_did_not_prepare_it() {
+    let set = setup().await;
+    let read = call("c1", "skill", json!({ "name": "acme-tools:check" }));
+    let parts = Parts::new(
+        &set,
+        vec![read, say("unavailable")],
+        FakeMachineScript::default(),
+    );
+    let slot = parts.slot();
+    assert_eq!(parts.run(&slot).await, Outcome::Done);
+    assert!(!prompt(&parts).contains("acme-tools:check"));
     let (text, error) = results(&parts).remove(0);
     assert!(error && text.contains("no skill is offered"), "{text}");
     set.test.stop().await;

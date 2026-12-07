@@ -2,6 +2,27 @@ import type { Place } from '../components/shell/Pages';
 
 /** Before an account's id in `plugins/…`, for an MCP server, so it is never a plugin's id. */
 export const MCP_PREFIX = 'mcp:';
+/** A marketplace detail page, encoded as one segment of `plugins/…`. */
+export const MARKETPLACE_PREFIX = 'marketplace:';
+/** A plugin preview from a marketplace, encoded as one segment of `plugins/…`. */
+export const MARKETPLACE_PLUGIN_PREFIX = 'marketplace-plugin:';
+
+export const marketplacePluginPlace = (marketplaceId: string, pluginName: string) =>
+  `${MARKETPLACE_PLUGIN_PREFIX}${encodeURIComponent(JSON.stringify([marketplaceId, pluginName]))}`;
+
+export const marketplacePluginFromPlace = (place: string | null | undefined) => {
+  if (!place?.startsWith(MARKETPLACE_PLUGIN_PREFIX)) return null;
+  try {
+    const value: unknown = JSON.parse(
+      decodeURIComponent(place.slice(MARKETPLACE_PLUGIN_PREFIX.length)),
+    );
+    return Array.isArray(value) && typeof value[0] === 'string' && typeof value[1] === 'string'
+      ? { marketplaceId: value[0], pluginName: value[1] }
+      : null;
+  } catch {
+    return null;
+  }
+};
 
 /** Where the app is: an agent, one of its conversations or its settings, or a place of the app's. */
 export interface Where {
@@ -18,7 +39,8 @@ export interface Where {
 /**
  * A place as it is written down: `agent`, `agent/thread`, `agent/settings/page`,
  * `artifacts/folder/id`, `settings/page`, `group/id`, `plugins`, `plugins/plugin`,
- * `plugins/mcp:account` (an MCP server), `skills`.
+ * `plugins/mcp:account` (an MCP server), `plugins/marketplace:id`,
+ * `plugins/marketplace-plugin:encoded-id`, `skills`.
  */
 export function whereOf(place: string): Where {
   const [root = '', part, inner] = place.split('/');

@@ -289,7 +289,7 @@ export const Artifacts: Story = {
   },
 };
 
-/** An installed plugin of the Customize sidebar opens its dialog, and closing it goes back. */
+/** An installed plugin of the Customize sidebar opens its page and stays selected there. */
 export const OpensAnInstalledPlugin: Story = {
   // Its own gateway, so the plugins of the story before it are not what the cache answers with.
   args: { gatewayUrl: 'http://plugins-installed.test' },
@@ -328,16 +328,16 @@ export const OpensAnInstalledPlugin: Story = {
     await userEvent.click(
       await within(nav).findByRole('button', { name: 'GitHub' }, { timeout: 4000 }),
     );
-    await screen.findByRole('dialog');
+    await expect(await canvas.findByRole('heading', { name: 'GitHub' })).toBeVisible();
     await expect(within(nav).getByRole('button', { name: 'GitHub', hidden: true })).toHaveAttribute(
       'aria-current',
       'page',
     );
-    await userEvent.keyboard('{Escape}');
-    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
-    await expect(within(nav).getByRole('button', { name: 'Plugins' })).toHaveAttribute(
-      'aria-current',
-      'page',
-    );
+    await userEvent.click(canvas.getByRole('button', { name: /^Back/ }));
+    await expect(await canvas.findByRole('heading', { name: 'Plugins' })).toBeVisible();
+    await userEvent.click(canvas.getByRole('button', { name: /^Forward/ }));
+    await expect(await canvas.findByRole('heading', { name: 'GitHub' })).toBeVisible();
+    await userEvent.click(within(nav).getByRole('button', { name: 'Plugins' }));
+    await expect(await canvas.findByRole('heading', { name: 'Plugins' })).toBeVisible();
   },
 };

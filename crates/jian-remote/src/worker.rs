@@ -106,7 +106,7 @@ enum Ended {
 
 /// The worker: one connection to the gateway at a time, kept open for as long as it runs.
 pub struct Worker {
-    transport: Box<dyn Transport>,
+    transport: Arc<dyn Transport>,
     tasks: Arc<Tasks>,
     forwards: Forwards,
     events: Receiver,
@@ -118,17 +118,22 @@ pub struct Worker {
     timings: Timings,
     version: String,
     system: String,
-    updates: bool,
+    capabilities: Vec<String>,
     nonce: u64,
 }
 
 impl Worker {
     /// A worker that connects through `transport`.
     pub fn new(transport: Box<dyn Transport>, config: WorkerConfig) -> Self {
+        let transport = Arc::<dyn Transport>::from(transport);
         let (sender, events) = outgoing::channel();
         let computer = Arc::new(ComputerSession::new(config.helper));
         let updates = config.update.is_some();
         let pages = Arc::new(Pages::new(config.browser));
+        let mut capabilities = system::capabilities(updates, pages.offered());
+        if transport.offers_plugin_packages() && config.state.plugin_cache().is_some() {
+            capabilities.push(jian_protocol::machine::CAP_PLUGIN_PACKAGE.to_owned());
+        }
         let context = Context {
             files: config.files,
             computer: computer.clone(),
@@ -137,10 +142,11 @@ impl Worker {
             log: config.log.clone(),
             update: config.update,
             update_grace: config.timings.update_grace,
+            transport: transport.clone(),
         };
         config
             .state
-            .update(|state| state.capabilities = system::capabilities(updates, pages.offered()));
+            .update(|state| state.capabilities.clone_from(&capabilities));
         Self {
             transport,
             tasks: Tasks::new(context, sender.clone()),
@@ -154,7 +160,7 @@ impl Worker {
             timings: config.timings,
             version: config.version,
             system: system::detect_system(),
-            updates,
+            capabilities,
             nonce: 0,
         }
     }
@@ -326,7 +332,7 @@ impl Worker {
             arch: std::env::consts::ARCH.into(),
             hostname: system::hostname(),
             system: self.system.clone(),
-            capabilities: system::capabilities(self.updates, self.pages.offered()),
+            capabilities: self.capabilities.clone(),
             ui_state,
         })
     }

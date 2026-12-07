@@ -77,6 +77,19 @@ fn the_default_limits_take_an_ordinary_bundle() {
 }
 
 #[test]
+fn the_default_file_limit_allows_large_marketplace_plugins() {
+    let files = (0..201).map(|index| {
+        (
+            format!("skills/skill-{index}/SKILL.md"),
+            "A useful skill.".to_owned(),
+        )
+    });
+    let bundle = read_plugin("acme", &FileTree::new(files)).unwrap();
+
+    validate(&bundle, &Limits::DEFAULT).unwrap();
+}
+
+#[test]
 fn validate_refuses_each_limit() {
     let limits = Limits {
         file_bytes: 10,

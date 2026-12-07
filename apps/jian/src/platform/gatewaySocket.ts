@@ -143,7 +143,8 @@ export function followThreads(gatewayUrl: string, listener: Listener): () => voi
   };
 
   listener.onConnection('connecting');
-  connect();
+  // Let React's development Strict Mode finish its setup/cleanup probe before opening a socket.
+  timer = window.setTimeout(connect, 0);
   window.addEventListener('online', hurry);
   return () => {
     ended = true;

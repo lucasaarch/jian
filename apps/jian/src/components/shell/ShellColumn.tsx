@@ -14,6 +14,7 @@ export function ShellColumn({
   insetStart,
   insetEnd,
   transition,
+  veil = true,
   children,
 }: {
   name: ColumnName;
@@ -22,14 +23,14 @@ export function ShellColumn({
   insetStart: number;
   insetEnd: number;
   transition: Transition;
+  veil?: boolean;
   children?: ReactNode;
 }) {
   return (
     <>
-      <Veil
-        edge="top"
-        className={`top-0 z-10 ${name === 'content' ? 'h-20' : 'h-14 [--veil:var(--surface)]'}`}
-      />
+      {veil ? (
+        <Veil edge="top" className={`top-0 z-10 ${name === 'inspector' ? 'h-16' : 'h-20'}`} />
+      ) : null}
       <motion.header
         data-toolbar={name}
         data-tauri-drag-region=""

@@ -66,7 +66,11 @@ pub(super) async fn tools_for(
     // The plugins' tools join before the read-only cut: a run that may only suggest keeps the
     // ones their plugin declared `read_only`, and no other.
     let mut tools = standard_tools()
-        .with_all(plugins.tools(db, ctx, &run.agent).await)
+        .with_all(
+            plugins
+                .tools(db, ctx, &run.agent, machine.ready_plugins())
+                .await,
+        )
         .with_all(people_tools(channels.cloned()));
     if let Some(pages) = browser {
         let asked = run.origin != RunOrigin::Wake;
@@ -97,7 +101,8 @@ pub(super) async fn tools_for(
     }
     // By what the tenant has, and not by what is on just now: a tool that comes and goes
     // changes the request from its start, and none of it is read from the cache then.
-    if machine.several().await
+    if machine.ready_plugins().is_empty()
+        && machine.several().await
         && db
             .alone_with_owner(ctx, &run.thread, &run.agent)
             .await

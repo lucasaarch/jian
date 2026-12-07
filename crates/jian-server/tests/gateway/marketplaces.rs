@@ -67,6 +67,7 @@ async fn marketplace(
         name: name.to_owned(),
         description: Some(format!("The {name} plugin.")),
         category: None,
+        icon: None,
         source,
     };
     Json(MarketplaceSnapshot {
@@ -138,11 +139,129 @@ async fn fake_cloud() -> (String, Shared) {
             "/api/plugin-marketplaces/plugin",
             axum::routing::get(plugin),
         )
+        .route(
+            "/api/plugin-marketplaces/package",
+            axum::routing::get(package),
+        )
         .with_state(cloud.clone());
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let addr = listener.local_addr().unwrap();
     tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
     (format!("http://{addr}"), cloud)
+}
+
+async fn package(
+    State(cloud): State<Shared>,
+    headers: HeaderMap,
+    Query(query): Query<BTreeMap<String, String>>,
+) -> Response {
+    if let Some(refused) = refusal(&cloud, &headers) {
+        return refused;
+    }
+    if query.get("source_commit") != Some(&"e".repeat(40)) {
+        return StatusCode::BAD_REQUEST.into_response();
+    }
+    Json(json!({ "files": {
+        "hooks/check.sh": { "content": "ZXhpdCAwCg==", "executable": true }
+    } }))
+    .into_response()
+}
+
+#[tokio::test]
+async fn a_machine_can_read_only_its_workspaces_pinned_plugin_packages() {
+    let (gateway, tenants, _) = start().await;
+    for (owner, other) in [(&tenants.a, &tenants.b), (&tenants.b, &tenants.a)] {
+        let mut new = jian_testkit::sample_plugin("fixture-package", None, "synthetic");
+        new.machine_package = Some(json!({
+            "hash": "d".repeat(64),
+            "package": {"files": {"fixture.txt": {"content": "YQ==", "executable": false}}}
+        }));
+        let install = gateway.db.install_plugin(&owner.ctx, &new).await.unwrap();
+        let path = format!(
+            "/v1/machines/plugin-packages/{}/{}",
+            install.id, install.source_commit
+        );
+        let (status, body) = call(&gateway, "GET", &path, &owner.machine_token, None).await;
+        assert_eq!(status, 200, "{body}");
+        assert_eq!(body["files"]["fixture.txt"]["content"], "YQ==");
+        assert_eq!(
+            call(&gateway, "GET", &path, &other.machine_token, None)
+                .await
+                .0,
+            404
+        );
+        assert_eq!(
+            call(&gateway, "GET", &path, &owner.session, None).await.0,
+            403
+        );
+    }
+}
+
+#[tokio::test]
+async fn a_worker_prepares_an_installed_version_and_reuses_its_files() {
+    use jian_plugin_formats::{Limits, PluginPackage};
+    use jian_protocol::machine::{PluginPackageTask, TaskSpec};
+    use std::time::Duration;
+    use tokio_util::sync::CancellationToken;
+
+    let (gateway, tenants, _) = start().await;
+    let side = &tenants.a;
+    let value = json!({"files": {"fixture.bin": {"content": "AP8=", "executable": false}}});
+    let package: PluginPackage = serde_json::from_value(value.clone()).unwrap();
+    let hash = package.validate_and_hash(&Limits::DEFAULT).unwrap();
+    let mut new = jian_testkit::sample_plugin("worker-fixture", None, "synthetic");
+    new.machine_package = Some(json!({"hash": hash, "package": value}));
+    let install = gateway.db.install_plugin(&side.ctx, &new).await.unwrap();
+    let root = tempfile::tempdir().unwrap();
+    let worker = super::support::RealWorker::with_state(
+        &gateway.url(),
+        &side.machine_token,
+        None,
+        Some(root.path().join("state.json")),
+    );
+    let hub = &gateway.state.hub;
+    tokio::time::timeout(Duration::from_secs(5), async {
+        while !hub.is_online(&side.id, &side.machine_id()) {
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+    })
+    .await
+    .unwrap();
+    let download = format!(
+        "/v1/plugin-installs/{}/machines/{}",
+        install.id,
+        side.machine_id()
+    );
+    let (status, response) = call(&gateway, "POST", &download, &side.session, None).await;
+    assert_eq!(status, 204, "{response}");
+    assert_eq!(
+        std::fs::read(
+            root.path()
+                .join("plugin-packages")
+                .join(&hash)
+                .join("fixture.bin")
+        )
+        .unwrap(),
+        [0, 255]
+    );
+    let task = TaskSpec::PluginPackage(PluginPackageTask {
+        install_id: install.id.to_string(),
+        source_commit: install.source_commit,
+        hash: hash.clone(),
+    });
+    let cancel = CancellationToken::new();
+    let result = hub
+        .dispatch(
+            &side.id,
+            &side.machine_id(),
+            task,
+            Duration::from_secs(5),
+            &cancel,
+        )
+        .await
+        .unwrap();
+    assert_eq!(result.exit_code, Some(0), "{}", result.stderr);
+    worker.stop().await;
 }
 
 fn field(key: &str, secret: bool) -> Field {
@@ -373,6 +492,34 @@ async fn a_plugin_is_previewed_installed_chosen_updated_and_uninstalled() {
     let (status, installed) = call(&gateway, "POST", &install, token, Some(body)).await;
     assert_eq!(status, 201, "{installed}");
     assert_eq!(installed["name"], "notes");
+    let installed_id = jian_store::PluginInstallId::new(installed["id"].as_str().unwrap());
+    let source = "e".repeat(40);
+    let package = gateway
+        .db
+        .installed_plugin_package(&side.ctx, &installed_id, &source)
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(
+        package["package"]["files"]["hooks/check.sh"]["executable"],
+        true
+    );
+    assert!(
+        gateway
+            .db
+            .installed_plugin_package(&tenants.b.ctx, &installed_id, &source)
+            .await
+            .unwrap()
+            .is_none()
+    );
+    assert!(
+        gateway
+            .db
+            .installed_plugin_package(&side.ctx, &installed_id, &"f".repeat(40))
+            .await
+            .unwrap()
+            .is_none()
+    );
     assert_eq!(installed["skills"], json!(["summarize"]));
     assert_eq!(server(&installed, "api")["needsSignIn"], false);
     assert_eq!(server(&installed, "docs")["needsSignIn"], true);
@@ -710,6 +857,23 @@ async fn marketplaces_and_plugins_of_another_home_are_found_and_changed_by_nobod
             ),
             ("DELETE", format!("/v1/plugin-marketplaces/{market}"), None),
             ("GET", format!("/v1/plugin-installs/{install}"), None),
+            (
+                "POST",
+                format!(
+                    "/v1/plugin-installs/{install}/machines/{}",
+                    actor.machine_id()
+                ),
+                None,
+            ),
+            (
+                "POST",
+                format!(
+                    "/v1/plugin-installs/{}/machines/{}",
+                    actor.install.id,
+                    victim.machine_id()
+                ),
+                None,
+            ),
             ("GET", format!("/v1/plugin-installs/{install}/update"), None),
             (
                 "POST",

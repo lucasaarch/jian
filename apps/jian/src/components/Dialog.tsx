@@ -12,6 +12,8 @@ export interface DialogProps {
   closeButton?: boolean;
   size?: DialogSize;
   animation?: DialogAnimation;
+  /** Content owns its scroll area instead of scrolling the whole dialog body. */
+  bodyScrollable?: boolean;
 }
 
 export function Dialog({
@@ -21,7 +23,8 @@ export function Dialog({
   children,
   closeButton = true,
   size = 'form',
-  animation = 'stepper',
+  animation = 'standard',
+  bodyScrollable = true,
 }: DialogProps) {
   return (
     <Overlay
@@ -31,6 +34,7 @@ export function Dialog({
       closeButton={closeButton}
       size={size}
       animation={animation}
+      bodyScrollable={bodyScrollable}
     >
       {children}
     </Overlay>

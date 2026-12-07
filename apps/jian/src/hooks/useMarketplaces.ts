@@ -3,6 +3,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import {
   addMarketplace,
+  downloadPlugin,
   getPluginInstall,
   installMarketplacePlugin,
   listAgentPluginSkills,
@@ -66,6 +67,12 @@ export function useMarketplaceActions(url: string) {
       ...common,
     }),
     uninstall: useMutation({ mutationFn: (id: string) => uninstallPlugin(url, id), ...common }),
+    download: useMutation({
+      mutationFn: ({ id, machine }: { id: string; machine: string }) =>
+        downloadPlugin(url, id, machine),
+      onSuccess: () => toast.success('Plugin ready on this machine.'),
+      onError: common.onError,
+    }),
     update: useMutation({
       mutationFn: ({ id, body }: { id: string; body: InstallPluginRequest }) =>
         updatePluginInstall(url, id, body),

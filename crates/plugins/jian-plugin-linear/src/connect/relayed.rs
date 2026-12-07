@@ -24,7 +24,7 @@ use serde_json::json;
 use sha2::{Digest, Sha256};
 use url::Url;
 
-use super::{Kept, NOT_STARTED, Sealed, keep, refused};
+use super::{Kept, NOT_STARTED, Sealed, Workspace, keep, refused};
 use crate::config::{Credentials, OAuthApp};
 use crate::ids::id as plain_id;
 use crate::oauth::{random, relay_provider};
@@ -98,7 +98,7 @@ pub(super) async fn finish(
     let tokens = exchanged
         .tokens
         .ok_or_else(|| refused("the relay gave no Linear token"))?;
-    let workspace = plain_id(&exchanged.external.id)
+    let workspace_id = plain_id(&exchanged.external.id)
         .ok_or_else(|| refused("the relay did not say which Linear workspace this is"))?
         .to_owned();
     let credentials = Credentials {
@@ -108,5 +108,14 @@ pub(super) async fn finish(
         expires_at: tokens.expires_at,
         ..Credentials::default()
     };
-    keep(ctx, kept, &credentials, Some(workspace)).await
+    keep(
+        ctx,
+        kept,
+        &credentials,
+        Some(Workspace {
+            id: workspace_id,
+            name: exchanged.external.label,
+        }),
+    )
+    .await
 }

@@ -226,6 +226,10 @@ const ROUTE_TESTS: &[(&str, &str)] = &[
     ),
     ("GET /v1/plugin-installs", MARKETPLACES_TEST),
     ("GET /v1/plugin-installs/{id}", MARKETPLACES_TEST),
+    (
+        "POST /v1/plugin-installs/{id}/machines/{machine}",
+        MARKETPLACES_TEST,
+    ),
     ("DELETE /v1/plugin-installs/{id}", MARKETPLACES_TEST),
     ("GET /v1/plugin-installs/{id}/update", MARKETPLACES_TEST),
     ("POST /v1/plugin-installs/{id}/update", MARKETPLACES_TEST),
@@ -357,6 +361,10 @@ const ROUTE_TESTS: &[(&str, &str)] = &[
     (
         "GET /v1/machines/connect",
         "a_worker_of_one_tenant_neither_gets_nor_answers_the_others_tasks",
+    ),
+    (
+        "GET /v1/machines/plugin-packages/{install}/{commit}",
+        "a_machine_can_read_only_its_workspaces_pinned_plugin_packages",
     ),
     (
         "GET /v1/ws",

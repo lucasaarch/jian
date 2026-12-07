@@ -1,12 +1,18 @@
 import type { AgentSummary } from '@jian/protocol';
+import { useQueryClient } from '@tanstack/react-query';
 import { House, Settings2, Shapes } from 'lucide-react';
-import { useEffect, useEffectEvent, useState } from 'react';
+import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from 'react';
+import { toast } from 'sonner';
+import { keys, messageOf } from '../hooks/threadKeys';
 import { useHostRuns } from '../hooks/useHostRuns';
 import { useNavigation } from '../hooks/useNavigation';
 import { useThisMachine } from '../hooks/useThisMachine';
 import { useActivity, useLiveThreads, useLooking, useNotices } from '../hooks/useThreads';
 import { contentPlace, whereOf } from '../lib/places';
 import { mac } from '../lib/platform';
+import { openHome } from '../platform/threadsApi';
+import { useChatStore } from '../stores/chatStore';
+import { useShellStore } from '../stores/shellStore';
 import { ArtifactStage } from './artifacts/ArtifactStage';
 import { ArtifactsPage } from './artifacts/ArtifactsPage';
 import { Button } from './Button';
@@ -24,6 +30,7 @@ import { SettingsContent } from './settings/Settings';
 import { SettingsNav } from './settings/SettingsNav';
 import { SkillsPage } from './settings/SkillsPage';
 import { HistoryButtons } from './shell/HistoryButtons';
+import { HistoryGestures } from './shell/HistoryGestures';
 import { Pages } from './shell/Pages';
 import { RailButton } from './shell/RailButton';
 import { Shell } from './shell/Shell';
@@ -47,8 +54,21 @@ export function AppShell({
   /** Making an agent takes the whole window. It is told where to come back to. */
   onCreateAgent: (place: string) => void;
 }) {
+  const client = useQueryClient();
   useLiveThreads(gatewayUrl);
   const navigation = useNavigation<string>(initialPlace ?? agents[0]?.id ?? '');
+  const inspectorByEntry = useRef(new Map<number, boolean>());
+  const inspectorEntry = useRef<number | null>(null);
+  useLayoutEffect(() => {
+    const previous = inspectorEntry.current;
+    const current = useShellStore.getState();
+    if (previous !== null) inspectorByEntry.current.set(previous, current.inspectorOpen);
+    const restored =
+      previous === null ? false : (inspectorByEntry.current.get(navigation.entryKey) ?? false);
+    inspectorEntry.current = navigation.entryKey;
+    if (current.inspectorOpen !== restored)
+      useShellStore.getState().set({ inspectorOpen: restored });
+  }, [navigation.entryKey]);
   useNotices(gatewayUrl, navigation.go);
   useHostRuns(gatewayUrl);
   const thisMachineId = useThisMachine(gatewayUrl);
@@ -81,6 +101,19 @@ export function AppShell({
   const [list, setList] = useState('artifacts');
   if (!(artifactsOpen && part) && list !== navigation.place) setList(navigation.place);
   const openArtifact = (id: string) => navigation.go(`artifacts/${id}`);
+  const startPluginExample = async (id: string, prompt: string) => {
+    try {
+      const home = await client.fetchQuery({
+        queryKey: keys.home(gatewayUrl, id),
+        queryFn: () => openHome(gatewayUrl, id),
+        staleTime: Number.POSITIVE_INFINITY,
+      });
+      useChatStore.getState().setDraft(home.id, prompt);
+      navigation.go(id);
+    } catch (error) {
+      toast.error(messageOf(error));
+    }
+  };
   const openSettings = useEffectEvent((event: KeyboardEvent) => {
     if (event.defaultPrevented || event.key !== ',' || !(mac ? event.metaKey : event.ctrlKey))
       return;
@@ -123,6 +156,10 @@ export function AppShell({
       return (
         <PluginsPage
           gatewayUrl={gatewayUrl}
+          agents={agents}
+          navigationEntryKey={navigation.entryKey}
+          thisMachineId={thisMachineId}
+          onStartExample={startPluginExample}
           plugin={part}
           onOpenPlugin={(id) => navigation.go(id ? `plugins/${id}` : 'plugins')}
         />
@@ -274,7 +311,16 @@ export function AppShell({
       {selected && looking ? (
         <ConversationBrowser gatewayUrl={gatewayUrl} agent={selected} threadId={openThreadId} />
       ) : null}
-      <Pages place={place}>{content()}</Pages>
+      <Pages place={place}>
+        <HistoryGestures
+          back={navigation.back}
+          forward={navigation.forward}
+          canBack={navigation.canBack}
+          canForward={navigation.canForward}
+        >
+          {content()}
+        </HistoryGestures>
+      </Pages>
     </Shell>
   );
 }

@@ -1,6 +1,7 @@
 import { ChevronRight } from 'lucide-react';
 import { type ReactNode, useId } from 'react';
 import { Button } from '../Button';
+import { GroupedRows } from '../GroupedRows';
 
 /** Settings that belong together. */
 export function Group({
@@ -24,9 +25,7 @@ export function Group({
         </h2>
         {note ? <p className="text-[13px] leading-relaxed text-muted">{note}</p> : null}
       </div>
-      <div className="grid min-w-0 grid-cols-1 divide-y divide-glass-edge overflow-hidden rounded-3xl border border-glass-edge bg-surface">
-        {children}
-      </div>
+      <GroupedRows>{children}</GroupedRows>
     </section>
   );
 }
@@ -59,12 +58,9 @@ export function Row({
 
 /** Things of one kind, one under the other. */
 export const Rows = ({ label, children }: { label: string; children: ReactNode }) => (
-  <section
-    aria-label={label}
-    className="grid min-w-0 grid-cols-1 divide-y divide-glass-edge overflow-hidden rounded-3xl border border-glass-edge bg-surface"
-  >
+  <GroupedRows as="section" aria-label={label}>
     {children}
-  </section>
+  </GroupedRows>
 );
 
 /** The name of a row, which opens what the row is about. */

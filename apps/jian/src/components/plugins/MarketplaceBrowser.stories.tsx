@@ -1,11 +1,7 @@
-import type {
-  InstalledPluginView,
-  MarketplaceView,
-  PluginPreview,
-  PluginUpdatePreview,
-} from '@jian/protocol';
+import type { InstalledPluginView, MarketplaceView, PluginPreview } from '@jian/protocol';
 import type { Meta, StoryObj } from '@storybook/react-vite';
 import { expect, fn, mocked, screen, userEvent, waitFor, within } from 'storybook/test';
+import { GatewayError } from '../../platform/gatewayApi';
 import * as api from '../../platform/marketplacesApi';
 import { closed, PageRoom } from '../../storybook/settings';
 import { MarketplaceBrowser } from './MarketplaceBrowser';
@@ -26,6 +22,7 @@ const marketplace: MarketplaceView = {
       name: 'research',
       description: 'Research helper',
       category: 'Research',
+      icon: null,
       installable: true,
       unavailableReason: null,
       installId: null,
@@ -52,7 +49,12 @@ const preview: PluginPreview = {
     skills: [
       {
         name: 'summarize',
-        files: [{ path: 'SKILL.md', text: 'Summarize trustworthy sources.' }],
+        files: [
+          {
+            path: 'SKILL.md',
+            text: '---\nname: summarize\ndescription: Skill metadata stays hidden.\n---\n\n# Summarize\n\nSummarize trustworthy sources.',
+          },
+        ],
         mentions: [],
         withoutCounterpart: [],
       },
@@ -118,11 +120,30 @@ const unsupportedPreview: PluginPreview = {
     ],
   },
 };
+const manySkillsPreview: PluginPreview = {
+  ...preview,
+  bundle: {
+    ...preview.bundle,
+    skills: Array.from({ length: 60 }, (_, index) => {
+      const name = `skill-${index + 1}`;
+      return {
+        ...preview.bundle.skills[0],
+        name,
+        files: [
+          {
+            path: 'SKILL.md',
+            text: `---\nname: ${name}\ndescription: Example skill ${index + 1}.\n---\nSkill preview.`,
+          },
+        ],
+      };
+    }),
+  },
+};
 const installed: InstalledPluginView = {
-  id: 'install-old',
+  id: 'install-fixture',
   name: 'research',
-  marketplaceId: null,
-  marketplaceName: 'Removed source',
+  marketplaceId: marketplace.id,
+  marketplaceName: marketplace.displayName ?? marketplace.name ?? 'Agent plugins',
   marketplaceRepo: repo,
   marketplaceRef: null,
   sourceRepo: repo,
@@ -134,22 +155,6 @@ const installed: InstalledPluginView = {
   updateAvailable: false,
   installedAt: '2026-12-01T00:00:00Z',
   updatedAt: '2026-12-01T00:00:00Z',
-};
-const updateInstalled = { ...installed, marketplaceId: marketplace.id, updateAvailable: true };
-const updatePreview: PluginUpdatePreview = {
-  plugin: updateInstalled,
-  marketplaceCommit: 'f'.repeat(40),
-  sourceRepo: repo,
-  sourceCommit: 'f'.repeat(40),
-  bundle: { ...preview.bundle, hash: 'f'.repeat(64) },
-  unchanged: false,
-  skillsAdded: ['cite'],
-  skillsRemoved: [],
-  skillsChanged: [],
-  serversAdded: [],
-  serversRemoved: [],
-  serversChanged: [],
-  fieldsAsked: [],
 };
 
 const meta = {
@@ -167,13 +172,9 @@ const meta = {
     gateways += 1;
     args.url = `http://marketplaces-${gateways}.test`;
     mocked(api.listMarketplaces).mockResolvedValue({ available: true, items: [marketplace] });
-    mocked(api.listPluginInstalls).mockResolvedValue({ items: [] });
     mocked(api.previewMarketplacePlugin).mockResolvedValue(preview);
     mocked(api.addMarketplace).mockResolvedValue(marketplace);
-    mocked(api.refreshMarketplace).mockReset().mockResolvedValue(marketplace);
-    mocked(api.removeMarketplace).mockReset().mockResolvedValue(null);
     mocked(api.installMarketplacePlugin).mockReset().mockResolvedValue(installed);
-    mocked(api.uninstallPlugin).mockReset().mockResolvedValue(null);
     return closed();
   },
 } satisfies Meta<typeof MarketplaceBrowser>;
@@ -199,6 +200,43 @@ export const InspectPlugin: Story = {
     await waitFor(() => expect(screen.getByText('Skill: summarize')).toBeVisible());
     await userEvent.click(screen.getByRole('button', { name: 'Install plugin' }));
     await expect(api.installMarketplacePlugin).toHaveBeenCalled();
+  },
+};
+
+export const SkillPreviewOpensInInspector: Story = {
+  play: async () => {
+    await userEvent.click(await screen.findByRole('button', { name: /Research helper/ }));
+    await userEvent.click(await screen.findByRole('button', { name: /Summarize/ }));
+    const inspector = screen.getByRole('complementary', { name: 'Inspector' });
+    await expect(inspector).toBeVisible();
+    await expect(inspector.querySelector('[aria-hidden="true"]')).not.toBeNull();
+    await expect(within(inspector).getByRole('heading', { name: 'Summarize' })).toBeVisible();
+    await expect(
+      within(inspector).queryByText('Skill metadata stays hidden.'),
+    ).not.toBeInTheDocument();
+    await expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  },
+};
+
+export const ManySkillsArePaginated: Story = {
+  beforeEach: () => {
+    mocked(api.previewMarketplacePlugin).mockResolvedValue(manySkillsPreview);
+  },
+  play: async () => {
+    await userEvent.click(await screen.findByRole('button', { name: /Research helper/ }));
+    await expect(await screen.findByText('Skill 25')).toBeVisible();
+    await expect(screen.queryByText('Skill 26')).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'View 25 more skills' }));
+    await expect(await screen.findByText('Skill 26')).toBeVisible();
+  },
+};
+
+export const MarketplaceEntriesAreGroupedBySource: Story = {
+  play: async () => {
+    const group = await screen.findByRole('region', { name: 'Agent plugins' });
+    await expect(within(group).getByRole('button', { name: /Research helper/ })).toBeVisible();
+    await expect(screen.queryByRole('button', { name: /Refresh/ })).not.toBeInTheDocument();
+    await expect(screen.queryByRole('button', { name: /Remove/ })).not.toBeInTheDocument();
   },
 };
 
@@ -297,50 +335,6 @@ export const UnsupportedPluginCannotInstall: Story = {
   },
 };
 
-export const UninstallWithoutMarketplace: Story = {
-  beforeEach: () => {
-    mocked(api.listPluginInstalls).mockResolvedValue({ items: [installed] });
-    mocked(api.getPluginInstall).mockResolvedValue({ plugin: installed, bundle: preview.bundle });
-    mocked(api.uninstallPlugin).mockResolvedValue(null);
-  },
-  play: async () => {
-    const installedList = await screen.findByRole('region', {
-      name: 'Installed from marketplaces',
-    });
-    await userEvent.click(within(installedList).getByRole('button', { name: /Research/ }));
-    await waitFor(() => expect(screen.getByText(/Pinned to d{12}.*Removed source/)).toBeVisible());
-    await userEvent.click(screen.getByRole('button', { name: 'Uninstall' }));
-    const confirmation = await screen.findByRole('dialog', { name: 'Uninstall plugin?' });
-    await userEvent.click(within(confirmation).getByRole('button', { name: 'Uninstall' }));
-    await expect(api.uninstallPlugin).toHaveBeenCalledWith(expect.any(String), 'install-old');
-  },
-};
-
-export const UpdateShowsDiffBeforeApplying: Story = {
-  beforeEach: () => {
-    mocked(api.listPluginInstalls).mockResolvedValue({ items: [updateInstalled] });
-    mocked(api.getPluginInstall).mockResolvedValue({
-      plugin: updateInstalled,
-      bundle: preview.bundle,
-    });
-    mocked(api.previewPluginUpdate).mockResolvedValue(updatePreview);
-    mocked(api.updatePluginInstall).mockResolvedValue(installed);
-  },
-  play: async ({ args }) => {
-    const installedList = await screen.findByRole('region', {
-      name: 'Installed from marketplaces',
-    });
-    await userEvent.click(within(installedList).getByRole('button', { name: /Research/ }));
-    await waitFor(() => expect(screen.getByText(/Added skills: cite/)).toBeVisible());
-    await userEvent.click(screen.getByRole('button', { name: 'Update plugin' }));
-    await expect(api.updatePluginInstall).toHaveBeenCalledWith(
-      args.url,
-      updateInstalled.id,
-      expect.objectContaining({ expectedHash: updatePreview.bundle.hash }),
-    );
-  },
-};
-
 export const NoCloudRelay: Story = {
   beforeEach: () => {
     mocked(api.listMarketplaces).mockResolvedValue({ available: false, items: [] });
@@ -357,9 +351,27 @@ export const MarketplaceLoadFailure: Story = {
     mocked(api.listMarketplaces).mockRejectedValue(new Error('Cloud is unavailable.'));
   },
   play: async () => {
-    await expect(await screen.findByRole('alert')).toHaveTextContent('Cloud is unavailable.');
-    await userEvent.click(screen.getByRole('button', { name: 'Retry marketplaces' }));
-    await expect(api.listMarketplaces).toHaveBeenCalledTimes(2);
+    await expect(
+      await screen.findByText('Could not load marketplaces. Check the gateway and try again.'),
+    ).toBeVisible();
+    await userEvent.click(screen.getByRole('button', { name: 'Retry' }));
+    await waitFor(() => expect(api.listMarketplaces).toHaveBeenCalledTimes(2));
+  },
+};
+
+export const MarketplaceLoadNeedsGatewayUpdate: Story = {
+  beforeEach: () => {
+    mocked(api.listMarketplaces).mockRejectedValue(
+      new GatewayError('The gateway returned HTTP 404.', 404),
+    );
+  },
+  play: async () => {
+    await expect(
+      await screen.findByText('This gateway may need an update to show marketplace plugins.'),
+    ).toBeVisible();
+    await expect(screen.queryByText('The gateway returned HTTP 404.')).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Retry' }));
+    await waitFor(() => expect(api.listMarketplaces).toHaveBeenCalledTimes(2));
   },
 };
 
@@ -375,25 +387,5 @@ export const AddMarketplaceFailure: Story = {
     );
     await userEvent.click(screen.getByRole('button', { name: 'Add' }));
     await expect(await screen.findByRole('alert')).toHaveTextContent('Repository was not found.');
-  },
-};
-
-export const RefreshFailureKeepsEntriesAndRemovalAsks: Story = {
-  beforeEach: () => {
-    mocked(api.refreshMarketplace).mockRejectedValue(new Error('Refresh failed.'));
-  },
-  play: async () => {
-    const row = await screen.findByRole('button', { name: /Research helper/ });
-    await userEvent.click(screen.getByRole('button', { name: `Refresh ${repo}` }));
-    await expect(api.refreshMarketplace).toHaveBeenCalledWith(expect.any(String), marketplace.id);
-    await expect(row).toBeInTheDocument();
-    await userEvent.click(screen.getByRole('button', { name: `Remove ${repo}` }));
-    const confirmation = await screen.findByRole('dialog', { name: 'Remove marketplace?' });
-    await userEvent.click(within(confirmation).getByRole('button', { name: 'Cancel' }));
-    await expect(api.removeMarketplace).not.toHaveBeenCalled();
-    await userEvent.click(screen.getByRole('button', { name: `Remove ${repo}` }));
-    const again = await screen.findByRole('dialog', { name: 'Remove marketplace?' });
-    await userEvent.click(within(again).getByRole('button', { name: 'Remove marketplace' }));
-    await expect(api.removeMarketplace).toHaveBeenCalledWith(expect.any(String), marketplace.id);
   },
 };

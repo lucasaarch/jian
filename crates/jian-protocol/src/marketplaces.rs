@@ -32,6 +32,8 @@ pub struct MarketplaceEntryView {
     pub description: Option<String>,
     /// Its category, when the marketplace gives one.
     pub category: Option<String>,
+    /// Its listing icon, when the marketplace gives a public GitHub raw URL.
+    pub icon: Option<String>,
     /// Whether its files can be read (a GitHub source). Whether it brings anything Jian can use
     /// is the preview's `installable`.
     pub installable: bool,
@@ -287,6 +289,12 @@ pub struct InstallPluginRequest {
     /// The bundle hash the owner was shown; another one (the marketplace changed meanwhile) is
     /// refused with 409 `changed`, so what is installed is what was read.
     pub expected_hash: Option<String>,
+    /// The source commit visible when the owner chose to install or update.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub expected_source_commit: Option<String>,
+    /// The desktop worker to prepare immediately when the installation is saved.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub machine_id: Option<String>,
 }
 
 /// An installed plugin's server.

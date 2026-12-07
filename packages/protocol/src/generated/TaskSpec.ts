@@ -2,10 +2,11 @@
 import type { BrowserTask } from "./BrowserTask";
 import type { ComputerTask } from "./ComputerTask";
 import type { FilesOp } from "./FilesOp";
+import type { PluginPackageTask } from "./PluginPackageTask";
 import type { ShellTask } from "./ShellTask";
 import type { UpdateTask } from "./UpdateTask";
 
 /**
  * The kind of work a [`Task`] asks for; each kind needs the matching capability.
  */
-export type TaskSpec = { "kind": "shell" } & ShellTask | { "kind": "files" } & FilesOp | { "kind": "computer" } & ComputerTask | { "kind": "update" } & UpdateTask | { "kind": "browser" } & BrowserTask;
+export type TaskSpec = { "kind": "shell" } & ShellTask | { "kind": "files" } & FilesOp | { "kind": "computer" } & ComputerTask | { "kind": "update" } & UpdateTask | { "kind": "browser" } & BrowserTask | { "kind": "pluginPackage" } & PluginPackageTask;

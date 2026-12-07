@@ -17,6 +17,10 @@ description: string | null,
  */
 category: string | null, 
 /**
+ * Its listing icon, when the marketplace gives a public GitHub raw URL.
+ */
+icon: string | null, 
+/**
  * Whether its files can be read (a GitHub source). Whether it brings anything Jian can use
  * is the preview's `installable`.
  */

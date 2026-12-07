@@ -112,6 +112,10 @@ pub(crate) fn routes() -> Router<AppState> {
         )
         .route("/v1/plugin-installs", routing::get(installs::list))
         .route(
+            "/v1/plugin-installs/{id}/machines/{machine}",
+            routing::post(installs::download),
+        )
+        .route(
             "/v1/plugin-installs/{id}",
             routing::get(installs::get).delete(installs::uninstall),
         )

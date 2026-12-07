@@ -42,6 +42,7 @@ pub struct MachineSlot {
     jobs: Mutex<Vec<Job>>,
     /// Pictures a tool of this step took, for the model: a result holds none.
     seen: Mutex<Vec<Part>>,
+    ready_plugins: Vec<jian_store::PluginInstallId>,
 }
 
 /// The machine time of this job that counts toward the month's machine minutes: only the gateway's
@@ -80,7 +81,19 @@ impl MachineSlot {
             versions: Mutex::default(),
             jobs: Mutex::default(),
             seen: Mutex::default(),
+            ready_plugins: Vec::new(),
         }
+    }
+
+    /// Attach the marketplace installations confirmed by the machine chosen for this run.
+    pub fn with_ready_plugins(mut self, ready: Vec<jian_store::PluginInstallId>) -> Self {
+        self.ready_plugins = ready;
+        self
+    }
+
+    /// Marketplace installations the machine has prepared for this run.
+    pub fn ready_plugins(&self) -> &[jian_store::PluginInstallId] {
+        &self.ready_plugins
     }
 
     /// Shows the model a picture of the screen, in base64, after what the calls of the step return.
@@ -170,6 +183,12 @@ impl MachineSlot {
     /// Moves the run, and its conversation, to the place `id`. What was read and what was started
     /// on the other is not here.
     pub(crate) async fn use_place(&self, id: &str) -> Result<(), ExecError> {
+        if !self.ready_plugins.is_empty() {
+            return Err(ExecError::Unavailable(
+                "choose the other machine before starting a new run with marketplace plugins"
+                    .to_owned(),
+            ));
+        }
         self.executor.use_place(&self.scope, id).await?;
         *self.machine.lock().await = None;
         if let Ok(mut clock) = self.clock.lock()

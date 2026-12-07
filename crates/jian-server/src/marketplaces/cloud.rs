@@ -8,7 +8,8 @@
 use std::time::Duration;
 
 use jian_plugin_formats::{
-    CloudError, CloudErrorCode, Limits, MarketplaceSnapshot, PluginSnapshot, validate,
+    CloudError, CloudErrorCode, Limits, MarketplaceSnapshot, PluginPackage, PluginSnapshot,
+    validate,
 };
 
 /// The public Cloud, when `JIAN_CLOUD_URL` does not name another.
@@ -21,6 +22,9 @@ const CLOUD_TIMEOUT: Duration = Duration::from_secs(60);
 /// The most a Cloud answer may hold: the largest bundle [`Limits::DEFAULT`] allows, and room for
 /// its JSON.
 const MAX_ANSWER_BYTES: usize = 16 << 20;
+/// Base64 expands the files and the JSON includes their paths.
+const MAX_PACKAGE_ANSWER_BYTES: usize = 24 << 20;
+const PACKAGE_PATH: &str = "/api/plugin-marketplaces/package";
 
 /// Where the Jian Cloud is. Marketplace requests carry the caller's active Cloud session.
 #[derive(Clone)]
@@ -150,9 +154,14 @@ impl Cloud<'_> {
             .await
             .map_err(unreachable)?;
         let status = response.status();
+        let limit = if path == PACKAGE_PATH {
+            MAX_PACKAGE_ANSWER_BYTES
+        } else {
+            MAX_ANSWER_BYTES
+        };
         let mut body = Vec::new();
         while let Some(chunk) = response.chunk().await.map_err(unreachable)? {
-            if body.len() + chunk.len() > MAX_ANSWER_BYTES {
+            if body.len() + chunk.len() > limit {
                 return Err(CloudFailure::Unreachable(
                     "its answer is larger than a plugin may be".to_owned(),
                 ));
@@ -170,6 +179,25 @@ impl Cloud<'_> {
             }),
             Err(_) => Err(CloudFailure::Unreachable(format!("it answered {status}"))),
         }
+    }
+
+    /// The complete regular files at the source commit already resolved for this install.
+    pub(super) async fn package(
+        &self,
+        session: &str,
+        snapshot: &PluginSnapshot,
+    ) -> Result<PluginPackage, CloudFailure> {
+        self.get(
+            session,
+            PACKAGE_PATH,
+            &[
+                ("repo", &snapshot.marketplace_repo),
+                ("commit", &snapshot.marketplace_commit),
+                ("name", &snapshot.entry),
+                ("source_commit", &snapshot.source_commit),
+            ],
+        )
+        .await
     }
 
     /// A marketplace at the head of `reference` (the default branch when `None`).

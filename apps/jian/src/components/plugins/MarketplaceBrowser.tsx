@@ -1,87 +1,120 @@
 import type { InstallPluginRequest, MarketplaceView, ServerAuthChoice } from '@jian/protocol';
-import { ExternalLink, RefreshCw, Trash2 } from 'lucide-react';
+import { ChevronRight, ExternalLink, LoaderCircle } from 'lucide-react';
 import { useEffect, useState } from 'react';
+import { toast } from 'sonner';
 import { messageOf } from '../../hooks/threadKeys';
 import {
   useMarketplaceActions,
   useMarketplacePlugin,
   useMarketplaces,
-  usePluginInstall,
-  usePluginInstalls,
-  usePluginUpdatePreview,
 } from '../../hooks/useMarketplaces';
+import { GatewayError } from '../../platform/gatewayApi';
 import { Button } from '../Button';
-import { ConfirmDialog } from '../ConfirmDialog';
 import { Dialog } from '../Dialog';
 import { InputField } from '../InputField';
 import { OverlayActions } from '../Overlay';
+import { Page } from '../Page';
+import { SearchField } from '../SearchField';
+import { Select } from '../Select';
 import type { Flow } from '../settings/McpFlow';
+import { ToolbarItem } from '../shell/slots';
+import { MarketplacePluginPage } from './MarketplacePluginPage';
 import { PluginMark } from './PluginMark';
-import { PluginRow, PluginRows } from './PluginRow';
+import { PluginRow, PluginRows, RowBadge } from './PluginRow';
+
+const MARKETPLACE_PREVIEW_LIMIT = 6;
+const orderEntries = (entries: MarketplaceView['entries']) =>
+  [...entries].sort((left, right) => Number(right.installable) - Number(left.installable));
 
 export function MarketplaceBrowser({
   url,
-  openInstallId,
-  onOpenInstall,
   flow,
+  adding: addingProp,
+  onAddingChange,
+  showContent = true,
+  query = '',
+  category = 'all',
+  marketplaceId,
+  pluginName,
+  navigationEntryKey,
+  thisMachineId,
+  onOpenMarketplace,
+  onOpenMarketplacePlugin,
+  onBack,
+  onBackMarketplace,
+  onQueryChange,
+  onCategoryChange,
 }: {
   url: string;
-  openInstallId?: string | null;
-  onOpenInstall?: (id: string | null) => void;
   flow?: Flow;
+  adding?: boolean;
+  onAddingChange?: (open: boolean) => void;
+  showContent?: boolean;
+  query?: string;
+  category?: string;
+  marketplaceId?: string | null;
+  pluginName?: string | null;
+  navigationEntryKey?: number;
+  thisMachineId?: string | null;
+  onOpenMarketplace?: (id: string) => void;
+  onOpenMarketplacePlugin?: (marketplaceId: string, pluginName: string) => void;
+  onBack?: () => void;
+  onBackMarketplace?: () => void;
+  onQueryChange?: (value: string) => void;
+  onCategoryChange?: (value: string) => void;
 }) {
   const marketplaces = useMarketplaces(url);
   const actions = useMarketplaceActions(url);
-  const installs = usePluginInstalls(url);
-  const [adding, setAdding] = useState(false);
+  useEffect(() => {
+    if (!marketplaces.error) return;
+    const message =
+      marketplaces.error instanceof GatewayError && marketplaces.error.status === 404
+        ? 'This gateway may need an update to show marketplace plugins.'
+        : 'Could not load marketplaces. Check the gateway and try again.';
+    toast.error(message, {
+      action: { label: 'Retry', onClick: () => void marketplaces.refetch() },
+    });
+  }, [marketplaces.error, marketplaces.refetch]);
+  const [localAdding, setLocalAdding] = useState(false);
+  const [localQuery, setLocalQuery] = useState(query);
+  const [localCategory, setLocalCategory] = useState(category);
+  const pageQuery = onQueryChange ? query : localQuery;
+  const pageCategory = onCategoryChange ? category : localCategory;
+  const changePageQuery = onQueryChange ?? setLocalQuery;
+  const changePageCategory = onCategoryChange ?? setLocalCategory;
+  const adding = addingProp ?? localAdding;
+  const setAdding = onAddingChange ?? setLocalAdding;
   const [repo, setRepo] = useState('');
-  const [removeMarketplaceId, setRemoveMarketplaceId] = useState<string | null>(null);
-  const [confirmUninstall, setConfirmUninstall] = useState(false);
-  const [selected, setSelected] = useState<{ marketplace: MarketplaceView; name: string } | null>(
-    null,
-  );
-  const [selectedInstall, setSelectedInstall] = useState<string | null>(null);
-  useEffect(() => setSelectedInstall(openInstallId ?? null), [openInstallId]);
-  const installDetail = usePluginInstall(url, selectedInstall);
-  const updatePreview = usePluginUpdatePreview(
-    url,
-    installDetail.data?.plugin.updateAvailable ? selectedInstall : null,
-  );
-  const preview = useMarketplacePlugin(
-    url,
-    selected?.marketplace.id ?? null,
-    selected?.name ?? null,
-  );
+  const [selected, setSelected] = useState<{
+    marketplace: MarketplaceView;
+    name: string;
+    icon: string | null;
+    category: string | null;
+  } | null>(null);
+  const activeMarketplaceId = pluginName
+    ? (marketplaceId ?? null)
+    : (selected?.marketplace.id ?? null);
+  const activePluginName = pluginName ?? selected?.name ?? null;
+  const preview = useMarketplacePlugin(url, activeMarketplaceId, activePluginName);
   const [values, setValues] = useState<Record<string, Record<string, string>>>({});
   const [authChoices, setAuthChoices] = useState<Record<string, ServerAuthChoice>>({});
-  const closeInstalled = () => {
-    setSelectedInstall(null);
-    onOpenInstall?.(null);
-  };
   const install = (expectedHash: string) => {
-    if (!selected) return;
-    const body: InstallPluginRequest = { expectedHash, values, auth: authChoices };
+    if (!activeMarketplaceId || !activePluginName) return;
+    const body: InstallPluginRequest = {
+      expectedHash,
+      expectedSourceCommit: preview.data?.sourceCommit ?? null,
+      machineId: thisMachineId ?? null,
+      values,
+      auth: authChoices,
+    };
     actions.install.mutate(
-      { marketplaceId: selected.marketplace.id, name: selected.name, body },
+      { marketplaceId: activeMarketplaceId, name: activePluginName, body },
       {
         onSuccess: (installed) => {
-          setSelected(null);
-          const pending = installed.servers.find(({ needsSignIn }) => needsSignIn);
-          if (pending) flow?.signIn(pending.accountId, pending.server);
-        },
-      },
-    );
-  };
-  const update = () => {
-    if (!selectedInstall || !updatePreview.data) return;
-    actions.update.mutate(
-      {
-        id: selectedInstall,
-        body: { expectedHash: updatePreview.data.bundle.hash, values, auth: authChoices },
-      },
-      {
-        onSuccess: (installed) => {
-          closeInstalled();
+          toast.success(
+            `${preview.data?.bundle.display.displayName ?? activePluginName} installed.`,
+          );
+          if (!pluginName) setSelected(null);
           const pending = installed.servers.find(({ needsSignIn }) => needsSignIn);
           if (pending) flow?.signIn(pending.accountId, pending.server);
         },
@@ -97,139 +130,271 @@ export function MarketplaceBrowser({
       return Boolean((values[server.name]?.[field.key] ?? field.default ?? '').trim());
     }),
   );
-  const updateReady = (updatePreview.data?.fieldsAsked ?? []).every(({ server, field }) => {
-    const auth = updatePreview.data?.bundle.servers.find((one) => one.name === server)?.auth;
-    const oauth =
-      auth?.type === 'oauth' ||
-      (auth?.type === 'mixed' && (authChoices[server] ?? 'oauth') === 'oauth');
-    if (oauth && field.key === 'api_key') return true;
-    return Boolean((values[server]?.[field.key] ?? field.default ?? '').trim());
+  const needle = query.trim().toLowerCase();
+  const matches = (...values: (string | null | undefined)[]) =>
+    values.join(' ').toLowerCase().includes(needle);
+  const personalMarketplaces = marketplaces.data?.items ?? [];
+  const detailMarketplace = personalMarketplaces.find(({ id }) => id === marketplaceId);
+  const marketplaceCategoryOptions = [
+    { value: 'all', label: 'All categories' },
+    ...Array.from(
+      new Set(
+        (detailMarketplace?.entries ?? [])
+          .map(({ category: value }) => value)
+          .filter((value): value is string => Boolean(value)),
+      ),
+    )
+      .sort((left, right) => left.localeCompare(right))
+      .map((value) => ({
+        value,
+        label: value.charAt(0).toLocaleUpperCase('en-US') + value.slice(1),
+      })),
+  ];
+  const marketplaceNeedle = pageQuery.trim().toLowerCase();
+  const marketplaceEntries = orderEntries(
+    (detailMarketplace?.entries ?? []).filter(
+      (entry) =>
+        (marketplaceNeedle.length === 0 ||
+          `${entry.name} ${entry.description ?? ''} ${entry.category ?? ''}`
+            .toLowerCase()
+            .includes(marketplaceNeedle)) &&
+        (pageCategory === 'all' || entry.category === pageCategory),
+    ),
+  );
+  const shownGroups = personalMarketplaces.flatMap((marketplace) => {
+    const sourceMatches = matches(marketplace.displayName, marketplace.name, marketplace.repo);
+    const entries = orderEntries(
+      marketplace.entries.filter(
+        (entry) =>
+          (sourceMatches || matches(entry.name, entry.description, entry.category)) &&
+          (category === 'all' || entry.category === category),
+      ),
+    );
+    return entries.length > 0 ? [{ marketplace, entries }] : [];
   });
+  const entryRows = (marketplace: MarketplaceView, entries: MarketplaceView['entries']) =>
+    entries.map((entry) => (
+      <PluginRow
+        key={entry.name}
+        mark={entry.name}
+        iconUrl={entry.icon}
+        name={entry.name}
+        description={entry.description?.trim() || 'No description'}
+        byline={entry.category ? `Plugin · ${entry.category}` : 'Plugin'}
+        native={false}
+        marketplace
+        badge={
+          !entry.installable ? (
+            <RowBadge tone="quiet">Unsupported</RowBadge>
+          ) : entry.installId ? (
+            <span className="text-xs text-muted">Installed</span>
+          ) : null
+        }
+        category={entry.category}
+        onOpen={() => {
+          if (onOpenMarketplacePlugin) onOpenMarketplacePlugin(marketplace.id, entry.name);
+          else
+            setSelected({
+              marketplace,
+              name: entry.name,
+              icon: entry.icon,
+              category: entry.category,
+            });
+        }}
+      />
+    ));
   return (
     <>
-      <section className="grid gap-3">
-        {marketplaces.error ? (
-          <div role="alert" className="grid gap-2 rounded-xl border border-bad/25 p-3">
-            <p className="text-sm text-bad">{messageOf(marketplaces.error)}</p>
-            <Button type="button" size="sm" onClick={() => void marketplaces.refetch()}>
-              Retry marketplaces
-            </Button>
-          </div>
-        ) : null}
-        {installs.error ? (
-          <div role="alert" className="grid gap-2 rounded-xl border border-bad/25 p-3">
-            <p className="text-sm text-bad">{messageOf(installs.error)}</p>
-            <Button type="button" size="sm" onClick={() => void installs.refetch()}>
-              Retry installed plugins
-            </Button>
-          </div>
-        ) : null}
-        {installs.data?.items.length ? (
-          <PluginRows label="Installed from marketplaces">
-            {installs.data.items.map((plugin) => (
-              <PluginRow
-                key={plugin.id}
-                mark="marketplace"
-                name={plugin.display.displayName ?? plugin.name}
-                description={plugin.display.description ?? plugin.marketplaceRepo}
-                byline={plugin.marketplaceName}
-                badge={
-                  plugin.updateAvailable ? (
-                    <span className="text-xs text-muted">Update available</span>
-                  ) : null
-                }
-                onOpen={() => {
-                  setSelectedInstall(plugin.id);
-                  onOpenInstall?.(plugin.id);
-                }}
-              />
-            ))}
-          </PluginRows>
-        ) : null}
-        {marketplaces.data?.available ? (
-          <header className="flex items-center justify-between">
-            <h2 className="text-sm font-medium">Marketplaces</h2>
-            <Button type="button" size="sm" onClick={() => setAdding(true)}>
-              Add marketplace
-            </Button>
-          </header>
-        ) : marketplaces.data ? (
-          <div className="grid gap-1">
-            <h2 className="text-sm font-medium">Marketplaces</h2>
-            <p className="text-sm text-muted">
-              Sign in to a Jian Cloud account to browse marketplaces. You can still add MCP servers.
-            </p>
-          </div>
-        ) : null}
-        {marketplaces.data?.items.map((marketplace) => (
-          <div key={marketplace.id} className="grid gap-2 rounded-2xl border border-glass-edge p-3">
-            <div className="flex items-center justify-between gap-3">
-              <div className="min-w-0">
-                <h3 className="truncate text-sm font-medium">
-                  {marketplace.displayName ?? marketplace.name ?? marketplace.repo}
-                </h3>
-                <p className="truncate text-xs text-muted">
-                  {marketplace.repo}
-                  {marketplace.reference ? ` @ ${marketplace.reference}` : ''}
-                </p>
-              </div>
-              <div className="flex shrink-0 gap-1">
-                <Button
+      {showContent ? (
+        pluginName ? (
+          <MarketplacePluginPage
+            key={`${navigationEntryKey ?? 'local'}:${marketplaceId ?? ''}:${pluginName}`}
+            marketplace={detailMarketplace}
+            navigationEntryKey={navigationEntryKey}
+            pluginName={pluginName}
+            icon={detailMarketplace?.entries.find(({ name }) => name === pluginName)?.icon}
+            category={detailMarketplace?.entries.find(({ name }) => name === pluginName)?.category}
+            preview={preview.data}
+            loading={preview.isPending}
+            previewError={preview.error}
+            installError={actions.install.error}
+            installing={actions.install.isPending}
+            installReady={installReady}
+            values={values}
+            authChoices={authChoices}
+            onChangeValue={(server, field, value) =>
+              setValues((current) => ({
+                ...current,
+                [server]: { ...current[server], [field]: value },
+              }))
+            }
+            onChangeAuth={(server, choice) =>
+              setAuthChoices((current) => ({ ...current, [server]: choice }))
+            }
+            onInstall={install}
+            download={
+              thisMachineId && preview.data?.installId
+                ? {
+                    busy: actions.download.isPending,
+                    start: () => {
+                      const id = preview.data?.installId;
+                      if (id) actions.download.mutate({ id, machine: thisMachineId });
+                    },
+                  }
+                : undefined
+            }
+            onRetry={() => void preview.refetch()}
+            onReload={() => {
+              actions.install.reset();
+              void preview.refetch();
+            }}
+            onBack={onBack}
+            onBackMarketplace={onBackMarketplace}
+          />
+        ) : marketplaceId ? (
+          <>
+            <ToolbarItem placement="start">
+              <nav aria-label="Breadcrumb" className="flex min-w-0 items-center gap-2 text-[13px]">
+                <button
                   type="button"
-                  size="sm"
-                  variant="ghost"
-                  aria-label={`Refresh ${marketplace.repo}`}
-                  onClick={() => actions.refresh.mutate(marketplace.id)}
+                  onClick={onBack}
+                  className="truncate text-muted transition-colors hover:text-ink focus-visible:outline-2 focus-visible:outline-accent"
                 >
-                  <RefreshCw size={14} />
-                </Button>
-                <Button
-                  type="button"
-                  size="sm"
-                  variant="ghost"
-                  aria-label={`Remove ${marketplace.repo}`}
-                  onClick={() => setRemoveMarketplaceId(marketplace.id)}
-                >
-                  <Trash2 size={14} />
-                </Button>
-              </div>
-            </div>
-            {marketplace.lastError ? (
-              <p role="alert" className="text-xs text-bad">
-                {marketplace.lastError}
+                  Plugins
+                </button>
+                <ChevronRight size={14} aria-hidden="true" className="shrink-0 text-muted" />
+                <span aria-current="page" className="truncate text-ink">
+                  {detailMarketplace?.displayName ?? detailMarketplace?.name ?? 'Marketplace'}
+                </span>
+              </nav>
+            </ToolbarItem>
+            <Page
+              title={detailMarketplace?.displayName ?? detailMarketplace?.name ?? 'Marketplace'}
+              intro={
+                detailMarketplace ? (
+                  <a
+                    className="inline-flex min-w-0 items-center gap-1 text-muted transition-colors hover:text-ink"
+                    href={`https://github.com/${detailMarketplace.repo}`}
+                    target="_blank"
+                    rel="noreferrer"
+                  >
+                    <span className="truncate">{detailMarketplace.repo}</span>
+                    <ExternalLink size={12} className="shrink-0" />
+                  </a>
+                ) : undefined
+              }
+              toolbar={
+                <div className="flex w-full min-w-0 items-center gap-2">
+                  <SearchField
+                    label="Search marketplace plugins"
+                    value={pageQuery}
+                    onChange={changePageQuery}
+                  />
+                  <Select
+                    label="Filter by category"
+                    value={pageCategory}
+                    options={marketplaceCategoryOptions}
+                    onChange={changePageCategory}
+                  />
+                </div>
+              }
+            >
+              {detailMarketplace ? (
+                <div className="grid gap-3">
+                  {detailMarketplace.lastError ? (
+                    <p role="alert" className="text-xs text-bad">
+                      {detailMarketplace.lastError}
+                    </p>
+                  ) : null}
+                  <PluginRows label="Plugins">
+                    {entryRows(detailMarketplace, marketplaceEntries)}
+                  </PluginRows>
+                  {marketplaceEntries.length === 0 ? (
+                    <p className="text-sm text-muted">No plugins match these filters.</p>
+                  ) : null}
+                </div>
+              ) : marketplaces.isPending ? (
+                <p className="text-sm text-muted">Loading marketplace…</p>
+              ) : (
+                <p className="text-sm text-muted">Marketplace not found.</p>
+              )}
+            </Page>
+          </>
+        ) : (
+          <section className="grid gap-8">
+            {marketplaces.data && !marketplaces.data.available ? (
+              <p className="text-sm text-muted">
+                Sign in to a Jian Cloud account to browse marketplaces.
               </p>
             ) : null}
-            <PluginRows label="Plugins">
-              {marketplace.entries.map((entry) => (
-                <PluginRow
-                  key={entry.name}
-                  mark="marketplace"
-                  name={entry.name}
-                  description={entry.description ?? entry.unavailableReason ?? ''}
-                  byline={entry.category ?? undefined}
-                  badge={
-                    entry.installId ? (
-                      <span className="text-xs text-muted">
-                        {entry.updateAvailable ? 'Update available' : 'Installed'}
+            {shownGroups.map(({ marketplace, entries }) => {
+              const visibleEntries = entries.slice(0, MARKETPLACE_PREVIEW_LIMIT);
+              const remainingEntries = entries.slice(MARKETPLACE_PREVIEW_LIMIT);
+              const marketplaceName =
+                marketplace.displayName ?? marketplace.name ?? marketplace.repo;
+              return (
+                <section key={marketplace.id} className="grid gap-2">
+                  {marketplace.lastError ? (
+                    <p role="alert" className="text-xs text-bad">
+                      {marketplace.lastError}
+                    </p>
+                  ) : null}
+                  <PluginRows label={marketplaceName}>
+                    {entryRows(marketplace, visibleEntries)}
+                  </PluginRows>
+                  {remainingEntries.length > 0 ? (
+                    <button
+                      type="button"
+                      onClick={() => onOpenMarketplace?.(marketplace.id)}
+                      className="flex w-fit items-center gap-3 rounded-lg py-2 text-sm text-muted transition-colors hover:text-ink focus-visible:outline-2 focus-visible:outline-accent"
+                      aria-label={`View all ${entries.length} plugins in ${marketplaceName}`}
+                    >
+                      <span className="flex items-center pl-1">
+                        {remainingEntries.slice(0, 3).map((entry, index) => (
+                          <span
+                            key={entry.name}
+                            className={`relative ${index === 0 ? 'z-30' : index === 1 ? '-ml-3 z-20' : '-ml-3 z-10'}`}
+                          >
+                            <PluginMark
+                              id={entry.name}
+                              iconUrl={entry.icon}
+                              category={entry.category}
+                              size={16}
+                              opaque
+                            />
+                          </span>
+                        ))}
                       </span>
-                    ) : null
-                  }
-                  onOpen={() => setSelected({ marketplace, name: entry.name })}
-                />
-              ))}
-            </PluginRows>
-          </div>
-        ))}
-      </section>
-      <Dialog open={adding} onOpenChange={setAdding} title="Add marketplace" closeButton>
+                      View {remainingEntries.length} more
+                    </button>
+                  ) : null}
+                </section>
+              );
+            })}
+            {marketplaces.data?.available && shownGroups.length === 0 ? (
+              <p className="text-sm text-muted">No user plugins match.</p>
+            ) : null}
+          </section>
+        )
+      ) : null}
+      <Dialog
+        open={adding}
+        onOpenChange={(open) => {
+          if (!actions.add.isPending) setAdding(open);
+        }}
+        title="Add marketplace"
+        closeButton
+      >
         <form
           className="grid gap-4 p-6"
+          aria-busy={actions.add.isPending}
           onSubmit={(event) => {
             event.preventDefault();
             actions.add.mutate(repo.trim(), {
               onSuccess: () => {
                 setAdding(false);
                 setRepo('');
+                toast.success('Marketplace added.');
               },
             });
           }}
@@ -250,7 +415,12 @@ export function MarketplaceBrowser({
             </p>
           ) : null}
           <OverlayActions>
-            <Button type="button" variant="ghost" onClick={() => setAdding(false)}>
+            <Button
+              type="button"
+              variant="ghost"
+              disabled={actions.add.isPending}
+              onClick={() => setAdding(false)}
+            >
               Cancel
             </Button>
             <Button
@@ -258,186 +428,11 @@ export function MarketplaceBrowser({
               variant="primary"
               disabled={!repo.trim() || actions.add.isPending}
             >
-              Add
+              {actions.add.isPending ? <LoaderCircle size={15} className="animate-spin" /> : null}
+              {actions.add.isPending ? 'Adding…' : 'Add'}
             </Button>
           </OverlayActions>
         </form>
-      </Dialog>
-      <Dialog
-        open={selectedInstall !== null}
-        onOpenChange={(open) => {
-          if (!open) {
-            closeInstalled();
-            onOpenInstall?.(null);
-          }
-        }}
-        title={
-          installDetail.data?.plugin.display.displayName ??
-          installDetail.data?.plugin.name ??
-          'Installed plugin'
-        }
-        closeButton
-      >
-        {installDetail.data ? (
-          <div className="grid max-h-[75vh] gap-4 overflow-y-auto p-6">
-            <p className="text-sm text-muted">
-              Pinned to {installDetail.data.plugin.sourceCommit.slice(0, 12)} ·{' '}
-              {installDetail.data.plugin.marketplaceName} (
-              {installDetail.data.plugin.marketplaceRepo})
-            </p>
-            <section className="grid gap-2">
-              <h3 className="text-sm font-medium">Installed skills</h3>
-              {installDetail.data.plugin.skills.map((skill) => (
-                <p key={skill} className="text-sm">
-                  {installDetail.data.plugin.name}:{skill}
-                </p>
-              ))}
-            </section>
-            {installDetail.data.plugin.servers.length ? (
-              <section className="grid gap-2">
-                <h3 className="text-sm font-medium">Installed servers</h3>
-                {installDetail.data.plugin.servers.map((server) => (
-                  <p key={server.accountId} className="text-sm">
-                    {server.server}
-                    {server.needsSignIn ? ' · Sign-in required' : ''}
-                  </p>
-                ))}
-              </section>
-            ) : null}
-            {installDetail.data.plugin.updateAvailable && updatePreview.data ? (
-              <section className="grid gap-2">
-                <h3 className="text-sm font-medium">Update preview</h3>
-                <p className="text-sm text-muted">
-                  {updatePreview.data.skillsAdded.length} skills added ·{' '}
-                  {updatePreview.data.skillsChanged.length} changed ·{' '}
-                  {updatePreview.data.skillsRemoved.length} removed ·{' '}
-                  {updatePreview.data.serversAdded.length +
-                    updatePreview.data.serversChanged.length}{' '}
-                  servers changed
-                </p>
-                {[
-                  ['Added skills', updatePreview.data.skillsAdded],
-                  ['Changed skills', updatePreview.data.skillsChanged],
-                  ['Removed skills', updatePreview.data.skillsRemoved],
-                  ['Added servers', updatePreview.data.serversAdded],
-                  ['Changed servers', updatePreview.data.serversChanged],
-                  ['Removed servers', updatePreview.data.serversRemoved],
-                ]
-                  .filter(([, names]) => names.length > 0)
-                  .map(([label, names]) => (
-                    <p key={label as string} className="text-xs text-muted">
-                      {label}: {(names as string[]).join(', ')}
-                    </p>
-                  ))}
-                {updatePreview.data.bundle.servers
-                  .filter((server) => server.auth.type === 'mixed')
-                  .map((server) => (
-                    <fieldset key={server.name} className="grid gap-1">
-                      <legend className="text-xs text-muted">{server.name} authentication</legend>
-                      <div className="flex gap-2">
-                        {(['apiKey', 'oauth'] as const).map((choice) => (
-                          <Button
-                            key={choice}
-                            type="button"
-                            size="sm"
-                            variant={
-                              (authChoices[server.name] ?? 'oauth') === choice
-                                ? 'primary'
-                                : 'outline'
-                            }
-                            aria-pressed={(authChoices[server.name] ?? 'oauth') === choice}
-                            onClick={() =>
-                              setAuthChoices({ ...authChoices, [server.name]: choice })
-                            }
-                          >
-                            {choice === 'apiKey' ? 'Use API key' : 'Sign in with OAuth'}
-                          </Button>
-                        ))}
-                      </div>
-                    </fieldset>
-                  ))}
-                {updatePreview.data.fieldsAsked.map(({ server, field }) => (
-                  <InputField
-                    key={`${server}:${field.key}`}
-                    label={`${server}: ${field.label}`}
-                    type={field.secret ? 'password' : 'text'}
-                    value={values[server]?.[field.key] ?? field.default ?? ''}
-                    onChange={(event) =>
-                      setValues({
-                        ...values,
-                        [server]: { ...values[server], [field.key]: event.target.value },
-                      })
-                    }
-                  />
-                ))}
-                {actions.update.error ? (
-                  <div className="grid gap-2">
-                    <p role="alert" className="text-sm text-bad">
-                      {messageOf(actions.update.error)}
-                    </p>
-                    {(actions.update.error as { status?: number }).status === 409 ? (
-                      <Button
-                        type="button"
-                        size="sm"
-                        onClick={() => {
-                          actions.update.reset();
-                          void updatePreview.refetch();
-                        }}
-                      >
-                        Reload update preview
-                      </Button>
-                    ) : null}
-                  </div>
-                ) : null}
-              </section>
-            ) : !installDetail.data.plugin.updateAvailable ? (
-              <p className="text-sm text-muted">This plugin is up to date.</p>
-            ) : updatePreview.error ? (
-              <div className="grid gap-2">
-                <p role="alert" className="text-sm text-bad">
-                  {messageOf(updatePreview.error)}
-                </p>
-                {(updatePreview.error as { status?: number }).status === 409 ? (
-                  <Button type="button" size="sm" onClick={() => void updatePreview.refetch()}>
-                    Reload update preview
-                  </Button>
-                ) : null}
-              </div>
-            ) : (
-              <p className="text-sm text-muted">Loading update preview…</p>
-            )}
-            <OverlayActions>
-              <Button type="button" variant="ghost" onClick={closeInstalled}>
-                Close
-              </Button>
-              {installDetail.data.plugin.updateAvailable &&
-              updatePreview.data &&
-              !updatePreview.data.unchanged ? (
-                <Button
-                  type="button"
-                  variant="primary"
-                  onClick={update}
-                  disabled={!updateReady || actions.update.isPending}
-                >
-                  Update plugin
-                </Button>
-              ) : null}
-              <Button type="button" onClick={() => setConfirmUninstall(true)}>
-                Uninstall
-              </Button>
-            </OverlayActions>
-          </div>
-        ) : (
-          <div className="p-6">
-            {installDetail.error ? (
-              <p role="alert" className="text-sm text-bad">
-                {messageOf(installDetail.error)}
-              </p>
-            ) : (
-              <p className="text-sm text-muted">Loading installed plugin…</p>
-            )}
-          </div>
-        )}
       </Dialog>
       <Dialog
         open={selected !== null}
@@ -450,12 +445,14 @@ export function MarketplaceBrowser({
         {preview.data ? (
           <div className="grid max-h-[75vh] gap-5 overflow-y-auto p-6">
             <header className="flex items-start gap-3">
-              <PluginMark id="marketplace" />
+              <PluginMark id="marketplace" iconUrl={selected?.icon} category={selected?.category} />
               <div>
                 <h2 className="font-medium">
                   {preview.data.bundle.display.displayName ?? preview.data.bundle.name}
                 </h2>
-                <p className="text-sm text-muted">{preview.data.bundle.display.description}</p>
+                <p className="text-sm text-muted">
+                  {preview.data.bundle.display.description?.trim() || 'No description'}
+                </p>
                 {preview.data.bundle.display.author || preview.data.bundle.display.version ? (
                   <p className="text-xs text-muted">
                     {preview.data.bundle.display.author
@@ -587,11 +584,14 @@ export function MarketplaceBrowser({
                 type="button"
                 variant="primary"
                 disabled={
-                  !preview.data.bundle.installable || !installReady || actions.install.isPending
+                  !preview.data.bundle.installable ||
+                  !installReady ||
+                  actions.install.isPending ||
+                  Boolean(preview.data.installId)
                 }
                 onClick={() => install(preview.data.bundle.hash)}
               >
-                {preview.data.installId ? 'Install another copy' : 'Install plugin'}
+                {preview.data.installId ? 'Installed' : 'Install plugin'}
               </Button>
             </OverlayActions>
           </div>
@@ -614,39 +614,6 @@ export function MarketplaceBrowser({
           </div>
         )}
       </Dialog>
-      <ConfirmDialog
-        open={removeMarketplaceId !== null}
-        title="Remove marketplace?"
-        text="Installed plugins from this marketplace stay installed, but they can no longer be updated from this source."
-        action="Remove marketplace"
-        busy={actions.remove.isPending}
-        onOpenChange={(open) => {
-          if (!open) setRemoveMarketplaceId(null);
-        }}
-        onConfirm={() =>
-          removeMarketplaceId &&
-          actions.remove.mutate(removeMarketplaceId, {
-            onSuccess: () => setRemoveMarketplaceId(null),
-          })
-        }
-      />
-      <ConfirmDialog
-        open={confirmUninstall}
-        title="Uninstall plugin?"
-        text="Its tools, skills, server accounts, and saved secrets will be removed from every bot."
-        action="Uninstall"
-        busy={actions.uninstall.isPending}
-        onOpenChange={setConfirmUninstall}
-        onConfirm={() =>
-          selectedInstall &&
-          actions.uninstall.mutate(selectedInstall, {
-            onSuccess: () => {
-              setConfirmUninstall(false);
-              closeInstalled();
-            },
-          })
-        }
-      />
     </>
   );
 }

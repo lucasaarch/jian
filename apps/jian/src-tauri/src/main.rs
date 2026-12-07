@@ -8,6 +8,8 @@ mod machine_commands;
 mod notices;
 #[cfg(unix)]
 mod path;
+#[cfg(target_os = "macos")]
+mod scroll_gesture;
 mod runs;
 mod session;
 mod session_commands;
@@ -89,6 +91,9 @@ fn main() {
             browser::browser_import_cookies
         ])
         .setup(|app| {
+            #[cfg(target_os = "macos")]
+            scroll_gesture::start(app.handle().clone());
+
             #[cfg(not(target_os = "macos"))]
             if let Some(window) = app.get_webview_window(window::MAIN) {
                 window.set_decorations(false)?;

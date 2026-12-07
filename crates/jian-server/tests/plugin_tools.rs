@@ -655,7 +655,7 @@ async fn an_accounts_tools_wait_to_be_looked_for_under_its_name_and_a_persons_go
     .await;
     let registry = PluginRegistry::new().with_all(jian_plugin_echo::plugins());
     let tools = jian_server::Plugins::new(registry)
-        .tools(&test.db, &side.ctx, &bot.id)
+        .tools(&test.db, &side.ctx, &bot.id, &[])
         .await;
     assert_eq!(tools.len(), 3);
     for tool in &tools {

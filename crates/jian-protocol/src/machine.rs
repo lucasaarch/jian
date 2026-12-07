@@ -84,6 +84,10 @@ pub const CAP_COMPUTER_LINUX: &str = "computer-linux";
 pub const CAP_COMPUTER_WINDOWS: &str = "computer-windows";
 /// Drives the browser the person sees: the desktop app's web view, never the standalone worker.
 pub const CAP_BROWSER: &str = "browser";
+/// Downloads and prepares the pinned files of marketplace plugins.
+pub const CAP_PLUGIN_PACKAGE: &str = "plugin-package";
+/// Encoded packages include base64 and file names in addition to their raw contents.
+pub const MAX_PLUGIN_PACKAGE_RESPONSE_BYTES: usize = 24 << 20;
 
 /// The first message on a connection: who this worker is and what it can do.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]

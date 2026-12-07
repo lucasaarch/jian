@@ -20,4 +20,12 @@ auth: { [key in string]: ServerAuthChoice },
  * The bundle hash the owner was shown; another one (the marketplace changed meanwhile) is
  * refused with 409 `changed`, so what is installed is what was read.
  */
-expectedHash: string | null, };
+expectedHash: string | null, 
+/**
+ * The source commit visible when the owner chose to install or update.
+ */
+expectedSourceCommit: string | null, 
+/**
+ * The desktop worker to prepare immediately when the installation is saved.
+ */
+machineId: string | null, };

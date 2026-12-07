@@ -6,6 +6,9 @@ mod ws;
 use std::future::Future;
 use std::pin::Pin;
 
+use crate::error::GatewayError;
+use jian_plugin_formats::PluginPackage;
+use jian_protocol::machine::PluginPackageTask;
 use tokio::sync::mpsc;
 
 pub use ws::{WsTransport, gateway_connect_url};
@@ -61,4 +64,17 @@ pub type ConnectFuture<'a> =
 pub trait Transport: Send + Sync {
     /// Opens a connection.
     fn connect(&self) -> ConnectFuture<'_>;
+
+    /// Whether this connection can fetch packages with the same machine credential.
+    fn offers_plugin_packages(&self) -> bool {
+        false
+    }
+
+    /// Read a pinned package through the machine's own gateway connection details.
+    fn plugin_package<'a>(
+        &'a self,
+        _task: &'a PluginPackageTask,
+    ) -> futures_util::future::BoxFuture<'a, Result<PluginPackage, GatewayError>> {
+        Box::pin(async { Err("This machine cannot download plugin packages.".into()) })
+    }
 }

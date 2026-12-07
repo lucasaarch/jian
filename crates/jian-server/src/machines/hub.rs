@@ -11,7 +11,7 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use jian_protocol::machine::{
-    CAP_BROWSER, CAP_FILES, CAP_SHELL, CAP_UPDATE, CLOSE_REPLACED, TASK_TIMEOUT_MAX_MS, Task,
+    CAP_BROWSER, CAP_FILES, CAP_PLUGIN_PACKAGE, CAP_SHELL, CAP_UPDATE, CLOSE_REPLACED, TASK_TIMEOUT_MAX_MS, Task,
     TaskId, TaskResult, TaskSpec,
 };
 use jian_store::{MachineId, TenantId};
@@ -320,6 +320,7 @@ fn can_run(capabilities: &[String], spec: &TaskSpec) -> bool {
         TaskSpec::Update(_) => has(CAP_UPDATE),
         TaskSpec::Computer(_) => screen(capabilities),
         TaskSpec::Browser(_) => has(CAP_BROWSER),
+        TaskSpec::PluginPackage(_) => has(CAP_PLUGIN_PACKAGE),
     }
 }
 

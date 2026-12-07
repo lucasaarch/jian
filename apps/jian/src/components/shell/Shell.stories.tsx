@@ -91,6 +91,8 @@ export const InspectorComesFromTheView: Story = {
     await waitFor(() => expect(screen.queryByText('Inspector body')).not.toBeInTheDocument());
     await userEvent.click(toggle);
     await waitFor(() => expect(screen.getByText('Inspector body')).toBeVisible());
+    const inspector = screen.getByRole('complementary', { name: 'Inspector' });
+    await expect(inspector.querySelector('[aria-hidden="true"]')).toBeNull();
   },
 };
 

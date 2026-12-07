@@ -40,6 +40,8 @@ pub enum TaskSpec {
     Update(UpdateTask),
     /// One operation on the browser the person sees.
     Browser(BrowserTask),
+    /// Prepare an installed plugin on this machine.
+    PluginPackage(PluginPackageTask),
 }
 
 impl TaskSpec {
@@ -51,8 +53,22 @@ impl TaskSpec {
             Self::Computer(_) => "computer",
             Self::Update(_) => "update",
             Self::Browser(_) => "browser",
+            Self::PluginPackage(_) => "plugin-package",
         }
     }
+}
+
+/// Download a plugin package from the paired gateway if it is absent from the worker's cache.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[cfg_attr(feature = "ts-export", ts(export))]
+#[serde(rename_all = "camelCase")]
+pub struct PluginPackageTask {
+    /// The installation in this machine's workspace.
+    pub install_id: String,
+    /// The source commit the installation must still point to.
+    pub source_commit: String,
+    /// The expected hash of the complete package.
+    pub hash: String,
 }
 
 /// A command in the machine's shell: `/bin/sh -lc` on Unix, PowerShell on Windows.

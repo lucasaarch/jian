@@ -258,7 +258,7 @@ impl Database {
         sqlx::query(
             "INSERT INTO plugin_installs (id, name, marketplace_id, marketplace_name, \
              marketplace_repo, marketplace_ref, marketplace_commit, source_repo, source_commit, \
-             bundle_hash, bundle) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)",
+             bundle_hash, bundle, machine_package) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)",
         )
         .bind(id.as_str())
         .bind(&new.name)
@@ -271,6 +271,7 @@ impl Database {
         .bind(&new.source_commit)
         .bind(&new.bundle_hash)
         .bind(&new.bundle)
+        .bind(&new.machine_package)
         .execute(&mut *tx)
         .await
         .map_err(name_taken(ACTION))?;
@@ -304,7 +305,7 @@ impl Database {
             "UPDATE plugin_installs SET name = $2, marketplace_id = $3, marketplace_name = $4, \
              marketplace_repo = $5, marketplace_ref = $6, marketplace_commit = $7, \
              source_repo = $8, source_commit = $9, bundle_hash = $10, bundle = $11, \
-             updated_at = now() WHERE id = $1",
+             machine_package = $12, updated_at = now() WHERE id = $1",
         )
         .bind(id.as_str())
         .bind(&new.name)
@@ -317,6 +318,7 @@ impl Database {
         .bind(&new.source_commit)
         .bind(&new.bundle_hash)
         .bind(&new.bundle)
+        .bind(&new.machine_package)
         .execute(&mut *tx)
         .await
         .map_err(name_taken(ACTION))?

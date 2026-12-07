@@ -41,6 +41,7 @@ pub(super) fn marketplace(
                 name: entry.name,
                 description: entry.description,
                 category: entry.category,
+                icon: entry.icon,
                 installable: unavailable_reason.is_none(),
                 unavailable_reason,
                 install_id: install.map(|i| i.id.to_string()),

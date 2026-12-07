@@ -75,6 +75,7 @@ pub fn sample_plugin(
         source_commit: "b".repeat(40),
         bundle_hash: "c".repeat(64),
         bundle: json!({ "name": name }),
+        machine_package: None,
         skills: vec![PluginSkill {
             name: "check".to_owned(),
             description: format!("Checks things for {name}"),

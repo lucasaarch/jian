@@ -52,7 +52,13 @@ impl Runner<'_> {
             RunSkills::default()
         } else {
             self.catalog
-                .skills_for_run(self.db, self.ctx, &run.agent, &self.tools.names())
+                .skills_for_run(
+                    self.db,
+                    self.ctx,
+                    &run.agent,
+                    &self.tools.names(),
+                    self.machine.ready_plugins(),
+                )
                 .await?
         };
         let project = if stranger {

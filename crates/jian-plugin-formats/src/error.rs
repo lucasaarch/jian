@@ -39,6 +39,12 @@ pub enum FormatError {
     /// The bundle's `hash` is not the hash of its content: it changed on the way.
     #[error("the plugin's content does not match its hash")]
     HashMismatch,
+    /// A package file has an unsafe path, an unsupported encoding, or conflicts with another file.
+    #[error("invalid plugin package file: {path}")]
+    PackageFile {
+        /// The path that cannot be installed.
+        path: String,
+    },
     /// What the owner typed is not a GitHub repository Jian can read.
     #[error(
         "{input} is not a GitHub repository: use owner/repo, owner/repo@ref or a github.com URL"

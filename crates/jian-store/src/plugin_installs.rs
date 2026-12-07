@@ -92,6 +92,8 @@ pub struct NewPluginInstall {
     pub bundle_hash: String,
     /// The bundle as installed.
     pub bundle: Value,
+    /// The complete pinned package, stored separately so catalog reads need not load its bytes.
+    pub machine_package: Option<Value>,
     /// Its skills.
     pub skills: Vec<PluginSkill>,
     /// Its servers.
@@ -257,6 +259,89 @@ fn valid_plugin_skill_name(name: &str) -> bool {
 }
 
 impl Database {
+    /// Attach the files to a legacy installation only while its pinned commits still match.
+    pub async fn attach_installed_plugin_package(
+        &self,
+        ctx: &TenantCtx,
+        install: &PluginInstall,
+        package: &Value,
+    ) -> Result<bool, StoreError> {
+        let mut tx = self.begin(ctx).await?;
+        let attached = sqlx::query(
+            "UPDATE plugin_installs SET machine_package = $4 \
+             WHERE id = $1 AND source_commit = $2 AND marketplace_commit = $3 \
+               AND machine_package IS NULL",
+        )
+        .bind(install.id.as_str())
+        .bind(&install.source_commit)
+        .bind(&install.marketplace_commit)
+        .bind(package)
+        .execute(&mut *tx)
+        .await
+        .map_err(StoreError::query("attach a plugin package"))?;
+        tx.commit()
+            .await
+            .map_err(StoreError::query("keep a plugin package"))?;
+        Ok(attached.rows_affected() != 0)
+    }
+
+    /// Connector accounts belonging to marketplace installations the machine did not prepare.
+    pub async fn unready_plugin_accounts(
+        &self,
+        ctx: &TenantCtx,
+        ready: &[PluginInstallId],
+    ) -> Result<Vec<ConnectorAccountId>, StoreError> {
+        let ids: Vec<&str> = ready.iter().map(PluginInstallId::as_str).collect();
+        let mut tx = self.begin(ctx).await?;
+        let accounts: Vec<String> = sqlx::query_scalar(
+            "SELECT id FROM connector_accounts WHERE plugin_install_id IS NOT NULL \
+             AND NOT (plugin_install_id = ANY($1))",
+        )
+        .bind(ids)
+        .fetch_all(&mut *tx)
+        .await
+        .map_err(StoreError::query("read unready plugin accounts"))?;
+        Ok(accounts.into_iter().map(ConnectorAccountId::new).collect())
+    }
+
+    /// The pins to prepare on a machine, without reading the packages themselves.
+    pub async fn installed_plugin_package_pins(
+        &self,
+        ctx: &TenantCtx,
+    ) -> Result<Vec<(PluginInstallId, String, String)>, StoreError> {
+        let mut tx = self.begin(ctx).await?;
+        let rows: Vec<(String, String, String)> = sqlx::query_as(
+            "SELECT id, source_commit, machine_package->>'hash' FROM plugin_installs \
+             WHERE machine_package->>'hash' IS NOT NULL ORDER BY seq",
+        )
+        .fetch_all(&mut *tx)
+        .await
+        .map_err(StoreError::query("list plugin package pins"))?;
+        Ok(rows
+            .into_iter()
+            .map(|(id, commit, hash)| (PluginInstallId::new(id), commit, hash))
+            .collect())
+    }
+
+    /// Reads the complete package only if the installation is still at the requested source commit.
+    pub async fn installed_plugin_package(
+        &self,
+        ctx: &TenantCtx,
+        id: &PluginInstallId,
+        commit: &str,
+    ) -> Result<Option<Value>, StoreError> {
+        let mut tx = self.begin(ctx).await?;
+        sqlx::query_scalar(
+            "SELECT machine_package FROM plugin_installs \
+             WHERE id = $1 AND source_commit = $2 AND machine_package IS NOT NULL",
+        )
+        .bind(id.as_str())
+        .bind(commit)
+        .fetch_optional(&mut *tx)
+        .await
+        .map_err(StoreError::query("read an installed plugin package"))
+    }
+
     /// The plugins installed in the home, in the order they were installed.
     pub async fn plugin_installs(&self, ctx: &TenantCtx) -> Result<Vec<PluginInstall>, StoreError> {
         let mut tx = self.begin(ctx).await?;

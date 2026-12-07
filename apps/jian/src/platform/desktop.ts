@@ -200,6 +200,10 @@ export const onBrowserKeys = (
 ): Promise<() => void> =>
   listen<[string, boolean]>('browser-keys', ({ payload: [key, shift] }) => pressed(key, shift));
 
+/** Calls back with native AppKit scroll phases, which distinguish a trackpad release from a pause. */
+export const onTrackpadScrollPhase = (changed: (phase: number) => void): Promise<() => void> =>
+  listen<number>('trackpad-scroll-phase', ({ payload }) => changed(payload));
+
 /** The credential the panel signs with, and the gateway it opens. The host keeps it in the keychain. */
 export interface Session {
   kind: 'cloud' | 'own';

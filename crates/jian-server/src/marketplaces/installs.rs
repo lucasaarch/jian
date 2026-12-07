@@ -1,23 +1,29 @@
 //! Installing a plugin, the installed plugins, uninstalling one, and which of their skills each
 //! bot has.
 
-use std::collections::BTreeMap;
+use std::{collections::BTreeMap, time::Duration};
 
 use axum::extract::{Path, State};
 use axum::http::{HeaderMap, StatusCode};
 use axum::{Json, response::IntoResponse};
-use jian_plugin_formats::{Bundle, PluginSnapshot};
+use jian_plugin_formats::{Bundle, Limits, PluginSnapshot};
+use jian_protocol::machine::{PluginPackageTask, TaskSpec};
 use jian_protocol::marketplaces::{
     AgentPluginSkillView, AgentPluginSkillsList, InstallPluginRequest, InstalledPluginDetail,
     InstalledPluginView, InstalledPluginsList, SetPluginSkillRequest,
 };
 use jian_store::{
-    AgentId, ConnectorAccountId, NewPluginInstall, PluginInstall, PluginInstallId, PluginSkill,
-    StoreError, StoredMarketplace, TenantCtx, plugin_fields_owner,
+    AgentId, ConnectorAccountId, MachineId, NewPluginInstall, PluginInstall, PluginInstallId,
+    PluginSkill, StoreError, StoredMarketplace, TenantCtx, plugin_fields_owner,
 };
+use tokio_util::sync::CancellationToken;
 
 use super::servers::{self, Values};
-use super::{catalog, cloud_session_token, verify_cloud_session, views};
+use super::{
+    catalog,
+    cloud::{Cloud, CloudFailure},
+    cloud_refusal, cloud_session_token, verify_cloud_session, views,
+};
 use crate::AppState;
 use crate::http::auth::Principal;
 use crate::http::shared::{failure, seen_agent};
@@ -66,6 +72,17 @@ pub(super) fn new_install(
     request: &InstallPluginRequest,
     kept: &Kept,
 ) -> Result<NewPluginInstall, Refusal> {
+    if request
+        .expected_source_commit
+        .as_deref()
+        .is_some_and(|commit| commit != plugin.source_commit)
+    {
+        return Err(refuse(
+            StatusCode::CONFLICT,
+            "changed",
+            "the plugin source changed since it was shown: look at it again",
+        ));
+    }
     let bundle = &plugin.bundle;
     if !bundle.installable() {
         return Err(refuse(
@@ -105,9 +122,172 @@ pub(super) fn new_install(
                 "something went wrong on this gateway",
             )
         })?,
+        machine_package: None,
         skills: bundle.skills.iter().map(skill).collect(),
         servers: accounts,
     })
+}
+
+/// Fetch before the transaction so a missing or invalid package leaves the old install intact.
+pub(super) async fn prepare_install(
+    app: &AppState,
+    session: &str,
+    marketplace: &StoredMarketplace,
+    plugin: &PluginSnapshot,
+    request: &InstallPluginRequest,
+    kept: &Kept,
+) -> Result<NewPluginInstall, Refusal> {
+    let mut install = new_install(marketplace, plugin, request, kept)?;
+    install.machine_package = Some(fetch_package(app, session, plugin).await?);
+    Ok(install)
+}
+
+async fn fetch_package(
+    app: &AppState,
+    session: &str,
+    plugin: &PluginSnapshot,
+) -> Result<serde_json::Value, Refusal> {
+    let package = Cloud(&app.settings.cloud)
+        .package(session, plugin)
+        .await
+        .map_err(|why| cloud_refusal(&why))?;
+    let hash = package
+        .validate_and_hash(&Limits::DEFAULT)
+        .map_err(|why| cloud_refusal(&CloudFailure::Invalid(why.to_string())))?;
+    Ok(serde_json::json!({ "hash": hash, "package": package }))
+}
+
+/// The owner's explicit download also recovers an older install while its original pin is valid.
+pub(crate) async fn download(
+    State(app): State<AppState>,
+    principal: Principal,
+    headers: HeaderMap,
+    Path((id, machine)): Path<(String, String)>,
+) -> Result<StatusCode, Refusal> {
+    let session = cloud_session_token(&principal, &headers)?;
+    let ctx = tenant_ctx(&app, &principal.tenant).await?;
+    let install = install_of(&app, &ctx, id).await?;
+    let machine = MachineId::new(machine);
+    let target = app
+        .db
+        .machine(&ctx, &machine)
+        .await
+        .map_err(|why| failure(&why))?
+        .filter(|target| !target.revoked)
+        .ok_or_else(|| not_found("machine"))?;
+    if !app.hub.is_online(ctx.id(), &machine) {
+        return Err(refuse(
+            StatusCode::CONFLICT,
+            "machine_offline",
+            &format!("{} is offline", target.name),
+        ));
+    }
+    let mut stored = app
+        .db
+        .installed_plugin_package(&ctx, &install.id, &install.source_commit)
+        .await
+        .map_err(|why| failure(&why))?;
+    if stored.is_none() {
+        let bundle = views::stored_bundle(&install).ok_or_else(|| not_found("plugin bundle"))?;
+        let snapshot = PluginSnapshot {
+            marketplace_repo: install.marketplace_repo.clone(),
+            marketplace_commit: install.marketplace_commit.clone(),
+            entry: install.name.clone(),
+            source_repo: install.source_repo.clone(),
+            source_commit: install.source_commit.clone(),
+            bundle,
+        };
+        let package = fetch_package(&app, &session, &snapshot).await?;
+        app.db
+            .attach_installed_plugin_package(&ctx, &install, &package)
+            .await
+            .map_err(|why| failure(&why))?;
+        stored = app
+            .db
+            .installed_plugin_package(&ctx, &install.id, &install.source_commit)
+            .await
+            .map_err(|why| failure(&why))?;
+    }
+    let hash = stored
+        .as_ref()
+        .and_then(|pkg| pkg["hash"].as_str())
+        .ok_or_else(|| {
+            refuse(
+                StatusCode::CONFLICT,
+                "changed",
+                "the plugin changed; try again",
+            )
+        })?;
+    let task = PluginPackageTask {
+        install_id: install.id.to_string(),
+        source_commit: install.source_commit,
+        hash: hash.to_owned(),
+    };
+    let result = app
+        .hub
+        .dispatch(
+            ctx.id(),
+            &machine,
+            TaskSpec::PluginPackage(task),
+            Duration::from_secs(45),
+            &CancellationToken::new(),
+        )
+        .await
+        .map_err(|why| {
+            refuse(
+                StatusCode::CONFLICT,
+                "machine_unavailable",
+                &why.to_string(),
+            )
+        })?;
+    if result.exit_code != Some(0) {
+        return Err(refuse(
+            StatusCode::BAD_GATEWAY,
+            "package_failed",
+            "the machine could not prepare the plugin package",
+        ));
+    }
+    Ok(StatusCode::NO_CONTENT)
+}
+
+/// On desktop, start preparing the package there as soon as the install commits. The run can
+/// retry this task later if the worker is offline or if the person works on another machine.
+pub(super) fn prepare_on_desktop(
+    app: &AppState,
+    ctx: &TenantCtx,
+    install: &PluginInstall,
+    new: &NewPluginInstall,
+    request: &InstallPluginRequest,
+) {
+    let Some(machine) = request.machine_id.as_ref() else {
+        return;
+    };
+    let Some(hash) = new
+        .machine_package
+        .as_ref()
+        .and_then(|stored| stored["hash"].as_str())
+    else {
+        return;
+    };
+    let machine = MachineId::new(machine);
+    let tenant = ctx.id().clone();
+    let hub = app.hub.clone();
+    let task = PluginPackageTask {
+        install_id: install.id.to_string(),
+        source_commit: install.source_commit.clone(),
+        hash: hash.to_owned(),
+    };
+    tokio::spawn(async move {
+        let _ = hub
+            .dispatch(
+                &tenant,
+                &machine,
+                TaskSpec::PluginPackage(task),
+                Duration::from_secs(45),
+                &CancellationToken::new(),
+            )
+            .await;
+    });
 }
 
 /// The values the install's servers were given, from the vault.
@@ -196,7 +376,7 @@ pub(crate) async fn install(
     let marketplace = catalog::marketplace(&app, &ctx, id).await?;
     let plugin = catalog::fetch(&app, &marketplace, &name, &session).await?;
     check_hash(&plugin.bundle, body.expected_hash.as_ref())?;
-    let new = new_install(&marketplace, &plugin, &body, &Kept::new())?;
+    let new = prepare_install(&app, &session, &marketplace, &plugin, &body, &Kept::new()).await?;
     let installed = app
         .db
         .install_plugin(&ctx, &new)
@@ -212,6 +392,7 @@ pub(crate) async fn install(
         .await
         .map_err(|e| failure(&e))?;
     let installed = install_of(&app, &ctx, installed.id.to_string()).await?;
+    prepare_on_desktop(&app, &ctx, &installed, &new, &body);
     Ok((
         StatusCode::CREATED,
         Json(installed_view(&app, &ctx, &installed).await?),

@@ -22,11 +22,12 @@ pub struct Limits {
 
 impl Limits {
     /// The bounds the Cloud and the gateway use: 1 MiB a file, as the skill import has, 8 MiB a
-    /// bundle, 200 files and 500 plugins a marketplace.
+    /// bundle, 5,000 files and 500 plugins a marketplace. The file cap matches the Cloud's path
+    /// cap, so large plugins stay viewable while byte limits still bound the payload.
     pub const DEFAULT: Limits = Limits {
         file_bytes: 1 << 20,
         bundle_bytes: 8 << 20,
-        files: 200,
+        files: 5_000,
         entries: 500,
     };
 }

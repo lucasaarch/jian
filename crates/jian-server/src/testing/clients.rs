@@ -277,6 +277,16 @@ impl RealWorker {
         token: &str,
         browser: Option<Arc<dyn jian_browser::Browser>>,
     ) -> Self {
+        Self::with_state(url, token, browser, None)
+    }
+
+    /// A worker with persistent state and a package cache alongside it.
+    pub fn with_state(
+        url: &str,
+        token: &str,
+        browser: Option<Arc<dyn jian_browser::Browser>>,
+        path: Option<std::path::PathBuf>,
+    ) -> Self {
         let worker = Worker::new(
             Box::new(WsTransport::new(url, token).unwrap()),
             WorkerConfig {
@@ -284,7 +294,7 @@ impl RealWorker {
                 files: FilesConfig::default(),
                 helper: None,
                 update: None,
-                state: StateFile::new(None, "0.0.0-test"),
+                state: StateFile::new(path, "0.0.0-test"),
                 log: Arc::new(Logger::silent()),
                 timings: Timings {
                     ping: Duration::from_millis(500),

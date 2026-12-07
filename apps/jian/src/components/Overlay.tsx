@@ -70,6 +70,7 @@ export function Overlay({
   closeButton = true,
   size = 'settings',
   animation = 'standard',
+  bodyScrollable = true,
   children,
 }: {
   open: boolean;
@@ -78,6 +79,8 @@ export function Overlay({
   closeButton?: boolean;
   animation?: OverlayAnimation;
   size?: OverlaySize;
+  /** Content owns its scroll area instead of scrolling the whole dialog body. */
+  bodyScrollable?: boolean;
   children: ReactNode;
 }) {
   const [slot, setSlot] = useState<HTMLDivElement | null>(null);
@@ -98,7 +101,11 @@ export function Overlay({
             {size === 'settings' ? (
               children
             ) : (
-              <div className="min-h-0 grow overflow-x-hidden overflow-y-auto pb-20">{children}</div>
+              <div
+                className={`min-h-0 overflow-x-hidden ${bodyScrollable ? 'grow overflow-y-auto pb-20' : 'overflow-y-hidden'}`}
+              >
+                {children}
+              </div>
             )}
           </ActionsSlot.Provider>
           {size !== 'settings' ? (

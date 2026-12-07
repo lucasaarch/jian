@@ -126,6 +126,16 @@ pub trait Executor: Send + Sync {
 
 /// A machine awake for one run.
 pub trait Machine: Send + Sync {
+    /// Prepare a pinned marketplace package, when this machine supports plugin packages.
+    fn prepare_plugin(
+        &self,
+        _task: jian_protocol::machine::PluginPackageTask,
+    ) -> BoxFuture<'_, Result<(), ExecError>> {
+        Box::pin(std::future::ready(Err(ExecError::Unavailable(
+            "this machine cannot prepare marketplace plugins".to_owned(),
+        ))))
+    }
+
     /// Whether the time it is awake counts toward the month's machine minutes. The gateway's own
     /// machine does; one connected through Jian Remote is the person's, and says it does not.
     fn counts(&self) -> bool {

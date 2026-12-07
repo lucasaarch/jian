@@ -162,6 +162,22 @@ impl HubMachine {
 }
 
 impl jian_exec::Machine for HubMachine {
+    fn prepare_plugin(
+        &self,
+        task: jian_protocol::machine::PluginPackageTask,
+    ) -> BoxFuture<'_, Result<(), ExecError>> {
+        Box::pin(async move {
+            let result = self
+                .run(TaskSpec::PluginPackage(task), Duration::from_secs(45))
+                .await?;
+            if result.exit_code == Some(0) {
+                Ok(())
+            } else {
+                Err(ExecError::Failed(result.stderr))
+            }
+        })
+    }
+
     fn counts(&self) -> bool {
         false
     }

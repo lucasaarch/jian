@@ -19,6 +19,13 @@ export const useShellStore = create<ShellStore>()(
       inspectorWidth: null,
       set: (layout) => set(layout),
     }),
-    { name: 'jian-shell' },
+    {
+      name: 'jian-shell',
+      partialize: ({ sidebarOpen, sidebarWidth, inspectorWidth }) => ({
+        sidebarOpen,
+        sidebarWidth,
+        inspectorWidth,
+      }),
+    },
   ),
 );

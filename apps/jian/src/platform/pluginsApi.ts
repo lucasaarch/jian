@@ -91,6 +91,17 @@ export async function connectPlugin(
 export const disconnectPlugin = (gatewayUrl: string, id: string): Promise<null> =>
   request(gatewayUrl, `/v1/connector-accounts/${encodeURIComponent(id)}`, { method: 'DELETE' });
 
+/** Gives a connected plugin account a new name. */
+export const renamePluginAccount = (
+  gatewayUrl: string,
+  id: string,
+  name: string,
+): Promise<ConnectorAccountView> =>
+  request(gatewayUrl, `/v1/connector-accounts/${encodeURIComponent(id)}`, {
+    method: 'PATCH',
+    body: JSON.stringify({ name }),
+  });
+
 const ofAgent = (agentId: string) => `/v1/agents/${encodeURIComponent(agentId)}/connectors`;
 const ofAgentAccount = (agentId: string, id: string) =>
   `${ofAgent(agentId)}/${encodeURIComponent(id)}`;

@@ -12,6 +12,7 @@ pub mod forwards;
 pub mod log;
 pub mod mask;
 pub mod outgoing;
+pub mod plugin_package;
 pub mod process;
 pub mod random;
 pub mod result;

@@ -27,9 +27,55 @@ const decoded = (text: string) =>
 
 /** Whether it is being written: each word comes in as it is. */
 const Writing = createContext(false);
+const SearchQuery = createContext<{
+  query: string;
+  caseSensitive: boolean;
+  activeMatch: number;
+  nextMatch: { current: number };
+}>({ query: '', caseSensitive: false, activeMatch: 0, nextMatch: { current: 0 } });
 
 function Words({ text }: { text: string }) {
-  if (!useContext(Writing)) return text;
+  const writing = useContext(Writing);
+  const search = useContext(SearchQuery);
+  const query = search.query.trim();
+  if (query) {
+    const lower = search.caseSensitive ? text : text.toLocaleLowerCase();
+    const needle = search.caseSensitive ? query : query.toLocaleLowerCase();
+    const parts: { text: string; match: boolean }[] = [];
+    let start = 0;
+    for (let at = lower.indexOf(needle); at >= 0; at = lower.indexOf(needle, start)) {
+      if (at > start) parts.push({ text: text.slice(start, at), match: false });
+      parts.push({ text: text.slice(at, at + query.length), match: true });
+      start = at + query.length;
+    }
+    if (start < text.length) parts.push({ text: text.slice(start), match: false });
+    return parts.map(({ text: part, match }, at) => {
+      if (match) {
+        const matchAt = search.nextMatch.current++;
+        return (
+          <mark
+            key={key(at)}
+            data-search-match={matchAt}
+            aria-current={matchAt === search.activeMatch ? 'true' : undefined}
+            className={`rounded-sm ${matchAt === search.activeMatch ? 'bg-accent text-ink' : 'bg-accent/30 text-ink'}`}
+          >
+            {part}
+          </mark>
+        );
+      }
+      if (!writing) return part;
+      return part.split(/(\s+)/).map((word, wordAt) =>
+        wordAt % 2 === 1 || !word ? (
+          word
+        ) : (
+          <span key={`${key(at)}-${key(wordAt)}`} className="word-in">
+            {word}
+          </span>
+        ),
+      );
+    });
+  }
+  if (!writing) return text;
   // Every other one is the space between two of them.
   return text.split(/(\s+)/).map((word, at) =>
     at % 2 === 1 || !word ? (
@@ -255,16 +301,38 @@ export function Markdown({
   text,
   writing = false,
   wrapped = false,
+  compact = false,
+  searchQuery = '',
+  searchCaseSensitive = false,
+  activeSearchMatch = 0,
 }: {
   text: string;
   writing?: boolean;
   /** Its lines end where a file's are wrapped, and not where who wrote it wanted them to. */
   wrapped?: boolean;
+  /** Use the app's standard body size for embedded previews. */
+  compact?: boolean;
+  /** Highlight matching text without changing the rendered Markdown structure. */
+  searchQuery?: string;
+  /** Whether search matches require the same letter case. */
+  searchCaseSensitive?: boolean;
+  /** Zero-based match highlighted as the active search result. */
+  activeSearchMatch?: number;
 }) {
   const tokens = useMemo(() => lexer(text, { gfm: true, breaks: !wrapped }), [text, wrapped]);
+  const search = {
+    query: searchQuery,
+    caseSensitive: searchCaseSensitive,
+    activeMatch: activeSearchMatch,
+    nextMatch: { current: 0 },
+  };
   return (
-    <div className="grid max-w-full min-w-0 grid-cols-1 gap-3 text-[15px] leading-relaxed [overflow-wrap:anywhere]">
-      <Writing value={writing}>{blocks(tokens)}</Writing>
+    <div
+      className={`grid max-w-full min-w-0 grid-cols-1 gap-3 ${compact ? 'text-sm [&_h3]:text-[16px] [&_h4]:text-sm [&_h5]:text-sm [&_h6]:text-sm' : 'text-[15px]'} leading-relaxed [overflow-wrap:anywhere]`}
+    >
+      <Writing value={writing}>
+        <SearchQuery value={search}>{blocks(tokens)}</SearchQuery>
+      </Writing>
     </div>
   );
 }

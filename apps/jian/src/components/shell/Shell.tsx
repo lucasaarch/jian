@@ -50,7 +50,7 @@ export function Shell({
   const store = useShellStore();
   const root = useRef<HTMLDivElement>(null);
   const [area, setArea] = useState(() => window.innerWidth);
-  const [declared, setDeclared] = useState({ sidebar: 0, inspector: 0, rail: 0 });
+  const [declared, setDeclared] = useState({ sidebar: 0, inspector: 0, inspectorVeil: 0, rail: 0 });
   // Over the content, the sidebar is opened for a moment: that is not the person's layout.
   const [drawer, setDrawer] = useState(false);
   const sidebarSlots = useColumnSlots();
@@ -77,9 +77,13 @@ export function Shell({
     return () => observer.disconnect();
   }, [navigation]);
 
-  const declare = useCallback((column: 'sidebar' | 'inspector' | 'rail') => {
+  const declare = useCallback((column: 'sidebar' | 'inspector' | 'rail', veil = false) => {
     const count = (by: number) =>
-      setDeclared((current) => ({ ...current, [column]: current[column] + by }));
+      setDeclared((current) => ({
+        ...current,
+        [column]: current[column] + by,
+        ...(column === 'inspector' && veil ? { inspectorVeil: current.inspectorVeil + by } : {}),
+      }));
     count(1);
     return () => count(-1);
   }, []);
@@ -87,6 +91,7 @@ export function Shell({
   const railWidth = declared.rail > 0 ? RAIL : 0;
   const hasSidebar = declared.sidebar > 0;
   const hasInspector = declared.inspector > 0;
+  const inspectorVeil = declared.inspectorVeil > 0;
   const inspectorShown = hasInspector && store.inspectorOpen;
   const layout = shareOut(
     area - railWidth,
@@ -131,9 +136,13 @@ export function Shell({
       if (inspector ? !hasInspector : !hasSidebar) return;
       event.preventDefault();
       (inspector ? toggleInspector : toggleSidebar)();
-    } else if (event.key === 'Escape' && !document.querySelector('[role=dialog], [role=menu]')) {
-      if (compact && drawer) setDrawer(false);
-      else if (inspectorShown) toggleInspector();
+    } else if (
+      event.key === 'Escape' &&
+      compact &&
+      drawer &&
+      !document.querySelector('[role=dialog], [role=menu]')
+    ) {
+      setDrawer(false);
     }
   });
   useEffect(() => {
@@ -149,7 +158,12 @@ export function Shell({
       columns: { sidebar: sidebarSlots, content: contentSlots, inspector: inspectorSlots },
       declare,
       sidebar: { declared: hasSidebar, shown: sidebarShown, toggle: toggleSidebar },
-      inspector: { declared: hasInspector, shown: inspectorShown, toggle: toggleInspector },
+      inspector: {
+        declared: hasInspector,
+        shown: inspectorShown,
+        veil: inspectorVeil,
+        toggle: toggleInspector,
+      },
       compact,
     }),
     [
@@ -163,6 +177,7 @@ export function Shell({
       sidebarShown,
       toggleSidebar,
       hasInspector,
+      inspectorVeil,
       inspectorShown,
       toggleInspector,
       compact,
@@ -227,6 +242,7 @@ export function Shell({
               insetStart={Math.max(EDGE, afterNavigation - railWidth)}
               insetEnd={EDGE + BUTTON + GAP}
               transition={transition}
+              veil={false}
             />
           </div>
           {compact ? null : (
@@ -290,6 +306,7 @@ export function Shell({
               insetStart={layout.full ? contentStart : INSPECTOR_EDGE}
               insetEnd={controls === EDGE ? INSPECTOR_EDGE : controls}
               transition={transition}
+              veil={inspectorVeil}
             />
           </div>
           {layout.full ? null : (

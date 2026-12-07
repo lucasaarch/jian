@@ -52,7 +52,6 @@ struct Settings {
 /// What the start keeps for the finish, besides the secret. No secret is in it.
 #[derive(Serialize, Deserialize)]
 struct Kept {
-    name: String,
     client_id: String,
     config: Config,
     account_id: Option<String>,
@@ -66,6 +65,12 @@ struct Kept {
 struct Sealed {
     verifier: String,
     client_secret: Option<String>,
+}
+
+/// The workspace identity is also the account's readable name and unique tool namespace.
+struct Workspace {
+    id: String,
+    name: Option<String>,
 }
 
 /// What Linear's redirect brings besides the `state`.
@@ -121,7 +126,6 @@ pub(crate) async fn start(
             .ok_or_else(|| refused("there is no such Linear account to sign in to"))?;
     }
     let kept = Kept {
-        name: request.name,
         client_id,
         config,
         account_id: settings.account_id,
@@ -178,7 +182,7 @@ async fn workspace(
     ctx: &ConnectContext<'_>,
     config: &Config,
     token: &str,
-) -> Result<String, LinearError> {
+) -> Result<Workspace, LinearError> {
     let response = ctx
         .http(HttpRequest {
             method: "POST".to_owned(),
@@ -189,7 +193,7 @@ async fn workspace(
                 ("accept".to_owned(), "application/json".to_owned()),
             ],
             body: Some(
-                json!({ "query": "query { organization { id } }", "variables": {} })
+                json!({ "query": "query { organization { id name } }", "variables": {} })
                     .to_string()
                     .into_bytes(),
             ),
@@ -197,11 +201,15 @@ async fn workspace(
         .await
         .map_err(|error| LinearError::Transport(error.to_string()))?;
     let body: Value = serde_json::from_slice(&response.body).unwrap_or(Value::Null);
-    body["data"]["organization"]["id"]
+    let organization = &body["data"]["organization"];
+    organization["id"]
         .as_str()
         .and_then(plain_id)
         .filter(|_| response.status < 400)
-        .map(str::to_owned)
+        .map(|id| Workspace {
+            id: id.to_owned(),
+            name: organization["name"].as_str().map(str::to_owned),
+        })
         .ok_or_else(|| LinearError::Input("Linear did not say which workspace this is".to_owned()))
 }
 
@@ -266,7 +274,7 @@ async fn keep(
     ctx: &ConnectContext<'_>,
     kept: Kept,
     credentials: &Credentials,
-    workspace_id: Option<String>,
+    workspace_info: Option<Workspace>,
 ) -> Result<AccountRef, PluginError> {
     let token = credentials.access_token.clone().unwrap_or_default();
     let secret = credentials.seal().map_err(refused)?;
@@ -279,17 +287,74 @@ async fn keep(
         ctx.replace_secret(&id, secret).await?;
         return Ok(account);
     }
+    let workspace = match workspace_info {
+        Some(workspace) => workspace,
+        None => workspace(ctx, &kept.config, &token)
+            .await
+            .map_err(refused)?,
+    };
+    let workspace_name = workspace
+        .name
+        .as_deref()
+        .map(str::trim)
+        .filter(|name| !name.is_empty());
+    let account_name = match workspace_name {
+        Some(name) => name.to_owned(),
+        None => random_workspace_name()?,
+    };
     let mut config = kept.config;
-    config.external_id = Some(match workspace_id {
-        Some(id) => id,
-        None => workspace(ctx, &config, &token).await.map_err(refused)?,
-    });
+    config.external_id = Some(workspace.id.clone());
     let config = serde_json::to_value(&config).map_err(|_| refused("the settings are unusable"))?;
-    ctx.create_account(NewAccount {
-        name: kept.name,
+    let make_account = |name| NewAccount {
+        name,
         kind: KIND_WORKSPACE.to_owned(),
-        config,
-        secret: Some(secret),
-    })
-    .await
+        config: config.clone(),
+        secret: Some(Secret::new(secret.expose())),
+    };
+    match ctx.create_account(make_account(account_name.clone())).await {
+        Err(PluginError::Host(HostError::NameTaken)) => {
+            let unique_name = if workspace_name.is_some() {
+                suffixed_workspace_name(&account_name, &workspace.id)
+            } else {
+                random_workspace_name()?
+            };
+            ctx.create_account(make_account(unique_name)).await
+        }
+        result => result,
+    }
+}
+
+/// A readable fallback when Linear does not include a workspace name in its OAuth response.
+fn random_workspace_name() -> Result<String, PluginError> {
+    const FIRST: [&str; 16] = [
+        "amber", "brisk", "calm", "cedar", "cobalt", "crisp", "dawn", "ember", "gentle", "golden",
+        "lunar", "mellow", "quiet", "silver", "swift", "velvet",
+    ];
+    const SECOND: [&str; 16] = [
+        "badger", "comet", "finch", "forest", "harbor", "heron", "maple", "meadow", "otter",
+        "panda", "quartz", "raven", "river", "sparrow", "willow", "wren",
+    ];
+    let mut random = [0_u8; 2];
+    getrandom::fill(&mut random).map_err(|_| refused("a workspace name could not be generated"))?;
+    Ok(format!(
+        "{}-{}",
+        FIRST[usize::from(random[0] & 15)],
+        SECOND[usize::from(random[1] & 15)]
+    ))
+}
+
+/// Keeps two Linear workspaces with the same display name distinct in Jian.
+fn suffixed_workspace_name(name: &str, workspace_id: &str) -> String {
+    let suffix = workspace_id
+        .chars()
+        .filter(char::is_ascii_alphanumeric)
+        .rev()
+        .take(6)
+        .collect::<String>()
+        .chars()
+        .rev()
+        .collect::<String>();
+    let max_prefix = 80_usize.saturating_sub(suffix.chars().count() + 3);
+    let prefix = name.chars().take(max_prefix).collect::<String>();
+    format!("{} ({suffix})", prefix.trim_end())
 }

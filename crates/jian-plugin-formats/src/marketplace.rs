@@ -36,6 +36,8 @@ pub struct Entry {
     pub description: Option<String>,
     /// The marketplace's category for it.
     pub category: Option<String>,
+    /// A public GitHub raw URL for the plugin's listing icon, when provided.
+    pub icon: Option<String>,
     /// Where its files are.
     pub source: EntrySource,
 }
@@ -158,6 +160,7 @@ fn entry(index: usize, raw: &Value) -> Entry {
         name,
         description: text("description"),
         category: text("category"),
+        icon: text("icon"),
         source,
     }
 }

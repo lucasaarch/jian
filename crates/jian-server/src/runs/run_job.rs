@@ -22,6 +22,7 @@
 //! ([`crate::ChannelHub::deliver_answer`]), once: the run is terminal after it.
 
 mod listener;
+mod marketplace;
 mod tools;
 mod turn;
 
@@ -168,6 +169,14 @@ impl AgentRunner {
     }
 
     async fn run(&self, db: &Database, ctx: &TenantCtx, run: &Run, model: &Model) -> Finish {
+        // Package preparation also needs to stop with the run, before a model request exists.
+        let mut notices = db.run_stop_notices();
+        let stopped = async {
+            while !db.run_stop_requested(ctx, &run.id).await.unwrap_or(false) {
+                let _ = tokio::time::timeout(STOP_POLL, told_to_stop(&mut notices, &run.id)).await;
+            }
+        };
+        tokio::pin!(stopped);
         let scope = Scope {
             tenant: ctx.id().to_string(),
             agent: run.agent.to_string(),
@@ -176,6 +185,16 @@ impl AgentRunner {
         };
         let machine = MachineSlot::new(self.executor.clone(), scope)
             .with_base_ms(u64::try_from(run.machine_ms).unwrap_or(0));
+        let ready = if run.origin == RunOrigin::Stranger {
+            Vec::new()
+        } else {
+            tokio::select! {
+                ready = marketplace::prepare(db, ctx, &machine) => ready,
+                () = &mut stopped => return Finish::Stopped,
+                () = self.interrupted(run) => return Finish::Stopped,
+            }
+        };
+        let machine = machine.with_ready_plugins(ready);
         let browser = self.pages_for(db, ctx, run).await;
         let tools = if model.tools {
             tools_for(
@@ -209,18 +228,10 @@ impl AgentRunner {
             config: &self.config,
             now: system_now_ms,
         };
-        // Before the first look, so a stop asked between that and the waiting is heard.
-        let mut notices = db.run_stop_notices();
-        let stopped = async {
-            while !db.run_stop_requested(ctx, &run.id).await.unwrap_or(false) {
-                // Either way the row is what says it: a notice is only a reason to look.
-                let _ = tokio::time::timeout(STOP_POLL, told_to_stop(&mut notices, &run.id)).await;
-            }
-        };
         let work = async {
             tokio::select! {
                 result = runner.run(run) => Some(result),
-                () = stopped => None,
+                () = &mut stopped => None,
                 () = self.interrupted(run) => None,
             }
         };

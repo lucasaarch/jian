@@ -9,6 +9,7 @@ import {
   listPluginAccounts,
   listPlugins,
   listPluginTools,
+  renamePluginAccount,
   setAgentPlugin,
   setPluginTools,
   startPluginConnect,
@@ -65,7 +66,15 @@ export function usePluginActions(gatewayUrl: string) {
     },
     ...shared,
   });
-  return { connect, start, disconnect };
+  const renameAccount = useMutation({
+    mutationFn: ({ id, name }: { id: string; name: string }) =>
+      renamePluginAccount(gatewayUrl, id, name),
+    onError: (error) => {
+      toast.error(messageOf(error));
+    },
+    ...shared,
+  });
+  return { connect, start, disconnect, renameAccount };
 }
 
 /** How often a connect the person finishes in the browser is asked about, in milliseconds. */

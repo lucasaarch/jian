@@ -135,6 +135,7 @@ impl Plugins {
         db: &Database,
         ctx: &TenantCtx,
         agent: &jian_store::AgentId,
+        ready_plugins: &[jian_store::PluginInstallId],
     ) -> Vec<Arc<dyn Tool>> {
         let accounts = match db.agent_connector_accounts(ctx, agent).await {
             Ok(accounts) => accounts,
@@ -151,11 +152,20 @@ impl Plugins {
                 return Vec::new();
             }
         };
+        let unready = match db.unready_plugin_accounts(ctx, ready_plugins).await {
+            Ok(accounts) => accounts,
+            Err(error) => {
+                tracing::warn!(%error, "could not read marketplace availability; giving the run no plugin tools");
+                return Vec::new();
+            }
+        };
         // A suspended account is inert: no tools, no machine commands, and its service is not
         // contacted to get ready, so it is left out before anything else looks at it.
         let scoped: Vec<ScopedAccount> = accounts
             .iter()
-            .filter(|account| account.state == ConnectorAccountState::Active)
+            .filter(|account| {
+                account.state == ConnectorAccountState::Active && !unready.contains(&account.id)
+            })
             .map(|account| {
                 let mut item = scoped(account);
                 if let Some(choice) = choices.iter().find(|c| c.account == account.id) {

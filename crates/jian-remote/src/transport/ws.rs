@@ -4,8 +4,11 @@ use std::net::IpAddr;
 use std::sync::Arc;
 use std::time::Duration;
 
-use futures_util::{SinkExt, StreamExt};
-use jian_protocol::machine::{CONNECT_PATH, MAX_TEXT_FRAME_BYTES};
+use futures_util::{SinkExt, StreamExt, future::BoxFuture};
+use jian_plugin_formats::PluginPackage;
+use jian_protocol::machine::{
+    CONNECT_PATH, MAX_PLUGIN_PACKAGE_RESPONSE_BYTES, MAX_TEXT_FRAME_BYTES, PluginPackageTask,
+};
 use tokio::sync::mpsc;
 use tokio_tungstenite::tungstenite::client::IntoClientRequest;
 use tokio_tungstenite::tungstenite::http::HeaderValue;
@@ -70,15 +73,24 @@ pub struct WsTransport {
     url: Url,
     token: String,
     tls: Arc<rustls::ClientConfig>,
+    http: reqwest::Client,
 }
 
 impl WsTransport {
     /// A transport for `gateway`, authenticating with `token`.
     pub fn new(gateway: &str, token: &str) -> Result<Self, GatewayError> {
+        let tls = tls_config()?;
+        let http = reqwest::Client::builder()
+            .tls_backend_preconfigured(tls.as_ref().clone())
+            .redirect(reqwest::redirect::Policy::none())
+            .no_proxy()
+            .build()
+            .map_err(|why| GatewayError(format!("TLS setup failed: {why}")))?;
         Ok(Self {
             url: gateway_connect_url(gateway)?,
             token: token.to_owned(),
-            tls: tls_config()?,
+            tls,
+            http,
         })
     }
 
@@ -157,6 +169,55 @@ impl WsTransport {
 impl Transport for WsTransport {
     fn connect(&self) -> ConnectFuture<'_> {
         Box::pin(self.open())
+    }
+
+    fn offers_plugin_packages(&self) -> bool {
+        true
+    }
+
+    fn plugin_package<'a>(
+        &'a self,
+        task: &'a PluginPackageTask,
+    ) -> BoxFuture<'a, Result<PluginPackage, GatewayError>> {
+        Box::pin(async move {
+            let mut url = self.url.clone();
+            let scheme = if url.scheme() == "wss" {
+                "https"
+            } else {
+                "http"
+            };
+            url.set_scheme(scheme)
+                .map_err(|()| GatewayError("Invalid gateway URL.".into()))?;
+            let base = url.path().strip_suffix(CONNECT_PATH).unwrap_or_default();
+            url.set_path(&format!("{base}/v1/machines/plugin-packages"));
+            url.path_segments_mut()
+                .map_err(|()| GatewayError("Invalid gateway URL.".into()))?
+                .push(&task.install_id)
+                .push(&task.source_commit);
+            let unreachable = |why: reqwest::Error| GatewayError(why.without_url().to_string());
+            let mut response = self
+                .http
+                .get(url)
+                .bearer_auth(&self.token)
+                .send()
+                .await
+                .map_err(unreachable)?;
+            if !response.status().is_success() {
+                return Err(GatewayError(format!(
+                    "The gateway refused the plugin package (HTTP {}).",
+                    response.status().as_u16()
+                )));
+            }
+            let mut bytes = Vec::new();
+            while let Some(chunk) = response.chunk().await.map_err(unreachable)? {
+                if bytes.len() + chunk.len() > MAX_PLUGIN_PACKAGE_RESPONSE_BYTES {
+                    return Err("The plugin package is too large.".into());
+                }
+                bytes.extend_from_slice(&chunk);
+            }
+            serde_json::from_slice(&bytes)
+                .map_err(|_| "The gateway returned an invalid plugin package.".into())
+        })
     }
 }
 

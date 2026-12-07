@@ -106,6 +106,11 @@ pub struct StateFile {
 }
 
 impl StateFile {
+    /// A worker-owned location for prepared packages, next to its persistent state.
+    pub(crate) fn plugin_cache(&self) -> Option<PathBuf> {
+        Some(self.path.as_ref()?.parent()?.join("plugin-packages"))
+    }
+
     /// A state for a worker of `version`, saved at `path` or kept in memory when there is none.
     pub fn new(path: Option<PathBuf>, version: &str) -> Self {
         let state = WorkerState {

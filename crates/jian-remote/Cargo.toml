@@ -12,6 +12,7 @@ futures-util.workspace = true
 globset.workspace = true
 # The traits only: the desktop app hands its web view in, the worker never starts an engine.
 jian-browser.workspace = true
+jian-plugin-formats.workspace = true
 jian-protocol.workspace = true
 regex.workspace = true
 reqwest = { workspace = true, features = ["stream"] }
@@ -22,6 +23,7 @@ serde.workspace = true
 # bit off and the worker then refuses the write as "changed".
 serde_json = { workspace = true, features = ["float_roundtrip"] }
 sha2.workspace = true
+tempfile.workspace = true
 thiserror.workspace = true
 tokio = { workspace = true, features = ["fs", "io-util", "process", "signal", "sync", "time"] }
 tokio-tungstenite.workspace = true

@@ -59,6 +59,9 @@ export const getPluginInstall = (url: string, id: string): Promise<InstalledPlug
 export const uninstallPlugin = (url: string, id: string): Promise<null> =>
   request(url, installPath(id), { method: 'DELETE' });
 
+export const downloadPlugin = (url: string, id: string, machine: string): Promise<null> =>
+  request(url, `${installPath(id)}/machines/${encodeURIComponent(machine)}`, { method: 'POST' });
+
 export const previewPluginUpdate = (url: string, id: string): Promise<PluginUpdatePreview> =>
   request(url, `${installPath(id)}/update`);
 

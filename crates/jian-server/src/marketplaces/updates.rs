@@ -161,12 +161,14 @@ pub(crate) async fn apply(
     let (install, marketplace, plugin) = latest(&app, &ctx, id, &session).await?;
     installs::check_hash(&plugin.bundle, body.expected_hash.as_ref())?;
     let kept = installs::kept_values(&app, &ctx, &install).await?;
-    let new = installs::new_install(&marketplace, &plugin, &body, &kept)?;
+    let new =
+        installs::prepare_install(&app, &session, &marketplace, &plugin, &body, &kept).await?;
     let updated = app
         .db
         .update_plugin(&ctx, &install.id, &new)
         .await
         .map_err(|e| failure(&e))?
         .ok_or_else(|| crate::http::not_found("plugin"))?;
+    installs::prepare_on_desktop(&app, &ctx, &updated, &new, &body);
     Ok(Json(installs::installed_view(&app, &ctx, &updated).await?))
 }

@@ -43,6 +43,8 @@ pub struct Context {
     pub update: Option<UpdateConfig>,
     /// How long after an update's result the worker exits even if it was never acknowledged.
     pub update_grace: Duration,
+    /// The authenticated gateway transport, used for package downloads.
+    pub transport: Arc<dyn crate::transport::Transport>,
 }
 
 pub struct Tasks {
@@ -272,6 +274,40 @@ impl Tasks {
                             timed_out: true,
                             exit_code: None,
                             ..TaskResult::failed(id, "The page did not answer in time.")
+                        },
+                    }
+                }
+                TaskSpec::PluginPackage(package) => {
+                    let prepare = async {
+                        let root = context.state.plugin_cache().ok_or_else(|| {
+                            "This worker has no persistent package directory.".to_owned()
+                        })?;
+                        let hash = package.hash.clone();
+                        if crate::plugin_package::cached(&root, &hash)
+                            .map_err(|why| why.to_string())?
+                        {
+                            return Ok(());
+                        }
+                        let files = context
+                            .transport
+                            .plugin_package(package)
+                            .await
+                            .map_err(|why| why.to_string())?;
+                        tokio::task::spawn_blocking(move || {
+                            crate::plugin_package::materialize(&root, &hash, &files)
+                        })
+                        .await
+                        .map_err(|why| why.to_string())?
+                        .map(|_| ())
+                        .map_err(|why| why.to_string())
+                    };
+                    tokio::select! {
+                        result = prepare => match result {
+                            Ok(()) => TaskResult { id: id.into(), exit_code: Some(0), ..TaskResult::default() },
+                            Err(why) => TaskResult::failed(id, why),
+                        },
+                        () = cancel.cancelled() => TaskResult {
+                            cancelled: true, exit_code: None, ..TaskResult::failed(id, "Cancelled.")
                         },
                     }
                 }

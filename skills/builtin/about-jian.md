@@ -102,13 +102,24 @@ choose to run your own.
   MCP servers that use OAuth connect in the browser: the service sends the person back to the
   gateway, which finishes the connect and says when the tab can be closed. Linear uses Jian's
   Linear application, held by the Jian relay, so the owner makes nothing in Linear. An installed
-  plugin is on for every agent; per-agent settings under Plugins choose its tools. The owner can
-  add GitHub plugin marketplaces, inspect a plugin's skills and servers, and install it at the
-  source commit shown there. Marketplace skills are available to every agent by default and can be
-  switched off per agent. Updates show what changes before applying; removing a marketplace keeps
-  installed plugins but prevents later updates, while uninstalling a plugin removes its tools,
-  skills and server credentials. A plugin is not a skill. Say an agent has one only when its tools
-  are among the ones in the run.
+  plugin is on for every agent; per-agent settings under Plugins choose its tools. The Plugins page
+  separates Jian's plugins, plugins from personal marketplaces, and added MCP servers into tabs.
+  Each personal marketplace is a section in the Personal tab; it shows up to six entries, with a
+  page for the rest. Personal plugins have a branch mark because they come from an external
+  repository, not Jian's verified catalog. When no marketplace icon is supplied, a plugin uses a
+  category icon. Entries without a description say "No description"; unsupported entries are
+  marked and sorted after supported ones. Entries open for inspection and installation like other
+  plugin rows. The desktop app prepares the pinned plugin package on this machine when installing
+  it. The machine selected for a conversation downloads missing packages before a run. Only
+  packages that machine has prepared contribute marketplace skills and tools to the run.
+  Use "Download to this machine" on an installed marketplace plugin to prepare it again.
+  Choose a different machine before a run that will use marketplace plugins.
+  Marketplace skills can be switched off per agent. Uninstalling a plugin removes its tools,
+  skills and server credentials. A plugin is
+  not a skill. Say an agent has one only when its tools are among the ones in the run.
+- The Inspector belongs to a history entry. Moving to another page closes it there; going Back can
+  restore the same Inspector and its selected Skill for that entry. Shift+Command+B toggles it on
+  macOS; Escape clears the Skill search and never closes the Inspector.
 - A **schedule** is an instruction an agent carries out at its time, once or again and again, with
   every tool it has, in the chat of whoever made it. The owner makes it, or asks the agent to in a
   conversation with the owner alone; what an agent does with nobody asking makes none. A gateway that

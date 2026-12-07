@@ -2710,6 +2710,7 @@ version = "0.1.0-rc.3"
 dependencies = [
  "axum",
  "base64 0.23.1",
+ "block2",
  "directories",
  "getrandom 0.3.4",
  "jian-browser",
@@ -2722,6 +2723,7 @@ dependencies = [
  "mac-usernotifications",
  "notify-rust",
  "objc2",
+ "objc2-app-kit",
  "reqwest",
  "serde",
  "serde_json",
@@ -2938,6 +2940,7 @@ dependencies = [
 name = "jian-plugin-formats"
 version = "0.1.0-rc.3"
 dependencies = [
+ "base64 0.23.1",
  "serde",
  "serde_json",
  "sha2 0.10.9",
@@ -3078,6 +3081,7 @@ dependencies = [
  "futures-util",
  "globset",
  "jian-browser",
+ "jian-plugin-formats",
  "jian-protocol",
  "regex",
  "reqwest",
@@ -3086,6 +3090,7 @@ dependencies = [
  "serde",
  "serde_json",
  "sha2 0.10.9",
+ "tempfile",
  "thiserror 2.0.21",
  "tokio",
  "tokio-tungstenite",

@@ -63,7 +63,7 @@ export function CustomizeNav({
           onClick={() => onGo(`plugins/${key}`)}
           className={row}
         >
-          <PluginMark id={mark} size={16} />
+          <PluginMark id={mark} size={16} compact />
           <span className="min-w-0 truncate">{name}</span>
         </button>
       ))}

@@ -166,6 +166,7 @@ export type { PluginBundleView } from "./generated/PluginBundleView";
 export type { PluginConnectModeView } from "./generated/PluginConnectModeView";
 export type { PluginDisplayView } from "./generated/PluginDisplayView";
 export type { PluginFieldView } from "./generated/PluginFieldView";
+export type { PluginPackageTask } from "./generated/PluginPackageTask";
 export type { PluginPreview } from "./generated/PluginPreview";
 export type { PluginServerView } from "./generated/PluginServerView";
 export type { PluginSkillView } from "./generated/PluginSkillView";

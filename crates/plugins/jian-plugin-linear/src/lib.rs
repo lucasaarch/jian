@@ -104,6 +104,10 @@ impl Plugin for LinearPlugin {
         "Linear"
     }
 
+    fn description(&self) -> &'static str {
+        "Issues, projects and teams for every agent."
+    }
+
     fn kinds(&self) -> &'static [&'static str] {
         &[KIND_WORKSPACE]
     }

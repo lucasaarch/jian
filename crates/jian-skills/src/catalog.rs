@@ -277,22 +277,23 @@ impl Catalog {
     }
 
     /// [`select`](Self::select) for an agent of a tenant, with the skills of the installed
-    /// plugins after the library's: every one, as `<plugin>:<skill>`, unless switched off for
-    /// this agent. The library's switch for the whole home (`skills_off`) is for library skills
-    /// and does not reach them.
+    /// plugins confirmed by the run's machine, as `<plugin>:<skill>`, unless switched off for
+    /// this agent. The library's switch for the whole home (`skills_off`) only applies to library
+    /// skills.
     pub async fn skills_for_run(
         &self,
         db: &Database,
         ctx: &TenantCtx,
         agent: &AgentId,
         tools: &[&str],
+        ready_plugins: &[jian_store::PluginInstallId],
     ) -> Result<RunSkills, StoreError> {
         let mut skills = self.select(&db.agent_skills(ctx, agent).await?, tools);
         let plugins = db.agent_plugin_skills(ctx, agent).await?;
         skills.0.extend(
             plugins
                 .into_iter()
-                .filter(|chosen| chosen.enabled)
+                .filter(|chosen| chosen.enabled && ready_plugins.contains(&chosen.install))
                 .map(plugin_skill),
         );
         Ok(skills)

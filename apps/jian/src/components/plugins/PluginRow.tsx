@@ -1,4 +1,4 @@
-import { BadgeCheck } from 'lucide-react';
+import { BadgeCheck, GitBranch } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { suspendedLine } from './PluginAccounts';
 import { PluginMark } from './PluginMark';
@@ -32,8 +32,11 @@ export function PluginRow({
   mark,
   name,
   description,
+  iconUrl,
+  category,
   byline = `Plugin · By ${name}`,
   native = true,
+  marketplace = false,
   badge,
   suspended = false,
   onOpen,
@@ -42,9 +45,13 @@ export function PluginRow({
   mark: string;
   name: string;
   description: string;
+  iconUrl?: string | null;
+  category?: string | null;
   byline?: string;
   /** Provided by Jian, as opposed to a server the owner added. */
   native?: boolean;
+  /** This listing comes from a repository that is not part of Jian's verified catalog. */
+  marketplace?: boolean;
   badge?: ReactNode;
   suspended?: boolean;
   onOpen: () => void;
@@ -59,7 +66,7 @@ export function PluginRow({
         className="-mx-2 flex w-[calc(100%+1rem)] min-w-0 items-start gap-3 rounded-lg px-2 pt-3 text-left transition-colors hover:bg-glass-hover focus-visible:bg-glass-hover focus-visible:outline-none"
       >
         <span className="mt-0.5 flex">
-          <PluginMark id={mark} />
+          <PluginMark id={mark} iconUrl={iconUrl} category={category} />
         </span>
         <span className="grid min-w-0 flex-1 grid-cols-1 gap-0.5 border-b border-glass-edge pb-3 group-last:border-transparent @min-[44rem]:group-[:nth-last-child(2):nth-child(odd)]:border-transparent">
           <span className="flex min-w-0 items-center gap-1.5">
@@ -69,6 +76,14 @@ export function PluginRow({
                 size={14}
                 role="img"
                 aria-label="Provided by Jian"
+                className="shrink-0 text-muted"
+              />
+            ) : null}
+            {marketplace ? (
+              <GitBranch
+                size={14}
+                role="img"
+                aria-label="From marketplace"
                 className="shrink-0 text-muted"
               />
             ) : null}

@@ -7,6 +7,7 @@ pub(crate) mod computer_tools;
 pub(crate) mod exec;
 pub(crate) mod hub;
 pub(crate) mod pointer;
+mod plugin_package;
 pub(crate) mod thread_machine;
 pub(crate) mod tool;
 pub(crate) mod worker_ws;
@@ -22,6 +23,10 @@ pub(crate) fn routes() -> Router<AppState> {
         .route(
             jian_protocol::machine::CONNECT_PATH,
             routing::get(worker_ws::connect),
+        )
+        .route(
+            "/v1/machines/plugin-packages/{install}/{commit}",
+            routing::get(plugin_package::get),
         )
         .route(
             "/v1/threads/{id}/agents/{agent_id}/machine",

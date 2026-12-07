@@ -74,6 +74,7 @@ pub const ROUTES: &[&str] = &[
     "POST /v1/plugin-marketplaces/{id}/plugins/{name}/install (the owner)",
     "GET /v1/plugin-installs (the owner)",
     "GET /v1/plugin-installs/{id} (the owner)",
+    "POST /v1/plugin-installs/{id}/machines/{machine} (the owner)",
     "DELETE /v1/plugin-installs/{id} (the owner)",
     "GET /v1/plugin-installs/{id}/update (the owner)",
     "POST /v1/plugin-installs/{id}/update (the owner)",
@@ -173,5 +174,6 @@ pub const ROUTES: &[&str] = &[
     "GET /v1/threads/{id}/attachments/{attachment_id}",
     "DELETE /v1/threads/{id}/attachments/{attachment_id} (who sent it, before its message)",
     "GET /v1/machines/connect (WebSocket, a machine's token)",
+    "GET /v1/machines/plugin-packages/{install}/{commit} (a machine's token)",
     "GET /v1/ws (WebSocket, the owner's or a phone's token)",
 ];

@@ -3,12 +3,23 @@ import { type ReactNode, useContext, useLayoutEffect } from 'react';
 import { createPortal } from 'react-dom';
 import { ColumnContext, type ToolbarPlacement, useShell } from './shellContext';
 
-function Column({ name, children }: { name: 'sidebar' | 'inspector'; children: ReactNode }) {
+function Column({
+  name,
+  veil = false,
+  children,
+}: {
+  name: 'sidebar' | 'inspector';
+  veil?: boolean;
+  children: ReactNode;
+}) {
   const { columns, declare } = useShell();
   const target = columns[name].body;
   const present = useIsPresent();
 
-  useLayoutEffect(() => (present ? declare(name) : undefined), [declare, name, present]);
+  useLayoutEffect(
+    () => (present ? declare(name, veil) : undefined),
+    [declare, name, present, veil],
+  );
 
   return target && present
     ? createPortal(<ColumnContext.Provider value={name}>{children}</ColumnContext.Provider>, target)
@@ -37,11 +48,15 @@ export function Rail({ children }: { children: ReactNode }) {
 }
 
 /**
- * What the inspector holds. Declared by the view it is about, with that view's state at hand, and
- * opened by a button of its own; a view that declares none has no inspector.
+ * What the inspector holds. The veil is opt-in because content such as a browser must stay crisp
+ * behind its toolbar. A view that declares none has no inspector.
  */
-export function Inspector({ children }: { children: ReactNode }) {
-  return <Column name="inspector">{children}</Column>;
+export function Inspector({ children, veil = false }: { children: ReactNode; veil?: boolean }) {
+  return (
+    <Column name="inspector" veil={veil}>
+      {children}
+    </Column>
+  );
 }
 
 /**

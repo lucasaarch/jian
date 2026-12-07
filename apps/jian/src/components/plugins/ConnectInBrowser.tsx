@@ -18,6 +18,7 @@ export function ConnectInBrowser({
   onReopen,
   onCancel,
   onClose,
+  compact = false,
 }: {
   name: string;
   phase: BrowserPhase;
@@ -31,7 +32,45 @@ export function ConnectInBrowser({
   onReopen: () => void;
   onCancel: () => void;
   onClose: () => void;
+  /** Keeps the action in the plugin heading instead of rendering a connection section. */
+  compact?: boolean;
 }) {
+  if (compact) {
+    return (
+      <div className="flex flex-wrap items-center gap-2">
+        {phase === 'waiting' ? (
+          <>
+            <span role="status" className="text-xs text-muted">
+              Finish in your browser…
+            </span>
+            <Button type="button" size="sm" variant="ghost" onClick={onCancel}>
+              Cancel
+            </Button>
+            <Button type="button" size="sm" onClick={onReopen}>
+              Open page again
+            </Button>
+          </>
+        ) : (
+          <>
+            {phase === 'expired' ? (
+              <span role="alert" className="text-xs text-bad">
+                The browser sign-in expired. Start again.
+              </span>
+            ) : null}
+            {error ? (
+              <span role="alert" className="text-xs text-bad">
+                {messageOf(error)}
+              </span>
+            ) : null}
+            <Button type="button" variant="primary" disabled={starting || !ready} onClick={onStart}>
+              {starting ? 'Opening…' : again ? 'Connect another' : 'Connect'}
+            </Button>
+          </>
+        )}
+      </div>
+    );
+  }
+
   if (phase === 'waiting') {
     return (
       <section aria-label="Connecting" className="grid grid-cols-1 gap-3">
