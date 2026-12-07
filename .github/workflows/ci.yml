@@ -74,8 +74,8 @@ jobs:
           tool: cargo-machete
       - run: cargo machete
 
-  # The self-hosted build, the whole workspace, split in two halves of the nextest run. Each half
-  # starts the shared test Postgres of its own (.config/nextest.toml), so the halves do not meet.
+  # The self-hosted gateway and libraries split in two halves. Desktop tests have their own
+  # matrix, so these runners do not need Tauri or its WebKit libraries.
   tests-self-hosted:
     name: tests, self-hosted (${{ matrix.partition }}/2)
     runs-on: ubuntu-latest
@@ -83,6 +83,10 @@ jobs:
       fail-fast: false
       matrix:
         partition: [1, 2]
+    env:
+      DESKTOP_EXCLUDES: >-
+        --exclude jian-app --exclude jian-webview --exclude jian-computer-use
+        --exclude jian-remote --exclude jian-remote-bin
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -92,8 +96,8 @@ jobs:
         with:
           version: 11.9.0
       - run: pnpm install --frozen-lockfile --filter @jian/app...
-      - name: Tauri system dependencies
-        run: sudo apt-get update && sudo apt-get install --no-install-recommends -y libwebkit2gtk-4.1-dev libdbus-1-dev build-essential curl wget file libxdo-dev libssl-dev librsvg2-dev patchelf xvfb
+      - name: Display for browser tests
+        run: sudo apt-get update && sudo apt-get install --no-install-recommends -y xvfb xauth
       - uses: dtolnay/rust-toolchain@master
         with:
           toolchain: 1.99.1
@@ -116,13 +120,16 @@ jobs:
           sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0 || true
           ./obscura --help | head -3 || true
           for c in google-chrome chromium chromium-browser; do command -v $c && $c --version; done || true
-      # The system's web view is tested on a display, and the Linux runner has none of its own.
       - name: tests, self-hosted
-        run: xvfb-run -a cargo nextest run --workspace --locked --partition hash:${{ matrix.partition }}/2
+        run: |
+          read -r -a excludes <<< "$DESKTOP_EXCLUDES"
+          xvfb-run -a cargo nextest run --workspace "${excludes[@]}" --locked --partition hash:${{ matrix.partition }}/2
       # nextest does not run doctests; the first half carries them.
       - name: doctests, self-hosted
         if: matrix.partition == 1
-        run: cargo test --doc --workspace --locked
+        run: |
+          read -r -a excludes <<< "$DESKTOP_EXCLUDES"
+          cargo test --doc --workspace "${excludes[@]}" --locked
 
   # The Cloud edition: no local process (so no stdio plugin; the fixture crate proves it with a
   # doctest that only runs without the capability) and no private network for a plugin. Only the
@@ -145,15 +152,18 @@ jobs:
       - run: cargo test --doc --no-default-features -p jian-plugin-mcp -p jian-plugin-echo --locked
 
   # Code behind cfg(target_os) compiles, lints and tests only on its own OS, so each runs here.
-  # macOS and Windows check what runs on a person's computer: the desktop app, the Jian Remote it
-  # embeds (and ships alone), the screen helper, and on macOS the web view. The gateway is a
-  # server, so Linux alone checks it.
+  # The desktop app, remote and screen helper are checked on all supported desktop systems.
+  # Linux and macOS also run the native web view's tests.
   desktop:
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
       matrix:
-        os: [macos-latest, windows-latest]
+        os: [macos-latest, windows-latest, ubuntu-latest]
+    env:
+      DESKTOP_PACKAGES: >-
+        -p jian-app -p jian-remote -p jian-remote-bin -p jian-computer-use
+        ${{ matrix.os != 'windows-latest' && '-p jian-webview' || '' }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -163,6 +173,9 @@ jobs:
         with:
           version: 11.9.0
       - run: pnpm install --frozen-lockfile --filter @jian/app...
+      - name: Tauri system dependencies
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install --no-install-recommends -y libwebkit2gtk-4.1-dev libdbus-1-dev build-essential curl wget file libxdo-dev libssl-dev librsvg2-dev patchelf xvfb xauth
       - uses: dtolnay/rust-toolchain@master
         with:
           toolchain: 1.99.1
@@ -173,9 +186,22 @@ jobs:
           save-if: ${{ github.ref == 'refs/heads/core-rust' || github.ref == 'refs/heads/main' }}
       - uses: taiki-e/install-action@nextest
       - name: clippy, desktop
-        run: cargo clippy -p jian-app -p jian-remote -p jian-remote-bin -p jian-computer-use ${{ runner.os == 'macOS' && '-p jian-webview' || '' }} --all-targets --locked -- -D warnings
+        shell: bash
+        run: |
+          read -r -a packages <<< "$DESKTOP_PACKAGES"
+          cargo clippy "${packages[@]}" --all-targets --locked -- -D warnings
       - name: tests, desktop
-        run: cargo nextest run -p jian-app -p jian-remote -p jian-remote-bin -p jian-computer-use ${{ runner.os == 'macOS' && '-p jian-webview' || '' }} --locked
+        shell: bash
+        run: |
+          read -r -a packages <<< "$DESKTOP_PACKAGES"
+          display=()
+          if [[ "$RUNNER_OS" == Linux ]]; then display=(xvfb-run -a); fi
+          "${display[@]}" cargo nextest run "${packages[@]}" --locked
+      - name: doctests, desktop
+        if: runner.os == 'Linux'
+        run: |
+          read -r -a packages <<< "$DESKTOP_PACKAGES"
+          cargo test --doc "${packages[@]}" --locked
 
   # This name remains the branch rule's single required check.
   check:
