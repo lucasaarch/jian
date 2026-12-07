@@ -13,7 +13,7 @@ mod support;
 use base64::Engine as _;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use jian_plugin_api::{ConnectFinish, ConnectMode, ConnectStart, Plugin, WebhookRequest};
-use jian_plugin_github::{GithubPlugin, KIND_INSTALLATION, KIND_LEGACY_TOKEN};
+use jian_plugin_github::{GithubPlugin, KIND_INSTALLATION};
 use ring::digest::{SHA256, digest};
 use serde_json::{Value, json};
 use support::connect::{AUTHORIZE_URL, ConnectFake};
@@ -54,8 +54,7 @@ fn relay_call(host: &ConnectFake, path: &str) -> Value {
 fn github_connects_in_the_browser_with_nothing_to_fill_in() {
     assert_eq!(GithubPlugin.connect_mode(), ConnectMode::Browser);
     assert!(GithubPlugin.connect_fields().is_empty());
-    // The token kind is only for accounts older versions made: told to connect again.
-    assert_eq!(GithubPlugin.kinds(), [KIND_INSTALLATION, KIND_LEGACY_TOKEN]);
+    assert_eq!(GithubPlugin.kinds(), [KIND_INSTALLATION]);
 }
 
 #[tokio::test]

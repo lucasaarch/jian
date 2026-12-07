@@ -12,12 +12,6 @@ pub enum GithubError {
     /// A tool was called with an input that is not usable.
     #[error("{0}")]
     Input(String),
-    /// An account made with a personal access token, before GitHub went through Jian's App. It has
-    /// no installation to ask the relay for a token for, so only a new connect makes it work.
-    #[error(
-        "this GitHub account was connected with a token, which Jian no longer uses; disconnect it and connect GitHub again"
-    )]
-    TokenAccount,
     /// The relay no longer has the installation bound to this tenant: the App was uninstalled or
     /// the binding removed.
     #[error("the GitHub App is no longer installed for this account; connect GitHub again")]

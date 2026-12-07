@@ -11,7 +11,7 @@ use serde_json::{Value, json};
 use super::support::start;
 use super::support::{Gateway, http_request};
 
-const TOKEN: &str = "ghp_synthetic_token_for_tests";
+const TOKEN: &str = "synthetic_owner_token_for_tests";
 
 async fn call(
     gateway: &Gateway,

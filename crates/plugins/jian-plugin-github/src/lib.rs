@@ -15,8 +15,7 @@
 //! the gateway makes one account for it, named after the user or organization it is on, with
 //! `externalId` set to the installation id so the relay's deliveries find it. Which account owns
 //! a repository is the one installed on its owner ([`account::owner_of`]); each account's tools
-//! say which owner they are on, so an agent with several picks by the repository. An account made
-//! with a personal access token by an older version is told to connect again.
+//! say which owner they are on, so an agent with several picks by the repository.
 //!
 //! # Tokens
 //!
@@ -80,12 +79,6 @@ pub const GITHUB_ID: &str = "github";
 /// The kind of account: one installation of Jian's GitHub App.
 pub const KIND_INSTALLATION: &str = "installation";
 
-/// The kind of an account made with a personal access token by an older version. It stays in
-/// [`GithubPlugin::kinds`] for those accounts alone: a kind left out of it makes the gateway skip
-/// the account without a word, while kept it is listed and every use of it answers
-/// [`GithubError::TokenAccount`], which tells the person to connect again. No connect makes one.
-pub const KIND_LEGACY_TOKEN: &str = "token";
-
 /// The GitHub plugin. One value serves every tenant and run; it keeps no state.
 #[derive(Default)]
 pub struct GithubPlugin;
@@ -105,14 +98,6 @@ pub fn permissions() -> &'static [Permission] {
         Permission::Accounts,
         Permission::Relay,
     ]
-}
-
-/// Refuses an account of [`KIND_LEGACY_TOKEN`] with the words that tell its person what to do.
-fn installation(account: &AccountRef) -> Result<(), GithubError> {
-    if account.kind == KIND_LEGACY_TOKEN {
-        return Err(GithubError::TokenAccount);
-    }
-    Ok(())
 }
 
 /// The plugins this crate has.
@@ -156,7 +141,7 @@ impl Plugin for GithubPlugin {
     }
 
     fn kinds(&self) -> &'static [&'static str] {
-        &[KIND_INSTALLATION, KIND_LEGACY_TOKEN]
+        &[KIND_INSTALLATION]
     }
 
     fn permissions(&self) -> &'static [Permission] {
@@ -176,11 +161,7 @@ impl Plugin for GithubPlugin {
         account::changed_settings(current, patch)
     }
 
-    /// None for an old token account: every one of them would only answer "connect again".
-    fn tools(&self, account: &AccountRef) -> Vec<ToolDef> {
-        if installation(account).is_err() {
-            return Vec::new();
-        }
+    fn tools(&self, _account: &AccountRef) -> Vec<ToolDef> {
         let mut tools = pulls::defs();
         tools.extend(issues::defs());
         tools.push(machine::def());
@@ -188,10 +169,9 @@ impl Plugin for GithubPlugin {
     }
 
     /// Makes sure the account can get a token, which is the whole of getting ready: an uninstalled
-    /// App or an old token account is told here, and the run goes on without the account's tools.
+    /// App is told here, and the run goes on without the account's tools.
     fn prepare<'a>(&'a self, ctx: &'a AccountContext<'a>) -> BoxFuture<'a, Result<(), String>> {
         Box::pin(async move {
-            installation(ctx.account()).map_err(|e| e.to_string())?;
             let config = config::Config::parse(&ctx.account().config).map_err(|e| e.to_string())?;
             token::bearer(ctx, &config, None)
                 .await
@@ -204,7 +184,6 @@ impl Plugin for GithubPlugin {
     /// suspension, and the relay mints none for an installation GitHub still holds suspended.
     fn recheck<'a>(&'a self, ctx: &'a AccountContext<'a>) -> BoxFuture<'a, Result<(), String>> {
         Box::pin(async move {
-            installation(ctx.account()).map_err(|e| e.to_string())?;
             let config = config::Config::parse(&ctx.account().config).map_err(|e| e.to_string())?;
             token::renew(ctx, &config)
                 .await
@@ -213,10 +192,11 @@ impl Plugin for GithubPlugin {
         })
     }
 
-    /// An old token account is shown as broken, with the words that say to connect again.
     fn account_details(&self, account: &AccountRef, _secret: Option<&Secret>) -> AccountDetails {
         AccountDetails {
-            broken: installation(account).err().map(|e| e.to_string()),
+            broken: config::Config::parse(&account.config)
+                .err()
+                .map(|e| e.to_string()),
             ..AccountDetails::default()
         }
     }
@@ -228,7 +208,6 @@ impl Plugin for GithubPlugin {
         input: &'a Value,
     ) -> BoxFuture<'a, Result<String, ToolError>> {
         Box::pin(async move {
-            installation(ctx.account())?;
             if tool == machine::GIT_TOOL {
                 return Err(ToolError::new(
                     "git runs on the agent's machine, not in the gateway",
@@ -252,10 +231,7 @@ impl Plugin for GithubPlugin {
         ctx: &'a AccountContext<'a>,
         request: ItemRef,
     ) -> BoxFuture<'a, Result<ItemInfo, ToolError>> {
-        Box::pin(async move {
-            installation(ctx.account())?;
-            Ok(review::item(ctx, &request)?)
-        })
+        Box::pin(async move { Ok(review::item(ctx, &request)?) })
     }
 
     fn borrow_token<'a>(
@@ -263,7 +239,6 @@ impl Plugin for GithubPlugin {
         ctx: &'a AccountContext<'a>,
     ) -> BoxFuture<'a, Result<Secret, ToolError>> {
         Box::pin(async move {
-            installation(ctx.account())?;
             let config = config::Config::parse(&ctx.account().config)?;
             Ok(token::bearer(ctx, &config, None).await?)
         })
@@ -278,10 +253,7 @@ impl Plugin for GithubPlugin {
         ctx: &'a AccountContext<'a>,
         request: ActionRequest,
     ) -> BoxFuture<'a, Result<ActionOutcome, ToolError>> {
-        Box::pin(async move {
-            installation(ctx.account())?;
-            Ok(review::run_action(ctx, &request).await?)
-        })
+        Box::pin(async move { Ok(review::run_action(ctx, &request).await?) })
     }
 
     fn machine_command<'a>(
@@ -291,7 +263,6 @@ impl Plugin for GithubPlugin {
         input: &'a Value,
     ) -> BoxFuture<'a, Result<MachineCommand, ToolError>> {
         Box::pin(async move {
-            installation(ctx.account())?;
             if tool != machine::GIT_TOOL {
                 return Err(ToolError::new(format!(
                     "there is no GitHub tool `{tool}` that runs on a machine"

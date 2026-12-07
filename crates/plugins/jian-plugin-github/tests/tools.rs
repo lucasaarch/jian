@@ -267,19 +267,6 @@ fn the_installation_on_the_repos_owner_is_the_one_chosen() {
 }
 
 #[test]
-fn an_account_left_from_a_personal_token_is_never_chosen() {
-    let mut old = account("pat", "acme", "https://api.github.com");
-    old.kind = "token".to_owned();
-    // It comes first and is on the owner, yet only an installation answers for a repository.
-    let accounts = vec![
-        old.clone(),
-        account("org", "acme", "https://api.github.com"),
-    ];
-    assert_eq!(owner_of(&accounts, "acme/app").unwrap().name, "org");
-    assert!(owner_of(&[old], "acme/app").is_none());
-}
-
-#[test]
 fn the_tools_declare_the_words_people_look_for_them_by() {
     let tools = GithubPlugin.tools(&account("keywords", "dev", "http://localhost"));
     let declared = |name: &str| {

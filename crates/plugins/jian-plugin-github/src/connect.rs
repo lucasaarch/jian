@@ -183,7 +183,6 @@ pub(crate) async fn finish(
     // An empty document, so the first token has a vault row to be written under the lock.
     let secret = Credentials::default().seal().map_err(refused)?;
     let name = config["login"].as_str().unwrap_or(&login).to_owned();
-    // Always an installation: a connect never makes an account of the legacy token kind.
     ctx.create_account(NewAccount {
         name: name.clone(),
         kind: KIND_INSTALLATION.to_owned(),

@@ -29,7 +29,7 @@ use jian_testkit::{
 };
 use serde_json::json;
 
-const TOKEN: &str = "ghp_synthetic_token_for_tests";
+const TOKEN: &str = "synthetic_owner_token_for_tests";
 
 struct Shared(Arc<FakeProvider>);
 

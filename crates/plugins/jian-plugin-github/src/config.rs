@@ -20,8 +20,7 @@ pub const DEFAULT_API_BASE: &str = "https://api.github.com";
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Config {
-    /// The installation this account acts as: what the relay mints its tokens for. Zero (absent)
-    /// only in an account made with a personal access token, which [`Config::parse`] refuses.
+    /// The installation this account acts as: what the relay mints its tokens for.
     #[serde(default)]
     pub installation_id: u64,
     /// The user or organization the installation is on. Which installation owns a repo is
@@ -41,13 +40,12 @@ fn default_base() -> String {
 }
 
 impl Config {
-    /// Reads the account's settings. An account with no installation was made with a personal
-    /// access token, which Jian no longer uses: it is told to connect again, not read as broken.
+    /// Reads the account's installation settings.
     pub fn parse(config: &Value) -> Result<Self, GithubError> {
         let parsed: Self = serde_json::from_value(config.clone())
             .map_err(|_| GithubError::Config("the settings are missing the installation"))?;
         if parsed.installation_id == 0 {
-            return Err(GithubError::TokenAccount);
+            return Err(GithubError::Config("the installation id is missing"));
         }
         parsed.validated()
     }

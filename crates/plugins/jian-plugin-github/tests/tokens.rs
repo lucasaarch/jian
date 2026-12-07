@@ -10,13 +10,8 @@ mod support;
 use std::time::Duration;
 
 use futures_util::future::join_all;
-use std::sync::Arc;
-
-use jian_plugin_api::{
-    AccountId, AccountRef, ActionRequest, AgentId, Choice, ItemRef, Plugin, PluginRegistry, Scope,
-    ScopedAccount,
-};
-use jian_plugin_github::{GithubPlugin, KIND_LEGACY_TOKEN};
+use jian_plugin_api::Plugin;
+use jian_plugin_github::GithubPlugin;
 use serde_json::{Value, json};
 use support::{ACCESS_PATH, INSTALLATION, TestHost, account, context, serve};
 
@@ -201,74 +196,6 @@ async fn a_gateway_without_a_relay_says_so() {
     let ctx = context(&host, &account);
     let why = GithubPlugin.prepare(&ctx).await.unwrap_err();
     assert!(why.contains("Jian relay"), "{why}");
-}
-
-#[tokio::test]
-async fn an_account_connected_with_a_personal_token_is_told_to_connect_again() {
-    let (fake, base) = serve().await;
-    fake.route("GET /repos/acme/widgets/issues", 200, issues());
-    // What the token connect stored: no installation, the token as the vault's one secret.
-    let host = TestHost::with_secret(&json!({ "token": "ghp_synthetic_personal" }).to_string());
-    let old = AccountRef {
-        id: AccountId::new("cna_pat"),
-        plugin: "github".to_owned(),
-        kind: "token".to_owned(),
-        name: "acme".to_owned(),
-        config: json!({ "login": "acme", "apiBase": base }),
-    };
-    assert_eq!(old.kind, KIND_LEGACY_TOKEN);
-    // The registry still offers it, so the gateway gets it ready and says why it is not, rather
-    // than skipping it without a word; it gives the agent no tool that could only fail.
-    let registry = PluginRegistry::new().with(Arc::new(GithubPlugin));
-    let scoped = [ScopedAccount {
-        account: old.clone(),
-        scope: Scope::Shared,
-        choice: Choice::default(),
-    }];
-    let agent = AgentId::new("agt_any");
-    assert_eq!(registry.offered(&agent, &scoped).len(), 1);
-    assert!(registry.resolve(&agent, &scoped).is_empty());
-    let broken = GithubPlugin.account_details(&old, None).broken.unwrap();
-    assert!(broken.contains(RECONNECT), "{broken}");
-
-    let ctx = context(&host, &old);
-    let why = GithubPlugin.prepare(&ctx).await.unwrap_err();
-    assert!(why.contains("connected with a token"), "{why}");
-    assert!(why.contains(RECONNECT), "{why}");
-    let rechecked = GithubPlugin.recheck(&ctx).await.unwrap_err();
-    assert!(rechecked.contains(RECONNECT), "{rechecked}");
-    let failed = GithubPlugin
-        .call(&ctx, "list_issues", &json!({ "repo": "acme/widgets" }))
-        .await
-        .unwrap_err();
-    assert!(failed.0.contains(RECONNECT), "{}", failed.0);
-    let borrowed = GithubPlugin.borrow_token(&ctx).await.unwrap_err();
-    assert!(borrowed.0.contains(RECONNECT), "{}", borrowed.0);
-    let git = json!({ "action": "clone", "repository": "acme/widgets", "path": "w" });
-    let command = GithubPlugin
-        .machine_command(&ctx, "git", &git)
-        .await
-        .unwrap_err();
-    assert!(command.0.contains(RECONNECT), "{}", command.0);
-    let item = ItemRef {
-        kind: "pull".to_owned(),
-        id: "acme/widgets#1".to_owned(),
-    };
-    let named = GithubPlugin.item(&ctx, item.clone()).await.unwrap_err();
-    assert!(named.0.contains(RECONNECT), "{}", named.0);
-    let action = ActionRequest {
-        action: "review".to_owned(),
-        item,
-        agent: Some(AgentId::new("agt_rev")),
-        params: Value::Null,
-    };
-    let acted = GithubPlugin.run_action(&ctx, action).await.unwrap_err();
-    assert!(acted.0.contains(RECONNECT), "{}", acted.0);
-    // Nothing went out, and the old token is in no message.
-    assert!(host.relay_calls.lock().unwrap().is_empty());
-    assert!(fake.seen.lock().unwrap().is_empty());
-    let all = format!("{why}{rechecked}{failed}{borrowed}{command}{named}{acted}");
-    assert!(!all.contains("ghp_"));
 }
 
 #[tokio::test]

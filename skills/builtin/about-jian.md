@@ -99,8 +99,6 @@ choose to run your own.
   installation becomes one account named after that login. Jian gets a short-lived installation
   token on each call and never shows it. An installation suspended on GitHub gives no agent its tools
   until it is resumed there, and uninstalling the App on GitHub removes the account. A GitHub
-  account an older Jian connected with a personal access token no longer works: the owner
-  disconnects it and connects GitHub again.
   A plugin belongs to the workspace, so no agent switches it on or off, which is the difference from
   an MCP server; disconnecting it takes its tools from every agent. A plugin is not a skill. Say an
   agent has GitHub only when its tools are among the ones in the run.
