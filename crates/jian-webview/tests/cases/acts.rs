@@ -333,9 +333,26 @@ pub async fn works_in_one_page() {
     let another = line[1..line.find(']').unwrap()].parse().unwrap();
     let done = sessions
         .act(NAME, NAME, "run-4", &Act::Click { on: another }, &who)
-        .await;
+        .await
+        .unwrap()
+        .unwrap();
+    // WebKit can finish the click before it finishes the new tab's first navigation.
+    let deadline = tokio::time::Instant::now() + std::time::Duration::from_secs(5);
+    loop {
+        let current = sessions.current(NAME, NAME, "run-4").await.unwrap();
+        if current
+            .as_ref()
+            .is_some_and(|read| read.page.title == "Home")
+        {
+            break;
+        }
+        assert!(
+            tokio::time::Instant::now() < deadline,
+            "the agent did not finish following the new tab: {current:?}; after the click: {done:?}"
+        );
+        tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+    }
     // What it opens is where it goes on, and takes nothing away from the person.
-    assert_eq!(done.unwrap().unwrap().page.title, "Home");
     let mut state = None;
     on_main(&mut || state = Some(panel::state(NAME)));
     let state = state.unwrap();
