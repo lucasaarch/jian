@@ -1,0 +1,105 @@
+name: Recover Jian 0.1.0-rc.4
+on:
+  push:
+    branches: [release-recovery/0.1.0-rc.4]
+concurrency:
+  group: release-v0.1.0-rc.4
+  cancel-in-progress: false
+permissions: {}
+env:
+  TAG: v0.1.0-rc.4
+  VERSION: 0.1.0-rc.4
+jobs:
+  archive:
+    runs-on: macos-15
+    timeout-minutes: 15
+    permissions:
+      actions: read
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: v0.1.0-rc.4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 11.9.0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile --filter @jian/app...
+      - uses: actions/download-artifact@v4
+        with:
+          run-id: 47932306472
+          github-token: ${{ github.token }}
+          name: desktop-mac
+          path: desktop-mac
+      - name: Archive the signed app from the original installer
+        run: |
+          set -euo pipefail
+          mount_dir=$(mktemp -d)
+          restored_dir=$(mktemp -d)
+          hdiutil attach "desktop-mac/Jian_${VERSION}_universal.dmg" -readonly -nobrowse -mountpoint "$mount_dir"
+          trap 'hdiutil detach "$mount_dir"' EXIT
+          app="$mount_dir/Jian.app"
+          codesign --verify --deep --strict "$app"
+          test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$app/Contents/Info.plist")" = "$VERSION"
+          mkdir updater
+          COPYFILE_DISABLE=1 tar -czf updater/Jian.app.tar.gz -C "$mount_dir" Jian.app
+          tar -xzf updater/Jian.app.tar.gz -C "$restored_dir"
+          codesign --verify --deep --strict "$restored_dir/Jian.app"
+      - name: Sign the updater archive
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+        run: pnpm --filter @jian/app exec tauri signer sign --app-version "$VERSION" "$GITHUB_WORKSPACE/updater/Jian.app.tar.gz"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mac-updater
+          path: updater/*
+          if-no-files-found: error
+          retention-days: 1
+
+  publish:
+    needs: archive
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      actions: read
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - uses: actions/download-artifact@v4
+        with:
+          run-id: 47932306472
+          github-token: ${{ github.token }}
+          pattern: desktop-*
+          path: assets
+          merge-multiple: true
+      - uses: actions/download-artifact@v4
+        with:
+          run-id: 47932306472
+          github-token: ${{ github.token }}
+          pattern: remote-*
+          path: assets
+          merge-multiple: true
+      - uses: actions/download-artifact@v4
+        with:
+          name: mac-updater
+          path: assets
+      - name: Create the updater manifest
+        run: node scripts/updater-manifest.mjs assets "$VERSION" "$TAG"
+      - name: Publish the pre-release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          if is_draft=$(gh release view "$TAG" --json isDraft --jq .isDraft); then
+            test "$is_draft" = true
+          else
+            gh release create "$TAG" --verify-tag --draft --title "Jian $VERSION" --notes "" --prerelease --latest=false
+          fi
+          gh release upload "$TAG" --clobber assets/*
+          gh release edit "$TAG" --draft=false --prerelease --latest=false
