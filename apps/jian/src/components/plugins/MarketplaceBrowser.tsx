@@ -157,7 +157,7 @@ export function MarketplaceBrowser({
           <div className="grid gap-1">
             <h2 className="text-sm font-medium">Marketplaces</h2>
             <p className="text-sm text-muted">
-              Marketplace access needs a Jian Cloud relay key. You can still add MCP servers.
+              Sign in to a Jian Cloud account to browse marketplaces. You can still add MCP servers.
             </p>
           </div>
         ) : null}

@@ -347,7 +347,7 @@ export const NoCloudRelay: Story = {
   },
   play: async () => {
     await expect(
-      await screen.findByText(/Marketplace access needs a Jian Cloud relay key/),
+      await screen.findByText(/Sign in to a Jian Cloud account to browse marketplaces/),
     ).toBeVisible();
   },
 };

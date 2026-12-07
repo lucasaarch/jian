@@ -4,7 +4,7 @@
 use std::collections::BTreeMap;
 
 use axum::extract::{Path, State};
-use axum::http::StatusCode;
+use axum::http::{HeaderMap, StatusCode};
 use axum::{Json, response::IntoResponse};
 use jian_plugin_formats::{Bundle, PluginSnapshot};
 use jian_protocol::marketplaces::{
@@ -17,11 +17,11 @@ use jian_store::{
 };
 
 use super::servers::{self, Values};
-use super::{catalog, views};
+use super::{catalog, cloud_session_token, verify_cloud_session, views};
 use crate::AppState;
 use crate::http::auth::Principal;
 use crate::http::shared::{failure, seen_agent};
-use crate::http::{Refusal, not_found, refuse, require_owner, tenant_ctx};
+use crate::http::{Refusal, not_found, refuse, tenant_ctx};
 
 /// The values a server's fields had, by server name: what an update keeps.
 pub(super) type Kept = BTreeMap<String, BTreeMap<String, String>>;
@@ -187,13 +187,14 @@ pub(super) async fn install_of(
 pub(crate) async fn install(
     State(app): State<AppState>,
     principal: Principal,
+    headers: HeaderMap,
     Path((id, name)): Path<(String, String)>,
     Json(body): Json<InstallPluginRequest>,
 ) -> Result<impl IntoResponse, Refusal> {
-    require_owner(&principal)?;
+    let session = cloud_session_token(&principal, &headers)?;
     let ctx = tenant_ctx(&app, &principal.tenant).await?;
     let marketplace = catalog::marketplace(&app, &ctx, id).await?;
-    let plugin = catalog::fetch(&app, &marketplace, &name).await?;
+    let plugin = catalog::fetch(&app, &marketplace, &name, &session).await?;
     check_hash(&plugin.bundle, body.expected_hash.as_ref())?;
     let new = new_install(&marketplace, &plugin, &body, &Kept::new())?;
     let installed = app
@@ -221,8 +222,9 @@ pub(crate) async fn install(
 pub(crate) async fn list(
     State(app): State<AppState>,
     principal: Principal,
+    headers: HeaderMap,
 ) -> Result<Json<InstalledPluginsList>, Refusal> {
-    require_owner(&principal)?;
+    verify_cloud_session(&app, &principal, &headers).await?;
     let ctx = tenant_ctx(&app, &principal.tenant).await?;
     let installs = app
         .db
@@ -240,9 +242,10 @@ pub(crate) async fn list(
 pub(crate) async fn get(
     State(app): State<AppState>,
     principal: Principal,
+    headers: HeaderMap,
     Path(id): Path<String>,
 ) -> Result<Json<InstalledPluginDetail>, Refusal> {
-    require_owner(&principal)?;
+    verify_cloud_session(&app, &principal, &headers).await?;
     let ctx = tenant_ctx(&app, &principal.tenant).await?;
     let install = install_of(&app, &ctx, id).await?;
     let bundle = views::stored_bundle(&install).ok_or_else(|| {
@@ -263,9 +266,10 @@ pub(crate) async fn get(
 pub(crate) async fn uninstall(
     State(app): State<AppState>,
     principal: Principal,
+    headers: HeaderMap,
     Path(id): Path<String>,
 ) -> Result<StatusCode, Refusal> {
-    require_owner(&principal)?;
+    verify_cloud_session(&app, &principal, &headers).await?;
     let ctx = tenant_ctx(&app, &principal.tenant).await?;
     let gone = app
         .db
@@ -306,9 +310,10 @@ async fn agent_skills(
 pub(crate) async fn agent_list(
     State(app): State<AppState>,
     principal: Principal,
+    headers: HeaderMap,
     Path(id): Path<String>,
 ) -> Result<Json<AgentPluginSkillsList>, Refusal> {
-    require_owner(&principal)?;
+    verify_cloud_session(&app, &principal, &headers).await?;
     let ctx = tenant_ctx(&app, &principal.tenant).await?;
     let agent = seen_agent(&app, &ctx, id).await?;
     Ok(Json(AgentPluginSkillsList {
@@ -320,10 +325,11 @@ pub(crate) async fn agent_list(
 pub(crate) async fn agent_set(
     State(app): State<AppState>,
     principal: Principal,
+    headers: HeaderMap,
     Path((id, install, skill)): Path<(String, String, String)>,
     Json(body): Json<SetPluginSkillRequest>,
 ) -> Result<Json<AgentPluginSkillView>, Refusal> {
-    require_owner(&principal)?;
+    verify_cloud_session(&app, &principal, &headers).await?;
     let ctx = tenant_ctx(&app, &principal.tenant).await?;
     let agent = seen_agent(&app, &ctx, id).await?;
     let install = PluginInstallId::new(install);

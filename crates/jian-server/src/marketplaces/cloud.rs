@@ -1,17 +1,15 @@
 //! The gateway's client of the Jian Cloud's marketplace endpoints: the only way it reads a
 //! marketplace or a plugin. The gateway never calls GitHub.
 //!
-//! Every call carries the relay key as a bearer; without one there is no call and the routes say
-//! why. Every bundle that comes back is validated again here ([`validate`]): the gateway does not
-//! take the Cloud's word for sizes, names, https and the hash.
+//! Every call carries the active Jian Cloud session as a bearer. Every bundle that comes back is
+//! validated again here ([`validate`]): the gateway does not take the Cloud's word for sizes,
+//! names, https and the hash.
 
-use std::sync::Arc;
 use std::time::Duration;
 
 use jian_plugin_formats::{
     CloudError, CloudErrorCode, Limits, MarketplaceSnapshot, PluginSnapshot, validate,
 };
-use jian_store::secrets::Secret;
 
 /// The public Cloud, when `JIAN_CLOUD_URL` does not name another.
 pub const DEFAULT_CLOUD_URL: &str = "https://cloud.usejian.app";
@@ -24,28 +22,25 @@ const CLOUD_TIMEOUT: Duration = Duration::from_secs(60);
 /// its JSON.
 const MAX_ANSWER_BYTES: usize = 16 << 20;
 
-/// Where the Cloud is and the key this gateway reaches it with. The key is never printed.
+/// Where the Jian Cloud is. Marketplace requests carry the caller's active Cloud session.
 #[derive(Clone)]
 pub struct CloudConfig {
     url: String,
-    key: Option<Arc<Secret>>,
 }
 
 impl std::fmt::Debug for CloudConfig {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("CloudConfig")
             .field("url", &self.url)
-            .field("key", &self.key.as_ref().map(|_| "[redacted]"))
             .finish()
     }
 }
 
 impl Default for CloudConfig {
-    /// The public Cloud with no key: marketplaces are refused until the binary gives one.
+    /// The public Cloud. Requests still need the caller's Cloud session.
     fn default() -> Self {
         Self {
             url: DEFAULT_CLOUD_URL.to_owned(),
-            key: None,
         }
     }
 }
@@ -57,12 +52,12 @@ impl Default for CloudConfig {
 pub struct InvalidCloudUrl;
 
 impl CloudConfig {
-    /// The Cloud at `url`, reached with the relay key `key` when there is one.
+    /// The Cloud at `url`.
     ///
     /// # Errors
     ///
     /// [`InvalidCloudUrl`] for an address that is not https (or http to a loopback host).
-    pub fn new(url: &str, key: Option<Secret>) -> Result<Self, InvalidCloudUrl> {
+    pub fn new(url: &str) -> Result<Self, InvalidCloudUrl> {
         let parsed = url::Url::parse(url.trim()).map_err(|_| InvalidCloudUrl)?;
         let loopback = matches!(
             parsed.host(),
@@ -74,7 +69,6 @@ impl CloudConfig {
         }
         Ok(Self {
             url: parsed.as_str().trim_end_matches('/').to_owned(),
-            key: key.map(Arc::new),
         })
     }
 
@@ -83,23 +77,11 @@ impl CloudConfig {
     pub fn url(&self) -> &str {
         &self.url
     }
-
-    /// Whether this gateway has a key, without which no marketplace is read.
-    #[must_use]
-    pub fn has_key(&self) -> bool {
-        self.key.is_some()
-    }
 }
 
 /// Why a read through the Cloud gave nothing. Its words are for the owner; none carries the key.
 #[derive(Debug, thiserror::Error)]
 pub(crate) enum CloudFailure {
-    /// This gateway has no relay key.
-    #[error(
-        "marketplaces are read through the Jian Cloud, which needs this gateway's relay key \
-         (JIAN_RELAY_KEY); MCP servers can still be added by hand"
-    )]
-    NoKey,
     /// The Cloud said no: the key, the rate, what GitHub holds.
     #[error("{message}")]
     Said {
@@ -120,14 +102,42 @@ pub(crate) enum CloudFailure {
 pub(crate) struct Cloud<'a>(pub(crate) &'a CloudConfig);
 
 impl Cloud<'_> {
+    /// Confirms that the session belongs to Jian Cloud, including for operations that only read
+    /// the gateway's local marketplace/install records.
+    pub(crate) async fn authorize(&self, session: &str) -> Result<(), CloudFailure> {
+        static CLIENT: std::sync::OnceLock<reqwest::Client> = std::sync::OnceLock::new();
+        let http = CLIENT.get_or_init(|| crate::channels::outbound::client(true, CLOUD_TIMEOUT));
+        let response = http
+            .get(format!("{}/api/plugin-marketplaces/session", self.0.url))
+            .bearer_auth(session)
+            .send()
+            .await
+            .map_err(|error| CloudFailure::Unreachable(error.without_url().to_string()))?;
+        match response.status().as_u16() {
+            204 => Ok(()),
+            401 => Err(CloudFailure::Said {
+                code: CloudErrorCode::Unauthorized,
+                message: "sign in to a Jian Cloud account to use marketplaces".to_owned(),
+            }),
+            429 => Err(CloudFailure::Said {
+                code: CloudErrorCode::RateLimited,
+                message: "this Jian Cloud account has made too many marketplace requests"
+                    .to_owned(),
+            }),
+            status => Err(CloudFailure::Unreachable(format!(
+                "it answered HTTP {status}"
+            ))),
+        }
+    }
+
     async fn get<T: serde::de::DeserializeOwned>(
         &self,
+        session: &str,
         path: &str,
         query: &[(&str, &str)],
     ) -> Result<T, CloudFailure> {
         static CLIENT: std::sync::OnceLock<reqwest::Client> = std::sync::OnceLock::new();
-        let key = self.0.key.as_ref().ok_or(CloudFailure::NoKey)?;
-        // No redirects (the client's policy): the key goes to the Cloud's address and nowhere
+        // No redirects (the client's policy): the session goes to the Cloud's address and nowhere
         // else. The Cloud's address is the operator's, so a private one is allowed.
         let http = CLIENT.get_or_init(|| crate::channels::outbound::client(true, CLOUD_TIMEOUT));
         let unreachable =
@@ -135,7 +145,7 @@ impl Cloud<'_> {
         let mut response = http
             .get(format!("{}{path}", self.0.url))
             .query(query)
-            .bearer_auth(key.expose())
+            .bearer_auth(session)
             .send()
             .await
             .map_err(unreachable)?;
@@ -165,6 +175,7 @@ impl Cloud<'_> {
     /// A marketplace at the head of `reference` (the default branch when `None`).
     pub(crate) async fn marketplace(
         &self,
+        session: &str,
         repo: &str,
         reference: Option<&str>,
     ) -> Result<MarketplaceSnapshot, CloudFailure> {
@@ -172,7 +183,9 @@ impl Cloud<'_> {
         if let Some(reference) = reference {
             query.push(("ref", reference));
         }
-        let snapshot: MarketplaceSnapshot = self.get("/api/plugin-marketplaces", &query).await?;
+        let snapshot: MarketplaceSnapshot = self
+            .get(session, "/api/plugin-marketplaces", &query)
+            .await?;
         let commit_ok = snapshot.commit.len() == 40
             && snapshot
                 .commit
@@ -191,12 +204,14 @@ impl Cloud<'_> {
     /// The plugin `name` of the marketplace `repo` at `commit`, validated.
     pub(crate) async fn plugin(
         &self,
+        session: &str,
         repo: &str,
         commit: &str,
         name: &str,
     ) -> Result<PluginSnapshot, CloudFailure> {
         let snapshot: PluginSnapshot = self
             .get(
+                session,
                 "/api/plugin-marketplaces/plugin",
                 &[("repo", repo), ("commit", commit), ("name", name)],
             )

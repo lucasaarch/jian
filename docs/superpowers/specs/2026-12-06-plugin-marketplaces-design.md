@@ -11,8 +11,8 @@ Codex. The owner wants Jian to be compatible with those marketplaces, so the plu
 already publish work in Jian without being rewritten.
 
 Marketplaces and plugins live in GitHub repositories. Every read of GitHub goes through the Jian
-Cloud, also for a self-hosted gateway, because the Cloud holds the owner's `GITHUB_TOKEN`: a
-gateway that called GitHub itself would hit the API's anonymous rate limit.
+Cloud using the signed-in user's Cloud session. Today this is available on the Cloud gateway;
+supporting a self-hosted gateway connected to a Cloud account is future work.
 
 ## Goals
 
@@ -24,7 +24,8 @@ gateway that called GitHub itself would hit the API's anonymous rate limit.
 - Everything else a plugin carries is listed on its page as "Not supported in Jian".
 - An installed plugin is on for every bot. The owner turns it off for a bot, or turns off single
   tools of it, in that bot's settings.
-- Works the same on the Cloud's gateway and on a self-hosted one.
+- Marketplace access is available only while the user is signed in to a Jian Cloud account. The
+  Cloud gateway is supported today; using a Cloud account with a self-hosted gateway is future work.
 
 ## Non-goals (for now)
 
@@ -40,8 +41,9 @@ gateway that called GitHub itself would hit the API's anonymous rate limit.
 ## Anti-goals
 
 - The gateway never calls GitHub for plugins or marketplaces, directly or through `git`.
-- The Cloud's `GITHUB_TOKEN` must not become a free GitHub proxy: only an authenticated gateway
-  gets anything, only for marketplace and plugin files, within size limits and a per-key rate.
+- The Cloud's `GITHUB_TOKEN` must not become a free GitHub proxy: only an authenticated Cloud
+  account gets marketplace and plugin data, within size limits and a per-account rate. Private
+  repositories are never returned, even when the Cloud token can read them.
 - Nothing from a plugin runs code on the gateway or a machine: no hooks, no scripts, no stdio.
 - No skill or server from a plugin reaches a bot the owner turned it off for.
 
@@ -68,8 +70,7 @@ gateway that called GitHub itself would hit the API's anonymous rate limit.
      "Update". Nothing updates by itself.
    - A server that needs OAuth uses the existing MCP OAuth flow. One that needs a key or a header
      asks for it at install, and the value goes to the vault.
-   - A self-hosted gateway reaches the Cloud with the relay key it already has. Without a relay key
-     there are no marketplaces; "Add MCP server" still works.
+   - Marketplace reads require the caller’s active Jian Cloud session. The gateway sends that session directly to the Cloud. The Relay is not in this path; it handles OAuth and event delivery. A self-hosted gateway account cannot access Cloud marketplaces yet; "Add MCP server" still works.
 
 ## Approaches
 
@@ -100,10 +101,11 @@ gateway that called GitHub itself would hit the API's anonymous rate limit.
 - **Skills**: the library (`skills`, `skill_versions`, `agent_skills`, `skills_off`), imported with
   `git` (`crates/jian-skills/src/git.rs`), limited to 60.
 - **The Cloud** (`jian-cloud`, Laravel-for-Rust) has Redis (cache, locks), a queue and a scheduler,
-  `Throttle` on routes, and no GitHub API client or `GITHUB_TOKEN` yet. It already reads and writes
-  `relay.keys` through `jian-relay`'s store, which has `verify_key` (`crates/jian-relay/src/store/keys.rs`).
-  A self-hosted gateway holds a relay key (`JIAN_RELAY_KEY`); the Cloud's own gateway has one per
-  deployment.
+  `Throttle` on routes, and a GitHub API client that reads public repository metadata and content
+  with `GITHUB_TOKEN`. It already reads and writes `relay.keys` through `jian-relay`'s store, which
+  has `verify_key` (`crates/jian-relay/src/store/keys.rs`). The Relay serves OAuth and event delivery;
+  marketplace requests use the user's Cloud session directly.
+  Marketplace endpoints require a valid Jian Cloud session. The Cloud uses its server-side GitHub token only to read public repositories; it checks repository visibility before returning cached or fresh marketplace and plugin content.
 
 ## The design
 
@@ -151,8 +153,7 @@ Both the Cloud and the gateway's tests use it.
   `(repo, commit)`, which never changes, so the cache is safe to keep long; a ref's commit is
   cached for a short while (minutes) to bound the API calls while showing new versions soon.
   `cache::lock` prevents two fetches of the same thing at once.
-- **Endpoints** (JSON, under `/api`), each needing `Authorization: Bearer <relay key>` checked with
-  `jian-relay`'s `verify_key`, and throttled per key:
+- **Endpoints** (JSON, under `/api`), each requiring `Authorization: Bearer <Jian Cloud session>` authenticated against the Cloud database and throttled per Cloud account:
   - read a marketplace (`owner/repo[@ref]`): its name, commit, and plugin entries with display
     fields, source, and whether each is available;
   - read a plugin of a marketplace at a commit: the normalized bundle (skills with their files,
@@ -165,8 +166,7 @@ Both the Cloud and the gateway's tests use it.
 ### The gateway
 
 - **Reaching the Cloud**: a `JIAN_CLOUD_URL` (defaulting to the public Cloud) and the existing
-  `JIAN_RELAY_KEY`. Without a key, marketplace routes refuse with a clear reason and the panel
-  explains it; MCP servers added by hand still work.
+  the caller’s active Jian Cloud session. Self-hosted owner tokens cannot access these endpoints; the Cloud session is validated even for gateway-local marketplace/install operations. The Relay is not part of this path; MCP servers added by hand still work.
 - **Store** (new tenant migrations; published ones stay untouched):
   - marketplaces the owner added (repo, ref, name, last commit seen); the two defaults are added
     for every tenant;
@@ -251,9 +251,7 @@ have. The owner chose:
    plugin's. The library-wide off switch (`skills_off`) is for library skills only. The per-bot
    choice is per skill, as it is per tool for servers, and turning a plugin off for a bot turns off
    all of its skills and servers.
-3. **Rate and keys.** The Cloud throttles per relay key; the key of the Cloud's own gateway gets a
-   higher limit, set in the Cloud's config. Reads are mostly cache hits (a commit never changes),
-   so the limit bounds GitHub calls, not tenants. A revoked key is refused even for cached data.
+3. **Rate and access.** The Cloud throttles by account and validates the session before any marketplace response, including cache hits. Before returning marketplace or plugin content, it confirms every source repository is public; private repositories are refused with a generic not-found response, even if the Cloud GitHub token can read them.
 4. **What an install is pinned to.** The commit of the repository that holds the plugin's files
    (the marketplace's for a relative source, the plugin's own for a `github` source), plus a hash
    of the normalized bundle. "Update" shows when the bundle the marketplace points to now has a

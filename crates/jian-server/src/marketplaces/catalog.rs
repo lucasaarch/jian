@@ -2,7 +2,7 @@
 //! installed.
 
 use axum::extract::{Path, State};
-use axum::http::StatusCode;
+use axum::http::{HeaderMap, StatusCode};
 use axum::{Json, response::IntoResponse};
 use jian_plugin_formats::{PluginSnapshot, parse_repo};
 use jian_protocol::marketplaces::{
@@ -11,11 +11,11 @@ use jian_protocol::marketplaces::{
 use jian_store::{MarketplaceId, MarketplaceRead, StoredMarketplace, TenantCtx};
 
 use super::cloud::Cloud;
-use super::{cloud_refusal, views};
+use super::{cloud_refusal, cloud_session_token, verify_cloud_session, views};
 use crate::AppState;
 use crate::http::auth::Principal;
 use crate::http::shared::failure;
-use crate::http::{Refusal, not_found, refuse, require_owner, tenant_ctx};
+use crate::http::{Refusal, not_found, refuse, tenant_ctx};
 
 /// Reads `stored` through the Cloud and keeps what came back, or why nothing did. An install from
 /// it learns the hash its entry now has, which is how an update shows up.
@@ -23,10 +23,11 @@ pub(super) async fn read(
     app: &AppState,
     ctx: &TenantCtx,
     stored: &StoredMarketplace,
+    session: &str,
 ) -> Result<StoredMarketplace, Refusal> {
     let cloud = Cloud(&app.settings.cloud);
     let outcome = cloud
-        .marketplace(&stored.repo, stored.reference.as_deref())
+        .marketplace(session, &stored.repo, stored.reference.as_deref())
         .await;
     let record = match &outcome {
         Ok(snapshot) => MarketplaceRead::Read {
@@ -60,7 +61,7 @@ pub(super) async fn read(
     }) {
         // One plugin the Cloud cannot read now does not fail the marketplace's read.
         match cloud
-            .plugin(&snapshot.repo, &snapshot.commit, &install.name)
+            .plugin(session, &snapshot.repo, &snapshot.commit, &install.name)
             .await
         {
             Ok(plugin) => {
@@ -89,10 +90,11 @@ async fn view(
 pub(crate) async fn list(
     State(app): State<AppState>,
     principal: Principal,
+    headers: HeaderMap,
 ) -> Result<Json<MarketplacesList>, Refusal> {
-    require_owner(&principal)?;
+    let session = verify_cloud_session(&app, &principal, &headers).await?;
     let ctx = tenant_ctx(&app, &principal.tenant).await?;
-    let available = app.settings.cloud.has_key();
+    let available = true;
     let mut all = app
         .db
         .plugin_marketplaces(&ctx)
@@ -101,7 +103,7 @@ pub(crate) async fn list(
     if available {
         for stored in all.iter_mut().filter(|m| m.fetched_at.is_none()) {
             // A failure is kept on the marketplace and shown there.
-            if read(&app, &ctx, stored).await.is_err() {
+            if read(&app, &ctx, stored, &session).await.is_err() {
                 tracing::info!(repo = %stored.repo, "a marketplace could not be read");
             }
             if let Some(again) = app
@@ -133,13 +135,11 @@ pub(crate) async fn list(
 pub(crate) async fn add(
     State(app): State<AppState>,
     principal: Principal,
+    headers: HeaderMap,
     Json(body): Json<AddMarketplaceRequest>,
 ) -> Result<impl IntoResponse, Refusal> {
-    require_owner(&principal)?;
+    let session = cloud_session_token(&principal, &headers)?;
     let ctx = tenant_ctx(&app, &principal.tenant).await?;
-    if !app.settings.cloud.has_key() {
-        return Err(cloud_refusal(&super::cloud::CloudFailure::NoKey));
-    }
     let (repo, reference) = parse_repo(&body.repo)
         .map_err(|e| refuse(StatusCode::BAD_REQUEST, "invalid_input", &e.to_string()))?;
     let added = app
@@ -147,7 +147,7 @@ pub(crate) async fn add(
         .add_plugin_marketplace(&ctx, &repo, reference.as_deref())
         .await
         .map_err(|e| failure(&e))?;
-    match read(&app, &ctx, &added).await {
+    match read(&app, &ctx, &added, &session).await {
         Ok(stored) => Ok((StatusCode::CREATED, Json(view(&app, &ctx, &stored).await?))),
         Err(refusal) => {
             app.db
@@ -175,12 +175,13 @@ pub(super) async fn marketplace(
 pub(crate) async fn refresh(
     State(app): State<AppState>,
     principal: Principal,
+    headers: HeaderMap,
     Path(id): Path<String>,
 ) -> Result<Json<MarketplaceView>, Refusal> {
-    require_owner(&principal)?;
+    let session = cloud_session_token(&principal, &headers)?;
     let ctx = tenant_ctx(&app, &principal.tenant).await?;
     let stored = marketplace(&app, &ctx, id).await?;
-    let stored = read(&app, &ctx, &stored).await?;
+    let stored = read(&app, &ctx, &stored, &session).await?;
     Ok(Json(view(&app, &ctx, &stored).await?))
 }
 
@@ -189,9 +190,10 @@ pub(crate) async fn refresh(
 pub(crate) async fn remove(
     State(app): State<AppState>,
     principal: Principal,
+    headers: HeaderMap,
     Path(id): Path<String>,
 ) -> Result<StatusCode, Refusal> {
-    require_owner(&principal)?;
+    verify_cloud_session(&app, &principal, &headers).await?;
     let ctx = tenant_ctx(&app, &principal.tenant).await?;
     let removed = app
         .db
@@ -210,6 +212,7 @@ pub(super) async fn fetch(
     app: &AppState,
     stored: &StoredMarketplace,
     name: &str,
+    session: &str,
 ) -> Result<PluginSnapshot, Refusal> {
     let (Some(commit), Some(snapshot)) = (&stored.last_commit, views::snapshot(stored)) else {
         return Err(refuse(
@@ -222,7 +225,7 @@ pub(super) async fn fetch(
         return Err(not_found("plugin"));
     }
     Cloud(&app.settings.cloud)
-        .plugin(&stored.repo, commit, name)
+        .plugin(session, &stored.repo, commit, name)
         .await
         .map_err(|why| cloud_refusal(&why))
 }
@@ -232,12 +235,13 @@ pub(super) async fn fetch(
 pub(crate) async fn preview(
     State(app): State<AppState>,
     principal: Principal,
+    headers: HeaderMap,
     Path((id, name)): Path<(String, String)>,
 ) -> Result<Json<PluginPreview>, Refusal> {
-    require_owner(&principal)?;
+    let session = cloud_session_token(&principal, &headers)?;
     let ctx = tenant_ctx(&app, &principal.tenant).await?;
     let stored = marketplace(&app, &ctx, id).await?;
-    let plugin = fetch(&app, &stored, &name).await?;
+    let plugin = fetch(&app, &stored, &name, &session).await?;
     let installs = app
         .db
         .plugin_installs(&ctx)

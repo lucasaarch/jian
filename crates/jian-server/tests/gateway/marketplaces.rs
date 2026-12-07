@@ -15,14 +15,12 @@ use jian_plugin_formats::{
     MarketplaceSnapshot, OAuthClient, PluginSnapshot, Server, ServerAuth, Skill,
 };
 use jian_server::{CloudConfig, Settings};
-use jian_store::secrets::Secret;
 use jian_store::{AgentId, ConnectorAccountId, NewAgent, connector_secret_owner};
 use jian_testkit::Side;
 use serde_json::{Value, json};
 
 use super::support::{Gateway, http_request};
 
-const KEY: &str = "jrk_synthetic.marketplace-key";
 const REPO: &str = "northwind/plugins";
 
 /// What the fake Cloud serves and what it was sent.
@@ -131,6 +129,10 @@ async fn fake_cloud() -> (String, Shared) {
     let cloud = Shared::default();
     *cloud.commit.lock().unwrap() = "1".repeat(40);
     let app = axum::Router::new()
+        .route(
+            "/api/plugin-marketplaces/session",
+            axum::routing::get(|| async { StatusCode::NO_CONTENT }),
+        )
         .route("/api/plugin-marketplaces", axum::routing::get(marketplace))
         .route(
             "/api/plugin-marketplaces/plugin",
@@ -228,10 +230,10 @@ fn notes_v2() -> Bundle {
     bundle
 }
 
-async fn start(key: Option<&str>) -> (Gateway, jian_testkit::TwoTenants, Shared) {
+async fn start() -> (Gateway, jian_testkit::TwoTenants, Shared) {
     let (url, cloud) = fake_cloud().await;
     let settings = Settings {
-        cloud: CloudConfig::new(&url, key.map(|k| Secret::new(k.to_owned()))).unwrap(),
+        cloud: CloudConfig::new(&url).unwrap(),
         ..Settings::default()
     };
     let (gateway, tenants) = super::support::start(settings).await;
@@ -294,8 +296,8 @@ fn server<'a>(install: &'a Value, name: &str) -> &'a Value {
 
 #[tokio::test]
 async fn a_plugin_is_previewed_installed_chosen_updated_and_uninstalled() {
-    let (gateway, tenants, cloud) = start(Some(KEY)).await;
-    let (side, token) = (&tenants.a, tenants.a.owner_token.as_str());
+    let (gateway, tenants, cloud) = start().await;
+    let (side, token) = (&tenants.a, tenants.a.session.as_str());
     cloud
         .plugins
         .lock()
@@ -327,8 +329,8 @@ async fn a_plugin_is_previewed_installed_chosen_updated_and_uninstalled() {
             .lock()
             .unwrap()
             .iter()
-            .all(|b| *b == format!("Bearer {KEY}")),
-        "the relay key goes with every call"
+            .all(|b| *b == format!("Bearer {token}")),
+        "the caller's Cloud session goes with every call"
     );
     let market = added["id"].as_str().unwrap().to_owned();
     let base = format!("/v1/plugin-marketplaces/{market}/plugins/notes");
@@ -549,8 +551,8 @@ async fn a_plugin_is_previewed_installed_chosen_updated_and_uninstalled() {
 
 #[tokio::test]
 async fn the_clouds_refusals_are_passed_on_and_a_bundle_that_lies_is_refused() {
-    let (gateway, tenants, cloud) = start(Some(KEY)).await;
-    let token = tenants.a.owner_token.as_str();
+    let (gateway, tenants, cloud) = start().await;
+    let token = tenants.a.session.as_str();
     cloud
         .plugins
         .lock()
@@ -615,7 +617,7 @@ async fn the_clouds_refusals_are_passed_on_and_a_bundle_that_lies_is_refused() {
         *cloud.refuse.lock().unwrap() = Some((status, code));
         let (got, body) = call(&gateway, "GET", &preview, token, None).await;
         assert_eq!(got, ours, "{code}: {body}");
-        assert!(!body.to_string().contains(KEY));
+        assert!(!body.to_string().contains(token));
     }
     // A failed refresh is kept on the marketplace, with the last read.
     let refresh = format!("/v1/plugin-marketplaces/{market}/refresh");
@@ -638,12 +640,12 @@ async fn the_clouds_refusals_are_passed_on_and_a_bundle_that_lies_is_refused() {
 }
 
 #[tokio::test]
-async fn without_a_relay_key_the_marketplaces_say_why_and_nothing_is_called() {
-    let (gateway, tenants, cloud) = start(None).await;
+async fn a_self_hosted_owner_token_cannot_use_cloud_marketplaces() {
+    let (gateway, tenants, cloud) = start().await;
     let token = tenants.a.owner_token.as_str();
     let (status, list) = call(&gateway, "GET", "/v1/plugin-marketplaces", token, None).await;
-    assert_eq!(status, 200);
-    assert_eq!(list["available"], false);
+    assert_eq!(status, 403);
+    assert_eq!(list["error"], "cloud_account_required");
     let (status, body) = call(
         &gateway,
         "POST",
@@ -652,14 +654,16 @@ async fn without_a_relay_key_the_marketplaces_say_why_and_nothing_is_called() {
         Some(json!({ "repo": REPO })),
     )
     .await;
-    assert_eq!((status, &body["error"]), (503, &json!("no_cloud_key")));
-    assert!(body["message"].as_str().unwrap().contains("JIAN_RELAY_KEY"));
+    assert_eq!(
+        (status, &body["error"]),
+        (403, &json!("cloud_account_required"))
+    );
     let refresh = format!(
         "/v1/plugin-marketplaces/{}/refresh",
         tenants.a.marketplace.id
     );
     let (status, _) = call(&gateway, "POST", &refresh, token, None).await;
-    assert_eq!(status, 503);
+    assert_eq!(status, 403);
     assert!(cloud.bearers.lock().unwrap().is_empty());
     gateway.stop().await;
 }
@@ -668,7 +672,7 @@ async fn without_a_relay_key_the_marketplaces_say_why_and_nothing_is_called() {
 /// skill: nothing is found, nothing changes.
 #[tokio::test]
 async fn marketplaces_and_plugins_of_another_home_are_found_and_changed_by_nobody() {
-    let (gateway, tenants, _cloud) = start(Some(KEY)).await;
+    let (gateway, tenants, _cloud) = start().await;
     let (a_bot, b_bot) = (
         bot(&gateway, &tenants.a).await,
         bot(&gateway, &tenants.b).await,
@@ -686,7 +690,7 @@ async fn marketplaces_and_plugins_of_another_home_are_found_and_changed_by_nobod
         (&tenants.a, &tenants.b, &a_bot, &b_bot),
         (&tenants.b, &tenants.a, &b_bot, &a_bot),
     ] {
-        let token = actor.owner_token.as_str();
+        let token = actor.session.as_str();
         let (market, install) = (&victim.marketplace.id, &server_of(victim).0.id);
         let attempts = [
             (

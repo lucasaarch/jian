@@ -31,8 +31,8 @@ Biome.
 
 ## Review Focus
 
-- A gateway without a Cloud relay key still offers Add MCP server and explains why marketplace
-  reads are unavailable.
+- A gateway without a connected Jian Cloud account still offers Add MCP server and explains why
+  marketplace reads are unavailable.
 - A marketplace refresh that fails keeps its last good entries visible with a retry action.
 - A marketplace changes between preview and install; the stale preview is refused and the owner
   can reload it without losing entered secrets.
@@ -82,7 +82,7 @@ Biome.
 - Add accepts `owner/repo`, `owner/repo@ref`, or a GitHub repository URL; validation and final
   normalization remain on the gateway.
 
-- [ ] Add stories for the two default marketplaces, an added marketplace, no Cloud key, load failure,
+- [ ] Add stories for the two default marketplaces, an added marketplace, no Cloud account, load failure,
   add validation/error, refresh failure preserving entries, and remove confirmation.
 - [ ] Run each new `PluginsPage` story in WebKit and confirm its observable result; do not infer
   success from `storyFinished` alone.

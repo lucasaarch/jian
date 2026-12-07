@@ -73,9 +73,8 @@ pub struct MarketplaceView {
 #[cfg_attr(feature = "ts-export", ts(export))]
 #[serde(rename_all = "camelCase")]
 pub struct MarketplacesList {
-    /// Whether this gateway can read marketplaces: it has a relay key for the Jian Cloud. When
-    /// it has none, the routes that read one answer 503 `no_cloud_key`; MCP servers can still be
-    /// added by hand.
+    /// Whether marketplace reads are available to this Jian Cloud session. Self-hosted owner
+    /// tokens cannot read Cloud marketplaces; MCP servers can still be added by hand.
     pub available: bool,
     /// The marketplaces, in the order they were added.
     pub items: Vec<MarketplaceView>,

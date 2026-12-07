@@ -3,7 +3,7 @@
 
 use axum::Json;
 use axum::extract::{Path, State};
-use axum::http::StatusCode;
+use axum::http::{HeaderMap, StatusCode};
 use jian_plugin_formats::{API_KEY_FIELD, Bundle, PluginSnapshot};
 use jian_protocol::marketplaces::{
     AskedFieldView, InstallPluginRequest, InstalledPluginView, PluginUpdatePreview,
@@ -12,17 +12,18 @@ use jian_store::{PluginInstall, StoredMarketplace, TenantCtx};
 
 use super::installs::{self, Kept};
 use super::servers::{Values, uses_oauth};
-use super::{catalog, views};
+use super::{catalog, cloud_session_token, views};
 use crate::AppState;
 use crate::http::auth::Principal;
 use crate::http::shared::failure;
-use crate::http::{Refusal, refuse, require_owner, tenant_ctx};
+use crate::http::{Refusal, refuse, tenant_ctx};
 
 /// The install, its marketplace, and the version that marketplace's last read points to.
 async fn latest(
     app: &AppState,
     ctx: &TenantCtx,
     id: String,
+    session: &str,
 ) -> Result<(PluginInstall, StoredMarketplace, PluginSnapshot), Refusal> {
     let install = installs::install_of(app, ctx, id).await?;
     let Some(marketplace) = &install.marketplace else {
@@ -33,7 +34,7 @@ async fn latest(
         ));
     };
     let marketplace = catalog::marketplace(app, ctx, marketplace.to_string()).await?;
-    let plugin = catalog::fetch(app, &marketplace, &install.name).await?;
+    let plugin = catalog::fetch(app, &marketplace, &install.name, session).await?;
     app.db
         .set_plugin_latest(
             ctx,
@@ -131,11 +132,12 @@ fn diff(
 pub(crate) async fn preview(
     State(app): State<AppState>,
     principal: Principal,
+    headers: HeaderMap,
     Path(id): Path<String>,
 ) -> Result<Json<PluginUpdatePreview>, Refusal> {
-    require_owner(&principal)?;
+    let session = cloud_session_token(&principal, &headers)?;
     let ctx = tenant_ctx(&app, &principal.tenant).await?;
-    let (install, _, plugin) = latest(&app, &ctx, id).await?;
+    let (install, _, plugin) = latest(&app, &ctx, id, &session).await?;
     let kept = installs::kept_values(&app, &ctx, &install).await?;
     let old = views::stored_bundle(&install);
     // Read again: `latest` has just noted the hash the marketplace points to.
@@ -150,12 +152,13 @@ pub(crate) async fn preview(
 pub(crate) async fn apply(
     State(app): State<AppState>,
     principal: Principal,
+    headers: HeaderMap,
     Path(id): Path<String>,
     Json(body): Json<InstallPluginRequest>,
 ) -> Result<Json<InstalledPluginView>, Refusal> {
-    require_owner(&principal)?;
+    let session = cloud_session_token(&principal, &headers)?;
     let ctx = tenant_ctx(&app, &principal.tenant).await?;
-    let (install, marketplace, plugin) = latest(&app, &ctx, id).await?;
+    let (install, marketplace, plugin) = latest(&app, &ctx, id, &session).await?;
     installs::check_hash(&plugin.bundle, body.expected_hash.as_ref())?;
     let kept = installs::kept_values(&app, &ctx, &install).await?;
     let new = installs::new_install(&marketplace, &plugin, &body, &kept)?;

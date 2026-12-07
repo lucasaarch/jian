@@ -1,5 +1,4 @@
-//! The Jian relay this gateway links to, and the Jian Cloud it reads plugin marketplaces through,
-//! with their one key kept out of logs.
+//! The Jian relay this gateway links to, and the Jian Cloud marketplace endpoint.
 
 use jian_server::{CloudConfig, DEFAULT_CLOUD_URL, RelayConfig};
 use jian_store::secrets::Secret;
@@ -14,7 +13,6 @@ pub struct RelayFlags {
     key: Option<String>,
 
     /// The Jian Cloud's base URL (`JIAN_CLOUD_URL`), `https://cloud.usejian.app` when not set.
-    /// Marketplaces are read through it with the relay key.
     cloud_url: Option<String>,
 }
 
@@ -27,11 +25,10 @@ impl RelayFlags {
         })
     }
 
-    /// The Cloud that marketplaces are read through, with the relay key when there is one.
+    /// The Cloud that marketplaces are read through with the caller's active Cloud session.
     pub fn cloud(&self) -> anyhow::Result<CloudConfig> {
         let url = nonempty(self.cloud_url.as_deref()).unwrap_or(DEFAULT_CLOUD_URL);
-        let key = nonempty(self.key.as_deref()).map(Secret::new);
-        CloudConfig::new(url, key).map_err(|error| anyhow::anyhow!("JIAN_CLOUD_URL: {error}"))
+        CloudConfig::new(url).map_err(|error| anyhow::anyhow!("JIAN_CLOUD_URL: {error}"))
     }
 
     /// The relay to link to, or `None` when neither variable is set. A blank value counts as not
@@ -86,15 +83,13 @@ mod tests {
     }
 
     #[test]
-    fn the_cloud_defaults_to_the_public_one_and_takes_the_relay_key() {
+    fn the_cloud_defaults_to_the_public_one_without_using_the_relay_key() {
         let cloud = flags(None, None).cloud().unwrap();
         assert_eq!(cloud.url(), DEFAULT_CLOUD_URL);
-        assert!(!cloud.has_key());
         let mut with_key = flags(None, Some("jrk_synthetic.key"));
         with_key.cloud_url = Some("https://cloud.example/".to_owned());
         let cloud = with_key.cloud().unwrap();
         assert_eq!(cloud.url(), "https://cloud.example");
-        assert!(cloud.has_key());
         with_key.cloud_url = Some("http://cloud.example".to_owned());
         assert!(with_key.cloud().is_err());
     }

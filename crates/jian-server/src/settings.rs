@@ -45,8 +45,8 @@ pub struct Settings {
     /// How many password tries one reader may make on one public link: every try counts, right
     /// or wrong. Kept in this process, so each replica gives its own allowance.
     pub public_unlock: Limit,
-    /// The Jian Cloud this gateway reads plugin marketplaces through, and its relay key: without
-    /// a key, the marketplace routes refuse and say why.
+    /// The Jian Cloud this gateway reads plugin marketplaces through, authenticated with the
+    /// caller's Cloud session.
     pub cloud: CloudConfig,
 }
 
