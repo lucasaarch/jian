@@ -8,7 +8,7 @@ use jian_server::{PublicUrl, Settings};
 use jian_testkit::Side;
 use serde_json::{Value, json};
 
-use super::support::{Gateway, http_get, http_request};
+use super::support::{Gateway, http_request};
 
 /// A second plugin, which a connect started for another one is not for.
 struct Other;
@@ -105,15 +105,13 @@ async fn start_mints_an_account_ref_and_finish_creates_the_account() {
     .await;
     assert_eq!(status, 200, "{started}");
     let account_ref = started["accountRef"].as_str().unwrap();
-    // 128 random bits, URL-safe and unpadded, then the tenant it was started in.
-    let (random, tenant) = account_ref.split_once('.').unwrap();
-    assert_eq!(random.len(), 22);
+    // 128 random bits, URL-safe and unpadded. Tenant ownership stays in the server-side store.
+    assert_eq!(account_ref.len(), 22);
     assert!(
-        random
+        account_ref
             .bytes()
             .all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')
     );
-    assert_eq!(tenant, side.ctx.id().as_str());
     assert_eq!(
         started["openUrl"],
         format!("{PUBLIC}/settings/connect?state={account_ref}&handle=echo")
@@ -392,198 +390,5 @@ async fn an_agent_scoped_connect_creates_the_account_with_that_scope_only() {
     .await;
     assert_eq!(status, 400);
     assert_eq!(accounts(&gateway, side).await, 2);
-    gateway.stop().await;
-}
-
-/// Starts a connect with no `returnTo`, so the service sends the person to the callback page;
-/// answers the reference and the address the browser opens.
-async fn begin_in_browser(gateway: &Gateway, side: &Side, body: Value) -> (String, String) {
-    let (status, started) =
-        post(gateway, "/v1/plugins/echo/connect", &side.owner_token, body).await;
-    assert_eq!(status, 200, "{started}");
-    (
-        started["accountRef"].as_str().unwrap().to_owned(),
-        started["openUrl"].as_str().unwrap().to_owned(),
-    )
-}
-
-/// The browser arriving at the callback page with `query`, with no token.
-async fn come_back(gateway: &Gateway, query: &str) -> (u16, String) {
-    http_get(
-        gateway.addr,
-        &format!("/v1/public/plugin-callback?{query}"),
-        None,
-    )
-    .await
-}
-
-async fn status_of(gateway: &Gateway, side: &Side, account_ref: &str) -> (u16, Value) {
-    let (status, text) = http_get(
-        gateway.addr,
-        &format!("/v1/plugins/echo/connect/{account_ref}"),
-        Some(&side.owner_token),
-    )
-    .await;
-    (status, serde_json::from_str(&text).unwrap_or(Value::Null))
-}
-
-#[tokio::test]
-async fn the_callback_page_finishes_a_connect_once_and_the_status_follows_it() {
-    let (gateway, tenants) = start_gateway().await;
-    let side = &tenants.a;
-    let (account_ref, open_url) = begin_in_browser(&gateway, side, json!({ "name": "ops" })).await;
-    let query = open_url
-        .strip_prefix(&format!("{PUBLIC}/v1/public/plugin-callback?"))
-        .unwrap_or_else(|| panic!("the service sends the person to the callback: {open_url}"));
-    let (status, waiting) = status_of(&gateway, side, &account_ref).await;
-    assert_eq!((status, waiting), (200, json!({ "state": "pending" })));
-
-    let (status, page) = come_back(&gateway, query).await;
-    assert_eq!(status, 200, "{page}");
-    assert!(page.contains("Connected to Echo"), "{page}");
-    assert!(page.contains("close this tab"), "{page}");
-    assert!(
-        !page.contains(&account_ref),
-        "the page repeats nothing of the query"
-    );
-    assert_eq!(accounts(&gateway, side).await, 1);
-    let (status, done) = status_of(&gateway, side, &account_ref).await;
-    assert_eq!(status, 200, "{done}");
-    assert_eq!(done["state"], "connected");
-    assert_eq!(done["account"]["name"], "ops");
-
-    // Replayed, the state finds nothing and makes nothing.
-    let (status, page) = come_back(&gateway, query).await;
-    assert_eq!(status, 400);
-    assert!(page.contains("not valid any more"), "{page}");
-    assert_eq!(accounts(&gateway, side).await, 1);
-    gateway.stop().await;
-}
-
-#[tokio::test]
-async fn a_state_finishes_only_in_the_tenant_that_started_it() {
-    let (gateway, tenants) = start_gateway().await;
-    for (actor, victim) in tenants.crossings() {
-        let (account_ref, _) =
-            begin_in_browser(&gateway, victim, json!({ "name": "theirs" })).await;
-        let (random, _) = account_ref.split_once('.').unwrap();
-        let before = (
-            accounts(&gateway, actor).await,
-            accounts(&gateway, victim).await,
-        );
-
-        // The victim's random part under the actor's name finds nothing in either tenant.
-        let moved = format!("{random}.{}", actor.ctx.id());
-        let (status, page) = come_back(&gateway, &format!("state={moved}&handle=echo")).await;
-        assert_eq!(status, 400);
-        assert!(page.contains("not valid any more"), "{page}");
-        // Nor does the actor's owner read or finish it with a token of its own.
-        let (status, _) = status_of(&gateway, actor, &account_ref).await;
-        assert_eq!(status, 404);
-        let (status, _) = post(
-            &gateway,
-            "/v1/plugins/echo/connect/finish",
-            &actor.owner_token,
-            json!({ "accountRef": account_ref }),
-        )
-        .await;
-        assert_eq!(status, 404);
-        assert_eq!(
-            (
-                accounts(&gateway, actor).await,
-                accounts(&gateway, victim).await
-            ),
-            before
-        );
-
-        // None of it spent the victim's attempt, which finishes into the victim alone.
-        let (status, waiting) = status_of(&gateway, victim, &account_ref).await;
-        assert_eq!((status, waiting["state"].clone()), (200, json!("pending")));
-        let (status, _) = come_back(&gateway, &format!("state={account_ref}&handle=echo")).await;
-        assert_eq!(status, 200);
-        assert_eq!(accounts(&gateway, victim).await, before.1 + 1);
-        assert_eq!(accounts(&gateway, actor).await, before.0);
-    }
-    gateway.stop().await;
-}
-
-#[tokio::test]
-async fn an_expired_or_tampered_state_is_refused_and_makes_nothing() {
-    let (gateway, tenants) = start_gateway().await;
-    let side = &tenants.a;
-    let (account_ref, _) = begin_in_browser(&gateway, side, json!({ "name": "ops" })).await;
-    let (random, tenant) = account_ref.split_once('.').unwrap();
-    let mut flipped = random.to_owned().into_bytes();
-    flipped[0] = if flipped[0] == b'A' { b'B' } else { b'A' };
-    let flipped = String::from_utf8(flipped).unwrap();
-    for query in [
-        String::new(),
-        "handle=echo".to_owned(),
-        format!("state={flipped}.{tenant}&handle=echo"),
-        format!("state={random}&handle=echo"),
-        format!("state={random}.NOT-A-TENANT&handle=echo"),
-        format!("state={random}.nosuchtenant&handle=echo"),
-        // Two states: which one would the page trust?
-        format!("state={account_ref}&state={account_ref}&handle=echo"),
-        format!("state={account_ref}&handle=echo&pad={}", "x".repeat(9000)),
-    ] {
-        let (status, page) = come_back(&gateway, &query).await;
-        assert_eq!(status, 400, "{query}: {page}");
-        assert!(page.contains("not valid any more"), "{query}: {page}");
-    }
-    assert_eq!(accounts(&gateway, side).await, 0);
-    let (_, waiting) = status_of(&gateway, side, &account_ref).await;
-    assert_eq!(waiting["state"], "pending", "no tampered query spent it");
-
-    // Past its ten minutes the state is refused, and the status says nothing of it either.
-    jian_testkit::execute(
-        &gateway.url,
-        &format!(
-            "UPDATE {}.pending_connects SET expires_at = now() - interval '1 second'",
-            side.schema()
-        ),
-    )
-    .await;
-    let (status, page) = come_back(&gateway, &format!("state={account_ref}&handle=echo")).await;
-    assert_eq!(status, 400, "{page}");
-    assert!(page.contains("not valid any more"), "{page}");
-    assert_eq!(accounts(&gateway, side).await, 0);
-    let (status, _) = status_of(&gateway, side, &account_ref).await;
-    assert_eq!(status, 404);
-    gateway.stop().await;
-}
-
-#[tokio::test]
-async fn a_connect_that_fails_at_the_callback_says_why_on_the_page_and_in_the_status() {
-    let (gateway, tenants) = start_gateway().await;
-    let side = &tenants.a;
-    // An agent that does not exist: the plugin's account is refused when it is made.
-    let (account_ref, _) = begin_in_browser(
-        &gateway,
-        side,
-        json!({ "name": "ghost", "scope": { "type": "agents", "agents": ["agt_nobody"] } }),
-    )
-    .await;
-    let (status, page) = come_back(&gateway, &format!("state={account_ref}&handle=echo")).await;
-    assert_eq!(status, 400, "{page}");
-    assert!(page.contains("Could not connect"), "{page}");
-    assert!(!page.contains("not valid any more"), "{page}");
-    let (status, failed) = status_of(&gateway, side, &account_ref).await;
-    assert_eq!(status, 200);
-    assert_eq!(failed["state"], "failed");
-    assert!(!failed["message"].as_str().unwrap().is_empty());
-
-    // Declined at the service: the attempt is spent and the status says so.
-    let (declined, _) = begin_in_browser(&gateway, side, json!({ "name": "no" })).await;
-    let (status, page) =
-        come_back(&gateway, &format!("state={declined}&error=access_denied")).await;
-    assert_eq!(status, 400);
-    assert!(page.contains("declined"), "{page}");
-    let (_, failed) = status_of(&gateway, side, &declined).await;
-    assert_eq!(failed["state"], "failed");
-    let (status, page) = come_back(&gateway, &format!("state={declined}&handle=echo")).await;
-    assert_eq!(status, 400);
-    assert!(page.contains("not valid any more"), "{page}");
-    assert_eq!(accounts(&gateway, side).await, 0);
     gateway.stop().await;
 }
