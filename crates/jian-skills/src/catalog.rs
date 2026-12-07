@@ -4,9 +4,7 @@ use std::collections::BTreeMap;
 use std::fmt::Write as _;
 
 use jian_plugin_formats::COUNTERPARTS;
-use jian_store::{
-    AgentId, AgentPluginSkill, AgentSkills, Database, SkillText, StoreError, TenantCtx,
-};
+use jian_store::{AgentId, AgentPluginSkill, Database, Skill, SkillText, StoreError, TenantCtx};
 
 use crate::parse::{SkillError, parse_skill};
 
@@ -37,6 +35,10 @@ pub const CORE_BUILTINS: &[BuiltinSkill] = &[
     BuiltinSkill {
         name: "people",
         markdown: include_str!("../../../skills/builtin/people.md"),
+    },
+    BuiltinSkill {
+        name: "skill-creator",
+        markdown: include_str!("../../../skills/builtin/skill-creator.md"),
     },
 ];
 
@@ -247,34 +249,31 @@ impl Catalog {
         }
     }
 
-    /// Built-in skills and the library skills enabled for the workspace and agent, provided their
+    /// Built-in skills and the skills enabled in the workspace library, provided their
     /// required tools are available. A library skill that shares a built-in's name (made before that
     /// built-in shipped) is left out: the built-in is the one offered.
     #[must_use]
-    pub fn select(&self, agent: &AgentSkills, tools: &[&str]) -> RunSkills {
+    pub fn select(&self, library: &[Skill], off: &[String], tools: &[&str]) -> RunSkills {
         let builtin = self
             .builtins
             .iter()
             .filter(|skill| available(&skill.requires_tools, tools))
             .cloned();
-        let library = agent
-            .library
-            .iter()
+        let library = library.iter()
             .filter(|skill| {
                 if self.is_builtin(&skill.name) {
                     tracing::warn!(skill = %skill.name, "a library skill has a built-in skill's name; not offered");
                     return false;
                 }
-                !agent.off.contains(&skill.name) && available(&skill.text.requires_tools, tools)
+                !off.contains(&skill.name) && available(&skill.text.requires_tools, tools)
             })
             .map(|skill| run_skill(skill.name.clone(), skill.text.clone(), false));
         RunSkills(builtin.chain(library).collect())
     }
 
-    /// [`select`](Self::select) for an agent of a tenant, with the skills of the installed
-    /// plugins confirmed by the run's machine, as `<plugin>:<skill>`, unless switched off for
-    /// this agent. The library's switch for the whole home (`skills_off`) only applies to library
-    /// skills.
+    /// [`select`](Self::select) for the workspace, with skills from the installed plugins
+    /// confirmed by the run's machine, as `<plugin>:<skill>`. Workspace library switches apply
+    /// to the skills created or imported into that library.
     pub async fn skills_for_run(
         &self,
         db: &Database,
@@ -283,7 +282,8 @@ impl Catalog {
         tools: &[&str],
         ready_plugins: &[jian_store::PluginInstallId],
     ) -> Result<RunSkills, StoreError> {
-        let mut skills = self.select(&db.agent_skills(ctx, agent).await?, tools);
+        let available = db.workspace_agent_skills(ctx, agent).await?;
+        let mut skills = self.select(&available.library, &available.off, tools);
         let plugins = db.agent_plugin_skills(ctx, agent).await?;
         skills.0.extend(
             plugins

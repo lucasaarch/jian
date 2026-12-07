@@ -8,6 +8,7 @@ import {
   importSkill,
   listAgentSkills,
   listSkills,
+  readPluginSkill,
   readSkill,
   setAgentSkill,
   switchSkill,
@@ -29,6 +30,17 @@ export const useSkill = (gatewayUrl: string, name: string | null) =>
     queryFn: () => readSkill(gatewayUrl, name ?? ''),
     enabled: name !== null,
     // One that was just deleted is not there however often it is asked for.
+    retry: false,
+  });
+
+export const usePluginSkill = (
+  gatewayUrl: string,
+  plugin: { installId: string; name: string } | null,
+) =>
+  useQuery({
+    queryKey: [...keys.skills(gatewayUrl), 'plugin', plugin?.installId, plugin?.name],
+    queryFn: () => readPluginSkill(gatewayUrl, plugin?.installId ?? '', plugin?.name ?? ''),
+    enabled: plugin !== null,
     retry: false,
   });
 

@@ -83,6 +83,67 @@ impl Database {
         })
     }
 
+    /// The shared library, excluding the skills explicitly turned off for this agent.
+    pub async fn workspace_agent_skills(
+        &self,
+        ctx: &TenantCtx,
+        agent: &AgentId,
+    ) -> Result<AgentSkills, StoreError> {
+        let mut tx = self.begin(ctx).await?;
+        let rows: Vec<Row> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
+            "SELECT {SKILL_COLUMNS} FROM skills s \
+             WHERE NOT EXISTS (SELECT 1 FROM agent_library_skills_off a \
+                 WHERE a.skill_id = s.id AND a.agent_id = $1) ORDER BY s.seq"
+        )))
+        .bind(agent.as_str())
+        .fetch_all(&mut *tx)
+        .await
+        .map_err(StoreError::query("read an agent's workspace skills"))?;
+        Ok(AgentSkills {
+            library: rows
+                .into_iter()
+                .map(Skill::try_from)
+                .collect::<Result<_, _>>()?,
+            disabled_builtins: Vec::new(),
+            off: off(&mut tx).await?,
+        })
+    }
+
+    /// Changes which shared library skills this agent may use. Newly created skills start on.
+    pub async fn set_workspace_agent_skill(
+        &self,
+        ctx: &TenantCtx,
+        agent: &AgentId,
+        name: &str,
+        enabled: bool,
+    ) -> Result<bool, StoreError> {
+        const ACTION: &str = "switch a workspace skill for an agent";
+        let mut tx = self.begin(ctx).await?;
+        let id: Option<String> =
+            sqlx::query_scalar("SELECT id FROM skills WHERE name = $1 FOR UPDATE")
+                .bind(name)
+                .fetch_optional(&mut *tx)
+                .await
+                .map_err(StoreError::query(ACTION))?;
+        let Some(id) = id else {
+            return Ok(false);
+        };
+        let statement = if enabled {
+            "DELETE FROM agent_library_skills_off WHERE agent_id = $1 AND skill_id = $2"
+        } else {
+            "INSERT INTO agent_library_skills_off (agent_id, skill_id) VALUES ($1, $2) \
+             ON CONFLICT DO NOTHING"
+        };
+        sqlx::query(statement)
+            .bind(agent.as_str())
+            .bind(id)
+            .execute(&mut *tx)
+            .await
+            .map_err(StoreError::query(ACTION))?;
+        tx.commit().await.map_err(StoreError::query(ACTION))?;
+        Ok(true)
+    }
+
     /// Switches a library skill on or off for an agent. `false` when the library has no such
     /// skill. Same trust in the caller as [`agent_skills`](Self::agent_skills).
     pub async fn set_agent_skill(

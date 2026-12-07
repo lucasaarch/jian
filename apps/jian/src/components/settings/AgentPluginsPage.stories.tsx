@@ -1,24 +1,14 @@
 import type { AgentConnectorView } from '@jian/protocol';
 import type { Meta, StoryObj } from '@storybook/react-vite';
 import { expect, fn, mocked, screen, userEvent, waitFor, within } from 'storybook/test';
-import * as marketplaceApi from '../../platform/marketplacesApi';
-import * as api from '../../platform/mcpApi';
 import * as plugins from '../../platform/pluginsApi';
-import {
-  agentServer,
-  manyTools,
-  mcpServer,
-  miraServers,
-  offeredTools,
-  server,
-} from '../../storybook/mcp';
+import { agentServer, manyTools, miraServers, offeredTools } from '../../storybook/mcp';
 import { choose, closed, mira, PageRoom } from '../../storybook/settings';
 import { mockThreads } from '../../storybook/threads';
 import { AgentPluginsPage } from './AgentPluginsPage';
 
 let gateways = 0;
 let held: AgentConnectorView[] = [];
-let marketplaceSkillOn = true;
 
 /** GitHub, connected for every agent: a native plugin's account, on for Mira until switched off. */
 const github = () =>
@@ -41,40 +31,17 @@ const meta = {
     args.gatewayUrl = `http://agent-plugins-${gateways}.test`;
     mockThreads();
     held = [github(), ...miraServers()];
-    mocked(marketplaceApi.listAgentPluginSkills).mockResolvedValue({ items: [] });
-    mocked(marketplaceApi.setAgentPluginSkill).mockImplementation(
-      async (_url, _agent, installId, skill, enabled) => ({
-        installId,
-        plugin: 'research',
-        skill,
-        name: `research:${skill}`,
-        description: 'Summarize trustworthy sources.',
-        enabled,
-      }),
-    );
     mocked(plugins.listAgentPlugins).mockImplementation(async () => ({ items: held }));
     mocked(plugins.setAgentPlugin).mockReset();
     mocked(plugins.setAgentPlugin).mockImplementation(async (_url, _agent, id, enabled) => {
       held = held.map((one) => (one.id === id ? { ...one, enabled } : one));
       return agentServer({ enabled });
     });
-    // Which of them sign in is read from how the gateway describes them.
-    mocked(api.listMcpServers).mockResolvedValue([
-      mcpServer({ id: 'account-wiki-mira', name: 'Wiki', auth: 'headers' }),
-      mcpServer({ id: 'account-notes-mira', name: 'Notes', auth: 'oauth' }),
-    ]);
     mocked(plugins.listPluginTools).mockResolvedValue({ items: offeredTools });
     mocked(plugins.setPluginTools).mockReset();
     mocked(plugins.setPluginTools).mockImplementation(async (_url, _agent, id, tools) => {
       held = held.map((one) => (one.id === id ? { ...one, tools } : one));
       return agentServer({ tools });
-    });
-    mocked(api.createMcpServer).mockReset();
-    mocked(api.createMcpServer).mockResolvedValue(server());
-    mocked(api.deleteMcpServer).mockReset();
-    mocked(api.deleteMcpServer).mockImplementation(async (_url, id) => {
-      held = held.filter((one) => one.id !== id);
-      return null;
     });
   },
 } satisfies Meta<typeof AgentPluginsPage>;
@@ -82,88 +49,16 @@ const meta = {
 export default meta;
 type Story = StoryObj<typeof meta>;
 
-export const MarketplaceSkills: Story = {
-  beforeEach: () => {
-    marketplaceSkillOn = true;
-    mocked(marketplaceApi.listAgentPluginSkills).mockImplementation(async () => ({
-      items: [
-        {
-          installId: 'install-research',
-          plugin: 'research',
-          skill: 'summarize',
-          name: 'research:summarize',
-          description: 'Summarize trustworthy sources.',
-          enabled: marketplaceSkillOn,
-        },
-        {
-          installId: 'install-research',
-          plugin: 'research',
-          skill: 'cite',
-          name: 'research:cite',
-          description: 'Cite the sources used.',
-          enabled: true,
-        },
-      ],
-    }));
-    mocked(marketplaceApi.setAgentPluginSkill).mockImplementation(
-      async (_url, _agent, installId, skill, enabled) => {
-        if (skill === 'summarize') marketplaceSkillOn = enabled;
-        return {
-          installId,
-          plugin: 'research',
-          skill,
-          name: `research:${skill}`,
-          description: '',
-          enabled,
-        };
-      },
-    );
-  },
-  play: async ({ args }) => {
-    const row = await screen.findByRole('region', { name: 'Plugin skills' });
-    await expect(within(row).getByText('research:summarize')).toBeVisible();
-    await expect(within(row).getByText('research:cite')).toBeVisible();
-    const toggle = within(row).getByRole('switch', { name: 'research:summarize' });
-    await expect(toggle).toBeChecked();
-    await userEvent.click(toggle);
-    await expect(marketplaceApi.setAgentPluginSkill).toHaveBeenCalledWith(
-      args.gatewayUrl,
-      mira.id,
-      'install-research',
-      'summarize',
-      false,
-    );
-    await waitFor(() => expect(toggle).not.toBeChecked());
-    await expect(within(row).getByRole('switch', { name: 'research:cite' })).toBeChecked();
-    await userEvent.click(toggle);
-    await waitFor(() => expect(toggle).toBeChecked());
-    await expect(marketplaceApi.setAgentPluginSkill).toHaveBeenLastCalledWith(
-      args.gatewayUrl,
-      mira.id,
-      'install-research',
-      'summarize',
-      true,
-    );
-  },
-};
-
 /**
- * Every agent's and the agent's own, apart; native plugins beside MCP servers; a tool choice and a
- * replacement are said.
+ * Workspace MCPs are listed with native connectors, including their tool choices.
  */
 export const Lists: Story = {
   play: async ({ args }) => {
-    await expect(
-      await screen.findByText(/An installed plugin is on for every agent/),
-    ).toBeVisible();
     const workspace = await screen.findByRole('region', { name: 'Every agent' });
     await expect(within(workspace).getByText('GitHub')).toBeVisible();
     await expect(within(workspace).getByText('Docs')).toBeVisible();
     await expect(within(workspace).getByText('Only lookup, summarize')).toBeVisible();
-    await expect(within(workspace).getByText(/its own Wiki is used instead/)).toBeVisible();
-    const own = screen.getByRole('region', { name: 'Mira' });
-    await expect(within(own).getByText('Notes')).toBeVisible();
-    await expect(within(own).getByRole('button', { name: 'Add one for Mira' })).toBeVisible();
+    await expect(screen.queryByRole('button', { name: /Add one for/ })).toBeNull();
     await userEvent.click(screen.getByRole('button', { name: 'Mira' }));
     await expect(args.onBack).toHaveBeenCalledOnce();
   },
@@ -230,8 +125,6 @@ export const SwitchesOnAndOff: Story = {
     await waitFor(() => expect(sign('Tracker')).toBeChecked());
     await userEvent.click(sign('Docs'));
     await waitFor(() => expect(sign('Docs')).not.toBeChecked());
-    await userEvent.click(sign('Notes'));
-    await waitFor(() => expect(sign('Notes')).not.toBeChecked());
   },
 };
 
@@ -246,32 +139,12 @@ export const StaysOffWhenNotKept: Story = {
   },
 };
 
-/** The workspace's has one thing to do, choose its tools; the agent's own has all four, but only a server that signs in has Sign in. */
+/** MCPs are configured from Customize. An agent can choose which tools to use. */
 export const Menus: Story = {
   play: async () => {
-    const items = async (name: string) => {
-      await userEvent.click(await screen.findByRole('button', { name }));
-      return (await screen.findAllByRole('menuitem')).map((item) => item.textContent);
-    };
-    await expect(await items('More about Docs')).toEqual(['Choose tools']);
-    await userEvent.keyboard('{Escape}');
-    // The first is gone before the second is read: while it closes its items are still there.
-    await waitFor(() => expect(screen.queryByRole('menu')).toBeNull());
-    await expect(await items('More about Notes')).toEqual([
-      'Edit',
-      'Choose tools',
-      'Sign in',
-      'Delete',
-    ]);
-    await userEvent.keyboard('{Escape}');
-    await waitFor(() => expect(screen.queryByRole('menu')).toBeNull());
-    // The workspace's Wiki is listed too; its own comes second.
-    const wikis = await screen.findAllByRole('button', { name: 'More about Wiki' });
-    await userEvent.click(wikis[1]);
+    await userEvent.click(await screen.findByRole('button', { name: 'More about Docs' }));
     await expect((await screen.findAllByRole('menuitem')).map((item) => item.textContent)).toEqual([
-      'Edit',
       'Choose tools',
-      'Delete',
     ]);
   },
 };
@@ -415,42 +288,8 @@ export const ToolsNotRead: Story = {
   },
 };
 
-export const RemovesOwn: Story = {
-  play: async ({ args }) => {
-    await choose('Notes', 'Delete');
-    await userEvent.click(
-      within(await screen.findByRole('dialog')).getByRole('button', { name: 'Delete' }),
-    );
-    await waitFor(() =>
-      expect(api.deleteMcpServer).toHaveBeenCalledWith(args.gatewayUrl, 'account-notes-mira'),
-    );
-    await waitFor(() => expect(screen.queryByText('Notes')).toBeNull());
-  },
-};
-
 export const Empty: Story = {
   beforeEach: () => {
     held = [];
-  },
-};
-
-/** Added here it is for this agent alone. */
-export const AddsOneForTheAgent: Story = {
-  play: async ({ args }) => {
-    await userEvent.click(await screen.findByRole('button', { name: 'Add one for Mira' }));
-    const dialog = await screen.findByRole('dialog');
-    await waitFor(() => expect(within(dialog).getByText(/Only Mira gets it/)).toBeVisible());
-    await userEvent.type(within(dialog).getByRole('textbox', { name: 'Name' }), 'Docs');
-    await userEvent.type(
-      within(dialog).getByRole('textbox', { name: 'Address' }),
-      'https://mcp.example.com/mcp',
-    );
-    await userEvent.click(within(dialog).getByRole('button', { name: 'Add' }));
-    await waitFor(() =>
-      expect(api.createMcpServer).toHaveBeenCalledWith(
-        args.gatewayUrl,
-        expect.objectContaining({ scope: { type: 'agents', agents: [mira.id] } }),
-      ),
-    );
   },
 };

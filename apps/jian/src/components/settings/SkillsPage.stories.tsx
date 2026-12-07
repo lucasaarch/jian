@@ -75,6 +75,40 @@ type Story = StoryObj<typeof meta>;
 
 export const Some: Story = {};
 
+export const InstalledPluginSkills: Story = {
+  beforeEach: () => {
+    const installed = {
+      installId: 'install-research',
+      plugin: 'research',
+      name: 'summarize',
+      description: 'Summarize trustworthy sources.',
+    };
+    mocked(api.listSkills).mockResolvedValue({ items: held, limit: 60, pluginSkills: [installed] });
+    mocked(api.readPluginSkill).mockResolvedValue({
+      ...installed,
+      instructions: '# Summarize\n\nCompare the evidence first.',
+    });
+  },
+  play: async () => {
+    const group = await screen.findByRole('region', { name: 'research' });
+    await userEvent.click(within(group).getByRole('button', { name: 'summarize from research' }));
+    await expect(await screen.findByText('Compare the evidence first.')).toBeVisible();
+    await expect(screen.getByText('From research')).toBeVisible();
+    await expect(screen.queryByRole('button', { name: 'Edit' })).toBeNull();
+  },
+};
+
+export const CreditsTheCreatingAgent: Story = {
+  beforeEach: () => {
+    held = [skill({ createdBy: 'Mira' })];
+  },
+  play: async () => {
+    await waitFor(() => expect(screen.getByText('Skill · By Mira')).toBeVisible());
+    await userEvent.click(screen.getByRole('button', { name: 'weekly-report' }));
+    await expect(await screen.findByText('By Mira')).toBeVisible();
+  },
+};
+
 export const SearchesByNameAndDescription: Story = {
   play: async ({ canvas }) => {
     const search = canvas.getByRole('searchbox', { name: 'Search skills' });

@@ -30,6 +30,10 @@ description: string,
  */
 origin: SkillOriginView, 
 /**
+ * The creating agent's display name, if the skill was written by an agent.
+ */
+createdBy?: string, 
+/**
  * Grows with each change to what it says; `0` for a built-in skill.
  */
 version: number, 

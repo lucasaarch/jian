@@ -21,8 +21,8 @@ use jian_plugin_api::PluginRegistry;
 use jian_plugin_mcp::McpPlugin;
 use jian_server::{AccountModels, LlmAccess, ModelSource, Plugins};
 use jian_store::{
-    AgentId, AgentModel, ConnectorAccountPatch, ConnectorScope, Database, DatabaseSource, NewAgent,
-    NewConnectorAccount, NewProviderAccount,
+    AgentId, AgentModel, ConnectorScope, Database, DatabaseSource, NewAgent, NewConnectorAccount,
+    NewProviderAccount,
 };
 use jian_testkit::{Side, TestDatabase, TwoTenants};
 use serde_json::{Value, json};
@@ -204,7 +204,7 @@ async fn a_run_does_not_wait_for_an_mcp_server_to_list_its_tools_again() {
         PluginRegistry::new().with_all([Arc::new(McpPlugin::with_ttl(Duration::ZERO)) as Arc<_>]);
     let plugins = Plugins::in_edition(registry, true).refreshing(&db, closing.clone());
     let tools = async |agent: &AgentId| -> Vec<&'static str> {
-        let tools = plugins.tools(&db, &a.ctx, agent).await;
+        let tools = plugins.tools(&db, &a.ctx, agent, &[]).await;
         tools.iter().map(|tool| tool.name()).collect()
     };
     // There is no list: the first run waits for one.
@@ -227,19 +227,16 @@ async fn a_run_does_not_wait_for_an_mcp_server_to_list_its_tools_again() {
         "one listing for the three"
     );
 
-    // Who reaches the account is asked each time: an old list is nobody's but theirs.
-    let narrow = ConnectorAccountPatch {
-        scope: Some(ConnectorScope::Agents(vec![other.clone()])),
-        ..ConnectorAccountPatch::default()
-    };
-    db.update_connector_account(&a.ctx, &account.id, &narrow)
-        .await
-        .unwrap()
-        .unwrap();
+    // The cached catalog is still subject to the agent's latest choice.
+    assert!(
+        db.set_agent_connector_enabled(&a.ctx, &reaches, &account.id, false)
+            .await
+            .unwrap()
+    );
     assert!(tools(&reaches).await.is_empty());
     assert_eq!(tools(&other).await, ["mcp__docs__search"]);
     let theirs = bot(&db, &tenants.b).await;
-    let crossed = plugins.tools(&db, &tenants.b.ctx, &theirs).await;
+    let crossed = plugins.tools(&db, &tenants.b.ctx, &theirs, &[]).await;
     assert!(crossed.is_empty());
 
     // The gateway closes, and waits for nobody who was reading behind a run.

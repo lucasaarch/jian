@@ -8,6 +8,9 @@
     reason = "a bare is_empty() assert reads better than assert_eq! against a typed empty array"
 )]
 
+#[path = "run_job/skills.rs"]
+mod skills;
+
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};

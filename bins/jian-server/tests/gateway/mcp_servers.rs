@@ -192,6 +192,98 @@ async fn a_server_that_answers_is_kept_renamed_and_never_shows_its_headers() {
 
 #[cfg(not(feature = "cloud"))]
 #[tokio::test]
+async fn mcp_accounts_are_managed_for_the_workspace() {
+    let (gateway, tenants) = start_public().await;
+    let ctx = &tenants.a.ctx;
+    let token = tenants.a.session.as_str();
+    let url = serve().await;
+    let agent = gateway
+        .db
+        .create_agent(
+            ctx,
+            &jian_store::NewAgent {
+                name: "Mira".to_owned(),
+                description: String::new(),
+                role: None,
+                instructions: String::new(),
+                avatar: None,
+            },
+        )
+        .await
+        .unwrap();
+    let scoped = json!({ "type": "agents", "agents": [agent.id.as_str()] });
+    let mut private_server = server("Only Mira", &url);
+    private_server["scope"] = scoped.clone();
+    let create = call(
+        &gateway,
+        "POST",
+        "/v1/mcp-servers",
+        token,
+        Some(private_server),
+    )
+    .await;
+    assert_eq!(create.0, 400, "{}", create.1);
+
+    let oauth = call(
+        &gateway,
+        "POST",
+        "/v1/plugins/mcp/connect",
+        token,
+        Some(json!({
+            "name": "Only Mira", "returnTo": REDIRECT, "scope": scoped,
+            "settings": { "url": url.replace("/mcp", "/oauth/mcp"), "transport": "http" }
+        })),
+    )
+    .await;
+    assert_eq!(oauth.0, 400, "{}", oauth.1);
+    assert!(names(&gateway, token).await.is_empty());
+
+    let created = call(
+        &gateway,
+        "POST",
+        "/v1/mcp-servers",
+        token,
+        Some(server("Docs", &url)),
+    )
+    .await;
+    assert_eq!(created.0, 201, "{}", created.1);
+    assert_eq!(created.1["scope"], json!({ "type": "shared" }));
+    let id = created.1["id"].as_str().unwrap();
+    let account_path = format!("/v1/connector-accounts/{id}");
+    let changed = call(
+        &gateway,
+        "PATCH",
+        &account_path,
+        token,
+        Some(json!({
+            "scope": scoped, "name": "Private docs"
+        })),
+    )
+    .await;
+    assert_eq!(changed.0, 400, "{}", changed.1);
+    assert_eq!(names(&gateway, token).await, ["Docs"]);
+
+    let list_path = format!("/v1/agents/{}/connectors", agent.id);
+    let choice_path = format!("{list_path}/{id}");
+    let listed = call(&gateway, "GET", &list_path, token, None).await;
+    assert_eq!(listed.0, 200, "{}", listed.1);
+    assert_eq!(listed.1["items"][0]["id"], id);
+    assert_eq!(listed.1["items"][0]["enabled"], true);
+    let choice = call(
+        &gateway,
+        "PUT",
+        &choice_path,
+        token,
+        Some(json!({ "enabled": false })),
+    )
+    .await;
+    assert_eq!(choice.0, 200, "{}", choice.1);
+    assert_eq!(choice.1["enabled"], false);
+    gateway.stop().await;
+}
+
+#[cfg(not(feature = "cloud"))]
+#[tokio::test]
 async fn a_server_that_is_down_or_wrongly_written_is_refused_with_a_reason_and_not_kept() {
     let (gateway, tenants) = start(jian_server::Settings::default()).await;
     let token = tenants.a.session.as_str();
@@ -335,6 +427,7 @@ async fn an_oauth_server_is_made_by_signing_in_with_the_state_it_was_given() {
     assert_eq!(done.0, 201, "{}", done.1);
     assert_eq!(done.1["name"], "wiki");
     assert_eq!(done.1["plugin"], "mcp");
+    assert_eq!(done.1["scope"], json!({ "type": "shared" }));
     assert_eq!(names(&gateway, token).await, ["wiki"]);
     // A login finishes once.
     let again = finish(&gateway, token, account_ref, &state).await;

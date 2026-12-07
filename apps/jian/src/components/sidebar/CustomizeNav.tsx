@@ -28,9 +28,11 @@ export function CustomizeNav({
     ...(plugins.data?.items ?? [])
       .filter(({ id }) => id !== 'mcp' && sharedAccount(accounts.data, id))
       .map(({ id, name }) => ({ key: id, mark: id, name })),
-    ...(servers.data ?? [])
-      .filter(({ scope }) => scope.type === 'shared')
-      .map(({ id, name }) => ({ key: `${MCP_PREFIX}${id}`, mark: 'mcp', name })),
+    ...(servers.data ?? []).map(({ id, name }) => ({
+      key: `${MCP_PREFIX}${id}`,
+      mark: 'mcp',
+      name,
+    })),
     ...(marketplaceInstalls.data?.items ?? []).map(({ id, display, name }) => ({
       key: `${PLUGIN_INSTALL_PREFIX}${id}`,
       mark: 'marketplace',

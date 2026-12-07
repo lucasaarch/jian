@@ -55,26 +55,11 @@ export const workspaceServers = (): McpServerView[] => [
   }),
 ];
 
-/**
- * What Mira gets: Docs is on, Tracker is off, Search has two tools chosen, and Wiki of the
- * workspace is not used because Mira has a Wiki of its own.
- */
+/** The workspace servers Mira can use, with her own choices about their tools. */
 export const miraServers = (): AgentConnectorView[] => [
   agentServer(),
   agentServer({ id: 'account-tracker', name: 'Tracker', enabled: false }),
   agentServer({ id: 'account-search', name: 'Search', tools: ['lookup', 'summarize'] }),
-  agentServer({ id: 'account-wiki', name: 'Wiki', replacedBy: 'account-wiki-mira' }),
-  agentServer({
-    id: 'account-wiki-mira',
-    name: 'Wiki',
-    scope: { type: 'agents', agents: [mira.id] },
-    overrides: ['account-wiki'],
-  }),
-  agentServer({
-    id: 'account-notes-mira',
-    name: 'Notes',
-    scope: { type: 'agents', agents: [mira.id] },
-  }),
 ];
 
 /** What a server offers, for choosing among. */

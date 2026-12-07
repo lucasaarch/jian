@@ -201,7 +201,7 @@ impl AgentRunner {
                 db,
                 ctx,
                 run,
-                &self.plugins,
+                self,
                 browser.as_ref(),
                 self.channels.as_ref(),
                 &machine,

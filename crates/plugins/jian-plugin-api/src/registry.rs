@@ -119,10 +119,9 @@ impl PluginRegistry {
                 .into_iter()
                 .filter(|def| scoped.choice.allows(def.name))
             {
-                let name = tool_name(plugin.id(), &slug, def.name);
-                if resolved.iter().any(|tool: &ResolvedTool| tool.name == name) {
+                let Some(name) = available_tool_name(account, &slug, def.name, &resolved) else {
                     continue;
-                }
+                };
                 resolved.push(ResolvedTool {
                     name,
                     def,
@@ -178,11 +177,31 @@ pub fn shadows(own: &AccountRef, workspace: &AccountRef) -> bool {
     own.plugin == workspace.plugin && slug(&own.name) == slug(&workspace.name)
 }
 
-/// `{plugin}__{slug}__{tool}`, with the slug cut so the whole fits a provider's limit.
-fn tool_name(plugin: &str, slug: &str, tool: &str) -> String {
+/// Retain a suffix inside the provider's limit when shortening makes two tool names collide.
+fn available_tool_name(
+    account: &AccountRef,
+    slug: &str,
+    tool: &str,
+    resolved: &[ResolvedTool],
+) -> Option<String> {
+    let plugin = &account.plugin;
     let room = MAX_TOOL_NAME_CHARS.saturating_sub(plugin.len() + tool.len() + 4);
-    let slug: String = slug.chars().take(room).collect();
-    format!("{plugin}__{slug}__{tool}")
+    for n in 1..=resolved.len() + 1 {
+        let suffix = if n == 1 {
+            String::new()
+        } else {
+            format!("_{n}")
+        };
+        let keep = room.checked_sub(suffix.len())?;
+        let prefix: String = slug.chars().take(keep).collect();
+        let name = format!("{plugin}__{prefix}{suffix}__{tool}");
+        match resolved.iter().find(|other| other.name == name) {
+            None => return Some(name),
+            Some(other) if other.account.id == account.id => return None,
+            Some(_) => {}
+        }
+    }
+    None
 }
 
 /// The account's name as it reads in a tool name, made different from the slugs of the plugin's

@@ -2,7 +2,7 @@
 
 use crate::machines::iso;
 use crate::tokens::random_id;
-use crate::{Database, StoreError, TenantCtx};
+use crate::{AgentId, Database, StoreError, TenantCtx};
 
 use super::{
     MAX_LIBRARY_SKILLS, Old, Row, SKILL_COLUMNS, Skill, SkillDraft, SkillSource, SkillText,
@@ -18,6 +18,25 @@ impl Database {
         &self,
         ctx: &TenantCtx,
         draft: &SkillDraft,
+    ) -> Result<Skill, StoreError> {
+        self.create_skill_with_author(ctx, draft, None).await
+    }
+
+    /// Adds a skill authored by a live agent of this workspace and records its name.
+    pub async fn create_skill_by_agent(
+        &self,
+        ctx: &TenantCtx,
+        draft: &SkillDraft,
+        agent: &AgentId,
+    ) -> Result<Skill, StoreError> {
+        self.create_skill_with_author(ctx, draft, Some(agent)).await
+    }
+
+    async fn create_skill_with_author(
+        &self,
+        ctx: &TenantCtx,
+        draft: &SkillDraft,
+        agent: Option<&AgentId>,
     ) -> Result<Skill, StoreError> {
         const ACTION: &str = "add a skill";
         if !valid_skill_name(&draft.name) {
@@ -45,11 +64,26 @@ impl Database {
         if by_name(&mut tx, &draft.name).await?.is_some() {
             return Err(StoreError::Conflict("a skill with that name exists"));
         }
+        let created_by = match agent {
+            None => None,
+            Some(agent) => Some(
+                sqlx::query_scalar::<_, String>(
+                    "SELECT name FROM agents WHERE id = $1 AND archived_at IS NULL",
+                )
+                .bind(agent.as_str())
+                .fetch_optional(&mut *tx)
+                .await
+                .map_err(StoreError::query(ACTION))?
+                .ok_or(StoreError::Denied(
+                    "only a live agent can create a workspace skill",
+                ))?,
+            ),
+        };
         let (kind, spec) = source_columns(&draft.source);
         sqlx::query(
             "INSERT INTO skills (id, name, description, instructions, license, requires_tools, \
-                source_kind, source_ref) \
-             VALUES ($1, $2, $3, $4, $5, $6, $7, $8)",
+                source_kind, source_ref, created_by) \
+             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)",
         )
         .bind(random_id("skl_")?)
         .bind(&draft.name)
@@ -59,6 +93,7 @@ impl Database {
         .bind(&draft.text.requires_tools)
         .bind(kind)
         .bind(spec)
+        .bind(created_by)
         .execute(&mut *tx)
         .await
         .map_err(StoreError::query(ACTION))?;

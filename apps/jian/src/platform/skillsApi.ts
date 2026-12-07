@@ -2,6 +2,7 @@ import type {
   AgentSkillsList,
   AgentSkillView,
   ImportSkillRequest,
+  PluginSkillDetail,
   SkillSummary,
   SkillsList,
   SkillView,
@@ -18,6 +19,16 @@ export const listSkills = (gatewayUrl: string): Promise<SkillsList> =>
 
 export const readSkill = (gatewayUrl: string, name: string): Promise<SkillView> =>
   request(gatewayUrl, skill(name));
+
+export const readPluginSkill = (
+  gatewayUrl: string,
+  installId: string,
+  name: string,
+): Promise<PluginSkillDetail> =>
+  request(
+    gatewayUrl,
+    `/v1/skills/plugins/${encodeURIComponent(installId)}/${encodeURIComponent(name)}`,
+  );
 
 export const createSkill = (gatewayUrl: string, markdown: string): Promise<SkillView> =>
   request(gatewayUrl, '/v1/skills', { method: 'POST', body: JSON.stringify({ markdown }) });

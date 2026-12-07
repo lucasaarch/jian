@@ -86,6 +86,7 @@ impl MachineSlot {
     }
 
     /// Attach the marketplace installations confirmed by the machine chosen for this run.
+    #[must_use]
     pub fn with_ready_plugins(mut self, ready: Vec<jian_store::PluginInstallId>) -> Self {
         self.ready_plugins = ready;
         self

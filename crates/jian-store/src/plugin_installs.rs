@@ -20,7 +20,7 @@ use std::collections::BTreeMap;
 use serde_json::Value;
 use sqlx::{AssertSqlSafe, PgConnection};
 
-pub use choices::AgentPluginSkill;
+pub use choices::{AgentPluginSkill, PluginSkillEntry};
 
 use crate::connectors::ConnectorAccountId;
 use crate::machines::iso;

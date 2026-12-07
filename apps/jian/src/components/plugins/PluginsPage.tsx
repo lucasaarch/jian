@@ -43,8 +43,7 @@ const descriptionOf = (plugin: { id: string; description: string }) =>
 
 /**
  * What the agents can use, in the conversation's place: the plugins Jian provides and the MCP
- * servers the owner added, which are plugins too. Each is on for every agent once it is there; an
- * agent's own settings turn one off for that agent.
+ * servers the owner added for the workspace.
  */
 export function PluginsPage({
   gatewayUrl,
@@ -88,7 +87,7 @@ export function PluginsPage({
   const needle = query.trim().toLowerCase();
   const matches = (...words: (string | null)[]) => words.join(' ').toLowerCase().includes(needle);
   const personalMarketplaces = marketplaces.data?.items ?? [];
-  const allServers = (mcp.data ?? []).filter(({ scope }) => scope.type === 'shared');
+  const allServers = mcp.data ?? [];
   const hasPersonalMarketplaces = personalMarketplaces.length > 0;
   const hasMcpServers = allServers.length > 0;
   const activeTab =
@@ -128,7 +127,6 @@ export function PluginsPage({
     .filter(({ id }) => id !== 'mcp')
     .filter((plugin) => matches(plugin.name, descriptionOf(plugin)))
     .filter((plugin) => category === 'all' || pluginDetails[plugin.id]?.category === category);
-  // An agent's own server is listed in that agent's settings.
   const servers = allServers.filter(({ name, url, command }) => matches(name, url, command));
   const connected = shown.filter(({ id }) => accountsOf(id).length > 0);
   const available = shown.filter(({ id }) => accountsOf(id).length === 0);
@@ -239,7 +237,7 @@ export function PluginsPage({
           ) : (
             <Page
               title="Plugins"
-              intro="What your agents can use. An installed plugin is on for every agent; turn it off for one in that agent's settings, under Plugins."
+              intro="Manage connected plugins and workspace MCP servers."
               toolbar={
                 <div className="grid w-full min-w-0 gap-5">
                   <div className="flex min-w-0 items-center gap-2">

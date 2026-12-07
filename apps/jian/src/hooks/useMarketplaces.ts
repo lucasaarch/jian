@@ -45,6 +45,7 @@ export function useMarketplaceActions(url: string) {
     Promise.all([
       client.invalidateQueries({ queryKey: keys.marketplaces(url) }),
       client.invalidateQueries({ queryKey: keys.pluginInstalls(url) }),
+      client.invalidateQueries({ queryKey: keys.skills(url) }),
     ]);
   const common = {
     onError: (error: unknown) => toast.error(messageOf(error)),

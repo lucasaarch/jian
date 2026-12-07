@@ -274,6 +274,12 @@ pub trait Plugin: Send + Sync {
         Box::pin(async { Err(ToolError::new("this plugin lends no credential")) })
     }
 
+    /// Whether accounts may be restricted to selected agents. Each agent can still turn off a
+    /// workspace account or choose its tools. The default permits accounts for selected agents.
+    fn supports_scoped_accounts(&self) -> bool {
+        true
+    }
+
     /// Whether two accounts of this plugin may not share a name, whatever the capitals: the name
     /// is what the agent uses to pick the account in a tool's name. The host enforces it when
     /// accounts are made and renamed. The default allows repeats.

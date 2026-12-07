@@ -249,6 +249,20 @@ fn two_accounts_of_a_plugin_give_tools_that_do_not_collide() {
     );
 }
 
+#[test]
+fn two_accounts_with_the_same_long_name_keep_both_sets_of_tools() {
+    let name = "Workspace documentation from the engineering knowledge base and handbook";
+    let accounts = [
+        account("a1", "probe", name, Scope::Shared),
+        account("a2", "probe", name, Scope::Shared),
+    ];
+    let tools = registry().resolve(&AgentId::new("a"), &accounts);
+    assert_eq!(owners(&tools), ["a1", "a1", "a2", "a2"]);
+    assert!(tools.iter().all(|tool| tool.name.len() <= 64));
+    assert_ne!(tools[0].name, tools[2].name);
+    assert_ne!(tools[1].name, tools[3].name);
+}
+
 fn mine(id: &str, name: &str, agents: &[&str]) -> ScopedAccount {
     let agents = agents.iter().map(|a| AgentId::new(*a)).collect();
     account(id, "probe", name, Scope::Agents(agents))

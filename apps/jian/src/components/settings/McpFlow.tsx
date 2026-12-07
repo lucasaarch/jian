@@ -1,4 +1,4 @@
-import type { AgentSummary, ConnectorAccountView, ConnectorScopeView } from '@jian/protocol';
+import type { ConnectorAccountView } from '@jian/protocol';
 import { LogIn, Pencil, Trash2 } from 'lucide-react';
 import { type ReactNode, useState } from 'react';
 import { toast } from 'sonner';
@@ -15,10 +15,10 @@ import { McpLoginDialog } from './McpLoginDialog';
 
 /** What a screen of MCP servers may start. */
 export interface Flow {
-  /** Asks what a new server takes. For one agent alone when `only` is given. */
-  add: (only?: AgentSummary) => void;
-  /** What the person may do to a server. `extra` goes after Edit. */
-  actionsOf: (server: ConnectorAccountView, extra?: MenuAction[]) => MenuAction[];
+  /** Opens the form to add a workspace server. */
+  add: () => void;
+  /** The actions available for a server. */
+  actionsOf: (server: ConnectorAccountView) => MenuAction[];
   /** Starts the existing OAuth flow for an installed plugin's server account. */
   signIn: (accountId: string, name: string) => void;
 }
@@ -37,7 +37,6 @@ export function McpFlow({
   const { add, change, remove, startLogin } = useMcpActions(gatewayUrl);
   // The server stays while its dialog leaves, so the words in it do too.
   const [chosen, setChosen] = useState<ConnectorAccountView | null>(null);
-  const [only, setOnly] = useState<AgentSummary | undefined>();
   const [asking, setAsking] = useState<'add' | 'edit' | 'remove' | 'login' | null>(null);
   // A sign-in under way in the browser: the reference it is followed by.
   const [login, setLogin] = useState<{ accountRef: string; name: string } | null>(null);
@@ -62,10 +61,9 @@ export function McpFlow({
   const signIn = (
     name: string,
     settings: { url: string; transport: 'http'; oauthClientId?: string } | { accountId: string },
-    scope: ConnectorScopeView | null,
   ) =>
     startLogin.mutate(
-      { name, settings, scope },
+      { name, settings },
       {
         onSuccess: ({ openUrl, accountRef }) => {
           const address = webAddress(openUrl);
@@ -76,7 +74,7 @@ export function McpFlow({
       },
     );
   const signInAgain = (server: ConnectorAccountView | McpServerView) =>
-    signIn(server.name, { accountId: server.id }, null);
+    signIn(server.name, { accountId: server.id });
   const ask = (server: ConnectorAccountView, what: 'edit' | 'remove') => {
     setChosen(server);
     if (what === 'edit') change.reset();
@@ -84,14 +82,12 @@ export function McpFlow({
   };
 
   const flow: Flow = {
-    add: (agent) => {
-      setOnly(agent);
+    add: () => {
       add.reset();
       setAsking('add');
     },
-    actionsOf: (server, extra = []) => [
+    actionsOf: (server) => [
       { label: 'Edit', icon: Pencil, onSelect: () => ask(server, 'edit') },
-      ...extra,
       ...(described?.find(({ id }) => id === server.id)?.auth === 'oauth'
         ? [{ label: 'Sign in', icon: LogIn, onSelect: () => signInAgain(server) }]
         : []),
@@ -102,7 +98,7 @@ export function McpFlow({
         onSelect: () => ask(server, 'remove'),
       },
     ],
-    signIn: (accountId, name) => signIn(name, { accountId }, null),
+    signIn: (accountId, name) => signIn(name, { accountId }),
   };
 
   return (
@@ -110,28 +106,20 @@ export function McpFlow({
       {children(flow)}
       <McpDialog
         open={asking === 'add'}
-        only={only}
         busy={add.isPending || startLogin.isPending}
         error={add.error ? messageOf(add.error) : undefined}
         onDirty={add.reset}
         onSubmit={(form) => {
-          const scope: ConnectorScopeView = only
-            ? { type: 'agents', agents: [only.id] }
-            : { type: 'shared' };
           // A server that signs people in is made once the person has, not before.
           if (form.transport === 'http' && form.auth === 'oauth') {
             const clientId = form.clientId.trim();
-            return signIn(
-              form.name.trim(),
-              {
-                url: form.url.trim(),
-                transport: 'http',
-                ...(clientId ? { oauthClientId: clientId } : {}),
-              },
-              scope,
-            );
+            return signIn(form.name.trim(), {
+              url: form.url.trim(),
+              transport: 'http',
+              ...(clientId ? { oauthClientId: clientId } : {}),
+            });
           }
-          add.mutate(createRequest(form, scope), {
+          add.mutate(createRequest(form), {
             onSuccess: (server) => {
               setAsking(null);
               toast.success(`${server.name} was added.`);

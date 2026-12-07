@@ -20,6 +20,18 @@ pub struct AgentPluginSkill {
     pub enabled: bool,
 }
 
+/// Metadata for a workspace catalog row, without the skill's Markdown or companion files.
+pub struct PluginSkillEntry {
+    /// The installation id.
+    pub install: PluginInstallId,
+    /// The plugin name.
+    pub plugin: String,
+    /// The name of the skill within the plugin.
+    pub name: String,
+    /// When to use it.
+    pub description: String,
+}
+
 impl Database {
     /// Every installed plugin's skills, each with whether `agent` has it, by plugin then skill.
     /// Like [`agent_connector_choices`](Self::agent_connector_choices), no caller: a run is the
@@ -59,6 +71,62 @@ impl Database {
                 },
             )
             .collect())
+    }
+
+    /// Lists the installed plugin skills for the workspace catalog.
+    pub async fn workspace_plugin_skills(
+        &self,
+        ctx: &TenantCtx,
+    ) -> Result<Vec<PluginSkillEntry>, StoreError> {
+        let mut tx = self.begin(ctx).await?;
+        let rows: Vec<(String, String, String, String)> = sqlx::query_as(
+            "SELECT p.id, p.name, s.name, s.description \
+             FROM plugin_skills s JOIN plugin_installs p ON p.id = s.install_id \
+             ORDER BY p.name, s.name",
+        )
+        .fetch_all(&mut *tx)
+        .await
+        .map_err(StoreError::query("read workspace plugin skills"))?;
+        Ok(rows
+            .into_iter()
+            .map(|(install, plugin, name, description)| PluginSkillEntry {
+                install: PluginInstallId::new(install),
+                plugin,
+                name,
+                description,
+            })
+            .collect())
+    }
+
+    /// Reads one installed plugin skill's Markdown and catalog metadata together.
+    pub async fn workspace_plugin_skill(
+        &self,
+        ctx: &TenantCtx,
+        install: &PluginInstallId,
+        name: &str,
+    ) -> Result<Option<(PluginSkillEntry, String)>, StoreError> {
+        let mut tx = self.begin(ctx).await?;
+        let row: Option<(String, String, String)> = sqlx::query_as(
+            "SELECT p.name, s.description, s.instructions \
+             FROM plugin_skills s JOIN plugin_installs p ON p.id = s.install_id \
+             WHERE s.install_id = $1 AND s.name = $2",
+        )
+        .bind(install.as_str())
+        .bind(name)
+        .fetch_optional(&mut *tx)
+        .await
+        .map_err(StoreError::query("read a workspace plugin skill"))?;
+        Ok(row.map(|(plugin, description, instructions)| {
+            (
+                PluginSkillEntry {
+                    install: install.clone(),
+                    plugin,
+                    name: name.to_owned(),
+                    description,
+                },
+                instructions,
+            )
+        }))
     }
 
     /// Switches one plugin skill on or off for an agent. `false`, with nothing written, when the

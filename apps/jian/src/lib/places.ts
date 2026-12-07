@@ -9,6 +9,23 @@ export const MARKETPLACE_PLUGIN_PREFIX = 'marketplace-plugin:';
 /** A marketplace plugin as installed, even if its source is no longer listed. */
 export const PLUGIN_INSTALL_PREFIX = 'install:';
 
+const PLUGIN_SKILL_PREFIX = 'plugin:';
+
+export const pluginSkillPlace = (installId: string, name: string) =>
+  `${PLUGIN_SKILL_PREFIX}${encodeURIComponent(JSON.stringify([installId, name]))}`;
+
+export const pluginSkillFromPlace = (place: string | undefined) => {
+  if (!place?.startsWith(PLUGIN_SKILL_PREFIX)) return null;
+  try {
+    const value: unknown = JSON.parse(decodeURIComponent(place.slice(PLUGIN_SKILL_PREFIX.length)));
+    return Array.isArray(value) && typeof value[0] === 'string' && typeof value[1] === 'string'
+      ? { installId: value[0], name: value[1] }
+      : null;
+  } catch {
+    return null;
+  }
+};
+
 export const marketplacePluginPlace = (marketplaceId: string, pluginName: string) =>
   `${MARKETPLACE_PLUGIN_PREFIX}${encodeURIComponent(JSON.stringify([marketplaceId, pluginName]))}`;
 

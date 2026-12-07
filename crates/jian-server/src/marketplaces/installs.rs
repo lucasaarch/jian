@@ -27,7 +27,7 @@ use super::{
 use crate::AppState;
 use crate::http::auth::Principal;
 use crate::http::shared::{failure, seen_agent};
-use crate::http::{Refusal, not_found, refuse, tenant_ctx};
+use crate::http::{Refusal, not_found, refuse, require_owner, tenant_ctx};
 
 /// The values a server's fields had, by server name: what an update keeps.
 pub(super) type Kept = BTreeMap<String, BTreeMap<String, String>>;
@@ -491,10 +491,9 @@ async fn agent_skills(
 pub(crate) async fn agent_list(
     State(app): State<AppState>,
     principal: Principal,
-    headers: HeaderMap,
     Path(id): Path<String>,
 ) -> Result<Json<AgentPluginSkillsList>, Refusal> {
-    verify_cloud_session(&app, &principal, &headers).await?;
+    require_owner(&principal)?;
     let ctx = tenant_ctx(&app, &principal.tenant).await?;
     let agent = seen_agent(&app, &ctx, id).await?;
     Ok(Json(AgentPluginSkillsList {
@@ -506,11 +505,10 @@ pub(crate) async fn agent_list(
 pub(crate) async fn agent_set(
     State(app): State<AppState>,
     principal: Principal,
-    headers: HeaderMap,
     Path((id, install, skill)): Path<(String, String, String)>,
     Json(body): Json<SetPluginSkillRequest>,
 ) -> Result<Json<AgentPluginSkillView>, Refusal> {
-    verify_cloud_session(&app, &principal, &headers).await?;
+    require_owner(&principal)?;
     let ctx = tenant_ctx(&app, &principal.tenant).await?;
     let agent = seen_agent(&app, &ctx, id).await?;
     let install = PluginInstallId::new(install);

@@ -25,7 +25,7 @@ export const keys = {
   pluginInstalls: (url: string) => ['gateway', url, 'plugin-installs'] as const,
   pluginInstall: (url: string, id: string) => ['gateway', url, 'plugin-installs', id] as const,
   agentPluginSkills: (url: string, id: string) =>
-    ['gateway', url, 'agents', id, 'plugin-skills'] as const,
+    ['gateway', url, 'skills', 'agent', id, 'plugins'] as const,
   machines: (url: string) => ['gateway', url, 'machines'] as const,
   devices: (url: string) => ['gateway', url, 'devices'] as const,
   models: (url: string) => ['gateway', url, 'models'] as const,

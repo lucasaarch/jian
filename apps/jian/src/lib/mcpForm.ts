@@ -1,4 +1,3 @@
-import type { ConnectorScopeView } from '@jian/protocol';
 import type { CreateMcpServerRequest, McpServerView, UpdateMcpServerRequest } from './mcpServer';
 
 /** A header or variable as the person edits it. */
@@ -137,7 +136,7 @@ function shared(form: McpForm) {
 }
 
 /** A new server has no saved value to keep, so every value is the typed one. */
-export function createRequest(form: McpForm, scope: ConnectorScopeView): CreateMcpServerRequest {
+export function createRequest(form: McpForm): CreateMcpServerRequest {
   const request = shared(form);
   const plain = (values: Record<string, string | null>) =>
     Object.fromEntries(Object.entries(values).map(([name, value]) => [name, value ?? '']));
@@ -145,7 +144,6 @@ export function createRequest(form: McpForm, scope: ConnectorScopeView): CreateM
   return {
     ...plainRequest,
     transport: form.transport,
-    scope,
     headers: plain(request.headers),
     env: plain(request.env),
   };

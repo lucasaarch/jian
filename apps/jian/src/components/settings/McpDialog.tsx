@@ -1,4 +1,3 @@
-import type { AgentSummary } from '@jian/protocol';
 import { useState } from 'react';
 import { emptyForm, formOf, isValid, type McpForm, problemsOf, signature } from '../../lib/mcpForm';
 import type { McpServerView } from '../../lib/mcpServer';
@@ -15,8 +14,6 @@ interface Props {
   server?: McpServerView | null;
   /** A server to change that the gateway has not described yet. */
   loading?: boolean;
-  /** The agent it is for, when it is added from the agent's page: no one else gets it. */
-  only?: AgentSummary;
   busy: boolean;
   /** Why the gateway refused, to be read where the person is typing. */
   error?: string;
@@ -27,8 +24,7 @@ interface Props {
 }
 
 /**
- * What it takes to reach an MCP server, and who gets it: the workspace, or the one agent. The same
- * dialog adds a server and changes one, so a change has all that an addition has.
+ * Adds or edits an MCP server for the workspace.
  */
 export function McpDialog(props: Props) {
   const editing = props.server !== undefined;
@@ -54,7 +50,6 @@ function Form({
   title,
   initial,
   server,
-  only,
   busy,
   error,
   onSubmit,
@@ -176,14 +171,9 @@ function Form({
           Values are kept safe and are not shown again. Leave a saved one alone to keep it.
         </p>
       ) : null}
-      {only && !editing ? (
+      {!editing ? (
         <p className="text-[13px] leading-relaxed text-muted">
-          {`Only ${only.name} gets it. If the workspace has one of the same name, ${only.name} uses this one instead.`}
-        </p>
-      ) : null}
-      {!editing && !only ? (
-        <p className="text-[13px] leading-relaxed text-muted">
-          Every agent can get it. Each one switches it on or off for itself.
+          This server is available to every agent in the workspace.
         </p>
       ) : null}
       {error ? (

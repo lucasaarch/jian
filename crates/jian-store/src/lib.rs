@@ -231,7 +231,7 @@ pub use people::{
 };
 pub use plugin_installs::{
     AgentPluginSkill, InstalledServer, NewPluginInstall, PluginInstall, PluginInstallId,
-    PluginServerAccount, PluginSkill, plugin_fields_owner,
+    PluginServerAccount, PluginSkill, PluginSkillEntry, plugin_fields_owner,
 };
 pub use plugin_items::PluginThreadLink;
 pub use plugin_marketplaces::{

@@ -11,8 +11,7 @@ import { gatewayCredential } from './gatewayApi';
 
 /** The version of the socket's protocol this panel speaks. */
 const PROTOCOL_VERSION = 1;
-/** What is followed: conversations, what is made in them, and the machines. */
-const TOPICS = ['threads', 'artifacts', 'machines'] as const;
+const TOPICS = ['threads', 'artifacts', 'machines', 'skills'] as const;
 /** The gateway will not have this client, however often it comes back. */
 const REFUSALS = [4001, 4003];
 const FIRST_RETRY_MS = 500;

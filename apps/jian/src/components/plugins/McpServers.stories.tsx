@@ -5,15 +5,21 @@ import * as api from '../../platform/mcpApi';
 import { openLink } from '../../platform/openExternalUrl';
 import * as plugins from '../../platform/pluginsApi';
 import { mcpServer, workspaceServers } from '../../storybook/mcp';
-import { closed, mira, PageRoom, refusal, withoutAnimations } from '../../storybook/settings';
+import { closed, PageRoom, refusal, withoutAnimations } from '../../storybook/settings';
 import { mockThreads } from '../../storybook/threads';
 import { PluginsPage } from './PluginsPage';
 
 let gateways = 0;
 let held: McpServerView[] = [];
 
-/** Opens a server from the Installed list and does one of the things its dialog offers. */
+async function openMcpTab() {
+  const tab = await screen.findByRole('tab', { name: 'MCP' });
+  if (tab.getAttribute('aria-selected') === 'false') await userEvent.click(tab);
+}
+
+/** Opens a server from the MCP catalog and uses an action in its dialog. */
 async function choose(name: string, action: string) {
+  await openMcpTab();
   await userEvent.click(await screen.findByRole('button', { name: new RegExp(`^${name}`) }));
   const dialog = await screen.findByRole('dialog', { name });
   await userEvent.click(within(dialog).getByRole('button', { name: action }));
@@ -43,22 +49,13 @@ const meta = {
     mockThreads();
     mocked(plugins.listPlugins).mockResolvedValue({ items: [] });
     mocked(plugins.listPluginAccounts).mockResolvedValue([]);
-    // Mira's own is listed by the gateway too, and is not for this page.
-    held = [
-      ...workspaceServers(),
-      mcpServer({
-        id: 'account-wiki-mira',
-        name: 'Wiki',
-        scope: { type: 'agents', agents: [mira.id] },
-      }),
-    ];
+    held = workspaceServers();
     mocked(api.listMcpServers).mockImplementation(async () => held);
     mocked(api.createMcpServer).mockReset();
     mocked(api.createMcpServer).mockImplementation(async (_url, made) => {
       const added = mcpServer({
         id: 'account-new',
         name: made.name,
-        scope: made.scope ?? undefined,
       });
       held = [...held, added];
       return added;
@@ -88,13 +85,13 @@ const meta = {
 export default meta;
 type Story = StoryObj<typeof meta>;
 
-/** Only the workspace's: what an agent has of its own is on the page of that agent. */
+/** All of the workspace's MCP servers are listed here. */
 export const OfTheWorkspace: Story = {
   play: async () => {
-    const group = await screen.findByRole('region', { name: 'Installed' });
+    await openMcpTab();
+    const group = await screen.findByRole('region', { name: 'MCP servers' });
     await expect(within(group).getByText('Docs')).toBeVisible();
     await expect(within(group).getByText('Tracker')).toBeVisible();
-    await expect(within(group).queryByText('Wiki')).toBeNull();
   },
 };
 
@@ -142,6 +139,7 @@ export const ShowsStatus: Story = {
     ];
   },
   play: async () => {
+    await openMcpTab();
     const row = async (name: string) =>
       within(await screen.findByRole('button', { name: new RegExp(`^${name}`) }));
     await expect((await row('Docs')).getByText('Connected')).toBeVisible();
@@ -172,6 +170,9 @@ export const Adds: Story = {
       expect(within(dialog).getByRole('textbox', { name: 'Name' })).toHaveFocus(),
     );
     const add = within(dialog).getByRole('button', { name: 'Add' });
+    await waitFor(() =>
+      expect(within(dialog).getByText(/available to every agent in the workspace/)).toBeVisible(),
+    );
     await expect(add).toBeDisabled();
     await userEvent.tab();
     await expect(await within(dialog).findByRole('alert')).toHaveTextContent('Give it a name.');
@@ -186,11 +187,11 @@ export const Adds: Story = {
           name: 'Wiki',
           transport: 'http',
           headers: {},
-          scope: { type: 'shared' },
         }),
       ),
     );
     await closed();
+    await openMcpTab();
     await expect(await screen.findByText('Wiki')).toBeVisible();
   },
 };
@@ -284,7 +285,6 @@ export const AddsWithOauth: Story = {
       expect(api.startMcpLogin).toHaveBeenCalledWith(args.gatewayUrl, {
         name: 'Wiki',
         settings: { url: 'https://mcp.example.com/mcp', transport: 'http' },
-        scope: { type: 'shared' },
       }),
     );
     await expect(openLink).toHaveBeenCalledWith('https://auth.example.com/authorize');
@@ -319,7 +319,8 @@ export const OauthSignInEndsInTheBrowser: Story = {
     // The toast slides in; that it says so is what counts.
     await expect(await screen.findByText('Signed in to Wiki.')).toBeInTheDocument();
     await closed();
-    const group = await screen.findByRole('region', { name: 'Installed' });
+    await openMcpTab();
+    const group = await screen.findByRole('region', { name: 'MCP servers' });
     await expect(await within(group).findByText('Wiki')).toBeVisible();
   },
 };
@@ -432,7 +433,7 @@ export const EditRefused: Story = {
   },
 };
 
-/** Who gets it is not asked: each agent switches it on or off for itself. */
+/** Each server is configured for the workspace. */
 export const NoSayOnWho: Story = {
   play: async () => {
     await choose('Tracker', 'Edit');

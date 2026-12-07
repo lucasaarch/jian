@@ -1,6 +1,8 @@
 import type { AgentSkillView, AgentSummary } from '@jian/protocol';
 import { messageOf } from '../../hooks/threadKeys';
+import { useAgentPluginSkills } from '../../hooks/useMarketplaces';
 import { useAgentSkills } from '../../hooks/useSkills';
+import { pluginSkillPlace } from '../../lib/places';
 import { Button } from '../Button';
 import { Page } from '../Page';
 import { Empty, Group, Trouble } from './parts';
@@ -22,7 +24,8 @@ export function AgentSkillsPage({
   onOpenSkill: (name: string) => void;
 }) {
   const { data: skills, error, refetch, set } = useAgentSkills(gatewayUrl, agent.id);
-  const own = skills?.filter(({ origin }) => origin.kind !== 'builtin') ?? [];
+  const plugins = useAgentPluginSkills(gatewayUrl, agent.id);
+  const library = skills?.filter(({ origin }) => origin.kind !== 'builtin') ?? [];
   const builtin = skills?.filter(({ origin }) => origin.kind === 'builtin') ?? [];
 
   const row = ({ name, enabled, available, origin }: AgentSkillView) => {
@@ -44,7 +47,7 @@ export function AgentSkillsPage({
   return (
     <Page
       title="Skills"
-      intro={`What ${agent.name} may read when a task calls for it.`}
+      intro={`Choose which workspace skills ${agent.name} may read when a task calls for them.`}
       outer={{ label: agent.name, onGo: onBack }}
       actions={
         <Button type="button" size="sm" onClick={onManage}>
@@ -53,11 +56,36 @@ export function AgentSkillsPage({
       }
     >
       {error ? <Trouble error={messageOf(error)} onRetry={() => void refetch()} /> : null}
-      {skills && own.length === 0 ? (
-        <Empty>There are none of your own yet. Make one under Manage skills.</Empty>
+      {plugins.error ? (
+        <Trouble error={messageOf(plugins.error)} onRetry={() => void plugins.refetch()} />
       ) : null}
-      {own.length > 0 ? <Group title="Yours">{own.map(row)}</Group> : null}
+      {skills && library.length === 0 && !plugins.data?.items.length ? (
+        <Empty>There are no workspace skills yet. Add one under Manage skills.</Empty>
+      ) : null}
+      {library.length > 0 ? <Group title="Workspace">{library.map(row)}</Group> : null}
       {builtin.length > 0 ? <Group title="Built in">{builtin.map(row)}</Group> : null}
+      {plugins.data?.items.length ? (
+        <Group title="Plugin skills">
+          {plugins.data.items.map(({ installId, skill, name, enabled, description }) => {
+            const place = pluginSkillPlace(installId, skill);
+            const pending = plugins.set.isPending ? plugins.set.variables : undefined;
+            return (
+              <SkillRow
+                key={place}
+                name={name}
+                on={
+                  pending?.installId === installId && pending.skill === skill
+                    ? pending.enabled
+                    : enabled
+                }
+                note={description}
+                onRead={() => onOpenSkill(place)}
+                onSwitch={(next) => plugins.set.mutate({ installId, skill, enabled: next })}
+              />
+            );
+          })}
+        </Group>
+      ) : null}
     </Page>
   );
 }

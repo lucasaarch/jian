@@ -1,24 +1,24 @@
-//! The skill library: `/v1/skills*`, and which skills an agent uses: `/v1/agents/{id}/skills*`.
-//!
-//! Whoever is signed in to the home sees and changes the whole library, built-in skills first; a
-//! built-in skill is read-only. What an agent uses is the home's choice too. A skill is named in a
-//! path by its name, which is unique.
+//! Workspace skill library routes and the native tool that manages it.
 
 mod git_import;
+mod library;
+mod plugin;
+mod tools;
+
+pub(crate) use tools::workspace_skills;
 
 use axum::extract::{DefaultBodyLimit, Path, State};
 use axum::http::StatusCode;
 use axum::{Json, Router, routing};
-use jian_protocol::client::{DeltaPayload, Topic};
 use jian_protocol::skills::{
-    AgentSkillView, AgentSkillsList, SetAgentSkillRequest, SkillGone, SkillOriginView,
-    SkillSummary, SkillVersionView, SkillVersions, SkillView, SkillsList, SwitchSkillRequest,
-    WriteSkillRequest,
+    AgentSkillView, AgentSkillsList, SetAgentSkillRequest, SkillOriginView, SkillSummary,
+    SkillVersionView, SkillVersions, SkillView, SkillsList, SwitchSkillRequest, WriteSkillRequest,
 };
-use jian_skills::{RunSkill, SkillError, parse_skill};
-use jian_store::{AgentId, MAX_LIBRARY_SKILLS, Skill, SkillDraft, SkillSource, TenantCtx};
+use jian_skills::{RunSkill, SkillError};
+use jian_store::{AgentId, MAX_LIBRARY_SKILLS, Skill, SkillSource, TenantCtx};
 
 use git_import::import;
+use library::{Library, LibraryError};
 
 use crate::AppState;
 use crate::http::auth::Principal;
@@ -52,20 +52,20 @@ fn skill_failure(error: &SkillError) -> Refusal {
     }
 }
 
-fn read_only() -> Refusal {
-    refuse(
-        StatusCode::CONFLICT,
-        "builtin_skill",
-        "a built-in skill ships with Jian and cannot be changed or deleted",
-    )
-}
-
-fn always_available() -> Refusal {
-    refuse(
-        StatusCode::CONFLICT,
-        "builtin_skill",
-        "a built-in skill ships with Jian and cannot be turned off",
-    )
+impl From<LibraryError> for Refusal {
+    fn from(error: LibraryError) -> Self {
+        match &error {
+            LibraryError::Text(error) => skill_failure(error),
+            LibraryError::Store(error) => failure(error),
+            LibraryError::Missing | LibraryError::Plugin => not_found("skill"),
+            LibraryError::Builtin | LibraryError::BuiltinAvailability => {
+                refuse(StatusCode::CONFLICT, "builtin_skill", &error.to_string())
+            }
+            LibraryError::Renamed => {
+                refuse(StatusCode::BAD_REQUEST, "invalid_input", &error.to_string())
+            }
+        }
+    }
 }
 
 fn origin(source: &SkillSource) -> SkillOriginView {
@@ -88,6 +88,7 @@ fn builtin_summary(skill: &RunSkill) -> SkillSummary {
         name: skill.name.clone(),
         description: skill.description.clone(),
         origin: SkillOriginView::Builtin,
+        created_by: None,
         version: 0,
         requires_tools: skill.requires_tools.clone(),
         available: true,
@@ -100,6 +101,7 @@ fn summary(skill: &Skill, off: &[String]) -> SkillSummary {
         name: skill.name.clone(),
         description: skill.text.description.clone(),
         origin: origin(&skill.source),
+        created_by: skill.created_by.clone(),
         version: skill.version,
         requires_tools: skill.text.requires_tools.clone(),
         available: !off.contains(&skill.name),
@@ -125,31 +127,13 @@ fn builtin_view(skill: &RunSkill) -> SkillView {
     }
 }
 
-/// `skill.updated` to the home's clients.
-async fn announce(app: &AppState, ctx: &TenantCtx, skill: SkillSummary) {
-    app.events
-        .publish(ctx.id(), Topic::Skills, DeltaPayload::SkillUpdated(skill))
-        .await;
-}
-
-/// What a write answers with, once it is told to the home's clients.
-async fn written(app: &AppState, ctx: &TenantCtx, skill: &Skill) -> Result<SkillView, Refusal> {
-    let view = view(skill, &off(app, ctx).await?);
-    announce(app, ctx, view.summary.clone()).await;
-    Ok(view)
-}
-
-/// The names switched off in the tenant.
-async fn off(app: &AppState, ctx: &TenantCtx) -> Result<Vec<String>, Refusal> {
-    app.db.skills_off(ctx).await.map_err(|e| failure(&e))
-}
-
-async fn found(app: &AppState, ctx: &TenantCtx, name: &str) -> Result<Skill, Refusal> {
-    app.db
-        .skill(ctx, name)
-        .await
-        .map_err(|e| failure(&e))?
-        .ok_or_else(|| not_found("skill"))
+fn library<'a>(app: &'a AppState, ctx: &'a TenantCtx) -> Library<'a> {
+    Library {
+        db: &app.db,
+        ctx,
+        catalog: &app.catalog,
+        events: app.events.as_ref(),
+    }
 }
 
 /// `GET /v1/skills`.
@@ -159,17 +143,16 @@ pub(crate) async fn list(
 ) -> Result<Json<SkillsList>, Refusal> {
     require_owner(&principal)?;
     let ctx = tenant_ctx(&app, &principal.tenant).await?;
-    let library = app.db.list_skills(&ctx).await.map_err(|e| failure(&e))?;
-    let off = off(&app, &ctx).await?;
     let items = app
         .catalog
         .builtins()
         .iter()
         .map(builtin_summary)
-        .chain(library.iter().map(|s| summary(s, &off)))
+        .chain(library(&app, &ctx).list().await?)
         .collect();
     Ok(Json(SkillsList {
         items,
+        plugin_skills: plugin::catalog(&app.db, &ctx).await?,
         limit: u32::try_from(MAX_LIBRARY_SKILLS).unwrap_or(u32::MAX),
     }))
 }
@@ -185,8 +168,7 @@ pub(crate) async fn get(
     if let Some(builtin) = app.catalog.builtins().iter().find(|s| s.name == name) {
         return Ok(Json(builtin_view(builtin)));
     }
-    let off = off(&app, &ctx).await?;
-    Ok(Json(view(&found(&app, &ctx, &name).await?, &off)))
+    Ok(Json(library(&app, &ctx).get(&name).await?))
 }
 
 /// `POST /v1/skills`: adds a skill from its `SKILL.md`.
@@ -197,23 +179,7 @@ pub(crate) async fn create(
 ) -> Result<(StatusCode, Json<SkillView>), Refusal> {
     require_owner(&principal)?;
     let ctx = tenant_ctx(&app, &principal.tenant).await?;
-    let (name, text) = parse_skill(&body.markdown, None).map_err(|e| skill_failure(&e))?;
-    app.catalog
-        .check_name(&name)
-        .map_err(|e| skill_failure(&e))?;
-    let skill = app
-        .db
-        .create_skill(
-            &ctx,
-            &SkillDraft {
-                name,
-                text,
-                source: SkillSource::User,
-            },
-        )
-        .await
-        .map_err(|e| failure(&e))?;
-    let view = written(&app, &ctx, &skill).await?;
+    let view = library(&app, &ctx).create(&body.markdown, None).await?;
     Ok((StatusCode::CREATED, Json(view)))
 }
 
@@ -226,24 +192,11 @@ pub(crate) async fn put(
 ) -> Result<Json<SkillView>, Refusal> {
     require_owner(&principal)?;
     let ctx = tenant_ctx(&app, &principal.tenant).await?;
-    if app.catalog.is_builtin(&name) {
-        return Err(read_only());
-    }
-    let (said, text) = parse_skill(&body.markdown, Some(&name)).map_err(|e| skill_failure(&e))?;
-    if said != name {
-        return Err(refuse(
-            StatusCode::BAD_REQUEST,
-            "invalid_input",
-            "a skill's name cannot change: the name in the file is not the one in the path",
-        ));
-    }
-    let skill = app
-        .db
-        .update_skill(&ctx, &name, &text, None, body.expected_version)
-        .await
-        .map_err(|e| failure(&e))?
-        .ok_or_else(|| not_found("skill"))?;
-    Ok(Json(written(&app, &ctx, &skill).await?))
+    Ok(Json(
+        library(&app, &ctx)
+            .edit(&name, &body.markdown, body.expected_version)
+            .await?,
+    ))
 }
 
 /// `PATCH /v1/skills/{name}`: on in the tenant, or off for every agent.
@@ -255,25 +208,14 @@ pub(crate) async fn switch(
 ) -> Result<Json<SkillSummary>, Refusal> {
     require_owner(&principal)?;
     let ctx = tenant_ctx(&app, &principal.tenant).await?;
-    if let Some(builtin) = app.catalog.builtins().iter().find(|s| s.name == name) {
-        return if body.available {
-            Ok(Json(builtin_summary(builtin)))
-        } else {
-            Err(always_available())
-        };
-    }
-    if !app
-        .db
-        .switch_skill(&ctx, &name, false, body.available)
-        .await
-        .map_err(|e| failure(&e))?
+    if body.available
+        && let Some(builtin) = app.catalog.builtins().iter().find(|s| s.name == name)
     {
-        return Err(not_found("skill"));
+        return Ok(Json(builtin_summary(builtin)));
     }
-    let off = off(&app, &ctx).await?;
-    let skill = summary(&found(&app, &ctx, &name).await?, &off);
-    announce(&app, &ctx, skill.clone()).await;
-    Ok(Json(skill))
+    Ok(Json(
+        library(&app, &ctx).switch(&name, body.available).await?,
+    ))
 }
 
 /// `DELETE /v1/skills/{name}`.
@@ -284,24 +226,7 @@ pub(crate) async fn delete(
 ) -> Result<StatusCode, Refusal> {
     require_owner(&principal)?;
     let ctx = tenant_ctx(&app, &principal.tenant).await?;
-    if app.catalog.is_builtin(&name) {
-        return Err(read_only());
-    }
-    if !app
-        .db
-        .delete_skill(&ctx, &name)
-        .await
-        .map_err(|e| failure(&e))?
-    {
-        return Err(not_found("skill"));
-    }
-    app.events
-        .publish(
-            ctx.id(),
-            Topic::Skills,
-            DeltaPayload::SkillDeleted(SkillGone { name }),
-        )
-        .await;
+    library(&app, &ctx).delete(&name).await?;
     Ok(StatusCode::NO_CONTENT)
 }
 
@@ -340,7 +265,7 @@ async fn agent_skills(
 ) -> Result<Vec<AgentSkillView>, Refusal> {
     let chosen = app
         .db
-        .agent_skills(ctx, agent)
+        .workspace_agent_skills(ctx, agent)
         .await
         .map_err(|e| failure(&e))?;
     let library = app.db.list_skills(ctx).await.map_err(|e| failure(&e))?;
@@ -348,10 +273,13 @@ async fn agent_skills(
         skill: builtin_summary(s),
         enabled: true,
     });
-    let own = library.iter().map(|s| AgentSkillView {
-        skill: summary(s, &chosen.off),
-        enabled: chosen.library.iter().any(|c| c.name == s.name),
-    });
+    let own = library
+        .iter()
+        .filter(|s| !app.catalog.is_builtin(&s.name))
+        .map(|s| AgentSkillView {
+            skill: summary(s, &chosen.off),
+            enabled: chosen.library.iter().any(|c| c.name == s.name),
+        });
     Ok(builtin.chain(own).collect())
 }
 
@@ -386,12 +314,12 @@ pub(crate) async fn agent_set(
                 enabled: true,
             }))
         } else {
-            Err(always_available())
+            Err(LibraryError::BuiltinAvailability.into())
         };
     }
     if !app
         .db
-        .set_agent_skill(&ctx, &agent, &name, body.enabled)
+        .set_workspace_agent_skill(&ctx, &agent, &name, body.enabled)
         .await
         .map_err(|e| failure(&e))?
     {
@@ -414,6 +342,10 @@ pub(crate) fn routes() -> Router<AppState> {
     let small = Router::new()
         .route("/v1/skills/import", routing::post(import))
         .route("/v1/skills/{name}/versions", routing::get(versions))
+        .route(
+            "/v1/skills/plugins/{install}/{name}",
+            routing::get(plugin::get),
+        )
         .route("/v1/agents/{id}/skills", routing::get(agent_list))
         .route("/v1/agents/{id}/skills/{name}", routing::put(agent_set))
         .layer(DefaultBodyLimit::max(MAX_SMALL_BODY));

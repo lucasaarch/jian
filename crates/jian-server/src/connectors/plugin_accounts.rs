@@ -40,6 +40,7 @@ pub(crate) async fn create(
         .plugins
         .plugin(&plugin_id)
         .ok_or_else(|| crate::http::not_found("plugin"))?;
+    let scope = scope_of(Some(plugin.as_ref()), body.scope)?;
     let name = body.name.trim().to_owned();
     if name.is_empty() || name.chars().count() > MAX_CONNECTOR_NAME_CHARS {
         return Err(bad("invalid_input", "an account needs a name"));
@@ -64,7 +65,7 @@ pub(crate) async fn create(
                 plugin: plugin.id().to_owned(),
                 kind: made.kind,
                 name,
-                scope: scope_of(body.scope),
+                scope,
                 config: made.config,
             },
             secret.as_ref(),

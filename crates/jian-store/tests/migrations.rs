@@ -111,6 +111,151 @@ async fn a_new_migration_is_applied_and_the_data_is_still_there() {
 }
 
 #[tokio::test]
+async fn upgrading_shares_existing_mcp_accounts_without_moving_their_credentials() {
+    use jian_store::secrets::Secret;
+    use jian_store::{ConnectorScope, NewAgent, NewConnectorAccount, NewPendingConnect};
+    use serde_json::json;
+
+    let server = Server::start().await;
+    let tenant_path = Path::new(env!("CARGO_MANIFEST_DIR")).join("migrations/tenant");
+    let old = server
+        .connect()
+        .await
+        .with_master_keys(jian_testkit::master_keys())
+        .with_migrations(Migrations::new(
+            platform_migrator().await,
+            migrations_before(
+                &tenant_path,
+                server.dir.path(),
+                "before-workspace-mcp",
+                "0060",
+            )
+            .await,
+        ));
+    old.migrate().await.unwrap();
+    let alpha = tenant(&old, "alpha").await;
+    let agent = NewAgent {
+        name: "Mira".into(),
+        description: String::new(),
+        role: None,
+        instructions: String::new(),
+        avatar: None,
+    };
+    let a = old.create_agent(&alpha, &agent).await.unwrap();
+    let b = old
+        .create_agent(
+            &alpha,
+            &NewAgent {
+                name: "Theo".into(),
+                ..agent
+            },
+        )
+        .await
+        .unwrap();
+    let account = |plugin: &str, scope| NewConnectorAccount {
+        plugin: plugin.into(),
+        kind: "http".into(),
+        name: "Docs".into(),
+        unique_name: false,
+        scope,
+        config: json!({ "url": "https://mcp.example.test/mcp" }),
+    };
+    let shared = old
+        .create_connector_account(&alpha, &account("mcp", ConnectorScope::Shared), None)
+        .await
+        .unwrap();
+    let secret = Secret::new("synthetic-mcp-credential");
+    let scope = ConnectorScope::Agents(vec![a.id.clone()]);
+    let private = old
+        .create_connector_account(&alpha, &account("mcp", scope.clone()), Some(&secret))
+        .await
+        .unwrap();
+    let native = old
+        .create_connector_account(&alpha, &account("echo", scope), None)
+        .await
+        .unwrap();
+    assert!(
+        old.set_agent_connector_enabled(&alpha, &a.id, &private.id, false)
+            .await
+            .unwrap()
+    );
+    assert!(
+        old.set_agent_connector_tools(&alpha, &b.id, &shared.id, Some(&[]))
+            .await
+            .unwrap()
+    );
+    assert!(
+        old.set_agent_connector_enabled(&alpha, &a.id, &native.id, false)
+            .await
+            .unwrap()
+    );
+    old.put_pending_connect(
+        &alpha,
+        &NewPendingConnect {
+            account_ref: "mcp-sign-in".into(),
+            plugin: "mcp".into(),
+            verifier: Some(Secret::new("synthetic-pkce-value")),
+            return_to: "https://jian.example.test".into(),
+            data: json!({}),
+            agents: Some(vec![a.id.to_string()]),
+        },
+    )
+    .await
+    .unwrap();
+
+    let new = old.with_migrations(Migrations::new(
+        platform_migrator().await,
+        Migrator::new(tenant_path.as_path()).await.unwrap(),
+    ));
+    let report = new.migrate().await.unwrap();
+    assert!(report.failed.is_empty(), "{:?}", report.failed);
+    let alpha = new.tenant(id("alpha")).await.unwrap();
+    let reached = new.agent_connector_accounts(&alpha, &b.id).await.unwrap();
+    assert_eq!(
+        reached
+            .iter()
+            .map(|account| &account.id)
+            .collect::<Vec<_>>(),
+        [&shared.id, &private.id]
+    );
+    assert!(
+        reached
+            .iter()
+            .all(|account| account.scope == ConnectorScope::Shared && account.name == "Docs")
+    );
+    assert_eq!(
+        new.connector_account_secret(&alpha, &private.id)
+            .await
+            .unwrap()
+            .unwrap()
+            .expose(),
+        secret.expose()
+    );
+    let choices = new.agent_connector_choices(&alpha, &a.id).await.unwrap();
+    assert_eq!(choices.len(), 2);
+    for account in [&private.id, &native.id] {
+        assert!(
+            choices
+                .iter()
+                .any(|choice| &choice.account == account && !choice.enabled)
+        );
+    }
+    let choices = new.agent_connector_choices(&alpha, &b.id).await.unwrap();
+    assert_eq!(choices.len(), 1);
+    assert_eq!(choices[0].account, shared.id);
+    assert_eq!(choices[0].tools, Some(vec![]));
+    let pending = new
+        .take_pending_connect(&alpha, "mcp", "mcp-sign-in")
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(pending.agents, None);
+    assert_eq!(pending.verifier.unwrap().expose(), "synthetic-pkce-value");
+    new.close().await.unwrap();
+    server.stop().await;
+}
+
+#[tokio::test]
 async fn the_old_import_data_and_schema_are_removed_on_upgrade() {
     let server = Server::start().await;
     let platform_path = Path::new(env!("CARGO_MANIFEST_DIR")).join("migrations/platform");

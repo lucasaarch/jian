@@ -550,6 +550,23 @@ async fn a_plugin_is_previewed_installed_chosen_updated_and_uninstalled() {
     assert_eq!(secret["headers"]["X-Team"], "team-secret");
     let install_id = installed["id"].as_str().unwrap().to_owned();
 
+    let (status, skills) = call(&gateway, "GET", "/v1/skills", token, None).await;
+    assert_eq!(status, 200, "{skills}");
+    assert!(
+        skills["pluginSkills"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|skill| skill["installId"] == install_id
+                && skill["plugin"] == "notes"
+                && skill["name"] == "summarize")
+    );
+    let detail_path = format!("/v1/skills/plugins/{install_id}/summarize");
+    let (status, detail) = call(&gateway, "GET", &detail_path, token, None).await;
+    assert_eq!(status, 200, "{detail}");
+    assert_eq!(detail["plugin"], "notes");
+    assert!(!detail["instructions"].as_str().unwrap().is_empty());
+
     // On for every bot until switched off for one.
     let bot = bot(&gateway, side).await;
     let (status, skills) = call(
@@ -874,6 +891,7 @@ async fn marketplaces_and_plugins_of_another_home_are_found_and_changed_by_nobod
                 ),
                 None,
             ),
+            ("GET", format!("/v1/skills/plugins/{install}/check"), None),
             ("GET", format!("/v1/plugin-installs/{install}/update"), None),
             (
                 "POST",

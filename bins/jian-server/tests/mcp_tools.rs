@@ -301,7 +301,7 @@ async fn tools_of(
 }
 
 #[tokio::test]
-async fn a_server_gives_its_tools_only_to_the_agents_that_reach_it_and_a_call_returns_text() {
+async fn a_workspace_server_gives_its_tools_to_every_agent_and_a_call_returns_text() {
     let test = TestDb::start(env!("CARGO_TARGET_TMPDIR")).await;
     let side = TwoTenants::seed(&test.db).await.a;
     let (a, b) = (bot(&test, &side).await, bot(&test, &side).await);
@@ -311,14 +311,14 @@ async fn a_server_gives_its_tools_only_to_the_agents_that_reach_it_and_a_call_re
         &side,
         "docs",
         http_config(&url),
-        ConnectorScope::Agents(vec![a.id.clone()]),
+        ConnectorScope::Shared,
     )
     .await;
 
     let all = ["mcp__docs__broken", "mcp__docs__lookup", "mcp__docs__write"];
     assert_eq!(
         tools_of(&test, &side, &b, RunOrigin::Message, true).await,
-        Vec::<String>::new()
+        all
     );
     let turns = vec![
         call("c1", "mcp__docs__lookup", json!({ "q": "rust" })),

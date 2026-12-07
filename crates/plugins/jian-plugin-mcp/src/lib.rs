@@ -346,6 +346,10 @@ impl Plugin for McpPlugin {
         ]
     }
 
+    fn supports_scoped_accounts(&self) -> bool {
+        false
+    }
+
     fn service_tools(&self) -> bool {
         true
     }

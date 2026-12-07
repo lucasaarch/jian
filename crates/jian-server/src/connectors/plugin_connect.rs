@@ -30,7 +30,7 @@ use jian_plugin_api::{
 };
 use jian_protocol::connectors::{
     ConnectFinishRequest, ConnectStartRequest, ConnectStartedView, ConnectStatusView,
-    ConnectorAccountView, ConnectorScopeView,
+    ConnectorAccountView,
 };
 use jian_store::{
     AgentId, ConnectStatus, ConnectorAccount, ConnectorAccountId, ConnectorScope,
@@ -39,7 +39,7 @@ use jian_store::{
 use serde_json::Value;
 use url::Url;
 
-use crate::connectors::accounts::view_of;
+use crate::connectors::accounts::{scope_of, view_of};
 use crate::http::auth::Principal;
 use crate::http::shared::failure;
 use crate::http::{Refusal, not_found, refuse, require_owner, tenant_ctx};
@@ -138,6 +138,7 @@ pub(crate) async fn start(
 ) -> Result<Json<ConnectStartedView>, Refusal> {
     require_owner(&principal)?;
     let plugin = plugin_of(&app, &plugin_id)?;
+    let scope = scope_of(Some(plugin.as_ref()), body.scope)?;
     let name = body.name.trim();
     if name.is_empty() || name.chars().count() > MAX_CONNECTOR_NAME_CHARS {
         return Err(refuse(
@@ -188,12 +189,7 @@ pub(crate) async fn start(
         kinds: plugin.kinds(),
         unique_names: plugin.unique_account_names(),
         account_ref: &account_ref,
-        scope: match body.scope {
-            None | Some(ConnectorScopeView::Shared) => ConnectorScope::Shared,
-            Some(ConnectorScopeView::Agents { agents }) => {
-                ConnectorScope::Agents(agents.into_iter().map(AgentId::new).collect())
-            }
-        },
+        scope,
         http,
         allow_internal,
         relay: app.plugins.relay(),

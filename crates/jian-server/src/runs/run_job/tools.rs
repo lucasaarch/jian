@@ -13,9 +13,11 @@ use jian_runtime::{
 use jian_store::{Database, Proactivity, Run, RunOrigin, TenantCtx};
 
 use crate::channels::hub::ChannelHub;
-use crate::connectors::plugin_tools::Plugins;
 use crate::machines::browser_tools::{RunPages, browser_tools};
 use crate::people::tools::{people_tools, stranger_tools};
+use crate::skills::workspace_skills;
+
+use super::AgentRunner;
 
 /// The agent's own memory, which is told and kept in its conversations.
 pub(super) const MEMORY_TOOLS: [&str; 3] = ["remember", "recall", "forget"];
@@ -48,7 +50,7 @@ pub(super) async fn tools_for(
     db: &Database,
     ctx: &TenantCtx,
     run: &Run,
-    plugins: &Plugins,
+    runner: &AgentRunner,
     browser: Option<&RunPages>,
     channels: Option<&ChannelHub>,
     machine: &MachineSlot,
@@ -67,7 +69,8 @@ pub(super) async fn tools_for(
     // ones their plugin declared `read_only`, and no other.
     let mut tools = standard_tools()
         .with_all(
-            plugins
+            runner
+                .plugins
                 .tools(db, ctx, &run.agent, machine.ready_plugins())
                 .await,
         )
@@ -91,8 +94,18 @@ pub(super) async fn tools_for(
     // A schedule is what the owner asked for, and theirs: a run nobody asked for makes none, or one
     // would make others, and a chat of an outside app is nobody's here.
     let asked = depth == 0 && matches!(run.origin, RunOrigin::Message | RunOrigin::Continue);
-    if !asked || !matches!(db.owner_started(ctx, &run.thread).await, Ok(true)) {
+    let owner_started = asked && matches!(db.owner_started(ctx, &run.thread).await, Ok(true));
+    if !owner_started {
         tools = tools.without(&SCHEDULE_TOOLS);
+    } else if matches!(
+        db.alone_with_owner(ctx, &run.thread, &run.agent).await,
+        Ok(true)
+    ) {
+        // Workspace skills persist instructions that other agents can read in later runs.
+        tools = tools.with(workspace_skills(
+            runner.catalog.clone(),
+            runner.events.clone(),
+        ));
     }
     // A chat of an outside app has only text: nobody there could pick.
     let chat = db.thread_kind(ctx, &run.thread).await;

@@ -193,6 +193,10 @@ function apply(client: QueryClient, url: string, delta: DeltaPayload) {
     case 'machine':
       void client.invalidateQueries({ queryKey: keys.machines(url) });
       break;
+    case 'skill.updated':
+    case 'skill.deleted':
+      void client.invalidateQueries({ queryKey: keys.skills(url) });
+      break;
     case 'agent.activity':
       if (delta.kind === 'doing') {
         chat.task(delta.threadId, delta.text);
@@ -243,6 +247,7 @@ export function useLiveThreads(gatewayUrl: string) {
           void client.invalidateQueries({ queryKey: keys.threads(gatewayUrl) });
           void client.invalidateQueries({ queryKey: keys.artifacts(gatewayUrl) });
           void client.invalidateQueries({ queryKey: keys.machines(gatewayUrl) });
+          void client.invalidateQueries({ queryKey: keys.skills(gatewayUrl) });
         },
         onConnection: (connection) => useChatStore.getState().setConnection(connection),
       }),

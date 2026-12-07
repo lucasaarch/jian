@@ -169,6 +169,8 @@ export type { PluginFieldView } from "./generated/PluginFieldView";
 export type { PluginPackageTask } from "./generated/PluginPackageTask";
 export type { PluginPreview } from "./generated/PluginPreview";
 export type { PluginServerView } from "./generated/PluginServerView";
+export type { PluginSkillDetail } from "./generated/PluginSkillDetail";
+export type { PluginSkillSummary } from "./generated/PluginSkillSummary";
 export type { PluginSkillView } from "./generated/PluginSkillView";
 export type { PluginToolView } from "./generated/PluginToolView";
 export type { PluginUpdatePreview } from "./generated/PluginUpdatePreview";

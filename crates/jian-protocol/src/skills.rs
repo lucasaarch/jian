@@ -41,6 +41,10 @@ pub struct SkillSummary {
     pub description: String,
     /// Where it came from.
     pub origin: SkillOriginView,
+    /// The creating agent's display name, if the skill was written by an agent.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub created_by: Option<String>,
     /// Grows with each change to what it says; `0` for a built-in skill.
     #[ts(type = "number")]
     pub version: i64,
@@ -78,6 +82,37 @@ pub struct SkillsList {
     pub items: Vec<SkillSummary>,
     /// How many the library may hold.
     pub limit: u32,
+    /// Read-only skills from marketplace plugins installed in the workspace.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub plugin_skills: Option<Vec<PluginSkillSummary>>,
+}
+
+/// A skill supplied by an installed workspace plugin.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[cfg_attr(feature = "ts-export", ts(export))]
+#[serde(rename_all = "camelCase")]
+pub struct PluginSkillSummary {
+    /// The installation containing the skill.
+    pub install_id: String,
+    /// The plugin's name in the workspace.
+    pub plugin: String,
+    /// The name inside the plugin.
+    pub name: String,
+    /// When to use it.
+    pub description: String,
+}
+
+/// The read-only detail of a skill provided by an installed plugin.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[cfg_attr(feature = "ts-export", ts(export))]
+#[serde(rename_all = "camelCase")]
+pub struct PluginSkillDetail {
+    /// Information displayed in the catalog.
+    #[serde(flatten)]
+    pub summary: PluginSkillSummary,
+    /// The Markdown body.
+    pub instructions: String,
 }
 
 /// `POST /v1/skills` and `PUT /v1/skills/{name}`.

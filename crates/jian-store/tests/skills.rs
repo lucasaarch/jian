@@ -298,6 +298,10 @@ async fn tenant_b_reaches_nothing_of_tenant_as_library() {
         );
 
         assert!(db.skill(&actor.ctx, "theirs").await.unwrap().is_none());
+        let forged = db
+            .create_skill_by_agent(&actor.ctx, &draft("forged", "x"), &agent)
+            .await;
+        assert!(matches!(forged, Err(StoreError::Denied(_))));
         assert!(db.list_skills(&actor.ctx).await.unwrap().is_empty());
         assert!(
             db.skill_versions(&actor.ctx, "theirs")

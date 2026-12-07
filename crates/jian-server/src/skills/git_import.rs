@@ -12,7 +12,7 @@ use crate::http::auth::Principal;
 use crate::http::shared::failure;
 use crate::http::{Refusal, not_found, refuse, require_owner, tenant_ctx};
 
-use super::{skill_failure, written};
+use super::{library, skill_failure};
 /// The name a `SKILL.md` without one takes: the last part of its path, else the repository's.
 pub(super) fn folder_name(url: &str, path: Option<&str>) -> String {
     let last = path
@@ -83,7 +83,7 @@ pub(crate) async fn import(
             ));
         }
     };
-    Ok((status, Json(written(&app, &ctx, &skill).await?)))
+    Ok((status, Json(library(&app, &ctx).written(&skill).await?)))
 }
 
 /// Whether two sources are the same repository and path (the ref may differ).

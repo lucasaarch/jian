@@ -6,8 +6,8 @@
 //! is the last line before the table) and holds the rules that need the rows: one name, at most
 //! [`MAX_LIBRARY_SKILLS`].
 //!
-//! The library is the home's: whoever is signed in reads and changes all of it, and what an agent
-//! uses of it is the agent's own choice (`agent_skills`).
+//! The library belongs to the workspace. Agents use its enabled skills unless individually
+//! excluded by the owner.
 //!
 //! # Versions
 //!
@@ -15,13 +15,6 @@
 //! `skill_versions`, so an edit and an import over it are both undoable by reading the history.
 //! An edit that says what is already there changes nothing and bumps nothing.
 //!
-//! # Opt-in
-//!
-//! A library skill is offered to an agent only once someone switched it on for that agent; a
-//! built-in one is offered unless it was switched off. The old Jian offered every skill to every
-//! agent except a few opt-in ones; an agent here is a bot with a job of its own, and the old
-//! default would put every skill of the home in the context of each of them.
-
 mod agent;
 mod library;
 
@@ -96,6 +89,8 @@ pub struct Skill {
     pub text: SkillText,
     /// Where it came from.
     pub source: SkillSource,
+    /// The creating agent's name at creation, if an agent wrote it.
+    pub created_by: Option<String>,
     /// How many times what it says has changed, plus one.
     pub version: i64,
     /// When it was added, UTC ISO 8601.
@@ -118,9 +113,9 @@ pub struct SkillVersion {
 /// What an agent uses of the library, as the runtime reads it.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct AgentSkills {
-    /// The library skills switched on for the agent, oldest first.
+    /// The library skills the agent can use, oldest first.
     pub library: Vec<Skill>,
-    /// The built-in skills switched off for it, by name.
+    /// Legacy built-in exclusions, by name.
     pub disabled_builtins: Vec<String>,
     /// The skills switched off in the whole home, by name, whatever was chosen for it.
     pub off: Vec<String>,
@@ -172,6 +167,7 @@ struct Row {
     requires_tools: Vec<String>,
     source_kind: String,
     source_ref: Option<serde_json::Value>,
+    created_by: Option<String>,
     version: i64,
     created_at: String,
     updated_at: String,
@@ -205,6 +201,7 @@ impl TryFrom<Row> for Skill {
                 requires_tools: row.requires_tools,
             },
             source,
+            created_by: row.created_by,
             version: row.version,
             created_at: row.created_at,
             updated_at: row.updated_at,
@@ -214,7 +211,7 @@ impl TryFrom<Row> for Skill {
 
 pub(crate) const SKILL_COLUMNS: &str = concat!(
     "s.id, s.name, s.description, s.instructions, s.license, s.requires_tools, \
-     s.source_kind, s.source_ref, s.version, ",
+     s.source_kind, s.source_ref, s.created_by, s.version, ",
     iso!("s.created_at"),
     " AS created_at, ",
     iso!("s.updated_at"),

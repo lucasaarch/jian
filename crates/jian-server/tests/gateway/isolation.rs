@@ -191,6 +191,7 @@ const ROUTE_TESTS: &[(&str, &str)] = &[
     ("POST /v1/public/channel-events/{kind}", CHANNEL_EVENTS_TEST),
     ("POST /v1/plugins/{plugin}/accounts", PLUGIN_ACCOUNT_TEST),
     ("GET /v1/skills", SKILLS_TEST),
+    ("GET /v1/skills/plugins/{install}/{name}", MARKETPLACES_TEST),
     ("POST /v1/skills", SKILLS_TEST),
     ("POST /v1/skills/import", SKILLS_TEST),
     ("GET /v1/skills/{name}", SKILLS_TEST),

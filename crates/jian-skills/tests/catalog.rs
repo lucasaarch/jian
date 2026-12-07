@@ -9,7 +9,7 @@
 use std::path::Path;
 
 use jian_skills::{BuiltinSkill, CORE_BUILTINS, Catalog, SkillError, parse_skill};
-use jian_store::{AgentSkills, Skill, SkillId, SkillSource, SkillText};
+use jian_store::{Skill, SkillId, SkillSource, SkillText};
 
 fn builtin(name: &'static str, markdown: &'static str) -> BuiltinSkill {
     BuiltinSkill { name, markdown }
@@ -26,17 +26,10 @@ fn library_skill(name: &str, requires: &[&str]) -> Skill {
             requires_tools: requires.iter().map(|t| (*t).to_owned()).collect(),
         },
         source: SkillSource::User,
+        created_by: None,
         version: 1,
         created_at: "2026-01-01T00:00:00.000Z".to_owned(),
         updated_at: "2026-01-01T00:00:00.000Z".to_owned(),
-    }
-}
-
-fn agent(library: Vec<Skill>, off: &[&str]) -> AgentSkills {
-    AgentSkills {
-        library,
-        disabled_builtins: off.iter().map(|n| (*n).to_owned()).collect(),
-        off: Vec::new(),
     }
 }
 
@@ -130,10 +123,9 @@ fn a_run_offers_only_skills_whose_tools_it_has() {
     let names = |skills: &jian_skills::RunSkills| -> Vec<String> {
         skills.skills().iter().map(|s| s.name.clone()).collect()
     };
-    let none = agent(Vec::new(), &[]);
-    assert_eq!(names(&catalog.select(&none, &[])), ["any-help"]);
+    assert_eq!(names(&catalog.select(&[], &[], &[])), ["any-help"]);
     assert_eq!(
-        names(&catalog.select(&none, &["web_search"])),
+        names(&catalog.select(&[], &[], &["web_search"])),
         ["web-help", "any-help"]
     );
 
@@ -142,36 +134,35 @@ fn a_run_offers_only_skills_whose_tools_it_has() {
         library_skill("both", &["web_search", "fs_*"]),
         library_skill("free", &[]),
     ];
-    let mine = agent(library, &[]);
     assert_eq!(
-        names(&catalog.select(&mine, &["fs_read"])),
+        names(&catalog.select(&library, &[], &["fs_read"])),
         ["any-help", "free"]
     );
     assert_eq!(
-        names(&catalog.select(&mine, &["web_search", "fs_read"])),
+        names(&catalog.select(&library, &[], &["web_search", "fs_read"])),
         ["web-help", "any-help", "both", "free"]
     );
 
-    // Legacy settings do not turn off built-ins.
-    let off = agent(Vec::new(), &["any-help"]);
-    let offered = catalog.select(&off, &["web_search"]);
+    // Workspace switches never turn off a built-in.
+    let off = ["any-help".to_owned()];
+    let offered = catalog.select(&[], &off, &["web_search"]);
     assert_eq!(names(&offered), ["web-help", "any-help"]);
     assert_eq!(offered.index(), "- web-help: d\n- any-help: d");
     assert!(offered.get("any-help").is_some());
 
     // Workspace switches still apply to library skills.
-    let mut chosen = agent(
-        vec![library_skill("mine", &[]), library_skill("kept", &[])],
-        &[],
+    let library = [library_skill("mine", &[]), library_skill("kept", &[])];
+    let off = ["any-help".to_owned(), "mine".to_owned()];
+    assert_eq!(
+        names(&catalog.select(&library, &off, &[])),
+        ["any-help", "kept"]
     );
-    chosen.off = vec!["any-help".to_owned(), "mine".to_owned()];
-    assert_eq!(names(&catalog.select(&chosen, &[])), ["any-help", "kept"]);
 }
 
 #[test]
 fn a_library_skill_with_a_builtin_name_is_not_offered() {
     let catalog = Catalog::core();
-    let skills = catalog.select(&agent(vec![library_skill("about-jian", &[])], &[]), &[]);
+    let skills = catalog.select(&[library_skill("about-jian", &[])], &[], &[]);
     assert_eq!(skills.skills().len(), 1);
     assert!(skills.skills()[0].builtin);
 }
@@ -182,11 +173,7 @@ fn a_library_skill_with_a_builtin_name_is_not_offered() {
 fn the_index_tells_a_long_description_by_its_start() {
     let mut long = library_skill("long", &[]);
     long.text.description = format!("Use for é work. {}", "é ".repeat(5_000));
-    let chosen = AgentSkills {
-        library: vec![long.clone()],
-        ..AgentSkills::default()
-    };
-    let skills = Catalog::core().select(&chosen, &[]);
+    let skills = Catalog::core().select(&[long.clone()], &[], &[]);
     let index = skills.index();
     let line = index.lines().find(|l| l.starts_with("- long:")).unwrap();
     assert!(

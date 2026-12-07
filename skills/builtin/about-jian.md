@@ -87,25 +87,24 @@ choose to run your own.
   beside the conversation, and all of them are under Artifacts; each keeps every version it had. What
   it draws is sealed: it fetches nothing and keeps nothing.
 - A **skill** is plain text, a `SKILL.md` file, that an agent reads when it fits the task. It
-  is not a plugin and it runs nothing by itself. The home keeps a library of them (up to
-  60) that the owner writes or imports from GitHub, and each agent uses the part of it that the
-  owner switched on, next to the built-in skills such as this one.
-  In Customize → Skills, search by name or description, open a skill to read its full Markdown
-  with contents and search in the toolbar, or use New Skill to write or import one.
-  A library skill switched off there is off for every
-  agent, and each agent's choice is kept. Built-in skills are always enabled and are offered
-  when the run has the tools they require.
+  runs nothing by itself. The workspace library holds up to 60 created or imported skills.
+  In Customize → Skills, search by name or description, open a skill to read its full Markdown,
+  or use New Skill to write or import one. Marketplace skills appear under their source plugin.
+  Skills created by an agent credit that agent. An editable skill can be disabled for the
+  workspace in Customize or for one agent in that agent's settings. Built-in skills are always
+  enabled and are offered when the run has the tools they require.
 - A **plugin** gives agents the tools of one service. GitHub uses Jian's GitHub App: Connect opens
   GitHub so the owner can install the App on an account or organization and choose repositories.
   Each installation becomes an account named after that login; Jian gets a short-lived installation
   token on each call and never shows it. If an installation is suspended on GitHub, agents lose its
   tools until it is resumed there; uninstalling the App removes its account. An **MCP server** the
   owner adds is a plugin too. Both are under Customize in the Rail, Plugins; an MCP server is added
-  with "Add MCP server" in the + menu beside the search. Linear (issues, projects and cycles) and
+  with "Add MCP server" in the New Plugin menu beside the search. Linear (issues, projects and cycles) and
   MCP servers that use OAuth connect in the browser: the service sends the person back to the
   gateway, which finishes the connect and says when the tab can be closed. Linear uses Jian's
   Linear application, held by the Jian relay, so the owner makes nothing in Linear. An installed
-  plugin is on for every agent; per-agent settings under Plugins choose its tools. The Plugins page
+  plugin is on for every agent by default. MCP servers belong to the workspace. Under an agent's
+  Plugins settings, the owner can disable a server for that agent or limit its tools. The Plugins page
   separates Jian's plugins, plugins from personal marketplaces, and added MCP servers into tabs.
   Each personal marketplace is a section in the Personal tab; it shows up to six entries, with a
   page for the rest. Personal plugins have a branch mark because they come from an external

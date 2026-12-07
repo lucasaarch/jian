@@ -387,13 +387,13 @@ export const AddMenu: Story = {
   },
 };
 
-/** Workspace MCP servers have their own tab; an agent's servers stay in that agent's settings. */
+/** All workspace MCP servers appear in the MCP tab. */
 export const McpServerInstalled: Story = {
   beforeEach: () => {
     held = [account()];
     mocked(mcp.listMcpServers).mockResolvedValue([
       mcpServer(),
-      mcpServer({ id: 'account-mira', name: 'Notes', scope: { type: 'agents', agents: ['a'] } }),
+      mcpServer({ id: 'account-notes', name: 'Notes' }),
     ]);
   },
   play: async () => {
@@ -403,8 +403,7 @@ export const McpServerInstalled: Story = {
     const docs = within(group).getByRole('button', { name: /^Docs/ });
     await expect(within(docs).getByText('MCP server')).toBeVisible();
     await expect(docs.querySelector('svg.lucide-server')).not.toBeNull();
-    // An agent's own server is in that agent's settings.
-    await expect(screen.queryByText('Notes')).toBeNull();
+    await expect(within(group).getByRole('button', { name: /^Notes/ })).toBeVisible();
   },
 };
 

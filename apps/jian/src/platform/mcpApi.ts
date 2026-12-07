@@ -1,9 +1,4 @@
-import type {
-  ConnectorAccountView,
-  ConnectorScopeView,
-  ConnectStartedView,
-  PluginAccountsList,
-} from '@jian/protocol';
+import type { ConnectorAccountView, ConnectStartedView, PluginAccountsList } from '@jian/protocol';
 import type {
   CreateMcpServerRequest,
   McpServerView,
@@ -29,10 +24,10 @@ export const createMcpServer = (
   gatewayUrl: string,
   made: CreateMcpServerRequest,
 ): Promise<ConnectorAccountView> => {
-  const { name, scope, ...settings } = made;
+  const { name, ...settings } = made;
   return request(gatewayUrl, `/v1/plugins/${PLUGIN}/accounts`, {
     method: 'POST',
-    body: JSON.stringify({ name, scope, settings }),
+    body: JSON.stringify({ name, settings }),
   });
 };
 
@@ -64,12 +59,10 @@ export const startMcpLogin = (
   gatewayUrl: string,
   start: {
     name: string;
-    /** Who reaches the account once it is made; `null` is every agent. */
-    scope: ConnectorScopeView | null;
     settings: { url: string; transport: 'http'; oauthClientId?: string } | { accountId: string };
   },
 ): Promise<ConnectStartedView> =>
   request(gatewayUrl, `/v1/plugins/${PLUGIN}/connect`, {
     method: 'POST',
-    body: JSON.stringify({ name: start.name, scope: start.scope, settings: start.settings }),
+    body: JSON.stringify(start),
   });

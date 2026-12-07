@@ -86,9 +86,7 @@ export const OnAPlugin: Story = {
 };
 
 /**
- * MCP servers of the workspace are installed plugins too, with the server mark; one made for some
- * agents only is not. A native plugin with nothing to fill in, such as Linear, is listed once
- * connected.
+ * The sidebar shows configured workspace MCP servers alongside connected native plugins.
  */
 export const WithMcpServers: Story = {
   beforeEach: () => {
@@ -101,14 +99,14 @@ export const WithMcpServers: Story = {
     ]);
     mocked(mcp.listMcpServers).mockResolvedValue([
       mcpServer(),
-      mcpServer({ id: 'account-own', name: 'Notes', scope: { type: 'agents', agents: ['a'] } }),
+      mcpServer({ id: 'account-notes', name: 'Notes' }),
     ]);
   },
   play: async ({ args }) => {
     await expect(await screen.findByRole('button', { name: 'Linear' })).toBeVisible();
     const docs = await screen.findByRole('button', { name: 'Docs' });
     await expect(docs.querySelector('svg.lucide-server')).not.toBeNull();
-    await expect(screen.queryByRole('button', { name: 'Notes' })).toBeNull();
+    await expect(await screen.findByRole('button', { name: 'Notes' })).toBeVisible();
     await userEvent.click(docs);
     await expect(args.onGo).toHaveBeenLastCalledWith('plugins/mcp:account-docs');
   },

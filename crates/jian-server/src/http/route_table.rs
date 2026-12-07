@@ -57,6 +57,7 @@ pub const ROUTES: &[&str] = &[
     "PATCH /v1/connector-accounts/{id} (whoever is signed in)",
     "DELETE /v1/connector-accounts/{id} (whoever is signed in)",
     "GET /v1/skills (whoever is signed in)",
+    "GET /v1/skills/plugins/{install}/{name} (the owner)",
     "POST /v1/skills (whoever is signed in)",
     "POST /v1/skills/import (whoever is signed in)",
     "GET /v1/skills/{name} (whoever is signed in)",

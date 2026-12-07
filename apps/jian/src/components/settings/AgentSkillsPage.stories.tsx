@@ -1,5 +1,6 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
 import { expect, fn, mocked, screen, userEvent, waitFor } from 'storybook/test';
+import * as marketplaces from '../../platform/marketplacesApi';
 import * as api from '../../platform/skillsApi';
 import { mira, PageRoom } from '../../storybook/settings';
 import { builtin, skill } from '../../storybook/skills';
@@ -33,6 +34,7 @@ const meta = {
       { ...skill(), enabled: false },
     ];
     mocked(api.listAgentSkills).mockImplementation(async () => ({ items: held }));
+    mocked(marketplaces.listAgentPluginSkills).mockResolvedValue({ items: [] });
     mocked(api.setAgentSkill).mockReset();
     mocked(api.setAgentSkill).mockImplementation(async (_url, _id, name, enabled) => {
       held = held.map((one) => (one.name === name ? { ...one, enabled } : one));
@@ -77,6 +79,40 @@ export const StaysOff: Story = {
     await waitFor(() =>
       expect(screen.getByRole('switch', { name: 'weekly-report' })).not.toBeChecked(),
     );
+  },
+};
+
+export const DisablesAnInstalledPluginSkill: Story = {
+  beforeEach: () => {
+    const installed = {
+      installId: 'install-research',
+      name: 'research:summarize',
+      plugin: 'research',
+      skill: 'summarize',
+      description: 'Summarize trustworthy sources.',
+      enabled: true,
+    };
+    mocked(marketplaces.listAgentPluginSkills).mockResolvedValue({ items: [installed] });
+    mocked(marketplaces.setAgentPluginSkill).mockImplementation(
+      async (_url, _id, _install, _name, enabled) => {
+        const updated = { ...installed, enabled };
+        mocked(marketplaces.listAgentPluginSkills).mockResolvedValue({ items: [updated] });
+        return updated;
+      },
+    );
+  },
+  play: async ({ args }) => {
+    const sign = await screen.findByRole('switch', { name: 'research:summarize' });
+    await expect(sign).toBeChecked();
+    await userEvent.click(sign);
+    await expect(marketplaces.setAgentPluginSkill).toHaveBeenCalledWith(
+      args.gatewayUrl,
+      mira.id,
+      'install-research',
+      'summarize',
+      false,
+    );
+    await waitFor(() => expect(sign).not.toBeChecked());
   },
 };
 

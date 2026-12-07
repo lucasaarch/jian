@@ -1,4 +1,4 @@
-import type { SkillView } from '@jian/protocol';
+import type { PluginSkillDetail, SkillView } from '@jian/protocol';
 import { BookOpen, ChevronRight, Pencil } from 'lucide-react';
 import { fromGit } from '../../lib/skills';
 import { Button } from '../Button';
@@ -7,7 +7,10 @@ import { Page } from '../Page';
 import { ToolbarItem } from '../shell/slots';
 import { Trouble } from './parts';
 
-const originOf = ({ origin }: SkillView) => {
+const originOf = (skill: SkillView | PluginSkillDetail) => {
+  if ('plugin' in skill) return `From ${skill.plugin}`;
+  if (skill.createdBy) return `By ${skill.createdBy}`;
+  const { origin } = skill;
   const source = fromGit(origin);
   if (source) return `From ${source.url}`;
   return origin.kind === 'builtin' ? 'By Jian' : 'Written in Jian';
@@ -33,10 +36,10 @@ export function SkillDetailPage({
   onBack,
 }: {
   name: string;
-  skill?: SkillView;
+  skill?: SkillView | PluginSkillDetail;
   trouble?: string;
   onRetry: () => void;
-  onEdit: () => void;
+  onEdit?: () => void;
   onBack: () => void;
 }) {
   return (
@@ -64,7 +67,7 @@ export function SkillDetailPage({
           skill?.description ? <span className="block pt-2">{skill.description}</span> : undefined
         }
         titleActions={
-          skill && skill.origin.kind !== 'builtin' ? (
+          skill && 'origin' in skill && skill.origin.kind !== 'builtin' && onEdit ? (
             <Button type="button" onClick={onEdit}>
               <Pencil size={14} aria-hidden="true" /> Edit
             </Button>

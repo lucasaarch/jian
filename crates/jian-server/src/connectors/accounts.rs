@@ -10,7 +10,7 @@ use std::collections::HashMap;
 use axum::Json;
 use axum::extract::{Path, Query, State};
 use axum::http::StatusCode;
-use jian_plugin_api::{PluginError, shadows};
+use jian_plugin_api::{Plugin, PluginError, shadows};
 use jian_protocol::connectors::{
     ConnectorAccountStateView, ConnectorAccountView, ConnectorAccountsPage, ConnectorScopeView,
     UpdateConnectorAccountRequest,
@@ -140,13 +140,25 @@ pub(crate) async fn get(
     Ok(Json(view_of(&app, &ctx, &account).await?))
 }
 
-/// The scope a request names, as the store keeps it.
-pub(crate) fn scope_of(scope: Option<ConnectorScopeView>) -> ConnectorScope {
+/// The requested scope, with workspace-only accounts rejected before any settings are changed.
+pub(crate) fn scope_of(
+    plugin: Option<&dyn Plugin>,
+    scope: Option<ConnectorScopeView>,
+) -> Result<ConnectorScope, Refusal> {
     match scope.unwrap_or(ConnectorScopeView::Shared) {
-        ConnectorScopeView::Shared => ConnectorScope::Shared,
-        ConnectorScopeView::Agents { agents } => {
-            ConnectorScope::Agents(agents.into_iter().map(AgentId::new).collect())
+        ConnectorScopeView::Shared => Ok(ConnectorScope::Shared),
+        ConnectorScopeView::Agents { .. }
+            if plugin.is_some_and(|plugin| !plugin.supports_scoped_accounts()) =>
+        {
+            Err(refuse(
+                StatusCode::BAD_REQUEST,
+                "invalid_input",
+                "this plugin's accounts belong to the workspace",
+            ))
         }
+        ConnectorScopeView::Agents { agents } => Ok(ConnectorScope::Agents(
+            agents.into_iter().map(AgentId::new).collect(),
+        )),
     }
 }
 
@@ -190,13 +202,14 @@ pub(crate) async fn update(
         .await
         .map_err(|e| failure(&e))?
         .ok_or_else(|| not_found("connector account"))?;
+    let plugin = app.plugins.plugin(&current.plugin);
     let patch = ConnectorAccountPatch {
         name: body.name,
-        scope: body.scope.map(|scope| scope_of(Some(scope))),
-        unique_name: app
-            .plugins
-            .plugin(&current.plugin)
-            .map(|plugin| plugin.unique_account_names()),
+        scope: body
+            .scope
+            .map(|scope| scope_of(plugin.map(AsRef::as_ref), Some(scope)))
+            .transpose()?,
+        unique_name: plugin.map(|plugin| plugin.unique_account_names()),
     };
     let settings = match &body.settings {
         Some(patch) => {

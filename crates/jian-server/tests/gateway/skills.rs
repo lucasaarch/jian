@@ -113,16 +113,6 @@ async fn skills_of_the_other_tenant_are_out_of_reach() {
         .await
         .1;
         let agent = agent["id"].as_str().unwrap().to_owned();
-        let on = call(
-            &gateway,
-            "PUT",
-            &format!("/v1/agents/{agent}/skills/theirs"),
-            &victim.session,
-            Some(json!({ "enabled": true })),
-        )
-        .await;
-        assert_eq!(on.0, 200, "{}", on.1);
-
         let admin = actor.session.as_str();
         // The library the actor reads has none of the victim's.
         let list = call(&gateway, "GET", "/v1/skills", admin, None).await.1;
@@ -163,6 +153,7 @@ async fn skills_of_the_other_tenant_are_out_of_reach() {
         assert_eq!(write(&gateway, admin, "theirs", "mine").await.0, 201);
         let theirs = call(&gateway, "GET", "/v1/skills/theirs", &victim.session, None).await;
         assert_eq!(theirs.1["instructions"], "secret");
+        assert!(theirs.1.get("createdBy").is_none());
         assert_eq!(theirs.1["version"], 1);
         // Importing creates in the actor's library only.
         let imported = call(
@@ -200,7 +191,16 @@ async fn the_library_has_builtins_versions_and_a_limit() {
     let (admin, member) = (&tenants.a.session, &tenants.a.session);
 
     let list = call(&gateway, "GET", "/v1/skills", member, None).await.1;
-    assert_eq!(names(&list), ["about-jian", "coding", "computer", "people"]);
+    assert_eq!(
+        names(&list),
+        [
+            "about-jian",
+            "coding",
+            "computer",
+            "people",
+            "skill-creator"
+        ]
+    );
     assert_eq!(list["limit"], 60);
     assert_eq!(list["items"][0]["origin"]["kind"], "builtin");
 
@@ -310,100 +310,85 @@ async fn the_library_has_builtins_versions_and_a_limit() {
 }
 
 #[tokio::test]
-async fn an_agent_uses_the_skills_the_home_switches_on() {
+async fn agents_share_the_workspace_library_and_can_opt_out_individually() {
     let (gateway, tenants) = start(jian_server::Settings::default()).await;
-    let (admin, member) = (&tenants.a.session, &tenants.a.session);
+    let admin = &tenants.a.session;
     assert_eq!(write(&gateway, admin, "helper", "x").await.0, 201);
-    let agent = call(
-        &gateway,
-        "POST",
-        "/v1/agents",
-        admin,
-        Some(json!({ "name": "bot" })),
-    )
-    .await
-    .1["id"]
-        .as_str()
-        .unwrap()
-        .to_owned();
-    let base = format!("/v1/agents/{agent}/skills");
-    let enabled = |list: &Value| -> Vec<(String, bool)> {
-        list["items"]
+    let mut agent_paths = Vec::new();
+    for name in ["one", "two"] {
+        let created = call(
+            &gateway,
+            "POST",
+            "/v1/agents",
+            admin,
+            Some(json!({ "name": name })),
+        )
+        .await;
+        assert_eq!(created.0, 201);
+        agent_paths.push(format!(
+            "/v1/agents/{}/skills",
+            created.1["id"].as_str().unwrap()
+        ));
+    }
+
+    let disable = Some(json!({ "enabled": false }));
+    let first_switch = format!("{}/helper", agent_paths[0]);
+    for first_enabled in [true, false] {
+        if !first_enabled {
+            let result = call(&gateway, "PUT", &first_switch, admin, disable.clone()).await;
+            assert_eq!(result.0, 200);
+            assert_eq!(result.1["enabled"], false);
+        }
+        for (path, enabled) in agent_paths.iter().zip([first_enabled, true]) {
+            let list = call(&gateway, "GET", path, admin, None).await.1;
+            let helper = list["items"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .find(|skill| skill["name"] == "helper")
+                .unwrap();
+            assert_eq!(helper["available"], true);
+            assert_eq!(helper["enabled"], enabled);
+        }
+    }
+
+    assert_eq!(
+        call(
+            &gateway,
+            "PATCH",
+            "/v1/skills/helper",
+            admin,
+            Some(json!({ "available": false }))
+        )
+        .await
+        .0,
+        200
+    );
+    for (path, enabled) in agent_paths.iter().zip([false, true]) {
+        let list = call(&gateway, "GET", path, admin, None).await.1;
+        let helper = list["items"]
             .as_array()
             .unwrap()
             .iter()
-            .map(|s| {
-                (
-                    s["name"].as_str().unwrap().to_owned(),
-                    s["enabled"].as_bool().unwrap(),
-                )
-            })
-            .collect()
-    };
-
-    // A built-in skill is always on; a library one is on once someone says so.
-    let list = call(&gateway, "GET", &base, member, None).await.1;
+            .find(|skill| skill["name"] == "helper")
+            .unwrap();
+        assert_eq!(helper["available"], false);
+        assert_eq!(helper["enabled"], enabled);
+    }
     assert_eq!(
-        enabled(&list),
-        [
-            ("about-jian".to_owned(), true),
-            ("coding".to_owned(), true),
-            ("computer".to_owned(), true),
-            ("people".to_owned(), true),
-            ("helper".to_owned(), false)
-        ]
+        call(
+            &gateway,
+            "PUT",
+            &first_switch,
+            admin,
+            Some(json!({ "enabled": true }))
+        )
+        .await
+        .1["enabled"],
+        true
     );
-    // Whoever is signed in chooses.
-    let on = Some(json!({ "enabled": true }));
-    let done = call(&gateway, "PUT", &format!("{base}/helper"), member, on).await;
-    assert_eq!(
-        (done.0, done.1["enabled"].clone()),
-        (200, json!(true)),
-        "{}",
-        done.1
-    );
-    let off = Some(json!({ "enabled": false }));
-    assert_eq!(
-        call(&gateway, "PUT", &format!("{base}/about-jian"), admin, off)
-            .await
-            .0,
-        409
-    );
-    let list = call(&gateway, "GET", &base, admin, None).await.1;
-    assert_eq!(
-        enabled(&list),
-        [
-            ("about-jian".to_owned(), true),
-            ("coding".to_owned(), true),
-            ("computer".to_owned(), true),
-            ("people".to_owned(), true),
-            ("helper".to_owned(), true)
-        ]
-    );
-    let none = Some(json!({ "enabled": true }));
-    assert_eq!(
-        call(&gateway, "PUT", &format!("{base}/ghost"), admin, none)
-            .await
-            .0,
-        404
-    );
-    // Deleting a skill takes it off every agent.
-    assert_eq!(
-        call(&gateway, "DELETE", "/v1/skills/helper", admin, None)
-            .await
-            .0,
-        204
-    );
-    let list = call(&gateway, "GET", &base, admin, None).await.1;
-    assert_eq!(
-        enabled(&list),
-        [
-            ("about-jian".to_owned(), true),
-            ("coding".to_owned(), true),
-            ("computer".to_owned(), true),
-            ("people".to_owned(), true)
-        ]
-    );
+    let builtin = format!("{}/about-jian", agent_paths[0]);
+    assert_eq!(call(&gateway, "PUT", &builtin, admin, disable).await.0, 409);
     gateway.stop().await;
 }
 

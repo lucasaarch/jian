@@ -11,8 +11,8 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use jian_protocol::machine::{
-    CAP_BROWSER, CAP_FILES, CAP_PLUGIN_PACKAGE, CAP_SHELL, CAP_UPDATE, CLOSE_REPLACED, TASK_TIMEOUT_MAX_MS, Task,
-    TaskId, TaskResult, TaskSpec,
+    CAP_BROWSER, CAP_FILES, CAP_PLUGIN_PACKAGE, CAP_SHELL, CAP_UPDATE, CLOSE_REPLACED,
+    TASK_TIMEOUT_MAX_MS, Task, TaskId, TaskResult, TaskSpec,
 };
 use jian_store::{MachineId, TenantId};
 use tokio::sync::{mpsc, oneshot};

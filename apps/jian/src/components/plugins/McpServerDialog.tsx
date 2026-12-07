@@ -8,7 +8,6 @@ import { PluginMark } from './PluginMark';
 
 /**
  * One MCP server the owner added: how it is reached, whether it works, and what may be done to it.
- * Its tools are chosen per agent, in that agent's settings, so they are not chosen here.
  */
 export function McpServerDialog({
   server,
@@ -41,8 +40,8 @@ export function McpServerDialog({
           ) : null}
         </div>
         <p className="rounded-lg bg-ink/5 px-3 py-2.5 text-xs leading-relaxed text-muted">
-          Every agent has its tools. Turn it off for an agent, or choose which of its tools that
-          agent gets, in the agent's settings, under Plugins.
+          Available to every agent in the workspace. Change an agent’s access in its Plugins
+          settings.
         </p>
         <OverlayActions>
           {actions.map(({ label, icon: Icon, danger, onSelect }) => (
