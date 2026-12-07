@@ -103,6 +103,10 @@ impl ServerHost<'_> {
             .await
             .map_err(failed)?
             .ok_or_else(|| failed("the account this one borrows from is gone"))?;
+        // A suspended lender lends nothing: its service said it may not be used.
+        if lender.state != jian_store::ConnectorAccountState::Active {
+            return Err(failed("the account this one borrows from is suspended"));
+        }
         let reference = crate::connectors::plugin_tools::scoped(&lender).account;
         let plugin = self.registry.get(&lender.plugin).ok_or_else(|| {
             failed("no plugin of this build runs the account this one borrows from")

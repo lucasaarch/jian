@@ -258,3 +258,74 @@ async fn an_account_of_agents_says_which_workspace_account_it_replaces() {
     assert_eq!(one["overrides"], json!([shared.id.to_string()]));
     let _ = (wiki, other);
 }
+
+#[tokio::test]
+async fn an_account_bound_at_a_relay_that_is_down_or_absent_is_still_removed() {
+    let key = || Secret::new("jrk_synthetic.key");
+    // Nothing listens on port 1 of loopback: the unbind is refused at once.
+    let down = jian_server::RelayConfig::new("http://127.0.0.1:1", key()).unwrap();
+    let registry = || jian_plugin_api::PluginRegistry::new().with_all(jian_plugin_echo::plugins());
+    for plugins in [
+        jian_server::Plugins::new(registry())
+            .with_relay(jian_server::RelayClient::new(std::sync::Arc::new(down))),
+        jian_server::Plugins::new(registry()),
+    ] {
+        let gateway =
+            Gateway::start_with_plugin_set(jian_server::Settings::default(), plugins).await;
+        let tenants = jian_testkit::TwoTenants::seed(&gateway.db).await;
+        let side = &tenants.a;
+        let bound = super::support::seed_account(
+            &gateway,
+            side,
+            ("echo", "token", "bound"),
+            json!({ "externalId": "inst-1" }),
+            Some(TOKEN),
+        )
+        .await;
+        let (status, body) = call(
+            &gateway,
+            "DELETE",
+            &format!("/v1/connector-accounts/{}", bound.id),
+            &side.owner_token,
+            None,
+        )
+        .await;
+        assert_eq!(status, 204, "{body}");
+        let left = gateway.db.connector_account(&side.ctx, &bound.id).await;
+        assert!(left.unwrap().is_none());
+        let secret = gateway
+            .db
+            .connector_account_secret(&side.ctx, &bound.id)
+            .await;
+        assert!(secret.unwrap().is_none());
+        gateway.stop().await;
+    }
+}
+
+#[tokio::test]
+async fn an_account_says_whether_its_service_suspended_it() {
+    let (gateway, tenants) = start(jian_server::Settings::default()).await;
+    let side = &tenants.a;
+    let held = account(&gateway, side, "ops", ConnectorScope::Shared).await;
+    let path = format!("/v1/connector-accounts/{}", held.id);
+    let (_, view) = call(&gateway, "GET", &path, &side.owner_token, None).await;
+    assert_eq!(view["state"], "active");
+
+    let suspended = jian_store::ConnectorAccountState::Suspended;
+    let set = gateway
+        .db
+        .set_connector_account_state(&side.ctx, &held.id, suspended);
+    assert!(set.await.unwrap());
+    let (_, view) = call(&gateway, "GET", &path, &side.owner_token, None).await;
+    assert_eq!(view["state"], "suspended");
+    let (_, list) = call(
+        &gateway,
+        "GET",
+        "/v1/connector-accounts",
+        &side.owner_token,
+        None,
+    )
+    .await;
+    assert_eq!(list["items"][0]["state"], "suspended");
+    gateway.stop().await;
+}

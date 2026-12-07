@@ -43,8 +43,24 @@ pub struct ConnectStart {
     pub name: String,
     /// Where the person returns to when the service is done, already checked by the gateway.
     pub return_to: String,
+    /// The gateway's own public address that finishes this attempt by itself when a browser
+    /// lands on it with `?handle=…`: what a [`ConnectMode::Browser`] plugin gives the relay as the
+    /// place to send the person back to. It names the tenant and this attempt's `account_ref`,
+    /// works once, and needs no token, so it is never shown to anyone but the person connecting.
+    pub callback_url: String,
     /// The plugin's own settings the person filled in.
     pub settings: Value,
+}
+
+/// How a person connects a plugin, so a screen knows what to draw without knowing the plugin.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum ConnectMode {
+    /// They fill in the plugin's [`ConnectField`]s and the account is made at once.
+    #[default]
+    Fields,
+    /// They are sent to the service (through the relay) in their browser; the account appears
+    /// when the browser comes back to [`ConnectStart::callback_url`].
+    Browser,
 }
 
 /// Where the person goes next.

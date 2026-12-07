@@ -1,4 +1,5 @@
-//! The generic connect routes: `POST /v1/plugins/{plugin}/connect` and `…/connect/finish`.
+//! The generic connect routes: `POST /v1/plugins/{plugin}/connect` and `…/connect/finish`, and
+//! the public callback a browser-connected plugin's attempt ends at (see [`callback`]).
 //!
 //! Which service is behind them is the plugin's to say ([`Plugin::connect_start`] and
 //! [`Plugin::connect_finish`]); the gateway mints the reference, checks where the person returns
@@ -8,7 +9,14 @@
 //!
 //! A pending connect is taken, not read: a second `finish` for the same reference, an expired one,
 //! one for another plugin (which leaves it usable by its own) or another tenant's, is a 404 and
-//! creates nothing.
+//! creates nothing. The owner's `finish` and the public callback both end in [`finish_pending`],
+//! so there is one way an attempt becomes an account.
+
+mod callback;
+mod host;
+
+pub(crate) use callback::callback;
+pub(crate) use host::ServerConnect;
 
 use std::sync::Mutex;
 
@@ -17,25 +25,21 @@ use axum::extract::{Path, State};
 use axum::http::StatusCode;
 use base64::Engine;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
-use futures_util::future::BoxFuture;
 use jian_plugin_api::{
-    AccountId, ConnectContext, ConnectFinish, ConnectHost, ConnectStart, HostError, HttpRequest,
-    HttpResponse, NewAccount, PendingConnect, Plugin, PluginError, RelayCall,
+    ConnectContext, ConnectFinish, ConnectStart, HostError, Plugin, PluginError,
 };
 use jian_protocol::connectors::{
     ConnectFinishRequest, ConnectStartRequest, ConnectStartedView, ConnectorAccountView,
     ConnectorScopeView,
 };
 use jian_store::{
-    AgentId, ConnectorAccount, ConnectorAccountId, ConnectorScope, Database,
-    MAX_CONNECTOR_NAME_CHARS, NewConnectorAccount, NewPendingConnect, TenantCtx,
+    AgentId, ConnectorAccount, ConnectorAccountId, ConnectorScope, MAX_CONNECTOR_NAME_CHARS,
+    StoreError, TenantCtx,
 };
 use serde_json::Value;
 use url::Url;
 
 use crate::connectors::accounts::view_of;
-use crate::connectors::plugin_host::send;
-use crate::connectors::plugin_tools::scoped;
 use crate::http::auth::Principal;
 use crate::http::shared::failure;
 use crate::http::{Refusal, not_found, refuse, require_owner, tenant_ctx};
@@ -43,169 +47,6 @@ use crate::{AppState, PublicUrl};
 
 /// The most bytes of a `return_to` address.
 const MAX_RETURN_TO_BYTES: usize = 2048;
-
-/// What a plugin gets while it connects, bound to one tenant, one plugin and one reference.
-pub(crate) struct ServerConnect<'a> {
-    db: &'a Database,
-    ctx: &'a TenantCtx,
-    plugin: &'a str,
-    kinds: &'static [&'static str],
-    unique_names: bool,
-    account_ref: &'a str,
-    /// Who the account made is for: set at start, kept with the attempt, applied at finish.
-    scope: ConnectorScope,
-    http: &'a reqwest::Client,
-    allow_internal: bool,
-    relay: &'a crate::RelayClient,
-    /// What `finish` took from the store, for the plugin to recall once.
-    taken: Mutex<Option<jian_store::PendingConnect>>,
-}
-
-fn failed(error: impl std::fmt::Display) -> HostError {
-    HostError::Failed(error.to_string())
-}
-
-impl ConnectHost for ServerConnect<'_> {
-    fn create_account(
-        &self,
-        new: NewAccount,
-    ) -> BoxFuture<'_, Result<jian_plugin_api::AccountRef, HostError>> {
-        Box::pin(async move {
-            if !self.kinds.contains(&new.kind.as_str()) {
-                return Err(HostError::Refused(
-                    "the plugin does not have accounts of that kind".to_owned(),
-                ));
-            }
-            let secret = new
-                .secret
-                .as_ref()
-                .map(|s| jian_store::secrets::Secret::new(s.expose()));
-            let account = self
-                .db
-                .create_connector_account(
-                    self.ctx,
-                    &NewConnectorAccount {
-                        unique_name: self.unique_names,
-                        plugin: self.plugin.to_owned(),
-                        kind: new.kind,
-                        name: new.name,
-                        scope: self.scope.clone(),
-                        config: new.config,
-                    },
-                    secret.as_ref(),
-                )
-                .await
-                .map_err(|error| match error {
-                    jian_store::StoreError::InvalidWorkspace(why)
-                    | jian_store::StoreError::Conflict(why) => HostError::Refused(why.to_owned()),
-                    other => failed(other),
-                })?;
-            Ok(scoped(&account).account)
-        })
-    }
-
-    fn remember(&self, pending: PendingConnect) -> BoxFuture<'_, Result<(), HostError>> {
-        Box::pin(async move {
-            // A plugin keeps only the attempt it was asked about, never another's.
-            if pending.account_ref != self.account_ref {
-                return Err(HostError::Refused(
-                    "a pending connect is kept under the reference it was started with".to_owned(),
-                ));
-            }
-            self.db
-                .put_pending_connect(
-                    self.ctx,
-                    &NewPendingConnect {
-                        plugin: self.plugin.to_owned(),
-                        account_ref: pending.account_ref,
-                        verifier: pending
-                            .verifier
-                            .as_ref()
-                            .map(|v| jian_store::secrets::Secret::new(v.expose())),
-                        return_to: pending.return_to,
-                        data: pending.data,
-                        agents: match &self.scope {
-                            ConnectorScope::Shared => None,
-                            ConnectorScope::Agents(list) => {
-                                Some(list.iter().map(|a| a.as_str().to_owned()).collect())
-                            }
-                        },
-                    },
-                )
-                .await
-                .map_err(|_| failed("the pending connect could not be kept"))
-        })
-    }
-
-    fn recall<'a>(
-        &'a self,
-        account_ref: &'a str,
-    ) -> BoxFuture<'a, Result<Option<PendingConnect>, HostError>> {
-        Box::pin(async move {
-            if account_ref != self.account_ref {
-                return Ok(None);
-            }
-            let taken = self.taken.lock().map_err(|_| failed("poisoned"))?.take();
-            Ok(taken.map(|p| PendingConnect {
-                account_ref: p.account_ref,
-                verifier: p
-                    .verifier
-                    .as_ref()
-                    .map(|v| jian_plugin_api::Secret::new(v.expose())),
-                return_to: p.return_to,
-                data: p.data,
-            }))
-        })
-    }
-
-    fn http(&self, request: HttpRequest) -> BoxFuture<'_, Result<HttpResponse, HostError>> {
-        Box::pin(async move { send(self.http, request, self.allow_internal).await })
-    }
-
-    fn account<'a>(
-        &'a self,
-        id: &'a AccountId,
-    ) -> BoxFuture<'a, Result<Option<jian_plugin_api::AccountRef>, HostError>> {
-        Box::pin(async move { Ok(self.own_account(id).await?.map(|a| scoped(&a).account)) })
-    }
-
-    fn replace_secret<'a>(
-        &'a self,
-        id: &'a AccountId,
-        secret: jian_plugin_api::Secret,
-    ) -> BoxFuture<'a, Result<(), HostError>> {
-        Box::pin(async move {
-            let account = self.own_account(id).await?.ok_or_else(|| {
-                HostError::Refused("there is no such account to sign in to".to_owned())
-            })?;
-            self.db
-                .replace_connector_secret(
-                    self.ctx,
-                    &account.id,
-                    &jian_store::secrets::Secret::new(secret.expose()),
-                )
-                .await
-                .map_err(failed)?;
-            Ok(())
-        })
-    }
-
-    fn relay(&self, call: RelayCall) -> BoxFuture<'_, Result<Value, HostError>> {
-        Box::pin(self.relay.plugin_call(self.plugin, self.ctx.id(), call))
-    }
-}
-
-impl ServerConnect<'_> {
-    /// The tenant's account `id`, when it is the plugin's own.
-    async fn own_account(&self, id: &AccountId) -> Result<Option<ConnectorAccount>, HostError> {
-        Ok(self
-            .db
-            .connector_account(self.ctx, &ConnectorAccountId::new(id.as_str()))
-            .await
-            .map_err(failed)?
-            .filter(|account| account.plugin == self.plugin))
-    }
-}
 
 /// Whether the person may be sent back to `return_to`: an address under the gateway's own public
 /// URL (same origin, and a path at or below the public URL's), with no credentials in it.
@@ -245,35 +86,43 @@ fn new_account_ref() -> Result<String, Refusal> {
     Ok(URL_SAFE_NO_PAD.encode(bytes))
 }
 
-/// How a plugin's failure to connect is told: what it refused is the caller's to fix, the rest
-/// is not.
-fn plugin_failure(error: &PluginError) -> Refusal {
+/// How a plugin's failure to connect is told: its status, its code and words a person may read.
+/// What it refused is the caller's to fix, the rest is not; no secret is in the words.
+fn plugin_failure_parts(error: &PluginError) -> (StatusCode, &'static str, String) {
     match error {
-        PluginError::Unsupported => refuse(
+        PluginError::Unsupported => (
             StatusCode::BAD_REQUEST,
             "unsupported",
-            "this plugin cannot be connected this way",
+            "this plugin cannot be connected this way".to_owned(),
         ),
         PluginError::Host(HostError::Refused(why)) => {
-            refuse(StatusCode::BAD_REQUEST, "refused", why)
+            (StatusCode::BAD_REQUEST, "refused", why.clone())
         }
-        PluginError::Host(HostError::RelayNotConfigured) => refuse(
+        PluginError::Host(error @ HostError::NameTaken) => {
+            (StatusCode::BAD_REQUEST, "refused", error.to_string())
+        }
+        PluginError::Host(HostError::RelayNotConfigured) => (
             StatusCode::SERVICE_UNAVAILABLE,
             "not_configured",
-            "relay not configured",
+            "relay not configured".to_owned(),
         ),
         PluginError::Host(HostError::RelayRefused { message, .. }) => {
-            refuse(StatusCode::BAD_REQUEST, "refused", message)
+            (StatusCode::BAD_REQUEST, "refused", message.clone())
         }
         other => {
             tracing::warn!(%other, "a plugin failed to connect an account");
-            refuse(
+            (
                 StatusCode::BAD_GATEWAY,
                 "connect_failed",
-                "the plugin could not connect the account",
+                "the plugin could not connect the account".to_owned(),
             )
         }
     }
+}
+
+fn plugin_failure(error: &PluginError) -> Refusal {
+    let (status, code, words) = plugin_failure_parts(error);
+    refuse(status, code, &words)
 }
 
 fn plugin_of<'a>(app: &'a AppState, id: &str) -> Result<&'a std::sync::Arc<dyn Plugin>, Refusal> {
@@ -307,6 +156,24 @@ pub(crate) async fn start(
     }
     let ctx = tenant_ctx(&app, &principal.tenant).await?;
     let account_ref = new_account_ref()?;
+    // `return_to_is_ours` held, so there is a public URL; the ids are URL-safe by construction
+    // (a tenant id, a plugin id, base64url), and one that is not is the gateway's own bug.
+    let callback_url = app
+        .settings
+        .public_url
+        .as_ref()
+        .and_then(|public| public.plugin_callback(plugin.id(), ctx.id().as_str(), &account_ref))
+        .ok_or_else(|| {
+            tracing::error!(
+                plugin = plugin.id(),
+                "no public callback address for a plugin"
+            );
+            refuse(
+                StatusCode::INTERNAL_SERVER_ERROR,
+                "internal",
+                "internal error",
+            )
+        })?;
     let (http, allow_internal) = app.plugins.outbound();
     let host = ServerConnect {
         db: &app.db,
@@ -334,6 +201,7 @@ pub(crate) async fn start(
                 account_ref: account_ref.clone(),
                 name: name.to_owned(),
                 return_to: body.return_to,
+                callback_url,
                 settings: body.settings,
             },
         )
@@ -345,31 +213,42 @@ pub(crate) async fn start(
     }))
 }
 
-/// `POST /v1/plugins/{plugin}/connect/finish`: the person is back; the plugin makes the account.
-pub(crate) async fn finish(
-    State(app): State<AppState>,
-    principal: Principal,
-    Path(plugin_id): Path<String>,
-    Json(body): Json<ConnectFinishRequest>,
-) -> Result<(StatusCode, Json<ConnectorAccountView>), Refusal> {
-    require_owner(&principal)?;
-    let plugin = plugin_of(&app, &plugin_id)?;
-    let ctx = tenant_ctx(&app, &principal.tenant).await?;
-    // Taken here, before the plugin runs: whatever it answers, this reference is spent.
+/// Why [`finish_pending`] made no account.
+pub(crate) enum FinishFailure {
+    /// No pending connect of this plugin under this reference in this tenant: never minted, used,
+    /// expired, another plugin's or another tenant's. One answer for all, so none is told apart.
+    NotFound,
+    /// The plugin refused or failed.
+    Plugin(PluginError),
+    /// The store failed.
+    Store(StoreError),
+}
+
+/// Ends the attempt `account_ref` of `plugin` in `ctx`'s tenant: takes the pending connect, so the
+/// reference is spent whatever the plugin answers, lets the plugin make the account and reads it
+/// back.
+pub(crate) async fn finish_pending(
+    app: &AppState,
+    ctx: &TenantCtx,
+    plugin: &std::sync::Arc<dyn Plugin>,
+    account_ref: &str,
+    handle: Option<String>,
+    params: Value,
+) -> Result<ConnectorAccount, FinishFailure> {
     let pending = app
         .db
-        .take_pending_connect(&ctx, plugin.id(), &body.account_ref)
+        .take_pending_connect(ctx, plugin.id(), account_ref)
         .await
-        .map_err(|e| failure(&e))?
-        .ok_or_else(|| not_found("pending connect"))?;
+        .map_err(FinishFailure::Store)?
+        .ok_or(FinishFailure::NotFound)?;
     let (http, allow_internal) = app.plugins.outbound();
     let host = ServerConnect {
         db: &app.db,
-        ctx: &ctx,
+        ctx,
         plugin: plugin.id(),
         kinds: plugin.kinds(),
         unique_names: plugin.unique_account_names(),
-        account_ref: &body.account_ref,
+        account_ref,
         scope: pending
             .agents
             .as_ref()
@@ -386,19 +265,44 @@ pub(crate) async fn finish(
         .connect_finish(
             &connect,
             ConnectFinish {
-                account_ref: body.account_ref.clone(),
-                handle: body.handle,
-                params: body.params,
+                account_ref: account_ref.to_owned(),
+                handle,
+                params,
             },
         )
         .await
-        .map_err(|e| plugin_failure(&e))?;
-    let account = app
-        .db
-        .connector_account(&ctx, &ConnectorAccountId::new(made.id.as_str()))
+        .map_err(FinishFailure::Plugin)?;
+    app.db
+        .connector_account(ctx, &ConnectorAccountId::new(made.id.as_str()))
         .await
-        .map_err(|e| failure(&e))?
-        .ok_or_else(|| not_found("connector account"))?;
+        .map_err(FinishFailure::Store)?
+        .ok_or(FinishFailure::Store(StoreError::Vanished))
+}
+
+/// `POST /v1/plugins/{plugin}/connect/finish`: the person is back; the plugin makes the account.
+pub(crate) async fn finish(
+    State(app): State<AppState>,
+    principal: Principal,
+    Path(plugin_id): Path<String>,
+    Json(body): Json<ConnectFinishRequest>,
+) -> Result<(StatusCode, Json<ConnectorAccountView>), Refusal> {
+    require_owner(&principal)?;
+    let plugin = plugin_of(&app, &plugin_id)?;
+    let ctx = tenant_ctx(&app, &principal.tenant).await?;
+    let account = finish_pending(
+        &app,
+        &ctx,
+        plugin,
+        &body.account_ref,
+        body.handle,
+        body.params,
+    )
+    .await
+    .map_err(|failed| match failed {
+        FinishFailure::NotFound => not_found("pending connect"),
+        FinishFailure::Plugin(error) => plugin_failure(&error),
+        FinishFailure::Store(error) => failure(&error),
+    })?;
     Ok((
         StatusCode::CREATED,
         Json(view_of(&app, &ctx, &account).await?),

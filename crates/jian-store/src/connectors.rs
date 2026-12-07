@@ -11,6 +11,7 @@
 
 mod accounts;
 mod links;
+mod state;
 
 use serde_json::Value;
 
@@ -38,6 +39,38 @@ pub enum ConnectorScope {
     Agents(Vec<AgentId>),
 }
 
+/// Whether an account works, as its service last said (through the relay).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum ConnectorAccountState {
+    /// It gives its tools and takes its events.
+    #[default]
+    Active,
+    /// Its service suspended it: it keeps its settings and agents, but gives no tools and takes
+    /// no events until the service lifts the suspension.
+    Suspended,
+}
+
+impl ConnectorAccountState {
+    /// The word the column holds.
+    #[must_use]
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Active => "active",
+            Self::Suspended => "suspended",
+        }
+    }
+
+    fn parse(text: &str) -> Result<Self, StoreError> {
+        match text {
+            "active" => Ok(Self::Active),
+            "suspended" => Ok(Self::Suspended),
+            _ => Err(StoreError::InvalidWorkspace(
+                "a stored connector account has an unknown state",
+            )),
+        }
+    }
+}
+
 /// One connector account as stored. Its secret is not here.
 #[derive(Clone, Debug, PartialEq)]
 pub struct ConnectorAccount {
@@ -55,6 +88,8 @@ pub struct ConnectorAccount {
     pub scope: ConnectorScope,
     /// What the plugin keeps beside the secret: an address, a display name. Never a secret.
     pub config: Value,
+    /// Whether it works; a suspended one is inert.
+    pub state: ConnectorAccountState,
     /// When it was made, UTC ISO 8601.
     pub created_at: String,
     /// When it last changed, UTC ISO 8601.
@@ -117,12 +152,13 @@ struct Row {
     name: String,
     scope: String,
     config: String,
+    state: String,
     created_at: String,
     updated_at: String,
 }
 
 const COLUMNS: &str = concat!(
-    "c.id, c.seq, c.plugin, c.kind, c.name, c.scope, c.config::text AS config, ",
+    "c.id, c.seq, c.plugin, c.kind, c.name, c.scope, c.config::text AS config, c.state, ",
     iso!("c.created_at"),
     " AS created_at, ",
     iso!("c.updated_at"),
@@ -148,6 +184,7 @@ impl Row {
             name: self.name,
             scope,
             config: serde_json::from_str(&self.config).unwrap_or(Value::Null),
+            state: ConnectorAccountState::parse(&self.state)?,
             created_at: self.created_at,
             updated_at: self.updated_at,
         })

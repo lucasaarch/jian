@@ -1,7 +1,8 @@
 //! The gateway's one outbound WebSocket to the relay (`jian_protocol::relay::link`).
 //!
 //! [`run_link`] dials the relay with the key, says hello, waits for the relay's, and then takes
-//! events until the socket ends: each one is queued (`ingress`) and acked only after. It pings
+//! events until the socket ends: each one is queued (`ingress`) and acked only after. A binding
+//! change ([`LinkKind::Unbound`]) is applied to the accounts it is about as it comes. It pings
 //! every 30 seconds and gives a relay that stays silent for 90 up for dead. Whatever ends a
 //! session (the relay closing, a broken connection, a frame it cannot read) is followed by another
 //! after the backoff's delay, which starts over once a session got as far as the relay's hello.
@@ -33,6 +34,7 @@ use tokio_util::sync::CancellationToken;
 use super::RelayConfig;
 use super::ingress;
 use crate::AppState;
+use crate::connectors::bindings::apply_unbound;
 
 /// How long dialling the relay may take, the TLS and the upgrade included.
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(15);
@@ -255,15 +257,21 @@ async fn handle(app: &AppState, sink: &mut Sink, frame: LinkFrame) -> Result<(),
         (CONTROL_STREAM, LinkKind::Ping { nonce }) => {
             send(sink, CONTROL_STREAM, LinkKind::Pong { nonce }).await
         }
-        // The binding's account is reconciled by a later change; a missed one shows as `not_bound`
-        // on the next call.
+        // Not acked and not sent again: a change that could not be applied here shows as
+        // `not_bound` on the next call about the binding.
         (
             CONTROL_STREAM,
             LinkKind::Unbound {
-                provider, reason, ..
+                provider,
+                tenant,
+                external_id,
+                reason,
             },
         ) => {
-            tracing::info!(%provider, ?reason, "the relay says a binding changed");
+            let applied = apply_unbound(app, &provider, &tenant, &external_id, reason).await;
+            if let Err(error) = applied {
+                tracing::warn!(%error, %provider, ?reason, "could not apply a binding change of the relay");
+            }
             Ok(())
         }
         // The gateway serves no tunnelled route yet.

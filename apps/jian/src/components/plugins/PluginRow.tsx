@@ -1,18 +1,24 @@
 import { BadgeCheck } from 'lucide-react';
+import { suspendedLine } from './PluginAccounts';
 import { PluginMark } from './PluginMark';
 
-/** One plugin of the listing: its mark, its name and what it gives, and whether it is connected. */
+/**
+ * One plugin of the listing: its mark, its name and what it gives, whether it is connected, and
+ * whether its service suspended what it was connected with.
+ */
 export function PluginRow({
   id,
   name,
   description,
   connected,
+  suspended,
   onOpen,
 }: {
   id: string;
   name: string;
   description: string;
   connected: boolean;
+  suspended: boolean;
   onOpen: () => void;
 }) {
   return (
@@ -43,7 +49,11 @@ export function PluginRow({
             ) : null}
           </span>
           <span className="truncate text-xs text-muted">{description}</span>
-          <span className="truncate text-xs text-muted/70">Plugin · By {name}</span>
+          {suspended ? (
+            <span className="text-xs text-bad">{suspendedLine(name)}</span>
+          ) : (
+            <span className="truncate text-xs text-muted/70">Plugin · By {name}</span>
+          )}
         </span>
       </button>
     </li>

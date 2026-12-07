@@ -1,19 +1,67 @@
-//! The GitHub plugin through the generic connect routes: a token GitHub itself vouches for is kept
-//! for every agent, never shown again, goes away with its disconnect, and belongs to one tenant.
-//!
-//! The fake GitHub listens on loopback, which the Cloud must not reach.
-#![cfg(not(feature = "cloud"))]
+//! The GitHub plugin through the generic connect routes and the public callback, against a fake
+//! Jian relay: the person is sent to install the App, the browser comes back to the gateway with
+//! the relay's handle, and the account the gateway makes holds no key, belongs to one tenant, and
+//! is unbound at the relay when it is disconnected.
 
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use axum::Json;
-use axum::http::{HeaderMap, StatusCode};
-use axum::routing::get;
+use axum::extract::{Path, State};
+use axum::http::StatusCode;
+use axum::response::{IntoResponse, Response};
+use axum::routing::post;
+use jian_server::{Plugins, PublicUrl, RelayClient, RelayConfig, Settings};
+use jian_store::secrets::Secret;
 use serde_json::{Value, json};
 
-use super::support::{Gateway, http_request, start_with_registry};
+use super::support::{Gateway, http_bytes, http_request};
 
-const TOKEN: &str = "ghp_synthetic-plugin-token";
+const PUBLIC: &str = "http://localhost:3000";
+const INSTALL: &str = "https://github.example/apps/jian/installations/new?state=signed";
+/// The one handle the fake relay takes.
+const HANDLE: &str = "h-synthetic-1";
+
+/// What the fake relay was asked: each call's path and body.
+type Asked = Arc<Mutex<Vec<(String, Value)>>>;
+
+/// A relay that knows one GitHub installation, `678` on `acme`, and records every call.
+async fn fake_relay() -> (String, Asked) {
+    let asked = Asked::default();
+    let app = axum::Router::new()
+        .route("/v1/connect/github/{call}", post(relay_call))
+        .with_state(asked.clone());
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let base = format!("http://{}", listener.local_addr().unwrap());
+    tokio::spawn(async move { axum::serve(listener, app).await });
+    (base, asked)
+}
+
+async fn relay_call(
+    State(asked): State<Asked>,
+    Path(call): Path<String>,
+    Json(body): Json<Value>,
+) -> Response {
+    asked.lock().unwrap().push((call.clone(), body.clone()));
+    match call.as_str() {
+        "start" => Json(json!({ "authorizeUrl": INSTALL })).into_response(),
+        "exchange" if body["handle"] == HANDLE => Json(json!({
+            "external": {
+                "id": "678",
+                "label": "acme",
+                "data": { "accountType": "Organization" },
+            },
+        }))
+        .into_response(),
+        "exchange" => (
+            StatusCode::BAD_REQUEST,
+            Json(json!({ "code": "handle_expired", "message": "the handle expired" })),
+        )
+            .into_response(),
+        "unbind" => StatusCode::NO_CONTENT.into_response(),
+        _ => StatusCode::NOT_FOUND.into_response(),
+    }
+}
 
 async fn call(
     gateway: &Gateway,
@@ -29,73 +77,32 @@ async fn call(
     (status, serde_json::from_str(&answer).unwrap_or(Value::Null))
 }
 
-/// `/user` knows one token and answers 401 to any other.
-async fn serve() -> String {
-    let app = axum::Router::new().route(
-        "/user",
-        get(|headers: HeaderMap| async move {
-            let bearer = headers
-                .get("authorization")
-                .and_then(|v| v.to_str().ok())
-                .unwrap_or_default()
-                .to_owned();
-            if bearer == format!("Bearer {TOKEN}") {
-                (StatusCode::OK, Json(json!({ "login": "octo-fixture" })))
-            } else {
-                (
-                    StatusCode::UNAUTHORIZED,
-                    Json(json!({ "message": "Bad credentials" })),
-                )
-            }
-        }),
-    );
-    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
-    let base = format!("http://{}", listener.local_addr().unwrap());
-    tokio::spawn(async move { axum::serve(listener, app).await });
-    base
-}
-
-/// Both calls of the connect flow: a plugin that signs in on no page of its own has nothing to
-/// wait for between them.
-async fn connect(gateway: &Gateway, token: &str, settings: Value) -> (u16, Value) {
-    let started = call(
-        gateway,
-        "POST",
-        "/v1/plugins/github/connect",
-        token,
-        Some(
-            json!({ "name": "GitHub", "returnTo": "http://localhost:3000/", "settings": settings }),
-        ),
-    )
-    .await;
-    if started.0 != 200 && started.0 != 201 {
-        return started;
-    }
-    let account_ref = started.1["accountRef"].as_str().unwrap();
-    call(
-        gateway,
-        "POST",
-        "/v1/plugins/github/connect/finish",
-        token,
-        Some(json!({ "accountRef": account_ref })),
-    )
-    .await
+/// What the relay was asked to `call`, in order.
+fn asked_to(asked: &Asked, call: &str) -> Vec<Value> {
+    asked
+        .lock()
+        .unwrap()
+        .iter()
+        .filter(|(name, _)| name == call)
+        .map(|(_, body)| body.clone())
+        .collect()
 }
 
 #[tokio::test]
-async fn github_connects_for_the_tenant_with_a_token_it_vouches_for_and_never_shows_it() {
-    let (gateway, tenants) = start_with_registry(
-        jian_server::Settings {
-            public_url: Some(jian_server::PublicUrl::parse("http://localhost:3000").unwrap()),
-            ..jian_server::Settings::default()
-        },
-        jian_server_bin::plugins::builtin_plugins(),
-    )
-    .await;
+async fn github_connects_in_the_browser_through_the_relay_and_unbinds_when_removed() {
+    let (relay, asked) = fake_relay().await;
+    let config = RelayConfig::new(&relay, Secret::new("jrk_synthetic.key")).unwrap();
+    let plugins = Plugins::new(jian_server_bin::plugins::builtin_plugins())
+        .with_relay(RelayClient::new(Arc::new(config)));
+    let settings = Settings {
+        public_url: Some(PublicUrl::parse(PUBLIC).unwrap()),
+        ..Settings::default()
+    };
+    let gateway = Gateway::start_with_plugin_set(settings, plugins).await;
+    let tenants = jian_testkit::TwoTenants::seed(&gateway.db).await;
     let token = tenants.a.session.as_str();
-    let base = serve().await;
 
-    // The catalog names the plugin, what it asks to connect, and its tools.
+    // The catalog says GitHub connects in the browser, with nothing to fill in.
     let catalog = call(&gateway, "GET", "/v1/plugins", token, None).await;
     assert_eq!(catalog.0, 200, "{}", catalog.1);
     let github = catalog.1["items"]
@@ -103,52 +110,123 @@ async fn github_connects_for_the_tenant_with_a_token_it_vouches_for_and_never_sh
         .unwrap()
         .iter()
         .find(|plugin| plugin["id"] == "github")
-        .unwrap();
-    assert!(
-        github["tools"]
-            .as_array()
-            .unwrap()
-            .iter()
-            .any(|t| t["name"] == "get_pull")
-    );
-    assert!(!github["connectFields"].as_array().unwrap().is_empty());
+        .unwrap()
+        .clone();
+    assert_eq!(github["connectMode"], "browser");
+    assert!(github["connectFields"].as_array().unwrap().is_empty());
 
-    // A token GitHub refuses is told why and not kept.
-    let refused = connect(
+    // Start: the person is sent to install the App, and the relay is told to send the browser
+    // back to this tenant's callback for this attempt.
+    let started = call(
         &gateway,
+        "POST",
+        "/v1/plugins/github/connect",
         token,
-        json!({ "token": "ghp_wrong", "apiBase": base }),
+        Some(json!({ "name": "GitHub", "returnTo": format!("{PUBLIC}/settings") })),
     )
     .await;
-    assert_eq!(refused.0, 400, "{}", refused.1);
-    let none = call(&gateway, "GET", "/v1/connector-accounts", token, None).await;
-    assert!(none.1["items"].as_array().unwrap().is_empty());
+    assert_eq!(started.0, 200, "{}", started.1);
+    assert_eq!(started.1["openUrl"], INSTALL);
+    let account_ref = started.1["accountRef"].as_str().unwrap();
+    let callback = format!(
+        "/v1/public/plugin-callback/github/{}/{account_ref}",
+        tenants.a.id
+    );
+    let start = asked_to(&asked, "start");
+    assert_eq!(start[0]["returnTo"], format!("{PUBLIC}{callback}"));
+    assert_eq!(start[0]["tenant"], tenants.a.id.as_str());
 
-    // The right one is kept for every agent, named after its owner on GitHub.
-    let made = connect(&gateway, token, json!({ "token": TOKEN, "apiBase": base })).await;
-    assert!(matches!(made.0, 200 | 201), "{}", made.1);
-    assert_eq!(made.1["plugin"], "github");
-    assert_eq!(made.1["name"], "octo-fixture");
-    assert_eq!(made.1["scope"]["type"], "shared");
+    // The browser comes back with the relay's handle: the gateway finishes by itself.
+    let land = |path: String| {
+        let gateway = &gateway;
+        async move {
+            let (status, _, body) = http_bytes(gateway.addr, "GET", &path, "", None).await;
+            (status, String::from_utf8(body).unwrap())
+        }
+    };
+    let (status, page) = land(format!("{callback}?handle={HANDLE}")).await;
+    assert_eq!(status, 200, "{page}");
+    assert!(page.contains("GitHub is connected. You can close this tab and go back to Jian."));
+    let (status, _) = land(format!("{callback}?handle={HANDLE}")).await;
+    assert_eq!(status, 404);
 
-    // The token is nowhere in what comes back.
+    // One account, for every agent, named after the installation's owner, and no key anywhere.
     let listed = call(&gateway, "GET", "/v1/connector-accounts", token, None).await;
-    assert!(!format!("{made:?}{listed:?}").contains(TOKEN));
+    let items = listed.1["items"].as_array().unwrap().clone();
+    assert_eq!(items.len(), 1, "{}", listed.1);
+    assert_eq!(items[0]["plugin"], "github");
+    assert_eq!(items[0]["name"], "acme");
+    assert_eq!(items[0]["state"], "active");
+    assert_eq!(items[0]["scope"]["type"], "shared");
+    let id = items[0]["id"].as_str().unwrap().to_owned();
+    let stored = gateway
+        .db
+        .connector_account(&tenants.a.ctx, &jian_store::ConnectorAccountId::new(&id))
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(stored.config["externalId"], "678");
+    let vault = gateway
+        .db
+        .connector_account_secret(&tenants.a.ctx, &stored.id)
+        .await
+        .unwrap()
+        .unwrap();
+    assert!(!vault.expose().contains("privateKey"));
 
-    // Another tenant sees nothing, cannot disconnect it, and may connect the same user.
+    // Another tenant sees nothing and cannot disconnect it.
     let other = tenants.b.session.as_str();
-    let id = made.1["id"].as_str().unwrap();
     let path = format!("/v1/connector-accounts/{id}");
     let theirs = call(&gateway, "GET", "/v1/connector-accounts", other, None).await;
     assert!(theirs.1["items"].as_array().unwrap().is_empty());
     assert_eq!(call(&gateway, "DELETE", &path, other, None).await.0, 404);
-    let mine = connect(&gateway, other, json!({ "token": TOKEN, "apiBase": base })).await;
-    assert!(matches!(mine.0, 200 | 201), "{}", mine.1);
+    assert!(asked_to(&asked, "unbind").is_empty());
 
-    // Disconnecting removes it for its own tenant only.
+    // Disconnecting removes it and drops its binding at the relay.
     assert_eq!(call(&gateway, "DELETE", &path, token, None).await.0, 204);
     let after = call(&gateway, "GET", "/v1/connector-accounts", token, None).await;
     assert!(after.1["items"].as_array().unwrap().is_empty());
-    let kept = call(&gateway, "GET", "/v1/connector-accounts", other, None).await;
-    assert_eq!(kept.1["items"].as_array().unwrap().len(), 1);
+    assert_eq!(
+        asked_to(&asked, "unbind"),
+        [json!({ "tenant": tenants.a.id.as_str(), "externalId": "678" })]
+    );
+    gateway.stop().await;
+}
+
+#[tokio::test]
+async fn a_handle_the_relay_refuses_makes_no_account_and_says_why() {
+    let (relay, _) = fake_relay().await;
+    let config = RelayConfig::new(&relay, Secret::new("jrk_synthetic.key")).unwrap();
+    let plugins = Plugins::new(jian_server_bin::plugins::builtin_plugins())
+        .with_relay(RelayClient::new(Arc::new(config)));
+    let settings = Settings {
+        public_url: Some(PublicUrl::parse(PUBLIC).unwrap()),
+        ..Settings::default()
+    };
+    let gateway = Gateway::start_with_plugin_set(settings, plugins).await;
+    let tenants = jian_testkit::TwoTenants::seed(&gateway.db).await;
+    let token = tenants.a.session.as_str();
+    let started = call(
+        &gateway,
+        "POST",
+        "/v1/plugins/github/connect",
+        token,
+        Some(json!({ "name": "GitHub", "returnTo": format!("{PUBLIC}/settings") })),
+    )
+    .await;
+    let account_ref = started.1["accountRef"].as_str().unwrap();
+    let path = format!(
+        "/v1/public/plugin-callback/github/{}/{account_ref}?handle=h-other",
+        tenants.a.id
+    );
+    let (status, _, page) = http_bytes(gateway.addr, "GET", &path, "", None).await;
+    let page = String::from_utf8(page).unwrap();
+    assert_eq!(status, 400, "{page}");
+    assert!(
+        page.contains("took too long or was already finished"),
+        "{page}"
+    );
+    let listed = call(&gateway, "GET", "/v1/connector-accounts", token, None).await;
+    assert!(listed.1["items"].as_array().unwrap().is_empty());
+    gateway.stop().await;
 }

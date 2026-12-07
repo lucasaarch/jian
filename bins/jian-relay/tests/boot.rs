@@ -48,10 +48,10 @@ impl Relay {
         let port = free_port();
         let child = Command::new(env!("CARGO_BIN_EXE_jian-relay"))
             .env_clear()
-            .env("JIAN_RELAY_DATABASE_URL", database.expose())
-            .env("JIAN_RELAY_PUBLIC_ORIGIN", "https://relay.example")
-            .env("JIAN_RELAY_STATE_SECRET", STATE_SECRET)
-            .env("JIAN_RELAY_LISTEN", format!("127.0.0.1:{port}"))
+            .env("DATABASE_URL", database.expose())
+            .env("JIAN_PUBLIC_URL", "https://relay.example")
+            .env("JIAN_STATE_SECRET", STATE_SECRET)
+            .env("JIAN_LISTEN", format!("127.0.0.1:{port}"))
             .envs(env.iter().copied())
             .stdout(Stdio::piped())
             .spawn()
@@ -246,10 +246,10 @@ async fn a_missing_provider_app_makes_only_that_provider_answer_not_configured()
     let mut relay = Relay::spawn(
         &db.url,
         &[
-            ("JIAN_RELAY_LINEAR_CLIENT_ID", "synthetic-linear-client"),
-            ("JIAN_RELAY_LINEAR_CLIENT_SECRET", "synthetic-linear-secret"),
-            ("JIAN_RELAY_LINEAR_WEBHOOK_SECRET", "synthetic-linear-hook"),
-            ("JIAN_RELAY_SLACK_CLIENT_SECRET", "synthetic-slack-secret"),
+            ("LINEAR_CLIENT_ID", "synthetic-linear-client"),
+            ("LINEAR_CLIENT_SECRET", "synthetic-linear-secret"),
+            ("LINEAR_WEBHOOK_SECRET", "synthetic-linear-hook"),
+            ("SLACK_CLIENT_SECRET", "synthetic-slack-secret"),
         ],
     );
     let http = http();
@@ -310,8 +310,8 @@ async fn a_missing_provider_app_makes_only_that_provider_answer_not_configured()
     let (status, log) = relay.stop();
     assert!(status.success(), "the relay exited with {status}: {log}");
     // The half-configured provider is named with what it lacks, and no value is logged.
-    assert!(log.contains("JIAN_RELAY_SLACK_CLIENT_ID"), "{log}");
-    assert!(!log.contains("JIAN_RELAY_SLACK_CLIENT_SECRET"), "{log}");
+    assert!(log.contains("SLACK_CLIENT_ID"), "{log}");
+    assert!(!log.contains("SLACK_CLIENT_SECRET"), "{log}");
     assert!(!log.contains("synthetic-slack-secret"), "{log}");
     assert!(!log.contains("synthetic-linear-secret"), "{log}");
     db.stop().await;
@@ -356,5 +356,5 @@ fn without_its_settings_the_binary_exits_naming_what_is_missing() {
         .unwrap();
     assert!(!output.status.success());
     let stderr = String::from_utf8_lossy(&output.stderr);
-    assert!(stderr.contains("JIAN_RELAY_DATABASE_URL"), "{stderr}");
+    assert!(stderr.contains("DATABASE_URL"), "{stderr}");
 }

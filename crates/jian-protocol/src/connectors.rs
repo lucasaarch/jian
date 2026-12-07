@@ -38,10 +38,24 @@ pub struct ConnectorAccountView {
     /// For an account made for some agents: the ids of the workspace's accounts of the same
     /// plugin and name that these agents do not get because of it. Empty otherwise.
     pub overrides: Vec<String>,
+    /// Whether it works, as its service last said.
+    pub state: ConnectorAccountStateView,
     /// When it was made, UTC ISO 8601.
     pub created_at: String,
     /// When it last changed, UTC ISO 8601.
     pub updated_at: String,
+}
+
+/// Whether a connector account works, as its service last said through the relay.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[cfg_attr(feature = "ts-export", ts(export))]
+#[serde(rename_all = "camelCase")]
+pub enum ConnectorAccountStateView {
+    /// It gives its tools and takes its events.
+    Active,
+    /// Its service suspended it (a GitHub App installation an owner suspended): no agent gets its
+    /// tools and its events are dropped until the service lifts it.
+    Suspended,
 }
 
 /// A page of accounts, oldest first; pass `nextCursor` back for the next.

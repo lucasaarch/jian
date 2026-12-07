@@ -5,15 +5,16 @@ edition.workspace = true
 license.workspace = true
 
 [features]
-# The relay's side of GitHub (`relay::GithubRelay`), for the relay binary only: a gateway never
-# turns it on, so the App's key never reaches a gateway build.
-relay = ["dep:jian-protocol", "dep:jian-relay"]
+# The relay's side of GitHub (`relay::GithubRelay`) and the App's JWT, for the relay binary only:
+# a gateway never turns it on, so the App's key never reaches a gateway build.
+relay = ["dep:jian-relay"]
 
 [dependencies]
 base64.workspace = true
 futures-util.workspace = true
 jian-plugin-api.workspace = true
-jian-protocol = { workspace = true, optional = true }
+# The relay calls' paths and bodies, which the gateway side makes too.
+jian-protocol.workspace = true
 jian-relay = { workspace = true, optional = true }
 jiff.workspace = true
 ring.workspace = true

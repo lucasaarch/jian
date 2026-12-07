@@ -60,6 +60,21 @@ pub struct PluginView {
     pub tools: Vec<PluginToolView>,
     /// What a person fills in to connect it; empty when it connects some other way.
     pub connect_fields: Vec<ConnectFieldView>,
+    /// How a person connects it.
+    pub connect_mode: PluginConnectModeView,
+}
+
+/// How a person connects a plugin.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[cfg_attr(feature = "ts-export", ts(export))]
+#[serde(rename_all = "camelCase")]
+pub enum PluginConnectModeView {
+    /// They fill in `connectFields` and the account is made at once (start, then finish).
+    Fields,
+    /// `POST …/connect` answers an `openUrl` to open in the browser; the person approves there
+    /// and the gateway finishes by itself when the browser comes back, so the screen waits for
+    /// the account to appear in `GET /v1/connector-accounts` and never calls `…/connect/finish`.
+    Browser,
 }
 
 /// What `GET /v1/plugins` answers.

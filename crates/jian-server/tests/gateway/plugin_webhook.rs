@@ -14,7 +14,9 @@ use jian_server::{
     DeliverError, Delivery, JobRegistry, PLUGIN_WEBHOOK_KIND, PluginWebhookHandler, Plugins,
     deliver,
 };
-use jian_store::{AgentId, ConnectorAccount, ConnectorScope, NewAgent, NewConnectorAccount};
+use jian_store::{
+    AgentId, ConnectorAccount, ConnectorAccountState, ConnectorScope, NewAgent, NewConnectorAccount,
+};
 use jian_testkit::Side;
 use serde_json::{Value, json};
 
@@ -275,6 +277,50 @@ async fn a_delivery_reaches_only_its_own_tenant() {
     both.sort();
     assert_eq!(queued_accounts(&gateway).await, both);
     gateway.stop().await;
+}
+
+#[tokio::test]
+async fn a_suspended_account_takes_no_delivery_and_a_queued_one_does_nothing() {
+    let (gateway, tenants) = start(jian_server::Settings::default()).await;
+    let (plugins, heard) = stub();
+    let side = &tenants.a;
+    let held = account(&gateway, side, "42").await;
+    let suspend = |state| {
+        let (db, ctx, id) = (&gateway.db, &side.ctx, &held.id);
+        async move {
+            assert!(
+                db.set_connector_account_state(ctx, id, state)
+                    .await
+                    .unwrap()
+            );
+        }
+    };
+
+    suspend(ConnectorAccountState::Suspended).await;
+    let done = deliver(&plugins, &gateway.db, &side.id, delivery("d-1", "42"))
+        .await
+        .unwrap();
+    assert_eq!(done.queued, 0);
+
+    // Queued while it worked, suspended before the job ran: the plugin hears nothing.
+    suspend(ConnectorAccountState::Active).await;
+    let done = deliver(&plugins, &gateway.db, &side.id, delivery("d-2", "42"))
+        .await
+        .unwrap();
+    assert_eq!(done.queued, 1);
+    suspend(ConnectorAccountState::Suspended).await;
+    let runner = gateway.run_jobs(handlers(&plugins)).await;
+    until_states(&gateway, "done", 1).await;
+    assert!(heard.lock().unwrap().is_empty());
+
+    // Lifted: the next delivery reaches it.
+    suspend(ConnectorAccountState::Active).await;
+    deliver(&plugins, &gateway.db, &side.id, delivery("d-3", "42"))
+        .await
+        .unwrap();
+    until_states(&gateway, "done", 2).await;
+    assert_eq!(heard.lock().unwrap().len(), 1);
+    stop(gateway, runner).await;
 }
 
 #[tokio::test]

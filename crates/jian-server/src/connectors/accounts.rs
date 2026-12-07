@@ -12,15 +12,17 @@ use axum::extract::{Path, Query, State};
 use axum::http::StatusCode;
 use jian_plugin_api::{PluginError, shadows};
 use jian_protocol::connectors::{
-    ConnectorAccountView, ConnectorAccountsPage, ConnectorScopeView, UpdateConnectorAccountRequest,
+    ConnectorAccountStateView, ConnectorAccountView, ConnectorAccountsPage, ConnectorScopeView,
+    UpdateConnectorAccountRequest,
 };
 use jian_store::{
-    AgentId, ConnectorAccount, ConnectorAccountId, ConnectorAccountPatch, ConnectorScope,
-    SettingsRefusal, TenantCtx,
+    AgentId, ConnectorAccount, ConnectorAccountId, ConnectorAccountPatch, ConnectorAccountState,
+    ConnectorScope, SettingsRefusal, TenantCtx,
 };
 use serde::Deserialize;
 
 use crate::AppState;
+use crate::connectors::bindings::unbind_removed;
 use crate::connectors::plugin_tools::scoped;
 use crate::http::auth::Principal;
 use crate::http::shared::{DEFAULT_PAGE, cursor, failure};
@@ -45,6 +47,10 @@ pub(crate) fn view(account: &ConnectorAccount) -> ConnectorAccountView {
             },
         },
         overrides: Vec::new(),
+        state: match account.state {
+            ConnectorAccountState::Active => ConnectorAccountStateView::Active,
+            ConnectorAccountState::Suspended => ConnectorAccountStateView::Suspended,
+        },
         created_at: account.created_at.clone(),
         updated_at: account.updated_at.clone(),
     }
@@ -226,7 +232,8 @@ pub(crate) async fn update(
     Ok(Json(view_of(&app, &ctx, &account).await?))
 }
 
-/// `DELETE /v1/connector-accounts/{id}`. Its secret goes with it.
+/// `DELETE /v1/connector-accounts/{id}`. Its secret goes with it, and its binding at the relay
+/// when it had one ([`unbind_removed`], best effort).
 pub(crate) async fn delete(
     State(app): State<AppState>,
     principal: Principal,
@@ -234,14 +241,21 @@ pub(crate) async fn delete(
 ) -> Result<StatusCode, Refusal> {
     require_owner(&principal)?;
     let ctx = tenant_ctx(&app, &principal.tenant).await?;
+    let id = ConnectorAccountId::new(id);
+    let account = app
+        .db
+        .connector_account(&ctx, &id)
+        .await
+        .map_err(|e| failure(&e))?
+        .ok_or_else(|| not_found("connector account"))?;
     let gone = app
         .db
-        .delete_connector_account(&ctx, &ConnectorAccountId::new(id))
+        .delete_connector_account(&ctx, &id)
         .await
         .map_err(|e| failure(&e))?;
-    if gone {
-        Ok(StatusCode::NO_CONTENT)
-    } else {
-        Err(not_found("connector account"))
+    if !gone {
+        return Err(not_found("connector account"));
     }
+    unbind_removed(&app, &ctx, &account).await;
+    Ok(StatusCode::NO_CONTENT)
 }

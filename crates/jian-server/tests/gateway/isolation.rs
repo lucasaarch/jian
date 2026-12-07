@@ -20,6 +20,7 @@ const EXPORT_FILE: &str = include_str!("artifact_export.rs");
 const CODEX_FILE: &str = include_str!("codex.rs");
 const CONNECTORS_FILE: &str = include_str!("connectors.rs");
 const PLUGIN_CONNECT_FILE: &str = include_str!("plugin_connect.rs");
+const PLUGIN_CALLBACK_FILE: &str = include_str!("plugin_callback.rs");
 const PLUGIN_CATALOG_FILE: &str = include_str!("plugin_catalog.rs");
 const PROVIDERS_FILE: &str = include_str!("providers.rs");
 const MEMORIES_FILE: &str = include_str!("memories.rs");
@@ -54,6 +55,7 @@ fn is_a_test_here(name: &str) -> bool {
         || CODEX_FILE.contains(&declared)
         || CONNECTORS_FILE.contains(&declared)
         || PLUGIN_CONNECT_FILE.contains(&declared)
+        || PLUGIN_CALLBACK_FILE.contains(&declared)
         || PLUGIN_CATALOG_FILE.contains(&declared)
         || PROVIDERS_FILE.contains(&declared)
         || MEMORIES_FILE.contains(&declared)
@@ -124,6 +126,10 @@ const ROUTE_TESTS: &[(&str, &str)] = &[
     (
         "POST /v1/plugins/{plugin}/connect/finish",
         PLUGIN_CONNECT_TEST,
+    ),
+    (
+        "GET /v1/public/plugin-callback/{plugin}/{tenant}/{account_ref}",
+        "a_callback_reference_works_only_in_its_own_tenant_and_for_its_own_plugin",
     ),
     ("GET /v1/connector-accounts", CONNECTORS_TEST),
     ("GET /v1/connector-accounts/{id}", CONNECTORS_TEST),

@@ -6,8 +6,6 @@
 use std::sync::Arc;
 
 use axum::Router;
-use axum::http::StatusCode;
-use axum::routing::post;
 use base64::Engine;
 use futures_util::future::BoxFuture;
 use jian_core::{MessagePart, MessageParts, ProviderKind, ThreadKind};
@@ -23,9 +21,11 @@ use jian_store::{
 use jian_testkit::{FakeExecutor, FakeMachineScript, FakeProvider, TestDb, TwoTenants, call, say};
 use serde_json::{Value, json};
 
-const KEY: &str =
-    include_str!("../../../crates/plugins/jian-plugin-github/tests/fixtures/app-key-pkcs1.pem");
+/// The installation token the relay last minted, seeded in the account's vault with an expiry far
+/// off, so the runs here mint none.
 const TOKEN: &str = "ghs_synthetic-printed-token";
+/// When the seeded token lapses, Unix seconds: long after any run of this test.
+const FAR_FUTURE: i64 = 4_102_444_800;
 
 struct Shared(Arc<FakeProvider>);
 
@@ -69,17 +69,10 @@ impl ModelSource for Source {
     }
 }
 
-/// A fake GitHub that gives `TOKEN` to whoever asks as the installation.
+/// A fake GitHub API that answers nothing: the token is already in the vault, so a call to it
+/// would be a mistake, and it stays on this machine.
 async fn fake_github() -> String {
-    let app = Router::new().route(
-        "/app/installations/{id}/access_tokens",
-        post(|| async {
-            (
-                StatusCode::CREATED,
-                axum::Json(json!({ "token": TOKEN, "expires_at": "2099-01-01T00:00:00Z" })),
-            )
-        }),
-    );
+    let app = Router::new();
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let base = format!("http://{}", listener.local_addr().unwrap());
     tokio::spawn(async move { axum::serve(listener, app).await });
@@ -227,9 +220,9 @@ async fn github(
             "github",
             "installation",
             json!({
-                "appId": "12345", "installationId": 678, "login": "acme", "apiBase": base,
+                "externalId": "678", "installationId": 678, "login": "acme", "apiBase": base,
             }),
-            Some(&json!({ "privateKey": KEY }).to_string()),
+            Some(&json!({ "token": TOKEN, "expiresAt": FAR_FUTURE }).to_string()),
         ),
         script,
         turns,

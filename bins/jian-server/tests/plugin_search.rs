@@ -144,7 +144,7 @@ async fn a_word_a_plugin_declares_finds_its_tool_in_a_run() {
         (
             "github",
             "installation",
-            json!({ "appId": "1", "installationId": 2, "login": "acme" }),
+            json!({ "externalId": "2", "installationId": 2, "login": "acme" }),
         ),
         ("linear", "workspace", json!({ "externalId": "org1" })),
     ] {

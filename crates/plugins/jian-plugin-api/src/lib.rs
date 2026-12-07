@@ -44,8 +44,8 @@ mod tool;
 
 pub use account::{AccountId, AccountRef, AgentId, Choice, Scope, ScopedAccount};
 pub use connect::{
-    ConnectContext, ConnectField, ConnectFinish, ConnectHost, ConnectStart, NewAccount,
-    PendingConnect, Started,
+    ConnectContext, ConnectField, ConnectFinish, ConnectHost, ConnectMode, ConnectStart,
+    NewAccount, PendingConnect, Started,
 };
 pub use error::{HostError, PluginError, ToolError};
 pub use host::{

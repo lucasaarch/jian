@@ -130,6 +130,7 @@ fn start_of(settings: Value) -> ConnectStart {
         account_ref: REF.to_owned(),
         name: "wiki".to_owned(),
         return_to: REDIRECT.to_owned(),
+        callback_url: REDIRECT.to_owned(),
         settings,
     }
 }

@@ -7,7 +7,7 @@ mod support;
 use jian_plugin_api::{ActionRequest, AgentId, ItemInfo, ItemRef, Plugin};
 use jian_plugin_github::GithubPlugin;
 use serde_json::json;
-use support::{KEY_PKCS1, TestHost, account, context, serve};
+use support::{TestHost, account, context, serve};
 
 fn item(kind: &str, id: &str) -> ItemRef {
     ItemRef {
@@ -36,7 +36,7 @@ fn the_plugin_declares_one_action_that_needs_an_agent() {
 
 #[tokio::test]
 async fn an_action_without_its_agent_or_of_another_kind_is_refused() {
-    let host = TestHost::with_key("unused");
+    let host = TestHost::new();
     let account = account("Acme", "acme", "http://unused.invalid");
     let ctx = context(&host, &account);
     GithubPlugin
@@ -53,7 +53,7 @@ async fn an_action_without_its_agent_or_of_another_kind_is_refused() {
 
 #[tokio::test]
 async fn an_item_is_named_from_ids_alone_and_only_on_the_installations_owner() {
-    let host = TestHost::with_key("unused");
+    let host = TestHost::new();
     let account = account("Acme", "acme", "https://api.github.com");
     let ctx = context(&host, &account);
     let info = GithubPlugin
@@ -99,7 +99,7 @@ async fn a_review_is_asked_once_per_head_commit_and_never_with_the_pull_requests
         200,
         json!({ "state": "closed", "head": { "sha": "a1b2c3d4e5f6" } }),
     );
-    let host = TestHost::with_key(KEY_PKCS1);
+    let host = TestHost::new();
     let account = account("Acme", "acme", &base);
     let ctx = context(&host, &account);
     let ask = |number| review(number, Some("agt_rev"));
@@ -136,7 +136,7 @@ async fn a_review_that_cannot_be_delivered_gives_its_claim_back() {
         200,
         json!({ "state": "open", "head": { "sha": "a1b2c3d4e5f6" } }),
     );
-    let host = TestHost::with_key(KEY_PKCS1);
+    let host = TestHost::new();
     let account = account("Acme", "acme", &base);
     let ctx = context(&host, &account);
     *host.failing_kind.lock().unwrap() = Some("review_requested".to_owned());

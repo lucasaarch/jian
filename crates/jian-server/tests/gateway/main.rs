@@ -8,6 +8,7 @@
     reason = "a bare is_empty() assert reads better than assert_eq! against a typed empty array"
 )]
 
+mod account_suspension;
 mod agent_connectors;
 mod artifact_export;
 mod artifact_sharing;
@@ -30,6 +31,7 @@ mod machine_sockets;
 mod machines;
 mod memories;
 mod people;
+mod plugin_callback;
 mod plugin_catalog;
 mod plugin_connect;
 mod plugin_items;

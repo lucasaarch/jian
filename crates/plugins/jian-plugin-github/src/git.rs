@@ -420,8 +420,9 @@ fn credential_env(https: &str, token: &str) -> (BTreeMap<String, String>, Vec<St
         format!("http.{origin}/.extraheader"),
     );
     env.insert("GIT_CONFIG_VALUE_0".to_owned(), header.clone());
-    // A hook of the checkout inherits this process's environment, and with it the token. A
-    // personal token outlives the run and reaches more than this repository, so no hook runs.
+    // A hook of the checkout inherits this process's environment, and with it the token. The
+    // installation token outlives the command and reaches more than this repository, so no hook
+    // runs.
     env.insert("GIT_CONFIG_KEY_1".to_owned(), "core.hooksPath".to_owned());
     env.insert("GIT_CONFIG_VALUE_1".to_owned(), "/dev/null".to_owned());
     // A refused token fails at once instead of waiting on a prompt nobody can answer.

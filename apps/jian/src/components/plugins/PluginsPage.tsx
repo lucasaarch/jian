@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { messageOf } from '../../hooks/threadKeys';
+import { useBrowserConnect } from '../../hooks/useBrowserConnect';
 import { usePluginActions, usePlugins } from '../../hooks/usePlugins';
 import { ConfirmDialog } from '../ConfirmDialog';
 import { Page } from '../Page';
@@ -16,20 +17,23 @@ import { PluginRow, PluginRows } from './PluginRow';
 export function PluginsPage({ gatewayUrl }: { gatewayUrl: string }) {
   const { plugins, accounts } = usePlugins(gatewayUrl);
   const { connect, disconnect } = usePluginActions(gatewayUrl);
+  const browser = useBrowserConnect(gatewayUrl);
   const [query, setQuery] = useState('');
   const [openId, setOpenId] = useState<string | null>(null);
   const [leaving, setLeaving] = useState<string | null>(null);
 
   // Only what turns the plugin on for every agent counts: not an account made for some agents.
-  const accountOf = (id: string) =>
-    accounts.data?.find((one) => one.plugin === id && one.scope.type === 'shared');
+  const accountsOf = (id: string) =>
+    accounts.data?.filter((one) => one.plugin === id && one.scope.type === 'shared') ?? [];
   const needle = query.trim().toLowerCase();
-  // A plugin that is connected some other way (a page of its own) has no fields to ask for here.
+  // A plugin that is connected on a screen of its own (MCP servers) has nothing to ask for here.
   const shown = (plugins.data?.items ?? [])
-    .filter(({ connectFields }) => connectFields.length > 0)
+    .filter(
+      ({ connectMode, connectFields }) => connectMode === 'browser' || connectFields.length > 0,
+    )
     .filter(({ name, description }) => `${name} ${description}`.toLowerCase().includes(needle));
-  const connected = shown.filter(({ id }) => accountOf(id));
-  const available = shown.filter(({ id }) => !accountOf(id));
+  const connected = shown.filter(({ id }) => accountsOf(id).length > 0);
+  const available = shown.filter(({ id }) => accountsOf(id).length === 0);
   const failure = plugins.error ?? accounts.error;
   const opened = plugins.data?.items.find(({ id }) => id === openId);
   const leaver = accounts.data?.find(({ id }) => id === leaving);
@@ -41,9 +45,11 @@ export function PluginsPage({ gatewayUrl }: { gatewayUrl: string }) {
         id={plugin.id}
         name={plugin.name}
         description={plugin.description}
-        connected={Boolean(accountOf(plugin.id))}
+        connected={accountsOf(plugin.id).length > 0}
+        suspended={accountsOf(plugin.id).some(({ state }) => state === 'suspended')}
         onOpen={() => {
           connect.reset();
+          browser.cancel();
           setOpenId(plugin.id);
         }}
       />
@@ -74,16 +80,30 @@ export function PluginsPage({ gatewayUrl }: { gatewayUrl: string }) {
         <PluginDialog
           open
           plugin={opened}
-          account={accountOf(opened.id)}
-          busy={connect.isPending}
-          error={connect.error}
-          onConnect={(settings) => connect.mutate({ plugin: opened, settings })}
+          accounts={accountsOf(opened.id)}
+          fields={{
+            busy: connect.isPending,
+            error: connect.error,
+            onConnect: (settings) => connect.mutate({ plugin: opened, settings }),
+          }}
+          browser={{
+            phase: browser.phase(opened.id),
+            ready: browser.ready,
+            starting: browser.starting,
+            error: browser.error,
+            onStart: () => browser.start(opened),
+            onReopen: browser.reopen,
+            onCancel: browser.cancel,
+          }}
           onDisconnect={(account) => {
             setOpenId(null);
             setLeaving(account.id);
           }}
           onOpenChange={(open) => {
-            if (!open) setOpenId(null);
+            if (open) return;
+            // Closed, it waits no more; the account still shows if the browser finishes.
+            browser.cancel();
+            setOpenId(null);
           }}
         />
       ) : null}

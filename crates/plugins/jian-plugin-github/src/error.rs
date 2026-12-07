@@ -12,7 +12,20 @@ pub enum GithubError {
     /// A tool was called with an input that is not usable.
     #[error("{0}")]
     Input(String),
-    /// GitHub did not give an installation token.
+    /// An account made with a personal access token, before GitHub went through Jian's App. It has
+    /// no installation to ask the relay for a token for, so only a new connect makes it work.
+    #[error(
+        "this GitHub account was connected with a token, which Jian no longer uses; disconnect it and connect GitHub again"
+    )]
+    TokenAccount,
+    /// The relay no longer has the installation bound to this tenant: the App was uninstalled or
+    /// the binding removed.
+    #[error("the GitHub App is no longer installed for this account; connect GitHub again")]
+    NotInstalled,
+    /// This gateway has no relay, and GitHub's installation tokens only come from it.
+    #[error("GitHub needs the Jian relay, and this gateway has none configured")]
+    NoRelay,
+    /// The relay did not give an installation token.
     #[error("GitHub did not give an installation token: {0}")]
     Token(String),
     /// GitHub answered with an error. `message` is GitHub's own words, which carry the real

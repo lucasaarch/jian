@@ -94,7 +94,13 @@ choose to run your own.
   chosen for each is kept.
 - A **plugin** gives every agent of the workspace the tools of one service, once the owner has
   connected it under Plugins in the sidebar. The first is GitHub: repositories, issues and pull
-  requests, connected with a personal access token that is kept in the vault and never shown again.
+  requests, connected through Jian's GitHub App. Connect opens GitHub in the owner's browser, where
+  the owner installs the App on an account or organization and picks its repositories; each
+  installation becomes one account named after that login. Jian gets a short-lived installation
+  token on each call and never shows it. An installation suspended on GitHub gives no agent its tools
+  until it is resumed there, and uninstalling the App on GitHub removes the account. A GitHub
+  account an older Jian connected with a personal access token no longer works: the owner
+  disconnects it and connects GitHub again.
   A plugin belongs to the workspace, so no agent switches it on or off, which is the difference from
   an MCP server; disconnecting it takes its tools from every agent. A plugin is not a skill. Say an
   agent has GitHub only when its tools are among the ones in the run.

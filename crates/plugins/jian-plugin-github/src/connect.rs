@@ -1,111 +1,202 @@
-//! Connecting with a personal access token through the gateway's generic connect flow.
+//! Connecting GitHub through Jian's one GitHub App, which the Jian relay holds.
 //!
-//! [`start`] asks GitHub whose the token is before anything is kept, so a wrong or expired token
-//! is told to the person who pasted it. What it learns waits as the pending connect, the token
-//! sealed as its one secret; [`finish`] makes the account from it, named after the login GitHub
-//! gave. Nothing leaves the gateway to the person's browser: the address `start` answers with is
-//! where they already are.
+//! [`start`] makes a PKCE verifier, keeps it in the pending connect and asks the relay
+//! (`/v1/connect/github/start`) where to send the person: the App's install page, carrying the
+//! relay's signed state. The person installs the App (or picks an installation they already
+//! have); GitHub returns them to the relay, which proves they can see that installation and sends
+//! the browser to the gateway's `callback_url` with a one-time `?handle=…`. [`finish`] swaps the
+//! handle and the verifier at the relay (`/v1/connect/github/exchange`) for the installation it
+//! bound and makes the account, named after the user or organization it is on.
+//!
+//! Nothing secret comes back: the relay mints installation tokens on request (see
+//! [`crate::token`]), so the account starts with an empty vault document and no key.
 
+use base64::Engine as _;
+use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use jian_plugin_api::{
-    ConnectContext, ConnectField, ConnectFinish, ConnectStart, HostError, NewAccount,
-    PendingConnect, PluginError, Started,
+    AccountRef, ConnectContext, ConnectFinish, ConnectStart, HostError, NewAccount, PendingConnect,
+    PluginError, RelayCall, Secret, Started,
 };
-use serde::Deserialize;
+use jian_protocol::relay::connect::{
+    ConnectExchangeBody, ConnectStartAnswer, ConnectStartBody, Exchanged,
+};
+use jian_protocol::relay::{ProviderId, RefusalCode, connect_exchange_path, connect_start_path};
+use ring::digest::{SHA256, digest};
+use ring::rand::{SecureRandom as _, SystemRandom};
 use serde_json::json;
 
-use crate::KIND_TOKEN;
-use crate::account::{build_token, login_of, whoami};
+use crate::config::{Config, Credentials};
+use crate::token::is_code;
+use crate::{GITHUB_ID, KIND_INSTALLATION};
 
-/// What the person fills in.
-#[derive(Default, Deserialize)]
-#[serde(rename_all = "camelCase", default)]
-struct Settings {
-    token: String,
-    api_base: Option<String>,
-}
+/// Random bytes in a verifier: 32 make 43 URL-safe characters, the least RFC 7636 allows.
+const VERIFIER_BYTES: usize = 32;
 
 fn refused(why: impl std::fmt::Display) -> PluginError {
     PluginError::Host(HostError::Refused(why.to_string()))
 }
 
-/// Where a person makes a token: a fine-grained one with read and write on the repositories an
-/// agent may touch.
-const TOKENS_URL: &str = "https://github.com/settings/personal-access-tokens/new";
-
-/// What a person fills in to connect.
-pub(crate) fn fields() -> Vec<ConnectField> {
-    vec![ConnectField {
-        key: "token",
-        label: "Personal access token",
-        secret: true,
-        optional: false,
-        help: "Make one with access to the repositories agents may use. It is kept in the vault and never shown again.",
-        help_url: Some(TOKENS_URL),
-    }]
+fn provider() -> Result<ProviderId, PluginError> {
+    ProviderId::try_from(GITHUB_ID).map_err(|_| refused("the plugin's id is not a relay provider"))
 }
 
-/// Checks the token with GitHub and keeps what the finish needs.
+/// A fresh PKCE verifier and its S256 challenge.
+fn pkce() -> Result<(String, String), PluginError> {
+    let mut bytes = [0_u8; VERIFIER_BYTES];
+    SystemRandom::new().fill(&mut bytes).map_err(|_| {
+        PluginError::Host(HostError::Failed("no randomness for the sign-in".into()))
+    })?;
+    let verifier = URL_SAFE_NO_PAD.encode(bytes);
+    let challenge = URL_SAFE_NO_PAD.encode(digest(&SHA256, verifier.as_bytes()));
+    Ok((verifier, challenge))
+}
+
+/// A relay failure in words the person connecting can act on. The relay's code decides; its
+/// message is kept for a code this plugin has nothing better to say about.
+fn relay_failure(error: PluginError) -> PluginError {
+    let PluginError::Host(host) = error else {
+        return error;
+    };
+    match host {
+        HostError::RelayNotConfigured => {
+            refused("connecting GitHub needs the Jian relay, and this gateway has none configured")
+        }
+        HostError::RelayRefused { code, message } => {
+            let words = if is_code(&code, RefusalCode::HandleExpired) {
+                "the GitHub install took too long or was already finished; connect GitHub again"
+            } else if is_code(&code, RefusalCode::AccessNotProven) {
+                "GitHub did not show that you can see this installation; install the App on an account you manage and connect again"
+            } else if is_code(&code, RefusalCode::InvalidReturnTo) {
+                "the Jian relay does not accept this gateway's address to come back to; check the gateway's public URL"
+            } else if is_code(&code, RefusalCode::UnknownProvider) {
+                "the Jian relay has no GitHub App set up"
+            } else {
+                return refused(message);
+            };
+            refused(words)
+        }
+        other => PluginError::Host(other),
+    }
+}
+
+/// Asks the relay for the App's install page and keeps the verifier for [`finish`].
 ///
 /// # Errors
 ///
-/// A refusal in words for the person, with no token in it.
+/// A refusal in words for the person: no relay, or the relay refused the return address.
 pub(crate) async fn start(
     ctx: &ConnectContext<'_>,
     request: ConnectStart,
 ) -> Result<Started, PluginError> {
-    let settings: Settings = serde_json::from_value(request.settings)
-        .map_err(|_| refused("the settings are not a token's"))?;
-    let token = settings.token.trim();
-    if token.is_empty() {
-        return Err(refused("paste the token"));
-    }
-    let api_base = settings
-        .api_base
-        .as_deref()
-        .map(str::trim)
-        .filter(|base| !base.is_empty());
-    let asked = whoami(token, api_base).map_err(refused)?;
+    let (verifier, challenge) = pkce()?;
+    let body = ConnectStartBody {
+        // The host writes its own tenant here, so a plugin cannot bind for another.
+        tenant: String::new(),
+        account_ref: request.account_ref.clone(),
+        code_challenge: challenge,
+        // The relay sends the browser back to the gateway's callback, which finishes the connect
+        // itself and shows a page saying how it went; the screen that started it sees the account
+        // appear. Nothing sends the person on to `request.return_to`.
+        return_to: request.callback_url,
+        params: None,
+    };
+    let body =
+        serde_json::to_value(body).map_err(|_| refused("the sign-in could not be written"))?;
     let answer = ctx
-        .http(asked)
+        .relay(RelayCall {
+            path: connect_start_path(&provider()?),
+            body,
+        })
         .await
-        .map_err(|error| refused(format!("could not reach GitHub: {error}")))?;
-    let login = login_of(answer.status, &answer.body).map_err(refused)?;
-    let (config, secret) = build_token(&login, token, api_base).map_err(refused)?;
+        .map_err(relay_failure)?;
+    let answer: ConnectStartAnswer = serde_json::from_value(answer)
+        .map_err(|_| refused("the Jian relay did not say where to install GitHub"))?;
     ctx.remember(PendingConnect {
         account_ref: request.account_ref,
-        verifier: Some(secret),
-        return_to: request.return_to.clone(),
-        data: json!({ "login": login, "config": config }),
+        verifier: Some(Secret::new(verifier)),
+        // Kept because a pending connect has one, not because anything reads it here: the
+        // callback answers a page of its own and redirects nowhere.
+        return_to: request.return_to,
+        data: json!({}),
     })
     .await?;
     Ok(Started {
-        open_url: request.return_to,
+        open_url: answer.authorize_url,
     })
 }
 
-/// Makes the account the start checked.
+/// Swaps the relay's handle for the installation it bound and makes its account.
 ///
 /// # Errors
 ///
-/// A refusal when the connect was not started here or was already used, or when an account on
-/// that login exists.
+/// A refusal when the connect was not started here or was already used, when the browser came
+/// back without a handle, when the relay refuses the exchange, or when an account with that name
+/// exists (one installation of the App per user or organization, so a second one is the same).
 pub(crate) async fn finish(
     ctx: &ConnectContext<'_>,
     request: ConnectFinish,
-) -> Result<jian_plugin_api::AccountRef, PluginError> {
+) -> Result<AccountRef, PluginError> {
     let pending = ctx
         .recall(&request.account_ref)
         .await?
         .ok_or_else(|| refused("this connect was not started here, or was already used"))?;
-    let login = pending.data["login"]
-        .as_str()
-        .ok_or_else(|| refused("this connect has no login"))?
-        .to_owned();
+    let verifier = pending
+        .verifier
+        .ok_or_else(|| refused("this connect has no sign-in to finish"))?;
+    let handle = request
+        .handle
+        .filter(|handle| !handle.trim().is_empty())
+        .ok_or_else(|| {
+            refused("GitHub did not come back with an installation; connect GitHub again")
+        })?;
+    let body = ConnectExchangeBody {
+        handle,
+        code_verifier: verifier.expose().to_owned(),
+        params: None,
+    };
+    let body =
+        serde_json::to_value(body).map_err(|_| refused("the sign-in could not be written"))?;
+    let answer = ctx
+        .relay(RelayCall {
+            path: connect_exchange_path(&provider()?),
+            body,
+        })
+        .await
+        .map_err(relay_failure)?;
+    let exchanged: Exchanged = serde_json::from_value(answer)
+        .map_err(|_| refused("the Jian relay's answer names no GitHub installation"))?;
+    let external = exchanged.external;
+    let installation_id: u64 = external
+        .id
+        .parse()
+        .map_err(|_| refused("the Jian relay's answer names no GitHub installation"))?;
+    let login = external
+        .label
+        .or_else(|| external.data["accountLogin"].as_str().map(str::to_owned))
+        .ok_or_else(|| refused("GitHub did not say which account the App is installed on"))?;
+    let config = Config::for_installation(
+        installation_id,
+        &login,
+        external.data["accountType"].as_str(),
+    )
+    .map_err(refused)?;
+    // An empty document, so the first token has a vault row to be written under the lock.
+    let secret = Credentials::default().seal().map_err(refused)?;
+    let name = config["login"].as_str().unwrap_or(&login).to_owned();
+    // Always an installation: a connect never makes an account of the legacy token kind.
     ctx.create_account(NewAccount {
-        name: login,
-        kind: KIND_TOKEN.to_owned(),
-        config: pending.data["config"].clone(),
-        secret: pending.verifier,
+        name: name.clone(),
+        kind: KIND_INSTALLATION.to_owned(),
+        config,
+        secret: Some(secret),
     })
     .await
+    .map_err(|error| match error {
+        // The binding the exchange made stays: the account already there may be this very
+        // installation, and unbinding it would cut that account off.
+        PluginError::Host(HostError::NameTaken) => refused(format!(
+            "a GitHub account named {name} is already connected; disconnect it first to connect it again"
+        )),
+        other => other,
+    })
 }
