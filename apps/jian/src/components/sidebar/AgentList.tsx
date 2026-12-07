@@ -52,7 +52,7 @@ export function AgentList({
   return (
     <nav
       aria-label="Agents"
-      className="under-toolbar grid flex-1 grid-cols-1 content-start gap-1 overflow-y-auto overscroll-none px-2 pb-2 select-none [--under-toolbar:0.5rem]"
+      className="under-toolbar grid flex-1 grid-cols-1 content-start gap-px overflow-y-auto overscroll-none px-2 pb-2 select-none"
     >
       <SectionHeading action="New agent" onAction={onCreate}>
         Agents
@@ -132,7 +132,7 @@ function AgentEntry({
           : 'Working…';
 
   return (
-    <div className="grid min-w-0 grid-cols-1 gap-0.5">
+    <div className="grid min-w-0 grid-cols-1 gap-px">
       {/* The row is what is pointed at, and not one of the two buttons in it. */}
       <div
         className={`group/agent relative rounded-xl transition-colors hover:bg-glass-hover has-aria-[current=page]:bg-glass-press`}
@@ -167,7 +167,7 @@ function AgentEntry({
         </button>
       </div>
       {works.length > 0 ? (
-        <ul aria-label={`What ${agent.name} works on`} className="grid grid-cols-1 gap-0.5 pl-9">
+        <ul aria-label={`What ${agent.name} works on`} className="grid grid-cols-1 gap-px pl-9">
           {works.map((work) => (
             <li key={work.thread.id} className="min-w-0">
               <WorkEntry

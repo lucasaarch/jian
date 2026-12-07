@@ -3,10 +3,8 @@ import { Pages } from '../shell/Pages';
 import { Sidebar, ToolbarItem } from '../shell/slots';
 import { GeneralPage } from './GeneralPage';
 import { MachinesPage } from './MachinesPage';
-import { McpPage } from './McpPage';
 import { ProvidersPage } from './ProvidersPage';
 import { SettingsNav } from './SettingsNav';
-import { SkillsPage } from './SkillsPage';
 
 /** One of the pages of the app's own settings. */
 export const SettingsContent = ({
@@ -21,10 +19,6 @@ export const SettingsContent = ({
 }) =>
   page === 'providers' ? (
     <ProvidersPage gatewayUrl={gatewayUrl} />
-  ) : page === 'skills' ? (
-    <SkillsPage gatewayUrl={gatewayUrl} />
-  ) : page === 'mcp' ? (
-    <McpPage gatewayUrl={gatewayUrl} />
   ) : page === 'machines' ? (
     <MachinesPage gatewayUrl={gatewayUrl} thisMachineId={thisMachineId} />
   ) : (

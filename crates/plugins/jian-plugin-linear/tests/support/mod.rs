@@ -17,8 +17,8 @@ use base64::Engine as _;
 use futures_util::future::BoxFuture;
 use jian_plugin_api::{
     AccountContext, AccountId, AccountRef, AgentEvent, ConnectContext, ConnectHost, HostError,
-    HttpRequest, HttpResponse, NewAccount, PendingConnect, Permission, PluginHost, Secret,
-    SecretChange,
+    HttpRequest, HttpResponse, NewAccount, PendingConnect, Permission, PluginHost, RelayCall,
+    Secret, SecretChange,
 };
 use serde_json::{Value, json};
 use sha2::Digest as _;
@@ -29,6 +29,7 @@ pub const PERMISSIONS: &[Permission] = &[
     Permission::Http,
     Permission::Events,
     Permission::Accounts,
+    Permission::Relay,
 ];
 
 /// A canned GraphQL answer: status, extra headers, body.
@@ -151,8 +152,47 @@ pub async fn serve() -> (Arc<Fake>, String) {
     (fake, base)
 }
 
+/// A real relay as the gateway reaches it: its address, the relay key, and the tenant the
+/// gateway writes into every call that names one, whatever the plugin put there.
+pub struct RelayLine {
+    pub base: String,
+    pub key: String,
+    pub tenant: String,
+}
+
+impl RelayLine {
+    async fn call(&self, call: RelayCall) -> Result<Value, HostError> {
+        let mut body = call.body;
+        if ["/start", "/unbind", "/access"]
+            .iter()
+            .any(|end| call.path.ends_with(end))
+        {
+            body["tenant"] = json!(self.tenant);
+        }
+        let response = reqwest::Client::new()
+            .post(format!("{}{}", self.base, call.path))
+            .bearer_auth(&self.key)
+            .json(&body)
+            .send()
+            .await
+            .map_err(|error| HostError::Failed(error.without_url().to_string()))?;
+        let status = response.status();
+        let answer: Value = response.json().await.unwrap_or(Value::Null);
+        if status.is_success() {
+            Ok(answer)
+        } else {
+            Err(HostError::RelayRefused {
+                code: answer["code"].as_str().unwrap_or_default().to_owned(),
+                message: answer["message"].as_str().unwrap_or_default().to_owned(),
+            })
+        }
+    }
+}
+
 pub struct TestHost {
     pub secret: Mutex<Option<String>>,
+    /// The relay, when the test runs one.
+    pub relay: Option<RelayLine>,
     pub client: reqwest::Client,
     /// Held while a secret is being changed, as the vault holds its row.
     pub lock: tokio::sync::Mutex<()>,
@@ -164,6 +204,7 @@ impl TestHost {
         drop(rustls::crypto::ring::default_provider().install_default());
         Self {
             secret: Mutex::new(Some(secret.to_string())),
+            relay: None,
             client: reqwest::Client::new(),
             lock: tokio::sync::Mutex::new(()),
             events: Mutex::default(),
@@ -274,6 +315,15 @@ impl PluginHost for TestHost {
     fn release_claim<'a>(&'a self, _account: &'a AccountId, _key: &'a str) -> BoxFuture<'a, ()> {
         Box::pin(async {})
     }
+
+    fn relay(&self, call: RelayCall) -> BoxFuture<'_, Result<Value, HostError>> {
+        Box::pin(async move {
+            match &self.relay {
+                Some(line) => line.call(call).await,
+                None => Err(HostError::RelayNotConfigured),
+            }
+        })
+    }
 }
 
 pub fn account(name: &str, base: &str, actor_app: bool) -> AccountRef {
@@ -349,6 +399,10 @@ impl ConnectHost for Gateway {
 
     fn http(&self, request: HttpRequest) -> BoxFuture<'_, Result<HttpResponse, HostError>> {
         PluginHost::http(&self.host, request)
+    }
+
+    fn relay(&self, call: RelayCall) -> BoxFuture<'_, Result<Value, HostError>> {
+        PluginHost::relay(&self.host, call)
     }
 
     fn account<'a>(

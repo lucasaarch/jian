@@ -2,6 +2,7 @@ import { Menu } from '@base-ui/react/menu';
 import { Ellipsis, type LucideIcon } from 'lucide-react';
 import { Fragment } from 'react';
 import { popupOption, popupSurface } from './popup';
+import { Tooltip } from './Tooltip';
 
 export interface MenuAction {
   label: string;
@@ -21,6 +22,7 @@ export function ActionMenu({
   icon: Sign = Ellipsis,
   disabled,
   small = false,
+  tooltip = false,
 }: {
   label: string;
   actions: MenuAction[];
@@ -29,17 +31,22 @@ export function ActionMenu({
   disabled?: boolean;
   /** As big as the buttons of a toolbar, where it stands among them. */
   small?: boolean;
+  /** Names it in the app's tooltip, where a button with only a sign stands on its own. */
+  tooltip?: boolean;
 }) {
+  const trigger = (
+    <Menu.Trigger
+      aria-label={label}
+      title={tooltip ? undefined : label}
+      disabled={disabled}
+      className={`grid ${small ? 'size-7' : 'size-8'} shrink-0 cursor-default place-items-center rounded-full text-muted outline-none transition-colors hover:bg-glass-hover hover:text-ink focus-visible:outline-2 focus-visible:outline-accent data-popup-open:bg-glass-press data-popup-open:text-ink data-disabled:opacity-45`}
+    >
+      <Sign size={16} strokeWidth={Sign === Ellipsis ? 2 : 1.5} aria-hidden="true" />
+    </Menu.Trigger>
+  );
   return (
     <Menu.Root>
-      <Menu.Trigger
-        aria-label={label}
-        title={label}
-        disabled={disabled}
-        className={`grid ${small ? 'size-7' : 'size-8'} shrink-0 cursor-default place-items-center rounded-full text-muted outline-none transition-colors hover:bg-glass-hover hover:text-ink focus-visible:outline-2 focus-visible:outline-accent data-popup-open:bg-glass-press data-popup-open:text-ink data-disabled:opacity-45`}
-      >
-        <Sign size={16} strokeWidth={Sign === Ellipsis ? 2 : 1.5} aria-hidden="true" />
-      </Menu.Trigger>
+      {tooltip ? <Tooltip label={label}>{trigger}</Tooltip> : trigger}
       <Menu.Portal>
         <Menu.Positioner side="bottom" align="end" sideOffset={6} className="z-50">
           <Menu.Popup className={`${popupSurface} min-w-44 p-1.5`}>

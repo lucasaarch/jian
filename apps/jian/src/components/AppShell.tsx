@@ -1,5 +1,5 @@
 import type { AgentSummary } from '@jian/protocol';
-import { type LucideIcon, Plug, Settings2, Shapes } from 'lucide-react';
+import { House, Settings2, Shapes } from 'lucide-react';
 import { useEffect, useEffectEvent, useState } from 'react';
 import { useHostRuns } from '../hooks/useHostRuns';
 import { useNavigation } from '../hooks/useNavigation';
@@ -13,19 +13,23 @@ import { Button } from './Button';
 import { ConversationBrowser } from './browser/ConversationBrowser';
 import { AgentHome } from './chat/AgentHome';
 import { GroupConversation } from './chat/GroupConversation';
+import { LayoutGridPlus } from './LayoutGridPlus';
 import { PluginsPage } from './plugins/PluginsPage';
-import { AgentMcpPage } from './settings/AgentMcpPage';
 import { AgentPage, type AgentPart } from './settings/AgentPage';
+import { AgentPluginsPage } from './settings/AgentPluginsPage';
 import { AgentSkillsPage } from './settings/AgentSkillsPage';
 import { MemoriesPage } from './settings/MemoriesPage';
 import { SchedulesPage } from './settings/SchedulesPage';
 import { SettingsContent } from './settings/Settings';
 import { SettingsNav } from './settings/SettingsNav';
+import { SkillsPage } from './settings/SkillsPage';
 import { HistoryButtons } from './shell/HistoryButtons';
 import { Pages } from './shell/Pages';
+import { RailButton } from './shell/RailButton';
 import { Shell } from './shell/Shell';
-import { Sidebar, ToolbarItem } from './shell/slots';
+import { Rail, Sidebar, ToolbarItem } from './shell/slots';
 import { AgentList } from './sidebar/AgentList';
+import { CustomizeNav } from './sidebar/CustomizeNav';
 
 export function AppShell({
   gatewayUrl,
@@ -51,7 +55,9 @@ export function AppShell({
   const { root, agentId, part, folderId, page } = whereOf(navigation.place);
   const settingsOpen = root === 'settings';
   const artifactsOpen = root === 'artifacts';
-  const pluginsOpen = root === 'plugins';
+  const skillsOpen = root === 'skills';
+  // Plugins and skills are the two pages of Customize.
+  const pluginsOpen = root === 'plugins' || skillsOpen;
   const groupId = root === 'group' ? part : undefined;
   const create = () => onCreateAgent(navigation.place);
   const configure = (id: string, to?: AgentPart) =>
@@ -112,7 +118,15 @@ export function AppShell({
           thisMachineId={thisMachineId}
         />
       );
-    if (pluginsOpen) return <PluginsPage gatewayUrl={gatewayUrl} />;
+    if (skillsOpen) return <SkillsPage gatewayUrl={gatewayUrl} />;
+    if (pluginsOpen)
+      return (
+        <PluginsPage
+          gatewayUrl={gatewayUrl}
+          plugin={part}
+          onOpenPlugin={(id) => navigation.go(id ? `plugins/${id}` : 'plugins')}
+        />
+      );
     if (artifactsOpen && part)
       return (
         <ArtifactStage
@@ -158,9 +172,10 @@ export function AppShell({
       const about = { gatewayUrl, agent: selected, onBack: () => configure(selected.id) };
       if (page === 'memories') return <MemoriesPage {...about} />;
       if (page === 'schedules') return <SchedulesPage {...about} />;
-      if (page === 'mcp') return <AgentMcpPage {...about} />;
+      if (page === 'plugins')
+        return <AgentPluginsPage {...about} onManage={() => navigation.go('plugins')} />;
       if (page === 'skills')
-        return <AgentSkillsPage {...about} onManage={() => navigation.go('settings/skills')} />;
+        return <AgentSkillsPage {...about} onManage={() => navigation.go('skills')} />;
       return (
         <AgentPage
           gatewayUrl={gatewayUrl}
@@ -187,55 +202,64 @@ export function AppShell({
       <ToolbarItem placement="navigation">
         <HistoryButtons navigation={navigation} />
       </ToolbarItem>
+      <Rail>
+        <RailButton
+          icon={House}
+          label="Agents"
+          current={!artifactsOpen && !pluginsOpen && !settingsOpen}
+          onClick={() => navigation.go(selected?.id ?? agents[0]?.id ?? '')}
+        />
+        <RailButton
+          icon={Shapes}
+          label="Artifacts"
+          current={artifactsOpen}
+          onClick={() => navigation.go('artifacts')}
+        />
+        <RailButton
+          icon={LayoutGridPlus}
+          label="Customize"
+          current={pluginsOpen}
+          onClick={() => navigation.go('plugins')}
+        />
+        <div className="mt-auto">
+          <RailButton
+            icon={Settings2}
+            label="Settings"
+            shortcut={mac ? '⌘,' : 'Ctrl+,'}
+            current={settingsOpen}
+            onClick={() => navigation.go('settings/general')}
+          />
+        </div>
+      </Rail>
       <Sidebar>
-        <Pages
-          place={
-            settingsOpen
-              ? { view: 'settings', depth: 2, order: 0 }
-              : { view: 'agents', depth: 1, order: 0 }
-          }
-        >
+        <Pages place={{ view: settingsOpen ? 'settings' : pluginsOpen ? 'customize' : 'agents' }}>
           {settingsOpen ? (
             <SettingsNav
               page={part ?? 'general'}
               onGo={(page) => navigation.go(`settings/${page}`)}
               onBack={() => navigation.go(before)}
             />
+          ) : pluginsOpen ? (
+            <CustomizeNav
+              gatewayUrl={gatewayUrl}
+              page={skillsOpen ? 'skills' : 'plugins'}
+              pluginId={part}
+              onGo={navigation.go}
+            />
           ) : (
-            <>
-              <AgentList
-                gatewayUrl={gatewayUrl}
-                agents={agents}
-                selectedId={selected?.id}
-                openThreadId={openThreadId}
-                configuring={configuring}
-                openGroupId={groupId}
-                onSelect={(id, threadId) => navigation.go(threadId ? `${id}/${threadId}` : id)}
-                onConfigure={configure}
-                onCreate={create}
-                onOpenGroup={(id) => navigation.go(`group/${id}`)}
-                onGroupClosed={() => navigation.go(agents[0]?.id ?? '')}
-              />
-              <div className="grid grid-cols-1 gap-1 p-2">
-                <Entry
-                  icon={Shapes}
-                  current={artifactsOpen}
-                  onClick={() => navigation.go('artifacts')}
-                >
-                  Artifacts
-                </Entry>
-                <Entry icon={Plug} current={pluginsOpen} onClick={() => navigation.go('plugins')}>
-                  Plugins
-                </Entry>
-                <Entry
-                  icon={Settings2}
-                  title={mac ? 'Settings (⌘,)' : 'Settings (Ctrl+,)'}
-                  onClick={() => navigation.go('settings/general')}
-                >
-                  Settings
-                </Entry>
-              </div>
-            </>
+            <AgentList
+              gatewayUrl={gatewayUrl}
+              agents={agents}
+              selectedId={selected?.id}
+              openThreadId={openThreadId}
+              configuring={configuring}
+              openGroupId={groupId}
+              onSelect={(id, threadId) => navigation.go(threadId ? `${id}/${threadId}` : id)}
+              onConfigure={configure}
+              onCreate={create}
+              onOpenGroup={(id) => navigation.go(`group/${id}`)}
+              onGroupClosed={() => navigation.go(agents[0]?.id ?? '')}
+            />
           )}
         </Pages>
       </Sidebar>
@@ -252,35 +276,5 @@ export function AppShell({
       ) : null}
       <Pages place={place}>{content()}</Pages>
     </Shell>
-  );
-}
-
-/** One of the app's own places, under the agents. */
-function Entry({
-  icon: Icon,
-  title,
-  current = false,
-  onClick,
-  children,
-}: {
-  icon: LucideIcon;
-  title?: string;
-  current?: boolean;
-  onClick: () => void;
-  children: string;
-}) {
-  return (
-    <button
-      type="button"
-      title={title}
-      aria-current={current ? 'page' : undefined}
-      onClick={onClick}
-      className="flex h-10 w-full items-center gap-2.5 rounded-xl px-2 text-sm text-muted transition-colors select-none hover:bg-glass-hover hover:text-ink focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent aria-[current=page]:bg-glass-press aria-[current=page]:text-ink"
-    >
-      <span className="grid w-7 shrink-0 place-items-center">
-        <Icon size={16} strokeWidth={1.75} aria-hidden="true" />
-      </span>
-      {children}
-    </button>
   );
 }

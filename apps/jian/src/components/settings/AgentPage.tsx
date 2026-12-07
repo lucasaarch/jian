@@ -16,7 +16,7 @@ import { ChannelsGroup } from './ChannelsGroup';
 import { Group, Row, RowLink } from './parts';
 
 /** Pages of an agent's settings that are their own. */
-export type AgentPart = 'memories' | 'skills' | 'mcp' | 'schedules';
+export type AgentPart = 'memories' | 'skills' | 'plugins' | 'schedules';
 
 /** Everything about one agent that the person may change. */
 export function AgentPage({
@@ -44,7 +44,11 @@ export function AgentPage({
           note="What it may read when a task calls for it."
           onGo={() => onGo('skills')}
         />
-        <RowLink title="MCP" note="Servers that give it more tools." onGo={() => onGo('mcp')} />
+        <RowLink
+          title="Plugins"
+          note="What it can use, and which of their tools."
+          onGo={() => onGo('plugins')}
+        />
         <RowLink
           title="Schedules"
           note="What it does at its time."

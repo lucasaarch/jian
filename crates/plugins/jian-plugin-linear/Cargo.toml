@@ -7,14 +7,14 @@ license.workspace = true
 [features]
 # The relay's side of Linear (`relay::LinearRelay`), for the relay binary only: a gateway never
 # turns it on.
-relay = ["dep:jian-protocol", "dep:jian-relay", "dep:ring"]
+relay = ["dep:jian-relay", "dep:ring"]
 
 [dependencies]
 base64.workspace = true
 futures-util.workspace = true
 getrandom.workspace = true
 jian-plugin-api.workspace = true
-jian-protocol = { workspace = true, optional = true }
+jian-protocol.workspace = true
 jian-relay = { workspace = true, optional = true }
 ring = { workspace = true, optional = true }
 serde.workspace = true

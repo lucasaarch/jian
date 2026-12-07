@@ -11,9 +11,11 @@ export type ConnectStartRequest = {
 name: string, 
 /**
  * Where the person returns to when the service is done: an address under the gateway's own
- * public URL.
+ * public URL. Left out, the gateway's own callback page, which finishes the connect and tells
+ * the person they can close the tab; the screen then follows it with
+ * `GET /v1/plugins/{plugin}/connect/{accountRef}`.
  */
-returnTo: string, 
+returnTo?: string, 
 /**
  * Which agents reach the account once it is made. Every agent when left out. It is kept
  * with the attempt and applied when the account is created, never after.

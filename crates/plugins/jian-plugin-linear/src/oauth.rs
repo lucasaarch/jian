@@ -1,9 +1,10 @@
 //! The pieces of OAuth 2 with PKCE that the connect flow (`connect`) and every call share, and
 //! the access token that every call asks for.
 //!
-//! Linear has no dynamic client registration: the person makes an OAuth application in Linear
-//! and gives its client id (and secret, optionally) when connecting. Until the relay holds the
-//! application (the relay's own client), the tenant's is the one used.
+//! Linear has no dynamic client registration. An account signs in with Jian's own application,
+//! which the relay holds, or with one the owner made in Linear and gave the client id (and secret,
+//! optionally) of. Whose it was is kept in the vault secret ([`OAuthApp`]), and decides who
+//! renews: the relay for Jian's (only it has the secret), the token endpoint for the owner's.
 //!
 //! # Concurrency
 //!
@@ -18,10 +19,13 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 use base64::Engine as _;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
-use jian_plugin_api::{AccountContext, HttpRequest, HttpResponse, Secret};
-use serde_json::Value;
+use jian_plugin_api::{AccountContext, HostError, HttpRequest, HttpResponse, PluginError, Secret};
+use jian_protocol::relay::token::{RefreshBody, TokenPair};
+use jian_protocol::relay::{ProviderId, token_refresh_path};
+use serde_json::{Value, json};
 
-use crate::config::{Config, Credentials};
+use crate::LINEAR_ID;
+use crate::config::{Config, Credentials, OAuthApp};
 use crate::error::LinearError;
 
 /// A token with less than this left (seconds) is renewed, so one about to lapse does not fail a
@@ -43,6 +47,12 @@ pub fn now() -> i64 {
     SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .map_or(0, |d| i64::try_from(d.as_secs()).unwrap_or(i64::MAX))
+}
+
+/// Linear as the relay names it.
+#[allow(clippy::expect_used, reason = "`linear` is a valid provider id")]
+pub(crate) fn relay_provider() -> ProviderId {
+    ProviderId::try_from(LINEAR_ID).expect("`linear` is a valid provider id")
 }
 
 pub(crate) fn random(bytes: usize) -> Result<String, LinearError> {
@@ -121,6 +131,39 @@ async fn token_request<'a>(
     read_tokens(&response)
 }
 
+/// Renews through the relay, which holds the application's secret. The relay's refusal of the
+/// refresh token reads as Linear's `invalid_grant`, so the account is told to sign in again.
+async fn relay_refresh<'a>(
+    ctx: &'a AccountContext<'a>,
+    refresh_token: &str,
+) -> Result<Tokens, LinearError> {
+    let answer = ctx
+        .relay(jian_plugin_api::RelayCall {
+            path: token_refresh_path(&relay_provider()),
+            body: json!(RefreshBody {
+                refresh_token: refresh_token.to_owned(),
+            }),
+        })
+        .await
+        .map_err(|error| match error {
+            PluginError::Host(HostError::RelayRefused { code, .. })
+                if code == "refresh_invalid" =>
+            {
+                LinearError::Login("invalid_grant".to_owned())
+            }
+            other => LinearError::Transport(other.to_string()),
+        })?;
+    let pair: TokenPair = serde_json::from_value(answer)
+        .map_err(|_| LinearError::Transport("the relay's answer is unreadable".to_owned()))?;
+    Ok(Tokens {
+        access: pair.access_token,
+        refresh: pair.refresh_token,
+        lifetime: pair
+            .expires_at
+            .map_or(DEFAULT_LIFETIME, |end| end.saturating_sub(now())),
+    })
+}
+
 pub(crate) fn apply(credentials: &mut Credentials, tokens: Tokens) {
     credentials.access_token = Some(tokens.access);
     // A response without a new refresh token leaves the old one valid.
@@ -167,19 +210,23 @@ pub async fn bearer<'a>(
             let Some(refresh) = credentials.refresh_token.clone() else {
                 return Err("needs login".to_owned());
             };
-            let client_id = credentials.client_id.clone();
-            let mut form = vec![
-                ("grant_type", "refresh_token"),
-                ("refresh_token", refresh.as_str()),
-                ("client_id", client_id.as_str()),
-            ];
-            let secret = credentials.client_secret.clone();
-            if let Some(secret) = &secret {
-                form.push(("client_secret", secret.as_str()));
+            let tokens = match credentials.app {
+                OAuthApp::Relay => relay_refresh(ctx, &refresh).await,
+                OAuthApp::Own => {
+                    let client_id = credentials.client_id.clone();
+                    let mut form = vec![
+                        ("grant_type", "refresh_token"),
+                        ("refresh_token", refresh.as_str()),
+                        ("client_id", client_id.as_str()),
+                    ];
+                    let secret = credentials.client_secret.clone();
+                    if let Some(secret) = &secret {
+                        form.push(("client_secret", secret.as_str()));
+                    }
+                    token_request(ctx, &config, &form).await
+                }
             }
-            let tokens = token_request(ctx, &config, &form)
-                .await
-                .map_err(|e| e.to_string())?;
+            .map_err(|e| e.to_string())?;
             apply(&mut credentials, tokens);
             credentials.seal().map_err(|e| e.to_string())
         })

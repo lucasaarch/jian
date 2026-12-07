@@ -27,6 +27,8 @@ const TRAFFIC_LIGHTS = 82;
 const EDGE = 12;
 /** The inspector's toolbar stands over a bar of its content, and begins and ends where that does. */
 const INSPECTOR_EDGE = 8;
+/** The rail of global places at the window's left edge. */
+export const RAIL = 52;
 const BUTTON = 28;
 const GAP = 8;
 
@@ -48,12 +50,13 @@ export function Shell({
   const store = useShellStore();
   const root = useRef<HTMLDivElement>(null);
   const [area, setArea] = useState(() => window.innerWidth);
-  const [declared, setDeclared] = useState({ sidebar: 0, inspector: 0 });
+  const [declared, setDeclared] = useState({ sidebar: 0, inspector: 0, rail: 0 });
   // Over the content, the sidebar is opened for a moment: that is not the person's layout.
   const [drawer, setDrawer] = useState(false);
   const sidebarSlots = useColumnSlots();
   const contentSlots = useColumnSlots();
   const inspectorSlots = useColumnSlots();
+  const [rail, setRail] = useState<HTMLElement | null>(null);
   const [navigation, setNavigation] = useState<HTMLElement | null>(null);
   const [navigationWidth, setNavigationWidth] = useState(0);
 
@@ -74,18 +77,19 @@ export function Shell({
     return () => observer.disconnect();
   }, [navigation]);
 
-  const declare = useCallback((column: 'sidebar' | 'inspector') => {
+  const declare = useCallback((column: 'sidebar' | 'inspector' | 'rail') => {
     const count = (by: number) =>
       setDeclared((current) => ({ ...current, [column]: current[column] + by }));
     count(1);
     return () => count(-1);
   }, []);
 
+  const railWidth = declared.rail > 0 ? RAIL : 0;
   const hasSidebar = declared.sidebar > 0;
   const hasInspector = declared.inspector > 0;
   const inspectorShown = hasInspector && store.inspectorOpen;
   const layout = shareOut(
-    area,
+    area - railWidth,
     { shown: hasSidebar && store.sidebarOpen, chosen: store.sidebarWidth },
     { shown: inspectorShown, chosen: store.inspectorWidth },
   );
@@ -141,6 +145,7 @@ export function Shell({
   const value = useMemo<ShellValue>(
     () => ({
       navigation,
+      rail,
       columns: { sidebar: sidebarSlots, content: contentSlots, inspector: inspectorSlots },
       declare,
       sidebar: { declared: hasSidebar, shown: sidebarShown, toggle: toggleSidebar },
@@ -149,6 +154,7 @@ export function Shell({
     }),
     [
       navigation,
+      rail,
       sidebarSlots,
       contentSlots,
       inspectorSlots,
@@ -170,15 +176,33 @@ export function Shell({
     desktop && (platform === 'macos' || platform === 'unknown') ? TRAFFIC_LIGHTS : EDGE;
   const controls =
     desktop && platform !== 'macos' && platform !== 'unknown' ? WINDOW_CONTROLS_WIDTH : EDGE;
+  // Measured from the window's left, where the traffic lights and the navigation are; the columns
+  // begin at the rail's right edge, so their insets give the rail's width back.
   const afterNavigation = lights + navigationWidth;
   const startRoom = afterNavigation + (hasSidebar ? BUTTON + GAP : 0);
-  const sidebarButton = sidebarShown ? layout.sidebar - EDGE - BUTTON : afterNavigation;
+  const sidebarButton = sidebarShown ? railWidth + layout.sidebar - EDGE - BUTTON : afterNavigation;
   const contentEnd = inspectorShown ? EDGE : controls;
-  const contentStart = sidebarTakes > 0 ? EDGE : startRoom;
+  const contentStart = sidebarTakes > 0 ? EDGE : Math.max(EDGE, startRoom - railWidth);
 
   return (
     <ShellContext.Provider value={value}>
       <div ref={root} className="relative flex h-full overflow-hidden">
+        {railWidth > 0 ? (
+          <nav
+            aria-label="Places"
+            className="flex h-full shrink-0 flex-col bg-surface"
+            style={{ width: RAIL }}
+          >
+            {/* Under the traffic lights, and still where the window is dragged by. */}
+            <div data-tauri-drag-region="" className="h-11 shrink-0" />
+            {/* The divider starts under the title bar band, so the band reads as one strip. */}
+            <div
+              ref={setRail}
+              className="flex flex-1 flex-col items-center gap-1 border-r border-glass-edge px-2 pb-3"
+            />
+          </nav>
+        ) : null}
+
         <motion.aside
           aria-label="Sidebar"
           inert={!sidebarShown}
@@ -187,9 +211,10 @@ export function Shell({
           transition={transition}
           style={{
             display: sidebarShown || settling ? undefined : 'none',
+            left: compact ? railWidth : undefined,
             ...atOnce(sidebarShown, layout.sidebar),
           }}
-          className={`h-full shrink-0 overflow-hidden ${compact ? 'absolute inset-y-0 left-0 z-20 shadow-glass' : 'relative'}`}
+          className={`h-full shrink-0 overflow-hidden ${compact ? 'absolute inset-y-0 z-20 shadow-glass' : 'relative'}`}
         >
           {/* As wide as it will be all along: it is uncovered, and does not squeeze. */}
           <div
@@ -199,7 +224,7 @@ export function Shell({
             <ShellColumn
               name="sidebar"
               slots={sidebarSlots}
-              insetStart={afterNavigation}
+              insetStart={Math.max(EDGE, afterNavigation - railWidth)}
               insetEnd={EDGE + BUTTON + GAP}
               transition={transition}
             />
@@ -221,7 +246,8 @@ export function Shell({
           <button
             type="button"
             aria-label="Close sidebar"
-            className="absolute inset-0 z-10 bg-black/30 backdrop-blur-[2px]"
+            className="absolute inset-y-0 right-0 z-10 bg-black/30 backdrop-blur-[2px]"
+            style={{ left: railWidth }}
             onClick={() => setDrawer(false)}
           />
         ) : null}

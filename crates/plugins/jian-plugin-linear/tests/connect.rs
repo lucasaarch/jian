@@ -141,14 +141,23 @@ async fn the_sign_in_proves_pkce_and_the_tokens_stay_in_the_vault() {
 }
 
 #[tokio::test]
-async fn a_start_without_a_client_id_or_a_usable_address_is_refused_and_keeps_nothing() {
+async fn a_start_without_a_relay_or_a_usable_address_is_refused_and_keeps_nothing() {
     let (_, base) = serve().await;
     let gateway = Gateway::new();
     let ctx = gateway.context();
+    // No client id is Jian's own application, which only a relay holds.
     let blank = LinearPlugin
         .connect_start(&ctx, start(&base, json!({ "clientId": " " })))
         .await;
-    assert!(blank.is_err());
+    assert!(
+        matches!(
+            blank,
+            Err(jian_plugin_api::PluginError::Host(
+                jian_plugin_api::HostError::RelayNotConfigured
+            ))
+        ),
+        "{blank:?}"
+    );
     let mut elsewhere = start(&base, app(&json!({})));
     elsewhere.return_to = "ftp://example.test/callback".to_owned();
     assert!(LinearPlugin.connect_start(&ctx, elsewhere).await.is_err());

@@ -2,18 +2,20 @@
 //! the person approves the sign-in, [`finish`] trades the code they come back with for tokens,
 //! asks Linear which workspace it is and makes the account.
 //!
-//! The settings of the start are the OAuth application the tenant made in Linear: `clientId`,
-//! `clientSecret` (optional), and `actorApp`, `apiBase` and `authBase` when they differ from the
-//! defaults. `accountId` instead signs in again to an account that exists, with the application's
-//! settings given again: a token that can no longer be refreshed is mended without making a
-//! second account. Until the relay holds the application (G3.5), the tenant's own is the one
-//! used.
+//! With no `clientId` in the settings the sign-in uses Jian's own Linear application, which the
+//! relay holds (see `relayed`): the owner makes nothing in Linear. With `clientId` (and
+//! `clientSecret`, optional) it uses an application the owner made instead, signed in to from the
+//! gateway directly. Either way `actorApp`, `apiBase` and `authBase` may be set when they differ
+//! from the defaults, and `accountId` signs in again to an account that exists: a token that can no
+//! longer be refreshed is mended without making a second account.
 //!
 //! What is kept between the two calls is the gateway's pending connect. The PKCE verifier and the
 //! client secret are its one sealed secret; the rest, which is no secret, is its data. The
 //! `state` sent to Linear is the reference the gateway minted, and a callback that brings another
 //! one is refused. The client secret goes into the account's vault secret, never into its
 //! settings.
+
+mod relayed;
 
 use base64::Engine as _;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
@@ -27,7 +29,7 @@ use sha2::{Digest, Sha256};
 use url::Url;
 
 use crate::KIND_WORKSPACE;
-use crate::config::{Config, Credentials, DEFAULT_API_BASE, DEFAULT_AUTH_BASE};
+use crate::config::{Config, Credentials, DEFAULT_API_BASE, DEFAULT_AUTH_BASE, OAuthApp};
 use crate::error::LinearError;
 use crate::ids::id as plain_id;
 use crate::oauth::{APP_SCOPES, SCOPES, apply, random, read_tokens, same, token_http};
@@ -54,6 +56,9 @@ struct Kept {
     client_id: String,
     config: Config,
     account_id: Option<String>,
+    /// Whose application the sign-in went through.
+    #[serde(default)]
+    app: OAuthApp,
 }
 
 /// The pending connect's one secret.
@@ -63,11 +68,10 @@ struct Sealed {
     client_secret: Option<String>,
 }
 
-/// What the callback brings.
+/// What Linear's redirect brings besides the `state`.
 #[derive(Deserialize)]
 struct Callback {
     code: String,
-    state: String,
 }
 
 fn refused(why: impl std::fmt::Display) -> PluginError {
@@ -103,8 +107,8 @@ pub(crate) async fn start(
     let settings: Settings = serde_json::from_value(request.settings)
         .map_err(|_| refused("the settings are not a Linear application's"))?;
     let client_id = settings.client_id.trim().to_owned();
-    if client_id.is_empty() || client_id.len() > 200 {
-        return Err(refused("an account needs the OAuth client id"));
+    if client_id.len() > 200 {
+        return Err(refused("the OAuth client id is too long"));
     }
     let redirect = Url::parse(&request.return_to)
         .ok()
@@ -116,6 +120,17 @@ pub(crate) async fn start(
             .await?
             .ok_or_else(|| refused("there is no such Linear account to sign in to"))?;
     }
+    let kept = Kept {
+        name: request.name,
+        client_id,
+        config,
+        account_id: settings.account_id,
+        app: OAuthApp::Own,
+    };
+    if kept.client_id.is_empty() {
+        return relayed::start(ctx, request.account_ref, redirect, kept).await;
+    }
+    let (client_id, config) = (&kept.client_id, &kept.config);
     let verifier = random(32).map_err(refused)?;
     let challenge = URL_SAFE_NO_PAD.encode(Sha256::digest(verifier.as_bytes()));
     let scope = if config.actor_app {
@@ -129,7 +144,7 @@ pub(crate) async fn start(
         let mut query = address.query_pairs_mut();
         query
             .append_pair("response_type", "code")
-            .append_pair("client_id", &client_id)
+            .append_pair("client_id", client_id)
             .append_pair("redirect_uri", redirect.as_str())
             .append_pair("scope", &scope)
             .append_pair("state", &request.account_ref)
@@ -139,12 +154,6 @@ pub(crate) async fn start(
             query.append_pair("actor", "app");
         }
     }
-    let kept = Kept {
-        name: request.name,
-        client_id,
-        config,
-        account_id: settings.account_id,
-    };
     let sealed = serde_json::to_string(&Sealed {
         verifier,
         client_secret: settings.client_secret.filter(|s| !s.is_empty()),
@@ -212,9 +221,8 @@ pub(crate) async fn finish(
         .recall(&request.account_ref)
         .await?
         .ok_or_else(|| refused(NOT_STARTED))?;
-    let callback: Callback = serde_json::from_value(request.params)
-        .map_err(|_| refused("the address the person came back to has no code and state"))?;
-    if !same(&callback.state, &request.account_ref) {
+    let state = request.params["state"].as_str().unwrap_or_default();
+    if !same(state, &request.account_ref) {
         return Err(refused(NOT_STARTED));
     }
     let kept: Kept = serde_json::from_value(pending.data).map_err(|_| refused(NOT_STARTED))?;
@@ -222,6 +230,11 @@ pub(crate) async fn finish(
         .verifier
         .and_then(|secret| serde_json::from_str(secret.expose()).ok())
         .ok_or_else(|| refused(NOT_STARTED))?;
+    if kept.app == OAuthApp::Relay {
+        return relayed::finish(ctx, request.handle, kept, &sealed.verifier).await;
+    }
+    let callback: Callback = serde_json::from_value(request.params)
+        .map_err(|_| refused("the address the person came back to has no code"))?;
     let mut form = vec![
         ("grant_type", "authorization_code"),
         ("code", callback.code.as_str()),
@@ -238,11 +251,23 @@ pub(crate) async fn finish(
         .map_err(|error| refused(LinearError::Transport(error.to_string())))?;
     let tokens = read_tokens(&answer).map_err(refused)?;
     let mut credentials = Credentials {
-        client_id: kept.client_id,
+        client_id: kept.client_id.clone(),
         client_secret: sealed.client_secret,
         ..Credentials::default()
     };
     apply(&mut credentials, tokens);
+    keep(ctx, kept, &credentials, None).await
+}
+
+/// Makes the account with `credentials`, or replaces the secret of the one the sign-in was for.
+/// `workspace_id` is the Linear workspace when the sign-in already learnt it; otherwise Linear is
+/// asked with the new token.
+async fn keep(
+    ctx: &ConnectContext<'_>,
+    kept: Kept,
+    credentials: &Credentials,
+    workspace_id: Option<String>,
+) -> Result<AccountRef, PluginError> {
     let token = credentials.access_token.clone().unwrap_or_default();
     let secret = credentials.seal().map_err(refused)?;
     if let Some(id) = kept.account_id {
@@ -255,7 +280,10 @@ pub(crate) async fn finish(
         return Ok(account);
     }
     let mut config = kept.config;
-    config.external_id = Some(workspace(ctx, &config, &token).await.map_err(refused)?);
+    config.external_id = Some(match workspace_id {
+        Some(id) => id,
+        None => workspace(ctx, &config, &token).await.map_err(refused)?,
+    });
     let config = serde_json::to_value(&config).map_err(|_| refused("the settings are unusable"))?;
     ctx.create_account(NewAccount {
         name: kept.name,

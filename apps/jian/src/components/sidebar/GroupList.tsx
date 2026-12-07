@@ -45,7 +45,7 @@ export function GroupList({
   const group = asking && asking.name !== 'new' ? asking.group : undefined;
 
   return (
-    <section aria-label="Groups" className="grid grid-cols-1 gap-0.5 pt-2">
+    <section aria-label="Groups" className="grid grid-cols-1 gap-px pt-2">
       <SectionHeading action="New group" onAction={() => setAsking({ name: 'new' })}>
         Groups
       </SectionHeading>

@@ -5,19 +5,19 @@ import { Page } from '../Page';
 import { Pages, type Place } from './Pages';
 
 const places: Place[] = [
-  { view: 'Chat', depth: 1, order: 0 },
-  { view: 'Artifacts', depth: 1, order: 5 },
-  { view: 'Landing page', depth: 2, order: 5 },
-  { view: 'Settings', depth: 2, order: 9 },
+  { view: 'Chat' },
+  { view: 'Artifacts' },
+  { view: 'Landing page' },
+  { view: 'Settings' },
 ];
 
 const meta = {
   title: 'Components/Shell/Pages',
   component: Pages,
   parameters: { layout: 'fullscreen' },
-  args: { place: { view: 'Chat', depth: 1, order: 0 }, children: null },
+  args: { place: { view: 'Chat' }, children: null },
   render: function Going() {
-    const [at, setAt] = useState<Place>({ view: 'Chat', depth: 1, order: 0 });
+    const [at, setAt] = useState<Place>({ view: 'Chat' });
     return (
       <div className="flex h-dvh flex-col bg-canvas text-ink">
         <nav className="flex gap-2 p-4 text-sm">
@@ -38,7 +38,7 @@ const meta = {
 export default meta;
 type Story = StoryObj<typeof meta>;
 
-/** The one that leaves is still seen a moment, and is not used any more. */
+/** Changing places shows only the page the person chose. */
 export const FromOneToAnother: Story = {
   play: async ({ canvas }) => {
     for (const { view } of [...places.slice(1), ...places].reverse()) {

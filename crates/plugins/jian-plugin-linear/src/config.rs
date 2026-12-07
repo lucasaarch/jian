@@ -69,11 +69,26 @@ impl Config {
     }
 }
 
+/// Whose OAuth application an account signed in with, which is who renews its tokens.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub enum OAuthApp {
+    /// One the owner made in Linear: the gateway renews with its client id (and secret).
+    #[default]
+    Own,
+    /// Jian's own, which the relay holds: the relay renews, and its secret never leaves it.
+    Relay,
+}
+
 /// The account's vault secret.
 #[derive(Clone, Default, Deserialize, Serialize)]
 #[serde(default, rename_all = "camelCase")]
 pub struct Credentials {
-    /// The OAuth application's client id (the person makes it in Linear's settings).
+    /// Whose application the tokens are from. An account kept before the relay held one is the
+    /// owner's.
+    pub app: OAuthApp,
+    /// The OAuth application's client id (the person makes it in Linear's settings). Empty for
+    /// [`OAuthApp::Relay`].
     pub client_id: String,
     /// Its secret. Optional: PKCE alone proves a public client.
     #[serde(skip_serializing_if = "Option::is_none")]

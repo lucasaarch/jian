@@ -19,9 +19,11 @@ export type ColumnSlots = ReturnType<typeof useColumnSlots>;
 export interface ShellValue {
   /** Beside the window's own buttons, over whichever column is there. */
   navigation: HTMLElement | null;
+  /** The body of the rail of global places, when there is one. */
+  rail: HTMLElement | null;
   columns: Record<ColumnName, ColumnSlots>;
   /** A view declared a column's content. Returns what takes it back. */
-  declare: (column: 'sidebar' | 'inspector') => () => void;
+  declare: (column: 'sidebar' | 'inspector' | 'rail') => () => void;
   sidebar: { declared: boolean; shown: boolean; toggle: () => void };
   inspector: { declared: boolean; shown: boolean; toggle: () => void };
   compact: boolean;

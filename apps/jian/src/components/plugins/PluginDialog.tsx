@@ -13,7 +13,10 @@ interface Props {
   account: ConnectorAccountView | undefined;
   busy: boolean;
   error: unknown;
-  /** What the plugin's fields were filled with, by key. */
+  /**
+   * What the plugin's fields were filled with, by key. A plugin with no fields signs in on its
+   * service's page instead, which the caller opens.
+   */
   onConnect: (settings: Record<string, string>) => void;
   onDisconnect: (account: ConnectorAccountView) => void;
   onOpenChange: (open: boolean) => void;
@@ -21,8 +24,8 @@ interface Props {
 
 /**
  * One plugin: what it gives, the tools every agent has once it is connected, and what it takes to
- * connect, which the plugin itself says. There is no choice of agents: a plugin is on for the
- * whole workspace.
+ * connect, which the plugin itself says. Connected, it is on for every agent; each agent's settings
+ * may turn it off for that agent.
  */
 export function PluginDialog({ plugin, ...props }: Props & { open: boolean }) {
   return (
@@ -62,8 +65,8 @@ function Body({ plugin, account, busy, error, onConnect, onDisconnect, onOpenCha
 
       {account ? (
         <p className="rounded-lg bg-ink/5 px-3 py-2.5 text-xs leading-relaxed text-muted">
-          Connected as <span className="text-ink">{account.name}</span>. Every agent has its tools;
-          no agent switches it off.
+          Connected as <span className="text-ink">{account.name}</span>. Every agent has its tools,
+          unless it is turned off in that agent's settings, under Plugins.
         </p>
       ) : (
         <form
@@ -102,6 +105,18 @@ function Body({ plugin, account, busy, error, onConnect, onDisconnect, onOpenCha
               }
             />
           ))}
+          {plugin.connectFields.length === 0 ? (
+            <>
+              <p className="text-sm leading-relaxed text-muted">
+                Connecting opens {plugin.name} in your browser, where you approve it.
+              </p>
+              {error ? (
+                <p role="alert" className="text-xs leading-snug text-bad wrap-anywhere">
+                  {messageOf(error)}
+                </p>
+              ) : null}
+            </>
+          ) : null}
           <OverlayActions>
             <Button type="button" variant="ghost" onClick={() => onOpenChange(false)}>
               Cancel

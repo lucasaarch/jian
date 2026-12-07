@@ -1,6 +1,7 @@
 //! Linear behind the Jian relay: the relay's side of a sign-in through Jian's own OAuth
 //! application, and the refresh of its tokens. The relay binary registers [`LinearRelay`] under
-//! [`LINEAR_ID`]; the relay owns the routes, the signed state, the handles and the bindings.
+//! [`LINEAR_ID`](crate::LINEAR_ID); the relay owns the routes, the signed state, the handles and
+//! the bindings.
 //!
 //! The application is the relay's [`ProviderApp`](jian_relay::ProviderApp): its `config` is
 //! `{"clientId": "…"}` and its secrets hold [`CLIENT_SECRET`] and [`WEBHOOK_SECRET`]. No gateway
@@ -34,7 +35,6 @@ use jian_relay::{
 use serde_json::{Value, json};
 use url::Url;
 
-use crate::LINEAR_ID;
 use crate::config::{DEFAULT_API_BASE, DEFAULT_AUTH_BASE};
 use crate::error::LinearError;
 use crate::ids::id as plain_id;
@@ -292,7 +292,6 @@ fn failed(reason: impl Into<String>) -> RelayError {
     }
 }
 
-#[allow(clippy::expect_used, reason = "`linear` is a valid provider id")]
 fn provider_id() -> ProviderId {
-    ProviderId::try_from(LINEAR_ID).expect("`linear` is a valid provider id")
+    crate::oauth::relay_provider()
 }

@@ -139,7 +139,17 @@ impl Plugin for Echo {
         request: ConnectStart,
     ) -> BoxFuture<'a, Result<Started, PluginError>> {
         Box::pin(async move {
-            let open_url = format!("{}?handle=echo", request.return_to);
+            // As a service would: back to `return_to` with the state it was given. The
+            // reference is URL-safe as it is.
+            let join = if request.return_to.contains('?') {
+                '&'
+            } else {
+                '?'
+            };
+            let open_url = format!(
+                "{}{join}state={}&handle=echo",
+                request.return_to, request.account_ref
+            );
             ctx.remember(PendingConnect {
                 account_ref: request.account_ref,
                 verifier: None,

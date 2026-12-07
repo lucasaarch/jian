@@ -1,18 +1,10 @@
-import {
-  ArrowLeft,
-  BookOpen,
-  type LucideIcon,
-  Plug,
-  Server,
-  Settings2,
-  Sparkles,
-} from 'lucide-react';
+import { ArrowLeft, type LucideIcon, Server, Settings2, Sparkles } from 'lucide-react';
 import type { ReactNode } from 'react';
 
-const row =
+export const row =
   'flex h-10 w-full min-w-0 items-center gap-2.5 rounded-xl px-2.5 text-left text-sm text-muted transition-colors hover:bg-glass-hover hover:text-ink focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent aria-[current=page]:bg-glass-press aria-[current=page]:text-ink';
 
-function Item({
+export function Item({
   page,
   current,
   icon: Icon,
@@ -51,7 +43,7 @@ export function SettingsNav({
   return (
     <nav
       aria-label="Settings"
-      className="under-toolbar grid flex-1 grid-cols-1 content-start gap-1 overflow-y-auto overscroll-none px-2 pb-2 select-none [--under-toolbar:0.5rem]"
+      className="under-toolbar grid flex-1 grid-cols-1 content-start gap-px overflow-y-auto overscroll-none px-2 pb-2 select-none"
     >
       <button type="button" onClick={onBack} className={`${row} mb-3`}>
         <ArrowLeft size={16} strokeWidth={1.75} aria-hidden="true" className="shrink-0" />
@@ -62,12 +54,6 @@ export function SettingsNav({
       </Item>
       <Item page="providers" current={page} icon={Sparkles} onGo={onGo}>
         Providers
-      </Item>
-      <Item page="skills" current={page} icon={BookOpen} onGo={onGo}>
-        Skills
-      </Item>
-      <Item page="mcp" current={page} icon={Plug} onGo={onGo}>
-        MCP
       </Item>
       <Item page="machines" current={page} icon={Server} onGo={onGo}>
         Machines

@@ -73,6 +73,7 @@ export type { ConnectStartAnswer } from "./generated/ConnectStartAnswer";
 export type { ConnectStartBody } from "./generated/ConnectStartBody";
 export type { ConnectStartRequest } from "./generated/ConnectStartRequest";
 export type { ConnectStartedView } from "./generated/ConnectStartedView";
+export type { ConnectStatusView } from "./generated/ConnectStatusView";
 export type { ConnectorAccountView } from "./generated/ConnectorAccountView";
 export type { ConnectorAccountsPage } from "./generated/ConnectorAccountsPage";
 export type { ConnectorScopeView } from "./generated/ConnectorScopeView";

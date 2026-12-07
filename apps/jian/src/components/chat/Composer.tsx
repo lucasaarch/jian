@@ -10,6 +10,7 @@ import { SendButton } from './SendButton';
 export function Composer({
   agentName,
   value,
+  canSend = true,
   working,
   files,
   notice,
@@ -22,6 +23,8 @@ export function Composer({
 }: {
   agentName: string;
   value: string;
+  /** Sending waits until the conversation has finished loading. */
+  canSend?: boolean;
   /** The agent is at work: with nothing written, the button stops it. */
   working: boolean;
   files: PendingFile[];
@@ -48,7 +51,7 @@ export function Composer({
   }, []);
 
   const send = () => {
-    if (nothing || waits) return;
+    if (!canSend || nothing || waits) return;
     onSend(text);
     onChange('');
   };
@@ -77,6 +80,7 @@ export function Composer({
       className="grid min-w-0 grid-cols-1 gap-2 rounded-3xl border border-glass-edge bg-surface p-3 shadow-glass transition-colors focus-within:border-ink/18"
       onSubmit={(event) => {
         event.preventDefault();
+        if (!canSend) return;
         if (stops) onStop();
         else send();
       }}
@@ -127,7 +131,11 @@ export function Composer({
           }}
         />
         {children}
-        <SendButton agentName={agentName} stops={stops} disabled={!stops && (nothing || waits)} />
+        <SendButton
+          agentName={agentName}
+          stops={stops}
+          disabled={!canSend || (!stops && (nothing || waits))}
+        />
       </div>
     </form>
   );

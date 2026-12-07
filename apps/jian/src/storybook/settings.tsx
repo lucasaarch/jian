@@ -46,3 +46,14 @@ export const refusal = (status: number, message: string): GatewayError => {
   }
   return Object.assign(Object.create(GatewayError.prototype), { message, status });
 };
+
+/**
+ * Ends every animation as soon as it starts, until the returned cleanup runs: a list that fades in
+ * is not yet visible when a story first finds it. Returned from a `beforeEach`, it lasts the story.
+ */
+export function withoutAnimations() {
+  const style = document.createElement('style');
+  style.textContent = '*, *::before, *::after { animation-duration: 0s !important; }';
+  document.head.append(style);
+  return () => style.remove();
+}

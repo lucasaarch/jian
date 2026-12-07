@@ -363,6 +363,62 @@ async fn an_oauth_server_is_made_by_signing_in_with_the_state_it_was_given() {
 
 #[cfg(not(feature = "cloud"))]
 #[tokio::test]
+async fn an_oauth_sign_in_comes_back_to_the_gateways_page_and_finishes_there() {
+    let (gateway, tenants) = start_public().await;
+    let token = tenants.a.session.as_str();
+    let base = serve().await.trim_end_matches("/mcp").to_owned();
+
+    // No returnTo: the authorization server is told to send the person to the gateway's page.
+    let settings = json!({ "url": format!("{base}/oauth/mcp"), "transport": "http" });
+    let started = call(
+        &gateway,
+        "POST",
+        "/v1/plugins/mcp/connect",
+        token,
+        Some(json!({ "name": "wiki", "settings": settings })),
+    )
+    .await;
+    assert_eq!(started.0, 200, "{}", started.1);
+    let address = url::Url::parse(started.1["openUrl"].as_str().unwrap()).unwrap();
+    let redirect = address
+        .query_pairs()
+        .find(|(key, _)| key == "redirect_uri")
+        .unwrap()
+        .1
+        .into_owned();
+    assert_eq!(redirect, format!("{PUBLIC}/v1/public/plugin-callback"));
+    let account_ref = started.1["accountRef"].as_str().unwrap();
+    let state = state_of(address.as_str());
+
+    // The authorization server's redirect, as the browser follows it: no token.
+    let (status, page) = jian_server::testing::http_get(
+        gateway.addr,
+        &format!("/v1/public/plugin-callback?code=code-1&state={state}"),
+        None,
+    )
+    .await;
+    assert_eq!(status, 200, "{page}");
+    assert!(page.contains("Connected to"), "{page}");
+    for secret in ["at-1", "rt-1", "code-1"] {
+        assert!(!page.contains(secret), "{page}");
+    }
+    let done = call(
+        &gateway,
+        "GET",
+        &format!("/v1/plugins/mcp/connect/{account_ref}"),
+        token,
+        None,
+    )
+    .await;
+    assert_eq!(done.0, 200, "{}", done.1);
+    assert_eq!(done.1["state"], "connected");
+    assert_eq!(done.1["account"]["name"], "wiki");
+    assert_eq!(done.1["account"]["plugin"], "mcp");
+    gateway.stop().await;
+}
+
+#[cfg(not(feature = "cloud"))]
+#[tokio::test]
 async fn signing_in_again_to_an_account_keeps_the_account_and_replaces_its_tokens() {
     let (gateway, tenants) = start_public().await;
     let token = tenants.a.session.as_str();

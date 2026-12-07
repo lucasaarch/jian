@@ -42,6 +42,18 @@ Each app's registration points at the relay: callback `{origin}/v1/callback/{pro
 webhook (Slack: Events API request URL) `{origin}/v1/webhook/{provider}`, with `github`,
 `linear` or `slack` as the provider.
 
+For Linear the application is an OAuth app made in Linear's settings (Settings, API, OAuth
+applications) by whoever runs the relay; its client id and secret and its webhook signing secret
+are the three variables above. Gateways never see them: an owner connects Linear in the panel and
+signs in with this application. The relay asks for `read,write,issues:create,comments:create`,
+and adds `app:assignable,app:mentionable` with `actor=app` when the account is made to act as an
+app.
+
+A gateway's relay key is issued with the origin of that gateway's public URL
+(`JIAN_PUBLIC_URL`). After a sign-in the relay sends the browser to that gateway's own page,
+`{public URL}/v1/public/plugin-callback`, which finishes the connect; a `returnTo` under any other
+origin is refused.
+
 ## The database role
 
 The relay connects as a role of its own, which owns the `relay` schema and every table in it. The

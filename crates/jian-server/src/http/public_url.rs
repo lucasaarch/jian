@@ -67,6 +67,13 @@ impl PublicUrl {
         self.id_link("v1/public/channel-events", kind)
     }
 
+    /// Where a service, or the relay, sends the person's browser back after a plugin's sign-in:
+    /// one page for every plugin, which tells the attempt by its `state`.
+    #[must_use]
+    pub fn plugin_callback(&self) -> String {
+        format!("{}/v1/public/plugin-callback", self.0)
+    }
+
     /// The panel's own address, as the App's homepage.
     #[must_use]
     pub fn home(&self) -> &str {

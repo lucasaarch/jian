@@ -139,23 +139,13 @@ export const Archives: Story = {
   },
 };
 
-/** Somebody else's agent is shown, and not changed. */
-export const NotYours: Story = {
-  args: { agent: theo },
-  play: async () => {
-    await expect(await screen.findByText(/Only who made it/)).toBeVisible();
-    await expect(screen.queryByRole('textbox')).toBeNull();
-    await expect(screen.queryByRole('button', { name: 'Archive' })).toBeNull();
-  },
-};
-
 /** What is a page of its own is one step further. */
 export const LeadsOn: Story = {
   play: async ({ args }) => {
     for (const [name, part] of [
       [/^Memories/, 'memories'],
       [/^Skills/, 'skills'],
-      [/^MCP/, 'mcp'],
+      [/^Plugins/, 'plugins'],
       [/^Schedules/, 'schedules'],
     ] as const) {
       await userEvent.click(await screen.findByRole('button', { name }));

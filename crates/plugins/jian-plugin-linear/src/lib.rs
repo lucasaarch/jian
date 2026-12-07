@@ -17,7 +17,8 @@
 //! # Connecting, items and `start`
 //!
 //! `connect_start` and `connect_finish` sign a workspace in through the gateway's generic flow
-//! (`connect`). An issue is the item kind [`ISSUE`]; `start` is the action that sends one to an
+//! (`connect`), with Jian's own Linear application, which the relay holds, or with one the owner
+//! made. An issue is the item kind [`ISSUE`]; `start` is the action that sends one to an
 //! agent (`start`).
 //!
 //! # Actor
@@ -74,8 +75,8 @@ pub const ISSUE: &str = "issue";
 #[derive(Default)]
 pub struct LinearPlugin;
 
-/// What the plugin may ask of the host: its own secret, HTTP, events for its agents, and accounts
-/// while connecting.
+/// What the plugin may ask of the host: its own secret, HTTP, events for its agents, accounts
+/// while connecting, and the relay, which holds Jian's Linear application.
 #[must_use]
 pub fn permissions() -> &'static [Permission] {
     &[
@@ -84,6 +85,7 @@ pub fn permissions() -> &'static [Permission] {
         Permission::Http,
         Permission::Events,
         Permission::Accounts,
+        Permission::Relay,
     ]
 }
 

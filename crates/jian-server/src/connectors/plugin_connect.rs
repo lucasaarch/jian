@@ -1,10 +1,18 @@
-//! The generic connect routes: `POST /v1/plugins/{plugin}/connect` and `…/connect/finish`.
+//! The generic connect routes: `POST /v1/plugins/{plugin}/connect`, `…/connect/finish` and
+//! `GET …/connect/{account_ref}`; the browser's way back is `plugin_callback`.
 //!
 //! Which service is behind them is the plugin's to say ([`Plugin::connect_start`] and
 //! [`Plugin::connect_finish`]); the gateway mints the reference, checks where the person returns
-//! to, keeps what the plugin remembers between the two calls in the tenant's store for
-//! [`PENDING_CONNECT_TTL`](jian_store::PENDING_CONNECT_TTL), and creates the account the plugin
-//! asks for. Only the home's owner connects.
+//! to (its own callback page when the caller names nothing), keeps what the plugin remembers
+//! between the two calls in the tenant's store for
+//! [`PENDING_CONNECT_TTL`](jian_store::PENDING_CONNECT_TTL), creates the account the plugin asks
+//! for and keeps how the connect ended for as long, for the screen that follows it. Only the
+//! home's owner starts, finishes or follows a connect.
+//!
+//! The reference is `<128 random bits>.<tenant>`: the plugin sends it to the service as the OAuth
+//! `state`, so the callback, which has no token, learns from it alone which tenant to look in. The
+//! tenant part is no secret and proves nothing; the random part, found in that tenant's store, is
+//! what binds the browser to the attempt.
 //!
 //! A pending connect is taken, not read: a second `finish` for the same reference, an expired one,
 //! one for another plugin (which leaves it usable by its own) or another tenant's, is a 404 and
@@ -23,12 +31,12 @@ use jian_plugin_api::{
     HttpResponse, NewAccount, PendingConnect, Plugin, PluginError, RelayCall,
 };
 use jian_protocol::connectors::{
-    ConnectFinishRequest, ConnectStartRequest, ConnectStartedView, ConnectorAccountView,
-    ConnectorScopeView,
+    ConnectFinishRequest, ConnectStartRequest, ConnectStartedView, ConnectStatusView,
+    ConnectorAccountView, ConnectorScopeView,
 };
 use jian_store::{
-    AgentId, ConnectorAccount, ConnectorAccountId, ConnectorScope, Database,
-    MAX_CONNECTOR_NAME_CHARS, NewConnectorAccount, NewPendingConnect, TenantCtx,
+    AgentId, ConnectStatus, ConnectorAccount, ConnectorAccountId, ConnectorScope, Database,
+    MAX_CONNECTOR_NAME_CHARS, NewConnectorAccount, NewPendingConnect, TenantCtx, TenantId,
 };
 use serde_json::Value;
 use url::Url;
@@ -237,7 +245,8 @@ fn return_to_is_ours(return_to: &str, public_url: Option<&PublicUrl>) -> bool {
             .is_some_and(|rest| rest.starts_with('/'))
 }
 
-fn new_account_ref() -> Result<String, Refusal> {
+/// `<128 random bits, base64url>.<tenant>`. Neither part has a `.` of its own.
+fn new_account_ref(tenant: &TenantId) -> Result<String, Refusal> {
     let mut bytes = [0_u8; 16];
     getrandom::fill(&mut bytes).map_err(|_| {
         refuse(
@@ -246,32 +255,69 @@ fn new_account_ref() -> Result<String, Refusal> {
             "internal error",
         )
     })?;
-    Ok(URL_SAFE_NO_PAD.encode(bytes))
+    Ok(format!("{}.{tenant}", URL_SAFE_NO_PAD.encode(bytes)))
+}
+
+/// The tenant a reference names, read from it alone; nothing is proven by it.
+pub(crate) fn tenant_of(account_ref: &str) -> Option<TenantId> {
+    let (_, tenant) = account_ref.rsplit_once('.')?;
+    TenantId::parse(tenant).ok()
+}
+
+/// Why a connect did not finish: the status and code an API caller gets, and the words a person
+/// reads (on the callback page too). Never a secret or a token.
+pub(crate) struct Unfinished {
+    pub(crate) status: StatusCode,
+    pub(crate) code: &'static str,
+    pub(crate) message: String,
+}
+
+impl Unfinished {
+    pub(crate) fn new(status: StatusCode, code: &'static str, message: impl Into<String>) -> Self {
+        Self {
+            status,
+            code,
+            message: message.into(),
+        }
+    }
+
+    fn refusal(&self) -> Refusal {
+        refuse(self.status, self.code, &self.message)
+    }
+
+    pub(crate) fn internal(error: &impl std::fmt::Display) -> Self {
+        tracing::warn!(%error, "a connect could not be finished");
+        Self::new(
+            StatusCode::INTERNAL_SERVER_ERROR,
+            "internal",
+            "internal error",
+        )
+    }
 }
 
 /// How a plugin's failure to connect is told: what it refused is the caller's to fix, the rest
 /// is not.
-fn plugin_failure(error: &PluginError) -> Refusal {
+fn plugin_failure(error: &PluginError) -> Unfinished {
     match error {
-        PluginError::Unsupported => refuse(
+        PluginError::Unsupported => Unfinished::new(
             StatusCode::BAD_REQUEST,
             "unsupported",
             "this plugin cannot be connected this way",
         ),
         PluginError::Host(HostError::Refused(why)) => {
-            refuse(StatusCode::BAD_REQUEST, "refused", why)
+            Unfinished::new(StatusCode::BAD_REQUEST, "refused", why.as_str())
         }
-        PluginError::Host(HostError::RelayNotConfigured) => refuse(
+        PluginError::Host(HostError::RelayNotConfigured) => Unfinished::new(
             StatusCode::SERVICE_UNAVAILABLE,
             "not_configured",
             "relay not configured",
         ),
         PluginError::Host(HostError::RelayRefused { message, .. }) => {
-            refuse(StatusCode::BAD_REQUEST, "refused", message)
+            Unfinished::new(StatusCode::BAD_REQUEST, "refused", message.as_str())
         }
         other => {
             tracing::warn!(%other, "a plugin failed to connect an account");
-            refuse(
+            Unfinished::new(
                 StatusCode::BAD_GATEWAY,
                 "connect_failed",
                 "the plugin could not connect the account",
@@ -301,7 +347,12 @@ pub(crate) async fn start(
             "the account needs a name",
         ));
     }
-    if !return_to_is_ours(&body.return_to, app.settings.public_url.as_ref()) {
+    let public_url = app.settings.public_url.as_ref();
+    let return_to = body
+        .return_to
+        .or_else(|| public_url.map(PublicUrl::plugin_callback))
+        .unwrap_or_default();
+    if !return_to_is_ours(&return_to, public_url) {
         let why = if app.settings.public_url.is_none() {
             "this gateway has no public URL; set JIAN_PUBLIC_URL (or --public-url) to connect plugins"
         } else {
@@ -310,7 +361,7 @@ pub(crate) async fn start(
         return Err(refuse(StatusCode::BAD_REQUEST, "invalid_return_to", why));
     }
     let ctx = tenant_ctx(&app, &principal.tenant).await?;
-    let account_ref = new_account_ref()?;
+    let account_ref = new_account_ref(ctx.id())?;
     let (http, allow_internal) = app.plugins.outbound();
     let host = ServerConnect {
         db: &app.db,
@@ -337,12 +388,12 @@ pub(crate) async fn start(
             ConnectStart {
                 account_ref: account_ref.clone(),
                 name: name.to_owned(),
-                return_to: body.return_to,
+                return_to,
                 settings: body.settings,
             },
         )
         .await
-        .map_err(|e| plugin_failure(&e))?;
+        .map_err(|e| plugin_failure(&e).refusal())?;
     Ok(Json(ConnectStartedView {
         open_url: started.open_url,
         account_ref,
@@ -350,6 +401,8 @@ pub(crate) async fn start(
 }
 
 /// `POST /v1/plugins/{plugin}/connect/finish`: the person is back; the plugin makes the account.
+/// For an API client that sent the person to a `return_to` of its own; the panel lets the
+/// gateway's callback page finish instead.
 pub(crate) async fn finish(
     State(app): State<AppState>,
     principal: Principal,
@@ -366,14 +419,43 @@ pub(crate) async fn finish(
         .await
         .map_err(|e| failure(&e))?
         .ok_or_else(|| not_found("pending connect"))?;
+    let account = complete(
+        &app,
+        &ctx,
+        plugin.as_ref(),
+        pending,
+        ConnectFinish {
+            account_ref: body.account_ref,
+            handle: body.handle,
+            params: body.params,
+        },
+    )
+    .await
+    .map_err(|e| e.refusal())?;
+    Ok((
+        StatusCode::CREATED,
+        Json(view_of(&app, &ctx, &account).await?),
+    ))
+}
+
+/// Lets `plugin` finish the connect whose `pending` was just taken, and keeps how it ended for
+/// [`status`]. The one finishing step of `finish` and of the callback page.
+pub(crate) async fn complete(
+    app: &AppState,
+    ctx: &TenantCtx,
+    plugin: &dyn Plugin,
+    pending: jian_store::PendingConnect,
+    request: ConnectFinish,
+) -> Result<ConnectorAccount, Unfinished> {
+    let account_ref = request.account_ref.clone();
     let (http, allow_internal) = app.plugins.outbound();
     let host = ServerConnect {
         db: &app.db,
-        ctx: &ctx,
+        ctx,
         plugin: plugin.id(),
         kinds: plugin.kinds(),
         unique_names: plugin.unique_account_names(),
-        account_ref: &body.account_ref,
+        account_ref: &account_ref,
         scope: pending
             .agents
             .as_ref()
@@ -386,27 +468,70 @@ pub(crate) async fn finish(
         taken: Mutex::new(Some(pending)),
     };
     let connect = ConnectContext::new(&host, plugin.permissions());
-    let made = plugin
-        .connect_finish(
-            &connect,
-            ConnectFinish {
-                account_ref: body.account_ref.clone(),
-                handle: body.handle,
-                params: body.params,
-            },
-        )
-        .await
-        .map_err(|e| plugin_failure(&e))?;
-    let account = app
+    let made = match plugin.connect_finish(&connect, request).await {
+        Ok(made) => app
+            .db
+            .connector_account(ctx, &ConnectorAccountId::new(made.id.as_str()))
+            .await
+            .map_err(|e| Unfinished::internal(&e))
+            .and_then(|found| {
+                found.ok_or_else(|| {
+                    Unfinished::new(
+                        StatusCode::NOT_FOUND,
+                        "not_found",
+                        "connector account not found",
+                    )
+                })
+            }),
+        Err(error) => Err(plugin_failure(&error)),
+    };
+    let outcome = match &made {
+        Ok(account) => Ok(&account.id),
+        Err(why) => Err(why.message.as_str()),
+    };
+    // The account is made whatever happens here; the screen that follows the connect then reads
+    // it as expired and looks at the accounts instead.
+    if let Err(error) = app
         .db
-        .connector_account(&ctx, &ConnectorAccountId::new(made.id.as_str()))
+        .put_connect_outcome(ctx, plugin.id(), &account_ref, outcome)
+        .await
+    {
+        tracing::warn!(%error, "how a connect ended could not be kept");
+    }
+    made
+}
+
+/// `GET /v1/plugins/{plugin}/connect/{account_ref}`: where a connect the owner started stands,
+/// for the screen that waits while the person finishes in the browser.
+pub(crate) async fn status(
+    State(app): State<AppState>,
+    principal: Principal,
+    Path((plugin_id, account_ref)): Path<(String, String)>,
+) -> Result<Json<ConnectStatusView>, Refusal> {
+    require_owner(&principal)?;
+    let plugin = plugin_of(&app, &plugin_id)?;
+    let ctx = tenant_ctx(&app, &principal.tenant).await?;
+    let status = app
+        .db
+        .connect_status(&ctx, plugin.id(), &account_ref)
         .await
         .map_err(|e| failure(&e))?
-        .ok_or_else(|| not_found("connector account"))?;
-    Ok((
-        StatusCode::CREATED,
-        Json(view_of(&app, &ctx, &account).await?),
-    ))
+        .ok_or_else(|| not_found("connect"))?;
+    Ok(Json(match status {
+        ConnectStatus::Pending => ConnectStatusView::Pending,
+        ConnectStatus::Failed(message) => ConnectStatusView::Failed { message },
+        ConnectStatus::Connected(id) => {
+            let account = app
+                .db
+                .connector_account(&ctx, &id)
+                .await
+                .map_err(|e| failure(&e))?
+                .ok_or_else(|| not_found("connect"))?;
+            ConnectStatusView::Connected {
+                account: view_of(&app, &ctx, &account).await?,
+            }
+        }
+    }))
 }
 
 #[cfg(test)]

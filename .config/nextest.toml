@@ -23,14 +23,18 @@ filter = "rdeps(jian-testkit)"
 setup = "test-pg"
 
 # Tests that start a server of their own (they test migrations, limits, a restart or a dump of a
-# whole server, or still use the store's `Server`). Ten of them unpacking and initialising at once
-# made starts fail with "No such file or directory" on a 10-core Mac, so only a few start at a time.
+# whole server, or still use the store's `Server`). Starting several at once can stall or fail
+# shutdown on macOS, so run them one at a time. The gateway shutdown test also stops an embedded
+# server and shares this group.
 [test-groups.own-pg]
-max-threads = 4
+# The local macOS runner cannot stop embedded servers reliably while several own-PG tests start
+# and stop separate Postgres instances at once.
+max-threads = 1
 
 [[profile.default.overrides]]
 filter = """
-(package(jian-store) & binary(/^(embedded|jobs|limits|migrations|project_migration|schema_versions|secrets|slots|tenants|tokens)$/))
+(package(jian-store) & binary(/^(embedded|jobs|limits|linear_external_id_migration|migrations|platform|plugin_items_migration|project_migration|provider_migration|role_migration|schema_versions|secrets|skill_sources_migration|slots|tenants|tokens)$/))
+| (package(jian-server-bin) & binary(shutdown))
 """
 test-group = "own-pg"
 
@@ -54,8 +58,8 @@ retries = 0
 # - jian-webview `pages` pressing and writing: the system web view, alone on the machine (see the
 #   override above), 20 s on macOS;
 # - jian-server `artifact_sharing` eleventh try: it waits out the one-minute password limit, 21 s.
-# Not here, though they kill and restart a Postgres: jian `shutdown` (11 s on macOS) and
-# jian-store `embedded` (13-19 s). A filterset given with -E is intersected with this one.
+# Not here, though they kill and restart a Postgres: jian-store `embedded` (13-19 s). A filterset
+# given with -E is intersected with this one.
 default-filter = """
 not (
   (package(jian-webview) & binary(pages) & test(=an_agent_presses_and_writes_what_it_is_told))

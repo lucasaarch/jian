@@ -32,10 +32,11 @@ export const OnGeneral: Story = {
 
 export const OnProviders: Story = { args: { page: 'providers' } };
 
-/** Only a gateway on a server has machines that connect to it. */
-export const NoMachinesHere: Story = {
+/** MCP servers are plugins now, under Customize: Settings has no page for them. */
+export const NoMcpHere: Story = {
   play: async () => {
-    await expect(screen.queryByRole('button', { name: 'Machines' })).toBeNull();
+    await expect(screen.getByRole('button', { name: 'Machines' })).toBeVisible();
+    await expect(screen.queryByRole('button', { name: 'MCP' })).toBeNull();
   },
 };
 

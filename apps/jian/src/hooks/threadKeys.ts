@@ -18,6 +18,14 @@ export const keys = {
     ['gateway', url, 'agents', agentId, 'schedules'] as const,
   skills: (url: string) => ['gateway', url, 'skills'] as const,
   mcp: (url: string) => ['gateway', url, 'mcp'] as const,
+  plugins: (url: string) => ['gateway', url, 'plugins'] as const,
+  marketplaces: (url: string) => ['gateway', url, 'plugin-marketplaces'] as const,
+  marketplacePreview: (url: string, id: string, name: string) =>
+    ['gateway', url, 'plugin-marketplaces', id, 'plugins', name] as const,
+  pluginInstalls: (url: string) => ['gateway', url, 'plugin-installs'] as const,
+  pluginInstall: (url: string, id: string) => ['gateway', url, 'plugin-installs', id] as const,
+  agentPluginSkills: (url: string, id: string) =>
+    ['gateway', url, 'agents', id, 'plugin-skills'] as const,
   machines: (url: string) => ['gateway', url, 'machines'] as const,
   devices: (url: string) => ['gateway', url, 'devices'] as const,
   models: (url: string) => ['gateway', url, 'models'] as const,

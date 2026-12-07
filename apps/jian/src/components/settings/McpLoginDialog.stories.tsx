@@ -6,7 +6,7 @@ const meta = {
   title: 'Components/Settings/Mcp Login Dialog',
   component: McpLoginDialog,
   parameters: { layout: 'fullscreen' },
-  args: { open: true, name: 'Docs', busy: false, onFinish: fn(), onOpenChange: fn() },
+  args: { open: true, name: 'Docs', failure: null, onOpenChange: fn() },
   render: (args) => (
     <div className="h-dvh bg-canvas text-ink">
       <McpLoginDialog {...args} />
@@ -17,28 +17,27 @@ const meta = {
 export default meta;
 type Story = StoryObj<typeof meta>;
 
-export const Pastes: Story = {
+/** The person is in the browser: nothing to type, only to wait or give up. */
+export const Waiting: Story = {
   play: async ({ args }) => {
-    const dialog = await screen.findByRole('dialog');
-    await userEvent.type(
-      within(dialog).getByRole('textbox', { name: 'Address' }),
-      'http://127.0.0.1:1/jian/mcp?code=abc&state=xyz',
+    const dialog = await screen.findByRole('dialog', { name: 'Sign in to Docs' });
+    await expect(within(dialog).getByRole('status')).toHaveTextContent(
+      'Waiting for you to finish in the browser…',
     );
-    await userEvent.click(within(dialog).getByRole('button', { name: 'Sign in' }));
-    await expect(args.onFinish).toHaveBeenCalledWith({ code: 'abc', state: 'xyz' });
+    await expect(within(dialog).queryByRole('textbox')).toBeNull();
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));
+    await expect(args.onOpenChange).toHaveBeenCalledWith(false);
   },
 };
 
-/** An address with no code is not sent. */
-export const NoCode: Story = {
+/** It ended without an account: why, in the gateway's words. */
+export const Failed: Story = {
+  args: { failure: 'The sign-in was declined or did not finish at the service.' },
   play: async ({ args }) => {
-    const dialog = await screen.findByRole('dialog');
-    await userEvent.type(
-      within(dialog).getByRole('textbox', { name: 'Address' }),
-      'http://127.0.0.1:1/jian/mcp?error=denied',
-    );
-    await userEvent.click(within(dialog).getByRole('button', { name: 'Sign in' }));
-    await expect(await within(dialog).findByText(/has no code/)).toBeVisible();
-    await expect(args.onFinish).not.toHaveBeenCalled();
+    const dialog = await screen.findByRole('dialog', { name: 'Sign in to Docs' });
+    await expect(within(dialog).getByRole('alert')).toHaveTextContent(/declined/);
+    await expect(within(dialog).queryByRole('status')).toBeNull();
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Close' }));
+    await expect(args.onOpenChange).toHaveBeenCalledWith(false);
   },
 };

@@ -90,14 +90,29 @@ choose to run your own.
   is not a plugin and it runs nothing by itself. The home keeps a library of them (up to
   60) that the owner writes or imports from GitHub, and each agent uses the part of it that the
   owner switched on, next to the built-in skills such as this one.
-  One switched off under Settings, Skills is off for every agent, built-in ones too, and what was
-  chosen for each is kept.
-- A **plugin** gives every agent of the workspace the tools of one service, once the owner has
-  connected it under Plugins in the sidebar. The first is GitHub: repositories, issues and pull
-  requests, connected with a personal access token that is kept in the vault and never shown again.
-  A plugin belongs to the workspace, so no agent switches it on or off, which is the difference from
-  an MCP server; disconnecting it takes its tools from every agent. A plugin is not a skill. Say an
-  agent has GitHub only when its tools are among the ones in the run.
+  One switched off in the library, under Customize in the Rail, is off for every agent, built-in
+  ones too, and what was chosen for each is kept.
+- A **plugin** gives agents the tools of one service. Jian provides some, such as GitHub
+  (repositories, issues and pull requests, connected with a personal access token that is kept in
+  the vault and never shown again); an **MCP server** the owner adds is a plugin too.
+  Both are under Customize in the Rail, Plugins: a native one is connected there, and an MCP server
+  is added with "Add MCP server" in the + menu beside the search. Linear (issues, projects and
+  cycles) and an MCP server that signs in with OAuth connect in the browser: Connect opens the
+  service's page, the person approves there, and the service sends them back to a page of the
+  gateway that finishes the connect and says the tab can be closed, while the app waits and then
+  shows it connected or why it failed. Nothing is copied back into the app. Linear signs in with
+  Jian's own Linear application, held by the Jian relay, so the owner makes nothing in Linear; a
+  gateway without a relay cannot connect it that way. An installed plugin is on for
+  every agent unless the owner switches it off for one in that agent's settings, Plugins, where
+  the owner also chooses which of its tools that agent gets. The owner can add GitHub plugin
+  marketplaces under Customize, Plugins, inspect a plugin's skills and servers, and install it at
+  the source commit shown there. Its plugin skills are available to every agent by default; the
+  owner can switch each one off for a particular agent under that agent's Plugins settings. An
+  update shows what skills and servers change before applying it; removing the marketplace keeps
+  installed plugins but prevents later updates, while uninstalling a plugin removes its tools,
+  skills, and server credentials. Disconnecting a native plugin takes its tools from every agent.
+  A plugin is not a skill. Say an agent has a plugin only when its tools are among the ones in the
+  run.
 - A **schedule** is an instruction an agent carries out at its time, once or again and again, with
   every tool it has, in the chat of whoever made it. The owner makes it, or asks the agent to in a
   conversation with the owner alone; what an agent does with nobody asking makes none. A gateway that
@@ -144,8 +159,8 @@ choose to run your own.
 - While the desktop app is not in front, the system notifies of what an agent leaves there: its answer,
   its question, or why it could not go on. An objective is told of once it is over. Opening one leads to
   the conversation. They are switched off under Settings, General.
-- In the app an agent's memories, skills and schedules are under its settings, and the library of
-  skills is under Settings, Skills.
+- In the app an agent's memories, skills, plugins and schedules are under its settings, and the
+  library of skills and the plugins are under Customize, in the Rail.
 
 ## What an agent may do
 

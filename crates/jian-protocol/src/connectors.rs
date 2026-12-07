@@ -101,8 +101,12 @@ pub struct ConnectStartRequest {
     /// The name the person gives the account.
     pub name: String,
     /// Where the person returns to when the service is done: an address under the gateway's own
-    /// public URL.
-    pub return_to: String,
+    /// public URL. Left out, the gateway's own callback page, which finishes the connect and tells
+    /// the person they can close the tab; the screen then follows it with
+    /// `GET /v1/plugins/{plugin}/connect/{accountRef}`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub return_to: Option<String>,
     /// Which agents reach the account once it is made. Every agent when left out. It is kept
     /// with the attempt and applied when the account is created, never after.
     #[serde(default)]
@@ -122,6 +126,26 @@ pub struct ConnectStartedView {
     pub open_url: String,
     /// The reference to send back to `connect/finish`.
     pub account_ref: String,
+}
+
+/// `GET /v1/plugins/{plugin}/connect/{accountRef}`: where a connect stands. A reference that is
+/// unknown, another plugin's or tenant's, or past its ten minutes is a 404.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[cfg_attr(feature = "ts-export", ts(export))]
+#[serde(tag = "state", rename_all = "camelCase")]
+pub enum ConnectStatusView {
+    /// The person has not finished in the browser yet.
+    Pending,
+    /// The account was made, or signed in to again.
+    Connected {
+        /// The account.
+        account: ConnectorAccountView,
+    },
+    /// It ended without an account.
+    Failed {
+        /// Why, in words for the person.
+        message: String,
+    },
 }
 
 /// `POST /v1/plugins/{plugin}/connect/finish`: the person is back.

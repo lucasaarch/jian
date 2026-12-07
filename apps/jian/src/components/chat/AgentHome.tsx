@@ -77,6 +77,31 @@ export function AgentHome({
   );
 }
 
+function ConversationSkeleton() {
+  return (
+    <div
+      role="status"
+      aria-label="Loading messages"
+      aria-busy="true"
+      className="under-toolbar min-h-0 flex-1 overflow-hidden"
+    >
+      <span className="sr-only">Loading messages…</span>
+      <div
+        className="mx-auto flex min-h-full w-full max-w-3xl flex-col justify-end gap-6 px-5 pt-9 pb-8 motion-safe:animate-pulse"
+        aria-hidden="true"
+      >
+        <div className="ml-auto h-12 w-2/3 max-w-md rounded-2xl bg-glass-press" />
+        <div className="grid gap-3">
+          <div className="h-3 w-4/5 rounded bg-glass-press" />
+          <div className="h-3 w-full rounded bg-glass-press" />
+          <div className="h-3 w-3/5 rounded bg-glass-press" />
+        </div>
+        <div className="ml-auto h-10 w-1/2 max-w-sm rounded-2xl bg-glass-press" />
+      </div>
+    </div>
+  );
+}
+
 function Empty({
   agent,
   entering,
@@ -92,7 +117,7 @@ function Empty({
   onRetry?: () => void;
 }) {
   const still = useReducedMotion() ?? false;
-  if (waiting && !entering) return <div className="flex-1" />;
+  if (waiting) return <ConversationSkeleton />;
 
   return (
     <div className="grid min-h-0 flex-1 place-items-center overflow-y-auto overscroll-none px-5 py-6">
@@ -244,7 +269,7 @@ function Conversation({
           onScroll={(event) => {
             if (event.currentTarget.scrollTop < 400 && query.data?.older) loadOlder();
           }}
-          className="under-toolbar min-h-0 flex-1 overflow-x-hidden overflow-y-auto overscroll-none [overflow-anchor:none]"
+          className="under-toolbar min-h-0 flex-1 animate-[preview-in_180ms_ease-out] overflow-x-hidden overflow-y-auto overscroll-none motion-reduce:animate-none [overflow-anchor:none]"
         >
           <div
             ref={setContent}
@@ -294,7 +319,7 @@ function Conversation({
           </div>
         </div>
       )}
-      {query.data ? (
+      {query.data || query.isPending ? (
         <div
           ref={setFooter}
           className={empty ? '' : 'pointer-events-none absolute inset-x-0 bottom-0'}
@@ -328,6 +353,7 @@ function Conversation({
               <Composer
                 agentName={agent.name}
                 value={draft}
+                canSend={!query.isPending}
                 working={run !== undefined}
                 onChange={(text) => setDraft(threadId, text)}
                 files={files}

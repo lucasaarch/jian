@@ -5,6 +5,7 @@ import { mac } from '../lib/platform';
 import { onOpenThread } from '../platform/desktop';
 import { loadGatewaySetup } from '../platform/gatewayApi';
 import { listMemories } from '../platform/memoriesApi';
+import { listPluginAccounts, listPlugins } from '../platform/pluginsApi';
 import { useShellStore } from '../stores/shellStore';
 import { artifact, mockArtifacts } from '../storybook/artifacts';
 import { mockTauri } from '../storybook/tauri';
@@ -94,6 +95,29 @@ export const BackAndForward: Story = {
 };
 
 export const Entering: Story = { args: { entering: true } };
+
+export const OpensPlugins: Story = {
+  beforeEach: () => {
+    mocked(listPlugins).mockResolvedValue({ items: [] });
+    mocked(listPluginAccounts).mockResolvedValue([]);
+  },
+  play: async ({ canvas }) => {
+    await userEvent.click(canvas.getByRole('button', { name: 'Customize' }));
+    await expect(await canvas.findByRole('heading', { name: 'Plugins' })).toBeVisible();
+    await expect(canvas.getByRole('button', { name: 'Customize' })).toHaveAttribute(
+      'aria-current',
+      'page',
+    );
+    await expect(canvas.getByRole('button', { name: 'Agents' })).not.toHaveAttribute(
+      'aria-current',
+    );
+    const nav = await canvas.findByRole('navigation', { name: 'Customize' });
+    await expect(within(nav).getByRole('button', { name: 'Plugins' })).toHaveAttribute(
+      'aria-current',
+      'page',
+    );
+  },
+};
 
 export const MacOS: Story = { beforeEach: () => void mockTauri('macos') };
 export const Windows: Story = { beforeEach: () => void mockTauri('windows') };
@@ -238,7 +262,7 @@ export const ManagesSkills: Story = {
     await userEvent.click(canvas.getByRole('button', { name: 'Settings of Mira' }));
     await userEvent.click(await canvas.findByRole('button', { name: /^Skills/ }));
     await userEvent.click(await canvas.findByRole('button', { name: 'Manage skills' }));
-    const nav = await canvas.findByRole('navigation', { name: 'Settings' });
+    const nav = await canvas.findByRole('navigation', { name: 'Customize' });
     await expect(within(nav).getByRole('button', { name: 'Skills' })).toHaveAttribute(
       'aria-current',
       'page',
@@ -262,5 +286,56 @@ export const Artifacts: Story = {
     await expect(await screen.findByRole('searchbox')).toBeVisible();
     // What was left is gone, and not only out of sight.
     await waitFor(() => expect(screen.queryByRole('textbox', { name: /^Message/ })).toBeNull());
+  },
+};
+
+/** An installed plugin of the Customize sidebar opens its dialog, and closing it goes back. */
+export const OpensAnInstalledPlugin: Story = {
+  // Its own gateway, so the plugins of the story before it are not what the cache answers with.
+  args: { gatewayUrl: 'http://plugins-installed.test' },
+  beforeEach: () => {
+    mocked(listPlugins).mockResolvedValue({
+      items: [
+        {
+          id: 'github',
+          name: 'GitHub',
+          description: 'Repositories, issues and pull requests.',
+          tools: [],
+          connectFields: [
+            { key: 'token', label: 'Token', secret: true, optional: false, help: '', helpUrl: '' },
+          ],
+        },
+      ],
+    });
+    mocked(listPluginAccounts).mockResolvedValue([
+      {
+        id: 'account-github',
+        plugin: 'github',
+        kind: 'token',
+        name: 'octo-fixture',
+        scope: { type: 'shared' },
+        overrides: [],
+        createdAt: '2026-01-01T00:00:00Z',
+        updatedAt: '2026-01-01T00:00:00Z',
+      },
+    ]);
+  },
+  play: async ({ canvas }) => {
+    await userEvent.click(canvas.getByRole('button', { name: 'Customize' }));
+    const nav = await canvas.findByRole('navigation', { name: 'Customize' });
+    await userEvent.click(
+      await within(nav).findByRole('button', { name: 'GitHub' }, { timeout: 4000 }),
+    );
+    await screen.findByRole('dialog');
+    await expect(within(nav).getByRole('button', { name: 'GitHub', hidden: true })).toHaveAttribute(
+      'aria-current',
+      'page',
+    );
+    await userEvent.keyboard('{Escape}');
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    await expect(within(nav).getByRole('button', { name: 'Plugins' })).toHaveAttribute(
+      'aria-current',
+      'page',
+    );
   },
 };

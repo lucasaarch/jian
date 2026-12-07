@@ -69,7 +69,10 @@ async fn echo_connects_end_to_end() {
         )
         .await
         .unwrap();
-    assert_eq!(started.open_url, "https://gw.example/panel?handle=echo");
+    assert_eq!(
+        started.open_url,
+        "https://gw.example/panel?state=ref-1&handle=echo"
+    );
     assert!(host.pending.lock().unwrap().contains_key("ref-1"));
 
     let account = Echo

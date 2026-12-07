@@ -155,6 +155,18 @@ pub async fn job_rows(url: &jian_store::DatabaseUrl, kind: &str) -> Vec<(String,
     rows
 }
 
+/// Runs `sql` past the store and commits it, as the database's owner: how a test moves what the
+/// store reads from the database's own clock, such as a deadline in a tenant's table.
+pub async fn execute(url: &jian_store::DatabaseUrl, sql: &str) {
+    use sqlx::{Connection as _, PgConnection};
+    let mut conn = PgConnection::connect(url.expose()).await.unwrap();
+    sqlx::query(AssertSqlSafe(sql.to_owned()))
+        .execute(&mut conn)
+        .await
+        .unwrap();
+    conn.close().await.unwrap();
+}
+
 /// Sends a notification on `channel` past the store, as anyone with SQL could.
 pub async fn notify(url: &jian_store::DatabaseUrl, channel: &str, payload: &str) {
     use sqlx::{Connection as _, PgConnection};

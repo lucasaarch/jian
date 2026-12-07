@@ -128,12 +128,12 @@ export const RenamesAnAccount: Story = {
   },
 };
 
-/** Asked for where there is none, it is the first page. */
-export const NoMachinesHere: Story = {
-  args: { page: 'machines' },
+/** MCP servers moved to Customize, Plugins: an old link to their page is the first page. */
+export const NoMcpHere: Story = {
+  args: { page: 'mcp' },
   play: async () => {
     await expect(await screen.findByRole('heading', { name: 'General' })).toBeVisible();
-    await expect(listMachines).not.toHaveBeenCalled();
+    await expect(screen.queryByRole('button', { name: 'MCP' })).toBeNull();
   },
 };
 

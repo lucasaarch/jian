@@ -6,6 +6,7 @@ pub(crate) mod accounts;
 pub(crate) mod agent;
 pub(crate) mod item_threads;
 pub(crate) mod plugin_accounts;
+pub(crate) mod plugin_callback;
 pub(crate) mod plugin_catalog;
 pub(crate) mod plugin_connect;
 pub(crate) mod plugin_edit;
@@ -39,6 +40,14 @@ pub(crate) fn routes() -> Router<AppState> {
         .route(
             "/v1/plugins/{plugin}/connect/finish",
             routing::post(plugin_connect::finish),
+        )
+        .route(
+            "/v1/plugins/{plugin}/connect/{account_ref}",
+            routing::get(plugin_connect::status),
+        )
+        .route(
+            "/v1/public/plugin-callback",
+            routing::get(plugin_callback::callback),
         )
         .route(
             "/v1/plugins/{plugin}/threads",

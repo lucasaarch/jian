@@ -6,7 +6,7 @@ import { mockTauri, mockWeb } from '../../storybook/tauri';
 import { Button } from '../Button';
 import { Shell } from './Shell';
 import { shareOut } from './shellLayout';
-import { Inspector, Sidebar, ToolbarItem } from './slots';
+import { Inspector, Rail, Sidebar, ToolbarItem } from './slots';
 
 function Page() {
   const [inspected, setInspected] = useState(true);
@@ -91,6 +91,41 @@ export const InspectorComesFromTheView: Story = {
     await waitFor(() => expect(screen.queryByText('Inspector body')).not.toBeInTheDocument());
     await userEvent.click(toggle);
     await waitFor(() => expect(screen.getByText('Inspector body')).toBeVisible());
+  },
+};
+
+const withRail = (
+  <>
+    <Rail>
+      <button type="button" aria-label="Agents" aria-current="page">
+        A
+      </button>
+      <div className="mt-auto">
+        <button type="button" aria-label="Settings">
+          S
+        </button>
+      </div>
+    </Rail>
+    <Sidebar>
+      <p className="p-4">Sidebar body</p>
+    </Sidebar>
+    <Page />
+  </>
+);
+
+/** The rail stays at the window's edge, with the sidebar shown or away. */
+export const WithRail: Story = {
+  args: { children: withRail },
+  beforeEach: () => void mockTauri('macos'),
+  play: async () => {
+    const rail = screen.getByRole('navigation', { name: 'Places' });
+    await expect(rail.getBoundingClientRect().width).toBe(52);
+    const sidebar = screen.getByRole('complementary', { name: 'Sidebar' });
+    await expect(sidebar.getBoundingClientRect().left).toBe(52);
+    await userEvent.click(screen.getByRole('button', { name: 'Hide sidebar' }));
+    await waitFor(() => expect(screen.queryByText('Sidebar body')).not.toBeVisible());
+    await expect(rail).toBeVisible();
+    await expect(screen.getByRole('button', { name: 'Settings' })).toBeVisible();
   },
 };
 

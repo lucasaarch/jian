@@ -3,6 +3,7 @@ import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import App from './App';
 import { Toaster } from './components/Toaster';
+import { TooltipProvider } from './components/Tooltip';
 import { QueryProvider } from './providers/QueryProvider';
 import './styles.css';
 
@@ -15,7 +16,9 @@ if (!rootElement) {
 createRoot(rootElement).render(
   <StrictMode>
     <QueryProvider>
-      <App />
+      <TooltipProvider>
+        <App />
+      </TooltipProvider>
       <Toaster />
     </QueryProvider>
   </StrictMode>,

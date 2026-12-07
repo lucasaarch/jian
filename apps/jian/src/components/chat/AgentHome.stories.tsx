@@ -53,6 +53,34 @@ const talk = [
   message(2, 'agent', 'Mostly the shell: three columns, each with its own toolbar.'),
 ];
 let gateway: ReturnType<typeof mockThreads>;
+let finishLoading: (() => void) | undefined;
+
+export const LoadingConversation: Story = {
+  beforeEach: () => {
+    finishLoading = undefined;
+    gateway = mockThreads();
+    mocked(gateway.api.listMessages).mockImplementation(async () => {
+      await new Promise<void>((resolve) => {
+        finishLoading = resolve;
+      });
+      return { items: [message(1, 'member', 'Loaded conversation')], nextCursor: null };
+    });
+  },
+  play: async () => {
+    await expect(await screen.findByRole('status', { name: 'Loading messages' })).toBeVisible();
+    const composer = await field();
+    await userEvent.type(composer, 'Wait for the history');
+    await userEvent.keyboard('{Enter}');
+    await expect(screen.getByRole('button', { name: 'Send message' })).toBeDisabled();
+    await expect(gateway.api.postMessage).not.toHaveBeenCalled();
+    await waitFor(() => expect(finishLoading).toBeDefined());
+    finishLoading?.();
+    await expect(await screen.findByText('Loaded conversation')).toBeVisible();
+    await expect(screen.getByRole('button', { name: 'Send message' })).toBeEnabled();
+    await userEvent.click(screen.getByRole('button', { name: 'Send message' }));
+    await expect(gateway.api.postMessage).toHaveBeenCalled();
+  },
+};
 
 export const FirstMessage: Story = {
   beforeEach: () => {

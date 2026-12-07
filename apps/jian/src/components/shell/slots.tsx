@@ -24,6 +24,19 @@ export function Sidebar({ children }: { children: ReactNode }) {
 }
 
 /**
+ * The rail of the app's global places, always at the window's left edge. It stays when the sidebar
+ * is away. Put the bottom group in an element with `mt-auto`.
+ */
+export function Rail({ children }: { children: ReactNode }) {
+  const { rail, declare } = useShell();
+  const present = useIsPresent();
+
+  useLayoutEffect(() => (present ? declare('rail') : undefined), [declare, present]);
+
+  return rail && present ? createPortal(children, rail) : null;
+}
+
+/**
  * What the inspector holds. Declared by the view it is about, with that view's state at hand, and
  * opened by a button of its own; a view that declares none has no inspector.
  */
