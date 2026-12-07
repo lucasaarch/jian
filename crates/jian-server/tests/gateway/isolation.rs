@@ -385,8 +385,9 @@ const THREAD_MACHINE_TEST: &str =
     "where_an_agent_works_is_said_alone_with_it_and_is_out_of_reach_of_another_tenant";
 const AGENT_MODEL_TEST: &str = "an_agents_model_is_out_of_reach_of_another_tenant";
 const PLUGIN_CONNECT_TEST: &str = "tenant_b_cannot_finish_the_connect_tenant_a_started";
-/// The test that shows a connect's state finishes, and its status is read, in its own tenant only.
-const PLUGIN_CALLBACK_TEST: &str = "a_state_finishes_only_in_the_tenant_that_started_it";
+/// The test that shows a browser callback works only for its own tenant and plugin.
+const PLUGIN_CALLBACK_TEST: &str =
+    "a_callback_reference_works_only_in_its_own_tenant_and_for_its_own_plugin";
 const CONNECTORS_TEST: &str = "connector_accounts_of_the_other_tenant_are_out_of_reach";
 const SKILLS_TEST: &str = "skills_of_the_other_tenant_are_out_of_reach";
 const MARKETPLACES_TEST: &str =

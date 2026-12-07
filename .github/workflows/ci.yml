@@ -57,9 +57,11 @@ jobs:
           save-if: ${{ github.ref == 'refs/heads/core-rust' || github.ref == 'refs/heads/main' }}
       - run: cargo fmt --all --check
       # The gateway has two editions, `self-hosted` (the default build) and `cloud`. This is the
-      # whole workspace in the default build; the Cloud's clippy runs in its own job.
+      # whole workspace in the default build; the four Cloud-sensitive crates are checked below.
       - name: clippy, self-hosted
         run: cargo clippy --workspace --all-targets --locked -- -D warnings
+      - name: clippy, cloud
+        run: cargo clippy --no-default-features --features jian-server-bin/cloud -p jian-server-bin -p jian-server -p jian-plugin-mcp -p jian-plugin-echo --all-targets --locked -- -D warnings
       # The TypeScript types are generated from the Rust ones; a stale copy, or a type that
       # disagrees with what serde writes (tsc over check.ts), fails here.
       - run: make protocol-check
@@ -123,25 +125,23 @@ jobs:
         run: cargo test --doc --workspace --locked
 
   # The Cloud edition: no local process (so no stdio plugin; the fixture crate proves it with a
-  # doctest that only runs without the capability) and no private network for a plugin. One build
-  # of the four crates that differ, so one clippy and one nextest; the rest of jian-server is
-  # the same code as in the self-hosted job and is left out of its test run.
+  # doctest that only runs without the capability) and no private network for a plugin. Only the
+  # tests for the four Cloud-sensitive crates run here; the other workspace tests are edition
+  # agnostic or already covered by the self-hosted run.
   tests-cloud:
-    name: clippy and tests, cloud
+    name: tests, cloud
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@master
         with:
           toolchain: 1.99.1
-          components: clippy
       - uses: Swatinem/rust-cache@v2
         with:
           shared-key: tests-cloud
           save-if: ${{ github.ref == 'refs/heads/core-rust' || github.ref == 'refs/heads/main' }}
       - uses: taiki-e/install-action@nextest
-      - run: cargo clippy --no-default-features --features jian-server-bin/cloud -p jian-server-bin -p jian-server -p jian-plugin-mcp -p jian-plugin-echo --all-targets --locked -- -D warnings
-      - run: cargo nextest run --no-default-features --features jian-server-bin/cloud -p jian-server-bin -p jian-server -p jian-plugin-mcp -p jian-plugin-echo --locked -E 'not package(jian-server) | binary(plugin_tools) | binary(mcp_tools) | binary(outbound) | (binary(gateway) & test(/mcp_servers|editions/))'
+      - run: cargo nextest run --no-default-features --features jian-server-bin/cloud -p jian-server-bin -p jian-server -p jian-plugin-mcp -p jian-plugin-echo --locked
       - run: cargo test --doc --no-default-features -p jian-plugin-mcp -p jian-plugin-echo --locked
 
   # Code behind cfg(target_os) compiles, lints and tests only on its own OS, so each runs here.

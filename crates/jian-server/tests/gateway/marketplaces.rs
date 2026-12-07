@@ -611,7 +611,7 @@ async fn the_clouds_refusals_are_passed_on_and_a_bundle_that_lies_is_refused() {
 
     for (status, code, ours) in [
         (429, "rate_limited", 429),
-        (401, "unauthorized", 502),
+        (401, "unauthorized", 401),
         (502, "upstream", 502),
     ] {
         *cloud.refuse.lock().unwrap() = Some((status, code));
