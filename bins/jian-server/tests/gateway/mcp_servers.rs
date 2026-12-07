@@ -386,19 +386,26 @@ async fn an_oauth_sign_in_comes_back_to_the_gateways_page_and_finishes_there() {
         .unwrap()
         .1
         .into_owned();
-    assert_eq!(redirect, format!("{PUBLIC}/v1/public/plugin-callback"));
     let account_ref = started.1["accountRef"].as_str().unwrap();
+    assert_eq!(
+        redirect,
+        format!(
+            "{PUBLIC}/v1/public/plugin-callback/mcp/{}/{account_ref}",
+            tenants.a.id.as_str()
+        )
+    );
+    let callback_path = url::Url::parse(&redirect).unwrap().path().to_owned();
     let state = state_of(address.as_str());
 
     // The authorization server's redirect, as the browser follows it: no token.
     let (status, page) = jian_server::testing::http_get(
         gateway.addr,
-        &format!("/v1/public/plugin-callback?code=code-1&state={state}"),
+        &format!("{callback_path}?code=code-1&state={state}"),
         None,
     )
     .await;
     assert_eq!(status, 200, "{page}");
-    assert!(page.contains("Connected to"), "{page}");
+    assert!(page.contains("MCP is connected"), "{page}");
     for secret in ["at-1", "rt-1", "code-1"] {
         assert!(!page.contains(secret), "{page}");
     }
