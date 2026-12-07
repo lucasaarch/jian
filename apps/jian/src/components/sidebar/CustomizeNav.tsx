@@ -2,7 +2,7 @@ import { BookOpen } from 'lucide-react';
 import { usePluginInstalls } from '../../hooks/useMarketplaces';
 import { useMcpServers } from '../../hooks/useMcp';
 import { sharedAccount, usePlugins } from '../../hooks/usePlugins';
-import { MCP_PREFIX } from '../../lib/places';
+import { MCP_PREFIX, PLUGIN_INSTALL_PREFIX } from '../../lib/places';
 import { LayoutGridPlus } from '../LayoutGridPlus';
 import { PluginMark } from '../plugins/PluginMark';
 import { Item, row } from '../settings/SettingsNav';
@@ -32,7 +32,7 @@ export function CustomizeNav({
       .filter(({ scope }) => scope.type === 'shared')
       .map(({ id, name }) => ({ key: `${MCP_PREFIX}${id}`, mark: 'mcp', name })),
     ...(marketplaceInstalls.data?.items ?? []).map(({ id, display, name }) => ({
-      key: `install:${id}`,
+      key: `${PLUGIN_INSTALL_PREFIX}${id}`,
       mark: 'marketplace',
       name: display.displayName ?? name,
     })),

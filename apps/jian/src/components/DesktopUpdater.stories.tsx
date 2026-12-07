@@ -1,36 +1,38 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
+import { clearMocks, mockIPC } from '@tauri-apps/api/mocks';
 import { relaunch } from '@tauri-apps/plugin-process';
-import type { Update } from '@tauri-apps/plugin-updater';
-import { check } from '@tauri-apps/plugin-updater';
 import { expect, fn, mocked, screen, userEvent, waitFor } from 'storybook/test';
+import { useUpdateStore } from '../stores/updateStore';
 import { DesktopUpdater } from './DesktopUpdater';
 
-let update: Update;
-let downloadAndInstall = fn(async () => {});
-let close = fn(async () => {});
-
-function makeUpdate(install: () => Promise<void>): Update {
-  downloadAndInstall = fn(install);
-  close = fn(async () => {});
-  return {
-    version: '0.2.0',
-    currentVersion: '0.1.0-rc.2',
-    body: 'Bug fixes and reliability improvements.',
-    downloadAndInstall,
-    close,
-  } as unknown as Update;
-}
+const version = { rid: 1, currentVersion: '0.1.0-rc.2', version: '0.2.0', rawJson: {} };
+const check = fn(() => version);
+const install = fn(async () => {});
+const close = fn(() => {});
 
 const meta = {
   title: 'Desktop/Updater',
   component: DesktopUpdater,
   args: { enabled: true },
   beforeEach: () => {
-    mocked(check).mockReset();
-    mocked(relaunch).mockReset();
-    update = makeUpdate(async () => {});
-    mocked(check).mockResolvedValue(update);
-    mocked(relaunch).mockResolvedValue(undefined);
+    useUpdateStore.setState({ previews: false, status: 'idle', request: 0 });
+    check.mockReset();
+    install.mockReset();
+    close.mockReset();
+    mocked(relaunch).mockReset().mockResolvedValue(undefined);
+    mockIPC((command) => {
+      switch (command) {
+        case 'plugin:updater|check':
+          return check();
+        case 'desktop_preview_update':
+          return { ...version, version: '0.2.0-rc.1' };
+        case 'plugin:updater|download_and_install':
+          return install();
+        case 'plugin:resources|close':
+          return close();
+      }
+    });
+    return clearMocks;
   },
 } satisfies Meta<typeof DesktopUpdater>;
 
@@ -42,17 +44,14 @@ export const Available: Story = {
   play: async () => {
     await screen.findByRole('dialog', { name: 'An update is available' });
     await userEvent.click(screen.getByRole('button', { name: 'Restart and install' }));
-    await waitFor(() => expect(downloadAndInstall).toHaveBeenCalledOnce());
+    await waitFor(() => expect(install).toHaveBeenCalledOnce());
     await waitFor(() => expect(relaunch).toHaveBeenCalledOnce());
   },
 };
 
 export const InstallFailed: Story = {
   beforeEach: () => {
-    update = makeUpdate(async () => {
-      throw new Error('Signature verification failed.');
-    });
-    mocked(check).mockResolvedValue(update);
+    install.mockRejectedValue(new Error('Signature verification failed.'));
   },
   play: async () => {
     await screen.findByRole('dialog', { name: 'An update is available' });
@@ -75,10 +74,25 @@ export const Dismissed: Story = {
 
 export const NoReleasePublished: Story = {
   beforeEach: () => {
-    mocked(check).mockRejectedValue(new Error('No published release is available.'));
+    check.mockImplementation(() => {
+      throw new Error('No published release is available.');
+    });
   },
   play: async () => {
     await waitFor(() => expect(check).toHaveBeenCalledOnce());
     await expect(screen.queryByRole('dialog')).toBeNull();
+  },
+};
+
+export const PreviewChannel: Story = {
+  beforeEach: () => {
+    useUpdateStore.setState({ previews: true });
+    return () => useUpdateStore.setState({ previews: false });
+  },
+  play: async () => {
+    await screen.findByRole('heading', { name: 'Jian 0.2.0-rc.1 is available' });
+    await expect(check).not.toHaveBeenCalled();
+    await userEvent.click(screen.getByRole('button', { name: 'Later' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
   },
 };

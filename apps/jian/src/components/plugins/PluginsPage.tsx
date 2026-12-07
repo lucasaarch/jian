@@ -1,6 +1,5 @@
-import { Menu } from '@base-ui/react/menu';
 import type { AgentSummary } from '@jian/protocol';
-import { ChevronDown, Plus, Server } from 'lucide-react';
+import { Plus, Server } from 'lucide-react';
 import { useState } from 'react';
 import { messageOf } from '../../hooks/threadKeys';
 import { useBrowserConnect } from '../../hooks/useBrowserConnect';
@@ -13,10 +12,12 @@ import {
   MCP_PREFIX,
   marketplacePluginFromPlace,
   marketplacePluginPlace,
+  PLUGIN_INSTALL_PREFIX,
 } from '../../lib/places';
+import { ActionMenu } from '../ActionMenu';
+import { CatalogRows, CatalogSkeleton } from '../CatalogRows';
 import { ConfirmDialog } from '../ConfirmDialog';
 import { Page } from '../Page';
-import { popupOption, popupSurface } from '../popup';
 import { SearchField } from '../SearchField';
 import { Select, type SelectOption } from '../Select';
 import { McpFlow } from '../settings/McpFlow';
@@ -24,7 +25,7 @@ import { Empty, Trouble } from '../settings/parts';
 import { MarketplaceBrowser } from './MarketplaceBrowser';
 import { McpServerDialog } from './McpServerDialog';
 import { PluginDetailPage } from './PluginDetailPage';
-import { PluginRow, PluginRows, RowBadge } from './PluginRow';
+import { PluginRow, RowBadge } from './PluginRow';
 import { pluginDetails } from './pluginDetails';
 
 /** How an MCP server stands, in the words and colour of its row. */
@@ -136,6 +137,9 @@ export function PluginsPage({
   const selected = plugins.data?.items.find(({ id }) => id === openId);
   const opened = selected ? { ...selected, description: descriptionOf(selected) } : undefined;
   const marketplacePlugin = marketplacePluginFromPlace(openId);
+  const installedPluginId = openId?.startsWith(PLUGIN_INSTALL_PREFIX)
+    ? openId.slice(PLUGIN_INSTALL_PREFIX.length)
+    : null;
   const marketplaceRouteId = openId?.startsWith(MARKETPLACE_PREFIX)
     ? openId.slice(MARKETPLACE_PREFIX.length)
     : null;
@@ -198,6 +202,16 @@ export function PluginsPage({
               agents={agents}
               onStartExample={onStartExample}
             />
+          ) : installedPluginId ? (
+            <MarketplaceBrowser
+              key={installedPluginId}
+              url={gatewayUrl}
+              installId={installedPluginId}
+              thisMachineId={thisMachineId}
+              navigationEntryKey={navigationEntryKey}
+              onBack={() => setOpenId(null)}
+              onOpenMarketplace={(id) => open(`${MARKETPLACE_PREFIX}${id}`)}
+            />
           ) : marketplacePlugin ? (
             <MarketplaceBrowser
               url={gatewayUrl}
@@ -236,29 +250,18 @@ export function PluginsPage({
                       options={categoryOptions}
                       onChange={setCategory}
                     />
-                    <Menu.Root>
-                      <Menu.Trigger className="inline-flex h-9 shrink-0 items-center gap-2 rounded-full bg-accent px-4 text-sm font-medium text-canvas outline-none transition-opacity hover:opacity-80 focus-visible:outline-2 focus-visible:outline-accent data-popup-open:opacity-80">
-                        Adicionar
-                        <ChevronDown size={14} aria-hidden="true" />
-                      </Menu.Trigger>
-                      <Menu.Portal>
-                        <Menu.Positioner side="bottom" align="end" sideOffset={6} className="z-50">
-                          <Menu.Popup className={`${popupSurface} min-w-48 p-1.5`}>
-                            <Menu.Item
-                              onClick={() => setAddingMarketplace(true)}
-                              className={popupOption}
-                            >
-                              <Plus size={15} aria-hidden="true" className="text-muted" />
-                              Add marketplace
-                            </Menu.Item>
-                            <Menu.Item onClick={() => flow.add()} className={popupOption}>
-                              <Server size={15} aria-hidden="true" className="text-muted" />
-                              Add MCP server
-                            </Menu.Item>
-                          </Menu.Popup>
-                        </Menu.Positioner>
-                      </Menu.Portal>
-                    </Menu.Root>
+                    <ActionMenu
+                      prominent
+                      label="New Plugin"
+                      actions={[
+                        {
+                          label: 'Add marketplace',
+                          icon: Plus,
+                          onSelect: () => setAddingMarketplace(true),
+                        },
+                        { label: 'Add MCP server', icon: Server, onSelect: () => flow.add() },
+                      ]}
+                    />
                   </div>
                   <div
                     role="tablist"
@@ -317,7 +320,7 @@ export function PluginsPage({
                 />
               ) : null}
               {loading ? (
-                <PluginsSkeleton />
+                <CatalogSkeleton label="Loading plugins" />
               ) : (
                 <div className="grid gap-6 animate-[preview-in_180ms_ease-out] motion-reduce:animate-none">
                   {activeTab === 'jian' ? (
@@ -328,10 +331,10 @@ export function PluginsPage({
                       className="grid gap-8"
                     >
                       {connected.length > 0 ? (
-                        <PluginRows label="Installed">{rows(connected)}</PluginRows>
+                        <CatalogRows label="Installed">{rows(connected)}</CatalogRows>
                       ) : null}
                       {available.length > 0 ? (
-                        <PluginRows label="Available">{rows(available)}</PluginRows>
+                        <CatalogRows label="Available">{rows(available)}</CatalogRows>
                       ) : null}
                       {plugins.data && shown.length === 0 ? (
                         <Empty>
@@ -343,7 +346,7 @@ export function PluginsPage({
                   {activeTab === 'mcp' ? (
                     <div role="tabpanel" id="mcp-plugins-panel" aria-labelledby="mcp-plugins-tab">
                       {servers.length > 0 ? (
-                        <PluginRows label="MCP servers">
+                        <CatalogRows label="MCP servers">
                           {servers.map((server) => {
                             const [label, tone] = standing[server.status];
                             return (
@@ -359,7 +362,7 @@ export function PluginsPage({
                               />
                             );
                           })}
-                        </PluginRows>
+                        </CatalogRows>
                       ) : (
                         <Empty>{needle ? 'No MCP server matches.' : 'No MCP servers.'}</Empty>
                       )}
@@ -420,26 +423,5 @@ export function PluginsPage({
         </>
       )}
     </McpFlow>
-  );
-}
-
-function PluginsSkeleton() {
-  return (
-    <div role="status" aria-label="Loading plugins" aria-busy="true" className="grid gap-8">
-      <span className="sr-only">Loading plugins…</span>
-      <div aria-hidden="true" className="grid gap-3 motion-safe:animate-pulse">
-        <div className="h-4 w-24 rounded bg-glass-press" />
-        <div className="@container">
-          <div className="grid grid-cols-2 gap-x-10 @max-[44rem]:grid-cols-1">
-            {[0, 1, 2, 3].map((item) => (
-              <div key={item} className="grid gap-2 border-b border-glass-edge py-3">
-                <div className="h-3 w-1/3 rounded bg-glass-press" />
-                <div className="h-3 w-4/5 rounded bg-glass-press" />
-              </div>
-            ))}
-          </div>
-        </div>
-      </div>
-    </div>
   );
 }

@@ -5,24 +5,35 @@ import { toast } from 'sonner';
 import { messageOf } from '../../hooks/threadKeys';
 import { useSkill, useSkillActions, useSkills } from '../../hooks/useSkills';
 import { fromGit } from '../../lib/skills';
-import { Button } from '../Button';
+import { ActionMenu } from '../ActionMenu';
+import { CatalogRow, CatalogRows, CatalogSkeleton } from '../CatalogRows';
 import { ConfirmDialog } from '../ConfirmDialog';
 import { Page } from '../Page';
+import { SearchField } from '../SearchField';
+import { Switch } from '../Switch';
 import { ImportSkillDialog } from './ImportSkillDialog';
-import { Empty, Group, Trouble } from './parts';
+import { Empty, Trouble } from './parts';
+import { SkillDetailPage, SkillMark } from './SkillDetailPage';
 import { SkillDialog } from './SkillDialog';
-import { SkillReader } from './SkillReader';
-import { SkillRow } from './SkillRow';
 
 /** The skills there are for agents to use. Which of them uses one is said where the agent is. */
-export function SkillsPage({ gatewayUrl }: { gatewayUrl: string }) {
-  const { data, error, refetch } = useSkills(gatewayUrl);
+export function SkillsPage({
+  gatewayUrl,
+  skillName,
+  onOpenSkill,
+}: {
+  gatewayUrl: string;
+  skillName?: string;
+  onOpenSkill: (name: string | null) => void;
+}) {
+  const { data, error, isPending, refetch } = useSkills(gatewayUrl);
   const { create, update, bring, remove, flip } = useSkillActions(gatewayUrl);
+  const [query, setQuery] = useState('');
   // The skill stays while its dialog leaves, so the words in it do too.
   const [chosen, setChosen] = useState<string | null>(null);
-  const [asking, setAsking] = useState<'read' | 'write' | 'import' | 'remove' | null>(null);
-  const read = useSkill(gatewayUrl, chosen);
-  const ask = (name: string | null, what: 'read' | 'write' | 'remove') => {
+  const [asking, setAsking] = useState<'write' | 'import' | 'remove' | null>(null);
+  const read = useSkill(gatewayUrl, skillName ?? chosen);
+  const ask = (name: string | null, what: 'write' | 'remove') => {
     setChosen(name);
     setAsking(what);
   };
@@ -30,8 +41,12 @@ export function SkillsPage({ gatewayUrl }: { gatewayUrl: string }) {
     if (!open) setAsking(null);
   };
   const onSuccess = () => setAsking(null);
-  const own = data?.items.filter(({ origin }) => origin.kind !== 'builtin') ?? [];
-  const builtin = data?.items.filter(({ origin }) => origin.kind === 'builtin') ?? [];
+  const needle = query.trim().toLowerCase();
+  const shown = (data?.items ?? []).filter(({ name, description }) =>
+    [name, description].some((text) => text.toLowerCase().includes(needle)),
+  );
+  const own = shown.filter(({ origin }) => origin.kind !== 'builtin');
+  const builtin = shown.filter(({ origin }) => origin.kind === 'builtin');
 
   const row = (skill: SkillSummary) => {
     const source = fromGit(skill.origin);
@@ -50,70 +65,92 @@ export function SkillsPage({ gatewayUrl }: { gatewayUrl: string }) {
         }),
     };
     return (
-      <SkillRow
+      <CatalogRow
         key={name}
         name={name}
-        on={available}
-        actions={
-          skill.origin.kind !== 'builtin'
-            ? [
-                { label: 'Edit', icon: Pencil, onSelect: () => ask(name, 'write') },
-                ...(again ? [again] : []),
-                {
-                  label: 'Delete',
-                  icon: Trash2,
-                  danger: true,
-                  onSelect: () => ask(name, 'remove'),
-                },
-              ]
-            : []
+        openLabel={name}
+        icon={<SkillMark />}
+        description={skill.description}
+        byline={skill.origin.kind === 'builtin' ? 'Skill · By Jian' : 'Skill'}
+        onOpen={() => onOpenSkill(name)}
+        controls={
+          skill.origin.kind !== 'builtin' ? (
+            <>
+              <ActionMenu
+                small
+                label={`More about ${name}`}
+                actions={[
+                  { label: 'Edit', icon: Pencil, onSelect: () => ask(name, 'write') },
+                  ...(again ? [again] : []),
+                  {
+                    label: 'Delete',
+                    icon: Trash2,
+                    danger: true,
+                    onSelect: () => ask(name, 'remove'),
+                  },
+                ]}
+              />
+              <Switch
+                label={name}
+                checked={available}
+                onChange={(on) => flip.mutate({ name, available: on })}
+              />
+            </>
+          ) : null
         }
-        onRead={() => ask(name, 'read')}
-        onSwitch={(on) => flip.mutate({ name, available: on })}
       />
     );
   };
 
-  return (
+  const catalog = (
     <Page
       title="Skills"
-      intro="Instructions an agent reads when a task calls for them. One that is off here is off for every agent."
-      actions={
+      intro="Instructions an agent reads when a task calls for them. Built-in skills are always enabled."
+      toolbar={
         <>
-          <Button type="button" size="sm" onClick={() => setAsking('import')}>
-            <Download size={14} aria-hidden="true" /> Import
-          </Button>
-          <Button type="button" size="sm" onClick={() => ask(null, 'write')}>
-            <Plus size={14} aria-hidden="true" /> New skill
-          </Button>
+          <SearchField label="Search skills" value={query} onChange={setQuery} />
+          <ActionMenu
+            prominent
+            label="New Skill"
+            actions={[
+              { label: 'Create skill', icon: Plus, onSelect: () => ask(null, 'write') },
+              { label: 'Import', icon: Download, onSelect: () => setAsking('import') },
+            ]}
+          />
         </>
       }
     >
       {error ? <Trouble error={messageOf(error)} onRetry={() => void refetch()} /> : null}
+      {isPending ? <CatalogSkeleton label="Loading skills" /> : null}
       {data ? (
-        own.length > 0 ? (
-          <Group title="Yours" note="Each agent uses those you choose for it.">
-            {own.map(row)}
-          </Group>
-        ) : (
-          <Empty>None of your own yet. Write one, or import one from a git repository.</Empty>
-        )
+        <div className="grid gap-8 animate-[preview-in_180ms_ease-out] motion-reduce:animate-none">
+          {own.length > 0 ? <CatalogRows label="Yours">{own.map(row)}</CatalogRows> : null}
+          {builtin.length > 0 ? (
+            <CatalogRows label="Built in">{builtin.map(row)}</CatalogRows>
+          ) : null}
+          {shown.length === 0 ? (
+            <Empty>{needle ? 'No skill matches.' : 'There are no skills yet.'}</Empty>
+          ) : null}
+        </div>
       ) : null}
-      {builtin.length > 0 ? (
-        <Group
-          title="Built in"
-          note="They come with Jian, and every agent uses them until it is told not to."
-        >
-          {builtin.map(row)}
-        </Group>
-      ) : null}
-      <SkillReader
-        open={asking === 'read'}
-        skill={read.data}
-        trouble={read.error ? messageOf(read.error) : undefined}
-        onEdit={() => setAsking('write')}
-        onOpenChange={onOpenChange}
-      />
+    </Page>
+  );
+
+  return (
+    <>
+      {skillName ? (
+        <SkillDetailPage
+          key={skillName}
+          name={skillName}
+          skill={read.data}
+          trouble={read.error ? messageOf(read.error) : undefined}
+          onRetry={() => void read.refetch()}
+          onEdit={() => ask(skillName, 'write')}
+          onBack={() => onOpenSkill(null)}
+        />
+      ) : (
+        catalog
+      )}
       <SkillDialog
         open={asking === 'write'}
         skill={chosen === null ? null : read.data}
@@ -147,6 +184,6 @@ export function SkillsPage({ gatewayUrl }: { gatewayUrl: string }) {
           if (chosen) remove.mutate(chosen, { onSuccess });
         }}
       />
-    </Page>
+    </>
   );
 }

@@ -60,6 +60,14 @@ fn read_only() -> Refusal {
     )
 }
 
+fn always_available() -> Refusal {
+    refuse(
+        StatusCode::CONFLICT,
+        "builtin_skill",
+        "a built-in skill ships with Jian and cannot be turned off",
+    )
+}
+
 fn origin(source: &SkillSource) -> SkillOriginView {
     match source {
         SkillSource::User => SkillOriginView::User,
@@ -75,14 +83,14 @@ fn origin(source: &SkillSource) -> SkillOriginView {
     }
 }
 
-fn builtin_summary(skill: &RunSkill, off: &[String]) -> SkillSummary {
+fn builtin_summary(skill: &RunSkill) -> SkillSummary {
     SkillSummary {
         name: skill.name.clone(),
         description: skill.description.clone(),
         origin: SkillOriginView::Builtin,
         version: 0,
         requires_tools: skill.requires_tools.clone(),
-        available: !off.contains(&skill.name),
+        available: true,
         updated_at: None,
     }
 }
@@ -108,9 +116,9 @@ fn view(skill: &Skill, off: &[String]) -> SkillView {
     }
 }
 
-fn builtin_view(skill: &RunSkill, off: &[String]) -> SkillView {
+fn builtin_view(skill: &RunSkill) -> SkillView {
     SkillView {
-        summary: builtin_summary(skill, off),
+        summary: builtin_summary(skill),
         instructions: skill.instructions.clone(),
         license: skill.license.clone(),
         created_at: None,
@@ -157,7 +165,7 @@ pub(crate) async fn list(
         .catalog
         .builtins()
         .iter()
-        .map(|s| builtin_summary(s, &off))
+        .map(builtin_summary)
         .chain(library.iter().map(|s| summary(s, &off)))
         .collect();
     Ok(Json(SkillsList {
@@ -174,10 +182,10 @@ pub(crate) async fn get(
 ) -> Result<Json<SkillView>, Refusal> {
     require_owner(&principal)?;
     let ctx = tenant_ctx(&app, &principal.tenant).await?;
-    let off = off(&app, &ctx).await?;
     if let Some(builtin) = app.catalog.builtins().iter().find(|s| s.name == name) {
-        return Ok(Json(builtin_view(builtin, &off)));
+        return Ok(Json(builtin_view(builtin)));
     }
+    let off = off(&app, &ctx).await?;
     Ok(Json(view(&found(&app, &ctx, &name).await?, &off)))
 }
 
@@ -247,20 +255,23 @@ pub(crate) async fn switch(
 ) -> Result<Json<SkillSummary>, Refusal> {
     require_owner(&principal)?;
     let ctx = tenant_ctx(&app, &principal.tenant).await?;
-    let builtin = app.catalog.builtins().iter().find(|s| s.name == name);
+    if let Some(builtin) = app.catalog.builtins().iter().find(|s| s.name == name) {
+        return if body.available {
+            Ok(Json(builtin_summary(builtin)))
+        } else {
+            Err(always_available())
+        };
+    }
     if !app
         .db
-        .switch_skill(&ctx, &name, builtin.is_some(), body.available)
+        .switch_skill(&ctx, &name, false, body.available)
         .await
         .map_err(|e| failure(&e))?
     {
         return Err(not_found("skill"));
     }
     let off = off(&app, &ctx).await?;
-    let skill = match builtin {
-        Some(builtin) => builtin_summary(builtin, &off),
-        None => summary(&found(&app, &ctx, &name).await?, &off),
-    };
+    let skill = summary(&found(&app, &ctx, &name).await?, &off);
     announce(&app, &ctx, skill.clone()).await;
     Ok(Json(skill))
 }
@@ -334,8 +345,8 @@ async fn agent_skills(
         .map_err(|e| failure(&e))?;
     let library = app.db.list_skills(ctx).await.map_err(|e| failure(&e))?;
     let builtin = app.catalog.builtins().iter().map(|s| AgentSkillView {
-        skill: builtin_summary(s, &chosen.off),
-        enabled: !chosen.disabled_builtins.contains(&s.name),
+        skill: builtin_summary(s),
+        enabled: true,
     });
     let own = library.iter().map(|s| AgentSkillView {
         skill: summary(s, &chosen.off),
@@ -368,12 +379,17 @@ pub(crate) async fn agent_set(
     require_owner(&principal)?;
     let ctx = tenant_ctx(&app, &principal.tenant).await?;
     let agent = seen_agent(&app, &ctx, id).await?;
-    if app.catalog.is_builtin(&name) {
-        app.db
-            .set_agent_builtin_skill(&ctx, &agent, &name, body.enabled)
-            .await
-            .map_err(|e| failure(&e))?;
-    } else if !app
+    if let Some(builtin) = app.catalog.builtins().iter().find(|s| s.name == name) {
+        return if body.enabled {
+            Ok(Json(AgentSkillView {
+                skill: builtin_summary(builtin),
+                enabled: true,
+            }))
+        } else {
+            Err(always_available())
+        };
+    }
+    if !app
         .db
         .set_agent_skill(&ctx, &agent, &name, body.enabled)
         .await

@@ -5,6 +5,7 @@ import { GeneralPage } from './GeneralPage';
 import { MachinesPage } from './MachinesPage';
 import { ProvidersPage } from './ProvidersPage';
 import { SettingsNav } from './SettingsNav';
+import { UpdatesPage } from './UpdatesPage';
 
 /** One of the pages of the app's own settings. */
 export const SettingsContent = ({
@@ -21,6 +22,8 @@ export const SettingsContent = ({
     <ProvidersPage gatewayUrl={gatewayUrl} />
   ) : page === 'machines' ? (
     <MachinesPage gatewayUrl={gatewayUrl} thisMachineId={thisMachineId} />
+  ) : page === 'updates' ? (
+    <UpdatesPage />
   ) : (
     <GeneralPage gatewayUrl={gatewayUrl} />
   );
@@ -30,17 +33,15 @@ export function Settings({
   gatewayUrl,
   page,
   onGo,
-  onBack,
 }: {
   gatewayUrl: string;
   page: string;
   onGo: (page: string) => void;
-  onBack: () => void;
 }) {
   return (
     <>
       <Sidebar>
-        <SettingsNav page={page} onGo={onGo} onBack={onBack} />
+        <SettingsNav page={page} onGo={onGo} />
       </Sidebar>
       <ToolbarItem placement="principal">
         <span className="pointer-events-none truncate text-[13px] text-muted">Settings</span>

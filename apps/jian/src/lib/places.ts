@@ -6,6 +6,8 @@ export const MCP_PREFIX = 'mcp:';
 export const MARKETPLACE_PREFIX = 'marketplace:';
 /** A plugin preview from a marketplace, encoded as one segment of `plugins/…`. */
 export const MARKETPLACE_PLUGIN_PREFIX = 'marketplace-plugin:';
+/** A marketplace plugin as installed, even if its source is no longer listed. */
+export const PLUGIN_INSTALL_PREFIX = 'install:';
 
 export const marketplacePluginPlace = (marketplaceId: string, pluginName: string) =>
   `${MARKETPLACE_PLUGIN_PREFIX}${encodeURIComponent(JSON.stringify([marketplaceId, pluginName]))}`;
@@ -40,7 +42,7 @@ export interface Where {
  * A place as it is written down: `agent`, `agent/thread`, `agent/settings/page`,
  * `artifacts/folder/id`, `settings/page`, `group/id`, `plugins`, `plugins/plugin`,
  * `plugins/mcp:account` (an MCP server), `plugins/marketplace:id`,
- * `plugins/marketplace-plugin:encoded-id`, `skills`.
+ * `plugins/marketplace-plugin:encoded-id`, `skills`, `skills/name`.
  */
 export function whereOf(place: string): Where {
   const [root = '', part, inner] = place.split('/');

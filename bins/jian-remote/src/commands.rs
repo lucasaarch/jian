@@ -32,7 +32,12 @@ fn gateway_and_token(
             bail!("Missing the machine token: --token-prompt, --token-stdin or --token VALUE.");
         }
     };
-    Ok(Config { gateway, token })
+    Ok(Config {
+        gateway,
+        token,
+        auto_update: current
+            .map_or_else(config::auto_update_default, |current| current.auto_update),
+    })
 }
 
 /// Pairs and installs: saves the config, puts the binary in place, registers and starts the

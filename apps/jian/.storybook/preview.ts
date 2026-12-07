@@ -23,7 +23,6 @@ sb.mock(import('../src/platform/saveFile.ts'), { spy: true });
 sb.mock(import('../src/platform/gatewaySocket.ts'), { spy: true });
 sb.mock(import('../src/platform/openExternalUrl.ts'), { spy: true });
 sb.mock(import('@tauri-apps/plugin-process'), { spy: true });
-sb.mock(import('@tauri-apps/plugin-updater'), { spy: true });
 sb.mock(import('qrcode.react'), { spy: true });
 
 // In Chromium a window behind another gives no focus events, and what userEvent types into a field

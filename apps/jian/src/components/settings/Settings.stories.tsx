@@ -51,7 +51,6 @@ const meta = {
     gatewayUrl: '',
     page: 'general',
     onGo: fn(),
-    onBack: fn(),
   },
   render: (args) => (
     <div className="h-dvh bg-canvas text-ink">

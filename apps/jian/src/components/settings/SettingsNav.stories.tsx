@@ -5,7 +5,7 @@ import { SettingsNav } from './SettingsNav';
 const meta = {
   title: 'Components/Settings/Nav',
   component: SettingsNav,
-  args: { page: 'general', onGo: fn(), onBack: fn() },
+  args: { page: 'general', onGo: fn() },
   decorators: [
     (Story) => (
       <div className="flex h-80 w-64 flex-col bg-surface text-ink">
@@ -25,8 +25,9 @@ export const OnGeneral: Story = {
     await expect(at('Providers')).not.toHaveAttribute('aria-current');
     await userEvent.click(at('Providers'));
     await expect(args.onGo).toHaveBeenCalledWith('providers');
-    await userEvent.click(at('Back'));
-    await expect(args.onBack).toHaveBeenCalledOnce();
+    await expect(screen.queryByRole('button', { name: 'Back' })).toBeNull();
+    await userEvent.click(at('Updates'));
+    await expect(args.onGo).toHaveBeenCalledWith('updates');
   },
 };
 

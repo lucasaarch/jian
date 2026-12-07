@@ -21,7 +21,7 @@ async function choose(name: string, action: string) {
 
 /** The + menu's Add MCP server. */
 async function addServer() {
-  await userEvent.click(await screen.findByRole('button', { name: 'Add' }));
+  await userEvent.click(await screen.findByRole('button', { name: 'New Plugin' }));
   await userEvent.click(await screen.findByRole('menuitem', { name: 'Add MCP server' }));
 }
 

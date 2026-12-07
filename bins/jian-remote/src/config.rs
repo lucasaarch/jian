@@ -14,6 +14,12 @@ use crate::paths;
 pub struct Config {
     pub gateway: String,
     pub token: String,
+    #[serde(default = "auto_update_default")]
+    pub auto_update: bool,
+}
+
+pub fn auto_update_default() -> bool {
+    true
 }
 
 pub fn load() -> anyhow::Result<Config> {

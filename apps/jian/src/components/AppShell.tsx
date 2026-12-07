@@ -94,9 +94,6 @@ export function AppShell({
   const looking = !settingsOpen && !artifactsOpen && !pluginsOpen && !configuring;
   useLooking(gatewayUrl, looking ? selected?.id : undefined, groupId ?? openThreadId);
 
-  // Where Back leads, however many pages of the settings were seen.
-  const [before, setBefore] = useState(navigation.place);
-  if (!settingsOpen && before !== navigation.place) setBefore(navigation.place);
   // And where an artifact was opened from: a conversation, or the list of them.
   const [list, setList] = useState('artifacts');
   if (!(artifactsOpen && part) && list !== navigation.place) setList(navigation.place);
@@ -151,7 +148,14 @@ export function AppShell({
           thisMachineId={thisMachineId}
         />
       );
-    if (skillsOpen) return <SkillsPage gatewayUrl={gatewayUrl} />;
+    if (skillsOpen)
+      return (
+        <SkillsPage
+          gatewayUrl={gatewayUrl}
+          skillName={part}
+          onOpenSkill={(name) => navigation.go(name ? `skills/${name}` : 'skills')}
+        />
+      );
     if (pluginsOpen)
       return (
         <PluginsPage
@@ -212,7 +216,13 @@ export function AppShell({
       if (page === 'plugins')
         return <AgentPluginsPage {...about} onManage={() => navigation.go('plugins')} />;
       if (page === 'skills')
-        return <AgentSkillsPage {...about} onManage={() => navigation.go('skills')} />;
+        return (
+          <AgentSkillsPage
+            {...about}
+            onManage={() => navigation.go('skills')}
+            onOpenSkill={(name) => navigation.go(`skills/${name}`)}
+          />
+        );
       return (
         <AgentPage
           gatewayUrl={gatewayUrl}
@@ -274,13 +284,12 @@ export function AppShell({
             <SettingsNav
               page={part ?? 'general'}
               onGo={(page) => navigation.go(`settings/${page}`)}
-              onBack={() => navigation.go(before)}
             />
           ) : pluginsOpen ? (
             <CustomizeNav
               gatewayUrl={gatewayUrl}
               page={skillsOpen ? 'skills' : 'plugins'}
-              pluginId={part}
+              pluginId={skillsOpen ? undefined : part}
               onGo={navigation.go}
             />
           ) : (

@@ -341,7 +341,7 @@ async fn an_agent_uses_the_skills_the_home_switches_on() {
             .collect()
     };
 
-    // A built-in skill is on by default, a library one is on once someone says so.
+    // A built-in skill is always on; a library one is on once someone says so.
     let list = call(&gateway, "GET", &base, member, None).await.1;
     assert_eq!(
         enabled(&list),
@@ -367,13 +367,13 @@ async fn an_agent_uses_the_skills_the_home_switches_on() {
         call(&gateway, "PUT", &format!("{base}/about-jian"), admin, off)
             .await
             .0,
-        200
+        409
     );
     let list = call(&gateway, "GET", &base, admin, None).await.1;
     assert_eq!(
         enabled(&list),
         [
-            ("about-jian".to_owned(), false),
+            ("about-jian".to_owned(), true),
             ("coding".to_owned(), true),
             ("computer".to_owned(), true),
             ("people".to_owned(), true),
@@ -398,7 +398,7 @@ async fn an_agent_uses_the_skills_the_home_switches_on() {
     assert_eq!(
         enabled(&list),
         [
-            ("about-jian".to_owned(), false),
+            ("about-jian".to_owned(), true),
             ("coding".to_owned(), true),
             ("computer".to_owned(), true),
             ("people".to_owned(), true)
@@ -425,24 +425,28 @@ async fn a_skill_is_switched_off_for_the_whole_workspace() {
     assert_eq!(call(&gateway, "PUT", &path, admin, on).await.0, 200);
 
     let off = || Some(json!({ "available": false }));
-    for name in ["helper", "about-jian"] {
-        let path = format!("/v1/skills/{name}");
-        let done = call(&gateway, "PATCH", &path, member, off()).await;
-        assert_eq!((done.0, &done.1["available"]), (200, &json!(false)));
-        let read = call(&gateway, "GET", &path, member, None).await.1;
-        assert_eq!(read["available"], json!(false));
-    }
+    let path = "/v1/skills/helper";
+    let done = call(&gateway, "PATCH", path, member, off()).await;
+    assert_eq!((done.0, &done.1["available"]), (200, &json!(false)));
+    let read = call(&gateway, "GET", path, member, None).await.1;
+    assert_eq!(read["available"], json!(false));
+
+    let path = "/v1/skills/about-jian";
+    let done = call(&gateway, "PATCH", path, member, off()).await;
+    assert_eq!((done.0, &done.1["error"]), (409, &json!("builtin_skill")));
+    let read = call(&gateway, "GET", path, member, None).await.1;
+    assert_eq!(read["available"], json!(true));
     let ghost = call(&gateway, "PATCH", "/v1/skills/ghost", admin, off()).await;
     assert_eq!(ghost.0, 404);
 
     // What was chosen for the agent is as it was; that it is off is said beside it.
     let list = call(&gateway, "GET", &of_agent, admin, None).await.1;
     let items = list["items"].as_array().unwrap();
-    for name in ["helper", "about-jian"] {
+    for (name, available) in [("helper", false), ("about-jian", true)] {
         let one = items.iter().find(|s| s["name"] == name).unwrap();
         assert_eq!(
             (&one["enabled"], &one["available"]),
-            (&json!(true), &json!(false))
+            (&json!(true), &json!(available))
         );
     }
     // Changing what it says does not switch it on.

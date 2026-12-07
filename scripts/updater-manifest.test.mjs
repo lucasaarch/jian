@@ -53,6 +53,20 @@ test('manifest generation fails if an updater signature is absent', (t) => {
   assert.throws(() => createUpdaterManifest(input), /Missing signature for Jian\.deb/);
 });
 
+test('a pre-release can publish signed updater assets before release notes exist', (t) => {
+  const input = fixture(t);
+  const manifest = createUpdaterManifest({
+    ...input,
+    version: '1.2.3-rc.1',
+    tag: 'v1.2.3-rc.1',
+    notesPath: undefined,
+  });
+  assert.equal(manifest.version, '1.2.3-rc.1');
+  assert.equal(manifest.notes, '');
+  assert.match(manifest.platforms['darwin-aarch64-app'].url, /\/v1\.2\.3-rc\.1\//);
+  assert.throws(() => createUpdaterManifest({ ...input, notesPath: undefined }), /Release notes/);
+});
+
 test('manifest generation rejects a mismatched release tag', (t) => {
   const input = fixture(t);
   input.tag = 'v9.9.9';

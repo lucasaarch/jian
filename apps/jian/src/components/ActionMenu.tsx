@@ -1,5 +1,5 @@
 import { Menu } from '@base-ui/react/menu';
-import { Ellipsis, type LucideIcon } from 'lucide-react';
+import { ChevronDown, Ellipsis, type LucideIcon } from 'lucide-react';
 import { Fragment } from 'react';
 import { popupOption, popupSurface } from './popup';
 import { Tooltip } from './Tooltip';
@@ -23,6 +23,7 @@ export function ActionMenu({
   disabled,
   small = false,
   tooltip = false,
+  prominent = false,
 }: {
   label: string;
   actions: MenuAction[];
@@ -33,8 +34,18 @@ export function ActionMenu({
   small?: boolean;
   /** Names it in the app's tooltip, where a button with only a sign stands on its own. */
   tooltip?: boolean;
+  /** A labeled primary action beside the catalog search. */
+  prominent?: boolean;
 }) {
-  const trigger = (
+  const trigger = prominent ? (
+    <Menu.Trigger
+      disabled={disabled}
+      className="inline-flex h-9 shrink-0 items-center gap-2 rounded-full bg-accent px-4 text-sm font-medium text-canvas outline-none transition-opacity hover:opacity-80 focus-visible:outline-2 focus-visible:outline-accent data-popup-open:opacity-80"
+    >
+      {label}
+      <ChevronDown size={14} aria-hidden="true" />
+    </Menu.Trigger>
+  ) : (
     <Menu.Trigger
       aria-label={label}
       title={tooltip ? undefined : label}
@@ -49,7 +60,7 @@ export function ActionMenu({
       {tooltip ? <Tooltip label={label}>{trigger}</Tooltip> : trigger}
       <Menu.Portal>
         <Menu.Positioner side="bottom" align="end" sideOffset={6} className="z-50">
-          <Menu.Popup className={`${popupSurface} min-w-44 p-1.5`}>
+          <Menu.Popup className={`${popupSurface} ${prominent ? 'min-w-48' : 'min-w-44'} p-1.5`}>
             {actions.map(
               ({ label: name, icon: Icon, danger, disabled: off, divided, onSelect }) => (
                 <Fragment key={name}>

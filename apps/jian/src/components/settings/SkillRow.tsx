@@ -29,7 +29,7 @@ export function SkillRow({
   /** What may be done to it, apart from reading it. */
   actions?: MenuAction[];
   onRead?: () => void;
-  onSwitch: (on: boolean) => void;
+  onSwitch?: (on: boolean) => void;
 }) {
   const label = (
     <span className={`transition-colors ${on && !off ? '' : 'text-muted'}`}>
@@ -53,9 +53,11 @@ export function SkillRow({
         ) : null}
         {actions.length > 0 ? <ActionMenu label={`More about ${name}`} actions={actions} /> : null}
       </div>
-      <span title={off} className="flex">
-        <Switch label={name} checked={on && !off} disabled={Boolean(off)} onChange={onSwitch} />
-      </span>
+      {onSwitch ? (
+        <span title={off} className="flex">
+          <Switch label={name} checked={on && !off} disabled={Boolean(off)} onChange={onSwitch} />
+        </span>
+      ) : null}
     </Row>
   );
 }

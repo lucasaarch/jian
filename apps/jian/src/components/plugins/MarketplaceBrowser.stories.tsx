@@ -4,6 +4,7 @@ import { expect, fn, mocked, screen, userEvent, waitFor, within } from 'storyboo
 import { GatewayError } from '../../platform/gatewayApi';
 import * as api from '../../platform/marketplacesApi';
 import { closed, PageRoom } from '../../storybook/settings';
+import { Shell } from '../shell/Shell';
 import { MarketplaceBrowser } from './MarketplaceBrowser';
 
 let gateways = 0;
@@ -204,10 +205,17 @@ export const InspectPlugin: Story = {
 };
 
 export const SkillPreviewOpensInInspector: Story = {
+  args: { marketplaceId: marketplace.id, pluginName: 'research' },
+  decorators: [
+    (Story) => (
+      <Shell>
+        <Story />
+      </Shell>
+    ),
+  ],
   play: async () => {
-    await userEvent.click(await screen.findByRole('button', { name: /Research helper/ }));
     await userEvent.click(await screen.findByRole('button', { name: /Summarize/ }));
-    const inspector = screen.getByRole('complementary', { name: 'Inspector' });
+    const inspector = await screen.findByRole('complementary', { name: 'Inspector' });
     await expect(inspector).toBeVisible();
     await expect(inspector.querySelector('[aria-hidden="true"]')).not.toBeNull();
     await expect(within(inspector).getByRole('heading', { name: 'Summarize' })).toBeVisible();
@@ -215,6 +223,15 @@ export const SkillPreviewOpensInInspector: Story = {
       within(inspector).queryByText('Skill metadata stays hidden.'),
     ).not.toBeInTheDocument();
     await expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    await userEvent.type(
+      within(inspector).getByRole('textbox', { name: 'Search skill' }),
+      'sources',
+    );
+    await expect(within(inspector).getByText('1/1')).toBeVisible();
+    await userEvent.click(within(inspector).getByRole('button', { name: 'Close skill preview' }));
+    await waitFor(() =>
+      expect(screen.queryByRole('complementary', { name: 'Inspector' })).toBeNull(),
+    );
   },
 };
 

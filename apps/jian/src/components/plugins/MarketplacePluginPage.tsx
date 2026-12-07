@@ -1,24 +1,14 @@
 import type { MarketplaceView, PluginPreview, ServerAuthChoice } from '@jian/protocol';
-import {
-  ArrowDown,
-  ArrowUp,
-  BookOpen,
-  CaseSensitive,
-  ChevronRight,
-  ListTree,
-  Search,
-  X,
-} from 'lucide-react';
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { BookOpen, ChevronRight, X } from 'lucide-react';
+import { useEffect, useState } from 'react';
 import { messageOf } from '../../hooks/threadKeys';
 import { webAddress } from '../../platform/openExternalUrl';
 import { useShellStore } from '../../stores/shellStore';
 import { Button } from '../Button';
-import { Markdown } from '../chat/Markdown';
 import { GroupedRow, GroupedRows } from '../GroupedRows';
 import { InputField } from '../InputField';
+import { MarkdownReader } from '../MarkdownReader';
 import { Page } from '../Page';
-import { popupOption, popupSurface } from '../popup';
 import { Inspector, ToolbarItem } from '../shell/slots';
 import { ToolbarButton } from '../ToolbarButton';
 import {
@@ -107,12 +97,17 @@ export function MarketplacePluginPage({
   onBack,
   onBackMarketplace,
 }: {
-  marketplace?: MarketplaceView;
+  marketplace?: Pick<MarketplaceView, 'displayName' | 'name' | 'repo'>;
   pluginName: string;
   navigationEntryKey?: number;
   icon?: string | null;
   category?: string | null;
-  preview?: PluginPreview;
+  preview?: Pick<
+    PluginPreview,
+    'entry' | 'sourceRepo' | 'sourceCommit' | 'bundle' | 'installId'
+  > & {
+    marketplaceId: string | null;
+  };
   loading: boolean;
   previewError: unknown;
   installError: unknown;
@@ -196,13 +191,19 @@ export function MarketplacePluginPage({
             Plugins
           </button>
           <ChevronRight size={14} aria-hidden="true" className="shrink-0 text-muted" />
-          <button
-            type="button"
-            onClick={onBackMarketplace}
-            className="truncate text-muted transition-colors hover:text-ink focus-visible:outline-2 focus-visible:outline-accent"
-          >
-            {marketplace?.displayName ?? marketplace?.name ?? 'Marketplace'}
-          </button>
+          {onBackMarketplace ? (
+            <button
+              type="button"
+              onClick={onBackMarketplace}
+              className="truncate text-muted transition-colors hover:text-ink focus-visible:outline-2 focus-visible:outline-accent"
+            >
+              {marketplace?.displayName ?? marketplace?.name ?? 'Marketplace'}
+            </button>
+          ) : (
+            <span className="truncate text-muted">
+              {marketplace?.displayName ?? marketplace?.name ?? 'Marketplace'}
+            </span>
+          )}
           <ChevronRight size={14} aria-hidden="true" className="shrink-0 text-muted" />
           <span aria-current="page" className="truncate text-ink">
             {title}
@@ -473,203 +474,24 @@ function MarketplaceSkillInspector({
   skill: MarketplaceSkill | null;
   onClose: () => void;
 }) {
-  const details = skill ? skillDetails(skill) : null;
-  const skillName = skill?.name;
-  const markdownContainer = useRef<HTMLDivElement>(null);
-  const [headings, setHeadings] = useState<{ title: string; depth: number; key: string }[]>([]);
-  const [panel, setPanel] = useState<'contents' | null>(null);
-  const [search, setSearch] = useState({ query: '', caseSensitive: false });
-  const [matchCount, setMatchCount] = useState(0);
-  const [activeMatch, setActiveMatch] = useState(0);
-
-  useLayoutEffect(() => {
-    if (!skillName) return;
-    const container = markdownContainer.current;
-    container?.scrollTo({ top: 0 });
-    setPanel(null);
-    setSearch({ query: '', caseSensitive: false });
-    setMatchCount(0);
-    setActiveMatch(0);
-    const found = Array.from(container?.querySelectorAll<HTMLElement>('h3, h4, h5, h6') ?? []);
-    const occurrences = new Map<string, number>();
-    setHeadings(
-      found.map((heading) => {
-        const title = heading.textContent?.trim() ?? '';
-        const depth = Number(heading.tagName.slice(1)) - 2;
-        const signature = `${depth}-${title}`;
-        const occurrence = occurrences.get(signature) ?? 0;
-        occurrences.set(signature, occurrence + 1);
-        return { title, depth, key: `${signature}-${occurrence}` };
-      }),
-    );
-  }, [skillName]);
-
-  useLayoutEffect(() => {
-    const container = markdownContainer.current;
-    const matches = container?.querySelectorAll<HTMLElement>('[data-search-match]') ?? [];
-    setMatchCount(matches.length);
-    if (!matches.length) {
-      setActiveMatch(0);
-      return;
-    }
-    const next = Math.min(activeMatch, matches.length - 1);
-    setActiveMatch(next);
-    if (container && search.query.trim()) {
-      const top = matches[next].getBoundingClientRect().top - container.getBoundingClientRect().top;
-      container.scrollTo({ top: container.scrollTop + top - 64, behavior: 'smooth' });
-    }
-  }, [activeMatch, search]);
-
-  const scrollToHeading = (at: number) => {
-    const container = markdownContainer.current;
-    const heading = container?.querySelectorAll<HTMLElement>('h3, h4, h5, h6')[at];
-    if (!container || !heading) return;
-    const top = heading.getBoundingClientRect().top - container.getBoundingClientRect().top;
-    container.scrollTo({ top: container.scrollTop + top - 64, behavior: 'smooth' });
-    setPanel(null);
-  };
-
-  const goToMatch = (at: number) => {
-    const container = markdownContainer.current;
-    const match = container?.querySelector<HTMLElement>(`[data-search-match="${at}"]`);
-    if (!container || !match) return;
-    setActiveMatch(at);
-    const top = match.getBoundingClientRect().top - container.getBoundingClientRect().top;
-    container.scrollTo({ top: container.scrollTop + top - 64, behavior: 'smooth' });
-  };
-
-  const stepMatch = (direction: -1 | 1) => {
-    if (!matchCount) return;
-    goToMatch((activeMatch + direction + matchCount) % matchCount);
-  };
-
+  if (!skill) return <Inspector veil>{null}</Inspector>;
+  const { instructions } = skillDetails(skill);
+  const close = <ToolbarButton icon={X} label="Close skill preview" onClick={onClose} />;
   return (
     <Inspector veil>
-      {details ? (
-        <>
-          <ToolbarItem placement="start">
-            <div className="relative flex w-full min-w-0 items-center gap-1">
-              <ToolbarButton
-                icon={ListTree}
-                label="Skill contents"
-                expanded={panel === 'contents'}
-                disabled={headings.length === 0}
-                onClick={() => setPanel(panel === 'contents' ? null : 'contents')}
-              />
-              <span
-                aria-hidden="true"
-                className="grid size-7 shrink-0 cursor-default place-items-center text-muted"
-              >
-                <Search size={16} strokeWidth={1.5} />
-              </span>
-              <input
-                type="text"
-                aria-label="Search skill"
-                placeholder="Search in skill"
-                value={search.query}
-                onKeyDown={(event) => {
-                  if (event.key === 'Escape') {
-                    event.preventDefault();
-                    event.stopPropagation();
-                    setActiveMatch(0);
-                    setSearch((value) => ({ ...value, query: '' }));
-                  } else if (event.key === 'Enter') {
-                    event.preventDefault();
-                    stepMatch(event.shiftKey ? -1 : 1);
-                  }
-                }}
-                onChange={(event) => {
-                  setActiveMatch(0);
-                  setSearch((value) => ({ ...value, query: event.target.value }));
-                }}
-                className="h-full min-w-0 flex-1 bg-transparent text-sm text-ink outline-none placeholder:text-muted"
-              />
-              {panel === 'contents' ? (
-                <nav
-                  aria-label="Skill contents"
-                  className={`${popupSurface} absolute top-full left-0 z-20 mt-1.5 w-68 max-w-[calc(100vw-2rem)]`}
-                >
-                  <div className="border-b border-glass-edge px-3.5 py-2 text-xs font-medium text-muted">
-                    Contents
-                  </div>
-                  <ul className="max-h-[min(65dvh,22rem)] overflow-y-auto overscroll-contain p-1.5">
-                    {headings.map((heading, at) => (
-                      <li
-                        key={heading.key}
-                        className={
-                          heading.depth > 1 ? 'ml-2.5 border-l border-glass-edge pl-1.5' : ''
-                        }
-                      >
-                        <button
-                          type="button"
-                          className={`${popupOption} text-left leading-snug transition-colors hover:bg-glass-hover hover:text-ink focus-visible:bg-glass-press focus-visible:text-ink ${heading.depth === 1 ? 'font-medium' : 'text-muted'}`}
-                          style={{
-                            paddingInlineStart: `${10 + Math.max(0, heading.depth - 2) * 10}px`,
-                          }}
-                          onClick={() => scrollToHeading(at)}
-                        >
-                          <span className="min-w-0 wrap-anywhere">{heading.title}</span>
-                        </button>
-                      </li>
-                    ))}
-                  </ul>
-                </nav>
-              ) : null}
-            </div>
-          </ToolbarItem>
-          <ToolbarItem placement="end">
-            <div className="flex shrink-0 items-center gap-1">
-              {search.query ? (
-                <span
-                  aria-live="polite"
-                  className="min-w-8 text-center text-xs tabular-nums text-muted"
-                >
-                  {matchCount ? `${activeMatch + 1}/${matchCount}` : '0/0'}
-                </span>
-              ) : null}
-              <ToolbarButton
-                icon={ArrowUp}
-                label="Previous match"
-                disabled={!matchCount}
-                onClick={() => stepMatch(-1)}
-              />
-              <ToolbarButton
-                icon={ArrowDown}
-                label="Next match"
-                disabled={!matchCount}
-                onClick={() => stepMatch(1)}
-              />
-              <ToolbarButton
-                icon={CaseSensitive}
-                label="Match case"
-                pressed={search.caseSensitive}
-                onClick={() => {
-                  setActiveMatch(0);
-                  setSearch((value) => ({ ...value, caseSensitive: !value.caseSensitive }));
-                }}
-              />
-              <ToolbarButton icon={X} label="Close skill preview" onClick={onClose} />
-            </div>
-          </ToolbarItem>
-          <div
-            ref={markdownContainer}
-            className="under-toolbar min-h-0 flex-1 overflow-y-auto px-4 pb-4 [--under-toolbar:4px]"
-          >
-            {details.instructions ? (
-              <Markdown
-                text={details.instructions}
-                wrapped
-                compact
-                searchQuery={search.query}
-                searchCaseSensitive={search.caseSensitive}
-                activeSearchMatch={activeMatch}
-              />
-            ) : (
-              <p className="text-sm text-muted">No preview is available for this skill.</p>
-            )}
-          </div>
-        </>
-      ) : null}
+      <div
+        key={skill.name}
+        className="under-toolbar min-h-0 flex-1 overflow-y-auto px-4 pb-4 [--under-toolbar:4px]"
+      >
+        {instructions ? (
+          <MarkdownReader text={instructions} label="Skill" layout="inspector" end={close} />
+        ) : (
+          <>
+            <ToolbarItem placement="end">{close}</ToolbarItem>
+            <p className="text-sm text-muted">No preview is available for this skill.</p>
+          </>
+        )}
+      </div>
     </Inspector>
   );
 }

@@ -378,7 +378,7 @@ export const LinearWaitIsCancelled: Story = {
 /** The + at the right of the search adds an MCP server, with the form of a server. */
 export const AddMenu: Story = {
   play: async () => {
-    await userEvent.click(await screen.findByRole('button', { name: 'Adicionar' }));
+    await userEvent.click(await screen.findByRole('button', { name: 'New Plugin' }));
     await userEvent.click(await screen.findByRole('menuitem', { name: 'Add MCP server' }));
     const dialog = await screen.findByRole('dialog', { name: 'Add an MCP server' });
     await waitFor(() =>

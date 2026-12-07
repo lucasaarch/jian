@@ -35,8 +35,11 @@ A candidate (`0.1.0-rc.2`) is a pre-release. Nothing installs one unless asked:
 | `jian-remote update` | `jian-remote update` (`--version X.Y.Z` for one) | `jian-remote update --pre` |
 | A task from the gateway | version `latest` | version `pre` |
 
-`--pre` installs the newest release of all, so it moves a candidate to the final version when that
-comes out. Nothing moves a worker onto a candidate by itself: it follows `pre` only when told to. Before the first final release, the plain install says so and asks for `--pre`.
+`--pre` installs the newest release of all, including candidates. The service automatically checks
+for newer stable releases and restarts after its tasks finish. A newer candidate stays installed
+until a stable release overtakes it. Set `"auto_update": false` in the worker's `config.json` and
+restart the service to turn off automatic checks. Before the first final release, the plain install
+says so and asks for `--pre`.
 
 ## Commands
 

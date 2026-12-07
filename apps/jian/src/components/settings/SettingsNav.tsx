@@ -1,4 +1,4 @@
-import { ArrowLeft, type LucideIcon, Server, Settings2, Sparkles } from 'lucide-react';
+import { type LucideIcon, RefreshCw, Server, Settings2, Sparkles } from 'lucide-react';
 import type { ReactNode } from 'react';
 
 export const row =
@@ -30,28 +30,23 @@ export function Item({
   );
 }
 
-/** The pages of the settings, where the agents were. */
-export function SettingsNav({
-  page,
-  onGo,
-  onBack,
-}: {
-  page: string;
-  onGo: (page: string) => void;
-  onBack: () => void;
-}) {
+/** The pages of the settings, grouped by what they configure. */
+export function SettingsNav({ page, onGo }: { page: string; onGo: (page: string) => void }) {
   return (
     <nav
       aria-label="Settings"
       className="under-toolbar grid flex-1 grid-cols-1 content-start gap-px overflow-y-auto overscroll-none px-2 pb-2 select-none"
     >
-      <button type="button" onClick={onBack} className={`${row} mb-3`}>
-        <ArrowLeft size={16} strokeWidth={1.75} aria-hidden="true" className="shrink-0" />
-        Back
-      </button>
+      <h2 className="flex h-7 items-center pl-2.5 text-xs font-normal text-muted">Application</h2>
       <Item page="general" current={page} icon={Settings2} onGo={onGo}>
         General
       </Item>
+      <Item page="updates" current={page} icon={RefreshCw} onGo={onGo}>
+        Updates
+      </Item>
+      <h2 className="mt-4 flex h-7 items-center pl-2.5 text-xs font-normal text-muted">
+        Workspace
+      </h2>
       <Item page="providers" current={page} icon={Sparkles} onGo={onGo}>
         Providers
       </Item>

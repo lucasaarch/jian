@@ -375,11 +375,16 @@ jobs:
           path: assets
           merge-multiple: true
       - name: Create the signed updater manifest
-        if: needs.desktop.result == 'success' && needs.verify.outputs.prerelease == 'false'
         env:
           VERSION: ${{ needs.verify.outputs.version }}
           TAG: ${{ github.ref_name }}
-        run: node scripts/updater-manifest.mjs assets "$VERSION" "$TAG" notes.md
+          PRERELEASE: ${{ needs.verify.outputs.prerelease }}
+        run: |
+          if [ "$PRERELEASE" = true ]; then
+            node scripts/updater-manifest.mjs assets "$VERSION" "$TAG"
+          else
+            node scripts/updater-manifest.mjs assets "$VERSION" "$TAG" notes.md
+          fi
       - name: Publish
         env:
           GH_TOKEN: ${{ github.token }}

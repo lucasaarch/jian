@@ -34,8 +34,8 @@ export function createUpdaterManifest({ assetsDirectory, version, tag, notesPath
   const windows = findBundle('.nsis.zip', 'Windows NSIS');
   const appImage = findBundle('.AppImage', 'Linux AppImage');
   const deb = findBundle('.deb', 'Linux Debian');
-  const notes = readFileSync(notesPath, 'utf8').trim();
-  if (!notes) throw new Error('Release notes are empty.');
+  const notes = notesPath ? readFileSync(notesPath, 'utf8').trim() : '';
+  if (!notes && (notesPath || !version.includes('-'))) throw new Error('Release notes are empty.');
 
   return {
     version,
@@ -53,8 +53,8 @@ export function createUpdaterManifest({ assetsDirectory, version, tag, notesPath
 
 function main() {
   const [assetsDirectory, version, tag, notesPath] = process.argv.slice(2);
-  if (!assetsDirectory || !version || !tag || !notesPath) {
-    throw new Error('Usage: node scripts/updater-manifest.mjs <assets> <version> <tag> <notes>');
+  if (!assetsDirectory || !version || !tag) {
+    throw new Error('Usage: node scripts/updater-manifest.mjs <assets> <version> <tag> [notes]');
   }
 
   const manifest = createUpdaterManifest({

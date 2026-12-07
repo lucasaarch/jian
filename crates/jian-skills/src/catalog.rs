@@ -247,20 +247,15 @@ impl Catalog {
         }
     }
 
-    /// The skills a run with `tools` offers an agent whose choices are `agent`: the built-in ones
-    /// not switched off and the library ones switched on, each only when it is on in the workspace
-    /// and every tool it requires is among `tools`. A library skill that shares a built-in's name (made before that
+    /// Built-in skills and the library skills enabled for the workspace and agent, provided their
+    /// required tools are available. A library skill that shares a built-in's name (made before that
     /// built-in shipped) is left out: the built-in is the one offered.
     #[must_use]
     pub fn select(&self, agent: &AgentSkills, tools: &[&str]) -> RunSkills {
         let builtin = self
             .builtins
             .iter()
-            .filter(|skill| {
-                !agent.disabled_builtins.contains(&skill.name)
-                    && !agent.off.contains(&skill.name)
-                    && available(&skill.requires_tools, tools)
-            })
+            .filter(|skill| available(&skill.requires_tools, tools))
             .cloned();
         let library = agent
             .library

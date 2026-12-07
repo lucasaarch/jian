@@ -1,10 +1,12 @@
 import type { SkillView } from '@jian/protocol';
 import type { Meta, StoryObj } from '@storybook/react-vite';
+import { useState } from 'react';
 import { expect, mocked, screen, userEvent, waitFor, within } from 'storybook/test';
 import * as api from '../../platform/skillsApi';
-import { choose, closed, PageRoom } from '../../storybook/settings';
+import { choose, closed } from '../../storybook/settings';
 import { builtin, imported, skill } from '../../storybook/skills';
 import { mockThreads } from '../../storybook/threads';
+import { Shell } from '../shell/Shell';
 import { SkillsPage } from './SkillsPage';
 
 let gateways = 0;
@@ -13,13 +15,21 @@ let held: SkillView[] = [];
 const meta = {
   title: 'Components/Settings/Skills Page',
   component: SkillsPage,
-  args: { gatewayUrl: '' },
+  args: { gatewayUrl: '', onOpenSkill: () => {} },
+  render: (args) => {
+    const [name, setName] = useState<string | undefined>();
+    return (
+      <SkillsPage {...args} skillName={name} onOpenSkill={(next) => setName(next ?? undefined)} />
+    );
+  },
   parameters: { layout: 'fullscreen' },
   decorators: [
     (Story) => (
-      <PageRoom>
-        <Story />
-      </PageRoom>
+      <div className="h-dvh">
+        <Shell>
+          <Story />
+        </Shell>
+      </div>
     ),
   ],
   beforeEach: ({ args }) => {
@@ -65,6 +75,26 @@ type Story = StoryObj<typeof meta>;
 
 export const Some: Story = {};
 
+export const SearchesByNameAndDescription: Story = {
+  play: async ({ canvas }) => {
+    const search = canvas.getByRole('searchbox', { name: 'Search skills' });
+    await userEvent.type(search, 'written up');
+    await expect(await canvas.findByRole('button', { name: 'changelog' })).toBeVisible();
+    await expect(canvas.queryByRole('heading', { name: 'Built in' })).toBeNull();
+    await userEvent.clear(search);
+    await userEvent.type(search, 'ABOUT-JIAN');
+    await expect(canvas.getByRole('button', { name: 'about-jian' })).toBeVisible();
+    await expect(canvas.queryByRole('heading', { name: 'Yours' })).toBeNull();
+    await userEvent.type(search, '-missing');
+    await expect(canvas.getByText('No skill matches.')).toBeVisible();
+  },
+};
+
+async function addSkill(action: 'Create skill' | 'Import') {
+  await userEvent.click(await screen.findByRole('button', { name: 'New Skill' }));
+  await userEvent.click(await screen.findByRole('menuitem', { name: action }));
+}
+
 export const NoneOfTheirOwn: Story = {
   beforeEach: () => {
     held = [builtin()];
@@ -74,13 +104,11 @@ export const NoneOfTheirOwn: Story = {
 /** What comes with Jian is read, and is not changed or taken away. */
 export const BuiltIn: Story = {
   play: async () => {
-    await userEvent.click(await screen.findByRole('button', { name: 'Read about-jian' }));
-    const dialog = await screen.findByRole('dialog', { name: 'about-jian' });
-    await expect(await within(dialog).findByText('Comes with Jian')).toBeInTheDocument();
-    await expect(within(dialog).queryByRole('button', { name: 'Edit' })).toBeNull();
-    await userEvent.click(within(dialog).getByRole('button', { name: 'Close' }));
-    await closed();
-    await expect(screen.queryByRole('button', { name: 'More about about-jian' })).toBeNull();
+    await userEvent.click(await screen.findByRole('button', { name: 'about-jian' }));
+    await expect(await screen.findByRole('heading', { name: 'about-jian' })).toBeVisible();
+    await expect(await screen.findByText('By Jian')).toBeVisible();
+    await expect(screen.queryByRole('button', { name: 'Edit' })).toBeNull();
+    await expect(screen.queryByRole('dialog')).toBeNull();
   },
 };
 
@@ -88,11 +116,9 @@ export const BuiltIn: Story = {
 export const ReadsAndEdits: Story = {
   play: async () => {
     await userEvent.click(await screen.findByRole('button', { name: 'changelog' }));
-    const dialog = await screen.findByRole('dialog', { name: 'changelog' });
-    await expect(
-      await within(dialog).findByText('From https://git.example.com/skills.git'),
-    ).toBeInTheDocument();
-    await userEvent.click(within(dialog).getByRole('button', { name: 'Edit' }));
+    await expect(await screen.findByRole('heading', { name: 'changelog' })).toBeVisible();
+    await expect(await screen.findByText('From https://git.example.com/skills.git')).toBeVisible();
+    await userEvent.click(screen.getByRole('button', { name: 'Edit' }));
     await expect(await screen.findByRole('textbox', { name: 'Instructions' })).toBeInTheDocument();
   },
 };
@@ -100,10 +126,9 @@ export const ReadsAndEdits: Story = {
 export const SwitchesOff: Story = {
   play: async ({ args }) => {
     const sign = (name: string) => screen.getByRole('switch', { name });
-    await waitFor(() => expect(sign('about-jian')).toBeChecked());
-    await userEvent.click(sign('about-jian'));
+    await screen.findByRole('button', { name: 'about-jian' });
+    await expect(screen.queryByRole('switch', { name: 'about-jian' })).toBeNull();
     await userEvent.click(sign('weekly-report'));
-    await expect(sign('about-jian')).not.toBeChecked();
     await waitFor(() =>
       expect(api.switchSkill).toHaveBeenLastCalledWith(args.gatewayUrl, 'weekly-report', false),
     );
@@ -127,7 +152,7 @@ export const StaysOn: Story = {
 
 export const Makes: Story = {
   play: async () => {
-    await userEvent.click(await screen.findByRole('button', { name: 'New skill' }));
+    await addSkill('Create skill');
     await userEvent.type(await screen.findByRole('textbox', { name: 'Name' }), 'Release Notes');
     await userEvent.type(screen.getByRole('textbox', { name: 'When to use it' }), 'At a release.');
     await userEvent.type(screen.getByRole('textbox', { name: 'Instructions' }), 'Be brief.');
@@ -143,7 +168,7 @@ export const CouldNotBeMade: Story = {
     mocked(api.createSkill).mockRejectedValue(new Error('a built-in skill has the name coding'));
   },
   play: async () => {
-    await userEvent.click(await screen.findByRole('button', { name: 'New skill' }));
+    await addSkill('Create skill');
     const name = await screen.findByRole('textbox', { name: 'Name' });
     await userEvent.type(name, 'coding');
     await userEvent.type(screen.getByRole('textbox', { name: 'When to use it' }), 'x');
@@ -171,7 +196,7 @@ export const Changes: Story = {
 /** It is in the list, and nothing is opened. */
 export const Imports: Story = {
   play: async ({ args }) => {
-    await userEvent.click(await screen.findByRole('button', { name: 'Import' }));
+    await addSkill('Import');
     const dialog = await screen.findByRole('dialog', { name: 'Import a skill' });
     await userEvent.type(
       within(dialog).getByRole('textbox', { name: 'Repository' }),
@@ -185,7 +210,7 @@ export const Imports: Story = {
     });
     await closed();
     await expect(await screen.findByText('brought was imported.')).toBeInTheDocument();
-    await expect(await screen.findByRole('button', { name: 'Read brought' })).toBeInTheDocument();
+    await expect(await screen.findByRole('button', { name: 'brought' })).toBeInTheDocument();
   },
 };
 

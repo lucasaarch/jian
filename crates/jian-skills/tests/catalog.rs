@@ -152,20 +152,20 @@ fn a_run_offers_only_skills_whose_tools_it_has() {
         ["web-help", "any-help", "both", "free"]
     );
 
-    // What the agent switched off is not offered, and the index says what is.
+    // Legacy settings do not turn off built-ins.
     let off = agent(Vec::new(), &["any-help"]);
     let offered = catalog.select(&off, &["web_search"]);
-    assert_eq!(names(&offered), ["web-help"]);
-    assert_eq!(offered.index(), "- web-help: d");
-    assert!(offered.get("any-help").is_none());
+    assert_eq!(names(&offered), ["web-help", "any-help"]);
+    assert_eq!(offered.index(), "- web-help: d\n- any-help: d");
+    assert!(offered.get("any-help").is_some());
 
-    // Nor is what is off in the workspace, whatever was chosen for the agent.
+    // Workspace switches still apply to library skills.
     let mut chosen = agent(
         vec![library_skill("mine", &[]), library_skill("kept", &[])],
         &[],
     );
     chosen.off = vec!["any-help".to_owned(), "mine".to_owned()];
-    assert_eq!(names(&catalog.select(&chosen, &[])), ["kept"]);
+    assert_eq!(names(&catalog.select(&chosen, &[])), ["any-help", "kept"]);
 }
 
 #[test]

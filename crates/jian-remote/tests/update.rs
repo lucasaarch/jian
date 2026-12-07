@@ -9,7 +9,7 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use jian_remote::error::UpdateError;
-use jian_remote::update::{UpdateConfig, asset_name, update};
+use jian_remote::update::{UpdateConfig, asset_name, auto_update, update};
 use sha2::{Digest, Sha256};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpListener;
@@ -110,6 +110,23 @@ fn config(api: String, binary: PathBuf, current: &str) -> UpdateConfig {
         current: current.into(),
         after_install: None,
     }
+}
+
+#[tokio::test]
+async fn automatic_updates_install_new_stable_builds_without_downgrading_candidates() {
+    let (dir, binary) = installed("automatic");
+    let new = b"new stable build";
+    let api = release(new, &hex(new)).await;
+    let newer_candidate = config(api.clone(), binary.clone(), "2.1.0-rc.1");
+    let skipped = auto_update(&newer_candidate).await.unwrap();
+    assert_eq!(skipped.from, skipped.to);
+    assert_eq!(std::fs::read(&binary).unwrap(), b"old build");
+
+    let older_candidate = config(api, binary.clone(), "2.0.0-rc.1");
+    let installed = auto_update(&older_candidate).await.unwrap();
+    assert_eq!(installed.to, "2.0.0");
+    assert_eq!(std::fs::read(binary).unwrap(), new);
+    std::fs::remove_dir_all(dir).unwrap();
 }
 
 /// The version the hook last saw, so a test can tell it ran and with what.

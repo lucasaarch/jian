@@ -1,13 +1,20 @@
-import type { AgentSummary } from '@jian/protocol';
+import type { AgentSummary, InstalledPluginView } from '@jian/protocol';
 import type { Meta, StoryObj } from '@storybook/react-vite';
 import { expect, fireEvent, fn, mocked, screen, userEvent, waitFor, within } from 'storybook/test';
 import { mac } from '../lib/platform';
 import { onOpenThread } from '../platform/desktop';
 import { loadGatewaySetup } from '../platform/gatewayApi';
+import {
+  getPluginInstall,
+  listMarketplaces,
+  listPluginInstalls,
+} from '../platform/marketplacesApi';
 import { listMemories } from '../platform/memoriesApi';
 import { listPluginAccounts, listPlugins } from '../platform/pluginsApi';
+import { listSkills, readSkill } from '../platform/skillsApi';
 import { useShellStore } from '../stores/shellStore';
 import { artifact, mockArtifacts } from '../storybook/artifacts';
+import { skill } from '../storybook/skills';
 import { mockTauri } from '../storybook/tauri';
 import { message, mockThreads, run, THREAD } from '../storybook/threads';
 import { AppShell } from './AppShell';
@@ -119,6 +126,27 @@ export const OpensPlugins: Story = {
   },
 };
 
+export const OpensSkillDetail: Story = {
+  args: { initialPlace: 'skills' },
+  beforeEach: () => {
+    const report = skill();
+    mocked(listSkills).mockResolvedValue({ items: [report], limit: 60 });
+    mocked(readSkill).mockResolvedValue(report);
+  },
+  play: async ({ canvas }) => {
+    await userEvent.type(await canvas.findByRole('searchbox', { name: 'Search skills' }), 'weekly');
+    await userEvent.click(await canvas.findByRole('button', { name: 'weekly-report' }));
+    await expect(await canvas.findByRole('heading', { name: 'weekly-report' })).toBeVisible();
+    const crumb = await canvas.findByRole('navigation', { name: 'Breadcrumb' });
+    await expect(within(crumb).getByText('weekly-report')).toHaveAttribute('aria-current', 'page');
+    await expect(canvas.getByText('Start from the numbers.')).toBeVisible();
+    await userEvent.click(canvas.getByRole('button', { name: 'Back' }));
+    await expect(await canvas.findByRole('searchbox', { name: 'Search skills' })).toHaveValue(
+      'weekly',
+    );
+  },
+};
+
 export const MacOS: Story = { beforeEach: () => void mockTauri('macos') };
 export const Windows: Story = { beforeEach: () => void mockTauri('windows') };
 
@@ -195,7 +223,10 @@ export const SettingsAndBack: Story = {
     const nav = await canvas.findByRole('navigation', { name: 'Settings' });
     await userEvent.click(within(nav).getByRole('button', { name: 'Providers' }));
     await expect(await canvas.findByRole('heading', { name: 'Providers' })).toBeVisible();
-    await userEvent.click(within(nav).getByRole('button', { name: 'Back' }));
+    await expect(within(nav).queryByRole('button', { name: 'Back' })).toBeNull();
+    await userEvent.click(canvas.getByRole('button', { name: 'Back' }));
+    await expect(await canvas.findByRole('heading', { name: 'General' })).toBeVisible();
+    await userEvent.click(canvas.getByRole('button', { name: 'Back' }));
     await expect(await canvas.findByRole('heading', { name: 'Theo' })).toBeVisible();
     await userEvent.keyboard(mac ? '{Meta>},{/Meta}' : '{Control>},{/Control}');
     await expect(await canvas.findByRole('heading', { name: 'General' })).toBeVisible();
@@ -339,5 +370,58 @@ export const OpensAnInstalledPlugin: Story = {
     await expect(await canvas.findByRole('heading', { name: 'GitHub' })).toBeVisible();
     await userEvent.click(within(nav).getByRole('button', { name: 'Plugins' }));
     await expect(await canvas.findByRole('heading', { name: 'Plugins' })).toBeVisible();
+  },
+};
+
+export const OpensAnInstalledMarketplacePlugin: Story = {
+  args: { gatewayUrl: 'http://installed-marketplace.test', initialPlace: 'plugins' },
+  beforeEach: () => {
+    const plugin: InstalledPluginView = {
+      id: 'install-notes',
+      name: 'field-notes',
+      marketplaceId: null,
+      marketplaceName: 'Field tools',
+      marketplaceRepo: 'fictional/field-tools',
+      marketplaceRef: null,
+      sourceRepo: 'fictional/field-tools',
+      sourceCommit: 'a'.repeat(40),
+      bundleHash: 'b'.repeat(64),
+      display: {
+        displayName: 'Field Notes',
+        description: 'Organizes notes from the field.',
+        author: 'Field Tools',
+        version: '1.0.0',
+        homepage: null,
+      },
+      skills: [],
+      servers: [],
+      updateAvailable: false,
+      installedAt: mira.createdAt,
+      updatedAt: mira.updatedAt,
+    };
+    mocked(listPlugins).mockResolvedValue({ items: [] });
+    mocked(listPluginAccounts).mockResolvedValue([]);
+    mocked(listMarketplaces).mockResolvedValue({ available: true, items: [] });
+    mocked(listPluginInstalls).mockResolvedValue({ items: [plugin] });
+    mocked(getPluginInstall).mockResolvedValue({
+      plugin,
+      bundle: {
+        name: plugin.name,
+        display: plugin.display,
+        skills: [],
+        servers: [],
+        unsupported: [],
+        hash: plugin.bundleHash,
+        installable: true,
+      },
+    });
+  },
+  play: async ({ canvas }) => {
+    const sidebar = await canvas.findByRole('navigation', { name: 'Customize' });
+    const installed = await within(sidebar).findByRole('button', { name: 'Field Notes' });
+    await userEvent.click(installed);
+    await expect(await canvas.findByRole('heading', { name: 'Field Notes' })).toBeVisible();
+    await expect(canvas.getByRole('button', { name: 'Installed' })).toBeDisabled();
+    await expect(installed).toHaveAttribute('aria-current', 'page');
   },
 };

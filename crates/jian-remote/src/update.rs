@@ -177,6 +177,36 @@ fn newest(releases: Vec<Release>) -> Option<Release> {
         .map(|(_, release)| release)
 }
 
+/// A published release usable by Jian Desktop, including candidates. Older releases without
+/// a signed desktop manifest are skipped.
+pub async fn newest_desktop_release() -> Result<Option<String>, UpdateError> {
+    let releases = release_list(&client()?, &format!("{GITHUB_API}/repos/{REPOSITORY}")).await?;
+    Ok(newest(
+        releases
+            .into_iter()
+            .filter(|release| {
+                release
+                    .assets
+                    .iter()
+                    .any(|asset| asset.name == "latest.json")
+            })
+            .collect(),
+    )
+    .map(|release| release.tag_name))
+}
+
+async fn release_list(
+    client: &reqwest::Client,
+    repository: &str,
+) -> Result<Vec<Release>, UpdateError> {
+    let url = format!("{repository}/releases?per_page=100");
+    get(client, &url)
+        .await?
+        .json()
+        .await
+        .map_err(|error| format!("{url} did not answer a list of releases: {error}").into())
+}
+
 #[derive(Deserialize)]
 struct Asset {
     name: String,
@@ -279,18 +309,27 @@ fn install(new: &Path, binary: &Path) -> std::io::Result<()> {
 /// Installs the release `version` names and answers the versions it went from and to. `to`
 /// equal to `from` means nothing was changed and the worker carries on.
 pub async fn update(version: &str, config: &UpdateConfig) -> Result<UpdateOutcome, UpdateError> {
+    update_binary(version, config, false).await
+}
+
+/// Follow stable releases automatically. A worker already on a later candidate stays there
+/// until a newer stable version is published.
+pub async fn auto_update(config: &UpdateConfig) -> Result<UpdateOutcome, UpdateError> {
+    update_binary("latest", config, true).await
+}
+
+async fn update_binary(
+    version: &str,
+    config: &UpdateConfig,
+    newer_only: bool,
+) -> Result<UpdateOutcome, UpdateError> {
     let client = client()?;
     let api = config.api_base.trim_end_matches('/');
     let repository = format!("{api}/repos/{}", config.repository);
     let release = if version.trim() == PRE {
         // The newest hundred: far more than the releases a candidate can trail.
-        let list_url = format!("{repository}/releases?per_page=100");
-        let releases: Vec<Release> = get(&client, &list_url)
-            .await?
-            .json()
-            .await
-            .map_err(|error| format!("{list_url} did not answer a list of releases: {error}"))?;
-        newest(releases).ok_or_else(|| format!("{list_url} lists no release to install."))?
+        newest(release_list(&client, &repository).await?)
+            .ok_or_else(|| "There is no published release to install.".to_owned())?
     } else {
         let release_url = format!("{repository}/{}", release_path(version)?);
         get(&client, &release_url)
@@ -301,8 +340,17 @@ pub async fn update(version: &str, config: &UpdateConfig) -> Result<UpdateOutcom
     };
     let to = release.tag_name.trim_start_matches('v').to_owned();
     let from = config.current.clone();
-    if to == from {
-        return Ok(UpdateOutcome { from, to });
+    if to == from
+        || (newer_only
+            && !matches!(
+                (Precedence::of(&to), Precedence::of(&from)),
+                (Some(to), Some(from)) if to > from
+            ))
+    {
+        return Ok(UpdateOutcome {
+            to: from.clone(),
+            from,
+        });
     }
     let name = asset_name();
     let find = |wanted: &str| {

@@ -15,7 +15,7 @@ let held = [
 const meta = {
   title: 'Components/Settings/Agent Skills Page',
   component: AgentSkillsPage,
-  args: { gatewayUrl: '', agent: mira, onBack: fn(), onManage: fn() },
+  args: { gatewayUrl: '', agent: mira, onBack: fn(), onManage: fn(), onOpenSkill: fn() },
   parameters: { layout: 'fullscreen' },
   decorators: [
     (Story) => (
@@ -47,7 +47,8 @@ type Story = StoryObj<typeof meta>;
 export const Chooses: Story = {
   play: async ({ args }) => {
     const sign = (name: string) => screen.getByRole('switch', { name });
-    await waitFor(() => expect(sign('about-jian')).toBeChecked());
+    await screen.findByRole('button', { name: 'about-jian' });
+    await expect(screen.queryByRole('switch', { name: 'about-jian' })).toBeNull();
     await expect(sign('weekly-report')).not.toBeChecked();
     await userEvent.click(sign('weekly-report'));
     await expect(api.setAgentSkill).toHaveBeenLastCalledWith(
@@ -57,8 +58,8 @@ export const Chooses: Story = {
       true,
     );
     await waitFor(() => expect(sign('weekly-report')).toBeChecked());
-    await userEvent.click(sign('about-jian'));
-    await waitFor(() => expect(sign('about-jian')).not.toBeChecked());
+    await userEvent.click(screen.getByRole('button', { name: 'Read about-jian' }));
+    await expect(args.onOpenSkill).toHaveBeenCalledWith('about-jian');
     await userEvent.click(screen.getByRole('button', { name: 'Manage skills' }));
     await expect(args.onManage).toHaveBeenCalledOnce();
     await userEvent.click(screen.getByRole('button', { name: 'Mira' }));
@@ -88,10 +89,10 @@ export const NoneOfTheirOwn: Story = {
 /** Off for every agent, it is not this one's to have, and what was chosen for it is kept. */
 export const OffForAll: Story = {
   beforeEach: () => {
-    held = [{ ...builtin({ available: false }), enabled: true }];
+    held = [{ ...skill({ available: false }), enabled: true }];
   },
   play: async () => {
-    const sign = await screen.findByRole('switch', { name: 'about-jian' });
+    const sign = await screen.findByRole('switch', { name: 'weekly-report' });
     await expect(sign).not.toBeChecked();
     await expect(sign).toHaveAttribute('aria-disabled', 'true');
   },

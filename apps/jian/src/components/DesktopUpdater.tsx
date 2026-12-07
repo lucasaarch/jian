@@ -1,21 +1,34 @@
+import { invoke } from '@tauri-apps/api/core';
 import { relaunch } from '@tauri-apps/plugin-process';
-import { check, type Update } from '@tauri-apps/plugin-updater';
+import { check, Update } from '@tauri-apps/plugin-updater';
 import { useEffect, useRef, useState } from 'react';
+import { useUpdateStore } from '../stores/updateStore';
 import { Button } from './Button';
 import { Dialog } from './Dialog';
 import { OverlayActions } from './Overlay';
 
 export function DesktopUpdater({ enabled }: { enabled: boolean }) {
+  const previews = useUpdateStore((state) => state.previews);
+  const request = useUpdateStore((state) => state.request);
   const [update, setUpdate] = useState<Update | null>(null);
   const [installing, setInstalling] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const updateRef = useRef<Update | null>(null);
 
+  // biome-ignore lint/correctness/useExhaustiveDependencies: the request counter triggers a fresh check on the same channel.
   useEffect(() => {
     if (!enabled) return;
 
     let active = true;
-    void check()
+    useUpdateStore.setState({ status: 'checking' });
+    setUpdate(null);
+    setError(null);
+    const pending = previews
+      ? invoke<ConstructorParameters<typeof Update>[0] | null>('desktop_preview_update').then(
+          (metadata) => (metadata ? new Update(metadata) : null),
+        )
+      : check();
+    void pending
       .then((candidate) => {
         if (!active) {
           if (candidate) void candidate.close();
@@ -23,9 +36,13 @@ export function DesktopUpdater({ enabled }: { enabled: boolean }) {
         }
         updateRef.current = candidate;
         setUpdate(candidate);
+        useUpdateStore.setState({ status: candidate ? 'available' : 'current' });
       })
       .catch((cause: unknown) => {
-        if (active) console.warn('Could not check for Jian Desktop updates.', cause);
+        if (active) {
+          useUpdateStore.setState({ status: 'error' });
+          console.warn('Could not check for Jian Desktop updates.', cause);
+        }
       });
 
     return () => {
@@ -34,7 +51,7 @@ export function DesktopUpdater({ enabled }: { enabled: boolean }) {
       updateRef.current = null;
       if (current) void current.close();
     };
-  }, [enabled]);
+  }, [enabled, previews, request]);
 
   const dismiss = () => {
     const current = updateRef.current;

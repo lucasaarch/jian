@@ -7,9 +7,11 @@ import {
   useMarketplaceActions,
   useMarketplacePlugin,
   useMarketplaces,
+  usePluginInstall,
 } from '../../hooks/useMarketplaces';
 import { GatewayError } from '../../platform/gatewayApi';
 import { Button } from '../Button';
+import { CatalogRows } from '../CatalogRows';
 import { Dialog } from '../Dialog';
 import { InputField } from '../InputField';
 import { OverlayActions } from '../Overlay';
@@ -20,7 +22,7 @@ import type { Flow } from '../settings/McpFlow';
 import { ToolbarItem } from '../shell/slots';
 import { MarketplacePluginPage } from './MarketplacePluginPage';
 import { PluginMark } from './PluginMark';
-import { PluginRow, PluginRows, RowBadge } from './PluginRow';
+import { PluginRow, RowBadge } from './PluginRow';
 
 const MARKETPLACE_PREVIEW_LIMIT = 6;
 const orderEntries = (entries: MarketplaceView['entries']) =>
@@ -36,6 +38,7 @@ export function MarketplaceBrowser({
   category = 'all',
   marketplaceId,
   pluginName,
+  installId,
   navigationEntryKey,
   thisMachineId,
   onOpenMarketplace,
@@ -54,6 +57,7 @@ export function MarketplaceBrowser({
   category?: string;
   marketplaceId?: string | null;
   pluginName?: string | null;
+  installId?: string;
   navigationEntryKey?: number;
   thisMachineId?: string | null;
   onOpenMarketplace?: (id: string) => void;
@@ -96,6 +100,19 @@ export function MarketplaceBrowser({
     : (selected?.marketplace.id ?? null);
   const activePluginName = pluginName ?? selected?.name ?? null;
   const preview = useMarketplacePlugin(url, activeMarketplaceId, activePluginName);
+  const installed = usePluginInstall(url, installId ?? null);
+  const installedPlugin = installed.data?.plugin;
+  const detail = installId ? installed : preview;
+  const displayed = installed.data
+    ? {
+        marketplaceId: installed.data.plugin.marketplaceId,
+        entry: installed.data.plugin.name,
+        sourceRepo: installed.data.plugin.sourceRepo,
+        sourceCommit: installed.data.plugin.sourceCommit,
+        bundle: installed.data.bundle,
+        installId: installed.data.plugin.id,
+      }
+    : preview.data;
   const [values, setValues] = useState<Record<string, Record<string, string>>>({});
   const [authChoices, setAuthChoices] = useState<Record<string, ServerAuthChoice>>({});
   const install = (expectedHash: string) => {
@@ -134,7 +151,11 @@ export function MarketplaceBrowser({
   const matches = (...values: (string | null | undefined)[]) =>
     values.join(' ').toLowerCase().includes(needle);
   const personalMarketplaces = marketplaces.data?.items ?? [];
-  const detailMarketplace = personalMarketplaces.find(({ id }) => id === marketplaceId);
+  const sourceMarketplaceId = installedPlugin?.marketplaceId ?? marketplaceId;
+  const detailMarketplace = personalMarketplaces.find(({ id }) => id === sourceMarketplaceId);
+  const detailEntry = detailMarketplace?.entries.find(
+    ({ name }) => name === (installedPlugin?.name ?? pluginName),
+  );
   const marketplaceCategoryOptions = [
     { value: 'all', label: 'All categories' },
     ...Array.from(
@@ -187,7 +208,7 @@ export function MarketplaceBrowser({
           !entry.installable ? (
             <RowBadge tone="quiet">Unsupported</RowBadge>
           ) : entry.installId ? (
-            <span className="text-xs text-muted">Installed</span>
+            <RowBadge tone="info">Installed</RowBadge>
           ) : null
         }
         category={entry.category}
@@ -206,17 +227,26 @@ export function MarketplaceBrowser({
   return (
     <>
       {showContent ? (
-        pluginName ? (
+        pluginName || installId ? (
           <MarketplacePluginPage
-            key={`${navigationEntryKey ?? 'local'}:${marketplaceId ?? ''}:${pluginName}`}
-            marketplace={detailMarketplace}
+            key={`${navigationEntryKey ?? 'local'}:${installId ?? marketplaceId ?? ''}:${pluginName ?? ''}`}
+            marketplace={
+              detailMarketplace ??
+              (installedPlugin
+                ? {
+                    displayName: null,
+                    name: installedPlugin.marketplaceName,
+                    repo: installedPlugin.marketplaceRepo,
+                  }
+                : undefined)
+            }
             navigationEntryKey={navigationEntryKey}
-            pluginName={pluginName}
-            icon={detailMarketplace?.entries.find(({ name }) => name === pluginName)?.icon}
-            category={detailMarketplace?.entries.find(({ name }) => name === pluginName)?.category}
-            preview={preview.data}
-            loading={preview.isPending}
-            previewError={preview.error}
+            pluginName={installedPlugin?.name ?? pluginName ?? 'Plugin'}
+            icon={detailEntry?.icon}
+            category={detailEntry?.category}
+            preview={displayed}
+            loading={detail.isPending}
+            previewError={detail.error}
             installError={actions.install.error}
             installing={actions.install.isPending}
             installReady={installReady}
@@ -233,23 +263,28 @@ export function MarketplaceBrowser({
             }
             onInstall={install}
             download={
-              thisMachineId && preview.data?.installId
+              thisMachineId && displayed?.installId
                 ? {
                     busy: actions.download.isPending,
                     start: () => {
-                      const id = preview.data?.installId;
+                      const id = displayed?.installId;
                       if (id) actions.download.mutate({ id, machine: thisMachineId });
                     },
                   }
                 : undefined
             }
-            onRetry={() => void preview.refetch()}
+            onRetry={() => void detail.refetch()}
             onReload={() => {
               actions.install.reset();
               void preview.refetch();
             }}
             onBack={onBack}
-            onBackMarketplace={onBackMarketplace}
+            onBackMarketplace={
+              onBackMarketplace ??
+              (detailMarketplace && onOpenMarketplace
+                ? () => onOpenMarketplace(detailMarketplace.id)
+                : undefined)
+            }
           />
         ) : marketplaceId ? (
           <>
@@ -306,9 +341,9 @@ export function MarketplaceBrowser({
                       {detailMarketplace.lastError}
                     </p>
                   ) : null}
-                  <PluginRows label="Plugins">
+                  <CatalogRows label="Plugins">
                     {entryRows(detailMarketplace, marketplaceEntries)}
-                  </PluginRows>
+                  </CatalogRows>
                   {marketplaceEntries.length === 0 ? (
                     <p className="text-sm text-muted">No plugins match these filters.</p>
                   ) : null}
@@ -339,9 +374,9 @@ export function MarketplaceBrowser({
                       {marketplace.lastError}
                     </p>
                   ) : null}
-                  <PluginRows label={marketplaceName}>
+                  <CatalogRows label={marketplaceName}>
                     {entryRows(marketplace, visibleEntries)}
-                  </PluginRows>
+                  </CatalogRows>
                   {remainingEntries.length > 0 ? (
                     <button
                       type="button"

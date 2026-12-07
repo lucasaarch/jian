@@ -90,8 +90,11 @@ choose to run your own.
   is not a plugin and it runs nothing by itself. The home keeps a library of them (up to
   60) that the owner writes or imports from GitHub, and each agent uses the part of it that the
   owner switched on, next to the built-in skills such as this one.
-  One switched off in the library, under Customize in the Rail, is off for every agent, built-in
-  ones too, and what was chosen for each is kept.
+  In Customize → Skills, search by name or description, open a skill to read its full Markdown
+  with contents and search in the toolbar, or use New Skill to write or import one.
+  A library skill switched off there is off for every
+  agent, and each agent's choice is kept. Built-in skills are always enabled and are offered
+  when the run has the tools they require.
 - A **plugin** gives agents the tools of one service. GitHub uses Jian's GitHub App: Connect opens
   GitHub so the owner can install the App on an account or organization and choose repositories.
   Each installation becomes an account named after that login; Jian gets a short-lived installation
@@ -120,6 +123,9 @@ choose to run your own.
 - The Inspector belongs to a history entry. Moving to another page closes it there; going Back can
   restore the same Inspector and its selected Skill for that entry. Shift+Command+B toggles it on
   macOS; Escape clears the Skill search and never closes the Inspector.
+- In Settings, Updates shows the desktop version and checks for an update. The "Include
+  pre-releases" switch also follows release candidates. The standalone Jian Remote service
+  checks for newer stable versions and restarts after its tasks finish.
 - A **schedule** is an instruction an agent carries out at its time, once or again and again, with
   every tool it has, in the chat of whoever made it. The owner makes it, or asks the agent to in a
   conversation with the owner alone; what an agent does with nobody asking makes none. A gateway that

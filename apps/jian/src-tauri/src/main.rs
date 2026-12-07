@@ -8,12 +8,13 @@ mod machine_commands;
 mod notices;
 #[cfg(unix)]
 mod path;
+mod runs;
 #[cfg(target_os = "macos")]
 mod scroll_gesture;
-mod runs;
 mod session;
 mod session_commands;
 mod tray;
+mod updates;
 mod window;
 
 use tauri::{Manager, RunEvent, WindowEvent};
@@ -52,6 +53,7 @@ fn main() {
             jian_app::commands::get_platform,
             jian_app::commands::save_download,
             window::drawn,
+            updates::desktop_preview_update,
             notices::notifies,
             notices::run_ended,
             notices::set_notifies,
