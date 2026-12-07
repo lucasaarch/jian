@@ -9,7 +9,7 @@ function fixture(t, { missingSignature } = {}) {
   const assetsDirectory = mkdtempSync(join(tmpdir(), 'jian-updater-manifest-'));
   t.after(() => rmSync(assetsDirectory, { recursive: true, force: true }));
 
-  for (const file of ['Jian.app.tar.gz', 'Jian-setup.nsis.zip', 'Jian.AppImage', 'Jian.deb']) {
+  for (const file of ['Jian.app.tar.gz', 'Jian-setup.exe', 'Jian.AppImage', 'Jian.deb']) {
     writeFileSync(join(assetsDirectory, file), 'bundle');
     if (file !== missingSignature)
       writeFileSync(join(assetsDirectory, `${file}.sig`), `signature:${file}`);
@@ -43,6 +43,10 @@ test('manifest maps each installer type to its signed release asset', (t) => {
   assert.deepEqual(manifest.platforms['darwin-aarch64-app'], {
     signature: 'signature:Jian.app.tar.gz',
     url: 'https://github.com/lucasaarch/jian/releases/download/v1.2.3/Jian.app.tar.gz',
+  });
+  assert.deepEqual(manifest.platforms['windows-x86_64-nsis'], {
+    signature: 'signature:Jian-setup.exe',
+    url: 'https://github.com/lucasaarch/jian/releases/download/v1.2.3/Jian-setup.exe',
   });
   assert.equal(manifest.platforms['linux-x86_64-deb'].signature, 'signature:Jian.deb');
 });

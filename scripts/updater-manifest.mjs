@@ -31,7 +31,7 @@ export function createUpdaterManifest({ assetsDirectory, version, tag, notesPath
   };
 
   const mac = findBundle('.app.tar.gz', 'macOS');
-  const windows = findBundle('.nsis.zip', 'Windows NSIS');
+  const windows = findBundle('-setup.exe', 'Windows NSIS');
   const appImage = findBundle('.AppImage', 'Linux AppImage');
   const deb = findBundle('.deb', 'Linux Debian');
   const notes = notesPath ? readFileSync(notesPath, 'utf8').trim() : '';

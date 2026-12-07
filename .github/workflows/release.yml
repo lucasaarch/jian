@@ -246,7 +246,8 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { os: mac, runner: macos-15, bundles: dmg, target: universal-apple-darwin }
+          # The app target produces the signed updater archive alongside the DMG.
+          - { os: mac, runner: macos-15, bundles: 'app,dmg', target: universal-apple-darwin }
           - { os: windows, runner: windows-latest, bundles: nsis, target: '' }
           - { os: linux, runner: ubuntu-24.04, bundles: 'appimage,deb', target: '' }
     defaults:
@@ -335,7 +336,7 @@ jobs:
       - name: Gather the installers
         run: |
           mkdir installers
-          find target -path '*/release/bundle/*' -type f \( -name '*.dmg' -o -name '*-setup.exe' -o -name '*.AppImage' -o -name '*.deb' -o -name '*.app.tar.gz' -o -name '*.nsis.zip' -o -name '*.sig' \) -exec cp {} installers/ \;
+          find target -path '*/release/bundle/*' -type f \( -name '*.dmg' -o -name '*-setup.exe' -o -name '*.AppImage' -o -name '*.deb' -o -name '*.app.tar.gz' -o -name '*.sig' \) -exec cp {} installers/ \;
           ls -la installers
           test -n "$(ls installers)"
       - uses: actions/upload-artifact@v4
