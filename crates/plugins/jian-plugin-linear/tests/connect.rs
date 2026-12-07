@@ -113,7 +113,7 @@ async fn the_sign_in_proves_pkce_and_the_tokens_stay_in_the_vault() {
     };
     assert_eq!(
         (made_kind.as_str(), made_name.as_str()),
-        ("workspace", "acme")
+        ("workspace", "Acme")
     );
     assert_eq!(made_config["externalId"], "org1");
     assert_eq!(made_config["apiBase"], base.as_str());

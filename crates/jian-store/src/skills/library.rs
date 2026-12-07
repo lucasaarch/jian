@@ -64,7 +64,7 @@ impl Database {
         if by_name(&mut tx, &draft.name).await?.is_some() {
             return Err(StoreError::Conflict("a skill with that name exists"));
         }
-        let created_by = match agent {
+        let creator_agent_name = match agent {
             None => None,
             Some(agent) => Some(
                 sqlx::query_scalar::<_, String>(
@@ -82,7 +82,7 @@ impl Database {
         let (kind, spec) = source_columns(&draft.source);
         sqlx::query(
             "INSERT INTO skills (id, name, description, instructions, license, requires_tools, \
-                source_kind, source_ref, created_by) \
+                source_kind, source_ref, creator_agent_name) \
              VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)",
         )
         .bind(random_id("skl_")?)
@@ -93,7 +93,7 @@ impl Database {
         .bind(&draft.text.requires_tools)
         .bind(kind)
         .bind(spec)
-        .bind(created_by)
+        .bind(creator_agent_name)
         .execute(&mut *tx)
         .await
         .map_err(StoreError::query(ACTION))?;

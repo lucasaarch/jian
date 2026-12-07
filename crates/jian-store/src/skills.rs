@@ -211,7 +211,7 @@ impl TryFrom<Row> for Skill {
 
 pub(crate) const SKILL_COLUMNS: &str = concat!(
     "s.id, s.name, s.description, s.instructions, s.license, s.requires_tools, \
-     s.source_kind, s.source_ref, s.created_by, s.version, ",
+     s.source_kind, s.source_ref, s.creator_agent_name AS created_by, s.version, ",
     iso!("s.created_at"),
     " AS created_at, ",
     iso!("s.updated_at"),
