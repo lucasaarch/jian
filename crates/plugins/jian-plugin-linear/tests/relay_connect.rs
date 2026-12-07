@@ -192,7 +192,7 @@ async fn linear_connects_through_the_relay_without_an_app_of_the_owners() {
         )
         .await
         .unwrap();
-    assert_eq!(made.name, "acme");
+    assert_eq!(made.name, "Acme");
     let (config, vault) = {
         let created = gateway.created.lock().unwrap();
         let new = &created[0];
