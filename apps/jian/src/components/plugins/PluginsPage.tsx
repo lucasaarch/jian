@@ -1,24 +1,16 @@
-import type { PluginView } from '@jian/protocol';
 import { Plus, Server } from 'lucide-react';
 import { useState } from 'react';
-import { toast } from 'sonner';
 import { messageOf } from '../../hooks/threadKeys';
+import { useBrowserConnect } from '../../hooks/useBrowserConnect';
 import { useMcpServers } from '../../hooks/useMcp';
-import {
-  sharedAccount,
-  useConnectWait,
-  usePluginActions,
-  usePlugins,
-} from '../../hooks/usePlugins';
+import { usePluginActions, usePlugins } from '../../hooks/usePlugins';
 import type { McpServerView } from '../../lib/mcpServer';
 import { MCP_PREFIX } from '../../lib/places';
-import { openLink, webAddress } from '../../platform/openExternalUrl';
 import { ActionMenu } from '../ActionMenu';
 import { ConfirmDialog } from '../ConfirmDialog';
 import { Page } from '../Page';
 import { SearchField } from '../SearchField';
 import { McpFlow } from '../settings/McpFlow';
-import { McpLoginDialog } from '../settings/McpLoginDialog';
 import { Empty, Trouble } from '../settings/parts';
 import { MarketplaceBrowser } from './MarketplaceBrowser';
 import { McpServerDialog } from './McpServerDialog';
@@ -51,7 +43,8 @@ export function PluginsPage({
 }) {
   const { plugins, accounts } = usePlugins(gatewayUrl);
   const mcp = useMcpServers(gatewayUrl);
-  const { connect, start, disconnect } = usePluginActions(gatewayUrl);
+  const { connect, disconnect } = usePluginActions(gatewayUrl);
+  const browser = useBrowserConnect(gatewayUrl);
   const [query, setQuery] = useState('');
   const [local, setLocal] = useState<string | null>(null);
   const openId = routed ?? local;
@@ -60,18 +53,8 @@ export function PluginsPage({
     onOpenPlugin?.(id);
   };
   const [leaving, setLeaving] = useState<string | null>(null);
-  // A plugin that signs in on its service's page, while the person is there.
-  const [signing, setSigning] = useState<{ plugin: PluginView; accountRef: string } | null>(null);
-  const waiting = useConnectWait(
-    gatewayUrl,
-    signing && { plugin: signing.plugin.id, accountRef: signing.accountRef },
-    () => {
-      toast.success(`${signing?.plugin.name ?? 'The plugin'} is connected.`);
-      setSigning(null);
-    },
-  );
-
-  const accountOf = (id: string) => sharedAccount(accounts.data, id);
+  const accountsOf = (id: string) =>
+    accounts.data?.filter((one) => one.plugin === id && one.scope.type === 'shared') ?? [];
   const needle = query.trim().toLowerCase();
   const matches = (...words: (string | null)[]) => words.join(' ').toLowerCase().includes(needle);
   // MCP servers are added with their own form, not connected as the `mcp` plugin.
@@ -82,8 +65,8 @@ export function PluginsPage({
   const servers = (mcp.data ?? [])
     .filter(({ scope }) => scope.type === 'shared')
     .filter(({ name, url, command }) => matches(name, url, command));
-  const connected = shown.filter(({ id }) => accountOf(id));
-  const available = shown.filter(({ id }) => !accountOf(id));
+  const connected = shown.filter(({ id }) => accountsOf(id).length > 0);
+  const available = shown.filter(({ id }) => accountsOf(id).length === 0);
   const loading = plugins.isPending || accounts.isPending || mcp.isPending;
   const failure = plugins.error ?? accounts.error ?? mcp.error;
   const opened = plugins.data?.items.find(({ id }) => id === openId);
@@ -94,7 +77,7 @@ export function PluginsPage({
 
   const open = (id: string) => {
     connect.reset();
-    start.reset();
+    browser.cancel();
     setOpenId(id);
   };
   const rows = (list: typeof shown) =>
@@ -104,22 +87,11 @@ export function PluginsPage({
         mark={plugin.id}
         name={plugin.name}
         description={plugin.description}
-        badge={accountOf(plugin.id) ? <RowBadge>Connected</RowBadge> : null}
+        badge={accountsOf(plugin.id).length > 0 ? <RowBadge>Connected</RowBadge> : null}
+        suspended={accountsOf(plugin.id).some(({ state }) => state === 'suspended')}
         onOpen={() => open(plugin.id)}
       />
     ));
-  const connectOpened = (plugin: PluginView, settings: Record<string, string>) => {
-    if (plugin.connectFields.length > 0) return connect.mutate({ plugin, settings });
-    start.mutate(plugin, {
-      onSuccess: ({ openUrl, accountRef }) => {
-        const address = webAddress(openUrl);
-        if (address) void openLink(address);
-        setOpenId(null);
-        setSigning({ plugin, accountRef });
-      },
-    });
-  };
-
   return (
     <McpFlow gatewayUrl={gatewayUrl}>
       {(flow) => (
@@ -205,16 +177,30 @@ export function PluginsPage({
             <PluginDialog
               open
               plugin={opened}
-              account={accountOf(opened.id)}
-              busy={connect.isPending || start.isPending}
-              error={connect.error ?? start.error}
-              onConnect={(settings) => connectOpened(opened, settings)}
+              accounts={accountsOf(opened.id)}
+              fields={{
+                busy: connect.isPending,
+                error: connect.error,
+                onConnect: (settings) => connect.mutate({ plugin: opened, settings }),
+              }}
+              browser={{
+                phase: browser.phase(opened.id),
+                ready: browser.ready,
+                starting: browser.starting,
+                error: browser.error,
+                onStart: () => browser.start(opened),
+                onReopen: browser.reopen,
+                onCancel: browser.cancel,
+              }}
               onDisconnect={(account) => {
                 setOpenId(null);
                 setLeaving(account.id);
               }}
               onOpenChange={(open) => {
-                if (!open) setOpenId(null);
+                if (!open) {
+                  browser.cancel();
+                  setOpenId(null);
+                }
               }}
             />
           ) : null}
@@ -228,14 +214,6 @@ export function PluginsPage({
               }}
             />
           ) : null}
-          <McpLoginDialog
-            open={signing !== null}
-            name={signing?.plugin.name ?? ''}
-            failure={waiting.failure}
-            onOpenChange={(open) => {
-              if (!open) setSigning(null);
-            }}
-          />
           <ConfirmDialog
             open={leaver !== undefined}
             title={`Disconnect ${plugins.data?.items.find(({ id }) => id === leaver?.plugin)?.name ?? 'the plugin'}?`}

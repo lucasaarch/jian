@@ -270,3 +270,60 @@ async fn an_mcp_server_borrows_the_current_token_of_another_account_and_never_ke
     let refused = call(&gateway, "POST", path, token, Some(forged)).await;
     assert_eq!(refused.0, 400, "{}", refused.1);
 }
+
+#[cfg(not(feature = "cloud"))]
+#[tokio::test]
+async fn a_suspended_lender_lends_no_token() {
+    let (gateway, tenants) = start_with_registry(settings(), registry()).await;
+    let token = tenants.a.session.as_str();
+    let (base, heard) = serve_mcp().await;
+    let lender = seed_scoped_account(
+        &gateway,
+        &tenants.a,
+        ("lender", "token", "Acme"),
+        jian_store::ConnectorScope::Shared,
+        json!({}),
+        Some("secret"),
+    )
+    .await
+    .id;
+    let url = format!("{base}/mcp");
+    let made = call(
+        &gateway,
+        "POST",
+        "/v1/plugins/mcp/connect",
+        token,
+        Some(borrowing(&url, "Tools", &lender)),
+    )
+    .await;
+    assert_eq!(made.0, 200, "{}", made.1);
+    let list = call(&gateway, "GET", "/v1/connector-accounts", token, None).await;
+    let borrower = list.1["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|a| a["name"] == "Tools")
+        .unwrap()["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let reader = agent(&gateway, token).await;
+    let probe = format!("/v1/agents/{reader}/connectors/{borrower}/tools");
+
+    let suspended = jian_store::ConnectorAccountState::Suspended;
+    let set = gateway
+        .db
+        .set_connector_account_state(&tenants.a.ctx, &lender, suspended);
+    assert!(set.await.unwrap());
+    let before = heard.lock().unwrap().len();
+    call(&gateway, "GET", &probe, token, None).await;
+    // The server was not called with a token, whatever the probe answered.
+    let after = heard.lock().unwrap().clone();
+    assert!(
+        after[before..]
+            .iter()
+            .all(|(auth, _)| !auth.contains("tok-")),
+        "{after:?}"
+    );
+    gateway.stop().await;
+}

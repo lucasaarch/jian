@@ -71,31 +71,31 @@ const GITHUB_VARS: &[Var] = {
         APP_ID, CLIENT_ID, CLIENT_SECRET, PRIVATE_KEY, SLUG, WEBHOOK_SECRET,
     };
     &[
-        config("JIAN_RELAY_GITHUB_APP_ID", APP_ID),
-        config("JIAN_RELAY_GITHUB_APP_SLUG", SLUG),
-        config("JIAN_RELAY_GITHUB_CLIENT_ID", CLIENT_ID),
-        secret("JIAN_RELAY_GITHUB_CLIENT_SECRET", CLIENT_SECRET),
-        secret("JIAN_RELAY_GITHUB_PRIVATE_KEY", PRIVATE_KEY),
-        secret("JIAN_RELAY_GITHUB_WEBHOOK_SECRET", WEBHOOK_SECRET),
+        config("GITHUB_APP_ID", APP_ID),
+        config("GITHUB_APP_SLUG", SLUG),
+        config("GITHUB_CLIENT_ID", CLIENT_ID),
+        secret("GITHUB_CLIENT_SECRET", CLIENT_SECRET),
+        secret("GITHUB_PRIVATE_KEY", PRIVATE_KEY),
+        secret("GITHUB_WEBHOOK_SECRET", WEBHOOK_SECRET),
     ]
 };
 
 const LINEAR_VARS: &[Var] = {
     use jian_plugin_linear::relay::{CLIENT_ID, CLIENT_SECRET, WEBHOOK_SECRET};
     &[
-        config("JIAN_RELAY_LINEAR_CLIENT_ID", CLIENT_ID),
-        secret("JIAN_RELAY_LINEAR_CLIENT_SECRET", CLIENT_SECRET),
-        secret("JIAN_RELAY_LINEAR_WEBHOOK_SECRET", WEBHOOK_SECRET),
+        config("LINEAR_CLIENT_ID", CLIENT_ID),
+        secret("LINEAR_CLIENT_SECRET", CLIENT_SECRET),
+        secret("LINEAR_WEBHOOK_SECRET", WEBHOOK_SECRET),
     ]
 };
 
 const SLACK_VARS: &[Var] = {
     use jian_channel_slack::relay::{APP_ID, CLIENT_ID, CLIENT_SECRET, SIGNING_SECRET};
     &[
-        config("JIAN_RELAY_SLACK_CLIENT_ID", CLIENT_ID),
-        config("JIAN_RELAY_SLACK_APP_ID", APP_ID),
-        secret("JIAN_RELAY_SLACK_CLIENT_SECRET", CLIENT_SECRET),
-        secret("JIAN_RELAY_SLACK_SIGNING_SECRET", SIGNING_SECRET),
+        config("SLACK_CLIENT_ID", CLIENT_ID),
+        config("SLACK_APP_ID", APP_ID),
+        secret("SLACK_CLIENT_SECRET", CLIENT_SECRET),
+        secret("SLACK_SIGNING_SECRET", SIGNING_SECRET),
     ]
 };
 
@@ -121,19 +121,18 @@ const KNOWN: &[Known] = &[
 /// `main`). A blank value counts as not set, as `VAR=` in a shell does.
 pub fn from_env(env: impl Fn(&str) -> Option<String>) -> anyhow::Result<Settings> {
     let var = |name: &str| env(name).filter(|value| !value.trim().is_empty());
-    let database_url = var("JIAN_RELAY_DATABASE_URL")
-        .context("JIAN_RELAY_DATABASE_URL is not set: the relay needs its Postgres")?;
-    let public_origin = var("JIAN_RELAY_PUBLIC_ORIGIN").context(
-        "JIAN_RELAY_PUBLIC_ORIGIN is not set: callback and webhook URLs are built on it",
-    )?;
+    let database_url =
+        var("DATABASE_URL").context("DATABASE_URL is not set: the relay needs its Postgres")?;
+    let public_origin = var("JIAN_PUBLIC_URL")
+        .context("JIAN_PUBLIC_URL is not set: callback and webhook URLs are built on it")?;
     let public_origin = origin(&public_origin)?;
-    let state_secret = var("JIAN_RELAY_STATE_SECRET")
-        .context("JIAN_RELAY_STATE_SECRET is not set: it signs the state of every sign-in")?;
+    let state_secret = var("JIAN_STATE_SECRET")
+        .context("JIAN_STATE_SECRET is not set: it signs the state of every sign-in")?;
     if state_secret.len() < MIN_STATE_SECRET {
-        bail!("JIAN_RELAY_STATE_SECRET is shorter than {MIN_STATE_SECRET} bytes");
+        bail!("JIAN_STATE_SECRET is shorter than {MIN_STATE_SECRET} bytes");
     }
     Ok(Settings {
-        listen: var("JIAN_RELAY_LISTEN").unwrap_or_else(|| DEFAULT_LISTEN.to_owned()),
+        listen: var("JIAN_LISTEN").unwrap_or_else(|| DEFAULT_LISTEN.to_owned()),
         relay: RelayConfig {
             database_url: DatabaseUrl::new(database_url),
             max_connections: MAX_CONNECTIONS,
@@ -148,7 +147,7 @@ pub fn from_env(env: impl Fn(&str) -> Option<String>) -> anyhow::Result<Settings
 /// every callback URL, which must match the apps' registrations exactly.
 fn origin(text: &str) -> anyhow::Result<String> {
     let url = reqwest::Url::parse(text)
-        .context("JIAN_RELAY_PUBLIC_ORIGIN is not a URL, such as https://relay.example")?;
+        .context("JIAN_PUBLIC_URL is not a URL, such as https://relay.example")?;
     if !matches!(url.scheme(), "https" | "http")
         || url.host_str().is_none()
         || url.path() != "/"
@@ -156,7 +155,7 @@ fn origin(text: &str) -> anyhow::Result<String> {
         || url.fragment().is_some()
     {
         bail!(
-            "JIAN_RELAY_PUBLIC_ORIGIN must be an http(s) origin with no path, such as https://relay.example"
+            "JIAN_PUBLIC_URL must be an http(s) origin with no path, such as https://relay.example"
         );
     }
     Ok(url.origin().ascii_serialization())
@@ -242,13 +241,10 @@ mod tests {
     }
 
     const REQUIRED: [(&str, &str); 3] = [
+        ("DATABASE_URL", "postgres://relay@db.example.test/relay"),
+        ("JIAN_PUBLIC_URL", "https://relay.example/"),
         (
-            "JIAN_RELAY_DATABASE_URL",
-            "postgres://relay@db.example.test/relay",
-        ),
-        ("JIAN_RELAY_PUBLIC_ORIGIN", "https://relay.example/"),
-        (
-            "JIAN_RELAY_STATE_SECRET",
+            "JIAN_STATE_SECRET",
             "synthetic-state-secret-0123456789abcdef",
         ),
     ];
@@ -280,10 +276,10 @@ mod tests {
     fn a_partly_configured_provider_is_left_out() {
         let mut vars = REQUIRED.to_vec();
         vars.extend([
-            ("JIAN_RELAY_LINEAR_CLIENT_ID", "synthetic-client"),
-            ("JIAN_RELAY_LINEAR_CLIENT_SECRET", "synthetic-secret"),
-            ("JIAN_RELAY_LINEAR_WEBHOOK_SECRET", "synthetic-hook"),
-            ("JIAN_RELAY_SLACK_CLIENT_ID", "synthetic-client"),
+            ("LINEAR_CLIENT_ID", "synthetic-client"),
+            ("LINEAR_CLIENT_SECRET", "synthetic-secret"),
+            ("LINEAR_WEBHOOK_SECRET", "synthetic-hook"),
+            ("SLACK_CLIENT_ID", "synthetic-client"),
         ]);
         let providers = from_env(env(&vars)).unwrap().relay.providers;
         let linear = ProviderId::try_from("linear").unwrap();

@@ -1,9 +1,15 @@
-//! What an installation account keeps: its settings (no secret) and its one
-//! vault secret (the App's key and the installation token between calls).
+//! What an installation account keeps: its settings (no secret) and its one vault secret (the
+//! installation token between calls, and nothing else: the App's key stays in the relay).
+//!
+//! The settings a connect writes are
+//! `{"externalId": "<installation id>", "installationId": <id>, "login": "<user or org>",
+//! "accountType": "User" | "Organization", "apiBase": "https://api.github.com"}`, plus
+//! `reviewAgent` once a person sets one. The vault starts as `{}` so the first token has a row to
+//! be written under the vault's lock.
 
 use jian_plugin_api::Secret;
 use serde::{Deserialize, Serialize};
-use serde_json::Value;
+use serde_json::{Value, json};
 
 use crate::error::GithubError;
 
@@ -14,11 +20,7 @@ pub const DEFAULT_API_BASE: &str = "https://api.github.com";
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Config {
-    /// The GitHub App's id (a number, kept as text because that is how the JWT wants it). Empty
-    /// for a personal access token, which has no App.
-    #[serde(default)]
-    pub app_id: String,
-    /// The installation this account acts as. Zero for a personal access token.
+    /// The installation this account acts as: what the relay mints its tokens for.
     #[serde(default)]
     pub installation_id: u64,
     /// The user or organization the installation is on. Which installation owns a repo is
@@ -38,17 +40,44 @@ fn default_base() -> String {
 }
 
 impl Config {
-    /// Reads the account's settings.
+    /// Reads the account's installation settings.
     pub fn parse(config: &Value) -> Result<Self, GithubError> {
         let parsed: Self = serde_json::from_value(config.clone())
-            .map_err(|_| GithubError::Config("the settings are missing the app or installation"))?;
+            .map_err(|_| GithubError::Config("the settings are missing the installation"))?;
+        if parsed.installation_id == 0 {
+            return Err(GithubError::Config("the installation id is missing"));
+        }
         parsed.validated()
     }
 
-    /// Whether the account acts with a personal access token instead of an App installation.
-    #[must_use]
-    pub fn is_token(&self) -> bool {
-        self.app_id.is_empty()
+    /// The settings of a new account for `installation_id` on `login`, as a connect stores them.
+    /// `externalId` is the installation id in decimal, the form `Plugin::external_id` reads from
+    /// a delivery, so the gateway matches deliveries to this account.
+    pub fn for_installation(
+        installation_id: u64,
+        login: &str,
+        account_type: Option<&str>,
+    ) -> Result<Value, GithubError> {
+        if installation_id == 0 {
+            return Err(GithubError::Config("the installation id is a number"));
+        }
+        let config = Self {
+            installation_id,
+            login: login.trim().to_owned(),
+            api_base: DEFAULT_API_BASE.to_owned(),
+            review_agent: None,
+        }
+        .validated()?;
+        let mut settings = json!({
+            "externalId": installation_id.to_string(),
+            "installationId": installation_id,
+            "login": config.login,
+            "apiBase": config.api_base,
+        });
+        if let Some(kind) = account_type.filter(|kind| is_name(kind)) {
+            settings["accountType"] = kind.into();
+        }
+        Ok(settings)
     }
 
     /// The same, when the values are usable: an http(s) base and a login that is a name.
@@ -65,9 +94,6 @@ impl Config {
         }
         let trimmed = self.api_base.trim_end_matches('/').len();
         self.api_base.truncate(trimmed);
-        if !self.app_id.bytes().all(|b| b.is_ascii_digit()) {
-            return Err(GithubError::Config("the app id is a number"));
-        }
         if !is_name(&self.login) {
             return Err(GithubError::Config("the login is not a GitHub name"));
         }
@@ -87,12 +113,11 @@ pub(crate) fn is_name(text: &str) -> bool {
             .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_' | b'.'))
 }
 
-/// The account's vault secret.
+/// The account's vault secret: the installation token the relay last minted, and nothing else.
+/// A key left by an older version is not read, and the next token written drops it.
 #[derive(Clone, Default, Deserialize, Serialize)]
 #[serde(default, rename_all = "camelCase")]
 pub struct Credentials {
-    /// The App's private key, PEM. The same for every installation of the App.
-    pub private_key: String,
     /// The installation token in use, kept so concurrent calls and runs share one.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub token: Option<String>,
@@ -101,7 +126,7 @@ pub struct Credentials {
     pub expires_at: Option<i64>,
 }
 
-/// Prints no value: a `{:?}` in a log must not show a key or a token.
+/// Prints no value: a `{:?}` in a log must not show a token.
 impl std::fmt::Debug for Credentials {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("Credentials")

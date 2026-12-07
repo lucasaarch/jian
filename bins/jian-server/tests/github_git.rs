@@ -18,7 +18,6 @@ use axum::body::Body;
 use axum::extract::State;
 use axum::http::{Request, StatusCode};
 use axum::response::Response;
-use axum::routing::post;
 use base64::Engine;
 use futures_util::future::BoxFuture;
 use jian_core::{MessagePart, MessageParts, ProviderKind, ThreadKind};
@@ -36,11 +35,12 @@ use jian_store::{
 use jian_testkit::{FakeProvider, TestDb, TwoTenants, call, say};
 use serde_json::json;
 
-const KEY: &str =
-    include_str!("../../../crates/plugins/jian-plugin-github/tests/fixtures/app-key-pkcs1.pem");
-/// The token of the installation on `acme`, and of the one on `other`.
+/// The token of the installation on `acme`, and of the one on `other`, as the relay last minted
+/// them: seeded in each account's vault with a far expiry, so no token is minted here.
 const TOKEN: &str = "ghs_synthetic-git-token";
 const OTHER_TOKEN: &str = "ghs_synthetic-other-token";
+/// When the seeded tokens lapse, Unix seconds: long after any run of this test.
+const FAR_FUTURE: i64 = 4_102_444_800;
 
 struct Shared(Arc<FakeProvider>);
 
@@ -199,27 +199,13 @@ async fn backend(State(seen): State<Arc<Seen>>, request: Request<Body>) -> Respo
         .unwrap()
 }
 
-/// The fake GitHub: gives the installation token and serves the repositories under `root`.
+/// The fake GitHub: serves the repositories under `root`.
 async fn serve(root: &Path) -> (String, Arc<Seen>) {
     let seen = Arc::new(Seen {
         root: root.to_owned(),
         ..Seen::default()
     });
-    let app = Router::new()
-        .route(
-            "/app/installations/{id}/access_tokens",
-            post(
-                |axum::extract::Path(id): axum::extract::Path<u64>| async move {
-                    let token = if id == 999 { OTHER_TOKEN } else { TOKEN };
-                    (
-                        StatusCode::CREATED,
-                        axum::Json(json!({ "token": token, "expires_at": "2099-01-01T00:00:00Z" })),
-                    )
-                },
-            ),
-        )
-        .fallback(backend)
-        .with_state(seen.clone());
+    let app = Router::new().fallback(backend).with_state(seen.clone());
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let base = format!("http://{}", listener.local_addr().unwrap());
     tokio::spawn(async move { axum::serve(listener, app).await });
@@ -289,10 +275,13 @@ async fn github_git_never_uses_another_installations_token() {
                 name: "Acme".to_owned(),
                 scope: ConnectorScope::Shared,
                 config: json!({
-                    "appId": "12345", "installationId": 678, "login": "acme", "apiBase": address,
+                    "externalId": "678", "installationId": 678, "login": "acme",
+                    "apiBase": address,
                 }),
             },
-            Some(&Secret::new(json!({ "privateKey": KEY }).to_string())),
+            Some(&Secret::new(
+                json!({ "token": TOKEN, "expiresAt": FAR_FUTURE }).to_string(),
+            )),
         )
         .await
         .unwrap();
@@ -306,10 +295,13 @@ async fn github_git_never_uses_another_installations_token() {
                 name: "Other".to_owned(),
                 scope: ConnectorScope::Shared,
                 config: json!({
-                    "appId": "12345", "installationId": 999, "login": "other", "apiBase": address,
+                    "externalId": "999", "installationId": 999, "login": "other",
+                    "apiBase": address,
                 }),
             },
-            Some(&Secret::new(json!({ "privateKey": KEY }).to_string())),
+            Some(&Secret::new(
+                json!({ "token": OTHER_TOKEN, "expiresAt": FAR_FUTURE }).to_string(),
+            )),
         )
         .await
         .unwrap();

@@ -7,6 +7,10 @@
 //! [`PluginRegistry::resolve`] checks the scope again. It is read when a run starts, so a change
 //! of scope is in force from the next run.
 //!
+//! A suspended account ([`ConnectorAccountState::Suspended`]) gives nothing: no tool, no machine
+//! command, no item or action, and no `prepare` in a run. Only [`Plugins::probe`] asks its service
+//! whether it may be used again, and revives it when it may (see `account`).
+//!
 //! A tool is a [`jian_runtime::Tool`]: `read_only` is what its plugin declared, so a run that may
 //! only suggest (`Tools::read_only`) loses the writing ones without this module knowing why. Each
 //! call gets a [`ServerHost`](crate::ServerHost) bound to that one account: it reads that account's
@@ -19,23 +23,23 @@
 //!
 //! [`prepare`]: jian_plugin_api::Plugin::prepare
 
+mod account;
 mod tool;
 
 use tool::PluginTool;
 pub(crate) use tool::{interned, scoped};
 
-use std::sync::{Arc, Mutex, Weak};
+use std::sync::{Arc, Weak};
 use std::time::Duration;
 
 use futures_util::future::join_all;
 use jian_llm::ToolSpec;
 use jian_plugin_api::{
-    AccountContext, AccountId, AccountRef, ActionOutcome, ActionRequest, AgentEvent, AgentId,
-    Choice, ItemInfo, ItemRef, Plugin, PluginRegistry, Readiness, ScopedAccount, ToolDef,
-    ToolError,
+    AccountContext, AccountId, AccountRef, AgentId, Choice, Plugin, PluginRegistry, Readiness,
+    ScopedAccount, ToolDef,
 };
 use jian_runtime::Tool;
-use jian_store::{ConnectorAccount, Database, TenantCtx};
+use jian_store::{ConnectorAccountState, Database, TenantCtx};
 use tokio_util::sync::CancellationToken;
 
 use crate::connectors::plugin_host::{HTTP_TIMEOUT, ServerHost};
@@ -147,8 +151,11 @@ impl Plugins {
                 return Vec::new();
             }
         };
+        // A suspended account is inert: no tools, no machine commands, and its service is not
+        // contacted to get ready, so it is left out before anything else looks at it.
         let scoped: Vec<ScopedAccount> = accounts
             .iter()
+            .filter(|account| account.state == ConnectorAccountState::Active)
             .map(|account| {
                 let mut item = scoped(account);
                 if let Some(choice) = choices.iter().find(|c| c.account == account.id) {
@@ -280,115 +287,11 @@ impl Plugins {
         plugin: &Arc<dyn Plugin>,
         account: &AccountRef,
     ) -> Result<(), String> {
-        let host = ServerHost {
-            db,
-            ctx,
-            plugin: plugin.id(),
-            account: &account.id,
-            http: &self.http,
-            allow_internal: self.allow_internal,
-            registry: &self.registry,
-            relay: &self.relay,
-            held: None,
-        };
+        let host = self.host(db, ctx, plugin, &account.id);
         let context = AccountContext::new(&host, account, plugin.permissions());
         tokio::time::timeout(PREPARE_TIMEOUT, plugin.prepare(&context))
             .await
             .unwrap_or_else(|_| Err("the service did not answer in time".to_owned()))
-    }
-
-    /// Tries one account the way a run would, and says why it does not work: the check made when
-    /// an account is added, so a wrong address or key is told to the person who typed it.
-    ///
-    /// # Errors
-    ///
-    /// A sentence for a person, with no secret in it.
-    pub async fn probe(
-        &self,
-        db: &Database,
-        ctx: &TenantCtx,
-        account: &ConnectorAccount,
-    ) -> Result<(), String> {
-        let scoped = scoped(account);
-        let plugin = self
-            .registry
-            .get(&account.plugin)
-            .filter(|plugin| plugin.kinds().contains(&account.kind.as_str()))
-            .ok_or_else(|| "no plugin of this build runs this kind of account".to_owned())?;
-        self.prepare_one(db, ctx, plugin, &scoped.account).await
-    }
-
-    /// The tools `account` offers, by the plugin's own names with what the model reads of each:
-    /// what a person picks from when choosing the ones an agent gets. Empty for an account whose
-    /// plugin is not in this build or whose list has not been read ([`probe`](Self::probe) reads
-    /// it).
-    #[must_use]
-    pub fn account_tools(&self, account: &ConnectorAccount) -> Vec<(String, String)> {
-        let account = scoped(account).account;
-        self.registry
-            .get(&account.plugin)
-            .map(|plugin| {
-                plugin
-                    .tools(&account)
-                    .into_iter()
-                    .map(|def| (def.name.to_owned(), def.description))
-                    .collect()
-            })
-            .unwrap_or_default()
-    }
-
-    /// What an item is called, from the plugin of `account`: the check made before a thread is
-    /// started about it.
-    ///
-    /// # Errors
-    ///
-    /// A sentence for a person, with no secret in it.
-    pub(crate) async fn item(
-        &self,
-        db: &Database,
-        ctx: &TenantCtx,
-        account: &ConnectorAccount,
-        request: ItemRef,
-    ) -> Result<ItemInfo, String> {
-        let account = scoped(account).account;
-        let plugin = self.plugin_of(&account)?;
-        let host = self.host(db, ctx, plugin, &account.id);
-        let context = AccountContext::new(&host, &account, plugin.permissions());
-        tokio::time::timeout(PREPARE_TIMEOUT, plugin.item(&context, request))
-            .await
-            .unwrap_or_else(|_| Err(ToolError::new("the service did not answer in time")))
-            .map_err(|error| error.0)
-    }
-
-    /// Runs an action of the plugin of `account` (send something about an item to an agent).
-    ///
-    /// # Errors
-    ///
-    /// A sentence for a person, with no secret in it.
-    pub(crate) async fn run_action(
-        &self,
-        db: &Database,
-        ctx: &TenantCtx,
-        account: &ConnectorAccount,
-        request: ActionRequest,
-        held: Option<&Mutex<Vec<AgentEvent>>>,
-    ) -> Result<ActionOutcome, String> {
-        let account = scoped(account).account;
-        let plugin = self.plugin_of(&account)?;
-        let mut host = self.host(db, ctx, plugin, &account.id);
-        host.held = held;
-        let context = AccountContext::new(&host, &account, plugin.permissions());
-        tokio::time::timeout(PREPARE_TIMEOUT, plugin.run_action(&context, request))
-            .await
-            .unwrap_or_else(|_| Err(ToolError::new("the service did not answer in time")))
-            .map_err(|error| error.0)
-    }
-
-    fn plugin_of(&self, account: &AccountRef) -> Result<&Arc<dyn Plugin>, String> {
-        self.registry
-            .get(&account.plugin)
-            .filter(|plugin| plugin.kinds().contains(&account.kind.as_str()))
-            .ok_or_else(|| "no plugin of this build runs this kind of account".to_owned())
     }
 
     fn host<'a>(

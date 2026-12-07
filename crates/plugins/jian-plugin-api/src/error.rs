@@ -13,6 +13,11 @@ pub enum HostError {
     /// no secret in them.
     #[error("{0}")]
     Failed(String),
+    /// [`ConnectHost::create_account`](crate::ConnectHost::create_account) of a plugin with unique
+    /// account names, for a name one of its accounts already has. Its own variant so the plugin
+    /// can say what to do about it (disconnect the other first) in its own words.
+    #[error("an account of this service already has that name")]
+    NameTaken,
     /// This gateway has no relay configured, so a call that needs one cannot be made.
     #[error("relay not configured")]
     RelayNotConfigured,

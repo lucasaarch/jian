@@ -53,8 +53,8 @@ use futures_util::future::BoxFuture;
 use jian_plugin_api::WebhookRequest;
 use jian_plugin_api::{
     AccountContext, AccountRef, ActionDef, ActionOutcome, ActionRequest, ConnectContext,
-    ConnectFinish, ConnectStart, ItemInfo, ItemRef, Permission, Plugin, PluginError, Started,
-    ToolDef, ToolError,
+    ConnectFinish, ConnectMode, ConnectStart, ItemInfo, ItemRef, Permission, Plugin, PluginError,
+    Started, ToolDef, ToolError,
 };
 use serde_json::Value;
 use std::sync::Arc;
@@ -115,6 +115,10 @@ impl Plugin for LinearPlugin {
 
     fn permissions(&self) -> &'static [Permission] {
         permissions()
+    }
+
+    fn connect_mode(&self) -> ConnectMode {
+        ConnectMode::Browser
     }
 
     fn tools(&self, _account: &AccountRef) -> Vec<ToolDef> {

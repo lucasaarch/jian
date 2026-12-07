@@ -1,4 +1,5 @@
-//! A fake GitHub over HTTP, and a host that sends real requests to it. Never the real network.
+//! A fake GitHub over HTTP, a host that sends real requests to it, and a scripted Jian relay that
+//! mints installation tokens and runs the App's install. Never the real network.
 
 #![allow(dead_code, clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
@@ -17,7 +18,7 @@ use base64::engine::general_purpose::{STANDARD, URL_SAFE_NO_PAD};
 use futures_util::future::BoxFuture;
 use jian_plugin_api::{
     AccountContext, AccountId, AccountRef, AgentEvent, HostError, HttpRequest, HttpResponse,
-    Permission, PluginHost, Secret, SecretChange,
+    Permission, PluginHost, RelayCall, Secret, SecretChange,
 };
 use ring::signature::{RSA_PKCS1_2048_8192_SHA256, UnparsedPublicKey};
 use serde_json::{Value, json};
@@ -26,13 +27,23 @@ pub const KEY_PKCS1: &str = include_str!("../fixtures/app-key-pkcs1.pem");
 pub const KEY_PKCS8: &str = include_str!("../fixtures/app-key-pkcs8.pem");
 const PUBLIC_KEY: &str = include_str!("../fixtures/app-key-public.b64");
 
+pub mod connect;
+
 pub const PERMISSIONS: &[Permission] = &[
     Permission::Secret,
     Permission::SecretWrite,
     Permission::Http,
     Permission::Events,
     Permission::Claims,
+    Permission::Relay,
 ];
+
+/// Where the relay's calls for GitHub go, as `jian_protocol::relay` builds them.
+pub const ACCESS_PATH: &str = "/v1/token/github/access";
+pub const START_PATH: &str = "/v1/connect/github/start";
+pub const EXCHANGE_PATH: &str = "/v1/connect/github/exchange";
+/// The installation the scripted relay binds and mints for.
+pub const INSTALLATION: u64 = 678;
 
 /// What the fake saw of one request.
 #[derive(Clone, Debug)]
@@ -46,23 +57,15 @@ pub struct Seen {
 
 /// The fake's behaviour, changed by a test while it runs.
 pub struct Behaviour {
-    /// Seconds an installation token lives, as `expires_at` says.
-    pub ttl: i64,
-    /// Time `access_tokens` takes, so concurrent callers overlap.
-    pub mint_delay: Duration,
     /// Canned answers by `METHOD /path`; anything else is a 404.
     pub routes: HashMap<String, (u16, Value)>,
     /// Tokens the API no longer accepts (revoked).
     pub revoked: Vec<String>,
-    /// The App id the JWT must name.
-    pub app_id: String,
 }
 
 pub struct Fake {
     pub behaviour: Mutex<Behaviour>,
     pub seen: Mutex<Vec<Seen>>,
-    pub mints: AtomicUsize,
-    pub bad_jwts: AtomicUsize,
 }
 
 impl Fake {
@@ -138,29 +141,6 @@ async fn handle(
         .as_deref()
         .and_then(|a| a.strip_prefix("Bearer "))
         .unwrap_or_default();
-    if method == Method::POST && uri.path().ends_with("/access_tokens") {
-        let (delay, ttl, app_id) = {
-            let b = fake.behaviour.lock().unwrap();
-            (b.mint_delay, b.ttl, b.app_id.clone())
-        };
-        if !valid_jwt(bearer, &app_id) {
-            fake.bad_jwts.fetch_add(1, Ordering::SeqCst);
-            return (
-                StatusCode::UNAUTHORIZED,
-                json!({ "message": "bad jwt" }).to_string(),
-            )
-                .into_response();
-        }
-        tokio::time::sleep(delay).await;
-        let n = fake.mints.fetch_add(1, Ordering::SeqCst) + 1;
-        let end = jiff::Timestamp::now().as_second() + ttl;
-        let expires = jiff::Timestamp::from_second(end).unwrap().to_string();
-        return (
-            StatusCode::CREATED,
-            json!({ "token": format!("ghs_synthetic{n}"), "expires_at": expires }).to_string(),
-        )
-            .into_response();
-    }
     let behaviour = fake.behaviour.lock().unwrap();
     if !bearer.starts_with("ghs_") || behaviour.revoked.iter().any(|t| t == bearer) {
         return (
@@ -185,21 +165,28 @@ async fn handle(
 pub async fn serve() -> (Arc<Fake>, String) {
     let fake = Arc::new(Fake {
         behaviour: Mutex::new(Behaviour {
-            ttl: 3600,
-            mint_delay: Duration::ZERO,
             routes: HashMap::new(),
             revoked: Vec::new(),
-            app_id: "12345".to_owned(),
         }),
         seen: Mutex::default(),
-        mints: AtomicUsize::new(0),
-        bad_jwts: AtomicUsize::new(0),
     });
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let base = format!("http://{}", listener.local_addr().unwrap());
     let app = Router::new().fallback(handle).with_state(fake.clone());
     tokio::spawn(async move { axum::serve(listener, app).await });
     (fake, base)
+}
+
+/// The scripted relay's minting, changed by a test while it runs.
+pub struct Minting {
+    /// Seconds a minted token lives.
+    pub ttl: i64,
+    /// Time a mint takes, so concurrent callers overlap.
+    pub delay: Duration,
+    /// The refusal (`code`, `message`) the relay answers instead of a token.
+    pub refusal: Option<(String, String)>,
+    /// The gateway has no relay.
+    pub no_relay: bool,
 }
 
 pub struct TestHost {
@@ -212,25 +199,54 @@ pub struct TestHost {
     pub claims: Mutex<std::collections::HashSet<String>>,
     /// Events of this kind cannot be written.
     pub failing_kind: Mutex<Option<String>>,
+    pub minting: Mutex<Minting>,
+    /// Every relay call, as (path, body) after the host filled in the tenant.
+    pub relay_calls: Mutex<Vec<(String, Value)>>,
+    /// Tokens the relay minted.
+    pub mints: AtomicUsize,
 }
 
 impl TestHost {
-    /// A host whose vault holds an installation's credentials: the key and no token yet.
-    pub fn with_key(key: &str) -> Self {
+    /// A host whose vault holds what a connect leaves: an empty document, no token yet.
+    pub fn new() -> Self {
+        Self::with_secret(&json!({}).to_string())
+    }
+
+    /// A host whose vault holds `secret`.
+    pub fn with_secret(secret: &str) -> Self {
         drop(rustls::crypto::ring::default_provider().install_default());
-        let secret = json!({ "privateKey": key });
         Self {
-            secret: Mutex::new(Some(secret.to_string())),
+            secret: Mutex::new(Some(secret.to_owned())),
             client: reqwest::Client::new(),
             lock: tokio::sync::Mutex::new(()),
             events: Mutex::default(),
             claims: Mutex::default(),
             failing_kind: Mutex::default(),
+            minting: Mutex::new(Minting {
+                ttl: 3600,
+                delay: Duration::ZERO,
+                refusal: None,
+                no_relay: false,
+            }),
+            relay_calls: Mutex::default(),
+            mints: AtomicUsize::new(0),
         }
     }
 
     pub fn vault(&self) -> String {
         self.secret.lock().unwrap().clone().unwrap_or_default()
+    }
+
+    pub fn mints(&self) -> usize {
+        self.mints.load(Ordering::SeqCst)
+    }
+}
+
+/// The relay's answer to a refused call, as the gateway's relay client hands it to a plugin.
+pub(crate) fn refusal(code: &str, message: &str) -> HostError {
+    HostError::RelayRefused {
+        code: code.to_owned(),
+        message: message.to_owned(),
     }
 }
 
@@ -325,6 +341,42 @@ impl PluginHost for TestHost {
                 .remove(&format!("{account}/{key}"));
         })
     }
+
+    /// The relay's token door: a token for [`INSTALLATION`] bound to this tenant, or the refusal
+    /// a test set.
+    fn relay(&self, call: RelayCall) -> BoxFuture<'_, Result<Value, HostError>> {
+        Box::pin(async move {
+            let mut body = call.body;
+            // As the gateway does: the tenant is the host's, whatever the plugin wrote.
+            body["tenant"] = json!("tenant-a");
+            self.relay_calls
+                .lock()
+                .unwrap()
+                .push((call.path.clone(), body.clone()));
+            let (ttl, delay, refused, no_relay) = {
+                let m = self.minting.lock().unwrap();
+                (m.ttl, m.delay, m.refusal.clone(), m.no_relay)
+            };
+            if no_relay {
+                return Err(HostError::RelayNotConfigured);
+            }
+            if call.path != ACCESS_PATH {
+                return Err(HostError::Refused("not a relay call of github".to_owned()));
+            }
+            if let Some((code, message)) = refused {
+                return Err(refusal(&code, &message));
+            }
+            if body["externalId"].as_str() != Some(INSTALLATION.to_string().as_str()) {
+                return Err(refusal("not_bound", "that installation is not bound here"));
+            }
+            tokio::time::sleep(delay).await;
+            let n = self.mints.fetch_add(1, Ordering::SeqCst) + 1;
+            Ok(json!({
+                "token": format!("ghs_synthetic{n}"),
+                "expiresAt": jiff::Timestamp::now().as_second() + ttl,
+            }))
+        })
+    }
 }
 
 /// An installation that hands pull requests to `agent` for review.
@@ -341,7 +393,8 @@ pub fn account(name: &str, login: &str, base: &str) -> AccountRef {
         kind: "installation".to_owned(),
         name: name.to_owned(),
         config: json!({
-            "appId": "12345", "installationId": 678, "login": login, "apiBase": base,
+            "externalId": INSTALLATION.to_string(), "installationId": INSTALLATION,
+            "login": login, "apiBase": base,
         }),
     }
 }

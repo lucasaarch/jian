@@ -1,5 +1,6 @@
 import { BadgeCheck } from 'lucide-react';
 import type { ReactNode } from 'react';
+import { suspendedLine } from './PluginAccounts';
 import { PluginMark } from './PluginMark';
 
 const tones = {
@@ -34,6 +35,7 @@ export function PluginRow({
   byline = `Plugin · By ${name}`,
   native = true,
   badge,
+  suspended = false,
   onOpen,
 }: {
   /** The plugin's id, or `mcp` for an MCP server. */
@@ -44,6 +46,7 @@ export function PluginRow({
   /** Provided by Jian, as opposed to a server the owner added. */
   native?: boolean;
   badge?: ReactNode;
+  suspended?: boolean;
   onOpen: () => void;
 }) {
   return (
@@ -72,7 +75,11 @@ export function PluginRow({
             {badge}
           </span>
           <span className="truncate text-xs text-muted">{description}</span>
-          <span className="truncate text-xs text-muted/70">{byline}</span>
+          {suspended ? (
+            <span className="text-xs text-bad">{suspendedLine(name)}</span>
+          ) : (
+            <span className="truncate text-xs text-muted/70">{byline}</span>
+          )}
         </span>
       </button>
     </li>

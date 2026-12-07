@@ -20,15 +20,16 @@ use jian_server::{
 };
 use jian_store::secrets::Secret;
 use jian_store::{
-    AgentId, AgentModel, ConnectorAccount, ConnectorScope, Database, DatabaseSource, NewAgent,
-    NewConnectorAccount, NewJob, NewMessage, NewThread, Run, RunOrigin, TenantCtx, Window,
+    AgentId, AgentModel, ConnectorAccount, ConnectorAccountState, ConnectorScope, Database,
+    DatabaseSource, NewAgent, NewConnectorAccount, NewJob, NewMessage, NewThread, Run, RunOrigin,
+    TenantCtx, Window,
 };
 use jian_testkit::{
     FakeExecutor, FakeMachineScript, FakeProvider, Side, TestDb, TwoTenants, call, say,
 };
 use serde_json::json;
 
-const TOKEN: &str = "ghp_synthetic_token_for_tests";
+const TOKEN: &str = "synthetic_owner_token_for_tests";
 
 struct Shared(Arc<FakeProvider>);
 
@@ -419,6 +420,44 @@ async fn another_tenants_accounts_give_nothing() {
         tools_of(&test, b, &mine, RunOrigin::Message)
             .await
             .is_empty()
+    );
+    test.stop().await;
+}
+
+#[tokio::test]
+async fn a_suspended_account_gives_no_tools_until_its_service_lifts_it() {
+    let test = TestDb::start(env!("CARGO_TARGET_TMPDIR")).await;
+    let side = TwoTenants::seed(&test.db).await.a;
+    let me = bot(&test, &side).await;
+    let ops = account(&test, &side, "echo", "token", "ops", ConnectorScope::Shared).await;
+    account(&test, &side, "echo", "token", "dev", ConnectorScope::Shared).await;
+    let state = |state| {
+        let (db, ctx, id) = (&test.db, &side.ctx, &ops.id);
+        async move {
+            assert!(
+                db.set_connector_account_state(ctx, id, state)
+                    .await
+                    .unwrap()
+            );
+        }
+    };
+
+    state(ConnectorAccountState::Suspended).await;
+    let tools = tools_of(&test, &side, &me, RunOrigin::Message).await;
+    assert!(
+        tools.iter().all(|name| !name.starts_with("echo__ops__")),
+        "{tools:?}"
+    );
+    assert!(
+        tools.iter().any(|name| name.starts_with("echo__dev__")),
+        "{tools:?}"
+    );
+
+    state(ConnectorAccountState::Active).await;
+    let tools = tools_of(&test, &side, &me, RunOrigin::Message).await;
+    assert!(
+        tools.iter().any(|name| name.starts_with("echo__ops__")),
+        "{tools:?}"
     );
     test.stop().await;
 }

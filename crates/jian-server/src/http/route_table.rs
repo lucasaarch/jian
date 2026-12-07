@@ -47,7 +47,7 @@ pub const ROUTES: &[&str] = &[
     "POST /v1/plugins/{plugin}/connect (owner only; return_to must sit under the public URL, the gateway's callback page when left out)",
     "POST /v1/plugins/{plugin}/connect/finish (owner only; one-time account_ref, 404 once used or expired)",
     "GET /v1/plugins/{plugin}/connect/{account_ref} (owner only; pending, connected or failed, 404 once expired)",
-    "GET /v1/public/plugin-callback (no token; the one-time state is the connect's reference; an HTML page)",
+    "GET /v1/public/plugin-callback/{plugin}/{tenant}/{account_ref} (the relay's redirect for a browser-connected plugin; no token, one-time account_ref, an HTML page)",
     "POST /v1/plugins/{plugin}/threads (owner only; an account and agent of the home)",
     "GET /v1/plugins/{plugin}/threads (owner only; an account of the home)",
     "GET /v1/plugins/{plugin}/actions (owner only)",

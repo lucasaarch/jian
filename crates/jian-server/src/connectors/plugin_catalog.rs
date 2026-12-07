@@ -7,8 +7,10 @@
 
 use axum::Json;
 use axum::extract::State;
-use jian_plugin_api::{AccountId, AccountRef, Readiness};
-use jian_protocol::plugins::{ConnectFieldView, PluginToolView, PluginView, PluginsList};
+use jian_plugin_api::{AccountId, AccountRef, ConnectMode, Readiness};
+use jian_protocol::plugins::{
+    ConnectFieldView, PluginConnectModeView, PluginToolView, PluginView, PluginsList,
+};
 use jian_store::ConnectorAccount;
 
 use crate::AppState;
@@ -85,6 +87,10 @@ pub(crate) async fn list(
                         help_url: field.help_url.map(str::to_owned),
                     })
                     .collect(),
+                connect_mode: match plugin.connect_mode() {
+                    ConnectMode::Fields => PluginConnectModeView::Fields,
+                    ConnectMode::Browser => PluginConnectModeView::Browser,
+                },
             }
         })
         .collect();

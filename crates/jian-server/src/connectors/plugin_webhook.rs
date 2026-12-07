@@ -7,7 +7,8 @@
 //! (`Plugin::external_id`, matched against the account's `externalId`) and which delivery it is
 //! (`Plugin::delivery_id`), and queues one job per account, keyed
 //! `{plugin}:{delivery}:{account}`. A service that sends the same delivery twice finds the first
-//! job and queues nothing; the same delivery to two tenants is two jobs, each in its own.
+//! job and queues nothing; the same delivery to two tenants is two jobs, each in its own. A
+//! suspended account takes no delivery, and a job whose account was suspended since does nothing.
 //!
 //! The job carries the delivery as it was received: plugin, headers and body. The queue drops the
 //! headers and the body the moment the job ends, done or given up on (see `NewJob::bulky`), so a
@@ -23,7 +24,7 @@ use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD;
 use futures_util::future::BoxFuture;
 use jian_plugin_api::{AccountContext, WebhookRequest};
-use jian_store::{Database, NewJob, TenantId};
+use jian_store::{ConnectorAccountState, Database, NewJob, TenantId};
 use serde_json::{Value, json};
 
 use crate::connectors::plugin_host::ServerHost;
@@ -157,10 +158,12 @@ pub async fn deliver(
         .map_err(|e| DeliverError::Store(e.to_string()))?;
     let body = STANDARD.encode(&request.body);
     let mut queued = 0;
-    for account in accounts
-        .iter()
-        .filter(|account| account.config["externalId"].as_str() == Some(external.as_str()))
-    {
+    // A suspended account takes no events: what its service sends meanwhile is dropped, not kept
+    // for later.
+    for account in accounts.iter().filter(|account| {
+        account.state == ConnectorAccountState::Active
+            && account.config["externalId"].as_str() == Some(external.as_str())
+    }) {
         let payload = json!({
             "plugin": delivery.plugin,
             "delivery": id,
@@ -217,8 +220,11 @@ impl PluginWebhookHandler {
             .plugin_connector_accounts(&tenant, plugin_id)
             .await
             .map_err(|e| JobError::retry(e.to_string()))?;
-        // Deleted since the delivery came: there is nobody to tell.
-        let Some(account) = accounts.iter().find(|a| a.id.as_str() == account_id) else {
+        // Deleted or suspended since the delivery came: there is nobody to tell.
+        let Some(account) = accounts
+            .iter()
+            .find(|a| a.id.as_str() == account_id && a.state == ConnectorAccountState::Active)
+        else {
             return Ok(());
         };
         let account = scoped(account).account;

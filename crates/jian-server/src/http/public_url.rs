@@ -60,18 +60,24 @@ impl PublicUrl {
         self.id_link("v1/public/channel-callback", kind)
     }
 
+    /// Where the relay sends a person back once they connected an account of `plugin` in the
+    /// browser: the tenant and the attempt's one-time reference are in the path, so the gateway
+    /// finishes that one attempt, in that one tenant, with no token. `None` when an id is not
+    /// URL-safe.
+    #[must_use]
+    pub fn plugin_callback(&self, plugin: &str, tenant: &str, account_ref: &str) -> Option<String> {
+        let base = self.id_link("v1/public/plugin-callback", plugin)?;
+        let checked = self
+            .id_link("x", tenant)
+            .and(self.id_link("x", account_ref));
+        checked.map(|_| format!("{base}/{tenant}/{account_ref}"))
+    }
+
     /// Where a channel's provider delivers events for all of its accounts. `None` for a channel
     /// name that is not URL-safe.
     #[must_use]
     pub fn channel_events(&self, kind: &str) -> Option<String> {
         self.id_link("v1/public/channel-events", kind)
-    }
-
-    /// Where a service, or the relay, sends the person's browser back after a plugin's sign-in:
-    /// one page for every plugin, which tells the attempt by its `state`.
-    #[must_use]
-    pub fn plugin_callback(&self) -> String {
-        format!("{}/v1/public/plugin-callback", self.0)
     }
 
     /// The panel's own address, as the App's homepage.
@@ -141,8 +147,15 @@ mod tests {
     #[test]
     fn an_id_that_is_not_url_safe_is_not_put_in_a_link() {
         let base = PublicUrl::parse("https://jian.example.com").unwrap();
-        for id in ["", "a b", "a&b=c", "a#b", "a\r\nb", &"x".repeat(200)] {
+        for id in ["", "a b", "a&b=c", "a#b", "a/b", "a\r\nb", &"x".repeat(200)] {
             assert_eq!(base.channel_callback(id), None, "{id:?}");
+            assert_eq!(base.plugin_callback(id, "acme", "ref"), None, "{id:?}");
+            assert_eq!(base.plugin_callback("github", id, "ref"), None, "{id:?}");
+            assert_eq!(base.plugin_callback("github", "acme", id), None, "{id:?}");
         }
+        assert_eq!(
+            base.plugin_callback("github", "acme", "r_e-f").as_deref(),
+            Some("https://jian.example.com/v1/public/plugin-callback/github/acme/r_e-f")
+        );
     }
 }

@@ -64,6 +64,8 @@ async fn echo_connects_end_to_end() {
                 account_ref: "ref-1".to_owned(),
                 name: "My echo".to_owned(),
                 return_to: "https://gw.example/panel".to_owned(),
+                callback_url: "https://gw.example/v1/public/plugin-callback/echo/acme/ref-1"
+                    .to_owned(),
                 settings: json!({}),
             },
         )

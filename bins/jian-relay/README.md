@@ -18,11 +18,11 @@ Required, or it does not start:
 
 | Variable | What |
 | --- | --- |
-| `JIAN_RELAY_DATABASE_URL` | Its Postgres, as its own role (see below): `postgres://jian_relay:…@db.example/jian_relay`. |
-| `JIAN_RELAY_PUBLIC_ORIGIN` | Where it is reached, an origin with no path: `https://relay.example`. Callback and webhook URLs are built on it. |
-| `JIAN_RELAY_STATE_SECRET` | At least 32 bytes of random text. It signs the state of every sign-in; changing it voids the sign-ins in flight. |
+| `DATABASE_URL` | Its Postgres, as its own role (see below): `postgres://jian_relay:…@db.example/jian_relay`. |
+| `JIAN_PUBLIC_URL` | Where it is reached, an origin with no path: `https://relay.example`. Callback and webhook URLs are built on it. |
+| `JIAN_STATE_SECRET` | At least 32 bytes of random text. It signs the state of every sign-in; changing it voids the sign-ins in flight. |
 
-Optional: `JIAN_RELAY_LISTEN` (`host:port`, `127.0.0.1:4420` by default, `0.0.0.0:4420` in the
+Optional: `JIAN_LISTEN` (`host:port`, `127.0.0.1:4420` by default, `0.0.0.0:4420` in the
 image) and `RUST_LOG` (`info` by default).
 
 A provider is served only when all of its variables are set. With none set it is not configured;
@@ -31,11 +31,11 @@ with some set the log names the missing ones (never a value). Either way its rou
 
 | Provider | Variables |
 | --- | --- |
-| GitHub | `JIAN_RELAY_GITHUB_APP_ID`, `JIAN_RELAY_GITHUB_APP_SLUG`, `JIAN_RELAY_GITHUB_CLIENT_ID`, `JIAN_RELAY_GITHUB_CLIENT_SECRET`, `JIAN_RELAY_GITHUB_PRIVATE_KEY`, `JIAN_RELAY_GITHUB_WEBHOOK_SECRET` |
-| Linear | `JIAN_RELAY_LINEAR_CLIENT_ID`, `JIAN_RELAY_LINEAR_CLIENT_SECRET`, `JIAN_RELAY_LINEAR_WEBHOOK_SECRET` |
-| Slack | `JIAN_RELAY_SLACK_CLIENT_ID`, `JIAN_RELAY_SLACK_APP_ID`, `JIAN_RELAY_SLACK_CLIENT_SECRET`, `JIAN_RELAY_SLACK_SIGNING_SECRET` |
+| GitHub | `GITHUB_APP_ID`, `GITHUB_APP_SLUG`, `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET`, `GITHUB_PRIVATE_KEY`, `GITHUB_WEBHOOK_SECRET` |
+| Linear | `LINEAR_CLIENT_ID`, `LINEAR_CLIENT_SECRET`, `LINEAR_WEBHOOK_SECRET` |
+| Slack | `SLACK_CLIENT_ID`, `SLACK_APP_ID`, `SLACK_CLIENT_SECRET`, `SLACK_SIGNING_SECRET` |
 
-`JIAN_RELAY_GITHUB_PRIVATE_KEY` is the App's PEM, with its line breaks or on one line with `\n`.
+`GITHUB_PRIVATE_KEY` is the App's PEM, with its line breaks or on one line with `\n`.
 A GitHub App whose key cannot sign stops the relay at start.
 
 Each app's registration points at the relay: callback `{origin}/v1/callback/{provider}` and

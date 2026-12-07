@@ -44,7 +44,7 @@ const connectRoute = (plugin: string) => `/v1/plugins/${encodeURIComponent(plugi
 export const startPluginConnect = (
   gatewayUrl: string,
   plugin: { id: string; name: string },
-  settings: Record<string, string>,
+  settings: Record<string, string> = {},
 ): Promise<ConnectStartedView> =>
   request(gatewayUrl, connectRoute(plugin.id), {
     method: 'POST',

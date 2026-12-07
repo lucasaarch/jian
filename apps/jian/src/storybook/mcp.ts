@@ -11,6 +11,7 @@ export const server = (extra: Partial<ConnectorAccountView> = {}): ConnectorAcco
   name: 'Docs',
   scope: { type: 'shared' },
   overrides: [],
+  state: 'active',
   createdAt: '2026-01-01T00:00:00Z',
   updatedAt: '2026-01-01T00:00:00Z',
   ...extra,

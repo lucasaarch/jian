@@ -2,7 +2,7 @@
 #
 #   docker build -f bins/jian-relay/Dockerfile -t jian-relay .
 #
-# It has no Postgres of its own: give it one with JIAN_RELAY_DATABASE_URL, as the relay's own role
+# It has no Postgres of its own: give it one with DATABASE_URL, as the relay's own role
 # (see bins/jian-relay/README.md for that and every other variable).
 #
 #   docker run -p 4420:4420 --env-file relay.env jian-relay
@@ -47,7 +47,7 @@ RUN apt-get update \
 RUN useradd --system --uid 10001 --no-create-home --shell /usr/sbin/nologin jian-relay
 COPY --from=build /jian-relay /usr/local/bin/jian-relay
 USER jian-relay
-ENV JIAN_RELAY_LISTEN=0.0.0.0:4420
+ENV JIAN_LISTEN=0.0.0.0:4420
 EXPOSE 4420
 # Under the 10 s `docker stop` allows: 8 s to drain requests, then the process exits.
 STOPSIGNAL SIGTERM

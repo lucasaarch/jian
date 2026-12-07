@@ -1,49 +1,73 @@
-//! The installation token against a fake GitHub: signed JWT, one renewal under concurrency,
-//! renewal before it lapses on every call, a revoked token replaced once, and the token kept
-//! out of everything that leaves the plugin.
+//! The installation token from a scripted relay, against a fake GitHub: minted by the relay for
+//! the account's installation, cached in the vault, one renewal under concurrency, renewal before
+//! it lapses on every call, a revoked token replaced once, the relay's refusals in words a person
+//! can act on, and the token kept out of everything that leaves the plugin.
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 mod support;
 
-use std::sync::atomic::Ordering;
 use std::time::Duration;
 
 use futures_util::future::join_all;
 use jian_plugin_api::Plugin;
 use jian_plugin_github::GithubPlugin;
 use serde_json::{Value, json};
-use support::{KEY_PKCS1, KEY_PKCS8, TestHost, account, context, serve};
+use support::{ACCESS_PATH, INSTALLATION, TestHost, account, context, serve};
+
+const RECONNECT: &str = "connect GitHub again";
 
 fn issues() -> Value {
     json!([{ "number": 1, "title": "t", "state": "open", "user": { "login": "u" } }])
 }
 
 #[tokio::test]
-async fn the_app_jwt_is_signed_with_either_key_format_and_names_the_app() {
-    for key in [KEY_PKCS1, KEY_PKCS8] {
-        let (fake, base) = serve().await;
-        fake.route("GET /repos/acme/widgets/issues", 200, issues());
-        let host = TestHost::with_key(key);
-        let account = account("acme", "acme", &base);
-        let ctx = context(&host, &account);
-        let out = GithubPlugin
-            .call(&ctx, "list_issues", &json!({ "repo": "acme/widgets" }))
-            .await
-            .unwrap();
-        assert!(out.contains("\"number\": 1"), "{out}");
-        // The fake checks the RS256 signature, `iss` and the lifetime of the JWT.
-        assert_eq!(fake.bad_jwts.load(Ordering::SeqCst), 0);
-        assert_eq!(fake.mints.load(Ordering::SeqCst), 1);
+async fn the_installation_token_comes_from_the_relay_and_is_cached() {
+    let (fake, base) = serve().await;
+    fake.route("GET /repos/acme/widgets/issues", 200, issues());
+    let host = TestHost::new();
+    let account = account("acme", "acme", &base);
+    let ctx = context(&host, &account);
+    let input = json!({ "repo": "acme/widgets" });
+    let out = GithubPlugin
+        .call(&ctx, "list_issues", &input)
+        .await
+        .unwrap();
+    assert!(out.contains("\"number\": 1"), "{out}");
+    GithubPlugin
+        .call(&ctx, "list_issues", &input)
+        .await
+        .unwrap();
+
+    // One relay call, for this installation; the second call was answered from the vault.
+    let calls = host.relay_calls.lock().unwrap().clone();
+    assert_eq!(calls.len(), 1);
+    assert_eq!(calls[0].0, ACCESS_PATH);
+    assert_eq!(calls[0].1["externalId"], INSTALLATION.to_string());
+    // GitHub saw the relay's token on both calls.
+    let seen = fake.requests("GET", "/repos/acme/widgets/issues");
+    assert_eq!(seen.len(), 2);
+    for request in seen {
+        assert_eq!(
+            request.authorization.as_deref(),
+            Some("Bearer ghs_synthetic1")
+        );
     }
+    assert!(host.vault().contains("ghs_synthetic1"));
 }
 
 #[tokio::test]
-async fn many_calls_at_once_ask_for_one_token() {
+async fn many_calls_with_a_lapsed_token_make_one_relay_request() {
     let (fake, base) = serve().await;
-    fake.behaviour.lock().unwrap().mint_delay = Duration::from_millis(200);
     fake.route("GET /repos/acme/widgets/issues", 200, issues());
-    let host = TestHost::with_key(KEY_PKCS1);
+    let host = TestHost::new();
+    host.minting.lock().unwrap().delay = Duration::from_millis(200);
+    // A token that lapsed a minute ago is in the vault.
+    let lapsed = json!({
+        "token": "ghs_lapsed",
+        "expiresAt": jiff::Timestamp::now().as_second() - 60,
+    });
+    *host.secret.lock().unwrap() = Some(lapsed.to_string());
     let account = account("acme", "acme", &base);
     let ctx = context(&host, &account);
     let input = json!({ "repo": "acme/widgets" });
@@ -51,21 +75,23 @@ async fn many_calls_at_once_ask_for_one_token() {
     for result in join_all(calls).await {
         result.unwrap();
     }
-    assert_eq!(fake.mints.load(Ordering::SeqCst), 1);
-    // Every call used that one token.
+    assert_eq!(host.mints(), 1);
+    assert_eq!(host.relay_calls.lock().unwrap().len(), 1);
+    // Every call used that one token, and none the lapsed one.
     let tokens: std::collections::HashSet<_> = fake
         .requests("GET", "/repos/acme/widgets/issues")
         .into_iter()
         .map(|s| s.authorization)
         .collect();
     assert_eq!(tokens.len(), 1);
+    assert!(!tokens.contains(&Some("Bearer ghs_lapsed".to_owned())));
 }
 
 #[tokio::test]
 async fn a_token_close_to_its_end_is_renewed_on_the_next_call_not_at_the_start_of_a_run() {
     let (fake, base) = serve().await;
     fake.route("GET /repos/acme/widgets/issues", 200, issues());
-    let host = TestHost::with_key(KEY_PKCS1);
+    let host = TestHost::new();
     let account = account("acme", "acme", &base);
     let ctx = context(&host, &account);
     let input = json!({ "repo": "acme/widgets" });
@@ -74,25 +100,25 @@ async fn a_token_close_to_its_end_is_renewed_on_the_next_call_not_at_the_start_o
     // A token that lives an hour is used again and again.
     call().await.unwrap();
     call().await.unwrap();
-    assert_eq!(fake.mints.load(Ordering::SeqCst), 1);
+    assert_eq!(host.mints(), 1);
 
     // One with two minutes left is under the margin: each call renews before it can expire
     // in the middle of a long run.
-    fake.behaviour.lock().unwrap().ttl = 120;
+    host.minting.lock().unwrap().ttl = 120;
     let mut credentials: Value = serde_json::from_str(&host.vault()).unwrap();
     credentials["expiresAt"] = json!(jiff::Timestamp::now().as_second() + 120);
     *host.secret.lock().unwrap() = Some(credentials.to_string());
     call().await.unwrap();
-    assert_eq!(fake.mints.load(Ordering::SeqCst), 2);
+    assert_eq!(host.mints(), 2);
     call().await.unwrap();
-    assert_eq!(fake.mints.load(Ordering::SeqCst), 3);
+    assert_eq!(host.mints(), 3);
 }
 
 #[tokio::test]
 async fn a_revoked_token_is_replaced_once_and_the_call_goes_through() {
     let (fake, base) = serve().await;
     fake.route("GET /repos/acme/widgets/issues", 200, issues());
-    let host = TestHost::with_key(KEY_PKCS1);
+    let host = TestHost::new();
     let account = account("acme", "acme", &base);
     let ctx = context(&host, &account);
     let input = json!({ "repo": "acme/widgets" });
@@ -104,11 +130,11 @@ async fn a_revoked_token_is_replaced_once_and_the_call_goes_through() {
         .revoked
         .push("ghs_synthetic1".to_owned());
     call().await.unwrap();
-    assert_eq!(fake.mints.load(Ordering::SeqCst), 2);
+    assert_eq!(host.mints(), 2);
 }
 
 #[tokio::test]
-async fn the_token_and_the_key_never_leave_in_an_answer_an_error_or_a_debug() {
+async fn the_token_never_leaves_in_an_answer_an_error_or_a_debug() {
     let (fake, base) = serve().await;
     // GitHub's error echoes the credential it was sent; the plugin must cut it out.
     fake.route(
@@ -117,7 +143,7 @@ async fn the_token_and_the_key_never_leave_in_an_answer_an_error_or_a_debug() {
         json!({ "message": "boom ghs_synthetic1" }),
     );
     fake.route("GET /repos/acme/widgets/issues", 200, issues());
-    let host = TestHost::with_key(KEY_PKCS1);
+    let host = TestHost::new();
     let account = account("acme", "acme", &base);
     let ctx = context(&host, &account);
     let ok = GithubPlugin
@@ -134,20 +160,68 @@ async fn the_token_and_the_key_never_leave_in_an_answer_an_error_or_a_debug() {
         .unwrap_err();
     let everything = format!("{ok}{err}{account:?}{err:?}");
     assert!(!everything.contains("ghs_"), "{everything}");
-    assert!(!everything.contains("BEGIN RSA"), "{everything}");
     assert!(err.0.contains("boom"), "{}", err.0);
     // The token is in the vault, which is the one place it is kept.
     assert!(host.vault().contains("ghs_synthetic1"));
 }
 
 #[tokio::test]
-async fn a_token_that_cannot_be_made_is_told_and_nothing_is_stored() {
-    let (fake, base) = serve().await;
-    fake.behaviour.lock().unwrap().app_id = "99999".to_owned();
-    let host = TestHost::with_key(KEY_PKCS1);
+async fn an_installation_the_relay_no_longer_binds_asks_to_connect_again() {
+    let (_, base) = serve().await;
+    let host = TestHost::new();
+    host.minting.lock().unwrap().refusal = Some((
+        "not_bound".to_owned(),
+        "installation 678 is not bound to this key and tenant".to_owned(),
+    ));
     let account = account("acme", "acme", &base);
     let ctx = context(&host, &account);
     let why = GithubPlugin.prepare(&ctx).await.unwrap_err();
-    assert!(why.contains("401"), "{why}");
+    assert!(why.contains("no longer installed"), "{why}");
+    assert!(why.contains(RECONNECT), "{why}");
+    let failed = GithubPlugin
+        .call(&ctx, "list_issues", &json!({ "repo": "acme/widgets" }))
+        .await
+        .unwrap_err();
+    assert!(failed.0.contains(RECONNECT), "{}", failed.0);
+    // Nothing was stored in place of a token.
     assert!(!host.vault().contains("ghs_"));
+}
+
+#[tokio::test]
+async fn a_gateway_without_a_relay_says_so() {
+    let (_, base) = serve().await;
+    let host = TestHost::new();
+    host.minting.lock().unwrap().no_relay = true;
+    let account = account("acme", "acme", &base);
+    let ctx = context(&host, &account);
+    let why = GithubPlugin.prepare(&ctx).await.unwrap_err();
+    assert!(why.contains("Jian relay"), "{why}");
+}
+
+#[tokio::test]
+async fn a_recheck_mints_anew_even_with_a_fresh_token_in_the_vault() {
+    let (_, base) = serve().await;
+    // A token minted before the suspension, with most of its hour left.
+    let kept = json!({
+        "token": "ghs_before_suspension",
+        "expiresAt": jiff::Timestamp::now().as_second() + 3000,
+    });
+    let host = TestHost::with_secret(&kept.to_string());
+    let account = account("acme", "acme", &base);
+    let ctx = context(&host, &account);
+    // While GitHub keeps the installation suspended the relay mints nothing: the kept token
+    // does not count as an answer.
+    host.minting.lock().unwrap().refusal = Some((
+        "provider_failed".to_owned(),
+        "GitHub refused a token: the installation is suspended".to_owned(),
+    ));
+    let why = GithubPlugin.recheck(&ctx).await.unwrap_err();
+    assert!(why.contains("suspended"), "{why}");
+    assert!(host.vault().contains("ghs_before_suspension"));
+
+    host.minting.lock().unwrap().refusal = None;
+    GithubPlugin.recheck(&ctx).await.unwrap();
+    assert_eq!(host.mints(), 1);
+    assert!(!host.vault().contains("ghs_before_suspension"));
+    assert!(host.vault().contains("ghs_synthetic1"));
 }

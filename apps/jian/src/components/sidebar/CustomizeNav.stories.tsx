@@ -13,6 +13,7 @@ const github: PluginView = {
   id: 'github',
   name: 'GitHub',
   description: 'Repositories, issues and pull requests for every agent.',
+  connectMode: 'fields',
   tools: [],
   connectFields: [
     { key: 'token', label: 'Token', secret: true, optional: false, help: '', helpUrl: '' },
@@ -25,6 +26,7 @@ const account: ConnectorAccountView = {
   kind: 'token',
   name: 'octo-fixture',
   scope: { type: 'shared' },
+  state: 'active',
   overrides: [],
   createdAt: '2026-01-01T00:00:00Z',
   updatedAt: '2026-01-01T00:00:00Z',

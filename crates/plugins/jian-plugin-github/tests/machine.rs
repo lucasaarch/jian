@@ -8,7 +8,7 @@ mod support;
 use jian_plugin_api::{MACHINE_CHECK_KEY, MachineCommand, Plugin};
 use jian_plugin_github::GithubPlugin;
 use serde_json::{Value, json};
-use support::{KEY_PKCS1, TestHost, account, context, serve};
+use support::{TestHost, account, context, serve};
 
 async fn command(
     host: &TestHost,
@@ -42,8 +42,8 @@ async fn git_is_a_machine_tool_of_an_installation() {
 
 #[tokio::test]
 async fn a_clone_gets_the_token_in_its_environment_and_not_in_its_text() {
-    let (fake, base) = serve().await;
-    let host = TestHost::with_key(KEY_PKCS1);
+    let (_, base) = serve().await;
+    let host = TestHost::new();
     let input = json!({ "action": "clone", "repository": "acme/web", "path": "fresh" });
     let made = command(&host, "acme", &base, input).await.unwrap();
 
@@ -53,7 +53,7 @@ async fn a_clone_gets_the_token_in_its_environment_and_not_in_its_text() {
     // What is no secret is on the command line; the token is not.
     assert!(made.argv.iter().any(|a| a == "credential.helper="));
     assert!(made.argv.contains(&format!("{base}/acme/web.git")));
-    assert_eq!(fake.mints.load(std::sync::atomic::Ordering::SeqCst), 1);
+    assert_eq!(host.mints(), 1);
     let token = "ghs_synthetic1";
     assert!(!made.argv.iter().any(|a| a.contains(token)));
     assert!(
@@ -73,15 +73,15 @@ async fn a_clone_gets_the_token_in_its_environment_and_not_in_its_text() {
 
 #[tokio::test]
 async fn a_checkout_is_looked_at_before_a_token_exists() {
-    let (fake, base) = serve().await;
-    let host = TestHost::with_key(KEY_PKCS1);
+    let (_, base) = serve().await;
+    let host = TestHost::new();
     let input =
         json!({ "action": "push", "repository": "acme/web", "path": "mine", "branch": "work" });
     let first = command(&host, "acme", &base, input.clone()).await.unwrap();
     let look = first.cwd_check.as_deref().unwrap();
     assert!(look.contains("config --get-regexp"), "{look}");
     assert!(first.env.is_empty() && first.mask.is_empty());
-    assert_eq!(fake.mints.load(std::sync::atomic::Ordering::SeqCst), 0);
+    assert_eq!(host.mints(), 0);
 
     // Its origin is the repository: the command is made, with a token.
     let origin = format!("remote.origin.url {base}/acme/web.git\n");
@@ -95,7 +95,7 @@ async fn a_checkout_is_looked_at_before_a_token_exists() {
             .any(|a| a == "refs/heads/work:refs/heads/work")
     );
     assert!(!then.env.is_empty());
-    assert_eq!(fake.mints.load(std::sync::atomic::Ordering::SeqCst), 1);
+    assert_eq!(host.mints(), 1);
 
     // Another repository's origin, or none: refused, and no token was made for it.
     let foreign = "remote.origin.url https://github.com/other/web.git\n";
@@ -103,23 +103,23 @@ async fn a_checkout_is_looked_at_before_a_token_exists() {
     assert!(refused.unwrap_err().contains("other/web"));
     let none = command(&host, "acme", &base, checked(&input, "")).await;
     assert!(none.unwrap_err().contains("no origin"));
-    assert_eq!(fake.mints.load(std::sync::atomic::Ordering::SeqCst), 1);
+    assert_eq!(host.mints(), 1);
 }
 
 #[tokio::test]
 async fn an_installation_on_another_owner_builds_nothing_and_asks_for_no_token() {
-    let (fake, base) = serve().await;
-    let host = TestHost::with_key(KEY_PKCS1);
+    let (_, base) = serve().await;
+    let host = TestHost::new();
     let input = json!({ "action": "clone", "repository": "zeta/web" });
     let refused = command(&host, "acme", &base, input).await.unwrap_err();
     assert!(refused.contains("zeta/web"), "{refused}");
-    assert_eq!(fake.mints.load(std::sync::atomic::Ordering::SeqCst), 0);
+    assert_eq!(host.mints(), 0);
 }
 
 #[tokio::test]
 async fn a_checkout_that_could_not_be_read_says_what_to_do() {
     let (_, base) = serve().await;
-    let host = TestHost::with_key(KEY_PKCS1);
+    let host = TestHost::new();
     let input = json!({ "action": "fetch", "repository": "acme/web", "path": "gone" });
     let mut asked = input.clone();
     asked[MACHINE_CHECK_KEY] = json!({ "exit": 128, "output": "fatal: not a git repository" });
@@ -130,7 +130,7 @@ async fn a_checkout_that_could_not_be_read_says_what_to_do() {
 #[tokio::test]
 async fn the_other_github_tools_do_not_run_on_a_machine() {
     let (_, base) = serve().await;
-    let host = TestHost::with_key(KEY_PKCS1);
+    let host = TestHost::new();
     let account = account("Acme", "acme", &base);
     let ctx = context(&host, &account);
     let wrong = GithubPlugin

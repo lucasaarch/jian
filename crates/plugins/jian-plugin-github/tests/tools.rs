@@ -6,9 +6,9 @@ mod support;
 
 use jian_plugin_api::{AccountRef, Plugin};
 use jian_plugin_github::GithubPlugin;
-use jian_plugin_github::account::{NewInstallation, build, owner_of};
+use jian_plugin_github::account::owner_of;
 use serde_json::{Value, json};
-use support::{KEY_PKCS1, TestHost, account, context, serve};
+use support::{TestHost, account, context, serve};
 
 async fn run(
     plugin: &GithubPlugin,
@@ -57,7 +57,7 @@ async fn a_pull_request_is_read_whole_with_review_text_checks_and_mergeability()
             "check_runs": [{ "name": "ci", "status": "completed", "conclusion": "failure" }]
         }),
     );
-    let host = TestHost::with_key(KEY_PKCS1);
+    let host = TestHost::new();
     let account = account("acme", "acme", &base);
     let out = run(
         &GithubPlugin,
@@ -86,7 +86,7 @@ async fn a_merge_that_github_refuses_says_githubs_reason() {
             "message": "Required status check \"ci\" is expected."
         }),
     );
-    let host = TestHost::with_key(KEY_PKCS1);
+    let host = TestHost::new();
     let account = account("acme", "acme", &base);
     let why = run(
         &GithubPlugin,
@@ -132,7 +132,7 @@ async fn updating_a_branch_never_reads_as_merged() {
         200,
         json!({ "state": "open", "merged": false }),
     );
-    let host = TestHost::with_key(KEY_PKCS1);
+    let host = TestHost::new();
     let account = account("acme", "acme", &base);
     let out = run(
         &GithubPlugin,
@@ -162,7 +162,7 @@ async fn an_issue_is_created_with_no_parent_and_listed_without_pull_requests() {
             { "number": 2, "title": "a pr", "state": "open", "pull_request": {} }
         ]),
     );
-    let host = TestHost::with_key(KEY_PKCS1);
+    let host = TestHost::new();
     let account = account("acme", "acme", &base);
     run(
         &GithubPlugin,
@@ -210,7 +210,7 @@ async fn a_search_by_words_stays_on_the_accounts_owner() {
         200,
         json!({ "items": [{ "number": 4, "title": "crash" }] }),
     );
-    let host = TestHost::with_key(KEY_PKCS1);
+    let host = TestHost::new();
     let account = account("acme", "acme", &base);
     run(
         &GithubPlugin,
@@ -231,7 +231,7 @@ async fn a_search_by_words_stays_on_the_accounts_owner() {
 #[tokio::test]
 async fn a_repo_that_could_change_the_path_is_refused_before_any_request() {
     let (fake, base) = serve().await;
-    let host = TestHost::with_key(KEY_PKCS1);
+    let host = TestHost::new();
     let account = account("acme", "acme", &base);
     for repo in [
         "acme/../orgs",
@@ -264,57 +264,6 @@ fn the_installation_on_the_repos_owner_is_the_one_chosen() {
     assert_eq!(owner_of(&accounts, "acme/app").unwrap().name, "one");
     assert!(owner_of(&accounts, "stranger/app").is_none());
     assert!(owner_of(&accounts, "noslash").is_none());
-}
-
-#[test]
-fn a_token_never_shadows_an_installation_nor_crosses_servers() {
-    let token = |name: &str, login: &str, base: &str| {
-        let mut one = account(name, login, base);
-        one.kind = "token".to_owned();
-        one
-    };
-    // The token comes first, yet the installation on the owner is the one chosen.
-    let accounts = vec![
-        token("pat", "me", "https://api.github.com"),
-        account("org", "acme", "https://api.github.com"),
-    ];
-    assert_eq!(owner_of(&accounts, "acme/app").unwrap().name, "org");
-    // No installation on the owner: the token answers.
-    assert_eq!(owner_of(&accounts, "other/app").unwrap().name, "pat");
-    // A GitHub Enterprise account makes the server of the repository unknown: no token answers.
-    let mixed = vec![
-        token("pat", "me", "https://api.github.com"),
-        account("ghe", "acme", "https://git.example.test/api/v3"),
-    ];
-    assert!(owner_of(&mixed, "other/app").is_none());
-    assert_eq!(owner_of(&mixed, "acme/app").unwrap().name, "ghe");
-}
-
-#[test]
-fn a_new_account_checks_its_key_and_keeps_it_out_of_the_settings() {
-    let ok = build(&NewInstallation {
-        app_id: "12345".to_owned(),
-        installation_id: 9,
-        login: "acme".to_owned(),
-        private_key: KEY_PKCS1.to_owned(),
-        api_base: Some("http://127.0.0.1:1/".to_owned()),
-        review_agent: None,
-    })
-    .unwrap();
-    let settings = ok.0.to_string();
-    assert!(
-        !settings.contains("BEGIN") && !settings.contains("whsec"),
-        "{settings}"
-    );
-    assert_eq!(ok.0["apiBase"], "http://127.0.0.1:1");
-    let wrong = build(&NewInstallation {
-        app_id: "12345".to_owned(),
-        installation_id: 9,
-        login: "acme".to_owned(),
-        private_key: "not a key".to_owned(),
-        ..NewInstallation::default()
-    });
-    assert!(wrong.is_err());
 }
 
 #[test]

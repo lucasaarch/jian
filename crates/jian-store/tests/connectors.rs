@@ -15,7 +15,7 @@ use jian_store::{
 use jian_testkit::{Side, TestDb, TwoTenants};
 use serde_json::json;
 
-const TOKEN: &str = "ghp_synthetic_token_for_tests";
+const TOKEN: &str = "synthetic_owner_token_for_tests";
 
 async fn agent(db: &Database, side: &Side) -> AgentId {
     db.create_agent(

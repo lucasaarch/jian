@@ -18,6 +18,7 @@ const github: PluginView = {
   id: 'github',
   name: 'GitHub',
   description: 'Repositories, issues and pull requests for every agent.',
+  connectMode: 'fields',
   tools: [
     { name: 'list_pulls', description: "Lists a repository's pull requests.", readOnly: true },
     { name: 'merge_pull', description: 'Merges a pull request.', readOnly: false },
@@ -39,6 +40,7 @@ const linear: PluginView = {
   id: 'linear',
   name: 'Linear',
   description: 'Issues, projects and cycles for every agent.',
+  connectMode: 'browser',
   tools: [{ name: 'list_issues', description: 'Lists issues.', readOnly: true }],
   connectFields: [],
 };
@@ -48,6 +50,7 @@ const mcpPlugin: PluginView = {
   id: 'mcp',
   name: 'MCP',
   description: 'Servers that give agents more tools.',
+  connectMode: 'fields',
   tools: [],
   connectFields: [],
 };
@@ -58,6 +61,7 @@ const account = (extra: Partial<ConnectorAccountView> = {}): ConnectorAccountVie
   kind: 'token',
   name: 'octo-fixture',
   scope: { type: 'shared' },
+  state: 'active',
   overrides: [],
   createdAt: '2026-01-01T00:00:00Z',
   updatedAt: '2026-01-01T00:00:00Z',

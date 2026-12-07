@@ -35,7 +35,7 @@ fn pull(action: &str, sha: &str) -> Value {
 
 #[tokio::test]
 async fn handle_emits_pull_request_news_with_an_item_ref() {
-    let host = TestHost::with_key("unused");
+    let host = TestHost::new();
     let account = account("Acme", "acme", "http://unused.invalid");
     let ctx = context(&host, &account);
     let opened = request("pull_request", "d-1", &pull("opened", "a1b2c3d"));
@@ -58,7 +58,7 @@ async fn handle_emits_pull_request_news_with_an_item_ref() {
 
 #[tokio::test]
 async fn handle_says_which_kind_of_item_an_issue_and_a_comment_are_about() {
-    let host = TestHost::with_key("unused");
+    let host = TestHost::new();
     let account = account("Acme", "acme", "http://unused.invalid");
     let ctx = context(&host, &account);
     let issue = json!({
@@ -100,7 +100,7 @@ async fn handle_says_which_kind_of_item_an_issue_and_a_comment_are_about() {
 
 #[tokio::test]
 async fn handle_asks_the_review_agent_once_per_head_commit() {
-    let host = TestHost::with_key("unused");
+    let host = TestHost::new();
     let account = reviewing_account("Acme", "acme", "http://unused.invalid", "agt_rev");
     let ctx = context(&host, &account);
     let pushed = request("pull_request", "d-1", &pull("synchronize", "a1b2c3d"));
@@ -133,7 +133,7 @@ async fn handle_asks_the_review_agent_once_per_head_commit() {
 
 #[tokio::test]
 async fn an_installation_without_a_review_agent_asks_for_no_review() {
-    let host = TestHost::with_key("unused");
+    let host = TestHost::new();
     let account = account("Acme", "acme", "http://unused.invalid");
     let ctx = context(&host, &account);
     let opened = request("pull_request", "d-1", &pull("opened", "a1b2c3d"));
@@ -143,7 +143,7 @@ async fn an_installation_without_a_review_agent_asks_for_no_review() {
 
 #[tokio::test]
 async fn handle_releases_the_claim_when_the_event_cannot_be_written() {
-    let host = TestHost::with_key("unused");
+    let host = TestHost::new();
     let account = reviewing_account("Acme", "acme", "http://unused.invalid", "agt_rev");
     let ctx = context(&host, &account);
     *host.failing_kind.lock().unwrap() = Some("review_requested".to_owned());

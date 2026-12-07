@@ -143,6 +143,11 @@ impl Gateway {
         settings: Settings,
         registry: jian_plugin_api::PluginRegistry,
     ) -> Self {
+        Self::start_with_plugin_set(settings, crate::Plugins::new(registry)).await
+    }
+
+    /// As `start_with_plugins`, with the set built by the test (a relay to call, an edition).
+    pub async fn start_with_plugin_set(settings: Settings, plugins: crate::Plugins) -> Self {
         let home = jian_testkit::TestDatabase::create(&scratch()).await;
         let url = home.url.clone();
         let blobs = home.dir.path().join("blobs");
@@ -160,7 +165,7 @@ impl Gateway {
             slots: SlotOptions::default(),
             home: Some(home),
             llm: no_network(),
-            plugins: crate::Plugins::new(registry),
+            plugins,
             limiter: None,
         })
         .await;

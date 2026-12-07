@@ -28,7 +28,7 @@ use jian_testkit::TestDb;
 use ring::digest::{SHA256, digest};
 use serde_json::{Value, json};
 use sqlx::{Connection as _, PgConnection};
-use support::{KEY_PKCS1, valid_jwt};
+use support::{KEY_PKCS1, KEY_PKCS8, valid_jwt};
 
 const SCRATCH: &str = env!("CARGO_TARGET_TMPDIR");
 const PUBLIC: &str = "https://relay.example";
@@ -190,7 +190,11 @@ struct Adapter {
 
 impl Adapter {
     fn on(base: &str) -> Self {
-        let app = app();
+        Self::with_key(base, KEY_PKCS1)
+    }
+
+    fn with_key(base: &str, key: &str) -> Self {
+        let app = app_with_key(key);
         Self {
             github: GithubRelay::new(&app).unwrap().with_bases(base, base),
             http: http(),
@@ -323,6 +327,19 @@ async fn a_refused_missing_or_malformed_install_proves_nothing() {
         );
     }
     assert!(seen.pages.lock().unwrap().is_empty());
+}
+
+#[tokio::test]
+async fn the_app_jwt_is_signed_with_either_key_format_and_names_the_app() {
+    for key in [KEY_PKCS1, KEY_PKCS8] {
+        let (base, seen) = github().await;
+        let adapter = Adapter::with_key(&base, key);
+        let ctx = adapter.ctx();
+        // The scripted GitHub checks the RS256 signature, `iss` and the lifetime of the JWT.
+        let minted = adapter.github.mint_access(&ctx, "42").await.unwrap();
+        assert_eq!(minted.token, INSTALLATION_TOKEN);
+        assert_eq!(*seen.mints.lock().unwrap(), ["42"]);
+    }
 }
 
 #[tokio::test]

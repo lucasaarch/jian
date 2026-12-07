@@ -17,16 +17,19 @@ import { keys, messageOf } from './threadKeys';
 
 const key = keys.plugins;
 
+/** What is connected for the plugins: one query, whoever watches it. */
+export const pluginAccountsQuery = (gatewayUrl: string) => ({
+  queryKey: [...key(gatewayUrl), 'accounts'],
+  queryFn: () => listPluginAccounts(gatewayUrl),
+});
+
 /** The plugins on offer, and which of them are connected. */
 export function usePlugins(gatewayUrl: string) {
   const plugins = useQuery({
     queryKey: [...key(gatewayUrl), 'catalog'],
     queryFn: () => listPlugins(gatewayUrl),
   });
-  const accounts = useQuery({
-    queryKey: [...key(gatewayUrl), 'accounts'],
-    queryFn: () => listPluginAccounts(gatewayUrl),
-  });
+  const accounts = useQuery(pluginAccountsQuery(gatewayUrl));
   return { plugins, accounts };
 }
 

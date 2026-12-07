@@ -20,9 +20,12 @@ use jian_relay::{
     ProviderCtx, Providers, RelayError, RelayState, RelayStore, Secret, StartRequest, Webhook,
     WebhookOutcome, router,
 };
-use jian_server::testing::Gateway;
-use jian_server::{LinkEnd, PLUGIN_WEBHOOK_KIND, Settings, run_link};
-use jian_store::{ConnectorScope, NewConnectorAccount, TenantCtx};
+use jian_server::testing::{Gateway, http_request};
+use jian_server::{LinkEnd, PLUGIN_WEBHOOK_KIND, Plugins, RelayClient, Settings, run_link};
+use jian_store::{
+    ConnectorAccount, ConnectorAccountId, ConnectorAccountState, ConnectorScope,
+    NewConnectorAccount, TenantCtx,
+};
 use jian_testkit::TestDatabase;
 use serde_json::{Value, json};
 use sqlx::{Connection as _, PgConnection};
@@ -39,7 +42,8 @@ const WAIT: Duration = Duration::from_secs(15);
 const QUIET: Duration = Duration::from_millis(500);
 
 /// The relay's side: takes every webhook as verified, about the external ids its JSON body lists
-/// in `ids`.
+/// in `ids`. A body with `lifecycle` (`removed`, `suspended`, `resumed`…) says those bindings
+/// changed instead, as an uninstall or a suspension at the provider would.
 struct Open;
 
 impl Provider for Open {
@@ -67,13 +71,20 @@ impl Provider for Open {
         webhook: &Webhook<'_>,
     ) -> Result<WebhookOutcome, RelayError> {
         let body: Value = serde_json::from_slice(webhook.body).unwrap();
+        let external_ids = body["ids"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .map(|id| id.as_str().unwrap().to_owned())
+            .collect();
+        if let Some(reason) = body.get("lifecycle") {
+            return Ok(WebhookOutcome::Unbind {
+                external_ids,
+                reason: serde_json::from_value(reason.clone()).unwrap(),
+            });
+        }
         Ok(WebhookOutcome::Deliver(Delivery {
-            external_ids: body["ids"]
-                .as_array()
-                .into_iter()
-                .flatten()
-                .map(|id| id.as_str().unwrap().to_owned())
-                .collect(),
+            external_ids,
             delivery_id: None,
         }))
     }
@@ -165,6 +176,8 @@ impl Forwarder {
 struct World {
     gateway: Gateway,
     tenant: TenantCtx,
+    /// The tenant's owner token.
+    owner: String,
     relay_db: TestDatabase,
     relay: RelayState,
     relay_addr: SocketAddr,
@@ -177,15 +190,6 @@ struct World {
 impl World {
     async fn start() -> Self {
         let _ = rustls::crypto::ring::default_provider().install_default();
-        let gateway = Gateway::start_with_plugins(
-            Settings::default(),
-            PluginRegistry::new().with(Arc::new(OpenPlugin)),
-        )
-        .await;
-        let (_, tenant) = gateway
-            .tenant(&format!("acme{}", jian_testkit::unique()))
-            .await;
-
         let relay_db = TestDatabase::create(SCRATCH).await;
         let store = RelayStore::connect(&relay_db.url, 4).await.unwrap();
         store.migrate().await.unwrap();
@@ -214,6 +218,18 @@ impl World {
         tokio::spawn(async move { axum::serve(listener, served).await });
 
         let forwarder = Forwarder::start(relay_addr).await;
+        // The plugins' calls go straight to the relay, so cutting the link leaves them be.
+        let calls = jian_server::RelayConfig::new(
+            &format!("http://{relay_addr}"),
+            Secret::new(secret.expose()),
+        )
+        .unwrap();
+        let plugins = Plugins::new(PluginRegistry::new().with(Arc::new(OpenPlugin)))
+            .with_relay(RelayClient::new(Arc::new(calls)));
+        let gateway = Gateway::start_with_plugin_set(Settings::default(), plugins).await;
+        let (owner, tenant) = gateway
+            .tenant(&format!("acme{}", jian_testkit::unique()))
+            .await;
         let linked =
             jian_server::RelayConfig::new(&format!("http://{}", forwarder.addr), secret).unwrap();
         let stop = CancellationToken::new();
@@ -226,6 +242,7 @@ impl World {
         Self {
             gateway,
             tenant,
+            owner,
             relay_db,
             relay,
             relay_addr,
@@ -257,12 +274,17 @@ impl World {
     }
 
     /// Binds `external_id` to the gateway's tenant and gives the tenant its account.
-    async fn connected(&self, external_id: &str) {
+    async fn connected(&self, external_id: &str) -> ConnectorAccount {
         self.bind(self.tenant.id().as_str(), external_id).await;
+        self.account_in(&self.tenant, external_id).await
+    }
+
+    /// An account of `open` in `tenant` about `external_id`, with a secret, as a connect makes.
+    async fn account_in(&self, tenant: &TenantCtx, external_id: &str) -> ConnectorAccount {
         self.gateway
             .db
             .create_connector_account(
-                &self.tenant,
+                tenant,
                 &NewConnectorAccount {
                     unique_name: false,
                     plugin: "open".to_owned(),
@@ -271,10 +293,54 @@ impl World {
                     scope: ConnectorScope::Shared,
                     config: json!({ "externalId": external_id }),
                 },
-                None,
+                Some(&jian_store::secrets::Secret::new(
+                    "synthetic-account-secret",
+                )),
             )
             .await
+            .unwrap()
+    }
+
+    /// The provider tells the relay the binding of `external_id` changed, for `reason`.
+    async fn lifecycle(&self, external_id: &str, reason: &str) {
+        let answer = reqwest::Client::new()
+            .post(format!("http://{}/v1/webhook/open", self.relay_addr))
+            .header("content-type", "application/json")
+            .body(json!({ "ids": [external_id], "lifecycle": reason }).to_string())
+            .send()
+            .await
             .unwrap();
+        assert_eq!(answer.status(), reqwest::StatusCode::OK);
+    }
+
+    /// The account `id` of `tenant` as it is now, `None` once deleted.
+    async fn account(
+        &self,
+        tenant: &TenantCtx,
+        id: &ConnectorAccountId,
+    ) -> Option<ConnectorAccount> {
+        self.gateway.db.connector_account(tenant, id).await.unwrap()
+    }
+
+    /// Waits until the account `id` of the gateway's tenant is in `state`, or gone for `None`.
+    async fn until_account(&self, id: &ConnectorAccountId, state: Option<ConnectorAccountState>) {
+        let deadline = tokio::time::Instant::now() + WAIT;
+        while self.account(&self.tenant, id).await.map(|a| a.state) != state {
+            assert!(
+                tokio::time::Instant::now() < deadline,
+                "the account never became {state:?}"
+            );
+            tokio::time::sleep(Duration::from_millis(40)).await;
+        }
+    }
+
+    /// How many bindings of `external_id` the relay holds.
+    async fn bindings(&self, external_id: &str) -> i64 {
+        sqlx::query_scalar("SELECT count(*) FROM relay.bindings WHERE external_id = $1")
+            .bind(external_id)
+            .fetch_one(&mut self.relay_conn().await)
+            .await
+            .unwrap()
     }
 
     /// The provider calls the relay's webhook about `external_id`, as delivery `delivery`.
@@ -448,5 +514,103 @@ async fn a_revoked_key_ends_the_link_and_it_does_not_reconnect() {
     assert_eq!(end, LinkEnd::Revoked);
     tokio::time::sleep(QUIET).await;
     assert_eq!(world.forwarder.accepted(), 1, "the gateway dialled again");
+    world.finish().await;
+}
+
+#[tokio::test]
+async fn an_uninstall_deletes_the_account_and_its_secret() {
+    let world = World::start().await;
+    let gone = world.connected("ext-1").await;
+    let kept = world.connected("ext-2").await;
+
+    world.lifecycle("ext-1", "removed").await;
+    world.until_account(&gone.id, None).await;
+    let secret = world
+        .gateway
+        .db
+        .connector_account_secret(&world.tenant, &gone.id)
+        .await
+        .unwrap();
+    assert!(secret.is_none());
+    let other = world.account(&world.tenant, &kept.id).await.unwrap();
+    assert_eq!(other.state, ConnectorAccountState::Active);
+    world.finish().await;
+}
+
+#[tokio::test]
+async fn a_suspension_makes_the_account_inert_and_a_resume_revives_it() {
+    let world = World::start().await;
+    let account = world.connected("ext-1").await;
+
+    world.lifecycle("ext-1", "suspended").await;
+    world
+        .until_account(&account.id, Some(ConnectorAccountState::Suspended))
+        .await;
+    world.lifecycle("ext-1", "resumed").await;
+    world
+        .until_account(&account.id, Some(ConnectorAccountState::Active))
+        .await;
+    // Revived whole: an event reaches it again.
+    world.webhook("ext-1", "d-1").await;
+    world.until_unacked(0).await;
+    assert_eq!(world.jobs().await, 1);
+    world.finish().await;
+}
+
+#[tokio::test]
+async fn a_binding_change_leaves_another_tenants_account_alone() {
+    let world = World::start().await;
+    let ours = world.connected("ext-1").await;
+    // Another tenant has an account about the same external id, bound to it or not: the frame
+    // names one tenant, and only that tenant's accounts change.
+    let (_, other) = world
+        .gateway
+        .tenant(&format!("other{}", jian_testkit::unique()))
+        .await;
+    let theirs = world.account_in(&other, "ext-1").await;
+
+    world.lifecycle("ext-1", "suspended").await;
+    world
+        .until_account(&ours.id, Some(ConnectorAccountState::Suspended))
+        .await;
+    world.lifecycle("ext-1", "revoked").await;
+    world.until_account(&ours.id, None).await;
+    let untouched = world.account(&other, &theirs.id).await.unwrap();
+    assert_eq!(untouched.state, ConnectorAccountState::Active);
+    let secret = world
+        .gateway
+        .db
+        .connector_account_secret(&other, &theirs.id)
+        .await
+        .unwrap();
+    assert!(secret.is_some());
+    world.finish().await;
+}
+
+#[tokio::test]
+async fn removing_an_account_unbinds_it_at_the_relay() {
+    let world = World::start().await;
+    let first = world.connected("ext-1").await;
+    // Connected twice: the binding stays while one account still needs it.
+    let second = world.account_in(&world.tenant, "ext-1").await;
+    let remove = |id: ConnectorAccountId| {
+        let world = &world;
+        async move {
+            let (status, body) = http_request(
+                world.gateway.addr,
+                "DELETE",
+                &format!("/v1/connector-accounts/{id}"),
+                Some(&world.owner),
+                None,
+            )
+            .await;
+            assert_eq!(status, 204, "{body}");
+        }
+    };
+
+    remove(first.id).await;
+    assert_eq!(world.bindings("ext-1").await, 1);
+    remove(second.id).await;
+    assert_eq!(world.bindings("ext-1").await, 0);
     world.finish().await;
 }

@@ -5,7 +5,7 @@ use serde_json::Value;
 
 use crate::account::{AccountRef, AgentId};
 use crate::connect::{
-    ConnectContext, ConnectField, ConnectFinish, ConnectStart, NewAccount, Started,
+    ConnectContext, ConnectField, ConnectFinish, ConnectMode, ConnectStart, NewAccount, Started,
 };
 use crate::error::{PluginError, ToolError};
 use crate::host::AccountContext;
@@ -108,6 +108,12 @@ pub trait Plugin: Send + Sync {
         Vec::new()
     }
 
+    /// Whether connecting asks for [`connect_fields`](Self::connect_fields) or sends the person
+    /// to the service in their browser.
+    fn connect_mode(&self) -> ConnectMode {
+        ConnectMode::Fields
+    }
+
     /// The kinds of account it accepts (`oauth`, `token`, `app`), in the words it stores them.
     fn kinds(&self) -> &'static [&'static str];
 
@@ -142,6 +148,14 @@ pub trait Plugin: Send + Sync {
     /// connection shows it. The default does nothing.
     fn prepare<'a>(&'a self, _ctx: &'a AccountContext<'a>) -> BoxFuture<'a, Result<(), String>> {
         Box::pin(async { Ok(()) })
+    }
+
+    /// Asks the service whether an account it suspended may be used again: `Ok` makes the host
+    /// mark it active. Nothing kept from before the suspension proves that (a token minted then
+    /// may still look fresh), so a plugin that keeps such a thing asks the service anew here. The
+    /// default is [`prepare`](Self::prepare).
+    fn recheck<'a>(&'a self, ctx: &'a AccountContext<'a>) -> BoxFuture<'a, Result<(), String>> {
+        self.prepare(ctx)
     }
 
     /// Runs one of its tools for the account in `ctx`. `Ok` is the text the model reads; `Err`

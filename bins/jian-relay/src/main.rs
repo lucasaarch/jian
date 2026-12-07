@@ -49,7 +49,7 @@ async fn main() -> anyhow::Result<()> {
 
     let store = RelayStore::connect(&settings.relay.database_url, settings.relay.max_connections)
         .await
-        .context("cannot connect to the relay database (JIAN_RELAY_DATABASE_URL)")?;
+        .context("cannot connect to the relay database (DATABASE_URL)")?;
     let served = serve(settings, store.clone(), &mut shutdown).await;
     store.close().await;
     served
