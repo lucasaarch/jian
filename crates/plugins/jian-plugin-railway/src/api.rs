@@ -90,8 +90,7 @@ pub(crate) async fn request(
             .join("; ");
         let code = errors
             .iter()
-            .filter_map(|item| item.pointer("/extensions/code").and_then(Value::as_str))
-            .next()
+            .find_map(|item| item.pointer("/extensions/code").and_then(Value::as_str))
             .unwrap_or("");
         if code == "INTERNAL_SERVER_ERROR" || message.eq_ignore_ascii_case("not authorized") {
             return Err(RailwayError::Api(

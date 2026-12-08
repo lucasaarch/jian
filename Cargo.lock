@@ -3092,7 +3092,6 @@ dependencies = [
  "futures-util",
  "jian-plugin-api",
  "quick-xml",
- "serde",
  "serde_json",
  "thiserror 2.0.21",
  "url",

@@ -1,6 +1,6 @@
-//! ClickUp workspaces, spaces, lists and tasks as tools for an agent.
+//! `ClickUp` workspaces, spaces, lists and tasks as tools for an agent.
 //!
-//! One account is one ClickUp authorization, which may include several workspaces. Jian stores
+//! One account is one `ClickUp` authorization, which may include several workspaces. Jian stores
 //! its access token in the vault; all API requests use the host's HTTP door. OAuth is completed
 //! by the Jian relay, which holds the official application's client secret. This crate does not
 //! manage a database, open a socket or serve a built-in skill.
@@ -19,15 +19,15 @@ use jian_plugin_api::{
 use serde_json::Value;
 use std::sync::Arc;
 
-/// The id stored on ClickUp accounts.
+/// The id stored on `ClickUp` accounts.
 pub const CLICKUP_ID: &str = "clickup";
 const KIND_ACCOUNT: &str = "workspace";
 
-/// The ClickUp integration. It holds no per-account or per-run state.
+/// The `ClickUp` integration. It holds no per-account or per-run state.
 #[derive(Default)]
 pub struct ClickUpPlugin;
 
-/// The permissions used by ClickUp.
+/// The permissions used by `ClickUp`.
 #[must_use]
 pub fn permissions() -> &'static [Permission] {
     &[

@@ -1,4 +1,4 @@
-//! Bounded HeyGen API client. API keys and response bodies never enter errors.
+//! Bounded `HeyGen` API client. API keys and response bodies never enter errors.
 
 use jian_plugin_api::{AccountContext, HttpRequest, HttpResponse, Secret};
 use serde_json::Value;
@@ -51,7 +51,7 @@ pub(crate) async fn send(
     Ok(response)
 }
 
-pub(crate) fn json(response: HttpResponse) -> Result<Value, HeyGenError> {
+pub(crate) fn json(response: &HttpResponse) -> Result<Value, HeyGenError> {
     if !(200..300).contains(&response.status) {
         return Err(HeyGenError::Status(response.status));
     }

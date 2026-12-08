@@ -232,7 +232,7 @@ pub async fn validate_connect(
     let stream = ctx.apple_mail_stream(AppleMailEndpoint::Imap).await?;
     let mut client = Imap::connect(stream, email, password)
         .await
-        .map_err(|reason| super::invalid(reason))?;
+        .map_err(super::invalid)?;
     client.select("INBOX").await.map_err(super::invalid)?;
     client.logout().await;
     Ok(())
@@ -292,11 +292,11 @@ fn parse_headers(raw: &str) -> BTreeMap<String, String> {
     let mut last: Option<String> = None;
     for line in raw.lines() {
         if line.starts_with([' ', '\t']) {
-            if let Some(key) = &last {
-                if let Some(value) = values.get_mut(key) {
-                    value.push(' ');
-                    value.push_str(line.trim());
-                }
+            if let Some(key) = &last
+                && let Some(value) = values.get_mut(key)
+            {
+                value.push(' ');
+                value.push_str(line.trim());
             }
         } else if let Some((key, value)) = line.split_once(':') {
             let key = key.to_ascii_lowercase();

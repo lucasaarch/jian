@@ -1,5 +1,6 @@
-//! iCloud Calendar access through Apple's CalDAV service.
+//! iCloud Calendar access through Apple's `CalDAV` service.
 
+use std::fmt::Write as _;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 
@@ -242,7 +243,7 @@ where
 {
     let auth = authorization(email, password);
     let first = request_follow(
-        |r| send(r),
+        &mut send,
         req(
             "PROPFIND",
             DISCOVERY,
@@ -262,7 +263,7 @@ where
     let principal = resolve(DISCOVERY, &principal)
         .map_err(|_| connect_error("iCloud returned an invalid CalDAV principal URL."))?;
     let second = request_follow(
-        |r| send(r),
+        send,
         req(
             "PROPFIND",
             principal.as_str(),
@@ -350,19 +351,19 @@ fn records(xml: &[u8]) -> Result<Vec<Record>, Err> {
                 if n == "response" {
                     current = Some(Record::default());
                 }
-                if n == "calendar" {
-                    if let Some(r) = current.as_mut() {
-                        r.fields.insert("calendar".into(), "true".into());
-                    }
+                if n == "calendar"
+                    && let Some(r) = current.as_mut()
+                {
+                    r.fields.insert("calendar".into(), "true".into());
                 }
                 stack.push(n);
             }
             Ok(Event::Empty(e)) => {
                 let n = local(e.name().as_ref());
-                if n == "calendar" {
-                    if let Some(r) = current.as_mut() {
-                        r.fields.insert("calendar".into(), "true".into());
-                    }
+                if n == "calendar"
+                    && let Some(r) = current.as_mut()
+                {
+                    r.fields.insert("calendar".into(), "true".into());
                 }
             }
             Ok(Event::Text(t)) => {
@@ -371,13 +372,13 @@ fn records(xml: &[u8]) -> Result<Vec<Record>, Err> {
                     .into_owned();
                 if let (Some(r), Some(n)) = (current.as_mut(), stack.last()) {
                     if n == "href" {
-                        if let Some(parent) = stack.iter().rev().nth(1) {
-                            if matches!(
+                        if let Some(parent) = stack.iter().rev().nth(1)
+                            && matches!(
                                 parent.as_str(),
                                 "current-user-principal" | "calendar-home-set"
-                            ) {
-                                r.fields.insert(parent.clone(), value.clone());
-                            }
+                            )
+                        {
+                            r.fields.insert(parent.clone(), value.clone());
                         }
                         r.fields.insert("href".into(), value);
                     } else if matches!(
@@ -393,10 +394,10 @@ fn records(xml: &[u8]) -> Result<Vec<Record>, Err> {
             }
             Ok(Event::End(e)) => {
                 let n = local(e.name().as_ref());
-                if n == "response" {
-                    if let Some(r) = current.take() {
-                        out.push(r);
-                    }
+                if n == "response"
+                    && let Some(r) = current.take()
+                {
+                    out.push(r);
                 }
                 stack.pop();
             }
@@ -490,7 +491,7 @@ async fn call_tool(ctx: &AccountContext<'_>, tool: &str, input: &Value) -> Resul
                 .and_then(Value::as_u64)
                 .unwrap_or(MAX_RESULTS as u64)
                 .clamp(1, MAX_RESULTS as u64);
-            let body=format!(r#"<?xml version="1.0"?><c:calendar-query xmlns:d="DAV:" xmlns:c="urn:ietf:params:xml:ns:caldav"><d:prop><d:getetag/><c:calendar-data/></d:prop><c:filter><c:comp-filter name="VCALENDAR"><c:comp-filter name="VEVENT"><c:time-range start="{}" end="{}"/></c:comp-filter></c:comp-filter></c:filter></c:calendar-query>"#,s,e).into_bytes();
+            let body=format!(r#"<?xml version="1.0"?><c:calendar-query xmlns:d="DAV:" xmlns:c="urn:ietf:params:xml:ns:caldav"><d:prop><d:getetag/><c:calendar-data/></d:prop><c:filter><c:comp-filter name="VCALENDAR"><c:comp-filter name="VEVENT"><c:time-range start="{s}" end="{e}"/></c:comp-filter></c:comp-filter></c:filter></c:calendar-query>"#).into_bytes();
             let response = send(
                 ctx,
                 "REPORT",
@@ -503,7 +504,7 @@ async fn call_tool(ctx: &AccountContext<'_>, tool: &str, input: &Value) -> Resul
             ensure_multi(&response)?;
             let events: Vec<_> = records(&response.body)?
                 .into_iter()
-                .filter_map(|r| event_from(r, calendar.as_str()).ok())
+                .filter_map(|r| event_from(&r, calendar.as_str()).ok())
                 .take(limit as usize)
                 .collect();
             Ok(json!({"events":events}))
@@ -595,7 +596,7 @@ async fn send(
     headers.push(("authorization".into(), auth));
     if body.len() > MAX_BODY {
         return Err(Err::TooLarge);
-    };
+    }
     let req = jian_plugin_api::HttpRequest {
         method: method.into(),
         url: u.to_string(),
@@ -685,7 +686,7 @@ fn header(r: &jian_plugin_api::HttpResponse, key: &str) -> Option<String> {
         .find(|(k, _)| k.eq_ignore_ascii_case(key))
         .map(|(_, v)| v.clone())
 }
-fn event_from(r: Record, base: &str) -> Result<Value, Err> {
+fn event_from(r: &Record, base: &str) -> Result<Value, Err> {
     if r.fields
         .get("status")
         .is_some_and(|status| !status.contains(" 200 "))
@@ -792,39 +793,43 @@ fn time_range(start: &str, end: &str) -> Result<(String, String), Err> {
         }) {
             return Err(Err::Input("Invalid UTC timestamp."));
         }
-        let n = |a: usize, b: usize| {
-            s[a..b]
+        let parse_number = |start: usize, end: usize| {
+            s[start..end]
                 .parse::<i64>()
                 .map_err(|_| Err::Input("Invalid UTC timestamp."))
         };
-        let (y, m, d, h, mi, se) = (
-            n(0, 4)?,
-            n(5, 7)?,
-            n(8, 10)?,
-            n(11, 13)?,
-            n(14, 16)?,
-            n(17, 19)?,
+        let (year, month, day, hour, minute, second) = (
+            parse_number(0, 4)?,
+            parse_number(5, 7)?,
+            parse_number(8, 10)?,
+            parse_number(11, 13)?,
+            parse_number(14, 16)?,
+            parse_number(17, 19)?,
         );
-        if !(1..=12).contains(&m) || h > 23 || mi > 59 || se > 59 {
+        if !(1..=12).contains(&month) || hour > 23 || minute > 59 || second > 59 {
             return Err(Err::Input("Invalid UTC timestamp."));
         }
-        let leap = (y % 4 == 0 && y % 100 != 0) || y % 400 == 0;
-        let days = match m {
+        let leap = (year % 4 == 0 && year % 100 != 0) || year % 400 == 0;
+        let days = match month {
             2 if leap => 29,
             2 => 28,
             4 | 6 | 9 | 11 => 30,
             _ => 31,
         };
-        if d < 1 || d > days {
+        if day < 1 || day > days {
             return Err(Err::Input("Invalid UTC timestamp."));
         }
-        let y = y - if m <= 2 { 1 } else { 0 };
-        let era = if y >= 0 { y } else { y - 399 } / 400;
-        let yoe = y - era * 400;
-        let mp = m + if m > 2 { -3 } else { 9 };
-        let doy = (153 * mp + 2) / 5 + d - 1;
-        let doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
-        Ok((era * 146097 + doe - 719468) * 86400 + h * 3600 + mi * 60 + se)
+        let adjusted_year = year - i64::from(month <= 2);
+        let era = if adjusted_year >= 0 {
+            adjusted_year
+        } else {
+            adjusted_year - 399
+        } / 400;
+        let year_of_era = adjusted_year - era * 400;
+        let adjusted_month = month + if month > 2 { -3 } else { 9 };
+        let day_of_year = (153 * adjusted_month + 2) / 5 + day - 1;
+        let day_of_era = year_of_era * 365 + year_of_era / 4 - year_of_era / 100 + day_of_year;
+        Ok((era * 146_097 + day_of_era - 719_468) * 86_400 + hour * 3600 + minute * 60 + second)
     };
     let a = parse(start)?;
     let b = parse(end)?;
@@ -832,7 +837,7 @@ fn time_range(start: &str, end: &str) -> Result<(String, String), Err> {
         return Err(Err::Input(
             "The event range must be positive and no longer than 90 days.",
         ));
-    };
+    }
     Ok((start.replace(['-', ':'], ""), end.replace(['-', ':'], "")))
 }
 fn ical(
@@ -859,10 +864,10 @@ fn ical(
         escape(title)
     );
     if let Some(v) = description {
-        x.push_str(&format!("DESCRIPTION:{}\r\n", escape(v)))
+        let _ = write!(x, "DESCRIPTION:{}\r\n", escape(v));
     }
     if let Some(v) = location {
-        x.push_str(&format!("LOCATION:{}\r\n", escape(v)))
+        let _ = write!(x, "LOCATION:{}\r\n", escape(v));
     }
     x.push_str("END:VEVENT\r\nEND:VCALENDAR\r\n");
     x

@@ -69,7 +69,7 @@ async fn dial(host: &'static str, port: u16) -> Result<TcpStream, HostError> {
     for address in addresses {
         match timeout(CONNECT_TIMEOUT, TcpStream::connect(address)).await {
             Ok(Ok(stream)) => return Ok(stream),
-            Ok(Err(_)) => continue,
+            Ok(Err(_)) => {}
             Err(_) => {
                 return Err(HostError::Failed(
                     "iCloud Mail connection timed out".to_owned(),
@@ -175,7 +175,7 @@ pub(crate) async fn open_stream(endpoint: AppleMailEndpoint) -> Result<DuplexStr
     let (mut application, proxy) = tokio::io::duplex(STREAM_BUFFER);
     tokio::spawn(async move {
         let _ = timeout(
-            Duration::from_secs(15 * 60),
+            Duration::from_mins(15),
             tokio::io::copy_bidirectional(&mut application, &mut tls),
         )
         .await;

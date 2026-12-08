@@ -1,4 +1,4 @@
-//! Browser authorization through Jian's relay, which holds the ClickUp OAuth client secret.
+//! Browser authorization through Jian's relay, which holds the `ClickUp` OAuth client secret.
 
 use base64::Engine as _;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
@@ -22,7 +22,7 @@ fn refused(why: impl std::fmt::Display) -> PluginError {
     PluginError::Host(HostError::Refused(why.to_string()))
 }
 
-/// Starts ClickUp OAuth, keeping the verifier outside of account settings.
+/// Starts `ClickUp` OAuth, keeping the verifier outside of account settings.
 pub(crate) async fn start(
     ctx: &ConnectContext<'_>,
     request: ConnectStart,
@@ -64,7 +64,7 @@ pub(crate) async fn start(
     })
 }
 
-/// Completes a ClickUp OAuth exchange and stores its bearer token in the vault.
+/// Completes a `ClickUp` OAuth exchange and stores its bearer token in the vault.
 pub(crate) async fn finish(
     ctx: &ConnectContext<'_>,
     request: ConnectFinish,

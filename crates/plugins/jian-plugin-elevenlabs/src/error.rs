@@ -1,4 +1,4 @@
-//! Safe errors for ElevenLabs API calls.
+//! Safe errors for `ElevenLabs` API calls.
 
 use thiserror::Error;
 

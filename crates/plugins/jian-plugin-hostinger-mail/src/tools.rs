@@ -1,5 +1,7 @@
 //! Mailbox discovery, bounded message reads and explicit mailbox mutations.
 
+use std::fmt::Write as _;
+
 use jian_plugin_api::{AccountContext, Secret, ToolDef, ToolError};
 use serde_json::{Value, json};
 
@@ -389,7 +391,7 @@ fn encode_segment(value: &str) -> String {
         if byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'_' | b'.' | b'~') {
             encoded.push(char::from(byte));
         } else {
-            encoded.push_str(&format!("%{byte:02X}"));
+            let _ = write!(encoded, "%{byte:02X}");
         }
     }
     encoded
@@ -404,11 +406,10 @@ fn cap_message_text(value: &mut Value) {
             .get_mut(key)
             .and_then(|value| value.as_str())
             .map(str::to_owned)
+            && text.chars().count() > MAX_RETURNED_TEXT
         {
-            if text.chars().count() > MAX_RETURNED_TEXT {
-                let clipped = text.chars().take(MAX_RETURNED_TEXT).collect::<String>();
-                data[key] = Value::String(format!("{clipped}\n[message content truncated]"));
-            }
+            let clipped = text.chars().take(MAX_RETURNED_TEXT).collect::<String>();
+            data[key] = Value::String(format!("{clipped}\n[message content truncated]"));
         }
     }
 }

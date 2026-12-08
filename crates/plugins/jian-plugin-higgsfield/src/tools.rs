@@ -59,9 +59,9 @@ pub(crate) async fn call(
                 .get("prompt")
                 .and_then(Value::as_str)
                 .filter(|value| !value.trim().is_empty() && value.len() <= MAX_PROMPT)
-                .ok_or_else(|| {
-                    HiggsfieldError::Input("provide an image prompt up to 10,000 bytes")
-                })?;
+                .ok_or(HiggsfieldError::Input(
+                    "provide an image prompt up to 10,000 bytes",
+                ))?;
             let idem = idempotency_key()?;
             let response = api::send(
                 ctx,
@@ -73,7 +73,7 @@ pub(crate) async fn call(
                 Some(&idem),
             )
             .await?;
-            api::json(response).map_err(Into::into)
+            api::json(&response).map_err(Into::into)
         }
         "get_request_status" => {
             let id = request_id(input)?;
@@ -87,7 +87,7 @@ pub(crate) async fn call(
                 None,
             )
             .await?;
-            api::json(response).map_err(Into::into)
+            api::json(&response).map_err(Into::into)
         }
         "cancel_request" => {
             let id = request_id(input)?;
@@ -101,7 +101,7 @@ pub(crate) async fn call(
                 None,
             )
             .await?;
-            api::json(response).map_err(Into::into)
+            api::json(&response).map_err(Into::into)
         }
         _ => Err(ToolError::new("unknown Higgsfield tool")),
     }
@@ -111,7 +111,7 @@ fn request_id(input: &Value) -> Result<&str, ToolError> {
     let id = input
         .get("request_id")
         .and_then(Value::as_str)
-        .ok_or_else(|| HiggsfieldError::Input("request_id must be a UUID"))?;
+        .ok_or(HiggsfieldError::Input("request_id must be a UUID"))?;
     let valid = id.len() == 36
         && id.bytes().enumerate().all(|(index, byte)| match index {
             8 | 13 | 18 | 23 => byte == b'-',

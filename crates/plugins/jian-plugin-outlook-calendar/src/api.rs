@@ -50,7 +50,7 @@ impl<'a> Api<'a> {
         {
             let mut path = url
                 .path_segments_mut()
-                .map_err(|_| CalendarError::Config("Microsoft Graph URL cannot accept a path"))?;
+                .map_err(|()| CalendarError::Config("Microsoft Graph URL cannot accept a path"))?;
             for segment in segments {
                 path.push(segment);
             }

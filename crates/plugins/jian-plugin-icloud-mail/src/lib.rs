@@ -133,7 +133,7 @@ impl Plugin for ICloudMail {
                 .map_err(|_| "the iCloud Mail password is unavailable".to_owned())?;
             imap::validate(ctx, &cfg.email, secret.expose())
                 .await
-                .map_err(|e| e.to_string())
+                .map_err(|e| e.clone())
         })
     }
     fn call<'a>(
@@ -242,7 +242,6 @@ impl Plugin for ICloudMail {
                 secret: Some(password),
             })
             .await
-            .map_err(PluginError::from)
         })
     }
     fn new_account(&self, name: &str, settings: &Value) -> Result<NewAccount, PluginError> {

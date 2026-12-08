@@ -193,8 +193,7 @@ fn pair(tokens: OAuthTokens) -> TokenPair {
 fn now() -> i64 {
     std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
-        .map(|value| value.as_secs() as i64)
-        .unwrap_or(0)
+        .map_or(0, |value| value.as_secs() as i64)
 }
 
 fn client_id<'a>(ctx: &'a ProviderCtx<'a>) -> Result<&'a str, RelayError> {

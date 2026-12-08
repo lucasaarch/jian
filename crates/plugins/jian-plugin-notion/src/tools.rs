@@ -1,5 +1,7 @@
 //! Tool definitions and bounded transformations for Notion pages and blocks.
 
+use std::fmt::Write as _;
+
 use jian_plugin_api::{AccountContext, Secret, ToolDef, ToolError};
 use serde_json::{Value, json};
 
@@ -208,7 +210,7 @@ fn encode_query(value: &str) -> String {
         if byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'_' | b'.' | b'~') {
             result.push(char::from(byte));
         } else {
-            result.push_str(&format!("%{byte:02X}"));
+            let _ = write!(result, "%{byte:02X}");
         }
     }
     result

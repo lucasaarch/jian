@@ -48,7 +48,7 @@ pub(crate) async fn send(
     Ok(response)
 }
 
-pub(crate) fn json(response: HttpResponse) -> Result<Value, VercelError> {
+pub(crate) fn json(response: &HttpResponse) -> Result<Value, VercelError> {
     if !(200..300).contains(&response.status) {
         return Err(VercelError::Status(response.status));
     }

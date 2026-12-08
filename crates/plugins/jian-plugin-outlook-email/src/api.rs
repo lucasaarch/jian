@@ -34,10 +34,10 @@ pub(crate) async fn request(
             body,
         })
         .await?;
-    decode(response)
+    decode(&response)
 }
 
-fn decode(response: HttpResponse) -> Result<(u16, Value), OutlookError> {
+fn decode(response: &HttpResponse) -> Result<(u16, Value), OutlookError> {
     let status = response.status;
     let value = if response.body.is_empty() {
         Value::Null

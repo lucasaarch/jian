@@ -16,8 +16,7 @@ pub(crate) async fn bearer(
         .map_err(|_| refused("Outlook credentials are unreadable; reconnect the account."))?;
     let now = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
-        .map(|d| d.as_secs() as i64)
-        .unwrap_or(0);
+        .map_or(0, |d| d.as_secs() as i64);
     if parsed.expires_at.is_none_or(|expires| expires > now + 120) {
         return Ok(parsed.access_token);
     }
@@ -40,8 +39,7 @@ async fn refresh(ctx: &AccountContext<'_>) -> Result<TokenPair, PluginError> {
                     .map_err(|_| "Outlook credentials are unreadable.".to_owned())?;
                 let now = std::time::SystemTime::now()
                     .duration_since(std::time::UNIX_EPOCH)
-                    .map(|d| d.as_secs() as i64)
-                    .unwrap_or(0);
+                    .map_or(0, |d| d.as_secs() as i64);
                 if latest.expires_at.is_some_and(|expires| expires > now + 120) {
                     return Ok(secret);
                 }

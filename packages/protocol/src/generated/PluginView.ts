@@ -27,7 +27,7 @@ tools: Array<PluginToolView>,
 /**
  * Guidance served by this plugin, shown on its detail page.
  */
-skills: Array<OfficialPluginSkillView>,
+skills: Array<OfficialPluginSkillView>, 
 /**
  * What a person fills in to connect it; empty when it connects some other way.
  */

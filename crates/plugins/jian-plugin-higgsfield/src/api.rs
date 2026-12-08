@@ -68,7 +68,7 @@ pub(crate) async fn send(
     Ok(response)
 }
 
-pub(crate) fn json(response: HttpResponse) -> Result<Value, HiggsfieldError> {
+pub(crate) fn json(response: &HttpResponse) -> Result<Value, HiggsfieldError> {
     if !(200..300).contains(&response.status) {
         return Err(HiggsfieldError::Status(response.status));
     }

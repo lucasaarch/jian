@@ -1,4 +1,4 @@
-//! Authenticated ClickUp REST calls through the host's outbound HTTP boundary.
+//! Authenticated `ClickUp` REST calls through the host's outbound HTTP boundary.
 
 use jian_plugin_api::{AccountContext, HttpRequest, Secret};
 use serde::Deserialize;
@@ -6,7 +6,7 @@ use serde_json::Value;
 
 use crate::error::ClickUpError;
 
-/// ClickUp API v2 base URL.
+/// `ClickUp` API v2 base URL.
 pub const API_BASE: &str = "https://api.clickup.com/api/v2";
 
 #[derive(Deserialize)]
@@ -14,7 +14,7 @@ struct Credentials {
     access_token: String,
 }
 
-/// A client for the current account's ClickUp authorization.
+/// A client for the current account's `ClickUp` authorization.
 pub struct Api<'a> {
     ctx: &'a AccountContext<'a>,
     token: Secret,
@@ -35,7 +35,7 @@ impl<'a> Api<'a> {
         })
     }
 
-    /// Sends a request to a fixed ClickUp API path and decodes its JSON response.
+    /// Sends a request to a fixed `ClickUp` API path and decodes its JSON response.
     pub async fn request(
         &self,
         method: &str,

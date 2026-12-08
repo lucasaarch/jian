@@ -1,4 +1,4 @@
-//! ClickUp's workspace and task tools.
+//! `ClickUp`'s workspace and task tools.
 
 use jian_plugin_api::ToolDef;
 use serde_json::{Map, Value, json};
@@ -6,7 +6,7 @@ use serde_json::{Map, Value, json};
 use crate::api::Api;
 use crate::error::ClickUpError;
 
-fn tool(name: &'static str, description: &str, properties: Value, read_only: bool) -> ToolDef {
+fn tool(name: &'static str, description: &str, properties: &Value, read_only: bool) -> ToolDef {
     ToolDef {
         name,
         description: description.to_owned(),
@@ -24,31 +24,31 @@ pub fn defs() -> Vec<ToolDef> {
         tool(
             "list_workspaces",
             "Lists ClickUp Workspaces authorized for this account.",
-            json!({}),
+            &json!({}),
             true,
         ),
         tool(
             "list_spaces",
             "Lists Spaces in a ClickUp Workspace (API team ID).",
-            json!({ "team_id": { "type": "string" }, "archived": { "type": "boolean" } }),
+            &json!({ "team_id": { "type": "string" }, "archived": { "type": "boolean" } }),
             true,
         ),
         tool(
             "list_folders",
             "Lists Folders in a Space.",
-            json!({ "space_id": { "type": "string" } }),
+            &json!({ "space_id": { "type": "string" } }),
             true,
         ),
         tool(
             "list_lists",
             "Lists Lists in a Folder or directly in a Space. Provide exactly one of folder_id or space_id.",
-            json!({ "folder_id": { "type": "string" }, "space_id": { "type": "string" } }),
+            &json!({ "folder_id": { "type": "string" }, "space_id": { "type": "string" } }),
             true,
         ),
         tool(
             "list_tasks",
             "Lists tasks in a ClickUp List, up to 100 per page. Page starts at 0.",
-            json!({
+            &json!({
                 "list_id": { "type": "string" }, "page": { "type": "integer" },
                 "include_closed": { "type": "boolean" }, "subtasks": { "type": "boolean" }
             }),
@@ -57,13 +57,13 @@ pub fn defs() -> Vec<ToolDef> {
         tool(
             "get_task",
             "Reads a task by ClickUp task ID, including its description and status.",
-            json!({ "task_id": { "type": "string" } }),
+            &json!({ "task_id": { "type": "string" } }),
             true,
         ),
         tool(
             "create_task",
             "Creates a task in a ClickUp List. Provide the exact list ID and a task name.",
-            json!({
+            &json!({
                 "list_id": { "type": "string" }, "name": { "type": "string" },
                 "description": { "type": "string" }, "markdown_content": { "type": "string" },
                 "status": { "type": "string" }, "priority": { "type": "integer" },
@@ -75,7 +75,7 @@ pub fn defs() -> Vec<ToolDef> {
         tool(
             "update_task",
             "Changes the supplied fields of an existing ClickUp task. Only supplied fields change.",
-            json!({
+            &json!({
                 "task_id": { "type": "string" }, "name": { "type": "string" },
                 "description": { "type": "string" }, "markdown_content": { "type": "string" },
                 "status": { "type": "string" }, "priority": { "type": "integer" },
@@ -87,13 +87,13 @@ pub fn defs() -> Vec<ToolDef> {
         tool(
             "comment_task",
             "Adds a comment to a ClickUp task.",
-            json!({ "task_id": { "type": "string" }, "comment": { "type": "string" } }),
+            &json!({ "task_id": { "type": "string" }, "comment": { "type": "string" } }),
             false,
         ),
     ]
 }
 
-/// Runs a ClickUp tool, or returns `None` when it is not one of these tools.
+/// Runs a `ClickUp` tool, or returns `None` when it is not one of these tools.
 pub async fn call(api: &Api<'_>, name: &str, input: &Value) -> Option<Result<Value, ClickUpError>> {
     Some(match name {
         "list_workspaces" => api

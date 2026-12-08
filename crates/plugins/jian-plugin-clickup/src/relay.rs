@@ -1,4 +1,4 @@
-//! ClickUp's OAuth code exchange on the Jian relay. ClickUp does not document provider-side
+//! `ClickUp`'s OAuth code exchange on the Jian relay. `ClickUp` does not document provider-side
 //! PKCE; the relay still checks its own signed challenge before this adapter sees the code.
 
 use jian_protocol::relay::connect::External;
@@ -10,13 +10,13 @@ use jian_relay::{
 use serde_json::Value;
 use url::Url;
 
-/// The relay app's ClickUp client id key in `ProviderApp::config`.
+/// The relay app's `ClickUp` client id key in `ProviderApp::config`.
 pub const CLIENT_ID: &str = "clientId";
-/// The relay app's ClickUp client secret key in `ProviderApp::secrets`.
+/// The relay app's `ClickUp` client secret key in `ProviderApp::secrets`.
 pub const CLIENT_SECRET: &str = "clientSecret";
 const API_BASE: &str = "https://api.clickup.com/api/v2";
 
-/// ClickUp behind the relay. It holds no token or state between calls.
+/// `ClickUp` behind the relay. It holds no token or state between calls.
 #[derive(Debug, Default)]
 pub struct ClickUpRelay;
 
@@ -132,6 +132,10 @@ impl Provider for ClickUpRelay {
 }
 
 fn failed(reason: &'static str) -> RelayError {
+    #[allow(
+        clippy::expect_used,
+        reason = "the literal is a compile-time-valid provider id"
+    )]
     RelayError::Provider {
         provider: jian_protocol::relay::ProviderId::try_from("clickup")
             .expect("ClickUp's provider id is valid"),

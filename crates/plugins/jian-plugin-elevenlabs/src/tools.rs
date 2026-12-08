@@ -1,4 +1,6 @@
-//! ElevenLabs tool schemas and bounded responses.
+//! `ElevenLabs` tool schemas and bounded responses.
+
+use std::fmt::Write as _;
 
 use base64::Engine as _;
 use jian_plugin_api::{AccountContext, Secret, ToolDef, ToolError};
@@ -108,7 +110,7 @@ pub(crate) async fn call(
             }
             let response = api::audio(ctx, key, &voice_id, &text, &model).await?;
             json!({
-                "content_type": response.headers.iter().find(|(name, _)| name == "content-type").map(|(_, value)| value.as_str()).unwrap_or("audio/mpeg"),
+                "content_type": response.headers.iter().find(|(name, _)| name == "content-type").map_or("audio/mpeg", |(_, value)| value.as_str()),
                 "encoding": "base64",
                 "audio": base64::engine::general_purpose::STANDARD.encode(response.body),
             })
@@ -178,7 +180,7 @@ fn encode_query(value: &str) -> String {
         if byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'_' | b'.' | b'~') {
             encoded.push(char::from(byte));
         } else {
-            encoded.push_str(&format!("%{byte:02X}"));
+            let _ = write!(encoded, "%{byte:02X}");
         }
     }
     encoded

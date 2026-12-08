@@ -46,7 +46,7 @@ pub(crate) fn definitions() -> Vec<ToolDef> {
         def(
             "send_email",
             "Send an email from the connected Outlook mailbox. Sends immediately; use only after the user clearly requests sending.",
-            json!({"type":"object","required":["to","subject","body"],"properties":{"to":{"type":"array","minItems":1,"maxItems":10,"items":{"type":"string","format":"email","maxLength":320}},"subject":{"type":"string","maxLength":500},"body":{"type":"string","maxLength":100000},"content_type":{"type":"string","enum":["text","html"]}}}),
+            json!({"type":"object","required":["to","subject","body"],"properties":{"to":{"type":"array","minItems":1,"maxItems":10,"items":{"type":"string","format":"email","maxLength":320}},"subject":{"type":"string","maxLength":500},"body":{"type":"string","maxLength":100_000},"content_type":{"type":"string","enum":["text","html"]}}}),
             false,
         ),
     ]
@@ -124,9 +124,9 @@ async fn get(ctx: &AccountContext<'_>, token: &str, input: &Value) -> Result<Val
     }
     let mut url = Url::parse(&format!("{GRAPH}/me/messages/")).map_err(|_| invalid())?;
     url.path_segments_mut()
-        .map_err(|_| invalid())?
+        .map_err(|()| invalid())?
         .pop_if_empty()
-        .push(&id);
+        .push(id);
     url.query_pairs_mut().append_pair(
         "$select",
         "id,subject,from,toRecipients,ccRecipients,receivedDateTime,isRead,body,webLink",

@@ -133,16 +133,15 @@ pub(crate) async fn call(
             if let Some(reply_to) = optional_identifier(input, "reply_to", &is_comment_id)? {
                 body["comment_id"] = json!(reply_to);
             }
-            api::json(
-                api::send(
-                    ctx,
-                    &token,
-                    "POST",
-                    &format!("/v1/files/{key}/comments"),
-                    Some(body),
-                )
-                .await?,
-            )?
+            let response = api::send(
+                ctx,
+                &token,
+                "POST",
+                &format!("/v1/files/{key}/comments"),
+                Some(body),
+            )
+            .await?;
+            api::json(&response)?
         }
         "delete_comment" => {
             let key = identifier(input, "file_key", &is_file_key)?;
@@ -166,7 +165,8 @@ pub(crate) async fn call(
 }
 
 async fn get(ctx: &AccountContext<'_>, token: &Secret, path: &str) -> Result<Value, FigmaError> {
-    api::json(api::send(ctx, token, "GET", path, None).await?)
+    let response = api::send(ctx, token, "GET", path, None).await?;
+    api::json(&response)
 }
 
 fn identifier(

@@ -1,4 +1,4 @@
-//! Bounded ElevenLabs HTTP operations. API keys and response bodies never enter errors or logs.
+//! Bounded `ElevenLabs` HTTP operations. API keys and response bodies never enter errors or logs.
 
 use jian_plugin_api::{AccountContext, HttpRequest, HttpResponse, Secret};
 use serde_json::Value;

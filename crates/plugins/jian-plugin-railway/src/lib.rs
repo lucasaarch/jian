@@ -112,7 +112,7 @@ impl Plugin for Railway {
                 .map_err(|_| "the Railway token is unavailable".to_owned())?;
             api::verify(ctx, &token)
                 .await
-                .map_err(|error| error.to_string())
+                .map_err(|error| error.clone())
         })
     }
     fn call<'a>(

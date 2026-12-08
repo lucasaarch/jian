@@ -1,4 +1,4 @@
-//! HeyGen tools for resource discovery and explicitly requested video generation.
+//! `HeyGen` tools for resource discovery and explicitly requested video generation.
 
 use jian_plugin_api::{AccountContext, Secret, ToolDef, ToolError};
 use serde_json::{Map, Value, json};
@@ -156,7 +156,7 @@ pub(crate) async fn call(
     };
 
     let response = api::send(ctx, &key, method, &path, body).await?;
-    api::json(response).map_err(Into::into)
+    api::json(&response).map_err(Into::into)
 }
 
 fn id(input: &Value, key: &'static str) -> Result<String, HeyGenError> {

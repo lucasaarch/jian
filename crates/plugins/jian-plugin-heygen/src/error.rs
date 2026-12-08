@@ -1,4 +1,4 @@
-//! Errors returned while validating inputs or calling HeyGen.
+//! Errors returned while validating inputs or calling `HeyGen`.
 
 use thiserror::Error;
 

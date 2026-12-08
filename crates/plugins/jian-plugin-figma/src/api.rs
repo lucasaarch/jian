@@ -49,7 +49,7 @@ pub(crate) async fn send(
     Ok(response)
 }
 
-pub(crate) fn json(response: HttpResponse) -> Result<Value, FigmaError> {
+pub(crate) fn json(response: &HttpResponse) -> Result<Value, FigmaError> {
     if !(200..300).contains(&response.status) {
         return Err(FigmaError::Status(response.status));
     }

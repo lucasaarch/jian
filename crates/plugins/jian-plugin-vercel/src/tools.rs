@@ -128,7 +128,8 @@ pub(crate) async fn call(
             let deployment = segment(input, "deployment")?;
             let mut path = format!("/v12/deployments/{deployment}/cancel");
             add_team(input, &mut path)?;
-            api::json(api::send(ctx, &token, "PATCH", &path).await?)?
+            let response = api::send(ctx, &token, "PATCH", &path).await?;
+            api::json(&response)?
         }
         _ => return Err(ToolError::new(format!("there is no Vercel tool `{tool}`"))),
     };
@@ -136,7 +137,8 @@ pub(crate) async fn call(
 }
 
 async fn get(ctx: &AccountContext<'_>, token: &Secret, path: &str) -> Result<Value, VercelError> {
-    api::json(api::send(ctx, token, "GET", path).await?)
+    let response = api::send(ctx, token, "GET", path).await?;
+    api::json(&response)
 }
 
 fn limit(input: &Value) -> Result<u64, VercelError> {

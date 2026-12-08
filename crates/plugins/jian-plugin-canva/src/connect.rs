@@ -105,7 +105,6 @@ pub(crate) async fn finish(
         secret: Some(secret),
     })
     .await
-    .map_err(Into::into)
 }
 
 fn provider() -> Result<ProviderId, PluginError> {

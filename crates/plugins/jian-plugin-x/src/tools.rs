@@ -8,38 +8,38 @@ const MAX_RESULTS: u64 = 100;
 /// Tools exposed by each configured xurl app/user account.
 pub(crate) fn definitions() -> Vec<ToolDef> {
     [
-        tool("search_posts", "Search recent X posts.", schema(json!({"query": string("Search query"), "count": count()}), &["query"]), true),
-        tool("read_post", "Read a post by its numeric ID or X URL.", schema(json!({"post_id": string("Post ID or X URL")}), &["post_id"]), true),
-        tool("lookup_user", "Look up an X profile by username.", schema(json!({"username": string("Username, with or without @")}), &["username"]), true),
-        tool("whoami", "Show the X profile selected by this xurl account.", schema(json!({}), &[]), true),
-        tool("list_user_posts", "List recent posts from an X user.", schema(json!({"username": string("Username, with or without @"), "count": count()}), &["username"]), true),
-        tool("home_timeline", "Read the authenticated account's home timeline.", schema(json!({"count": count()}), &[]), true),
-        tool("mentions", "Read mentions of the authenticated account.", schema(json!({"count": count()}), &[]), true),
-        tool("publish_post", "Publish a post, optionally attaching uploaded media IDs.", schema(json!({"text": string("Post text"), "media_ids": {"type":"array", "items": string("Media ID"), "maxItems": 4}}), &["text"]), false),
-        tool("reply_to_post", "Reply to an X post.", schema(json!({"post_id": string("Post ID or X URL"), "text": string("Reply text"), "media_ids": {"type":"array", "items": string("Media ID"), "maxItems": 4}}), &["post_id", "text"]), false),
-        tool("quote_post", "Quote an X post.", schema(json!({"post_id": string("Post ID or X URL"), "text": string("Quote text"), "media_ids": {"type":"array", "items": string("Media ID"), "maxItems": 4}}), &["post_id", "text"]), false),
-        tool("delete_post", "Delete one of the authenticated account's posts.", schema(json!({"post_id": string("Post ID")}), &["post_id"]), false),
-        tool("upload_media", "Upload a user-selected image or video file from the connected machine to X.", schema(json!({"path": string("Local file path on the connected machine"), "media_type": string("Optional MIME type, for example image/png"), "category": string("Optional X media category")}), &["path"]), false),
-        tool("media_status", "Check X processing status for an uploaded media ID.", schema(json!({"media_id": string("X media ID")}), &["media_id"]), true),
-        tool("like_post", "Like an X post.", schema(json!({"post_id": string("Post ID or X URL")}), &["post_id"]), false),
-        tool("unlike_post", "Remove the authenticated account's like from an X post.", schema(json!({"post_id": string("Post ID or X URL")}), &["post_id"]), false),
-        tool("repost", "Repost an X post.", schema(json!({"post_id": string("Post ID or X URL")}), &["post_id"]), false),
-        tool("undo_repost", "Undo the authenticated account's repost.", schema(json!({"post_id": string("Post ID or X URL")}), &["post_id"]), false),
-        tool("bookmark_post", "Bookmark an X post.", schema(json!({"post_id": string("Post ID or X URL")}), &["post_id"]), false),
-        tool("remove_bookmark", "Remove a bookmark from an X post.", schema(json!({"post_id": string("Post ID or X URL")}), &["post_id"]), false),
-        tool("list_bookmarks", "List the authenticated account's bookmarks.", schema(json!({"count": count()}), &[]), true),
-        tool("list_likes", "List posts liked by the authenticated account.", schema(json!({"count": count()}), &[]), true),
-        tool("follow_user", "Follow an X user.", schema(json!({"username": string("Username, with or without @")}), &["username"]), false),
-        tool("unfollow_user", "Unfollow an X user.", schema(json!({"username": string("Username, with or without @")}), &["username"]), false),
-        tool("list_followers", "List followers of the authenticated account or a selected user.", schema(json!({"username": string("Optional user handle"), "count": count()}), &[]), true),
-        tool("list_following", "List users followed by the authenticated account or a selected user.", schema(json!({"username": string("Optional user handle"), "count": count()}), &[]), true),
-        tool("block_user", "Block an X user.", schema(json!({"username": string("Username, with or without @")}), &["username"]), false),
-        tool("unblock_user", "Unblock an X user.", schema(json!({"username": string("Username, with or without @")}), &["username"]), false),
-        tool("mute_user", "Mute an X user.", schema(json!({"username": string("Username, with or without @")}), &["username"]), false),
-        tool("unmute_user", "Unmute an X user.", schema(json!({"username": string("Username, with or without @")}), &["username"]), false),
-        tool("send_dm", "Send an X direct message.", schema(json!({"username": string("Recipient username"), "text": string("Message text")}), &["username", "text"]), false),
-        tool("list_dms", "List recent X direct messages.", schema(json!({"count": count()}), &[]), true),
-        tool("api_request", "Call an X API v2 endpoint through xurl. Use only when a specific operation has no dedicated tool.", schema(json!({"method": {"type":"string", "enum":["GET","POST","PUT","PATCH","DELETE"]}, "path": string("X API v2 path beginning /2/"), "body": string("Optional raw request body"), "content_type": string("Optional request Content-Type")}), &["path"]), false),
+        tool("search_posts", "Search recent X posts.", schema(&json!({"query": string("Search query"), "count": count()}), &["query"]), true),
+        tool("read_post", "Read a post by its numeric ID or X URL.", schema(&json!({"post_id": string("Post ID or X URL")}), &["post_id"]), true),
+        tool("lookup_user", "Look up an X profile by username.", schema(&json!({"username": string("Username, with or without @")}), &["username"]), true),
+        tool("whoami", "Show the X profile selected by this xurl account.", schema(&json!({}), &[]), true),
+        tool("list_user_posts", "List recent posts from an X user.", schema(&json!({"username": string("Username, with or without @"), "count": count()}), &["username"]), true),
+        tool("home_timeline", "Read the authenticated account's home timeline.", schema(&json!({"count": count()}), &[]), true),
+        tool("mentions", "Read mentions of the authenticated account.", schema(&json!({"count": count()}), &[]), true),
+        tool("publish_post", "Publish a post, optionally attaching uploaded media IDs.", schema(&json!({"text": string("Post text"), "media_ids": {"type":"array", "items": string("Media ID"), "maxItems": 4}}), &["text"]), false),
+        tool("reply_to_post", "Reply to an X post.", schema(&json!({"post_id": string("Post ID or X URL"), "text": string("Reply text"), "media_ids": {"type":"array", "items": string("Media ID"), "maxItems": 4}}), &["post_id", "text"]), false),
+        tool("quote_post", "Quote an X post.", schema(&json!({"post_id": string("Post ID or X URL"), "text": string("Quote text"), "media_ids": {"type":"array", "items": string("Media ID"), "maxItems": 4}}), &["post_id", "text"]), false),
+        tool("delete_post", "Delete one of the authenticated account's posts.", schema(&json!({"post_id": string("Post ID")}), &["post_id"]), false),
+        tool("upload_media", "Upload a user-selected image or video file from the connected machine to X.", schema(&json!({"path": string("Local file path on the connected machine"), "media_type": string("Optional MIME type, for example image/png"), "category": string("Optional X media category")}), &["path"]), false),
+        tool("media_status", "Check X processing status for an uploaded media ID.", schema(&json!({"media_id": string("X media ID")}), &["media_id"]), true),
+        tool("like_post", "Like an X post.", schema(&json!({"post_id": string("Post ID or X URL")}), &["post_id"]), false),
+        tool("unlike_post", "Remove the authenticated account's like from an X post.", schema(&json!({"post_id": string("Post ID or X URL")}), &["post_id"]), false),
+        tool("repost", "Repost an X post.", schema(&json!({"post_id": string("Post ID or X URL")}), &["post_id"]), false),
+        tool("undo_repost", "Undo the authenticated account's repost.", schema(&json!({"post_id": string("Post ID or X URL")}), &["post_id"]), false),
+        tool("bookmark_post", "Bookmark an X post.", schema(&json!({"post_id": string("Post ID or X URL")}), &["post_id"]), false),
+        tool("remove_bookmark", "Remove a bookmark from an X post.", schema(&json!({"post_id": string("Post ID or X URL")}), &["post_id"]), false),
+        tool("list_bookmarks", "List the authenticated account's bookmarks.", schema(&json!({"count": count()}), &[]), true),
+        tool("list_likes", "List posts liked by the authenticated account.", schema(&json!({"count": count()}), &[]), true),
+        tool("follow_user", "Follow an X user.", schema(&json!({"username": string("Username, with or without @")}), &["username"]), false),
+        tool("unfollow_user", "Unfollow an X user.", schema(&json!({"username": string("Username, with or without @")}), &["username"]), false),
+        tool("list_followers", "List followers of the authenticated account or a selected user.", schema(&json!({"username": string("Optional user handle"), "count": count()}), &[]), true),
+        tool("list_following", "List users followed by the authenticated account or a selected user.", schema(&json!({"username": string("Optional user handle"), "count": count()}), &[]), true),
+        tool("block_user", "Block an X user.", schema(&json!({"username": string("Username, with or without @")}), &["username"]), false),
+        tool("unblock_user", "Unblock an X user.", schema(&json!({"username": string("Username, with or without @")}), &["username"]), false),
+        tool("mute_user", "Mute an X user.", schema(&json!({"username": string("Username, with or without @")}), &["username"]), false),
+        tool("unmute_user", "Unmute an X user.", schema(&json!({"username": string("Username, with or without @")}), &["username"]), false),
+        tool("send_dm", "Send an X direct message.", schema(&json!({"username": string("Recipient username"), "text": string("Message text")}), &["username", "text"]), false),
+        tool("list_dms", "List recent X direct messages.", schema(&json!({"count": count()}), &[]), true),
+        tool("api_request", "Call an X API v2 endpoint through xurl. Use only when a specific operation has no dedicated tool.", schema(&json!({"method": {"type":"string", "enum":["GET","POST","PUT","PATCH","DELETE"]}, "path": string("X API v2 path beginning /2/"), "body": string("Optional raw request body"), "content_type": string("Optional request Content-Type")}), &["path"]), false),
     ]
     .into_iter()
     .collect()
@@ -56,7 +56,7 @@ fn tool(name: &'static str, description: &str, input_schema: Value, read_only: b
     }
 }
 
-fn schema(properties: Value, required: &[&str]) -> Value {
+fn schema(properties: &Value, required: &[&str]) -> Value {
     json!({"type":"object", "properties":properties, "required":required, "additionalProperties":false})
 }
 
@@ -101,7 +101,7 @@ pub(crate) fn command(
         "mentions" => args.extend(["mentions".into(), "-n".into(), count_arg(input)?]),
         "publish_post" => append_post(&mut args, "post", None, input)?,
         "reply_to_post" => {
-            append_post(&mut args, "reply", Some(post_ref(input, "post_id")?), input)?
+            append_post(&mut args, "reply", Some(post_ref(input, "post_id")?), input)?;
         }
         "quote_post" => append_post(&mut args, "quote", Some(post_ref(input, "post_id")?), input)?,
         "delete_post" => args.extend(["delete".into(), numeric_id(input, "post_id")?]),

@@ -12,7 +12,7 @@ const MAX_TEXT: usize = 8_000;
 fn tool(
     name: &'static str,
     description: &str,
-    properties: Value,
+    properties: &Value,
     required: &[&str],
     read_only: bool,
 ) -> ToolDef {
@@ -38,35 +38,35 @@ pub fn defs() -> Vec<ToolDef> {
         tool(
             "list_calendars",
             "Lists the signed-in person's calendars. Use the returned calendar id to query or create events in a specific calendar.",
-            json!({ "limit": { "type": "integer", "minimum": 1, "maximum": 50 } }),
+            &json!({ "limit": { "type": "integer", "minimum": 1, "maximum": 50 } }),
             &[],
             true,
         ),
         tool(
             "list_events",
             "Lists events in a required time window, including recurring instances. Supply RFC 3339 UTC start and end values ending in Z; keep the window to 90 days or less. Use a smaller window when more results are available.",
-            json!({ "calendar_id": { "type": "string", "description": "Optional calendar id; defaults to the primary calendar." }, "start": date, "end": date, "limit": { "type": "integer", "minimum": 1, "maximum": 50 } }),
+            &json!({ "calendar_id": { "type": "string", "description": "Optional calendar id; defaults to the primary calendar." }, "start": date, "end": date, "limit": { "type": "integer", "minimum": 1, "maximum": 50 } }),
             &["start", "end"],
             true,
         ),
         tool(
             "get_event",
             "Reads one event by id from the primary calendar or the specified calendar.",
-            json!({ "calendar_id": { "type": "string" }, "event_id": { "type": "string" } }),
+            &json!({ "calendar_id": { "type": "string" }, "event_id": { "type": "string" } }),
             &["event_id"],
             true,
         ),
         tool(
             "create_event",
             "Creates an event in the primary calendar or a selected calendar. Start and end must be RFC 3339 UTC timestamps ending in Z. Only call when the user asks to create the event.",
-            json!({ "calendar_id": { "type": "string" }, "subject": { "type": "string" }, "start": date, "end": date, "body": { "type": "string" }, "location": { "type": "string" }, "attendees": { "type": "array", "items": { "type": "string", "format": "email" }, "maxItems": 50 } }),
+            &json!({ "calendar_id": { "type": "string" }, "subject": { "type": "string" }, "start": date, "end": date, "body": { "type": "string" }, "location": { "type": "string" }, "attendees": { "type": "array", "items": { "type": "string", "format": "email" }, "maxItems": 50 } }),
             &["subject", "start", "end"],
             false,
         ),
         tool(
             "update_event",
             "Updates only the supplied fields of an existing event. Read the event first and confirm it is the intended event. Start and end must be RFC 3339 UTC timestamps ending in Z.",
-            patch_fields,
+            &patch_fields,
             &["event_id"],
             false,
         ),
@@ -200,7 +200,7 @@ async fn update_event(api: &Api<'_>, input: &Value) -> Result<Value, CalendarErr
             };
         }
     }
-    if body.as_object().is_some_and(|object| object.is_empty()) {
+    if body.as_object().is_some_and(serde_json::Map::is_empty) {
         return Err(bad("supply at least one field to update"));
     }
     let calendar = optional(input, "calendar_id")?;
@@ -290,9 +290,9 @@ fn validate_timestamp(value: &str, field: &str) -> Result<(), CalendarError> {
     let hour = value[11..13].parse::<u8>().ok();
     let minute = value[14..16].parse::<u8>().ok();
     let second = value[17..19].parse::<u8>().ok();
-    if !hour.is_some_and(|hour| hour <= 23)
-        || !minute.is_some_and(|minute| minute <= 59)
-        || !second.is_some_and(|second| second <= 59)
+    if hour.is_none_or(|hour| hour > 23)
+        || minute.is_none_or(|minute| minute > 59)
+        || second.is_none_or(|second| second > 59)
     {
         return Err(bad(format!("`{field}` contains an invalid time")));
     }

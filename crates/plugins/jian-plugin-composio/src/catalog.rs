@@ -19,6 +19,7 @@ const MAX_CATALOG_BYTES: usize = 256 * 1024;
 const MAX_DESCRIPTION_BYTES: usize = 2048;
 const MAX_ARGUMENT_BYTES: usize = 64 * 1024;
 const MAX_RESULT_BYTES: usize = 32 * 1024;
+const RESULT_TRUNCATION_NOTICE: &str = "\n[Composio result truncated]";
 
 pub(crate) struct Entry {
     pub(crate) def: ToolDef,
@@ -200,10 +201,11 @@ fn render(result: &Value, session: &Session, key: &Secret) -> String {
     if output.is_empty() {
         return "Composio returned no text or structured result.".to_owned();
     }
-    const NOTICE: &str = "\n[Composio result truncated]";
     if output.len() > MAX_RESULT_BYTES {
-        output.truncate(output.floor_char_boundary(MAX_RESULT_BYTES - NOTICE.len()));
-        output.push_str(NOTICE);
+        output.truncate(
+            output.floor_char_boundary(MAX_RESULT_BYTES - RESULT_TRUNCATION_NOTICE.len()),
+        );
+        output.push_str(RESULT_TRUNCATION_NOTICE);
     }
     output
 }

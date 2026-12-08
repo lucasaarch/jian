@@ -1,5 +1,7 @@
 //! Bounded Slack Web API calls. Tokens and response bodies stay out of errors and logs.
 
+use std::fmt::Write as _;
+
 use jian_plugin_api::{AccountContext, HttpRequest, HttpResponse, Secret};
 use serde_json::Value;
 
@@ -27,7 +29,7 @@ pub(crate) async fn get(
         }
     }
     let answer = send(ctx, token, "GET", url, None).await?;
-    parse(answer)
+    parse(&answer)
 }
 
 pub(crate) async fn post(
@@ -37,7 +39,7 @@ pub(crate) async fn post(
     body: Value,
 ) -> Result<Value, SlackError> {
     let answer = send(ctx, token, "POST", format!("{API}/{method}"), Some(body)).await?;
-    parse(answer)
+    parse(&answer)
 }
 
 async fn send(
@@ -69,7 +71,7 @@ async fn send(
     Ok(response)
 }
 
-fn parse(response: HttpResponse) -> Result<Value, SlackError> {
+fn parse(response: &HttpResponse) -> Result<Value, SlackError> {
     if !(200..300).contains(&response.status) {
         return Err(SlackError::Api(format!("HTTP {}", response.status)));
     }
@@ -92,7 +94,7 @@ fn encode(value: &str) -> String {
         if byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'_' | b'.' | b'~') {
             encoded.push(char::from(byte));
         } else {
-            encoded.push_str(&format!("%{byte:02X}"));
+            let _ = write!(encoded, "%{byte:02X}");
         }
     }
     encoded

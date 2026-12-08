@@ -7,7 +7,7 @@ use url::form_urlencoded::byte_serialize;
 use crate::api::Api;
 use crate::error::CanvaError;
 
-fn tool(name: &'static str, description: &str, properties: Value, read_only: bool) -> ToolDef {
+fn tool(name: &'static str, description: &str, properties: &Value, read_only: bool) -> ToolDef {
     ToolDef {
         name,
         description: description.to_owned(),
@@ -25,7 +25,7 @@ pub fn defs() -> Vec<ToolDef> {
         tool(
             "list_designs",
             "Searches designs the connected Canva user can access.",
-            json!({
+            &json!({
                 "query":{"type":"string"}, "ownership":{"type":"string","enum":["any", "owned", "shared"]},
                 "sort_by":{"type":"string","enum":["relevance","modified_descending","modified_ascending","title_descending","title_ascending"]},
                 "limit":{"type":"integer","minimum":1,"maximum":100}, "continuation":{"type":"string"}
@@ -35,13 +35,13 @@ pub fn defs() -> Vec<ToolDef> {
         tool(
             "get_design",
             "Reads Canva metadata for one exact design ID.",
-            json!({"design_id":{"type":"string"}}),
+            &json!({"design_id":{"type":"string"}}),
             true,
         ),
         tool(
             "create_export",
             "Starts an asynchronous export for a design in the chosen format.",
-            json!({
+            &json!({
                 "design_id":{"type":"string"}, "format":{"type":"string","enum":["pdf","png","jpg","gif","pptx"]},
                 "pages":{"type":"array","items":{"type":"integer"}},
                 "export_quality":{"type":"string","enum":["regular","pro"]},
@@ -52,7 +52,7 @@ pub fn defs() -> Vec<ToolDef> {
         tool(
             "get_export",
             "Checks an export job and returns download links when ready.",
-            json!({"job_id":{"type":"string"}}),
+            &json!({"job_id":{"type":"string"}}),
             true,
         ),
     ]

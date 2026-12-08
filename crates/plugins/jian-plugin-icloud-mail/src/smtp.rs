@@ -1,3 +1,5 @@
+use std::fmt::Write as _;
+
 use base64::{Engine, engine::general_purpose::STANDARD};
 use jian_plugin_api::{AccountContext, AppleMailEndpoint, ToolError};
 use serde_json::{Value, json};
@@ -156,10 +158,10 @@ pub async fn send(
         header(message_id, 998)?;
         header(references, 998)?;
         if !message_id.is_empty() {
-            message.push_str(&format!("In-Reply-To: {message_id}\r\n"));
+            let _ = write!(message, "In-Reply-To: {message_id}\r\n");
         }
         if !references.is_empty() {
-            message.push_str(&format!("References: {references}\r\n"));
+            let _ = write!(message, "References: {references}\r\n");
         }
     }
     message.push_str("\r\n");

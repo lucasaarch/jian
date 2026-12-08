@@ -336,8 +336,9 @@ pub async fn works_in_one_page() {
         .await
         .unwrap()
         .unwrap();
-    // WebKit can finish the click before it finishes the new tab's first navigation.
-    let deadline = tokio::time::Instant::now() + std::time::Duration::from_secs(5);
+    // WebKit can finish the click before it finishes the new tab's first navigation, especially
+    // on hosted macOS runners.
+    let deadline = tokio::time::Instant::now() + std::time::Duration::from_secs(15);
     loop {
         let current = sessions.current(NAME, NAME, "run-4").await.unwrap();
         if current

@@ -38,10 +38,10 @@ pub(crate) async fn request(
         })
         .await
         .map_err(|_| MailError::Unavailable)?;
-    decode(response)
+    decode(&response)
 }
 
-fn decode(response: HttpResponse) -> Result<Value, MailError> {
+fn decode(response: &HttpResponse) -> Result<Value, MailError> {
     if !(200..300).contains(&response.status) {
         return Err(MailError::Status(response.status));
     }
