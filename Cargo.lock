@@ -2927,6 +2927,67 @@ dependencies = [
 ]
 
 [[package]]
+name = "jian-plugin-atlassian"
+version = "0.1.0-rc.4"
+dependencies = [
+ "futures-util",
+ "jian-plugin-api",
+ "jian-plugin-mcp",
+ "serde_json",
+]
+
+[[package]]
+name = "jian-plugin-canva"
+version = "0.1.0-rc.4"
+dependencies = [
+ "base64 0.23.1",
+ "futures-util",
+ "getrandom 0.3.4",
+ "jian-plugin-api",
+ "jian-protocol",
+ "jian-relay",
+ "serde",
+ "serde_json",
+ "sha2 0.10.9",
+ "thiserror 2.0.21",
+ "url",
+]
+
+[[package]]
+name = "jian-plugin-clickup"
+version = "0.1.0-rc.4"
+dependencies = [
+ "base64 0.23.1",
+ "futures-util",
+ "getrandom 0.3.4",
+ "jian-plugin-api",
+ "jian-protocol",
+ "jian-relay",
+ "serde",
+ "serde_json",
+ "sha2 0.10.9",
+ "thiserror 2.0.21",
+ "url",
+]
+
+[[package]]
+name = "jian-plugin-composio"
+version = "0.1.0-rc.4"
+dependencies = [
+ "futures-util",
+ "getrandom 0.3.4",
+ "jian-plugin-api",
+ "jian-plugin-mcp",
+ "regex",
+ "serde",
+ "serde_json",
+ "sha2 0.10.9",
+ "thiserror 2.0.21",
+ "tokio",
+ "url",
+]
+
+[[package]]
 name = "jian-plugin-echo"
 version = "0.1.0-rc.4"
 dependencies = [
@@ -2934,6 +2995,28 @@ dependencies = [
  "jian-plugin-api",
  "serde_json",
  "tokio",
+]
+
+[[package]]
+name = "jian-plugin-elevenlabs"
+version = "0.1.0-rc.4"
+dependencies = [
+ "base64 0.23.1",
+ "futures-util",
+ "jian-plugin-api",
+ "serde_json",
+ "thiserror 2.0.21",
+]
+
+[[package]]
+name = "jian-plugin-figma"
+version = "0.1.0-rc.4"
+dependencies = [
+ "futures-util",
+ "jian-plugin-api",
+ "serde_json",
+ "thiserror 2.0.21",
+ "url",
 ]
 
 [[package]]
@@ -2968,6 +3051,63 @@ dependencies = [
  "thiserror 2.0.21",
  "tokio",
  "url",
+]
+
+[[package]]
+name = "jian-plugin-heygen"
+version = "0.1.0-rc.4"
+dependencies = [
+ "futures-util",
+ "jian-plugin-api",
+ "serde_json",
+ "thiserror 2.0.21",
+]
+
+[[package]]
+name = "jian-plugin-higgsfield"
+version = "0.1.0-rc.4"
+dependencies = [
+ "futures-util",
+ "getrandom 0.3.4",
+ "jian-plugin-api",
+ "serde_json",
+ "thiserror 2.0.21",
+]
+
+[[package]]
+name = "jian-plugin-hostinger-mail"
+version = "0.1.0-rc.4"
+dependencies = [
+ "futures-util",
+ "jian-plugin-api",
+ "serde_json",
+ "thiserror 2.0.21",
+]
+
+[[package]]
+name = "jian-plugin-icloud-calendar"
+version = "0.1.0-rc.4"
+dependencies = [
+ "base64 0.23.1",
+ "futures-util",
+ "jian-plugin-api",
+ "quick-xml",
+ "serde",
+ "serde_json",
+ "thiserror 2.0.21",
+ "url",
+]
+
+[[package]]
+name = "jian-plugin-icloud-mail"
+version = "0.1.0-rc.4"
+dependencies = [
+ "base64 0.23.1",
+ "futures-util",
+ "jian-plugin-api",
+ "serde",
+ "serde_json",
+ "tokio",
 ]
 
 [[package]]
@@ -3016,6 +3156,119 @@ dependencies = [
 ]
 
 [[package]]
+name = "jian-plugin-notion"
+version = "0.1.0-rc.4"
+dependencies = [
+ "futures-util",
+ "jian-plugin-api",
+ "serde_json",
+ "thiserror 2.0.21",
+]
+
+[[package]]
+name = "jian-plugin-outlook-calendar"
+version = "0.1.0-rc.4"
+dependencies = [
+ "base64 0.23.1",
+ "futures-util",
+ "getrandom 0.3.4",
+ "jian-plugin-api",
+ "jian-protocol",
+ "jian-relay",
+ "serde",
+ "serde_json",
+ "sha2 0.10.9",
+ "thiserror 2.0.21",
+ "url",
+]
+
+[[package]]
+name = "jian-plugin-outlook-email"
+version = "0.1.0-rc.4"
+dependencies = [
+ "base64 0.23.1",
+ "futures-util",
+ "getrandom 0.3.4",
+ "jian-plugin-api",
+ "jian-protocol",
+ "jian-relay",
+ "serde",
+ "serde_json",
+ "sha2 0.10.9",
+ "thiserror 2.0.21",
+ "url",
+]
+
+[[package]]
+name = "jian-plugin-railway"
+version = "0.1.0-rc.4"
+dependencies = [
+ "futures-util",
+ "jian-plugin-api",
+ "serde_json",
+ "thiserror 2.0.21",
+]
+
+[[package]]
+name = "jian-plugin-shopify"
+version = "0.1.0-rc.4"
+dependencies = [
+ "futures-util",
+ "jian-plugin-api",
+ "serde_json",
+ "thiserror 2.0.21",
+]
+
+[[package]]
+name = "jian-plugin-slack"
+version = "0.1.0-rc.4"
+dependencies = [
+ "futures-util",
+ "jian-plugin-api",
+ "serde_json",
+ "thiserror 2.0.21",
+]
+
+[[package]]
+name = "jian-plugin-superpowers"
+version = "0.1.0-rc.4"
+dependencies = [
+ "futures-util",
+ "jian-plugin-api",
+ "serde_json",
+]
+
+[[package]]
+name = "jian-plugin-teams"
+version = "0.1.0-rc.4"
+dependencies = [
+ "futures-util",
+ "jian-plugin-api",
+ "serde_json",
+ "thiserror 2.0.21",
+ "url",
+]
+
+[[package]]
+name = "jian-plugin-vercel"
+version = "0.1.0-rc.4"
+dependencies = [
+ "futures-util",
+ "jian-plugin-api",
+ "serde_json",
+ "thiserror 2.0.21",
+]
+
+[[package]]
+name = "jian-plugin-x"
+version = "0.1.0-rc.4"
+dependencies = [
+ "futures-util",
+ "jian-plugin-api",
+ "serde_json",
+]
+
+[[package]]
 name = "jian-protocol"
 version = "0.1.0-rc.4"
 dependencies = [
@@ -3058,8 +3311,12 @@ dependencies = [
  "anyhow",
  "axum",
  "jian-channel-slack",
+ "jian-plugin-canva",
+ "jian-plugin-clickup",
  "jian-plugin-github",
  "jian-plugin-linear",
+ "jian-plugin-outlook-calendar",
+ "jian-plugin-outlook-email",
  "jian-protocol",
  "jian-relay",
  "jian-store",
@@ -3170,6 +3427,7 @@ dependencies = [
  "tempfile",
  "thiserror 2.0.21",
  "tokio",
+ "tokio-rustls",
  "tokio-tungstenite",
  "tokio-util",
  "tower-http",
@@ -3198,10 +3456,31 @@ dependencies = [
  "jian-exec",
  "jian-llm",
  "jian-plugin-api",
+ "jian-plugin-atlassian",
+ "jian-plugin-canva",
+ "jian-plugin-clickup",
+ "jian-plugin-composio",
  "jian-plugin-echo",
+ "jian-plugin-elevenlabs",
+ "jian-plugin-figma",
  "jian-plugin-github",
+ "jian-plugin-heygen",
+ "jian-plugin-higgsfield",
+ "jian-plugin-hostinger-mail",
+ "jian-plugin-icloud-calendar",
+ "jian-plugin-icloud-mail",
  "jian-plugin-linear",
  "jian-plugin-mcp",
+ "jian-plugin-notion",
+ "jian-plugin-outlook-calendar",
+ "jian-plugin-outlook-email",
+ "jian-plugin-railway",
+ "jian-plugin-shopify",
+ "jian-plugin-slack",
+ "jian-plugin-superpowers",
+ "jian-plugin-teams",
+ "jian-plugin-vercel",
+ "jian-plugin-x",
  "jian-protocol",
  "jian-relay",
  "jian-remote",
@@ -4775,6 +5054,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "41b1177fdf999d2321d3fb46ff47159d9c1fb9ad66a4879f8c50a0b504615e9b"
 dependencies = [
  "memchr",
+ "serde",
 ]
 
 [[package]]

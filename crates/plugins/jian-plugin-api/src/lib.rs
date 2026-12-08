@@ -49,12 +49,14 @@ pub use connect::{
 };
 pub use error::{HostError, PluginError, ToolError};
 pub use host::{
-    AccountContext, AgentEvent, HttpRequest, HttpResponse, ItemRef, MAX_ITEM_ID_CHARS,
-    MAX_ITEM_KIND_CHARS, PluginHost, RelayCall, SecretChange,
+    AccountContext, AgentEvent, AppleMailEndpoint, HttpRequest, HttpResponse, ItemRef,
+    MAX_ITEM_ID_CHARS, MAX_ITEM_KIND_CHARS, PluginHost, RelayCall, SecretChange,
 };
 pub use item::{ActionDef, ActionOutcome, ActionRequest, ItemInfo};
 pub use machine::{MACHINE_CHECK_KEY, MachineCommand};
-pub use plugin::{AccountDetails, AccountEdit, AccountSettings, Permission, Plugin, Readiness};
+pub use plugin::{
+    AccountDetails, AccountEdit, AccountSettings, Permission, Plugin, PluginSkill, Readiness,
+};
 pub use registry::{MAX_TOOL_NAME_CHARS, PluginRegistry, ResolvedTool, shadows};
 pub use route::{HttpMethod, RouteDef, Verification, WebhookRequest};
 pub use secret::Secret;

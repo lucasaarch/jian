@@ -11,7 +11,7 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use jian_protocol::machine::{
-    CAP_BROWSER, CAP_FILES, CAP_PLUGIN_PACKAGE, CAP_SHELL, CAP_UPDATE, CLOSE_REPLACED,
+    CAP_BROWSER, CAP_FILES, CAP_PLUGIN_PACKAGE, CAP_PROCESS, CAP_SHELL, CAP_UPDATE, CLOSE_REPLACED,
     TASK_TIMEOUT_MAX_MS, Task, TaskId, TaskResult, TaskSpec,
 };
 use jian_store::{MachineId, TenantId};
@@ -316,6 +316,7 @@ fn can_run(capabilities: &[String], spec: &TaskSpec) -> bool {
     let has = |wanted: &str| capabilities.iter().any(|cap| cap == wanted);
     match spec {
         TaskSpec::Shell(_) => has(CAP_SHELL),
+        TaskSpec::Process(_) => has(CAP_PROCESS),
         TaskSpec::Files(_) => has(CAP_FILES),
         TaskSpec::Update(_) => has(CAP_UPDATE),
         TaskSpec::Computer(_) => screen(capabilities),

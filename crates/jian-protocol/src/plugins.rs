@@ -58,10 +58,29 @@ pub struct PluginView {
     pub description: String,
     /// The tools every agent has once it is connected.
     pub tools: Vec<PluginToolView>,
+    /// Guidance served by this plugin, shown on its detail page.
+    pub skills: Vec<OfficialPluginSkillView>,
     /// What a person fills in to connect it; empty when it connects some other way.
     pub connect_fields: Vec<ConnectFieldView>,
     /// How a person connects it.
     pub connect_mode: PluginConnectModeView,
+}
+
+/// A skill that belongs to an official plugin.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[cfg_attr(feature = "ts-export", ts(export))]
+#[serde(rename_all = "camelCase")]
+pub struct OfficialPluginSkillView {
+    /// Stable name within the plugin.
+    pub name: String,
+    /// Human-readable title shown on the plugin page.
+    pub display_name: String,
+    /// When the agent should use this guidance.
+    pub description: String,
+    /// Tool names or trailing-`*` prefixes this skill requires.
+    pub requires_tools: Vec<String>,
+    /// Markdown instructions served by the plugin.
+    pub instructions: String,
 }
 
 /// How a person connects a plugin.

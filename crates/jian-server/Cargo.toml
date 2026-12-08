@@ -57,6 +57,7 @@ thiserror.workspace = true
 tokio = { workspace = true, features = ["sync", "time"] }
 # The relay link (`relay::link`), and the test harness's sockets.
 tokio-tungstenite.workspace = true
+tokio-rustls.workspace = true
 tokio-util.workspace = true
 tracing.workspace = true
 url.workspace = true

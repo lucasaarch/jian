@@ -2,7 +2,7 @@
 
 use jian_protocol::machine::{
     CAP_BROWSER, CAP_COMPUTER_LINUX, CAP_COMPUTER_MACOS, CAP_COMPUTER_WINDOWS, CAP_FILES,
-    CAP_FORWARDS, CAP_SHELL, CAP_UPDATE,
+    CAP_FORWARDS, CAP_PROCESS, CAP_SHELL, CAP_UPDATE,
 };
 
 /// The longest description sent, in characters; the gateway keeps no more.
@@ -164,7 +164,7 @@ pub fn capabilities(updates: bool, browser: bool) -> Vec<String> {
             .filter(|display| !display.is_empty())
             .map(|_| CAP_COMPUTER_LINUX)
     };
-    [CAP_SHELL, CAP_FILES, CAP_FORWARDS]
+    [CAP_SHELL, CAP_PROCESS, CAP_FILES, CAP_FORWARDS]
         .into_iter()
         .chain(updates.then_some(CAP_UPDATE))
         .chain(computer)

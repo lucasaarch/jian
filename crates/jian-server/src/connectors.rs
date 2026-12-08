@@ -4,6 +4,7 @@
 
 pub(crate) mod accounts;
 pub(crate) mod agent;
+pub(crate) mod apple_mail;
 pub(crate) mod bindings;
 pub(crate) mod item_threads;
 pub(crate) mod plugin_accounts;

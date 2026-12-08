@@ -161,17 +161,31 @@ impl MachineTool {
         command: &MachineCommand,
         asked: &Value,
     ) -> Result<String, String> {
-        let line = command_line(&command.argv)?;
         let masked = masked(command);
         let lent: BTreeMap<String, String> = command
             .env
             .iter()
             .map(|(name, value)| (name.clone(), value.expose().to_owned()))
             .collect();
-        let done = machine
-            .shell_with_env(&line, &lent, COMMAND_TIMEOUT_MS)
-            .await
-            .map_err(|error| redact(&error.to_string(), &masked))?;
+        let done = if command.direct_process {
+            let (program, args) = command
+                .argv
+                .split_first()
+                .filter(|(program, _)| !program.is_empty())
+                .ok_or_else(|| "the plugin made an empty process command".to_owned())?;
+            if command.cwd_check.is_some() {
+                return Err("a direct process cannot use a shell cwd check".to_owned());
+            }
+            machine
+                .process(program, args, &lent, COMMAND_TIMEOUT_MS)
+                .await
+        } else {
+            let line = command_line(&command.argv)?;
+            machine
+                .shell_with_env(&line, &lent, COMMAND_TIMEOUT_MS)
+                .await
+        }
+        .map_err(|error| redact(&error.to_string(), &masked))?;
         let output = redact(&done.output, &masked);
         if done.exit_code == Some(0) {
             return Ok(if output.trim().is_empty() {
@@ -274,6 +288,7 @@ mod tests {
     fn command(env: &[(&str, &str)], mask: &[&str]) -> MachineCommand {
         MachineCommand {
             argv: Vec::new(),
+            direct_process: false,
             env: env
                 .iter()
                 .map(|(name, value)| ((*name).to_owned(), Secret::new(*value)))

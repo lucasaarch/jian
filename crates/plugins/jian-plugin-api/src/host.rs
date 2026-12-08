@@ -2,6 +2,7 @@
 
 use futures_util::future::BoxFuture;
 use serde_json::Value;
+use tokio::io::DuplexStream;
 
 use crate::account::{AccountId, AccountRef, AgentId};
 use crate::error::{HostError, PluginError};
@@ -50,6 +51,16 @@ pub struct HttpResponse {
     pub headers: Vec<(String, String)>,
     /// The body, cut at the host's limit.
     pub body: Vec<u8>,
+}
+
+/// Apple's fixed iCloud Mail submission endpoints. The host resolves these names itself and
+/// never accepts a host or port from a plugin.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum AppleMailEndpoint {
+    /// `imap.mail.me.com:993`, TLS from the first byte.
+    Imap,
+    /// `smtp.mail.me.com:587`, upgraded to TLS with STARTTLS before the stream is returned.
+    Smtp,
 }
 
 /// An event for the agents' box. A wake picks it up like any other event of the agent.
@@ -145,6 +156,18 @@ pub trait PluginHost: Send + Sync {
 
     /// Sends a request and reads the answer.
     fn http(&self, request: HttpRequest) -> BoxFuture<'_, Result<HttpResponse, HostError>>;
+
+    /// Opens an Apple-only TLS stream. Needs [`Permission::AppleMail`].
+    fn apple_mail_stream(
+        &self,
+        _endpoint: AppleMailEndpoint,
+    ) -> BoxFuture<'_, Result<DuplexStream, HostError>> {
+        Box::pin(async {
+            Err(HostError::Refused(
+                "this host does not provide the iCloud Mail transport".to_owned(),
+            ))
+        })
+    }
 
     /// Sends a request that may reach only a public host over https, whatever the edition: for
     /// an address a plugin from a marketplace gave, not one the owner typed. The default refuses,
@@ -258,6 +281,16 @@ impl<'a> AccountContext<'a> {
     pub async fn http(&self, request: HttpRequest) -> Result<HttpResponse, PluginError> {
         self.allow(Permission::Http)?;
         Ok(self.host.http(request).await?)
+    }
+
+    /// Opens Apple's fixed IMAP or SMTP endpoint over validated TLS. Needs
+    /// [`Permission::AppleMail`].
+    pub async fn apple_mail_stream(
+        &self,
+        endpoint: AppleMailEndpoint,
+    ) -> Result<DuplexStream, PluginError> {
+        self.allow(Permission::AppleMail)?;
+        Ok(self.host.apple_mail_stream(endpoint).await?)
     }
 
     /// [`http`](Self::http) to a public https address only, in every edition (see the host's

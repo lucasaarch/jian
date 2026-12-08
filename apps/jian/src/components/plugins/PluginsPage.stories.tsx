@@ -33,6 +33,7 @@ const github: PluginView = {
       helpUrl: 'https://github.com/settings/personal-access-tokens/new',
     },
   ],
+  skills: [],
 };
 
 /** A plugin with nothing to fill in: it signs in on its service's page. */
@@ -43,6 +44,7 @@ const linear: PluginView = {
   connectMode: 'browser',
   tools: [{ name: 'list_issues', description: 'Lists issues.', readOnly: true }],
   connectFields: [],
+  skills: [],
 };
 
 /** The plugin MCP servers are accounts of: added with their own form, never listed. */
@@ -53,6 +55,7 @@ const mcpPlugin: PluginView = {
   connectMode: 'fields',
   tools: [],
   connectFields: [],
+  skills: [],
 };
 
 const account = (extra: Partial<ConnectorAccountView> = {}): ConnectorAccountView => ({

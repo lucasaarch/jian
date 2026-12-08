@@ -6,8 +6,8 @@ use std::time::Duration;
 
 use futures_util::future::BoxFuture;
 use jian_plugin_api::{
-    AccountId, AgentEvent, HostError, HttpRequest, HttpResponse, PluginHost, PluginRegistry,
-    RelayCall, Secret, SecretChange,
+    AccountId, AgentEvent, AppleMailEndpoint, HostError, HttpRequest, HttpResponse, PluginHost,
+    PluginRegistry, RelayCall, Secret, SecretChange,
 };
 use jian_runtime::system_now_ms;
 use jian_store::secrets::RefreshError;
@@ -106,6 +106,13 @@ impl PluginHost for ServerHost<'_> {
 
     fn http(&self, request: HttpRequest) -> BoxFuture<'_, Result<HttpResponse, HostError>> {
         Box::pin(async move { send(self.http, request, self.allow_internal).await })
+    }
+
+    fn apple_mail_stream(
+        &self,
+        endpoint: AppleMailEndpoint,
+    ) -> BoxFuture<'_, Result<tokio::io::DuplexStream, HostError>> {
+        Box::pin(crate::connectors::apple_mail::open_stream(endpoint))
     }
 
     fn http_public(&self, request: HttpRequest) -> BoxFuture<'_, Result<HttpResponse, HostError>> {

@@ -10,9 +10,10 @@ use serde_json::Value;
 
 use crate::account::{AccountId, AccountRef};
 use crate::error::{HostError, PluginError};
-use crate::host::{HttpRequest, HttpResponse, RelayCall};
+use crate::host::{AppleMailEndpoint, HttpRequest, HttpResponse, RelayCall};
 use crate::plugin::Permission;
 use crate::secret::Secret;
+use tokio::io::DuplexStream;
 
 /// One thing a person fills in to connect: the plugin declares these
 /// ([`Plugin::connect_fields`](crate::Plugin::connect_fields)) and a screen draws them without
@@ -126,6 +127,18 @@ pub trait ConnectHost: Send + Sync {
     /// Sends a request and reads the answer.
     fn http(&self, request: HttpRequest) -> BoxFuture<'_, Result<HttpResponse, HostError>>;
 
+    /// Opens Apple's fixed IMAP or SMTP endpoint over validated TLS while connecting.
+    fn apple_mail_stream(
+        &self,
+        _endpoint: AppleMailEndpoint,
+    ) -> BoxFuture<'_, Result<DuplexStream, HostError>> {
+        Box::pin(async {
+            Err(HostError::Refused(
+                "this host does not provide the iCloud Mail transport".to_owned(),
+            ))
+        })
+    }
+
     /// Sends a request that may reach only a public host over https, whatever the edition: for
     /// an address a plugin from a marketplace gave, not one the owner typed. The default refuses,
     /// so a host that cannot keep the rule fails closed.
@@ -225,6 +238,15 @@ impl<'a> ConnectContext<'a> {
     pub async fn http(&self, request: HttpRequest) -> Result<HttpResponse, PluginError> {
         self.allow(Permission::Http)?;
         Ok(self.host.http(request).await?)
+    }
+
+    /// Opens Apple's fixed IMAP or SMTP endpoint over validated TLS while connecting.
+    pub async fn apple_mail_stream(
+        &self,
+        endpoint: AppleMailEndpoint,
+    ) -> Result<DuplexStream, PluginError> {
+        self.allow(Permission::AppleMail)?;
+        Ok(self.host.apple_mail_stream(endpoint).await?)
     }
 
     /// [`http`](Self::http) to a public https address only, in every edition (see the host's

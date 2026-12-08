@@ -18,6 +18,7 @@ const github: PluginView = {
   connectFields: [
     { key: 'token', label: 'Token', secret: true, optional: false, help: '', helpUrl: '' },
   ],
+  skills: [],
 };
 
 const account: ConnectorAccountView = {

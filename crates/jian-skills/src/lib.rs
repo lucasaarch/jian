@@ -5,8 +5,8 @@
 //!
 //! - [`parse_skill`]: a `SKILL.md` (frontmatter and body) into a name and a
 //!   [`SkillText`](jian_store::SkillText), refusing what is over a bound instead of cutting it.
-//! - [`Catalog`]: the built-in skills, which ship in the binary (`skills/builtin/*.md`), and the
-//!   rule that a library skill may not take a built-in's name.
+//! - [`Catalog`]: Jian's built-in skills, which ship in the binary (`skills/builtin/*.md`), and
+//!   skills provided by registered plugins; plugin skills are namespaced and tool-gated.
 //! - [`Catalog::select`] and [`Catalog::skills_for_run`]: the skills one run may offer an agent.
 //! - [`fetch`]: a `SKILL.md` fetched from any git repository over HTTPS, with the `git` program.
 //!
@@ -20,15 +20,15 @@
 //!
 //! # Where plugins come in
 //!
-//! A plugin will ship skills of its own, built-in from the point of view of its runs. The place
-//! for that is [`Catalog::new`], which takes one [`BuiltinSkill`] set per source. `jian-plugin-api`
-//! (LUC-80) does not exist yet: when it does, the code that loads the plugins passes their sets
-//! next to [`CORE_BUILTINS`], and nothing here changes.
+//! Registered plugins provide [`ProvidedPluginSkill`] values to
+//! [`Catalog::with_plugin_skills`]. A run offers one only when its declared tools are present,
+//! under `<plugin>:<skill>`; plugin guidance is not part of Jian's global built-in catalog or
+//! workspace library.
 
 mod catalog;
 mod git;
 mod parse;
 
-pub use catalog::{BuiltinSkill, CORE_BUILTINS, Catalog, RunSkill, RunSkills};
+pub use catalog::{BuiltinSkill, CORE_BUILTINS, Catalog, ProvidedPluginSkill, RunSkill, RunSkills};
 pub use git::{FetchedSkill, GitAccess, GitSource, MAX_FETCH_BYTES, MAX_SKILL_FILE_BYTES, fetch};
 pub use parse::{SkillError, parse_skill};

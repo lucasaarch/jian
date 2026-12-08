@@ -89,6 +89,39 @@ const LINEAR_VARS: &[Var] = {
     ]
 };
 
+const CLICKUP_VARS: &[Var] = {
+    &[
+        config("CLICKUP_CLIENT_ID", jian_plugin_clickup::relay::CLIENT_ID),
+        secret(
+            "CLICKUP_CLIENT_SECRET",
+            jian_plugin_clickup::relay::CLIENT_SECRET,
+        ),
+    ]
+};
+
+const CANVA_VARS: &[Var] = {
+    &[
+        config("CANVA_CLIENT_ID", jian_plugin_canva::relay::CLIENT_ID),
+        secret(
+            "CANVA_CLIENT_SECRET",
+            jian_plugin_canva::relay::CLIENT_SECRET,
+        ),
+    ]
+};
+
+const MICROSOFT_VARS: &[Var] = {
+    &[
+        config(
+            "MICROSOFT_CLIENT_ID",
+            jian_plugin_outlook_email::relay::CLIENT_ID,
+        ),
+        secret(
+            "MICROSOFT_CLIENT_SECRET",
+            jian_plugin_outlook_email::relay::CLIENT_SECRET,
+        ),
+    ]
+};
+
 const SLACK_VARS: &[Var] = {
     use jian_channel_slack::relay::{APP_ID, CLIENT_ID, CLIENT_SECRET, SIGNING_SECRET};
     &[
@@ -109,6 +142,34 @@ const KNOWN: &[Known] = &[
         id: jian_plugin_linear::LINEAR_ID,
         vars: LINEAR_VARS,
         build: |_| Ok(Arc::new(jian_plugin_linear::relay::LinearRelay::new())),
+    },
+    Known {
+        id: jian_plugin_clickup::CLICKUP_ID,
+        vars: CLICKUP_VARS,
+        build: |_| Ok(Arc::new(jian_plugin_clickup::relay::ClickUpRelay)),
+    },
+    Known {
+        id: "canva",
+        vars: CANVA_VARS,
+        build: |_| Ok(Arc::new(jian_plugin_canva::relay::CanvaRelay)),
+    },
+    Known {
+        id: "outlook_email",
+        vars: MICROSOFT_VARS,
+        build: |_| {
+            Ok(Arc::new(
+                jian_plugin_outlook_email::relay::OutlookEmailRelay,
+            ))
+        },
+    },
+    Known {
+        id: jian_plugin_outlook_calendar::OUTLOOK_CALENDAR_ID,
+        vars: MICROSOFT_VARS,
+        build: |_| {
+            Ok(Arc::new(
+                jian_plugin_outlook_calendar::relay::OutlookCalendarRelay,
+            ))
+        },
     },
     Known {
         id: jian_channel_slack::KIND,

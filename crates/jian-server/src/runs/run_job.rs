@@ -39,7 +39,7 @@ use jian_exec::{Executor, Scope};
 use jian_plugin_api::PluginRegistry;
 pub use jian_runtime::RUN_KIND;
 use jian_runtime::{MachineSlot, ModelRef, Outcome, RunConfig, Runner, system_now_ms};
-use jian_skills::Catalog;
+use jian_skills::{Catalog, ProvidedPluginSkill};
 use jian_store::RunOrigin;
 use jian_store::{Database, Run, TenantCtx};
 
@@ -118,6 +118,8 @@ impl AgentRunner {
     /// its agent reaches, for the plugins named here.
     #[must_use]
     pub fn with_plugins(mut self, registry: PluginRegistry) -> Self {
+        self.catalog =
+            Arc::new(Catalog::core().with_plugin_skills(provided_plugin_skills(&registry)));
         self.plugins = Plugins::new(registry);
         self
     }
@@ -126,6 +128,9 @@ impl AgentRunner {
     /// rules itself ([`Plugins::in_edition`]).
     #[must_use]
     pub fn with_plugin_set(mut self, plugins: Plugins) -> Self {
+        self.catalog = Arc::new(
+            Catalog::core().with_plugin_skills(provided_plugin_skills(plugins.registry())),
+        );
         self.plugins = plugins;
         self
     }
@@ -264,6 +269,25 @@ impl AgentRunner {
         }
         finish
     }
+}
+
+fn provided_plugin_skills(registry: &PluginRegistry) -> Vec<ProvidedPluginSkill> {
+    registry
+        .plugins()
+        .flat_map(|plugin| {
+            plugin.skills().iter().map(|skill| ProvidedPluginSkill {
+                plugin: plugin.id().to_owned(),
+                name: skill.name.to_owned(),
+                description: skill.description.to_owned(),
+                instructions: skill.instructions.to_owned(),
+                requires_tools: skill
+                    .requires_tools
+                    .iter()
+                    .map(|tool| (*tool).to_owned())
+                    .collect(),
+            })
+        })
+        .collect()
 }
 
 impl AgentRunner {

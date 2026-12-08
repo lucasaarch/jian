@@ -17,7 +17,11 @@ anyhow.workspace = true
 axum.workspace = true
 jian-channel-slack = { workspace = true, features = ["relay"] }
 jian-plugin-github = { workspace = true, features = ["relay"] }
+jian-plugin-clickup.workspace = true
+jian-plugin-canva.workspace = true
 jian-plugin-linear = { workspace = true, features = ["relay"] }
+jian-plugin-outlook-email.workspace = true
+jian-plugin-outlook-calendar.workspace = true
 jian-protocol.workspace = true
 jian-relay.workspace = true
 # No `embedded` feature: the relay is a client of an external Postgres, as in `jian-relay`. The

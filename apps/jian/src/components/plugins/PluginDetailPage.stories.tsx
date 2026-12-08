@@ -24,6 +24,7 @@ const github: PluginView = {
       helpUrl: 'https://github.com/settings/personal-access-tokens/new',
     },
   ],
+  skills: [],
 };
 
 const linear: PluginView = {
@@ -33,6 +34,7 @@ const linear: PluginView = {
   connectMode: 'browser',
   tools: [{ name: 'list_issues', description: 'Lists issues.', readOnly: true }],
   connectFields: [],
+  skills: [],
 };
 
 const account: ConnectorAccountView = {

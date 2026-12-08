@@ -70,6 +70,8 @@ pub const CLOSE_RECONNECT: u16 = 4004;
 /// What a worker can do. The gateway sends a task only to a worker that advertises its kind.
 /// Runs shell commands.
 pub const CAP_SHELL: &str = "shell";
+/// Runs an executable with operating-system argument boundaries, without a shell.
+pub const CAP_PROCESS: &str = "process";
 /// Reads, writes, finds and searches files.
 pub const CAP_FILES: &str = "files";
 /// Opens local ports for the gateway to reach.

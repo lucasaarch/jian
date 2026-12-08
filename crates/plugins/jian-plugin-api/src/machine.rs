@@ -13,9 +13,10 @@ pub const MACHINE_CHECK_KEY: &str = "_checked";
 
 /// One command to run on the agent's machine.
 pub struct MachineCommand {
-    /// The program and its arguments. The host joins them into one command line and refuses an
-    /// argument a shell could read specially, so a plugin checks its input before it gets here.
+    /// The program and arguments, or the shell command's words when `direct_process` is false.
     pub argv: Vec<String>,
+    /// Runs `argv[0]` directly, preserving argument boundaries, instead of passing a shell line.
+    pub direct_process: bool,
     /// Environment variables of that one command: a credential goes here. Every value is masked
     /// in whatever the command prints and in every error, whether or not it is also in `mask`.
     pub env: Vec<(String, Secret)>,

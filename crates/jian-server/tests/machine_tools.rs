@@ -119,6 +119,7 @@ impl Plugin for Probe {
         Box::pin(async move {
             if tool == "lend" {
                 return Ok(MachineCommand {
+                    direct_process: false,
                     argv: vec![
                         "echo".to_owned(),
                         input["arg"].as_str().unwrap_or("hi").to_owned(),
@@ -130,6 +131,7 @@ impl Plugin for Probe {
             }
             let Some(seen) = input.get(MACHINE_CHECK_KEY) else {
                 return Ok(MachineCommand {
+                    direct_process: false,
                     argv: Vec::new(),
                     env: Vec::new(),
                     mask: vec![Secret::new(MASKED)],
@@ -145,6 +147,7 @@ impl Plugin for Probe {
                 .trim()
                 .to_owned();
             Ok(MachineCommand {
+                direct_process: false,
                 argv: vec!["echo".to_owned(), text],
                 env: vec![("LENT".to_owned(), Secret::new("lent-secret-value"))],
                 mask: Vec::new(),

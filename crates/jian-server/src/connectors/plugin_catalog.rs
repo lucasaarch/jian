@@ -9,7 +9,8 @@ use axum::Json;
 use axum::extract::State;
 use jian_plugin_api::{AccountId, AccountRef, ConnectMode, Readiness};
 use jian_protocol::plugins::{
-    ConnectFieldView, PluginConnectModeView, PluginToolView, PluginView, PluginsList,
+    ConnectFieldView, OfficialPluginSkillView, PluginConnectModeView, PluginToolView, PluginView,
+    PluginsList,
 };
 use jian_store::ConnectorAccount;
 
@@ -73,6 +74,21 @@ pub(crate) async fn list(
                         name: def.name.to_owned(),
                         description: def.description,
                         read_only: def.read_only,
+                    })
+                    .collect(),
+                skills: plugin
+                    .skills()
+                    .iter()
+                    .map(|skill| OfficialPluginSkillView {
+                        name: skill.name.to_owned(),
+                        display_name: skill.display_name.to_owned(),
+                        description: skill.description.to_owned(),
+                        requires_tools: skill
+                            .requires_tools
+                            .iter()
+                            .map(|tool| (*tool).to_owned())
+                            .collect(),
+                        instructions: skill.instructions.to_owned(),
                     })
                     .collect(),
                 connect_fields: plugin

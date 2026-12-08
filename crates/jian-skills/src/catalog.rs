@@ -17,6 +17,22 @@ pub struct BuiltinSkill {
     pub markdown: &'static str,
 }
 
+/// A skill supplied by a registered plugin. It is offered only while the run has its required
+/// tools, and its names remain namespaced under that plugin.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ProvidedPluginSkill {
+    /// The registered plugin id.
+    pub plugin: String,
+    /// Stable name within the plugin.
+    pub name: String,
+    /// When to use the skill.
+    pub description: String,
+    /// The skill body to read.
+    pub instructions: String,
+    /// Tool names or trailing-`*` prefixes required in this run.
+    pub requires_tools: Vec<String>,
+}
+
 /// The core's built-in skills, from `skills/builtin/` at the repository's root. A new file there
 /// is listed here; a test fails when the two differ.
 pub const CORE_BUILTINS: &[BuiltinSkill] = &[
@@ -152,6 +168,7 @@ impl RunSkills {
 #[derive(Clone, Debug, Default)]
 pub struct Catalog {
     builtins: Vec<RunSkill>,
+    plugin_skills: Vec<ProvidedPluginSkill>,
 }
 
 /// Whether every tool a skill requires is among the run's. A trailing `*` is a prefix.
@@ -227,6 +244,14 @@ impl Catalog {
         })
     }
 
+    /// Adds skills served by this build's registered plugins. They are not global built-ins and
+    /// are offered only when every required tool is present in a particular run.
+    #[must_use]
+    pub fn with_plugin_skills(mut self, skills: Vec<ProvidedPluginSkill>) -> Self {
+        self.plugin_skills = skills;
+        self
+    }
+
     /// Whether `name` is a built-in skill's.
     #[must_use]
     pub fn is_builtin(&self, name: &str) -> bool {
@@ -282,15 +307,35 @@ impl Catalog {
         tools: &[&str],
         ready_plugins: &[jian_store::PluginInstallId],
     ) -> Result<RunSkills, StoreError> {
-        let available = db.workspace_agent_skills(ctx, agent).await?;
-        let mut skills = self.select(&available.library, &available.off, tools);
-        let plugins = db.agent_plugin_skills(ctx, agent).await?;
+        let workspace = db.workspace_agent_skills(ctx, agent).await?;
+        let mut skills = self.select(&workspace.library, &workspace.off, tools);
+        let installed_plugins = db.agent_plugin_skills(ctx, agent).await?;
         skills.0.extend(
-            plugins
+            installed_plugins
                 .into_iter()
                 .filter(|chosen| chosen.enabled && ready_plugins.contains(&chosen.install))
                 .map(plugin_skill),
         );
+        skills.0.extend(
+            self.plugin_skills
+                .iter()
+                .filter(|skill| available(&skill.requires_tools, tools))
+                .cloned()
+                .map(provided_plugin_skill),
+        );
         Ok(skills)
+    }
+}
+
+fn provided_plugin_skill(skill: ProvidedPluginSkill) -> RunSkill {
+    RunSkill {
+        name: format!("{}:{}", skill.plugin, skill.name),
+        description: skill.description,
+        instructions: skill.instructions,
+        license: None,
+        requires_tools: skill.requires_tools,
+        builtin: false,
+        plugin: Some(skill.plugin),
+        files: BTreeMap::new(),
     }
 }

@@ -32,6 +32,8 @@ pub struct Task {
 pub enum TaskSpec {
     /// A shell command.
     Shell(ShellTask),
+    /// A program run with arguments passed directly to the operating system.
+    Process(ProcessTask),
     /// A file operation.
     Files(FilesOp),
     /// One Computer Use action.
@@ -49,6 +51,7 @@ impl TaskSpec {
     pub fn kind(&self) -> &'static str {
         match self {
             Self::Shell(_) => "shell",
+            Self::Process(_) => "process",
             Self::Files(_) => "files",
             Self::Computer(_) => "computer",
             Self::Update(_) => "update",
@@ -56,6 +59,24 @@ impl TaskSpec {
             Self::PluginPackage(_) => "plugin-package",
         }
     }
+}
+
+/// Run a program without interpreting its arguments as shell syntax.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[cfg_attr(feature = "ts-export", ts(export))]
+#[serde(rename_all = "camelCase")]
+pub struct ProcessTask {
+    /// Program name or path to execute.
+    pub program: String,
+    /// Arguments passed unchanged to the program.
+    #[serde(default)]
+    pub args: Vec<String>,
+    /// The directory it runs in; the machine's home directory when absent.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cwd: Option<String>,
+    /// Environment variables for this process alone. Values are masked in output.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub env: BTreeMap<String, String>,
 }
 
 /// Download a plugin package from the paired gateway if it is absent from the worker's cache.

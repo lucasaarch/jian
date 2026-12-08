@@ -43,10 +43,35 @@ jian-core = { path = "crates/jian-core" }
 jian-exec = { path = "crates/jian-exec" }
 jian-llm = { path = "crates/jian-llm" }
 jian-plugin-api = { path = "crates/plugins/jian-plugin-api" }
+# Atlassian's official remote MCP v2 endpoint, through Jian's shared MCP transport.
+jian-plugin-atlassian = { path = "crates/plugins/jian-plugin-atlassian", default-features = false }
+jian-plugin-clickup = { path = "crates/plugins/jian-plugin-clickup", default-features = false }
+jian-plugin-canva = { path = "crates/plugins/jian-plugin-canva", default-features = false }
+jian-plugin-elevenlabs = { path = "crates/plugins/jian-plugin-elevenlabs", default-features = false }
+jian-plugin-figma = { path = "crates/plugins/jian-plugin-figma", default-features = false }
+jian-plugin-higgsfield = { path = "crates/plugins/jian-plugin-higgsfield", default-features = false }
+jian-plugin-heygen = { path = "crates/plugins/jian-plugin-heygen", default-features = false }
+jian-plugin-hostinger-mail = { path = "crates/plugins/jian-plugin-hostinger-mail", default-features = false }
+# Notion's API, with internal integration tokens kept in the account vault.
+jian-plugin-notion = { path = "crates/plugins/jian-plugin-notion", default-features = false }
+jian-plugin-outlook-email = { path = "crates/plugins/jian-plugin-outlook-email", default-features = false }
+jian-plugin-outlook-calendar = { path = "crates/plugins/jian-plugin-outlook-calendar", default-features = false }
+jian-plugin-railway = { path = "crates/plugins/jian-plugin-railway", default-features = false }
+jian-plugin-shopify = { path = "crates/plugins/jian-plugin-shopify", default-features = false }
+jian-plugin-slack = { path = "crates/plugins/jian-plugin-slack", default-features = false }
+jian-plugin-superpowers = { path = "crates/plugins/jian-plugin-superpowers", default-features = false }
+jian-plugin-teams = { path = "crates/plugins/jian-plugin-teams", default-features = false }
+jian-plugin-vercel = { path = "crates/plugins/jian-plugin-vercel", default-features = false }
+jian-plugin-x = { path = "crates/plugins/jian-plugin-x", default-features = false }
 # Claude Code and Codex marketplace and plugin files, read with no IO; the Cloud depends on it too.
 jian-plugin-formats = { path = "crates/jian-plugin-formats" }
 # Only the relay binary turns the `relay` feature on.
 jian-plugin-github = { path = "crates/plugins/jian-plugin-github", default-features = false }
+# Composio sessions expose hosted app tools through Jian's plugin host.
+jian-plugin-composio = { path = "crates/plugins/jian-plugin-composio", default-features = false }
+# Apple iCloud connectors, through host-controlled Mail TLS streams and CalDAV HTTP.
+jian-plugin-icloud-calendar = { path = "crates/plugins/jian-plugin-icloud-calendar", default-features = false }
+jian-plugin-icloud-mail = { path = "crates/plugins/jian-plugin-icloud-mail", default-features = false }
 # The same for Linear.
 jian-plugin-linear = { path = "crates/plugins/jian-plugin-linear", default-features = false }
 # No default features: the `jian-server` binary's `self-hosted` edition turns the stdio transport on
@@ -78,6 +103,7 @@ mime_guess = "2"
 # native-tls, so there is no OpenSSL to link.
 postgresql_embedded = { version = "0.22", default-features = false, features = ["bundled", "tokio", "tls-rustls-ring"] }
 regex = "1.11"
+quick-xml = { version = "0.42", features = ["serialize"] }
 # The facade the `WhatsApp` library logs to; only the provider's redacting logger uses it.
 log = "0.4"
 # RS256 for a GitHub App's JWT and HMAC for its webhooks. The provider rustls already uses, so no
@@ -102,6 +128,7 @@ thiserror = "2"
 tower-http = { version = "0.6.11", default-features = false, features = ["cors"] }
 tokio = { version = "1", features = ["macros", "rt-multi-thread", "net"] }
 tokio-tungstenite = { version = "0.29", default-features = false, features = ["connect", "rustls-tls-webpki-roots"] }
+tokio-rustls = { version = "0.26", default-features = false, features = ["ring", "tls12"] }
 tokio-util = { version = "0.7.15", default-features = false }
 tauri = "2"
 tauri-plugin-autostart = "2"

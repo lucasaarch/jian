@@ -336,6 +336,7 @@ export const OpensAnInstalledPlugin: Story = {
           connectFields: [
             { key: 'token', label: 'Token', secret: true, optional: false, help: '', helpUrl: '' },
           ],
+          skills: [],
         },
       ],
     });

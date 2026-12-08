@@ -77,6 +77,7 @@ pub(crate) async fn command<'a>(
             // look prints.
             return Ok(MachineCommand {
                 argv: Vec::new(),
+                direct_process: false,
                 env: Vec::new(),
                 mask: Vec::new(),
                 cwd_check: Some(git::origin_script(&request.path)),
@@ -96,6 +97,7 @@ pub(crate) async fn command<'a>(
     let plan = git::plan(&request, &base, token.expose(), &urls);
     Ok(MachineCommand {
         argv: plan.argv,
+        direct_process: false,
         env: plan
             .env
             .iter()

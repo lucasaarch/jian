@@ -6,8 +6,8 @@ use std::time::Duration;
 use futures_util::future::BoxFuture;
 use jian_exec::{ExecError, ShellOutput};
 use jian_protocol::machine::{
-    ComputerTask, FILES_MAX_READ_BYTES, FilesAnswer, FilesDone, FilesOp, FilesProblem, ShellTask,
-    TaskResult, TaskSpec,
+    ComputerTask, FILES_MAX_READ_BYTES, FilesAnswer, FilesDone, FilesOp, FilesProblem, ProcessTask,
+    ShellTask, TaskResult, TaskSpec,
 };
 use jian_store::{MachineId, TenantId};
 use tokio::sync::OnceCell;
@@ -205,6 +205,36 @@ impl jian_exec::Machine for HubMachine {
             }
             if result.cancelled {
                 return Err(ExecError::Failed("the command was cancelled".to_owned()));
+            }
+            Ok(ShellOutput {
+                output: format!("{}{}", result.stdout, result.stderr),
+                exit_code: result.exit_code,
+            })
+        })
+    }
+
+    fn process<'a>(
+        &'a self,
+        program: &'a str,
+        args: &'a [String],
+        env: &'a BTreeMap<String, String>,
+        timeout_ms: u64,
+    ) -> BoxFuture<'a, Result<ShellOutput, ExecError>> {
+        Box::pin(async move {
+            let task = ProcessTask {
+                program: program.to_owned(),
+                args: args.to_vec(),
+                cwd: None,
+                env: env.clone(),
+            };
+            let result = self
+                .run(TaskSpec::Process(task), Duration::from_millis(timeout_ms))
+                .await?;
+            if result.timed_out {
+                return Err(ExecError::TimedOut);
+            }
+            if result.cancelled {
+                return Err(ExecError::Failed("the process was cancelled".to_owned()));
             }
             Ok(ShellOutput {
                 output: format!("{}{}", result.stdout, result.stderr),

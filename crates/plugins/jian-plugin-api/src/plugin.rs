@@ -26,6 +26,8 @@ pub enum Permission {
     SecretWrite,
     /// Make outbound HTTP requests.
     Http,
+    /// Open a TLS-protected connection to Apple's fixed iCloud Mail endpoints.
+    AppleMail,
     /// Put an event in the box of the agents that reach the account.
     Events,
     /// Create accounts while connecting.
@@ -84,6 +86,21 @@ pub struct AccountEdit {
     pub try_it: bool,
 }
 
+/// A skill the plugin provides to explain how its tools should be used.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct PluginSkill {
+    /// Stable short name, unique within the plugin.
+    pub name: &'static str,
+    /// Human-readable title shown on the plugin page.
+    pub display_name: &'static str,
+    /// When the agent should use this guidance.
+    pub description: &'static str,
+    /// Tool names or trailing-`*` prefixes required in the current run.
+    pub requires_tools: &'static [&'static str],
+    /// Markdown instructions shown in the plugin page and offered to the agent.
+    pub instructions: &'static str,
+}
+
 /// A connector: one service Jian can reach for an agent, through accounts people add.
 ///
 /// A plugin holds no per-account or per-run state: the same value serves every tenant and every
@@ -100,6 +117,12 @@ pub trait Plugin: Send + Sync {
     /// default says nothing.
     fn description(&self) -> &'static str {
         ""
+    }
+
+    /// Skills this plugin serves alongside its tools. These remain owned by the plugin and are
+    /// not added to Jian's global built-in skill catalog.
+    fn skills(&self) -> &'static [PluginSkill] {
+        &[]
     }
 
     /// What a person fills in to connect it through the generic connect flow, so a screen can ask

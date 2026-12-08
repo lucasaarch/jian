@@ -5,8 +5,8 @@ use std::sync::Mutex;
 
 use futures_util::future::BoxFuture;
 use jian_plugin_api::{
-    AccountId, ConnectHost, HostError, HttpRequest, HttpResponse, NewAccount, PendingConnect,
-    RelayCall,
+    AccountId, AppleMailEndpoint, ConnectHost, HostError, HttpRequest, HttpResponse, NewAccount,
+    PendingConnect, RelayCall,
 };
 use jian_store::{
     ConnectorAccount, ConnectorAccountId, ConnectorScope, Database, NewConnectorAccount,
@@ -136,6 +136,13 @@ impl ConnectHost for ServerConnect<'_> {
 
     fn http(&self, request: HttpRequest) -> BoxFuture<'_, Result<HttpResponse, HostError>> {
         Box::pin(async move { send(self.http, request, self.allow_internal).await })
+    }
+
+    fn apple_mail_stream(
+        &self,
+        endpoint: AppleMailEndpoint,
+    ) -> BoxFuture<'_, Result<tokio::io::DuplexStream, HostError>> {
+        Box::pin(crate::connectors::apple_mail::open_stream(endpoint))
     }
 
     fn account<'a>(

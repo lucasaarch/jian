@@ -1,0 +1,14 @@
+[package]
+name = "jian-plugin-atlassian"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+futures-util.workspace = true
+jian-plugin-api.workspace = true
+jian-plugin-mcp.workspace = true
+serde_json.workspace = true
+
+[lints]
+workspace = true

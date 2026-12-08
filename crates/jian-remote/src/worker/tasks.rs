@@ -17,7 +17,7 @@ use crate::files::{FilesConfig, run_files_task};
 use crate::log::Logger;
 use crate::outgoing::{Outgoing, Sender};
 use crate::result::fit;
-use crate::shell::{env_names, run_shell};
+use crate::shell::{env_names, run_process, run_shell};
 use crate::state::StateFile;
 use crate::update::{UpdateConfig, run_update_task};
 
@@ -208,6 +208,24 @@ impl Tasks {
                     let events = self.events.clone();
                     run_shell(id, shell, timeout, cancel, |stream, data| {
                         // Output is best effort: a full queue drops a chunk, the result keeps it.
+                        let output = TaskOutput {
+                            id: id.into(),
+                            stream,
+                            data,
+                        };
+                        let _ = events
+                            .try_send(Outgoing::Message(Box::new(WorkerMessage::Output(output))));
+                    })
+                    .await
+                }
+                TaskSpec::Process(process) => {
+                    let names = env_names(&process.env);
+                    context.log.info(
+                        "Task started",
+                        &[("taskId", id), ("kind", "process"), ("env", &names)],
+                    );
+                    let events = self.events.clone();
+                    run_process(id, process, timeout, cancel, |stream, data| {
                         let output = TaskOutput {
                             id: id.into(),
                             stream,

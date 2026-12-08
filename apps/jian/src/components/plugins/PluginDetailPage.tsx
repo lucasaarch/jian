@@ -1,13 +1,16 @@
 import type { AgentSummary, ConnectorAccountView, PluginView } from '@jian/protocol';
-import { ChevronRight } from 'lucide-react';
+import { BookOpen, ChevronRight, X } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import type { BrowserPhase } from '../../hooks/useBrowserConnect';
+import { useShellStore } from '../../stores/shellStore';
 import { Button } from '../Button';
 import { Dialog } from '../Dialog';
 import { GroupedRow, GroupedRows } from '../GroupedRows';
+import { MarkdownReader } from '../MarkdownReader';
 import { Page } from '../Page';
 import { SearchField } from '../SearchField';
-import { ToolbarItem } from '../shell/slots';
+import { Inspector, ToolbarItem } from '../shell/slots';
+import { ToolbarButton } from '../ToolbarButton';
 import { ConnectFields } from './ConnectFields';
 import { ConnectInBrowser } from './ConnectInBrowser';
 import { PluginAccounts } from './PluginAccounts';
@@ -17,6 +20,13 @@ import { PluginInformation } from './PluginInformation';
 import { PluginMark } from './PluginMark';
 import { PluginOriginBadge } from './PluginOriginBadge';
 import { pluginDetails } from './pluginDetails';
+
+type PluginSkill = {
+  name: string;
+  displayName: string;
+  description: string;
+  instructions: string;
+};
 
 /** The connection state and applications of one native plugin, on its own route. */
 export function PluginDetailPage({
@@ -58,11 +68,19 @@ export function PluginDetailPage({
   const [connectOpen, setConnectOpen] = useState(false);
   const [applicationOpen, setApplicationOpen] = useState(false);
   const [examplePrompt, setExamplePrompt] = useState<string | null>(null);
+  const [selectedSkill, setSelectedSkill] = useState<PluginSkill | null>(null);
+  const skills = plugin.skills;
   const applicationName = `${plugin.name} App`;
 
   useEffect(() => {
     if (connected) setConnectOpen(false);
   }, [connected]);
+
+  // biome-ignore lint/correctness/useExhaustiveDependencies: reset plugin-specific inspector state when the route changes.
+  useEffect(() => {
+    setSelectedSkill(null);
+    useShellStore.getState().set({ inspectorOpen: false });
+  }, [plugin.id]);
 
   const connectAction =
     plugin.connectMode === 'browser' ? (
@@ -117,6 +135,41 @@ export function PluginDetailPage({
             examples={pluginDetails[plugin.id]?.examples ?? []}
             onChoose={setExamplePrompt}
           />
+
+          {skills.length > 0 ? (
+            <section aria-label="Skills" className="grid gap-2">
+              <h2 className="text-sm font-medium">
+                Skills <span className="text-muted">({skills.length})</span>
+              </h2>
+              <GroupedRows as="ul">
+                {skills.map((skill) => (
+                  <li key={skill.name}>
+                    <GroupedRow
+                      as="button"
+                      type="button"
+                      interactive
+                      className="w-full"
+                      onClick={() => {
+                        setSelectedSkill(skill);
+                        useShellStore.getState().set({ inspectorOpen: true });
+                      }}
+                    >
+                      <BookOpen size={18} strokeWidth={1.6} aria-hidden="true" />
+                      <span className="min-w-0 flex-1">
+                        <span className="block truncate text-sm font-medium">
+                          {skill.displayName}
+                        </span>
+                        <span className="block truncate text-xs text-muted">
+                          {skill.description}
+                        </span>
+                      </span>
+                      <ChevronRight size={16} aria-hidden="true" className="text-muted" />
+                    </GroupedRow>
+                  </li>
+                ))}
+              </GroupedRows>
+            </section>
+          ) : null}
 
           {connected ? (
             <section aria-label="Connected Accounts" className="grid gap-2">
@@ -207,6 +260,29 @@ export function PluginDetailPage({
           setExamplePrompt(null);
         }}
       />
+
+      <Inspector veil={false}>
+        {selectedSkill ? (
+          <div className="under-toolbar min-h-0 flex-1 overflow-y-auto px-4 pb-4 [--under-toolbar:4px]">
+            <MarkdownReader
+              key={`${plugin.id}:${selectedSkill.name}`}
+              text={selectedSkill.instructions}
+              label="Skill"
+              layout="inspector"
+              end={
+                <ToolbarButton
+                  icon={X}
+                  label="Close skill preview"
+                  onClick={() => {
+                    setSelectedSkill(null);
+                    useShellStore.getState().set({ inspectorOpen: false });
+                  }}
+                />
+              }
+            />
+          </div>
+        ) : null}
+      </Inspector>
     </>
   );
 }

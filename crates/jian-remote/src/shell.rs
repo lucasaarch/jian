@@ -4,7 +4,7 @@ use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
-use jian_protocol::machine::{STDERR_CAP, STDOUT_CAP, ShellTask, Stream, TaskResult};
+use jian_protocol::machine::{ProcessTask, STDERR_CAP, STDOUT_CAP, ShellTask, Stream, TaskResult};
 use tokio::process::Command;
 use tokio_util::sync::CancellationToken;
 
@@ -149,6 +149,63 @@ pub async fn run_shell(
     }
     if let Some(error) = &outcome.spawn_error {
         stderr.push(&spawn_error(error, &shell, &cwd));
+    }
+    TaskResult {
+        id: id.into(),
+        exit_code: outcome.code,
+        stdout: secrets.mask(&stdout.text()),
+        stderr: secrets.mask(&stderr.text()),
+        timed_out: outcome.timed_out,
+        cancelled: outcome.cancelled,
+        ..TaskResult::default()
+    }
+}
+
+/// Runs a program directly so every argument keeps its boundary and is never shell syntax.
+pub async fn run_process(
+    id: &str,
+    task: &ProcessTask,
+    timeout: Duration,
+    cancel: &CancellationToken,
+    mut on_output: impl FnMut(Stream, String),
+) -> TaskResult {
+    let (cwd, note) = resolve_cwd(task.cwd.as_deref(), &home_dir());
+    let mut command = Command::new(&task.program);
+    command.args(&task.args).current_dir(&cwd);
+    child_env(&mut command);
+    command.envs(&task.env);
+
+    let secrets = Secrets::new(task.env.values());
+    let mut streams = [secrets.stream(), secrets.stream()];
+    let mut stdout = OutputEnds::new(STDOUT_CAP);
+    let mut stderr = OutputEnds::new(STDERR_CAP);
+    if let Some(note) = &note {
+        stderr.push(&format!("{note}\n"));
+    }
+    let outcome = run_bounded(command, timeout, cancel, |pipe, bytes| {
+        let (ends, stream, index) = match pipe {
+            Pipe::Stdout => (&mut stdout, Stream::Stdout, 0),
+            Pipe::Stderr => (&mut stderr, Stream::Stderr, 1),
+        };
+        ends.push_bytes(bytes);
+        let sendable = streams[index].push(&String::from_utf8_lossy(bytes));
+        if !sendable.is_empty() {
+            on_output(stream, sendable);
+        }
+    })
+    .await;
+    for (index, stream) in [Stream::Stdout, Stream::Stderr].into_iter().enumerate() {
+        let rest = streams[index].finish();
+        if !rest.is_empty() {
+            on_output(stream, rest);
+        }
+    }
+    if let Some(error) = &outcome.spawn_error {
+        stderr.push(&format!(
+            "Could not start process {} in {}: {error}",
+            task.program,
+            cwd.display()
+        ));
     }
     TaskResult {
         id: id.into(),

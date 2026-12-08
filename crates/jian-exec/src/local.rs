@@ -335,6 +335,46 @@ impl Machine for LocalMachine {
         })
     }
 
+    fn process<'a>(
+        &'a self,
+        program: &'a str,
+        args: &'a [String],
+        env: &'a BTreeMap<String, String>,
+        timeout_ms: u64,
+    ) -> BoxFuture<'a, Result<ShellOutput, ExecError>> {
+        Box::pin(async move {
+            if program.is_empty() {
+                return Err(ExecError::Failed("the process name is empty".to_owned()));
+            }
+            let mut command = Command::new(program);
+            command.args(args).current_dir(&self.dir);
+            child_env(&mut command);
+            command.envs(env);
+            let mut printed = Capture::default();
+            let outcome = run_bounded(
+                command,
+                Duration::from_millis(timeout_ms),
+                &CancellationToken::new(),
+                |_, bytes| printed.push(bytes),
+            )
+            .await;
+            if let Some(error) = outcome.spawn_error {
+                return Err(io_error("cannot start the process", &error));
+            }
+            if outcome.timed_out {
+                return Err(ExecError::TimedOut);
+            }
+            let mut output = printed.text();
+            for value in env.values().filter(|value| value.len() >= 4) {
+                output = output.replace(value.as_str(), "[redacted]");
+            }
+            Ok(ShellOutput {
+                output,
+                exit_code: outcome.code,
+            })
+        })
+    }
+
     fn read_file<'a>(&'a self, path: &'a str) -> BoxFuture<'a, Result<String, ExecError>> {
         Box::pin(async move {
             let real = self.place(path).await?;

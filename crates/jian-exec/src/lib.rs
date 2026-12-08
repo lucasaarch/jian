@@ -164,6 +164,19 @@ pub trait Machine: Send + Sync {
         timeout_ms: u64,
     ) -> BoxFuture<'a, Result<ShellOutput, ExecError>>;
 
+    /// Runs a program with each argument passed literally, without a shell.
+    fn process<'a>(
+        &'a self,
+        _program: &'a str,
+        _args: &'a [String],
+        _env: &'a BTreeMap<String, String>,
+        _timeout_ms: u64,
+    ) -> BoxFuture<'a, Result<ShellOutput, ExecError>> {
+        Box::pin(std::future::ready(Err(ExecError::Unavailable(
+            "this machine cannot run structured processes".to_owned(),
+        ))))
+    }
+
     /// One file operation (read a range, list, find, search, edit, write), run on the machine
     /// itself: nothing is downloaded to be changed and uploaded again. Paths are the agent's:
     /// relative ones start in the machine's working folder. A machine that cannot do the
