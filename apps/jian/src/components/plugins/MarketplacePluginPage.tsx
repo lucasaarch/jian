@@ -1,4 +1,9 @@
-import type { MarketplaceView, PluginPreview, ServerAuthChoice } from '@jian/protocol';
+import type {
+  AgentSummary,
+  MarketplaceView,
+  PluginPreview,
+  ServerAuthChoice,
+} from '@jian/protocol';
 import { BookOpen, ChevronRight, X } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { messageOf } from '../../hooks/threadKeys';
@@ -16,6 +21,8 @@ import {
   marketplaceSkillForEntry,
   setMarketplaceSkillForEntry,
 } from './marketplaceSkillSelection';
+import { PluginExampleBotDialog } from './PluginExampleBotDialog';
+import { PluginExamples } from './PluginExamples';
 import { type PluginInformationRow, PluginInformationSection } from './PluginInformationSection';
 import { PluginMark } from './PluginMark';
 import { PluginOriginBadge } from './PluginOriginBadge';
@@ -96,6 +103,8 @@ export function MarketplacePluginPage({
   onReload,
   onBack,
   onBackMarketplace,
+  agents = [],
+  onStartExample,
 }: {
   marketplace?: Pick<MarketplaceView, 'displayName' | 'name' | 'repo'>;
   pluginName: string;
@@ -123,6 +132,8 @@ export function MarketplacePluginPage({
   onReload: () => void;
   onBack?: () => void;
   onBackMarketplace?: () => void;
+  agents?: AgentSummary[];
+  onStartExample?: (agentId: string, prompt: string) => void;
 }) {
   const display = preview?.bundle.display;
   const title = display?.displayName ?? preview?.bundle.name ?? pluginName;
@@ -130,6 +141,7 @@ export function MarketplacePluginPage({
   const author = display?.author ?? marketplace?.displayName ?? marketplace?.name ?? 'Marketplace';
   const installed = Boolean(preview?.installId);
   const homepage = display?.homepage ? webAddress(display.homepage) : null;
+  const [examplePrompt, setExamplePrompt] = useState<string | null>(null);
   const [selectedSkill, setSelectedSkill] = useState<MarketplaceSkill | null>(() =>
     marketplaceSkillForEntry(navigationEntryKey),
   );
@@ -264,6 +276,15 @@ export function MarketplacePluginPage({
         ) : null}
         {preview ? (
           <div className="grid gap-8">
+            <PluginExamples
+              pluginId="marketplace"
+              pluginName={title}
+              iconUrl={icon}
+              category={category}
+              examples={display?.examples ?? []}
+              onChoose={setExamplePrompt}
+            />
+
             {preview.bundle.skills.length > 0 ? (
               <section aria-label="Skills" className="grid min-w-0 gap-2">
                 <h2 className="text-sm font-medium">
@@ -423,6 +444,18 @@ export function MarketplacePluginPage({
           </div>
         ) : null}
       </Page>
+      <PluginExampleBotDialog
+        open={examplePrompt !== null}
+        agents={agents}
+        onOpenChange={(open) => {
+          if (!open) setExamplePrompt(null);
+        }}
+        onChoose={(agentId) => {
+          if (examplePrompt === null) return;
+          onStartExample?.(agentId, examplePrompt);
+          setExamplePrompt(null);
+        }}
+      />
       <MarketplaceSkillInspector
         skill={selectedSkill}
         onClose={() => {

@@ -487,6 +487,10 @@ export const OpensAnInstalledMarketplacePlugin: Story = {
         author: 'Field Tools',
         version: '1.0.0',
         homepage: null,
+        examples: [
+          'Summarize my field notes from the last site visit.',
+          'Turn these field observations into a checklist for the next visit.',
+        ],
       },
       skills: [],
       servers: [],

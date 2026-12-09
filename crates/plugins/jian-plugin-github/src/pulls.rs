@@ -4,7 +4,7 @@ use jian_plugin_api::{AccountContext, ActionDef, ActionOutcome, ActionRequest, T
 use serde_json::{Value, json};
 use url::Url;
 
-mod team_reviews;
+mod inbox;
 
 use crate::api::Api;
 use crate::error::GithubError;
@@ -239,6 +239,7 @@ pub async fn dashboard(
         }));
     }
     let identity = query["identity"].as_str().unwrap_or_default();
+    let account_type = ctx.account().config["accountType"].as_str();
     let search = query["search"]
         .as_str()
         .unwrap_or_default()
@@ -282,54 +283,32 @@ pub async fn dashboard(
             result.insert(section.to_owned(), Value::Array(pulls));
             continue;
         }
-        let Some(q) = dashboard_query(
-            section,
-            identity,
-            &config.login,
-            &search,
-            ctx.account().config["accountType"].as_str(),
-        ) else {
+        let Some(q) = dashboard_query(section, identity, &config.login, &search, account_type)
+        else {
             result.insert(section.to_owned(), json!([]));
             continue;
         };
-        if section == "team-review" {
-            let pulls = team_reviews::list(&api, &q).await?;
-            result.insert(section.to_owned(), Value::Array(pulls));
-            continue;
-        }
-        let answer = api
-            .get(
-                "/search/issues",
-                &[
-                    ("q", q),
-                    ("per_page", "30".to_owned()),
-                    ("page", "1".to_owned()),
-                ],
-            )
-            .await?;
-        let Some(items) = answer["items"].as_array() else {
-            result.insert(section.to_owned(), json!([]));
-            continue;
-        };
-        let mut pulls = Vec::new();
-        for item in items {
-            if item["pull_request"].is_null() {
-                continue;
+        // When a personal installation gives us the owner's login, GitHub can find PRs
+        // requested from any of their teams directly. Only an organization-only setup has to
+        // inspect the pending reviewers of recent PRs locally.
+        let inspect_teams = section == "team-review"
+            && (identity.is_empty() || account_type != Some("Organization"));
+        let pulls = if section == "team-review" && !inspect_teams {
+            match inbox::list(&api, &q, false).await {
+                Ok(pulls) => pulls,
+                // Older GitHub Enterprise versions may not know this search qualifier. Keep
+                // their previous organization-wide behavior in that case.
+                Err(GithubError::Input(_)) => {
+                    let fallback =
+                        dashboard_query(section, "", &config.login, &search, account_type)
+                            .unwrap_or(q);
+                    inbox::list(&api, &fallback, true).await?
+                }
+                Err(error) => return Err(error),
             }
-            pulls.push(json!({
-                "number": item["number"],
-                "title": item["title"],
-                "url": item["html_url"],
-                "repository": repository_name(item, &config.api_base),
-                "author": item["user"]["login"],
-                "avatarUrl": item["user"]["avatar_url"],
-                "updatedAt": item["updated_at"],
-                "state": item["state"],
-                "draft": item["draft"],
-                "merged": section == "merged"
-                    || item["pull_request"]["merged_at"].is_string(),
-            }));
-        }
+        } else {
+            inbox::list(&api, &q, inspect_teams).await?
+        };
         result.insert(section.to_owned(), Value::Array(pulls));
     }
     Ok(json!({ "sections": result }))
@@ -364,7 +343,12 @@ fn dashboard_query(
             format!("is:pr is:open review-requested:{identity}")
         }
         "team-review" if account_type == Some("Organization") => {
-            format!("is:pr is:open org:{installation_login} sort:updated-desc")
+            let requested = if identity.is_empty() {
+                String::new()
+            } else {
+                format!(" team-review-requested-user:{identity}")
+            };
+            format!("is:pr is:open org:{installation_login}{requested} sort:updated-desc")
         }
         "merged" => "is:pr is:merged sort:updated-desc".to_owned(),
         _ => return None,
@@ -375,14 +359,6 @@ fn dashboard_query(
     } else {
         format!("{base} {search}")
     })
-}
-
-fn repository_name(item: &Value, api_base: &str) -> String {
-    item["repository_url"]
-        .as_str()
-        .and_then(|url| url.strip_prefix(api_base))
-        .map(|path| path.trim_start_matches("/repos/").to_owned())
-        .unwrap_or_default()
 }
 
 fn parse_pull_link(link: &str) -> Option<(String, String, u64)> {

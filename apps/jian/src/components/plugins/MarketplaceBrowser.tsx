@@ -1,4 +1,9 @@
-import type { InstallPluginRequest, MarketplaceView, ServerAuthChoice } from '@jian/protocol';
+import type {
+  AgentSummary,
+  InstallPluginRequest,
+  MarketplaceView,
+  ServerAuthChoice,
+} from '@jian/protocol';
 import { ChevronRight, ExternalLink, LoaderCircle } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { toast } from 'sonner';
@@ -48,6 +53,8 @@ export function MarketplaceBrowser({
   onBackMarketplace,
   onQueryChange,
   onCategoryChange,
+  agents,
+  onStartExample,
 }: {
   url: string;
   flow?: Flow;
@@ -67,6 +74,8 @@ export function MarketplaceBrowser({
   onBackMarketplace?: () => void;
   onQueryChange?: (value: string) => void;
   onCategoryChange?: (value: string) => void;
+  agents?: AgentSummary[];
+  onStartExample?: (agentId: string, prompt: string) => void;
 }) {
   const marketplaces = useMarketplaces(url);
   const actions = useMarketplaceActions(url);
@@ -251,6 +260,8 @@ export function MarketplaceBrowser({
             icon={detailEntry?.icon}
             category={detailEntry?.category}
             preview={displayed}
+            agents={agents}
+            onStartExample={onStartExample}
             loading={detail.isPending}
             previewError={detail.error}
             installError={actions.install.error}

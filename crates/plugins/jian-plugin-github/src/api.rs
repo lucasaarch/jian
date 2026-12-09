@@ -82,7 +82,7 @@ impl<'a> Api<'a> {
             .is_some_and(|errors| !errors.is_empty())
         {
             return Err(GithubError::Input(
-                "GitHub could not read the team's pull request reviews.".to_owned(),
+                "GitHub could not read the pull request inbox.".to_owned(),
             ));
         }
         Ok(answer["data"].clone())

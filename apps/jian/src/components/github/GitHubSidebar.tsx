@@ -7,8 +7,6 @@ import {
   UserRound,
 } from 'lucide-react';
 import { useState } from 'react';
-import { keys } from '../../hooks/threadKeys';
-import { getPluginPage } from '../../platform/pluginsApi';
 import { SidebarGroup } from '../sidebar/SidebarGroup';
 import { SidebarItem } from '../sidebar/SidebarItem';
 import {
@@ -17,6 +15,7 @@ import {
   type PullRequestSectionSelection,
   pullRequestSections,
 } from './pullRequestFilters';
+import { pullRequestSectionQuery } from './pullRequestInbox';
 
 type PullRequest = {
   number: number;
@@ -34,11 +33,13 @@ type PullRequest = {
 /** The GitHub pull request inbox and its section controls. */
 export function GitHubSidebar({
   gatewayUrl,
+  accountIds,
   layout,
   sections,
   onOpenPull,
 }: {
   gatewayUrl: string;
+  accountIds: string;
   layout: PullRequestLayout;
   sections: PullRequestSectionSelection;
   onOpenPull: (repository: string, number: number) => void;
@@ -56,6 +57,7 @@ export function GitHubSidebar({
             id={id}
             label={label}
             gatewayUrl={gatewayUrl}
+            accountIds={accountIds}
             layout={layout}
             onOpenPull={onOpenPull}
           />
@@ -68,21 +70,21 @@ function InboxSection({
   id,
   label,
   gatewayUrl,
+  accountIds,
   layout,
   onOpenPull,
 }: {
   id: PullRequestSection;
   label: string;
   gatewayUrl: string;
+  accountIds: string;
   layout: PullRequestLayout;
   onOpenPull: (repository: string, number: number) => void;
 }) {
   const [open, setOpen] = useState(true);
   const result = useQuery({
-    queryKey: [...keys.plugins(gatewayUrl), 'page', 'github', 'pull-requests', id],
-    queryFn: () => getPluginPage(gatewayUrl, 'github', 'pull-requests', { sections: id }),
-    enabled: open,
-    staleTime: 60_000,
+    ...pullRequestSectionQuery(gatewayUrl, accountIds, id),
+    enabled: open && Boolean(accountIds),
   });
   const seen = new Set<string>();
   const accounts = result.data?.accounts ?? [];

@@ -6,9 +6,10 @@ resolver = "3"
 # Cargo fails on a match with no manifest: every crate there is named `jian-*`.
 # Channels (WhatsApp, Telegram...) live in `crates/channels/`, one crate each, on `jian-channel-api`.
 members = ["crates/jian-*", "crates/plugins/*", "crates/channels/*", "bins/*", "apps/jian/src-tauri"]
+exclude = ["crates/plugins/jian-plugin-composio"]
 
 [workspace.package]
-version = "0.1.0-rc.9"
+version = "0.1.0-rc.10"
 edition = "2024"
 license = "Apache-2.0"
 
@@ -66,8 +67,6 @@ jian-plugin-x = { path = "crates/plugins/jian-plugin-x", default-features = fals
 jian-plugin-formats = { path = "crates/jian-plugin-formats" }
 # Only the relay binary turns the `relay` feature on.
 jian-plugin-github = { path = "crates/plugins/jian-plugin-github", default-features = false }
-# Composio sessions expose hosted app tools through Jian's plugin host.
-jian-plugin-composio = { path = "crates/plugins/jian-plugin-composio", default-features = false }
 # Apple iCloud connectors, through host-controlled Mail TLS streams and CalDAV HTTP.
 jian-plugin-icloud-calendar = { path = "crates/plugins/jian-plugin-icloud-calendar", default-features = false }
 jian-plugin-icloud-mail = { path = "crates/plugins/jian-plugin-icloud-mail", default-features = false }

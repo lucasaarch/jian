@@ -2,15 +2,19 @@ import { ArrowRight } from 'lucide-react';
 import background from '../../assets/plugin-examples-background.jpg';
 import { PluginMark } from './PluginMark';
 
-/** Up to three prompts that show what an agent can do with one native plugin. */
+/** Up to three prompts that show what an agent can do with one plugin. */
 export function PluginExamples({
   pluginId,
   pluginName,
+  iconUrl,
+  category,
   examples,
   onChoose,
 }: {
   pluginId: string;
   pluginName: string;
+  iconUrl?: string | null;
+  category?: string | null;
   examples: string[];
   onChoose: (prompt: string) => void;
 }) {
@@ -37,7 +41,7 @@ export function PluginExamples({
                 aria-label={`Use example for ${pluginName}: ${prompt}`}
                 className="group flex min-h-16 w-full items-center gap-3 rounded-2xl border border-glass-edge/70 bg-canvas/75 px-4 py-3 text-left text-sm leading-relaxed text-ink shadow-glass backdrop-blur-md transition-colors hover:bg-canvas/90 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent"
               >
-                <PluginMark id={pluginId} size={16} compact />
+                <PluginMark id={pluginId} size={16} compact iconUrl={iconUrl} category={category} />
                 <span className="min-w-0 flex-1">{prompt}</span>
                 <span className="grid size-8 shrink-0 place-items-center rounded-full bg-glass-press text-ink transition-colors group-hover:bg-glass-hover">
                   <ArrowRight size={16} aria-hidden="true" />

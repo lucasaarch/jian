@@ -22,7 +22,7 @@ import type { AppShellModel } from './useAppShellModel';
 type SidebarModel = Pick<
   AppShellModel,
   | 'gatewayUrl'
-  | 'githubConnected'
+  | 'githubAccounts'
   | 'pullRequestFilters'
   | 'navigation'
   | 'route'
@@ -35,7 +35,7 @@ type SidebarModel = Pick<
 export function AppShellSidebar({ model }: { model: SidebarModel }) {
   const {
     gatewayUrl,
-    githubConnected,
+    githubAccounts,
     pullRequestFilters,
     navigation,
     route,
@@ -76,7 +76,7 @@ export function AppShellSidebar({ model }: { model: SidebarModel }) {
           current={showingCustomize}
           onClick={() => navigation.go(pluginPlace())}
         />
-        {githubConnected ? (
+        {githubAccounts ? (
           <RailButton
             icon={GitPullRequest}
             label="Pull Requests"
@@ -109,6 +109,7 @@ export function AppShellSidebar({ model }: { model: SidebarModel }) {
           {route.kind === 'github' ? (
             <GitHubSidebar
               gatewayUrl={gatewayUrl}
+              accountIds={githubAccounts}
               layout={pullRequestFilters.layout}
               sections={pullRequestFilters.sections}
               onOpenPull={(repository, number) =>

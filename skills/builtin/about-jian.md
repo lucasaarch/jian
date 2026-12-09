@@ -118,7 +118,9 @@ choose to run your own.
   repository, not Jian's verified catalog. When no marketplace icon is supplied, a plugin uses a
   category icon. Entries without a description say "No description"; unsupported entries are
   marked and sorted after supported ones. Entries open for inspection and installation like other
-  plugin rows. The desktop app prepares the pinned plugin package on this machine when installing
+  plugin rows. A marketplace plugin can show up to three author-provided examples under "Try asking".
+  Choosing an example and a bot adds the text to that bot's conversation as an unsent draft.
+  The desktop app prepares the pinned plugin package on this machine when installing
   it. The machine selected for a conversation downloads missing packages before a run. Only
   packages that machine has prepared contribute marketplace skills and tools to the run.
   Use "Download to this machine" on an installed marketplace plugin to prepare it again.

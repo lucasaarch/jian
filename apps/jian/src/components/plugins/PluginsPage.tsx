@@ -131,8 +131,6 @@ export function PluginsPage({
         category === 'all' || (officialPluginCategories[plugin.id] ?? 'Other') === category,
     );
   const servers = allServers.filter(({ name, url, command }) => matches(name, url, command));
-  const connected = shown.filter(({ id }) => accountsOf(id).length > 0);
-  const available = shown.filter(({ id }) => accountsOf(id).length === 0);
   const loading = plugins.isPending || accounts.isPending || mcp.isPending;
   const failure = plugins.error ?? accounts.error ?? mcp.error;
   const selected = plugins.data?.items.find(({ id }) => id === openId);
@@ -162,25 +160,20 @@ export function PluginsPage({
         name={plugin.name}
         description={descriptionOf(plugin)}
         byline="Plugin · By Jian"
-        badge={accountsOf(plugin.id).length > 0 ? <RowBadge>Connected</RowBadge> : null}
         suspended={accountsOf(plugin.id).some(({ state }) => state === 'suspended')}
         onOpen={() => open(plugin.id)}
       />
     ));
-  const categorizedRows = (label: string, list: typeof shown) => (
-    <section aria-label={label} className="grid gap-4">
-      <h2 className="text-sm font-medium">{label}</h2>
-      {groupByCategory(
-        list,
-        ({ id }) => officialPluginCategories[id] ?? 'Other',
-        ({ name }) => name,
-      ).map(({ category: group, items }) => (
-        <CatalogRows key={group} label={group} headingLevel="h3">
-          {rows(items)}
-        </CatalogRows>
-      ))}
-    </section>
-  );
+  const categorizedRows = (list: typeof shown) =>
+    groupByCategory(
+      list,
+      ({ id }) => officialPluginCategories[id] ?? 'Other',
+      ({ name }) => name,
+    ).map(({ category: group, items }) => (
+      <CatalogRows key={group} label={group} headingLevel="h3">
+        {rows(items)}
+      </CatalogRows>
+    ));
   return (
     <McpFlow gatewayUrl={gatewayUrl}>
       {(flow) => (
@@ -222,6 +215,8 @@ export function PluginsPage({
               key={installedPluginId}
               url={gatewayUrl}
               installId={installedPluginId}
+              agents={agents}
+              onStartExample={onStartExample}
               thisMachineId={thisMachineId}
               navigationEntryKey={navigationEntryKey}
               onBack={() => setOpenId(null)}
@@ -234,6 +229,8 @@ export function PluginsPage({
               navigationEntryKey={navigationEntryKey}
               flow={flow}
               marketplaceId={marketplacePlugin.marketplaceId}
+              agents={agents}
+              onStartExample={onStartExample}
               pluginName={marketplacePlugin.pluginName}
               onBack={() => setOpenId(null)}
               onBackMarketplace={() =>
@@ -345,8 +342,7 @@ export function PluginsPage({
                       aria-labelledby="jian-plugins-tab"
                       className="grid gap-8"
                     >
-                      {connected.length > 0 ? categorizedRows('Installed', connected) : null}
-                      {available.length > 0 ? categorizedRows('Available', available) : null}
+                      {shown.length > 0 ? categorizedRows(shown) : null}
                       {plugins.data && shown.length === 0 ? (
                         <Empty>
                           {needle ? 'No plugin matches.' : 'This gateway offers no plugin.'}

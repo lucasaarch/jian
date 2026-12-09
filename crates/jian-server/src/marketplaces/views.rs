@@ -69,6 +69,7 @@ pub(super) fn display(display: &Display) -> PluginDisplayView {
         author: display.author.clone(),
         homepage: display.homepage.clone(),
         version: display.version.clone(),
+        examples: (!display.examples.is_empty()).then(|| display.examples.clone()),
     }
 }
 

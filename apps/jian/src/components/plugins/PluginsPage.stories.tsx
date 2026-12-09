@@ -152,12 +152,13 @@ export const Loading: Story = {
   },
 };
 
-/** Not connected yet: GitHub is available, and there is no Installed section. */
+/** The official plugins stay in their category group regardless of connection state. */
 export const Available: Story = {
   play: async () => {
-    const group = await screen.findByRole('region', { name: 'Available' });
+    const group = await screen.findByRole('region', { name: 'Developer Tools' });
     await expect(within(group).getByText('GitHub')).toBeVisible();
-    await expect(screen.queryByRole('region', { name: 'Installed' })).toBeNull();
+    await expect(screen.queryByRole('heading', { name: 'Installed' })).toBeNull();
+    await expect(screen.queryByRole('heading', { name: 'Available' })).toBeNull();
   },
 };
 
@@ -166,8 +167,11 @@ export const Connected: Story = {
     held = [account()];
   },
   play: async () => {
-    const group = await screen.findByRole('region', { name: 'Installed' });
-    await expect(within(group).getByText('Connected', { selector: 'span' })).toBeVisible();
+    const group = await screen.findByRole('region', { name: 'Developer Tools' });
+    await expect(within(group).getByText('GitHub')).toBeVisible();
+    await expect(screen.queryByRole('heading', { name: 'Installed' })).toBeNull();
+    await expect(screen.queryByRole('heading', { name: 'Available' })).toBeNull();
+    await expect(screen.queryByText('Connected', { selector: 'span' })).toBeNull();
   },
 };
 

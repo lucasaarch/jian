@@ -40,7 +40,6 @@ jian-plugin-higgsfield.workspace = true
 jian-plugin-heygen.workspace = true
 jian-plugin-hostinger-mail.workspace = true
 jian-plugin-github.workspace = true
-jian-plugin-composio.workspace = true
 jian-plugin-icloud-calendar.workspace = true
 jian-plugin-icloud-mail.workspace = true
 jian-plugin-linear.workspace = true

@@ -4,7 +4,7 @@
 use serde_json::{Map, Value};
 
 use crate::FormatError;
-use crate::bundle::{Display, Unsupported, UnsupportedKind};
+use crate::bundle::{Display, MAX_EXAMPLE_CHARS, MAX_EXAMPLES, Unsupported, UnsupportedKind};
 use crate::paths::inside;
 use crate::tree::FileTree;
 
@@ -60,7 +60,35 @@ pub(crate) fn display(manifest: &Map<String, Value>) -> Display {
             .or_else(|| codex("developerName")),
         homepage: top("homepage"),
         version: top("version"),
+        examples: examples(manifest),
     }
+}
+
+fn examples(manifest: &Map<String, Value>) -> Vec<String> {
+    let prompts = match manifest
+        .get("examples")
+        .or_else(|| interface(manifest)?.get("defaultPrompt"))
+    {
+        Some(Value::Array(prompts)) => prompts.as_slice(),
+        Some(prompt @ Value::String(_)) => std::slice::from_ref(prompt),
+        _ => return Vec::new(),
+    };
+    let mut examples = Vec::new();
+    for prompt in prompts.iter().filter_map(Value::as_str) {
+        let prompt = prompt.trim();
+        if prompt.is_empty()
+            || prompt.contains(char::is_control)
+            || prompt.chars().count() > MAX_EXAMPLE_CHARS
+            || examples.iter().any(|example| example == prompt)
+        {
+            continue;
+        }
+        examples.push(prompt.to_owned());
+        if examples.len() == MAX_EXAMPLES {
+            break;
+        }
+    }
+    examples
 }
 
 /// The paths a manifest key gives, as a string or a list of strings.

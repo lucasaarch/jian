@@ -18,7 +18,6 @@ pub fn builtin_plugins() -> PluginRegistry {
         .with_all(jian_plugin_hostinger_mail::plugins())
         .with_all(jian_plugin_github::plugins())
         .with_all(jian_plugin_linear::plugins())
-        .with_all(jian_plugin_composio::plugins())
         .with_all(jian_plugin_icloud_calendar::plugins())
         .with_all(jian_plugin_icloud_mail::plugins())
         .with_all(jian_plugin_notion::plugins())

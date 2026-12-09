@@ -11,6 +11,9 @@ use crate::servers::Server;
 use crate::tree::FileTree;
 use crate::{FormatError, manifest, servers, skills};
 
+pub(crate) const MAX_EXAMPLES: usize = 3;
+pub(crate) const MAX_EXAMPLE_CHARS: usize = 128;
+
 /// A plugin, normalized: its skills, its remote MCP servers, and what it carries that Jian does not support. The Cloud
 /// sends it to the gateway, which stores it as installed.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -85,6 +88,9 @@ pub struct Display {
     pub homepage: Option<String>,
     /// Its version, as the plugin writes it.
     pub version: Option<String>,
+    /// Suggested requests, in the author's order. An omitted list keeps older bundle hashes valid.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub examples: Vec<String>,
 }
 
 /// One skill of a plugin, installed as written.

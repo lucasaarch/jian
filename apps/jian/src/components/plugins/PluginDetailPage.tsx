@@ -28,7 +28,7 @@ type PluginSkill = {
   instructions: string;
 };
 
-/** The connection state and applications of one native plugin, on its own route. */
+/** The connection state and capabilities of one native plugin, on its own route. */
 export function PluginDetailPage({
   plugin,
   accounts,
@@ -64,13 +64,19 @@ export function PluginDetailPage({
   agents: AgentSummary[];
   onStartExample: (agentId: string, prompt: string) => void;
 }) {
-  const connected = accounts.length > 0;
+  const composioMcp = plugin.id === 'composio';
+  const legacyComposioAccounts = composioMcp
+    ? accounts.filter(({ kind }) => kind !== 'server')
+    : [];
+  const connected = composioMcp
+    ? accounts.some(({ kind }) => kind === 'server')
+    : accounts.length > 0;
   const [connectOpen, setConnectOpen] = useState(false);
-  const [applicationOpen, setApplicationOpen] = useState(false);
+  const [capabilityOpen, setCapabilityOpen] = useState(false);
   const [examplePrompt, setExamplePrompt] = useState<string | null>(null);
   const [selectedSkill, setSelectedSkill] = useState<PluginSkill | null>(null);
   const skills = plugin.skills;
-  const applicationName = `${plugin.name} App`;
+  const capabilityName = composioMcp ? 'Composio Connect' : `${plugin.name} App`;
 
   useEffect(() => {
     if (connected) setConnectOpen(false);
@@ -136,10 +142,14 @@ export function PluginDetailPage({
             onChoose={setExamplePrompt}
           />
 
-          {connected ? (
-            <section aria-label="Connected Accounts" className="grid gap-2">
+          {accounts.length > 0 ? (
+            <section
+              aria-label={composioMcp ? 'Connections' : 'Connected Accounts'}
+              className="grid gap-2"
+            >
               <h2 className="text-sm font-medium">
-                Connected Accounts <span className="text-muted">({accounts.length})</span>
+                {composioMcp ? 'Connections' : 'Connected Accounts'}{' '}
+                <span className="text-muted">({accounts.length})</span>
               </h2>
               <PluginAccounts
                 plugin={plugin.name}
@@ -148,6 +158,12 @@ export function PluginDetailPage({
                 onRename={onRenameAccount}
                 renaming={renaming}
               />
+              {legacyComposioAccounts.length > 0 ? (
+                <p className="text-xs leading-relaxed text-muted">
+                  This older connection used a Composio project API key. Disconnect it after
+                  connecting with OAuth above.
+                </p>
+              ) : null}
             </section>
           ) : null}
 
@@ -186,9 +202,9 @@ export function PluginDetailPage({
             </section>
           ) : null}
 
-          <section aria-label="Applications" className="grid gap-2">
+          <section aria-label={composioMcp ? 'MCPs' : 'Applications'} className="grid gap-2">
             <h2 className="text-sm font-medium">
-              Applications <span className="text-muted">(1)</span>
+              {composioMcp ? 'MCPs' : 'Applications'} <span className="text-muted">(1)</span>
             </h2>
             <GroupedRows as="ul">
               <li>
@@ -196,15 +212,26 @@ export function PluginDetailPage({
                   as="button"
                   type="button"
                   interactive
-                  onClick={() => setApplicationOpen(true)}
+                  onClick={() => setCapabilityOpen(true)}
                   className="w-full"
                 >
                   <PluginMark id={plugin.id} size={16} compact />
                   <span className="min-w-0 flex-1">
-                    <span className="block truncate text-sm font-medium">{applicationName}</span>
-                    <span className="block text-xs text-muted">
-                      {plugin.tools.length} {plugin.tools.length === 1 ? 'tool' : 'tools'}
-                    </span>
+                    <span className="block truncate text-sm font-medium">{capabilityName}</span>
+                    {composioMcp ? (
+                      <>
+                        <span className="block text-xs text-muted">
+                          OAuth · {plugin.tools.length} meta-tools
+                        </span>
+                        <code className="block truncate text-[11px] text-muted">
+                          https://connect.composio.dev/mcp
+                        </code>
+                      </>
+                    ) : (
+                      <span className="block text-xs text-muted">
+                        {plugin.tools.length} {plugin.tools.length === 1 ? 'tool' : 'tools'}
+                      </span>
+                    )}
                   </span>
                   <ChevronRight size={16} aria-hidden="true" className="text-muted" />
                 </GroupedRow>
@@ -241,11 +268,12 @@ export function PluginDetailPage({
         </Dialog>
       ) : null}
 
-      <ApplicationDialog
-        name={applicationName}
+      <PluginCapabilityDialog
+        name={capabilityName}
         plugin={plugin}
-        open={applicationOpen}
-        onOpenChange={setApplicationOpen}
+        mcp={composioMcp}
+        open={capabilityOpen}
+        onOpenChange={setCapabilityOpen}
       />
 
       <PluginExampleBotDialog
@@ -287,14 +315,16 @@ export function PluginDetailPage({
   );
 }
 
-function ApplicationDialog({
+function PluginCapabilityDialog({
   name,
   plugin,
+  mcp,
   open,
   onOpenChange,
 }: {
   name: string;
   plugin: PluginView;
+  mcp: boolean;
   open: boolean;
   onOpenChange: (open: boolean) => void;
 }) {
@@ -307,10 +337,12 @@ function ApplicationDialog({
       ),
     [normalized, plugin.tools],
   );
-  const groups = [
-    { name: 'Write', tools: shown.filter(({ readOnly }) => !readOnly) },
-    { name: 'Read', tools: shown.filter(({ readOnly }) => readOnly) },
-  ];
+  const groups = mcp
+    ? [{ name: 'Meta-tools', tools: shown }]
+    : [
+        { name: 'Write', tools: shown.filter(({ readOnly }) => !readOnly) },
+        { name: 'Read', tools: shown.filter(({ readOnly }) => readOnly) },
+      ];
   const totalWrites = plugin.tools.filter(({ readOnly }) => !readOnly).length;
   const totalReads = plugin.tools.length - totalWrites;
 
@@ -329,7 +361,9 @@ function ApplicationDialog({
           </div>
         </header>
         <p className="text-[13px] text-muted">
-          {name} includes {plugin.tools.length} tools ({totalWrites} write, {totalReads} read).
+          {mcp
+            ? `${name} exposes ${plugin.tools.length} meta-tools.`
+            : `${name} includes ${plugin.tools.length} tools (${totalWrites} write, ${totalReads} read).`}
         </p>
         <SearchField label="Search tools" value={query} autoFocus onChange={setQuery} />
         <div className="grid gap-3">

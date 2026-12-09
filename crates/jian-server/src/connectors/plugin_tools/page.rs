@@ -1,5 +1,7 @@
 //! Data for plugin-owned pages in the desktop app.
 
+use std::time::{Duration, Instant};
+
 use futures_util::{StreamExt, stream};
 use jian_plugin_api::AccountContext;
 use jian_store::{ConnectorAccountState, Database, StoreError, TenantCtx};
@@ -9,7 +11,8 @@ use super::{HTTP_TIMEOUT, Plugins, scoped};
 
 impl Plugins {
     /// Calls a plugin page for each active account and gives it the connected user's identity,
-    /// when one of those accounts identifies a personal GitHub installation.
+    /// when one of those accounts identifies a personal GitHub installation. Also reports the
+    /// time spent finding accounts so the HTTP response can distinguish that from provider I/O.
     pub(crate) async fn page_data(
         &self,
         db: &Database,
@@ -17,11 +20,13 @@ impl Plugins {
         plugin_id: &str,
         page: &str,
         mut query: Value,
-    ) -> Result<Value, StoreError> {
+    ) -> Result<(Value, Duration), StoreError> {
         let Some(plugin) = self.plugin(plugin_id) else {
-            return Ok(json!({ "identity": null, "accounts": [] }));
+            return Ok((json!({ "identity": null, "accounts": [] }), Duration::ZERO));
         };
+        let started = Instant::now();
         let accounts = db.plugin_connector_accounts(ctx, plugin_id).await?;
+        let lookup = started.elapsed();
         let identity = accounts
             .iter()
             .filter(|account| account.state == ConnectorAccountState::Active)
@@ -56,6 +61,6 @@ impl Plugins {
             }
         }).buffered(4).collect::<Vec<_>>().await;
 
-        Ok(json!({ "identity": identity, "accounts": results }))
+        Ok((json!({ "identity": identity, "accounts": results }), lookup))
     }
 }

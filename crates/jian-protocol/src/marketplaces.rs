@@ -97,6 +97,10 @@ pub struct PluginDisplayView {
     pub homepage: Option<String>,
     /// Its version, as it says.
     pub version: Option<String>,
+    /// Up to three suggested requests from the plugin manifest.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub examples: Option<Vec<String>>,
 }
 
 /// One file of a skill.

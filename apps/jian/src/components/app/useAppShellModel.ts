@@ -7,6 +7,7 @@ import { pluginAccountsQuery } from '../../hooks/usePlugins';
 import { useThisMachine } from '../../hooks/useThisMachine';
 import { useActivity, useLiveThreads, useLooking, useNotices } from '../../hooks/useThreads';
 import { agentPlace, agentSettingsPlace, artifactPlace, contentPlace } from '../../lib/places';
+import { usePreparePullRequestInbox } from '../github/pullRequestInbox';
 import { usePullRequestFilters } from '../github/usePullRequestFilters';
 import type { AgentPart } from '../settings/AgentPage';
 import { resolveAppRoute } from './appRoute';
@@ -46,9 +47,12 @@ export function useAppShellModel({
   );
 
   const { data: pluginAccounts } = useQuery(pluginAccountsQuery(gatewayUrl));
-  const githubConnected = pluginAccounts?.some(
-    (account) => account.plugin === 'github' && account.state === 'active',
-  );
+  const githubAccounts = (pluginAccounts ?? [])
+    .filter((account) => account.plugin === 'github' && account.state === 'active')
+    .map((account) => account.id)
+    .sort()
+    .join(',');
+  usePreparePullRequestInbox(gatewayUrl, githubAccounts, pullRequestFilters.sections);
   const activity = useActivity(gatewayUrl);
   const group =
     route.kind === 'group' ? activity?.threads.find(({ id }) => id === route.id) : undefined;
@@ -76,7 +80,7 @@ export function useAppShellModel({
     navigation,
     route,
     group,
-    githubConnected,
+    githubAccounts,
     pullRequestFilters,
     thisMachineId,
     artifactListPlace,

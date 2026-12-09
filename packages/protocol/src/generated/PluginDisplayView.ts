@@ -23,4 +23,8 @@ homepage: string | null,
 /**
  * Its version, as it says.
  */
-version: string | null, };
+version: string | null,
+/**
+ * Up to three suggested requests from the plugin manifest.
+ */
+examples?: Array<string>, };

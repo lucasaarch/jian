@@ -1,86 +1,50 @@
-# Official Composio Plugin
+# Official Composio Connect
 
 ## Intent
 
-Make Composio's connected application tools available to Jian agents through one official,
-workspace-level plugin. Composio remains the service that authenticates provider accounts and
-routes their tools; Jian stores only the Composio project API key.
+Offer Composio as one official remote MCP connection. A person signs in through Composio's OAuth
+flow; Jian does not ask for a Composio Project API Key or for the credentials of any connected app.
 
-## Goals
+## Product contract
 
-- Register a native `composio` plugin in every Jian gateway edition.
-- Use Composio's current session-based Tool Router/MCP flow, not its deprecated standalone MCP
-  server flow.
-- Store the project API key in Jian's account vault and never in account settings, logs, errors,
-  or tool output.
-- Generate an opaque Composio user identity once when the Jian installation's Composio account is
-  created and persist it in account config so the trusted owner gets isolated connected accounts
-  across runs and gateway restarts.
-- Discover and execute the tools made available by the Composio session, including its app
-  connection flow.
-- Keep dynamic tool catalogs bounded, refreshable, and safe to use across concurrent runs.
-
-## Non-goals
-
-- Jian does not own provider OAuth credentials managed by Composio.
-- Jian does not proxy or store provider access tokens.
-- No separate Jian connector is added for every app in Composio's catalog.
-- No background triggers, webhooks, or action approval UI beyond the existing tool semantics.
+- Endpoint: `https://connect.composio.dev/mcp`.
+- Transport and authorization: Streamable HTTP with OAuth Dynamic Client Registration.
+- The Composio Connect MCP exposes seven meta-tools for searching toolkits, reading schemas,
+  executing app actions, managing OAuth connections, waiting for authorization, and remote bulk
+  processing.
+- The owner authorizes individual apps on demand through Composio. That access persists across
+  runs according to Composio's account connection.
 
 ## Architecture
 
-Implement `jian-plugin-composio` as a native Rust plugin registered by `jian-server-bin`. The
-owner connects one Composio project API key. The plugin creates a Composio Tool Router session for
-the installation's stable owner identity, reads its hosted MCP endpoint and headers, and uses
-Jian's host HTTP API for MCP initialization, tool listing, and tool calls. The session's exposed
-tools are the source of truth for the runtime catalog; schemas and names are not hard-coded.
+Use the generic MCP transport and OAuth implementation from `jian-plugin-mcp`, with a fixed
+`composio` profile. The profile has a fixed HTTPS URL, browser sign-in, a Composio-specific skill,
+and the seven documented tool names for the detail page. Actual runtime tool names, schemas,
+annotations, and calls come from Composio's live MCP catalog.
 
-## Account and security model
+The profile accepts no user-provided URL, headers, or API key. OAuth tokens are held in Jian's
+vault by the generic MCP plugin. The generic MCP profile remains available for other servers.
 
-- One Composio account per Jian installation, named by the owner. Recreating the account after
-  disconnect starts a fresh Composio identity; the owner can reconnect providers in Composio.
-- The Composio API key is a vault secret. Account config contains only the stable generated
-  Composio user identifier and non-secret session configuration.
-- Session identity must not depend on an agent ID, so all workspace agents share the same
-  Composio connected accounts, subject to Jian's existing per-agent plugin/tool disable settings.
-- The session URL returned by Composio is accepted only on an allowlisted Composio HTTPS origin;
-  validate redirects before sending the project API key.
-- Do not log request headers, session URLs containing credentials, raw auth responses, or provider
-  tool outputs that contain secrets beyond normal tool response handling.
-- HTTPS only; use the host's outbound HTTP policy.
+## UI
 
-## Behavior
+- Keep Composio in the official plugin catalog and its Automation category.
+- Show its endpoint and OAuth mode under `MCPs`, not `Applications`.
+- Show actionable Composio request examples and its Composio Connect skill.
+- Marketplace plugins continue to show their declared servers under `MCPs`.
+- A previous Project API Key connection is a legacy account. Do not attempt to reuse it as an
+  OAuth MCP account; let the owner connect with OAuth and disconnect the legacy account.
 
-- Connecting validates the Composio key by creating a session and discovering its MCP tools before
-  saving the account.
-- `prepare` refreshes a stale catalog and marks a failed account unavailable for that run with a
-  redacted, actionable diagnostic.
-- Tool names, schemas, descriptions, and read-only status are adapted from Composio's session
-  catalog. Unknown or malformed schemas are omitted rather than exposed unsafely.
-- Tool calls use the same hosted session and return the provider's structured result as bounded
-  JSON/text. Errors contain no credentials.
-- Session/catalog state is keyed by Jian account ID; concurrent refreshes for one account share a
-  single refresh operation.
+## Safety and failure behavior
 
-## Open implementation calls
-
-- Use Composio's hosted MCP session API directly over Jian HTTP; do not add a Composio SDK or
-  external executable.
-- Generate a cryptographically random opaque user identity when the Composio account is created;
-  retain it when the API key is edited. Do not send a raw Jian tenant or agent identifier to
-  Composio. A disconnect/recreate starts a fresh identity.
-- A session exposing an unexpectedly large tool catalog must be paged/bounded instead of making
-  the plugin unavailable.
-
-## Success criteria
-
-- An owner can connect a Composio key and sees available Composio tools in a run.
-- A tool call reaches only the session belonging to that Jian account.
-- Reconnects and simultaneous runs do not mix sessions or leak credentials.
-- Composio downtime or malformed tools does not prevent the rest of the agent run.
+- Only the fixed Composio endpoint is used when a new Composio connection starts.
+- Tool schemas are obtained from the live MCP catalog; the static detail-page descriptions are
+  display metadata only.
+- Keep OAuth tokens in the existing MCP vault path. Never log tokens, authorization URLs, or
+  provider data.
+- Use Composio's schemas before executing actions, wait for the owner to authorize apps, and check
+  the result before repeating an ambiguous write.
 
 ## References
 
-- [Composio Sessions via MCP](https://docs.composio.dev/docs/sessions-via-mcp)
-- [Composio session overview](https://docs.composio.dev/docs/sessions)
-- [Composio API authentication](https://docs.composio.dev/reference/authenticating-to-composio)
+- [Composio Connect](https://docs.composio.dev/docs/composio-connect)
+- [Available Composio MCP tools](https://docs.composio.dev/docs/composio-connect)

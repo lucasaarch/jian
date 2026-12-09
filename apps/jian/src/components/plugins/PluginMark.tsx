@@ -88,12 +88,19 @@ export function PluginMark({
     }
   })();
   const logo = officialPluginLogos.get(id);
+  const fullBleed = logo?.fullBleed === true;
   const CategoryIcon = categoryIcon(category ?? undefined);
+  const tileClass = compact
+    ? `size-4 ${fullBleed ? 'overflow-hidden rounded-sm' : ''}`
+    : large
+      ? `size-12 rounded-2xl border border-glass-edge ${opaque ? 'bg-surface' : 'bg-ink/5'} text-ink ${fullBleed ? 'overflow-hidden' : ''}`
+      : fullBleed
+        ? 'size-8 overflow-hidden rounded-lg border border-glass-edge bg-ink/5 text-ink'
+        : opaque
+          ? 'size-7 rounded-lg border border-glass-edge bg-surface text-ink'
+          : 'size-8 rounded-lg border border-glass-edge bg-ink/5 text-ink';
   return (
-    <span
-      aria-hidden="true"
-      className={`flex shrink-0 items-center justify-center ${compact ? 'size-4' : large ? `size-12 rounded-2xl border border-glass-edge ${opaque ? 'bg-surface' : 'bg-ink/5'} text-ink` : opaque ? 'size-7 rounded-lg border border-glass-edge bg-surface text-ink' : 'size-8 rounded-lg border border-glass-edge bg-ink/5 text-ink'}`}
-    >
+    <span aria-hidden="true" className={`flex shrink-0 items-center justify-center ${tileClass}`}>
       {icon && icon !== failedIcon ? (
         <img
           src={icon}
@@ -112,7 +119,13 @@ export function PluginMark({
           }}
         />
       ) : logo ? (
-        <img src={logo.src} width={size} height={size} alt="" className="object-contain" />
+        <img
+          src={logo.src}
+          width={size}
+          height={size}
+          alt=""
+          className={`${fullBleed ? 'size-full object-cover' : 'object-contain'} ${logo.invertOnDark ? 'dark:invert' : ''}`}
+        />
       ) : (
         <CategoryIcon size={size} strokeWidth={1.75} />
       )}

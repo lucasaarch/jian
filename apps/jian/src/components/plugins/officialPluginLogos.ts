@@ -24,7 +24,10 @@ import vercel from '../../assets/plugin-logos/vercel.svg';
 import x from '../../assets/plugin-logos/x.svg';
 
 /** Asset URLs from the desktop bundle, keyed by the plugin IDs defined in the gateway. */
-export const officialPluginLogos = new Map<string, { src: string; monochrome?: true }>([
+export const officialPluginLogos = new Map<
+  string,
+  { src: string; monochrome?: true; fullBleed?: true; invertOnDark?: true }
+>([
   ['atlassian', { src: atlassian }],
   ['canva', { src: canva }],
   ['clickup', { src: clickup }],
@@ -32,11 +35,11 @@ export const officialPluginLogos = new Map<string, { src: string; monochrome?: t
   ['elevenlabs', { src: elevenlabs, monochrome: true }],
   ['figma', { src: figma }],
   ['github', { src: github, monochrome: true }],
-  ['heygen', { src: heygen }],
-  ['higgsfield', { src: higgsfield }],
+  ['heygen', { src: heygen, invertOnDark: true }],
+  ['higgsfield', { src: higgsfield, fullBleed: true }],
   ['hostinger-mail', { src: hostingerMail, monochrome: true }],
-  ['icloud-calendar', { src: icloudCalendar }],
-  ['icloud-mail', { src: icloudMail }],
+  ['icloud-calendar', { src: icloudCalendar, fullBleed: true }],
+  ['icloud-mail', { src: icloudMail, fullBleed: true }],
   ['linear', { src: linear, monochrome: true }],
   ['mcp', { src: mcp, monochrome: true }],
   ['notion', { src: notion }],

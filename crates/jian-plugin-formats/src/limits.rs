@@ -2,7 +2,7 @@
 //! before it serves a bundle, the gateway again when it receives one.
 
 use crate::FormatError;
-use crate::bundle::Bundle;
+use crate::bundle::{Bundle, MAX_EXAMPLE_CHARS, MAX_EXAMPLES};
 use crate::marketplace::Marketplace;
 use crate::paths::inside;
 use crate::servers::is_https;
@@ -49,6 +49,17 @@ fn is_name(name: &str) -> bool {
 /// stay in their skill, https servers, and a `hash` that matches.
 pub fn validate(bundle: &Bundle, limits: &Limits) -> Result<(), FormatError> {
     let too_large = |what: String, limit| FormatError::TooLarge { what, limit };
+    if bundle.display.examples.len() > MAX_EXAMPLES {
+        return Err(too_large("the plugin's examples".into(), MAX_EXAMPLES));
+    }
+    if bundle
+        .display
+        .examples
+        .iter()
+        .any(|prompt| prompt.chars().count() > MAX_EXAMPLE_CHARS)
+    {
+        return Err(too_large("a plugin example".into(), MAX_EXAMPLE_CHARS));
+    }
     let files = bundle.skills.iter().flat_map(|skill| {
         skill
             .files

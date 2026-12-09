@@ -46,6 +46,11 @@ const preview: PluginPreview = {
       author: null,
       homepage: null,
       version: null,
+      examples: [
+        'Find recent research about passkeys and summarize the strongest sources.',
+        'Compare two sources about browser privacy and link to both.',
+        'Search for the latest guidance on secure account recovery.',
+      ],
     },
     skills: [
       {
