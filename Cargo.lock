@@ -2687,7 +2687,7 @@ dependencies = [
 
 [[package]]
 name = "jian-app"
-version = "0.1.0-rc.5"
+version = "0.1.0-rc.6"
 dependencies = [
  "axum",
  "base64 0.23.1",
@@ -2726,7 +2726,7 @@ dependencies = [
 
 [[package]]
 name = "jian-browser"
-version = "0.1.0-rc.5"
+version = "0.1.0-rc.6"
 dependencies = [
  "base64 0.23.1",
  "futures-util",
@@ -2746,7 +2746,7 @@ dependencies = [
 
 [[package]]
 name = "jian-channel-api"
-version = "0.1.0-rc.5"
+version = "0.1.0-rc.6"
 dependencies = [
  "futures-util",
  "jian-channel-api",
@@ -2759,7 +2759,7 @@ dependencies = [
 
 [[package]]
 name = "jian-channel-discord"
-version = "0.1.0-rc.5"
+version = "0.1.0-rc.6"
 dependencies = [
  "axum",
  "futures-util",
@@ -2778,7 +2778,7 @@ dependencies = [
 
 [[package]]
 name = "jian-channel-slack"
-version = "0.1.0-rc.5"
+version = "0.1.0-rc.6"
 dependencies = [
  "axum",
  "base64 0.23.1",
@@ -2803,7 +2803,7 @@ dependencies = [
 
 [[package]]
 name = "jian-channel-telegram"
-version = "0.1.0-rc.5"
+version = "0.1.0-rc.6"
 dependencies = [
  "axum",
  "futures-util",
@@ -2820,7 +2820,7 @@ dependencies = [
 
 [[package]]
 name = "jian-channel-whatsapp"
-version = "0.1.0-rc.5"
+version = "0.1.0-rc.6"
 dependencies = [
  "futures-util",
  "jian-channel-api",
@@ -2834,7 +2834,7 @@ dependencies = [
 
 [[package]]
 name = "jian-computer-use"
-version = "0.1.0-rc.5"
+version = "0.1.0-rc.6"
 dependencies = [
  "base64 0.23.1",
  "block2",
@@ -2857,14 +2857,14 @@ dependencies = [
 
 [[package]]
 name = "jian-core"
-version = "0.1.0-rc.5"
+version = "0.1.0-rc.6"
 dependencies = [
  "jiff 1.0.3",
 ]
 
 [[package]]
 name = "jian-exec"
-version = "0.1.0-rc.5"
+version = "0.1.0-rc.6"
 dependencies = [
  "futures-util",
  "jian-core",
@@ -2878,7 +2878,7 @@ dependencies = [
 
 [[package]]
 name = "jian-llm"
-version = "0.1.0-rc.5"
+version = "0.1.0-rc.6"
 dependencies = [
  "axum",
  "base64 0.23.1",
@@ -2898,7 +2898,7 @@ dependencies = [
 
 [[package]]
 name = "jian-plugin-api"
-version = "0.1.0-rc.5"
+version = "0.1.0-rc.6"
 dependencies = [
  "futures-util",
  "serde_json",
@@ -2909,7 +2909,7 @@ dependencies = [
 
 [[package]]
 name = "jian-plugin-atlassian"
-version = "0.1.0-rc.5"
+version = "0.1.0-rc.6"
 dependencies = [
  "futures-util",
  "jian-plugin-api",
@@ -2919,7 +2919,7 @@ dependencies = [
 
 [[package]]
 name = "jian-plugin-canva"
-version = "0.1.0-rc.5"
+version = "0.1.0-rc.6"
 dependencies = [
  "base64 0.23.1",
  "futures-util",
@@ -2936,7 +2936,7 @@ dependencies = [
 
 [[package]]
 name = "jian-plugin-clickup"
-version = "0.1.0-rc.5"
+version = "0.1.0-rc.6"
 dependencies = [
  "base64 0.23.1",
  "futures-util",
@@ -2953,7 +2953,7 @@ dependencies = [
 
 [[package]]
 name = "jian-plugin-composio"
-version = "0.1.0-rc.5"
+version = "0.1.0-rc.6"
 dependencies = [
  "futures-util",
  "getrandom 0.3.4",
@@ -2970,7 +2970,7 @@ dependencies = [
 
 [[package]]
 name = "jian-plugin-echo"
-version = "0.1.0-rc.5"
+version = "0.1.0-rc.6"
 dependencies = [
  "futures-util",
  "jian-plugin-api",
@@ -2980,7 +2980,7 @@ dependencies = [
 
 [[package]]
 name = "jian-plugin-elevenlabs"
-version = "0.1.0-rc.5"
+version = "0.1.0-rc.6"
 dependencies = [
  "base64 0.23.1",
  "futures-util",
@@ -2991,7 +2991,7 @@ dependencies = [
 
 [[package]]
 name = "jian-plugin-figma"
-version = "0.1.0-rc.5"
+version = "0.1.0-rc.6"
 dependencies = [
  "futures-util",
  "jian-plugin-api",
@@ -3002,7 +3002,7 @@ dependencies = [
 
 [[package]]
 name = "jian-plugin-formats"
-version = "0.1.0-rc.5"
+version = "0.1.0-rc.6"
 dependencies = [
  "base64 0.23.1",
  "serde",
@@ -3013,7 +3013,7 @@ dependencies = [
 
 [[package]]
 name = "jian-plugin-github"
-version = "0.1.0-rc.5"
+version = "0.1.0-rc.6"
 dependencies = [
  "axum",
  "base64 0.23.1",
@@ -3036,7 +3036,7 @@ dependencies = [
 
 [[package]]
 name = "jian-plugin-heygen"
-version = "0.1.0-rc.5"
+version = "0.1.0-rc.6"
 dependencies = [
  "futures-util",
  "jian-plugin-api",
@@ -3046,7 +3046,7 @@ dependencies = [
 
 [[package]]
 name = "jian-plugin-higgsfield"
-version = "0.1.0-rc.5"
+version = "0.1.0-rc.6"
 dependencies = [
  "futures-util",
  "getrandom 0.3.4",
@@ -3057,7 +3057,7 @@ dependencies = [
 
 [[package]]
 name = "jian-plugin-hostinger-mail"
-version = "0.1.0-rc.5"
+version = "0.1.0-rc.6"
 dependencies = [
  "futures-util",
  "jian-plugin-api",
@@ -3067,7 +3067,7 @@ dependencies = [
 
 [[package]]
 name = "jian-plugin-icloud-calendar"
-version = "0.1.0-rc.5"
+version = "0.1.0-rc.6"
 dependencies = [
  "base64 0.23.1",
  "futures-util",
@@ -3080,7 +3080,7 @@ dependencies = [
 
 [[package]]
 name = "jian-plugin-icloud-mail"
-version = "0.1.0-rc.5"
+version = "0.1.0-rc.6"
 dependencies = [
  "base64 0.23.1",
  "futures-util",
@@ -3092,7 +3092,7 @@ dependencies = [
 
 [[package]]
 name = "jian-plugin-linear"
-version = "0.1.0-rc.5"
+version = "0.1.0-rc.6"
 dependencies = [
  "axum",
  "base64 0.23.1",
@@ -3116,7 +3116,7 @@ dependencies = [
 
 [[package]]
 name = "jian-plugin-mcp"
-version = "0.1.0-rc.5"
+version = "0.1.0-rc.6"
 dependencies = [
  "axum",
  "base64 0.23.1",
@@ -3137,7 +3137,7 @@ dependencies = [
 
 [[package]]
 name = "jian-plugin-notion"
-version = "0.1.0-rc.5"
+version = "0.1.0-rc.6"
 dependencies = [
  "futures-util",
  "jian-plugin-api",
@@ -3147,7 +3147,7 @@ dependencies = [
 
 [[package]]
 name = "jian-plugin-outlook-calendar"
-version = "0.1.0-rc.5"
+version = "0.1.0-rc.6"
 dependencies = [
  "base64 0.23.1",
  "futures-util",
@@ -3164,7 +3164,7 @@ dependencies = [
 
 [[package]]
 name = "jian-plugin-outlook-email"
-version = "0.1.0-rc.5"
+version = "0.1.0-rc.6"
 dependencies = [
  "base64 0.23.1",
  "futures-util",
@@ -3181,7 +3181,7 @@ dependencies = [
 
 [[package]]
 name = "jian-plugin-railway"
-version = "0.1.0-rc.5"
+version = "0.1.0-rc.6"
 dependencies = [
  "futures-util",
  "jian-plugin-api",
@@ -3191,7 +3191,7 @@ dependencies = [
 
 [[package]]
 name = "jian-plugin-shopify"
-version = "0.1.0-rc.5"
+version = "0.1.0-rc.6"
 dependencies = [
  "futures-util",
  "jian-plugin-api",
@@ -3201,7 +3201,7 @@ dependencies = [
 
 [[package]]
 name = "jian-plugin-slack"
-version = "0.1.0-rc.5"
+version = "0.1.0-rc.6"
 dependencies = [
  "futures-util",
  "jian-plugin-api",
@@ -3211,7 +3211,7 @@ dependencies = [
 
 [[package]]
 name = "jian-plugin-superpowers"
-version = "0.1.0-rc.5"
+version = "0.1.0-rc.6"
 dependencies = [
  "futures-util",
  "jian-plugin-api",
@@ -3220,7 +3220,7 @@ dependencies = [
 
 [[package]]
 name = "jian-plugin-teams"
-version = "0.1.0-rc.5"
+version = "0.1.0-rc.6"
 dependencies = [
  "futures-util",
  "jian-plugin-api",
@@ -3231,7 +3231,7 @@ dependencies = [
 
 [[package]]
 name = "jian-plugin-vercel"
-version = "0.1.0-rc.5"
+version = "0.1.0-rc.6"
 dependencies = [
  "futures-util",
  "jian-plugin-api",
@@ -3241,7 +3241,7 @@ dependencies = [
 
 [[package]]
 name = "jian-plugin-x"
-version = "0.1.0-rc.5"
+version = "0.1.0-rc.6"
 dependencies = [
  "futures-util",
  "jian-plugin-api",
@@ -3250,7 +3250,7 @@ dependencies = [
 
 [[package]]
 name = "jian-protocol"
-version = "0.1.0-rc.5"
+version = "0.1.0-rc.6"
 dependencies = [
  "base64 0.23.1",
  "serde",
@@ -3260,7 +3260,7 @@ dependencies = [
 
 [[package]]
 name = "jian-relay"
-version = "0.1.0-rc.5"
+version = "0.1.0-rc.6"
 dependencies = [
  "axum",
  "base64 0.23.1",
@@ -3286,7 +3286,7 @@ dependencies = [
 
 [[package]]
 name = "jian-relay-bin"
-version = "0.1.0-rc.5"
+version = "0.1.0-rc.6"
 dependencies = [
  "anyhow",
  "axum",
@@ -3312,7 +3312,7 @@ dependencies = [
 
 [[package]]
 name = "jian-remote"
-version = "0.1.0-rc.5"
+version = "0.1.0-rc.6"
 dependencies = [
  "base64 0.23.1",
  "futures-util",
@@ -3338,7 +3338,7 @@ dependencies = [
 
 [[package]]
 name = "jian-remote-bin"
-version = "0.1.0-rc.5"
+version = "0.1.0-rc.6"
 dependencies = [
  "anyhow",
  "clap",
@@ -3355,7 +3355,7 @@ dependencies = [
 
 [[package]]
 name = "jian-runtime"
-version = "0.1.0-rc.5"
+version = "0.1.0-rc.6"
 dependencies = [
  "futures-util",
  "jian-core",
@@ -3375,7 +3375,7 @@ dependencies = [
 
 [[package]]
 name = "jian-server"
-version = "0.1.0-rc.5"
+version = "0.1.0-rc.6"
 dependencies = [
  "axum",
  "base64 0.23.1",
@@ -3417,7 +3417,7 @@ dependencies = [
 
 [[package]]
 name = "jian-server-bin"
-version = "0.1.0-rc.5"
+version = "0.1.0-rc.6"
 dependencies = [
  "anyhow",
  "axum",
@@ -3484,7 +3484,7 @@ dependencies = [
 
 [[package]]
 name = "jian-skills"
-version = "0.1.0-rc.5"
+version = "0.1.0-rc.6"
 dependencies = [
  "axum",
  "jian-core",
@@ -3500,7 +3500,7 @@ dependencies = [
 
 [[package]]
 name = "jian-store"
-version = "0.1.0-rc.5"
+version = "0.1.0-rc.6"
 dependencies = [
  "aes-gcm",
  "base64 0.23.1",
@@ -3522,7 +3522,7 @@ dependencies = [
 
 [[package]]
 name = "jian-testkit"
-version = "0.1.0-rc.5"
+version = "0.1.0-rc.6"
 dependencies = [
  "futures-util",
  "jian-core",
@@ -3538,7 +3538,7 @@ dependencies = [
 
 [[package]]
 name = "jian-webview"
-version = "0.1.0-rc.5"
+version = "0.1.0-rc.6"
 dependencies = [
  "base64 0.23.1",
  "block2",
