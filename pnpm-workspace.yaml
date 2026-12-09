@@ -2,6 +2,8 @@ packages:
   - 'apps/*'
   - 'packages/*'
 allowBuilds:
+  # Restores the PostgreSQL binary symlinks used by the local embedded server.
+  '@embedded-postgres/darwin-arm64': true
   baileys: false
   # Downloads the Electron binary the desktop app runs on.
   electron: true
