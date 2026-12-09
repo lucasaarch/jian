@@ -203,8 +203,8 @@ fn parse_config(v: &Value) -> Result<Config, Err> {
 fn valid_email(s: &str) -> bool {
     s.len() <= 254 && s.contains('@') && !s.chars().any(char::is_whitespace)
 }
-fn connect_error(text: &str) -> PluginError {
-    PluginError::Host(HostError::Refused(text.to_owned()))
+fn connect_error(text: impl Into<String>) -> PluginError {
+    PluginError::Host(HostError::Refused(text.into()))
 }
 fn parse_icloud(s: &str) -> Result<Url, Err> {
     let u = Url::parse(s).map_err(|_| Err::Input("The iCloud URL is invalid."))?;
@@ -252,14 +252,29 @@ where
         ),
     )
     .await
-    .map_err(|_| connect_error("iCloud could not verify these credentials or discover CalDAV."))?;
+    .map_err(|error| {
+        connect_error(format!(
+                "The CalDAV principal-discovery request to caldav.icloud.com could not be completed: {error}"
+        ))
+    })?;
     if first.status != 207 {
-        return Err(connect_error(
-            "iCloud could not verify these credentials or discover CalDAV.",
+        return Err(discovery_response_error(
+            "principal discovery (current-user-principal)",
+            &first,
         ));
     }
     let principal = propfind_value(&first.body, "current-user-principal")
-        .ok_or_else(|| connect_error("iCloud did not return a CalDAV principal."))?;
+        .map_err(|error| {
+            connect_error(format!(
+                "The CalDAV principal-discovery response could not be parsed: {error}"
+            ))
+        })?
+        .ok_or_else(|| {
+            connect_error(format!(
+                "CalDAV principal discovery returned HTTP 207 but did not include current-user-principal ({} response bytes).",
+                first.body.len()
+            ))
+        })?;
     let principal = resolve(DISCOVERY, &principal)
         .map_err(|_| connect_error("iCloud returned an invalid CalDAV principal URL."))?;
     let second = request_follow(
@@ -272,18 +287,68 @@ where
         ),
     )
     .await
-    .map_err(|_| connect_error("iCloud did not return a calendar home."))?;
+    .map_err(|error| {
+        connect_error(format!(
+            "The CalDAV calendar-home discovery request to the returned principal could not be completed: {error}"
+        ))
+    })?;
     if second.status != 207 {
-        return Err(connect_error("iCloud did not return a calendar home."));
+        return Err(discovery_response_error(
+            "calendar-home discovery (calendar-home-set)",
+            &second,
+        ));
     }
     let home = propfind_value(&second.body, "calendar-home-set")
-        .ok_or_else(|| connect_error("iCloud did not return a calendar home."))?;
+        .map_err(|error| {
+            connect_error(format!(
+                "The CalDAV calendar-home response could not be parsed: {error}"
+            ))
+        })?
+        .ok_or_else(|| {
+            connect_error(format!(
+                "CalDAV calendar-home discovery returned HTTP 207 but did not include calendar-home-set ({} response bytes).",
+                second.body.len()
+            ))
+        })?;
     let home = resolve(principal.as_str(), &home)
         .map_err(|_| connect_error("iCloud returned an invalid calendar home URL."))?;
     Ok(Discovery {
         principal: principal.to_string(),
         home: home.to_string(),
     })
+}
+fn discovery_response_error(step: &str, response: &jian_plugin_api::HttpResponse) -> PluginError {
+    let mut message = format!(
+        "iCloud CalDAV {step} returned HTTP {} (expected 207 Multi-Status).",
+        response.status
+    );
+    match response.status {
+        401 => message.push_str(
+            " The server rejected the Authorization header; check the Apple Account email and app-specific password.",
+        ),
+        403 => message.push_str(" The server refused access to this CalDAV resource."),
+        404 => message.push_str(" The CalDAV resource was not found."),
+        405 => message.push_str(" The CalDAV server refused the PROPFIND method."),
+        500..=599 => message.push_str(" The CalDAV server reported an internal error."),
+        _ => {}
+    }
+    if let Some(content_type) = header(response, "content-type") {
+        let value: String = content_type
+            .chars()
+            .filter(|character| !character.is_control())
+            .take(120)
+            .collect();
+        message.push_str(&format!(" Response content type: {value}."));
+    }
+    if let Some(challenge) = header(response, "www-authenticate") {
+        let value: String = challenge
+            .chars()
+            .filter(|character| !character.is_control())
+            .take(160)
+            .collect();
+        message.push_str(&format!(" Authentication challenge: {value}."));
+    }
+    connect_error(message)
 }
 fn resolve(base: &str, href: &str) -> Result<Url, Err> {
     let b = Url::parse(base).map_err(|_| Err::UntrustedUrl)?;
@@ -323,11 +388,10 @@ fn propfind(property: &str) -> Vec<u8> {
 fn calendar_list_propfind() -> Vec<u8> {
     br#"<?xml version="1.0"?><d:propfind xmlns:d="DAV:" xmlns:c="urn:ietf:params:xml:ns:caldav"><d:prop><d:displayname/><d:resourcetype/></d:prop></d:propfind>"#.to_vec()
 }
-fn propfind_value(xml: &[u8], property: &str) -> Option<String> {
-    records(xml)
-        .ok()?
+fn propfind_value(xml: &[u8], property: &str) -> Result<Option<String>, Err> {
+    Ok(records(xml)?
         .into_iter()
-        .find_map(|r| r.fields.get(property).cloned())
+        .find_map(|r| r.fields.get(property).cloned()))
 }
 
 #[derive(Default)]
