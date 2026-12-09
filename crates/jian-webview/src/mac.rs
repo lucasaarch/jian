@@ -80,6 +80,9 @@ const SIZE: NSSize = NSSize {
 
 /// How long a page that was closed has to end by itself.
 const CLOSES: Duration = Duration::from_millis(500);
+/// A target-blank click can ask `WebKit` for its tab on a later main-thread turn. Give it time to do
+/// so, but don't leave the action waiting if `WebKit` declines to create the window.
+const NEW_WINDOW: Duration = Duration::from_secs(5);
 
 thread_local! {
     /// Only the main thread's has anything in these. What the gateway has open.
@@ -368,6 +371,10 @@ struct Waiting {
     told: RefCell<Vec<String>>,
     /// What it opened meanwhile.
     opened: RefCell<Option<Rc<Page>>>,
+    /// Whether the last action asked `WebKit` to open a target-blank link.
+    expects_window: Cell<bool>,
+    /// A run waiting for the window its last target-blank click requested.
+    pending_follow: RefCell<Option<(u64, Reply<()>)>>,
 }
 
 impl Waiting {
@@ -420,16 +427,16 @@ define_class!(
             answer: &block2::DynBlock<dyn Fn(WKNavigationActionPolicy)>,
         ) {
             // SAFETY: the action is WebKit's, alive for this call and on this thread.
-            let (url, main, aside) = unsafe {
+            let (url, main, aside, opens_window) = unsafe {
+                let target = action.targetFrame();
+                let link = action.navigationType() == WKNavigationType::LinkActivated;
                 (
                     action.request().URL().and_then(|url| url.absoluteString()),
-                    action
-                        .targetFrame()
-                        .is_some_and(|frame| frame.isMainFrame()),
-                    action.navigationType() == WKNavigationType::LinkActivated
-                        && action
-                            .modifierFlags()
-                            .contains(NSEventModifierFlags::Command),
+                    target.as_ref().is_some_and(|frame| frame.isMainFrame()),
+                    link && action
+                        .modifierFlags()
+                        .contains(NSEventModifierFlags::Command),
+                    target.is_none() && link,
                 )
             };
             let url = url.map_or_else(String::new, |url| url.to_string());
@@ -451,6 +458,9 @@ define_class!(
                 tabs::behind(&name, &url);
                 answer.call((WKNavigationActionPolicy::Cancel,));
                 return;
+            }
+            if allowed && opens_window && !aside && self.ivars().acting.get() {
+                self.ivars().expects_window.set(true);
             }
             if !allowed && main {
                 self.ivars().refused.set(Some(ONLY_WEB));
@@ -570,7 +580,12 @@ define_class!(
                 let page = tabs::beside(MainThreadMarker::from(self), &name, id, how);
                 let view = page.view();
                 if self.ivars().acting.get() {
-                    self.ivars().opened.replace(Some(page));
+                    let waiting = self.ivars();
+                    waiting.opened.replace(Some(page));
+                    let pending = waiting.pending_follow.borrow_mut().take();
+                    if let Some((id, reply)) = pending {
+                        follow(id, reply);
+                    }
                 }
                 view
             })
@@ -1131,10 +1146,12 @@ pub fn follow(id: u64, reply: Reply<()>) {
     let Some((page, reply)) = page(id, reply) else {
         return;
     };
-    if let Some(opened) = page.delegate.ivars().opened.take() {
+    let waiting = page.delegate.ivars();
+    if let Some(opened) = waiting.opened.take() {
+        waiting.expects_window.set(false);
         let to = opened.delegate.ivars();
-        to.acting.set(page.delegate.ivars().acting.take());
-        if let (Some((name, from)), Some((_, to))) = (page.delegate.ivars().tab(), to.tab()) {
+        to.acting.set(waiting.acting.take());
+        if let (Some((name, from)), Some((_, to))) = (waiting.tab(), to.tab()) {
             tabs::moved(&name, from, to);
         }
         // What was awake of the one is of the other: each is let go of by the number.
@@ -1143,6 +1160,20 @@ pub fn follow(id: u64, reply: Reply<()>) {
         page.settle();
         opened.settle();
         PAGES.with_borrow_mut(|pages| pages.insert(id, opened));
+    } else if waiting.expects_window.replace(false) {
+        waiting.pending_follow.replace(Some((id, reply)));
+        let later = DispatchTime::try_from(NEW_WINDOW).unwrap_or(DispatchTime::NOW);
+        let _ = DispatchQueue::main().after(later, move || {
+            let pending = PAGES.with_borrow(|pages| {
+                pages
+                    .get(&id)
+                    .and_then(|page| page.delegate.ivars().pending_follow.borrow_mut().take())
+            });
+            if let Some((_, reply)) = pending {
+                let _ = reply.send(Ok(()));
+            }
+        });
+        return;
     }
     let _ = reply.send(Ok(()));
 }
@@ -1152,7 +1183,9 @@ pub fn rest(id: u64, reply: Reply<Option<String>>) {
     if let Some((page, reply)) = page(id, reply) {
         let waiting = page.delegate.ivars();
         waiting.acting.set(false);
+        waiting.expects_window.set(false);
         waiting.opened.take();
+        waiting.pending_follow.take();
         let of = Rc::downgrade(&page);
         let of = dispatch2::MainThreadBound::new(of, MainThreadMarker::from(&*page.delegate));
         page.pointer.rests(move |turn| {
