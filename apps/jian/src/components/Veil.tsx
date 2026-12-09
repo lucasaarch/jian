@@ -14,7 +14,7 @@ export function Veil({ edge, className = '' }: { edge: 'top' | 'bottom'; classNa
   const way = `to ${edge}`;
   const tint = TINT.map(
     (share, at) =>
-      `color-mix(in srgb, var(--veil, var(--canvas)) ${share}%, transparent) ${(at * 100) / (TINT.length - 1)}%`,
+      `color-mix(in srgb, var(--veil, var(--surface, var(--canvas))) ${share}%, transparent) ${(at * 100) / (TINT.length - 1)}%`,
   );
 
   return (

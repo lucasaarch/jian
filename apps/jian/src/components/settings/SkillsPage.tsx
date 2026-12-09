@@ -1,10 +1,16 @@
-import type { PluginSkillSummary, SkillSummary } from '@jian/protocol';
+import type { SkillSummary } from '@jian/protocol';
 import { Download, Pencil, Plus, RefreshCw, Trash2 } from 'lucide-react';
 import { useState } from 'react';
 import { toast } from 'sonner';
 import { messageOf } from '../../hooks/threadKeys';
+import { usePlugins } from '../../hooks/usePlugins';
 import { usePluginSkill, useSkill, useSkillActions, useSkills } from '../../hooks/useSkills';
-import { pluginSkillFromPlace, pluginSkillPlace } from '../../lib/places';
+import {
+  officialPluginSkillFromPlace,
+  officialPluginSkillPlace,
+  pluginSkillFromPlace,
+  pluginSkillPlace,
+} from '../../lib/places';
 import { fromGit } from '../../lib/skills';
 import { ActionMenu } from '../ActionMenu';
 import { CatalogRow, CatalogRows, CatalogSkeleton } from '../CatalogRows';
@@ -28,13 +34,19 @@ export function SkillsPage({
   onOpenSkill: (name: string | null) => void;
 }) {
   const { data, error, isPending, refetch } = useSkills(gatewayUrl);
+  const { plugins, accounts } = usePlugins(gatewayUrl);
   const { create, update, bring, remove, flip } = useSkillActions(gatewayUrl);
   const [query, setQuery] = useState('');
   // The skill stays while its dialog leaves, so the words in it do too.
   const [chosen, setChosen] = useState<string | null>(null);
   const [asking, setAsking] = useState<'write' | 'import' | 'remove' | null>(null);
   const pluginSkill = pluginSkillFromPlace(skillName);
-  const read = useSkill(gatewayUrl, pluginSkill ? null : (skillName ?? chosen));
+  const officialPlace = officialPluginSkillFromPlace(skillName);
+  const officialPlugin = officialPlace
+    ? plugins.data?.items.find(({ id }) => id === officialPlace.pluginId)
+    : undefined;
+  const officialSkill = officialPlugin?.skills.find(({ name }) => name === officialPlace?.name);
+  const read = useSkill(gatewayUrl, pluginSkill || officialPlace ? null : (skillName ?? chosen));
   const plugin = usePluginSkill(gatewayUrl, pluginSkill);
   const detail = pluginSkill ? plugin : read;
   const ask = (name: string | null, what: 'write' | 'remove') => {
@@ -50,12 +62,44 @@ export function SkillsPage({
   const shown = (data?.items ?? []).filter(({ name, description }) => matches(name, description));
   const own = shown.filter(({ origin }) => origin.kind !== 'builtin');
   const builtin = shown.filter(({ origin }) => origin.kind === 'builtin');
-  const installed = new Map<string, PluginSkillSummary[]>();
+  type ListedPluginSkill = {
+    key: string;
+    name: string;
+    openLabel: string;
+    description: string;
+    byline: string;
+    place: string;
+  };
+  const installed = new Map<string, ListedPluginSkill[]>();
   for (const skill of data?.pluginSkills ?? []) {
     if (!matches(skill.name, skill.description, skill.plugin)) continue;
     const group = installed.get(skill.plugin);
-    if (group) group.push(skill);
-    else installed.set(skill.plugin, [skill]);
+    const listed: ListedPluginSkill = {
+      key: pluginSkillPlace(skill.installId, skill.name),
+      name: skill.name,
+      openLabel: `${skill.name} from ${skill.plugin}`,
+      description: skill.description || 'No description',
+      byline: 'Plugin skill',
+      place: pluginSkillPlace(skill.installId, skill.name),
+    };
+    if (group) group.push(listed);
+    else installed.set(skill.plugin, [listed]);
+  }
+  for (const pluginView of plugins.data?.items ?? []) {
+    if (!accounts.data?.some((account) => account.plugin === pluginView.id)) continue;
+    for (const skill of pluginView.skills) {
+      if (!matches(skill.name, skill.displayName, skill.description, pluginView.name)) continue;
+      const group = installed.get(pluginView.name) ?? [];
+      group.push({
+        key: officialPluginSkillPlace(pluginView.id, skill.name),
+        name: skill.displayName,
+        openLabel: `${skill.displayName} from ${pluginView.name}`,
+        description: skill.description,
+        byline: 'Official plugin skill',
+        place: officialPluginSkillPlace(pluginView.id, skill.name),
+      });
+      installed.set(pluginView.name, group);
+    }
   }
 
   const row = (skill: SkillSummary) => {
@@ -143,18 +187,18 @@ export function SkillsPage({
             <CatalogRows key={name} label={name}>
               {skills.map((skill) => (
                 <CatalogRow
-                  key={pluginSkillPlace(skill.installId, skill.name)}
+                  key={skill.key}
                   name={skill.name}
-                  openLabel={`${skill.name} from ${skill.plugin}`}
+                  openLabel={skill.openLabel}
                   icon={<SkillMark />}
-                  description={skill.description || 'No description'}
-                  byline="Plugin skill"
-                  onOpen={() => onOpenSkill(pluginSkillPlace(skill.installId, skill.name))}
+                  description={skill.description}
+                  byline={skill.byline}
+                  onOpen={() => onOpenSkill(skill.place)}
                 />
               ))}
             </CatalogRows>
           ))}
-          {shown.length === 0 && installed.size === 0 ? (
+          {shown.length === 0 && installed.size === 0 && !plugins.isPending ? (
             <Empty>{needle ? 'No skill matches.' : 'There are no skills yet.'}</Empty>
           ) : null}
         </div>
@@ -167,11 +211,30 @@ export function SkillsPage({
       {skillName ? (
         <SkillDetailPage
           key={skillName}
-          name={pluginSkill?.name ?? skillName}
-          skill={detail.data}
-          trouble={detail.error ? messageOf(detail.error) : undefined}
-          onRetry={() => void detail.refetch()}
-          onEdit={pluginSkill ? undefined : () => ask(skillName, 'write')}
+          name={officialSkill?.displayName ?? pluginSkill?.name ?? skillName}
+          skill={
+            officialPlugin && officialSkill
+              ? {
+                  plugin: officialPlugin.name,
+                  name: officialSkill.name,
+                  description: officialSkill.description,
+                  instructions: officialSkill.instructions,
+                }
+              : detail.data
+          }
+          trouble={
+            officialPlace
+              ? plugins.error
+                ? messageOf(plugins.error)
+                : plugins.data && !officialSkill
+                  ? 'This plugin skill is no longer available.'
+                  : undefined
+              : detail.error
+                ? messageOf(detail.error)
+                : undefined
+          }
+          onRetry={() => void (officialPlace ? plugins.refetch() : detail.refetch())}
+          onEdit={pluginSkill || officialPlace ? undefined : () => ask(skillName, 'write')}
           onBack={() => onOpenSkill(null)}
         />
       ) : (

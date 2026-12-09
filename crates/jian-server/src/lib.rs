@@ -1,5 +1,4 @@
-//! The HTTP and WebSocket server. The self-hosted build also serves the embedded web panel; the
-//! local desktop build loads its panel in Tauri.
+//! The HTTP and WebSocket gateway used by Jian Desktop and its Cloud service.
 //!
 //! It is the edge only: it authenticates a request, turns it into a call on `jian-runtime` or
 //! `jian-store`, and writes the answer. It holds no domain rules and reads no environment; the
@@ -10,8 +9,7 @@
 //! In self-hosted and cloud builds, every API route but `/health` takes a bearer token, and
 //! [`Principal`] is how a handler asks who holds it: `jo_` is the owner's, `jrm_` a machine's,
 //! `jd_` a phone's. The local build serves only its loopback desktop and maps requests to its one
-//! owner internally, so the webview sends no credential. The self-hosted panel's static assets
-//! contain no tenant data and are public. Handlers never read a tenant from a path, header or
+//! owner internally, so the webview sends no credential. Handlers never read a tenant from a path, header or
 //! body; a bad bearer in authenticated builds is a 401 with no reason.
 //!
 //! # Homes, not people

@@ -1,5 +1,5 @@
 //! The gateway's router: every domain's routes merged, and what applies to all of them (the
-//! default body limit, the desktop panel's CORS).
+//! default body limit, and the desktop webview's CORS).
 
 use std::time::Duration;
 
@@ -43,8 +43,6 @@ pub fn router_with(state: AppState, extra: Router<AppState>) -> Router {
         .merge(events::routes())
         .merge(machines::routes())
         .merge(extra);
-    #[cfg(feature = "self-hosted")]
-    let router = router.merge(http::panel::router());
     router
         // The ceiling for every route not given its own by its domain, so a new route is bounded
         // by default. A domain's own layers sit inside this one and win; an upload route reads
@@ -58,9 +56,7 @@ pub fn router_with(state: AppState, extra: Router<AppState>) -> Router {
         .with_state(state)
 }
 
-/// How long a panel may go without asking again whether it may call a route. Without it a browser
-/// asks before almost every request, a round trip more; `WebKit` keeps an answer no longer than
-/// this whatever it is told.
+/// How long the desktop webview may go without asking again whether it may call a route.
 const CORS_MAX_AGE: Duration = Duration::from_mins(10);
 
 fn desktop_cors() -> CorsLayer {
@@ -78,13 +74,11 @@ fn desktop_cors() -> CorsLayer {
         .allow_private_network(true)
 }
 
-fn desktop_origins() -> [HeaderValue; 6] {
+fn desktop_origins() -> [HeaderValue; 4] {
     [
         HeaderValue::from_static("tauri://localhost"),
         HeaderValue::from_static("http://tauri.localhost"),
         HeaderValue::from_static("https://tauri.localhost"),
-        HeaderValue::from_static("http://127.0.0.1:5173"),
-        HeaderValue::from_static("http://localhost:5173"),
         HeaderValue::from_static("http://127.0.0.1:4420"),
     ]
 }

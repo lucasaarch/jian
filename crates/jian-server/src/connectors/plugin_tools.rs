@@ -24,6 +24,7 @@
 //! [`prepare`]: jian_plugin_api::Plugin::prepare
 
 mod account;
+mod page;
 mod tool;
 
 use tool::PluginTool;

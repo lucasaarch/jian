@@ -1,10 +1,10 @@
 import type { AgentSummary } from '@jian/protocol';
 import { AnimatePresence, LayoutGroup, motion, useIsPresent, useReducedMotion } from 'motion/react';
 import { type ReactNode, useState } from 'react';
+import { NewAgent } from '../creation/NewAgent';
+import { Toolbar } from '../Toolbar';
 import { AppShell } from './AppShell';
 import { Arrival } from './Arrival';
-import { NewAgent } from './creation/NewAgent';
-import { Toolbar } from './Toolbar';
 import { Welcome, type WelcomeProps } from './Welcome';
 
 type Phase =

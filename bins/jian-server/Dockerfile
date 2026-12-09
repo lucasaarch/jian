@@ -2,8 +2,8 @@
 #
 #   docker build -f bins/jian-server/Dockerfile -t jian-server .
 #
-# The same file builds both editions. EDITION=cloud builds the Cloud's gateway (no local process,
-# no web panel, so no Node either); the default is the self-hosted one:
+# The same file builds both editions. EDITION=cloud builds the Cloud's gateway (no local process);
+# the default is the self-hosted one:
 #
 #   docker build -f bins/jian-server/Dockerfile --build-arg EDITION=cloud -t jian-server:cloud .
 #
@@ -56,17 +56,8 @@ RUN --mount=type=secret,id=github_token \
     && cargo chef cook --release --locked -p jian-server-bin $flags --recipe-path recipe.json \
     && cargo chef cook --release --locked -p jian-server-bin $flags --recipe-path recipe.json
 
-# jian-server's build.rs builds the web panel with pnpm in the self-hosted edition, so that build
-# needs Node and the panel's packages (no install scripts: the root one sets up git hooks). They
-# come before the source, so the layer holds until the lockfile changes. The Cloud has no panel
-# and skips all of it.
+# The gateway has no frontend build dependency.
 FROM cook AS build-self-hosted
-COPY --from=node:24-bookworm-slim /usr/local /usr/local
-RUN npm install --global pnpm@11.9.0
-COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
-COPY apps/jian/package.json apps/jian/package.json
-COPY packages/protocol/package.json packages/protocol/package.json
-RUN pnpm install --frozen-lockfile --ignore-scripts --filter @jian/app...
 COPY . .
 RUN cargo build --release --locked -p jian-server-bin \
     && cp target/release/jian-server /jian-server

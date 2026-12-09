@@ -80,17 +80,10 @@ fn is_a_test_here(name: &str) -> bool {
         || MARKETPLACES_FILE.contains(&declared)
 }
 
-#[cfg(feature = "self-hosted")]
-const PANEL_TEST: &str = "the_panel_is_the_same_public_files_for_every_caller";
-
 /// Every route the router serves, and the test here that shows tenant B cannot use it on A's
 /// data. Keyed by method and path; `jian_server::ROUTES` is the list it must match.
 const ROUTE_TESTS: &[(&str, &str)] = &[
     ("GET /health", "health_reports_status_and_database_only"),
-    #[cfg(feature = "self-hosted")]
-    ("GET /", PANEL_TEST),
-    #[cfg(feature = "self-hosted")]
-    ("GET /assets/{*path}", PANEL_TEST),
     (
         "GET /v1/artifact-frame.html",
         "the_page_of_an_artifact_is_the_same_for_everyone_and_lets_nothing_out",
@@ -142,6 +135,7 @@ const ROUTE_TESTS: &[(&str, &str)] = &[
     ("PATCH /v1/connector-accounts/{id}", CONNECTORS_TEST),
     ("DELETE /v1/connector-accounts/{id}", CONNECTORS_TEST),
     ("GET /v1/plugins/{plugin}/actions", ITEMS_ACTIONS_TEST),
+    ("GET /v1/plugins/{plugin}/pages/{page}", PLUGIN_PAGE_TEST),
     ("GET /v1/plugins", PLUGIN_CATALOG_TEST),
     ("GET /v1/plugins/{plugin}/accounts", PLUGIN_CATALOG_TEST),
     (
@@ -407,6 +401,8 @@ const AGENT_CONNECTORS_TEST: &str =
     "the_connectors_of_an_agent_of_the_other_tenant_are_out_of_reach";
 /// The test that shows an action lists what the plugin declares, and nothing else.
 const ITEMS_ACTIONS_TEST: &str = "an_unknown_action_is_a_404";
+/// The test that shows plugin pages receive only the requesting workspace's accounts.
+const PLUGIN_PAGE_TEST: &str = "plugin_page_data_is_scoped_to_the_requesting_workspace";
 /// The test that shows tenant B cannot ask for a review with tenant A's account or agent.
 const ITEMS_REVIEW_TEST: &str = "an_action_is_sent_once_per_version_and_never_with_the_items_words";
 /// The test that shows tenant B cannot start or find threads of tenant A's account.
@@ -594,23 +590,6 @@ async fn every_route_request_and_topic_has_an_isolation_test() {
     assert!(is_a_test_here(topic_test(Topic::Skills)));
     // Compiling this is the check: a new worker message must be listed in `worker_message_test`.
     let _: fn(&WorkerMessage) -> &'static str = worker_message_test;
-    gateway.stop().await;
-}
-
-#[cfg(feature = "self-hosted")]
-#[tokio::test]
-async fn the_panel_is_the_same_public_files_for_every_caller() {
-    let (gateway, tenants) = start().await;
-    for path in ["/", "/assets/theme-init.js"] {
-        let (status, public) = http_get(gateway.addr, path, None).await;
-        assert_eq!(status, 200, "{path}: {public}");
-        for side in [&tenants.a, &tenants.b] {
-            let (status, body) = http_get(gateway.addr, path, Some(&side.device_token)).await;
-            assert_eq!(status, 200, "{path}");
-            assert_eq!(body, public, "{path}");
-            assert!(!body.contains(side.id.as_str()), "{path}");
-        }
-    }
     gateway.stop().await;
 }
 

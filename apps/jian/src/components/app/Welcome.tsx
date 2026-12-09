@@ -5,9 +5,9 @@ import {
   type CreationStep,
   completeText,
   useAgentCreation,
-} from './creation/useAgentCreation';
-import { Step, Stepper } from './Stepper';
-import { IntroStep } from './welcome/IntroStep';
+} from '../creation/useAgentCreation';
+import { Step, Stepper } from '../Stepper';
+import { IntroStep } from '../welcome/IntroStep';
 
 type StepId = 'intro' | CreationStep;
 

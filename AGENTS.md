@@ -1,13 +1,12 @@
 # Jian
 
 Self-hosted agent gateway. One trusted owner per installation. Memories, conversations and identity
-are per agent; files are shared.
-Rust gateway with an embedded PostgreSQL, and a React panel hosted by Tauri on the desktop.
+are per agent; files are shared. The desktop app is a React panel hosted by Tauri.
 
 ```text
 bins/                 The programs: jian (the gateway), jian-remote, jian-relay
 crates/               The Rust core libraries; its rules are in crates/AGENTS.md
-apps/jian/   The panel (React, Vite) and its Tauri desktop host in src-tauri/
+apps/jian/   The desktop panel (React, Vite) and its Tauri host in src-tauri/
 packages/protocol/    TypeScript types generated from crates/jian-protocol
 skills/builtin/       Built-in skills, loaded by jian-skills
 .github/workflows/   ci.yml checks every push; release.yml publishes a `vX.Y.Z[-rc.N]` tag
@@ -21,7 +20,7 @@ docs/cloud-control-plane/  The Cloud's design and its rules
 
 ```bash
 make install                 # pnpm dependencies
-make rust-dev                # gateway and web panel on :4410, data in .jian-dev/
+make rust-dev                # gateway API on :4410, data in .jian-dev/
 make rust-check              # format, clippy, tests and docs of the Rust workspace
 make rust-check-full         # the same with every slow test, as CI runs them
 make rust-editions           # the Cloud edition, as CI runs it
@@ -64,6 +63,5 @@ make check                   # the repository's lint and scripts, then rust-chec
 
 ## Traps
 
-- The self-hosted build embeds the web panel: `crates/jian-server/build.rs` builds
-  it with pnpm, so that build needs Node and the pnpm dependencies.
+- The product interface runs in Tauri; Storybook is a development preview, not a gateway route.
 - The gateway has no hot reload: `make rust-dev` restarts it on change only with `cargo-watch`.

@@ -4,10 +4,6 @@
 /// The routes `router` serves. Keep this in step with `router` and the edition capability tests.
 pub const ROUTES: &[&str] = &[
     "GET /health",
-    #[cfg(feature = "self-hosted")]
-    "GET / (self-hosted web panel)",
-    #[cfg(feature = "self-hosted")]
-    "GET /assets/{*path} (self-hosted web panel)",
     "GET /v1/me",
     "POST /v1/auth/logout (a session)",
     "GET /v1/providers (the owner)",
@@ -52,6 +48,7 @@ pub const ROUTES: &[&str] = &[
     "GET /v1/plugins/{plugin}/threads (owner only; an account of the home)",
     "GET /v1/plugins/{plugin}/actions (owner only)",
     "POST /v1/plugins/{plugin}/actions/{action} (owner only; an account and agent of the home)",
+    "GET /v1/plugins/{plugin}/pages/{page} (owner only; read-only data for a plugin-owned page)",
     "GET /v1/connector-accounts (whoever is signed in)",
     "GET /v1/connector-accounts/{id} (whoever is signed in)",
     "PATCH /v1/connector-accounts/{id} (whoever is signed in)",

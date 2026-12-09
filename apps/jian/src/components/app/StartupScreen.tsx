@@ -1,8 +1,8 @@
 import { RotateCw } from 'lucide-react';
-import jianLogo from '../assets/jian.svg';
-import type { GatewayConnectionState } from '../hooks/useGatewayConnection';
-import { Button } from './Button';
-import { StatusMark, type StatusMarkStatus } from './StatusMark';
+import jianLogo from '../../assets/jian.svg';
+import type { GatewayConnectionState } from '../../hooks/useGatewayConnection';
+import { Button } from '../Button';
+import { StatusMark, type StatusMarkStatus } from '../StatusMark';
 
 interface StartupScreenProps {
   gatewayState: GatewayConnectionState;

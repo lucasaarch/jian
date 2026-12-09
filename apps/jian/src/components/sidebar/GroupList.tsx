@@ -1,5 +1,5 @@
 import type { AgentSummary, ThreadSummary } from '@jian/protocol';
-import { LoaderCircle, Pencil, Trash2, Users } from 'lucide-react';
+import { LoaderCircle, Pencil, Plus, Trash2, Users } from 'lucide-react';
 import { useState } from 'react';
 import { useGroups } from '../../hooks/useGroups';
 import type { Activity } from '../../lib/activity';
@@ -10,7 +10,8 @@ import { ActionMenu } from '../ActionMenu';
 import { ConfirmDialog } from '../ConfirmDialog';
 import { RenameDialog } from '../RenameDialog';
 import { GroupDialog } from './GroupDialog';
-import { SectionHeading } from './SectionHeading';
+import { SidebarGroup } from './SidebarGroup';
+import { SidebarItem } from './SidebarItem';
 
 type Asking =
   | { name: 'new' }
@@ -45,10 +46,21 @@ export function GroupList({
   const group = asking && asking.name !== 'new' ? asking.group : undefined;
 
   return (
-    <section aria-label="Groups" className="grid grid-cols-1 gap-px pt-2">
-      <SectionHeading action="New group" onAction={() => setAsking({ name: 'new' })}>
-        Groups
-      </SectionHeading>
+    <SidebarGroup
+      title="Groups"
+      className="pt-2"
+      action={
+        <button
+          type="button"
+          aria-label="New group"
+          title="New group"
+          onClick={() => setAsking({ name: 'new' })}
+          className="grid size-7 shrink-0 place-items-center rounded-full text-muted transition-colors hover:bg-glass-press hover:text-ink focus-visible:outline-2 focus-visible:outline-accent"
+        >
+          <Plus size={15} strokeWidth={1.75} aria-hidden="true" />
+        </button>
+      }
+    >
       {groups.map((item) => {
         const working = activity.runs.some((run) => run.threadId === item.id && isActive(run));
         const news = !working && item.id !== openId && unread(item);
@@ -57,15 +69,12 @@ export function GroupList({
             key={item.id}
             className="group/group relative rounded-xl transition-colors hover:bg-glass-hover has-aria-[current=page]:bg-glass-press"
           >
-            <button
-              type="button"
-              aria-current={item.id === openId ? 'page' : undefined}
+            <SidebarItem
+              current={item.id === openId}
               onClick={() => onOpen(item.id)}
-              className={`flex h-10 w-full min-w-0 items-center gap-2.5 rounded-xl pr-2 pl-2 text-left text-sm transition-colors group-hover/group:text-ink focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent ${item.id === openId ? 'text-ink' : 'text-muted'}`}
+              className="pr-2 pl-2 group-hover/group:text-ink"
             >
-              <span className="grid w-7 shrink-0 place-items-center">
-                <Users size={16} strokeWidth={1.75} aria-hidden="true" />
-              </span>
+              <Users size={16} strokeWidth={1.75} aria-hidden="true" className="shrink-0" />
               <span
                 className={`min-w-0 flex-1 truncate group-focus-within/group:pr-8 group-hover/group:pr-8 pointer-coarse:pr-8 ${news ? 'font-medium text-ink' : ''}`}
               >
@@ -89,7 +98,7 @@ export function GroupList({
                   <span className="sr-only">unread</span>
                 </>
               ) : null}
-            </button>
+            </SidebarItem>
             <div className="absolute top-1/2 right-1.5 -translate-y-1/2 opacity-0 transition-opacity group-focus-within/group:opacity-100 group-hover/group:opacity-100 has-data-popup-open:opacity-100 pointer-coarse:opacity-100">
               <ActionMenu
                 label={`Actions of ${item.title || 'the group'}`}
@@ -179,6 +188,6 @@ export function GroupList({
           })
         }
       />
-    </section>
+    </SidebarGroup>
   );
 }

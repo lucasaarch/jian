@@ -136,6 +136,21 @@ export function PluginDetailPage({
             onChoose={setExamplePrompt}
           />
 
+          {connected ? (
+            <section aria-label="Connected Accounts" className="grid gap-2">
+              <h2 className="text-sm font-medium">
+                Connected Accounts <span className="text-muted">({accounts.length})</span>
+              </h2>
+              <PluginAccounts
+                plugin={plugin.name}
+                accounts={accounts}
+                onDisconnect={onDisconnect}
+                onRename={onRenameAccount}
+                renaming={renaming}
+              />
+            </section>
+          ) : null}
+
           {skills.length > 0 ? (
             <section aria-label="Skills" className="grid gap-2">
               <h2 className="text-sm font-medium">
@@ -168,21 +183,6 @@ export function PluginDetailPage({
                   </li>
                 ))}
               </GroupedRows>
-            </section>
-          ) : null}
-
-          {connected ? (
-            <section aria-label="Connected Accounts" className="grid gap-2">
-              <h2 className="text-sm font-medium">
-                Connected Accounts <span className="text-muted">({accounts.length})</span>
-              </h2>
-              <PluginAccounts
-                plugin={plugin.name}
-                accounts={accounts}
-                onDisconnect={onDisconnect}
-                onRename={onRenameAccount}
-                renaming={renaming}
-              />
             </section>
           ) : null}
 

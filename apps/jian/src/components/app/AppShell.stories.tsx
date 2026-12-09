@@ -1,22 +1,22 @@
 import type { AgentSummary, InstalledPluginView } from '@jian/protocol';
 import type { Meta, StoryObj } from '@storybook/react-vite';
 import { expect, fireEvent, fn, mocked, screen, userEvent, waitFor, within } from 'storybook/test';
-import { mac } from '../lib/platform';
-import { onOpenThread } from '../platform/desktop';
-import { loadGatewaySetup } from '../platform/gatewayApi';
+import { mac } from '../../lib/platform';
+import { onOpenThread } from '../../platform/desktop';
+import { loadGatewaySetup } from '../../platform/gatewayApi';
 import {
   getPluginInstall,
   listMarketplaces,
   listPluginInstalls,
-} from '../platform/marketplacesApi';
-import { listMemories } from '../platform/memoriesApi';
-import { listPluginAccounts, listPlugins } from '../platform/pluginsApi';
-import { listSkills, readSkill } from '../platform/skillsApi';
-import { useShellStore } from '../stores/shellStore';
-import { artifact, mockArtifacts } from '../storybook/artifacts';
-import { skill } from '../storybook/skills';
-import { mockTauri } from '../storybook/tauri';
-import { message, mockThreads, run, THREAD } from '../storybook/threads';
+} from '../../platform/marketplacesApi';
+import { listMemories } from '../../platform/memoriesApi';
+import { getPluginPage, listPluginAccounts, listPlugins } from '../../platform/pluginsApi';
+import { listSkills, readSkill } from '../../platform/skillsApi';
+import { useShellStore } from '../../stores/shellStore';
+import { artifact, mockArtifacts } from '../../storybook/artifacts';
+import { skill } from '../../storybook/skills';
+import { mockTauri } from '../../storybook/tauri';
+import { message, mockThreads, run, THREAD } from '../../storybook/threads';
 import { AppShell } from './AppShell';
 
 const mira: AgentSummary = {
@@ -371,6 +371,100 @@ export const OpensAnInstalledPlugin: Story = {
     await expect(await canvas.findByRole('heading', { name: 'GitHub' })).toBeVisible();
     await userEvent.click(within(nav).getByRole('button', { name: 'Plugins' }));
     await expect(await canvas.findByRole('heading', { name: 'Plugins' })).toBeVisible();
+  },
+};
+
+/** The GitHub rail item opens its pull request inbox and its sidebar sections. */
+export const GitHubPullRequestsSidebar: Story = {
+  args: { gatewayUrl: 'http://github-pull-requests.test', initialPlace: 'github' },
+  beforeEach: () => {
+    mocked(listPluginAccounts).mockResolvedValue([
+      {
+        id: 'account-github',
+        plugin: 'github',
+        kind: 'installation',
+        name: 'lucasaarch',
+        scope: { type: 'shared' },
+        state: 'active',
+        overrides: [],
+        createdAt: '2026-01-01T00:00:00Z',
+        updatedAt: '2026-01-01T00:00:00Z',
+      },
+    ]);
+    mocked(getPluginPage).mockImplementation(async (_gateway, _plugin, _page, query) => {
+      const account = {
+        id: 'account-github',
+        name: 'lucasaarch',
+        data: query.pull
+          ? {
+              pull: {
+                number: 42,
+                title: 'feat(github): add pull request inbox',
+                repository: 'lucasaarch/jian',
+                author: 'lucasaarch',
+                avatarUrl: 'https://avatars.githubusercontent.com/u/583231?v=4',
+                state: 'open',
+                draft: false,
+                merged: false,
+                body: '## What changed\n\nThis pull request adds a **native inbox** for reviewing changes without leaving Jian.\n\n### Included\n\n- Keep the review flow in Jian\n- Show repository context and status\n- Render the pull request description as Markdown\n\n> The GitHub installation remains the source of truth.\n\nSee the [review flow](https://docs.github.com/pull-requests) for context.',
+                createdAt: '2026-12-08T10:00:00Z',
+                updatedAt: '2026-12-08T12:00:00Z',
+                head: { ref: 'feat/github-pull-request-inbox' },
+                base: { ref: 'main' },
+                additions: 52,
+                deletions: 9,
+                changedFiles: 4,
+                reviewers: [],
+                labels: [{ name: 'enhancement', color: 'a2eeef' }],
+                activity: [
+                  {
+                    id: 'opened-42',
+                    kind: 'opened',
+                    author: 'lucasaarch',
+                    avatarUrl: 'https://avatars.githubusercontent.com/u/583231?v=4',
+                    createdAt: '2026-12-08T10:00:00Z',
+                  },
+                  {
+                    id: 'comment-42',
+                    kind: 'comment',
+                    author: 'lucasaarch',
+                    avatarUrl: 'https://avatars.githubusercontent.com/u/583231?v=4',
+                    createdAt: '2026-12-08T11:00:00Z',
+                    body: 'A sample activity comment with **Markdown** support.\n\n- First point\n- Second point',
+                  },
+                  {
+                    id: 'commits-42',
+                    kind: 'commits',
+                    author: 'lucasaarch',
+                    createdAt: '2026-12-08T12:00:00Z',
+                    count: 3,
+                  },
+                ],
+              },
+            }
+          : {
+              sections: {
+                authored: [
+                  {
+                    number: 42,
+                    title: 'feat(github): add pull request inbox',
+                    url: 'https://github.com/lucasaarch/jian/pull/42',
+                    repository: 'lucasaarch/jian',
+                    author: 'Lucas Arch',
+                    avatarUrl: 'https://avatars.githubusercontent.com/u/583231?v=4',
+                    updatedAt: '2026-12-08T12:00:00Z',
+                    state: 'open',
+                    draft: false,
+                    merged: false,
+                  },
+                ],
+                'my-review': [],
+                'team-review': [],
+              },
+            },
+      };
+      return { identity: 'lucasaarch', accounts: [account] };
+    });
   },
 };
 

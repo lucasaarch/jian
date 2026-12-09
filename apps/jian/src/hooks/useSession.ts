@@ -6,13 +6,10 @@ import { setGatewayCredential } from '../platform/gatewayApi';
 export type SessionState = { status: 'loading' } | { status: 'ready'; session: Session | null };
 
 /** The desktop app's session. The credential is set before anything is asked of the gateway. */
-export function useSession(isDesktop: boolean): SessionState {
-  const [state, setState] = useState<SessionState>(
-    isDesktop ? { status: 'loading' } : { status: 'ready', session: null },
-  );
+export function useSession(): SessionState {
+  const [state, setState] = useState<SessionState>({ status: 'loading' });
 
   useEffect(() => {
-    if (!isDesktop) return;
     const apply = (session: Session | null) => {
       setGatewayCredential(session?.token ?? '');
       setState({ status: 'ready', session });
@@ -29,7 +26,7 @@ export function useSession(isDesktop: boolean): SessionState {
       active = false;
       void stop.then((unlisten) => unlisten());
     };
-  }, [isDesktop]);
+  }, []);
 
   return state;
 }

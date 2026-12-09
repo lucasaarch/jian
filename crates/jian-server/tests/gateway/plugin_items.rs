@@ -120,6 +120,19 @@ impl Plugin for Stub {
     fn tools(&self, _account: &AccountRef) -> Vec<ToolDef> {
         Vec::new()
     }
+    fn page_data<'a>(
+        &'a self,
+        ctx: &'a AccountContext<'a>,
+        page: &'a str,
+        query: &'a Value,
+    ) -> BoxFuture<'a, Result<Value, ToolError>> {
+        Box::pin(async move {
+            if page != "dashboard" {
+                return Err(ToolError::new("there is no such page"));
+            }
+            Ok(json!({ "team": ctx.account().config["team"], "query": query }))
+        })
+    }
     fn call<'a>(
         &'a self,
         _ctx: &'a AccountContext<'a>,
@@ -811,6 +824,40 @@ async fn a_plugin_that_wants_unique_names_gets_them_whatever_the_capitals() {
     )
     .await;
     assert_eq!(unknown.0, 404, "{}", unknown.1);
+}
+
+#[tokio::test]
+async fn plugin_page_data_is_scoped_to_the_requesting_workspace() {
+    let (gateway, tenants) = start_stub().await;
+    for (token, team) in [
+        (tenants.a.session.as_str(), "acme"),
+        (tenants.b.session.as_str(), "beta"),
+    ] {
+        let added = call(
+            &gateway,
+            "POST",
+            "/v1/plugins/stub/accounts",
+            token,
+            Some(json!({ "name": team, "settings": { "team": team } })),
+        )
+        .await;
+        assert_eq!(added.0, 201, "{}", added.1);
+    }
+
+    for (side, team) in [(&tenants.a, "acme"), (&tenants.b, "beta")] {
+        let (status, data) = call(
+            &gateway,
+            "GET",
+            "/v1/plugins/stub/pages/dashboard?scope=current",
+            &side.session,
+            None,
+        )
+        .await;
+        assert_eq!(status, 200, "{data}");
+        assert_eq!(data["accounts"].as_array().unwrap().len(), 1, "{data}");
+        assert_eq!(data["accounts"][0]["data"]["team"], team);
+        assert_eq!(data["accounts"][0]["data"]["query"]["scope"], "current");
+    }
 }
 
 #[tokio::test]

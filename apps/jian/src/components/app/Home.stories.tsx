@@ -2,7 +2,7 @@ import type { AgentSummary, ProviderAccountSummary } from '@jian/protocol';
 import type { Meta, StoryObj } from '@storybook/react-vite';
 import { useState } from 'react';
 import { expect, fn, screen, userEvent, waitFor, within } from 'storybook/test';
-import { mockThreads } from '../storybook/threads';
+import { mockThreads } from '../../storybook/threads';
 import { Home, type HomeProps } from './Home';
 
 const provider: ProviderAccountSummary = {

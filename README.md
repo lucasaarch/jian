@@ -19,13 +19,13 @@ One binary, built two ways (the `self-hosted` and `cloud` features of `jian-serv
 webhooks, machines, public artifact links and MCP over HTTP are in both:
 
 - **Self-hosted** (the default build): adds MCP over stdio, a local process on the gateway's
-  machine, and the web panel embedded in the binary.
+  machine, and local-machine access. Jian's interface is available in the desktop app.
 - **Cloud** (`--no-default-features --features cloud`): no local process, and private addresses are
   refused.
 
 ## Run it
 
-Self-hosted, from the image (the data lives in the volume, the panel is on port 4410):
+Self-hosted, from the image (the gateway data lives in the volume):
 
 ```bash
 docker run -v jian-data:/data -p 4410:4410 ghcr.io/lucasaarch/jian-server:0.1.0-rc.2

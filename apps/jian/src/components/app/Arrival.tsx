@@ -1,8 +1,8 @@
 import type { AgentSummary } from '@jian/protocol';
 import { motion, useReducedMotion } from 'motion/react';
 import { useEffect, useEffectEvent, useRef } from 'react';
-import { AgentHero } from './AgentHero';
-import { Ripple } from './Ripple';
+import { AgentHero } from '../AgentHero';
+import { Ripple } from '../Ripple';
 
 /** How long the agent holds the stage before the shell opens around it, in milliseconds. */
 const LINGER_MS = 4_400;

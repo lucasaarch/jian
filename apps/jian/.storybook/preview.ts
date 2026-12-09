@@ -3,6 +3,7 @@ import type { Preview } from '@storybook/react-vite';
 import { createElement, type ReactNode, useLayoutEffect } from 'react';
 import { sb } from 'storybook/test';
 import { Toaster } from '../src/components/Toaster';
+import { TooltipProvider } from '../src/components/Tooltip';
 import { QueryProvider } from '../src/providers/QueryProvider';
 import '../src/styles.css';
 
@@ -72,7 +73,11 @@ const preview: Preview = {
       createElement(
         ThemeWrapper,
         { theme: globals.theme === 'dark' ? 'dark' : 'light' },
-        createElement(QueryProvider, null, createElement(Story), createElement(Toaster)),
+        createElement(
+          QueryProvider,
+          null,
+          createElement(TooltipProvider, null, createElement(Story), createElement(Toaster)),
+        ),
       ),
   ],
 };

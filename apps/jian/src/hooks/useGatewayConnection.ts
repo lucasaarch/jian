@@ -9,22 +9,15 @@ export type GatewayConnectionState = 'connecting' | 'connected' | 'unavailable';
 const STARTUP_TIMEOUT_MS = 20_000;
 const RETRY_INTERVAL_MS = 1_000;
 
-/** In the desktop app the gateway is the one of the session; with none, nothing is asked. */
-export function useGatewayConnection(
-  isDesktop: boolean,
-  sessionUrl: string | null,
-): {
+/** The desktop app connects only to the gateway addressed by its native session. */
+export function useGatewayConnection(sessionUrl: string | null): {
   state: GatewayConnectionState;
   error: unknown;
   retry: () => void;
   gatewayUrl: string;
 } {
-  const selectedGatewayUrl = useAppStore((store) => store.selectedGatewayUrl);
-  const lastConnectedGatewayUrl = useAppStore((store) => store.lastConnectedGatewayUrl);
   const markGatewayConnected = useAppStore((store) => store.markGatewayConnected);
-  const gatewayUrl = isDesktop
-    ? (sessionUrl ?? '')
-    : (selectedGatewayUrl ?? lastConnectedGatewayUrl ?? window.location.origin);
+  const gatewayUrl = sessionUrl ?? '';
   const startedAt = useRef({ gatewayUrl, time: Date.now() });
   if (startedAt.current.gatewayUrl !== gatewayUrl) {
     startedAt.current = { gatewayUrl, time: Date.now() };

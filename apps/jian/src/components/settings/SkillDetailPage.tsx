@@ -7,7 +7,16 @@ import { Page } from '../Page';
 import { ToolbarItem } from '../shell/slots';
 import { Trouble } from './parts';
 
-const originOf = (skill: SkillView | PluginSkillDetail) => {
+export type OfficialPluginSkillDetail = {
+  plugin: string;
+  name: string;
+  description: string;
+  instructions: string;
+};
+
+type SkillDetail = SkillView | PluginSkillDetail | OfficialPluginSkillDetail;
+
+const originOf = (skill: SkillDetail) => {
   if ('plugin' in skill) return `From ${skill.plugin}`;
   if (skill.createdBy) return `By ${skill.createdBy}`;
   const { origin } = skill;
@@ -36,7 +45,7 @@ export function SkillDetailPage({
   onBack,
 }: {
   name: string;
-  skill?: SkillView | PluginSkillDetail;
+  skill?: SkillDetail;
   trouble?: string;
   onRetry: () => void;
   onEdit?: () => void;

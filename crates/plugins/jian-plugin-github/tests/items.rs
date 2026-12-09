@@ -25,13 +25,99 @@ fn review(number: u64, agent: Option<&str>) -> ActionRequest {
     }
 }
 
+fn status_request(status: &str) -> ActionRequest {
+    ActionRequest {
+        action: "set_pull_status".to_owned(),
+        item: item("pull_request", "acme/web#7"),
+        agent: None,
+        params: json!({ "status": status }),
+    }
+}
+
 #[test]
 fn the_plugin_declares_one_action_that_needs_an_agent() {
     let actions = GithubPlugin.actions();
-    assert_eq!(actions.len(), 1);
-    assert_eq!(actions[0].id, "review");
-    assert_eq!(actions[0].item_kinds, ["pull_request"]);
-    assert!(actions[0].needs_agent);
+    assert_eq!(
+        actions.iter().filter(|action| action.needs_agent).count(),
+        1
+    );
+    let review = actions.iter().find(|action| action.id == "review").unwrap();
+    assert_eq!(review.item_kinds, ["pull_request"]);
+    assert!(review.needs_agent);
+    let status = actions
+        .iter()
+        .find(|action| action.id == "set_pull_status")
+        .unwrap();
+    assert_eq!(status.item_kinds, ["pull_request"]);
+    assert!(!status.needs_agent);
+    assert!(!status.opens_thread);
+}
+
+#[tokio::test]
+async fn a_pull_request_can_become_a_draft_and_ready_again_without_an_agent() {
+    let (fake, base) = serve().await;
+    fake.route(
+        "GET /repos/acme/web/pulls/7",
+        200,
+        json!({ "state": "open", "draft": false, "merged": false }),
+    );
+    fake.route(
+        "POST /repos/acme/web/pulls/7/convert-to-draft",
+        200,
+        json!({}),
+    );
+    fake.route(
+        "POST /repos/acme/web/pulls/7/ready_for_review",
+        200,
+        json!({}),
+    );
+    let host = TestHost::new();
+    let account = account("Acme", "acme", &base);
+    let ctx = context(&host, &account);
+
+    GithubPlugin
+        .run_action(&ctx, status_request("draft"))
+        .await
+        .unwrap();
+    assert_eq!(
+        fake.requests("POST", "/repos/acme/web/pulls/7/convert-to-draft")
+            .len(),
+        1
+    );
+
+    fake.route(
+        "GET /repos/acme/web/pulls/7",
+        200,
+        json!({ "state": "open", "draft": true, "merged": false }),
+    );
+    GithubPlugin
+        .run_action(&ctx, status_request("open"))
+        .await
+        .unwrap();
+    assert_eq!(
+        fake.requests("POST", "/repos/acme/web/pulls/7/ready_for_review")
+            .len(),
+        1
+    );
+}
+
+#[tokio::test]
+async fn a_merged_pull_request_cannot_change_status() {
+    let (fake, base) = serve().await;
+    fake.route(
+        "GET /repos/acme/web/pulls/7",
+        200,
+        json!({ "state": "closed", "draft": false, "merged": true }),
+    );
+    let host = TestHost::new();
+    let account = account("Acme", "acme", &base);
+    let ctx = context(&host, &account);
+
+    GithubPlugin
+        .run_action(&ctx, status_request("open"))
+        .await
+        .unwrap_err();
+    assert!(fake.requests("PATCH", "/repos/acme/web/pulls/7").is_empty());
 }
 
 #[tokio::test]

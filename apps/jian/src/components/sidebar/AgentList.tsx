@@ -1,5 +1,5 @@
 import type { AgentSummary, ThreadSummary } from '@jian/protocol';
-import { LoaderCircle, Settings2, TriangleAlert } from 'lucide-react';
+import { LoaderCircle, Plus, Settings2, TriangleAlert } from 'lucide-react';
 import { useActivity, useHomes } from '../../hooks/useThreads';
 import { type Activity, latestRun, runsOf, type Work, worksOf } from '../../lib/activity';
 import { isTalking, useChatStore } from '../../stores/chatStore';
@@ -7,12 +7,10 @@ import { isUnread, useSeenStore } from '../../stores/seenStore';
 import { AgentFace } from '../AgentFace';
 import type { Mood } from '../bot/botLife';
 import { GroupList } from './GroupList';
-import { SectionHeading } from './SectionHeading';
+import { SidebarGroup } from './SidebarGroup';
+import { SidebarItem } from './SidebarItem';
 
 const NOTHING: Activity = { threads: [], runs: [] };
-const row =
-  'flex w-full min-w-0 items-center rounded-xl text-left text-muted transition-colors hover:bg-glass-hover hover:text-ink focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent aria-[current=page]:bg-glass-press aria-[current=page]:text-ink';
-
 /** Every agent, alive: what its bot does is what the agent does. */
 export function AgentList({
   gatewayUrl,
@@ -54,22 +52,34 @@ export function AgentList({
       aria-label="Agents"
       className="under-toolbar grid flex-1 grid-cols-1 content-start gap-px overflow-y-auto overscroll-none px-2 pb-2 select-none"
     >
-      <SectionHeading action="New agent" onAction={onCreate}>
-        Agents
-      </SectionHeading>
-      {agents.map((agent) => (
-        <AgentEntry
-          key={agent.id}
-          agent={agent}
-          activity={activity}
-          home={homes.get(agent.id)}
-          selected={agent.id === selectedId}
-          openThreadId={openThreadId}
-          configuring={configuring}
-          onSelect={onSelect}
-          onConfigure={onConfigure}
-        />
-      ))}
+      <SidebarGroup
+        title="Agents"
+        action={
+          <button
+            type="button"
+            aria-label="New agent"
+            title="New agent"
+            onClick={onCreate}
+            className="grid size-7 shrink-0 place-items-center rounded-full text-muted transition-colors hover:bg-glass-press hover:text-ink focus-visible:outline-2 focus-visible:outline-accent"
+          >
+            <Plus size={15} strokeWidth={1.75} aria-hidden="true" />
+          </button>
+        }
+      >
+        {agents.map((agent) => (
+          <AgentEntry
+            key={agent.id}
+            agent={agent}
+            activity={activity}
+            home={homes.get(agent.id)}
+            selected={agent.id === selectedId}
+            openThreadId={openThreadId}
+            configuring={configuring}
+            onSelect={onSelect}
+            onConfigure={onConfigure}
+          />
+        ))}
+      </SidebarGroup>
       <GroupList
         gatewayUrl={gatewayUrl}
         agents={agents}
@@ -137,9 +147,8 @@ function AgentEntry({
       <div
         className={`group/agent relative rounded-xl transition-colors hover:bg-glass-hover has-aria-[current=page]:bg-glass-press`}
       >
-        <button
-          type="button"
-          aria-current={atHome ? 'page' : undefined}
+        <SidebarItem
+          current={Boolean(atHome)}
           onClick={() => onSelect(agent.id)}
           // Room for what it is doing, so the list does not move each time one starts.
           className={`flex min-h-12 w-full min-w-0 items-center gap-2.5 rounded-xl px-2 text-left text-sm transition-colors group-hover/agent:text-ink focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent ${selected && !openThreadId ? 'text-ink' : 'text-muted'}`}
@@ -154,7 +163,7 @@ function AgentEntry({
               <Unread />
             </span>
           ) : null}
-        </button>
+        </SidebarItem>
         <button
           type="button"
           aria-label={`Settings of ${agent.name}`}
@@ -187,12 +196,7 @@ function WorkEntry({ work, open, onOpen }: { work: Work; open: boolean; onOpen: 
   const { thread, state, unread } = work;
   const news = unread && !open;
   return (
-    <button
-      type="button"
-      aria-current={open ? 'page' : undefined}
-      onClick={onOpen}
-      className={`${row} gap-2 px-2 py-1.5 text-[13px]`}
-    >
+    <SidebarItem current={open} onClick={onOpen} className="gap-2 py-1.5 text-[13px]">
       <span className={`min-w-0 flex-1 truncate ${news ? 'text-ink' : ''}`}>
         {thread.title || 'Untitled'}
       </span>
@@ -213,7 +217,7 @@ function WorkEntry({ work, open, onOpen }: { work: Work; open: boolean; onOpen: 
       ) : news ? (
         <Unread />
       ) : null}
-    </button>
+    </SidebarItem>
   );
 }
 

@@ -7,14 +7,6 @@ use super::support::http_get;
 use super::support::start;
 
 const CAPABILITY_ROUTES: &[(&str, bool)] = &[
-    (
-        "GET / (self-hosted web panel)",
-        cfg!(feature = "self-hosted"),
-    ),
-    (
-        "GET /assets/{*path} (self-hosted web panel)",
-        cfg!(feature = "self-hosted"),
-    ),
     ("/v1/artifacts/{id}/password", true),
     ("/v1/artifacts/{id}/link", true),
     ("/v1/public/artifacts/", true),
@@ -26,64 +18,6 @@ const CAPABILITY_ROUTES: &[(&str, bool)] = &[
     ("/v1/machines/connect", true),
     ("/v1/threads/{id}/agents/{agent_id}/machine", true),
 ];
-
-#[cfg(feature = "self-hosted")]
-#[tokio::test]
-async fn self_hosted_panel_serves_assets_and_keeps_api_misses_as_404s() {
-    let (gateway, _tenants) = start(jian_server::Settings::default()).await;
-    let (status, html) = http_get(gateway.addr, "/", None).await;
-    assert_eq!(status, 200, "{html}");
-    assert!(html.contains("Jian"), "{html}");
-
-    // The theme script comes first and is no module; the application is the module.
-    let script_path = html
-        .split("type=\"module\"")
-        .nth(1)
-        .expect("the panel has a module script")
-        .split("src=\"")
-        .nth(1)
-        .and_then(|source| source.split('\"').next())
-        .expect("the panel has a script asset");
-    let (status, script) = http_get(gateway.addr, script_path, None).await;
-    assert_eq!(status, 200, "{script}");
-    assert!(script.contains("A little intelligence."), "{script}");
-
-    // A hashed file never changes; one copied as it is (the theme script) is asked for again.
-    for (path, expected) in [
-        (script_path, "public, max-age=31536000, immutable"),
-        ("/assets/theme-init.js", "no-cache"),
-    ] {
-        let answer = reqwest::get(format!("http://{}{path}", gateway.addr))
-            .await
-            .unwrap();
-        assert_eq!(
-            answer.headers()[reqwest::header::CACHE_CONTROL],
-            expected,
-            "{path}"
-        );
-    }
-
-    let (status, route) = http_get(gateway.addr, "/agents/example", None).await;
-    assert_eq!(status, 200, "{route}");
-    assert!(route.contains("Jian"), "{route}");
-
-    let (status, missing_api) = http_get(gateway.addr, "/v1/not-a-route", None).await;
-    assert_eq!(status, 404, "{missing_api}");
-    assert!(
-        !missing_api.contains("A little intelligence."),
-        "{missing_api}"
-    );
-    gateway.stop().await;
-}
-
-#[cfg(not(feature = "self-hosted"))]
-#[tokio::test]
-async fn panel_is_not_served_by_the_cloud() {
-    let (gateway, _tenants) = start(jian_server::Settings::default()).await;
-    let (status, body) = http_get(gateway.addr, "/", None).await;
-    assert_eq!(status, 404, "{body}");
-    gateway.stop().await;
-}
 
 #[tokio::test]
 async fn routes_are_present_only_with_their_capabilities() {
@@ -141,7 +75,7 @@ async fn the_packaged_app_origin_is_allowed_by_cors_in_every_edition() {
             .unwrap(),
         "true"
     );
-    // The panel does not ask again before each request.
+    // The desktop webview does not ask again before each request.
     assert_eq!(
         preflight
             .headers()

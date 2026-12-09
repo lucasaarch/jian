@@ -131,6 +131,8 @@ export const NothingInstalled: Story = {
     mocked(api.listPluginAccounts).mockResolvedValue([]);
   },
   play: async () => {
-    await expect(await screen.findByText('No plugins installed')).toBeVisible();
+    await expect(await screen.findByRole('button', { name: 'Plugins' })).toBeVisible();
+    await expect(await screen.findByRole('button', { name: 'Skills' })).toBeVisible();
+    await expect(screen.queryByText('Installed')).toBeNull();
   },
 };

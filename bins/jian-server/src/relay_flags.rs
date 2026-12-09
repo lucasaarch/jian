@@ -3,10 +3,12 @@
 use jian_server::{CloudConfig, DEFAULT_CLOUD_URL, RelayConfig};
 use jian_store::secrets::Secret;
 
+const DEFAULT_RELAY_URL: &str = "https://relay.usejian.app";
+
 #[derive(Clone, Default)]
 pub struct RelayFlags {
-    /// The Jian relay's base URL, such as `https://relay.example.com`. With `JIAN_RELAY_KEY`, the
-    /// gateway links to it for webhooks and lets plugins call it to connect accounts.
+    /// An optional override for the Jian relay URL. The official relay is used when only a key is
+    /// configured.
     url: Option<String>,
 
     /// The relay key this gateway was issued. Holds a secret, so it is never logged.
@@ -31,8 +33,7 @@ impl RelayFlags {
         CloudConfig::new(url).map_err(|error| anyhow::anyhow!("JIAN_CLOUD_URL: {error}"))
     }
 
-    /// The relay to link to, or `None` when neither variable is set. A blank value counts as not
-    /// set.
+    /// The relay to link to, or `None` when no key is set. A blank value counts as not set.
     pub fn config(&self) -> anyhow::Result<Option<RelayConfig>> {
         let url = nonempty(self.url.as_deref());
         let key = nonempty(self.key.as_deref());
@@ -42,7 +43,11 @@ impl RelayFlags {
                 RelayConfig::new(url, Secret::new(key))
                     .map_err(|error| anyhow::anyhow!("JIAN_RELAY_URL: {error}"))?,
             )),
-            _ => anyhow::bail!("JIAN_RELAY_URL and JIAN_RELAY_KEY must be set together"),
+            (None, Some(key)) => Ok(Some(
+                RelayConfig::new(DEFAULT_RELAY_URL, Secret::new(key))
+                    .map_err(|error| anyhow::anyhow!("JIAN_RELAY_URL: {error}"))?,
+            )),
+            (Some(_), None) => anyhow::bail!("JIAN_RELAY_KEY must be set with JIAN_RELAY_URL"),
         }
     }
 }
@@ -66,15 +71,19 @@ mod tests {
     }
 
     #[test]
-    fn the_relay_needs_both_its_url_and_its_key() {
+    fn the_relay_defaults_its_url_when_a_key_is_set() {
         assert!(flags(None, Some(" ")).config().unwrap().is_none());
+        let default = flags(None, Some("jrk_synthetic.key"))
+            .config()
+            .unwrap()
+            .unwrap();
+        assert_eq!(default.url(), DEFAULT_RELAY_URL);
         let config = flags(Some("https://relay.example"), Some("jrk_synthetic.key"))
             .config()
             .unwrap()
             .unwrap();
         assert_eq!(config.url(), "https://relay.example");
         assert!(flags(Some("https://relay.example"), None).config().is_err());
-        assert!(flags(None, Some("jrk_synthetic.key")).config().is_err());
         assert!(
             flags(Some("http://relay.example"), Some("jrk_synthetic.key"))
                 .config()

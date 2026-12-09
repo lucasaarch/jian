@@ -8,8 +8,8 @@ license.workspace = true
 # The two editions: a self-hosted gateway (the default) and the Cloud. What both have is always
 # built, and the features only add, so enabling both produces their union rather than a conflict.
 default = ["self-hosted"]
-# Serves the web panel and runs the plugins that stand for a process on the gateway's machine.
-self-hosted = ["jian-plugin-echo/local-process", "dep:include_dir", "dep:mime_guess"]
+# Runs plugins that stand for a process on the gateway's machine.
+self-hosted = ["jian-plugin-echo/local-process"]
 cloud = []
 # The gateway harness (`testing`) that this crate's own tests and the tests of `jian-server-bin`, which
 # composes the real plugins and channels, both run on. It is a feature of this crate so its
@@ -26,7 +26,6 @@ test-support = [
 axum = { workspace = true, features = ["ws"] }
 base64.workspace = true
 futures-util.workspace = true
-include_dir = { workspace = true, optional = true }
 jian-browser.workspace = true
 jian-core.workspace = true
 jian-exec.workspace = true
@@ -42,7 +41,6 @@ jian-skills.workspace = true
 jian-store.workspace = true
 # Only for the `test-support` harness; the tests-only rule holds for every other build.
 jian-testkit = { workspace = true, optional = true }
-mime_guess = { workspace = true, optional = true }
 reqwest.workspace = true
 ring.workspace = true
 rustls.workspace = true

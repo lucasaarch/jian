@@ -8,8 +8,6 @@ pub(crate) mod auth;
 pub(crate) mod forward;
 pub(crate) mod guard;
 pub(crate) mod listener;
-#[cfg(feature = "self-hosted")]
-pub(crate) mod panel;
 pub(crate) mod public_url;
 pub(crate) mod rate;
 pub(crate) mod route_table;

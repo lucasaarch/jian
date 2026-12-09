@@ -13,8 +13,6 @@
     "build": "tauri build",
     "storybook": "storybook dev --port 6006",
     "build-storybook": "storybook build --output-dir storybook-static",
-    "dev:web": "vite --host 127.0.0.1",
-    "build:web": "tsc --noEmit && vite build",
     "dev:tauri": "vite --mode tauri --host 127.0.0.1",
     "build:tauri": "tsc --noEmit && vite build --mode tauri"
   },

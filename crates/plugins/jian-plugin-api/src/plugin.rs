@@ -125,6 +125,23 @@ pub trait Plugin: Send + Sync {
         &[]
     }
 
+    /// The user login a plugin's dedicated pages should treat as the current person, if one of
+    /// this account's credentials identifies a user. Organization accounts return `None`.
+    fn page_identity(&self, _account: &AccountRef) -> Option<String> {
+        None
+    }
+
+    /// Data for a plugin-owned page, rendered by Jian's app. The page name and query are
+    /// plugin-specific; the host remains bound to this one account.
+    fn page_data<'a>(
+        &'a self,
+        _ctx: &'a AccountContext<'a>,
+        _page: &'a str,
+        _query: &'a Value,
+    ) -> BoxFuture<'a, Result<Value, ToolError>> {
+        Box::pin(async { Err(ToolError::new("This plugin does not provide this page.")) })
+    }
+
     /// What a person fills in to connect it through the generic connect flow, so a screen can ask
     /// for it. A plugin that is connected some other way (a sign-in on its own page) has none.
     fn connect_fields(&self) -> Vec<ConnectField> {

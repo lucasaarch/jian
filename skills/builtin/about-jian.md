@@ -97,7 +97,10 @@ choose to run your own.
   GitHub so the owner can install the App on an account or organization and choose repositories.
   Each installation becomes an account named after that login; Jian gets a short-lived installation
   token on each call and never shows it. If an installation is suspended on GitHub, agents lose its
-  tools until it is resumed there; uninstalling the App removes its account. An **MCP server** the
+  tools until it is resumed there; uninstalling the App removes its account. When GitHub is
+  connected, Pull Requests appears in the Rail. Its detail page can change an open pull request to
+  a draft or close it, and reopen or mark a draft ready for review; merged pull requests cannot be
+  changed. An **MCP server** the
   owner adds is a plugin too. Both are under Customize in the Rail, Plugins; an MCP server is added
   with "Add MCP server" in the New Plugin menu beside the search. Linear (issues, projects and cycles) and
   MCP servers that use OAuth connect in the browser: the service sends the person back to the
@@ -135,6 +138,9 @@ choose to run your own.
   address and its owner token (`JIAN_API_TOKEN`, or the `owner.token` file in its data folder); http is
   accepted only for this computer and private networks. The session lives in the system keychain, never
   in a file, and a `401` from the gateway forgets it and brings Welcome back.
+- Opening a self-hosted gateway in a browser connects the panel to that same gateway. It asks for the
+  owner token, validates it with `GET /v1/me`, and keeps it in the browser tab's session storage. A
+  `401` clears the token and returns to the sign-in screen.
 - The desktop app runs no agents of its own: they work on the gateway it signed in to, the Jian Cloud
   or the owner's server, and go on with their schedules when the app is quit or the computer sleeps.
   Closing the window only hides it, so it can still notify; Quit Jian in the menu bar or tray ends it.

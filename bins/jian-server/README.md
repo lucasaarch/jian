@@ -97,8 +97,8 @@ links and callbacks.
 
 | Edition | Adds |
 | --- | --- |
-| `self-hosted` | `mcp-stdio` (runs a command on the gateway machine), a local process, the web panel, local-machine access (`JIAN_LOCAL_MACHINE`, on by default) |
-| `cloud` | Many tenants on one gateway; leaves out stdio, the local process, the web panel and local-machine access: agents never run commands on the gateway's own machine |
+| `self-hosted` | `mcp-stdio` (runs a command on the gateway machine), a local process, local-machine access (`JIAN_LOCAL_MACHINE`, on by default) |
+| `cloud` | Many tenants on one gateway; leaves out stdio, the local process and local-machine access: agents never run commands on the gateway's own machine |
 
 This reference describes the self-hosted profile unless a route or setting is identified as
 edition-specific.
@@ -106,9 +106,10 @@ edition-specific.
 ## The relay
 
 A Jian relay holds the official app of a provider (its secrets and its webhook) for gateways
-that have none of their own. Point the gateway at one with `JIAN_RELAY_URL` and `JIAN_RELAY_KEY`,
-the key the relay issued for this deployment; set both or neither. The URL is `https`, or `http` on
-a loopback address only, since the key travels with every call. Both editions take it.
+that have none of their own. Set `JIAN_RELAY_KEY`, the key the relay issued for this deployment;
+the official relay at `https://relay.usejian.app` is the default. Set `JIAN_RELAY_URL` only to use
+another relay. The URL is `https`, or `http` on a loopback address only, since the key travels with
+every call. Both editions take it.
 
 With a relay, the gateway keeps one WebSocket open to it (`/v1/link`) and dials again with a
 growing delay when it drops. Each event the relay delivers becomes a job, and the gateway acks it

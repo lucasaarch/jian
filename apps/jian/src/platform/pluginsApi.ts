@@ -7,12 +7,51 @@ import type {
   ConnectStartedView,
   ConnectStatusView,
   PluginsList,
+  RunActionRequest,
+  RunActionView,
 } from '@jian/protocol';
 import { request } from './gatewayApi';
 
 /** The plugins this gateway carries, with the tools each gives every agent. */
 export const listPlugins = (gatewayUrl: string): Promise<PluginsList> =>
   request(gatewayUrl, '/v1/plugins');
+
+export interface PluginPageData {
+  identity: string | null;
+  accounts: {
+    id: string;
+    name: string;
+    data?: { pull?: unknown; sections?: Record<string, unknown[]> };
+    error?: string;
+  }[];
+}
+
+/** Reads data for a page owned by a connected plugin. */
+export const getPluginPage = (
+  gatewayUrl: string,
+  plugin: string,
+  page: string,
+  query: Record<string, string>,
+): Promise<PluginPageData> => {
+  const params = new URLSearchParams(query);
+  return request(
+    gatewayUrl,
+    `/v1/plugins/${encodeURIComponent(plugin)}/pages/${encodeURIComponent(page)}?${params}`,
+  );
+};
+
+/** Runs a direct action the connected plugin offers for one service item. */
+export const runPluginAction = (
+  gatewayUrl: string,
+  plugin: string,
+  action: string,
+  body: RunActionRequest,
+): Promise<RunActionView> =>
+  request(
+    gatewayUrl,
+    `/v1/plugins/${encodeURIComponent(plugin)}/actions/${encodeURIComponent(action)}`,
+    { method: 'POST', body: JSON.stringify(body) },
+  );
 
 /**
  * What is connected for the plugins. MCP servers are accounts too, but they are read with how

@@ -1,0 +1,58 @@
+//! Data for plugin-owned pages in the desktop app.
+
+use jian_plugin_api::AccountContext;
+use jian_store::{ConnectorAccountState, Database, StoreError, TenantCtx};
+use serde_json::{Value, json};
+
+use super::{HTTP_TIMEOUT, Plugins, scoped};
+
+impl Plugins {
+    /// Calls a plugin page for each active account and gives it the connected user's identity,
+    /// when one of those accounts identifies a personal GitHub installation.
+    pub(crate) async fn page_data(
+        &self,
+        db: &Database,
+        ctx: &TenantCtx,
+        plugin_id: &str,
+        page: &str,
+        mut query: Value,
+    ) -> Result<Value, StoreError> {
+        let Some(plugin) = self.plugin(plugin_id) else {
+            return Ok(json!({ "identity": null, "accounts": [] }));
+        };
+        let accounts = db.plugin_connector_accounts(ctx, plugin_id).await?;
+        let identity = accounts
+            .iter()
+            .filter(|account| account.state == ConnectorAccountState::Active)
+            .find_map(|account| plugin.page_identity(&scoped(account).account));
+        if let Some(identity) = &identity {
+            query["identity"] = json!(identity);
+        }
+
+        let mut results = Vec::new();
+        for account in accounts
+            .iter()
+            .filter(|account| account.state == ConnectorAccountState::Active)
+        {
+            let reference = scoped(account).account;
+            let host = self.host(db, ctx, plugin, &reference.id);
+            let context = AccountContext::new(&host, &reference, plugin.permissions());
+            let answer =
+                tokio::time::timeout(HTTP_TIMEOUT, plugin.page_data(&context, page, &query))
+                    .await
+                    .unwrap_or_else(|_| {
+                        Err(jian_plugin_api::ToolError::new("the service timed out"))
+                    });
+            results.push(match answer {
+                Ok(data) => {
+                    json!({ "id": account.id.to_string(), "name": account.name, "data": data })
+                }
+                Err(error) => {
+                    json!({ "id": account.id.to_string(), "name": account.name, "error": error.0 })
+                }
+            });
+        }
+
+        Ok(json!({ "identity": identity, "accounts": results }))
+    }
+}

@@ -13,6 +13,7 @@ pub(crate) mod plugin_connect;
 pub(crate) mod plugin_edit;
 pub(crate) mod plugin_host;
 pub(crate) mod plugin_items;
+pub(crate) mod plugin_pages;
 pub(crate) mod plugin_tools;
 pub(crate) mod plugin_webhook;
 
@@ -61,6 +62,10 @@ pub(crate) fn routes() -> Router<AppState> {
         .route(
             "/v1/plugins/{plugin}/actions/{action}",
             routing::post(plugin_items::run_action),
+        )
+        .route(
+            "/v1/plugins/{plugin}/pages/{page}",
+            routing::get(plugin_pages::get),
         )
         .route("/v1/connector-accounts", routing::get(accounts::list))
         .route(
