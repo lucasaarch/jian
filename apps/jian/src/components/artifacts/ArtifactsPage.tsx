@@ -1,5 +1,5 @@
 import type { ArtifactFolderView } from '@jian/protocol';
-import { Folder, FolderPlus } from 'lucide-react';
+import { FilePlus2, Folder, FolderPlus } from 'lucide-react';
 import { useDeferredValue, useState } from 'react';
 import { messageOf } from '../../hooks/threadKeys';
 import {
@@ -8,6 +8,7 @@ import {
   useArtifactList,
   useFolderActions,
 } from '../../hooks/useArtifacts';
+import { ActionMenu } from '../ActionMenu';
 import { Button } from '../Button';
 import { Page } from '../Page';
 import { RenameDialog } from '../RenameDialog';
@@ -102,6 +103,11 @@ export function ArtifactsPage({
   return (
     <Page
       title={folderId ? (folder?.name ?? '') : 'Artifacts'}
+      intro={
+        folderId
+          ? undefined
+          : 'Browse and manage pages, documents, sheets, diagrams, and slides created by your agents.'
+      }
       outer={folderId ? { label: 'Artifacts', onGo: () => onOpenFolder(null) } : undefined}
       actions={
         folder ? (
@@ -110,16 +116,27 @@ export function ArtifactsPage({
             folder={folder}
             onDeleted={() => onOpenFolder(null)}
           />
-        ) : folderId ? null : (
-          <Button type="button" size="sm" onClick={() => setNaming(true)}>
-            <FolderPlus size={14} aria-hidden="true" /> New folder
-          </Button>
-        )
+        ) : null
       }
       toolbar={
         <>
           <SearchField label="Search artifacts" value={typed} onChange={setTyped} />
           <Select label="Show" value={choice} options={choices} onChange={setChoice} />
+          {!folderId ? (
+            <ActionMenu
+              prominent
+              label="New"
+              actions={[
+                {
+                  label: 'Create artifact',
+                  icon: FilePlus2,
+                  disabled: true,
+                  onSelect: () => undefined,
+                },
+                { label: 'New folder', icon: FolderPlus, onSelect: () => setNaming(true) },
+              ]}
+            />
+          ) : null}
         </>
       }
     >

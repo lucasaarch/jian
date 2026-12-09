@@ -308,7 +308,7 @@ pub enum Family {
 /// Jian's own tools that may run beside one another. One that is not here, nor says so itself
 /// ([`Tool::parallel`]), runs alone, whatever it declares: a browser's page or a wait is read in
 /// order.
-const PARALLEL: [&str; 10] = [
+const PARALLEL: [&str; 13] = [
     "read_file",
     "list_directory",
     "find_files",
@@ -316,6 +316,9 @@ const PARALLEL: [&str; 10] = [
     "skill",
     "read_result",
     "read_artifact",
+    "list_artifacts",
+    "list_artifact_versions",
+    "list_artifact_folders",
     "read_artifact_sharing",
     "people_find",
     "person_get",

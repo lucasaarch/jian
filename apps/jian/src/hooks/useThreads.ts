@@ -188,6 +188,7 @@ function apply(client: QueryClient, url: string, delta: DeltaPayload) {
     case 'artifact.updated':
     case 'artifact.version':
     case 'artifact.deleted':
+    case 'artifact.folders.updated':
       void client.invalidateQueries({ queryKey: keys.artifacts(url) });
       break;
     case 'machine':

@@ -24,15 +24,6 @@ impl Database {
         self.read_artifact(ctx, actor.thread(), id).await
     }
 
-    /// One artifact of the home, as its owner sees it: what a change that has no author reads.
-    pub(crate) async fn artifact_of_home(
-        &self,
-        ctx: &TenantCtx,
-        id: &ArtifactId,
-    ) -> Result<Option<Artifact>, StoreError> {
-        self.read_artifact(ctx, None, id).await
-    }
-
     async fn read_artifact(
         &self,
         ctx: &TenantCtx,

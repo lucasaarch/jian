@@ -283,6 +283,11 @@ async fn the_home_hears_an_artifact_being_written_and_then_made() {
     let mut models = Source::default();
     let turns = vec![
         call(
+            "f1",
+            "find_tools",
+            json!({ "queries": ["create_artifact"] }),
+        ),
+        call(
             "a1",
             "create_artifact",
             json!({ "kind": "html", "title": "Page", "content": "<p>hi</p>" }),

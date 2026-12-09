@@ -354,7 +354,17 @@ async fn a_tool_runs_for_its_account_and_its_event_reaches_only_the_agents_that_
     .await;
 
     let turns = vec![
+        call(
+            "f1",
+            "find_tools",
+            json!({ "queries": ["echo__room__check_secret"] }),
+        ),
         call("c1", "echo__room__check_secret", json!({})),
+        call(
+            "f2",
+            "find_tools",
+            json!({ "queries": ["echo__room__note"] }),
+        ),
         call("c2", "echo__room__note", json!({ "text": "build is red" })),
         say("done"),
     ];
@@ -374,7 +384,7 @@ async fn a_tool_runs_for_its_account_and_its_event_reaches_only_the_agents_that_
         .filter_map(|part| match part {
             MessagePart::ToolResult { text, is_error, .. } => {
                 assert!(!is_error, "{text}");
-                Some(text.clone())
+                (!text.starts_with("Loaded:")).then(|| text.clone())
             }
             _ => None,
         })

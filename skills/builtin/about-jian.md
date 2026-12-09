@@ -84,8 +84,12 @@ choose to run your own.
   agent and nobody sets it.
 - An agent's face is a **bot** made of parts. There are no pictures.
 - An **artifact** is a page, component, document, diagram, sheet or deck an agent makes. It opens
-  beside the conversation, and all of them are under Artifacts; each keeps every version it had. What
-  it draws is sealed: it fetches nothing and keeps nothing.
+  beside the conversation, and all of them are under Artifacts; each keeps every version it had. An
+  agent can list and read artifacts and their versions, update or rename one, move it into or out of
+  a folder, pin it, copy it, or delete it; it can also list, create, rename and delete folders.
+  These tools only show artifacts in the current conversation or its project. Folders with artifacts
+  outside that scope stay hidden and cannot be changed by the agent. Deleting an artifact permanently
+  deletes its versions. What it draws is sealed: it fetches nothing and keeps nothing.
 - A **skill** is plain text, a `SKILL.md` file, that an agent reads when it fits the task. It
   runs nothing by itself. The workspace library holds up to 60 created or imported skills.
   In Customize → Skills, search by name or description, open a skill to read its full Markdown,

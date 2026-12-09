@@ -91,6 +91,9 @@ pub enum DeltaPayload {
     /// An artifact was deleted.
     #[serde(rename = "artifact.deleted")]
     ArtifactDeleted(ArtifactGone),
+    /// The artifact folders visible in this home changed.
+    #[serde(rename = "artifact.folders.updated")]
+    ArtifactFoldersUpdated,
     /// An agent is writing an artifact in a thread of the home. Sent on the threads topic, before
     /// the artifact exists; not replayed.
     #[serde(rename = "artifact.writing")]

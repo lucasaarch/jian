@@ -1,5 +1,6 @@
 //! Data for plugin-owned pages in the desktop app.
 
+use futures_util::{StreamExt, stream};
 use jian_plugin_api::AccountContext;
 use jian_store::{ConnectorAccountState, Database, StoreError, TenantCtx};
 use serde_json::{Value, json};
@@ -29,29 +30,31 @@ impl Plugins {
             query["identity"] = json!(identity);
         }
 
-        let mut results = Vec::new();
-        for account in accounts
-            .iter()
-            .filter(|account| account.state == ConnectorAccountState::Active)
-        {
-            let reference = scoped(account).account;
+        // Independent installations can answer concurrently. Bound the work and keep account
+        // order stable so duplicate entries resolve to the same account on every refresh.
+        let active = accounts
+            .into_iter()
+            .filter(|account| account.state == ConnectorAccountState::Active);
+        let query = &query;
+        let results = stream::iter(active).map(|account| async move {
+            let reference = scoped(&account).account;
             let host = self.host(db, ctx, plugin, &reference.id);
             let context = AccountContext::new(&host, &reference, plugin.permissions());
             let answer =
-                tokio::time::timeout(HTTP_TIMEOUT, plugin.page_data(&context, page, &query))
+                tokio::time::timeout(HTTP_TIMEOUT, plugin.page_data(&context, page, query))
                     .await
                     .unwrap_or_else(|_| {
                         Err(jian_plugin_api::ToolError::new("the service timed out"))
                     });
-            results.push(match answer {
+            match answer {
                 Ok(data) => {
                     json!({ "id": account.id.to_string(), "name": account.name, "data": data })
                 }
                 Err(error) => {
                     json!({ "id": account.id.to_string(), "name": account.name, "error": error.0 })
                 }
-            });
-        }
+            }
+        }).buffered(4).collect::<Vec<_>>().await;
 
         Ok(json!({ "identity": identity, "accounts": results }))
     }

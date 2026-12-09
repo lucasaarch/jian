@@ -8,6 +8,7 @@ use jian_core::{ArtifactKind, SourceEdit, apply_edits};
 use sqlx::AssertSqlSafe;
 
 use crate::artifacts::folders::ArtifactFolderId;
+use crate::artifacts::folders::folder_visible_sql;
 use crate::artifacts::{
     Artifact, ArtifactActor, ArtifactAuthor, ArtifactId, ArtifactVersion, MAX_ARTIFACT_TITLE_CHARS,
     NewArtifact, artifact_visible_sql, checked_content, clean_title, tweaks_of,
@@ -190,8 +191,21 @@ impl Database {
         id: &ArtifactId,
         title: &str,
     ) -> Result<Option<Artifact>, StoreError> {
+        self.rename_artifact_for(ctx, ArtifactActor::Owner, id, title)
+            .await
+    }
+
+    /// Renames an artifact visible to the actor. `Ok(None)` when the actor cannot see it.
+    pub async fn rename_artifact_for(
+        &self,
+        ctx: &TenantCtx,
+        actor: ArtifactActor<'_>,
+        id: &ArtifactId,
+        title: &str,
+    ) -> Result<Option<Artifact>, StoreError> {
         let title = clean_title(title)?;
-        self.change_artifact(ctx, id, Change::Title(title)).await
+        self.change_artifact(ctx, actor, id, Change::Title(title))
+            .await
     }
 
     /// Moves an artifact into a folder, or out of any with `None`. `Ok(None)` when there is no
@@ -202,13 +216,22 @@ impl Database {
         id: &ArtifactId,
         folder: Option<&ArtifactFolderId>,
     ) -> Result<Option<Artifact>, StoreError> {
-        if let Some(folder) = folder
-            && self.artifact_folder(ctx, folder).await?.is_none()
-        {
-            return Err(StoreError::InvalidWorkspace("there is no such folder"));
-        }
+        self.move_artifact_for(ctx, ArtifactActor::Owner, id, folder)
+            .await
+    }
+
+    /// Moves an artifact visible to the actor into one of its folders, or out of any. `Ok(None)`
+    /// when the actor cannot see the artifact; an inaccessible folder is treated as missing.
+    pub async fn move_artifact_for(
+        &self,
+        ctx: &TenantCtx,
+        actor: ArtifactActor<'_>,
+        id: &ArtifactId,
+        folder: Option<&ArtifactFolderId>,
+    ) -> Result<Option<Artifact>, StoreError> {
         let folder = folder.map(|f| f.as_str().to_owned());
-        self.change_artifact(ctx, id, Change::Folder(folder)).await
+        self.change_artifact(ctx, actor, id, Change::Folder(folder))
+            .await
     }
 
     /// Pins an artifact or unpins it. `Ok(None)` when there is no such artifact.
@@ -218,20 +241,53 @@ impl Database {
         id: &ArtifactId,
         pinned: bool,
     ) -> Result<Option<Artifact>, StoreError> {
-        self.change_artifact(ctx, id, Change::Pin(pinned)).await
+        self.pin_artifact_for(ctx, ArtifactActor::Owner, id, pinned)
+            .await
+    }
+
+    /// Pins or unpins an artifact visible to the actor. `Ok(None)` when it cannot see the
+    /// artifact.
+    pub async fn pin_artifact_for(
+        &self,
+        ctx: &TenantCtx,
+        actor: ArtifactActor<'_>,
+        id: &ArtifactId,
+        pinned: bool,
+    ) -> Result<Option<Artifact>, StoreError> {
+        self.change_artifact(ctx, actor, id, Change::Pin(pinned))
+            .await
     }
 
     /// Applies `change` when there is such an artifact, and reads it back.
     async fn change_artifact(
         &self,
         ctx: &TenantCtx,
+        actor: ArtifactActor<'_>,
         id: &ArtifactId,
         change: Change,
     ) -> Result<Option<Artifact>, StoreError> {
-        if self.artifact_of_home(ctx, id).await?.is_none() {
+        let folder = match &change {
+            Change::Folder(Some(folder)) => Some(ArtifactFolderId::new(folder.clone())),
+            _ => None,
+        };
+        let mut tx = self.begin(ctx).await?;
+        if let Some(folder) = &folder {
+            let visible: Option<String> = sqlx::query_scalar(AssertSqlSafe(format!(
+                "SELECT f.id FROM artifact_folders f WHERE f.id = $1 AND {} FOR UPDATE OF f",
+                folder_visible_sql("f", "$2")
+            )))
+            .bind(folder.as_str())
+            .bind(actor.thread())
+            .fetch_optional(&mut *tx)
+            .await
+            .map_err(StoreError::query("move an artifact"))?;
+            if visible.is_none() {
+                return Err(StoreError::InvalidWorkspace("there is no such folder"));
+            }
+        }
+        if lock(&mut tx, actor, id).await?.is_none() {
             return Ok(None);
         }
-        let mut tx = self.begin(ctx).await?;
         let query = match change {
             Change::Title(title) => {
                 sqlx::query("UPDATE artifacts SET title = $2, updated_at = now() WHERE id = $1")
@@ -254,7 +310,7 @@ impl Database {
         tx.commit()
             .await
             .map_err(StoreError::query("change an artifact"))?;
-        self.artifact_of_home(ctx, id).await
+        self.artifact(ctx, actor, id).await
     }
 
     /// Deletes an artifact and every version of it. `false` when there is no such artifact.
@@ -263,14 +319,29 @@ impl Database {
         ctx: &TenantCtx,
         id: &ArtifactId,
     ) -> Result<bool, StoreError> {
+        self.delete_artifact_for(ctx, ArtifactActor::Owner, id)
+            .await
+    }
+
+    /// Deletes an artifact visible to the actor and every version of it. `false` when the actor
+    /// cannot see the artifact.
+    pub async fn delete_artifact_for(
+        &self,
+        ctx: &TenantCtx,
+        actor: ArtifactActor<'_>,
+        id: &ArtifactId,
+    ) -> Result<bool, StoreError> {
         const ACTION: &str = "delete an artifact";
         let mut tx = self.begin(ctx).await?;
-        let link: Option<Option<String>> =
-            sqlx::query_scalar("DELETE FROM artifacts WHERE id = $1 RETURNING link_hash")
-                .bind(id.as_str())
-                .fetch_optional(&mut *tx)
-                .await
-                .map_err(StoreError::query(ACTION))?;
+        let link: Option<Option<String>> = sqlx::query_scalar(AssertSqlSafe(format!(
+            "DELETE FROM artifacts a WHERE a.id = $1 AND {} RETURNING a.link_hash",
+            artifact_visible_sql("a", "$2")
+        )))
+        .bind(id.as_str())
+        .bind(actor.thread())
+        .fetch_optional(&mut *tx)
+        .await
+        .map_err(StoreError::query(ACTION))?;
         tx.commit().await.map_err(StoreError::query(ACTION))?;
         let Some(hash) = link else {
             return Ok(false);
@@ -289,7 +360,18 @@ impl Database {
         ctx: &TenantCtx,
         id: &ArtifactId,
     ) -> Result<Option<(Artifact, ArtifactVersion)>, StoreError> {
-        let actor = ArtifactActor::Owner;
+        self.duplicate_artifact_for(ctx, ArtifactActor::Owner, id)
+            .await
+    }
+
+    /// Copies the latest version of an artifact visible to the actor. A run's copy belongs to
+    /// its own thread and project. `Ok(None)` when it cannot see the original.
+    pub async fn duplicate_artifact_for(
+        &self,
+        ctx: &TenantCtx,
+        actor: ArtifactActor<'_>,
+        id: &ArtifactId,
+    ) -> Result<Option<(Artifact, ArtifactVersion)>, StoreError> {
         let Some(artifact) = self.artifact(ctx, actor, id).await? else {
             return Ok(None);
         };

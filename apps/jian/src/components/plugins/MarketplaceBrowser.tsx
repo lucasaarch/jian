@@ -23,6 +23,7 @@ import { ToolbarItem } from '../shell/slots';
 import { MarketplacePluginPage } from './MarketplacePluginPage';
 import { PluginMark } from './PluginMark';
 import { PluginRow, RowBadge } from './PluginRow';
+import { groupByCategory } from './pluginCategories';
 
 const MARKETPLACE_PREVIEW_LIMIT = 6;
 const orderEntries = (entries: MarketplaceView['entries']) =>
@@ -181,6 +182,11 @@ export function MarketplaceBrowser({
             .includes(marketplaceNeedle)) &&
         (pageCategory === 'all' || entry.category === pageCategory),
     ),
+  );
+  const marketplaceEntryGroups = groupByCategory(
+    marketplaceEntries,
+    ({ category: value }) => value,
+    ({ name }) => name,
   );
   const shownGroups = personalMarketplaces.flatMap((marketplace) => {
     const sourceMatches = matches(marketplace.displayName, marketplace.name, marketplace.repo);
@@ -341,9 +347,14 @@ export function MarketplaceBrowser({
                       {detailMarketplace.lastError}
                     </p>
                   ) : null}
-                  <CatalogRows label="Plugins">
-                    {entryRows(detailMarketplace, marketplaceEntries)}
-                  </CatalogRows>
+                  <section aria-label="Plugins" className="grid gap-4">
+                    <h2 className="text-sm font-medium">Plugins</h2>
+                    {marketplaceEntryGroups.map(({ category: group, items }) => (
+                      <CatalogRows key={group} label={group} headingLevel="h3">
+                        {entryRows(detailMarketplace, items)}
+                      </CatalogRows>
+                    ))}
+                  </section>
                   {marketplaceEntries.length === 0 ? (
                     <p className="text-sm text-muted">No plugins match these filters.</p>
                   ) : null}

@@ -133,8 +133,21 @@ pub(crate) async fn announce_version(
 
 /// `artifact.deleted`.
 pub(crate) async fn announce_gone(app: &AppState, ctx: &TenantCtx, artifact: &Artifact) {
-    let payload = DeltaPayload::ArtifactDeleted(ArtifactGone {
-        artifact_id: artifact.id.to_string(),
-    });
-    send(app.events.as_ref(), ctx, payload).await;
+    announce_gone_with(app.events.as_ref(), ctx, &artifact.id).await;
+}
+
+/// [`announce_gone`] for a listener that holds an event bus but no [`AppState`].
+pub(crate) async fn announce_gone_with(
+    events: &dyn EventBus,
+    ctx: &TenantCtx,
+    id: &jian_store::ArtifactId,
+) {
+    send(
+        events,
+        ctx,
+        DeltaPayload::ArtifactDeleted(ArtifactGone {
+            artifact_id: id.to_string(),
+        }),
+    )
+    .await;
 }

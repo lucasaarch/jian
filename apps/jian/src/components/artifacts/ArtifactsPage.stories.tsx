@@ -94,7 +94,9 @@ export const Folders: Story = {
     await expect(await screen.findByRole('button', { name: 'Old notes' })).toBeVisible();
     await userEvent.clear(screen.getByRole('searchbox'));
 
-    await userEvent.click(await screen.findByRole('button', { name: 'New folder' }));
+    await userEvent.click(await screen.findByRole('button', { name: 'New' }));
+    await expect(await screen.findByRole('menuitem', { name: 'Create artifact' })).toBeDisabled();
+    await userEvent.click(await screen.findByRole('menuitem', { name: 'New folder' }));
     await userEvent.type(await screen.findByRole('textbox', { name: 'Name' }), 'Ideas{Enter}');
     await expect(await screen.findByRole('button', { name: 'Folder Ideas' })).toBeVisible();
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());

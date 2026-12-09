@@ -64,10 +64,41 @@ impl<'a> Api<'a> {
         query: &[(&str, String)],
         body: Option<&Value>,
     ) -> Result<Value, GithubError> {
+        let url = format!("{}{path}", self.config.api_base);
+        self.request(method, &url, query, body).await
+    }
+
+    /// Executes a read-only GraphQL query using the same installation and token refresh as REST.
+    pub async fn graphql(&self, query: &str, variables: Value) -> Result<Value, GithubError> {
+        let rest_base = &self.config.api_base;
+        let endpoint = match rest_base.strip_suffix("/api/v3") {
+            Some(enterprise) => format!("{enterprise}/api/graphql"),
+            None => format!("{rest_base}/graphql"),
+        };
+        let body = serde_json::json!({ "query": query, "variables": variables });
+        let answer = self.request("POST", &endpoint, &[], Some(&body)).await?;
+        if answer["errors"]
+            .as_array()
+            .is_some_and(|errors| !errors.is_empty())
+        {
+            return Err(GithubError::Input(
+                "GitHub could not read the team's pull request reviews.".to_owned(),
+            ));
+        }
+        Ok(answer["data"].clone())
+    }
+
+    async fn request(
+        &self,
+        method: &str,
+        url: &str,
+        query: &[(&str, String)],
+        body: Option<&Value>,
+    ) -> Result<Value, GithubError> {
         let mut stale: Option<String> = None;
         loop {
             let token = token::bearer(self.ctx, &self.config, stale.as_deref()).await?;
-            let (status, answer) = self.once(method, path, query, body, token.expose()).await?;
+            let (status, answer) = self.once(method, url, query, body, token.expose()).await?;
             if status == 401 && stale.is_none() {
                 stale = Some(token.expose().to_owned());
                 continue;
@@ -85,12 +116,12 @@ impl<'a> Api<'a> {
     async fn once(
         &self,
         method: &str,
-        path: &str,
+        url: &str,
         query: &[(&str, String)],
         body: Option<&Value>,
         token: &str,
     ) -> Result<(u16, Value), GithubError> {
-        let mut url = url::Url::parse(&format!("{}{path}", self.config.api_base))
+        let mut url = url::Url::parse(url)
             .map_err(|_| GithubError::Input("the request address is not a URL".to_owned()))?;
         if !query.is_empty() {
             url.query_pairs_mut()

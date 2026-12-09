@@ -64,7 +64,7 @@ impl Tool for ReadSharing {
 }
 
 async fn shared(env: &ToolEnv<'_>, artifact: Artifact) {
-    announce(env, ArtifactEvent::Shared(artifact)).await;
+    announce(env, ArtifactEvent::Updated(artifact)).await;
 }
 
 pub(super) struct Share;

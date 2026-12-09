@@ -671,7 +671,7 @@ async fn a_subagent_answers_with_the_model_of_its_tier_and_a_bad_tier_is_refused
 }
 
 #[tokio::test]
-async fn a_subagent_has_what_its_work_needs_and_nothing_to_keep_or_show() {
+async fn a_subagent_keeps_artifact_tools_but_cannot_keep_or_show_other_work() {
     let rig = rig(
         vec![
             call("c1", "spawn_subagent", json!({ "brief": "look into it" })),
@@ -695,9 +695,6 @@ async fn a_subagent_has_what_its_work_needs_and_nothing_to_keep_or_show() {
         "remember",
         "recall",
         "forget",
-        "create_artifact",
-        "read_artifact",
-        "share_artifact",
         "wake_me_later",
         "ask",
         "people_find",
@@ -705,6 +702,28 @@ async fn a_subagent_has_what_its_work_needs_and_nothing_to_keep_or_show() {
         "set_objective",
     ] {
         assert!(gone.iter().any(|left| *left == name), "{name}: {gone:?}");
+    }
+    for name in [
+        "create_artifact",
+        "update_artifact",
+        "read_artifact",
+        "list_artifacts",
+        "list_artifact_versions",
+        "rename_artifact",
+        "move_artifact",
+        "pin_artifact",
+        "duplicate_artifact",
+        "delete_artifact",
+        "list_artifact_folders",
+        "create_artifact_folder",
+        "rename_artifact_folder",
+        "delete_artifact_folder",
+        "read_artifact_sharing",
+        "share_artifact",
+        "set_artifact_password",
+        "rotate_artifact_link",
+    ] {
+        assert!(worker.iter().any(|kept| kept == name), "{name}: {worker:?}");
     }
     for name in [
         "shell",

@@ -387,6 +387,177 @@ async fn a_run_sees_the_artifacts_of_its_thread_and_project_and_the_owner_sees_a
 }
 
 #[tokio::test]
+async fn a_run_manages_only_artifacts_and_folders_of_its_thread_or_project() {
+    let test = TestDb::start(env!("CARGO_TARGET_TMPDIR")).await;
+    let tenants = TwoTenants::seed(&test.db).await;
+    let (db, side) = (&test.db, &tenants.a);
+    let ctx = &side.ctx;
+    let helper = agent(db, side).await;
+    let in_project = chat(db, side, &helper).await;
+    let other_project_thread = chat(db, side, &helper).await;
+    let elsewhere = chat(db, side, &helper).await;
+    let project = db
+        .create_project(ctx, &NewProject::named("Shared work"))
+        .await
+        .unwrap();
+    db.set_thread_project(ctx, &in_project.id, Some(&project.id))
+        .await
+        .unwrap();
+    db.set_thread_project(ctx, &other_project_thread.id, Some(&project.id))
+        .await
+        .unwrap();
+    let project_run = ArtifactActor::Run {
+        thread: &in_project.id,
+        agent: &helper.id,
+    };
+    let same_project_run = ArtifactActor::Run {
+        thread: &other_project_thread.id,
+        agent: &helper.id,
+    };
+    let elsewhere_run = ArtifactActor::Run {
+        thread: &elsewhere.id,
+        agent: &helper.id,
+    };
+
+    let global_folder = db
+        .create_artifact_folder(ctx, "Owner folder")
+        .await
+        .unwrap();
+    let project_folder = db
+        .create_artifact_folder_for(ctx, project_run, "Project folder")
+        .await
+        .unwrap();
+    let thread_folder = db
+        .create_artifact_folder_for(ctx, elsewhere_run, "Private folder")
+        .await
+        .unwrap();
+
+    let project_folders = db
+        .list_artifact_folders_for(ctx, project_run)
+        .await
+        .unwrap();
+    assert_eq!(
+        project_folders
+            .iter()
+            .map(|folder| folder.name.as_str())
+            .collect::<Vec<_>>(),
+        ["Project folder"]
+    );
+    assert_eq!(
+        db.list_artifact_folders_for(ctx, same_project_run)
+            .await
+            .unwrap()
+            .iter()
+            .map(|folder| folder.id.clone())
+            .collect::<Vec<_>>(),
+        std::slice::from_ref(&project_folder.id)
+    );
+    assert!(
+        db.rename_artifact_folder_for(ctx, project_run, &global_folder.id, "Changed")
+            .await
+            .unwrap()
+            .is_none()
+    );
+    assert!(
+        !db.delete_artifact_folder_for(ctx, project_run, &thread_folder.id)
+            .await
+            .unwrap()
+    );
+
+    let (visible, _) = db
+        .create_artifact(
+            ctx,
+            project_run,
+            &new(ArtifactKind::Markdown, "project artifact"),
+        )
+        .await
+        .unwrap()
+        .unwrap();
+    let (hidden, _) = db
+        .create_artifact(
+            ctx,
+            elsewhere_run,
+            &new(ArtifactKind::Markdown, "private artifact"),
+        )
+        .await
+        .unwrap()
+        .unwrap();
+    assert!(
+        db.rename_artifact_for(ctx, project_run, &hidden.id, "No access")
+            .await
+            .unwrap()
+            .is_none()
+    );
+    assert_eq!(
+        db.duplicate_artifact_for(ctx, project_run, &hidden.id)
+            .await
+            .unwrap(),
+        None
+    );
+    assert_eq!(
+        db.pin_artifact_for(ctx, project_run, &hidden.id, true)
+            .await
+            .unwrap(),
+        None
+    );
+    assert!(
+        !db.delete_artifact_for(ctx, project_run, &hidden.id)
+            .await
+            .unwrap()
+    );
+    assert_eq!(
+        db.list_artifacts(ctx, project_run, &ArtifactFilter::default(), None, 50)
+            .await
+            .unwrap()
+            .items
+            .iter()
+            .map(|artifact| artifact.id.clone())
+            .collect::<Vec<_>>(),
+        std::slice::from_ref(&visible.id)
+    );
+
+    // The owner can place an out-of-scope artifact in a scoped folder; a run must then hide that
+    // folder and refuse to rename or delete it, because either operation affects that artifact.
+    db.move_artifact(ctx, &hidden.id, Some(&project_folder.id))
+        .await
+        .unwrap()
+        .unwrap();
+    assert!(
+        db.list_artifact_folders_for(ctx, project_run)
+            .await
+            .unwrap()
+            .iter()
+            .all(|folder| folder.id != project_folder.id)
+    );
+    assert!(
+        db.rename_artifact_folder_for(ctx, project_run, &project_folder.id, "No access")
+            .await
+            .unwrap()
+            .is_none()
+    );
+    assert!(
+        !db.delete_artifact_folder_for(ctx, project_run, &project_folder.id)
+            .await
+            .unwrap()
+    );
+    assert_eq!(
+        db.artifact(ctx, ArtifactActor::Owner, &hidden.id)
+            .await
+            .unwrap()
+            .unwrap()
+            .folder,
+        Some(project_folder.id.clone())
+    );
+    assert!(
+        db.list_artifact_folders(ctx)
+            .await
+            .unwrap()
+            .iter()
+            .any(|folder| folder.id == global_folder.id)
+    );
+}
+
+#[tokio::test]
 async fn pin_folder_copy_and_delete() {
     let test = TestDb::start(env!("CARGO_TARGET_TMPDIR")).await;
     let tenants = TwoTenants::seed(&test.db).await;

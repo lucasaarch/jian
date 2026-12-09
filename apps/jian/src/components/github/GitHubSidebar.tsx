@@ -13,6 +13,7 @@ import { SidebarGroup } from '../sidebar/SidebarGroup';
 import { SidebarItem } from '../sidebar/SidebarItem';
 import {
   type PullRequestLayout,
+  type PullRequestSection,
   type PullRequestSectionSelection,
   pullRequestSections,
 } from './pullRequestFilters';
@@ -42,88 +43,87 @@ export function GitHubSidebar({
   sections: PullRequestSectionSelection;
   onOpenPull: (repository: string, number: number) => void;
 }) {
-  const [expanded, setExpanded] = useState<Record<string, boolean>>({
-    authored: true,
-    'my-review': true,
-    'team-review': true,
-  });
-  const visibleSections = pullRequestSections.filter(({ id }) => sections[id]);
-  const result = useQuery({
-    queryKey: [
-      ...keys.plugins(gatewayUrl),
-      'page',
-      'github',
-      'pull-requests',
-      visibleSections.map(({ id }) => id),
-    ],
-    queryFn: () =>
-      getPluginPage(gatewayUrl, 'github', 'pull-requests', {
-        sections: visibleSections.map(({ id }) => id).join(','),
-      }),
-    enabled: visibleSections.length > 0,
-  });
-
-  const pullsIn = (section: string) => {
-    const seen = new Set<string>();
-    return (result.data?.accounts ?? []).flatMap(({ data }) => {
-      const pulls = data?.sections?.[section];
-      return Array.isArray(pulls)
-        ? (pulls as PullRequest[]).filter((pull) => {
-            if (seen.has(pull.url)) return false;
-            seen.add(pull.url);
-            return true;
-          })
-        : [];
-    });
-  };
-
   return (
     <nav
       aria-label="Pull request sections"
       className="under-toolbar grid min-h-0 flex-1 grid-cols-1 content-start gap-px overflow-y-auto overscroll-none px-2 pb-2 select-none"
     >
-      {result.isError ? (
+      {pullRequestSections
+        .filter(({ id }) => sections[id])
+        .map(({ id, label }) => (
+          <InboxSection
+            key={id}
+            id={id}
+            label={label}
+            gatewayUrl={gatewayUrl}
+            layout={layout}
+            onOpenPull={onOpenPull}
+          />
+        ))}
+    </nav>
+  );
+}
+
+function InboxSection({
+  id,
+  label,
+  gatewayUrl,
+  layout,
+  onOpenPull,
+}: {
+  id: PullRequestSection;
+  label: string;
+  gatewayUrl: string;
+  layout: PullRequestLayout;
+  onOpenPull: (repository: string, number: number) => void;
+}) {
+  const [open, setOpen] = useState(true);
+  const result = useQuery({
+    queryKey: [...keys.plugins(gatewayUrl), 'page', 'github', 'pull-requests', id],
+    queryFn: () => getPluginPage(gatewayUrl, 'github', 'pull-requests', { sections: id }),
+    enabled: open,
+    staleTime: 60_000,
+  });
+  const seen = new Set<string>();
+  const accounts = result.data?.accounts ?? [];
+  const pulls = accounts.flatMap(({ data }) => {
+    const items = data?.sections?.[id];
+    return Array.isArray(items)
+      ? (items as PullRequest[]).filter((pull) => {
+          if (seen.has(pull.url)) return false;
+          seen.add(pull.url);
+          return true;
+        })
+      : [];
+  });
+  const failed = result.isError || accounts.some((account) => account.error);
+  const needsIdentity = (id === 'authored' || id === 'my-review') && !result.data?.identity;
+  return (
+    <SidebarGroup title={label} collapsible open={open} onOpenChange={setOpen}>
+      {result.isPending ? (
+        <p className="px-2.5 py-2 text-sm text-muted">Loading pull requests…</p>
+      ) : null}
+      {failed ? (
         <p role="status" className="px-2.5 py-2 text-sm text-muted">
           Could not load pull requests. Check the GitHub connection and try again.
         </p>
       ) : null}
-      {visibleSections.map(({ id, label }) => {
-        const pulls = pullsIn(id);
-        const open = expanded[id] ?? true;
-        return (
-          <SidebarGroup
-            key={id}
-            title={label}
-            collapsible
-            open={open}
-            onOpenChange={(next) => setExpanded((current) => ({ ...current, [id]: next }))}
-          >
-            {result.isPending ? (
-              <p className="px-2.5 py-2 text-sm text-muted">Loading pull requests…</p>
-            ) : pulls.length > 0 ? (
-              pulls.map((pull) => (
-                <PullRequestRow
-                  key={pull.url}
-                  pull={pull}
-                  layout={layout}
-                  onOpen={() => onOpenPull(pull.repository, pull.number)}
-                />
-              ))
-            ) : id === 'authored' || id === 'my-review' ? (
-              result.data?.identity ? (
-                <p className="px-2.5 py-2 text-sm text-muted">No pull requests here.</p>
-              ) : (
-                <p className="px-2.5 py-2 text-sm text-muted">
-                  Connect GitHub on your personal account to identify your pull requests.
-                </p>
-              )
-            ) : (
-              <p className="px-2.5 py-2 text-sm text-muted">No pull requests here.</p>
-            )}
-          </SidebarGroup>
-        );
-      })}
-    </nav>
+      {pulls.map((pull) => (
+        <PullRequestRow
+          key={pull.url}
+          pull={pull}
+          layout={layout}
+          onOpen={() => onOpenPull(pull.repository, pull.number)}
+        />
+      ))}
+      {!result.isPending && !failed && pulls.length === 0 ? (
+        <p className="px-2.5 py-2 text-sm text-muted">
+          {needsIdentity
+            ? 'Connect GitHub on your personal account to identify your pull requests.'
+            : 'No pull requests here.'}
+        </p>
+      ) : null}
+    </SidebarGroup>
   );
 }
 

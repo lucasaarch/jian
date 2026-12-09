@@ -8,7 +8,7 @@ use serde_json::Value;
 
 use super::*;
 
-const SHIP: &str = "ops__acme__rename_ship";
+const SHIP: &str = "ops__acme__pilot_ship";
 const PAINT: &str = "ops__acme__paint_hull";
 const ROWS: &str = "ops__acme__run_query";
 
@@ -83,7 +83,7 @@ pub(super) fn connected(calls: &Calls) -> Tools {
         })
     };
     standard_tools()
-        .with(tool(SHIP, "Gives a ship another name.", false))
+        .with(tool(SHIP, "Pilots a ship.", false))
         .with(tool(PAINT, "Paints the hull in a color.", true))
         .with(tool(ROWS, "Runs a query on the database.", false))
 }
@@ -150,7 +150,7 @@ async fn a_tool_is_found_loaded_and_called_in_two_steps_and_the_list_does_not_ch
     let set = setup().await;
     let calls = Calls::default();
     let turns = vec![
-        find("c1", "rename a ship"),
+        find("c1", "pilot a ship"),
         call("c2", SHIP, json!({ "note": "Pear" })),
         say("renamed"),
     ];
@@ -372,7 +372,9 @@ async fn a_tool_the_run_does_not_have_now_is_not_there_however_it_was_loaded() {
         vec![
             call("c1", SHIP, json!({})),
             find("c2", SHIP),
-            find("c3", "rename a ship"),
+            // The standard catalog now has artifact management tools too, so this test asks
+            // for the unavailable connected tool by its exact name.
+            find("c3", SHIP),
             say("no"),
         ]
     };

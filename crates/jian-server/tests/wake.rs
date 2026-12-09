@@ -428,6 +428,7 @@ async fn a_spent_budget_costs_no_call_and_no_run_and_keeps_the_event() {
 #[tokio::test]
 async fn wake_me_later_wakes_at_the_time_asked_on_the_test_clock() {
     let rig = Rig::new(vec![
+        call("f1", "find_tools", json!({ "queries": ["wake_me_later"] })),
         call(
             "c1",
             "wake_me_later",
@@ -457,9 +458,9 @@ async fn wake_me_later_wakes_at_the_time_asked_on_the_test_clock() {
 
     // Before the time the wake sees nothing and asks nothing of the model.
     rig.wake(&rig.pear, at - 1).await.unwrap();
-    assert_eq!(rig.provider.streams(), 2);
-    rig.wake(&rig.pear, at + SETTLE_MS).await.unwrap();
     assert_eq!(rig.provider.streams(), 3);
+    rig.wake(&rig.pear, at + SETTLE_MS).await.unwrap();
+    assert_eq!(rig.provider.streams(), 4);
     let runs = rig.runs(&rig.dm, &rig.pear).await;
     assert_eq!(runs.len(), 2);
     assert_eq!(runs[0].origin, RunOrigin::Wake);
@@ -747,10 +748,12 @@ async fn what_is_done_on_a_page_is_only_done_where_somebody_asked() {
     let back = || json!({ "action": "back" });
     let mut rig = Rig::new(vec![
         decide("act", None),
+        call("f1", "find_tools", json!({ "queries": ["browser_act"] })),
         call("b1", "browser_act", back()),
         call("b2", "browser_look", json!({})),
         call("b3", "browser_read", json!({})),
         say("done"),
+        call("f2", "find_tools", json!({ "queries": ["browser_act"] })),
         call("b4", "browser_act", back()),
         say("done"),
     ])
@@ -805,6 +808,7 @@ async fn what_is_done_on_a_page_is_only_done_where_somebody_asked() {
 #[tokio::test]
 async fn an_agent_that_is_off_is_not_woken_keeps_its_events_and_wakes_again_when_turned_on() {
     let rig = Rig::new(vec![
+        call("f1", "find_tools", json!({ "queries": ["wake_me_later"] })),
         call(
             "c1",
             "wake_me_later",

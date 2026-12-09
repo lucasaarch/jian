@@ -4,8 +4,9 @@ use jian_plugin_api::{AccountContext, ActionDef, ActionOutcome, ActionRequest, T
 use serde_json::{Value, json};
 use url::Url;
 
+mod team_reviews;
+
 use crate::api::Api;
-use crate::config::Config;
 use crate::error::GithubError;
 use crate::input::{self, optional, render, slim, slim_all};
 
@@ -204,8 +205,8 @@ pub async fn dashboard(
     ctx: &jian_plugin_api::AccountContext<'_>,
     query: &Value,
 ) -> Result<Value, GithubError> {
-    let config = Config::parse(&ctx.account().config)?;
     let api = Api::new(ctx)?;
+    let config = api.config();
     if let Some((owner, repo, number)) = query["pull"].as_str().and_then(parse_pull_identity) {
         let pull = api
             .get(&format!("/repos/{owner}/{repo}/pulls/{number}"), &[])
@@ -291,6 +292,11 @@ pub async fn dashboard(
             result.insert(section.to_owned(), json!([]));
             continue;
         };
+        if section == "team-review" {
+            let pulls = team_reviews::list(&api, &q).await?;
+            result.insert(section.to_owned(), Value::Array(pulls));
+            continue;
+        }
         let answer = api
             .get(
                 "/search/issues",
@@ -309,18 +315,6 @@ pub async fn dashboard(
         for item in items {
             if item["pull_request"].is_null() {
                 continue;
-            }
-            if section == "team-review" {
-                let Some((repo, number)) = search_pull_path(item, &config.api_base) else {
-                    continue;
-                };
-                let detail = api.get(&format!("{repo}/pulls/{number}"), &[]).await?;
-                if detail["requested_teams"]
-                    .as_array()
-                    .is_none_or(std::vec::Vec::is_empty)
-                {
-                    continue;
-                }
             }
             pulls.push(json!({
                 "number": item["number"],
@@ -381,21 +375,6 @@ fn dashboard_query(
     } else {
         format!("{base} {search}")
     })
-}
-
-fn search_pull_path(item: &Value, api_base: &str) -> Option<(String, u64)> {
-    let repository = item["repository_url"].as_str()?.strip_prefix(api_base)?;
-    let mut parts = repository.trim_matches('/').split('/');
-    if parts.next()? != "repos" {
-        return None;
-    }
-    let owner = parts.next()?;
-    let name = parts.next()?;
-    if parts.next().is_some() {
-        return None;
-    }
-    let number = item["number"].as_u64()?;
-    Some((format!("/repos/{owner}/{name}"), number))
 }
 
 fn repository_name(item: &Value, api_base: &str) -> String {

@@ -6,14 +6,16 @@
 
 use futures_util::future::BoxFuture;
 use jian_protocol::artifacts::ArtifactWriting;
-use jian_protocol::client::DeltaPayload;
+use jian_protocol::client::{DeltaPayload, Topic};
 use jian_protocol::runs::{ActivityKind, AgentActivity, RunDelta};
 use jian_runtime::{Activity, ArtifactEvent, RunEvent, RunEvents};
 use jian_store::{Database, Run, TenantCtx};
 
 use crate::agents::objectives::objective_view;
 use crate::agents::subagents::subagent_view;
-use crate::artifacts::events::{announce_created_with, announce_updated_with, announce_version};
+use crate::artifacts::events::{
+    announce_created_with, announce_gone_with, announce_updated_with, announce_version,
+};
 use crate::events::announce::announce_with;
 use crate::events::bus::EventBus;
 use crate::runs::run_view;
@@ -78,8 +80,20 @@ impl Listener<'_> {
             ArtifactEvent::Version { artifact, version } => {
                 announce_version(self.events, self.ctx, &artifact, &version).await;
             }
-            ArtifactEvent::Shared(artifact) => {
+            ArtifactEvent::Updated(artifact) => {
                 announce_updated_with(self.events, self.ctx, &artifact).await;
+            }
+            ArtifactEvent::Deleted(id) => {
+                announce_gone_with(self.events, self.ctx, &id).await;
+            }
+            ArtifactEvent::FoldersChanged => {
+                self.events
+                    .publish(
+                        self.ctx.id(),
+                        Topic::Artifacts,
+                        DeltaPayload::ArtifactFoldersUpdated,
+                    )
+                    .await;
             }
         }
     }

@@ -7,8 +7,8 @@
 use jian_core::ThreadKind;
 use jian_runtime::machine_tool;
 use jian_runtime::{
-    ARTIFACT_TOOLS, ASK, MAX_SUBAGENT_DEPTH, MachineSlot, OBJECTIVE_TOOLS, SCHEDULE_TOOLS,
-    SUBAGENT_TOOLS, WAKE_TOOLS, standard_tools,
+    ASK, MAX_SUBAGENT_DEPTH, MachineSlot, OBJECTIVE_TOOLS, SCHEDULE_TOOLS, SUBAGENT_TOOLS,
+    WAKE_TOOLS, standard_tools,
 };
 use jian_store::{Database, Proactivity, Run, RunOrigin, TenantCtx};
 
@@ -23,14 +23,14 @@ use super::AgentRunner;
 pub(super) const MEMORY_TOOLS: [&str; 3] = ["remember", "recall", "forget"];
 
 /// The same set with what a subagent's work needs: it answers the run that asked, so it keeps
-/// nothing of its own for later, meets no people and makes nothing for one to look at.
+/// nothing of its own for later and meets no people. Artifacts stay scoped to the subagent's
+/// thread and project, just like every other run.
 pub(super) fn for_a_subagent(tools: jian_runtime::Tools) -> jian_runtime::Tools {
     let people = people_tools(None);
     let people: Vec<&str> = people.iter().map(|tool| tool.name()).collect();
     tools
         .without(&OBJECTIVE_TOOLS)
         .without(&MEMORY_TOOLS)
-        .without(&ARTIFACT_TOOLS)
         .without(&WAKE_TOOLS)
         .without(&[ASK])
         .without(&people)

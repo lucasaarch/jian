@@ -26,7 +26,7 @@ import { MarketplaceBrowser } from './MarketplaceBrowser';
 import { McpServerDialog } from './McpServerDialog';
 import { PluginDetailPage } from './PluginDetailPage';
 import { PluginRow, RowBadge } from './PluginRow';
-import { pluginDetails } from './pluginDetails';
+import { groupByCategory, officialPluginCategories } from './pluginCategories';
 
 /** How an MCP server stands, in the words and colour of its row. */
 const standing: Record<McpServerView['status'], [string, 'good' | 'bad' | 'quiet']> = {
@@ -110,7 +110,7 @@ export function PluginsPage({
       : activeTab === 'jian'
         ? (plugins.data?.items ?? [])
             .filter(({ id }) => id !== 'mcp')
-            .map(({ id }) => pluginDetails[id]?.category)
+            .map(({ id }) => officialPluginCategories[id] ?? 'Other')
             .filter((value): value is string => Boolean(value))
         : [];
   const categoryOptions: SelectOption[] = [
@@ -126,7 +126,10 @@ export function PluginsPage({
   const shown = (plugins.data?.items ?? [])
     .filter(({ id }) => id !== 'mcp')
     .filter((plugin) => matches(plugin.name, descriptionOf(plugin)))
-    .filter((plugin) => category === 'all' || pluginDetails[plugin.id]?.category === category);
+    .filter(
+      (plugin) =>
+        category === 'all' || (officialPluginCategories[plugin.id] ?? 'Other') === category,
+    );
   const servers = allServers.filter(({ name, url, command }) => matches(name, url, command));
   const connected = shown.filter(({ id }) => accountsOf(id).length > 0);
   const available = shown.filter(({ id }) => accountsOf(id).length === 0);
@@ -164,6 +167,20 @@ export function PluginsPage({
         onOpen={() => open(plugin.id)}
       />
     ));
+  const categorizedRows = (label: string, list: typeof shown) => (
+    <section aria-label={label} className="grid gap-4">
+      <h2 className="text-sm font-medium">{label}</h2>
+      {groupByCategory(
+        list,
+        ({ id }) => officialPluginCategories[id] ?? 'Other',
+        ({ name }) => name,
+      ).map(({ category: group, items }) => (
+        <CatalogRows key={group} label={group} headingLevel="h3">
+          {rows(items)}
+        </CatalogRows>
+      ))}
+    </section>
+  );
   return (
     <McpFlow gatewayUrl={gatewayUrl}>
       {(flow) => (
@@ -328,12 +345,8 @@ export function PluginsPage({
                       aria-labelledby="jian-plugins-tab"
                       className="grid gap-8"
                     >
-                      {connected.length > 0 ? (
-                        <CatalogRows label="Installed">{rows(connected)}</CatalogRows>
-                      ) : null}
-                      {available.length > 0 ? (
-                        <CatalogRows label="Available">{rows(available)}</CatalogRows>
-                      ) : null}
+                      {connected.length > 0 ? categorizedRows('Installed', connected) : null}
+                      {available.length > 0 ? categorizedRows('Available', available) : null}
                       {plugins.data && shown.length === 0 ? (
                         <Empty>
                           {needle ? 'No plugin matches.' : 'This gateway offers no plugin.'}

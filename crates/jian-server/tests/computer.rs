@@ -234,9 +234,14 @@ async fn handle(
 
 fn shots() -> Vec<Vec<jian_testkit::Script>> {
     vec![
+        find_computer(),
         call("c1", "computer", json!({ "action": "screenshot" })),
         say("done"),
     ]
+}
+
+fn find_computer() -> Vec<jian_testkit::Script> {
+    call("f", "find_tools", json!({ "queries": ["computer"] }))
 }
 
 /// The results the model was given for its calls, as the last request carries them.
@@ -266,6 +271,7 @@ async fn a_screenshot_reaches_the_model_from_a_remote_machine() {
     let click = json!({ "action": "left_click", "coordinate": [10, 20] });
     let shot = json!({ "action": "screenshot" });
     let turns = vec![
+        find_computer(),
         call("c1", "computer", shot),
         call("c2", "computer", click),
         say("done"),
@@ -275,7 +281,7 @@ async fn a_screenshot_reaches_the_model_from_a_remote_machine() {
 
     assert_eq!(state, RunState::Done);
     let requests = model.requests();
-    let after_shot = &requests[1].messages.last().unwrap().parts;
+    let after_shot = &requests[2].messages.last().unwrap().parts;
     assert!(
         after_shot.iter().any(|part| matches!(
             part,
@@ -287,7 +293,7 @@ async fn a_screenshot_reaches_the_model_from_a_remote_machine() {
         part,
         Part::Image { media_type, data } if media_type == "image/jpeg" && data == "AAAA"
     )));
-    let after_click = &requests[2].messages.last().unwrap().parts;
+    let after_click = &requests[3].messages.last().unwrap().parts;
     assert!(
         after_click
             .iter()
@@ -318,7 +324,7 @@ async fn the_computer_tool_is_not_offered_when_the_machine_has_no_screen() {
     let (model, state) = handle(&gateway, a, &run, shots()).await;
 
     assert_eq!(state, RunState::Done);
-    assert!(results(&model).iter().all(|(error, _)| *error));
+    assert!(results(&model).last().is_some_and(|(error, _)| *error));
     assert!(screen.actions().is_empty());
     gateway.stop().await;
 }
@@ -342,7 +348,7 @@ async fn a_computer_task_never_reaches_another_tenants_machine() {
     let (model, state) = handle(&gateway, a, &run, shots()).await;
 
     assert_eq!(state, RunState::Done);
-    assert!(results(&model).iter().all(|(error, _)| *error));
+    assert!(results(&model).last().is_some_and(|(error, _)| *error));
     assert!(
         theirs.actions().is_empty(),
         "the other tenant's screen was used"
@@ -390,6 +396,7 @@ async fn an_interrupt_on_the_machine_ends_the_action_with_the_interrupted_code()
     let run = asked(&gateway, a, &agent, ThreadMachine::Machine(a.machine_id())).await;
     let click = json!({ "action": "left_click", "coordinate": [10, 20] });
     let turns = vec![
+        find_computer(),
         call("c1", "computer", click.clone()),
         call("c2", "computer", click),
         say("still here"),
@@ -423,6 +430,7 @@ fn pictures(model: &FakeProvider) -> Vec<String> {
 fn look_then_click() -> Vec<Vec<jian_testkit::Script>> {
     let click = json!({ "action": "left_click", "coordinate": [10, 20] });
     vec![
+        find_computer(),
         call("c1", "computer", json!({ "action": "screenshot" })),
         call("c2", "computer", click),
         say("done"),
@@ -442,7 +450,7 @@ async fn the_computer_tool_returns_the_picture_with_the_action() {
 
     assert_eq!(state, RunState::Done);
     let requests = model.requests();
-    let after_click = &requests[2].messages.last().unwrap().parts;
+    let after_click = &requests[3].messages.last().unwrap().parts;
     assert!(
         after_click.iter().any(|part| matches!(
             part,
@@ -473,7 +481,7 @@ async fn a_worker_that_ignores_after_makes_the_tool_ask_for_a_screenshot() {
 
     assert_eq!(state, RunState::Done);
     let requests = model.requests();
-    let after_click = &requests[2].messages.last().unwrap().parts;
+    let after_click = &requests[3].messages.last().unwrap().parts;
     assert!(
         after_click
             .iter()
@@ -555,6 +563,7 @@ async fn the_tool_tells_the_model_the_screen_did_not_change() {
     let run = asked(&gateway, a, &agent, ThreadMachine::Machine(a.machine_id())).await;
     let shot = json!({ "action": "screenshot" });
     let turns = vec![
+        find_computer(),
         call("c1", "computer", shot.clone()),
         call("c2", "computer", shot),
         say("done"),
@@ -566,9 +575,9 @@ async fn the_tool_tells_the_model_the_screen_did_not_change() {
     assert_eq!(state, RunState::Done);
     assert_eq!(pictures(&model), ["AAAA"], "no empty picture is shown");
     let said: Vec<String> = results(&model).into_iter().map(|(_, text)| text).collect();
-    assert!(said[0].starts_with("200x100 pixels"), "{said:?}");
+    assert!(said[1].starts_with("200x100 pixels"), "{said:?}");
     assert_eq!(
-        said[1],
+        said[2],
         "The screen has not changed since your last screenshot."
     );
     gateway.stop().await;

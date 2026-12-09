@@ -1010,7 +1010,7 @@ async fn what_a_turn_with_tools_caches_is_how_the_next_one_begins() {
             .map(|n| shell(&format!("c{n}"), &format!("step {n} of {turn}")))
             .collect();
         // Two of the turns load a tool, half way through what they do.
-        if let Some(what) = [None, Some("rename a ship"), None, Some("paint the hull")]
+        if let Some(what) = [None, Some("pilot a ship"), None, Some("paint the hull")]
             .get(turn)
             .copied()
             .flatten()

@@ -1,10 +1,19 @@
 import type { ReactNode } from 'react';
 
 /** A catalog section fits two columns when the content area has room for them. */
-export function CatalogRows({ label, children }: { label: string; children: ReactNode }) {
+export function CatalogRows({
+  label,
+  children,
+  headingLevel = 'h2',
+}: {
+  label: string;
+  children: ReactNode;
+  headingLevel?: 'h2' | 'h3';
+}) {
+  const Heading = headingLevel;
   return (
     <section aria-label={label} className="grid grid-cols-1 gap-1">
-      <h2 className="text-sm font-medium">{label}</h2>
+      <Heading className="text-sm font-medium">{label}</Heading>
       <div className="@container">
         <ul className="grid grid-cols-2 gap-x-10 @max-[44rem]:grid-cols-1">{children}</ul>
       </div>

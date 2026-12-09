@@ -1,8 +1,7 @@
-//! The tools that make and change artifacts: `create_artifact`, `update_artifact`,
-//! `read_artifact`, and the four of sharing (`read_artifact_sharing`, `share_artifact`,
-//! `set_artifact_password`, `rotate_artifact_link`). None needs the run's machine; the run
-//! stays light. A run never sees an artifact's link: it can read whether the link is open and open
-//! or close it, and a password it sets is the one thing it can hand over that it cannot read back.
+//! The tools that make, find, organize and change artifacts, and the tools of sharing. None needs
+//! the run's machine; the run stays light. A run never sees an artifact's link: it can read
+//! whether the link is open and open or close it, and a password it sets is the one thing it can
+//! hand over that it cannot read back.
 //!
 //! A run acts for its thread ([`ArtifactActor::Run`]): what it makes is linked to that thread and
 //! to the thread's project, and it reads and edits only the artifacts of those two. The model
@@ -14,6 +13,7 @@
 //! in hand and before it is saved, then what was saved. The model's stream hands a tool call over
 //! whole, so there is one `Writing` per call, not one per piece of the source.
 
+mod management;
 mod sharing;
 
 use std::sync::Arc;
@@ -29,10 +29,21 @@ use crate::run::RunEvent;
 use crate::tool::{Family, Tool, ToolEnv};
 
 /// The names of the artifact tools.
-pub const ARTIFACT_TOOLS: [&str; 7] = [
+pub const ARTIFACT_TOOLS: [&str; 18] = [
     "create_artifact",
     "update_artifact",
     "read_artifact",
+    "list_artifacts",
+    "list_artifact_versions",
+    "rename_artifact",
+    "move_artifact",
+    "pin_artifact",
+    "duplicate_artifact",
+    "delete_artifact",
+    "list_artifact_folders",
+    "create_artifact_folder",
+    "rename_artifact_folder",
+    "delete_artifact_folder",
     "read_artifact_sharing",
     "share_artifact",
     "set_artifact_password",
@@ -62,12 +73,16 @@ pub enum ArtifactEvent {
         /// The version that was written.
         version: ArtifactVersion,
     },
-    /// Whether its link opens, or the link's password, changed: the artifact now.
-    Shared(Artifact),
+    /// Its title, folder, pin or sharing changed: the artifact now.
+    Updated(Artifact),
+    /// An artifact was deleted.
+    Deleted(ArtifactId),
+    /// The visible artifact folders changed.
+    FoldersChanged,
 }
 
 pub(crate) fn artifact_tools() -> Vec<Arc<dyn Tool>> {
-    vec![
+    let mut tools: Vec<Arc<dyn Tool>> = vec![
         Arc::new(Create),
         Arc::new(Update),
         Arc::new(Read),
@@ -75,7 +90,9 @@ pub(crate) fn artifact_tools() -> Vec<Arc<dyn Tool>> {
         Arc::new(sharing::Share),
         Arc::new(sharing::SetPassword),
         Arc::new(sharing::Rotate),
-    ]
+    ];
+    tools.extend(management::tools());
+    tools
 }
 
 fn spec(name: &str, description: &str, schema: Value) -> ToolSpec {

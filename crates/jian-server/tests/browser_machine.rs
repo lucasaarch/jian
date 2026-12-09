@@ -290,6 +290,10 @@ async fn online(gateway: &Gateway, side: &Side) {
     wait.await.expect("the worker came online");
 }
 
+fn find_browser() -> Vec<jian_testkit::Script> {
+    call("f", "find_tools", json!({ "queries": ["browser_open"] }))
+}
+
 fn open(url: &str) -> Vec<jian_testkit::Script> {
     call("o", "browser_open", json!({ "url": url }))
 }
@@ -312,6 +316,7 @@ async fn the_browser_tools_read_a_page_on_the_machine() {
     let run = asked(&gateway, a, &agent, &thread).await;
     let (own_seen, own) = own_engine();
     let turns = vec![
+        find_browser(),
         open("https://example.test/"),
         call("c", "browser_close", json!({})),
         say("done"),
@@ -321,14 +326,18 @@ async fn the_browser_tools_read_a_page_on_the_machine() {
 
     assert_eq!(state, RunState::Done);
     let results = results(&model);
-    assert!(!results[0].0, "{results:?}");
     assert!(
-        results[0]
+        !results[0].0 && results[0].1.contains("Loaded:"),
+        "{results:?}"
+    );
+    assert!(!results[1].0, "{results:?}");
+    assert!(
+        results[1]
             .1
             .contains("machine page of https://example.test/"),
         "{results:?}"
     );
-    assert!(!results[1].0, "{results:?}");
+    assert!(!results[2].0, "{results:?}");
     // The page opened under the name the desktop app knows the conversation by, and closed.
     assert_eq!(*seen.opened.lock().unwrap(), [format!("{agent}/{thread}")]);
     assert_eq!(seen.closed.load(Ordering::SeqCst), 1);
@@ -359,13 +368,13 @@ async fn the_browser_tools_use_the_gateways_engine_when_the_machine_has_no_brows
     let run = asked(&gateway, a, &agent, &thread).await;
     let (own_seen, own) = own_engine();
 
-    let turns = vec![open("https://example.test/"), say("done")];
+    let turns = vec![find_browser(), open("https://example.test/"), say("done")];
     let (model, state) = handle(&gateway, a, &run, Some(own), turns).await;
 
     assert_eq!(state, RunState::Done);
     let results = results(&model);
     assert!(
-        !results[0].0 && results[0].1.contains("gateway page of"),
+        !results[1].0 && results[1].1.contains("gateway page of"),
         "{results:?}"
     );
     assert_eq!(own_seen.opened.lock().unwrap().len(), 1);
@@ -385,11 +394,16 @@ async fn a_browser_task_never_reaches_another_tenants_machine() {
     let thread = conversation(&gateway, a, &agent, ThreadMachine::Machine(b.machine_id())).await;
     let run = asked(&gateway, a, &agent, &thread).await;
 
-    let turns = vec![open("https://example.test/"), say("done")];
+    let turns = vec![find_browser(), open("https://example.test/"), say("done")];
     let (model, state) = handle(&gateway, a, &run, None, turns).await;
 
     assert_eq!(state, RunState::Done);
-    assert!(results(&model).iter().all(|(error, _)| *error));
+    let results = results(&model);
+    assert!(
+        !results[0].0 && results[0].1.contains("Loaded:"),
+        "{results:?}"
+    );
+    assert!(results[1].0, "{results:?}");
     assert!(
         theirs.opened.lock().unwrap().is_empty(),
         "the other tenant's browser was used"
@@ -415,8 +429,10 @@ async fn the_pages_of_two_conversations_do_not_share_a_page_on_one_machine() {
         &gateway,
         None,
         vec![
+            find_browser(),
             open("https://first.test/"),
             say("done"),
+            find_browser(),
             open("https://second.test/"),
             read(),
             say("done"),

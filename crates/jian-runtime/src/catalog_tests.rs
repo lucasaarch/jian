@@ -385,8 +385,27 @@ fn a_set_that_goes_together_is_loaded_whole() {
     let catalog = catalog();
     for (query, wanted) in [
         (
-            "make a web page for the person",
+            "create an artifact page",
             ["create_artifact", "update_artifact", "read_artifact"].as_slice(),
+        ),
+        (
+            "organize artifacts into folders",
+            &[
+                "create_artifact",
+                "update_artifact",
+                "read_artifact",
+                "list_artifacts",
+                "list_artifact_versions",
+                "rename_artifact",
+                "move_artifact",
+                "pin_artifact",
+                "duplicate_artifact",
+                "delete_artifact",
+                "list_artifact_folders",
+                "create_artifact_folder",
+                "rename_artifact_folder",
+                "delete_artifact_folder",
+            ],
         ),
         (
             "make the artifact public with a link",

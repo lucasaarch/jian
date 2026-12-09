@@ -5,14 +5,15 @@ use crate::tool::Family;
 /// Making artifacts and changing them.
 pub const ARTIFACTS: Family = Family::Group {
     name: "artifacts",
-    words: "make write build web page website html document report markdown slides deck \
-            presentation spreadsheet table csv diagram chart drawing component mermaid",
+    words: "artifact artifacts make create write edit update read version versions organize folder \
+            folders page website html document report markdown slides deck presentation spreadsheet \
+            table csv diagram chart drawing component mermaid rename move pin duplicate delete",
 };
 
 /// Who may open an artifact.
 pub const SHARING: Family = Family::Group {
     name: "sharing artifacts",
-    words: "publish public link private access visibility permission",
+    words: "share sharing publish public link private access visibility permission",
 };
 
 /// The people an agent knows.
