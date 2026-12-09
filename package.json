@@ -1,7 +1,7 @@
 {
   "name": "jian",
   "description": "Gateway de agentes com identidade e contexto compartilhados entre sess\u00f5es",
-  "version": "0.1.0-rc.7",
+  "version": "0.1.0-rc.8",
   "private": true,
   "type": "module",
   "engines": {
