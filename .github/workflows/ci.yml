@@ -5,6 +5,7 @@ name: CI
 # workflow never reports it, which would leave a docs-only pull request unmergeable.
 on:
   push:
+    branches: ['**']
     paths: ['**', '!docs/**', 'docs/releases/**']
   pull_request:
 
