@@ -22,11 +22,13 @@ describe('JianGateway lifecycle', () => {
         stop: async () => void events.push('http stop'),
       },
       logger,
+      { execute: async () => void events.push('ensure local tenant') },
+      'local',
     );
 
     await gateway.start();
 
-    expect(events).toEqual(['migrate', 'http start']);
+    expect(events).toEqual(['migrate', 'ensure local tenant', 'http start']);
   });
 
   it('drains HTTP before closing the database and shares concurrent shutdown', async () => {
@@ -48,6 +50,8 @@ describe('JianGateway lifecycle', () => {
         },
       },
       logger,
+      { execute: async () => {} },
+      'local',
     );
 
     const firstStop = gateway.stop('SIGTERM');

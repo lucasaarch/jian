@@ -3,12 +3,19 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { sql } from 'drizzle-orm';
+import { eq, sql } from 'drizzle-orm';
 import { Client } from 'pg';
 import { afterAll, describe, expect, it } from 'vitest';
+import { CreateAgent } from '../../src/core/agents/create-agent.js';
+import { ProvisionTenant } from '../../src/core/tenancy/provision-tenant.js';
+import { ResolveTenant } from '../../src/core/tenancy/resolve-tenant.js';
 import type { JianGatewayConfig } from '../../src/platform/config/config.js';
+import { PostgresAgentRepository } from '../../src/platform/database/postgres-agent-repository.js';
 import { PostgresDatabase } from '../../src/platform/database/postgres-database.js';
+import { PostgresTenantRepository } from '../../src/platform/database/postgres-tenant-repository.js';
+import { tenantTokens } from '../../src/platform/database/schema.js';
 import { JianLogger } from '../../src/platform/logging/jian-logger.js';
+import { JianTenantTokenCodec } from '../../src/platform/tenancy/jian-tenant-token-codec.js';
 
 const externalDatabaseUrl = process.env.TEST_DATABASE_URL;
 const createdExternalDatabases: { adminUrl: string; name: string }[] = [];
@@ -31,6 +38,8 @@ function integrationConfig(overrides: Partial<JianGatewayConfig> = {}): JianGate
   return {
     HOST: '127.0.0.1',
     PORT: 4311,
+    TENANCY_MODE: 'local',
+    CLOUD_PROVISIONING_TOKEN: undefined,
     DATABASE_URL: undefined,
     DATABASE_DIR: './data/postgres',
     DATABASE_PORT: 54321,
@@ -43,10 +52,112 @@ async function expectGatewayTables(database: PostgresDatabase): Promise<void> {
   const result = await database.db.execute(sql`
     SELECT
       to_regclass('public.profiles')::text AS profiles,
+      to_regclass('public.agents')::text AS agents,
       to_regclass('public.messages')::text AS messages
   `);
 
-  expect(result.rows[0]).toEqual({ profiles: 'profiles', messages: 'messages' });
+  expect(result.rows[0]).toEqual({ profiles: null, agents: 'agents', messages: 'messages' });
+}
+
+async function expectBotAvatarConstraint(database: PostgresDatabase): Promise<void> {
+  const profile = (avatar: string) =>
+    database.db.execute(sql`
+      INSERT INTO agents (id, tenant_id, name, instructions, avatar, model, identity, context_policy, version)
+      VALUES (
+        gen_random_uuid(),
+        'local',
+        'Test agent',
+        '',
+        ${avatar},
+        '{}'::jsonb,
+        '{}'::jsonb,
+        '{}'::jsonb,
+        1
+      )
+    `);
+
+  await expect(profile('bot:shape=orb&color=pearl')).resolves.toBeDefined();
+  await expect(profile('https://example.test/avatar.png')).rejects.toMatchObject({
+    cause: { code: '23514', constraint: 'agents_avatar_is_bot' },
+  });
+}
+
+async function expectAgentCreationFields(database: PostgresDatabase): Promise<void> {
+  const config = integrationConfig();
+  const createAgent = new CreateAgent(
+    new PostgresAgentRepository({ database }),
+    new JianLogger({ config }),
+  );
+  const created = await createAgent.execute({
+    name: 'Ada',
+    description: 'Builds software',
+    role: 'developer',
+    instructions: '',
+    avatar: 'bot:shape=orb&color=pearl',
+    tenantId: 'local',
+  });
+
+  const result = await database.db.execute(sql`
+    SELECT
+      tenant_id,
+      name,
+      description,
+      role,
+      instructions,
+      avatar,
+      EXISTS (
+        SELECT 1 FROM profile_revisions WHERE profile_id = ${created.id} AND version = 1
+      ) AS has_revision
+    FROM agents
+    WHERE id = ${created.id}
+  `);
+
+  expect(result.rows[0]).toEqual({
+    tenant_id: 'local',
+    name: 'Ada',
+    description: 'Builds software',
+    role: 'developer',
+    instructions: '',
+    avatar: 'bot:shape=orb&color=pearl',
+    has_revision: true,
+  });
+  await expect(
+    createAgent.execute({
+      name: 'NoImageAvatars',
+      description: '',
+      role: null,
+      instructions: '',
+      avatar: 'https://example.test/avatar.png',
+      tenantId: 'local',
+    }),
+  ).rejects.toThrow('An agent avatar must use the bot format.');
+}
+
+async function expectTenantProvisioning(database: PostgresDatabase): Promise<void> {
+  const config = integrationConfig();
+  const repository = new PostgresTenantRepository({ database });
+  const tokens = new JianTenantTokenCodec();
+  const logger = new JianLogger({ config });
+  const provisionTenant = new ProvisionTenant(repository, tokens, logger);
+  const resolveTenant = new ResolveTenant(repository, tokens);
+  const tenantId = `account${randomBytes(4).toString('hex')}`;
+  const provisioned = await provisionTenant.execute(tenantId);
+
+  expect(provisioned.token).toMatch(/^jo_[A-Za-z0-9_-]{43}$/);
+  expect(await resolveTenant.execute(provisioned.token)).toBe(tenantId);
+  expect(await resolveTenant.execute('jo_unknown_token')).toBeNull();
+
+  const [storedToken] = await database.db
+    .select({ tokenHash: tenantTokens.tokenHash })
+    .from(tenantTokens)
+    .where(eq(tenantTokens.tenantId, tenantId));
+  expect(storedToken?.tokenHash).toBe(tokens.hash(provisioned.token));
+  expect(storedToken?.tokenHash).not.toBe(provisioned.token);
+  await database.db
+    .update(tenantTokens)
+    .set({ revokedAt: new Date() })
+    .where(eq(tenantTokens.tenantId, tenantId));
+  expect(await resolveTenant.execute(provisioned.token)).toBeNull();
 }
 
 describe('PostgreSQL integration', () => {
@@ -62,6 +173,9 @@ describe('PostgreSQL integration', () => {
     try {
       await database.migrate();
       await expectGatewayTables(database);
+      await expectBotAvatarConstraint(database);
+      await expectAgentCreationFields(database);
+      await expectTenantProvisioning(database);
     } finally {
       await database.close();
       await rm(databaseDir, { recursive: true, force: true });
@@ -102,6 +216,9 @@ describe('PostgreSQL integration', () => {
       try {
         await database.migrate();
         await expectGatewayTables(database);
+        await expectBotAvatarConstraint(database);
+        await expectAgentCreationFields(database);
+        await expectTenantProvisioning(database);
       } finally {
         await database.close();
         const admin = new URL(externalDatabaseUrl);

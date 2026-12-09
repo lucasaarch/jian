@@ -848,6 +848,27 @@
       "when": 1796300000000,
       "tag": "0120_message-read-at",
       "breakpoints": true
+    },
+    {
+      "idx": 121,
+      "version": "7",
+      "when": 1796400000000,
+      "tag": "0121_agents-and-avatar",
+      "breakpoints": true
+    },
+    {
+      "idx": 122,
+      "version": "7",
+      "when": 1796500000000,
+      "tag": "0122_agent-description-role",
+      "breakpoints": true
+    },
+    {
+      "idx": 123,
+      "version": "7",
+      "when": 1796600000000,
+      "tag": "0123_tenants",
+      "breakpoints": true
     }
   ]
 }

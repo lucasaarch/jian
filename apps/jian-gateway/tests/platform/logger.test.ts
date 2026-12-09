@@ -21,6 +21,8 @@ describe('JianLogger', () => {
       config: {
         HOST: '127.0.0.1',
         PORT: 4311,
+        TENANCY_MODE: 'local',
+        CLOUD_PROVISIONING_TOKEN: undefined,
         DATABASE_URL: undefined,
         DATABASE_DIR: './data/postgres',
         DATABASE_PORT: 54321,

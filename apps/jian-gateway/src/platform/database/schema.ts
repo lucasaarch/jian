@@ -53,27 +53,64 @@ type RunAction = {
 /**
  * A column holds what the gateway filters, sorts or constrains on. JSONB holds what it only
  * ever reads back whole — a frozen model choice, a protocol payload, a ciphertext envelope.
- * Everything here is scoped by profile, and every child cascades from its profile.
+ * Child rows still carry legacy profile_id names; their foreign keys now point to agents.
  */
 
 const createdAt = timestamp('created_at', { withTimezone: true }).notNull().defaultNow();
 
-export const profiles = pgTable('profiles', {
-  id: uuid('id').primaryKey(),
-  name: text('name').notNull(),
-  instructions: text('instructions').notNull(),
-  // What other agents of the installation see; never the instructions.
-  summary: text('summary').notNull().default(''),
-  avatar: text('avatar'),
-  model: jsonb('model').$type<ModelConfig>().notNull(),
-  identity: jsonb('identity').$type<Identity>().notNull(),
-  contextPolicy: jsonb('context_policy').$type<ContextPolicy>().notNull(),
-  // Deprecated product switch — always on; column kept for older rows / API compatibility.
-  allowShell: boolean('allow_shell').notNull().default(true),
-  version: integer('version').notNull(),
-  createdAt,
-  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
-});
+export const tenants = pgTable(
+  'tenants',
+  {
+    id: text('id').primaryKey(),
+    createdAt,
+  },
+  (table) => [check('tenants_id_format', sql`${table.id} ~ '^[a-z0-9]{1,48}$'`)],
+);
+
+export const tenantTokens = pgTable(
+  'tenant_tokens',
+  {
+    tokenHash: text('token_hash').primaryKey(),
+    tenantId: text('tenant_id')
+      .notNull()
+      .references(() => tenants.id, { onDelete: 'cascade' }),
+    createdAt,
+    revokedAt: timestamp('revoked_at', { withTimezone: true }),
+  },
+  (table) => [
+    check('tenant_tokens_hash_format', sql`${table.tokenHash} ~ '^[0-9a-f]{64}$'`),
+    index('tenant_tokens_tenant').on(table.tenantId),
+  ],
+);
+
+export const agents = pgTable(
+  'agents',
+  {
+    id: uuid('id').primaryKey(),
+    tenantId: text('tenant_id')
+      .notNull()
+      .references(() => tenants.id, { onDelete: 'cascade' }),
+    name: text('name').notNull(),
+    description: text('description').notNull().default(''),
+    role: text('role'),
+    instructions: text('instructions').notNull(),
+    // A serialized 3D bot avatar (`bot:shape=…`), never an image URL or data URL.
+    avatar: text('avatar'),
+    model: jsonb('model').$type<ModelConfig>().notNull(),
+    identity: jsonb('identity').$type<Identity>().notNull(),
+    contextPolicy: jsonb('context_policy').$type<ContextPolicy>().notNull(),
+    // Deprecated product switch — always on; column kept for older rows / API compatibility.
+    allowShell: boolean('allow_shell').notNull().default(true),
+    version: integer('version').notNull(),
+    archivedAt: timestamp('archived_at', { withTimezone: true }),
+    createdAt,
+    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    check('agents_avatar_is_bot', sql`${table.avatar} IS NULL OR ${table.avatar} LIKE 'bot:%'`),
+    index('agents_tenant_created').on(table.tenantId, table.createdAt),
+  ],
+);
 
 /** One row per version. A run points at the version it froze instead of copying the profile. */
 export const profileRevisions = pgTable(
@@ -81,7 +118,7 @@ export const profileRevisions = pgTable(
   {
     profileId: uuid('profile_id')
       .notNull()
-      .references(() => profiles.id, { onDelete: 'cascade' }),
+      .references(() => agents.id, { onDelete: 'cascade' }),
     version: integer('version').notNull(),
     document: jsonb('document').$type<Profile>().notNull(),
     createdAt,
@@ -103,7 +140,7 @@ export const providerKind = pgEnum('provider_kind', [
   'openai-compatible',
 ]);
 
-/** A connected computer is shared across profiles; access is granted per profile, default empty. */
+/** A connected computer is shared across agents; access is granted per agent, default empty. */
 export const remoteMachines = pgTable('remote_machines', {
   id: uuid('id').primaryKey(),
   name: text('name').notNull(),
@@ -135,7 +172,7 @@ export const remoteTasks = pgTable(
       .notNull()
       .references(() => remoteMachines.id, { onDelete: 'cascade' }),
     /** The agent's profile; none when the owner asked from the panel. */
-    profileId: uuid('profile_id').references(() => profiles.id, { onDelete: 'cascade' }),
+    profileId: uuid('profile_id').references(() => agents.id, { onDelete: 'cascade' }),
     kind: text('kind')
       .$type<'shell' | 'computer' | 'update' | 'browser' | 'files'>()
       .notNull()
@@ -153,7 +190,7 @@ export const remoteTasks = pgTable(
   (table) => [index('remote_tasks_pending').on(table.machineId, table.status, table.createdAt)],
 );
 
-/** Installation-wide provider credentials are shared by profiles. */
+/** Installation-wide provider credentials are shared by agents. */
 export const providers = pgTable(
   'providers',
   {
@@ -208,7 +245,7 @@ export const secretEntries = pgTable('secret_entries', {
   /** Origins it may be used on, such as https://app.example.com. */
   sites: text('sites').array().notNull().default(sql`'{}'`),
   /** The agent that made it, which alone may change it; null when the owner made it. */
-  createdByProfileId: uuid('created_by_profile_id').references(() => profiles.id, {
+  createdByProfileId: uuid('created_by_profile_id').references(() => agents.id, {
     onDelete: 'set null',
   }),
   createdAt,
@@ -249,9 +286,9 @@ export const secretAgents = pgTable(
       .references(() => secretEntries.id, { onDelete: 'cascade' }),
     profileId: uuid('profile_id')
       .notNull()
-      .references(() => profiles.id, { onDelete: 'cascade' }),
+      .references(() => agents.id, { onDelete: 'cascade' }),
     /** The agent that shared it; null when the owner chose it, or the agent is gone. */
-    grantedByProfileId: uuid('granted_by_profile_id').references(() => profiles.id, {
+    grantedByProfileId: uuid('granted_by_profile_id').references(() => agents.id, {
       onDelete: 'set null',
     }),
     grantedAt: timestamp('granted_at', { withTimezone: true }).notNull().defaultNow(),
@@ -289,7 +326,7 @@ export const skills = pgTable('skills', {
   version: integer('version').notNull().default(1),
   origin: jsonb('origin').$type<SkillOrigin>(),
   writtenBy: text('written_by').$type<'agent'>(),
-  authorProfileId: uuid('author_profile_id').references(() => profiles.id, {
+  authorProfileId: uuid('author_profile_id').references(() => agents.id, {
     onDelete: 'set null',
   }),
   createdAt,
@@ -306,7 +343,7 @@ export const mcpSecretMoves = pgTable(
   {
     profileId: uuid('profile_id')
       .notNull()
-      .references(() => profiles.id, { onDelete: 'cascade' }),
+      .references(() => agents.id, { onDelete: 'cascade' }),
     fromName: text('from_name').notNull(),
     toName: text('to_name').notNull(),
   },
@@ -389,7 +426,7 @@ export const githubReviews = pgTable(
     headSha: text('head_sha').notNull(),
     profileId: uuid('profile_id')
       .notNull()
-      .references(() => profiles.id, { onDelete: 'cascade' }),
+      .references(() => agents.id, { onDelete: 'cascade' }),
     sessionId: uuid('session_id').notNull(),
     trigger: text('trigger').$type<'manual' | 'auto'>().notNull(),
     createdAt,
@@ -455,7 +492,7 @@ export const projects = pgTable(
     id: uuid('id').primaryKey(),
     profileId: uuid('profile_id')
       .notNull()
-      .references(() => profiles.id, { onDelete: 'cascade' }),
+      .references(() => agents.id, { onDelete: 'cascade' }),
     name: text('name').notNull(),
     repositoryUrl: text('repository_url').notNull(),
     githubAccountId: uuid('github_account_id').references(() => githubInstallations.id, {
@@ -473,7 +510,7 @@ export const sessions = pgTable(
     id: uuid('id').primaryKey(),
     profileId: uuid('profile_id')
       .notNull()
-      .references(() => profiles.id, { onDelete: 'cascade' }),
+      .references(() => agents.id, { onDelete: 'cascade' }),
     title: text('title'),
     pinned: boolean('pinned').notNull().default(false),
     channel: text('channel').notNull(),
@@ -486,7 +523,7 @@ export const sessions = pgTable(
     // started that run. Empty for anything but the desktop app.
     lastClient: text('last_client'),
     // Set on the session a pair of agents shares; the peer never reads it.
-    peerProfileId: uuid('peer_profile_id').references(() => profiles.id, { onDelete: 'set null' }),
+    peerProfileId: uuid('peer_profile_id').references(() => agents.id, { onDelete: 'set null' }),
     // On a channel conversation: 'direct' or 'group', kept here so it outlives its contact.
     scope: text('scope').$type<'direct' | 'group'>(),
     summary: text('summary'),
@@ -532,7 +569,7 @@ export const sessionWorktrees = pgTable(
     id: uuid('id').primaryKey(),
     profileId: uuid('profile_id')
       .notNull()
-      .references(() => profiles.id, { onDelete: 'cascade' }),
+      .references(() => agents.id, { onDelete: 'cascade' }),
     sessionId: uuid('session_id')
       .notNull()
       .references(() => sessions.id, { onDelete: 'cascade' }),
@@ -572,7 +609,7 @@ export const artifactFolders = pgTable(
     id: uuid('id').primaryKey(),
     profileId: uuid('profile_id')
       .notNull()
-      .references(() => profiles.id, { onDelete: 'cascade' }),
+      .references(() => agents.id, { onDelete: 'cascade' }),
     name: text('name').notNull(),
     createdAt,
   },
@@ -589,7 +626,7 @@ export const sessionArtifacts = pgTable(
     id: uuid('id').primaryKey(),
     profileId: uuid('profile_id')
       .notNull()
-      .references(() => profiles.id, { onDelete: 'cascade' }),
+      .references(() => agents.id, { onDelete: 'cascade' }),
     // The conversation it was made in, which may be gone: an Artifact outlives it (migration
     // 0119), so no key holds it, and every route under that conversation still reaches it.
     sessionId: uuid('session_id').notNull(),
@@ -656,7 +693,7 @@ export const runs = pgTable(
     id: uuid('id').primaryKey(),
     profileId: uuid('profile_id')
       .notNull()
-      .references(() => profiles.id, { onDelete: 'cascade' }),
+      .references(() => agents.id, { onDelete: 'cascade' }),
     sessionId: uuid('session_id')
       .notNull()
       .references(() => sessions.id, { onDelete: 'cascade' }),
@@ -725,7 +762,7 @@ export const messages = pgTable(
     id: uuid('id').primaryKey(),
     profileId: uuid('profile_id')
       .notNull()
-      .references(() => profiles.id, { onDelete: 'cascade' }),
+      .references(() => agents.id, { onDelete: 'cascade' }),
     sessionId: uuid('session_id')
       .notNull()
       .references(() => sessions.id, { onDelete: 'cascade' }),
@@ -766,7 +803,7 @@ export const memories = pgTable(
   {
     profileId: uuid('profile_id')
       .notNull()
-      .references(() => profiles.id, { onDelete: 'cascade' }),
+      .references(() => agents.id, { onDelete: 'cascade' }),
     // One memory per key: the uniqueness the service used to enforce by reading first.
     key: text('key').notNull(),
     content: text('content').notNull(),
@@ -811,7 +848,7 @@ export const schedules = pgTable(
     id: uuid('id').primaryKey(),
     profileId: uuid('profile_id')
       .notNull()
-      .references(() => profiles.id, { onDelete: 'cascade' }),
+      .references(() => agents.id, { onDelete: 'cascade' }),
     // Null: each run opens a new chat of the panel.
     sessionId: uuid('session_id').references(() => sessions.id, { onDelete: 'cascade' }),
     // What that new chat runs on; a conversation that exists has its own.
@@ -848,7 +885,7 @@ export const workspaceSnapshots = pgTable(
   {
     profileId: uuid('profile_id')
       .notNull()
-      .references(() => profiles.id, { onDelete: 'cascade' }),
+      .references(() => agents.id, { onDelete: 'cascade' }),
     // `gateway`, or the id of the machine the folder is on.
     location: text('location').notNull(),
     path: text('path').notNull(),
@@ -870,7 +907,7 @@ export const sessionLoads = pgTable(
   {
     profileId: uuid('profile_id')
       .notNull()
-      .references(() => profiles.id, { onDelete: 'cascade' }),
+      .references(() => agents.id, { onDelete: 'cascade' }),
     sessionId: uuid('session_id')
       .notNull()
       .references(() => sessions.id, { onDelete: 'cascade' }),
@@ -895,7 +932,7 @@ export const pullWatchers = pgTable(
     id: uuid('id').primaryKey(),
     profileId: uuid('profile_id')
       .notNull()
-      .references(() => profiles.id, { onDelete: 'cascade' }),
+      .references(() => agents.id, { onDelete: 'cascade' }),
     // The conversation told of each change: the one the owner asked in, above any subagent.
     sessionId: uuid('session_id')
       .notNull()
@@ -938,7 +975,7 @@ export const scheduleRuns = pgTable(
       .references(() => schedules.id, { onDelete: 'cascade' }),
     profileId: uuid('profile_id')
       .notNull()
-      .references(() => profiles.id, { onDelete: 'cascade' }),
+      .references(() => agents.id, { onDelete: 'cascade' }),
     dueAt: timestamp('due_at', { withTimezone: true }).notNull(),
     manual: boolean('manual').notNull().default(false),
     runId: uuid('run_id'),
@@ -1033,7 +1070,7 @@ export const checkpoints = pgTable(
     id: uuid('id').primaryKey(),
     profileId: uuid('profile_id')
       .notNull()
-      .references(() => profiles.id, { onDelete: 'cascade' }),
+      .references(() => agents.id, { onDelete: 'cascade' }),
     runId: uuid('run_id')
       .notNull()
       .references(() => runs.id, { onDelete: 'cascade' }),
@@ -1049,7 +1086,7 @@ export const artifacts = pgTable(
     id: uuid('id').primaryKey(),
     profileId: uuid('profile_id')
       .notNull()
-      .references(() => profiles.id, { onDelete: 'cascade' }),
+      .references(() => agents.id, { onDelete: 'cascade' }),
     runId: uuid('run_id')
       .notNull()
       .references(() => runs.id, { onDelete: 'cascade' }),
@@ -1067,7 +1104,7 @@ export const leases = pgTable(
   {
     profileId: uuid('profile_id')
       .notNull()
-      .references(() => profiles.id, { onDelete: 'cascade' }),
+      .references(() => agents.id, { onDelete: 'cascade' }),
     resource: text('resource').notNull(),
     sessionId: uuid('session_id')
       .notNull()
@@ -1084,7 +1121,7 @@ export const mail = pgTable(
     id: uuid('id').primaryKey(),
     profileId: uuid('profile_id')
       .notNull()
-      .references(() => profiles.id, { onDelete: 'cascade' }),
+      .references(() => agents.id, { onDelete: 'cascade' }),
     fromSessionId: uuid('from_session_id')
       .notNull()
       .references(() => sessions.id, { onDelete: 'cascade' }),
@@ -1111,7 +1148,7 @@ export const secrets = pgTable(
   {
     profileId: uuid('profile_id')
       .notNull()
-      .references(() => profiles.id, { onDelete: 'cascade' }),
+      .references(() => agents.id, { onDelete: 'cascade' }),
     name: text('name').notNull(),
     envelope: jsonb('envelope').notNull(),
     createdAt,
@@ -1144,7 +1181,7 @@ export const channels = pgTable(
     id: uuid('id').primaryKey(),
     profileId: uuid('profile_id')
       .notNull()
-      .references(() => profiles.id, { onDelete: 'cascade' }),
+      .references(() => agents.id, { onDelete: 'cascade' }),
     type: channelType('type').notNull(),
     // How this connection is addressed on its protocol; how an agent recognises a colleague.
     address: text('address'),
@@ -1173,7 +1210,7 @@ export const channels = pgTable(
 
 /**
  * The address a live email channel holds, lowercased. Unique because a provider's webhook gets
- * every message for its domain: two profiles claiming one address would read each other's mail.
+ * every message for its domain: two agents claiming one address would read each other's mail.
  * Deleted on revoke, so a disconnected address can be connected again.
  */
 export const emailBindings = pgTable('email_bindings', {
@@ -1214,7 +1251,7 @@ export const emailLog = pgTable(
     id: uuid('id').primaryKey(),
     profileId: uuid('profile_id')
       .notNull()
-      .references(() => profiles.id, { onDelete: 'cascade' }),
+      .references(() => agents.id, { onDelete: 'cascade' }),
     channelId: uuid('channel_id')
       .notNull()
       .references(() => channels.id, { onDelete: 'cascade' }),
@@ -1239,7 +1276,7 @@ export const emailDomains = pgTable(
     id: uuid('id').primaryKey(),
     profileId: uuid('profile_id')
       .notNull()
-      .references(() => profiles.id, { onDelete: 'cascade' }),
+      .references(() => agents.id, { onDelete: 'cascade' }),
     channelId: uuid('channel_id')
       .notNull()
       .references(() => channels.id, { onDelete: 'cascade' }),
@@ -1262,7 +1299,7 @@ export const contacts = pgTable(
     id: uuid('id').primaryKey(),
     profileId: uuid('profile_id')
       .notNull()
-      .references(() => profiles.id, { onDelete: 'cascade' }),
+      .references(() => agents.id, { onDelete: 'cascade' }),
     channelId: uuid('channel_id')
       .notNull()
       .references(() => channels.id, { onDelete: 'cascade' }),
@@ -1305,7 +1342,7 @@ export const people = pgTable(
   {
     profileId: uuid('profile_id')
       .notNull()
-      .references(() => profiles.id, { onDelete: 'cascade' }),
+      .references(() => agents.id, { onDelete: 'cascade' }),
     channelId: uuid('channel_id')
       .notNull()
       .references(() => channels.id, { onDelete: 'cascade' }),
@@ -1339,7 +1376,7 @@ export const errands = pgTable(
     id: uuid('id').primaryKey(),
     profileId: uuid('profile_id')
       .notNull()
-      .references(() => profiles.id, { onDelete: 'cascade' }),
+      .references(() => agents.id, { onDelete: 'cascade' }),
     contactId: uuid('contact_id')
       .notNull()
       .references(() => contacts.id, { onDelete: 'cascade' }),
@@ -1371,7 +1408,7 @@ export const deliveries = pgTable(
     id: uuid('id').primaryKey(),
     profileId: uuid('profile_id')
       .notNull()
-      .references(() => profiles.id, { onDelete: 'cascade' }),
+      .references(() => agents.id, { onDelete: 'cascade' }),
     channelId: uuid('channel_id')
       .notNull()
       .references(() => channels.id, { onDelete: 'cascade' }),
@@ -1425,7 +1462,7 @@ export const channelConnections = pgTable('channel_connections', {
     .references(() => channels.id, { onDelete: 'cascade' }),
   profileId: uuid('profile_id')
     .notNull()
-    .references(() => profiles.id, { onDelete: 'cascade' }),
+    .references(() => agents.id, { onDelete: 'cascade' }),
   desired: boolean('desired').notNull(),
   generation: integer('generation').notNull(),
   fence: integer('fence'),
@@ -1448,7 +1485,7 @@ export const channelAuth = pgTable('channel_auth', {
     .references(() => channels.id, { onDelete: 'cascade' }),
   profileId: uuid('profile_id')
     .notNull()
-    .references(() => profiles.id, { onDelete: 'cascade' }),
+    .references(() => agents.id, { onDelete: 'cascade' }),
   chunks: jsonb('chunks').notNull(),
   updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
 });
@@ -1462,7 +1499,7 @@ export const channelInbox = pgTable(
     id: text('id').primaryKey(),
     profileId: uuid('profile_id')
       .notNull()
-      .references(() => profiles.id, { onDelete: 'cascade' }),
+      .references(() => agents.id, { onDelete: 'cascade' }),
     channelId: uuid('channel_id')
       .notNull()
       .references(() => channels.id, { onDelete: 'cascade' }),
@@ -1481,7 +1518,7 @@ export const events = pgTable(
     id: bigserial('id', { mode: 'number' }).primaryKey(),
     profileId: uuid('profile_id')
       .notNull()
-      .references(() => profiles.id, { onDelete: 'cascade' }),
+      .references(() => agents.id, { onDelete: 'cascade' }),
     runId: uuid('run_id'),
     type: text('type').notNull(),
     data: jsonb('data'),
@@ -1496,7 +1533,7 @@ export const mediaAssets = pgTable(
     id: uuid('id').primaryKey(),
     profileId: uuid('profile_id')
       .notNull()
-      .references(() => profiles.id, { onDelete: 'cascade' }),
+      .references(() => agents.id, { onDelete: 'cascade' }),
     sessionId: uuid('session_id').references(() => sessions.id, { onDelete: 'cascade' }),
     contactId: uuid('contact_id').references(() => contacts.id, { onDelete: 'cascade' }),
     runId: uuid('run_id').references(() => runs.id, { onDelete: 'cascade' }),
@@ -1561,7 +1598,7 @@ export const fileLinks = pgTable(
     id: uuid('id').primaryKey(),
     profileId: uuid('profile_id')
       .notNull()
-      .references(() => profiles.id, { onDelete: 'cascade' }),
+      .references(() => agents.id, { onDelete: 'cascade' }),
     // The conversation it was made in, for the record; a link outlives a deleted one.
     sessionId: uuid('session_id').references(() => sessions.id, { onDelete: 'set null' }),
     tokenHash: text('token_hash').notNull(),

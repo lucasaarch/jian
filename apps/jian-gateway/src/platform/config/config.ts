@@ -1,13 +1,27 @@
 import { z } from 'zod';
 
-const configSchema = z.object({
-  HOST: z.string().trim().min(1).default('127.0.0.1'),
-  PORT: z.coerce.number().int().min(1).max(65535).default(4311),
-  DATABASE_URL: z.string().trim().min(1).optional(),
-  DATABASE_DIR: z.string().trim().min(1).default('./data/postgres'),
-  DATABASE_PORT: z.coerce.number().int().min(1).max(65535).default(54321),
-  LOG_LEVEL: z.enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent']).default('info'),
-});
+const configSchema = z
+  .object({
+    HOST: z.string().trim().min(1).default('127.0.0.1'),
+    PORT: z.coerce.number().int().min(1).max(65535).default(4311),
+    TENANCY_MODE: z.enum(['local', 'cloud']).default('local'),
+    CLOUD_PROVISIONING_TOKEN: z.string().trim().min(32).optional(),
+    DATABASE_URL: z.string().trim().min(1).optional(),
+    DATABASE_DIR: z.string().trim().min(1).default('./data/postgres'),
+    DATABASE_PORT: z.coerce.number().int().min(1).max(65535).default(54321),
+    LOG_LEVEL: z
+      .enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent'])
+      .default('info'),
+  })
+  .superRefine((config, ctx) => {
+    if (config.TENANCY_MODE === 'cloud' && !config.CLOUD_PROVISIONING_TOKEN) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['CLOUD_PROVISIONING_TOKEN'],
+        message: 'is required when TENANCY_MODE is cloud',
+      });
+    }
+  });
 
 const result = configSchema.safeParse(process.env);
 

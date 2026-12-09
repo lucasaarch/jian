@@ -1,4 +1,5 @@
 import type { DatabaseConnection, JianHttpServer, Logger } from './ports/index.js';
+import type { EnsureLocalTenantUseCase } from './tenancy/ensure-local-tenant.js';
 
 export class JianGateway {
   private shutdownPromise: Promise<void> | undefined;
@@ -7,12 +8,15 @@ export class JianGateway {
     private readonly database: DatabaseConnection,
     private readonly httpServer: JianHttpServer,
     private readonly logger: Logger,
+    private readonly ensureLocalTenant: EnsureLocalTenantUseCase,
+    private readonly tenancyMode: 'local' | 'cloud',
   ) {}
 
   async start(): Promise<void> {
     this.logger.info('Starting Jian Gateway');
     await this.database.migrate();
     this.logger.info('Database migrations are up to date');
+    if (this.tenancyMode === 'local') await this.ensureLocalTenant.execute();
     await this.httpServer.start();
     this.logger.info('Jian Gateway started');
   }
