@@ -38,6 +38,7 @@ export class PostgresAgentRepository implements AgentRepository {
       if (!created) throw new Error('The created agent was not returned by PostgreSQL.');
 
       await transaction.insert(profileRevisions).values({
+        tenantId,
         profileId: created.id,
         version: created.version,
         document: {

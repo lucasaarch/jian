@@ -29,7 +29,7 @@ export function registerTenantProvisioningRoute(
       schema: {
         hide: true,
         tags: ['Internal'],
-        summary: 'Provision a tenant for the cloud control plane',
+        summary: 'Provision a tenant or rotate its gateway token',
         body: requestSchema,
         response: { ...tenantRouteErrorResponses, 201: responseSchema },
       },

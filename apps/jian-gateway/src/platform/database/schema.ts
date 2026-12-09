@@ -67,19 +67,25 @@ export const tenants = pgTable(
   (table) => [check('tenants_id_format', sql`${table.id} ~ '^[a-z0-9]{1,48}$'`)],
 );
 
+const tenantIdColumn = () =>
+  text('tenant_id')
+    .notNull()
+    .references(() => tenants.id, { onDelete: 'cascade' });
+
 export const tenantTokens = pgTable(
   'tenant_tokens',
   {
     tokenHash: text('token_hash').primaryKey(),
-    tenantId: text('tenant_id')
-      .notNull()
-      .references(() => tenants.id, { onDelete: 'cascade' }),
+    tenantId: tenantIdColumn(),
     createdAt,
     revokedAt: timestamp('revoked_at', { withTimezone: true }),
   },
   (table) => [
     check('tenant_tokens_hash_format', sql`${table.tokenHash} ~ '^[0-9a-f]{64}$'`),
     index('tenant_tokens_tenant').on(table.tenantId),
+    uniqueIndex('tenant_tokens_one_active')
+      .on(table.tenantId)
+      .where(sql`${table.revokedAt} IS NULL`),
   ],
 );
 
@@ -87,9 +93,7 @@ export const agents = pgTable(
   'agents',
   {
     id: uuid('id').primaryKey(),
-    tenantId: text('tenant_id')
-      .notNull()
-      .references(() => tenants.id, { onDelete: 'cascade' }),
+    tenantId: tenantIdColumn(),
     name: text('name').notNull(),
     description: text('description').notNull().default(''),
     role: text('role'),
@@ -116,6 +120,7 @@ export const agents = pgTable(
 export const profileRevisions = pgTable(
   'profile_revisions',
   {
+    tenantId: tenantIdColumn(),
     profileId: uuid('profile_id')
       .notNull()
       .references(() => agents.id, { onDelete: 'cascade' }),
@@ -142,6 +147,7 @@ export const providerKind = pgEnum('provider_kind', [
 
 /** A connected computer is shared across agents; access is granted per agent, default empty. */
 export const remoteMachines = pgTable('remote_machines', {
+  tenantId: tenantIdColumn(),
   id: uuid('id').primaryKey(),
   name: text('name').notNull(),
   platform: text('platform').notNull(),
@@ -167,6 +173,7 @@ export const remoteMachines = pgTable('remote_machines', {
 export const remoteTasks = pgTable(
   'remote_tasks',
   {
+    tenantId: tenantIdColumn(),
     id: uuid('id').primaryKey(),
     machineId: uuid('machine_id')
       .notNull()
@@ -190,10 +197,11 @@ export const remoteTasks = pgTable(
   (table) => [index('remote_tasks_pending').on(table.machineId, table.status, table.createdAt)],
 );
 
-/** Installation-wide provider credentials are shared by agents. */
+/** Provider credentials are shared by agents belonging to one tenant. */
 export const providers = pgTable(
   'providers',
   {
+    tenantId: tenantIdColumn(),
     id: uuid('id').primaryKey(),
     name: text('name').notNull(),
     kind: providerKind('kind').notNull(),
@@ -215,21 +223,26 @@ export const providers = pgTable(
   (table) => [
     // One active account per vendor and mode: what runs use is never a choice between two.
     uniqueIndex('providers_active_per_kind_auth')
-      .on(table.kind, sql`coalesce(${table.authMode}, 'api')`)
+      .on(table.tenantId, table.kind, sql`coalesce(${table.authMode}, 'api')`)
       .where(sql`${table.revokedAt} is null and ${table.active}`),
   ],
 );
 
 /**
- * Secrets the installation owns, kept apart from the per-profile ones so that deleting a
- * profile still takes its own secrets with it and leaves the shared credentials alone.
+ * Secrets the tenant owns, kept apart from the per-agent ones so deleting an agent leaves shared
+ * credentials alone.
  */
-export const gatewaySecrets = pgTable('gateway_secrets', {
-  name: text('name').primaryKey(),
-  envelope: jsonb('envelope').notNull(),
-  createdAt,
-  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
-});
+export const gatewaySecrets = pgTable(
+  'gateway_secrets',
+  {
+    tenantId: tenantIdColumn(),
+    name: text('name').notNull(),
+    envelope: jsonb('envelope').notNull(),
+    createdAt,
+    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [primaryKey({ columns: [table.tenantId, table.name] })],
+);
 
 /**
  * Credentials the owner and agents keep for agents' commands, each one or more fields
@@ -239,6 +252,7 @@ export const gatewaySecrets = pgTable('gateway_secrets', {
  * `secrets` is the per-agent vault.
  */
 export const secretEntries = pgTable('secret_entries', {
+  tenantId: tenantIdColumn(),
   id: uuid('id').primaryKey().defaultRandom(),
   title: text('title').notNull(),
   description: text('description'),
@@ -254,24 +268,28 @@ export const secretEntries = pgTable('secret_entries', {
 });
 
 /**
- * One environment variable of a Secret. `env_name` is unique across the installation: a command
+ * One environment variable of a Secret. `env_name` is unique within a tenant: a command
  * handed two Secrets would otherwise get only one of two values under one name. `vault_key` is
  * stored, not derived, because a field carried from a command secret keeps `command:<name>`.
  */
 export const secretFields = pgTable(
   'secret_fields',
   {
+    tenantId: tenantIdColumn(),
     secretId: uuid('secret_id')
       .notNull()
       .references(() => secretEntries.id, { onDelete: 'cascade' }),
     position: integer('position').notNull(),
     label: text('label').notNull(),
-    envName: text('env_name').notNull().unique(),
+    envName: text('env_name').notNull(),
     /** Masked in output and never returned; a plain value is shown and may be short. */
     sensitive: boolean('sensitive').notNull(),
     vaultKey: text('vault_key').notNull(),
   },
-  (table) => [primaryKey({ columns: [table.secretId, table.envName] })],
+  (table) => [
+    primaryKey({ columns: [table.secretId, table.envName] }),
+    uniqueIndex('secret_fields_tenant_env').on(table.tenantId, table.envName),
+  ],
 );
 
 /**
@@ -281,6 +299,7 @@ export const secretFields = pgTable(
 export const secretAgents = pgTable(
   'secret_agents',
   {
+    tenantId: tenantIdColumn(),
     secretId: uuid('secret_id')
       .notNull()
       .references(() => secretEntries.id, { onDelete: 'cascade' }),
@@ -304,13 +323,18 @@ export const secretAgents = pgTable(
  * those live in `gateway_secrets`, addressed by the server's name. `position` is the owner's
  * order, which is the order a run's tool catalog reads in.
  */
-export const mcpServers = pgTable('mcp_servers', {
-  name: text('name').primaryKey(),
-  server: jsonb('server').$type<McpServer>().notNull(),
-  position: integer('position').notNull(),
-  createdAt,
-  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
-});
+export const mcpServers = pgTable(
+  'mcp_servers',
+  {
+    tenantId: tenantIdColumn(),
+    name: text('name').notNull(),
+    server: jsonb('server').$type<McpServer>().notNull(),
+    position: integer('position').notNull(),
+    createdAt,
+    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [primaryKey({ columns: [table.tenantId, table.name] })],
+);
 
 /**
  * The installation's skill library, offered to every agent. `writtenBy` and `origin` say who a
@@ -319,19 +343,24 @@ export const mcpServers = pgTable('mcp_servers', {
  * and the skill stays. Which are switched off is the `disabledSkills` setting, shared with the
  * built-in ones. `version` counts the changes to what a skill says, from 1.
  */
-export const skills = pgTable('skills', {
-  name: text('name').primaryKey(),
-  description: text('description').notNull(),
-  instructions: text('instructions').notNull(),
-  version: integer('version').notNull().default(1),
-  origin: jsonb('origin').$type<SkillOrigin>(),
-  writtenBy: text('written_by').$type<'agent'>(),
-  authorProfileId: uuid('author_profile_id').references(() => agents.id, {
-    onDelete: 'set null',
-  }),
-  createdAt,
-  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
-});
+export const skills = pgTable(
+  'skills',
+  {
+    tenantId: tenantIdColumn(),
+    name: text('name').notNull(),
+    description: text('description').notNull(),
+    instructions: text('instructions').notNull(),
+    version: integer('version').notNull().default(1),
+    origin: jsonb('origin').$type<SkillOrigin>(),
+    writtenBy: text('written_by').$type<'agent'>(),
+    authorProfileId: uuid('author_profile_id').references(() => agents.id, {
+      onDelete: 'set null',
+    }),
+    createdAt,
+    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [primaryKey({ columns: [table.tenantId, table.name] })],
+);
 
 /**
  * Per-agent MCP secrets still waiting to become the installation's. Migration 0071 records one
@@ -341,6 +370,7 @@ export const skills = pgTable('skills', {
 export const mcpSecretMoves = pgTable(
   'mcp_secret_moves',
   {
+    tenantId: tenantIdColumn(),
     profileId: uuid('profile_id')
       .notNull()
       .references(() => agents.id, { onDelete: 'cascade' }),
@@ -357,19 +387,21 @@ export const mcpSecretMoves = pgTable(
 export const sshKeys = pgTable(
   'ssh_keys',
   {
+    tenantId: tenantIdColumn(),
     id: uuid('id').primaryKey(),
     name: text('name').notNull(),
     publicKey: text('public_key').notNull(),
     fingerprint: text('fingerprint').notNull(),
     createdAt,
   },
-  (table) => [uniqueIndex('ssh_keys_public_key').on(table.publicKey)],
+  (table) => [uniqueIndex('ssh_keys_public_key').on(table.tenantId, table.publicKey)],
 );
 
 /** GitHub App installations belong to the Jian installation, not an individual agent. */
 export const githubInstallations = pgTable(
   'github_installations',
   {
+    tenantId: tenantIdColumn(),
     id: uuid('id').primaryKey(),
     installationId: bigint('installation_id', { mode: 'number' }).notNull(),
     accountId: bigint('account_id', { mode: 'number' }).notNull(),
@@ -378,7 +410,9 @@ export const githubInstallations = pgTable(
     avatarUrl: text('avatar_url'),
     connectedAt: timestamp('connected_at', { withTimezone: true }).notNull().defaultNow(),
   },
-  (table) => [uniqueIndex('github_installations_installation_id').on(table.installationId)],
+  (table) => [
+    uniqueIndex('github_installations_installation_id').on(table.tenantId, table.installationId),
+  ],
 );
 
 /**
@@ -387,6 +421,7 @@ export const githubInstallations = pgTable(
  * `registration` creates the App itself.
  */
 export const githubInstallationStates = pgTable('github_installation_states', {
+  tenantId: tenantIdColumn(),
   hash: text('hash').primaryKey(),
   returnOrigin: text('return_origin').notNull(),
   purpose: text('purpose')
@@ -403,13 +438,18 @@ export const githubInstallationStates = pgTable('github_installation_states', {
  * that user; only an approval matching one of these is connected. The App is public, so any
  * other installation of it never binds here. The user's token is never kept.
  */
-export const githubInstallationRequests = pgTable('github_installation_requests', {
-  githubUserId: bigint('github_user_id', { mode: 'number' }).primaryKey(),
-  login: text('login').notNull(),
-  returnOrigin: text('return_origin').notNull(),
-  requestedAt: timestamp('requested_at', { withTimezone: true }).notNull(),
-  expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
-});
+export const githubInstallationRequests = pgTable(
+  'github_installation_requests',
+  {
+    tenantId: tenantIdColumn(),
+    githubUserId: bigint('github_user_id', { mode: 'number' }).notNull(),
+    login: text('login').notNull(),
+    returnOrigin: text('return_origin').notNull(),
+    requestedAt: timestamp('requested_at', { withTimezone: true }).notNull(),
+    expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
+  },
+  (table) => [primaryKey({ columns: [table.tenantId, table.githubUserId] })],
+);
 
 /**
  * A review an agent was asked for on a pull request, and the chat it works in. `repository` is
@@ -420,6 +460,7 @@ export const githubInstallationRequests = pgTable('github_installation_requests'
 export const githubReviews = pgTable(
   'github_reviews',
   {
+    tenantId: tenantIdColumn(),
     id: uuid('id').primaryKey(),
     repository: text('repository').notNull(),
     number: integer('number').notNull(),
@@ -434,7 +475,7 @@ export const githubReviews = pgTable(
   (table) => [
     index('github_reviews_pull').on(table.repository, table.number, table.createdAt),
     uniqueIndex('github_reviews_auto_once')
-      .on(table.repository, table.number, table.headSha)
+      .on(table.tenantId, table.repository, table.number, table.headSha)
       .where(sql`${table.trigger} = 'auto'`),
   ],
 );
@@ -446,6 +487,7 @@ export const githubReviews = pgTable(
 export const xAccounts = pgTable(
   'x_accounts',
   {
+    tenantId: tenantIdColumn(),
     id: uuid('id').primaryKey(),
     xUserId: text('x_user_id').notNull(),
     handle: text('handle').notNull(),
@@ -456,11 +498,12 @@ export const xAccounts = pgTable(
     connectedAt: timestamp('connected_at', { withTimezone: true }).notNull(),
     updatedAt: timestamp('updated_at', { withTimezone: true }).notNull(),
   },
-  (table) => [uniqueIndex('x_accounts_x_user_id').on(table.xUserId)],
+  (table) => [uniqueIndex('x_accounts_x_user_id').on(table.tenantId, table.xUserId)],
 );
 
 /** One sign-in on its way through X's page: single-use, short-lived, kept only by its hash. */
 export const xConnectStates = pgTable('x_connect_states', {
+  tenantId: tenantIdColumn(),
   hash: text('hash').primaryKey(),
   verifier: text('verifier').notNull(),
   returnTo: text('return_to').notNull(),
@@ -472,15 +515,20 @@ export const xConnectStates = pgTable('x_connect_states', {
  * The installation's models, one row per role so a role added later needs no column. Every
  * agent runs on these; a conversation may choose its own over them.
  */
-export const modelDefaults = pgTable('model_defaults', {
-  role: text('role').primaryKey(),
-  // Null on both means the role is configured as empty, which is not the same as unset.
-  providerId: uuid('provider_id'),
-  modelId: text('model_id'),
-  reasoningEffort: text('reasoning_effort').$type<ReasoningEffort>(),
-  voiceName: text('voice_name'),
-  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
-});
+export const modelDefaults = pgTable(
+  'model_defaults',
+  {
+    tenantId: tenantIdColumn(),
+    role: text('role').notNull(),
+    // Null on both means the role is configured as empty, which is not the same as unset.
+    providerId: uuid('provider_id'),
+    modelId: text('model_id'),
+    reasoningEffort: text('reasoning_effort').$type<ReasoningEffort>(),
+    voiceName: text('voice_name'),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [primaryKey({ columns: [table.tenantId, table.role] })],
+);
 
 /** Repositories belong to one profile; a chat can reference only that profile's project. */
 /** Absent on nearly every session: a chat with one repository or none needs nothing here. */
@@ -489,6 +537,7 @@ export type SessionWorkspace = { projectIds?: string[]; folders?: string[]; clon
 export const projects = pgTable(
   'projects',
   {
+    tenantId: tenantIdColumn(),
     id: uuid('id').primaryKey(),
     profileId: uuid('profile_id')
       .notNull()
@@ -507,6 +556,7 @@ export const projects = pgTable(
 export const sessions = pgTable(
   'sessions',
   {
+    tenantId: tenantIdColumn(),
     id: uuid('id').primaryKey(),
     profileId: uuid('profile_id')
       .notNull()
@@ -566,6 +616,7 @@ export const sessions = pgTable(
 export const sessionWorktrees = pgTable(
   'session_worktrees',
   {
+    tenantId: tenantIdColumn(),
     id: uuid('id').primaryKey(),
     profileId: uuid('profile_id')
       .notNull()
@@ -606,6 +657,7 @@ export const sessionWorktrees = pgTable(
 export const artifactFolders = pgTable(
   'artifact_folders',
   {
+    tenantId: tenantIdColumn(),
     id: uuid('id').primaryKey(),
     profileId: uuid('profile_id')
       .notNull()
@@ -623,6 +675,7 @@ export const artifactFolders = pgTable(
 export const sessionArtifacts = pgTable(
   'session_artifacts',
   {
+    tenantId: tenantIdColumn(),
     id: uuid('id').primaryKey(),
     profileId: uuid('profile_id')
       .notNull()
@@ -662,6 +715,7 @@ export const sessionArtifacts = pgTable(
 export const sessionArtifactVersions = pgTable(
   'session_artifact_versions',
   {
+    tenantId: tenantIdColumn(),
     artifactId: uuid('artifact_id')
       .notNull()
       .references(() => sessionArtifacts.id, { onDelete: 'cascade' }),
@@ -690,6 +744,7 @@ export const runStatus = pgEnum('run_status', [
 export const runs = pgTable(
   'runs',
   {
+    tenantId: tenantIdColumn(),
     id: uuid('id').primaryKey(),
     profileId: uuid('profile_id')
       .notNull()
@@ -759,6 +814,7 @@ export const messageRole = pgEnum('message_role', ['user', 'assistant']);
 export const messages = pgTable(
   'messages',
   {
+    tenantId: tenantIdColumn(),
     id: uuid('id').primaryKey(),
     profileId: uuid('profile_id')
       .notNull()
@@ -801,6 +857,7 @@ export const messages = pgTable(
 export const memories = pgTable(
   'memories',
   {
+    tenantId: tenantIdColumn(),
     profileId: uuid('profile_id')
       .notNull()
       .references(() => agents.id, { onDelete: 'cascade' }),
@@ -830,12 +887,17 @@ export const memories = pgTable(
 );
 
 /** A browser or installed app the owner allowed to show notifications, as its push service names it. */
-export const pushSubscriptions = pgTable('push_subscriptions', {
-  endpoint: text('endpoint').primaryKey(),
-  p256dh: text('p256dh').notNull(),
-  auth: text('auth').notNull(),
-  createdAt,
-});
+export const pushSubscriptions = pgTable(
+  'push_subscriptions',
+  {
+    tenantId: tenantIdColumn(),
+    endpoint: text('endpoint').notNull(),
+    p256dh: text('p256dh').notNull(),
+    auth: text('auth').notNull(),
+    createdAt,
+  },
+  (table) => [primaryKey({ columns: [table.tenantId, table.endpoint] })],
+);
 
 /**
  * Something the agent does at a time: once (`at`) or on a repetition (`cron`), in a time zone,
@@ -845,6 +907,7 @@ export const pushSubscriptions = pgTable('push_subscriptions', {
 export const schedules = pgTable(
   'schedules',
   {
+    tenantId: tenantIdColumn(),
     id: uuid('id').primaryKey(),
     profileId: uuid('profile_id')
       .notNull()
@@ -883,6 +946,7 @@ export const schedules = pgTable(
 export const workspaceSnapshots = pgTable(
   'workspace_snapshots',
   {
+    tenantId: tenantIdColumn(),
     profileId: uuid('profile_id')
       .notNull()
       .references(() => agents.id, { onDelete: 'cascade' }),
@@ -905,6 +969,7 @@ export const workspaceSnapshots = pgTable(
 export const sessionLoads = pgTable(
   'session_loads',
   {
+    tenantId: tenantIdColumn(),
     profileId: uuid('profile_id')
       .notNull()
       .references(() => agents.id, { onDelete: 'cascade' }),
@@ -929,6 +994,7 @@ export const sessionLoads = pgTable(
 export const pullWatchers = pgTable(
   'pull_watchers',
   {
+    tenantId: tenantIdColumn(),
     id: uuid('id').primaryKey(),
     profileId: uuid('profile_id')
       .notNull()
@@ -969,6 +1035,7 @@ export const pullWatchers = pgTable(
 export const scheduleRuns = pgTable(
   'schedule_runs',
   {
+    tenantId: tenantIdColumn(),
     id: uuid('id').primaryKey(),
     scheduleId: uuid('schedule_id')
       .notNull()
@@ -986,11 +1053,16 @@ export const scheduleRuns = pgTable(
 );
 
 /** Settings of the whole installation, one row per setting. */
-export const gatewaySettings = pgTable('gateway_settings', {
-  key: text('key').primaryKey(),
-  value: jsonb('value').notNull(),
-  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
-});
+export const gatewaySettings = pgTable(
+  'gateway_settings',
+  {
+    tenantId: tenantIdColumn(),
+    key: text('key').notNull(),
+    value: jsonb('value').notNull(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [primaryKey({ columns: [table.tenantId, table.key] })],
+);
 
 /**
  * What the installation spent on the decisions service, per UTC day and use. It holds counts
@@ -999,6 +1071,7 @@ export const gatewaySettings = pgTable('gateway_settings', {
 export const decisionUsage = pgTable(
   'decision_usage',
   {
+    tenantId: tenantIdColumn(),
     day: text('day').notNull(),
     use: text('use').notNull(),
     requests: integer('requests').notNull().default(0),
@@ -1006,7 +1079,7 @@ export const decisionUsage = pgTable(
     inputTokens: bigint('input_tokens', { mode: 'number' }).notNull().default(0),
     outputTokens: bigint('output_tokens', { mode: 'number' }).notNull().default(0),
   },
-  (table) => [primaryKey({ columns: [table.day, table.use] })],
+  (table) => [primaryKey({ columns: [table.tenantId, table.day, table.use] })],
 );
 
 /**
@@ -1016,6 +1089,7 @@ export const decisionUsage = pgTable(
 export const memoryLinks = pgTable(
   'memory_links',
   {
+    tenantId: tenantIdColumn(),
     profileId: uuid('profile_id').notNull(),
     aKey: text('a_key').notNull(),
     bKey: text('b_key').notNull(),
@@ -1043,6 +1117,7 @@ export const memoryLinks = pgTable(
 export const memoryProjects = pgTable(
   'memory_projects',
   {
+    tenantId: tenantIdColumn(),
     profileId: uuid('profile_id').notNull(),
     memoryKey: text('memory_key').notNull(),
     projectId: uuid('project_id').notNull(),
@@ -1067,6 +1142,7 @@ export const memoryProjects = pgTable(
 export const checkpoints = pgTable(
   'checkpoints',
   {
+    tenantId: tenantIdColumn(),
     id: uuid('id').primaryKey(),
     profileId: uuid('profile_id')
       .notNull()
@@ -1083,6 +1159,7 @@ export const checkpoints = pgTable(
 export const artifacts = pgTable(
   'artifacts',
   {
+    tenantId: tenantIdColumn(),
     id: uuid('id').primaryKey(),
     profileId: uuid('profile_id')
       .notNull()
@@ -1102,6 +1179,7 @@ export const artifacts = pgTable(
 export const leases = pgTable(
   'leases',
   {
+    tenantId: tenantIdColumn(),
     profileId: uuid('profile_id')
       .notNull()
       .references(() => agents.id, { onDelete: 'cascade' }),
@@ -1118,6 +1196,7 @@ export const leases = pgTable(
 export const mail = pgTable(
   'mail',
   {
+    tenantId: tenantIdColumn(),
     id: uuid('id').primaryKey(),
     profileId: uuid('profile_id')
       .notNull()
@@ -1146,6 +1225,7 @@ export const mail = pgTable(
 export const secrets = pgTable(
   'secrets',
   {
+    tenantId: tenantIdColumn(),
     profileId: uuid('profile_id')
       .notNull()
       .references(() => agents.id, { onDelete: 'cascade' }),
@@ -1157,15 +1237,17 @@ export const secrets = pgTable(
   (table) => [primaryKey({ columns: [table.profileId, table.name] })],
 );
 
-/**
- * How far the owner has read the release notes: the version they were last shown. One row, since
- * an installation has one owner; `scope` separates release eras without deleting the old read mark.
- */
-export const releaseReads = pgTable('release_reads', {
-  scope: text('scope').primaryKey(),
-  version: text('version').notNull(),
-  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
-});
+/** A tenant's release read marks, with `scope` separating eras without deleting older state. */
+export const releaseReads = pgTable(
+  'release_reads',
+  {
+    tenantId: tenantIdColumn(),
+    scope: text('scope').notNull(),
+    version: text('version').notNull(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [primaryKey({ columns: [table.tenantId, table.scope] })],
+);
 
 /**
  * The types this gateway speaks. The database type also still holds `whatsapp-business`, retired
@@ -1178,6 +1260,7 @@ export const channelType = pgEnum('channel_type', ['api', 'telegram', 'whatsapp'
 export const channels = pgTable(
   'channels',
   {
+    tenantId: tenantIdColumn(),
     id: uuid('id').primaryKey(),
     profileId: uuid('profile_id')
       .notNull()
@@ -1214,6 +1297,7 @@ export const channels = pgTable(
  * Deleted on revoke, so a disconnected address can be connected again.
  */
 export const emailBindings = pgTable('email_bindings', {
+  tenantId: tenantIdColumn(),
   channelId: uuid('channel_id')
     .primaryKey()
     .references(() => channels.id, { onDelete: 'cascade' }),
@@ -1227,6 +1311,7 @@ export const emailBindings = pgTable('email_bindings', {
 export const emailThreads = pgTable(
   'email_threads',
   {
+    tenantId: tenantIdColumn(),
     channelId: uuid('channel_id')
       .notNull()
       .references(() => channels.id, { onDelete: 'cascade' }),
@@ -1248,6 +1333,7 @@ export const emailThreads = pgTable(
 export const emailLog = pgTable(
   'email_log',
   {
+    tenantId: tenantIdColumn(),
     id: uuid('id').primaryKey(),
     profileId: uuid('profile_id')
       .notNull()
@@ -1273,6 +1359,7 @@ export const emailLog = pgTable(
 export const emailDomains = pgTable(
   'email_domains',
   {
+    tenantId: tenantIdColumn(),
     id: uuid('id').primaryKey(),
     profileId: uuid('profile_id')
       .notNull()
@@ -1296,6 +1383,7 @@ export const contactStatus = pgEnum('contact_status', ['pending', 'approved', 'b
 export const contacts = pgTable(
   'contacts',
   {
+    tenantId: tenantIdColumn(),
     id: uuid('id').primaryKey(),
     profileId: uuid('profile_id')
       .notNull()
@@ -1340,6 +1428,7 @@ export const contacts = pgTable(
 export const people = pgTable(
   'people',
   {
+    tenantId: tenantIdColumn(),
     profileId: uuid('profile_id')
       .notNull()
       .references(() => agents.id, { onDelete: 'cascade' }),
@@ -1373,6 +1462,7 @@ export const errandStatus = pgEnum('errand_status', ['waiting', 'answered', 'exp
 export const errands = pgTable(
   'errands',
   {
+    tenantId: tenantIdColumn(),
     id: uuid('id').primaryKey(),
     profileId: uuid('profile_id')
       .notNull()
@@ -1405,6 +1495,7 @@ export const errands = pgTable(
 export const deliveries = pgTable(
   'deliveries',
   {
+    tenantId: tenantIdColumn(),
     id: uuid('id').primaryKey(),
     profileId: uuid('profile_id')
       .notNull()
@@ -1457,6 +1548,7 @@ export const connectionStatus = pgEnum('connection_status', [
 
 /** The desired and observed state of one linked device, plus the lease its worker holds. */
 export const channelConnections = pgTable('channel_connections', {
+  tenantId: tenantIdColumn(),
   channelId: uuid('channel_id')
     .primaryKey()
     .references(() => channels.id, { onDelete: 'cascade' }),
@@ -1480,6 +1572,7 @@ export const channelConnections = pgTable('channel_connections', {
 
 /** The linked device's own credentials, encrypted in chunks the gateway never reads. */
 export const channelAuth = pgTable('channel_auth', {
+  tenantId: tenantIdColumn(),
   channelId: uuid('channel_id')
     .primaryKey()
     .references(() => channels.id, { onDelete: 'cascade' }),
@@ -1496,6 +1589,7 @@ export const inboxStatus = pgEnum('inbox_status', ['pending', 'submitted', 'disc
 export const channelInbox = pgTable(
   'channel_inbox',
   {
+    tenantId: tenantIdColumn(),
     id: text('id').primaryKey(),
     profileId: uuid('profile_id')
       .notNull()
@@ -1515,6 +1609,7 @@ export const channelInbox = pgTable(
 export const events = pgTable(
   'events',
   {
+    tenantId: tenantIdColumn(),
     id: bigserial('id', { mode: 'number' }).primaryKey(),
     profileId: uuid('profile_id')
       .notNull()
@@ -1530,6 +1625,7 @@ export const events = pgTable(
 export const mediaAssets = pgTable(
   'media_assets',
   {
+    tenantId: tenantIdColumn(),
     id: uuid('id').primaryKey(),
     profileId: uuid('profile_id')
       .notNull()
@@ -1560,6 +1656,7 @@ export const mediaAssets = pgTable(
 export const devices = pgTable(
   'devices',
   {
+    tenantId: tenantIdColumn(),
     id: uuid('id').primaryKey(),
     // What the phone calls itself; the owner can rename it.
     name: text('name').notNull(),
@@ -1581,6 +1678,7 @@ export const devices = pgTable(
 
 /** One-time codes behind a QR code; stored hashed, spent by the first phone to send them. */
 export const devicePairings = pgTable('device_pairings', {
+  tenantId: tenantIdColumn(),
   codeHash: text('code_hash').primaryKey(),
   expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
   usedAt: timestamp('used_at', { withTimezone: true }),
@@ -1595,6 +1693,7 @@ export const devicePairings = pgTable('device_pairings', {
 export const fileLinks = pgTable(
   'file_links',
   {
+    tenantId: tenantIdColumn(),
     id: uuid('id').primaryKey(),
     profileId: uuid('profile_id')
       .notNull()

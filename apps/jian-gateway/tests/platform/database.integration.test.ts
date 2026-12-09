@@ -84,10 +84,10 @@ async function expectBotAvatarConstraint(database: PostgresDatabase): Promise<vo
 
 async function expectAgentCreationFields(database: PostgresDatabase): Promise<void> {
   const config = integrationConfig();
-  const createAgent = new CreateAgent(
-    new PostgresAgentRepository({ database }),
-    new JianLogger({ config }),
-  );
+  const createAgent = new CreateAgent({
+    agentRepository: new PostgresAgentRepository({ database }),
+    logger: new JianLogger({ config }),
+  });
   const created = await createAgent.execute({
     name: 'Ada',
     description: 'Builds software',
@@ -138,26 +138,59 @@ async function expectTenantProvisioning(database: PostgresDatabase): Promise<voi
   const repository = new PostgresTenantRepository({ database });
   const tokens = new JianTenantTokenCodec();
   const logger = new JianLogger({ config });
-  const provisionTenant = new ProvisionTenant(repository, tokens, logger);
-  const resolveTenant = new ResolveTenant(repository, tokens);
+  const provisionTenant = new ProvisionTenant({
+    tenantRepository: repository,
+    tenantTokenCodec: tokens,
+    logger,
+  });
+  const resolveTenant = new ResolveTenant({
+    tenantRepository: repository,
+    tenantTokenCodec: tokens,
+  });
   const tenantId = `account${randomBytes(4).toString('hex')}`;
   const provisioned = await provisionTenant.execute(tenantId);
+  const rotated = await provisionTenant.execute(tenantId);
 
   expect(provisioned.token).toMatch(/^jo_[A-Za-z0-9_-]{43}$/);
-  expect(await resolveTenant.execute(provisioned.token)).toBe(tenantId);
+  expect(await resolveTenant.execute(provisioned.token)).toBeNull();
+  expect(await resolveTenant.execute(rotated.token)).toBe(tenantId);
   expect(await resolveTenant.execute('jo_unknown_token')).toBeNull();
 
-  const [storedToken] = await database.db
-    .select({ tokenHash: tenantTokens.tokenHash })
+  const storedTokens = await database.db
+    .select({ tokenHash: tenantTokens.tokenHash, revokedAt: tenantTokens.revokedAt })
     .from(tenantTokens)
     .where(eq(tenantTokens.tenantId, tenantId));
-  expect(storedToken?.tokenHash).toBe(tokens.hash(provisioned.token));
-  expect(storedToken?.tokenHash).not.toBe(provisioned.token);
-  await database.db
-    .update(tenantTokens)
-    .set({ revokedAt: new Date() })
-    .where(eq(tenantTokens.tenantId, tenantId));
-  expect(await resolveTenant.execute(provisioned.token)).toBeNull();
+  expect(storedTokens).toHaveLength(2);
+  expect(storedTokens).toContainEqual({
+    tokenHash: tokens.hash(provisioned.token),
+    revokedAt: expect.any(Date),
+  });
+  expect(storedTokens).toContainEqual({
+    tokenHash: tokens.hash(rotated.token),
+    revokedAt: null,
+  });
+  expect(
+    storedTokens.every(({ tokenHash }) => ![provisioned.token, rotated.token].includes(tokenHash)),
+  ).toBe(true);
+}
+
+async function expectEveryDomainTableBelongsToATenant(database: PostgresDatabase): Promise<void> {
+  const result = await database.db.execute(sql`
+    SELECT table_name
+    FROM information_schema.columns
+    WHERE table_schema = 'public' AND column_name = 'tenant_id' AND is_nullable = 'NO'
+  `);
+  const tenantTables = new Set(result.rows.map((row) => row.table_name));
+  const tables = await database.db.execute(sql`
+    SELECT table_name
+    FROM information_schema.tables
+    WHERE table_schema = 'public' AND table_type = 'BASE TABLE'
+  `);
+  const domainTables = tables.rows
+    .map((row) => row.table_name)
+    .filter((tableName) => tableName !== 'tenants');
+
+  expect(domainTables.filter((tableName) => !tenantTables.has(tableName))).toEqual([]);
 }
 
 describe('PostgreSQL integration', () => {
@@ -173,6 +206,7 @@ describe('PostgreSQL integration', () => {
     try {
       await database.migrate();
       await expectGatewayTables(database);
+      await expectEveryDomainTableBelongsToATenant(database);
       await expectBotAvatarConstraint(database);
       await expectAgentCreationFields(database);
       await expectTenantProvisioning(database);
@@ -216,6 +250,7 @@ describe('PostgreSQL integration', () => {
       try {
         await database.migrate();
         await expectGatewayTables(database);
+        await expectEveryDomainTableBelongsToATenant(database);
         await expectBotAvatarConstraint(database);
         await expectAgentCreationFields(database);
         await expectTenantProvisioning(database);

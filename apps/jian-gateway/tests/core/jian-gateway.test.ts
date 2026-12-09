@@ -1,3 +1,4 @@
+import { asClass, asValue, createContainer, InjectionMode } from 'awilix';
 import { describe, expect, it } from 'vitest';
 import { JianGateway } from '../../src/core/jian-gateway.js';
 
@@ -12,19 +13,24 @@ describe('JianGateway lifecycle', () => {
 
   it('runs database migrations before accepting HTTP traffic', async () => {
     const events: string[] = [];
-    const gateway = new JianGateway(
-      {
+    const container = createContainer({ injectionMode: InjectionMode.PROXY });
+    container.register({
+      database: asValue({
         migrate: async () => void events.push('migrate'),
         close: async () => void events.push('database close'),
-      },
-      {
+      }),
+      httpServer: asValue({
         start: async () => void events.push('http start'),
         stop: async () => void events.push('http stop'),
-      },
-      logger,
-      { execute: async () => void events.push('ensure local tenant') },
-      'local',
-    );
+      }),
+      logger: asValue(logger),
+      ensureLocalTenant: asValue({
+        execute: async () => void events.push('ensure local tenant'),
+      }),
+      tenancyMode: asValue('local'),
+      jianGateway: asClass(JianGateway),
+    });
+    const gateway = container.resolve<JianGateway>('jianGateway');
 
     await gateway.start();
 
@@ -34,12 +40,12 @@ describe('JianGateway lifecycle', () => {
   it('drains HTTP before closing the database and shares concurrent shutdown', async () => {
     const events: string[] = [];
     let finishHttpShutdown!: () => void;
-    const gateway = new JianGateway(
-      {
+    const gateway = new JianGateway({
+      database: {
         migrate: async () => {},
         close: async () => void events.push('database close'),
       },
-      {
+      httpServer: {
         start: async () => {},
         stop: async () => {
           events.push('http stop started');
@@ -50,9 +56,9 @@ describe('JianGateway lifecycle', () => {
         },
       },
       logger,
-      { execute: async () => {} },
-      'local',
-    );
+      ensureLocalTenant: { execute: async () => {} },
+      tenancyMode: 'local',
+    });
 
     const firstStop = gateway.stop('SIGTERM');
     const secondStop = gateway.stop('SIGINT');

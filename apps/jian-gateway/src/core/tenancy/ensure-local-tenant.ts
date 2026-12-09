@@ -5,7 +5,11 @@ export interface EnsureLocalTenantUseCase {
 }
 
 export class EnsureLocalTenant implements EnsureLocalTenantUseCase {
-  constructor(private readonly repository: TenantRepository) {}
+  constructor({ tenantRepository }: { tenantRepository: TenantRepository }) {
+    this.repository = tenantRepository;
+  }
+
+  private readonly repository: TenantRepository;
 
   execute(): Promise<void> {
     return this.repository.ensureLocalTenant();

@@ -11,10 +11,13 @@ export interface CreateAgentCommand extends NewAgent {
 }
 
 export class CreateAgent implements CreateAgentUseCase {
-  constructor(
-    private readonly repository: AgentRepository,
-    private readonly logger: Logger,
-  ) {}
+  constructor({ agentRepository, logger }: { agentRepository: AgentRepository; logger: Logger }) {
+    this.repository = agentRepository;
+    this.logger = logger;
+  }
+
+  private readonly repository: AgentRepository;
+  private readonly logger: Logger;
 
   async execute(command: CreateAgentCommand): Promise<Agent> {
     const agent = normalizeNewAgent(command);

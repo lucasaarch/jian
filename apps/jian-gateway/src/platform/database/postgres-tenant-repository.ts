@@ -17,15 +17,12 @@ export class PostgresTenantRepository implements TenantRepository {
   async provision(tenantId: string, tokenHash: string): Promise<void> {
     await this.db.transaction(async (transaction) => {
       await transaction.insert(tenants).values({ id: tenantId }).onConflictDoNothing();
-      await transaction.insert(tenantTokens).values({ tenantId, tokenHash }).onConflictDoNothing();
-
-      const [stored] = await transaction
-        .select({ tenantId: tenantTokens.tenantId })
-        .from(tenantTokens)
-        .where(eq(tenantTokens.tokenHash, tokenHash));
-      if (stored?.tenantId !== tenantId) {
-        throw new Error('The generated tenant token is already assigned to another tenant.');
-      }
+      // A tenant has one usable credential; retries rotate it instead of accumulating valid keys.
+      await transaction
+        .update(tenantTokens)
+        .set({ revokedAt: new Date() })
+        .where(and(eq(tenantTokens.tenantId, tenantId), isNull(tenantTokens.revokedAt)));
+      await transaction.insert(tenantTokens).values({ tenantId, tokenHash });
     });
   }
 

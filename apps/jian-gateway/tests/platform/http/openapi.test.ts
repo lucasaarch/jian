@@ -14,10 +14,15 @@ describe('OpenAPI reference', () => {
     const response = await fetch(`${started.baseUrl}/reference/openapi.json`);
     expect(response.status).toBe(200);
     const document = (await response.json()) as {
+      components?: { securitySchemes?: Record<string, unknown> };
       paths?: Record<string, Record<string, { summary?: string }>>;
     };
     expect(document.paths?.['/health']?.get?.summary).toBe('Check gateway health');
     expect(document.paths?.['/v1/agents']?.post?.summary).toBe('Create an agent');
+    expect(document.components?.securitySchemes?.bearerAuth).toBeDefined();
+    expect(document.paths?.['/v1/agents']?.post).toMatchObject({
+      security: [{ bearerAuth: [] }],
+    });
     expect(document.paths?.['/v1/internal/tenants']).toBeUndefined();
   });
 });

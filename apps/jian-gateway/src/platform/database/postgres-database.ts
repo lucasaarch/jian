@@ -6,11 +6,12 @@ import EmbeddedPostgres from 'embedded-postgres';
 import { Pool } from 'pg';
 import type { DatabaseConnection, Logger } from '../../core/ports/index.js';
 import type { JianGatewayConfig } from '../config/config.js';
+import { resolveMigrationsFolder } from './migration-folder.js';
 import * as schema from './schema.js';
 
 export type JianDatabase = ReturnType<typeof drizzle<typeof schema>>;
 
-const migrationsFolder = resolve(process.cwd(), 'migrations');
+const migrationsFolder = resolveMigrationsFolder(import.meta.url);
 
 export class PostgresDatabase implements DatabaseConnection {
   private readonly pool: Pool;

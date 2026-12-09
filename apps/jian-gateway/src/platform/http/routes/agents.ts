@@ -29,6 +29,7 @@ export function registerAgentRoutes(app: FastifyInstance, createAgent: CreateAge
     '/v1/agents',
     {
       schema: {
+        security: [{ bearerAuth: [] }],
         tags: ['Agents'],
         summary: 'Create an agent',
         body: createAgentBody,

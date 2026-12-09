@@ -869,6 +869,13 @@
       "when": 1796600000000,
       "tag": "0123_tenants",
       "breakpoints": true
+    },
+    {
+      "idx": 124,
+      "version": "7",
+      "when": 1796700000000,
+      "tag": "0124_tenant-ownership",
+      "breakpoints": true
     }
   ]
 }

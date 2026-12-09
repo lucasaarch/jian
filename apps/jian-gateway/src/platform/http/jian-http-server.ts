@@ -73,6 +73,11 @@ export class JianHttpServer implements JianHttpServerPort {
           title: 'Jian Gateway API',
           version: '0.1.0',
         },
+        components: {
+          securitySchemes: {
+            bearerAuth: { type: 'http', scheme: 'bearer' },
+          },
+        },
       },
       transform: jsonSchemaTransform,
     });

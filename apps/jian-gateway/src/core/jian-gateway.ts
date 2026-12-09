@@ -4,13 +4,31 @@ import type { EnsureLocalTenantUseCase } from './tenancy/ensure-local-tenant.js'
 export class JianGateway {
   private shutdownPromise: Promise<void> | undefined;
 
-  constructor(
-    private readonly database: DatabaseConnection,
-    private readonly httpServer: JianHttpServer,
-    private readonly logger: Logger,
-    private readonly ensureLocalTenant: EnsureLocalTenantUseCase,
-    private readonly tenancyMode: 'local' | 'cloud',
-  ) {}
+  constructor({
+    database,
+    httpServer,
+    logger,
+    ensureLocalTenant,
+    tenancyMode,
+  }: {
+    database: DatabaseConnection;
+    httpServer: JianHttpServer;
+    logger: Logger;
+    ensureLocalTenant: EnsureLocalTenantUseCase;
+    tenancyMode: 'local' | 'cloud';
+  }) {
+    this.database = database;
+    this.httpServer = httpServer;
+    this.logger = logger;
+    this.ensureLocalTenant = ensureLocalTenant;
+    this.tenancyMode = tenancyMode;
+  }
+
+  private readonly database: DatabaseConnection;
+  private readonly httpServer: JianHttpServer;
+  private readonly logger: Logger;
+  private readonly ensureLocalTenant: EnsureLocalTenantUseCase;
+  private readonly tenancyMode: 'local' | 'cloud';
 
   async start(): Promise<void> {
     this.logger.info('Starting Jian Gateway');

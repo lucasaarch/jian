@@ -12,11 +12,23 @@ export interface ProvisionTenantUseCase {
 }
 
 export class ProvisionTenant implements ProvisionTenantUseCase {
-  constructor(
-    private readonly repository: TenantRepository,
-    private readonly tokens: TenantTokenCodec,
-    private readonly logger: Logger,
-  ) {}
+  constructor({
+    tenantRepository,
+    tenantTokenCodec,
+    logger,
+  }: {
+    tenantRepository: TenantRepository;
+    tenantTokenCodec: TenantTokenCodec;
+    logger: Logger;
+  }) {
+    this.repository = tenantRepository;
+    this.tokens = tenantTokenCodec;
+    this.logger = logger;
+  }
+
+  private readonly repository: TenantRepository;
+  private readonly tokens: TenantTokenCodec;
+  private readonly logger: Logger;
 
   async execute(id: string): Promise<ProvisionTenantResult> {
     const tenantId = parseTenantId(id);
