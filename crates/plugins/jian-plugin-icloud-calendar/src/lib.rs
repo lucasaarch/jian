@@ -307,7 +307,7 @@ fn req(method: &str, url: &str, auth: String, body: Vec<u8>) -> jian_plugin_api:
                 "content-type".into(),
                 "application/xml; charset=utf-8".into(),
             ),
-            ("depth".into(), "1".into()),
+            ("depth".into(), "0".into()),
         ],
         body: Some(body),
     }
@@ -927,4 +927,26 @@ enum Err {
     UnsafeUpdate,
     #[error("iCloud Calendar is unavailable or the app-specific password was rejected.")]
     Unavailable,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{propfind, req};
+
+    #[test]
+    fn discovery_propfind_uses_zero_depth() {
+        let request = req(
+            "PROPFIND",
+            "https://caldav.icloud.com/.well-known/caldav",
+            "Basic credentials".into(),
+            propfind("current-user-principal"),
+        );
+
+        assert!(
+            request
+                .headers
+                .iter()
+                .any(|(name, value)| name == "depth" && value == "0")
+        );
+    }
 }
