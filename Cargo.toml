@@ -9,7 +9,7 @@ members = ["crates/jian-*", "crates/plugins/*", "crates/channels/*", "bins/*", "
 exclude = ["crates/plugins/jian-plugin-composio"]
 
 [workspace.package]
-version = "0.1.0-rc.10"
+version = "0.1.0-rc.11"
 edition = "2024"
 license = "Apache-2.0"
 
