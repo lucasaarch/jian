@@ -338,7 +338,9 @@ fn discovery_response_error(step: &str, response: &jian_plugin_api::HttpResponse
             .filter(|character| !character.is_control())
             .take(120)
             .collect();
-        message.push_str(&format!(" Response content type: {value}."));
+        message.push_str(" Response content type: ");
+        message.push_str(&value);
+        message.push('.');
     }
     if let Some(challenge) = header(response, "www-authenticate") {
         let value: String = challenge
@@ -346,7 +348,9 @@ fn discovery_response_error(step: &str, response: &jian_plugin_api::HttpResponse
             .filter(|character| !character.is_control())
             .take(160)
             .collect();
-        message.push_str(&format!(" Authentication challenge: {value}."));
+        message.push_str(" Authentication challenge: ");
+        message.push_str(&value);
+        message.push('.');
     }
     connect_error(message)
 }
