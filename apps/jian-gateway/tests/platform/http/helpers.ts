@@ -1,9 +1,13 @@
 import { createServer } from 'node:net';
 import { afterEach } from 'vitest';
 import type { CreateAgentUseCase } from '../../../src/core/agents/create-agent.js';
+import { AgentNotFoundError } from '../../../src/core/agents/read-agents.js';
 import type { ProvisionTenantUseCase } from '../../../src/core/tenancy/provision-tenant.js';
 import type { ResolveTenantUseCase } from '../../../src/core/tenancy/resolve-tenant.js';
 import type { JianGatewayConfig } from '../../../src/platform/config/config.js';
+import { AgentsController } from '../../../src/platform/http/controllers/agents-controller.js';
+import { HealthController } from '../../../src/platform/http/controllers/health-controller.js';
+import { TenantProvisioningController } from '../../../src/platform/http/controllers/tenant-provisioning-controller.js';
 import { JianHttpServer } from '../../../src/platform/http/jian-http-server.js';
 
 export function trackHttpServer(): (server: JianHttpServer) => void {
@@ -72,9 +76,33 @@ export async function startTestHttpServer(
   };
   const server = new JianHttpServer({
     config,
-    createAgent: options.createAgent ?? testCreateAgent,
+    controllers: [
+      new HealthController(),
+      new AgentsController({
+        createAgent: options.createAgent ?? testCreateAgent,
+        readAgents: {
+          list: async () => [],
+          find: async () => {
+            throw new AgentNotFoundError();
+          },
+        },
+        updateAgent: {
+          execute: async () => {
+            throw new AgentNotFoundError();
+          },
+        },
+        deleteAgent: {
+          execute: async () => {
+            throw new AgentNotFoundError();
+          },
+        },
+      }),
+      new TenantProvisioningController({
+        config,
+        provisionTenant: options.provisionTenant ?? defaultProvisionTenant,
+      }),
+    ],
     resolveTenant: options.resolveTenant ?? defaultResolveTenant,
-    provisionTenant: options.provisionTenant ?? defaultProvisionTenant,
   });
   await server.start();
   return { server, baseUrl: `http://127.0.0.1:${port}` };

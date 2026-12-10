@@ -6,15 +6,11 @@ import {
 } from '@fastify/type-provider-zod';
 import scalar from '@scalar/fastify-api-reference';
 import Fastify, { type FastifyInstance } from 'fastify';
-import type { CreateAgentUseCase } from '../../core/agents/create-agent.js';
 import type { JianHttpServer as JianHttpServerPort } from '../../core/ports/index.js';
-import type { ProvisionTenantUseCase } from '../../core/tenancy/provision-tenant.js';
 import type { ResolveTenantUseCase } from '../../core/tenancy/resolve-tenant.js';
 import type { JianGatewayConfig } from '../config/config.js';
 import { pinoOptions } from '../logging/jian-logger.js';
-import { registerAgentRoutes } from './routes/agents.js';
-import { registerHealthRoutes } from './routes/health.js';
-import { registerTenantProvisioningRoute } from './routes/tenant-provisioning.js';
+import type { HttpController } from './http-controller.js';
 import { httpError } from './schemas/common.js';
 import { registerTenantContext } from './tenant-context.js';
 
@@ -24,19 +20,16 @@ export class JianHttpServer implements JianHttpServerPort {
 
   constructor({
     config,
-    createAgent,
+    controllers,
     resolveTenant,
-    provisionTenant,
   }: {
     config: JianGatewayConfig;
-    createAgent: CreateAgentUseCase;
+    controllers: readonly HttpController[];
     resolveTenant: ResolveTenantUseCase;
-    provisionTenant: ProvisionTenantUseCase;
   }) {
-    this.createAgent = createAgent;
+    this.controllers = controllers;
     this.config = config;
     this.resolveTenant = resolveTenant;
-    this.provisionTenant = provisionTenant;
     this.app = Fastify({
       logger: pinoOptions(config),
       logController: new Fastify.LogController({ disableRequestLogging: true }),
@@ -66,9 +59,8 @@ export class JianHttpServer implements JianHttpServerPort {
   }
 
   private readonly config: JianGatewayConfig;
-  private readonly createAgent: CreateAgentUseCase;
+  private readonly controllers: readonly HttpController[];
   private readonly resolveTenant: ResolveTenantUseCase;
-  private readonly provisionTenant: ProvisionTenantUseCase;
 
   async start(): Promise<void> {
     await this.app.register(swagger, {
@@ -89,15 +81,7 @@ export class JianHttpServer implements JianHttpServerPort {
       mode: this.config.TENANCY_MODE,
       resolveTenant: this.resolveTenant,
     });
-    registerHealthRoutes(this.app);
-    registerAgentRoutes(this.app, this.createAgent);
-    if (this.config.TENANCY_MODE === 'cloud') {
-      const provisioningToken = this.config.CLOUD_PROVISIONING_TOKEN;
-      if (!provisioningToken) {
-        throw new Error('CLOUD_PROVISIONING_TOKEN is required when TENANCY_MODE is cloud.');
-      }
-      registerTenantProvisioningRoute(this.app, this.provisionTenant, provisioningToken);
-    }
+    for (const controller of this.controllers) controller.register(this.app);
     await this.app.register(scalar, { routePrefix: '/reference' });
     await this.app.listen({ host: this.config.HOST, port: this.config.PORT });
     this.app.log.info(`Jian Gateway listening on http://${this.config.HOST}:${this.config.PORT}`);
