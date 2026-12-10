@@ -73,8 +73,14 @@ export async function expectGatewayEvents(
     };
 
     expect((await fetch(`${baseUrl}/v1/events`)).status).toBe(401);
-    const live = await connect(north.token);
-    expect(await live.next()).toEqual({ type: 'ready', cursor: '0' });
+    const live = await connect(north.token, '0');
+    expect(await live.next()).toMatchObject({
+      type: 'change',
+      cursor: '1',
+      resource: 'agents',
+      action: 'created',
+    });
+    expect(await live.next()).toEqual({ type: 'ready', cursor: '1' });
 
     const create = async (token: string) => {
       const response = await fetch(`${baseUrl}/v1/agents`, {
@@ -88,7 +94,7 @@ export async function expectGatewayEvents(
 
     const southAgent = await create(south.token);
     const id = await create(north.token);
-    const first = { type: 'change', cursor: '1', resource: 'agents', action: 'created', id };
+    const first = { type: 'change', cursor: '2', resource: 'agents', action: 'created', id };
     expect(await live.next()).toEqual(first);
 
     const update = (name: string) => sql`
@@ -120,23 +126,23 @@ export async function expectGatewayEvents(
     try {
       await started;
       secondId = await create(north.token);
-      expect(await live.next()).toEqual({ ...first, cursor: '2', id: secondId });
+      expect(await live.next()).toEqual({ ...first, cursor: '3', id: secondId });
     } finally {
       release();
       await early;
     }
-    const third = { ...first, cursor: '3', action: 'updated' };
+    const third = { ...first, cursor: '4', action: 'updated' };
     expect(await live.next()).toEqual(third);
     live.close();
 
-    const resumed = await connect(north.token, '1');
-    expect(await resumed.next()).toEqual({ ...first, cursor: '2', id: secondId });
+    const resumed = await connect(north.token, first.cursor);
+    expect(await resumed.next()).toEqual({ ...first, cursor: '3', id: secondId });
     expect(await resumed.next()).toEqual(third);
-    expect(await resumed.next()).toEqual({ type: 'ready', cursor: '3' });
+    expect(await resumed.next()).toEqual({ type: 'ready', cursor: third.cursor });
     resumed.close();
 
-    const southResume = await connect(south.token, '1');
-    expect(await southResume.next()).toEqual({ type: 'ready', cursor: '1' });
+    const southResume = await connect(south.token, '2');
+    expect(await southResume.next()).toEqual({ type: 'ready', cursor: '2' });
     southResume.close();
 
     const providers = container.resolve<ProviderRepository>('providerRepository');
@@ -209,11 +215,11 @@ export async function expectGatewayEvents(
     resources.close();
 
     const invalid = await connect(north.token, '12junk');
-    expect(await invalid.next()).toEqual({ type: 'reset', cursor: '3' });
+    expect(await invalid.next()).toEqual({ type: 'reset', cursor: third.cursor });
     invalid.close();
 
     const future = await connect(north.token, '9223372036854775807');
-    expect(await future.next()).toEqual({ type: 'reset', cursor: '3' });
+    expect(await future.next()).toEqual({ type: 'reset', cursor: third.cursor });
     future.close();
 
     // Fill the retention window through committed writes without producing full entity payloads.
@@ -222,14 +228,14 @@ export async function expectGatewayEvents(
       SELECT ${north.tenantId}, gen_random_uuid(), n::text, '', '{}', '{}', '{}', 1
       FROM generate_series(1, 1025) AS n
     `);
-    const pruned = await connect(north.token, '3');
-    expect(await pruned.next()).toEqual({ type: 'reset', cursor: '1028' });
+    const pruned = await connect(north.token, third.cursor);
+    expect(await pruned.next()).toEqual({ type: 'reset', cursor: '1029' });
 
     const paged = await connect(north.token, '950');
-    for (let cursor = 951; cursor <= 1028; cursor++) {
+    for (let cursor = 951; cursor <= 1029; cursor++) {
       expect(await paged.next()).toMatchObject({ type: 'change', cursor: String(cursor) });
     }
-    expect(await paged.next()).toEqual({ type: 'ready', cursor: '1028' });
+    expect(await paged.next()).toEqual({ type: 'ready', cursor: '1029' });
     paged.close();
 
     const nextId = randomUUID();
@@ -237,7 +243,7 @@ export async function expectGatewayEvents(
       INSERT INTO agents (tenant_id, id, name, instructions, model, identity, context_policy, version)
       VALUES (${north.tenantId}, ${nextId}, 'Synthetic', '', '{}', '{}', '{}', 1)
     `);
-    expect(await pruned.next()).toEqual({ ...first, cursor: '1029', id: nextId });
+    expect(await pruned.next()).toEqual({ ...first, cursor: '1030', id: nextId });
     await server.stop('SIGTERM');
   } finally {
     for (const stream of streams) stream.close();

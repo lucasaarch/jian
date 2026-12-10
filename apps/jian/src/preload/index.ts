@@ -1,5 +1,10 @@
 import { contextBridge, ipcRenderer } from 'electron';
-import type { DesktopBridge, GatewayConnection, GatewayState } from '../shared/desktop';
+import type {
+  DesktopBridge,
+  GatewayConnection,
+  GatewayState,
+  TrackpadScrollPhase,
+} from '../shared/desktop';
 
 const bridge: DesktopBridge = {
   gatewayState: () => ipcRenderer.invoke('gateway:state'),
@@ -25,6 +30,14 @@ const bridge: DesktopBridge = {
     };
   },
   openLink: (url) => ipcRenderer.invoke('desktop:open-link', url),
+  onTrackpadScrollPhase: (listener) => {
+    const onPhase = (_event: Electron.IpcRendererEvent, phase: TrackpadScrollPhase) =>
+      listener(phase);
+    ipcRenderer.on('desktop:trackpad-scroll-phase', onPhase);
+    return () => {
+      ipcRenderer.removeListener('desktop:trackpad-scroll-phase', onPhase);
+    };
+  },
 };
 
 contextBridge.exposeInMainWorld('jian', bridge);

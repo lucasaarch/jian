@@ -2,7 +2,7 @@ import { AnimatePresence } from 'motion/react';
 import type { DesktopBridge } from '../shared/desktop';
 import { AppScreen } from './components/AppScreen';
 import { StartupScreen } from './components/StartupScreen';
-import { Toolbar } from './components/Toolbar';
+import { WorkspaceShell } from './components/workspace/WorkspaceShell';
 import { useGatewayConnection } from './hooks/useGatewayConnection';
 import { useGatewaySync } from './hooks/useGatewaySync';
 import { useStartupTransition } from './hooks/useStartupTransition';
@@ -38,7 +38,7 @@ export function App({ bridge }: { bridge: DesktopBridge }) {
         <AnimatePresence initial={false} mode="wait">
           {showMain ? (
             <AppScreen key="main">
-              <Toolbar />
+              <WorkspaceShell />
             </AppScreen>
           ) : (
             <AppScreen key="startup" centered>

@@ -1,0 +1,14 @@
+.shell-drag-region {
+  app-region: drag;
+}
+
+.shell-drag-region :is(button, a[href], input, select, textarea, summary, [tabindex]) {
+  app-region: no-drag;
+}
+
+/* The scroller starts below the toolbar and carries its content through the veil. */
+.under-toolbar {
+  margin-top: calc(var(--toolbar, 0px) * -1);
+  padding-top: calc(var(--toolbar, 0px) + var(--under-toolbar, 0px));
+  scroll-padding-top: var(--toolbar, 0px);
+}

@@ -63,6 +63,7 @@ export const tenants = pgTable(
   {
     id: text('id').primaryKey(),
     createdAt,
+    agentSetupComplete: boolean('agent_setup_complete').notNull().default(false),
   },
   (table) => [check('tenants_id_format', sql`${table.id} ~ '^[a-z0-9]{1,48}$'`)],
 );

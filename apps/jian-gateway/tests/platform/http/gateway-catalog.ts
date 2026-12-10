@@ -20,7 +20,7 @@ export async function expectGatewayCatalog(database: PostgresDatabase, config: J
 
   try {
     const { tenantId, token } = await provision.execute('catalogtest');
-    const empty = await provision.execute('catalogempty');
+    const starter = await provision.execute('catalogstarter');
     const agentId = randomUUID();
     const providerId = randomUUID();
     await database.db.execute(sql`
@@ -66,7 +66,7 @@ export async function expectGatewayCatalog(database: PostgresDatabase, config: J
       };
     };
     const catalog = await getCatalog(token);
-    expect(catalog.agents.total).toBe(202);
+    expect(catalog.agents.total).toBe(203);
     expect(catalog.agents.items).toHaveLength(200);
     expect(catalog.agents.items[0]).toEqual({
       id: agentId,
@@ -83,7 +83,17 @@ export async function expectGatewayCatalog(database: PostgresDatabase, config: J
       label: 'Legacy name',
       active: true,
     });
-    expect(await getCatalog(empty.token)).toEqual({
+    expect(await getCatalog(starter.token)).toEqual({
+      agents: {
+        total: 1,
+        items: [
+          { id: expect.any(String), name: 'Jian', role: 'personal-assistant', archived: false },
+        ],
+      },
+      providers: { total: 0, items: [] },
+    });
+    await database.db.execute(sql`DELETE FROM agents WHERE tenant_id = ${starter.tenantId}`);
+    expect(await getCatalog(starter.token)).toEqual({
       agents: { total: 0, items: [] },
       providers: { total: 0, items: [] },
     });

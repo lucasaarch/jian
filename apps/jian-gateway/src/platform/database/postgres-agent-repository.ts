@@ -27,51 +27,9 @@ export class PostgresAgentRepository implements AgentRepository {
   }
 
   async create(tenantId: string, input: NewAgent): Promise<Agent> {
-    const id = randomUUID();
-    const model = {};
-    const identity = {};
-    const contextPolicy = {};
-
-    const row = await this.db.transaction(async (transaction) => {
-      const [created] = await transaction
-        .insert(agents)
-        .values({
-          id,
-          tenantId,
-          name: input.name,
-          description: input.description,
-          role: input.role,
-          instructions: input.instructions,
-          avatar: input.avatar,
-          model,
-          identity,
-          contextPolicy,
-          version: 1,
-        })
-        .returning();
-
-      if (!created) throw new Error('The created agent was not returned by PostgreSQL.');
-
-      await transaction.insert(profileRevisions).values({
-        tenantId,
-        profileId: created.id,
-        version: created.version,
-        document: {
-          name: created.name,
-          description: created.description,
-          role: created.role,
-          instructions: created.instructions,
-          avatar: created.avatar,
-          model: created.model,
-          identity: created.identity,
-          contextPolicy: created.contextPolicy,
-          version: created.version,
-        },
-      });
-
-      return created;
-    });
-
+    const row = await this.db.transaction((transaction) =>
+      insertAgent(transaction, tenantId, input),
+    );
     return this.toAgent(row);
   }
 
@@ -145,4 +103,49 @@ export class PostgresAgentRepository implements AgentRepository {
       .returning({ id: agents.id });
     return rows.length > 0;
   }
+}
+
+/** Creates the agent and its initial revision within the caller's transaction. */
+export async function insertAgent(
+  transaction: Pick<JianDatabase, 'insert'>,
+  tenantId: string,
+  input: NewAgent,
+) {
+  const [agent] = await transaction
+    .insert(agents)
+    .values({
+      id: randomUUID(),
+      tenantId,
+      name: input.name,
+      description: input.description,
+      role: input.role,
+      instructions: input.instructions,
+      avatar: input.avatar,
+      model: {},
+      identity: {},
+      contextPolicy: {},
+      version: 1,
+    })
+    .returning();
+
+  if (!agent) throw new Error('The created agent was not returned by PostgreSQL.');
+
+  await transaction.insert(profileRevisions).values({
+    tenantId,
+    profileId: agent.id,
+    version: agent.version,
+    document: {
+      name: agent.name,
+      description: agent.description,
+      role: agent.role,
+      instructions: agent.instructions,
+      avatar: agent.avatar,
+      model: agent.model,
+      identity: agent.identity,
+      contextPolicy: agent.contextPolicy,
+      version: agent.version,
+    },
+  });
+
+  return agent;
 }

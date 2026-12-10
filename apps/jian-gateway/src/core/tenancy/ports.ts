@@ -1,7 +1,10 @@
+import type { NewAgent } from '../agents/agent.js';
+
 export interface TenantRepository {
-  ensureLocalTenant(): Promise<void>;
+  /** Initializes an empty local workspace once, before it can accept requests. */
+  ensureLocalTenant(initialAgent: NewAgent): Promise<void>;
   /** Atomically revokes the tenant's current credential and stores its replacement. */
-  provision(tenantId: string, tokenHash: string): Promise<void>;
+  provision(tenantId: string, tokenHash: string, initialAgent: NewAgent): Promise<void>;
   findTenantByTokenHash(tokenHash: string): Promise<string | null>;
 }
 

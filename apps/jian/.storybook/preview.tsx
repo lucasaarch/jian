@@ -1,6 +1,7 @@
 import '@fontsource/playfair-display/900.css';
 import type { Preview } from '@storybook/react-vite';
 import { type ReactNode, useLayoutEffect } from 'react';
+import { TooltipProvider } from '../src/renderer/components/Tooltip';
 import { applyTheme, type Theme } from '../src/renderer/lib/theme';
 import { QueryProvider } from '../src/renderer/QueryProvider';
 import '../src/renderer/styles.css';
@@ -36,7 +37,9 @@ const preview: Preview = {
     (Story, { globals, id }) => (
       <PreviewTheme theme={globals.theme === 'dark' ? 'dark' : 'light'}>
         <QueryProvider key={id}>
-          <Story />
+          <TooltipProvider>
+            <Story />
+          </TooltipProvider>
         </QueryProvider>
       </PreviewTheme>
     ),

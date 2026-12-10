@@ -1,3 +1,4 @@
+import { defaultAgent } from '../agents/agent.js';
 import type { Logger } from '../ports/index.js';
 import type { TenantRepository, TenantTokenCodec } from './ports.js';
 import { parseTenantId } from './tenant.js';
@@ -33,7 +34,7 @@ export class ProvisionTenant implements ProvisionTenantUseCase {
   async execute(id: string): Promise<ProvisionTenantResult> {
     const tenantId = parseTenantId(id);
     const { token, hash } = this.tokens.generate();
-    await this.repository.provision(tenantId, hash);
+    await this.repository.provision(tenantId, hash, defaultAgent);
     this.logger.info('Tenant provisioned', { tenantId });
     return { tenantId, token };
   }

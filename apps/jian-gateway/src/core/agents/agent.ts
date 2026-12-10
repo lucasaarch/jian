@@ -72,6 +72,14 @@ export interface NewAgent {
   avatar: string | null;
 }
 
+export const defaultAgent: Readonly<NewAgent> = {
+  name: 'Jian',
+  description: agentRoleCatalog['personal-assistant'].description,
+  role: 'personal-assistant',
+  instructions: '',
+  avatar: 'bot:shape=orb&color=pearl&eyes=pill&iris=black&hat=none&glasses=none',
+};
+
 export interface Agent extends NewAgent {
   id: string;
   archived: boolean;

@@ -78,6 +78,7 @@ test('preloads bounded catalogs, routes updates by gateway, and resumes only the
       };
     },
     openLink: async () => {},
+    onTrackpadScrollPhase: () => () => {},
   };
   const emit = (id: string, event: GatewayEvent) => {
     controllers

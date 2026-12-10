@@ -883,6 +883,13 @@
       "when": 1796878876196,
       "tag": "0125_gateway-events",
       "breakpoints": true
+    },
+    {
+      "idx": 126,
+      "version": "7",
+      "when": 1796903479923,
+      "tag": "0126_tenant-agent-setup",
+      "breakpoints": true
     }
   ]
 }

@@ -4,6 +4,7 @@ export const APP_URL = 'jian://app';
 export const LOCAL_GATEWAY_ID = 'local';
 
 export type GatewayState = 'starting' | 'ready' | 'offline';
+export type TrackpadScrollPhase = 'begin' | 'end' | 'cancel';
 
 export interface GatewayConnection {
   id: string;
@@ -28,4 +29,5 @@ export interface DesktopBridge {
   onGatewaysChange(listener: (connections: GatewayConnection[]) => void): () => void;
   clearGatewayCache(id: string, groups: readonly GatewayCacheGroup[]): Promise<void>;
   openLink(url: string): Promise<void>;
+  onTrackpadScrollPhase(listener: (phase: TrackpadScrollPhase) => void): () => void;
 }

@@ -1,3 +1,4 @@
+import { defaultAgent } from '../agents/agent.js';
 import type { TenantRepository } from './ports.js';
 
 export interface EnsureLocalTenantUseCase {
@@ -12,6 +13,6 @@ export class EnsureLocalTenant implements EnsureLocalTenantUseCase {
   private readonly repository: TenantRepository;
 
   execute(): Promise<void> {
-    return this.repository.ensureLocalTenant();
+    return this.repository.ensureLocalTenant(defaultAgent);
   }
 }

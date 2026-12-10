@@ -7,13 +7,14 @@ import { eq, sql } from 'drizzle-orm';
 import { Client } from 'pg';
 import { afterAll, describe, expect, it } from 'vitest';
 import { CreateAgent } from '../../src/core/agents/create-agent.js';
+import { EnsureLocalTenant } from '../../src/core/tenancy/ensure-local-tenant.js';
 import { ProvisionTenant } from '../../src/core/tenancy/provision-tenant.js';
 import { ResolveTenant } from '../../src/core/tenancy/resolve-tenant.js';
 import type { JianGatewayConfig } from '../../src/platform/config/config.js';
 import { PostgresAgentRepository } from '../../src/platform/database/postgres-agent-repository.js';
 import { PostgresDatabase } from '../../src/platform/database/postgres-database.js';
 import { PostgresTenantRepository } from '../../src/platform/database/postgres-tenant-repository.js';
-import { tenantTokens } from '../../src/platform/database/schema.js';
+import { tenants, tenantTokens } from '../../src/platform/database/schema.js';
 import { JianLogger } from '../../src/platform/logging/jian-logger.js';
 import { JianTenantTokenCodec } from '../../src/platform/tenancy/jian-tenant-token-codec.js';
 
@@ -23,6 +24,12 @@ import { expectLlmRuntime } from './http/llm-runtime.js';
 
 const externalDatabaseUrl = process.env.TEST_DATABASE_URL;
 const createdExternalDatabases: { adminUrl: string; name: string }[] = [];
+const starterAgentFields = {
+  name: 'Jian',
+  role: 'personal-assistant',
+  instructions: '',
+  avatar: 'bot:shape=orb&color=pearl&eyes=pill&iris=black&hat=none&glasses=none',
+};
 
 async function reservePort(): Promise<number> {
   const listener = createServer();
@@ -153,8 +160,12 @@ async function expectTenantProvisioning(database: PostgresDatabase): Promise<voi
     tenantTokenCodec: tokens,
   });
   const tenantId = `account${randomBytes(4).toString('hex')}`;
+  const agents = new PostgresAgentRepository({ database });
   const provisioned = await provisionTenant.execute(tenantId);
+  const initial = await agents.list(tenantId);
+  expect(initial).toMatchObject([starterAgentFields]);
   const rotated = await provisionTenant.execute(tenantId);
+  expect(await agents.list(tenantId)).toEqual(initial);
 
   expect(provisioned.token).toMatch(/^jo_[A-Za-z0-9_-]{43}$/);
   expect(await resolveTenant.execute(provisioned.token)).toBeNull();
@@ -177,6 +188,44 @@ async function expectTenantProvisioning(database: PostgresDatabase): Promise<voi
   expect(
     storedTokens.every(({ tokenHash }) => ![provisioned.token, rotated.token].includes(tokenHash)),
   ).toBe(true);
+
+  const existingTenant = `account${randomBytes(4).toString('hex')}`;
+  await database.db.insert(tenants).values({ id: existingTenant });
+  const existingAgent = await agents.create(existingTenant, {
+    name: 'Ada',
+    description: '',
+    role: 'developer',
+    instructions: '',
+    avatar: null,
+  });
+  await provisionTenant.execute(existingTenant);
+  expect(await agents.list(existingTenant)).toEqual([existingAgent]);
+}
+
+async function expectLocalAgentSetup(database: PostgresDatabase): Promise<void> {
+  const ensureLocalTenant = new EnsureLocalTenant({
+    tenantRepository: new PostgresTenantRepository({ database }),
+  });
+  const agents = new PostgresAgentRepository({ database });
+  await Promise.all([ensureLocalTenant.execute(), ensureLocalTenant.execute()]);
+  const initial = await agents.list('local');
+  expect(initial).toMatchObject([starterAgentFields]);
+  const [agent] = initial;
+  if (!agent) throw new Error('The default agent was not created.');
+  const { id } = agent;
+  const revision = await database.db.execute(sql`
+    SELECT document->>'role' AS role
+    FROM profile_revisions WHERE tenant_id = 'local' AND profile_id = ${id} AND version = 1
+  `);
+  expect(revision.rows).toEqual([{ role: 'personal-assistant' }]);
+
+  const renamed = await agents.update('local', id, { ...agent, name: 'My Jian' });
+  await ensureLocalTenant.execute();
+  expect(await agents.list('local')).toEqual([renamed]);
+
+  await agents.delete('local', id);
+  await ensureLocalTenant.execute();
+  expect(await agents.list('local')).toEqual([]);
 }
 
 async function expectEveryDomainTableBelongsToATenant(database: PostgresDatabase): Promise<void> {
@@ -212,6 +261,7 @@ describe('PostgreSQL integration', () => {
       await database.migrate();
       await expectGatewayTables(database);
       await expectEveryDomainTableBelongsToATenant(database);
+      await expectLocalAgentSetup(database);
       await expectBotAvatarConstraint(database);
       await expectAgentCreationFields(database);
       await expectTenantProvisioning(database);

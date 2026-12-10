@@ -78,3 +78,9 @@
     font: inherit;
   }
 }
+
+@keyframes preview-in {
+  from {
+    opacity: 0;
+  }
+}

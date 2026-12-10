@@ -1,0 +1,210 @@
+import { type Transition, useReducedMotion } from 'motion/react';
+import {
+  useCallback,
+  useEffect,
+  useEffectEvent,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
+import { useShallow } from 'zustand/react/shallow';
+import { mac } from '../../lib/platform';
+import { useShellStore } from '../../stores/shellStore';
+import { type ShellValue, useColumnSlots } from './shellContext';
+import { RAIL, shareOut } from './shellLayout';
+
+const EASE = [0.23, 1, 0.32, 1] as const;
+const SETTLE_S = 0.34;
+const ARRIVAL_S = 0.8;
+// macOS draws the traffic lights inside the web contents. The other hosts draw their own frame.
+const TRAFFIC_LIGHTS = 82;
+export const EDGE = 12;
+export const INSPECTOR_EDGE = 8;
+export const BUTTON = 28;
+export const GAP = 8;
+
+export function useShellLayout(entering: boolean) {
+  const still = useReducedMotion() ?? false;
+  const {
+    sidebarOpen,
+    sidebarWidth,
+    inspectorOpen,
+    inspectorWidth,
+    set: setLayout,
+  } = useShellStore(
+    useShallow(({ sidebarOpen, sidebarWidth, inspectorOpen, inspectorWidth, set }) => ({
+      sidebarOpen,
+      sidebarWidth,
+      inspectorOpen,
+      inspectorWidth,
+      set,
+    })),
+  );
+  const root = useRef<HTMLDivElement>(null);
+  const [area, setArea] = useState(() => window.innerWidth);
+  const [declared, setDeclared] = useState({ sidebar: 0, inspector: 0, inspectorVeil: 0, rail: 0 });
+  // The drawer belongs to the current compact layout, not the saved sidebar preference.
+  const [drawer, setDrawer] = useState(false);
+  const sidebarSlots = useColumnSlots();
+  const contentSlots = useColumnSlots();
+  const inspectorSlots = useColumnSlots();
+  const [rail, setRail] = useState<HTMLElement | null>(null);
+  const [navigation, setNavigation] = useState<HTMLElement | null>(null);
+  const [navigationWidth, setNavigationWidth] = useState(0);
+
+  useLayoutEffect(() => {
+    const element = root.current;
+    if (!element) return;
+    const measure = () => setArea(element.clientWidth);
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, []);
+
+  useLayoutEffect(() => {
+    if (!navigation) return;
+    const measure = () => setNavigationWidth(navigation.offsetWidth);
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(navigation);
+    return () => observer.disconnect();
+  }, [navigation]);
+
+  const declare = useCallback((column: 'sidebar' | 'inspector' | 'rail', veil = false) => {
+    const count = (by: number) =>
+      setDeclared((current) => ({
+        ...current,
+        [column]: current[column] + by,
+        ...(column === 'inspector' && veil ? { inspectorVeil: current.inspectorVeil + by } : {}),
+      }));
+    count(1);
+    return () => count(-1);
+  }, []);
+
+  const railWidth = declared.rail > 0 ? RAIL : 0;
+  const hasSidebar = declared.sidebar > 0;
+  const hasInspector = declared.inspector > 0;
+  const inspectorVeil = declared.inspectorVeil > 0;
+  const inspectorShown = hasInspector && inspectorOpen;
+  const layout = shareOut(
+    area - railWidth,
+    { shown: hasSidebar && sidebarOpen, chosen: sidebarWidth },
+    { shown: inspectorShown, chosen: inspectorWidth },
+  );
+  const { compact } = layout;
+  const sidebarShown = hasSidebar && (compact ? drawer : sidebarOpen);
+  const covered = inspectorShown && layout.full;
+
+  const toggleSidebar = useCallback(() => {
+    if (compact) setDrawer((open) => !open);
+    else useShellStore.setState(({ sidebarOpen: open }) => ({ sidebarOpen: !open }));
+  }, [compact]);
+  const toggleInspector = useCallback(
+    () => useShellStore.setState(({ inspectorOpen: open }) => ({ inspectorOpen: !open })),
+    [],
+  );
+  const closeDrawer = useCallback(() => setDrawer(false), []);
+
+  // Widths animate when columns open or close, and follow the pointer immediately when resized.
+  const state = `${sidebarShown} ${inspectorShown} ${compact}`;
+  const animateEntry = entering && !still;
+  const [settled, setSettled] = useState(() => (animateEntry ? '' : state));
+  const settling = !still && settled !== state;
+  const duration = animateEntry && settled === '' ? ARRIVAL_S : SETTLE_S;
+  useEffect(() => {
+    const timer = window.setTimeout(() => setSettled(state), still ? 0 : duration * 1000 + 40);
+    return () => window.clearTimeout(timer);
+  }, [duration, state, still]);
+  const transition: Transition = settling ? { duration, ease: EASE } : { duration: 0 };
+  const atOnce = (shown: boolean, width: number) =>
+    shown && !settling ? { minWidth: width, maxWidth: width } : undefined;
+
+  const onKey = useEffectEvent((event: KeyboardEvent) => {
+    if (event.defaultPrevented) return;
+    if (event.key.toLowerCase() === 'b' && (mac ? event.metaKey : event.ctrlKey) && !event.altKey) {
+      const inspector = event.shiftKey;
+      if (inspector ? !hasInspector : !hasSidebar) return;
+      event.preventDefault();
+      (inspector ? toggleInspector : toggleSidebar)();
+    } else if (
+      event.key === 'Escape' &&
+      compact &&
+      drawer &&
+      !document.querySelector('[role=dialog], [role=menu]')
+    ) {
+      closeDrawer();
+    }
+  });
+  useEffect(() => {
+    const keys = (event: KeyboardEvent) => onKey(event);
+    document.addEventListener('keydown', keys);
+    return () => document.removeEventListener('keydown', keys);
+  }, []);
+
+  const value = useMemo<ShellValue>(
+    () => ({
+      navigation,
+      rail,
+      columns: { sidebar: sidebarSlots, content: contentSlots, inspector: inspectorSlots },
+      declare,
+      sidebar: { declared: hasSidebar, shown: sidebarShown, toggle: toggleSidebar },
+      inspector: {
+        declared: hasInspector,
+        shown: inspectorShown,
+        veil: inspectorVeil,
+        toggle: toggleInspector,
+      },
+      compact,
+    }),
+    [
+      navigation,
+      rail,
+      sidebarSlots,
+      contentSlots,
+      inspectorSlots,
+      declare,
+      hasSidebar,
+      sidebarShown,
+      toggleSidebar,
+      hasInspector,
+      inspectorVeil,
+      inspectorShown,
+      toggleInspector,
+      compact,
+    ],
+  );
+
+  // The sidebar toggle rides on the sidebar's outside edge and waits beside the history buttons.
+  const lights = mac && window.jian ? TRAFFIC_LIGHTS : EDGE;
+  const afterNavigation = lights + navigationWidth;
+  const startRoom = afterNavigation + (hasSidebar ? BUTTON + GAP : 0);
+  const sidebarButton = sidebarShown ? railWidth + layout.sidebar - EDGE - BUTTON : afterNavigation;
+  const contentStart = sidebarShown && !compact ? EDGE : Math.max(EDGE, startRoom - railWidth);
+
+  return {
+    root,
+    layout,
+    railWidth,
+    sidebarSlots,
+    inspectorSlots,
+    contentSlots,
+    setRail,
+    setNavigation,
+    value,
+    drawer,
+    closeDrawer,
+    covered,
+    settling,
+    transition,
+    animateEntry,
+    atOnce,
+    setLayout,
+    lights,
+    afterNavigation,
+    sidebarButton,
+    contentEnd: EDGE,
+    contentStart,
+  };
+}
