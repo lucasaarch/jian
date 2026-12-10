@@ -5,12 +5,14 @@ import { StartupScreen } from './components/startup/StartupScreen';
 import { WorkspaceShell } from './components/workspace/WorkspaceShell';
 import { useGatewayConnection } from './hooks/useGatewayConnection';
 import { useGatewaySync } from './hooks/useGatewaySync';
+import { useKeyboardFocus } from './hooks/useKeyboardFocus';
 import { useStartupTransition } from './hooks/useStartupTransition';
 import { useTheme } from './hooks/useTheme';
 import { useGatewaysStore } from './stores/gatewaysStore';
 
 export function App({ bridge }: { bridge: DesktopBridge }) {
   useTheme();
+  useKeyboardFocus();
   const { gatewayState, retry } = useGatewayConnection(bridge);
   useGatewaySync(bridge);
   const remoteConnected = useGatewaysStore(({ gateways }) => {

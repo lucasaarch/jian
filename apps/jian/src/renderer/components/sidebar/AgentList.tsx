@@ -1,6 +1,8 @@
 import { Plus } from 'lucide-react';
 import type { GatewayConnection } from '../../../shared/desktop';
+import { useAgentActions } from '../../hooks/agents/useAgentActions';
 import type { WorkspaceAgent, WorkspaceGateway } from '../../hooks/workspace/useWorkspaceAgents';
+import { AgentActionDialog } from './AgentActionDialog';
 import { GatewayAgentGroup } from './GatewayAgentGroup';
 import { SidebarGroup } from './SidebarGroup';
 import { SidebarNav } from './SidebarNav';
@@ -24,6 +26,8 @@ export function AgentList({
   onSelect,
   onCreate,
 }: AgentListProps) {
+  const { active, open, close, finishClosing } = useAgentActions(gateways);
+
   return (
     <SidebarNav label="Agents">
       <SidebarGroup title="Agents">
@@ -37,6 +41,7 @@ export function AgentList({
               conversationId={selected?.gatewayId === gateway.connection.id ? conversationId : null}
               onOpenThread={onOpenThread}
               onSelect={onSelect}
+              onAction={open}
               onCreate={onCreate}
             />
           ))}
@@ -54,6 +59,16 @@ export function AgentList({
       >
         {null}
       </SidebarGroup>
+      {active ? (
+        <AgentActionDialog
+          key={JSON.stringify([active.action, active.agent.gatewayId, active.agent.id])}
+          action={active.action}
+          agent={active.agent}
+          open={active.open}
+          onClose={close}
+          onExitComplete={finishClosing}
+        />
+      ) : null}
     </SidebarNav>
   );
 }

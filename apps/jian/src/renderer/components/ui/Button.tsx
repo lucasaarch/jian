@@ -1,6 +1,6 @@
 import type { ButtonHTMLAttributes } from 'react';
 
-export type ButtonVariant = 'primary' | 'ghost' | 'outline';
+export type ButtonVariant = 'primary' | 'ghost' | 'outline' | 'danger';
 export type ButtonSize = 'sm' | 'md';
 
 export interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
@@ -13,6 +13,7 @@ const variants: Record<ButtonVariant, string> = {
   ghost: 'bg-transparent text-ink hover:bg-glass-hover active:bg-glass-press',
   outline:
     'border border-glass-edge bg-glass-hover text-ink hover:bg-glass-press active:bg-glass-press',
+  danger: 'border border-bad/45 bg-bad/5 text-bad-ink hover:bg-bad/10 active:bg-bad/15',
 };
 
 const sizes: Record<ButtonSize, string> = {

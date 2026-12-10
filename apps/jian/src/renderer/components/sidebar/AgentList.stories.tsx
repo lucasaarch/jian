@@ -1,5 +1,5 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
-import { expect, fn, waitFor, within } from 'storybook/test';
+import { expect, fn, screen, waitFor, within } from 'storybook/test';
 import type { WorkspaceGateway } from '../../hooks/workspace/useWorkspaceAgents';
 import { AgentList } from './AgentList';
 
@@ -118,8 +118,31 @@ export const MultipleGateways: Story = {
     await expect(args.onCreate).toHaveBeenCalledWith(gateways[1]?.connection);
     await expect(toggle).toHaveAttribute('aria-expanded', 'false');
     await userEvent.click(toggle);
+    await waitFor(() => {
+      const panel = document.getElementById(toggle.getAttribute('aria-controls') ?? '');
+      return expect(panel?.firstElementChild).toHaveStyle({ opacity: '1' });
+    });
     await userEvent.click(cloud.getByRole('button', { name: 'Atlas' }));
     await expect(args.onSelect).toHaveBeenCalledWith(gateways[1]?.agents[0]);
+  },
+};
+
+export const AgentDialogExit: Story = {
+  play: async ({ canvas, userEvent }) => {
+    const actions = canvas.getByRole('button', { name: 'Actions for Atlas' });
+    await userEvent.click(actions);
+    await userEvent.click(await screen.findByRole('menuitem', { name: 'Rename agent' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Rename agent' });
+    await waitFor(() => expect(dialog).toHaveStyle({ opacity: '1' }));
+
+    await userEvent.keyboard('{Escape}');
+    await expect(dialog).toHaveAttribute('data-ending-style');
+    await waitFor(() => expect(dialog).not.toBeInTheDocument());
+    await waitFor(() => expect(actions).toHaveFocus());
+    await expect(actions).toHaveStyle({ outlineStyle: 'none' });
+
+    await userEvent.tab();
+    await expect(canvas.getByRole('button', { name: 'New chat with Atlas' })).toHaveFocus();
   },
 };
 

@@ -27,7 +27,9 @@ export function OverlayActions({ children }: { children: ReactNode }) {
 export function Overlay({
   open,
   onOpenChange,
+  onExitComplete,
   title,
+  initialFocus,
   closeButton = true,
   size = 'settings',
   animation = 'standard',
@@ -36,7 +38,9 @@ export function Overlay({
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
+  onExitComplete?: () => void;
   title: string;
+  initialFocus?: BaseDialog.Popup.Props['initialFocus'];
   closeButton?: boolean;
   animation?: OverlayAnimation;
   size?: OverlaySize;
@@ -45,17 +49,26 @@ export function Overlay({
   children: ReactNode;
 }) {
   const [slot, setSlot] = useState<HTMLDivElement | null>(null);
-  const duration = animation === 'stepper' ? 'duration-[420ms]' : 'duration-200';
-  const easing = animation === 'stepper' ? 'ease-[cubic-bezier(0.22,1,0.36,1)]' : 'ease-out';
+  const transition =
+    animation === 'stepper'
+      ? 'duration-[420ms] ease-[cubic-bezier(0.22,1,0.36,1)]'
+      : 'duration-[240ms] ease-[cubic-bezier(0.22,1,0.36,1)] data-ending-style:duration-[180ms] data-ending-style:ease-in';
 
   return (
-    <BaseDialog.Root open={open} onOpenChange={onOpenChange}>
+    <BaseDialog.Root
+      open={open}
+      onOpenChange={onOpenChange}
+      onOpenChangeComplete={(next) => {
+        if (!next) onExitComplete?.();
+      }}
+    >
       <BaseDialog.Portal>
         <BaseDialog.Backdrop
-          className={`fixed inset-0 z-40 bg-black/30 backdrop-blur-[3px] transition-opacity ${duration} ${easing} motion-reduce:duration-0 data-ending-style:opacity-0 data-starting-style:opacity-0`}
+          className={`fixed inset-0 z-40 bg-black/30 backdrop-blur-[3px] transition-opacity ${transition} motion-reduce:transition-none starting:opacity-0 data-ending-style:opacity-0 data-starting-style:opacity-0`}
         />
         <BaseDialog.Popup
-          className={`group/overlay fixed top-1/2 left-1/2 z-50 ${sizes[size]} -translate-x-1/2 -translate-y-1/2 rounded-[1.375rem] border border-glass-edge bg-surface/95 text-ink shadow-glass backdrop-blur-xl outline-none transition-[opacity,scale] ${duration} ${easing} motion-reduce:duration-0 data-ending-style:scale-[0.98] data-ending-style:opacity-0 data-starting-style:scale-[0.98] data-starting-style:opacity-0`}
+          initialFocus={initialFocus}
+          className={`group/overlay fixed top-1/2 left-1/2 z-50 ${sizes[size]} -translate-x-1/2 -translate-y-1/2 rounded-[1.375rem] border border-glass-edge bg-surface/95 text-ink shadow-glass backdrop-blur-xl outline-none transition-[opacity,scale] ${transition} motion-reduce:transition-none starting:scale-[0.98] starting:opacity-0 data-ending-style:scale-[0.98] data-ending-style:opacity-0 data-starting-style:scale-[0.98] data-starting-style:opacity-0`}
         >
           <BaseDialog.Title className="sr-only">{title}</BaseDialog.Title>
           <ActionsSlot.Provider value={slot}>

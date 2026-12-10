@@ -1,6 +1,7 @@
 import { LoaderCircle, Plus } from 'lucide-react';
 import { useState } from 'react';
 import type { GatewayConnection } from '../../../shared/desktop';
+import type { RequestAgentAction } from '../../hooks/agents/useAgentActions';
 import { useExpandedAgents } from '../../hooks/workspace/useExpandedAgents';
 import type { WorkspaceAgent, WorkspaceGateway } from '../../hooks/workspace/useWorkspaceAgents';
 import type { GatewaySyncState } from '../../stores/gatewaysStore';
@@ -65,6 +66,7 @@ export function GatewayAgentGroup({
   conversationId,
   onOpenThread,
   onSelect,
+  onAction,
   onCreate,
 }: {
   gateway: WorkspaceGateway;
@@ -73,6 +75,7 @@ export function GatewayAgentGroup({
   conversationId: string | null;
   onOpenThread: (gatewayId: string, agentId: string, conversationId: string) => void;
   onSelect: (agent: WorkspaceAgent) => void;
+  onAction: RequestAgentAction;
   onCreate: (gateway: GatewayConnection) => void;
 }) {
   const [open, setOpen] = useState(true);
@@ -106,6 +109,7 @@ export function GatewayAgentGroup({
           onToggle={toggle}
           onOpenThread={onOpenThread}
           onSelect={onSelect}
+          onAction={onAction}
         />
       ))}
       <AgentListStatus gateway={gateway} />

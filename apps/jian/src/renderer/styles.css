@@ -1,6 +1,7 @@
 @import "tailwindcss";
 
 @custom-variant dark (&:where(.dark, .dark *));
+@custom-variant focus-visible (&:focus-visible:not(:where([data-pointer-focus] *)));
 
 @theme inline {
   --color-canvas: var(--canvas);
@@ -11,6 +12,7 @@
   --color-accent: var(--accent);
   --color-good: var(--good);
   --color-bad: var(--bad);
+  --color-bad-ink: color-mix(in oklab, var(--bad) 80%, var(--ink));
   --color-glass: var(--glass);
   --color-glass-edge: var(--glass-edge);
   --color-glass-hover: var(--glass-hover);
@@ -73,6 +75,10 @@
 
   button {
     font: inherit;
+  }
+
+  :where([data-pointer-focus]) :focus-visible {
+    outline: none;
   }
 }
 
