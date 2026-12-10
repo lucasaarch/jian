@@ -13,6 +13,7 @@ import type { JianGatewayConfig } from '../config/config.js';
 import { pinoOptions } from '../logging/jian-logger.js';
 import type { HttpController } from './http-controller.js';
 import { httpError } from './schemas/common.js';
+import { gatewayEventSchema } from './schemas/events.js';
 import { llmStreamEventSchema } from './schemas/llm.js';
 import { registerTenantContext } from './tenant-context.js';
 
@@ -104,8 +105,15 @@ export class JianHttpServer implements JianHttpServerPort {
         openapiObject.components ??= {};
         openapiObject.components.schemas ??= {};
         Object.assign(openapiObject.components.schemas, {
+          GatewayEvent: z.toJSONSchema(gatewayEventSchema),
           LlmStreamEvent: z.toJSONSchema(llmStreamEventSchema),
         });
+        const events = openapiObject.paths?.['/v1/events']?.get?.responses?.['200'];
+        if (events && 'content' in events) {
+          events.description =
+            'Server-sent events. Each data frame carries a GatewayEvent and its cursor as the SSE id.';
+          events.content = { 'text/event-stream': { schema: { type: 'string' } } };
+        }
         for (const [path, route] of Object.entries(openapiObject.paths ?? {})) {
           if (!path.startsWith('/v1/llm/') || !path.endsWith('/stream')) continue;
           const success = route?.post?.responses?.['200'];

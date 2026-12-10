@@ -89,6 +89,34 @@ export const tenantTokens = pgTable(
   ],
 );
 
+export const gatewayEventCursors = pgTable('gateway_event_cursors', {
+  tenantId: tenantIdColumn().primaryKey(),
+  cursor: bigint('cursor', { mode: 'bigint' }).notNull(),
+});
+
+export const gatewayChangeEvents = pgTable(
+  'gateway_change_events',
+  {
+    tenantId: tenantIdColumn(),
+    cursor: bigint('cursor', { mode: 'bigint' }).notNull(),
+    resource: text('resource').notNull(),
+    action: text('action').notNull(),
+    resourceId: uuid('resource_id'),
+    agentId: uuid('agent_id'),
+  },
+  (table) => [
+    primaryKey({ columns: [table.tenantId, table.cursor] }),
+    check(
+      'gateway_change_events_resource',
+      sql`${table.resource} IN ('agents', 'providers', 'conversations', 'usage')`,
+    ),
+    check(
+      'gateway_change_events_action',
+      sql`${table.action} IN ('created', 'updated', 'deleted')`,
+    ),
+  ],
+);
+
 export const agents = pgTable(
   'agents',
   {

@@ -3,6 +3,8 @@ import { CreateAgent } from './core/agents/create-agent.js';
 import { DeleteAgent } from './core/agents/delete-agent.js';
 import { ReadAgents } from './core/agents/read-agents.js';
 import { UpdateAgent } from './core/agents/update-agent.js';
+import { ReadGatewayCatalog } from './core/catalog/read-gateway-catalog.js';
+import { FollowGatewayEvents } from './core/events/follow-gateway-events.js';
 import { JianGateway } from './core/jian-gateway.js';
 import { CompleteAgentChat } from './core/llm/complete-agent-chat.js';
 import { CompleteChat } from './core/llm/complete-chat.js';
@@ -20,10 +22,14 @@ import { ResolveTenant } from './core/tenancy/resolve-tenant.js';
 import type { JianGatewayConfig } from './platform/config/config.js';
 import { PostgresAgentRepository } from './platform/database/postgres-agent-repository.js';
 import { PostgresDatabase } from './platform/database/postgres-database.js';
+import { PostgresGatewayCatalogRepository } from './platform/database/postgres-gateway-catalog-repository.js';
+import { PostgresGatewayEventRepository } from './platform/database/postgres-gateway-event-repository.js';
 import { PostgresLlmConversationRepository } from './platform/database/postgres-llm-conversation-repository.js';
 import { PostgresProviderRepository } from './platform/database/postgres-provider-repository.js';
 import { PostgresTenantRepository } from './platform/database/postgres-tenant-repository.js';
 import { AgentsController } from './platform/http/controllers/agents-controller.js';
+import { GatewayCatalogController } from './platform/http/controllers/gateway-catalog-controller.js';
+import { GatewayEventsController } from './platform/http/controllers/gateway-events-controller.js';
 import { HealthController } from './platform/http/controllers/health-controller.js';
 import { LlmController } from './platform/http/controllers/llm-controller.js';
 import { ProvidersController } from './platform/http/controllers/providers-controller.js';
@@ -49,6 +55,12 @@ export function createJianContainer(config: JianGatewayConfig) {
     logger: asClass(JianLogger).setLifetime(Lifetime.SINGLETON),
     performanceMonitor: asClass(JianPerformanceMonitor).setLifetime(Lifetime.SINGLETON),
     database: asClass(PostgresDatabase).setLifetime(Lifetime.SINGLETON),
+    gatewayCatalogRepository: asClass(PostgresGatewayCatalogRepository).setLifetime(
+      Lifetime.SINGLETON,
+    ),
+    readGatewayCatalog: asClass(ReadGatewayCatalog).setLifetime(Lifetime.SINGLETON),
+    gatewayEventRepository: asClass(PostgresGatewayEventRepository).setLifetime(Lifetime.SINGLETON),
+    followGatewayEvents: asClass(FollowGatewayEvents).setLifetime(Lifetime.SINGLETON),
     tenantRepository: asClass(PostgresTenantRepository).setLifetime(Lifetime.SINGLETON),
     tenantTokenCodec: asClass(JianTenantTokenCodec).setLifetime(Lifetime.SINGLETON),
     ensureLocalTenant: asClass(EnsureLocalTenant).setLifetime(Lifetime.SINGLETON),
@@ -79,6 +91,8 @@ export function createJianContainer(config: JianGatewayConfig) {
     readLlmConversations: asClass(ReadLlmConversations).setLifetime(Lifetime.SINGLETON),
     readLlmUsage: asClass(ReadLlmUsage).setLifetime(Lifetime.SINGLETON),
     agentsController: asClass(AgentsController).setLifetime(Lifetime.SINGLETON),
+    gatewayCatalogController: asClass(GatewayCatalogController).setLifetime(Lifetime.SINGLETON),
+    gatewayEventsController: asClass(GatewayEventsController).setLifetime(Lifetime.SINGLETON),
     llmController: asClass(LlmController).setLifetime(Lifetime.SINGLETON),
     healthController: asClass(HealthController).setLifetime(Lifetime.SINGLETON),
     tenantProvisioningController: asClass(TenantProvisioningController).setLifetime(
@@ -88,6 +102,8 @@ export function createJianContainer(config: JianGatewayConfig) {
     controllers: asFunction(
       ({
         agentsController,
+        gatewayCatalogController,
+        gatewayEventsController,
         llmController,
         healthController,
         tenantProvisioningController,
@@ -95,6 +111,8 @@ export function createJianContainer(config: JianGatewayConfig) {
       }) => [
         healthController,
         agentsController,
+        gatewayCatalogController,
+        gatewayEventsController,
         tenantProvisioningController,
         providersController,
         llmController,

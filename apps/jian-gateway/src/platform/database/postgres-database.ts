@@ -7,6 +7,7 @@ import { Pool } from 'pg';
 import type { DatabaseConnection, Logger } from '../../core/ports/index.js';
 import type { JianGatewayConfig } from '../config/config.js';
 import { resolveMigrationsFolder } from './migration-folder.js';
+import { PostgresEventNotifications } from './postgres-event-notifications.js';
 import * as schema from './schema.js';
 
 export type JianDatabase = ReturnType<typeof drizzle<typeof schema>>;
@@ -15,6 +16,7 @@ const migrationsFolder = resolveMigrationsFolder(import.meta.url);
 
 export class PostgresDatabase implements DatabaseConnection {
   private readonly pool: Pool;
+  private readonly eventNotifications: PostgresEventNotifications;
   private readonly embeddedPostgres: EmbeddedPostgres | undefined;
   private readonly databaseDir: string | undefined;
   private readonly databaseName = 'jian';
@@ -53,10 +55,15 @@ export class PostgresDatabase implements DatabaseConnection {
     }
 
     this.pool = new Pool({ connectionString });
+    this.eventNotifications = new PostgresEventNotifications(connectionString, logger);
     this.pool.on('error', (err) => {
       this.logger.error('PostgreSQL idle connection failed', { err });
     });
     this.db = drizzle(this.pool, { schema, casing: 'snake_case' });
+  }
+
+  subscribeGatewayEvents(tenantId: string, wake: () => void): () => void {
+    return this.eventNotifications.subscribe(tenantId, wake);
   }
 
   async migrate(): Promise<void> {
@@ -80,6 +87,7 @@ export class PostgresDatabase implements DatabaseConnection {
 
   async close(): Promise<void> {
     this.logger.info('Closing database connections');
+    await this.eventNotifications.close();
     await this.pool.end();
     if (this.embeddedPostgresStarted) {
       await this.embeddedPostgres?.stop();

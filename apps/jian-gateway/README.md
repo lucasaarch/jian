@@ -25,13 +25,26 @@ within a 25 MB response data budget. Pass `?before=<oldest-message-id>` to read
 earlier messages. Prompt history uses a separate budget and excludes failed or
 interrupted turns.
 
+## Tenant change feed
+
+`GET /v1/events` streams changes for the authenticated tenant. A new feed sends
+`ready` with the current cursor. Send the last processed cursor as
+`Last-Event-ID` to replay missed changes before `ready`. An invalid, expired, or
+future cursor produces `reset` at the current cursor so the client can refresh
+its data. Each change identifies a resource and action without exposing its
+contents. PostgreSQL retains the latest 1,024 changes per tenant.
+
+`GET /v1/catalog` returns up to 200 agent and provider summaries each, with
+exact totals from a single database snapshot. The client can preload the
+catalog without requesting records such as agent instructions or history.
+
 ## Resource limits and diagnostics
 
 - Each gateway process admits up to eight concurrent LLM requests before it
   reads their bodies. Saturated requests receive HTTP 429. One saved run can
   be active in a conversation at a time. A stale run lease is recovered on the
   next turn.
-- A streamed request has a two-minute deadline. Socket close, shutdown, or
+- A streamed LLM request has a two-minute deadline. Socket close, shutdown, or
   timeout propagates cancellation to the provider and closes the saved run.
   SSE waits for the socket to drain before pulling the next event. Shutdown
   closes remaining HTTP sockets after a five-second grace period.

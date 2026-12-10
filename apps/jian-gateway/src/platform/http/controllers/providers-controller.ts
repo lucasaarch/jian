@@ -6,21 +6,13 @@ import {
 } from '../../../core/providers/codex-device-login.js';
 import type { ConnectProviderUseCase } from '../../../core/providers/connect-provider.js';
 import type { ManageProviders } from '../../../core/providers/manage-providers.js';
-import { InvalidProviderConnectionError } from '../../../core/providers/provider.js';
+import { InvalidProviderConnectionError, providerKinds } from '../../../core/providers/provider.js';
 import type { HttpController } from '../http-controller.js';
 import { httpError, tenantRouteErrorResponses } from '../schemas/common.js';
 
 const providerResponse = z.object({
   id: z.uuid(),
-  provider: z.enum([
-    'openai',
-    'anthropic',
-    'google',
-    'openrouter',
-    'groq',
-    'xai',
-    'openai-compatible',
-  ]),
+  provider: z.enum(providerKinds),
   mode: z.enum(['api', 'subscription']),
   credentialKind: z.enum(['api-key', 'subscription-token']),
   label: z.string(),
@@ -29,15 +21,7 @@ const providerResponse = z.object({
   baseUrl: z.string().nullable(),
 });
 const connectBody = z.object({
-  provider: z.enum([
-    'openai',
-    'anthropic',
-    'google',
-    'openrouter',
-    'groq',
-    'xai',
-    'openai-compatible',
-  ]),
+  provider: z.enum(providerKinds),
   mode: z.enum(['api', 'subscription']),
   credential: z.string().min(1).max(16_384),
   label: z.string().max(60).optional(),

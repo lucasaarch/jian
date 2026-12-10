@@ -1,21 +1,26 @@
-export type ProviderKind =
-  | 'openai'
-  | 'anthropic'
-  | 'google'
-  | 'openrouter'
-  | 'groq'
-  | 'xai'
-  | 'openai-compatible';
+export const providerKinds = [
+  'openai',
+  'anthropic',
+  'google',
+  'openrouter',
+  'groq',
+  'xai',
+  'openai-compatible',
+] as const;
+export type ProviderKind = (typeof providerKinds)[number];
 export type ProviderMode = 'api' | 'subscription';
 export type ProviderCredentialKind = 'api-key' | 'subscription-token';
 
-export interface ProviderAccount {
+export interface ProviderAccountSummary {
   id: string;
   provider: ProviderKind;
   mode: ProviderMode;
-  credentialKind: ProviderCredentialKind;
   label: string;
   active: boolean;
+}
+
+export interface ProviderAccount extends ProviderAccountSummary {
+  credentialKind: ProviderCredentialKind;
   createdAt: string;
   baseUrl: string | null;
 }

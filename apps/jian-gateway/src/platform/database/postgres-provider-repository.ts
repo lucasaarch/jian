@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { and, asc, eq, isNull, ne } from 'drizzle-orm';
 import type { ProviderRepository } from '../../core/providers/ports.js';
-import type { ProviderAccount } from '../../core/providers/provider.js';
+import type { ProviderAccount, ProviderAccountSummary } from '../../core/providers/provider.js';
 import type { MasterKeyring } from '../security/master-keyring.js';
 import type { JianDatabase } from './postgres-database.js';
 import { gatewaySecrets, providers } from './schema.js';
@@ -17,6 +17,27 @@ function providerName(provider: ProviderAccount['provider']): string {
     'openai-compatible': 'OpenAI-compatible server',
   };
   return names[provider];
+}
+
+export function toProviderAccountSummary(
+  row: Pick<
+    typeof providers.$inferSelect,
+    'id' | 'kind' | 'authMode' | 'credential' | 'label' | 'name' | 'active'
+  >,
+): ProviderAccountSummary {
+  return {
+    id: row.id,
+    provider: row.kind as ProviderAccount['provider'],
+    mode:
+      row.authMode === 'subscription' ||
+      row.authMode === 'codex' ||
+      row.credential === 'subscription' ||
+      row.credential === 'subscription-token'
+        ? 'subscription'
+        : 'api',
+    label: row.label ?? row.name,
+    active: row.active,
+  };
 }
 
 export class PostgresProviderRepository implements ProviderRepository {
@@ -36,21 +57,11 @@ export class PostgresProviderRepository implements ProviderRepository {
 
   private toAccount(row: typeof providers.$inferSelect): ProviderAccount {
     return {
-      id: row.id,
-      provider: row.kind as ProviderAccount['provider'],
-      mode:
-        row.authMode === 'subscription' ||
-        row.authMode === 'codex' ||
-        row.credential === 'subscription' ||
-        row.credential === 'subscription-token'
-          ? 'subscription'
-          : 'api',
+      ...toProviderAccountSummary(row),
       credentialKind:
         row.credential === 'subscription' || row.credential === 'subscription-token'
           ? 'subscription-token'
           : 'api-key',
-      label: row.label ?? row.name,
-      active: row.active,
       createdAt: row.createdAt.toISOString(),
       baseUrl: row.baseUrl,
     };

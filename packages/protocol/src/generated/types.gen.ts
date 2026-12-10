@@ -4,6 +4,21 @@ export type ClientOptions = {
     baseUrl: `${string}://${string}` | (string & {});
 };
 
+export type GatewayEvent = {
+    type: 'ready';
+    cursor: string;
+} | {
+    type: 'reset';
+    cursor: string;
+} | {
+    type: 'change';
+    cursor: string;
+    resource: 'agents' | 'providers' | 'conversations' | 'usage';
+    action: 'created' | 'updated' | 'deleted';
+    id?: string;
+    agentId?: string;
+};
+
 export type LlmStreamEvent = {
     type: 'conversation';
     conversationId: string;
@@ -278,6 +293,86 @@ export type UpdateAgentResponses = {
 };
 
 export type UpdateAgentResponse = UpdateAgentResponses[keyof UpdateAgentResponses];
+
+export type GetGatewayCatalogData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/v1/catalog';
+};
+
+export type GetGatewayCatalogErrors = {
+    /**
+     * Default Response
+     */
+    401: {
+        error: string;
+    };
+};
+
+export type GetGatewayCatalogError = GetGatewayCatalogErrors[keyof GetGatewayCatalogErrors];
+
+export type GetGatewayCatalogResponses = {
+    /**
+     * Default Response
+     */
+    200: {
+        agents: {
+            items: Array<{
+                id: string;
+                name: string;
+                role: 'personal-assistant' | 'developer' | 'research-partner' | 'creative-partner' | 'writing-partner' | 'project-planner' | 'learning-companion' | null;
+                archived: boolean;
+            }>;
+            total: number;
+        };
+        providers: {
+            items: Array<{
+                id: string;
+                provider: 'openai' | 'anthropic' | 'google' | 'openrouter' | 'groq' | 'xai' | 'openai-compatible';
+                mode: 'api' | 'subscription';
+                label: string;
+                active: boolean;
+            }>;
+            total: number;
+        };
+    };
+};
+
+export type GetGatewayCatalogResponse = GetGatewayCatalogResponses[keyof GetGatewayCatalogResponses];
+
+export type FollowGatewayEventsData = {
+    body?: never;
+    headers?: {
+        /**
+         * The decimal cursor from the last processed event.
+         */
+        'last-event-id'?: string;
+    };
+    path?: never;
+    query?: never;
+    url: '/v1/events';
+};
+
+export type FollowGatewayEventsErrors = {
+    /**
+     * Default Response
+     */
+    401: {
+        error: string;
+    };
+};
+
+export type FollowGatewayEventsError = FollowGatewayEventsErrors[keyof FollowGatewayEventsErrors];
+
+export type FollowGatewayEventsResponses = {
+    /**
+     * Server-sent events. Each data frame carries a GatewayEvent and its cursor as the SSE id.
+     */
+    200: string;
+};
+
+export type FollowGatewayEventsResponse = FollowGatewayEventsResponses[keyof FollowGatewayEventsResponses];
 
 export type StartCodexLoginData = {
     body: {

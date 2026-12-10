@@ -876,6 +876,13 @@
       "when": 1796700000000,
       "tag": "0124_tenant-ownership",
       "breakpoints": true
+    },
+    {
+      "idx": 125,
+      "version": "7",
+      "when": 1796878876196,
+      "tag": "0125_gateway-events",
+      "breakpoints": true
     }
   ]
 }
