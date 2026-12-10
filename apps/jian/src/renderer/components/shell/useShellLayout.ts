@@ -16,6 +16,7 @@ import { type ShellValue, useColumnSlots } from './shellContext';
 
 const EASE = [0.23, 1, 0.32, 1] as const;
 const SETTLE_S = 0.34;
+export const RAIL_STAGGER_S = 0.18;
 const ARRIVAL_S = 0.8;
 // macOS draws the traffic lights inside the web contents. The other hosts draw their own frame.
 const TRAFFIC_LIGHTS = 82;
@@ -83,7 +84,8 @@ export function useShellLayout(entering: boolean) {
     return () => count(-1);
   }, []);
 
-  const railWidth = declared.rail > 0 ? RAIL : 0;
+  const hasRail = declared.rail > 0;
+  const railWidth = hasRail && sidebarOpen ? RAIL : 0;
   const hasSidebar = declared.sidebar > 0;
   const hasInspector = declared.inspector > 0;
   const inspectorVeil = declared.inspectorVeil > 0;
@@ -108,15 +110,19 @@ export function useShellLayout(entering: boolean) {
   const closeDrawer = useCallback(() => setDrawer(false), []);
 
   // Widths animate when columns open or close, and follow the pointer immediately when resized.
-  const state = `${sidebarShown} ${inspectorShown} ${compact}`;
+  const state = `${sidebarShown} ${inspectorShown} ${compact} ${railWidth}`;
   const animateEntry = entering && !still;
   const [settled, setSettled] = useState(() => (animateEntry ? '' : state));
   const settling = !still && settled !== state;
   const duration = animateEntry && settled === '' ? ARRIVAL_S : SETTLE_S;
+  const settleDuration = duration + (hasRail && !compact ? RAIL_STAGGER_S : 0);
   useEffect(() => {
-    const timer = window.setTimeout(() => setSettled(state), still ? 0 : duration * 1000 + 40);
+    const timer = window.setTimeout(
+      () => setSettled(state),
+      still ? 0 : settleDuration * 1000 + 40,
+    );
     return () => window.clearTimeout(timer);
-  }, [duration, state, still]);
+  }, [settleDuration, state, still]);
   const transition: Transition = settling ? { duration, ease: EASE } : { duration: 0 };
 
   const onKey = useEffectEvent((event: KeyboardEvent) => {
@@ -184,6 +190,7 @@ export function useShellLayout(entering: boolean) {
   return {
     root,
     layout,
+    hasRail,
     railWidth,
     sidebarSlots,
     inspectorSlots,

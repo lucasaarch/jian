@@ -8,7 +8,14 @@ import { ResizeHandle } from './ResizeHandle';
 import { ShellColumn } from './ShellColumn';
 import { ShellPanel } from './ShellPanel';
 import { ShellContext } from './shellContext';
-import { BUTTON, EDGE, GAP, INSPECTOR_EDGE, useShellLayout } from './useShellLayout';
+import {
+  BUTTON,
+  EDGE,
+  GAP,
+  INSPECTOR_EDGE,
+  RAIL_STAGGER_S,
+  useShellLayout,
+} from './useShellLayout';
 
 export { RAIL } from '../../lib/window/shell-layout';
 
@@ -27,6 +34,7 @@ export function Shell({
   const {
     root,
     layout,
+    hasRail,
     railWidth,
     sidebarSlots,
     inspectorSlots,
@@ -50,15 +58,29 @@ export function Shell({
   const { sidebar, inspector, compact } = value;
   const { declared: hasSidebar, shown: sidebarShown, toggle: toggleSidebar } = sidebar;
   const { shown: inspectorShown, veil: inspectorVeil } = inspector;
+  const railTransition =
+    railWidth === 0 && settling && !compact ? { ...transition, delay: RAIL_STAGGER_S } : transition;
+  const sidebarTransition =
+    railWidth > 0 && sidebarShown && settling && !compact
+      ? { ...transition, delay: RAIL_STAGGER_S }
+      : transition;
 
   return (
     <ShellContext.Provider value={value}>
       <div ref={root} className="relative flex h-full overflow-hidden">
-        {railWidth > 0 ? (
-          <nav
+        {hasRail ? (
+          <motion.nav
             aria-label="Places"
-            className="flex h-full shrink-0 flex-col bg-surface"
-            style={{ width: RAIL }}
+            aria-hidden={railWidth === 0}
+            inert={railWidth === 0}
+            className="flex h-full shrink-0 flex-col overflow-hidden bg-surface"
+            initial={false}
+            animate={{
+              width: railWidth,
+              opacity: railWidth > 0 ? 1 : 0,
+              x: railWidth > 0 ? 0 : -RAIL,
+            }}
+            transition={railTransition}
           >
             {/* Under the traffic lights, and still where the window is dragged by. */}
             <div className="h-11 shrink-0 shell-drag-region" />
@@ -67,7 +89,7 @@ export function Shell({
               ref={setRail}
               className="flex flex-1 flex-col items-center gap-1 border-r border-glass-edge px-2 pb-3"
             />
-          </nav>
+          </motion.nav>
         ) : null}
 
         <ShellPanel
@@ -75,7 +97,7 @@ export function Shell({
           shown={sidebarShown}
           width={layout.sidebar}
           settling={settling}
-          transition={transition}
+          transition={sidebarTransition}
           animateEntry={animateEntry}
           drawerOffset={compact ? railWidth : undefined}
           handle={
@@ -97,7 +119,7 @@ export function Shell({
             slots={sidebarSlots}
             insetStart={Math.max(EDGE, afterNavigation - railWidth)}
             insetEnd={EDGE + BUTTON + GAP}
-            transition={transition}
+            transition={sidebarTransition}
             veil={false}
           />
         </ShellPanel>
@@ -122,7 +144,7 @@ export function Shell({
             slots={contentSlots}
             insetStart={contentStart}
             insetEnd={contentEnd}
-            transition={transition}
+            transition={railTransition}
           >
             {children}
           </ShellColumn>
@@ -170,7 +192,7 @@ export function Shell({
             className="absolute top-2 left-0 z-30"
             initial={animateEntry ? { x: afterNavigation } : false}
             animate={{ x: sidebarButton }}
-            transition={transition}
+            transition={sidebarTransition}
           >
             <ToolbarButton
               icon={PanelLeft}

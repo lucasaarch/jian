@@ -35,8 +35,8 @@ export function Sidebar({ children }: { children: ReactNode }) {
 }
 
 /**
- * The rail of the app's global places, always at the window's left edge. It stays when the sidebar
- * is away. Put the bottom group in an element with `mt-auto`.
+ * The rail of the app's global places at the window's left edge. It is hidden with the sidebar.
+ * Put the bottom group in an element with `mt-auto`.
  */
 export function Rail({ children }: { children: ReactNode }) {
   const { rail, declare } = useShell();
