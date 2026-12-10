@@ -3,7 +3,6 @@ import { memo } from 'react';
 import type { WorkspaceAgent } from '../../hooks/workspace/useWorkspaceAgents';
 import { useTurnActivityStore } from '../../stores/turnActivityStore';
 import { AgentFace } from '../avatar/AgentFace';
-import { SidebarAction } from './SidebarAction';
 import { SidebarGroup } from './SidebarGroup';
 import { SidebarItem } from './SidebarItem';
 import { SidebarNav } from './SidebarNav';
@@ -42,9 +41,7 @@ export function AgentList({
     <SidebarNav label="Agents">
       <SidebarGroup
         title="Agents"
-        action={
-          <SidebarAction icon={Plus} label="New agent" disabled={!canCreate} onClick={onCreate} />
-        }
+        action={{ icon: Plus, label: 'New agent', disabled: !canCreate, onClick: onCreate }}
       >
         {agents.map((agent) => (
           <AgentEntry
@@ -83,9 +80,12 @@ export function AgentList({
       <SidebarGroup
         title="Groups"
         className="pt-2"
-        action={
-          <SidebarAction icon={Plus} label="New group" title="Groups are unavailable" disabled />
-        }
+        action={{
+          icon: Plus,
+          label: 'New group',
+          tooltip: 'Groups are unavailable',
+          disabled: true,
+        }}
       >
         {null}
       </SidebarGroup>
@@ -117,6 +117,7 @@ const AgentEntry = memo(function AgentEntry({
     <div className="group/agent relative rounded-xl transition-colors hover:bg-glass-hover has-aria-[current=page]:bg-glass-press">
       <SidebarItem
         current={selected && !configuring}
+        withBackground={false}
         title={`${agent.name} · ${agent.gatewayName}`}
         onClick={() => onSelect(agent)}
         className={`flex min-h-12 w-full min-w-0 items-center gap-2.5 rounded-xl px-2 text-left text-sm transition-colors group-hover/agent:text-ink focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent ${selected ? 'text-ink' : 'text-muted'}`}

@@ -2,6 +2,7 @@ import { motion, type Transition } from 'motion/react';
 import type { ReactNode } from 'react';
 import { Veil } from '../ui/Veil';
 import { ColumnContext, type ColumnName, type ColumnSlots } from './shellContext';
+import { INSPECTOR_EDGE } from './useShellLayout';
 import './shell.css';
 
 /**
@@ -39,7 +40,12 @@ export function ShellColumn({
       >
         <div ref={slots.setStart} className="flex h-full min-w-0 items-center" />
         <div ref={slots.setPrincipal} className="flex h-full min-w-0 items-center justify-center" />
-        <div ref={slots.setEnd} className="flex h-full min-w-0 items-center justify-end" />
+        <div
+          ref={slots.setEnd}
+          className="flex h-full min-w-0 items-center justify-end"
+          // Align the inspector toggle with its close button without moving the column title.
+          style={name === 'content' ? { marginRight: INSPECTOR_EDGE - insetEnd } : undefined}
+        />
       </motion.header>
       <div
         ref={slots.setBody}

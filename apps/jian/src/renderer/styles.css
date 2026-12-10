@@ -8,7 +8,6 @@
   --color-ink: var(--ink);
   --color-muted: var(--muted);
   --color-line: var(--line);
-  --color-hover: var(--hover);
   --color-accent: var(--accent);
   --color-good: var(--good);
   --color-bad: var(--bad);
@@ -27,7 +26,6 @@
   --ink: oklch(0.23 0.015 260);
   --muted: oklch(0.51 0.02 260);
   --line: oklch(0.91 0.01 260);
-  --hover: oklch(0.94 0.01 260);
   --accent: #000;
   --good: oklch(0.55 0.16 150);
   --bad: oklch(0.56 0.19 25);
@@ -50,7 +48,6 @@
   --ink: oklch(0.94 0.008 260);
   --muted: oklch(0.7 0.015 260);
   --line: oklch(0.32 0.012 260);
-  --hover: oklch(0.26 0.012 260);
   --accent: #fff;
   --good: oklch(0.72 0.15 150);
   --bad: oklch(0.7 0.17 25);

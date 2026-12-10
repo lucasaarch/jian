@@ -2,7 +2,8 @@ import type { LucideIcon } from 'lucide-react';
 import type { ReactNode } from 'react';
 
 const itemClass =
-  'flex min-h-10 w-full min-w-0 items-center gap-2.5 rounded-xl px-2.5 py-1.5 text-left text-sm text-muted transition-colors hover:bg-glass-hover hover:text-ink focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent aria-[current=page]:bg-glass-press aria-[current=page]:text-ink';
+  'flex min-h-10 w-full min-w-0 items-center gap-2.5 rounded-xl px-2.5 py-1.5 text-left text-sm text-muted transition-colors hover:text-ink focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent aria-[current=page]:text-ink';
+const backgroundClass = 'hover:bg-glass-hover aria-[current=page]:bg-glass-press';
 
 /** A shared sidebar row for a page button or an external link. */
 export function SidebarItem({
@@ -10,6 +11,7 @@ export function SidebarItem({
   icon: Icon,
   iconPosition = 'start',
   current = false,
+  withBackground = true,
   onClick,
   href,
   target,
@@ -21,6 +23,8 @@ export function SidebarItem({
   icon?: LucideIcon;
   iconPosition?: 'start' | 'end';
   current?: boolean;
+  /** A row with multiple controls can own the background for the whole group. */
+  withBackground?: boolean;
   onClick?: () => void;
   href?: string;
   target?: string;
@@ -43,7 +47,7 @@ export function SidebarItem({
         {children}
       </>
     );
-  const classes = `${itemClass} ${className}`;
+  const classes = `${itemClass} ${withBackground ? backgroundClass : ''} ${className}`;
 
   return href ? (
     <a href={href} target={target} rel={rel} title={title} className={classes}>

@@ -1,5 +1,6 @@
 import { ChevronRight } from 'lucide-react';
-import type { ReactNode } from 'react';
+import type { ComponentProps, ReactNode } from 'react';
+import { ToolbarButton } from '../ui/ToolbarButton';
 
 /** A consistently spaced sidebar section, optionally collapsible. */
 export function SidebarGroup({
@@ -17,13 +18,14 @@ export function SidebarGroup({
   collapsible?: boolean;
   open?: boolean;
   onOpenChange?: (open: boolean) => void;
-  action?: ReactNode;
+  action?: ComponentProps<typeof ToolbarButton>;
   className?: string;
 }) {
   return (
     <section aria-label={title} className={`grid min-w-0 grid-cols-1 gap-px ${className}`}>
       <div
-        className={`flex min-h-7 min-w-0 items-center justify-between gap-2 pl-2.5 ${action ? 'pr-1' : 'pr-3'}`}
+        // The sidebar divider takes one pixel of the toolbar's right inset.
+        className={`flex min-h-7 min-w-0 items-center justify-between gap-2 pl-2.5 ${action ? 'pr-0.75' : 'pr-3'}`}
       >
         {collapsible ? (
           <button
@@ -42,7 +44,7 @@ export function SidebarGroup({
         ) : (
           <h2 className="min-w-0 truncate text-xs font-normal text-muted">{title}</h2>
         )}
-        {action}
+        {action ? <ToolbarButton {...action} tooltip={action.tooltip ?? action.label} /> : null}
       </div>
       {!collapsible || open ? (
         <div className="grid min-w-0 grid-cols-1 gap-px">{children}</div>

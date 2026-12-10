@@ -24,8 +24,13 @@ export function createMainWindow(): BrowserWindow {
     minHeight: 560,
     title: 'Jian',
     backgroundColor: nativeTheme.shouldUseDarkColors ? '#000000' : '#ffffff',
-    ...(isMac ? {} : { icon }),
-    titleBarStyle: isMac ? 'hiddenInset' : 'default',
+    ...(isMac
+      ? {
+          titleBarStyle: 'hiddenInset' as const,
+          // A 15 px top inset centers the 14 px native buttons in the 44 px toolbar.
+          trafficLightPosition: { x: 12, y: 15 },
+        }
+      : { icon }),
     webPreferences: {
       preload: join(import.meta.dirname, '../preload/index.cjs'),
       sandbox: true,

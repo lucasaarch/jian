@@ -1,24 +1,33 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
+import { Globe, X } from 'lucide-react';
 import { useState } from 'react';
 import { expect, fireEvent, screen, userEvent, waitFor } from 'storybook/test';
 import { shareOut } from '../../lib/window/shell-layout';
 import { useShellStore } from '../../stores/shellStore';
 import { Button } from '../ui/Button';
+import { ToolbarButton } from '../ui/ToolbarButton';
 import { Shell } from './Shell';
+import { useShell } from './shellContext';
 import { Inspector, Rail, Sidebar, ToolbarItem } from './slots';
 
 function Page() {
   const [inspected, setInspected] = useState(true);
+  const { inspector } = useShell();
   return (
     <>
       <ToolbarItem placement="principal">Page title</ToolbarItem>
-      <ToolbarItem>Page action</ToolbarItem>
+      <ToolbarItem>
+        <ToolbarButton icon={Globe} label="Open inspector" onClick={inspector.toggle} />
+      </ToolbarItem>
       <div className="grid flex-1 place-items-center">
         <Button onClick={() => setInspected((shown) => !shown)}>Toggle having an inspector</Button>
       </div>
       {inspected ? (
         <Inspector>
           <ToolbarItem placement="start">Inspector title</ToolbarItem>
+          <ToolbarItem>
+            <ToolbarButton icon={X} label="Close inspector" onClick={inspector.toggle} />
+          </ToolbarItem>
           <p className="p-4">Inspector body</p>
         </Inspector>
       ) : null}
@@ -90,7 +99,24 @@ export const InspectorComesFromTheView: Story = {
     await userEvent.click(toggle);
     await waitFor(() => expect(screen.getByText('Inspector body')).toBeVisible());
     const inspector = screen.getByRole('complementary', { name: 'Inspector' });
-    await expect(inspector.querySelector('[aria-hidden="true"]')).toBeNull();
+    await expect(inspector).not.toHaveAttribute('inert');
+  },
+};
+
+export const InspectorActionsAlign: Story = {
+  play: async () => {
+    const close = await screen.findByRole('button', { name: 'Close inspector' });
+    await waitFor(() => {
+      const inspector = screen.getByRole('complementary', { name: 'Inspector' });
+      expect(
+        inspector.getBoundingClientRect().right - close.getBoundingClientRect().right,
+      ).toBeCloseTo(8, 1);
+    });
+    const right = close.getBoundingClientRect().right;
+    await userEvent.click(close);
+    await waitFor(() => expect(screen.queryByText('Inspector body')).not.toBeVisible());
+    const open = await screen.findByRole('button', { name: 'Open inspector' });
+    await waitFor(() => expect(open.getBoundingClientRect().right).toBeCloseTo(right, 1));
   },
 };
 

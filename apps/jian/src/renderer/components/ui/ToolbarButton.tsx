@@ -16,6 +16,8 @@ interface ToolbarButtonProps
   > {
   label: string;
   icon: LucideIcon;
+  /** Overrides the label shown in the tooltip, including on a disabled button. */
+  tooltip?: string;
   /** Its keys as the system writes them, for the title. */
   shortcut?: string;
   /** Whether what it opens is open. */
@@ -23,12 +25,13 @@ interface ToolbarButtonProps
   /** Whether the toggle is active. */
   pressed?: boolean;
   disabled?: boolean;
-  onClick: () => void;
+  onClick?: () => void;
 }
 
 export function ToolbarButton({
   label,
   icon: Icon,
+  tooltip,
   shortcut,
   expanded,
   pressed,
@@ -36,20 +39,28 @@ export function ToolbarButton({
   onClick,
   ...buttonProps
 }: ToolbarButtonProps) {
+  const button = (
+    <button
+      aria-label={label}
+      aria-expanded={expanded}
+      aria-pressed={pressed}
+      disabled={disabled}
+      className="grid size-7 shrink-0 place-items-center rounded-full text-muted transition-colors hover:bg-glass-hover hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent active:bg-glass-press active:text-ink disabled:pointer-events-none disabled:opacity-35 aria-pressed:bg-glass-press aria-pressed:text-ink [app-region:no-drag]"
+      onClick={onClick}
+      type="button"
+      {...buttonProps}
+    >
+      <Icon aria-hidden="true" size={16} strokeWidth={1.5} />
+    </button>
+  );
+
   return (
-    <Tooltip label={label} shortcut={shortcut}>
-      <button
-        aria-label={label}
-        aria-expanded={expanded}
-        aria-pressed={pressed}
-        disabled={disabled}
-        className={`grid size-7 place-items-center rounded-full text-muted transition-colors hover:bg-hover hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:pointer-events-none disabled:opacity-35 [app-region:no-drag] ${pressed ? 'bg-hover text-ink' : ''}`}
-        onClick={onClick}
-        type="button"
-        {...buttonProps}
-      >
-        <Icon aria-hidden="true" size={16} strokeWidth={1.5} />
-      </button>
+    <Tooltip label={tooltip ?? label} shortcut={shortcut}>
+      {disabled && tooltip !== undefined ? (
+        <span className="inline-flex shrink-0">{button}</span>
+      ) : (
+        button
+      )}
     </Tooltip>
   );
 }
