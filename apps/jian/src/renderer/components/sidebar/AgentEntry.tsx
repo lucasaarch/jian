@@ -1,5 +1,6 @@
 import { ChevronRight, Plus } from 'lucide-react';
-import { memo, useId } from 'react';
+import { useInView } from 'motion/react';
+import { memo, useId, useRef } from 'react';
 import type { WorkspaceAgent } from '../../hooks/workspace/useWorkspaceAgents';
 import { useTurnActivityStore } from '../../stores/turnActivityStore';
 import { AgentFace } from '../avatar/AgentFace';
@@ -52,11 +53,7 @@ export const AgentEntry = memo(function AgentEntry({
           onDoubleClick={() => onToggle(agent.id)}
           className="min-h-12 px-2 group-hover/agent:text-ink group-data-selected/agent:text-ink"
         >
-          <AgentFace
-            agent={agent}
-            mood={working ? 'thinking' : 'idle'}
-            className="size-7 text-xs"
-          />
+          <SidebarAgentFace agent={agent} working={working} />
           <span className="grid min-w-0 flex-1 grid-cols-1 pr-8 group-focus-within/agent:pr-16 group-hover/agent:pr-16 pointer-coarse:pr-16">
             <span className="truncate">{agent.name}</span>
             {working ? <span className="truncate text-xs text-muted">Working…</span> : null}
@@ -99,3 +96,18 @@ export const AgentEntry = memo(function AgentEntry({
     </div>
   );
 });
+
+function SidebarAgentFace({ agent, working }: { agent: WorkspaceAgent; working: boolean }) {
+  const face = useRef<HTMLSpanElement>(null);
+  const visible = useInView(face);
+
+  return (
+    <AgentFace
+      ref={face}
+      agent={agent}
+      live={visible}
+      mood={working ? 'thinking' : 'idle'}
+      className="size-7 text-xs"
+    />
+  );
+}

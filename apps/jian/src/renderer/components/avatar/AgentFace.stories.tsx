@@ -47,7 +47,7 @@ export const Hero: Story = {
 };
 
 export const Sidebar: Story = {
-  args: { className: 'size-7' },
+  args: { className: 'size-7', live: true },
   render: (args) => (
     <ul className="grid gap-3 text-sm text-ink">
       <li className="flex items-center gap-2.5">

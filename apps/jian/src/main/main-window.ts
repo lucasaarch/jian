@@ -1,5 +1,5 @@
 import { join } from 'node:path';
-import { app, BrowserWindow, nativeTheme } from 'electron';
+import { app, BrowserWindow, Menu, nativeTheme } from 'electron';
 import { APP_URL, type TrackpadScrollPhase } from '../shared/desktop';
 
 const scrollPhases: Partial<Record<Electron.InputEvent['type'], TrackpadScrollPhase>> = {
@@ -42,6 +42,12 @@ export function createMainWindow(): BrowserWindow {
   // Keep the preload attached to Jian. External links go through the desktop IPC.
   window.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
   window.webContents.on('will-navigate', (event) => event.preventDefault());
+
+  window.webContents.on('context-menu', (_, { x, y }) => {
+    Menu.buildFromTemplate([
+      { label: 'Inspect Element', click: () => window.webContents.inspectElement(x, y) },
+    ]).popup({ window });
+  });
 
   // DOM wheel events carry the distance but omit the native gesture boundaries.
   window.webContents.on('input-event', (_, input) => {
