@@ -1,14 +1,19 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { type ReactNode, useState } from 'react';
+import { GatewayHttpError } from './api/errors';
 
 function createQueryClient() {
   return new QueryClient({
     defaultOptions: {
       queries: {
         refetchOnWindowFocus: false,
-        retry: 1,
+        networkMode: 'always',
+        staleTime: 15_000,
+        retry: (failures, error) =>
+          failures < 1 && (!(error instanceof GatewayHttpError) || error.status >= 500),
       },
       mutations: {
+        networkMode: 'always',
         retry: false,
       },
     },

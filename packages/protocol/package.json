@@ -5,16 +5,15 @@
   "type": "module",
   "license": "Apache-2.0",
   "exports": {
-    ".": {
-      "types": "./src/generated.ts"
-    }
+    ".": "./src/generated/index.ts",
+    "./client": "./src/generated/client/index.ts"
   },
   "scripts": {
     "generate": "node scripts/generate.mjs",
     "check": "node scripts/generate.mjs --check"
   },
   "devDependencies": {
-    "openapi-typescript": "^7.13.0",
+    "@hey-api/openapi-ts": "0.99.0",
     "typescript": "^5.9.3"
   }
 }

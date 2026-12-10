@@ -11,6 +11,7 @@ export class HealthController implements HttpController {
       {
         schema: {
           tags: ['System'],
+          operationId: 'checkGatewayHealth',
           summary: 'Check gateway health',
           response: { 200: healthResponse },
         },

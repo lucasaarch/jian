@@ -128,25 +128,21 @@ export class PostgresProviderRepository implements ProviderRepository {
     changes: { label?: string; credential?: string },
   ): Promise<ProviderAccount | null> {
     return this.db.transaction(async (tx) => {
-      const [current] = await tx
-        .select()
-        .from(providers)
-        .where(
-          and(
-            eq(providers.tenantId, tenantId),
-            eq(providers.id, providerId),
-            isNull(providers.revokedAt),
-          ),
-        )
-        .limit(1);
-      if (!current) return null;
-
-      const [updated] = await tx
-        .update(providers)
-        .set({ ...(changes.label !== undefined ? { label: changes.label } : {}) })
-        .where(and(eq(providers.tenantId, tenantId), eq(providers.id, providerId)))
-        .returning();
-      if (!updated) return null;
+      const accountScope = and(
+        eq(providers.tenantId, tenantId),
+        eq(providers.id, providerId),
+        isNull(providers.revokedAt),
+      );
+      // Hold the account lock through the secret write so a concurrent revoke cannot recreate it.
+      const [account] =
+        changes.label === undefined
+          ? await tx.select().from(providers).where(accountScope).for('update')
+          : await tx
+              .update(providers)
+              .set({ label: changes.label })
+              .where(accountScope)
+              .returning();
+      if (!account) return null;
 
       if (changes.credential !== undefined) {
         const envelope = this.masterKeyring.encryptCredential(
@@ -154,15 +150,15 @@ export class PostgresProviderRepository implements ProviderRepository {
           providerId,
           changes.credential,
         );
-        await tx
-          .insert(gatewaySecrets)
-          .values({ tenantId, name: `provider:${providerId}`, envelope })
-          .onConflictDoUpdate({
-            target: [gatewaySecrets.tenantId, gatewaySecrets.name],
-            set: { envelope, updatedAt: new Date() },
-          });
+        const name = `provider:${providerId}`;
+        const [updated] = await tx
+          .update(gatewaySecrets)
+          .set({ envelope, updatedAt: new Date() })
+          .where(and(eq(gatewaySecrets.tenantId, tenantId), eq(gatewaySecrets.name, name)))
+          .returning({ name: gatewaySecrets.name });
+        if (!updated) await tx.insert(gatewaySecrets).values({ tenantId, name, envelope });
       }
-      return this.toAccount(updated);
+      return this.toAccount(account);
     });
   }
 

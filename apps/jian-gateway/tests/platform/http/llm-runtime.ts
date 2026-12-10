@@ -11,9 +11,11 @@ import type { JianHttpServer } from '../../../src/platform/http/jian-http-server
 
 export async function expectLlmRuntime(database: PostgresDatabase, config: JianGatewayConfig) {
   let receivedToolOutput: string | undefined;
+  let receivedAuthorization: string | undefined;
   let upstreamOpened = false;
   let upstreamClosed = false;
   const provider = createServer(async (request, reply) => {
+    receivedAuthorization = request.headers.authorization;
     const chunks = [];
     for await (const chunk of request) chunks.push(chunk);
     const body = JSON.parse(Buffer.concat(chunks).toString()) as {
@@ -96,7 +98,12 @@ export async function expectLlmRuntime(database: PostgresDatabase, config: JianG
       credential: 'synthetic-key',
     });
     expect(connected.status).toBe(201);
-    await connected.json();
+    const account = (await connected.json()) as { id: string; label: string };
+    const reconnected = await post(`/providers/${account.id}/reconnect`, {
+      credential: 'replacement-key',
+    });
+    expect(reconnected.status).toBe(200);
+    expect(await reconnected.json()).toMatchObject({ id: account.id, label: account.label });
     const created = await post('/agents', { name: 'Runtime Test' });
     expect(created.status).toBe(201);
     const { id } = (await created.json()) as { id: string };
@@ -123,6 +130,7 @@ export async function expectLlmRuntime(database: PostgresDatabase, config: JianG
       'finish',
     ]);
     expect(JSON.parse(receivedToolOutput ?? 'null')).toEqual({ characters: 2 });
+    expect(receivedAuthorization).toBe('Bearer replacement-key');
     expect(events.at(-2)?.usage).toMatchObject({ inputTokens: 20, outputTokens: 10 });
     const conversationId = events[0]?.conversationId;
     const history = await fetch(`${url}${path}/${conversationId}`);

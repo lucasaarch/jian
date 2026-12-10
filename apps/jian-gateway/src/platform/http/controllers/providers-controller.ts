@@ -73,6 +73,7 @@ export class ProvidersController implements HttpController {
         schema: {
           security: [{ bearerAuth: [] }],
           tags: ['Providers'],
+          operationId: 'startCodexLogin',
           summary: 'Start ChatGPT subscription sign-in',
           body: z.object({ accountId: z.uuid().optional() }).default({}),
           response: {
@@ -109,6 +110,7 @@ export class ProvidersController implements HttpController {
         schema: {
           security: [{ bearerAuth: [] }],
           tags: ['Providers'],
+          operationId: 'getCodexLogin',
           summary: 'Read ChatGPT subscription sign-in status',
           params: z.object({ id: z.uuid() }),
           response: {
@@ -136,6 +138,7 @@ export class ProvidersController implements HttpController {
         schema: {
           security: [{ bearerAuth: [] }],
           tags: ['Providers'],
+          operationId: 'listProviders',
           summary: 'List connected provider accounts',
           response: { 200: z.array(providerResponse), 401: z.object({ error: z.string() }) },
         },
@@ -152,6 +155,7 @@ export class ProvidersController implements HttpController {
         schema: {
           security: [{ bearerAuth: [] }],
           tags: ['Providers'],
+          operationId: 'connectProvider',
           summary: 'Connect a provider account',
           body: connectBody,
           response: { ...tenantRouteErrorResponses, 201: providerResponse },
@@ -180,6 +184,7 @@ export class ProvidersController implements HttpController {
         schema: {
           security: [{ bearerAuth: [] }],
           tags: ['Providers'],
+          operationId: 'reconnectProvider',
           summary: 'Replace credentials for a connected account',
           params: providerParams,
           body: z.object({ credential: z.string().min(1).max(16_384) }),
@@ -213,6 +218,7 @@ export class ProvidersController implements HttpController {
         schema: {
           security: [{ bearerAuth: [] }],
           tags: ['Providers'],
+          operationId: 'updateProvider',
           summary: 'Edit a provider account label',
           params: providerParams,
           body: z.object({ label: z.string().min(1).max(60) }),
@@ -246,6 +252,7 @@ export class ProvidersController implements HttpController {
         schema: {
           security: [{ bearerAuth: [] }],
           tags: ['Providers'],
+          operationId: 'activateProvider',
           summary: 'Activate a provider account',
           params: providerParams,
           response: {
@@ -269,6 +276,7 @@ export class ProvidersController implements HttpController {
         schema: {
           security: [{ bearerAuth: [] }],
           tags: ['Providers'],
+          operationId: 'revokeProvider',
           summary: 'Revoke a provider account and delete its credential',
           params: providerParams,
           response: {

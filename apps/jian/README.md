@@ -58,6 +58,28 @@ The app window uses the matching PNG, and the original logos are in
 including the SSE event union. After a controller schema change, run
 `pnpm protocol:generate`. `pnpm protocol:check` detects drift.
 
+### Gateway data and client state
+
+- `src/renderer/api` contains the typed HTTP operations. Use its
+  `GatewayHttpError` status for API error handling. The renderer calls
+  `jian://app`, and the Electron protocol adds the local access token.
+- `src/renderer/queries` owns cache keys, query and mutation options, and
+  related invalidation. Use options such as `agentsQuery()` with `useQuery`
+  and `createAgentMutation()` with `useMutation`. Nullable IDs disable
+  queries until the relevant selection exists.
+- Use `connectProvider(queryClient, input)` and
+  `reconnectProvider(queryClient, id, input)` for credential writes.
+  These commands refresh accounts and model lists while keeping credentials
+  out of the mutation cache. Start Codex login with `providersApi.startCodexLogin`,
+  open the returned `verificationUrl` through the desktop bridge, and pass
+  the login ID to `useCodexLoginStatus` while the sign-in UI is open.
+- Use `useConversationTurn` for saved turns. It delivers typed stream events
+  as they arrive and aborts the request on cancellation or unmount.
+  The hook invalidates history and usage after a turn that reached a conversation.
+- Use scalar Zustand selectors for theme, workspace selection and active turns.
+  Server data stays in React Query. The activity store tracks identifiers for
+  in-flight turns and discards each record when the request ends.
+
 ## Storybook
 
 Run from the workspace root:

@@ -73,6 +73,7 @@ export class LlmController implements HttpController {
         schema: {
           security: [{ bearerAuth: [] }],
           tags: ['LLM'],
+          operationId: 'getLlmUsage',
           summary: 'Read model usage and estimated list price',
           querystring: z.object({
             days: z.coerce.number().int().min(1).max(365).default(30),
@@ -117,6 +118,7 @@ export class LlmController implements HttpController {
         schema: {
           security: [{ bearerAuth: [] }],
           tags: ['LLM'],
+          operationId: 'listLlmModels',
           summary: 'List models available to the active provider account',
           querystring: z.object({ provider: providerKind, accountId: z.uuid().optional() }),
           response: {
@@ -152,6 +154,7 @@ export class LlmController implements HttpController {
         schema: {
           security: [{ bearerAuth: [] }],
           tags: ['LLM'],
+          operationId: 'listConversations',
           summary: 'List an agent’s saved LLM conversations',
           params: z.object({ id: z.uuid() }),
           response: {
@@ -180,6 +183,7 @@ export class LlmController implements HttpController {
         schema: {
           security: [{ bearerAuth: [] }],
           tags: ['LLM'],
+          operationId: 'getConversation',
           summary: 'Read an agent’s saved LLM conversation',
           params: z.object({ id: z.uuid(), conversationId: z.uuid() }),
           querystring: z.object({ before: z.uuid().optional() }),
@@ -224,6 +228,7 @@ export class LlmController implements HttpController {
         schema: {
           security: [{ bearerAuth: [] }],
           tags: ['LLM'],
+          operationId: 'deleteConversation',
           summary: 'Delete an agent conversation and its saved turns',
           params: z.object({ id: z.uuid(), conversationId: z.uuid() }),
           response: {
@@ -261,6 +266,7 @@ export class LlmController implements HttpController {
         schema: {
           security: [{ bearerAuth: [] }],
           tags: ['LLM'],
+          operationId: 'streamConversation',
           summary: 'Stream an agent turn and save it to a conversation',
           params: z.object({ id: z.uuid() }),
           body: agentTurnBody,
@@ -317,6 +323,7 @@ export class LlmController implements HttpController {
         schema: {
           security: [{ bearerAuth: [] }],
           tags: ['LLM'],
+          operationId: 'streamAgentChat',
           summary: 'Stream an agent response, tool calls, and usage',
           params: z.object({ id: z.uuid() }),
           body: agentChatBody,
@@ -372,6 +379,7 @@ export class LlmController implements HttpController {
         schema: {
           security: [{ bearerAuth: [] }],
           tags: ['LLM'],
+          operationId: 'completeAgentChat',
           summary: 'Run an agent with its saved role and instructions',
           params: z.object({ id: z.uuid() }),
           body: agentChatBody,
@@ -415,6 +423,7 @@ export class LlmController implements HttpController {
         schema: {
           security: [{ bearerAuth: [] }],
           tags: ['LLM'],
+          operationId: 'completeChat',
           summary: 'Send a chat request through the active provider account',
           body: chatBody,
           response: {

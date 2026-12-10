@@ -6,8 +6,14 @@ import type { LocalGateway } from './local-gateway';
 
 const scheme = new URL(APP_URL).protocol.slice(0, -1);
 
-const allowed =
-  /^\/v1\/(?:agents(?:\/[^/]+)?|providers(?:\/[^/]+(?:\/(?:reconnect|activate))?)?|providers\/openai\/device-login(?:\/[^/]+)?|llm\/(?:models|usage|agents\/[^/]+\/conversations(?:\/[^/]+)?))$/;
+const gatewayPaths = [
+  /^\/health$/,
+  /^\/v1\/agents(?:\/[^/]+)?$/,
+  /^\/v1\/providers(?:\/[^/]+(?:\/(?:reconnect|activate))?)?$/,
+  /^\/v1\/providers\/openai\/device-login(?:\/[^/]+)?$/,
+  /^\/v1\/llm\/(?:models|usage|chat)$/,
+  /^\/v1\/llm\/agents\/[^/]+\/(?:chat(?:\/stream)?|conversations(?:\/[^/]+)?)$/,
+];
 
 /** Electron requires scheme privileges to be declared before the app is ready. */
 export function registerAppScheme(): void {
@@ -23,8 +29,10 @@ export function registerAppProtocol(gateway: LocalGateway, renderer: string): vo
   protocol.handle(scheme, async (request) => {
     const url = new URL(request.url);
     if (url.host !== 'app') return new Response(null, { status: 404 });
-    if (url.pathname.startsWith('/v1/')) {
-      if (!allowed.test(url.pathname)) return new Response(null, { status: 404 });
+    if (url.pathname === '/health' || url.pathname.startsWith('/v1/')) {
+      if (!gatewayPaths.some((path) => path.test(url.pathname))) {
+        return new Response(null, { status: 404 });
+      }
       if (!gateway.address)
         return Response.json({ error: 'The local gateway is unavailable.' }, { status: 503 });
       try {
