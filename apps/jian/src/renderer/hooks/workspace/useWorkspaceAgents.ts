@@ -1,14 +1,24 @@
 import type { ListAgentsResponse } from '@jian/protocol';
 import { type UseQueryResult, useQueries } from '@tanstack/react-query';
 import { useCallback, useMemo } from 'react';
+import type { GatewayConnection } from '../../../shared/desktop';
 import { agentsQuery } from '../../queries/agents';
-import { useGatewaysStore } from '../../stores/gatewaysStore';
+import { type GatewaySyncState, useGatewaysStore } from '../../stores/gatewaysStore';
 
 type AgentRow = Pick<ListAgentsResponse[number], 'id' | 'name' | 'avatar' | 'description'>;
 
 export interface WorkspaceAgent extends AgentRow {
   gatewayId: string;
   gatewayName: string;
+}
+
+export interface WorkspaceGateway {
+  connection: GatewayConnection;
+  status: GatewaySyncState;
+  agents: WorkspaceAgent[];
+  pending: boolean;
+  canCreate: boolean;
+  retry?: () => unknown;
 }
 
 function visibleAgents(records: ListAgentsResponse): AgentRow[] {
@@ -30,30 +40,24 @@ export function useWorkspaceAgents() {
     [connections],
   );
   const combine = useCallback(
-    (results: UseQueryResult<AgentRow[]>[]) => ({
-      agents: results.flatMap(({ data }, index) => {
-        const connection = connections[index]?.connection;
-        if (!connection || connections[index]?.status === 'unauthorized') return [];
-        return (data ?? []).map((agent) => ({
+    (results: UseQueryResult<AgentRow[]>[]): WorkspaceGateway[] =>
+      connections.map(({ connection, status }, index) => {
+        const result = results[index];
+        const records = status === 'unauthorized' ? [] : (result?.data ?? []);
+        const agents = records.map((agent) => ({
           ...agent,
           gatewayId: connection.id,
           gatewayName: connection.name,
         }));
+        return {
+          connection,
+          status,
+          agents,
+          pending: result?.isLoading ?? false,
+          canCreate: status === 'connected' || status === 'unsupported',
+          retry: status !== 'unauthorized' && result?.isError ? result.refetch : undefined,
+        };
       }),
-      pending: results.some(({ isLoading }) => isLoading),
-      unavailable: results.flatMap((result, index) => {
-        const view = connections[index];
-        if (!view || (!result.isError && view.status !== 'unauthorized')) return [];
-        return [
-          {
-            id: view.connection.id,
-            name: view.connection.name,
-            hasAgents: Boolean(result.data?.length) && view.status !== 'unauthorized',
-            retry: view.status === 'unauthorized' ? undefined : result.refetch,
-          },
-        ];
-      }),
-    }),
     [connections],
   );
   return useQueries({ queries, combine });

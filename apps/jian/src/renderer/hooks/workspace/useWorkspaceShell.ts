@@ -1,28 +1,27 @@
 import { useCallback, useEffect } from 'react';
-import { useShallow } from 'zustand/react/shallow';
 import { mac } from '../../lib/window/platform';
 import { workspacePlaceKey } from '../../lib/workspace/places';
-import { useGatewaysStore } from '../../stores/gatewaysStore';
 import { useWorkspaceStore } from '../../stores/workspaceStore';
 import { useWorkspaceAgents, type WorkspaceAgent } from './useWorkspaceAgents';
 import { useWorkspaceNavigation } from './useWorkspaceNavigation';
 
 export function useWorkspaceShell(active: boolean) {
-  const { agents, pending, unavailable } = useWorkspaceAgents();
+  const gateways = useWorkspaceAgents();
   const navigation = useWorkspaceNavigation();
   const { place, go } = navigation;
-  const writableGateways = useGatewaysStore(
-    useShallow(({ gateways }) =>
-      [...gateways.values()]
-        .filter(({ status }) => status === 'connected' || status === 'unsupported')
-        .map(({ connection }) => connection),
-    ),
-  );
+  const writableGateways = gateways
+    .filter(({ canCreate }) => canCreate)
+    .map(({ connection }) => connection);
   const hasAgent = place.kind === 'agent' || place.kind === 'agent-settings';
   const selected =
     (hasAgent
-      ? agents.find(({ gatewayId, id }) => gatewayId === place.gatewayId && id === place.agentId)
-      : undefined) ?? (hasAgent || place.kind === 'agents' ? agents[0] : undefined);
+      ? gateways
+          .find(({ connection }) => connection.id === place.gatewayId)
+          ?.agents.find(({ id }) => id === place.agentId)
+      : undefined) ??
+    (hasAgent || place.kind === 'agents'
+      ? gateways.find(({ agents }) => agents.length)?.agents[0]
+      : undefined);
   const configuring =
     place.kind === 'agent-settings' &&
     selected?.id === place.agentId &&
@@ -50,11 +49,6 @@ export function useWorkspaceShell(active: boolean) {
   const onSelect = useCallback(
     (agent: WorkspaceAgent) => openAgent(agent.gatewayId, agent.id),
     [openAgent],
-  );
-  const onConfigure = useCallback(
-    (agent: WorkspaceAgent) =>
-      go({ kind: 'agent-settings', gatewayId: agent.gatewayId, agentId: agent.id }),
-    [go],
   );
   const openSavedAgent = useCallback(
     (gatewayId: string, agentId: string) => go({ kind: 'agent', gatewayId, agentId }, place),
@@ -110,17 +104,16 @@ export function useWorkspaceShell(active: boolean) {
     openAgent,
     openSavedAgent,
     writableGateways,
+    agentsPending: gateways.some(({ pending }) => pending),
     view: workspacePlaceKey(resolvedPlace),
     title,
     agentList: {
-      agents,
+      gateways,
       selected,
       configuring,
-      pending,
-      unavailable,
-      canCreate: writableGateways.length > 0,
+      conversationId,
+      onOpenThread: openAgent,
       onSelect,
-      onConfigure,
     },
   };
 }

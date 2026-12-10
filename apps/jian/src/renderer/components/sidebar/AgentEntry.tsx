@@ -1,0 +1,101 @@
+import { ChevronRight, Plus } from 'lucide-react';
+import { memo, useId } from 'react';
+import type { WorkspaceAgent } from '../../hooks/workspace/useWorkspaceAgents';
+import { useTurnActivityStore } from '../../stores/turnActivityStore';
+import { AgentFace } from '../avatar/AgentFace';
+import { ToolbarButton } from '../ui/ToolbarButton';
+import { ConversationLinks } from './ConversationLinks';
+import { SidebarDisclosure } from './SidebarDisclosure';
+import { SidebarItem } from './SidebarItem';
+
+export const AgentEntry = memo(function AgentEntry({
+  agent,
+  selected,
+  configuring,
+  expanded,
+  conversationId,
+  onToggle,
+  onOpenThread,
+  onSelect,
+}: {
+  agent: WorkspaceAgent;
+  selected: boolean;
+  configuring: boolean;
+  expanded: boolean;
+  conversationId: string | null;
+  onToggle: (agentId: string) => void;
+  onOpenThread: (gatewayId: string, agentId: string, conversationId: string) => void;
+  onSelect: (agent: WorkspaceAgent) => void;
+}) {
+  const threadListId = useId();
+  const working = useTurnActivityStore(({ active }) => {
+    for (const turn of active.values()) {
+      if (turn.gatewayId === agent.gatewayId && turn.agentId === agent.id) return true;
+    }
+    return false;
+  });
+
+  return (
+    <div className="min-w-0">
+      <div
+        data-selected={selected || undefined}
+        className="group/agent relative rounded-xl transition-colors hover:bg-glass-hover data-selected:bg-glass-press"
+      >
+        <SidebarItem
+          current={selected && !configuring && (!expanded || !conversationId)}
+          withBackground={false}
+          title={`${agent.name} · ${agent.gatewayName}`}
+          onClick={(event) => {
+            // Selecting the active agent keeps its open thread when a double click folds the list.
+            if (event.detail < 2 && (!selected || configuring || !conversationId)) onSelect(agent);
+          }}
+          onDoubleClick={() => onToggle(agent.id)}
+          className="min-h-12 px-2 group-hover/agent:text-ink group-data-selected/agent:text-ink"
+        >
+          <AgentFace
+            agent={agent}
+            mood={working ? 'thinking' : 'idle'}
+            className="size-7 text-xs"
+          />
+          <span className="grid min-w-0 flex-1 grid-cols-1 pr-8 group-focus-within/agent:pr-16 group-hover/agent:pr-16 pointer-coarse:pr-16">
+            <span className="truncate">{agent.name}</span>
+            {working ? <span className="truncate text-xs text-muted">Working…</span> : null}
+          </span>
+        </SidebarItem>
+        <div className="pointer-events-none absolute top-1/2 right-2 flex -translate-y-1/2 items-center gap-0.5">
+          <span className="pointer-events-auto opacity-0 transition-opacity group-focus-within/agent:opacity-100 group-hover/agent:opacity-100 pointer-coarse:opacity-100">
+            <ToolbarButton
+              icon={Plus}
+              label={`New chat with ${agent.name}`}
+              tooltip="New chat"
+              onClick={() => onSelect(agent)}
+            />
+          </span>
+          <span
+            className={`pointer-events-auto motion-safe:transition-transform ${expanded ? 'rotate-90' : ''}`}
+          >
+            <ToolbarButton
+              icon={ChevronRight}
+              label={`Threads for ${agent.name}`}
+              tooltip={expanded ? 'Collapse threads' : 'Expand threads'}
+              expanded={expanded}
+              aria-controls={threadListId}
+              onClick={() => onToggle(agent.id)}
+            />
+          </span>
+        </div>
+      </div>
+      <SidebarDisclosure id={threadListId} open={expanded}>
+        <div className="grid min-w-0 grid-cols-1 gap-px py-1 pl-9">
+          <ConversationLinks
+            gatewayId={agent.gatewayId}
+            agentId={agent.id}
+            conversationId={selected && !configuring ? conversationId : null}
+            onOpen={(id) => onOpenThread(agent.gatewayId, agent.id, id)}
+            showDates
+          />
+        </div>
+      </SidebarDisclosure>
+    </div>
+  );
+});

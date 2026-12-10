@@ -1,81 +1,46 @@
-import { LoaderCircle, Plus, Settings2 } from 'lucide-react';
-import { memo } from 'react';
-import type { WorkspaceAgent } from '../../hooks/workspace/useWorkspaceAgents';
-import { useTurnActivityStore } from '../../stores/turnActivityStore';
-import { AgentFace } from '../avatar/AgentFace';
+import { Plus } from 'lucide-react';
+import type { GatewayConnection } from '../../../shared/desktop';
+import type { WorkspaceAgent, WorkspaceGateway } from '../../hooks/workspace/useWorkspaceAgents';
+import { GatewayAgentGroup } from './GatewayAgentGroup';
 import { SidebarGroup } from './SidebarGroup';
-import { SidebarItem } from './SidebarItem';
 import { SidebarNav } from './SidebarNav';
 
-interface UnavailableGateway {
-  id: string;
-  name: string;
-  hasAgents: boolean;
-  retry?: () => unknown;
-}
-
 interface AgentListProps {
-  agents: WorkspaceAgent[];
+  gateways: WorkspaceGateway[];
   selected?: WorkspaceAgent;
   configuring: boolean;
-  pending: boolean;
-  unavailable: UnavailableGateway[];
-  canCreate: boolean;
+  conversationId: string | null;
+  onOpenThread: (gatewayId: string, agentId: string, conversationId: string) => void;
   onSelect: (agent: WorkspaceAgent) => void;
-  onConfigure: (agent: WorkspaceAgent) => void;
-  onCreate: () => void;
+  onCreate: (gateway: GatewayConnection) => void;
 }
 
 export function AgentList({
-  agents,
+  gateways,
   selected,
   configuring,
-  pending,
-  unavailable,
-  canCreate,
+  conversationId,
+  onOpenThread,
   onSelect,
-  onConfigure,
   onCreate,
 }: AgentListProps) {
   return (
     <SidebarNav label="Agents">
-      <SidebarGroup
-        title="Agents"
-        action={{ icon: Plus, label: 'New agent', disabled: !canCreate, onClick: onCreate }}
-      >
-        {agents.map((agent) => (
-          <AgentEntry
-            key={`${agent.gatewayId}:${agent.id}`}
-            agent={agent}
-            selected={selected?.id === agent.id && selected.gatewayId === agent.gatewayId}
-            configuring={configuring}
-            onSelect={onSelect}
-            onConfigure={onConfigure}
-          />
-        ))}
-        {pending && agents.length === 0 ? (
-          <span role="status" className="flex items-center gap-2 px-2.5 py-3 text-xs text-muted">
-            <LoaderCircle size={13} aria-hidden="true" className="motion-safe:animate-spin" />
-            Loading agents…
-          </span>
-        ) : null}
-        {unavailable.map(({ id, name, hasAgents, retry }) => (
-          <div
-            key={id}
-            className="flex items-center justify-between gap-2 px-2.5 py-2 text-xs text-muted"
-          >
-            <span>{hasAgents ? `${name} is offline` : `${name} is unavailable`}</span>
-            {retry ? (
-              <button
-                type="button"
-                className="shrink-0 rounded text-ink hover:underline focus-visible:outline-2 focus-visible:outline-accent"
-                onClick={() => void retry()}
-              >
-                Retry
-              </button>
-            ) : null}
-          </div>
-        ))}
+      <SidebarGroup title="Agents">
+        <div className="grid min-w-0 grid-cols-1 gap-2">
+          {gateways.map((gateway) => (
+            <GatewayAgentGroup
+              key={gateway.connection.id}
+              gateway={gateway}
+              selectedId={selected?.gatewayId === gateway.connection.id ? selected.id : undefined}
+              configuring={configuring}
+              conversationId={selected?.gatewayId === gateway.connection.id ? conversationId : null}
+              onOpenThread={onOpenThread}
+              onSelect={onSelect}
+              onCreate={onCreate}
+            />
+          ))}
+        </div>
       </SidebarGroup>
       <SidebarGroup
         title="Groups"
@@ -92,52 +57,3 @@ export function AgentList({
     </SidebarNav>
   );
 }
-
-const AgentEntry = memo(function AgentEntry({
-  agent,
-  selected,
-  configuring,
-  onSelect,
-  onConfigure,
-}: {
-  agent: WorkspaceAgent;
-  selected: boolean;
-  configuring: boolean;
-  onSelect: (agent: WorkspaceAgent) => void;
-  onConfigure: (agent: WorkspaceAgent) => void;
-}) {
-  const working = useTurnActivityStore(({ active }) => {
-    for (const turn of active.values()) {
-      if (turn.gatewayId === agent.gatewayId && turn.agentId === agent.id) return true;
-    }
-    return false;
-  });
-
-  return (
-    <div className="group/agent relative rounded-xl transition-colors hover:bg-glass-hover has-aria-[current=page]:bg-glass-press">
-      <SidebarItem
-        current={selected && !configuring}
-        withBackground={false}
-        title={`${agent.name} · ${agent.gatewayName}`}
-        onClick={() => onSelect(agent)}
-        className={`flex min-h-12 w-full min-w-0 items-center gap-2.5 rounded-xl px-2 text-left text-sm transition-colors group-hover/agent:text-ink focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent ${selected ? 'text-ink' : 'text-muted'}`}
-      >
-        <AgentFace agent={agent} mood={working ? 'thinking' : 'idle'} className="size-7 text-xs" />
-        <span className="grid min-w-0 flex-1 grid-cols-1 group-focus-within/agent:pr-8 group-hover/agent:pr-8 pointer-coarse:pr-8">
-          <span className="truncate">{agent.name}</span>
-          {working ? <span className="truncate text-xs text-muted">Working…</span> : null}
-        </span>
-      </SidebarItem>
-      <button
-        type="button"
-        aria-label={`Settings of ${agent.name}`}
-        title="Settings"
-        aria-current={selected && configuring ? 'page' : undefined}
-        onClick={() => onConfigure(agent)}
-        className="absolute top-1/2 right-2 grid size-7 -translate-y-1/2 place-items-center rounded-full text-muted opacity-0 transition-[opacity,background-color,color] group-focus-within/agent:opacity-100 group-hover/agent:opacity-100 hover:bg-glass-press hover:text-ink focus-visible:outline-2 focus-visible:outline-accent aria-[current=page]:text-ink aria-[current=page]:opacity-100 pointer-coarse:opacity-100"
-      >
-        <Settings2 size={15} strokeWidth={1.75} aria-hidden="true" />
-      </button>
-    </div>
-  );
-});

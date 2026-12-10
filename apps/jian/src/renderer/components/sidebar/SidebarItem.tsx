@@ -1,5 +1,5 @@
 import type { LucideIcon } from 'lucide-react';
-import type { ReactNode } from 'react';
+import type { MouseEventHandler, ReactNode } from 'react';
 
 const itemClass =
   'flex min-h-10 w-full min-w-0 items-center gap-2.5 rounded-xl px-2.5 py-1.5 text-left text-sm text-muted transition-colors hover:text-ink focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent aria-[current=page]:text-ink';
@@ -13,6 +13,7 @@ export function SidebarItem({
   current = false,
   withBackground = true,
   onClick,
+  onDoubleClick,
   href,
   target,
   rel,
@@ -25,7 +26,8 @@ export function SidebarItem({
   current?: boolean;
   /** A row with multiple controls can own the background for the whole group. */
   withBackground?: boolean;
-  onClick?: () => void;
+  onClick?: MouseEventHandler<HTMLButtonElement>;
+  onDoubleClick?: MouseEventHandler<HTMLButtonElement>;
   href?: string;
   target?: string;
   rel?: string;
@@ -58,6 +60,7 @@ export function SidebarItem({
       type="button"
       aria-current={current ? 'page' : undefined}
       onClick={onClick}
+      onDoubleClick={onDoubleClick}
       title={title}
       className={classes}
     >

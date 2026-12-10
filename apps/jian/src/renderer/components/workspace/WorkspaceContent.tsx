@@ -46,14 +46,14 @@ export function WorkspaceContent({
   onCreate,
 }: {
   model: WorkspaceShellModel;
-  onCreate: () => void;
+  onCreate?: () => void;
 }) {
   const {
     navigation: { place },
     selected,
     configuring,
     conversationId,
-    agentList,
+    agentsPending,
     openSavedAgent,
     openConversation,
   } = model;
@@ -92,14 +92,14 @@ export function WorkspaceContent({
       }
       return (
         <div className="grid flex-1 place-items-center p-6">
-          {agentList.pending ? (
+          {agentsPending ? (
             <p role="status" className="text-sm text-muted">
               Loading agents…
             </p>
           ) : (
             <div className="grid justify-items-center gap-4 text-center">
               <p className="text-sm text-muted">There is nobody here.</p>
-              <Button type="button" disabled={!agentList.canCreate} onClick={onCreate}>
+              <Button type="button" disabled={!onCreate} onClick={onCreate}>
                 Make an agent
               </Button>
             </div>

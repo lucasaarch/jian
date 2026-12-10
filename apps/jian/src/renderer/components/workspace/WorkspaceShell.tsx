@@ -1,5 +1,5 @@
 import { AnimatePresence, LayoutGroup } from 'motion/react';
-import { useCallback } from 'react';
+import type { GatewayConnection } from '../../../shared/desktop';
 import { useWorkspaceCreation } from '../../hooks/workspace/useWorkspaceCreation';
 import {
   useWorkspaceShell,
@@ -21,12 +21,7 @@ export function WorkspaceShell() {
   const creation = useWorkspaceCreation();
   const { act, phase, start } = creation;
   const model = useWorkspaceShell(phase.name === 'shell');
-  const { writableGateways, selected, openAgent } = model;
-  const preferredGateway =
-    writableGateways.find(({ id }) => id === selected?.gatewayId) ?? writableGateways[0];
-  const onCreate = useCallback(() => {
-    if (preferredGateway) start(preferredGateway);
-  }, [preferredGateway, start]);
+  const { writableGateways, openAgent } = model;
 
   return (
     <AnimatePresence initial={false}>
@@ -48,7 +43,7 @@ export function WorkspaceShell() {
               }}
             />
           ) : (
-            <WorkspaceFrame model={model} entering={phase.entering} onCreate={onCreate} />
+            <WorkspaceFrame model={model} entering={phase.entering} onCreate={start} />
           )}
         </LayoutGroup>
       </WorkspaceScene>
@@ -63,7 +58,7 @@ function WorkspaceFrame({
 }: {
   model: WorkspaceShellModel;
   entering: boolean;
-  onCreate: () => void;
+  onCreate: (gateway: GatewayConnection) => void;
 }) {
   const {
     navigation,
@@ -72,10 +67,13 @@ function WorkspaceFrame({
     title,
     view,
     agentList,
+    writableGateways,
     conversationId,
     openConversation,
   } = model;
   const { back, forward, canBack, canForward } = navigation;
+  const preferredGateway =
+    writableGateways.find(({ id }) => id === selected?.gatewayId) ?? writableGateways[0];
 
   return (
     <Shell entering={entering}>
@@ -101,7 +99,10 @@ function WorkspaceFrame({
       ) : null}
       <WorkspacePages view={view}>
         <HistoryGestures back={back} forward={forward} canBack={canBack} canForward={canForward}>
-          <WorkspaceContent model={model} onCreate={onCreate} />
+          <WorkspaceContent
+            model={model}
+            onCreate={preferredGateway ? () => onCreate(preferredGateway) : undefined}
+          />
         </HistoryGestures>
       </WorkspacePages>
     </Shell>

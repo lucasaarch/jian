@@ -1,6 +1,7 @@
 import { ChevronRight } from 'lucide-react';
-import type { ComponentProps, ReactNode } from 'react';
+import { type ComponentProps, type ReactNode, useId } from 'react';
 import { ToolbarButton } from '../ui/ToolbarButton';
+import { SidebarDisclosure } from './SidebarDisclosure';
 
 /** A consistently spaced sidebar section, optionally collapsible. */
 export function SidebarGroup({
@@ -10,6 +11,7 @@ export function SidebarGroup({
   open = true,
   onOpenChange,
   action,
+  status,
   className = '',
 }: {
   title: string;
@@ -19,8 +21,12 @@ export function SidebarGroup({
   open?: boolean;
   onOpenChange?: (open: boolean) => void;
   action?: ComponentProps<typeof ToolbarButton>;
+  status?: ReactNode;
   className?: string;
 }) {
+  const contentId = useId();
+  const content = <div className="grid min-w-0 grid-cols-1 gap-px">{children}</div>;
+
   return (
     <section aria-label={title} className={`grid min-w-0 grid-cols-1 gap-px ${className}`}>
       <div
@@ -30,25 +36,34 @@ export function SidebarGroup({
         {collapsible ? (
           <button
             type="button"
+            aria-controls={contentId}
             aria-expanded={open}
             onClick={() => onOpenChange?.(!open)}
             className="group flex min-h-7 min-w-0 flex-1 items-center justify-between gap-1.5 text-left text-xs text-muted outline-none hover:text-ink focus-visible:outline-2 focus-visible:outline-accent"
           >
-            <span className="truncate">{title}</span>
+            <span className="min-w-0 flex-1 truncate">{title}</span>
+            {status}
             <ChevronRight
               size={14}
               aria-hidden="true"
-              className={`shrink-0 transition-transform ${open ? 'rotate-90' : ''}`}
+              className={`shrink-0 motion-safe:transition-transform ${open ? 'rotate-90' : ''}`}
             />
           </button>
         ) : (
-          <h2 className="min-w-0 truncate text-xs font-normal text-muted">{title}</h2>
+          <>
+            <h2 className="min-w-0 flex-1 truncate text-xs font-normal text-muted">{title}</h2>
+            {status}
+          </>
         )}
         {action ? <ToolbarButton {...action} tooltip={action.tooltip ?? action.label} /> : null}
       </div>
-      {!collapsible || open ? (
-        <div className="grid min-w-0 grid-cols-1 gap-px">{children}</div>
-      ) : null}
+      {collapsible ? (
+        <SidebarDisclosure id={contentId} open={open}>
+          {content}
+        </SidebarDisclosure>
+      ) : (
+        content
+      )}
     </section>
   );
 }
