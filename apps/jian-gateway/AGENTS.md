@@ -55,6 +55,7 @@ src/
     config/                       # Zod environment parsing
     database/                     # Drizzle schema and PostgreSQL adapter
     http/                         # Fastify server and route adapters
+    observability/                # Process metrics and performance instrumentation
     runtime/                      # runtime-specific external integrations
     llm/                          # provider SDK adapters
     plugins/                      # plugin discovery/loading/execution adapters
@@ -81,6 +82,7 @@ Placement examples:
 - Fastify plugins, route handlers, and HTTP-specific schemas → `platform/http/`.
 - Drizzle tables, migration execution, PostgreSQL pool, and embedded Postgres lifecycle →
   `platform/database/`.
+- Node performance hooks and process-level measurements → `platform/observability/`.
 
 ## Dependency injection and lifetimes
 
@@ -98,6 +100,7 @@ Placement examples:
 - Application code uses the core `Logger` port; it must not import Pino or call `console` directly.
 - `platform/logging/` owns the Pino adapter and its shared options. Fastify uses the same structured
   format, level, service name, and redaction rules for request logs.
+- JSON log lines put the textual `level`, formatted `time`, and `msg` first, then structured fields.
 - Log lifecycle transitions, external integration failures, and useful durations. Include structured
   context such as `signal`, `durationMs`, or `mode`; never log credentials, full connection URLs,
   prompts, or secret-bearing request bodies.

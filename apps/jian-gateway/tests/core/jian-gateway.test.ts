@@ -24,6 +24,10 @@ describe('JianGateway lifecycle', () => {
         stop: async () => void events.push('http stop'),
       }),
       logger: asValue(logger),
+      performanceMonitor: asValue({
+        start: () => void events.push('performance start'),
+        stop: () => void events.push('performance stop'),
+      }),
       ensureLocalTenant: asValue({
         execute: async () => void events.push('ensure local tenant'),
       }),
@@ -34,7 +38,7 @@ describe('JianGateway lifecycle', () => {
 
     await gateway.start();
 
-    expect(events).toEqual(['migrate', 'ensure local tenant', 'http start']);
+    expect(events).toEqual(['migrate', 'ensure local tenant', 'http start', 'performance start']);
   });
 
   it('drains HTTP before closing the database and shares concurrent shutdown', async () => {
@@ -55,6 +59,10 @@ describe('JianGateway lifecycle', () => {
           events.push('http stopped');
         },
       },
+      performanceMonitor: {
+        start: () => {},
+        stop: () => void events.push('performance stop'),
+      },
       logger,
       ensureLocalTenant: { execute: async () => {} },
       tenancyMode: 'local',
@@ -67,6 +75,11 @@ describe('JianGateway lifecycle', () => {
     finishHttpShutdown();
     await Promise.all([firstStop, secondStop]);
 
-    expect(events).toEqual(['http stop started', 'http stopped', 'database close']);
+    expect(events).toEqual([
+      'http stop started',
+      'http stopped',
+      'performance stop',
+      'database close',
+    ]);
   });
 });

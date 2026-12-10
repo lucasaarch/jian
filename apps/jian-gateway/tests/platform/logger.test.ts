@@ -36,6 +36,7 @@ describe('JianLogger', () => {
       password: 'secret',
       databaseMode: 'external',
     });
+    logger.instance.info({ details: { value: 'kept', msg: 'Nested value' } });
     logger.flush();
 
     const output = await readFile(outputPath, 'utf8');
@@ -43,5 +44,20 @@ describe('JianLogger', () => {
     expect(output).toContain('external');
     expect(output).not.toContain('secret');
     expect(output).not.toContain('db.example');
+    const entries = output
+      .trim()
+      .split('\n')
+      .map((line) => JSON.parse(line));
+    expect(Object.keys(entries[0])).toEqual([
+      'level',
+      'time',
+      'msg',
+      'databaseUrl',
+      'password',
+      'databaseMode',
+    ]);
+    expect(entries[0].level).toBe('info');
+    expect(entries[0].time).toMatch(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}.\d{3}Z$/);
+    expect(entries[1]).toMatchObject({ details: { value: 'kept', msg: 'Nested value' } });
   });
 });

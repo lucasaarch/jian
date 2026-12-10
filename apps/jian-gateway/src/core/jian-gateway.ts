@@ -1,4 +1,9 @@
-import type { DatabaseConnection, JianHttpServer, Logger } from './ports/index.js';
+import type {
+  DatabaseConnection,
+  JianHttpServer,
+  Logger,
+  PerformanceMonitor,
+} from './ports/index.js';
 import type { EnsureLocalTenantUseCase } from './tenancy/ensure-local-tenant.js';
 
 export class JianGateway {
@@ -7,18 +12,21 @@ export class JianGateway {
   constructor({
     database,
     httpServer,
+    performanceMonitor,
     logger,
     ensureLocalTenant,
     tenancyMode,
   }: {
     database: DatabaseConnection;
     httpServer: JianHttpServer;
+    performanceMonitor: PerformanceMonitor;
     logger: Logger;
     ensureLocalTenant: EnsureLocalTenantUseCase;
     tenancyMode: 'local' | 'cloud';
   }) {
     this.database = database;
     this.httpServer = httpServer;
+    this.performanceMonitor = performanceMonitor;
     this.logger = logger;
     this.ensureLocalTenant = ensureLocalTenant;
     this.tenancyMode = tenancyMode;
@@ -26,6 +34,7 @@ export class JianGateway {
 
   private readonly database: DatabaseConnection;
   private readonly httpServer: JianHttpServer;
+  private readonly performanceMonitor: PerformanceMonitor;
   private readonly logger: Logger;
   private readonly ensureLocalTenant: EnsureLocalTenantUseCase;
   private readonly tenancyMode: 'local' | 'cloud';
@@ -36,6 +45,7 @@ export class JianGateway {
     this.logger.info('Database migrations are up to date');
     if (this.tenancyMode === 'local') await this.ensureLocalTenant.execute();
     await this.httpServer.start();
+    this.performanceMonitor.start();
     this.logger.info('Jian Gateway started');
   }
 
@@ -44,6 +54,7 @@ export class JianGateway {
       this.logger.info('Stopping Jian Gateway', { signal });
       this.shutdownPromise = this.httpServer
         .stop(signal)
+        .finally(() => this.performanceMonitor.stop())
         .finally(() => this.database.close())
         .then(() => this.logger.info('Jian Gateway stopped'));
     }

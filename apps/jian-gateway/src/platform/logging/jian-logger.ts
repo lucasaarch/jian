@@ -7,10 +7,78 @@ interface LoggerDependencies {
   destination?: string | DestinationStream;
 }
 
+function topLevelProperties(json: string): { key: string; value: string }[] | null {
+  const contentEnd = json.endsWith('\n') ? json.length - 1 : json.length;
+  if (json[0] !== '{' || json[contentEnd - 1] !== '}') return null;
+
+  const properties: { key: string; value: string }[] = [];
+  let position = 1;
+
+  while (position < contentEnd - 1) {
+    const propertyStart = position;
+    if (json[position] !== '"') return null;
+
+    position++;
+    let escaped = false;
+    while (position < contentEnd && (escaped || json[position] !== '"')) {
+      if (escaped) escaped = false;
+      else if (json[position] === '\\') escaped = true;
+      position++;
+    }
+    if (position >= contentEnd) return null;
+    const key = json.slice(propertyStart, position + 1);
+
+    position++;
+    while (json[position] === ' ') position++;
+    if (json[position] !== ':') return null;
+    position++;
+
+    let depth = 0;
+    let inString = false;
+    escaped = false;
+    while (position < contentEnd - 1) {
+      const character = json[position];
+      if (inString) {
+        if (escaped) escaped = false;
+        else if (character === '\\') escaped = true;
+        else if (character === '"') inString = false;
+      } else if (character === '"') inString = true;
+      else if (character === '{' || character === '[') depth++;
+      else if ((character === '}' || character === ']') && depth > 0) depth--;
+      else if (character === ',' && depth === 0) break;
+      position++;
+    }
+
+    properties.push({ key, value: json.slice(propertyStart, position) });
+    if (json[position] !== ',') break;
+    position++;
+  }
+
+  return properties;
+}
+
+function orderLogFields(json: string): string {
+  const properties = topLevelProperties(json);
+  if (!properties) return json;
+
+  const leadingKeys = ['"level"', '"time"', '"msg"'];
+  const ordered = leadingKeys.flatMap((key) => {
+    const index = properties.findIndex((property) => property.key === key);
+    return index === -1 ? [] : [properties.splice(index, 1)[0]?.value ?? ''];
+  });
+  const fields = [...ordered, ...properties.map((property) => property.value)].filter(Boolean);
+  const contentEnd = json.endsWith('\n') ? json.length - 1 : json.length;
+
+  return `{${fields.join(',')}}${json.slice(contentEnd)}`;
+}
+
 export function pinoOptions(config: JianGatewayConfig): pino.LoggerOptions {
   return {
     level: config.LOG_LEVEL,
-    base: { service: 'jian-gateway' },
+    messageKey: 'msg',
+    timestamp: pino.stdTimeFunctions.isoTime,
+    base: {},
+    formatters: { level: (label) => ({ level: label }) },
     redact: {
       paths: [
         'password',
@@ -26,6 +94,8 @@ export function pinoOptions(config: JianGatewayConfig): pino.LoggerOptions {
       ],
       censor: '[Redacted]',
     },
+    // Pino uses its own field order; keep operational timestamps and messages visible first.
+    hooks: { streamWrite: orderLogFields },
   };
 }
 

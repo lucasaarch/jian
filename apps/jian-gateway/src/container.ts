@@ -10,6 +10,7 @@ import { PostgresDatabase } from './platform/database/postgres-database.js';
 import { PostgresTenantRepository } from './platform/database/postgres-tenant-repository.js';
 import { JianHttpServer } from './platform/http/jian-http-server.js';
 import { JianLogger } from './platform/logging/jian-logger.js';
+import { JianPerformanceMonitor } from './platform/observability/jian-performance-monitor.js';
 import { JianTenantTokenCodec } from './platform/tenancy/jian-tenant-token-codec.js';
 
 export function createJianContainer(config: JianGatewayConfig) {
@@ -19,6 +20,7 @@ export function createJianContainer(config: JianGatewayConfig) {
     config: asValue(config),
     destination: asValue(undefined),
     logger: asClass(JianLogger).setLifetime(Lifetime.SINGLETON),
+    performanceMonitor: asClass(JianPerformanceMonitor).setLifetime(Lifetime.SINGLETON),
     database: asClass(PostgresDatabase).setLifetime(Lifetime.SINGLETON),
     tenantRepository: asClass(PostgresTenantRepository).setLifetime(Lifetime.SINGLETON),
     tenantTokenCodec: asClass(JianTenantTokenCodec).setLifetime(Lifetime.SINGLETON),
