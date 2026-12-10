@@ -4,6 +4,12 @@ import { DeleteAgent } from './core/agents/delete-agent.js';
 import { ReadAgents } from './core/agents/read-agents.js';
 import { UpdateAgent } from './core/agents/update-agent.js';
 import { JianGateway } from './core/jian-gateway.js';
+import { CompleteAgentChat } from './core/llm/complete-agent-chat.js';
+import { CompleteChat } from './core/llm/complete-chat.js';
+import { ListProviderModels } from './core/llm/list-provider-models.js';
+import { ReadLlmConversations } from './core/llm/read-llm-conversations.js';
+import { ReadLlmUsage } from './core/llm/read-llm-usage.js';
+import { StreamAgentTurn } from './core/llm/stream-agent-turn.js';
 import { CodexDeviceLogin } from './core/providers/codex-device-login.js';
 import { ConnectProvider } from './core/providers/connect-provider.js';
 import { ManageProviders } from './core/providers/manage-providers.js';
@@ -13,13 +19,16 @@ import { ResolveTenant } from './core/tenancy/resolve-tenant.js';
 import type { JianGatewayConfig } from './platform/config/config.js';
 import { PostgresAgentRepository } from './platform/database/postgres-agent-repository.js';
 import { PostgresDatabase } from './platform/database/postgres-database.js';
+import { PostgresLlmConversationRepository } from './platform/database/postgres-llm-conversation-repository.js';
 import { PostgresProviderRepository } from './platform/database/postgres-provider-repository.js';
 import { PostgresTenantRepository } from './platform/database/postgres-tenant-repository.js';
 import { AgentsController } from './platform/http/controllers/agents-controller.js';
 import { HealthController } from './platform/http/controllers/health-controller.js';
+import { LlmController } from './platform/http/controllers/llm-controller.js';
 import { ProvidersController } from './platform/http/controllers/providers-controller.js';
 import { TenantProvisioningController } from './platform/http/controllers/tenant-provisioning-controller.js';
 import { JianHttpServer } from './platform/http/jian-http-server.js';
+import { ProviderModelGatewayAdapter } from './platform/llm/provider-model-gateway.js';
 import { JianLogger } from './platform/logging/jian-logger.js';
 import { JianPerformanceMonitor } from './platform/observability/jian-performance-monitor.js';
 import { CodexDeviceAuthenticatorAdapter } from './platform/providers/codex-device-authenticator.js';
@@ -57,7 +66,18 @@ export function createJianContainer(config: JianGatewayConfig) {
     readAgents: asClass(ReadAgents).setLifetime(Lifetime.SINGLETON),
     updateAgent: asClass(UpdateAgent).setLifetime(Lifetime.SINGLETON),
     deleteAgent: asClass(DeleteAgent).setLifetime(Lifetime.SINGLETON),
+    providerModelGateway: asClass(ProviderModelGatewayAdapter).setLifetime(Lifetime.SINGLETON),
+    conversationRepository: asClass(PostgresLlmConversationRepository).setLifetime(
+      Lifetime.SINGLETON,
+    ),
+    completeChat: asClass(CompleteChat).setLifetime(Lifetime.SINGLETON),
+    completeAgentChat: asClass(CompleteAgentChat).setLifetime(Lifetime.SINGLETON),
+    listProviderModels: asClass(ListProviderModels).setLifetime(Lifetime.SINGLETON),
+    streamAgentTurn: asClass(StreamAgentTurn).setLifetime(Lifetime.SINGLETON),
+    readLlmConversations: asClass(ReadLlmConversations).setLifetime(Lifetime.SINGLETON),
+    readLlmUsage: asClass(ReadLlmUsage).setLifetime(Lifetime.SINGLETON),
     agentsController: asClass(AgentsController).setLifetime(Lifetime.SINGLETON),
+    llmController: asClass(LlmController).setLifetime(Lifetime.SINGLETON),
     healthController: asClass(HealthController).setLifetime(Lifetime.SINGLETON),
     tenantProvisioningController: asClass(TenantProvisioningController).setLifetime(
       Lifetime.SINGLETON,
@@ -66,10 +86,17 @@ export function createJianContainer(config: JianGatewayConfig) {
     controllers: asFunction(
       ({
         agentsController,
+        llmController,
         healthController,
         tenantProvisioningController,
         providersController,
-      }) => [healthController, agentsController, tenantProvisioningController, providersController],
+      }) => [
+        healthController,
+        agentsController,
+        tenantProvisioningController,
+        providersController,
+        llmController,
+      ],
     ).singleton(),
     httpServer: asClass(JianHttpServer).setLifetime(Lifetime.SINGLETON),
     jianGateway: asClass(JianGateway).setLifetime(Lifetime.SINGLETON),

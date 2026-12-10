@@ -34,6 +34,7 @@ export class JianHttpServer implements JianHttpServerPort {
       logger: pinoOptions(config),
       logController: new Fastify.LogController({ disableRequestLogging: true }),
       trustProxy: false,
+      bodyLimit: 30_000_000,
     });
     this.app.setValidatorCompiler(validatorCompiler);
     this.app.setSerializerCompiler(serializerCompiler);

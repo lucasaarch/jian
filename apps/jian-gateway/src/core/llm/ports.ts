@@ -1,0 +1,97 @@
+import type { ProviderKind } from '../providers/provider.js';
+
+export interface ChatMessage {
+  role: 'system' | 'user' | 'assistant' | 'tool';
+  content: string | ChatContentPart[];
+}
+
+export type ChatContentPart =
+  | { type: 'text'; text: string }
+  | { type: 'image'; data: string; mediaType: string }
+  | { type: 'file'; data: string; mediaType: string; filename?: string }
+  | { type: 'tool-call'; toolCallId: string; toolName: string; input: unknown }
+  | {
+      type: 'tool-result';
+      toolCallId: string;
+      toolName: string;
+      output: unknown;
+      isError?: boolean;
+    };
+
+export interface LlmToolSpec {
+  name: string;
+  description: string;
+  inputSchema: Record<string, unknown>;
+}
+
+export type LlmEvent =
+  | { type: 'conversation'; conversationId: string }
+  | { type: 'text-delta'; text: string }
+  | { type: 'reasoning-delta'; text: string }
+  | { type: 'tool-call'; toolCallId: string; toolName: string; input: unknown }
+  | { type: 'tool-result'; toolCallId: string; toolName: string; output: unknown }
+  | { type: 'usage'; usage: ChatUsage }
+  | { type: 'finish'; reason: string };
+
+export interface ChatUsage {
+  inputTokens: number | null;
+  outputTokens: number | null;
+  totalTokens: number | null;
+  cachedInputTokens: number | null;
+  costUsd: number | null;
+}
+
+export interface ModelSummary {
+  id: string;
+  displayName?: string;
+  contextWindow?: number;
+  maxOutputTokens?: number;
+  inputModalities?: string[];
+  outputModalities?: string[];
+  reasoningEfforts?: string[];
+  family?: string;
+  lifecycle?: string;
+  tools?: boolean;
+  price?: { inputPerMillion: number; outputPerMillion: number };
+}
+
+export interface ChatCompletion {
+  provider: ProviderKind;
+  modelId: string;
+  text: string;
+  finishReason: string;
+  toolCalls: Array<{ toolCallId: string; toolName: string; input: unknown }>;
+  usage: ChatUsage;
+}
+
+export interface ProviderModelGateway {
+  listModels(tenantId: string, provider: ProviderKind, accountId?: string): Promise<ModelSummary[]>;
+  complete(input: {
+    tenantId: string;
+    provider: ProviderKind;
+    accountId?: string;
+    modelId: string;
+    messages: ChatMessage[];
+    tools?: LlmToolSpec[];
+    maxOutputTokens?: number;
+    temperature?: number;
+  }): Promise<ChatCompletion>;
+  stream(input: {
+    tenantId: string;
+    provider: ProviderKind;
+    accountId?: string;
+    modelId: string;
+    messages: ChatMessage[];
+    tools?: LlmToolSpec[];
+    maxOutputTokens?: number;
+    temperature?: number;
+    abortSignal?: AbortSignal;
+  }): AsyncIterable<LlmEvent>;
+}
+
+export class ProviderAccountSelectionError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = 'ProviderAccountSelectionError';
+  }
+}
