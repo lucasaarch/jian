@@ -13,41 +13,69 @@ import {
   type StreamAgentChatData,
   type StreamConversationData,
 } from '@jian/protocol';
-import { ensureSuccess, gatewayClient, readJson } from './client';
+import { ensureSuccess, gatewayBaseUrl, gatewayClient, gatewayRequest, readJson } from './client';
 import { readLlmStream } from './llm-stream';
 
 export const llmApi = {
-  listModels: (query: ListLlmModelsData['query'], signal?: AbortSignal) =>
-    readJson(listLlmModels({ client: gatewayClient, query, signal })),
-  readUsage: (query: GetLlmUsageData['query'], signal?: AbortSignal) =>
-    readJson(getLlmUsage({ client: gatewayClient, query, signal })),
-  listConversations: (id: string, signal?: AbortSignal) =>
-    readJson(listConversations({ client: gatewayClient, path: { id }, signal })),
-  readConversation: (id: string, conversationId: string, before?: string, signal?: AbortSignal) =>
+  listModels: (gatewayId: string, query: ListLlmModelsData['query'], signal?: AbortSignal) =>
+    readJson(listLlmModels({ ...gatewayRequest(gatewayId, signal), query })),
+  readUsage: (gatewayId: string, query: GetLlmUsageData['query'], signal?: AbortSignal) =>
+    readJson(getLlmUsage({ ...gatewayRequest(gatewayId, signal), query })),
+  listConversations: (gatewayId: string, id: string, signal?: AbortSignal) =>
+    readJson(listConversations({ ...gatewayRequest(gatewayId, signal), path: { id } })),
+  readConversation: (
+    gatewayId: string,
+    id: string,
+    conversationId: string,
+    before?: string,
+    signal?: AbortSignal,
+  ) =>
     readJson(
       getConversation({
-        client: gatewayClient,
+        ...gatewayRequest(gatewayId, signal),
         path: { id, conversationId },
         query: { before },
-        signal,
       }),
     ),
-  async deleteConversation(id: string, conversationId: string) {
+  async deleteConversation(gatewayId: string, id: string, conversationId: string) {
     ensureSuccess(
-      await deleteConversation({ client: gatewayClient, path: { id, conversationId } }),
+      await deleteConversation({ ...gatewayRequest(gatewayId), path: { id, conversationId } }),
     );
   },
-  chat: (body: CompleteChatData['body'], signal?: AbortSignal) =>
-    readJson(completeChat({ client: gatewayClient, body, signal })),
-  agentChat: (id: string, body: CompleteAgentChatData['body'], signal?: AbortSignal) =>
-    readJson(completeAgentChat({ client: gatewayClient, path: { id }, body, signal })),
-  streamAgentChat: (id: string, body: StreamAgentChatData['body'], signal?: AbortSignal) =>
-    requestStream({ url: '/v1/llm/agents/{id}/chat/stream', path: { id }, body }, signal),
-  streamConversation: (id: string, body: StreamConversationData['body'], signal?: AbortSignal) =>
-    requestStream({ url: '/v1/llm/agents/{id}/conversations/stream', path: { id }, body }, signal),
+  chat: (gatewayId: string, body: CompleteChatData['body'], signal?: AbortSignal) =>
+    readJson(completeChat({ ...gatewayRequest(gatewayId, signal), body })),
+  agentChat: (
+    gatewayId: string,
+    id: string,
+    body: CompleteAgentChatData['body'],
+    signal?: AbortSignal,
+  ) => readJson(completeAgentChat({ ...gatewayRequest(gatewayId, signal), path: { id }, body })),
+  streamAgentChat: (
+    gatewayId: string,
+    id: string,
+    body: StreamAgentChatData['body'],
+    signal?: AbortSignal,
+  ) =>
+    requestStream(
+      gatewayId,
+      { url: '/v1/llm/agents/{id}/chat/stream', path: { id }, body },
+      signal,
+    ),
+  streamConversation: (
+    gatewayId: string,
+    id: string,
+    body: StreamConversationData['body'],
+    signal?: AbortSignal,
+  ) =>
+    requestStream(
+      gatewayId,
+      { url: '/v1/llm/agents/{id}/conversations/stream', path: { id }, body },
+      signal,
+    ),
 };
 
 function requestStream(
+  gatewayId: string,
   request: StreamAgentChatData | StreamConversationData,
   signal?: AbortSignal,
 ) {
@@ -55,6 +83,7 @@ function requestStream(
   return readLlmStream(() =>
     gatewayClient.post({
       ...request,
+      baseUrl: gatewayBaseUrl(gatewayId),
       signal,
       parseAs: 'stream',
       headers: { accept: 'text/event-stream', 'content-type': 'application/json' },

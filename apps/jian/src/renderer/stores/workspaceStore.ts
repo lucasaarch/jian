@@ -1,26 +1,50 @@
 import { create } from 'zustand';
 
-interface WorkspaceState {
-  agentId: string | null;
+interface AgentSelection {
+  gatewayId: string;
+  agentId: string;
+}
+
+interface WorkspaceSelection extends AgentSelection {
   conversationId: string | null;
-  selectAgent: (agentId: string | null) => void;
-  selectConversation: (agentId: string, conversationId: string | null) => void;
-  clearDeletedAgent: (agentId: string) => void;
-  clearDeletedConversation: (agentId: string, conversationId: string) => void;
+}
+
+interface WorkspaceState {
+  selection: WorkspaceSelection | null;
+  selectAgent: (agent: AgentSelection | null) => void;
+  selectConversation: (conversation: WorkspaceSelection) => void;
+  clearDeletedAgent: (gatewayId: string, agentId: string) => void;
+  clearDeletedConversation: (gatewayId: string, agentId: string, conversationId: string) => void;
+  clearDisconnectedGateway: (gatewayId: string) => void;
 }
 
 export const useWorkspaceStore = create<WorkspaceState>()((set) => ({
-  agentId: null,
-  conversationId: null,
-  selectAgent: (agentId) =>
-    set((state) => (state.agentId === agentId ? state : { agentId, conversationId: null })),
-  selectConversation: (agentId, conversationId) => set({ agentId, conversationId }),
-  clearDeletedAgent: (agentId) =>
-    set((state) => (state.agentId === agentId ? { agentId: null, conversationId: null } : state)),
-  clearDeletedConversation: (agentId, conversationId) =>
+  selection: null,
+  selectAgent: (agent) =>
+    set((state) => {
+      if (
+        agent?.gatewayId === state.selection?.gatewayId &&
+        agent?.agentId === state.selection?.agentId
+      ) {
+        return state;
+      }
+      return { selection: agent ? { ...agent, conversationId: null } : null };
+    }),
+  selectConversation: (selection) => set({ selection }),
+  clearDeletedAgent: (gatewayId, agentId) =>
     set((state) =>
-      state.agentId === agentId && state.conversationId === conversationId
-        ? { conversationId: null }
+      state.selection?.gatewayId === gatewayId && state.selection.agentId === agentId
+        ? { selection: null }
         : state,
     ),
+  clearDeletedConversation: (gatewayId, agentId, conversationId) =>
+    set((state) =>
+      state.selection?.gatewayId === gatewayId &&
+      state.selection.agentId === agentId &&
+      state.selection.conversationId === conversationId
+        ? { selection: { ...state.selection, conversationId: null } }
+        : state,
+    ),
+  clearDisconnectedGateway: (gatewayId) =>
+    set((state) => (state.selection?.gatewayId === gatewayId ? { selection: null } : state)),
 }));

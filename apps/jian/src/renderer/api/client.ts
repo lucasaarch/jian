@@ -3,7 +3,20 @@ import { APP_URL } from '../../shared/desktop';
 import { GatewayHttpError } from './errors';
 
 // The Electron protocol adds the local gateway token in the main process.
-export const gatewayClient = createClient({ baseUrl: APP_URL, redirect: 'error' });
+export const gatewayClient = createClient({ redirect: 'error' });
+
+export function gatewayBaseUrl(gatewayId: string) {
+  return `${APP_URL}/gateways/${encodeURIComponent(gatewayId)}`;
+}
+
+export function gatewayRequest(gatewayId: string, signal?: AbortSignal) {
+  const timeout = AbortSignal.timeout(15_000);
+  return {
+    client: gatewayClient,
+    baseUrl: gatewayBaseUrl(gatewayId),
+    signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
+  };
+}
 
 interface GatewayResult<T> {
   response?: Response;

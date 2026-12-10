@@ -1,0 +1,87 @@
+import type { QueryClient } from '@tanstack/react-query';
+import type { DesktopBridge, GatewayConnection } from '../../../shared/desktop';
+import { removeAgentConversations, removeConversation } from '../../queries/conversations';
+import { gatewayKey } from '../../queries/gateway';
+import { useGatewaysStore } from '../../stores/gatewaysStore';
+import { useWorkspaceStore } from '../../stores/workspaceStore';
+import { createRefreshQueue, gatewayResources } from './catalog';
+import { followGateway } from './feed';
+
+export function startGatewaySync(bridge: DesktopBridge, client: QueryClient): () => void {
+  const feeds = new Map<string, AbortController>();
+  const store = useGatewaysStore.getState();
+  const refresh = createRefreshQueue(client, (id) => feeds.get(id)?.signal);
+  let disposed = false;
+  let receivedChange = false;
+
+  const unsubscribeConnections = bridge.onGatewaysChange((connections) => {
+    receivedChange = true;
+    reconcile(connections);
+  });
+
+  void bridge
+    .listGateways()
+    .then((connections) => {
+      if (!receivedChange) reconcile(connections);
+    })
+    .catch(() => {});
+
+  function reconcile(connections: GatewayConnection[]) {
+    if (disposed) return;
+    const ids = new Set(connections.map(({ id }) => id));
+    store.setConnections(connections);
+
+    for (const [id, feed] of feeds) {
+      if (ids.has(id)) continue;
+      feed.abort();
+      feeds.delete(id);
+      refresh.drop(id);
+      client.removeQueries({ queryKey: gatewayKey(id) });
+      useWorkspaceStore.getState().clearDisconnectedGateway(id);
+    }
+
+    for (const { id } of connections) {
+      if (feeds.has(id)) continue;
+      const feed = new AbortController();
+      feeds.set(id, feed);
+
+      void followGateway({
+        id,
+        signal: feed.signal,
+        setStatus(status) {
+          if (feed.signal.aborted) return;
+          store.setStatus(id, status);
+        },
+        onEvent(event) {
+          if (event.type !== 'change') {
+            refresh.schedule(id, gatewayResources);
+            return;
+          }
+
+          if (event.action === 'deleted' && event.id) {
+            if (event.resource === 'agents') {
+              useWorkspaceStore.getState().clearDeletedAgent(id, event.id);
+              removeAgentConversations(client, id, event.id);
+            }
+            if (event.resource === 'conversations' && event.agentId) {
+              removeConversation(client, id, event.agentId, event.id);
+            }
+          }
+
+          refresh.schedule(id, [event.resource]);
+        },
+      });
+    }
+  }
+
+  return () => {
+    disposed = true;
+    unsubscribeConnections();
+    refresh.dispose();
+    for (const [id, feed] of feeds) {
+      feed.abort();
+      void client.cancelQueries({ queryKey: gatewayKey(id) });
+    }
+    feeds.clear();
+  };
+}

@@ -4,13 +4,27 @@ import { AppScreen } from './components/AppScreen';
 import { StartupScreen } from './components/StartupScreen';
 import { Toolbar } from './components/Toolbar';
 import { useGatewayConnection } from './hooks/useGatewayConnection';
+import { useGatewaySync } from './hooks/useGatewaySync';
 import { useStartupTransition } from './hooks/useStartupTransition';
 import { useTheme } from './hooks/useTheme';
+import { useGatewaysStore } from './stores/gatewaysStore';
 
 export function App({ bridge }: { bridge: DesktopBridge }) {
   useTheme();
   const { gatewayState, retry } = useGatewayConnection(bridge);
-  const showMain = useStartupTransition(gatewayState);
+  useGatewaySync(bridge);
+  const remoteConnected = useGatewaysStore(({ gateways }) => {
+    for (const gateway of gateways.values()) {
+      if (
+        gateway.connection.kind === 'remote' &&
+        (gateway.status === 'connected' || gateway.status === 'unsupported')
+      )
+        return true;
+    }
+    return false;
+  });
+  const startupState = remoteConnected ? 'connected' : gatewayState;
+  const showMain = useStartupTransition(startupState);
 
   return (
     <div className="relative flex h-dvh flex-col overflow-hidden bg-canvas text-ink">
@@ -22,7 +36,7 @@ export function App({ bridge }: { bridge: DesktopBridge }) {
             </AppScreen>
           ) : (
             <AppScreen key="startup" centered>
-              <StartupScreen gatewayState={gatewayState} onRetry={retry} />
+              <StartupScreen gatewayState={startupState} onRetry={retry} />
             </AppScreen>
           )}
         </AnimatePresence>

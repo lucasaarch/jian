@@ -25,13 +25,16 @@ opens the compiled renderer.
 - `src/main/main-window.ts` owns window dimensions, icons, title bar,
   and the sandboxed preload. It loads the renderer at `jian://app`.
 - `src/main/desktop-ipc.ts` checks calls from the main window's top-level
-  frame, exposes gateway status and restart, and dispatches external links.
-  Update `src/shared/desktop.ts` and `src/preload/index.ts` when adding a
-  capability to the renderer bridge.
+  frame, exposes connection management and local gateway restart, and
+  dispatches external links. The bridge lists gateway metadata and keeps
+  saved tokens in the main process.
 - `src/main/protocol.ts` registers the scheme privileges before Electron is
-  ready. Its handler serves renderer assets and proxies allowed gateway
-  routes. The proxy adds the access token in the main process and streams SSE
-  responses through to the renderer.
+  ready. Renderer API requests use `jian://app/gateways/{gatewayId}`.
+  The proxy adds the corresponding bearer token and streams SSE responses.
+- `src/main/gateway-registry.ts` registers the local gateway alongside
+  remote connections. The registry stores remote origins and OS-encrypted
+  tokens in the Electron profile. Remote connections use HTTPS, with HTTP
+  available for loopback development.
 
 `LocalGateway` uses `utilityProcess.fork()`
 to run `apps/jian-gateway/dist/src/main.js` in development and
@@ -43,9 +46,9 @@ master key is supplied to the process.
 
 ## Renderer
 
-The renderer shows the startup screen while the local gateway connects,
-then transitions to the empty main screen. It uses the same theme tokens
-and React Query defaults as the Core Rust app. The Zustand theme store
+The renderer shows the startup screen until a gateway is usable, then
+transitions to the empty main screen. It uses the Core Rust theme tokens.
+The Zustand theme store
 persists the user's choice and follows the operating system in system mode.
 Vite uses React Refresh in development and compiles the Tailwind stylesheet.
 
@@ -60,25 +63,32 @@ including the SSE event union. After a controller schema change, run
 
 ### Gateway data and client state
 
-- `src/renderer/api` contains the typed HTTP operations. Use its
-  `GatewayHttpError` status for API error handling. The renderer calls
-  `jian://app`, and the Electron protocol adds the local access token.
+- `src/renderer/api` scopes each typed HTTP operation to a gateway ID.
+  Use `GatewayHttpError` for HTTP status handling.
 - `src/renderer/queries` owns cache keys, query and mutation options, and
-  related invalidation. Use options such as `agentsQuery()` with `useQuery`
-  and `createAgentMutation()` with `useMutation`. Nullable IDs disable
-  queries until the relevant selection exists.
-- Use `connectProvider(queryClient, input)` and
-  `reconnectProvider(queryClient, id, input)` for credential writes.
-  These commands refresh accounts and model lists while keeping credentials
-  out of the mutation cache. Start Codex login with `providersApi.startCodexLogin`,
-  open the returned `verificationUrl` through the desktop bridge, and pass
-  the login ID to `useCodexLoginStatus` while the sign-in UI is open.
-- Use `useConversationTurn` for saved turns. It delivers typed stream events
-  as they arrive and aborts the request on cancellation or unmount.
-  The hook invalidates history and usage after a turn that reached a conversation.
-- Use scalar Zustand selectors for theme, workspace selection and active turns.
-  Server data stays in React Query. The activity store tracks identifiers for
-  in-flight turns and discards each record when the request ends.
+  related invalidation. Use options such as `agentsQuery(gatewayId)` with
+  `useQuery` and `createAgentMutation(gatewayId)` with `useMutation`.
+- Connect or reconnect providers through the commands in
+  `src/renderer/queries/providers.ts` to keep credentials out of the
+  mutation cache. Start Codex login with `providersApi.startCodexLogin` and
+  open the returned `verificationUrl` through the desktop bridge.
+- `src/renderer/lib/gateway-sync` starts one live change feed per registered
+  gateway. It batches invalidations, refreshes up to three gateways at once,
+  and resumes each feed using its own in-memory cursor. A new session takes
+  a fresh snapshot. Removing a connection cancels its feed and clears its
+  cache, snapshot, and selection.
+- The preload request is `GET /v1/catalog`. The gateway returns up to 200
+  lightweight agent summaries and 200 provider summaries per connection,
+  plus totals. Zustand keeps the last snapshot and connection status
+  during a network interruption. React Query fetches full records,
+  conversations, messages, models, and usage on demand. Inactive message
+  pages expire after one minute.
+- Use `useConversationTurn` for saved turns and `useIsTurnActive` for
+  activity scoped by gateway and conversation. Turn streams deliver typed
+  events and abort on cancellation or unmount.
+
+Run the connection, proxy, and catalog synchronization tests with
+`pnpm --filter @jian/app test:sync`.
 
 ## Storybook
 

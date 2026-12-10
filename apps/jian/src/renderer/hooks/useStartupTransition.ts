@@ -10,17 +10,15 @@ export function useStartupTransition(gatewayState: GatewayConnectionState) {
   const [showMain, setShowMain] = useState(false);
 
   useEffect(() => {
-    if (gatewayState !== 'connected') {
-      setShowMain(false);
-      return;
-    }
+    // After startup, the main screen can keep displaying snapshots during an outage.
+    if (showMain || gatewayState !== 'connected') return;
 
     const timer = window.setTimeout(
       () => setShowMain(true),
       reducedMotion ? 120 : CONNECTED_DISPLAY_MS,
     );
     return () => window.clearTimeout(timer);
-  }, [gatewayState, reducedMotion]);
+  }, [gatewayState, reducedMotion, showMain]);
 
-  return gatewayState === 'connected' && showMain;
+  return showMain;
 }

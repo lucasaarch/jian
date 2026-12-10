@@ -5,60 +5,67 @@ import type {
 } from '@jian/protocol';
 import { mutationOptions, type QueryClient, queryOptions } from '@tanstack/react-query';
 import { providersApi } from '../api/providers';
+import { gatewayKey } from './gateway';
 import { invalidateModels } from './llm';
 
-const providersKey = ['providers', 'accounts'] as const;
+export const providersKey = (gatewayId: string) => [...gatewayKey(gatewayId), 'providers'] as const;
 
-export function providersQuery() {
+export function providersQuery(gatewayId: string) {
   return queryOptions({
-    queryKey: providersKey,
-    queryFn: ({ signal }) => providersApi.list(signal),
+    queryKey: [...providersKey(gatewayId), 'accounts'] as const,
+    queryFn: ({ signal }) => providersApi.list(gatewayId, signal),
+    gcTime: 60_000,
   });
 }
 
-export function refreshProviderAccounts(client: QueryClient) {
+export function refreshProviderAccounts(client: QueryClient, gatewayId: string) {
   return Promise.all([
-    client.invalidateQueries({ queryKey: providersKey }),
-    invalidateModels(client),
+    client.invalidateQueries({ queryKey: providersKey(gatewayId) }),
+    invalidateModels(client, gatewayId),
   ]);
 }
 
 // Credentials go straight to the HTTP client so mutation variables cannot retain them.
-export async function connectProvider(client: QueryClient, input: ConnectProviderData['body']) {
-  const account = await providersApi.connect(input);
-  await refreshProviderAccounts(client);
+export async function connectProvider(
+  client: QueryClient,
+  gatewayId: string,
+  input: ConnectProviderData['body'],
+) {
+  const account = await providersApi.connect(gatewayId, input);
+  await refreshProviderAccounts(client, gatewayId);
   return account;
 }
 
 export async function reconnectProvider(
   client: QueryClient,
+  gatewayId: string,
   id: string,
   input: ReconnectProviderData['body'],
 ) {
-  const account = await providersApi.reconnect(id, input);
-  await refreshProviderAccounts(client);
+  const account = await providersApi.reconnect(gatewayId, id, input);
+  await refreshProviderAccounts(client, gatewayId);
   return account;
 }
 
-export function updateProviderMutation() {
+export function updateProviderMutation(gatewayId: string) {
   return mutationOptions({
     mutationFn: ({ id, changes }: { id: string; changes: UpdateProviderData['body'] }) =>
-      providersApi.update(id, changes),
+      providersApi.update(gatewayId, id, changes),
     onSuccess: (_account, _input, _onMutate, { client }) =>
-      client.invalidateQueries({ queryKey: providersKey }),
+      client.invalidateQueries({ queryKey: providersKey(gatewayId) }),
   });
 }
 
-export function activateProviderMutation() {
+export function activateProviderMutation(gatewayId: string) {
   return mutationOptions({
-    mutationFn: providersApi.activate,
-    onSuccess: (_account, _id, _onMutate, { client }) => refreshProviderAccounts(client),
+    mutationFn: (id: string) => providersApi.activate(gatewayId, id),
+    onSuccess: (_account, _id, _onMutate, { client }) => refreshProviderAccounts(client, gatewayId),
   });
 }
 
-export function revokeProviderMutation() {
+export function revokeProviderMutation(gatewayId: string) {
   return mutationOptions({
-    mutationFn: providersApi.revoke,
-    onSuccess: (_result, _id, _onMutate, { client }) => refreshProviderAccounts(client),
+    mutationFn: (id: string) => providersApi.revoke(gatewayId, id),
+    onSuccess: (_result, _id, _onMutate, { client }) => refreshProviderAccounts(client, gatewayId),
   });
 }

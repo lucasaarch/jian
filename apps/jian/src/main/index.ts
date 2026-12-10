@@ -1,6 +1,7 @@
 import { join, resolve } from 'node:path';
-import { app, type BrowserWindow, type Event } from 'electron';
-import { registerDesktopIpc, sendGatewayState } from './desktop-ipc';
+import { app, type BrowserWindow, type Event, safeStorage } from 'electron';
+import { registerDesktopIpc, sendGatewayState, sendGateways } from './desktop-ipc';
+import { GatewayRegistry } from './gateway-registry';
 import { LocalGateway } from './local-gateway';
 import { createMainWindow } from './main-window';
 import { registerAppProtocol, registerAppScheme } from './protocol';
@@ -21,12 +22,29 @@ async function startApp(): Promise<void> {
   let quitting = false;
   let restarting: Promise<void> | undefined;
   const gateway = new LocalGateway((state) => sendGatewayState(mainWindow, state));
+  const gateways = new GatewayRegistry(
+    gateway,
+    join(app.getPath('userData'), 'gateways.json'),
+    {
+      async available() {
+        if (!(await safeStorage.isAsyncEncryptionAvailable())) return false;
+        if (process.platform !== 'linux') return true;
+        const backend = safeStorage.getSelectedStorageBackend();
+        // The Linux basic backend uses a fixed password instead of a credential store.
+        return backend !== 'basic_text' && backend !== 'unknown';
+      },
+      encrypt: (token) => safeStorage.encryptStringAsync(token),
+      decrypt: (sealed) => safeStorage.decryptStringAsync(sealed),
+    },
+    (connections) => sendGateways(mainWindow, connections),
+  );
 
-  registerAppProtocol(gateway, join(import.meta.dirname, '../renderer'));
+  registerAppProtocol(gateways, join(import.meta.dirname, '../renderer'));
   registerDesktopIpc({
     getWindow: () => mainWindow,
     getGatewayState: () => gateway.state,
     restartGateway,
+    gateways,
   });
 
   app.on('activate', openMainWindow);

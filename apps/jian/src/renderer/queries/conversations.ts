@@ -1,61 +1,90 @@
 import { mutationOptions, type QueryClient, queryOptions, skipToken } from '@tanstack/react-query';
 import { llmApi } from '../api/llm';
 import { useWorkspaceStore } from '../stores/workspaceStore';
+import { gatewayKey } from './gateway';
 import { invalidateUsage } from './llm';
 
+export const conversationsKey = (gatewayId: string) =>
+  [...gatewayKey(gatewayId), 'conversations'] as const;
+
 const conversationKeys = {
-  agent: (agentId: string | null) => ['llm', 'conversations', agentId] as const,
-  list: (agentId: string | null) => [...conversationKeys.agent(agentId), 'list'] as const,
-  messages: (agentId: string | null, conversationId: string | null) =>
-    [...conversationKeys.agent(agentId), 'messages', conversationId] as const,
+  agent: (gatewayId: string, agentId: string | null) =>
+    [...conversationsKey(gatewayId), agentId] as const,
+  list: (gatewayId: string, agentId: string | null) =>
+    [...conversationKeys.agent(gatewayId, agentId), 'list'] as const,
+  messages: (gatewayId: string, agentId: string | null, conversationId: string | null) =>
+    [...conversationKeys.agent(gatewayId, agentId), 'messages', conversationId] as const,
 };
 
-export function conversationsQuery(agentId: string | null) {
+export function conversationsQuery(gatewayId: string, agentId: string | null) {
   return queryOptions({
-    queryKey: conversationKeys.list(agentId),
-    queryFn: agentId ? ({ signal }) => llmApi.listConversations(agentId, signal) : skipToken,
+    queryKey: conversationKeys.list(gatewayId, agentId),
+    queryFn: agentId
+      ? ({ signal }) => llmApi.listConversations(gatewayId, agentId, signal)
+      : skipToken,
   });
 }
 
 export function conversationMessagesQuery(
+  gatewayId: string,
   agentId: string | null,
   conversationId: string | null,
   before?: string,
 ) {
   return queryOptions({
-    queryKey: [...conversationKeys.messages(agentId, conversationId), before ?? null] as const,
+    queryKey: [
+      ...conversationKeys.messages(gatewayId, agentId, conversationId),
+      before ?? null,
+    ] as const,
     queryFn:
       agentId && conversationId
-        ? ({ signal }) => llmApi.readConversation(agentId, conversationId, before, signal)
+        ? ({ signal }) =>
+            llmApi.readConversation(gatewayId, agentId, conversationId, before, signal)
         : skipToken,
     // History pages can reach the gateway's byte limit, so release unused pages quickly.
     gcTime: 60_000,
   });
 }
 
-export function deleteConversationMutation() {
+export function deleteConversationMutation(gatewayId: string) {
   return mutationOptions({
     mutationFn: ({ agentId, conversationId }: { agentId: string; conversationId: string }) =>
-      llmApi.deleteConversation(agentId, conversationId),
+      llmApi.deleteConversation(gatewayId, agentId, conversationId),
     onSuccess: (_, { agentId, conversationId }, _onMutate, { client }) => {
-      useWorkspaceStore.getState().clearDeletedConversation(agentId, conversationId);
-      client.removeQueries({ queryKey: conversationKeys.messages(agentId, conversationId) });
+      removeConversation(client, gatewayId, agentId, conversationId);
       return Promise.all([
-        client.invalidateQueries({ queryKey: conversationKeys.list(agentId) }),
-        invalidateUsage(client),
+        client.invalidateQueries({ queryKey: conversationKeys.list(gatewayId, agentId) }),
+        invalidateUsage(client, gatewayId),
       ]);
     },
   });
 }
 
-export function removeAgentConversations(client: QueryClient, agentId: string) {
-  client.removeQueries({ queryKey: conversationKeys.agent(agentId) });
+export function removeConversation(
+  client: QueryClient,
+  gatewayId: string,
+  agentId: string,
+  conversationId: string,
+) {
+  useWorkspaceStore.getState().clearDeletedConversation(gatewayId, agentId, conversationId);
+  client.removeQueries({ queryKey: conversationKeys.messages(gatewayId, agentId, conversationId) });
 }
 
-export function refreshConversation(client: QueryClient, agentId: string, conversationId: string) {
+export function removeAgentConversations(client: QueryClient, gatewayId: string, agentId: string) {
+  client.removeQueries({ queryKey: conversationKeys.agent(gatewayId, agentId) });
+}
+
+export function refreshConversation(
+  client: QueryClient,
+  gatewayId: string,
+  agentId: string,
+  conversationId: string,
+) {
   return Promise.all([
-    client.invalidateQueries({ queryKey: conversationKeys.list(agentId) }),
-    client.invalidateQueries({ queryKey: conversationKeys.messages(agentId, conversationId) }),
-    invalidateUsage(client),
+    client.invalidateQueries({ queryKey: conversationKeys.list(gatewayId, agentId) }),
+    client.invalidateQueries({
+      queryKey: conversationKeys.messages(gatewayId, agentId, conversationId),
+    }),
+    invalidateUsage(client, gatewayId),
   ]);
 }

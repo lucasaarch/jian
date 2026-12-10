@@ -12,6 +12,7 @@ export function useConversationTurn() {
   useEffect(() => () => active.current?.abort(), []);
 
   async function send(
+    gatewayId: string,
     agentId: string,
     input: StreamConversationData['body'],
     onEvent: (event: LlmStreamEvent) => void,
@@ -19,14 +20,19 @@ export function useConversationTurn() {
     if (active.current) throw new Error('Wait for the current turn to finish.');
 
     const activity = useTurnActivityStore.getState();
-    const key = activity.begin(agentId, input.conversationId ?? null);
+    const key = activity.begin(gatewayId, agentId, input.conversationId ?? null);
     if (!key) throw new Error('A turn is already running for this conversation.');
 
     const abort = new AbortController();
     active.current = abort;
     let conversationId: string | undefined;
     try {
-      for await (const event of llmApi.streamConversation(agentId, input, abort.signal)) {
+      for await (const event of llmApi.streamConversation(
+        gatewayId,
+        agentId,
+        input,
+        abort.signal,
+      )) {
         abort.signal.throwIfAborted();
         if (event.type === 'conversation') {
           conversationId = event.conversationId;
@@ -38,7 +44,7 @@ export function useConversationTurn() {
     } finally {
       active.current = null;
       activity.end(key);
-      if (conversationId) void refreshConversation(client, agentId, conversationId);
+      if (conversationId) void refreshConversation(client, gatewayId, agentId, conversationId);
     }
 
     return conversationId;

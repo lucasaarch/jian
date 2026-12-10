@@ -1,6 +1,6 @@
 import type { LlmStreamEvent } from '@jian/protocol';
-import { type EventSourceMessage, EventSourceParserStream } from 'eventsource-parser/stream';
-import { ensureSuccess } from './client';
+import type { EventSourceMessage } from 'eventsource-parser/stream';
+import { readSseFrames } from './sse';
 
 const eventTypes = {
   conversation: true,
@@ -30,28 +30,10 @@ function parseEvent(frame: EventSourceMessage): LlmStreamEvent {
 export async function* readLlmStream(
   request: () => Promise<{ response?: Response; error?: unknown }>,
 ): AsyncGenerator<LlmStreamEvent> {
-  const { body, headers } = ensureSuccess(await request());
-  if (!body || headers.get('content-type')?.split(';', 1)[0] !== 'text/event-stream') {
-    await body?.cancel().catch(() => {});
-    throw new Error('The gateway did not return an event stream.');
+  for await (const frame of readSseFrames(request, { maxBufferSize: 32 * 1024 * 1024 })) {
+    const event = parseEvent(frame);
+    yield event;
+    if (event.type === 'finish' || event.type === 'error') return;
   }
-
-  const reader = body
-    .pipeThrough(new TextDecoderStream())
-    .pipeThrough(new EventSourceParserStream({ maxBufferSize: 32 * 1024 * 1024 }))
-    .getReader();
-  try {
-    while (true) {
-      const frame = await reader.read();
-      if (frame.done) throw new Error('The gateway closed the stream before the turn finished.');
-
-      const event = parseEvent(frame.value);
-      yield event;
-      if (event.type === 'finish' || event.type === 'error') return;
-    }
-  } finally {
-    // Cancelling also covers consumers that stop reading before a terminal event.
-    await reader.cancel().catch(() => {});
-    reader.releaseLock();
-  }
+  throw new Error('The gateway closed the stream before the turn finished.');
 }

@@ -1,27 +1,28 @@
 import { create } from 'zustand';
 
 interface ActiveTurn {
+  gatewayId: string;
   agentId: string;
   conversationId: string | null;
 }
 
 interface TurnActivityState {
   active: ReadonlyMap<string, ActiveTurn>;
-  begin: (agentId: string, conversationId: string | null) => string | null;
+  begin: (gatewayId: string, agentId: string, conversationId: string | null) => string | null;
   attachConversation: (key: string, conversationId: string) => void;
   end: (key: string) => void;
 }
 
 export const useTurnActivityStore = create<TurnActivityState>()((set, get) => ({
   active: new Map(),
-  begin(agentId, conversationId) {
-    const key = `${agentId}:${conversationId ?? 'new'}`;
+  begin(gatewayId, agentId, conversationId) {
+    const key = `${gatewayId}:${agentId}:${conversationId ?? 'new'}`;
     const { active } = get();
     // A newly created conversation also has its original key until the stream ends.
-    if (active.has(key) || hasActiveTurn(active, agentId, conversationId)) {
+    if (active.has(key) || hasActiveTurn(active, gatewayId, agentId, conversationId)) {
       return null;
     }
-    set({ active: new Map(active).set(key, { agentId, conversationId }) });
+    set({ active: new Map(active).set(key, { gatewayId, agentId, conversationId }) });
     return key;
   },
   attachConversation(key, conversationId) {
@@ -39,17 +40,27 @@ export const useTurnActivityStore = create<TurnActivityState>()((set, get) => ({
 
 function hasActiveTurn(
   active: ReadonlyMap<string, ActiveTurn>,
+  gatewayId: string,
   agentId: string,
   conversationId: string | null,
 ): boolean {
   for (const turn of active.values()) {
-    if (turn.agentId === agentId && turn.conversationId === conversationId) return true;
+    if (
+      turn.gatewayId === gatewayId &&
+      turn.agentId === agentId &&
+      turn.conversationId === conversationId
+    )
+      return true;
   }
   return false;
 }
 
-export function useIsTurnActive(agentId: string | null, conversationId: string | null): boolean {
+export function useIsTurnActive(
+  gatewayId: string,
+  agentId: string | null,
+  conversationId: string | null,
+): boolean {
   return useTurnActivityStore(
-    ({ active }) => agentId !== null && hasActiveTurn(active, agentId, conversationId),
+    ({ active }) => agentId !== null && hasActiveTurn(active, gatewayId, agentId, conversationId),
   );
 }

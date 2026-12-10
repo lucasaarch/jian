@@ -1,5 +1,5 @@
 import { contextBridge, ipcRenderer } from 'electron';
-import type { DesktopBridge, GatewayState } from '../shared/desktop';
+import type { DesktopBridge, GatewayConnection, GatewayState } from '../shared/desktop';
 
 const bridge: DesktopBridge = {
   gatewayState: () => ipcRenderer.invoke('gateway:state'),
@@ -12,6 +12,17 @@ const bridge: DesktopBridge = {
     };
   },
   restartGateway: () => ipcRenderer.invoke('gateway:restart'),
+  listGateways: () => ipcRenderer.invoke('gateways:list'),
+  connectGateway: (input) => ipcRenderer.invoke('gateways:connect', input),
+  disconnectGateway: (id) => ipcRenderer.invoke('gateways:disconnect', id),
+  onGatewaysChange: (listener) => {
+    const onChange = (_event: Electron.IpcRendererEvent, connections: GatewayConnection[]) =>
+      listener(connections);
+    ipcRenderer.on('gateways:changed', onChange);
+    return () => {
+      ipcRenderer.removeListener('gateways:changed', onChange);
+    };
+  },
   openLink: (url) => ipcRenderer.invoke('desktop:open-link', url),
 };
 

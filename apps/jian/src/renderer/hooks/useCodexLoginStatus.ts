@@ -2,13 +2,16 @@ import { skipToken, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect } from 'react';
 import { GatewayHttpError } from '../api/errors';
 import { providersApi } from '../api/providers';
+import { gatewayKey } from '../queries/gateway';
 import { refreshProviderAccounts } from '../queries/providers';
 
-export function useCodexLoginStatus(loginId: string | null) {
+export function useCodexLoginStatus(gatewayId: string, loginId: string | null) {
   const client = useQueryClient();
   const query = useQuery({
-    queryKey: ['providers', 'codex-login', loginId] as const,
-    queryFn: loginId ? ({ signal }) => providersApi.readCodexLogin(loginId, signal) : skipToken,
+    queryKey: [...gatewayKey(gatewayId), 'providers', 'codex-login', loginId] as const,
+    queryFn: loginId
+      ? ({ signal }) => providersApi.readCodexLogin(gatewayId, loginId, signal)
+      : skipToken,
     gcTime: 0,
     refetchInterval: ({ state }) => {
       if (state.data?.status !== 'pending') return false;
@@ -20,8 +23,9 @@ export function useCodexLoginStatus(loginId: string | null) {
   });
 
   useEffect(() => {
-    if (loginId && query.data?.status === 'connected') void refreshProviderAccounts(client);
-  }, [client, loginId, query.data?.status]);
+    if (loginId && query.data?.status === 'connected')
+      void refreshProviderAccounts(client, gatewayId);
+  }, [client, gatewayId, loginId, query.data?.status]);
 
   return query;
 }

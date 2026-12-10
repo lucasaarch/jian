@@ -12,22 +12,24 @@ import {
   type UpdateProviderData,
   updateProvider,
 } from '@jian/protocol';
-import { ensureSuccess, gatewayClient, readJson } from './client';
+import { ensureSuccess, gatewayRequest, readJson } from './client';
 
 export const providersApi = {
-  list: (signal?: AbortSignal) => readJson(listProviders({ client: gatewayClient, signal })),
-  connect: (body: ConnectProviderData['body']) =>
-    readJson(connectProvider({ client: gatewayClient, body })),
-  reconnect: (id: string, body: ReconnectProviderData['body']) =>
-    readJson(reconnectProvider({ client: gatewayClient, path: { id }, body })),
-  update: (id: string, body: UpdateProviderData['body']) =>
-    readJson(updateProvider({ client: gatewayClient, path: { id }, body })),
-  activate: (id: string) => readJson(activateProvider({ client: gatewayClient, path: { id } })),
-  async revoke(id: string) {
-    ensureSuccess(await revokeProvider({ client: gatewayClient, path: { id } }));
+  list: (gatewayId: string, signal?: AbortSignal) =>
+    readJson(listProviders({ ...gatewayRequest(gatewayId, signal) })),
+  connect: (gatewayId: string, body: ConnectProviderData['body']) =>
+    readJson(connectProvider({ ...gatewayRequest(gatewayId), body })),
+  reconnect: (gatewayId: string, id: string, body: ReconnectProviderData['body']) =>
+    readJson(reconnectProvider({ ...gatewayRequest(gatewayId), path: { id }, body })),
+  update: (gatewayId: string, id: string, body: UpdateProviderData['body']) =>
+    readJson(updateProvider({ ...gatewayRequest(gatewayId), path: { id }, body })),
+  activate: (gatewayId: string, id: string) =>
+    readJson(activateProvider({ ...gatewayRequest(gatewayId), path: { id } })),
+  async revoke(gatewayId: string, id: string) {
+    ensureSuccess(await revokeProvider({ ...gatewayRequest(gatewayId), path: { id } }));
   },
-  startCodexLogin: (body: StartCodexLoginData['body'] = {}) =>
-    readJson(startCodexLogin({ client: gatewayClient, body })),
-  readCodexLogin: (id: string, signal?: AbortSignal) =>
-    readJson(getCodexLogin({ client: gatewayClient, path: { id }, signal })),
+  startCodexLogin: (gatewayId: string, body: StartCodexLoginData['body'] = {}) =>
+    readJson(startCodexLogin({ ...gatewayRequest(gatewayId), body })),
+  readCodexLogin: (gatewayId: string, id: string, signal?: AbortSignal) =>
+    readJson(getCodexLogin({ ...gatewayRequest(gatewayId, signal), path: { id } })),
 };

@@ -3,57 +3,60 @@ import { mutationOptions, queryOptions, skipToken } from '@tanstack/react-query'
 import { agentsApi } from '../api/agents';
 import { useWorkspaceStore } from '../stores/workspaceStore';
 import { removeAgentConversations } from './conversations';
+import { gatewayKey } from './gateway';
 import { invalidateUsage } from './llm';
 
-const agentsKey = ['agents', 'list'] as const;
-const agentKey = (id: string | null) => ['agents', 'detail', id] as const;
+export const agentsKey = (gatewayId: string) => [...gatewayKey(gatewayId), 'agents'] as const;
+const agentKey = (gatewayId: string, id: string | null) =>
+  [...agentsKey(gatewayId), 'detail', id] as const;
 
-export function agentsQuery() {
+export function agentsQuery(gatewayId: string) {
   return queryOptions({
-    queryKey: agentsKey,
-    queryFn: ({ signal }) => agentsApi.list(signal),
+    queryKey: [...agentsKey(gatewayId), 'list'] as const,
+    queryFn: ({ signal }) => agentsApi.list(gatewayId, signal),
+    gcTime: 60_000,
   });
 }
 
-export function agentQuery(id: string | null) {
+export function agentQuery(gatewayId: string, id: string | null) {
   return queryOptions({
-    queryKey: agentKey(id),
-    queryFn: id ? ({ signal }) => agentsApi.read(id, signal) : skipToken,
+    queryKey: agentKey(gatewayId, id),
+    queryFn: id ? ({ signal }) => agentsApi.read(gatewayId, id, signal) : skipToken,
   });
 }
 
-export function createAgentMutation() {
+export function createAgentMutation(gatewayId: string) {
   return mutationOptions({
-    mutationFn: agentsApi.create,
+    mutationFn: (body: Parameters<typeof agentsApi.create>[1]) => agentsApi.create(gatewayId, body),
     onSuccess: (agent, _input, _onMutate, { client }) => {
-      client.setQueryData(agentKey(agent.id), agent);
-      return client.invalidateQueries({ queryKey: agentsKey });
+      client.setQueryData(agentKey(gatewayId, agent.id), agent);
+      return client.invalidateQueries({ queryKey: agentsQuery(gatewayId).queryKey });
     },
   });
 }
 
-export function updateAgentMutation() {
+export function updateAgentMutation(gatewayId: string) {
   return mutationOptions({
     mutationFn: ({ id, changes }: { id: string; changes: UpdateAgentData['body'] }) =>
-      agentsApi.update(id, changes),
+      agentsApi.update(gatewayId, id, changes),
     onSuccess: (_agent, { id }, _onMutate, { client }) =>
       Promise.all([
-        client.invalidateQueries({ queryKey: agentsKey }),
-        client.invalidateQueries({ queryKey: agentKey(id) }),
+        client.invalidateQueries({ queryKey: agentsQuery(gatewayId).queryKey }),
+        client.invalidateQueries({ queryKey: agentKey(gatewayId, id) }),
       ]),
   });
 }
 
-export function deleteAgentMutation() {
+export function deleteAgentMutation(gatewayId: string) {
   return mutationOptions({
-    mutationFn: agentsApi.delete,
+    mutationFn: (id: string) => agentsApi.delete(gatewayId, id),
     onSuccess: (_, id, _onMutate, { client }) => {
-      useWorkspaceStore.getState().clearDeletedAgent(id);
-      client.removeQueries({ queryKey: agentKey(id) });
-      removeAgentConversations(client, id);
+      useWorkspaceStore.getState().clearDeletedAgent(gatewayId, id);
+      client.removeQueries({ queryKey: agentKey(gatewayId, id) });
+      removeAgentConversations(client, gatewayId, id);
       return Promise.all([
-        client.invalidateQueries({ queryKey: agentsKey }),
-        invalidateUsage(client),
+        client.invalidateQueries({ queryKey: agentsQuery(gatewayId).queryKey }),
+        invalidateUsage(client, gatewayId),
       ]);
     },
   });

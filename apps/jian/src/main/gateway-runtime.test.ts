@@ -1,0 +1,180 @@
+import assert from 'node:assert/strict';
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { createServer, type RequestListener } from 'node:http';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { type TestContext, test } from 'node:test';
+import { proxyGatewayRequest } from './gateway-proxy';
+import { GatewayRegistry } from './gateway-registry';
+
+async function serve(t: TestContext, handler: RequestListener): Promise<string> {
+  const server = createServer(handler);
+  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+  t.after(() => {
+    server.closeAllConnections();
+    return new Promise<void>((resolve, reject) =>
+      server.close((error) => (error ? reject(error) : resolve())),
+    );
+  });
+  const address = server.address();
+  assert.ok(address && typeof address !== 'string');
+  return `http://127.0.0.1:${address.port}`;
+}
+
+const testVault = {
+  available: async () => true,
+  encrypt: async (token: string) => Buffer.from(token).reverse(),
+  decrypt: async (sealed: Buffer) => ({
+    result: Buffer.from(sealed).reverse().toString(),
+    shouldReEncrypt: false,
+  }),
+};
+
+async function profile(t: TestContext): Promise<string> {
+  const dir = await mkdtemp(join(tmpdir(), 'jian-gateways-'));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  return join(dir, 'gateways.json');
+}
+
+function sendAgents(_: Parameters<RequestListener>[0], response: Parameters<RequestListener>[1]) {
+  response.writeHead(200, { 'Content-Type': 'application/json' }).end('[]');
+}
+
+test('registers two credentials for the same origin without mixing or exposing them', async (t) => {
+  const url = await serve(t, sendAgents);
+  const file = await profile(t);
+  const local = { token: 'synthetic-local' };
+  const registry = new GatewayRegistry(local, file, testVault, () => {});
+  const [first, second] = await Promise.all([
+    registry.connect({ url: ` ${url}/ `, token: 'synthetic-first', name: 'First tenant' }),
+    registry.connect({ url, token: 'synthetic-second', name: 'Second tenant' }),
+  ]);
+
+  assert.notEqual(first.id, second.id);
+  assert.deepEqual(first, { id: first.id, kind: 'remote', name: 'First tenant', url });
+  assert.equal(registry.list()[0]?.id, 'local');
+  assert.equal(registry.target('local')?.token, 'synthetic-local');
+  assert.equal(registry.target(first.id)?.token, 'synthetic-first');
+  assert.equal(registry.target(second.id)?.token, 'synthetic-second');
+  assert.ok(!(await readFile(file, 'utf8')).includes('synthetic-first'));
+
+  const restored = new GatewayRegistry(local, file, testVault, () => {});
+  await restored.ready;
+  assert.deepEqual(restored.list(), registry.list());
+  assert.equal(restored.target(first.id)?.token, 'synthetic-first');
+
+  await restored.disconnect(first.id);
+  const remaining = new GatewayRegistry(local, file, testVault, () => {});
+  await remaining.ready;
+  assert.equal(remaining.target(first.id), undefined);
+  assert.equal(remaining.target(second.id)?.token, 'synthetic-second');
+});
+
+test('rejects unsafe origins and never follows a redirect carrying gateway credentials', async (t) => {
+  const file = await profile(t);
+  const registry = new GatewayRegistry({ token: 'synthetic-local' }, file, testVault, () => {});
+  let redirected = 0;
+  const remote = await serve(t, (_request, response) => {
+    redirected += 1;
+    response.writeHead(200).end();
+  });
+  const url = await serve(t, (_request, response) =>
+    response.writeHead(302, { Location: `${remote}/v1/agents` }).end(),
+  );
+  for (const address of [
+    'http://example.test',
+    'http://127.example.test',
+    `${url}/health`,
+    `${url}/?a=b`,
+    `${url}/#`,
+  ]) {
+    await assert.rejects(registry.connect({ url: address, token: 'synthetic-token' }));
+  }
+  await assert.rejects(registry.connect({ url, token: 'synthetic-token' }));
+  assert.equal(redirected, 0);
+  assert.equal(registry.list().length, 1);
+});
+
+test('rejects a token refused by the catalog even if health passes', async (t) => {
+  const url = await serve(t, (request, response) => {
+    if (request.url === '/health') return sendAgents(request, response);
+    response.writeHead(401).end();
+  });
+  const registry = new GatewayRegistry(
+    { token: 'synthetic-local' },
+    await profile(t),
+    testVault,
+    () => {},
+  );
+  await assert.rejects(registry.connect({ url, token: 'synthetic-invalid' }), /refused/i);
+  assert.equal(registry.list().length, 1);
+});
+
+test('cannot redirect a saved credential by replacing its origin in the profile', async (t) => {
+  const url = await serve(t, sendAgents);
+  const replacement = await serve(t, sendAgents);
+  const file = await profile(t);
+  const local = { token: 'synthetic-local' };
+  const registry = new GatewayRegistry(local, file, testVault, () => {});
+  const { id } = await registry.connect({ url, token: 'synthetic-remote' });
+
+  const saved = await readFile(file, 'utf8');
+  await writeFile(file, saved.replace(url, replacement));
+  const restored = new GatewayRegistry(local, file, testVault, () => {});
+  await restored.ready;
+  assert.equal(restored.target(id)?.token, undefined);
+});
+
+test('streams an event through the matching gateway and closes it when disconnected', async (t) => {
+  let close = () => {};
+  const closed = new Promise<void>((resolve) => {
+    close = resolve;
+  });
+  const remote = await serve(t, (request, response) => {
+    if (request.url === '/v1/catalog') return sendAgents(request, response);
+    response.on('close', close);
+    response.writeHead(200, { 'Content-Type': 'text/event-stream' });
+    response.write(`data: ${JSON.stringify(request.headers)}\n\n`);
+  });
+  const local = await serve(t, sendAgents);
+  const registry = new GatewayRegistry(
+    { address: local, token: 'synthetic-local' },
+    await profile(t),
+    testVault,
+    () => {},
+  );
+  const { id } = await registry.connect({ url: remote, token: 'synthetic-remote' });
+
+  const response = await proxyGatewayRequest(
+    new Request(`jian://app/gateways/${id}/v1/events`, {
+      headers: {
+        accept: 'text/event-stream',
+        authorization: 'Bearer synthetic-renderer',
+        cookie: 'local=synthetic',
+        'last-event-id': 'previous',
+        'x-other': 'synthetic-other',
+      },
+    }),
+    registry,
+  );
+  const reader = response?.body?.getReader();
+  assert.ok(reader);
+  const frame = await reader.read();
+  const headers = JSON.parse(new TextDecoder().decode(frame.value).slice(6));
+  assert.equal(headers.authorization, 'Bearer synthetic-remote');
+  assert.equal(headers.accept, 'text/event-stream');
+  assert.equal(headers['last-event-id'], 'previous');
+  assert.equal(headers.cookie, undefined);
+  assert.equal(headers['x-other'], undefined);
+
+  await registry.disconnect(id);
+  await assert.rejects(reader.read());
+  await closed;
+  const missing = await proxyGatewayRequest(
+    new Request(`jian://app/gateways/${id}/v1/events`),
+    registry,
+  );
+  const localAlias = await proxyGatewayRequest(new Request('jian://app/v1/agents'), registry);
+  assert.equal(missing?.status, 404);
+  assert.equal(localAlias?.status, 200);
+});
