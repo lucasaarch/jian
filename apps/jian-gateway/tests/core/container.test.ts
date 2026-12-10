@@ -21,6 +21,7 @@ describe('Jian dependency container', () => {
       PORT: 4311,
       TENANCY_MODE: 'local',
       CLOUD_PROVISIONING_TOKEN: undefined,
+      JIAN_MASTER_KEY: 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=',
       DATABASE_URL: undefined,
       DATABASE_DIR: databaseDirectory,
       DATABASE_PORT: 54321,

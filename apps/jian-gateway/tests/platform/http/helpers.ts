@@ -69,6 +69,7 @@ export async function startTestHttpServer(
     TENANCY_MODE: mode,
     CLOUD_PROVISIONING_TOKEN:
       mode === 'cloud' ? 'synthetic-provisioning-secret-long-enough' : undefined,
+    JIAN_MASTER_KEY: 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=',
     DATABASE_URL: undefined,
     DATABASE_DIR: './data/postgres',
     DATABASE_PORT: 54321,

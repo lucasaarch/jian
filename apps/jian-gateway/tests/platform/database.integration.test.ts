@@ -40,6 +40,7 @@ function integrationConfig(overrides: Partial<JianGatewayConfig> = {}): JianGate
     PORT: 4311,
     TENANCY_MODE: 'local',
     CLOUD_PROVISIONING_TOKEN: undefined,
+    JIAN_MASTER_KEY: 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=',
     DATABASE_URL: undefined,
     DATABASE_DIR: './data/postgres',
     DATABASE_PORT: 54321,

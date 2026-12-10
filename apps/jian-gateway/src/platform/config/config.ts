@@ -7,6 +7,7 @@ const configSchema = z
     PORT: z.coerce.number().int().min(1).max(65535).default(4311),
     TENANCY_MODE: z.enum(['local', 'cloud']).default('local'),
     CLOUD_PROVISIONING_TOKEN: z.string().trim().min(32).optional(),
+    JIAN_MASTER_KEY: z.string().trim().min(1).optional(),
     DATABASE_URL: z.string().trim().min(1).optional(),
     DATABASE_DIR: z.string().trim().min(1).default(getDefaultDatabaseDirectory()),
     DATABASE_PORT: z.coerce.number().int().min(1).max(65535).default(54321),
@@ -20,6 +21,13 @@ const configSchema = z
         code: 'custom',
         path: ['CLOUD_PROVISIONING_TOKEN'],
         message: 'is required when TENANCY_MODE is cloud',
+      });
+    }
+    if ((config.TENANCY_MODE === 'cloud' || config.DATABASE_URL) && !config.JIAN_MASTER_KEY) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['JIAN_MASTER_KEY'],
+        message: 'is required for cloud tenancy or an external database',
       });
     }
   });

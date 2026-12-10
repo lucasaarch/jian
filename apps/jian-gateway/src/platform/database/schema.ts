@@ -29,7 +29,7 @@ type ModelConfig = JsonObject;
 type ModelSelection = JsonObject;
 type Profile = JsonObject;
 type ProtectionMode = 'ask' | 'allow' | 'deny';
-type ProviderCredential = JsonObject;
+type ProviderCredential = 'api-key' | 'subscription-token' | 'key' | 'subscription';
 type ReasoningEffort = 'minimal' | 'low' | 'medium' | 'high' | 'xhigh';
 type RunApproval = { kind: string };
 type RunProgress = JsonObject;
@@ -205,7 +205,7 @@ export const providers = pgTable(
     id: uuid('id').primaryKey(),
     name: text('name').notNull(),
     kind: providerKind('kind').notNull(),
-    authMode: text('auth_mode').$type<'api' | 'codex'>(),
+    authMode: text('auth_mode').$type<'api' | 'subscription' | 'codex'>(),
     // Which of Anthropic's two credentials this is. Null for every other vendor, and for a row
     // written before the panel asked, where the credential's own prefix answers instead.
     credential: text('credential').$type<ProviderCredential>(),

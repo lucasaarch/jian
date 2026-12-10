@@ -21,6 +21,7 @@
   "dependencies": {
     "@fastify/swagger": "^9.9.6",
     "@fastify/type-provider-zod": "^1.0.4",
+    "@napi-rs/keyring": "^2.1.2",
     "@scalar/fastify-api-reference": "^1.87.1",
     "awilix": "^14.0.1",
     "drizzle-orm": "^0.45.2",
