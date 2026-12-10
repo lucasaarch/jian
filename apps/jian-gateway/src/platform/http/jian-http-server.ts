@@ -37,7 +37,11 @@ export class JianHttpServer implements JianHttpServerPort {
     this.config = config;
     this.resolveTenant = resolveTenant;
     this.provisionTenant = provisionTenant;
-    this.app = Fastify({ logger: pinoOptions(config), trustProxy: false });
+    this.app = Fastify({
+      logger: pinoOptions(config),
+      logController: new Fastify.LogController({ disableRequestLogging: true }),
+      trustProxy: false,
+    });
     this.app.setValidatorCompiler(validatorCompiler);
     this.app.setSerializerCompiler(serializerCompiler);
 

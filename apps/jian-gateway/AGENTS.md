@@ -112,8 +112,9 @@ Placement examples:
 - Parse environment variables once with Zod in `platform/config/config.ts`; pass the validated
   config value through Awilix. Do not read `process.env` throughout the application.
 - When `DATABASE_URL` is set, use that external PostgreSQL connection. Otherwise start the local
-  embedded PostgreSQL cluster and persist its data. Keep that selection inside the database
-  platform adapter.
+  embedded PostgreSQL cluster and persist it under the Jian user data directory for the host OS.
+  `DATABASE_DIR` overrides that path. Keep connection selection inside the database platform
+  adapter.
 - Database tables and Drizzle row types describe persistence. They are not automatically API
   request/response types or domain entities.
 - Define endpoint-specific validation and response schemas alongside the relevant route/application

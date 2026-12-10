@@ -48,6 +48,8 @@ export class PostgresDatabase implements DatabaseConnection {
       url.port = String(config.DATABASE_PORT);
       url.pathname = `/${this.databaseName}`;
       connectionString = url.toString();
+    } else {
+      this.databaseDir = undefined;
     }
 
     this.pool = new Pool({ connectionString });
