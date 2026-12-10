@@ -16,22 +16,64 @@ packages on the target OS and architecture. In development,
 `pnpm --filter @jian/app build` followed by `pnpm --filter @jian/app start`
 opens the compiled renderer.
 
-The Electron main process loads the renderer at `jian://app` and calls
-`LocalGateway.start()` on startup. The launcher uses `utilityProcess.fork()`
+## Electron main process
+
+- `src/main/index.ts` configures the profile before taking the single-instance
+  lock. Once Electron is ready, it registers the protocol handler and IPC,
+  opens the main window, and starts the local gateway. On quit, it waits for
+  any gateway restart to finish before stopping the process.
+- `src/main/main-window.ts` owns window dimensions, icons, title bar,
+  and the sandboxed preload. It loads the renderer at `jian://app`.
+- `src/main/desktop-ipc.ts` checks calls from the main window's top-level
+  frame, exposes gateway status and restart, and dispatches external links.
+  Update `src/shared/desktop.ts` and `src/preload/index.ts` when adding a
+  capability to the renderer bridge.
+- `src/main/protocol.ts` registers the scheme privileges before Electron is
+  ready. Its handler serves renderer assets and proxies allowed gateway
+  routes. The proxy adds the access token in the main process and streams SSE
+  responses through to the renderer.
+
+`LocalGateway` uses `utilityProcess.fork()`
 to run `apps/jian-gateway/dist/src/main.js` in development and
 `resources/gateway/dist/src/main.js` in the packaged app. It retries after
-an unexpected exit and shuts the gateway down on quit. The gateway listens
-on a loopback port assigned at launch. Its
-database lives under the Electron user data directory (`Jian v2` for the packaged
-app and `Jian v2 Dev` in development), and the
-gateway uses the OS keyring unless a master key is supplied to the process.
-The desktop API proxy adds an ephemeral access token kept in the main
-process. The renderer uses a sandboxed preload and a same-origin HTTP API
-that passes SSE through as a stream.
+an unexpected exit and assigns a loopback port on launch. The database lives
+under the Electron user data directory (`Jian v2` for the packaged app and
+`Jian v2 Dev` in development). The gateway uses the OS keyring unless a
+master key is supplied to the process.
 
-The renderer mounts an empty React app. Vite runs React Refresh in development
-and compiles Tailwind CSS from `src/renderer/styles.css`.
+## Renderer
+
+The renderer shows the startup screen while the local gateway connects,
+then transitions to the empty main screen. It uses the same theme tokens
+and React Query defaults as the Core Rust app. The Zustand theme store
+persists the user's choice and follows the operating system in system mode.
+Vite uses React Refresh in development and compiles the Tailwind stylesheet.
+
+The macOS ICNS and Windows ICO are copied from Tauri. Linux uses the PNG set
+in `build/icons`, including the original 1024 px image from the Tauri ICNS.
+The app window uses the matching PNG, and the original logos are in
+`src/renderer/assets`.
 
 `@jian/protocol` is generated from the v2 Fastify OpenAPI document,
 including the SSE event union. After a controller schema change, run
 `pnpm protocol:generate`. `pnpm protocol:check` detects drift.
+
+## Storybook
+
+Run from the workspace root:
+
+```sh
+pnpm --filter @jian/app storybook
+pnpm --filter @jian/app build-storybook
+pnpm --filter @jian/app storybook:install-browser
+pnpm --filter @jian/app test-storybook
+```
+
+The development catalog runs at `http://127.0.0.1:6006`. Place
+`*.stories.tsx` next to reusable components in `src/renderer`. Stories use the
+renderer stylesheet, the theme toolbar, generated Docs pages, and an
+accessibility panel. The test command runs stories in headless Chromium
+without starting the Electron host or the gateway.
+
+To enable IDE sync, set `WEBSTORM_ADDON_STORYBOOK_SYNC_PORT` to the
+port provided by WebStorm before starting the catalog.

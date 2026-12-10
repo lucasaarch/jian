@@ -12,7 +12,7 @@ const STOP_TIMEOUT_MS = 8_000;
 export class LocalGateway {
   readonly token = randomBytes(32).toString('base64url');
   address: string | undefined;
-  state: GatewayState = 'starting';
+  private gatewayState: GatewayState = 'starting';
   private readonly log = new LocalLog();
   private child: UtilityProcess | undefined;
   private timer: ReturnType<typeof setTimeout> | undefined;
@@ -21,6 +21,18 @@ export class LocalGateway {
   private paused = false;
   private failures = 0;
   private logOpen: Promise<void> | undefined;
+
+  constructor(private readonly onStateChange: (state: GatewayState) => void) {}
+
+  get state(): GatewayState {
+    return this.gatewayState;
+  }
+
+  private setState(state: GatewayState): void {
+    if (this.gatewayState === state) return;
+    this.gatewayState = state;
+    this.onStateChange(state);
+  }
 
   start(): Promise<void> {
     if (this.child || this.paused) return Promise.resolve();
@@ -36,7 +48,7 @@ export class LocalGateway {
   }
 
   private async launch(): Promise<void> {
-    this.state = 'starting';
+    this.setState('starting');
     this.logOpen ??= this.log.open().catch(() => {});
     await this.logOpen;
     const databasePort = await freePort();
@@ -86,7 +98,7 @@ export class LocalGateway {
         return;
       clearTimeout(deadline);
       this.address = message.address;
-      this.state = 'ready';
+      this.setState('ready');
       this.failures = 0;
     });
     child.on('exit', () => {
@@ -100,7 +112,7 @@ export class LocalGateway {
 
   private scheduleRestart() {
     if (this.paused) return;
-    this.state = 'offline';
+    this.setState('offline');
     clearTimeout(this.timer);
     const wait = RETRY_MS[Math.min(this.failures++, RETRY_MS.length - 1)];
     this.timer = setTimeout(() => void this.start(), wait);
@@ -117,7 +129,7 @@ export class LocalGateway {
   stop(): Promise<void> {
     this.paused = true;
     this.address = undefined;
-    this.state = 'offline';
+    this.setState('offline');
     clearTimeout(this.timer);
     this.stopping ??= (async () => {
       await this.starting;

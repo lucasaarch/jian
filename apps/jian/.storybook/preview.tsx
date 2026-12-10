@@ -1,0 +1,46 @@
+import '@fontsource/playfair-display/900.css';
+import type { Preview } from '@storybook/react-vite';
+import { type ReactNode, useLayoutEffect } from 'react';
+import { applyTheme, type Theme } from '../src/renderer/lib/theme';
+import { QueryProvider } from '../src/renderer/QueryProvider';
+import '../src/renderer/styles.css';
+
+function PreviewTheme({ theme, children }: { theme: Theme; children: ReactNode }) {
+  useLayoutEffect(() => applyTheme(theme), [theme]);
+
+  return children;
+}
+
+const preview: Preview = {
+  tags: ['autodocs'],
+  parameters: {
+    layout: 'centered',
+    a11y: { test: 'error' },
+  },
+  globalTypes: {
+    theme: {
+      description: 'Color theme for the preview',
+      toolbar: {
+        title: 'Theme',
+        icon: 'circlehollow',
+        items: [
+          { value: 'light', title: 'Light' },
+          { value: 'dark', title: 'Dark' },
+        ],
+        dynamicTitle: true,
+      },
+    },
+  },
+  initialGlobals: { theme: 'light' },
+  decorators: [
+    (Story, { globals, id }) => (
+      <PreviewTheme theme={globals.theme === 'dark' ? 'dark' : 'light'}>
+        <QueryProvider key={id}>
+          <Story />
+        </QueryProvider>
+      </PreviewTheme>
+    ),
+  ],
+};
+
+export default preview;

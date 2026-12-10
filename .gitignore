@@ -35,5 +35,6 @@ apps/desktop/.dev/
 
 # The new Jian desktop app.
 apps/jian/out/
+apps/jian/storybook-static/
 apps/jian/release/
 apps/jian/.gateway/

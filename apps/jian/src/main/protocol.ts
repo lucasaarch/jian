@@ -5,15 +5,19 @@ import { APP_URL } from '../shared/desktop';
 import type { LocalGateway } from './local-gateway';
 
 const scheme = new URL(APP_URL).protocol.slice(0, -1);
-protocol.registerSchemesAsPrivileged([
-  {
-    scheme,
-    privileges: { standard: true, secure: true, supportFetchAPI: true, stream: true },
-  },
-]);
 
 const allowed =
   /^\/v1\/(?:agents(?:\/[^/]+)?|providers(?:\/[^/]+(?:\/(?:reconnect|activate))?)?|providers\/openai\/device-login(?:\/[^/]+)?|llm\/(?:models|usage|agents\/[^/]+\/conversations(?:\/[^/]+)?))$/;
+
+/** Electron requires scheme privileges to be declared before the app is ready. */
+export function registerAppScheme(): void {
+  protocol.registerSchemesAsPrivileged([
+    {
+      scheme,
+      privileges: { standard: true, secure: true, supportFetchAPI: true, stream: true },
+    },
+  ]);
+}
 
 export function registerAppProtocol(gateway: LocalGateway, renderer: string): void {
   protocol.handle(scheme, async (request) => {
