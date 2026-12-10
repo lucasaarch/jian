@@ -9,10 +9,10 @@ import {
   useState,
 } from 'react';
 import { useShallow } from 'zustand/react/shallow';
-import { mac } from '../../lib/platform';
+import { mac } from '../../lib/window/platform';
+import { RAIL, shareOut } from '../../lib/window/shell-layout';
 import { useShellStore } from '../../stores/shellStore';
 import { type ShellValue, useColumnSlots } from './shellContext';
-import { RAIL, shareOut } from './shellLayout';
 
 const EASE = [0.23, 1, 0.32, 1] as const;
 const SETTLE_S = 0.34;
@@ -118,8 +118,6 @@ export function useShellLayout(entering: boolean) {
     return () => window.clearTimeout(timer);
   }, [duration, state, still]);
   const transition: Transition = settling ? { duration, ease: EASE } : { duration: 0 };
-  const atOnce = (shown: boolean, width: number) =>
-    shown && !settling ? { minWidth: width, maxWidth: width } : undefined;
 
   const onKey = useEffectEvent((event: KeyboardEvent) => {
     if (event.defaultPrevented) return;
@@ -199,7 +197,6 @@ export function useShellLayout(entering: boolean) {
     settling,
     transition,
     animateEntry,
-    atOnce,
     setLayout,
     lights,
     afterNavigation,

@@ -1,11 +1,11 @@
 import type { CreateAgentResponse, ListProvidersResponse } from '@jian/protocol';
 import { useState } from 'react';
 import type { GatewayConnection } from '../../../shared/desktop';
-import { Button } from '../Button';
-import { Step, Stepper } from '../Stepper';
+import { type AgentCreation, useAgentCreation } from '../../hooks/agents/useAgentCreation';
+import { ProviderStep } from '../providers/ProviderStep';
+import { Step, Stepper } from '../stepper/Stepper';
+import { Button } from '../ui/Button';
 import { IdentityStep } from './IdentityStep';
-import { ProviderStep } from './ProviderStep';
-import { type AgentCreation, useAgentCreation } from './useAgentCreation';
 
 function CreationSteps({
   creation,

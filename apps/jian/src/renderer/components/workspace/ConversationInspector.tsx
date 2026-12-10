@@ -1,11 +1,11 @@
 import { useQuery } from '@tanstack/react-query';
 import { Globe, Plus, X } from 'lucide-react';
-import { mac } from '../../lib/platform';
+import { mac } from '../../lib/window/platform';
 import { conversationsQuery } from '../../queries/conversations';
 import { useShell } from '../shell/shellContext';
 import { Inspector, ToolbarItem } from '../shell/slots';
 import { SidebarItem } from '../sidebar/SidebarItem';
-import { ToolbarButton } from '../ToolbarButton';
+import { ToolbarButton } from '../ui/ToolbarButton';
 
 interface ConversationInspectorProps {
   gatewayId: string;

@@ -2,8 +2,8 @@ import type { CreateAgentData, GetAgentResponse } from '@jian/protocol';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import type { FormEvent } from 'react';
 import { agentQuery, updateAgentMutation } from '../../queries/agents';
-import { Button } from '../Button';
-import { Page } from '../Page';
+import { Button } from '../ui/Button';
+import { Page } from '../ui/Page';
 
 type Fields = Pick<CreateAgentData['body'], 'name' | 'description' | 'instructions'>;
 type SaveAgent = (gatewayId: string, agentId: string) => void;

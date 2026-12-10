@@ -1,7 +1,7 @@
 import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { useEffect, useEffectEvent } from 'react';
-import { mac } from '../../lib/platform';
-import { ToolbarButton } from '../ToolbarButton';
+import { mac } from '../../lib/window/platform';
+import { ToolbarButton } from '../ui/ToolbarButton';
 
 export interface HistoryActions {
   back: () => void;

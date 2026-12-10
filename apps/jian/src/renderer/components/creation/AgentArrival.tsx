@@ -1,16 +1,15 @@
 import type { CreateAgentResponse } from '@jian/protocol';
 import { motion, useReducedMotion } from 'motion/react';
 import { useEffect, useEffectEvent, useRef } from 'react';
-import { AgentHero } from '../AgentHero';
-import { Ripple } from '../Ripple';
+import { SETTLE_EASE } from '../../lib/animation/easing';
+import { AgentHero } from '../avatar/AgentHero';
+import { Ripple } from './Ripple';
 
 /** How long the agent holds the stage before the shell opens around it, in milliseconds. */
 const LINGER_MS = 4_400;
 const STILL_LINGER_MS = 1_200;
 /** When the face lets go and the wave leaves it, in seconds: just after it comes to rest. */
 const RELEASE_S = 1.4;
-const settle = [0.23, 1, 0.32, 1] as const;
-
 export function AgentArrival({
   agent,
   onDone,
@@ -58,7 +57,7 @@ export function AgentArrival({
           className="text-lg text-muted"
           initial={still ? false : { opacity: 0, filter: 'blur(8px)', y: 8 }}
           animate={{ opacity: 1, filter: 'blur(0px)', y: 0 }}
-          transition={{ duration: 0.9, delay: RELEASE_S + 0.35, ease: settle }}
+          transition={{ duration: 0.9, delay: RELEASE_S + 0.35, ease: SETTLE_EASE }}
         >
           This is the beginning.
         </motion.p>

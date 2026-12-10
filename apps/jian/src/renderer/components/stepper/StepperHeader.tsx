@@ -1,5 +1,6 @@
 import { Check } from 'lucide-react';
 import { useLayoutEffect, useRef } from 'react';
+import { prefersReducedMotion } from '../../lib/animation/panes';
 import type { StepperHeaderProps } from './types';
 
 const BADGE_CLASS =
@@ -31,7 +32,7 @@ function AnimatedCheck() {
   useLayoutEffect(() => {
     const path = ref.current?.querySelector('path');
     if (!path || typeof path.animate !== 'function') return;
-    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    if (prefersReducedMotion()) return;
     path.style.strokeDasharray = '24';
     const animation = path.animate([{ strokeDashoffset: 24 }, { strokeDashoffset: 0 }], {
       duration: 360,
@@ -68,37 +69,11 @@ export function StepperHeader({
     number !== currentStep &&
     (!linear || number <= Math.min(maxReached, steps.length));
 
-  if (kind === 'dots') {
-    return (
-      <div className="flex justify-center gap-0.5">
-        {steps.map((entry, index) => {
-          const number = index + 1;
-          const status =
-            number < currentStep ? 'complete' : number === currentStep ? 'active' : 'upcoming';
-          const title =
-            typeof entry.props.title === 'string' ? entry.props.title : `Step ${number}`;
-          return (
-            <button
-              key={number}
-              type="button"
-              className={DOT_CLASS}
-              data-status={status}
-              aria-label={`Step ${number}: ${title}`}
-              aria-current={number === currentStep ? 'step' : undefined}
-              disabled={!reachable(number)}
-              onClick={() => onStepClick(number)}
-            >
-              <span className={DOT_MARK_CLASS} data-status={status} />
-            </button>
-          );
-        })}
-      </div>
-    );
-  }
+  if (kind !== 'numbers') {
+    const dots = kind === 'dots';
 
-  if (kind === 'bars') {
     return (
-      <div className="flex gap-1.5">
+      <div className={dots ? 'flex justify-center gap-0.5' : 'flex gap-1.5'}>
         {steps.map((entry, index) => {
           const number = index + 1;
           const status =
@@ -109,19 +84,23 @@ export function StepperHeader({
             <button
               key={number}
               type="button"
-              className={BAR_CLASS}
-              data-status={status}
+              className={dots ? DOT_CLASS : BAR_CLASS}
+              data-status={dots ? status : undefined}
               aria-label={`Step ${number}: ${title}`}
               aria-current={number === currentStep ? 'step' : undefined}
               disabled={!reachable(number)}
               onClick={() => onStepClick(number)}
             >
-              <span className={BAR_TRACK_CLASS}>
-                <span
-                  className={BAR_FILL_CLASS}
-                  data-filled={number <= currentStep ? '' : undefined}
-                />
-              </span>
+              {dots ? (
+                <span className={DOT_MARK_CLASS} data-status={status} />
+              ) : (
+                <span className={BAR_TRACK_CLASS}>
+                  <span
+                    className={BAR_FILL_CLASS}
+                    data-filled={number <= currentStep ? '' : undefined}
+                  />
+                </span>
+              )}
             </button>
           );
         })}

@@ -1,6 +1,6 @@
 import { motion, useIsPresent, useReducedMotion } from 'motion/react';
 import type { ReactNode } from 'react';
-import { Toolbar } from '../Toolbar';
+import { WindowTitleBar } from '../shell/WindowTitleBar';
 
 /** A window-wide scene. The outgoing scene stays visible for the shared layout transition. */
 export function WorkspaceScene({ bare, children }: { bare: boolean; children: ReactNode }) {
@@ -19,7 +19,7 @@ export function WorkspaceScene({ bare, children }: { bare: boolean; children: Re
         children
       ) : (
         <>
-          <Toolbar />
+          <WindowTitleBar />
           <motion.div
             layoutScroll
             className="min-h-0 flex-1 overflow-x-hidden overflow-y-auto overscroll-none"

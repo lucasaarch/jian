@@ -1,0 +1,108 @@
+import type { GetAgentResponse } from '@jian/protocol';
+import { motion, useReducedMotion } from 'motion/react';
+import type { Ref } from 'react';
+import { SETTLE_EASE } from '../../lib/animation/easing';
+import type { ConversationMessage } from '../../lib/chat/messages';
+import { AgentHero } from '../avatar/AgentHero';
+import { Button } from '../ui/Button';
+
+export function ConversationBody({
+  agent,
+  loading,
+  messages,
+  historyError,
+  onRetry,
+  footerHeight,
+  setScroller,
+  setContent,
+}: {
+  agent: Pick<GetAgentResponse, 'name' | 'avatar' | 'description'>;
+  loading: boolean;
+  messages: ConversationMessage[];
+  historyError: Error | null;
+  onRetry: () => void;
+  footerHeight: number;
+  setScroller: Ref<HTMLDivElement>;
+  setContent: Ref<HTMLDivElement>;
+}) {
+  const still = useReducedMotion();
+  const empty = messages.length === 0;
+  return loading ? (
+    <ConversationSkeleton />
+  ) : empty ? (
+    <div className="grid min-h-0 flex-1 place-items-center overflow-y-auto overscroll-none px-5 py-6">
+      <div className="grid w-full justify-items-center gap-4 text-center">
+        <AgentHero agent={agent} faceClassName="size-32 text-5xl font-semibold" />
+        {agent.description ? (
+          <motion.p
+            className="max-w-md text-sm leading-relaxed text-muted select-none"
+            initial={still ? false : { opacity: 0, y: 10 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.7, ease: SETTLE_EASE }}
+          >
+            {agent.description}
+          </motion.p>
+        ) : null}
+        {historyError ? (
+          <div role="alert" className="grid justify-items-center gap-3">
+            <p className="text-sm text-bad">{historyError.message}</p>
+            <Button type="button" size="sm" onClick={onRetry}>
+              Try again
+            </Button>
+          </div>
+        ) : null}
+      </div>
+    </div>
+  ) : (
+    <motion.div
+      ref={setScroller}
+      initial={still ? false : { opacity: 0 }}
+      animate={{ opacity: 1 }}
+      transition={{ duration: 0.18, ease: 'easeOut' }}
+      className="under-toolbar min-h-0 flex-1 overflow-x-hidden overflow-y-auto overscroll-none [overflow-anchor:none]"
+    >
+      <div
+        ref={setContent}
+        className="mx-auto flex min-h-full w-full max-w-3xl flex-col justify-end px-5 pt-9"
+      >
+        <div role="log" aria-label="Conversation" className="grid grid-cols-1 gap-5">
+          {messages.map(({ id, role, text }) => (
+            <p
+              key={id}
+              className={`min-w-0 text-[15px] leading-relaxed whitespace-pre-wrap [overflow-wrap:anywhere] ${role === 'user' ? 'max-w-[85%] justify-self-end rounded-3xl bg-glass-press px-4 py-2' : ''}`}
+            >
+              {text}
+            </p>
+          ))}
+        </div>
+        <div aria-hidden="true" className="h-11 shrink-0" />
+        <div aria-hidden="true" className="shrink-0" style={{ height: footerHeight }} />
+      </div>
+    </motion.div>
+  );
+}
+
+function ConversationSkeleton() {
+  return (
+    <div
+      role="status"
+      aria-label="Loading messages"
+      aria-busy="true"
+      className="under-toolbar min-h-0 flex-1 overflow-hidden"
+    >
+      <span className="sr-only">Loading messages…</span>
+      <div
+        className="mx-auto flex min-h-full w-full max-w-3xl flex-col justify-end gap-6 px-5 pt-9 pb-8 motion-safe:animate-pulse"
+        aria-hidden="true"
+      >
+        <div className="ml-auto h-12 w-2/3 max-w-md rounded-2xl bg-glass-press" />
+        <div className="grid gap-3">
+          <div className="h-3 w-4/5 rounded bg-glass-press" />
+          <div className="h-3 w-full rounded bg-glass-press" />
+          <div className="h-3 w-3/5 rounded bg-glass-press" />
+        </div>
+        <div className="ml-auto h-10 w-1/2 max-w-sm rounded-2xl bg-glass-press" />
+      </div>
+    </div>
+  );
+}

@@ -1,9 +1,9 @@
-import type { WorkspaceShellModel } from '../../hooks/useWorkspaceShell';
+import type { WorkspaceShellModel } from '../../hooks/workspace/useWorkspaceShell';
 import { useThemeStore } from '../../stores/themeStore';
-import { Button } from '../Button';
-import { Page } from '../Page';
+import { AgentPage } from '../chat/AgentPage';
+import { Button } from '../ui/Button';
+import { Page } from '../ui/Page';
 import { EditAgentPage } from './AgentEditor';
-import { AgentPage } from './AgentPage';
 
 const pageTitle = {
   artifacts: 'Artifacts',

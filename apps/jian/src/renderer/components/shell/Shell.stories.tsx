@@ -1,10 +1,10 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
 import { useState } from 'react';
 import { expect, fireEvent, screen, userEvent, waitFor } from 'storybook/test';
+import { shareOut } from '../../lib/window/shell-layout';
 import { useShellStore } from '../../stores/shellStore';
-import { Button } from '../Button';
+import { Button } from '../ui/Button';
 import { Shell } from './Shell';
-import { shareOut } from './shellLayout';
 import { Inspector, Rail, Sidebar, ToolbarItem } from './slots';
 
 function Page() {

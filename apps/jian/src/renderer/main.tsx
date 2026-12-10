@@ -2,7 +2,7 @@ import '@fontsource/playfair-display/900.css';
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { App } from './App';
-import { TooltipProvider } from './components/Tooltip';
+import { TooltipProvider } from './components/ui/Tooltip';
 import { QueryProvider } from './QueryProvider';
 import './styles.css';
 

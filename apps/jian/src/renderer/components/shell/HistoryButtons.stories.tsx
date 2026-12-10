@@ -1,6 +1,6 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
 import { expect, fireEvent, fn, screen, userEvent } from 'storybook/test';
-import { mac } from '../../lib/platform';
+import { mac } from '../../lib/window/platform';
 import { HistoryButtons } from './HistoryButtons';
 
 const meta = {

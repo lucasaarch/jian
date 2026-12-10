@@ -1,7 +1,7 @@
 import '@fontsource/playfair-display/900.css';
 import type { Preview } from '@storybook/react-vite';
 import { type ReactNode, useLayoutEffect } from 'react';
-import { TooltipProvider } from '../src/renderer/components/Tooltip';
+import { TooltipProvider } from '../src/renderer/components/ui/Tooltip';
 import { applyTheme, type Theme } from '../src/renderer/lib/theme';
 import { QueryProvider } from '../src/renderer/QueryProvider';
 import '../src/renderer/styles.css';

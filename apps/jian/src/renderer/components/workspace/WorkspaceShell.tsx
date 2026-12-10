@@ -1,9 +1,12 @@
 import { AnimatePresence, LayoutGroup } from 'motion/react';
 import { useCallback } from 'react';
-import { useWorkspaceShell, type WorkspaceShellModel } from '../../hooks/useWorkspaceShell';
+import { useWorkspaceCreation } from '../../hooks/workspace/useWorkspaceCreation';
+import {
+  useWorkspaceShell,
+  type WorkspaceShellModel,
+} from '../../hooks/workspace/useWorkspaceShell';
 import { AgentArrival } from '../creation/AgentArrival';
 import { NewAgent } from '../creation/NewAgent';
-import { useWorkspaceCreation } from '../creation/useWorkspaceCreation';
 import { HistoryButtons } from '../shell/HistoryButtons';
 import { HistoryGestures } from '../shell/HistoryGestures';
 import { Shell } from '../shell/Shell';

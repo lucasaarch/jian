@@ -1,5 +1,5 @@
 import type { LucideIcon } from 'lucide-react';
-import { Tooltip } from '../Tooltip';
+import { Tooltip } from '../ui/Tooltip';
 
 /** One of the app's global places in the rail. Icon only: the name is its label and tooltip. */
 export function RailButton({

@@ -1,7 +1,7 @@
 import { AnimatePresence } from 'motion/react';
 import type { DesktopBridge } from '../shared/desktop';
-import { AppScreen } from './components/AppScreen';
-import { StartupScreen } from './components/StartupScreen';
+import { AppScreen } from './components/startup/AppScreen';
+import { StartupScreen } from './components/startup/StartupScreen';
 import { WorkspaceShell } from './components/workspace/WorkspaceShell';
 import { useGatewayConnection } from './hooks/useGatewayConnection';
 import { useGatewaySync } from './hooks/useGatewaySync';

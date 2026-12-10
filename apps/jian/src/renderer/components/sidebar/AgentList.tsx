@@ -1,10 +1,12 @@
 import { LoaderCircle, Plus, Settings2 } from 'lucide-react';
 import { memo } from 'react';
-import type { WorkspaceAgent } from '../../hooks/useWorkspaceAgents';
+import type { WorkspaceAgent } from '../../hooks/workspace/useWorkspaceAgents';
 import { useTurnActivityStore } from '../../stores/turnActivityStore';
-import { AgentFace } from '../AgentFace';
+import { AgentFace } from '../avatar/AgentFace';
+import { SidebarAction } from './SidebarAction';
 import { SidebarGroup } from './SidebarGroup';
 import { SidebarItem } from './SidebarItem';
+import { SidebarNav } from './SidebarNav';
 
 interface UnavailableGateway {
   id: string;
@@ -25,9 +27,6 @@ interface AgentListProps {
   onCreate: () => void;
 }
 
-const actionClass =
-  'grid size-7 shrink-0 place-items-center rounded-full text-muted transition-colors hover:bg-glass-press hover:text-ink focus-visible:outline-2 focus-visible:outline-accent disabled:opacity-40';
-
 export function AgentList({
   agents,
   selected,
@@ -40,23 +39,11 @@ export function AgentList({
   onCreate,
 }: AgentListProps) {
   return (
-    <nav
-      aria-label="Agents"
-      className="under-toolbar grid flex-1 grid-cols-1 content-start gap-px overflow-y-auto overscroll-none px-2 pb-2 select-none"
-    >
+    <SidebarNav label="Agents">
       <SidebarGroup
         title="Agents"
         action={
-          <button
-            type="button"
-            aria-label="New agent"
-            title="New agent"
-            disabled={!canCreate}
-            onClick={onCreate}
-            className={actionClass}
-          >
-            <Plus size={15} strokeWidth={1.75} aria-hidden="true" />
-          </button>
+          <SidebarAction icon={Plus} label="New agent" disabled={!canCreate} onClick={onCreate} />
         }
       >
         {agents.map((agent) => (
@@ -97,20 +84,12 @@ export function AgentList({
         title="Groups"
         className="pt-2"
         action={
-          <button
-            type="button"
-            aria-label="New group"
-            title="Groups are unavailable"
-            disabled
-            className={actionClass}
-          >
-            <Plus size={15} strokeWidth={1.75} aria-hidden="true" />
-          </button>
+          <SidebarAction icon={Plus} label="New group" title="Groups are unavailable" disabled />
         }
       >
         {null}
       </SidebarGroup>
-    </nav>
+    </SidebarNav>
   );
 }
 

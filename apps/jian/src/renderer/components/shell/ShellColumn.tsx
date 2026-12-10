@@ -1,6 +1,6 @@
 import { motion, type Transition } from 'motion/react';
 import type { ReactNode } from 'react';
-import { Veil } from '../Veil';
+import { Veil } from '../ui/Veil';
 import { ColumnContext, type ColumnName, type ColumnSlots } from './shellContext';
 import './shell.css';
 

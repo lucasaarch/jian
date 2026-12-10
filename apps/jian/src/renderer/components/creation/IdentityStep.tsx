@@ -1,94 +1,11 @@
 import { motion, useReducedMotion } from 'motion/react';
-import { agentNameSize } from '../../lib/agentName';
-import { AgentFace } from '../AgentFace';
-import { Button } from '../Button';
-import { FaceActions } from '../FaceActions';
-import { type AgentRoleId, agentRoles } from './agentRoles';
-
-const settle = [0.23, 1, 0.32, 1] as const;
-const NAME_PLACEHOLDER = 'Your Agent';
-
-function limitAgentNameSpaces(name: string): string {
-  let spaces = 0;
-  return name.replace(/\s+/gu, () => {
-    spaces += 1;
-    return spaces === 1 ? ' ' : '';
-  });
-}
-
-function AgentNameInput({
-  name,
-  change,
-  disabled,
-}: {
-  name: string;
-  change: (name: string) => void;
-  disabled: boolean;
-}) {
-  const still = useReducedMotion() ?? false;
-  const hasName = Boolean(name.trim());
-  const displayName = hasName ? [...name.toUpperCase()] : [...NAME_PLACEHOLDER.toUpperCase()];
-
-  return (
-    <motion.div
-      layoutId="agent-name"
-      layout="position"
-      layoutDependency="welcome"
-      className="mx-auto w-full max-w-3xl @container"
-    >
-      <div
-        className={`relative h-[1.1em] w-full ${disabled ? 'cursor-not-allowed opacity-50' : ''}`}
-        style={{ fontSize: agentNameSize(name.trim() || NAME_PLACEHOLDER) }}
-      >
-        <input
-          aria-label="Agent name"
-          aria-required="true"
-          // biome-ignore lint/a11y/noAutofocus: naming the agent is what this step opens for.
-          autoFocus
-          autoComplete="off"
-          maxLength={80}
-          placeholder={NAME_PLACEHOLDER}
-          value={name}
-          disabled={disabled}
-          spellCheck={false}
-          onChange={(event) => change(limitAgentNameSpaces(event.target.value))}
-          onKeyDown={(event) => {
-            if (event.key === 'Enter') event.preventDefault();
-            if (event.key !== ' ') return;
-            const { selectionStart, selectionEnd } = event.currentTarget;
-            const unselected = name.slice(0, selectionStart ?? 0) + name.slice(selectionEnd ?? 0);
-            if (unselected.includes(' ')) event.preventDefault();
-          }}
-          className="absolute inset-0 z-10 m-0 h-full w-full cursor-text select-text border-0 bg-transparent p-0 text-center font-hero text-[1em] font-black uppercase leading-[0.9] tracking-[0.01em] text-transparent caret-ink selection:bg-ink/20 selection:text-transparent placeholder:text-transparent outline-none disabled:cursor-not-allowed"
-        />
-        <span
-          aria-hidden="true"
-          className={`pointer-events-none absolute inset-0 flex items-center justify-center whitespace-nowrap font-hero text-[1em] font-black uppercase leading-[0.9] tracking-[0.01em] ${hasName ? 'text-ink' : 'text-muted/45'}`}
-        >
-          {hasName
-            ? displayName.map((letter, index) => (
-                <motion.span
-                  key={displayName.slice(0, index + 1).join('')}
-                  initial={still ? false : { opacity: 0, y: 4 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  transition={{ duration: still ? 0 : 0.4, ease: settle }}
-                  className="whitespace-pre"
-                >
-                  {letter}
-                </motion.span>
-              ))
-            : NAME_PLACEHOLDER}
-        </span>
-      </div>
-    </motion.div>
-  );
-}
-
-export interface IdentityDraft {
-  name: string;
-  avatar: string | null;
-  roleId: AgentRoleId | null;
-}
+import type { IdentityDraft } from '../../lib/agents/identity';
+import { agentRoles } from '../../lib/agents/roles';
+import { SETTLE_EASE } from '../../lib/animation/easing';
+import { AgentFace } from '../avatar/AgentFace';
+import { FaceActions } from '../avatar/FaceActions';
+import { Button } from '../ui/Button';
+import { AgentNameInput } from './AgentNameInput';
 
 interface IdentityStepProps {
   draft: IdentityDraft;
@@ -106,7 +23,7 @@ export function IdentityStep({ draft, change, busy }: IdentityStepProps) {
         aria-label="Agent preview"
         initial={still ? false : { opacity: 0, y: 18 }}
         animate={{ opacity: 1, y: 0 }}
-        transition={{ duration: still ? 0 : 0.6, delay: still ? 0 : 0.08, ease: settle }}
+        transition={{ duration: still ? 0 : 0.6, delay: still ? 0 : 0.08, ease: SETTLE_EASE }}
         // The stepper clips its pane, and a hat rises above the face.
         className="grid justify-items-center gap-5 pt-8 text-center"
       >
@@ -135,7 +52,7 @@ export function IdentityStep({ draft, change, busy }: IdentityStepProps) {
         disabled={disabled}
         initial={still ? false : { opacity: 0, y: 18 }}
         animate={{ opacity: 1, y: 0 }}
-        transition={{ duration: still ? 0 : 0.6, delay: still ? 0 : 0.2, ease: settle }}
+        transition={{ duration: still ? 0 : 0.6, delay: still ? 0 : 0.2, ease: SETTLE_EASE }}
         className="grid w-full justify-items-center gap-3 border-0 p-0 pb-8 text-center"
       >
         <legend className="text-base font-semibold">Choose a role</legend>
