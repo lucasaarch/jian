@@ -79,16 +79,32 @@ including the SSE event union. After a controller schema change, run
   cache, snapshot, and selection.
 - The preload request is `GET /v1/catalog`. The gateway returns up to 200
   lightweight agent summaries and 200 provider summaries per connection,
-  plus totals. Zustand keeps the last snapshot and connection status
-  during a network interruption. React Query fetches full records,
-  conversations, messages, models, and usage on demand. Inactive message
-  pages expire after one minute.
+  plus totals. Preload sends the catalog straight to disk. Zustand keeps
+  connection status, cache availability, and workspace selection.
+- React Query restores individual cached results when a view needs them,
+  revalidates observed results in the background, and releases inactive
+  results. Conversations, messages, models, and usage load on demand.
 - Use `useConversationTurn` for saved turns and `useIsTurnActive` for
   activity scoped by gateway and conversation. Turn streams deliver typed
   events and abort on cancellation or unmount.
 
 Run the connection, proxy, and catalog synchronization tests with
 `pnpm --filter @jian/app test:sync`.
+
+### On-disk cache
+
+The Electron main process streams successful reusable gateway JSON reads to
+the system cache directory, with separate entries per gateway and profile.
+The path on macOS starts at `~/Library/Caches/Jian`. On Windows it starts at
+`%LOCALAPPDATA%\Jian\Cache`. On Linux it starts at `$XDG_CACHE_HOME/Jian`
+or `~/.cache/Jian`. The app can open from a cached catalog during an outage.
+
+Each profile keeps up to 256 MiB of committed data or 2,048 entries for up
+to seven days. Up to four files may be staged concurrently. Responses larger
+than 32 MiB still reach the renderer and bypass the cache.
+Mutations, health checks, sign-in sessions, and SSE bypass the cache.
+Removing a gateway deletes its entries. The cache can be cleared by the
+operating system and rebuilt from the gateway.
 
 ## Storybook
 

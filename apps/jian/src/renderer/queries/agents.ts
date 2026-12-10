@@ -3,6 +3,7 @@ import { mutationOptions, queryOptions, skipToken } from '@tanstack/react-query'
 import { agentsApi } from '../api/agents';
 import { useWorkspaceStore } from '../stores/workspaceStore';
 import { removeAgentConversations } from './conversations';
+import { diskBackedQuery } from './disk-cache';
 import { gatewayKey } from './gateway';
 import { invalidateUsage } from './llm';
 
@@ -13,15 +14,16 @@ const agentKey = (gatewayId: string, id: string | null) =>
 export function agentsQuery(gatewayId: string) {
   return queryOptions({
     queryKey: [...agentsKey(gatewayId), 'list'] as const,
-    queryFn: ({ signal }) => agentsApi.list(gatewayId, signal),
-    gcTime: 60_000,
+    ...diskBackedQuery((signal, mode) => agentsApi.list(gatewayId, signal, mode)),
   });
 }
 
 export function agentQuery(gatewayId: string, id: string | null) {
   return queryOptions({
     queryKey: agentKey(gatewayId, id),
-    queryFn: id ? ({ signal }) => agentsApi.read(gatewayId, id, signal) : skipToken,
+    ...(id
+      ? diskBackedQuery((signal, mode) => agentsApi.read(gatewayId, id, signal, mode))
+      : { queryFn: skipToken }),
   });
 }
 

@@ -6,6 +6,7 @@ function createQueryClient() {
   return new QueryClient({
     defaultOptions: {
       queries: {
+        gcTime: 0,
         refetchOnWindowFocus: false,
         networkMode: 'always',
         staleTime: 15_000,
@@ -13,6 +14,7 @@ function createQueryClient() {
           failures < 1 && (!(error instanceof GatewayHttpError) || error.status >= 500),
       },
       mutations: {
+        gcTime: 0,
         networkMode: 'always',
         retry: false,
       },

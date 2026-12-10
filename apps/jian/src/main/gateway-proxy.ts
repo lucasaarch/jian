@@ -1,4 +1,7 @@
 import { LOCAL_GATEWAY_ID } from '../shared/desktop';
+import { GATEWAY_CACHE_HEADER } from '../shared/gateway-cache';
+import type { GatewayCacheKey, GatewayDiskCache } from './gateway-cache';
+import { deletedGatewayCacheGroups, gatewayCacheGroup } from './gateway-cache-policy';
 import type { GatewayRegistry } from './gateway-registry';
 
 const gatewayPaths = [
@@ -17,6 +20,7 @@ const forwardedHeaders = ['accept', 'content-type', 'last-event-id'];
 export async function proxyGatewayRequest(
   request: Request,
   gateways: Pick<GatewayRegistry, 'target'>,
+  cache?: GatewayDiskCache,
 ): Promise<Response | undefined> {
   const url = new URL(request.url);
   const { pathname } = url;
@@ -39,12 +43,30 @@ export async function proxyGatewayRequest(
 
   const target = gateways.target(id);
   if (!target) return Response.json({ error: 'The gateway is not connected.' }, { status: 404 });
-  if (!target.address) {
-    return Response.json({ error: 'The local gateway is unavailable.' }, { status: 503 });
-  }
   if (!target.token) {
     return Response.json({ error: 'The saved gateway token is unavailable.' }, { status: 503 });
   }
+
+  const group = gatewayCacheGroup(path);
+  const cacheKey: GatewayCacheKey | undefined = group
+    ? { gatewayId: id, group, path: path + url.search }
+    : undefined;
+  const mode = request.headers.get(GATEWAY_CACHE_HEADER);
+  const revision = cache?.snapshot(id);
+  if (mode === 'read') {
+    if (cacheKey && (request.method === 'GET' || request.method === 'HEAD')) {
+      const saved = await cache
+        ?.read(cacheKey, request.method === 'HEAD', revision)
+        .catch(() => undefined);
+      if (saved) return gatewayResponse(saved);
+    }
+    return new Response(null, { status: 404 });
+  }
+  const warmCatalog = mode === 'warm' && path === '/v1/catalog' && request.method === 'GET';
+  if (!target.address) {
+    return Response.json({ error: 'The local gateway is unavailable.' }, { status: 503 });
+  }
+
   try {
     const headers = new Headers({ authorization: `Bearer ${target.token}` });
     for (const name of forwardedHeaders) {
@@ -61,18 +83,47 @@ export async function proxyGatewayRequest(
       redirect: 'error',
       ...(request.body ? { body: request.body, duplex: 'half' as const } : {}),
     });
-    return new Response(upstream.body, {
-      status: upstream.status,
-      headers: {
-        'content-type': safeContentType(upstream.headers.get('content-type')),
-        'cache-control': 'no-store',
-        'content-security-policy': "default-src 'none'; sandbox",
-        'x-content-type-options': 'nosniff',
-      },
-    });
+    if (cache && (upstream.status === 401 || upstream.status === 403)) {
+      await cache.removeGateway(id).catch(() => {});
+    } else if (upstream.ok && request.method === 'DELETE') {
+      const groups = deletedGatewayCacheGroups(path);
+      if (groups) await cache?.removeGroups(id, groups).catch(() => {});
+    } else if (upstream.status === 404 && request.method === 'GET' && cacheKey) {
+      await cache?.remove(cacheKey).catch(() => {});
+    }
+
+    const canRecord =
+      cache &&
+      cacheKey &&
+      request.method === 'GET' &&
+      upstream.status === 200 &&
+      upstream.body &&
+      /^application\/json\b/i.test(upstream.headers.get('content-type') ?? '') &&
+      !/\bno-store\b/i.test(upstream.headers.get('cache-control') ?? '');
+    const body = canRecord
+      ? cache.record(cacheKey, upstream.body, signal, revision)
+      : upstream.body;
+    if (warmCatalog && upstream.ok) {
+      await body?.pipeTo(new WritableStream(), { signal });
+      const saved = cacheKey && (await cache?.read(cacheKey, true, revision));
+      return new Response(null, { status: saved ? 204 : 507 });
+    }
+    return gatewayResponse(upstream, body);
   } catch {
     return Response.json({ error: 'The gateway did not respond.' }, { status: 503 });
   }
+}
+
+function gatewayResponse(upstream: Response, body = upstream.body): Response {
+  return new Response(body, {
+    status: upstream.status,
+    headers: {
+      'content-type': safeContentType(upstream.headers.get('content-type')),
+      'cache-control': 'no-store',
+      'content-security-policy': "default-src 'none'; sandbox",
+      'x-content-type-options': 'nosniff',
+    },
+  });
 }
 
 function safeContentType(value: string | null): string {

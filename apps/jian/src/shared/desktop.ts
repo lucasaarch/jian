@@ -1,3 +1,5 @@
+import type { GatewayCacheGroup } from './gateway-cache';
+
 export const APP_URL = 'jian://app';
 export const LOCAL_GATEWAY_ID = 'local';
 
@@ -24,5 +26,6 @@ export interface DesktopBridge {
   connectGateway(input: ConnectGatewayInput): Promise<GatewayConnection>;
   disconnectGateway(id: string): Promise<void>;
   onGatewaysChange(listener: (connections: GatewayConnection[]) => void): () => void;
+  clearGatewayCache(id: string, groups: readonly GatewayCacheGroup[]): Promise<void>;
   openLink(url: string): Promise<void>;
 }

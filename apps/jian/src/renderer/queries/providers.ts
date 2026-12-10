@@ -5,6 +5,7 @@ import type {
 } from '@jian/protocol';
 import { mutationOptions, type QueryClient, queryOptions } from '@tanstack/react-query';
 import { providersApi } from '../api/providers';
+import { diskBackedQuery } from './disk-cache';
 import { gatewayKey } from './gateway';
 import { invalidateModels } from './llm';
 
@@ -13,8 +14,7 @@ export const providersKey = (gatewayId: string) => [...gatewayKey(gatewayId), 'p
 export function providersQuery(gatewayId: string) {
   return queryOptions({
     queryKey: [...providersKey(gatewayId), 'accounts'] as const,
-    queryFn: ({ signal }) => providersApi.list(gatewayId, signal),
-    gcTime: 60_000,
+    ...diskBackedQuery((signal, mode) => providersApi.list(gatewayId, signal, mode)),
   });
 }
 

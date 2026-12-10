@@ -10,7 +10,7 @@ interface GatewayFeed {
   id: string;
   signal: AbortSignal;
   setStatus: (status: GatewaySyncState) => void;
-  onEvent: (event: GatewayEvent) => void;
+  onEvent: (event: GatewayEvent) => void | Promise<void>;
 }
 
 export async function followGateway({
@@ -37,7 +37,7 @@ export async function followGateway({
         if (signal.aborted) return;
         if (event.type === 'change' && cursor !== undefined && !isAfter(event.cursor, cursor))
           continue;
-        onEvent(event);
+        await onEvent(event);
         cursor = event.cursor;
         failures = 0;
         setStatus('connected');

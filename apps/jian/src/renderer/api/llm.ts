@@ -17,22 +17,31 @@ import { ensureSuccess, gatewayBaseUrl, gatewayClient, gatewayRequest, readJson 
 import { readLlmStream } from './llm-stream';
 
 export const llmApi = {
-  listModels: (gatewayId: string, query: ListLlmModelsData['query'], signal?: AbortSignal) =>
-    readJson(listLlmModels({ ...gatewayRequest(gatewayId, signal), query })),
-  readUsage: (gatewayId: string, query: GetLlmUsageData['query'], signal?: AbortSignal) =>
-    readJson(getLlmUsage({ ...gatewayRequest(gatewayId, signal), query })),
-  listConversations: (gatewayId: string, id: string, signal?: AbortSignal) =>
-    readJson(listConversations({ ...gatewayRequest(gatewayId, signal), path: { id } })),
+  listModels: (
+    gatewayId: string,
+    query: ListLlmModelsData['query'],
+    signal?: AbortSignal,
+    mode?: 'disk',
+  ) => readJson(listLlmModels({ ...gatewayRequest(gatewayId, signal, mode), query })),
+  readUsage: (
+    gatewayId: string,
+    query: GetLlmUsageData['query'],
+    signal?: AbortSignal,
+    mode?: 'disk',
+  ) => readJson(getLlmUsage({ ...gatewayRequest(gatewayId, signal, mode), query })),
+  listConversations: (gatewayId: string, id: string, signal?: AbortSignal, mode?: 'disk') =>
+    readJson(listConversations({ ...gatewayRequest(gatewayId, signal, mode), path: { id } })),
   readConversation: (
     gatewayId: string,
     id: string,
     conversationId: string,
     before?: string,
     signal?: AbortSignal,
+    mode?: 'disk',
   ) =>
     readJson(
       getConversation({
-        ...gatewayRequest(gatewayId, signal),
+        ...gatewayRequest(gatewayId, signal, mode),
         path: { id, conversationId },
         query: { before },
       }),

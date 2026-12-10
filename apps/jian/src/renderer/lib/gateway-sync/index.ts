@@ -1,5 +1,7 @@
 import type { QueryClient } from '@tanstack/react-query';
 import type { DesktopBridge, GatewayConnection } from '../../../shared/desktop';
+import { gatewayDeletionGroups } from '../../../shared/gateway-cache';
+import { hasCachedCatalog } from '../../api/catalog';
 import { removeAgentConversations, removeConversation } from '../../queries/conversations';
 import { gatewayKey } from '../../queries/gateway';
 import { useGatewaysStore } from '../../stores/gatewaysStore';
@@ -44,6 +46,11 @@ export function startGatewaySync(bridge: DesktopBridge, client: QueryClient): ()
       if (feeds.has(id)) continue;
       const feed = new AbortController();
       feeds.set(id, feed);
+      void hasCachedCatalog(id, feed.signal)
+        .then((saved) => {
+          if (saved && !feed.signal.aborted) store.setCachedCatalog(id, true);
+        })
+        .catch(() => {});
 
       void followGateway({
         id,
@@ -51,8 +58,12 @@ export function startGatewaySync(bridge: DesktopBridge, client: QueryClient): ()
         setStatus(status) {
           if (feed.signal.aborted) return;
           store.setStatus(id, status);
+          if (status === 'unauthorized') {
+            store.setCachedCatalog(id, false);
+            client.removeQueries({ queryKey: gatewayKey(id) });
+          }
         },
-        onEvent(event) {
+        async onEvent(event) {
           if (event.type !== 'change') {
             refresh.schedule(id, gatewayResources);
             return;
@@ -66,9 +77,17 @@ export function startGatewaySync(bridge: DesktopBridge, client: QueryClient): ()
             if (event.resource === 'conversations' && event.agentId) {
               removeConversation(client, id, event.agentId, event.id);
             }
+            if (event.resource !== 'usage') {
+              await bridge
+                .clearGatewayCache(id, gatewayDeletionGroups[event.resource])
+                .catch(() => {});
+              if (event.resource !== 'conversations' && !feed.signal.aborted) {
+                store.setCachedCatalog(id, false);
+              }
+            }
           }
 
-          refresh.schedule(id, [event.resource]);
+          if (!feed.signal.aborted) refresh.schedule(id, [event.resource]);
         },
       });
     }

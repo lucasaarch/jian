@@ -15,6 +15,7 @@ const bridge: DesktopBridge = {
   listGateways: () => ipcRenderer.invoke('gateways:list'),
   connectGateway: (input) => ipcRenderer.invoke('gateways:connect', input),
   disconnectGateway: (id) => ipcRenderer.invoke('gateways:disconnect', id),
+  clearGatewayCache: (id, groups) => ipcRenderer.invoke('gateways:clear-cache', id, groups),
   onGatewaysChange: (listener) => {
     const onChange = (_event: Electron.IpcRendererEvent, connections: GatewayConnection[]) =>
       listener(connections);

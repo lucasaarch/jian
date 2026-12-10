@@ -19,7 +19,7 @@
     "storybook": "storybook dev --host 127.0.0.1 --port 6006",
     "build-storybook": "storybook build --output-dir storybook-static",
     "test-storybook": "vitest run",
-    "test:sync": "tsx --test src/main/gateway-runtime.test.ts src/renderer/lib/gateway-sync/sync.test.ts",
+    "test:sync": "tsx --test src/main/*.test.ts src/renderer/lib/gateway-sync/*.test.ts src/renderer/queries/*.test.ts",
     "storybook:install-browser": "playwright install --only-shell chromium"
   },
   "devDependencies": {

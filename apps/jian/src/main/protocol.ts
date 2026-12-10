@@ -2,6 +2,7 @@ import { resolve, sep } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { net, protocol } from 'electron';
 import { APP_URL } from '../shared/desktop';
+import type { GatewayDiskCache } from './gateway-cache';
 import { proxyGatewayRequest } from './gateway-proxy';
 import type { GatewayRegistry } from './gateway-registry';
 
@@ -17,11 +18,15 @@ export function registerAppScheme(): void {
   ]);
 }
 
-export function registerAppProtocol(gateways: GatewayRegistry, renderer: string): void {
+export function registerAppProtocol(
+  gateways: GatewayRegistry,
+  renderer: string,
+  cache: GatewayDiskCache,
+): void {
   protocol.handle(scheme, async (request) => {
     const url = new URL(request.url);
     if (url.host !== 'app') return new Response(null, { status: 404 });
-    const gatewayResponse = await proxyGatewayRequest(request, gateways);
+    const gatewayResponse = await proxyGatewayRequest(request, gateways, cache);
     if (gatewayResponse) return gatewayResponse;
 
     if (request.method !== 'GET') return new Response(null, { status: 405 });

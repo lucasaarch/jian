@@ -2,6 +2,8 @@ import { checkGatewayHealth, getGatewayCatalog } from '@jian/protocol';
 import { queryOptions } from '@tanstack/react-query';
 import { gatewayRequest, readJson } from '../api/client';
 
+import { diskBackedQuery } from './disk-cache';
+
 export const gatewayKey = (gatewayId: string) => ['gateway', gatewayId] as const;
 
 export function gatewayHealthQuery(gatewayId: string) {
@@ -14,9 +16,8 @@ export function gatewayHealthQuery(gatewayId: string) {
 export function gatewayCatalogQuery(gatewayId: string) {
   return queryOptions({
     queryKey: [...gatewayKey(gatewayId), 'catalog'] as const,
-    queryFn: ({ signal }) => readJson(getGatewayCatalog(gatewayRequest(gatewayId, signal))),
-    gcTime: 0,
-    staleTime: 0,
-    retry: false,
+    ...diskBackedQuery((signal, mode) =>
+      readJson(getGatewayCatalog(gatewayRequest(gatewayId, signal, mode))),
+    ),
   });
 }

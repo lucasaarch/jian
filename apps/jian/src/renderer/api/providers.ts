@@ -15,8 +15,8 @@ import {
 import { ensureSuccess, gatewayRequest, readJson } from './client';
 
 export const providersApi = {
-  list: (gatewayId: string, signal?: AbortSignal) =>
-    readJson(listProviders({ ...gatewayRequest(gatewayId, signal) })),
+  list: (gatewayId: string, signal?: AbortSignal, mode?: 'disk') =>
+    readJson(listProviders({ ...gatewayRequest(gatewayId, signal, mode) })),
   connect: (gatewayId: string, body: ConnectProviderData['body']) =>
     readJson(connectProvider({ ...gatewayRequest(gatewayId), body })),
   reconnect: (gatewayId: string, id: string, body: ReconnectProviderData['body']) =>

@@ -4,6 +4,8 @@ import { createServer, type RequestListener } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { type TestContext, test } from 'node:test';
+import { GATEWAY_CACHE_HEADER } from '../shared/gateway-cache';
+import { GatewayDiskCache } from './gateway-cache';
 import { proxyGatewayRequest } from './gateway-proxy';
 import { GatewayRegistry } from './gateway-registry';
 
@@ -177,4 +179,48 @@ test('streams an event through the matching gateway and closes it when disconnec
   const localAlias = await proxyGatewayRequest(new Request('jian://app/v1/agents'), registry);
   assert.equal(missing?.status, 404);
   assert.equal(localAlias?.status, 200);
+});
+
+test('the proxy warms the catalog on disk and keeps login and event responses out of it', async (t) => {
+  const catalog = { agents: { items: [], total: 0 }, providers: { items: [], total: 0 } };
+  let requests = 0;
+  const origin = await serve(t, (request, response) => {
+    requests++;
+    assert.equal(request.headers[GATEWAY_CACHE_HEADER], undefined);
+    if (request.url === '/v1/events') {
+      return response.writeHead(200, { 'Content-Type': 'text/event-stream' }).end('data: {}\n\n');
+    }
+    return response
+      .writeHead(200, { 'Content-Type': 'application/json' })
+      .end(JSON.stringify(request.url === '/v1/catalog' ? catalog : { status: 'pending' }));
+  });
+
+  const path = `${await profile(t)}-cache`;
+  const cache = new GatewayDiskCache(path);
+  const online = { target: () => ({ address: origin, token: 'synthetic-token' }) };
+  const offline = { target: () => ({ token: 'synthetic-token' }) };
+  const read = (route: string) =>
+    new Request(`jian://app/gateways/local${route}`, {
+      headers: { [GATEWAY_CACHE_HEADER]: 'read' },
+    });
+  const warm = await proxyGatewayRequest(
+    new Request('jian://app/gateways/local/v1/catalog', {
+      headers: { [GATEWAY_CACHE_HEADER]: 'warm' },
+    }),
+    online,
+    cache,
+  );
+  assert.equal(warm?.status, 204);
+  assert.equal(warm?.body, null);
+
+  const saved = await proxyGatewayRequest(read('/v1/catalog'), offline, new GatewayDiskCache(path));
+  assert.deepEqual(await saved?.json(), catalog);
+  assert.equal(requests, 1);
+
+  for (const route of ['/v1/providers/openai/device-login/demo', '/v1/events']) {
+    const response = await proxyGatewayRequest(new Request(`jian://app${route}`), online, cache);
+    assert.equal(response?.status, 200);
+    await response?.text();
+    assert.equal((await proxyGatewayRequest(read(route), offline, cache))?.status, 404);
+  }
 });

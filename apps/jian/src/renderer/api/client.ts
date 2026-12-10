@@ -1,5 +1,6 @@
 import { createClient } from '@jian/protocol/client';
 import { APP_URL } from '../../shared/desktop';
+import { GATEWAY_CACHE_HEADER } from '../../shared/gateway-cache';
 import { GatewayHttpError } from './errors';
 
 // The Electron protocol adds the local gateway token in the main process.
@@ -9,11 +10,12 @@ export function gatewayBaseUrl(gatewayId: string) {
   return `${APP_URL}/gateways/${encodeURIComponent(gatewayId)}`;
 }
 
-export function gatewayRequest(gatewayId: string, signal?: AbortSignal) {
+export function gatewayRequest(gatewayId: string, signal?: AbortSignal, mode?: 'disk') {
   const timeout = AbortSignal.timeout(15_000);
   return {
     client: gatewayClient,
     baseUrl: gatewayBaseUrl(gatewayId),
+    headers: mode === 'disk' ? { [GATEWAY_CACHE_HEADER]: 'read' } : undefined,
     signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
   };
 }

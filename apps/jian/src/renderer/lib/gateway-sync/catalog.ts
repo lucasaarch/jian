@@ -1,8 +1,9 @@
 import type { QueryClient } from '@tanstack/react-query';
+import { preloadCatalog } from '../../api/catalog';
 import type { GatewayResource } from '../../api/gateway-events';
 import { agentsKey } from '../../queries/agents';
 import { conversationsKey } from '../../queries/conversations';
-import { gatewayCatalogQuery, gatewayKey } from '../../queries/gateway';
+import { gatewayKey } from '../../queries/gateway';
 import { invalidateModels, usageKey } from '../../queries/llm';
 import { providersKey } from '../../queries/providers';
 import { useGatewaysStore } from '../../stores/gatewaysStore';
@@ -94,8 +95,8 @@ async function refresh(
   if (resources.has('agents') || resources.has('providers')) {
     // Keep the quick snapshot independent of potentially slow active detail queries.
     invalidations.push(
-      client.fetchQuery(gatewayCatalogQuery(gatewayId)).then((catalog) => {
-        if (!signal.aborted) useGatewaysStore.getState().rememberCatalog(gatewayId, catalog);
+      preloadCatalog(gatewayId, signal).then((saved) => {
+        if (saved && !signal.aborted) useGatewaysStore.getState().setCachedCatalog(gatewayId, true);
       }),
     );
   }

@@ -1,6 +1,7 @@
 import { mutationOptions, type QueryClient, queryOptions, skipToken } from '@tanstack/react-query';
 import { llmApi } from '../api/llm';
 import { useWorkspaceStore } from '../stores/workspaceStore';
+import { diskBackedQuery } from './disk-cache';
 import { gatewayKey } from './gateway';
 import { invalidateUsage } from './llm';
 
@@ -19,9 +20,11 @@ const conversationKeys = {
 export function conversationsQuery(gatewayId: string, agentId: string | null) {
   return queryOptions({
     queryKey: conversationKeys.list(gatewayId, agentId),
-    queryFn: agentId
-      ? ({ signal }) => llmApi.listConversations(gatewayId, agentId, signal)
-      : skipToken,
+    ...(agentId
+      ? diskBackedQuery((signal, mode) =>
+          llmApi.listConversations(gatewayId, agentId, signal, mode),
+        )
+      : { queryFn: skipToken }),
   });
 }
 
@@ -36,13 +39,11 @@ export function conversationMessagesQuery(
       ...conversationKeys.messages(gatewayId, agentId, conversationId),
       before ?? null,
     ] as const,
-    queryFn:
-      agentId && conversationId
-        ? ({ signal }) =>
-            llmApi.readConversation(gatewayId, agentId, conversationId, before, signal)
-        : skipToken,
-    // History pages can reach the gateway's byte limit, so release unused pages quickly.
-    gcTime: 60_000,
+    ...(agentId && conversationId
+      ? diskBackedQuery((signal, mode) =>
+          llmApi.readConversation(gatewayId, agentId, conversationId, before, signal, mode),
+        )
+      : { queryFn: skipToken }),
   });
 }
 

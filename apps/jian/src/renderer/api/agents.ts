@@ -10,10 +10,10 @@ import {
 import { ensureSuccess, gatewayRequest, readJson } from './client';
 
 export const agentsApi = {
-  list: (gatewayId: string, signal?: AbortSignal) =>
-    readJson(listAgents({ ...gatewayRequest(gatewayId, signal) })),
-  read: (gatewayId: string, id: string, signal?: AbortSignal) =>
-    readJson(getAgent({ ...gatewayRequest(gatewayId, signal), path: { id } })),
+  list: (gatewayId: string, signal?: AbortSignal, mode?: 'disk') =>
+    readJson(listAgents({ ...gatewayRequest(gatewayId, signal, mode) })),
+  read: (gatewayId: string, id: string, signal?: AbortSignal, mode?: 'disk') =>
+    readJson(getAgent({ ...gatewayRequest(gatewayId, signal, mode), path: { id } })),
   create: (gatewayId: string, body: CreateAgentData['body']) =>
     readJson(createAgent({ ...gatewayRequest(gatewayId), body })),
   update: (gatewayId: string, id: string, body: UpdateAgentData['body']) =>

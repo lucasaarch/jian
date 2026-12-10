@@ -1,6 +1,8 @@
 import { join, resolve } from 'node:path';
 import { app, type BrowserWindow, type Event, safeStorage } from 'electron';
+import { getGatewayCacheDirectory } from './cache-directory';
 import { registerDesktopIpc, sendGatewayState, sendGateways } from './desktop-ipc';
+import { GatewayDiskCache } from './gateway-cache';
 import { GatewayRegistry } from './gateway-registry';
 import { LocalGateway } from './local-gateway';
 import { createMainWindow } from './main-window';
@@ -22,6 +24,7 @@ async function startApp(): Promise<void> {
   let quitting = false;
   let restarting: Promise<void> | undefined;
   const gateway = new LocalGateway((state) => sendGatewayState(mainWindow, state));
+  const cache = new GatewayDiskCache(getGatewayCacheDirectory(app.getPath('userData')));
   const gateways = new GatewayRegistry(
     gateway,
     join(app.getPath('userData'), 'gateways.json'),
@@ -39,12 +42,13 @@ async function startApp(): Promise<void> {
     (connections) => sendGateways(mainWindow, connections),
   );
 
-  registerAppProtocol(gateways, join(import.meta.dirname, '../renderer'));
+  registerAppProtocol(gateways, join(import.meta.dirname, '../renderer'), cache);
   registerDesktopIpc({
     getWindow: () => mainWindow,
     getGatewayState: () => gateway.state,
     restartGateway,
     gateways,
+    cache,
   });
 
   app.on('activate', openMainWindow);

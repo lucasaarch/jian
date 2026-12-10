@@ -1,9 +1,10 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { setTimeout } from 'node:timers/promises';
-import type { GatewayEvent, ListAgentsResponse } from '@jian/protocol';
-import { QueryClient } from '@tanstack/react-query';
+import type { GatewayEvent, GetGatewayCatalogResponse, ListAgentsResponse } from '@jian/protocol';
+import { QueryClient, QueryObserver } from '@tanstack/react-query';
 import type { DesktopBridge, GatewayConnection } from '../../../shared/desktop';
+import { GATEWAY_CACHE_HEADER } from '../../../shared/gateway-cache';
 import { agentsQuery } from '../../queries/agents';
 import { useGatewaysStore } from '../../stores/gatewaysStore';
 import { useWorkspaceStore } from '../../stores/workspaceStore';
@@ -49,6 +50,7 @@ test('preloads bounded catalogs, routes updates by gateway, and resumes only the
     ['local', 'Ada Local'],
     ['office', 'Ada Office'],
   ]);
+  const catalogs = new Map<string, GetGatewayCatalogResponse>();
   const controllers = new Map<string, ReadableStreamDefaultController<Uint8Array>>();
   const opens: Array<{ id: string; cursor: string | null }> = [];
   const closed: string[] = [];
@@ -63,7 +65,12 @@ test('preloads bounded catalogs, routes updates by gateway, and resumes only the
     connectGateway: async () => {
       throw new Error('Unexpected connection request');
     },
-    disconnectGateway: async () => {},
+    disconnectGateway: async (id) => {
+      catalogs.delete(id);
+    },
+    clearGatewayCache: async (id) => {
+      catalogs.delete(id);
+    },
     onGatewaysChange: (listener) => {
       changeConnections = listener;
       return () => {
@@ -78,7 +85,8 @@ test('preloads bounded catalogs, routes updates by gateway, and resumes only the
       ?.enqueue(encoder.encode(`id: ${event.cursor}\ndata: ${JSON.stringify(event)}\n\n`));
   };
 
-  t.mock.method(globalThis, 'fetch', (request: Request) => {
+  t.mock.method(globalThis, 'fetch', (input: RequestInfo | URL, init?: RequestInit) => {
+    const request = input instanceof Request ? input : new Request(input, init);
     const match = /^\/gateways\/([^/]+)(\/.*)$/.exec(new URL(request.url).pathname);
     const id = match?.[1] ?? '';
     const path = match?.[2] ?? '';
@@ -113,11 +121,25 @@ test('preloads bounded catalogs, routes updates by gateway, and resumes only the
         new Response(body, { headers: { 'content-type': 'text/event-stream' } }),
       );
     }
+    const mode = request.headers.get(GATEWAY_CACHE_HEADER);
+    if (mode === 'read') {
+      const saved = catalogs.get(id);
+      if (path === '/v1/catalog' && saved) {
+        return Promise.resolve(
+          request.method === 'HEAD' ? new Response(null) : Response.json(saved),
+        );
+      }
+      return Promise.resolve(new Response(null, { status: 404 }));
+    }
+
     reads.push(`${id}${path}`);
     switch (path) {
       case '/v1/catalog': {
+        assert.equal(mode, 'warm');
         const name = names.get(id) ?? '';
-        const items = [{ id: 'same-agent', name, role: 'developer', archived: false }];
+        const items: GetGatewayCatalogResponse['agents']['items'] = [
+          { id: 'same-agent', name, role: 'developer', archived: false },
+        ];
         if (id === 'local') {
           for (let index = 1; index < 200; index++) {
             items.push({
@@ -128,12 +150,11 @@ test('preloads bounded catalogs, routes updates by gateway, and resumes only the
             });
           }
         }
-        return Promise.resolve(
-          Response.json({
-            agents: { items, total: id === 'local' ? 205 : 1 },
-            providers: { items: [], total: 0 },
-          }),
-        );
+        catalogs.set(id, {
+          agents: { items, total: id === 'local' ? 205 : 1 },
+          providers: { items: [], total: 0 },
+        });
+        return Promise.resolve(new Response(null, { status: 204 }));
       }
       case '/v1/agents':
         return Promise.resolve(Response.json([agent(names.get(id) ?? '')]));
@@ -150,17 +171,30 @@ test('preloads bounded catalogs, routes updates by gateway, and resumes only the
     useWorkspaceStore.getState().selectAgent(null);
   });
 
-  const catalog = (id: string) => useGatewaysStore.getState().gateways.get(id)?.catalog?.agents;
+  const catalog = (id: string) => catalogs.get(id)?.agents;
   await until(() => {
     assert.equal(catalog('local')?.items[0]?.name, 'Ada Local');
     assert.equal(catalog('office')?.items[0]?.name, 'Ada Office');
   });
 
+  assert.equal(useGatewaysStore.getState().gateways.get('local')?.hasCachedCatalog, true);
+  assert.equal(useGatewaysStore.getState().gateways.get('office')?.hasCachedCatalog, true);
+  assert.equal(
+    Object.hasOwn(useGatewaysStore.getState().gateways.get('office') ?? {}, 'catalog'),
+    false,
+  );
   assert.equal(catalog('local')?.total, 205);
   assert.equal(catalog('local')?.items.length, 200);
   assert.equal(Object.hasOwn(catalog('local')?.items[0] ?? {}, 'instructions'), false);
   assert.deepEqual(new Set(reads), new Set(['local/v1/catalog', 'office/v1/catalog']));
-  await Promise.all(connections.map(({ id }) => client.fetchQuery(agentsQuery(id))));
+  for (const { id } of connections) {
+    const observer = new QueryObserver(client, agentsQuery(id));
+    t.after(observer.subscribe(() => {}));
+  }
+  await until(() => {
+    assert.equal(client.getQueryData(agentsQuery('local').queryKey)?.[0]?.name, 'Ada Local');
+    assert.equal(client.getQueryData(agentsQuery('office').queryKey)?.[0]?.name, 'Ada Office');
+  });
 
   names.set('office', 'Edited on Office');
   emit('office', {
@@ -197,6 +231,7 @@ test('preloads bounded catalogs, routes updates by gateway, and resumes only the
   ]);
 
   useWorkspaceStore.getState().selectAgent({ gatewayId: 'office', agentId: 'same-agent' });
+  await bridge.disconnectGateway('office');
   changeConnections(connections.slice(0, 1));
   assert.equal(useWorkspaceStore.getState().selection, null);
   assert.equal(client.getQueryData(agentsQuery('office').queryKey), undefined);

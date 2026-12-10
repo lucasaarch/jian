@@ -23,8 +23,14 @@ export function App({ bridge }: { bridge: DesktopBridge }) {
     }
     return false;
   });
+  const hasCachedCatalog = useGatewaysStore(({ gateways }) => {
+    for (const gateway of gateways.values()) {
+      if (gateway.hasCachedCatalog) return true;
+    }
+    return false;
+  });
   const startupState = remoteConnected ? 'connected' : gatewayState;
-  const showMain = useStartupTransition(startupState);
+  const showMain = useStartupTransition(startupState, hasCachedCatalog);
 
   return (
     <div className="relative flex h-dvh flex-col overflow-hidden bg-canvas text-ink">

@@ -1,4 +1,3 @@
-import type { GetGatewayCatalogResponse } from '@jian/protocol';
 import { create } from 'zustand';
 import type { GatewayConnection } from '../../shared/desktop';
 
@@ -12,14 +11,14 @@ export type GatewaySyncState =
 interface GatewayView {
   connection: GatewayConnection;
   status: GatewaySyncState;
-  catalog?: GetGatewayCatalogResponse;
+  hasCachedCatalog: boolean;
 }
 
 interface GatewaysState {
   gateways: ReadonlyMap<string, GatewayView>;
   setConnections: (connections: GatewayConnection[]) => void;
   setStatus: (id: string, status: GatewaySyncState) => void;
-  rememberCatalog: (id: string, catalog: GetGatewayCatalogResponse) => void;
+  setCachedCatalog: (id: string, cached: boolean) => void;
 }
 
 export const useGatewaysStore = create<GatewaysState>()((set, get) => {
@@ -37,7 +36,12 @@ export const useGatewaysStore = create<GatewaysState>()((set, get) => {
         gateways: new Map(
           connections.map((connection) => [
             connection.id,
-            { status: 'connecting', ...gateways.get(connection.id), connection },
+            {
+              status: 'connecting',
+              hasCachedCatalog: false,
+              ...gateways.get(connection.id),
+              connection,
+            },
           ]),
         ),
       });
@@ -45,6 +49,9 @@ export const useGatewaysStore = create<GatewaysState>()((set, get) => {
     setStatus(id, status) {
       if (get().gateways.get(id)?.status !== status) update(id, { status });
     },
-    rememberCatalog: (id, catalog) => update(id, { catalog }),
+    setCachedCatalog(id, hasCachedCatalog) {
+      if (get().gateways.get(id)?.hasCachedCatalog !== hasCachedCatalog)
+        update(id, { hasCachedCatalog });
+    },
   };
 });
