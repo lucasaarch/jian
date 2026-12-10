@@ -4,9 +4,10 @@ import { getDefaultDatabaseDirectory } from './database-directory.js';
 const configSchema = z
   .object({
     HOST: z.string().trim().min(1).default('127.0.0.1'),
-    PORT: z.coerce.number().int().min(1).max(65535).default(4311),
+    PORT: z.coerce.number().int().min(0).max(65535).default(4311),
     TENANCY_MODE: z.enum(['local', 'cloud']).default('local'),
     CLOUD_PROVISIONING_TOKEN: z.string().trim().min(32).optional(),
+    JIAN_LOCAL_ACCESS_TOKEN: z.string().min(32).optional(),
     JIAN_MASTER_KEY: z.string().trim().min(1).optional(),
     DATABASE_URL: z.string().trim().min(1).optional(),
     DATABASE_DIR: z.string().trim().min(1).default(getDefaultDatabaseDirectory()),

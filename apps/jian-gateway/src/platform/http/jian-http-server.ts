@@ -6,16 +6,20 @@ import {
 } from '@fastify/type-provider-zod';
 import scalar from '@scalar/fastify-api-reference';
 import Fastify, { type FastifyInstance } from 'fastify';
+import { z } from 'zod';
 import type { JianHttpServer as JianHttpServerPort } from '../../core/ports/index.js';
 import type { ResolveTenantUseCase } from '../../core/tenancy/resolve-tenant.js';
 import type { JianGatewayConfig } from '../config/config.js';
 import { pinoOptions } from '../logging/jian-logger.js';
 import type { HttpController } from './http-controller.js';
 import { httpError } from './schemas/common.js';
+import { llmStreamEventSchema } from './schemas/llm.js';
 import { registerTenantContext } from './tenant-context.js';
 
 export class JianHttpServer implements JianHttpServerPort {
   private readonly app: FastifyInstance;
+  private configuration: Promise<void> | undefined;
+  address: string | undefined;
   private closePromise: Promise<void> | undefined;
 
   constructor({
@@ -63,8 +67,26 @@ export class JianHttpServer implements JianHttpServerPort {
   private readonly resolveTenant: ResolveTenantUseCase;
 
   async start(): Promise<void> {
+    await this.configure();
+    this.address = await this.app.listen({ host: this.config.HOST, port: this.config.PORT });
+    this.app.log.info(`Jian Gateway listening on ${this.address}`);
+  }
+
+  async openapi() {
+    await this.configure();
+    await this.app.ready();
+    return this.app.swagger();
+  }
+
+  private configure(): Promise<void> {
+    this.configuration ??= this.registerRoutes();
+    return this.configuration;
+  }
+
+  private async registerRoutes(): Promise<void> {
     await this.app.register(swagger, {
       openapi: {
+        openapi: '3.1.0',
         info: {
           title: 'Jian Gateway API',
           version: '0.1.0',
@@ -76,15 +98,31 @@ export class JianHttpServer implements JianHttpServerPort {
         },
       },
       transform: jsonSchemaTransform,
+      transformObject(document) {
+        if ('swaggerObject' in document) return document.swaggerObject;
+        const { openapiObject } = document;
+        openapiObject.components ??= {};
+        openapiObject.components.schemas ??= {};
+        Object.assign(openapiObject.components.schemas, {
+          LlmStreamEvent: z.toJSONSchema(llmStreamEventSchema),
+        });
+        for (const [path, route] of Object.entries(openapiObject.paths ?? {})) {
+          if (!path.startsWith('/v1/llm/') || !path.endsWith('/stream')) continue;
+          const success = route?.post?.responses?.['200'];
+          if (!success || !('content' in success)) continue;
+          success.description = 'Server-sent events. Each data frame carries a LlmStreamEvent.';
+          success.content = { 'text/event-stream': { schema: { type: 'string' } } };
+        }
+        return openapiObject;
+      },
     });
     registerTenantContext(this.app, {
       mode: this.config.TENANCY_MODE,
       resolveTenant: this.resolveTenant,
+      localAccessToken: this.config.JIAN_LOCAL_ACCESS_TOKEN,
     });
     for (const controller of this.controllers) controller.register(this.app);
     await this.app.register(scalar, { routePrefix: '/reference' });
-    await this.app.listen({ host: this.config.HOST, port: this.config.PORT });
-    this.app.log.info(`Jian Gateway listening on http://${this.config.HOST}:${this.config.PORT}`);
   }
 
   async stop(signal: NodeJS.Signals): Promise<void> {

@@ -1,3 +1,4 @@
+import { timingSafeEqual } from 'node:crypto';
 import type { FastifyInstance } from 'fastify';
 import type { ResolveTenantUseCase } from '../../core/tenancy/resolve-tenant.js';
 import { LOCAL_TENANT_ID } from '../../core/tenancy/tenant.js';
@@ -15,9 +16,24 @@ declare module 'fastify' {
 
 export function registerTenantContext(
   app: FastifyInstance,
-  { mode, resolveTenant }: { mode: 'local' | 'cloud'; resolveTenant: ResolveTenantUseCase },
+  {
+    mode,
+    resolveTenant,
+    localAccessToken,
+  }: { mode: 'local' | 'cloud'; resolveTenant: ResolveTenantUseCase; localAccessToken?: string },
 ): void {
   app.decorateRequest('tenantId', null);
+
+  if (mode === 'local' && localAccessToken) {
+    const expected = Buffer.from(`Bearer ${localAccessToken}`);
+    app.addHook('onRequest', async (request, reply) => {
+      if (!request.routeOptions.url?.startsWith('/v1/')) return;
+      const received = Buffer.from(request.headers.authorization ?? '');
+      if (received.length !== expected.length || !timingSafeEqual(received, expected)) {
+        return reply.code(401).send(httpError.unauthorized);
+      }
+    });
+  }
 
   app.addHook('preHandler', async (request, reply) => {
     if (!request.routeOptions.url?.startsWith('/v1/')) return;

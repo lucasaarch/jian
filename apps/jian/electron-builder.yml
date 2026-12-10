@@ -1,0 +1,53 @@
+# Electron code ships in out/. The local gateway and its runtime are copied by afterPack.
+appId: app.usejian.desktop
+productName: Jian
+copyright: Copyright © Jian contributors
+directories:
+  output: release
+  buildResources: build
+files:
+  - out/**/*
+  - package.json
+npmRebuild: false
+asar: true
+afterPack: scripts/after-pack.mjs
+artifactName: ${productName}-${version}-${os}-${arch}.${ext}
+detectUpdateChannel: false
+protocols:
+  - name: Jian
+    schemes: [jian]
+
+mac:
+  category: public.app-category.productivity
+  target:
+    - dmg
+    - zip
+  hardenedRuntime: true
+  entitlements: build/entitlements.mac.plist
+  entitlementsInherit: build/entitlements.mac.plist
+  notarize: true
+
+win:
+  target:
+    - nsis
+
+nsis:
+  oneClick: true
+  perMachine: false
+
+linux:
+  executableName: jian
+  category: Development
+  desktop:
+    entry:
+      Categories: Development;Utility;
+  target:
+    - AppImage
+    - deb
+  maintainer: Jian contributors
+
+publish:
+  provider: github
+  owner: lucasaarch
+  repo: jian
+  releaseType: release

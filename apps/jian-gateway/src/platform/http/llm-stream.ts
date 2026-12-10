@@ -41,7 +41,7 @@ export async function sendLlmStream(
     } catch {
       if (!signal.aborted && !reply.raw.destroyed) {
         reply.raw.write(
-          'event: error\ndata: {"error":"The agent could not complete the request."}\n\n',
+          'event: error\ndata: {"type":"error","error":"The agent could not complete the request."}\n\n',
         );
       }
     }

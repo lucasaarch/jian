@@ -1,0 +1,37 @@
+{
+  "name": "@jian/app",
+  "productName": "Jian",
+  "description": "Jian with a local agent gateway",
+  "author": "Jian contributors",
+  "version": "0.0.0-dev",
+  "private": true,
+  "type": "module",
+  "license": "Apache-2.0",
+  "main": "out/main/index.js",
+  "scripts": {
+    "dev": "pnpm --filter @jian/jian-gateway build && electron-vite dev",
+    "build": "electron-vite build",
+    "start": "pnpm --filter @jian/jian-gateway build && electron .",
+    "package": "pnpm build && node scripts/stage-gateway.mjs && electron-builder --publish never",
+    "typecheck": "tsc --noEmit",
+    "stage:gateway": "node scripts/stage-gateway.mjs"
+  },
+  "devDependencies": {
+    "@jian/protocol": "workspace:*",
+    "@tailwindcss/vite": "^4.3.3",
+    "@types/node": "^26.6.2",
+    "@types/react": "^19.2.14",
+    "@types/react-dom": "^19.2.3",
+    "@vitejs/plugin-react": "^6.1.2",
+    "electron": "^45.1.0",
+    "electron-builder": "^26.18.0",
+    "electron-vite": "^6.0.0",
+    "tailwindcss": "^4.3.3",
+    "typescript": "^7.0.2",
+    "vite": "^8.3.3"
+  },
+  "dependencies": {
+    "react": "19.3.0",
+    "react-dom": "19.3.0"
+  }
+}

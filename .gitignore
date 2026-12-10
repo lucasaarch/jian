@@ -32,3 +32,8 @@ apps/desktop/release/
 apps/desktop/.gateway/
 # A copy of Electron named Jian, for running the app from source on macOS.
 apps/desktop/.dev/
+
+# The new Jian desktop app.
+apps/jian/out/
+apps/jian/release/
+apps/jian/.gateway/

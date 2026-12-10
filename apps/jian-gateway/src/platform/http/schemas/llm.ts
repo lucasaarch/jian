@@ -105,6 +105,24 @@ export const agentTurnBody = modelOptions.extend({
   messages: z.array(conversationMessage).min(1).max(50),
   runtimeTools: z.array(z.enum(runtimeToolNames)).max(runtimeToolNames.length).optional(),
 });
+const modelUsage = z.object({
+  inputTokens: z.number().nullable(),
+  outputTokens: z.number().nullable(),
+  totalTokens: z.number().nullable(),
+  cachedInputTokens: z.number().nullable(),
+  costUsd: z.number().nullable(),
+});
+
+export const llmStreamEventSchema = z.discriminatedUnion('type', [
+  z.object({ type: z.literal('conversation'), conversationId: z.uuid() }),
+  z.object({ type: z.literal('text-delta'), text: z.string() }),
+  toolCallPart,
+  toolResultPart,
+  z.object({ type: z.literal('usage'), usage: modelUsage }),
+  z.object({ type: z.literal('finish'), reason: z.string() }),
+  z.object({ type: z.literal('error'), error: z.string() }),
+]);
+
 export const completionResponse = z.object({
   provider: providerKind,
   modelId: z.string(),
@@ -113,11 +131,5 @@ export const completionResponse = z.object({
   toolCalls: z.array(
     z.object({ toolCallId: z.string(), toolName: z.string(), input: z.unknown() }),
   ),
-  usage: z.object({
-    inputTokens: z.number().nullable(),
-    outputTokens: z.number().nullable(),
-    totalTokens: z.number().nullable(),
-    cachedInputTokens: z.number().nullable(),
-    costUsd: z.number().nullable(),
-  }),
+  usage: modelUsage,
 });

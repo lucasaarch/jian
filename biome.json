@@ -13,6 +13,7 @@
       "!!**/coverage",
       "!**/pnpm-lock.yaml",
       "!packages/sdk/src/generated.ts",
+      "!packages/protocol/src/generated.ts",
       "!apps/gateway/migrations",
       "!packages/contracts/openapi.json",
       "!!**/.next",
@@ -49,7 +50,12 @@
   },
   "overrides": [
     {
-      "includes": ["apps/web/**/*.css", "apps/desktop/**/*.css", "packages/ui/**/*.css"],
+      "includes": [
+        "apps/web/**/*.css",
+        "apps/desktop/**/*.css",
+        "apps/jian/**/*.css",
+        "packages/ui/**/*.css"
+      ],
       "css": {
         "parser": {
           "tailwindDirectives": true
