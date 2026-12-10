@@ -44,7 +44,7 @@ export function createJianContainer(config: JianGatewayConfig) {
     tenantProvisioningController: asClass(TenantProvisioningController).setLifetime(
       Lifetime.SINGLETON,
     ),
-    httpControllers: asFunction(
+    controllers: asFunction(
       ({ agentsController, healthController, tenantProvisioningController }) => [
         healthController,
         agentsController,
