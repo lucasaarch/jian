@@ -1,5 +1,6 @@
 import { createOpenAI } from '@ai-sdk/openai';
 import { defaultSettingsMiddleware, wrapLanguageModel } from 'ai';
+import { boundedFetch } from '../http-client/bounded-fetch.js';
 
 const endpoint = 'https://chatgpt.com/backend-api/codex';
 const MAX_EVENT_CHARS = 32 * 1024 * 1024;
@@ -143,7 +144,7 @@ export function createCodexModel(token: string, modelId: string) {
     headers.set('originator', 'jian');
     headers.set('user-agent', 'Jian/0.1.0');
     for (const [name, value] of Object.entries(accountHeaders(token))) headers.set(name, value);
-    const response = await fetch(String(input), {
+    const response = await boundedFetch(String(input), {
       ...init,
       method: 'POST',
       headers,
@@ -166,14 +167,17 @@ export async function listCodexModels(
   const headers = accountHeaders(token);
   if (!headers['ChatGPT-Account-ID'])
     throw new Error('ChatGPT login must be renewed before listing models.');
-  const response = await fetch(
+  const response = await boundedFetch(
     'https://chatgpt.com/backend-api/codex/models?client_version=0.163.0',
     {
       headers: { accept: 'application/json', authorization: `Bearer ${token}`, ...headers },
       signal: AbortSignal.timeout(15_000),
     },
   );
-  if (!response.ok) throw new Error('The Codex service could not list models.');
+  if (!response.ok) {
+    void response.body?.cancel().catch(() => {});
+    throw new Error('The Codex service could not list models.');
+  }
   const payload = (await response.json()) as {
     models?: Array<{ slug?: string; display_name?: string; visibility?: string }>;
   };

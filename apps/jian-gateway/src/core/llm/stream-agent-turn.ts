@@ -1,11 +1,12 @@
-import { composeAgentInstructions } from '../agents/agent.js';
 import type { ReadAgentsUseCase } from '../agents/read-agents.js';
 import type { ProviderKind } from '../providers/provider.js';
-import { ArchivedAgentError } from './complete-agent-chat.js';
-import type { CompleteChat } from './complete-chat.js';
+import type { AgentRuntime } from '../runtime/agent-runtime.js';
+import type { RuntimeToolName } from '../runtime/runtime-tools.js';
+import { ArchivedAgentError, agentBehavior } from './complete-agent-chat.js';
+import { type CompleteChat, InvalidChatRequestError } from './complete-chat.js';
 import type { LlmConversationRepository, StartedLlmTurn } from './conversation-ports.js';
 import { LlmConversationNotFoundError } from './conversation-ports.js';
-import type { ChatContentPart, ChatMessage, ChatUsage, LlmEvent, LlmToolSpec } from './ports.js';
+import type { ChatMessage, LlmEvent, LlmToolSpec } from './ports.js';
 
 export interface StreamAgentTurnCommand {
   tenantId: string;
@@ -16,6 +17,7 @@ export interface StreamAgentTurnCommand {
   modelId: string;
   messages: ChatMessage[];
   tools?: LlmToolSpec[];
+  runtimeTools?: RuntimeToolName[];
   maxOutputTokens?: number;
   temperature?: number;
   abortSignal?: AbortSignal;
@@ -26,17 +28,21 @@ export class StreamAgentTurn {
     readAgents,
     completeChat,
     conversationRepository,
+    agentRuntime,
   }: {
     readAgents: ReadAgentsUseCase;
     completeChat: CompleteChat;
     conversationRepository: LlmConversationRepository;
+    agentRuntime: AgentRuntime;
   }) {
     this.readAgents = readAgents;
     this.completeChat = completeChat;
     this.conversationRepository = conversationRepository;
+    this.agentRuntime = agentRuntime;
   }
 
   private readonly readAgents: ReadAgentsUseCase;
+  private readonly agentRuntime: AgentRuntime;
   private readonly completeChat: CompleteChat;
   private readonly conversationRepository: LlmConversationRepository;
 
@@ -45,32 +51,24 @@ export class StreamAgentTurn {
   ): Promise<{ conversationId: string; events: AsyncIterable<LlmEvent> }> {
     const agent = await this.readAgents.find(command.tenantId, command.agentId);
     if (agent.archived) throw new ArchivedAgentError();
-    const behavior = [
-      `You are ${agent.name}.`,
-      agent.description,
-      composeAgentInstructions(agent.role, agent.instructions),
-    ]
-      .filter(Boolean)
-      .join('\n\n');
-    this.completeChat.validateCommand({
-      ...command,
-      messages: [{ role: 'system', content: behavior }, ...command.messages],
-    });
-    const started = await this.conversationRepository.startTurn(command);
-    if (!started) throw new LlmConversationNotFoundError();
-    try {
-      this.completeChat.validateCommand({
-        ...command,
-        messages: [{ role: 'system', content: behavior }, ...started.messages],
-      });
-    } catch (error) {
-      await this.conversationRepository.failTurn(
-        command.tenantId,
-        started.runId,
-        'The conversation context exceeds the request limit.',
+    const behavior = agentBehavior(agent);
+    if (command.tools?.length && command.runtimeTools?.length) {
+      throw new InvalidChatRequestError(
+        'Choose either runtime tools or client tools for this turn.',
       );
-      throw error;
     }
+    const messages = [{ role: 'system' as const, content: behavior }, ...command.messages];
+    const validated = this.completeChat.validateCommand({ ...command, messages });
+    command.abortSignal?.throwIfAborted();
+    const started = await this.conversationRepository.startTurn({
+      ...command,
+      modelId: validated.modelId,
+      historyBudget: {
+        bytes: Math.max(0, 20_000_000 - validated.messageBytes),
+        messages: Math.max(0, 190 - messages.length),
+      },
+    });
+    if (!started) throw new LlmConversationNotFoundError();
     return {
       conversationId: started.conversationId,
       events: this.run({ command, started, behavior }),
@@ -86,87 +84,59 @@ export class StreamAgentTurn {
     started: StartedLlmTurn;
     behavior: string;
   }): AsyncIterable<LlmEvent> {
-    yield { type: 'conversation', conversationId: started.conversationId };
-    let text = '';
-    let usage: ChatUsage = {
-      inputTokens: null,
-      outputTokens: null,
-      totalTokens: null,
-      cachedInputTokens: null,
-      costUsd: null,
-    };
-    const contentParts: ChatContentPart[] = [];
-    let finishReason: string | undefined;
+    let completed = false;
+    let interrupted = true;
     try {
-      const stream = this.completeChat.stream({
-        tenantId: command.tenantId,
-        provider: command.provider,
-        accountId: command.accountId,
-        modelId: command.modelId,
-        messages: [{ role: 'system', content: behavior }, ...started.messages],
-        tools: command.tools,
-        maxOutputTokens: command.maxOutputTokens,
-        temperature: command.temperature,
-        abortSignal: command.abortSignal,
-      });
-      for await (const event of stream) {
-        if (event.type === 'text-delta') {
-          text += event.text;
-          const previous = contentParts.at(-1);
-          if (previous?.type === 'text') previous.text += event.text;
-          else contentParts.push({ type: 'text', text: event.text });
-        } else if (event.type === 'tool-call') {
-          contentParts.push({
-            type: 'tool-call',
-            toolCallId: event.toolCallId,
-            toolName: event.toolName,
-            input: event.input,
-          });
-        } else if (event.type === 'tool-result') {
-          contentParts.push({
-            type: 'tool-result',
-            toolCallId: event.toolCallId,
-            toolName: event.toolName,
-            output: event.output,
-          });
-        } else if (event.type === 'usage') {
-          usage = event.usage;
-        } else if (event.type === 'finish') {
-          finishReason = event.reason;
-        }
-        if (
-          event.type !== 'reasoning-delta' &&
-          event.type !== 'finish' &&
-          event.type !== 'conversation'
-        ) {
-          yield event;
-        }
-      }
-      if (!finishReason) throw new Error('The provider ended without a finish event.');
-      const assistantMessage: ChatMessage = {
-        role: 'assistant',
-        content: contentParts.length ? contentParts : text,
-      };
+      yield { type: 'conversation', conversationId: started.conversationId };
+      const result = yield* this.agentRuntime.run(
+        {
+          tenantId: command.tenantId,
+          provider: command.provider,
+          accountId: command.accountId,
+          modelId: command.modelId,
+          messages: [{ role: 'system', content: behavior }, ...started.messages],
+          tools: command.tools,
+          maxOutputTokens: command.maxOutputTokens,
+          temperature: command.temperature,
+          abortSignal: command.abortSignal,
+        },
+        command.runtimeTools,
+      );
+      command.abortSignal?.throwIfAborted();
+      const output = result.messages
+        .flatMap((message) =>
+          message.role !== 'assistant'
+            ? []
+            : typeof message.content === 'string'
+              ? [message.content]
+              : message.content.flatMap((part) => (part.type === 'text' ? [part.text] : [])),
+        )
+        .join('');
       await this.conversationRepository.completeTurn({
         tenantId: command.tenantId,
         agentId: command.agentId,
         conversationId: started.conversationId,
         runId: started.runId,
-        assistantMessage,
-        output: text,
-        usage,
+        generatedMessages: result.messages,
+        output,
+        usage: result.usage,
       });
-      yield { type: 'finish', reason: finishReason };
+      completed = true;
+      yield { type: 'usage', usage: result.usage };
+      yield { type: 'finish', reason: result.reason };
     } catch (error) {
-      await this.conversationRepository.failTurn(
-        command.tenantId,
-        started.runId,
-        command.abortSignal?.aborted
-          ? 'The model request was interrupted.'
-          : 'The model request failed.',
-        command.abortSignal?.aborted ? 'interrupted' : 'failed',
-      );
+      interrupted = command.abortSignal?.aborted === true;
       throw error;
+    } finally {
+      // Returning from the SSE iterator skips catch, but still has to close the saved run.
+      if (!completed) {
+        await this.conversationRepository.failTurn(
+          command.tenantId,
+          started.runId,
+          interrupted ? 'The model request was interrupted.' : 'The model request failed.',
+          interrupted ? 'interrupted' : 'failed',
+        );
+      }
     }
   }
 }

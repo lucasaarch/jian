@@ -1,3 +1,4 @@
+import { setTimeout as delay } from 'node:timers/promises';
 import type { CodexDeviceAuthenticator, ProviderRepository } from './ports.js';
 import { InvalidProviderConnectionError, type ProviderAccount } from './provider.js';
 
@@ -11,6 +12,17 @@ export interface CodexDeviceLoginStatus {
   status: 'pending' | 'connected' | 'failed';
   account?: ProviderAccount;
   error?: string;
+}
+
+const MAX_LOGIN_RECORDS = 64;
+const LOGIN_TIMEOUT_MS = 15 * 60_000;
+const RESULT_TTL_MS = 5 * 60_000;
+
+export class CodexDeviceLoginCapacityError extends Error {
+  constructor() {
+    super('Too many device logins are active. Try again shortly.');
+    this.name = 'CodexDeviceLoginCapacityError';
+  }
 }
 
 type LoginState = {
@@ -37,6 +49,8 @@ export class CodexDeviceLogin {
   private readonly providers: ProviderRepository;
   private readonly logins = new Map<string, LoginState>();
 
+  private starting = 0;
+
   async start(tenantId: string, accountId?: string): Promise<CodexDeviceLoginStarted> {
     if (accountId) {
       const account = await this.providers.find(tenantId, accountId);
@@ -46,20 +60,29 @@ export class CodexDeviceLogin {
         );
       }
     }
-    const challenge = await this.authenticator.start();
-    this.logins.set(challenge.loginId, {
-      tenantId,
-      ...(accountId ? { accountId } : {}),
-      intervalSeconds: challenge.intervalSeconds,
-      expiresAt: Date.now() + 15 * 60_000,
-      status: { status: 'pending' },
-    });
-    void this.pollUntilComplete(challenge.loginId, tenantId);
-    return {
-      loginId: challenge.loginId,
-      verificationUrl: challenge.verificationUrl,
-      userCode: challenge.userCode,
-    };
+    if (this.logins.size + this.starting >= MAX_LOGIN_RECORDS) {
+      throw new CodexDeviceLoginCapacityError();
+    }
+    // Reserve capacity before awaiting the device request.
+    this.starting += 1;
+    try {
+      const challenge = await this.authenticator.start();
+      this.logins.set(challenge.loginId, {
+        tenantId,
+        ...(accountId ? { accountId } : {}),
+        intervalSeconds: challenge.intervalSeconds,
+        expiresAt: Date.now() + LOGIN_TIMEOUT_MS,
+        status: { status: 'pending' },
+      });
+      void this.pollUntilComplete(challenge.loginId, tenantId);
+      return {
+        loginId: challenge.loginId,
+        verificationUrl: challenge.verificationUrl,
+        userCode: challenge.userCode,
+      };
+    } finally {
+      this.starting -= 1;
+    }
   }
 
   status(tenantId: string, loginId: string): CodexDeviceLoginStatus | null {
@@ -72,10 +95,12 @@ export class CodexDeviceLogin {
     if (!login) return;
     try {
       while (Date.now() < login.expiresAt) {
-        await new Promise((resolve) => {
-          const timer = setTimeout(resolve, login.intervalSeconds * 1000);
-          timer.unref();
-        });
+        await delay(
+          Math.min(login.intervalSeconds * 1000, login.expiresAt - Date.now()),
+          undefined,
+          { ref: false },
+        );
+        if (Date.now() >= login.expiresAt) break;
         const credential = await this.authenticator.poll(loginId);
         if (!credential) continue;
         const account = login.accountId
@@ -90,14 +115,15 @@ export class CodexDeviceLogin {
             });
         if (!account) throw new Error('The provider account no longer exists.');
         login.status = { status: 'connected', account };
-        this.authenticator.forget(loginId);
         return;
       }
       login.status = { status: 'failed', error: 'The login expired. Start again.' };
     } catch {
       login.status = { status: 'failed', error: 'The login could not be completed. Try again.' };
     } finally {
-      if (login.status.status !== 'pending') this.authenticator.forget(loginId);
+      this.authenticator.forget(loginId);
+      // The client may poll for the final result after the upstream challenge is released.
+      setTimeout(() => this.logins.delete(loginId), RESULT_TTL_MS).unref();
     }
   }
 }

@@ -16,8 +16,10 @@ import {
 import type { ProviderKind } from '../../core/providers/provider.js';
 import type { JianDatabase } from '../database/postgres-database.js';
 import { gatewaySecrets, providers } from '../database/schema.js';
+import { boundedFetch } from '../http-client/bounded-fetch.js';
 import type { CipherEnvelope, MasterKeyring } from '../security/master-keyring.js';
 import { createCodexModel, listCodexModels } from './codex-model.js';
+import { MODEL_CATALOG_TTL, ModelMetadata } from './model-metadata.js';
 
 const ANTHROPIC_IDENTITY = "You are Claude Code, Anthropic's official CLI for Claude.";
 const ANTHROPIC_HEADERS = {
@@ -52,7 +54,7 @@ const claudeSubscriptionFetch: typeof fetch = async (input, init) => {
       // Leave malformed payloads to the provider SDK's normal error handling.
     }
   }
-  return fetch(input, { ...init, headers, ...(body !== undefined ? { body } : {}) });
+  return boundedFetch(input, { ...init, headers, ...(body !== undefined ? { body } : {}) });
 };
 const API_BASES: Record<Exclude<ProviderKind, 'openai-compatible'>, string> = {
   openai: 'https://api.openai.com/v1',
@@ -62,11 +64,7 @@ const API_BASES: Record<Exclude<ProviderKind, 'openai-compatible'>, string> = {
   groq: 'https://api.groq.com/openai/v1',
   xai: 'https://api.x.ai/v1',
 };
-const MODEL_CATALOG_TTL = 4 * 60 * 60 * 1000;
-const MAX_MODEL_CACHE_ENTRIES = 256;
-const MODELS_DEV_URL = 'https://models.dev/api.json';
-type ModelCatalogPayload = Record<string, { models?: Record<string, Record<string, unknown>> }>;
-
+const MAX_MODEL_CACHE_ENTRIES = 64;
 function toModelMessage(message: ChatMessage): ModelMessage {
   if (typeof message.content === 'string')
     return { role: message.role, content: message.content } as ModelMessage;
@@ -178,8 +176,7 @@ export class ProviderModelGatewayAdapter implements ProviderModelGateway {
   private readonly db: JianDatabase;
   private readonly masterKeyring: MasterKeyring;
   private readonly modelCache = new Map<string, { expiresAt: number; models: ModelSummary[] }>();
-  private catalogCache: { expiresAt: number; value: ModelCatalogPayload } | undefined;
-  private catalogLoad: Promise<ModelCatalogPayload | undefined> | undefined;
+  private readonly metadata = new ModelMetadata();
 
   private cacheModels(key: string, models: ModelSummary[]): void {
     this.modelCache.delete(key);
@@ -267,7 +264,7 @@ export class ProviderModelGatewayAdapter implements ProviderModelGateway {
       cachedInputTokens: null,
       costUsd: null,
     };
-    let finishReason = 'unknown';
+    let finishReason: string | undefined;
     const toolCalls: ChatCompletion['toolCalls'] = [];
     for await (const event of this.stream(input)) {
       if (event.type === 'text-delta') text += event.text;
@@ -275,6 +272,7 @@ export class ProviderModelGatewayAdapter implements ProviderModelGateway {
       if (event.type === 'finish') finishReason = event.reason;
       if (event.type === 'tool-call') toolCalls.push(event);
     }
+    if (!finishReason) throw new Error('The provider ended without a finish event.');
     return {
       provider: input.provider,
       modelId: input.modelId,
@@ -298,7 +296,7 @@ export class ProviderModelGatewayAdapter implements ProviderModelGateway {
     const credential = await this.accessCredentialForTenant(connection, tenantId);
     if (kind === 'openai' && connection.mode === 'subscription') {
       const models = await listCodexModels(credential);
-      const enriched = await this.enrichModels(kind, models);
+      const enriched = await this.metadata.enrich(kind, models);
       this.cacheModels(cacheKey, enriched);
       return enriched;
     }
@@ -334,9 +332,11 @@ export class ProviderModelGatewayAdapter implements ProviderModelGateway {
       } else if (kind === 'openrouter') {
         url.searchParams.set('output_modalities', 'all');
       }
-      const response = await fetch(url, { headers, signal: AbortSignal.timeout(15_000) });
-      if (!response.ok)
+      const response = await boundedFetch(url, { headers, signal: AbortSignal.timeout(15_000) });
+      if (!response.ok) {
+        void response.body?.cancel().catch(() => {});
         throw new Error(`${kind} model catalog request failed (${response.status}).`);
+      }
       const payload = (await response.json()) as {
         data?: Array<{ id?: string; name?: string; display_name?: string }>;
         models?: Array<{
@@ -351,7 +351,7 @@ export class ProviderModelGatewayAdapter implements ProviderModelGateway {
       };
       if (kind === 'google') {
         rows.push(
-          ...(payload.models ?? []).flatMap((item) => {
+          ...(payload.models ?? []).slice(0, 1000 - rows.length).flatMap((item) => {
             const id = item.name?.replace(/^models\//, '');
             return id
               ? [
@@ -368,7 +368,7 @@ export class ProviderModelGatewayAdapter implements ProviderModelGateway {
         cursor = payload.nextPageToken;
       } else {
         rows.push(
-          ...(payload.data ?? []).flatMap((item) =>
+          ...(payload.data ?? []).slice(0, 1000 - rows.length).flatMap((item) =>
             item.id
               ? [
                   {
@@ -385,7 +385,7 @@ export class ProviderModelGatewayAdapter implements ProviderModelGateway {
       }
       if (!cursor) break;
     }
-    const enriched = await this.enrichModels(kind, rows.slice(0, 1000));
+    const enriched = await this.metadata.enrich(kind, rows.slice(0, 1000));
     this.cacheModels(cacheKey, enriched);
     return enriched;
   }
@@ -401,47 +401,103 @@ export class ProviderModelGatewayAdapter implements ProviderModelGateway {
     temperature?: number;
     abortSignal?: AbortSignal;
   }): AsyncIterable<LlmEvent> {
-    void this.loadCatalog();
+    const stop = new AbortController();
+    const deadline = AbortSignal.timeout(120_000);
+    const signal = AbortSignal.any([
+      stop.signal,
+      deadline,
+      ...(input.abortSignal ? [input.abortSignal] : []),
+    ]);
+    signal.throwIfAborted();
+    if (input.provider !== 'openai-compatible') void this.metadata.load();
     const connection = await this.connection(input.tenantId, input.provider, input.accountId);
-    const credential = await this.accessCredentialForTenant(connection, input.tenantId);
-    const messages: ModelMessage[] =
-      input.provider === 'anthropic' && connection.mode === 'subscription'
-        ? [{ role: 'system', content: ANTHROPIC_IDENTITY }, ...input.messages.map(toModelMessage)]
-        : input.messages.map(toModelMessage);
+    signal.throwIfAborted();
+    const credential = await this.accessCredentialForTenant(connection, input.tenantId, signal);
+    signal.throwIfAborted();
+    const instructions: import('ai').SystemModelMessage[] = [];
+    if (input.provider === 'anthropic' && connection.mode === 'subscription') {
+      instructions.push({ role: 'system', content: ANTHROPIC_IDENTITY });
+    }
+    const messages: ModelMessage[] = [];
+    for (const message of input.messages) {
+      if (message.role !== 'system') messages.push(toModelMessage(message));
+      else if (typeof message.content === 'string')
+        instructions.push({ role: 'system', content: message.content });
+    }
     const result = streamText({
       model: this.model(connection, input.modelId, credential),
+      instructions,
       messages,
+      // Error events are handled below. The SDK's default logger can print provider payloads.
+      onError: () => {},
       tools: this.tools(input.tools),
       maxRetries: 2,
-      ...(input.maxOutputTokens ? { maxOutputTokens: input.maxOutputTokens } : {}),
+      maxOutputTokens: input.maxOutputTokens ?? 8_192,
       ...(input.temperature !== undefined ? { temperature: input.temperature } : {}),
-      abortSignal: input.abortSignal ?? AbortSignal.timeout(120_000),
+      abortSignal: signal,
     });
-    for await (const part of result.fullStream) {
-      if (part.type === 'text-delta') yield { type: 'text-delta', text: part.text };
-      else if (part.type === 'reasoning-delta') yield { type: 'reasoning-delta', text: part.text };
-      else if (part.type === 'tool-call')
-        yield {
-          type: 'tool-call',
+    const reader = result.fullStream.getReader();
+    const cancelRead = () => {
+      void reader.cancel().catch(() => {});
+    };
+    signal.addEventListener('abort', cancelRead, { once: true });
+    let bytes = 0;
+    let events = 0;
+    try {
+      while (true) {
+        signal.throwIfAborted();
+        const { value: part, done } = await reader.read();
+        signal.throwIfAborted();
+        if (done) break;
+        events += 1;
+        if (events > 32_000) throw new Error('The model exceeded the stream event limit.');
+        const event = this.toEvent(part);
+        if (event) {
+          bytes += Buffer.byteLength(JSON.stringify(event));
+          if (bytes > 1_000_000) throw new Error('The model exceeded the output byte limit.');
+          yield event;
+        }
+        if (part.type === 'finish') {
+          const usage = usageFrom(part.totalUsage);
+          usage.costUsd = this.metadata.estimateCost(input.provider, input.modelId, usage);
+          yield { type: 'usage', usage };
+          yield { type: 'finish', reason: part.finishReason };
+          return;
+        }
+      }
+      throw new Error('The provider ended without a finish event.');
+    } finally {
+      // The SDK tees fullStream internally. Abort upstream before cancelling just our branch.
+      signal.removeEventListener('abort', cancelRead);
+      stop.abort();
+      cancelRead();
+      reader.releaseLock();
+    }
+  }
+
+  private toEvent(part: import('ai').TextStreamPart<import('ai').ToolSet>): LlmEvent | undefined {
+    switch (part.type) {
+      case 'text-delta':
+        return { type: part.type, text: part.text };
+      case 'tool-call':
+        return {
+          type: part.type,
           toolCallId: part.toolCallId,
           toolName: part.toolName,
           input: part.input,
         };
-      else if (part.type === 'tool-result')
-        yield {
-          type: 'tool-result',
+      case 'tool-result':
+        return {
+          type: part.type,
           toolCallId: part.toolCallId,
           toolName: part.toolName,
           output: part.output,
         };
-      else if (part.type === 'finish') {
-        const usage = usageFrom(part.totalUsage);
-        usage.costUsd = this.estimateCost(input.provider, input.modelId, usage);
-        yield { type: 'usage', usage };
-        yield { type: 'finish', reason: part.finishReason };
-      } else if (part.type === 'error') {
+      case 'error':
+      case 'abort':
         throw new Error('The provider stream failed.');
-      }
+      default:
+        return undefined;
     }
   }
 
@@ -457,127 +513,17 @@ export class ProviderModelGatewayAdapter implements ProviderModelGateway {
     );
   }
 
-  private async enrichModels(kind: ProviderKind, models: ModelSummary[]): Promise<ModelSummary[]> {
-    const vendor = kind;
-    if (kind === 'openai-compatible') return models;
-    const catalog = await this.loadCatalog();
-    const entries = catalog?.[vendor]?.models;
-    if (!entries) return models;
-    return models.map((model) => {
-      const entry = entries[model.id];
-      if (!entry) return model;
-      const limits = entry.limit as Record<string, unknown> | undefined;
-      const modalities = entry.modalities as Record<string, unknown> | undefined;
-      const cost = entry.cost as Record<string, unknown> | undefined;
-      const reasoning = entry.reasoning_options as
-        | Array<{ type?: string; values?: unknown }>
-        | undefined;
-      const efforts = reasoning?.find((option) => option.type?.includes('effort'))?.values;
-      const inputPrice = typeof cost?.input === 'number' ? cost.input : undefined;
-      const outputPrice = typeof cost?.output === 'number' ? cost.output : undefined;
-      return {
-        ...model,
-        ...(model.displayName
-          ? {}
-          : typeof entry.name === 'string'
-            ? { displayName: entry.name }
-            : {}),
-        ...(model.contextWindow !== undefined
-          ? {}
-          : typeof limits?.context === 'number'
-            ? { contextWindow: limits.context }
-            : {}),
-        ...(model.maxOutputTokens !== undefined
-          ? {}
-          : typeof limits?.output === 'number'
-            ? { maxOutputTokens: limits.output }
-            : {}),
-        ...(model.inputModalities
-          ? {}
-          : Array.isArray(modalities?.input)
-            ? {
-                inputModalities: modalities.input.filter((v): v is string => typeof v === 'string'),
-              }
-            : {}),
-        ...(model.outputModalities
-          ? {}
-          : Array.isArray(modalities?.output)
-            ? {
-                outputModalities: modalities.output.filter(
-                  (v): v is string => typeof v === 'string',
-                ),
-              }
-            : {}),
-        ...(model.reasoningEfforts
-          ? {}
-          : Array.isArray(efforts)
-            ? { reasoningEfforts: efforts.filter((v): v is string => typeof v === 'string') }
-            : {}),
-        ...(model.tools !== undefined
-          ? {}
-          : typeof entry.tool_call === 'boolean'
-            ? { tools: entry.tool_call }
-            : {}),
-        ...(model.family ? {} : typeof entry.family === 'string' ? { family: entry.family } : {}),
-        ...(model.lifecycle
-          ? {}
-          : typeof entry.status === 'string'
-            ? { lifecycle: entry.status }
-            : {}),
-        ...(model.price || inputPrice === undefined || outputPrice === undefined
-          ? {}
-          : { price: { inputPerMillion: inputPrice, outputPerMillion: outputPrice } }),
-      };
-    });
-  }
-
-  private estimateCost(provider: ProviderKind, modelId: string, usage: ChatUsage): number | null {
-    const entry = this.catalogCache?.value[provider]?.models?.[modelId];
-    const cost = entry?.cost as Record<string, unknown> | undefined;
-    if (
-      typeof cost?.input !== 'number' ||
-      typeof cost.output !== 'number' ||
-      usage.inputTokens === null ||
-      usage.outputTokens === null
-    )
-      return null;
-    return (usage.inputTokens * cost.input + usage.outputTokens * cost.output) / 1_000_000;
-  }
-
-  private async loadCatalog(): Promise<ModelCatalogPayload | undefined> {
-    if (this.catalogCache && this.catalogCache.expiresAt > Date.now())
-      return this.catalogCache.value;
-    if (this.catalogLoad) return this.catalogLoad;
-    this.catalogLoad = (async () => {
-      try {
-        const response = await fetch(MODELS_DEV_URL, { signal: AbortSignal.timeout(5_000) });
-        if (!response.ok) {
-          this.catalogCache = { expiresAt: Date.now() + 60_000, value: {} };
-          return undefined;
-        }
-        const value = (await response.json()) as ModelCatalogPayload;
-        this.catalogCache = { expiresAt: Date.now() + MODEL_CATALOG_TTL, value };
-        return value;
-      } catch {
-        this.catalogCache = { expiresAt: Date.now() + 60_000, value: {} };
-        return undefined;
-      } finally {
-        this.catalogLoad = undefined;
-      }
-    })();
-    return this.catalogLoad;
-  }
-
   private async accessCredentialForTenant(
     connection: ConnectedProvider,
     tenantId: string,
+    signal?: AbortSignal,
   ): Promise<string> {
     if (connection.kind !== 'openai' || connection.mode !== 'subscription')
       return connection.credential;
     const tokens = tokensShape(connection.credential);
     if (accessTokenExpiresAt(tokens.access_token) > Math.floor(Date.now() / 1000) + 120)
       return tokens.access_token;
-    const response = await fetch('https://auth.openai.com/oauth/token', {
+    const response = await boundedFetch('https://auth.openai.com/oauth/token', {
       method: 'POST',
       headers: { 'content-type': 'application/x-www-form-urlencoded' },
       body: new URLSearchParams({
@@ -585,9 +531,14 @@ export class ProviderModelGatewayAdapter implements ProviderModelGateway {
         refresh_token: tokens.refresh_token,
         client_id: 'app_EMoamEEZ73f0CkXaXp7hrann',
       }),
-      signal: AbortSignal.timeout(20_000),
+      signal: signal
+        ? AbortSignal.any([signal, AbortSignal.timeout(20_000)])
+        : AbortSignal.timeout(20_000),
     });
-    if (!response.ok) throw new Error('ChatGPT login expired; reconnect the account.');
+    if (!response.ok) {
+      void response.body?.cancel().catch(() => {});
+      throw new Error('ChatGPT login expired; reconnect the account.');
+    }
     const result = (await response.json()) as { access_token?: unknown; refresh_token?: unknown };
     if (typeof result.access_token !== 'string' || result.access_token.length === 0) {
       throw new Error('ChatGPT returned an invalid refresh response.');
@@ -614,7 +565,7 @@ export class ProviderModelGatewayAdapter implements ProviderModelGateway {
       case 'openai':
         return connection.mode === 'subscription'
           ? createCodexModel(credential, modelId)
-          : createOpenAI({ apiKey: credential })(modelId);
+          : createOpenAI({ apiKey: credential, fetch: boundedFetch })(modelId);
       case 'anthropic':
         return connection.mode === 'subscription'
           ? createAnthropic({
@@ -622,25 +573,28 @@ export class ProviderModelGatewayAdapter implements ProviderModelGateway {
               headers: ANTHROPIC_HEADERS,
               fetch: claudeSubscriptionFetch,
             })(modelId)
-          : createAnthropic({ apiKey: credential })(modelId);
+          : createAnthropic({ apiKey: credential, fetch: boundedFetch })(modelId);
       case 'google':
-        return createGoogleGenerativeAI({ apiKey: credential })(modelId);
+        return createGoogleGenerativeAI({ apiKey: credential, fetch: boundedFetch })(modelId);
       case 'openrouter':
         return createOpenAICompatible({
           name: 'openrouter',
           apiKey: credential,
+          fetch: boundedFetch,
           baseURL: connection.baseUrl ?? API_BASES.openrouter,
         }).chatModel(modelId);
       case 'groq':
         return createOpenAICompatible({
           name: 'groq',
           apiKey: credential,
+          fetch: boundedFetch,
           baseURL: API_BASES.groq,
         }).chatModel(modelId);
       case 'xai':
         return createOpenAICompatible({
           name: 'xai',
           apiKey: credential,
+          fetch: boundedFetch,
           baseURL: API_BASES.xai,
         }).chatModel(modelId);
       case 'openai-compatible':
@@ -648,6 +602,7 @@ export class ProviderModelGatewayAdapter implements ProviderModelGateway {
         return createOpenAICompatible({
           name: 'compatible',
           apiKey: credential,
+          fetch: boundedFetch,
           baseURL: connection.baseUrl,
         }).chatModel(modelId);
     }

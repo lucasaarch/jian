@@ -13,6 +13,7 @@ import { StreamAgentTurn } from './core/llm/stream-agent-turn.js';
 import { CodexDeviceLogin } from './core/providers/codex-device-login.js';
 import { ConnectProvider } from './core/providers/connect-provider.js';
 import { ManageProviders } from './core/providers/manage-providers.js';
+import { AgentRuntime } from './core/runtime/agent-runtime.js';
 import { EnsureLocalTenant } from './core/tenancy/ensure-local-tenant.js';
 import { ProvisionTenant } from './core/tenancy/provision-tenant.js';
 import { ResolveTenant } from './core/tenancy/resolve-tenant.js';
@@ -73,6 +74,7 @@ export function createJianContainer(config: JianGatewayConfig) {
     completeChat: asClass(CompleteChat).setLifetime(Lifetime.SINGLETON),
     completeAgentChat: asClass(CompleteAgentChat).setLifetime(Lifetime.SINGLETON),
     listProviderModels: asClass(ListProviderModels).setLifetime(Lifetime.SINGLETON),
+    agentRuntime: asFunction(({ completeChat }) => new AgentRuntime(completeChat)).singleton(),
     streamAgentTurn: asClass(StreamAgentTurn).setLifetime(Lifetime.SINGLETON),
     readLlmConversations: asClass(ReadLlmConversations).setLifetime(Lifetime.SINGLETON),
     readLlmUsage: asClass(ReadLlmUsage).setLifetime(Lifetime.SINGLETON),

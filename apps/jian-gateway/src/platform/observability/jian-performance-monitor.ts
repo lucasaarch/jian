@@ -51,6 +51,8 @@ export class JianPerformanceMonitor implements PerformanceMonitor {
       eventLoopUtilization,
       memoryRssBytes: memory.rss,
       memoryHeapUsedBytes: memory.heapUsed,
+      memoryExternalBytes: memory.external,
+      memoryArrayBuffersBytes: memory.arrayBuffers,
     });
 
     this.eventLoopDelay.reset();

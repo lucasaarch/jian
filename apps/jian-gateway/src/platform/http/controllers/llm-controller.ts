@@ -1,4 +1,3 @@
-import { once } from 'node:events';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { AgentNotFoundError } from '../../../core/agents/read-agents.js';
@@ -6,140 +5,29 @@ import type { CompleteAgentChat } from '../../../core/llm/complete-agent-chat.js
 import { ArchivedAgentError } from '../../../core/llm/complete-agent-chat.js';
 import type { CompleteChat } from '../../../core/llm/complete-chat.js';
 import { InvalidChatRequestError } from '../../../core/llm/complete-chat.js';
-import { LlmConversationNotFoundError } from '../../../core/llm/conversation-ports.js';
+import {
+  LlmConversationBusyError,
+  LlmConversationNotFoundError,
+} from '../../../core/llm/conversation-ports.js';
 import type { ListProviderModels } from '../../../core/llm/list-provider-models.js';
 import { ProviderAccountSelectionError } from '../../../core/llm/ports.js';
 import type { ReadLlmConversations } from '../../../core/llm/read-llm-conversations.js';
 import type { ReadLlmUsage } from '../../../core/llm/read-llm-usage.js';
 import type { StreamAgentTurn } from '../../../core/llm/stream-agent-turn.js';
 import type { HttpController } from '../http-controller.js';
+import { limitLlmRequests } from '../llm-admission.js';
+import { sendLlmStream } from '../llm-stream.js';
 import { httpError } from '../schemas/common.js';
+import {
+  agentChatBody,
+  agentTurnBody,
+  chatBody,
+  completionResponse,
+  modelResponse,
+  providerKind,
+} from '../schemas/llm.js';
 
-const providerKind = z.enum([
-  'openai',
-  'anthropic',
-  'google',
-  'openrouter',
-  'groq',
-  'xai',
-  'openai-compatible',
-]);
-const modelResponse = z.object({
-  id: z.string(),
-  displayName: z.string().optional(),
-  contextWindow: z.number().int().positive().optional(),
-  maxOutputTokens: z.number().int().positive().optional(),
-  inputModalities: z.array(z.string()).optional(),
-  outputModalities: z.array(z.string()).optional(),
-  reasoningEfforts: z.array(z.string()).optional(),
-  family: z.string().optional(),
-  lifecycle: z.string().optional(),
-  tools: z.boolean().optional(),
-  price: z.object({ inputPerMillion: z.number(), outputPerMillion: z.number() }).optional(),
-});
-const toolSchema = z.object({
-  name: z.string().regex(/^[a-zA-Z0-9_-]{1,64}$/),
-  description: z.string().max(4_000),
-  inputSchema: z.record(z.string(), z.unknown()),
-});
-const toolResultPart = z.object({
-  type: z.literal('tool-result'),
-  toolCallId: z.string().max(200),
-  toolName: z.string().max(64),
-  output: z.unknown(),
-  isError: z.boolean().optional(),
-});
-const chatPart = z.discriminatedUnion('type', [
-  z.object({ type: z.literal('text'), text: z.string().max(200_000) }),
-  z.object({
-    type: z.literal('image'),
-    data: z.string().max(20_000_000),
-    mediaType: z.string().startsWith('image/'),
-  }),
-  z.object({
-    type: z.literal('file'),
-    data: z.string().max(20_000_000),
-    mediaType: z.string().max(200),
-    filename: z.string().max(255).optional(),
-  }),
-  z.object({
-    type: z.literal('tool-call'),
-    toolCallId: z.string().max(200),
-    toolName: z.string().max(64),
-    input: z.unknown(),
-  }),
-  toolResultPart,
-]);
-const chatBody = z.object({
-  provider: providerKind,
-  accountId: z.uuid().optional(),
-  modelId: z.string().min(1).max(200),
-  messages: z
-    .array(
-      z.object({
-        role: z.enum(['system', 'user', 'assistant']),
-        content: z.union([z.string().max(200_000), z.array(chatPart).max(100)]),
-      }),
-    )
-    .min(1)
-    .max(200),
-  tools: z.array(toolSchema).max(64).optional(),
-  maxOutputTokens: z.number().int().min(1).max(64_000).optional(),
-  temperature: z.number().min(0).max(2).optional(),
-});
-const agentChatBody = chatBody.extend({
-  messages: z
-    .array(
-      z.object({
-        role: z.enum(['user', 'assistant']),
-        content: z.union([z.string().max(200_000), z.array(chatPart).max(100)]),
-      }),
-    )
-    .min(1)
-    .max(200),
-});
-const agentTurnBody = z.object({
-  conversationId: z.uuid().optional(),
-  provider: providerKind,
-  accountId: z.uuid().optional(),
-  modelId: z.string().min(1).max(200),
-  messages: z
-    .array(
-      z.discriminatedUnion('role', [
-        z.object({
-          role: z.enum(['user', 'assistant']),
-          content: z.union([z.string().max(200_000), z.array(chatPart).max(100)]),
-        }),
-        z.object({ role: z.literal('tool'), content: z.array(toolResultPart).min(1).max(100) }),
-      ]),
-    )
-    .min(1)
-    .max(50)
-    .superRefine((messages, context) => {
-      if (JSON.stringify(messages).length > 25_000_000) {
-        context.addIssue({ code: 'custom', message: 'The conversation input is too large.' });
-      }
-    }),
-  tools: z.array(toolSchema).max(64).optional(),
-  maxOutputTokens: z.number().int().min(1).max(64_000).optional(),
-  temperature: z.number().min(0).max(2).optional(),
-});
-const completionResponse = z.object({
-  provider: providerKind,
-  modelId: z.string(),
-  text: z.string(),
-  finishReason: z.string(),
-  toolCalls: z.array(
-    z.object({ toolCallId: z.string(), toolName: z.string(), input: z.unknown() }),
-  ),
-  usage: z.object({
-    inputTokens: z.number().nullable(),
-    outputTokens: z.number().nullable(),
-    totalTokens: z.number().nullable(),
-    cachedInputTokens: z.number().nullable(),
-    costUsd: z.number().nullable(),
-  }),
-});
+const CHAT_BODY_LIMIT = 30_000_000;
 
 export class LlmController implements HttpController {
   constructor({
@@ -174,6 +62,10 @@ export class LlmController implements HttpController {
 
   register(app: FastifyInstance): void {
     const routes = app.withTypeProvider<import('@fastify/type-provider-zod').ZodTypeProvider>();
+
+    limitLlmRequests(app);
+    const shutdown = new AbortController();
+    app.addHook('preClose', async () => shutdown.abort());
 
     routes.get(
       '/v1/llm/usage',
@@ -290,6 +182,7 @@ export class LlmController implements HttpController {
           tags: ['LLM'],
           summary: 'Read an agent’s saved LLM conversation',
           params: z.object({ id: z.uuid(), conversationId: z.uuid() }),
+          querystring: z.object({ before: z.uuid().optional() }),
           response: {
             200: z.array(
               z.object({
@@ -311,6 +204,7 @@ export class LlmController implements HttpController {
             request.tenantId,
             request.params.id,
             request.params.conversationId,
+            request.query.before,
           );
         } catch (error) {
           if (
@@ -363,6 +257,7 @@ export class LlmController implements HttpController {
     routes.post(
       '/v1/llm/agents/:id/conversations/stream',
       {
+        bodyLimit: CHAT_BODY_LIMIT,
         schema: {
           security: [{ bearerAuth: [] }],
           tags: ['LLM'],
@@ -373,63 +268,44 @@ export class LlmController implements HttpController {
             200: z.string(),
             400: z.object({ error: z.string() }),
             401: z.object({ error: z.string() }),
+            409: z.object({ error: z.string() }),
             404: z.object({ error: z.string() }),
           },
         },
       },
       async (request, reply) => {
-        if (!request.tenantId) return reply.code(401).send(httpError.unauthorized);
-        const abort = new AbortController();
-        const stop = () => abort.abort();
-        request.raw.once('aborted', stop);
-        reply.raw.once('close', () => {
-          if (!reply.raw.writableEnded) abort.abort();
-        });
-        let started: Awaited<ReturnType<StreamAgentTurn['start']>>;
+        const { tenantId } = request;
+        if (!tenantId) return reply.code(401).send(httpError.unauthorized);
         try {
-          started = await this.streamAgentTurn.start({
-            tenantId: request.tenantId,
-            agentId: request.params.id,
-            ...request.body,
-            abortSignal: abort.signal,
-          });
+          await sendLlmStream(
+            request,
+            reply,
+            async (abortSignal) => {
+              const turn = await this.streamAgentTurn.start({
+                tenantId,
+                agentId: request.params.id,
+                ...request.body,
+                abortSignal,
+              });
+              return turn.events;
+            },
+            shutdown.signal,
+          );
         } catch (error) {
+          if (reply.sent) return;
           if (
             error instanceof AgentNotFoundError ||
             error instanceof LlmConversationNotFoundError
           ) {
             return reply.code(404).send(httpError.notFound);
           }
+          if (error instanceof LlmConversationBusyError) {
+            return reply.code(409).send({ error: error.message });
+          }
           if (error instanceof ArchivedAgentError || error instanceof InvalidChatRequestError) {
             return reply.code(400).send({ error: error.message });
           }
           throw error;
-        }
-        reply.hijack();
-        reply.raw.writeHead(200, {
-          'content-type': 'text/event-stream; charset=utf-8',
-          'cache-control': 'no-cache, no-transform',
-          connection: 'keep-alive',
-          'x-accel-buffering': 'no',
-        });
-        try {
-          for await (const event of started.events) {
-            if (abort.signal.aborted) break;
-            if (event.type === 'reasoning-delta') continue;
-            const accepted = reply.raw.write(
-              `event: ${event.type}\ndata: ${JSON.stringify(event)}\n\n`,
-            );
-            if (!accepted) await Promise.race([once(reply.raw, 'drain'), once(reply.raw, 'close')]);
-          }
-        } catch {
-          if (!abort.signal.aborted && !reply.raw.destroyed) {
-            reply.raw.write(
-              `event: error\ndata: {"error":"The connected provider could not complete the request."}\n\n`,
-            );
-          }
-        } finally {
-          request.raw.removeListener('aborted', stop);
-          if (!reply.raw.destroyed) reply.raw.end();
         }
       },
     );
@@ -437,6 +313,7 @@ export class LlmController implements HttpController {
     routes.post(
       '/v1/llm/agents/:id/chat/stream',
       {
+        bodyLimit: CHAT_BODY_LIMIT,
         schema: {
           security: [{ bearerAuth: [] }],
           tags: ['LLM'],
@@ -447,58 +324,43 @@ export class LlmController implements HttpController {
             200: z.string(),
             400: z.object({ error: z.string() }),
             401: z.object({ error: z.string() }),
+            409: z.object({ error: z.string() }),
             404: z.object({ error: z.string() }),
           },
         },
       },
       async (request, reply) => {
-        if (!request.tenantId) return reply.code(401).send(httpError.unauthorized);
-        const abort = new AbortController();
-        const stop = () => abort.abort();
-        request.raw.once('aborted', stop);
-        reply.raw.once('close', () => {
-          if (!reply.raw.writableEnded) abort.abort();
-        });
-        let events: AsyncIterable<import('../../../core/llm/ports.js').LlmEvent>;
+        const { tenantId } = request;
+        if (!tenantId) return reply.code(401).send(httpError.unauthorized);
         try {
-          events = await this.completeAgentChat.stream({
-            tenantId: request.tenantId,
-            agentId: request.params.id,
-            ...request.body,
-            abortSignal: abort.signal,
-          });
+          await sendLlmStream(
+            request,
+            reply,
+            async (abortSignal) => {
+              return this.completeAgentChat.stream({
+                tenantId,
+                agentId: request.params.id,
+                ...request.body,
+                abortSignal,
+              });
+            },
+            shutdown.signal,
+          );
         } catch (error) {
-          if (error instanceof AgentNotFoundError) return reply.code(404).send(httpError.notFound);
+          if (reply.sent) return;
+          if (
+            error instanceof AgentNotFoundError ||
+            error instanceof LlmConversationNotFoundError
+          ) {
+            return reply.code(404).send(httpError.notFound);
+          }
+          if (error instanceof LlmConversationBusyError) {
+            return reply.code(409).send({ error: error.message });
+          }
           if (error instanceof ArchivedAgentError || error instanceof InvalidChatRequestError) {
             return reply.code(400).send({ error: error.message });
           }
           throw error;
-        }
-        reply.hijack();
-        reply.raw.writeHead(200, {
-          'content-type': 'text/event-stream; charset=utf-8',
-          'cache-control': 'no-cache, no-transform',
-          connection: 'keep-alive',
-          'x-accel-buffering': 'no',
-        });
-        try {
-          for await (const event of events) {
-            if (abort.signal.aborted) break;
-            if (event.type === 'reasoning-delta') continue;
-            const accepted = reply.raw.write(
-              `event: ${event.type}\ndata: ${JSON.stringify(event)}\n\n`,
-            );
-            if (!accepted) await Promise.race([once(reply.raw, 'drain'), once(reply.raw, 'close')]);
-          }
-        } catch {
-          if (!abort.signal.aborted && !reply.raw.destroyed) {
-            reply.raw.write(
-              `event: error\ndata: {"error":"The connected provider could not complete the request."}\n\n`,
-            );
-          }
-        } finally {
-          request.raw.removeListener('aborted', stop);
-          if (!reply.raw.destroyed) reply.raw.end();
         }
       },
     );
@@ -506,6 +368,7 @@ export class LlmController implements HttpController {
     routes.post(
       '/v1/llm/agents/:id/chat',
       {
+        bodyLimit: CHAT_BODY_LIMIT,
         schema: {
           security: [{ bearerAuth: [] }],
           tags: ['LLM'],
@@ -548,6 +411,7 @@ export class LlmController implements HttpController {
     routes.post(
       '/v1/llm/chat',
       {
+        bodyLimit: CHAT_BODY_LIMIT,
         schema: {
           security: [{ bearerAuth: [] }],
           tags: ['LLM'],

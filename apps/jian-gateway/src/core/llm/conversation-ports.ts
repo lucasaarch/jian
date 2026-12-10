@@ -39,13 +39,14 @@ export interface LlmConversationRepository {
     provider: string;
     accountId?: string;
     modelId: string;
+    historyBudget: { bytes: number; messages: number };
   }): Promise<StartedLlmTurn | null>;
   completeTurn(input: {
     tenantId: string;
     agentId: string;
     conversationId: string;
     runId: string;
-    assistantMessage: ChatMessage;
+    generatedMessages: ChatMessage[];
     output: string;
     usage: ChatUsage;
   }): Promise<void>;
@@ -60,6 +61,7 @@ export interface LlmConversationRepository {
     tenantId: string,
     agentId: string,
     conversationId: string,
+    before?: string,
   ): Promise<LlmConversationMessage[] | null>;
   usage(input: { tenantId: string; agentId?: string; days: number }): Promise<LlmUsageSummary[]>;
   delete(tenantId: string, agentId: string, conversationId: string): Promise<boolean>;
@@ -69,5 +71,12 @@ export class LlmConversationNotFoundError extends Error {
   constructor() {
     super('Conversation not found.');
     this.name = 'LlmConversationNotFoundError';
+  }
+}
+
+export class LlmConversationBusyError extends Error {
+  constructor() {
+    super('This conversation already has a running turn.');
+    this.name = 'LlmConversationBusyError';
   }
 }

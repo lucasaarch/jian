@@ -34,7 +34,6 @@ export class JianHttpServer implements JianHttpServerPort {
       logger: pinoOptions(config),
       logController: new Fastify.LogController({ disableRequestLogging: true }),
       trustProxy: false,
-      bodyLimit: 30_000_000,
     });
     this.app.setValidatorCompiler(validatorCompiler);
     this.app.setSerializerCompiler(serializerCompiler);
@@ -90,7 +89,18 @@ export class JianHttpServer implements JianHttpServerPort {
 
   async stop(signal: NodeJS.Signals): Promise<void> {
     this.app.log.info({ signal }, 'Shutting down Jian Gateway');
-    this.closePromise ??= this.app.close();
+    this.closePromise ??= this.close();
     await this.closePromise;
+  }
+  private async close(): Promise<void> {
+    // Some clients open a replacement keep-alive socket as they abort an SSE request.
+    // Bound how long those sockets can delay shutdown after Fastify starts closing.
+    const closeSockets = setTimeout(() => this.app.server.closeAllConnections(), 5_000);
+    closeSockets.unref();
+    try {
+      await this.app.close();
+    } finally {
+      clearTimeout(closeSockets);
+    }
   }
 }

@@ -17,6 +17,8 @@ import { tenantTokens } from '../../src/platform/database/schema.js';
 import { JianLogger } from '../../src/platform/logging/jian-logger.js';
 import { JianTenantTokenCodec } from '../../src/platform/tenancy/jian-tenant-token-codec.js';
 
+import { expectLlmRuntime } from './http/llm-runtime.js';
+
 const externalDatabaseUrl = process.env.TEST_DATABASE_URL;
 const createdExternalDatabases: { adminUrl: string; name: string }[] = [];
 
@@ -211,6 +213,7 @@ describe('PostgreSQL integration', () => {
       await expectBotAvatarConstraint(database);
       await expectAgentCreationFields(database);
       await expectTenantProvisioning(database);
+      await expectLlmRuntime(database, { ...config, PORT: await reservePort() });
     } finally {
       await database.close();
       await rm(databaseDir, { recursive: true, force: true });

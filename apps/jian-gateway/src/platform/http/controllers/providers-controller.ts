@@ -1,6 +1,9 @@
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
-import type { CodexDeviceLogin } from '../../../core/providers/codex-device-login.js';
+import {
+  type CodexDeviceLogin,
+  CodexDeviceLoginCapacityError,
+} from '../../../core/providers/codex-device-login.js';
 import type { ConnectProviderUseCase } from '../../../core/providers/connect-provider.js';
 import type { ManageProviders } from '../../../core/providers/manage-providers.js';
 import { InvalidProviderConnectionError } from '../../../core/providers/provider.js';
@@ -78,6 +81,7 @@ export class ProvidersController implements HttpController {
               verificationUrl: z.string().url(),
               userCode: z.string(),
             }),
+            429: z.object({ error: z.string() }),
             400: z.object({ error: z.string() }),
             401: z.object({ error: z.string() }),
           },
@@ -88,6 +92,9 @@ export class ProvidersController implements HttpController {
         try {
           return await this.codexDeviceLogin.start(request.tenantId, request.body.accountId);
         } catch (error) {
+          if (error instanceof CodexDeviceLoginCapacityError) {
+            return reply.code(429).send({ error: error.message });
+          }
           if (error instanceof InvalidProviderConnectionError) {
             return reply.code(400).send({ error: error.message });
           }

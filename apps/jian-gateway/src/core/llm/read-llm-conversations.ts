@@ -22,9 +22,14 @@ export class ReadLlmConversations {
     return this.conversationRepository.list(tenantId, agentId);
   }
 
-  async read(tenantId: string, agentId: string, conversationId: string) {
+  async read(tenantId: string, agentId: string, conversationId: string, before?: string) {
     await this.readAgents.find(tenantId, agentId);
-    const messages = await this.conversationRepository.read(tenantId, agentId, conversationId);
+    const messages = await this.conversationRepository.read(
+      tenantId,
+      agentId,
+      conversationId,
+      before,
+    );
     if (!messages) throw new LlmConversationNotFoundError();
     return messages;
   }

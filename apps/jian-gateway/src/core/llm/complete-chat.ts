@@ -40,7 +40,9 @@ export class CompleteChat {
     return this.gateway.stream(this.validateCommand(command));
   }
 
-  validateCommand<T extends CompleteChatCommand>(command: T): T & { modelId: string } {
+  validateCommand<T extends CompleteChatCommand>(
+    command: T,
+  ): T & { modelId: string; messageBytes: number } {
     const modelId = command.modelId.trim();
     if (!modelId || modelId.length > 200) {
       throw new InvalidChatRequestError('Model id must be between 1 and 200 characters.');
@@ -48,11 +50,22 @@ export class CompleteChat {
     if (!command.messages.length || command.messages.length > 200) {
       throw new InvalidChatRequestError('A request must contain between 1 and 200 messages.');
     }
-    if (
-      command.messages.some((message) => JSON.stringify(message.content).length > 20_000_000) ||
-      new TextEncoder().encode(JSON.stringify(command.messages)).byteLength > 25_000_000
-    ) {
-      throw new InvalidChatRequestError('A message is too large.');
+    if (!command.messages.some((message) => message.role !== 'system')) {
+      throw new InvalidChatRequestError('At least one conversation message is required.');
+    }
+    let messageBytes = 2;
+    for (const message of command.messages) {
+      if (message.role === 'system' && typeof message.content !== 'string') {
+        throw new InvalidChatRequestError('System instructions must be text.');
+      }
+      const bytes = Buffer.byteLength(JSON.stringify(message));
+      messageBytes += bytes + 1;
+      if (messageBytes > 25_000_000 || bytes > 20_000_000) {
+        throw new InvalidChatRequestError('A message is too large.');
+      }
+    }
+    if (command.tools && Buffer.byteLength(JSON.stringify(command.tools)) > 256_000) {
+      throw new InvalidChatRequestError('Tool definitions are too large.');
     }
     if (
       command.maxOutputTokens !== undefined &&
@@ -75,6 +88,6 @@ export class CompleteChat {
     if (new Set(names).size !== names.length) {
       throw new InvalidChatRequestError('Tool names must be unique within a request.');
     }
-    return { ...command, modelId };
+    return { ...command, modelId, messageBytes };
   }
 }

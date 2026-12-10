@@ -1,9 +1,10 @@
 import { randomUUID } from 'node:crypto';
-import { and, asc, desc, eq, gte } from 'drizzle-orm';
+import { and, asc, desc, eq, gte, lt, lte, sql } from 'drizzle-orm';
 import type {
   LlmConversationMessage,
   LlmConversationRepository,
 } from '../../core/llm/conversation-ports.js';
+import { LlmConversationBusyError } from '../../core/llm/conversation-ports.js';
 import type { ChatMessage } from '../../core/llm/ports.js';
 import type { JianDatabase } from './postgres-database.js';
 import { agents, messages, runs, sessions } from './schema.js';
@@ -54,6 +55,29 @@ export class PostgresLlmConversationRepository implements LlmConversationReposit
           .limit(1)
           .for('update');
         if (!session) return null;
+        const [running] = await tx
+          .select({ id: runs.id })
+          .from(runs)
+          .where(
+            and(
+              eq(runs.tenantId, input.tenantId),
+              eq(runs.sessionId, sessionId),
+              eq(runs.status, 'running'),
+              gte(runs.leaseUntil, Date.now()),
+            ),
+          )
+          .limit(1);
+        if (running) throw new LlmConversationBusyError();
+        await tx
+          .update(runs)
+          .set({ status: 'interrupted', updatedAt: new Date() })
+          .where(
+            and(
+              eq(runs.tenantId, input.tenantId),
+              eq(runs.sessionId, sessionId),
+              eq(runs.status, 'running'),
+            ),
+          );
       } else {
         sessionId = randomUUID();
         const first = input.messages.find((message) => message.role === 'user');
@@ -75,6 +99,33 @@ export class PostgresLlmConversationRepository implements LlmConversationReposit
         });
       }
 
+      // Compute the cumulative budget in PostgreSQL before transferring large attachment rows.
+      const historyBudget = input.historyBudget;
+      const historyRows =
+        input.conversationId && historyBudget.bytes && historyBudget.messages
+          ? await tx.execute<{ role: 'user' | 'assistant'; content: string }>(sql`
+          WITH recent AS (
+            SELECT m.role, m.content, m.seq, m.run_id
+            FROM messages m JOIN runs r ON r.id = m.run_id AND r.tenant_id = m.tenant_id
+            WHERE m.tenant_id = ${input.tenantId} AND m.session_id = ${sessionId}
+              AND r.status = 'completed'
+            ORDER BY m.seq DESC
+            LIMIT ${historyBudget.messages + 1}
+          ), sized AS (
+            SELECT *, sum(octet_length(content)) OVER (ORDER BY seq DESC) AS bytes,
+              row_number() OVER (ORDER BY seq DESC) AS position
+            FROM recent
+          ), boundary AS (
+            SELECT run_id FROM sized WHERE bytes > ${historyBudget.bytes}
+              OR position > ${historyBudget.messages} ORDER BY seq DESC LIMIT 1
+          )
+          SELECT role, content FROM sized
+          WHERE bytes <= ${historyBudget.bytes} AND position <= ${historyBudget.messages}
+            AND NOT EXISTS (SELECT 1 FROM boundary WHERE boundary.run_id = sized.run_id)
+          ORDER BY seq
+        `)
+          : undefined;
+
       const runId = randomUUID();
       const requestKey = randomUUID();
       const userInput = input.messages
@@ -89,6 +140,7 @@ export class PostgresLlmConversationRepository implements LlmConversationReposit
         requestKey,
         input: JSON.stringify(userInput),
         status: 'running',
+        leaseUntil: Date.now() + 180_000,
         model: {
           provider: input.provider,
           ...(input.accountId ? { accountId: input.accountId } : {}),
@@ -100,29 +152,22 @@ export class PostgresLlmConversationRepository implements LlmConversationReposit
           modelId: input.modelId,
         },
       });
-      for (const message of input.messages) {
-        await tx.insert(messages).values({
+      await tx.insert(messages).values(
+        input.messages.map((message) => ({
           tenantId: input.tenantId,
           id: randomUUID(),
           profileId: input.agentId,
           sessionId,
           runId,
-          role: message.role === 'assistant' ? 'assistant' : 'user',
+          role: message.role === 'assistant' ? ('assistant' as const) : ('user' as const),
           content: storedMessage(message),
-          purpose: 'answer',
-        });
-      }
-      const historyRows = await tx
-        .select({ role: messages.role, content: messages.content })
-        .from(messages)
-        .where(and(eq(messages.tenantId, input.tenantId), eq(messages.sessionId, sessionId)))
-        .orderBy(desc(messages.seq))
-        .limit(200);
-      return {
-        conversationId: sessionId,
-        runId,
-        messages: historyRows.reverse().map((row) => parseMessage(row.content, row.role)),
-      };
+          purpose: 'answer' as const,
+        })),
+      );
+      const history = historyRows?.rows.map((row) => parseMessage(row.content, row.role)) ?? [];
+      // A client tool result can be saved in the turn after its call.
+      while (history[0]?.role === 'tool') history.shift();
+      return { conversationId: sessionId, runId, messages: [...history, ...input.messages] };
     });
   }
 
@@ -130,20 +175,23 @@ export class PostgresLlmConversationRepository implements LlmConversationReposit
     input: Parameters<LlmConversationRepository['completeTurn']>[0],
   ): Promise<void> {
     await this.db.transaction(async (tx) => {
-      await tx.insert(messages).values({
-        tenantId: input.tenantId,
-        id: randomUUID(),
-        profileId: input.agentId,
-        sessionId: input.conversationId,
-        runId: input.runId,
-        role: 'assistant',
-        content: storedMessage(input.assistantMessage),
-        purpose: 'answer',
-      });
+      await tx.insert(messages).values(
+        input.generatedMessages.map((message) => ({
+          tenantId: input.tenantId,
+          id: randomUUID(),
+          profileId: input.agentId,
+          sessionId: input.conversationId,
+          runId: input.runId,
+          role: message.role === 'assistant' ? ('assistant' as const) : ('user' as const),
+          content: storedMessage(message),
+          purpose: 'answer' as const,
+        })),
+      );
       await tx
         .update(runs)
         .set({
           status: 'completed',
+          leaseUntil: null,
           output: input.output,
           usage: { ...input.usage },
           updatedAt: new Date(),
@@ -160,7 +208,7 @@ export class PostgresLlmConversationRepository implements LlmConversationReposit
   ): Promise<void> {
     await this.db
       .update(runs)
-      .set({ status, error: message, updatedAt: new Date() })
+      .set({ status, leaseUntil: null, error: message, updatedAt: new Date() })
       .where(and(eq(runs.tenantId, tenantId), eq(runs.id, runId)));
   }
 
@@ -188,6 +236,7 @@ export class PostgresLlmConversationRepository implements LlmConversationReposit
     tenantId: string,
     agentId: string,
     conversationId: string,
+    before?: string,
   ): Promise<LlmConversationMessage[] | null> {
     const [session] = await this.db
       .select({ id: sessions.id })
@@ -202,17 +251,43 @@ export class PostgresLlmConversationRepository implements LlmConversationReposit
       )
       .limit(1);
     if (!session) return null;
-    const rows = await this.db
+    const scope = and(eq(messages.tenantId, tenantId), eq(messages.sessionId, conversationId));
+    const cursor = this.db
+      .select({ seq: messages.seq })
+      .from(messages)
+      .where(and(scope, before ? eq(messages.id, before) : undefined));
+    const recent = this.db
       .select({
         id: messages.id,
         role: messages.role,
         content: messages.content,
         createdAt: messages.createdAt,
+        seq: messages.seq,
       })
       .from(messages)
-      .where(and(eq(messages.tenantId, tenantId), eq(messages.sessionId, conversationId)))
-      .orderBy(asc(messages.seq))
-      .limit(500);
+      .where(and(scope, before ? lt(messages.seq, cursor) : undefined))
+      .orderBy(desc(messages.seq))
+      .limit(100)
+      .as('recent');
+    const sized = this.db
+      .select({
+        id: recent.id,
+        role: recent.role,
+        content: recent.content,
+        createdAt: recent.createdAt,
+        seq: recent.seq,
+        bytes:
+          sql<number>`sum(octet_length(${recent.content})) over (order by ${recent.seq} desc)`.as(
+            'bytes',
+          ),
+      })
+      .from(recent)
+      .as('sized');
+    const rows = await this.db
+      .select()
+      .from(sized)
+      .where(lte(sized.bytes, 25_000_000))
+      .orderBy(asc(sized.seq));
     return rows.map((row) => {
       const message = parseMessage(row.content, row.role);
       return {

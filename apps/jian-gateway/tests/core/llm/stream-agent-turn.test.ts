@@ -8,6 +8,8 @@ import type {
 import type { LlmEvent, ProviderModelGateway } from '../../../src/core/llm/ports.js';
 import { StreamAgentTurn } from '../../../src/core/llm/stream-agent-turn.js';
 
+import { AgentRuntime } from '../../../src/core/runtime/agent-runtime.js';
+
 const agent: Agent = {
   id: 'agent-1',
   name: 'Ada',
@@ -62,6 +64,7 @@ describe('StreamAgentTurn', () => {
     const useCase = new StreamAgentTurn({
       readAgents,
       completeChat,
+      agentRuntime: new AgentRuntime(completeChat),
       conversationRepository: conversationRepository as unknown as LlmConversationRepository,
     });
 
@@ -99,14 +102,21 @@ describe('StreamAgentTurn', () => {
       agentId: agent.id,
       conversationId: started.conversationId,
       runId: started.runId,
-      assistantMessage: {
-        role: 'assistant',
-        content: [
-          { type: 'text', text: 'I will inspect it.' },
-          { type: 'tool-call', toolCallId: 'call-1', toolName: 'list_files', input: { path: '.' } },
-          { type: 'tool-result', toolCallId: 'call-1', toolName: 'list_files', output: ['src'] },
-        ],
-      },
+      generatedMessages: [
+        {
+          role: 'assistant',
+          content: [
+            { type: 'text', text: 'I will inspect it.' },
+            {
+              type: 'tool-call',
+              toolCallId: 'call-1',
+              toolName: 'list_files',
+              input: { path: '.' },
+            },
+            { type: 'tool-result', toolCallId: 'call-1', toolName: 'list_files', output: ['src'] },
+          ],
+        },
+      ],
       output: 'I will inspect it.',
       usage,
     });
@@ -115,7 +125,6 @@ describe('StreamAgentTurn', () => {
 
   it('marks the run interrupted when the provider stream is aborted', async () => {
     const abortController = new AbortController();
-    abortController.abort();
     const failTurn = vi.fn().mockResolvedValue(undefined);
     const readAgents = { find: vi.fn().mockResolvedValue(agent), list: vi.fn() };
     const providerModelGateway = {
@@ -134,6 +143,7 @@ describe('StreamAgentTurn', () => {
     const useCase = new StreamAgentTurn({
       readAgents,
       completeChat,
+      agentRuntime: new AgentRuntime(completeChat),
       conversationRepository: conversationRepository as unknown as LlmConversationRepository,
     });
     const turn = await useCase.start({
@@ -145,7 +155,10 @@ describe('StreamAgentTurn', () => {
       abortSignal: abortController.signal,
     });
 
-    await expect(collect(turn.events)).rejects.toThrow('stream aborted');
+    const events = turn.events[Symbol.asyncIterator]();
+    await events.next();
+    abortController.abort();
+    await events.return?.();
     expect(failTurn).toHaveBeenCalledWith(
       'tenant-1',
       'run-1',
@@ -162,10 +175,4 @@ async function* toAsyncIterable(events: LlmEvent[]): AsyncIterable<LlmEvent> {
 async function* failingIterable(): AsyncIterable<LlmEvent> {
   yield { type: 'text-delta', text: '' };
   throw new Error('stream aborted');
-}
-
-async function collect(events: AsyncIterable<LlmEvent>): Promise<LlmEvent[]> {
-  const collected: LlmEvent[] = [];
-  for await (const event of events) collected.push(event);
-  return collected;
 }
