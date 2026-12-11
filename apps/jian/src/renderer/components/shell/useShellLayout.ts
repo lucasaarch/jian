@@ -17,6 +17,7 @@ import { type ShellValue, useColumnSlots } from './shellContext';
 const EASE = [0.23, 1, 0.32, 1] as const;
 const SETTLE_S = 0.34;
 export const RAIL_STAGGER_S = 0.18;
+export const NAVIGATION_EXIT_S = SETTLE_S + RAIL_STAGGER_S;
 const ARRIVAL_S = 0.8;
 // macOS draws the traffic lights inside the web contents. The other hosts draw their own frame.
 const TRAFFIC_LIGHTS = 82;
@@ -25,7 +26,7 @@ export const INSPECTOR_EDGE = 8;
 export const BUTTON = 28;
 export const GAP = 8;
 
-export function useShellLayout(entering: boolean) {
+export function useShellLayout(entering: boolean, closing: boolean) {
   const still = useReducedMotion() ?? false;
   const {
     sidebarOpen,
@@ -85,18 +86,18 @@ export function useShellLayout(entering: boolean) {
   }, []);
 
   const hasRail = declared.rail > 0;
-  const railWidth = hasRail && sidebarOpen ? RAIL : 0;
+  const railWidth = hasRail && sidebarOpen && !closing ? RAIL : 0;
   const hasSidebar = declared.sidebar > 0;
   const hasInspector = declared.inspector > 0;
   const inspectorVeil = declared.inspectorVeil > 0;
   const inspectorShown = hasInspector && inspectorOpen;
   const layout = shareOut(
     area - railWidth,
-    { shown: hasSidebar && sidebarOpen, chosen: sidebarWidth },
+    { shown: hasSidebar && sidebarOpen && !closing, chosen: sidebarWidth },
     { shown: inspectorShown, chosen: inspectorWidth },
   );
   const { compact } = layout;
-  const sidebarShown = hasSidebar && (compact ? drawer : sidebarOpen);
+  const sidebarShown = hasSidebar && !closing && (compact ? drawer : sidebarOpen);
   const covered = inspectorShown && layout.full;
 
   const toggleSidebar = useCallback(() => {
@@ -113,8 +114,9 @@ export function useShellLayout(entering: boolean) {
   const state = `${sidebarShown} ${inspectorShown} ${compact} ${railWidth}`;
   const animateEntry = entering && !still;
   const [settled, setSettled] = useState(() => (animateEntry ? '' : state));
-  const settling = !still && settled !== state;
-  const duration = animateEntry && settled === '' ? ARRIVAL_S : SETTLE_S;
+  const settling = !still && (closing || settled !== state);
+  const arriving = animateEntry && !closing && settled === '';
+  const duration = arriving ? ARRIVAL_S : SETTLE_S;
   const settleDuration = duration + (hasRail && !compact ? RAIL_STAGGER_S : 0);
   useEffect(() => {
     const timer = window.setTimeout(
@@ -126,7 +128,7 @@ export function useShellLayout(entering: boolean) {
   const transition: Transition = settling ? { duration, ease: EASE } : { duration: 0 };
 
   const onKey = useEffectEvent((event: KeyboardEvent) => {
-    if (event.defaultPrevented) return;
+    if (closing || event.defaultPrevented) return;
     if (event.key.toLowerCase() === 'b' && (mac ? event.metaKey : event.ctrlKey) && !event.altKey) {
       const inspector = event.shiftKey;
       if (inspector ? !hasInspector : !hasSidebar) return;
@@ -161,6 +163,8 @@ export function useShellLayout(entering: boolean) {
         toggle: toggleInspector,
       },
       compact,
+      arriving,
+      closing,
     }),
     [
       navigation,
@@ -177,6 +181,8 @@ export function useShellLayout(entering: boolean) {
       inspectorShown,
       toggleInspector,
       compact,
+      arriving,
+      closing,
     ],
   );
 
@@ -198,7 +204,7 @@ export function useShellLayout(entering: boolean) {
     setRail,
     setNavigation,
     value,
-    drawer,
+    drawer: drawer && !closing,
     closeDrawer,
     covered,
     settling,

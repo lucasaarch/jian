@@ -3,6 +3,7 @@ import { motion, useReducedMotion } from 'motion/react';
 import type { Ref } from 'react';
 import type { useAgentConversation } from '../../hooks/chat/useAgentConversation';
 import { AgentFace } from '../avatar/AgentFace';
+import { useShell } from '../shell/shellContext';
 import { Veil } from '../ui/Veil';
 import { Composer } from './Composer';
 import { ComposerControls } from './ComposerControls';
@@ -42,13 +43,32 @@ export function ConversationFooter({
   onSend: (text: string) => void;
 }) {
   const still = useReducedMotion();
-  const { error, status } = conversation;
+  const { arriving } = useShell();
+  const { error, retryModels, status } = conversation;
+  const errorMessage = error ? (
+    <p
+      role="alert"
+      className="pointer-events-auto min-w-0 truncate text-[13px] text-bad"
+      title={error.message}
+    >
+      {error.message}
+      {retryModels ? (
+        <button type="button" className="ml-2 underline" onClick={retryModels}>
+          Try again
+        </button>
+      ) : null}
+    </p>
+  ) : null;
 
   return (
-    <div ref={setFooter} className={empty ? '' : 'pointer-events-none absolute inset-x-0 bottom-0'}>
+    <section
+      ref={setFooter}
+      aria-label="Conversation composer"
+      className={`${empty ? '' : 'pointer-events-none absolute inset-x-0 bottom-0'} ${arriving ? 'motion-safe:animate-[preview-in_140ms_ease-out_both]' : ''}`}
+    >
       {empty ? null : <Veil edge="bottom" className="-top-11 bottom-0" />}
       <div className="relative mx-auto w-full max-w-3xl px-5 pb-5">
-        <div className="flex items-end gap-2 pl-3 select-none">
+        <div className={`flex items-end gap-2 pl-3 select-none ${empty ? 'h-7' : ''}`}>
           {empty ? null : (
             <motion.div
               layoutId="agent-face"
@@ -64,20 +84,15 @@ export function ConversationFooter({
               />
             </motion.div>
           )}
-          <p role="status" className="min-w-0 truncate pb-2 text-[13px] text-muted">
-            {status}
-          </p>
+          {empty && errorMessage ? (
+            <div className="min-w-0 pb-2">{errorMessage}</div>
+          ) : (
+            <p role="status" className="min-w-0 truncate pb-2 text-[13px] text-muted">
+              {status}
+            </p>
+          )}
         </div>
-        {error ? (
-          <p role="alert" className="pointer-events-auto pb-2 pl-3 text-[13px] text-bad">
-            {error.message}
-            {conversation.retryModels ? (
-              <button type="button" className="ml-2 underline" onClick={conversation.retryModels}>
-                Try again
-              </button>
-            ) : null}
-          </p>
-        ) : null}
+        {!empty && errorMessage ? <div className="pb-2 pl-3">{errorMessage}</div> : null}
         <div className="pointer-events-auto">
           <Composer
             agentName={agent.name}
@@ -98,6 +113,6 @@ export function ConversationFooter({
           </Composer>
         </div>
       </div>
-    </div>
+    </section>
   );
 }

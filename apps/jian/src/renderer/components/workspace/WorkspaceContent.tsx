@@ -1,3 +1,5 @@
+import { LoaderCircle } from 'lucide-react';
+import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import type { WorkspaceShellModel } from '../../hooks/workspace/useWorkspaceShell';
 import { useThemeStore } from '../../stores/themeStore';
 import { AgentPage } from '../chat/AgentPage';
@@ -47,6 +49,7 @@ export function WorkspaceContent({
   model: WorkspaceShellModel;
   onCreate?: () => void;
 }) {
+  const still = useReducedMotion();
   const {
     navigation: { place },
     selected,
@@ -68,31 +71,44 @@ export function WorkspaceContent({
         </Page>
       );
     default:
-      if (selected) {
-        return (
-          <AgentPage
-            gatewayId={selected.gatewayId}
-            agent={selected}
-            conversationId={conversationId}
-            composerFocus={composerFocus}
-            onOpenConversation={openConversation}
-          />
-        );
-      }
       return (
-        <div className="grid flex-1 place-items-center p-6">
-          {agentsPending ? (
-            <p role="status" className="text-sm text-muted">
-              Loading agents…
-            </p>
-          ) : (
-            <div className="grid justify-items-center gap-4 text-center">
-              <p className="text-sm text-muted">There is nobody here.</p>
-              <Button type="button" disabled={!onCreate} onClick={onCreate}>
-                Make an agent
-              </Button>
+        <div className="relative flex min-h-0 flex-1 flex-col">
+          <AnimatePresence>
+            {!selected && agentsPending ? (
+              <motion.div
+                key="agents-pending"
+                role="status"
+                aria-label="Loading agents"
+                className="pointer-events-none absolute inset-0 grid place-items-center text-muted"
+                initial={{ opacity: still ? 1 : 0 }}
+                animate={{
+                  opacity: 1,
+                  transition: { duration: still ? 0 : 0.14, delay: still ? 0 : 0.08 },
+                }}
+                exit={{ opacity: 0, transition: { duration: still ? 0 : 0.12 } }}
+              >
+                <LoaderCircle size={18} className="motion-safe:animate-spin" aria-hidden="true" />
+              </motion.div>
+            ) : null}
+          </AnimatePresence>
+          {selected ? (
+            <AgentPage
+              gatewayId={selected.gatewayId}
+              agent={selected}
+              conversationId={conversationId}
+              composerFocus={composerFocus}
+              onOpenConversation={openConversation}
+            />
+          ) : !agentsPending ? (
+            <div className="grid flex-1 place-items-center p-6">
+              <div className="grid justify-items-center gap-4 text-center">
+                <p className="text-sm text-muted">There is nobody here.</p>
+                <Button type="button" disabled={!onCreate} onClick={onCreate}>
+                  Make an agent
+                </Button>
+              </div>
             </div>
-          )}
+          ) : null}
         </div>
       );
   }

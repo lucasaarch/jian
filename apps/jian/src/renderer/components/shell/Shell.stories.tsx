@@ -1,11 +1,14 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
 import { Globe, X } from 'lucide-react';
+import { AnimatePresence, useIsPresent } from 'motion/react';
 import { useState } from 'react';
 import { expect, fireEvent, screen, userEvent, waitFor } from 'storybook/test';
 import { shareOut } from '../../lib/window/shell-layout';
 import { useShellStore } from '../../stores/shellStore';
+import { AgentPage } from '../chat/AgentPage';
 import { Button } from '../ui/Button';
 import { ToolbarButton } from '../ui/ToolbarButton';
+import { WorkspaceScene } from '../workspace/WorkspaceScene';
 import { Shell } from './Shell';
 import { useShell } from './shellContext';
 import { Inspector, Rail, Sidebar, ToolbarItem } from './slots';
@@ -139,7 +142,78 @@ const withRail = (
   </>
 );
 
-/** The rail stays at the window's edge, with the sidebar shown or away. */
+let finishArrivalModels: (() => void) | undefined;
+
+export const AgentArrivalFocus: Story = {
+  args: {
+    entering: true,
+    children: (
+      <>
+        <Rail>Places</Rail>
+        <Sidebar>Agents</Sidebar>
+        <AgentPage
+          agent={{ id: 'new-agent', name: 'Nova', avatar: null, role: 'developer' }}
+          gatewayId="arrival"
+          conversationId={null}
+          composerFocus={1}
+          onOpenConversation={() => {}}
+        />
+      </>
+    ),
+  },
+  beforeEach: () => {
+    const fetchOriginal = window.fetch;
+    window.fetch = (input, options) => {
+      const request = input instanceof Request ? input : new Request(input, options);
+      if (new URL(request.url).pathname === '/gateways/arrival/v1/providers') {
+        return new Promise((resolve) => {
+          finishArrivalModels = () => resolve(Response.json([]));
+        });
+      }
+      return fetchOriginal(input, options);
+    };
+    return () => {
+      finishArrivalModels?.();
+      finishArrivalModels = undefined;
+      window.fetch = fetchOriginal;
+    };
+  },
+  play: async () => {
+    const introduction = screen.getByRole('region', { name: 'Agent introduction' });
+    await expect(screen.getByRole('heading', { name: 'Nova' })).toBeInTheDocument();
+    const composer = screen.getByLabelText('Message Nova');
+    await expect(composer).toHaveFocus();
+    const loading = await screen.findByRole('status', { name: 'Loading models' });
+    await expect(loading).toHaveTextContent(/^$/);
+    await waitFor(
+      () => {
+        const width = screen
+          .getByRole('navigation', { name: 'Places' })
+          .getBoundingClientRect().width;
+        expect(width).toBeGreaterThan(0);
+        expect(width).toBeLessThan(50);
+        const opacity = Number(getComputedStyle(introduction).opacity);
+        expect(opacity).toBeGreaterThan(0);
+        expect(opacity).toBeLessThan(1);
+      },
+      { interval: 16, timeout: 600 },
+    );
+    await waitFor(() => expect(introduction).toHaveStyle({ opacity: '1' }));
+    await waitFor(() =>
+      expect(screen.getByRole('region', { name: 'Conversation composer' })).toHaveStyle({
+        opacity: '1',
+      }),
+    );
+    const rail = screen.getByRole('navigation', { name: 'Places' });
+    await waitFor(() => expect(rail.getBoundingClientRect().width).toBe(52));
+    finishArrivalModels?.();
+    const model = await screen.findByRole('combobox', { name: 'Model: Choose a model' });
+    await waitFor(() => expect(loading).not.toBeInTheDocument());
+    await expect(model).toBeVisible();
+  },
+};
+
+/** The rail and sidebar free their space together. */
 export const WithRail: Story = {
   args: { children: withRail },
   play: async () => {
@@ -149,8 +223,45 @@ export const WithRail: Story = {
     await expect(sidebar.getBoundingClientRect().left).toBe(52);
     await userEvent.click(screen.getByRole('button', { name: 'Hide sidebar' }));
     await waitFor(() => expect(screen.queryByText('Sidebar body')).not.toBeVisible());
-    await expect(rail).toBeVisible();
+    await waitFor(() => expect(rail.getBoundingClientRect().width).toBe(0));
+    await userEvent.click(screen.getByRole('button', { name: 'Show sidebar' }));
     await expect(screen.getByRole('button', { name: 'Settings' })).toBeVisible();
+  },
+};
+
+function ExitingShell() {
+  const present = useIsPresent();
+  return <Shell closing={!present}>{withRail}</Shell>;
+}
+
+export const NavigationExit: Story = {
+  render: function Example() {
+    const [open, setOpen] = useState(true);
+    return (
+      <div className="relative h-dvh bg-canvas text-ink">
+        <Button className="absolute right-5 bottom-5 z-10" onClick={() => setOpen(false)}>
+          Open creation
+        </Button>
+        <AnimatePresence initial={false}>
+          {open ? (
+            <WorkspaceScene key="shell" bare>
+              <ExitingShell />
+            </WorkspaceScene>
+          ) : null}
+        </AnimatePresence>
+      </div>
+    );
+  },
+  play: async () => {
+    const rail = screen.getByRole('navigation', { name: 'Places' });
+    await userEvent.click(screen.getByRole('button', { name: 'Open creation' }));
+    await expect(rail).toBeInTheDocument();
+    await waitFor(() => {
+      expect(rail).toBeInTheDocument();
+      expect(rail.getBoundingClientRect().width).toBeLessThan(4);
+    });
+    await waitFor(() => expect(rail).not.toBeInTheDocument());
+    await expect(useShellStore.getState().sidebarOpen).toBe(true);
   },
 };
 

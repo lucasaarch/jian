@@ -1,6 +1,6 @@
 import { PanelLeft } from 'lucide-react';
 import { motion } from 'motion/react';
-import type { ReactNode } from 'react';
+import { type ReactNode, useEffect, useState } from 'react';
 import { mac } from '../../lib/window/platform';
 import { INSPECTOR, RAIL, SIDEBAR } from '../../lib/window/shell-layout';
 import { ToolbarButton } from '../ui/ToolbarButton';
@@ -25,10 +25,12 @@ export { RAIL } from '../../lib/window/shell-layout';
  */
 export function Shell({
   entering = false,
+  closing = false,
   children,
 }: {
   /** Animate the sidebar when the app opens around a newly created agent. */
   entering?: boolean;
+  closing?: boolean;
   children: ReactNode;
 }) {
   const {
@@ -54,7 +56,21 @@ export function Shell({
     sidebarButton,
     contentEnd,
     contentStart,
-  } = useShellLayout(entering);
+  } = useShellLayout(entering, closing);
+  const [railReady, setRailReady] = useState(false);
+  useEffect(() => {
+    if (!animateEntry || !hasRail) return;
+    // Commit a collapsed frame before Motion receives the opening width on a newly mounted shell.
+    let secondFrame = 0;
+    const firstFrame = requestAnimationFrame(() => {
+      secondFrame = requestAnimationFrame(() => setRailReady(true));
+    });
+    return () => {
+      cancelAnimationFrame(firstFrame);
+      cancelAnimationFrame(secondFrame);
+    };
+  }, [animateEntry, hasRail]);
+  const visibleRailWidth = !animateEntry || railReady ? railWidth : 0;
   const { sidebar, inspector, compact } = value;
   const { declared: hasSidebar, shown: sidebarShown, toggle: toggleSidebar } = sidebar;
   const { shown: inspectorShown, veil: inspectorVeil } = inspector;
@@ -71,15 +87,11 @@ export function Shell({
         {hasRail ? (
           <motion.nav
             aria-label="Places"
-            aria-hidden={railWidth === 0}
-            inert={railWidth === 0}
+            aria-hidden={visibleRailWidth === 0}
+            inert={visibleRailWidth === 0}
             className="flex h-full shrink-0 flex-col overflow-hidden bg-surface"
             initial={false}
-            animate={{
-              width: railWidth,
-              opacity: railWidth > 0 ? 1 : 0,
-              x: railWidth > 0 ? 0 : -RAIL,
-            }}
+            animate={{ width: visibleRailWidth }}
             transition={railTransition}
           >
             {/* Under the traffic lights, and still where the window is dragged by. */}
@@ -87,7 +99,8 @@ export function Shell({
             {/* The divider starts under the title bar band, so the band reads as one strip. */}
             <div
               ref={setRail}
-              className="flex flex-1 flex-col items-center gap-1 border-r border-glass-edge px-2 pb-3"
+              className="flex flex-1 flex-col items-center gap-1 self-end border-r border-glass-edge px-2 pb-3"
+              style={{ width: RAIL }}
             />
           </motion.nav>
         ) : null}
@@ -137,7 +150,7 @@ export function Shell({
         <section
           aria-label="Content"
           inert={covered || (compact && drawer)}
-          className="relative flex h-full min-w-0 flex-1 flex-col overflow-hidden"
+          className={`relative flex h-full min-w-0 flex-1 flex-col overflow-hidden transition-opacity duration-200 motion-reduce:transition-none ${closing ? 'opacity-0' : ''}`}
         >
           <ShellColumn
             name="content"

@@ -27,6 +27,10 @@ export interface ShellValue {
   sidebar: { declared: boolean; shown: boolean; toggle: () => void };
   inspector: { declared: boolean; shown: boolean; veil: boolean; toggle: () => void };
   compact: boolean;
+  /** The shell is still opening around the newly created agent. */
+  arriving: boolean;
+  /** Keep the navigation slots populated while the whole shell closes. */
+  closing: boolean;
 }
 
 export const ShellContext = createContext<ShellValue | null>(null);

@@ -2,7 +2,7 @@ import type { ChatUsage, ModelSummary } from '../../core/llm/ports.js';
 import type { ProviderKind } from '../../core/providers/provider.js';
 import { boundedFetch } from '../http-client/bounded-fetch.js';
 
-export const MODEL_CATALOG_TTL = 4 * 60 * 60 * 1000;
+const MODEL_METADATA_TTL_MS = 4 * 60 * 60 * 1000;
 const MODELS_DEV_URL = 'https://models.dev/api.json';
 type ModelCatalogPayload = Record<string, { models?: Record<string, Record<string, unknown>> }>;
 
@@ -110,7 +110,7 @@ export class ModelMetadata {
           return undefined;
         }
         const value = (await response.json()) as ModelCatalogPayload;
-        this.catalogCache = { expiresAt: Date.now() + MODEL_CATALOG_TTL, value };
+        this.catalogCache = { expiresAt: Date.now() + MODEL_METADATA_TTL_MS, value };
         return value;
       } catch {
         this.catalogCache = { expiresAt: Date.now() + 60_000, value: {} };

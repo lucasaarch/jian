@@ -151,17 +151,15 @@ export function useAgentConversation(
       (!active || live !== null),
     working: turn.isPending,
     canStop: live !== null && turn.isPending,
-    status: modelQuery.isPending
-      ? 'Loading models…'
-      : turn.isPending
-        ? live?.answer
-          ? ''
-          : 'Thinking…'
-        : !model && !modelQuery.isError
-          ? models.length
-            ? 'Choose a model to send your message.'
-            : 'Connect a model provider to send messages.'
-          : '',
+    status: turn.isPending
+      ? live?.answer
+        ? ''
+        : 'Thinking…'
+      : !model && !modelQuery.isError && !modelQuery.isPending
+        ? models.length
+          ? 'Choose a model to send your message.'
+          : 'Connect a model provider to send messages.'
+        : '',
     talking: Boolean(live?.answer),
     error: turn.error ?? modelQuery.error,
     retryModels: modelQuery.isError ? () => void modelQuery.refetch() : undefined,

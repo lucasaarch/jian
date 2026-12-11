@@ -4,6 +4,8 @@ import type { ModelSummary } from '../../core/llm/ports.js';
 import { boundedFetch } from '../http-client/bounded-fetch.js';
 
 const endpoint = 'https://chatgpt.com/backend-api/codex';
+// Older catalog versions omit models that require a newer Codex client, including GPT-6.2.
+const CATALOG_CLIENT_VERSION = '0.166.0';
 const MAX_EVENT_CHARS = 32 * 1024 * 1024;
 
 function accountHeaders(token: string): Record<string, string> {
@@ -168,7 +170,7 @@ export async function listCodexModels(token: string): Promise<ModelSummary[]> {
   if (!headers['ChatGPT-Account-ID'])
     throw new Error('ChatGPT login must be renewed before listing models.');
   const response = await boundedFetch(
-    'https://chatgpt.com/backend-api/codex/models?client_version=0.163.0',
+    `${endpoint}/models?client_version=${CATALOG_CLIENT_VERSION}`,
     {
       headers: { accept: 'application/json', authorization: `Bearer ${token}`, ...headers },
       signal: AbortSignal.timeout(15_000),

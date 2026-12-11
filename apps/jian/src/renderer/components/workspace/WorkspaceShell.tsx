@@ -1,4 +1,4 @@
-import { AnimatePresence, LayoutGroup } from 'motion/react';
+import { AnimatePresence, LayoutGroup, useIsPresent } from 'motion/react';
 import type { GatewayConnection } from '../../../shared/desktop';
 import { useWorkspaceCreation } from '../../hooks/workspace/useWorkspaceCreation';
 import {
@@ -60,6 +60,7 @@ function WorkspaceFrame({
   entering: boolean;
   onCreate: (gateway: GatewayConnection) => void;
 }) {
+  const present = useIsPresent();
   const {
     navigation,
     selected,
@@ -75,7 +76,7 @@ function WorkspaceFrame({
     writableGateways.find(({ id }) => id === selected?.gatewayId) ?? writableGateways[0];
 
   return (
-    <Shell entering={entering}>
+    <Shell entering={entering} closing={!present}>
       <ToolbarItem placement="navigation">
         <HistoryButtons navigation={navigation} />
       </ToolbarItem>

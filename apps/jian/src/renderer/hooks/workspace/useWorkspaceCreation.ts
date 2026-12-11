@@ -29,7 +29,7 @@ export function useWorkspaceCreation() {
     cancel() {
       setScene((current) =>
         current.phase.name === 'creating'
-          ? { act: current.act + 1, phase: { name: 'shell', entering: false } }
+          ? { act: current.act + 1, phase: { name: 'shell', entering: true } }
           : current,
       );
     },

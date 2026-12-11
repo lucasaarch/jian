@@ -20,7 +20,7 @@ import { gatewaySecrets, providers } from '../database/schema.js';
 import { boundedFetch } from '../http-client/bounded-fetch.js';
 import type { CipherEnvelope, MasterKeyring } from '../security/master-keyring.js';
 import { createCodexModel, listCodexModels } from './codex-model.js';
-import { MODEL_CATALOG_TTL, ModelMetadata } from './model-metadata.js';
+import { ModelMetadata } from './model-metadata.js';
 import { toProviderOptions, withTurnCapabilities } from './model-options.js';
 
 const ANTHROPIC_IDENTITY = "You are Claude Code, Anthropic's official CLI for Claude.";
@@ -67,6 +67,7 @@ const API_BASES: Record<Exclude<ProviderKind, 'openai-compatible'>, string> = {
   xai: 'https://api.x.ai/v1',
 };
 const MAX_MODEL_CACHE_ENTRIES = 64;
+const PROVIDER_MODELS_TTL_MS = 5 * 60 * 1000;
 
 type ListedModel = {
   id?: string;
@@ -223,7 +224,7 @@ export class ProviderModelGatewayAdapter implements ProviderModelGateway {
 
   private cacheModels(key: string, models: ModelSummary[]): void {
     this.modelCache.delete(key);
-    this.modelCache.set(key, { expiresAt: Date.now() + MODEL_CATALOG_TTL, models });
+    this.modelCache.set(key, { expiresAt: Date.now() + PROVIDER_MODELS_TTL_MS, models });
     while (this.modelCache.size > MAX_MODEL_CACHE_ENTRIES) {
       const oldestKey = this.modelCache.keys().next().value;
       if (oldestKey === undefined) break;

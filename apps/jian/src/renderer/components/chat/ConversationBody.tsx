@@ -3,7 +3,6 @@ import { FileIcon } from 'lucide-react';
 import { motion, useReducedMotion } from 'motion/react';
 import type { Ref } from 'react';
 import { agentRoles } from '../../lib/agents/roles';
-import { SETTLE_EASE } from '../../lib/animation/easing';
 import type { ConversationMessage } from '../../lib/chat/messages';
 import { AgentHero } from '../avatar/AgentHero';
 import { Button } from '../ui/Button';
@@ -34,17 +33,13 @@ export function ConversationBody({
     <ConversationSkeleton />
   ) : empty ? (
     <div className="grid min-h-0 flex-1 place-items-center overflow-y-auto overscroll-none px-5 py-6">
-      <div className="grid w-full justify-items-center gap-4 text-center">
+      <section
+        aria-label="Agent introduction"
+        className="grid w-full justify-items-center gap-4 text-center motion-safe:animate-[preview-in_220ms_ease-out_both]"
+      >
         <AgentHero agent={agent} faceClassName="size-32 text-5xl font-semibold" />
         {roleName ? (
-          <motion.p
-            className="max-w-md text-sm leading-relaxed text-muted select-none"
-            initial={still ? false : { opacity: 0, y: 10 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.7, ease: SETTLE_EASE }}
-          >
-            {roleName}
-          </motion.p>
+          <p className="max-w-md text-sm leading-relaxed text-muted select-none">{roleName}</p>
         ) : null}
         {historyError ? (
           <div role="alert" className="grid justify-items-center gap-3">
@@ -54,7 +49,7 @@ export function ConversationBody({
             </Button>
           </div>
         ) : null}
-      </div>
+      </section>
     </div>
   ) : (
     <motion.div

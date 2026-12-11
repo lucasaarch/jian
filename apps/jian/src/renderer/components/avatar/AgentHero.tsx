@@ -27,7 +27,9 @@ export function AgentHero({
   const heading = useRef<HTMLHeadingElement>(null);
   const layout = still ? { duration: 0 } : travel;
 
-  useEffect(() => heading.current?.focus({ preventScroll: true }), []);
+  useEffect(() => {
+    if (place === 'arrival') heading.current?.focus({ preventScroll: true });
+  }, [place]);
 
   return (
     <div className="grid w-full justify-items-center gap-5 select-none">

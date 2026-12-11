@@ -12,9 +12,9 @@ function Column({
   veil?: boolean;
   children: ReactNode;
 }) {
-  const { columns, declare } = useShell();
+  const { columns, declare, closing } = useShell();
   const target = columns[name].body;
-  const present = useIsPresent();
+  const present = useIsPresent() || closing;
 
   useLayoutEffect(
     () => (present ? declare(name, veil) : undefined),
@@ -39,8 +39,8 @@ export function Sidebar({ children }: { children: ReactNode }) {
  * Put the bottom group in an element with `mt-auto`.
  */
 export function Rail({ children }: { children: ReactNode }) {
-  const { rail, declare } = useShell();
-  const present = useIsPresent();
+  const { rail, declare, closing } = useShell();
+  const present = useIsPresent() || closing;
 
   useLayoutEffect(() => (present ? declare('rail') : undefined), [declare, present]);
 
