@@ -55,6 +55,7 @@ export function AgentPage({
     >
       <ConversationBody
         agent={agent}
+        gatewayId={gatewayId}
         inConversation={inConversation}
         loading={loading}
         messages={messages}

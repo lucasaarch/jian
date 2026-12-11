@@ -15,6 +15,7 @@ interface GatewayEventRow extends Record<string, unknown> {
   action: GatewayChangeEvent['action'] | null;
   resource_id: string | null;
   agent_id: string | null;
+  notice: GatewayChangeEvent['notice'] | null;
 }
 
 export class PostgresGatewayEventRepository implements GatewayEventRepository {
@@ -39,10 +40,10 @@ export class PostgresGatewayEventRepository implements GatewayEventRepository {
             WHERE tenant_id = ${tenantId} ORDER BY cursor LIMIT 1) AS replay_floor
       )
       SELECT bounds.high_water::text, COALESCE(bounds.replay_floor, bounds.high_water)::text
-        AS replay_floor, page.cursor::text, page.resource, page.action, page.resource_id, page.agent_id
+        AS replay_floor, page.cursor::text, page.resource, page.action, page.resource_id, page.agent_id, page.notice
       FROM bounds
       LEFT JOIN LATERAL (
-        SELECT cursor, resource, action, resource_id, agent_id
+        SELECT cursor, resource, action, resource_id, agent_id, notice
         FROM gateway_change_events
         WHERE tenant_id = ${tenantId}
           AND ${after ?? null}::bigint BETWEEN COALESCE(bounds.replay_floor, bounds.high_water)
@@ -65,6 +66,7 @@ export class PostgresGatewayEventRepository implements GatewayEventRepository {
               action: row.action,
               ...(row.resource_id ? { id: row.resource_id } : {}),
               ...(row.agent_id ? { agentId: row.agent_id } : {}),
+              ...(row.notice ? { notice: row.notice } : {}),
             },
           ]
         : [],

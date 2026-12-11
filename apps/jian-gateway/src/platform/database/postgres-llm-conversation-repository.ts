@@ -16,7 +16,7 @@ import {
   NEW_THREAD_TITLE,
 } from '../../core/llm/conversation-ports.js';
 import type { ChatMessage, ChatUsage } from '../../core/llm/ports.js';
-import { providerKinds } from '../../core/providers/provider.js';
+import { chatProviderKinds } from '../../core/providers/provider.js';
 import { MAX_CHECKPOINT_BYTES } from '../../core/runtime/context-checkpoint.js';
 import type { RuntimeProgress } from '../../core/runtime/run-progress.js';
 import type { JianDatabase } from './postgres-database.js';
@@ -588,7 +588,7 @@ export class PostgresLlmConversationRepository
       .limit(1);
     if (!row) return null;
 
-    const provider = providerKinds.find((kind) => kind === row.model?.provider);
+    const provider = chatProviderKinds.find((kind) => kind === row.model?.provider);
     const { modelId, accountId } = row.model ?? {};
     const model =
       provider && typeof modelId === 'string'

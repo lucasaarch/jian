@@ -1,5 +1,5 @@
 import type { ReadAgentsUseCase } from '../agents/read-agents.js';
-import type { ProviderKind } from '../providers/provider.js';
+import type { ChatProviderKind as ProviderKind } from '../providers/provider.js';
 import type { AgentRuntime } from '../runtime/agent-runtime.js';
 import type { RuntimeToolName } from '../runtime/runtime-tools.js';
 import type { GatewayDefaults } from '../settings/gateway-defaults.js';
@@ -209,6 +209,12 @@ export class StreamAgentTurn {
                 }),
             }
           : undefined,
+        {
+          tenantId: command.tenantId,
+          agentId: command.agentId,
+          conversationId: started.conversationId,
+          runId: started.runId,
+        },
       );
       command.abortSignal?.throwIfAborted();
       const output = result.messages

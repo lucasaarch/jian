@@ -43,7 +43,7 @@ async function startApp(): Promise<void> {
   );
 
   registerAppProtocol(gateways, join(import.meta.dirname, '../renderer'), cache);
-  registerDesktopIpc({
+  const closeNotices = registerDesktopIpc({
     getWindow: () => mainWindow,
     getGatewayState: () => gateway.state,
     restartGateway,
@@ -71,6 +71,7 @@ async function startApp(): Promise<void> {
 
     mainWindow = createMainWindow();
     mainWindow.once('closed', () => {
+      closeNotices();
       mainWindow = undefined;
     });
   }

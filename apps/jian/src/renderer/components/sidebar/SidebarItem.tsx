@@ -4,8 +4,8 @@ import type { MouseEventHandler, ReactNode } from 'react';
 const itemClass =
   'flex w-full min-w-0 items-center text-left text-muted transition-colors hover:text-ink focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent aria-[current=page]:text-ink';
 const itemSizes = {
-  default: 'min-h-10 gap-2.5 rounded-xl px-2.5 py-1.5 text-sm',
-  compact: 'min-h-7 gap-2 rounded-lg px-2 py-0.5 text-[13px]',
+  default: 'min-h-8 gap-2 rounded-control px-2.5 py-1 text-sm',
+  compact: 'min-h-7 gap-2 rounded-control px-2 py-0.5 text-sm',
 };
 const itemBackgrounds = {
   default: 'hover:bg-glass-hover aria-[current=page]:bg-glass-press',
@@ -51,7 +51,7 @@ export function SidebarItem({
   'aria-description'?: string;
 }) {
   const icon = Icon ? (
-    <Icon size={16} strokeWidth={1.75} aria-hidden="true" className="shrink-0" />
+    <Icon size={14} strokeWidth={1.75} aria-hidden="true" className="shrink-0" />
   ) : null;
   const content =
     iconPosition === 'end' ? (

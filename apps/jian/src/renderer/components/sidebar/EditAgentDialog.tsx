@@ -64,7 +64,7 @@ export function EditAgentDialog({ agent, open, onClose, onExitComplete }: AgentD
               disabled={update.isPending}
               onChange={(event) => setName(event.target.value)}
             />
-            <div className="grid gap-1.5 text-[13px] font-medium">
+            <div className="grid gap-1.5 text-sm font-medium">
               <label htmlFor={roleId}>Role</label>
               <Select
                 id={roleId}
@@ -77,7 +77,7 @@ export function EditAgentDialog({ agent, open, onClose, onExitComplete }: AgentD
                 disabled={update.isPending}
               />
             </div>
-            <label className="grid gap-1.5 text-[13px] font-medium">
+            <label className="grid gap-1.5 text-sm font-medium">
               Instructions
               <textarea
                 name="instructions"

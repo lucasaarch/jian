@@ -4,17 +4,20 @@ import type { GatewayCacheKey, GatewayDiskCache } from './gateway-cache';
 import { deletedGatewayCacheGroups, gatewayCacheGroup } from './gateway-cache-policy';
 import type { GatewayRegistry } from './gateway-registry';
 
+const generatedImagePath = /^\/v1\/media\/images\/[0-9a-f-]{36}$/i;
+
 const gatewayPaths = [
   /^\/health$/,
   /^\/v1\/catalog$/,
   /^\/v1\/agents(?:\/[^/]+)?$/,
   /^\/v1\/providers(?:\/[^/]+(?:\/(?:reconnect|activate))?)?$/,
   /^\/v1\/providers\/openai\/device-login(?:\/[^/]+)?$/,
-  /^\/v1\/llm\/(?:models|usage|chat)$/,
+  /^\/v1\/llm\/(?:models|image-models|usage|chat)$/,
   /^\/v1\/llm\/agents\/[^/]+\/(?:chat(?:\/stream)?|conversations(?:\/[^/]+)?)$/,
   /^\/v1\/llm\/agents\/[^/]+\/conversations\/[^/]+\/title$/,
   /^\/v1\/events$/,
   /^\/v1\/settings\/defaults$/,
+  generatedImagePath,
   /^\/v1\/web-search(?:\/(?:tavily|brave))?$/,
 ];
 
@@ -117,17 +120,17 @@ export async function proxyGatewayRequest(
       const saved = cacheKey && (await cache?.read(cacheKey, true, revision));
       return new Response(null, { status: saved ? 204 : 507 });
     }
-    return gatewayResponse(upstream, body);
+    return gatewayResponse(upstream, body, generatedImagePath.test(path));
   } catch {
     return Response.json({ error: 'The gateway did not respond.' }, { status: 503 });
   }
 }
 
-function gatewayResponse(upstream: Response, body = upstream.body): Response {
+function gatewayResponse(upstream: Response, body = upstream.body, allowImage = false): Response {
   return new Response(body, {
     status: upstream.status,
     headers: {
-      'content-type': safeContentType(upstream.headers.get('content-type')),
+      'content-type': safeContentType(upstream.headers.get('content-type'), allowImage),
       'cache-control': 'no-store',
       'content-security-policy': "default-src 'none'; sandbox",
       'x-content-type-options': 'nosniff',
@@ -135,7 +138,8 @@ function gatewayResponse(upstream: Response, body = upstream.body): Response {
   });
 }
 
-function safeContentType(value: string | null): string {
+function safeContentType(value: string | null, allowImage: boolean): string {
+  if (allowImage && value && /^image\/(png|jpeg|webp)$/i.test(value)) return value;
   // A remote response shares the app scheme, so it must never become executable app content.
   return value &&
     /^(application\/(?:json|problem\+json)|text\/(?:event-stream|plain))(?:\s*;|$)/i.test(value)

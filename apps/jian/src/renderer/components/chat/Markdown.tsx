@@ -176,7 +176,7 @@ function Table({ token }: { token: Tokens.Table }) {
   return (
     // biome-ignore lint/a11y/noNoninteractiveTabindex: A horizontally scrollable table needs a keyboard scroll target.
     <section aria-label="Table" tabIndex={0} className="min-w-0 overflow-x-auto">
-      <table className="min-w-max border-collapse text-sm">
+      <table className="min-w-max border-collapse text-[14px]/5">
         <thead>
           <tr className="border-b border-line">
             {token.header.map((cell, column) => (

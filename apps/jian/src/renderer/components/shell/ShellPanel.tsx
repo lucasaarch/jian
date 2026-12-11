@@ -29,8 +29,8 @@ export function ShellPanel({
   const position = drawerOffset === undefined ? 'relative' : 'absolute inset-y-0 z-20 shadow-glass';
   const alignment =
     name === 'Sidebar'
-      ? 'right-0 border-r border-glass-edge'
-      : `left-0 ${full ? '' : 'border-l border-glass-edge'}`;
+      ? 'right-0 border-r border-glass-edge bg-canvas'
+      : `left-0 bg-surface ${full ? '' : 'border-l border-glass-edge'}`;
 
   return (
     <motion.aside
@@ -47,7 +47,7 @@ export function ShellPanel({
       className={`${position} h-full shrink-0 overflow-hidden`}
     >
       {/* The panel reveals its full-size content without squeezing it during the transition. */}
-      <div className={`absolute inset-y-0 flex flex-col bg-surface ${alignment}`} style={{ width }}>
+      <div className={`absolute inset-y-0 flex flex-col ${alignment}`} style={{ width }}>
         {children}
       </div>
       {handle}

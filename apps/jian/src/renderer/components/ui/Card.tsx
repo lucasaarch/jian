@@ -18,7 +18,7 @@ export function Card({ as: Element = 'div', padding = 'md', className = '', ...p
   return (
     <Element
       {...props}
-      className={`min-w-0 rounded-2xl border border-glass-edge bg-glass shadow-glass backdrop-blur-xl backdrop-saturate-150 ${paddingClasses[padding]} ${className}`.trim()}
+      className={`min-w-0 rounded-panel border border-glass-edge bg-panel ${paddingClasses[padding]} ${className}`.trim()}
     />
   );
 }

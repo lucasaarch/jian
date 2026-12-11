@@ -67,8 +67,12 @@ export const ProvidersByGateway: StoryObj<typeof meta> = {
   play: async ({ canvas }) => {
     const ai = within(canvas.getByRole('region', { name: 'AI Providers' }));
     const tools = within(canvas.getByRole('region', { name: 'Tool Providers' }));
+    const search = within(tools.getByRole('region', { name: 'Search' }));
+    const images = within(tools.getByRole('region', { name: 'Image Generation' }));
     await expect(await ai.findByText('Claude account')).toBeVisible();
-    const tavily = within(tools.getByRole('article', { name: 'Tavily' }));
+    await expect(images.getByRole('article', { name: 'Replicate' })).toBeVisible();
+    await expect(ai.queryByRole('article', { name: 'Replicate' })).not.toBeInTheDocument();
+    const tavily = within(search.getByRole('article', { name: 'Tavily' }));
     await expect(await tavily.findByText('Configured')).toBeVisible();
 
     await userEvent.click(canvas.getByRole('combobox', { name: 'Gateway: This device' }));
@@ -77,7 +81,8 @@ export const ProvidersByGateway: StoryObj<typeof meta> = {
     const studioAi = within(canvas.getByRole('region', { name: 'AI Providers' }));
     const studioTools = within(canvas.getByRole('region', { name: 'Tool Providers' }));
     const openai = within(studioAi.getByRole('article', { name: 'OpenAI / Codex' }));
-    const brave = within(studioTools.getByRole('article', { name: 'Brave Search' }));
+    const studioSearch = within(studioTools.getByRole('region', { name: 'Search' }));
+    const brave = within(studioSearch.getByRole('article', { name: 'Brave Search' }));
     await expect(await brave.findByText('Configured')).toBeVisible();
     await expect(await openai.findByText('API key · Active')).toBeVisible();
 

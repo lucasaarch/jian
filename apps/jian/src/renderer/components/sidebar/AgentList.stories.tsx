@@ -186,6 +186,7 @@ export const EditRole: Story = {
 };
 
 export const AgentThreads: Story = {
+  globals: { theme: 'light' },
   args: { conversationId: 'same-thread', onSelect: fn() },
   beforeEach: () => {
     const fetch = window.fetch;
@@ -251,6 +252,11 @@ export const AgentThreads: Story = {
       expect(handoff.getBoundingClientRect().top - chatRow.bottom).toBe(1);
     });
     await expect(localThreads).toHaveAttribute('aria-expanded', 'false');
+    const activeRow = cloudThread.closest('[data-selected]');
+    if (!activeRow) throw new Error('Expected the selected conversation row.');
+    await expect(activeRow).toHaveStyle({ backgroundColor: '#fff' });
+    await userEvent.hover(cloudThread);
+    await waitFor(() => expect(activeRow).toHaveStyle({ backgroundColor: '#fff' }));
     await userEvent.click(cloudThread);
     await expect(args.onOpenThread).toHaveBeenCalledWith('cloud', 'shared-id', 'same-thread');
 

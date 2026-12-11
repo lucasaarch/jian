@@ -66,7 +66,7 @@ export function ProviderConnectForm({
       <fieldset disabled={busy} className="grid gap-4 border-0 p-0">
         {modes ? (
           <div className="grid gap-1.5">
-            <span className="text-[13px] font-medium text-ink">How would you like to connect?</span>
+            <span className="text-sm font-medium text-ink">How would you like to connect?</span>
             <Segmented
               label="How would you like to connect?"
               value={mode}

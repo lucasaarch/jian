@@ -29,7 +29,10 @@ export function ShellColumn({
   return (
     <>
       {veil ? (
-        <Veil edge="top" className={`top-0 z-10 ${name === 'inspector' ? 'h-16' : 'h-20'}`} />
+        <Veil
+          edge="top"
+          className={`top-0 z-10 ${name === 'inspector' ? 'h-16' : 'h-20 [--veil:var(--canvas)]'}`}
+        />
       ) : null}
       <motion.header
         data-toolbar={name}

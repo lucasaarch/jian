@@ -10,6 +10,8 @@ const MAX_UNWRITTEN_BYTES = 1024 * 1024;
 /** How many of its last lines say why the gateway ended. */
 const LAST_LINES = 12;
 
+type Output = 'stdout' | 'stderr';
+
 export const localLogPath = () => join(app.getPath('logs'), 'local-gateway.log');
 const oldLogPath = () => join(app.getPath('logs'), 'local-gateway.old.log');
 
@@ -22,8 +24,14 @@ export class LocalLog {
   private stream?: WriteStream;
   private lines: string[] = [];
   private size = 0;
+  private readonly mirror = !app.isPackaged || process.stdout.isTTY || process.stderr.isTTY;
 
   async open(): Promise<void> {
+    if (this.mirror) {
+      // A closed terminal must not break the desktop or stop recording the log file.
+      process.stdout.on('error', ignoreConsoleError);
+      process.stderr.on('error', ignoreConsoleError);
+    }
     await mkdir(app.getPath('logs'), { recursive: true });
     try {
       this.size = statSync(localLogPath()).size;
@@ -72,8 +80,12 @@ export class LocalLog {
     if (this.size > KEEP_BYTES) this.moveAside();
   }
 
-  write(text: string): void {
+  write(text: string, output: Output): void {
     this.append(text);
+    if (this.mirror) {
+      const stream = process[output];
+      if (stream.writable && stream.writableLength < MAX_UNWRITTEN_BYTES) stream.write(text);
+    }
     for (const line of text.split(/\r?\n/)) {
       if (!line.trim()) continue;
       this.lines.push(line);
@@ -87,3 +99,5 @@ export class LocalLog {
     return said || `It ended with exit code ${code} without saying why.`;
   }
 }
+
+function ignoreConsoleError(): void {}

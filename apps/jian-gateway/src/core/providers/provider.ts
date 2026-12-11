@@ -1,4 +1,4 @@
-export const providerKinds = [
+export const chatProviderKinds = [
   'openai',
   'anthropic',
   'google',
@@ -7,6 +7,8 @@ export const providerKinds = [
   'xai',
   'openai-compatible',
 ] as const;
+export type ChatProviderKind = (typeof chatProviderKinds)[number];
+export const providerKinds = [...chatProviderKinds, 'replicate'] as const;
 export type ProviderKind = (typeof providerKinds)[number];
 export type ProviderMode = 'api' | 'subscription';
 export type ProviderCredentialKind = 'api-key' | 'subscription-token';

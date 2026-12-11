@@ -21,6 +21,7 @@ import { JianTenantTokenCodec } from '../../src/platform/tenancy/jian-tenant-tok
 
 import { expectGatewayCatalog } from './http/gateway-catalog.js';
 import { expectGatewayEvents } from './http/gateway-events.js';
+import { expectImageGeneration } from './http/image-generation.js';
 import { expectLlmRuntime } from './http/llm-runtime.js';
 import { expectWebSearch } from './http/web-search.js';
 
@@ -274,6 +275,7 @@ describe('PostgreSQL integration', () => {
       await expectTenantProvisioning(database);
       await expectLlmRuntime(database, { ...config, PORT: await reservePort() });
       await expectWebSearch(database, { ...config, PORT: await reservePort() });
+      await expectImageGeneration(database, { ...config, PORT: await reservePort() });
       await expectGatewayEvents(database, { ...config, PORT: await reservePort() });
       await expectGatewayCatalog(database, { ...config, PORT: await reservePort() });
     } finally {

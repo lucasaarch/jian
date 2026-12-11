@@ -22,7 +22,7 @@ export function EmptyState({ title, description, icon: Icon, action }: EmptyStat
       {Icon ? (
         <div
           aria-hidden="true"
-          className="grid size-14 place-items-center rounded-2xl border border-glass-edge bg-glass-hover"
+          className="grid size-14 place-items-center rounded-panel border border-glass-edge bg-glass-hover"
         >
           <Icon size={26} strokeWidth={1.5} />
         </div>

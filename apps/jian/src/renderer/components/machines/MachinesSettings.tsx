@@ -36,6 +36,7 @@ export function MachinesSettings({ gateways }: { gateways: WorkspaceGateway[] })
   const connectionsId = useId();
   const [dialog, setDialog] = useState<'connect' | GatewayConnection | null>(null);
   const restart = useMachineAction();
+  const logs = useMachineAction();
   const closeDialog = () => setDialog(null);
 
   return (
@@ -47,7 +48,7 @@ export function MachinesSettings({ gateways }: { gateways: WorkspaceGateway[] })
         <div className="grid gap-3 @xl:grid-cols-3">
           {connectionOptions.map(({ name, icon, description, availability }) => (
             <Card key={name} as="article" className="flex flex-col items-start gap-3">
-              <span className="grid size-9 place-items-center rounded-xl bg-glass-hover text-ink">
+              <span className="grid size-9 place-items-center rounded-control bg-glass-hover text-ink">
                 {icon}
               </span>
               <div className="grid flex-1 content-start gap-1">
@@ -96,15 +97,26 @@ export function MachinesSettings({ gateways }: { gateways: WorkspaceGateway[] })
                     </p>
                   </div>
                   {local ? (
-                    <Button
-                      type="button"
-                      size="field"
-                      variant="ghost"
-                      disabled={restart.busy || status === 'connecting'}
-                      onClick={() => void restart.run(() => window.jian.restartGateway())}
-                    >
-                      {restart.busy ? 'Restarting…' : 'Restart gateway'}
-                    </Button>
+                    <div className="flex flex-wrap items-center gap-1">
+                      <Button
+                        type="button"
+                        size="field"
+                        variant="ghost"
+                        disabled={logs.busy}
+                        onClick={() => void logs.run(() => window.jian.openLocalGatewayLogs())}
+                      >
+                        Open logs
+                      </Button>
+                      <Button
+                        type="button"
+                        size="field"
+                        variant="ghost"
+                        disabled={restart.busy || status === 'connecting'}
+                        onClick={() => void restart.run(() => window.jian.restartGateway())}
+                      >
+                        {restart.busy ? 'Restarting…' : 'Restart gateway'}
+                      </Button>
+                    </div>
                   ) : (
                     <Button
                       type="button"
@@ -124,11 +136,11 @@ export function MachinesSettings({ gateways }: { gateways: WorkspaceGateway[] })
             <p className="px-4 py-3 text-sm text-muted">No saved connections.</p>
           ) : null}
         </Card>
-        {restart.error ? (
-          <p role="alert" className="text-sm text-bad">
-            {restart.error}
+        {[restart.error, logs.error].filter(Boolean).map((error) => (
+          <p key={error} role="alert" className="text-sm text-bad">
+            {error}
           </p>
-        ) : null}
+        ))}
       </section>
       {dialog ? (
         <GatewayConnectionDialog

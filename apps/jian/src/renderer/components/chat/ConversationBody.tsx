@@ -8,10 +8,12 @@ import { AgentHero } from '../avatar/AgentHero';
 import { Button } from '../ui/Button';
 import { ConversationActivity, ConversationWorkSummary } from './ConversationActivity';
 import { ConversationStatus } from './ConversationStatus';
+import { GeneratedImage } from './GeneratedImage';
 import { Markdown } from './Markdown';
 
 export function ConversationBody({
   agent,
+  gatewayId,
   inConversation,
   loading,
   messages,
@@ -23,6 +25,7 @@ export function ConversationBody({
   setContent,
 }: {
   agent: Pick<GetAgentResponse, 'name' | 'avatar' | 'role'>;
+  gatewayId: string;
   inConversation: boolean;
   loading: boolean;
   messages: ConversationRow[];
@@ -78,6 +81,8 @@ export function ConversationBody({
             if (row.role === 'activity') {
               return <ConversationActivity key={row.id} calls={row.calls} live={row.live} />;
             }
+            if (row.role === 'image')
+              return <GeneratedImage key={row.id} row={row} gatewayId={gatewayId} />;
             if (row.role === 'duration') {
               return (
                 <div key={row.id} className="min-w-0 not-last:-mb-3">

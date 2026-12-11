@@ -1,5 +1,6 @@
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
+import { imageProviders } from '../../../core/images/image-models.js';
 import {
   type GatewayDefaults,
   InvalidGatewayDefaultError,
@@ -19,6 +20,13 @@ const defaults = z.strictObject({
     })
     .nullable(),
   webSearchProvider: z.enum(webSearchProviders).nullable(),
+  imageGenerationModel: z
+    .strictObject({
+      provider: z.enum(imageProviders),
+      accountId: z.uuid(),
+      modelId: z.string().trim().min(1).max(200),
+    })
+    .nullable(),
 });
 const schema = {
   tags: ['Settings'],

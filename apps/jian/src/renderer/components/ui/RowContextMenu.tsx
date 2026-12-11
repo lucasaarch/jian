@@ -1,10 +1,10 @@
 import { Menu } from '@base-ui/react/menu';
 import { EllipsisVertical } from 'lucide-react';
 import { type MouseEvent, type ReactNode, useId, useState } from 'react';
+import { popupOption, popupSurface } from './popup';
 import { ToolbarButton } from './ToolbarButton';
 
-export const rowMenuItem =
-  'flex h-8 cursor-pointer items-center gap-2.5 rounded-lg px-2.5 outline-none select-none data-highlighted:bg-glass-press data-disabled:cursor-default data-disabled:opacity-45';
+export const rowMenuItem = `${popupOption} cursor-pointer data-disabled:cursor-default data-disabled:opacity-45`;
 
 export function RowContextMenu({
   label,
@@ -72,9 +72,7 @@ export function RowContextMenu({
           sideOffset={anchor ? 2 : 6}
           className="z-50"
         >
-          <Menu.Popup className="min-w-44 origin-(--transform-origin) rounded-xl border border-glass-edge bg-surface p-1 text-xs shadow-glass outline-none transition-[opacity,scale] duration-100 data-ending-style:scale-[0.97] data-ending-style:opacity-0 data-starting-style:scale-[0.97] data-starting-style:opacity-0 motion-reduce:duration-0">
-            {items}
-          </Menu.Popup>
+          <Menu.Popup className={`${popupSurface} min-w-44 p-1`}>{items}</Menu.Popup>
         </Menu.Positioner>
       </Menu.Portal>
     </Menu.Root>

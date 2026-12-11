@@ -15,7 +15,7 @@ export function InputField({ label, hint, error, className = '', ...props }: Inp
 
   return (
     <div className="grid min-w-0 grid-cols-1 gap-1.5">
-      <label htmlFor={id} className="text-[13px] font-medium text-ink">
+      <label htmlFor={id} className="text-sm font-medium text-ink">
         {label}
       </label>
       <input
@@ -23,7 +23,7 @@ export function InputField({ label, hint, error, className = '', ...props }: Inp
         id={id}
         aria-describedby={describedBy}
         aria-invalid={error ? true : props['aria-invalid']}
-        className={`h-10 ${fieldClassName} ${className}`.trim()}
+        className={`h-9 ${fieldClassName} ${className}`.trim()}
       />
       {(hint || error) && (
         <small

@@ -27,6 +27,7 @@ export function Shell({
   entering = false,
   closing = false,
   contentVeil = true,
+  sidebarAction,
   children,
 }: {
   /** Animate the sidebar when the app opens around a newly created agent. */
@@ -34,6 +35,8 @@ export function Shell({
   closing?: boolean;
   /** Some pages draw their own veil behind pinned content. */
   contentVeil?: boolean;
+  /** An optional toolbar-sized action next to the sidebar toggle. */
+  sidebarAction?: ReactNode;
   children: ReactNode;
 }) {
   const {
@@ -56,10 +59,11 @@ export function Shell({
     setLayout,
     lights,
     afterNavigation,
-    sidebarButton,
+    sidebarControls,
+    sidebarActionRoom,
     contentEnd,
     contentStart,
-  } = useShellLayout(entering, closing);
+  } = useShellLayout(entering, closing, Boolean(sidebarAction));
   const [railReady, setRailReady] = useState(false);
   useEffect(() => {
     if (!animateEntry || !hasRail) return;
@@ -86,13 +90,13 @@ export function Shell({
 
   return (
     <ShellContext.Provider value={value}>
-      <div ref={root} className="relative flex h-full overflow-hidden">
+      <div ref={root} className="relative flex h-full overflow-hidden bg-canvas">
         {hasRail ? (
           <motion.nav
             aria-label="Places"
             aria-hidden={visibleRailWidth === 0}
             inert={visibleRailWidth === 0}
-            className="flex h-full shrink-0 flex-col overflow-hidden bg-surface"
+            className="flex h-full shrink-0 flex-col overflow-hidden bg-canvas"
             initial={false}
             animate={{ width: visibleRailWidth }}
             transition={railTransition}
@@ -134,7 +138,7 @@ export function Shell({
             name="sidebar"
             slots={sidebarSlots}
             insetStart={Math.max(EDGE, afterNavigation - railWidth)}
-            insetEnd={EDGE + BUTTON + GAP}
+            insetEnd={EDGE + BUTTON + GAP + sidebarActionRoom}
             transition={sidebarTransition}
             veil={false}
           />
@@ -206,11 +210,12 @@ export function Shell({
         />
         {hasSidebar ? (
           <motion.div
-            className="absolute top-2 left-0 z-30"
+            className="absolute top-2 left-0 z-30 flex gap-2"
             initial={animateEntry ? { x: afterNavigation } : false}
-            animate={{ x: sidebarButton }}
+            animate={{ x: sidebarControls }}
             transition={sidebarTransition}
           >
+            {sidebarAction}
             <ToolbarButton
               icon={PanelLeft}
               label={sidebarShown ? 'Hide sidebar' : 'Show sidebar'}

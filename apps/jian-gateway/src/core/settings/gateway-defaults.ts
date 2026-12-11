@@ -1,3 +1,4 @@
+import { type ImageGenerationSelection, supportsImageSelection } from '../images/image-models.js';
 import { InvalidChatRequestError } from '../llm/complete-chat.js';
 import type { ModelSelection } from '../llm/ports.js';
 import type { ProviderRepository } from '../providers/ports.js';
@@ -10,6 +11,7 @@ export type DefaultConversationModel = Omit<ModelSelection, 'tenantId' | 'accoun
 export interface GatewayDefaultsValues {
   conversationModel: DefaultConversationModel | null;
   webSearchProvider: WebSearchProvider | null;
+  imageGenerationModel: ImageGenerationSelection | null;
 }
 
 export interface GatewayDefaultsStore {
@@ -44,6 +46,14 @@ export class GatewayDefaults {
         );
       }
     }
+    if (
+      changes.imageGenerationModel &&
+      !(await this.isImageSelection(tenantId, changes.imageGenerationModel))
+    ) {
+      throw new InvalidGatewayDefaultError(
+        'Choose a supported image model from an active API account.',
+      );
+    }
     return this.dependencies.gatewayDefaultsStore.update(tenantId, changes);
   }
 
@@ -58,6 +68,23 @@ export class GatewayDefaults {
       );
     }
     return conversationModel;
+  }
+
+  async imageGenerationModel(tenantId: string): Promise<ImageGenerationSelection | undefined> {
+    const { imageGenerationModel } = await this.read(tenantId);
+    return imageGenerationModel && (await this.isImageSelection(tenantId, imageGenerationModel))
+      ? imageGenerationModel
+      : undefined;
+  }
+
+  private async isImageSelection(tenantId: string, selection: ImageGenerationSelection) {
+    const account = await this.dependencies.providerRepository.find(tenantId, selection.accountId);
+    return (
+      account?.active === true &&
+      account.provider === selection.provider &&
+      account.mode === 'api' &&
+      supportsImageSelection(selection)
+    );
   }
 
   private async isActive(tenantId: string, model: DefaultConversationModel) {

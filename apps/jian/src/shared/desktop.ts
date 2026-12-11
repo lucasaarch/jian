@@ -19,10 +19,36 @@ export interface ConnectGatewayInput {
   name?: string;
 }
 
+export interface DesktopPreferences {
+  openAtLogin: boolean | null;
+  notifyCompleted: boolean;
+  notifyAttention: boolean;
+  notificationsSupported: boolean;
+}
+
+export type DesktopPreference = 'openAtLogin' | 'notifyCompleted' | 'notifyAttention';
+
+export interface NotificationTarget {
+  gatewayId: string;
+  agentId: string;
+  conversationId: string;
+}
+
+export interface ConversationNotice extends NotificationTarget {
+  status: 'completed' | 'waiting' | 'failed';
+  viewing: boolean;
+}
+
 export interface DesktopBridge {
+  appVersion(): Promise<string>;
+  preferences(): Promise<DesktopPreferences>;
+  setPreference(key: DesktopPreference, checked: boolean): Promise<DesktopPreferences>;
+  showConversationNotice(notice: ConversationNotice): Promise<void>;
+  onConversationNoticeClick(listener: (target: NotificationTarget) => void): () => void;
   gatewayState(): Promise<GatewayState>;
   onGatewayStateChange(listener: (state: GatewayState) => void): () => void;
   restartGateway(): Promise<void>;
+  openLocalGatewayLogs(): Promise<void>;
   listGateways(): Promise<GatewayConnection[]>;
   connectGateway(input: ConnectGatewayInput): Promise<GatewayConnection>;
   disconnectGateway(id: string): Promise<void>;

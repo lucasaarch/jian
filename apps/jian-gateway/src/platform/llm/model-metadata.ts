@@ -6,6 +6,10 @@ const MODEL_METADATA_TTL_MS = 4 * 60 * 60 * 1000;
 const MODELS_DEV_URL = 'https://models.dev/api.json';
 type ModelCatalogPayload = Record<string, { models?: Record<string, Record<string, unknown>> }>;
 
+function tokenLimit(value: unknown): number | undefined {
+  return typeof value === 'number' && Number.isSafeInteger(value) && value > 0 ? value : undefined;
+}
+
 function cacheCost(
   tokens: number | null | undefined,
   rate: unknown,
@@ -46,16 +50,9 @@ export class ModelMetadata {
           : typeof entry.name === 'string'
             ? { displayName: entry.name }
             : {}),
-        ...(model.contextWindow !== undefined
-          ? {}
-          : typeof limits?.context === 'number'
-            ? { contextWindow: limits.context }
-            : {}),
-        ...(model.maxOutputTokens !== undefined
-          ? {}
-          : typeof limits?.output === 'number'
-            ? { maxOutputTokens: limits.output }
-            : {}),
+        // Media models can report zero where a text token limit does not apply.
+        contextWindow: model.contextWindow ?? tokenLimit(limits?.context),
+        maxOutputTokens: model.maxOutputTokens ?? tokenLimit(limits?.output),
         ...(model.inputModalities
           ? {}
           : Array.isArray(modalities?.input)
@@ -100,16 +97,13 @@ export class ModelMetadata {
     if (!cache || cache.expiresAt <= Date.now()) return undefined;
     const entry = cache.value[provider]?.models?.[modelId];
     const limits = entry?.limit as Record<string, unknown> | undefined;
-    const { context, output } = limits ?? {};
-    const hasWindow = typeof context === 'number' && Number.isSafeInteger(context) && context >= 2;
+    const context = tokenLimit(limits?.context);
+    const hasWindow = context !== undefined && context >= 2;
     const tools = typeof entry?.tool_call === 'boolean' ? entry.tool_call : undefined;
     if (!hasWindow && tools === undefined) return undefined;
     return {
       contextWindow: hasWindow ? context : undefined,
-      maxOutputTokens:
-        typeof output === 'number' && Number.isSafeInteger(output) && output > 0
-          ? output
-          : undefined,
+      maxOutputTokens: tokenLimit(limits?.output),
       tools,
     };
   }

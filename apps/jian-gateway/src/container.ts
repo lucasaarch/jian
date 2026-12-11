@@ -5,6 +5,7 @@ import { ReadAgents } from './core/agents/read-agents.js';
 import { UpdateAgent } from './core/agents/update-agent.js';
 import { ReadGatewayCatalog } from './core/catalog/read-gateway-catalog.js';
 import { FollowGatewayEvents } from './core/events/follow-gateway-events.js';
+import { GenerateImage } from './core/images/generate-image.js';
 import { LocalImports } from './core/imports/local-imports.js';
 import { JianGateway } from './core/jian-gateway.js';
 import { CompleteAgentChat } from './core/llm/complete-agent-chat.js';
@@ -29,6 +30,7 @@ import { PostgresDatabase } from './platform/database/postgres-database.js';
 import { PostgresGatewayCatalogRepository } from './platform/database/postgres-gateway-catalog-repository.js';
 import { PostgresGatewayDefaultsStore } from './platform/database/postgres-gateway-defaults-store.js';
 import { PostgresGatewayEventRepository } from './platform/database/postgres-gateway-event-repository.js';
+import { PostgresGeneratedImageStore } from './platform/database/postgres-generated-image-store.js';
 import { PostgresLlmConversationRepository } from './platform/database/postgres-llm-conversation-repository.js';
 import { PostgresLocalImportStore } from './platform/database/postgres-local-import-store.js';
 import { PostgresProviderRepository } from './platform/database/postgres-provider-repository.js';
@@ -38,6 +40,7 @@ import { AgentsController } from './platform/http/controllers/agents-controller.
 import { GatewayCatalogController } from './platform/http/controllers/gateway-catalog-controller.js';
 import { GatewayDefaultsController } from './platform/http/controllers/gateway-defaults-controller.js';
 import { GatewayEventsController } from './platform/http/controllers/gateway-events-controller.js';
+import { GeneratedImagesController } from './platform/http/controllers/generated-images-controller.js';
 import { HealthController } from './platform/http/controllers/health-controller.js';
 import { LlmController } from './platform/http/controllers/llm-controller.js';
 import { LocalImportsController } from './platform/http/controllers/local-imports-controller.js';
@@ -117,9 +120,23 @@ export function createJianContainer(config: JianGatewayConfig) {
     webSearchGateway: asFunction(() => new SearchProviderAdapter()).singleton(),
     webSearch: asClass(WebSearch).singleton(),
     webSearchController: asClass(WebSearchController).singleton(),
+    generatedImageStore: asClass(PostgresGeneratedImageStore).singleton(),
+    imageGenerationGateway: asFunction(
+      ({ providerModelGateway }: { providerModelGateway: ProviderModelGatewayAdapter }) =>
+        providerModelGateway,
+    ).singleton(),
+    generateImage: asClass(GenerateImage).singleton(),
+    generatedImagesController: asClass(GeneratedImagesController).singleton(),
     agentRuntime: asFunction(
-      ({ completeChat, toolCatalog, localImportStore, mcpProgram, webSearch }) =>
-        new AgentRuntime(completeChat, toolCatalog, localImportStore, mcpProgram, webSearch),
+      ({ completeChat, toolCatalog, localImportStore, mcpProgram, webSearch, generateImage }) =>
+        new AgentRuntime(
+          completeChat,
+          toolCatalog,
+          localImportStore,
+          mcpProgram,
+          webSearch,
+          generateImage,
+        ),
     ).singleton(),
     streamAgentTurn: asClass(StreamAgentTurn).setLifetime(Lifetime.SINGLETON),
     readLlmConversations: asClass(ReadLlmConversations).setLifetime(Lifetime.SINGLETON),
@@ -145,6 +162,7 @@ export function createJianContainer(config: JianGatewayConfig) {
         providersController,
         localImportsController,
         webSearchController,
+        generatedImagesController,
       }) => [
         healthController,
         agentsController,
@@ -156,6 +174,7 @@ export function createJianContainer(config: JianGatewayConfig) {
         llmController,
         localImportsController,
         webSearchController,
+        generatedImagesController,
       ],
     ).singleton(),
     httpServer: asClass(JianHttpServer).setLifetime(Lifetime.SINGLETON),

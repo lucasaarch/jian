@@ -5,6 +5,7 @@ import { hasCachedCatalog } from '../../api/catalog';
 import { removeAgentConversations, removeConversation } from '../../queries/conversations';
 import { gatewayKey } from '../../queries/gateway';
 import { useGatewaysStore } from '../../stores/gatewaysStore';
+import { isNewConversationTurn } from '../../stores/turnActivityStore';
 import { useWorkspaceStore } from '../../stores/workspaceStore';
 import { createRefreshQueue, gatewayResources } from './catalog';
 import { followGateway } from './feed';
@@ -63,10 +64,34 @@ export function startGatewaySync(bridge: DesktopBridge, client: QueryClient): ()
             client.removeQueries({ queryKey: gatewayKey(id) });
           }
         },
-        async onEvent(event) {
+        async onEvent(event, live) {
           if (event.type !== 'change') {
             refresh.schedule(id, gatewayResources);
             return;
+          }
+
+          if (
+            live &&
+            event.resource === 'conversations' &&
+            event.notice &&
+            event.id &&
+            event.agentId
+          ) {
+            const { selection } = useWorkspaceStore.getState();
+            void bridge
+              .showConversationNotice({
+                gatewayId: id,
+                agentId: event.agentId,
+                conversationId: event.id,
+                status: event.notice,
+                viewing:
+                  selection?.gatewayId === id &&
+                  selection.agentId === event.agentId &&
+                  (selection.conversationId === event.id ||
+                    (selection.conversationId === null &&
+                      isNewConversationTurn(id, event.agentId, event.id))),
+              })
+              .catch(() => {});
           }
 
           if (event.action === 'deleted' && event.id) {

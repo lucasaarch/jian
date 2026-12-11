@@ -26,6 +26,7 @@ export function credentialLabel(provider: ProviderChoice, mode: ConnectionMode) 
   if (provider.id === 'anthropic') {
     return mode === 'subscription' ? 'Claude setup token' : 'Anthropic API key';
   }
+  if (provider.id === 'replicate') return 'Replicate API token';
   if (provider.id === 'openai') return 'OpenAI API key';
   if (provider.id === 'openai-compatible' || provider.id === 'groq') return 'API key';
   return `${provider.name} API key`;

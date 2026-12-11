@@ -1,6 +1,7 @@
 import type { ListLlmModelsResponse, StreamConversationData } from '@jian/protocol';
 import { type QueryClient, queryOptions } from '@tanstack/react-query';
 import { isEffort } from '../lib/chat/effort';
+import type { ProviderAccount } from '../lib/providers/catalog';
 import { gatewayKey } from './gateway';
 import { modelsQuery } from './llm';
 import { providersQuery } from './providers';
@@ -30,7 +31,10 @@ export function conversationModelsQuery(client: QueryClient, gatewayId: string) 
 
 async function fetchConversationModels(client: QueryClient, gatewayId: string) {
   const { persister: _savedAccounts, ...accountsQuery } = providersQuery(gatewayId);
-  const accounts = (await client.fetchQuery(accountsQuery)).filter((account) => account.active);
+  const accounts = (await client.fetchQuery(accountsQuery)).filter(
+    (account): account is ProviderAccount & { provider: ConversationModel['provider'] } =>
+      account.active && account.provider !== 'replicate',
+  );
   if (!accounts.length) return [];
 
   const offered = await Promise.allSettled(

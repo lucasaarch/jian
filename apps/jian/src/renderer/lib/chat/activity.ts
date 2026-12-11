@@ -7,6 +7,8 @@ export interface ToolActivity {
   name: string;
   offset: number;
   query?: string;
+  imagePrompt?: string;
+  imageId?: string;
   result?: { output: unknown; failed: boolean };
 }
 
@@ -29,9 +31,17 @@ export function appendToolEvent(
   const existing = activities.find((activity) => activity.id === id);
   if (event.type === 'tool-result') {
     const result = { output: event.output, failed: event.isError === true };
+    const imageId =
+      name === 'generate_image' && !result.failed ? record(result.output)?.imageId : undefined;
+    const image =
+      typeof imageId === 'string' && /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(imageId)
+        ? imageId
+        : undefined;
     return existing
-      ? activities.map((activity) => (activity === existing ? { ...activity, result } : activity))
-      : [...activities, { id, name: toolName(name, undefined), offset, result }];
+      ? activities.map((activity) =>
+          activity === existing ? { ...activity, result, imageId: image } : activity,
+        )
+      : [...activities, { id, name: toolName(name, undefined), offset, result, imageId: image }];
   }
   if (existing) return [...activities];
   const args = record(event.input);
@@ -50,6 +60,10 @@ export function appendToolEvent(
       id,
       name: label,
       offset,
+      imagePrompt:
+        name === 'generate_image' && typeof args?.prompt === 'string'
+          ? args.prompt.trim().slice(0, 4_000) || undefined
+          : undefined,
       query:
         isWebSearch(label) && typeof searchText === 'string'
           ? searchText.trim().slice(0, 240)
@@ -84,6 +98,8 @@ export function isWebSearch(name: string): boolean {
 export function toolCaption(name: string): { active: string; complete: string } {
   if (isWebSearch(name)) return { active: 'Searching the web', complete: 'Searched the web' };
   switch (name) {
+    case 'generate_image':
+      return { active: 'Generating an image', complete: 'Generated an image' };
     case 'delegate_analysis':
       return { active: 'Running parallel analyses', complete: 'Ran parallel analyses' };
     case 'search_mcp_tools':
@@ -99,6 +115,12 @@ export function toolCaption(name: string): { active: string; complete: string } 
       return { active: `Using ${label}`, complete: `Used ${label}` };
     }
   }
+}
+
+export function imageGenerationError(call: ToolActivity): string | undefined {
+  if (!call.result?.failed) return;
+  const error = record(call.result.output)?.error;
+  return typeof error === 'string' ? error.trim().slice(0, 1_000) || undefined : undefined;
 }
 
 export function activitySources(output: unknown): ActivitySource[] {

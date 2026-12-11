@@ -66,7 +66,7 @@ export function ConversationRow({
         tooltip="Conversation actions"
         selected={current}
         compact
-        className="group/thread relative min-w-0 rounded-lg transition-colors hover:bg-thread-hover data-selected:bg-thread-active"
+        className="group/thread relative min-w-0 rounded-control transition-colors hover:bg-thread-hover data-selected:bg-thread-active"
         items={
           <>
             <Menu.Item className={rowMenuItem} onClick={() => dialog.show('rename')}>

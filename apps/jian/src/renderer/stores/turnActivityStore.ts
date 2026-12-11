@@ -71,6 +71,13 @@ export function useIsTurnActive(
   );
 }
 
+export function isNewConversationTurn(gatewayId: string, agentId: string, conversationId: string) {
+  return (
+    useTurnActivityStore.getState().active.get(`${gatewayId}:${agentId}:new`)?.conversationId ===
+    conversationId
+  );
+}
+
 export function cancelActiveTurn(
   gatewayId: string,
   agentId: string,

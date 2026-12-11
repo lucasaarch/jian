@@ -32,6 +32,12 @@ const logos = {
     markup:
       '<path d="M18.654 3.87a5.087 5.087 0 110 10.174L23.7 19.09c.64.641.187 1.737-.72 1.737H8.48a8.479 8.479 0 010-16.958h10.175zM8.479 7.26a5.087 5.087 0 100 10.176 5.087 5.087 0 000-10.175z"></path>',
   },
+  // Replicate mark from Simple Icons.
+  replicate: {
+    mono: true,
+    markup:
+      '<path d="M24 10.262v2.712h-9.518V24h-3.034V10.262zm0-5.131v2.717H8.755V24H5.722V5.131zM24 0v2.717H3.034V24H0V0z"/>',
+  },
   google: {
     mono: false,
     markup:

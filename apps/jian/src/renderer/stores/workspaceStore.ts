@@ -21,6 +21,8 @@ interface WorkspaceState {
   selection: WorkspaceSelection | null;
   lastAgent: AgentSelection | null;
   preferences: WorkspacePreferences;
+  restoreLastConversation: boolean;
+  setRestoreLastConversation: (restore: boolean) => void;
   selectAgent: (agent: AgentSelection | null) => void;
   selectConversation: (conversation: WorkspaceSelection) => void;
   toggleAgentThreads: (gatewayId: string, agentId: string) => void;
@@ -54,6 +56,8 @@ export const useWorkspaceStore = create<WorkspaceState>()(
       selection: null,
       lastAgent: null,
       preferences: {},
+      restoreLastConversation: true,
+      setRestoreLastConversation: (restoreLastConversation) => set({ restoreLastConversation }),
       selectAgent: (agent) => {
         if (sameAgent(agent, get().selection)) return;
         set({ selection: agent ? { ...agent, conversationId: null } : null });
@@ -135,7 +139,11 @@ export const useWorkspaceStore = create<WorkspaceState>()(
     }),
     {
       name: 'jian-workspace',
-      partialize: ({ lastAgent, preferences }) => ({ lastAgent, preferences }),
+      partialize: ({ lastAgent, preferences, restoreLastConversation }) => ({
+        lastAgent,
+        preferences,
+        restoreLastConversation,
+      }),
     },
   ),
 );

@@ -26,7 +26,7 @@ export const INSPECTOR_EDGE = 8;
 export const BUTTON = 28;
 export const GAP = 8;
 
-export function useShellLayout(entering: boolean, closing: boolean) {
+export function useShellLayout(entering: boolean, closing: boolean, hasSidebarAction: boolean) {
   const still = useReducedMotion() ?? false;
   const {
     sidebarOpen,
@@ -186,11 +186,14 @@ export function useShellLayout(entering: boolean, closing: boolean) {
     ],
   );
 
-  // The sidebar toggle rides on the sidebar's outside edge and waits beside the history buttons.
+  // The controls move together between the sidebar's edge and the history buttons.
   const lights = mac && window.jian ? TRAFFIC_LIGHTS : EDGE;
   const afterNavigation = lights + navigationWidth;
-  const startRoom = afterNavigation + (hasSidebar ? BUTTON + GAP : 0);
-  const sidebarButton = sidebarShown ? railWidth + layout.sidebar - EDGE - BUTTON : afterNavigation;
+  const sidebarActionRoom = hasSidebarAction ? BUTTON + GAP : 0;
+  const startRoom = afterNavigation + (hasSidebar ? BUTTON + GAP + sidebarActionRoom : 0);
+  const sidebarControls = sidebarShown
+    ? railWidth + layout.sidebar - EDGE - BUTTON - sidebarActionRoom
+    : afterNavigation;
   const contentStart = sidebarShown && !compact ? EDGE : Math.max(EDGE, startRoom - railWidth);
 
   return {
@@ -213,7 +216,8 @@ export function useShellLayout(entering: boolean, closing: boolean) {
     setLayout,
     lights,
     afterNavigation,
-    sidebarButton,
+    sidebarControls,
+    sidebarActionRoom,
     contentEnd: EDGE,
     contentStart,
   };

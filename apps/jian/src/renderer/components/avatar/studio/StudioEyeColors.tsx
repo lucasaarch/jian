@@ -15,7 +15,7 @@ export function StudioEyeColors({ bot, onChange }: { bot: Bot; onChange: (bot: B
           exit={{ opacity: 0, scale: still ? 1 : 0.9 }}
           transition={{ duration: 0.2, ease: [0.23, 1, 0.32, 1] }}
           // Beside the bot where there is no room above it.
-          className="absolute top-4 grid grid-cols-5 gap-2 rounded-2xl border border-glass-edge bg-surface/85 p-2.5 shadow-glass backdrop-blur-xl max-sm:top-auto max-sm:left-3 max-sm:grid-cols-2"
+          className="absolute top-4 grid grid-cols-5 gap-2 rounded-panel border border-glass-edge bg-floating/95 p-2.5 shadow-glass backdrop-blur-xl max-sm:top-auto max-sm:left-3 max-sm:grid-cols-2"
         >
           <legend className="sr-only">Eye color</legend>
           {optionsOf('iris').map(([iris, name]) => (

@@ -36,7 +36,7 @@ export function Tooltip({
         <BaseTooltip.Positioner side={side} sideOffset={8} className="pointer-events-none z-50">
           <BaseTooltip.Popup
             role="tooltip"
-            className="pointer-events-none flex origin-(--transform-origin) items-center gap-2 rounded-lg border border-glass-edge bg-surface px-2 py-1 text-xs text-ink shadow-glass transition-[opacity,scale] duration-150 ease-[cubic-bezier(0.23,1,0.32,1)] data-ending-style:scale-95 data-ending-style:opacity-0 data-instant:duration-0 data-starting-style:scale-95 data-starting-style:opacity-0 motion-reduce:transition-none"
+            className="pointer-events-none flex origin-(--transform-origin) items-center gap-2 rounded-control border border-glass-edge bg-floating px-2 py-1 text-xs text-ink shadow-glass transition-[opacity,scale] duration-150 ease-[cubic-bezier(0.23,1,0.32,1)] data-ending-style:scale-95 data-ending-style:opacity-0 data-instant:duration-0 data-starting-style:scale-95 data-starting-style:opacity-0 motion-reduce:transition-none"
           >
             {label}
             {shortcut ? <kbd className="font-sans text-muted">{shortcut}</kbd> : null}

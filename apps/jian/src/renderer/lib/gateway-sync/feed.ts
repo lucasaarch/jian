@@ -10,7 +10,7 @@ interface GatewayFeed {
   id: string;
   signal: AbortSignal;
   setStatus: (status: GatewaySyncState) => void;
-  onEvent: (event: GatewayEvent) => void | Promise<void>;
+  onEvent: (event: GatewayEvent, live: boolean) => void | Promise<void>;
 }
 
 export async function followGateway({
@@ -24,6 +24,7 @@ export async function followGateway({
 
   while (!signal.aborted) {
     const idle = new AbortController();
+    let live = false;
     const requestSignal = AbortSignal.any([signal, idle.signal]);
     let deadline: ReturnType<typeof setTimeout> | undefined;
     const receivedActivity = () => {
@@ -37,7 +38,9 @@ export async function followGateway({
         if (signal.aborted) return;
         if (event.type === 'change' && cursor !== undefined && !isAfter(event.cursor, cursor))
           continue;
-        await onEvent(event);
+        await onEvent(event, live);
+        // The gateway signals ready after replay. Replayed transitions must not alert again.
+        if (event.type !== 'change') live = true;
         cursor = event.cursor;
         failures = 0;
         setStatus('connected');

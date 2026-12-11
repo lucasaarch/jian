@@ -14,7 +14,7 @@ export function MarkdownCodeBlock({ text, language }: { text: string; language?:
     copyState === 'copied' ? 'Copied' : copyState === 'failed' ? 'Copy failed' : 'Copy code';
 
   return (
-    <div className="grid min-w-0 grid-cols-1 rounded-xl border border-glass-edge bg-surface">
+    <div className="grid min-w-0 grid-cols-1 rounded-panel border border-glass-edge bg-surface">
       <div className="flex min-w-0 items-center justify-between gap-2 px-3 pt-1 text-xs text-muted">
         <span className="truncate">{language?.split(/\s/)[0] || 'Code'}</span>
         <ToolbarButton

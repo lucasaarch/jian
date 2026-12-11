@@ -17,9 +17,9 @@ export function PendingFiles({
       {files.map(({ id, file }) => (
         <li
           key={id}
-          className="flex max-w-60 min-w-0 items-center gap-2 rounded-2xl border border-glass-edge bg-glass-hover p-1.5"
+          className="flex max-w-60 min-w-0 items-center gap-2 rounded-panel border border-glass-edge bg-glass-hover p-1.5"
         >
-          <span className="grid size-9 shrink-0 place-items-center rounded-xl bg-glass-press text-muted">
+          <span className="grid size-9 shrink-0 place-items-center rounded-control bg-glass-press text-muted">
             <FileIcon size={16} aria-hidden="true" />
           </span>
           <span className="grid min-w-0 flex-1">

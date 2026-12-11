@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import { setTimeout } from 'node:timers/promises';
 import type { GatewayEvent, GetGatewayCatalogResponse, ListAgentsResponse } from '@jian/protocol';
 import { QueryClient, QueryObserver } from '@tanstack/react-query';
-import type { DesktopBridge, GatewayConnection } from '../../../shared/desktop';
+import type { ConversationNotice, DesktopBridge, GatewayConnection } from '../../../shared/desktop';
 import { GATEWAY_CACHE_HEADER } from '../../../shared/gateway-cache';
 import { agentsQuery } from '../../queries/agents';
 import { useGatewaysStore } from '../../stores/gatewaysStore';
@@ -54,12 +54,29 @@ test('preloads bounded catalogs, routes updates by gateway, and resumes only the
   const opens: Array<{ id: string; cursor: string | null }> = [];
   const closed: string[] = [];
   const reads: string[] = [];
+  const notices: ConversationNotice[] = [];
+  const noticeTarget = { agentId: 'same-agent', id: 'test-thread' };
   const encoder = new TextEncoder();
   let changeConnections: (current: GatewayConnection[]) => void = () => {};
   const bridge: DesktopBridge = {
+    appVersion: async () => '1.0.0',
+    preferences: async () => ({
+      openAtLogin: null,
+      notifyCompleted: false,
+      notifyAttention: false,
+      notificationsSupported: false,
+    }),
+    setPreference: async () => {
+      throw new Error('Unexpected preference change');
+    },
+    showConversationNotice: async (notice) => {
+      notices.push(notice);
+    },
+    onConversationNoticeClick: () => () => {},
     gatewayState: async () => 'ready',
     onGatewayStateChange: () => () => {},
     restartGateway: async () => {},
+    openLocalGatewayLogs: async () => {},
     listGateways: async () => connections,
     connectGateway: async () => {
       throw new Error('Unexpected connection request');
@@ -113,8 +130,16 @@ test('preloads bounded catalogs, routes updates by gateway, and resumes only the
               action: 'updated',
               id: 'same-agent',
             });
+            emit(id, {
+              type: 'change',
+              cursor: '3',
+              resource: 'conversations',
+              action: 'updated',
+              ...noticeTarget,
+              notice: 'waiting',
+            });
           }
-          emit(id, { type: 'ready', cursor: cursor === '1' ? '2' : '0' });
+          emit(id, { type: 'ready', cursor: cursor === '1' ? '3' : '0' });
         },
       });
       return Promise.resolve(
@@ -229,6 +254,30 @@ test('preloads bounded catalogs, routes updates by gateway, and resumes only the
     { id: 'office', cursor: null },
     { id: 'office', cursor: '1' },
   ]);
+  useWorkspaceStore.getState().selectConversation({
+    gatewayId: 'local',
+    agentId: noticeTarget.agentId,
+    conversationId: noticeTarget.id,
+  });
+  emit('office', {
+    type: 'change',
+    cursor: '4',
+    resource: 'conversations',
+    action: 'updated',
+    ...noticeTarget,
+    notice: 'completed',
+  });
+  await until(() =>
+    assert.deepEqual(notices, [
+      {
+        gatewayId: 'office',
+        agentId: noticeTarget.agentId,
+        conversationId: noticeTarget.id,
+        status: 'completed',
+        viewing: false,
+      },
+    ]),
+  );
 
   useWorkspaceStore.getState().selectAgent({ gatewayId: 'office', agentId: 'same-agent' });
   await bridge.disconnectGateway('office');

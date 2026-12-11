@@ -45,7 +45,7 @@ export const AgentEntry = memo(function AgentEntry({
   return (
     <div
       data-selected={selected || undefined}
-      className="group/card min-w-0 rounded-xl transition-colors hover:bg-agent-hover data-selected:bg-agent-active"
+      className="group/card min-w-0 rounded-panel transition-colors hover:bg-agent-hover data-selected:bg-agent-active"
     >
       <AgentRowMenu
         name={agent.name}
@@ -65,7 +65,7 @@ export const AgentEntry = memo(function AgentEntry({
                 if (event.detail < 2 && (!selected || !conversationId)) onSelect(agent);
               }}
               onDoubleClick={() => onToggle(agent.id)}
-              className="min-h-12 px-2 group-hover/agent:text-ink group-data-selected/agent:text-ink"
+              className="min-h-10 px-2 group-hover/agent:text-ink group-data-selected/agent:text-ink"
             >
               <SidebarAgentFace agent={agent} working={working} />
               <span className="grid min-w-0 flex-1 grid-cols-1 pr-8 group-hover/agent:pr-24">

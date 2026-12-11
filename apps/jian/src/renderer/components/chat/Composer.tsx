@@ -53,7 +53,7 @@ export function Composer({
 
   return (
     <form
-      className="grid min-w-0 grid-cols-1 gap-2 rounded-3xl border border-glass-edge bg-surface p-3 shadow-glass transition-colors focus-within:border-ink/18"
+      className="grid min-w-0 grid-cols-1 gap-2 rounded-composer border border-glass-edge bg-floating p-3 shadow-composer transition-colors focus-within:border-ink/18"
       onSubmit={(event) => {
         event.preventDefault();
         if (stops) onStop();
@@ -96,7 +96,7 @@ export function Composer({
           event.preventDefault();
           send();
         }}
-        className="field-sizing-content max-h-48 min-h-10 w-full resize-none bg-transparent px-2 py-1.5 text-[15px] leading-relaxed outline-none placeholder:text-muted"
+        className="field-sizing-content max-h-48 min-h-10 w-full resize-none rounded-control bg-transparent px-2 py-1.5 text-[15px] leading-relaxed outline-none placeholder:text-muted"
       />
       <div className="flex min-h-9 min-w-0 items-center justify-end gap-2">
         {onAttach ? (
@@ -107,7 +107,7 @@ export function Composer({
               title="Attach files"
               disabled={working}
               onClick={() => picker.current?.click()}
-              className="mr-auto grid size-9 shrink-0 place-items-center rounded-full text-muted transition-colors hover:bg-glass-hover hover:text-ink focus-visible:outline-2 focus-visible:outline-accent disabled:opacity-45"
+              className="mr-auto grid size-9 shrink-0 place-items-center rounded-control text-muted transition-colors hover:bg-glass-hover hover:text-ink focus-visible:outline-2 focus-visible:outline-accent disabled:opacity-45"
             >
               <Paperclip size={16} strokeWidth={1.6} aria-hidden="true" />
             </button>

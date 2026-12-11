@@ -1,16 +1,9 @@
 import { z } from 'zod';
 import { reasoningEfforts } from '../../../core/llm/ports.js';
+import { chatProviderKinds } from '../../../core/providers/provider.js';
 import { runtimeToolNames } from '../../../core/runtime/runtime-tools.js';
 
-export const providerKind = z.enum([
-  'openai',
-  'anthropic',
-  'google',
-  'openrouter',
-  'groq',
-  'xai',
-  'openai-compatible',
-]);
+export const providerKind = z.enum(chatProviderKinds);
 export const modelResponse = z.object({
   id: z.string(),
   displayName: z.string().optional(),

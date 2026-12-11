@@ -23,10 +23,12 @@ export function ManageAiProviders({
   gatewayId,
   providers,
   loading,
+  choices = providerChoices,
 }: {
   gatewayId: string;
   providers: ListProvidersResponse;
   loading: boolean;
+  choices?: readonly ProviderChoice[];
 }) {
   const { selection: dialog, open, show, close, onExitComplete } = useOverlaySelection<Dialog>();
   const activate = useMutation(activateProviderMutation(gatewayId));
@@ -35,7 +37,7 @@ export function ManageAiProviders({
 
   return (
     <div aria-busy={loading} className="grid gap-2.5">
-      {providerChoices.map((choice) => {
+      {choices.map((choice) => {
         const accounts = providers.filter(({ provider }) => provider === choice.id);
         return (
           <ProviderSettingsCard

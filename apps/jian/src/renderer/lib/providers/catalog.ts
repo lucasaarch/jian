@@ -23,6 +23,10 @@ export const providerChoices = [
   },
 ] as const satisfies readonly ProviderChoice[];
 
+export const imageOnlyProviderChoices = [
+  { id: 'replicate', name: 'Replicate', defaultAccountLabel: 'Replicate' },
+] as const satisfies readonly ProviderChoice[];
+
 export function accountName(choice: ProviderChoice, account: ProviderAccount) {
   if (account.label !== choice.defaultAccountLabel) return account.label;
   return account.mode === 'subscription' ? 'Subscription' : 'API key';

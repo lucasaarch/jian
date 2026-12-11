@@ -1,8 +1,14 @@
 import type { ToolActivity } from './activity';
 import type { ConversationMessage } from './messages';
 
+export type ConversationImage = { id: string; role: 'image' } & (
+  | { imageId: string }
+  | { status: 'generating' | 'failed' | 'interrupted' | 'unavailable' }
+);
+
 export type ConversationRow =
   | ConversationMessage
+  | ConversationImage
   | { id: string; role: 'activity'; calls: ToolActivity[]; live: boolean }
   | { id: string; role: 'duration'; seconds?: number; calls: readonly ToolActivity[] };
 
@@ -48,9 +54,30 @@ export function turnRows({
     }
     offset = end;
   };
+  const shownImages = new Set<string>();
   for (const call of calls) {
     if (call.offset > visible.length) break;
+    if (call.imageId && shownImages.has(call.imageId)) continue;
     if (call.offset > offset) addText(call.offset);
+    // Recorded tools have one place in the report. Media still belongs in the transcript.
+    if (saved && !call.imageId) continue;
+    if (call.name === 'generate_image') {
+      const rowId = `${id}:image:${call.id}`;
+      if (call.imageId) {
+        shownImages.add(call.imageId);
+        rows.push({ id: rowId, role: 'image', imageId: call.imageId });
+      } else {
+        const status = call.result
+          ? call.result.failed
+            ? 'failed'
+            : 'unavailable'
+          : live
+            ? 'generating'
+            : 'interrupted';
+        rows.push({ id: rowId, role: 'image', status });
+      }
+      continue;
+    }
     const previous = rows.at(-1);
     if (previous?.role === 'activity' && previous.calls[0]?.offset === call.offset) {
       previous.calls.push(call);

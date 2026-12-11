@@ -75,7 +75,7 @@ export function DeleteConfirmationDialog({
           {children ? <div className="text-sm text-muted">{children}</div> : null}
         </header>
         <div className="grid gap-1.5">
-          <div className="flex min-w-0 items-center gap-2 rounded-xl border border-glass-edge bg-glass-hover px-3 py-1.5">
+          <div className="flex min-w-0 items-center gap-2 rounded-control border border-glass-edge bg-glass-hover px-3 py-1.5">
             <span className="min-w-0 flex-1 text-sm font-medium wrap-anywhere select-text">
               {name}
             </span>

@@ -12,7 +12,7 @@ export function Segmented<T extends string>({
 }: {
   label: string;
   value: T;
-  options: { value: T; label: string; icon?: ReactNode; count?: ReactNode }[];
+  options: readonly { value: T; label: string; icon?: ReactNode; count?: ReactNode }[];
   flat?: boolean;
   onChange: (value: T, event: { x: number; y: number }) => void;
 }) {
@@ -23,7 +23,7 @@ export function Segmented<T extends string>({
       className={
         flat
           ? 'inline-flex w-fit gap-0.5'
-          : 'inline-flex h-8 w-fit gap-0.5 rounded-lg border border-glass-edge bg-glass-hover p-0.5'
+          : 'inline-flex h-8 w-fit gap-0.5 rounded-control border border-glass-edge bg-glass-hover p-0.5'
       }
     >
       {options.map((option) => (
@@ -31,7 +31,7 @@ export function Segmented<T extends string>({
           key={option.value}
           value={option.value}
           onClick={(event) => onChange(option.value, { x: event.clientX, y: event.clientY })}
-          className={`inline-flex items-center gap-1.5 ${flat ? 'rounded-full' : 'rounded-md'} px-2.5 whitespace-nowrap text-muted transition-colors hover:text-ink data-pressed:bg-glass-press data-pressed:text-ink ${flat ? 'h-7 text-xs' : 'h-full text-[13px]'}`}
+          className={`inline-flex items-center gap-1.5 ${flat ? 'rounded-control' : 'rounded-sm'} px-2.5 whitespace-nowrap text-muted transition-colors hover:text-ink data-pressed:bg-glass-press data-pressed:text-ink ${flat ? 'h-7 text-sm' : 'h-full text-sm'}`}
         >
           {option.icon}
           {option.label}

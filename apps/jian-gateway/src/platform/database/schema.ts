@@ -104,6 +104,7 @@ export const gatewayChangeEvents = pgTable(
     action: text('action').notNull(),
     resourceId: uuid('resource_id'),
     agentId: uuid('agent_id'),
+    notice: text('notice'),
   },
   (table) => [
     primaryKey({ columns: [table.tenantId, table.cursor] }),
@@ -171,6 +172,7 @@ export const providerKind = pgEnum('provider_kind', [
   'xai',
   'ollama',
   'openai-compatible',
+  'replicate',
 ]);
 
 /** A connected computer is shared across agents; access is granted per agent, default empty. */

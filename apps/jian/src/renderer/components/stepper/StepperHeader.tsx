@@ -4,7 +4,7 @@ import { prefersReducedMotion } from '../../lib/animation/panes';
 import type { StepperHeaderProps } from './types';
 
 const BADGE_CLASS =
-  'grid size-[22px] shrink-0 place-items-center rounded-full text-[11.5px] leading-none font-semibold tabular-nums text-muted shadow-[inset_0_0_0_1px_var(--glass-edge)] transition-[background-color,box-shadow,color] duration-150 data-[status=active]:text-ink data-[status=active]:shadow-[inset_0_0_0_1.5px_var(--ink)] data-[status=complete]:bg-accent data-[status=complete]:text-canvas data-[status=complete]:shadow-none';
+  'grid size-[22px] shrink-0 place-items-center rounded-full text-[11.5px] leading-none font-semibold tabular-nums text-muted shadow-[inset_0_0_0_1px_var(--glass-edge)] transition-[background-color,box-shadow,color] duration-150 data-[status=active]:text-ink data-[status=active]:shadow-[inset_0_0_0_1.5px_var(--ink)] data-[status=complete]:bg-accent data-[status=complete]:text-on-accent data-[status=complete]:shadow-none';
 const TRACK_CLASS = 'relative flex gap-1 rounded-[var(--stepper-well-radius)] bg-glass-hover p-1';
 const GLIDER_CLASS =
   'pointer-events-none absolute top-0 left-0 rounded-[var(--stepper-tile-radius)] border border-glass-edge bg-glass shadow-glass';

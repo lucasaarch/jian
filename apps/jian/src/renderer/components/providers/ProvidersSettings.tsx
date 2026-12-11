@@ -1,5 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
 import type { GatewayConnection } from '../../../shared/desktop';
+import { imageOnlyProviderChoices, type ProviderChoice } from '../../lib/providers/catalog';
 import { providersQuery } from '../../queries/providers';
 import { GatewaySettingsPage } from '../settings/GatewaySettingsPage';
 import { Button } from '../ui/Button';
@@ -15,13 +16,24 @@ export function ProvidersSettings({ gateways }: { gateways: readonly GatewayConn
             <h2 id="ai-providers-heading" className="text-sm font-semibold">
               AI Providers
             </h2>
-            <AiProviderSettings gatewayId={gateway.id} />
+            <ProviderAccountSettings gatewayId={gateway.id} />
           </section>
-          <section aria-labelledby="tool-providers-heading" className="grid gap-3">
+          <section aria-labelledby="tool-providers-heading" className="grid gap-4">
             <h2 id="tool-providers-heading" className="text-sm font-semibold">
               Tool Providers
             </h2>
-            <WebSearchSettings gatewayId={gateway.id} />
+            <section aria-labelledby="search-providers-heading" className="grid gap-2.5">
+              <h3 id="search-providers-heading" className="text-xs font-medium text-muted">
+                Search
+              </h3>
+              <WebSearchSettings gatewayId={gateway.id} />
+            </section>
+            <section aria-labelledby="image-providers-heading" className="grid gap-2.5">
+              <h3 id="image-providers-heading" className="text-xs font-medium text-muted">
+                Image Generation
+              </h3>
+              <ProviderAccountSettings gatewayId={gateway.id} choices={imageOnlyProviderChoices} />
+            </section>
           </section>
         </>
       )}
@@ -29,11 +41,17 @@ export function ProvidersSettings({ gateways }: { gateways: readonly GatewayConn
   );
 }
 
-function AiProviderSettings({ gatewayId }: { gatewayId: string }) {
+function ProviderAccountSettings({
+  gatewayId,
+  choices,
+}: {
+  gatewayId: string;
+  choices?: readonly ProviderChoice[];
+}) {
   const { data, isPending, error, refetch } = useQuery(providersQuery(gatewayId));
   return (
     <>
-      {error ? (
+      {error && !choices ? (
         <div role="alert" className="flex flex-wrap items-center gap-2 text-sm text-bad">
           <p>{error.message}</p>
           <Button type="button" size="field" variant="ghost" onClick={() => void refetch()}>
@@ -41,7 +59,12 @@ function AiProviderSettings({ gatewayId }: { gatewayId: string }) {
           </Button>
         </div>
       ) : null}
-      <ManageAiProviders gatewayId={gatewayId} providers={data ?? []} loading={isPending} />
+      <ManageAiProviders
+        gatewayId={gatewayId}
+        providers={data ?? []}
+        loading={isPending}
+        choices={choices}
+      />
     </>
   );
 }

@@ -12,7 +12,7 @@ export function CodexVerification({
     verification;
 
   return login ? (
-    <div className="grid gap-3 rounded-xl border border-glass-edge bg-glass-hover p-4">
+    <div className="grid gap-3 rounded-panel border border-glass-edge bg-glass-hover p-4">
       <p className="text-sm leading-relaxed text-ink">
         1. Open ChatGPT and sign in to your account.
       </p>
@@ -61,7 +61,7 @@ export function CodexVerification({
       )}
     </div>
   ) : (
-    <p className="rounded-xl border border-glass-edge bg-glass-hover p-4 text-sm leading-relaxed text-muted">
+    <p className="rounded-panel border border-glass-edge bg-glass-hover p-4 text-sm leading-relaxed text-muted">
       Continue to sign in with your ChatGPT account. Jian will connect Codex without asking you to
       create or paste an API key.
     </p>

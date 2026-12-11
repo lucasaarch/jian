@@ -1,49 +1,21 @@
 import { Bot, Download, LoaderCircle, Plus } from 'lucide-react';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import type { WorkspaceShellModel } from '../../hooks/workspace/useWorkspaceShell';
-import { useThemeStore } from '../../stores/themeStore';
 import { AgentPage } from '../chat/AgentPage';
 import { LocalImportPage } from '../imports/LocalImportPage';
 import { MachinesSettings } from '../machines/MachinesSettings';
 import { ProvidersSettings } from '../providers/ProvidersSettings';
 import { DefaultsSettings } from '../settings/DefaultsSettings';
+import { GeneralSettings } from '../settings/GeneralSettings';
 import { Button } from '../ui/Button';
 import { EmptyState } from '../ui/EmptyState';
 import { Page } from '../ui/Page';
 
 const pageTitle = {
   artifacts: 'Artifacts',
-  general: 'General',
-  updates: 'Updates',
   plugins: 'Plugins',
   skills: 'Skills',
 };
-
-function Appearance() {
-  const choice = useThemeStore((state) => state.choice);
-  const choose = useThemeStore((state) => state.choose);
-
-  return (
-    <fieldset className="flex items-center justify-between gap-3 rounded-2xl border border-glass-edge px-4 py-3">
-      <span id="appearance-label" className="text-sm">
-        Appearance
-      </span>
-      <select
-        aria-labelledby="appearance-label"
-        value={choice}
-        onChange={(event) => {
-          const theme = event.target.value;
-          if (theme === 'system' || theme === 'light' || theme === 'dark') choose(theme);
-        }}
-        className="rounded-lg border border-glass-edge bg-glass px-2 py-1 text-sm focus-visible:outline-2 focus-visible:outline-accent"
-      >
-        <option value="system">System</option>
-        <option value="light">Light</option>
-        <option value="dark">Dark</option>
-      </select>
-    </fieldset>
-  );
-}
 
 export function WorkspaceContent({
   model,
@@ -96,11 +68,7 @@ export function WorkspaceContent({
           <ProvidersSettings gateways={connections} />
         );
       }
-      return (
-        <Page title={pageTitle[place.section]}>
-          {place.section === 'general' ? <Appearance /> : null}
-        </Page>
-      );
+      return <GeneralSettings />;
     }
     default:
       return (

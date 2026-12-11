@@ -7,6 +7,11 @@ import {
 } from '../../hooks/workspace/useWorkspaceShell';
 import { AgentArrival } from '../creation/AgentArrival';
 import { NewAgent } from '../creation/NewAgent';
+import {
+  useWorkspacePalettes,
+  WorkspacePalettes,
+  WorkspaceSearchButton,
+} from '../palettes/WorkspacePalettes';
 import { HistoryButtons } from '../shell/HistoryButtons';
 import { HistoryGestures } from '../shell/HistoryGestures';
 import { Shell } from '../shell/Shell';
@@ -61,6 +66,7 @@ function WorkspaceFrame({
   onCreate: (gateway: GatewayConnection) => void;
 }) {
   const present = useIsPresent();
+  const palette = useWorkspacePalettes();
   const {
     navigation,
     selected,
@@ -79,11 +85,17 @@ function WorkspaceFrame({
       entering={entering}
       closing={!present}
       contentVeil={!selected && navigation.place.kind !== 'settings'}
+      sidebarAction={<WorkspaceSearchButton palette={palette} />}
     >
       <ToolbarItem placement="navigation">
         <HistoryButtons navigation={navigation} />
       </ToolbarItem>
       <WorkspaceSidebar navigation={navigation} agentList={{ ...agentList, onCreate }} />
+      <WorkspacePalettes
+        palette={palette}
+        model={model}
+        createAgent={preferredGateway ? () => onCreate(preferredGateway) : undefined}
+      />
       {selected ? (
         <ConversationInspector
           gatewayId={selected.gatewayId}

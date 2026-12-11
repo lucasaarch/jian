@@ -44,6 +44,7 @@ function effortOptions(provider: ProviderKind, model: string): readonly Provider
     case 'google':
       return model.startsWith('gemini-3') ? ['minimal', 'low', 'medium', 'high'] : [];
     case 'groq':
+    case 'replicate':
     case 'xai':
     case 'openrouter':
     case 'openai-compatible':

@@ -1,10 +1,17 @@
-import type { GetLlmUsageData, ListLlmModelsData } from '@jian/protocol';
+import {
+  type GetLlmUsageData,
+  type ListImageModelsData,
+  type ListLlmModelsData,
+  listImageModels,
+} from '@jian/protocol';
 import { type QueryClient, queryOptions, skipToken } from '@tanstack/react-query';
+import { gatewayRequest, readJson } from '../api/client';
 import { llmApi } from '../api/llm';
 import { diskBackedQuery } from './disk-cache';
 import { gatewayKey } from './gateway';
 
 export const modelsKey = (gatewayId: string) => [...gatewayKey(gatewayId), 'models'] as const;
+const imageModelsKey = (gatewayId: string) => [...gatewayKey(gatewayId), 'image-models'] as const;
 export const usageKey = (gatewayId: string) => [...gatewayKey(gatewayId), 'usage'] as const;
 
 export function modelsQuery(gatewayId: string, filter: ListLlmModelsData['query'] | null) {
@@ -25,9 +32,25 @@ export function usageQuery(gatewayId: string, filter: GetLlmUsageData['query'] =
   });
 }
 
+export function imageModelsQuery(gatewayId: string, query: ListImageModelsData['query']) {
+  return queryOptions({
+    queryKey: [...imageModelsKey(gatewayId), query],
+    staleTime: 5 * 60_000,
+    retry: false,
+    queryFn: ({ signal }) =>
+      readJson(
+        listImageModels({
+          ...gatewayRequest(gatewayId, signal),
+          query,
+        }),
+      ),
+  });
+}
+
 export function invalidateModels(client: QueryClient, gatewayId: string) {
   return Promise.all([
     client.invalidateQueries({ queryKey: modelsKey(gatewayId) }),
+    client.invalidateQueries({ queryKey: imageModelsKey(gatewayId) }),
     client.invalidateQueries({ queryKey: [...gatewayKey(gatewayId), 'composer-models'] }),
   ]);
 }

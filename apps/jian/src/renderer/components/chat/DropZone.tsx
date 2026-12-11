@@ -55,7 +55,7 @@ export function DropZone({
     >
       {children}
       {over && !disabled ? (
-        <div className="pointer-events-none absolute inset-3 z-40 grid animate-[preview-in_160ms_ease-out] place-items-center rounded-3xl border border-dashed border-ink/30 bg-canvas/85 motion-reduce:animate-none">
+        <div className="pointer-events-none absolute inset-3 z-40 grid animate-[preview-in_160ms_ease-out] place-items-center rounded-composer border border-dashed border-ink/30 bg-canvas/85 motion-reduce:animate-none">
           <p className="flex items-center gap-2 text-sm text-muted">
             <Paperclip size={16} strokeWidth={1.6} aria-hidden="true" /> {label}
           </p>

@@ -3,13 +3,15 @@ import { X } from 'lucide-react';
 import { createContext, type ReactNode, useContext, useState } from 'react';
 import { createPortal } from 'react-dom';
 
-export type OverlaySize = 'settings' | 'form' | 'page';
+export type OverlaySize = 'settings' | 'form' | 'page' | 'palette';
 export type OverlayAnimation = 'standard' | 'stepper';
 
 const sizes: Record<OverlaySize, string> = {
   settings: 'flex h-[min(44rem,calc(100dvh-6rem))] w-[min(60rem,calc(100vw-3rem))] overflow-hidden',
   form: 'flex max-h-[calc(100dvh-6rem)] w-[min(36rem,calc(100vw-3rem))] flex-col overflow-hidden',
   page: 'flex max-h-[calc(100dvh-6rem)] w-[min(44rem,calc(100vw-3rem))] flex-col overflow-hidden',
+  palette:
+    'flex max-h-[min(34rem,calc(100dvh-var(--palette-top)-1.5rem))] w-[min(36rem,calc(100vw-2rem))] flex-col overflow-hidden',
 };
 
 const ActionsSlot = createContext<HTMLElement | null | undefined>(undefined);
@@ -68,11 +70,11 @@ export function Overlay({
         />
         <BaseDialog.Popup
           initialFocus={initialFocus}
-          className={`group/overlay fixed top-1/2 left-1/2 z-50 ${sizes[size]} -translate-x-1/2 -translate-y-1/2 rounded-[1.375rem] border border-glass-edge bg-surface/95 text-ink shadow-glass backdrop-blur-xl outline-none transition-[opacity,scale] ${transition} motion-reduce:transition-none starting:scale-[0.98] starting:opacity-0 data-ending-style:scale-[0.98] data-ending-style:opacity-0 data-starting-style:scale-[0.98] data-starting-style:opacity-0`}
+          className={`group/overlay fixed left-1/2 z-50 ${sizes[size]} -translate-x-1/2 ${size === 'palette' ? 'top-(--palette-top) [--palette-top:min(14dvh,7rem)]' : 'top-1/2 -translate-y-1/2'} rounded-panel border border-glass-edge bg-floating/95 text-ink shadow-glass backdrop-blur-xl outline-none transition-[opacity,scale] ${transition} motion-reduce:transition-none starting:scale-[0.98] starting:opacity-0 data-ending-style:scale-[0.98] data-ending-style:opacity-0 data-starting-style:scale-[0.98] data-starting-style:opacity-0`}
         >
           <BaseDialog.Title className="sr-only">{title}</BaseDialog.Title>
           <ActionsSlot.Provider value={slot}>
-            {size === 'settings' ? (
+            {size === 'settings' || size === 'palette' ? (
               children
             ) : (
               <div
@@ -82,7 +84,7 @@ export function Overlay({
               </div>
             )}
           </ActionsSlot.Provider>
-          {size !== 'settings' ? (
+          {size !== 'settings' && size !== 'palette' ? (
             <div
               ref={setSlot}
               data-overlay-actions

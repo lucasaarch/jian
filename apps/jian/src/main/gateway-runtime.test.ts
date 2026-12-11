@@ -255,3 +255,28 @@ test('the proxy warms the catalog on disk and keeps login and event responses ou
     assert.equal((await proxyGatewayRequest(read(route), offline, cache))?.status, 404);
   }
 });
+
+test('proxies generated PNGs without opening executable image types', async (t) => {
+  const pngPath = '/v1/media/images/f9cebabc-c1b4-4887-a582-47108b09898b';
+  const svgPath = '/v1/media/images/d2ac60c1-04b3-4f81-8caa-b51df73025a9';
+  const origin = await serve(t, (request, response) => {
+    assert.equal(request.headers.authorization, 'Bearer synthetic-token');
+    response
+      .writeHead(200, { 'content-type': request.url === pngPath ? 'image/png' : 'image/svg+xml' })
+      .end('fixture');
+  });
+  const gateways = { target: () => ({ address: origin, token: 'synthetic-token' }) };
+  const png = await proxyGatewayRequest(
+    new Request(`jian://app/gateways/local${pngPath}`),
+    gateways,
+  );
+  const svg = await proxyGatewayRequest(
+    new Request(`jian://app/gateways/local${svgPath}`),
+    gateways,
+  );
+  assert.equal(png?.headers.get('content-type'), 'image/png');
+  assert.equal(png?.headers.get('x-content-type-options'), 'nosniff');
+  assert.equal(await png?.text(), 'fixture');
+  assert.equal(svg?.headers.get('content-type'), 'application/octet-stream');
+  await svg?.body?.cancel();
+});

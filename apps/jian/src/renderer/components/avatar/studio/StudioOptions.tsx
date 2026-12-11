@@ -38,7 +38,7 @@ export function StudioOptions({
               type="button"
               aria-pressed={bot[tab] === id}
               onClick={() => onChange(option)}
-              className="grid justify-items-center gap-2 rounded-2xl border border-transparent px-2 pt-8 pb-3 text-xs text-muted transition-colors hover:bg-glass-hover hover:text-ink focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent aria-pressed:border-glass-edge aria-pressed:bg-glass-press aria-pressed:text-ink"
+              className="grid justify-items-center gap-2 rounded-panel border border-transparent px-2 pt-8 pb-3 text-xs text-muted transition-colors hover:bg-glass-hover hover:text-ink focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent aria-pressed:border-glass-edge aria-pressed:bg-glass-press aria-pressed:text-ink"
             >
               <span className="size-18">
                 <BotAvatar bot={option} />

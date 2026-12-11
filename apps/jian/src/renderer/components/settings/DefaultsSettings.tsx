@@ -8,16 +8,19 @@ import {
   updateGatewayDefaultsMutation,
 } from '../../queries/gateway-defaults';
 import { webSearchStatusQuery } from '../../queries/web-search';
+import { ProviderMark } from '../providers/ProviderMark';
+import { SearchProviderMark } from '../providers/SearchProviderMark';
 import { Button } from '../ui/Button';
 import { Card } from '../ui/Card';
 import { Select, type SelectOption } from '../ui/Select';
 import { GatewaySettingsPage } from './GatewaySettingsPage';
+import { ImageGenerationDefault } from './ImageGenerationDefault';
 
 export function DefaultsSettings({ gateways }: { gateways: readonly GatewayConnection[] }) {
   return (
     <GatewaySettingsPage
       title="Defaults"
-      intro="Choose what this gateway uses for new conversations and web searches."
+      intro="Choose the services this gateway uses for conversations, web search, and images."
       gateways={gateways}
     >
       {({ id }) => <GatewayDefaultsForm gatewayId={id} />}
@@ -35,15 +38,22 @@ function GatewayDefaultsForm({ gatewayId }: { gatewayId: string }) {
   const searchField = useId();
   const modelOptions: SelectOption[] = [
     { value: '', label: 'No default' },
-    ...(models.data ?? []).map(({ key, label, accountLabel }) => ({
+    ...(models.data ?? []).map(({ key, label, accountLabel, provider }) => ({
       value: key,
       label,
       detail: accountLabel,
+      icon: <ProviderMark kind={provider} size={16} />,
+      keywords: provider,
     })),
   ];
   const searchOptions: SelectOption[] = [
     { value: '', label: 'Automatic' },
-    ...webSearchProviderChoices.filter(({ value }) => search.data?.providers.includes(value)),
+    ...webSearchProviderChoices
+      .filter(({ value }) => search.data?.providers.includes(value))
+      .map((option) => ({
+        ...option,
+        icon: <SearchProviderMark provider={option.value} size={16} />,
+      })),
   ];
   const savedModel = defaults.data?.conversationModel;
   const savedModelKey = savedModel
@@ -53,6 +63,7 @@ function GatewayDefaultsForm({ gatewayId }: { gatewayId: string }) {
   if (savedModel && !modelOptions.some(({ value }) => value === savedModelKey)) {
     modelOptions.push({
       value: savedModelKey,
+      icon: <ProviderMark kind={savedModel.provider} size={16} />,
       label: models.isPending ? savedModel.modelId : `${savedModel.modelId} (unavailable)`,
     });
   }
@@ -60,6 +71,7 @@ function GatewayDefaultsForm({ gatewayId }: { gatewayId: string }) {
     const label = webSearchProviderChoices.find(({ value }) => value === savedSearch)?.label;
     searchOptions.push({
       value: savedSearch,
+      icon: <SearchProviderMark provider={savedSearch} size={16} />,
       label: search.isPending ? (label ?? savedSearch) : `${label ?? savedSearch} (disconnected)`,
     });
   }
@@ -130,6 +142,12 @@ function GatewayDefaultsForm({ gatewayId }: { gatewayId: string }) {
           <p className="text-xs text-muted">Connect Tavily or Brave Search in Providers.</p>
         ) : null}
       </Card>
+      <ImageGenerationDefault
+        gatewayId={gatewayId}
+        selection={defaults.data?.imageGenerationModel ?? null}
+        disabled={pending || defaults.isError}
+        onChange={(imageGenerationModel) => update.mutate({ imageGenerationModel })}
+      />
       {defaults.isError ? (
         <RetrySetting error={defaults.error.message} retry={() => void defaults.refetch()} />
       ) : null}

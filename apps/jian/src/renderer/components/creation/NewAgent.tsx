@@ -5,6 +5,7 @@ import { type AgentCreation, useAgentCreation } from '../../hooks/agents/useAgen
 import { ProviderStep } from '../providers/ProviderStep';
 import { Step, Stepper } from '../stepper/Stepper';
 import { Button } from '../ui/Button';
+import { Select } from '../ui/Select';
 import { IdentityStep } from './IdentityStep';
 
 function CreationSteps({
@@ -68,29 +69,21 @@ function GatewayPicker({
   if (!gateways.length) return null;
 
   return (
-    <label className="absolute top-3 z-10 flex items-center gap-2 px-5 text-xs text-muted">
-      Gateway
-      <select
-        value={destination.id}
+    <div className="absolute top-3 z-10 flex items-center gap-2 px-5 text-sm text-muted">
+      <span>Gateway</span>
+      <Select
+        label="Gateway"
+        value={available ? destination.id : null}
+        placeholder={destination.name}
+        options={gateways.map(({ id, name }) => ({ value: id, label: name }))}
+        searchLabel="Search gateways"
         disabled={busy}
-        onChange={(event) => {
-          const gateway = gateways.find(({ id }) => id === event.target.value);
+        onChange={(value) => {
+          const gateway = gateways.find(({ id }) => id === value);
           if (gateway) selectGateway(gateway);
         }}
-        className="max-w-56 rounded-full border border-glass-edge bg-glass px-2.5 py-1 text-ink focus-visible:outline-2 focus-visible:outline-accent disabled:opacity-45"
-      >
-        {!available ? (
-          <option value={destination.id} disabled>
-            {destination.name}
-          </option>
-        ) : null}
-        {gateways.map(({ id, name }) => (
-          <option key={id} value={id}>
-            {name}
-          </option>
-        ))}
-      </select>
-    </label>
+      />
+    </div>
   );
 }
 
@@ -111,7 +104,7 @@ export function NewAgent(props: {
         <CreationSteps
           key={destination.id}
           creation={creation}
-          providers={providers.data}
+          providers={providers.data.filter(({ provider }) => provider !== 'replicate')}
           onCancel={props.onCancel}
         />
       ) : (

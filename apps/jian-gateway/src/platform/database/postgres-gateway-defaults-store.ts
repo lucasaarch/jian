@@ -1,4 +1,8 @@
 import { and, eq, inArray, sql } from 'drizzle-orm';
+import {
+  defaultOpenAiImageModel,
+  type ImageGenerationSelection,
+} from '../../core/images/image-models.js';
 import type {
   GatewayDefaultsStore,
   GatewayDefaultsValues,
@@ -8,6 +12,8 @@ import { gatewaySettings } from './schema.js';
 
 const conversationKey = 'default-conversation-model';
 const searchKey = 'default-web-search-provider';
+const legacyImageAccountKey = 'default-image-generation-account';
+const imageModelKey = 'default-image-generation-model';
 
 export class PostgresGatewayDefaultsStore implements GatewayDefaultsStore {
   private readonly db: JianDatabase;
@@ -23,14 +29,26 @@ export class PostgresGatewayDefaultsStore implements GatewayDefaultsStore {
       .where(
         and(
           eq(gatewaySettings.tenantId, tenantId),
-          inArray(gatewaySettings.key, [conversationKey, searchKey]),
+          inArray(gatewaySettings.key, [
+            conversationKey,
+            searchKey,
+            legacyImageAccountKey,
+            imageModelKey,
+          ]),
         ),
       );
+    const imageModel = rows.find(({ key }) => key === imageModelKey);
+    const legacyAccount = rows.find(({ key }) => key === legacyImageAccountKey)?.value;
     return {
       conversationModel: (rows.find(({ key }) => key === conversationKey)?.value ??
         null) as GatewayDefaultsValues['conversationModel'],
       webSearchProvider: (rows.find(({ key }) => key === searchKey)?.value ??
         null) as GatewayDefaultsValues['webSearchProvider'],
+      imageGenerationModel: imageModel
+        ? (imageModel.value as ImageGenerationSelection | null)
+        : typeof legacyAccount === 'string'
+          ? { provider: 'openai', accountId: legacyAccount, modelId: defaultOpenAiImageModel }
+          : null,
     };
   }
 
@@ -50,6 +68,14 @@ export class PostgresGatewayDefaultsStore implements GatewayDefaultsStore {
         tenantId,
         key: searchKey,
         value: changes.webSearchProvider ?? sql`'null'::jsonb`,
+        updatedAt,
+      });
+    }
+    if (changes.imageGenerationModel !== undefined) {
+      values.push({
+        tenantId,
+        key: imageModelKey,
+        value: changes.imageGenerationModel ?? sql`'null'::jsonb`,
         updatedAt,
       });
     }

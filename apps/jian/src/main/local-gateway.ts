@@ -38,7 +38,8 @@ export class LocalGateway {
     if (this.child || this.paused) return Promise.resolve();
     this.starting ??= this.launch()
       .catch((error: unknown) => {
-        this.log.write(error instanceof Error ? error.message : 'Gateway failed to launch.');
+        const message = error instanceof Error ? error.message : 'Gateway failed to launch.';
+        this.log.write(`${message}\n`, 'stderr');
         this.scheduleRestart();
       })
       .finally(() => {
@@ -77,12 +78,16 @@ export class LocalGateway {
     });
     this.child = child;
     const deadline = setTimeout(() => {
-      this.log.write('The local gateway did not become ready in time.');
+      this.log.write('The local gateway did not become ready in time.\n', 'stderr');
       void this.stopChild(child).catch(() => {});
     }, START_TIMEOUT_MS);
     deadline.unref();
-    child.stdout?.on('data', (chunk: Buffer) => this.log.write(chunk.toString()));
-    child.stderr?.on('data', (chunk: Buffer) => this.log.write(chunk.toString()));
+    child.stdout
+      ?.setEncoding('utf8')
+      .on('data', (chunk: string) => this.log.write(chunk, 'stdout'));
+    child.stderr
+      ?.setEncoding('utf8')
+      .on('data', (chunk: string) => this.log.write(chunk, 'stderr'));
     child.on('message', (message: unknown) => {
       if (
         this.child !== child ||

@@ -3,9 +3,6 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Plug, Unplug } from 'lucide-react';
 import { useId, useRef, useState } from 'react';
 import { type WebSearchProvider, webSearchApi } from '../../api/web-search';
-import braveLogo from '../../assets/provider-logos/brave-search.svg?no-inline';
-import tavilyDarkLogo from '../../assets/provider-logos/tavily-dark.svg?no-inline';
-import tavilyLightLogo from '../../assets/provider-logos/tavily-light.svg?no-inline';
 import { useOverlaySelection } from '../../hooks/useOverlaySelection';
 import { webSearchProviderChoices } from '../../lib/providers/catalog';
 import { webSearchStatusQuery } from '../../queries/web-search';
@@ -14,21 +11,9 @@ import { InputField } from '../ui/InputField';
 import { Overlay, OverlayActions } from '../ui/Overlay';
 import { DisconnectProviderDialog } from './DisconnectProviderDialog';
 import { ProviderAccountRow, ProviderSettingsCard } from './ProviderSettingsCard';
+import { SearchProviderMark } from './SearchProviderMark';
 
 type SearchProvider = (typeof webSearchProviderChoices)[number];
-
-function SearchProviderMark({ provider }: { provider: WebSearchProvider }) {
-  if (provider === 'brave') {
-    return <img src={braveLogo} alt="" className="size-6 object-contain" />;
-  }
-  // Tavily provides separate marks to keep its approved colours on both surfaces.
-  return (
-    <>
-      <img src={tavilyLightLogo} alt="" className="size-6 object-contain dark:hidden" />
-      <img src={tavilyDarkLogo} alt="" className="hidden size-6 object-contain dark:block" />
-    </>
-  );
-}
 
 export function WebSearchSettings({ gatewayId }: { gatewayId: string }) {
   const client = useQueryClient();

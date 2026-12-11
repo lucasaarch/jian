@@ -73,7 +73,7 @@ export function Select({
         aria-label={`${label}: ${summary}`}
         className={
           look === 'field'
-            ? `flex h-10 min-w-0 items-center gap-2 text-left data-popup-open:bg-glass-press ${fieldClassName}`
+            ? `flex h-9 min-w-0 items-center gap-2 text-left data-popup-open:bg-glass-hover ${fieldClassName}`
             : `${popupTrigger} max-w-64`
         }
       >
@@ -92,12 +92,12 @@ export function Select({
             aria-label={label}
             className={`${popupSurface} flex max-h-[min(26rem,70dvh,var(--available-height))] max-w-[calc(100vw-2rem)] flex-col ${look === 'field' ? 'w-(--anchor-width)' : 'w-72'}`}
           >
-            <div className="flex h-10 shrink-0 items-center gap-2 border-b border-glass-edge px-3.5 text-muted">
+            <div className="flex h-9 shrink-0 items-center gap-2 border-b border-glass-edge px-3.5 text-muted">
               <Search size={14} className="shrink-0" aria-hidden="true" />
               <Combobox.Input
                 aria-label={searchLabel}
                 placeholder={searchLabel}
-                className="h-full w-full min-w-0 bg-transparent text-ink outline-none placeholder:text-muted"
+                className="h-full w-full min-w-0 bg-transparent text-sm text-ink outline-none placeholder:text-muted"
               />
             </div>
             <Combobox.Empty className="px-3.5 py-3 text-muted empty:hidden">

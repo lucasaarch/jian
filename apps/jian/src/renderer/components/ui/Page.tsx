@@ -44,13 +44,13 @@ export function Page({
   return (
     <div className="under-toolbar min-h-0 flex-1 overflow-x-hidden overflow-y-auto overscroll-none">
       <div
-        className={`mx-auto grid w-full max-w-4xl grid-cols-1 px-6 pt-9 pb-16 ${toolbar ? 'gap-5' : 'gap-9'}`}
+        className={`mx-auto grid w-full max-w-4xl grid-cols-1 px-6 pt-7 pb-12 ${toolbar ? 'gap-4' : 'gap-6'}`}
       >
         <header className="grid grid-cols-1">
           <div className="grid grid-cols-1 gap-1">
             {outer ? (
               breadcrumb ? (
-                <nav aria-label="Breadcrumb" className="mb-1 flex items-center gap-2 text-[13px]">
+                <nav aria-label="Breadcrumb" className="mb-1 flex items-center gap-2 text-sm">
                   <button
                     type="button"
                     onClick={outer.onGo}
@@ -67,7 +67,7 @@ export function Page({
                 <button
                   type="button"
                   onClick={outer.onGo}
-                  className="mb-1 -ml-1 flex w-fit items-center gap-1 rounded-full pr-2 text-[13px] text-muted transition-colors hover:text-ink focus-visible:outline-2 focus-visible:outline-accent"
+                  className="mb-1 -ml-1 flex w-fit items-center gap-1 rounded-full pr-2 text-sm text-muted transition-colors hover:text-ink focus-visible:outline-2 focus-visible:outline-accent"
                 >
                   <ChevronLeft size={15} aria-hidden="true" /> {outer.label}
                 </button>
@@ -79,7 +79,7 @@ export function Page({
                 {leading}
                 <div className="grid min-w-0 gap-0">
                   <div className="flex min-w-0 items-center gap-2">
-                    <h1 className="min-w-0 text-2xl font-semibold tracking-tight wrap-anywhere">
+                    <h1 className="min-w-0 text-xl font-semibold tracking-tight wrap-anywhere">
                       {title}
                     </h1>
                     {badge}
@@ -102,7 +102,7 @@ export function Page({
             {toolbar}
           </div>
         ) : null}
-        {toolbar && children ? <div className="grid min-w-0 gap-9 pt-3">{children}</div> : children}
+        {toolbar && children ? <div className="grid min-w-0 gap-6 pt-2">{children}</div> : children}
       </div>
     </div>
   );

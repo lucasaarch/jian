@@ -73,7 +73,10 @@ export function ComposerControls({
       </div>
       {reasoningEffort ? (
         <Menu.Root>
-          <Menu.Trigger aria-label="Effort" className={`${popupTrigger} shrink-0`}>
+          <Menu.Trigger
+            aria-label={`Effort: ${effortLabels[reasoningEffort]}`}
+            className={`${popupTrigger} shrink-0`}
+          >
             {effortLabels[reasoningEffort]}
             <ChevronDown size={14} className="shrink-0 text-muted" aria-hidden="true" />
           </Menu.Trigger>
@@ -102,7 +105,7 @@ export function ComposerControls({
           aria-pressed={fast}
           title={fast ? 'Fast mode is on. This may cost more.' : 'Enable fast mode'}
           onClick={() => setFast(!fast)}
-          className="grid size-8 shrink-0 place-items-center rounded-full text-muted outline-none transition-[background-color,color,scale] hover:bg-glass-hover hover:text-ink focus-visible:outline-2 focus-visible:outline-accent active:scale-94 aria-pressed:bg-glass-press aria-pressed:text-ink motion-reduce:transition-none"
+          className="grid size-8 shrink-0 place-items-center rounded-control text-muted outline-none transition-[background-color,color,scale] hover:bg-glass-hover hover:text-ink focus-visible:outline-2 focus-visible:outline-accent active:scale-94 aria-pressed:bg-glass-press aria-pressed:text-ink motion-reduce:transition-none"
         >
           <Zap
             size={15}

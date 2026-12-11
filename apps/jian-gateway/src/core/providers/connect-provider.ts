@@ -23,6 +23,7 @@ export class ConnectProvider implements ConnectProviderUseCase {
       openrouter: 'OpenRouter',
       groq: 'Groq',
       xai: 'xAI',
+      replicate: 'Replicate',
       'openai-compatible': 'OpenAI-compatible server',
     } as const;
     return this.repository.connect({

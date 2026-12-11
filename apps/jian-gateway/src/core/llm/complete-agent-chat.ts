@@ -1,6 +1,6 @@
 import { type Agent, composeAgentInstructions } from '../agents/agent.js';
 import type { ReadAgentsUseCase } from '../agents/read-agents.js';
-import type { ProviderKind } from '../providers/provider.js';
+import type { ChatProviderKind as ProviderKind } from '../providers/provider.js';
 import type { CompleteChat } from './complete-chat.js';
 import type { ChatCompletion, ChatMessage, LlmEvent, LlmToolSpec } from './ports.js';
 

@@ -14,7 +14,7 @@ export function ContextRing({ used, limit }: { used?: number; limit?: number }) 
       <Popover.Trigger
         aria-label={`Context: ${full}% full on the last turn`}
         title="Conversation context"
-        className="grid size-8 shrink-0 place-items-center rounded-full text-muted outline-none transition-colors hover:bg-glass-hover hover:text-ink focus-visible:outline-2 focus-visible:outline-accent data-popup-open:bg-glass-press"
+        className="grid size-8 shrink-0 place-items-center rounded-control text-muted outline-none transition-colors hover:bg-glass-hover hover:text-ink focus-visible:outline-2 focus-visible:outline-accent data-popup-open:bg-glass-press"
       >
         <svg viewBox="0 0 18 18" aria-hidden="true" className="size-4.5 -rotate-90">
           <circle

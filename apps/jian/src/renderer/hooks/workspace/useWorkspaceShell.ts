@@ -15,7 +15,7 @@ export function useWorkspaceShell(active: boolean) {
   const lastAgent = useWorkspaceStore((state) => state.lastAgent);
   const preferred = place.kind === 'agent' ? place : place.kind === 'agents' ? lastAgent : null;
   const rememberedThread = useWorkspaceStore((state) =>
-    preferred
+    preferred && state.restoreLastConversation
       ? state.preferences[preferred.gatewayId]?.[preferred.agentId]?.lastConversationId
       : undefined,
   );
@@ -93,6 +93,13 @@ export function useWorkspaceShell(active: boolean) {
     },
     [gatewayId, agentId, go, place],
   );
+
+  useEffect(() => {
+    if (!active) return;
+    return window.jian?.onConversationNoticeClick?.(({ gatewayId, agentId, conversationId }) => {
+      openAgent(gatewayId, agentId, conversationId);
+    });
+  }, [active, openAgent]);
 
   useEffect(() => {
     if (!active) return;

@@ -1,4 +1,4 @@
-import type { ProviderKind } from '../providers/provider.js';
+import type { ChatProviderKind as ProviderKind } from '../providers/provider.js';
 import type { ModelSummary, ProviderModelGateway } from './ports.js';
 
 export class ListProviderModels {

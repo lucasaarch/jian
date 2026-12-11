@@ -1,3 +1,4 @@
+import type { GenerateImage, ImageTurnScope } from '../images/generate-image.js';
 import type { CompleteChat, CompleteChatCommand } from '../llm/complete-chat.js';
 import type { CheckpointSource, ContextCheckpoint } from '../llm/conversation-ports.js';
 import type {
@@ -78,6 +79,7 @@ export class AgentRuntime {
     private readonly skills?: SkillLibrary,
     private readonly mcpProgram?: McpProgramExecutor,
     private readonly webSearch?: Pick<WebSearch, 'forTenant'>,
+    private readonly generateImage?: Pick<GenerateImage, 'forTurn'>,
   ) {}
 
   async *run(
@@ -87,18 +89,21 @@ export class AgentRuntime {
     context?: RuntimeContext,
     reportUsage?: (usage: ChatUsage) => void,
     journal?: RunJournal,
+    imageScope?: ImageTurnScope,
   ): AsyncGenerator<LlmEvent, TurnResult> {
     const disabled = context?.limits.tools === false || command.tools?.length;
-    const [catalog, skills, webSearch] = disabled
+    const [catalog, skills, webSearch, generateImage] = disabled
       ? []
       : await Promise.all([
           this.toolCatalog?.forTenant(command.tenantId, command.abortSignal),
           this.skills && skillSession(this.skills, command.tenantId),
           this.webSearch?.forTenant(command.tenantId, command.abortSignal),
+          imageScope && this.generateImage?.forTurn(imageScope, command.abortSignal),
         ]);
     try {
       const tools = selectRuntimeTools(toolNames);
       if (webSearch) tools.set(webSearch.spec.name, webSearch);
+      if (generateImage) tools.set(generateImage.spec.name, generateImage);
       return yield* this.runTurn(
         command,
         tools,

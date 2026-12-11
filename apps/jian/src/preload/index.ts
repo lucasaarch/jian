@@ -3,10 +3,21 @@ import type {
   DesktopBridge,
   GatewayConnection,
   GatewayState,
+  NotificationTarget,
   TrackpadScrollPhase,
 } from '../shared/desktop';
 
 const bridge: DesktopBridge = {
+  appVersion: () => ipcRenderer.invoke('desktop:app-version'),
+  preferences: () => ipcRenderer.invoke('desktop:preferences'),
+  setPreference: (key, checked) => ipcRenderer.invoke('desktop:set-preference', key, checked),
+  showConversationNotice: (notice) => ipcRenderer.invoke('desktop:conversation-notice', notice),
+  onConversationNoticeClick: (listener) => {
+    const onClick = (_event: Electron.IpcRendererEvent, target: NotificationTarget) =>
+      listener(target);
+    ipcRenderer.on('desktop:conversation-notice-click', onClick);
+    return () => ipcRenderer.removeListener('desktop:conversation-notice-click', onClick);
+  },
   gatewayState: () => ipcRenderer.invoke('gateway:state'),
   onGatewayStateChange: (listener) => {
     const onStateChange = (_event: Electron.IpcRendererEvent, state: GatewayState) =>
@@ -17,6 +28,7 @@ const bridge: DesktopBridge = {
     };
   },
   restartGateway: () => ipcRenderer.invoke('gateway:restart'),
+  openLocalGatewayLogs: () => ipcRenderer.invoke('gateway:open-logs'),
   listGateways: () => ipcRenderer.invoke('gateways:list'),
   connectGateway: (input) => ipcRenderer.invoke('gateways:connect', input),
   disconnectGateway: (id) => ipcRenderer.invoke('gateways:disconnect', id),

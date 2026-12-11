@@ -37,6 +37,10 @@ function parseEvent(json: string): GatewayEvent {
       action: event.action,
       id: 'id' in event && typeof event.id === 'string' ? event.id : undefined,
       agentId: 'agentId' in event && typeof event.agentId === 'string' ? event.agentId : undefined,
+      ...('notice' in event &&
+      (event.notice === 'completed' || event.notice === 'waiting' || event.notice === 'failed')
+        ? { notice: event.notice }
+        : {}),
     };
   }
   throw new Error('The gateway returned an unsupported change event.');

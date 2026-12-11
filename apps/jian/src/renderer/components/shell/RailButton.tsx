@@ -25,7 +25,7 @@ export function RailButton({
         aria-keyshortcuts={shortcut}
         aria-current={current ? 'page' : undefined}
         onClick={onClick}
-        className="grid size-9 shrink-0 place-items-center rounded-xl text-muted transition-colors select-none hover:bg-glass-hover hover:text-ink focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent aria-[current=page]:bg-glass-press aria-[current=page]:text-ink"
+        className="grid size-9 shrink-0 place-items-center rounded-control text-muted transition-colors select-none hover:bg-glass-hover hover:text-ink focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent aria-[current=page]:bg-glass-press aria-[current=page]:text-ink"
       >
         <Icon size={18} strokeWidth={1.75} aria-hidden="true" />
       </button>

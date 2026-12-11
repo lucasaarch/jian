@@ -218,8 +218,15 @@ export async function expectGatewayEvents(
     expect((await patch({ archived: true }, south.token)).status).toBe(409);
     await writer.db.execute(sql`UPDATE runs SET status = 'waiting'
       WHERE tenant_id = ${south.tenantId} AND id = ${runId}`);
-    expect(await resources.next()).toEqual({ ...conversationEvent, action: 'updated' });
+    expect(await resources.next()).toEqual({
+      ...conversationEvent,
+      action: 'updated',
+      notice: 'waiting',
+    });
     expect(await list()).toMatchObject([{ id: conversationId, status: 'pending' }]);
+    await writer.db.execute(sql`UPDATE runs SET status = 'waiting'
+      WHERE tenant_id = ${south.tenantId} AND id = ${runId}`);
+    expect(await resources.next()).toEqual({ ...conversationEvent, action: 'updated' });
     await writer.db.execute(sql`UPDATE runs SET status = 'running'
       WHERE tenant_id = ${south.tenantId} AND id = ${runId}`);
     expect(await resources.next()).toEqual({ ...conversationEvent, action: 'updated' });
@@ -233,7 +240,11 @@ export async function expectGatewayEvents(
       output: 'Private response',
       usage: { inputTokens: 1, outputTokens: 1, totalTokens: 2, cachedInputTokens: 0, costUsd: 0 },
     });
-    expect(await resources.next()).toEqual({ ...conversationEvent, action: 'updated' });
+    expect(await resources.next()).toEqual({
+      ...conversationEvent,
+      action: 'updated',
+      notice: 'completed',
+    });
     expect(await resources.next()).toEqual({
       type: 'change',
       cursor: expect.any(String),

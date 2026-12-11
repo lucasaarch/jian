@@ -14,6 +14,7 @@ function providerName(provider: ProviderAccount['provider']): string {
     openrouter: 'OpenRouter',
     groq: 'Groq',
     xai: 'xAI',
+    replicate: 'Replicate',
     'openai-compatible': 'OpenAI-compatible server',
   };
   return names[provider];

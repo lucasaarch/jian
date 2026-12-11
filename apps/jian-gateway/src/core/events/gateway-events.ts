@@ -1,5 +1,6 @@
 export const gatewayEventResources = ['agents', 'providers', 'conversations', 'usage'] as const;
 export const gatewayEventActions = ['created', 'updated', 'deleted'] as const;
+export const gatewayRunNotices = ['completed', 'waiting', 'failed'] as const;
 
 export type GatewayChangeEvent = {
   type: 'change';
@@ -8,6 +9,7 @@ export type GatewayChangeEvent = {
   action: (typeof gatewayEventActions)[number];
   id?: string;
   agentId?: string;
+  notice?: (typeof gatewayRunNotices)[number];
 };
 
 export type GatewayEvent = GatewayChangeEvent | { type: 'ready' | 'reset'; cursor: string };

@@ -29,7 +29,7 @@ export function ConversationInspector(props: ConversationInspectorProps) {
       </ToolbarItem>
       <Inspector>
         <ToolbarItem placement="start">
-          <span className="truncate px-2 text-[13px] text-muted">Conversations</span>
+          <span className="truncate px-2 text-sm text-muted">Conversations</span>
         </ToolbarItem>
         <ToolbarItem placement="end">
           <ToolbarButton icon={Plus} label="New conversation" onClick={() => props.onOpen(null)} />

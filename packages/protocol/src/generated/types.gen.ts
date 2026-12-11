@@ -17,6 +17,7 @@ export type GatewayEvent = {
     action: 'created' | 'updated' | 'deleted';
     id?: string;
     agentId?: string;
+    notice?: 'completed' | 'waiting' | 'failed';
 };
 
 export type LlmStreamEvent = {
@@ -324,7 +325,7 @@ export type GetGatewayCatalogResponses = {
         providers: {
             items: Array<{
                 id: string;
-                provider: 'openai' | 'anthropic' | 'google' | 'openrouter' | 'groq' | 'xai' | 'openai-compatible';
+                provider: 'openai' | 'anthropic' | 'google' | 'openrouter' | 'groq' | 'xai' | 'openai-compatible' | 'replicate';
                 mode: 'api' | 'subscription';
                 label: string;
                 active: boolean;
@@ -371,6 +372,11 @@ export type GetGatewayDefaultsResponses = {
             modelId: string;
         } | null;
         webSearchProvider: 'tavily' | 'brave' | null;
+        imageGenerationModel: {
+            provider: 'openai' | 'google' | 'xai' | 'openrouter' | 'replicate';
+            accountId: string;
+            modelId: string;
+        } | null;
     };
 };
 
@@ -384,6 +390,11 @@ export type UpdateGatewayDefaultsData = {
             modelId: string;
         } | null;
         webSearchProvider?: 'tavily' | 'brave' | null;
+        imageGenerationModel?: {
+            provider: 'openai' | 'google' | 'xai' | 'openrouter' | 'replicate';
+            accountId: string;
+            modelId: string;
+        } | null;
     };
     path?: never;
     query?: never;
@@ -418,6 +429,11 @@ export type UpdateGatewayDefaultsResponses = {
             modelId: string;
         } | null;
         webSearchProvider: 'tavily' | 'brave' | null;
+        imageGenerationModel: {
+            provider: 'openai' | 'google' | 'xai' | 'openrouter' | 'replicate';
+            accountId: string;
+            modelId: string;
+        } | null;
     };
 };
 
@@ -535,7 +551,7 @@ export type GetCodexLoginResponses = {
         status: 'pending' | 'connected' | 'failed';
         account?: {
             id: string;
-            provider: 'openai' | 'anthropic' | 'google' | 'openrouter' | 'groq' | 'xai' | 'openai-compatible';
+            provider: 'openai' | 'anthropic' | 'google' | 'openrouter' | 'groq' | 'xai' | 'openai-compatible' | 'replicate';
             mode: 'api' | 'subscription';
             credentialKind: 'api-key' | 'subscription-token';
             label: string;
@@ -573,7 +589,7 @@ export type ListProvidersResponses = {
      */
     200: Array<{
         id: string;
-        provider: 'openai' | 'anthropic' | 'google' | 'openrouter' | 'groq' | 'xai' | 'openai-compatible';
+        provider: 'openai' | 'anthropic' | 'google' | 'openrouter' | 'groq' | 'xai' | 'openai-compatible' | 'replicate';
         mode: 'api' | 'subscription';
         credentialKind: 'api-key' | 'subscription-token';
         label: string;
@@ -587,7 +603,7 @@ export type ListProvidersResponse = ListProvidersResponses[keyof ListProvidersRe
 
 export type ConnectProviderData = {
     body: {
-        provider: 'openai' | 'anthropic' | 'google' | 'openrouter' | 'groq' | 'xai' | 'openai-compatible';
+        provider: 'openai' | 'anthropic' | 'google' | 'openrouter' | 'groq' | 'xai' | 'openai-compatible' | 'replicate';
         mode: 'api' | 'subscription';
         credential: string;
         label?: string;
@@ -621,7 +637,7 @@ export type ConnectProviderResponses = {
      */
     201: {
         id: string;
-        provider: 'openai' | 'anthropic' | 'google' | 'openrouter' | 'groq' | 'xai' | 'openai-compatible';
+        provider: 'openai' | 'anthropic' | 'google' | 'openrouter' | 'groq' | 'xai' | 'openai-compatible' | 'replicate';
         mode: 'api' | 'subscription';
         credentialKind: 'api-key' | 'subscription-token';
         label: string;
@@ -673,7 +689,7 @@ export type ReconnectProviderResponses = {
      */
     200: {
         id: string;
-        provider: 'openai' | 'anthropic' | 'google' | 'openrouter' | 'groq' | 'xai' | 'openai-compatible';
+        provider: 'openai' | 'anthropic' | 'google' | 'openrouter' | 'groq' | 'xai' | 'openai-compatible' | 'replicate';
         mode: 'api' | 'subscription';
         credentialKind: 'api-key' | 'subscription-token';
         label: string;
@@ -760,7 +776,7 @@ export type UpdateProviderResponses = {
      */
     200: {
         id: string;
-        provider: 'openai' | 'anthropic' | 'google' | 'openrouter' | 'groq' | 'xai' | 'openai-compatible';
+        provider: 'openai' | 'anthropic' | 'google' | 'openrouter' | 'groq' | 'xai' | 'openai-compatible' | 'replicate';
         mode: 'api' | 'subscription';
         credentialKind: 'api-key' | 'subscription-token';
         label: string;
@@ -804,7 +820,7 @@ export type ActivateProviderResponses = {
      */
     200: {
         id: string;
-        provider: 'openai' | 'anthropic' | 'google' | 'openrouter' | 'groq' | 'xai' | 'openai-compatible';
+        provider: 'openai' | 'anthropic' | 'google' | 'openrouter' | 'groq' | 'xai' | 'openai-compatible' | 'replicate';
         mode: 'api' | 'subscription';
         credentialKind: 'api-key' | 'subscription-token';
         label: string;
@@ -1900,3 +1916,95 @@ export type DisconnectWebSearchResponses = {
 };
 
 export type DisconnectWebSearchResponse = DisconnectWebSearchResponses[keyof DisconnectWebSearchResponses];
+
+export type ListImageModelsData = {
+    body?: never;
+    path?: never;
+    query: {
+        provider: 'openai' | 'google' | 'xai' | 'openrouter' | 'replicate';
+        accountId: string;
+    };
+    url: '/v1/llm/image-models';
+};
+
+export type ListImageModelsErrors = {
+    /**
+     * Default Response
+     */
+    400: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    401: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    409: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    502: {
+        error: string;
+    };
+};
+
+export type ListImageModelsError = ListImageModelsErrors[keyof ListImageModelsErrors];
+
+export type ListImageModelsResponses = {
+    /**
+     * Default Response
+     */
+    200: Array<{
+        id: string;
+        label: string;
+    }>;
+};
+
+export type ListImageModelsResponse = ListImageModelsResponses[keyof ListImageModelsResponses];
+
+export type GetGeneratedImageData = {
+    body?: never;
+    path: {
+        id: string;
+    };
+    query?: never;
+    url: '/v1/media/images/{id}';
+};
+
+export type GetGeneratedImageErrors = {
+    /**
+     * Default Response
+     */
+    400: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    401: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    404: {
+        error: string;
+    };
+};
+
+export type GetGeneratedImageError = GetGeneratedImageErrors[keyof GetGeneratedImageErrors];
+
+export type GetGeneratedImageResponses = {
+    /**
+     * Default Response
+     */
+    200: Blob | File;
+};
+
+export type GetGeneratedImageResponse = GetGeneratedImageResponses[keyof GetGeneratedImageResponses];

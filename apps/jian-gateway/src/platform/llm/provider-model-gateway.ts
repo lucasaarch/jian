@@ -4,6 +4,8 @@ import { createOpenAI } from '@ai-sdk/openai';
 import { createOpenAICompatible } from '@ai-sdk/openai-compatible';
 import { jsonSchema, type ModelMessage, streamText, tool } from 'ai';
 import { and, eq, isNull } from 'drizzle-orm';
+import type { ImageGenerationGateway } from '../../core/images/generate-image.js';
+import type { ImageProvider } from '../../core/images/image-models.js';
 import {
   type ChatCompletion,
   type ChatMessage,
@@ -18,11 +20,12 @@ import {
   type ProviderModelGateway,
   type RuntimeModelLimits,
 } from '../../core/llm/ports.js';
-import type { ProviderKind } from '../../core/providers/provider.js';
+import type { ChatProviderKind, ProviderKind } from '../../core/providers/provider.js';
 import { DEFAULT_OUTPUT_TOKENS } from '../../core/runtime/context-budget.js';
 import type { JianDatabase } from '../database/postgres-database.js';
 import { gatewaySecrets, providers } from '../database/schema.js';
 import { boundedFetch } from '../http-client/bounded-fetch.js';
+import { generateProviderImage, listImageModels } from '../images/provider-images.js';
 import type { CipherEnvelope, MasterKeyring } from '../security/master-keyring.js';
 import { createCodexModel, listCodexModels } from './codex-model.js';
 import { ModelMetadata } from './model-metadata.js';
@@ -69,7 +72,7 @@ const claudeSubscriptionFetch: typeof fetch = async (input, init) => {
   }
   return boundedFetch(input, { ...init, headers, ...(body !== undefined ? { body } : {}) });
 };
-const API_BASES: Record<Exclude<ProviderKind, 'openai-compatible'>, string> = {
+const API_BASES: Record<Exclude<ProviderKind, 'openai-compatible' | 'replicate'>, string> = {
   openai: 'https://api.openai.com/v1',
   anthropic: 'https://api.anthropic.com/v1',
   google: 'https://generativelanguage.googleapis.com/v1beta',
@@ -319,7 +322,7 @@ export class ProviderModelGatewayAdapter implements ProviderModelGateway {
 
   async complete(input: {
     tenantId: string;
-    provider: ProviderKind;
+    provider: ChatProviderKind;
     accountId?: string;
     modelId: string;
     messages: ChatMessage[];
@@ -402,11 +405,39 @@ export class ProviderModelGatewayAdapter implements ProviderModelGateway {
     };
   }
 
+  private async imageCredential(tenantId: string, provider: ImageProvider, accountId: string) {
+    const account = await this.connection(tenantId, provider, accountId);
+    if (account.mode !== 'api') {
+      throw new ProviderAccountSelectionError('Image generation requires an API account.');
+    }
+    return account.credential;
+  }
+
+  async generate({
+    tenantId,
+    selection,
+    prompt,
+    signal,
+  }: Parameters<ImageGenerationGateway['generate']>[0]) {
+    const credential = await this.imageCredential(
+      tenantId,
+      selection.provider,
+      selection.accountId,
+    );
+    return generateProviderImage(selection, credential, prompt, signal);
+  }
+
+  async listImageModels(tenantId: string, provider: ImageProvider, accountId: string) {
+    return listImageModels(provider, await this.imageCredential(tenantId, provider, accountId));
+  }
+
   async listModels(
     tenantId: string,
     kind: ProviderKind,
     accountId?: string,
   ): Promise<ModelSummary[]> {
+    if (kind === 'replicate')
+      throw new ProviderAccountSelectionError('Replicate is available for image generation only.');
     const connection = await this.connection(tenantId, kind, accountId);
     const cacheKey = `${tenantId}:${connection.id}`;
     const cached = this.modelCache.get(cacheKey);
@@ -703,6 +734,10 @@ export class ProviderModelGatewayAdapter implements ProviderModelGateway {
 
   private model(connection: ConnectedProvider, modelId: string, credential: string) {
     switch (connection.kind) {
+      case 'replicate':
+        throw new ProviderAccountSelectionError(
+          'Replicate is available for image generation only.',
+        );
       case 'openai':
         return connection.mode === 'subscription'
           ? createCodexModel(credential, modelId)

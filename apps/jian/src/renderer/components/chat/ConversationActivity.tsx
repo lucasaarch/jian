@@ -1,7 +1,8 @@
-import { ChevronDown, Globe, LoaderCircle, Search, Wrench } from 'lucide-react';
+import { ChevronDown, Globe, ImageIcon, LoaderCircle, Search, Wrench } from 'lucide-react';
 import { useState } from 'react';
 import {
   activitySources,
+  imageGenerationError,
   isWebSearch,
   type ToolActivity,
   toolCaption,
@@ -60,6 +61,7 @@ export function ConversationActivity({
     const last = groups.at(-1);
     if (
       last &&
+      call.name !== 'generate_image' &&
       (last[0]?.name === call.name || (isWebSearch(last[0]?.name ?? '') && isWebSearch(call.name)))
     ) {
       last.push(call);
@@ -93,6 +95,8 @@ function ActivityGroup({
   const pending = live ? calls.findLast(({ result }) => !result) : undefined;
   const finished = calls.filter(({ result }) => result);
   const Icon = web ? Search : Wrench;
+  const first = calls[0];
+  if (calls.length === 1 && first && !pending) return <ActivityCall call={first} showIcon />;
 
   return (
     <div className="grid w-full min-w-0 gap-1">
@@ -116,7 +120,9 @@ function ActivityGroup({
           {calls
             .filter(({ result }) => result || !live)
             .map((call) => (
-              <ActivityCall key={call.id} call={call} />
+              <li key={call.id} className="min-w-0">
+                <ActivityCall call={call} />
+              </li>
             ))}
         </ul>
       ) : null}
@@ -140,32 +146,61 @@ function ActivityGroup({
   );
 }
 
-function ActivityCall({ call }: { call: ToolActivity }) {
+function ActivityCall({ call, showIcon = false }: { call: ToolActivity; showIcon?: boolean }) {
   const [open, setOpen] = useState(false);
   const result = call.result;
   const { complete } = toolCaption(call.name);
+  const image = call.name === 'generate_image';
+  const error = image ? imageGenerationError(call) : undefined;
+  const hasDetails = image ? Boolean(call.imagePrompt || error) : Boolean(result);
+  const Icon = image ? ImageIcon : isWebSearch(call.name) ? Search : Wrench;
+  let label = complete;
+  if (!result) label = image ? 'Image generation interrupted' : 'Interrupted';
+  else if (result.failed) label = image ? 'Image generation failed' : `${complete} · failed`;
+  else if (image && !call.imageId) label = 'Generated image unavailable';
+  const row =
+    'flex min-w-0 max-w-full justify-self-start items-center gap-1.5 rounded-md px-1 py-0.5 text-left';
+  const heading = (
+    <>
+      {showIcon ? <Icon size={14} aria-hidden="true" className="shrink-0" /> : null}
+      <span className="truncate" title={call.query}>
+        {label}
+        {call.query ? ` for ${call.query}` : ''}
+      </span>
+    </>
+  );
 
   return (
-    <li className="grid min-w-0 gap-1">
-      <button
-        type="button"
-        aria-expanded={open}
-        disabled={!result}
-        onClick={() => setOpen(!open)}
-        className="flex min-w-0 max-w-full justify-self-start items-center gap-1.5 rounded-md px-1 py-0.5 text-left enabled:hover:bg-glass-hover enabled:hover:text-ink focus-visible:outline-2 focus-visible:outline-accent"
-      >
-        <span className="truncate" title={call.query}>
-          {!result ? 'Interrupted' : result.failed ? 'Tool failed' : complete}
-          {call.query ? ` for ${call.query}` : ''}
-        </span>
-        {result ? (
+    <div className="grid w-full min-w-0 gap-1">
+      {hasDetails ? (
+        <button
+          type="button"
+          aria-expanded={open}
+          onClick={() => setOpen(!open)}
+          className={`${row} hover:bg-glass-hover hover:text-ink focus-visible:outline-2 focus-visible:outline-accent`}
+        >
+          {heading}
           <ChevronDown size={12} className={open ? 'rotate-180' : ''} aria-hidden="true" />
-        ) : null}
-      </button>
-      {open && result ? (
-        <ActivityResult output={result.output} web={isWebSearch(call.name)} />
+        </button>
+      ) : (
+        <p className={row}>{heading}</p>
+      )}
+      {open ? (
+        image ? (
+          <div className="ml-2 grid gap-1 border-l border-glass-edge pl-3 motion-safe:animate-[preview-in_140ms_ease-out_both]">
+            {call.imagePrompt ? (
+              <dl className="grid gap-0.5">
+                <dt className="text-xs font-medium">Prompt</dt>
+                <dd className="whitespace-pre-wrap wrap-anywhere">{call.imagePrompt}</dd>
+              </dl>
+            ) : null}
+            {error ? <p className="wrap-anywhere">{error}</p> : null}
+          </div>
+        ) : result ? (
+          <ActivityResult output={result.output} web={isWebSearch(call.name)} />
+        ) : null
       ) : null}
-    </li>
+    </div>
   );
 }
 

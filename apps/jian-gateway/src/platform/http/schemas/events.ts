@@ -1,5 +1,9 @@
 import { z } from 'zod';
-import { gatewayEventActions, gatewayEventResources } from '../../../core/events/gateway-events.js';
+import {
+  gatewayEventActions,
+  gatewayEventResources,
+  gatewayRunNotices,
+} from '../../../core/events/gateway-events.js';
 
 const cursor = z.string().regex(/^(0|[1-9][0-9]*)$/);
 
@@ -13,5 +17,6 @@ export const gatewayEventSchema = z.discriminatedUnion('type', [
     action: z.enum(gatewayEventActions),
     id: z.uuid().optional(),
     agentId: z.uuid().optional(),
+    notice: z.enum(gatewayRunNotices).optional(),
   }),
 ]);
