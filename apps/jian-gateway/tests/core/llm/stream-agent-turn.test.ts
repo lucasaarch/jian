@@ -13,7 +13,6 @@ import { AgentRuntime } from '../../../src/core/runtime/agent-runtime.js';
 const agent: Agent = {
   id: 'agent-1',
   name: 'Ada',
-  description: 'Builds software',
   role: 'developer',
   instructions: 'Keep changes small.',
   avatar: null,

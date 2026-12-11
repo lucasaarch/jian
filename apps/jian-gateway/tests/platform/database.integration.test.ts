@@ -7,6 +7,7 @@ import { eq, sql } from 'drizzle-orm';
 import { Client } from 'pg';
 import { afterAll, describe, expect, it } from 'vitest';
 import { CreateAgent } from '../../src/core/agents/create-agent.js';
+import { UpdateAgent } from '../../src/core/agents/update-agent.js';
 import { EnsureLocalTenant } from '../../src/core/tenancy/ensure-local-tenant.js';
 import { ProvisionTenant } from '../../src/core/tenancy/provision-tenant.js';
 import { ResolveTenant } from '../../src/core/tenancy/resolve-tenant.js';
@@ -96,13 +97,11 @@ async function expectBotAvatarConstraint(database: PostgresDatabase): Promise<vo
 
 async function expectAgentCreationFields(database: PostgresDatabase): Promise<void> {
   const config = integrationConfig();
-  const createAgent = new CreateAgent({
-    agentRepository: new PostgresAgentRepository({ database }),
-    logger: new JianLogger({ config }),
-  });
+  const agentRepository = new PostgresAgentRepository({ database });
+  const logger = new JianLogger({ config });
+  const createAgent = new CreateAgent({ agentRepository, logger });
   const created = await createAgent.execute({
     name: 'Ada',
-    description: 'Builds software',
     role: 'developer',
     instructions: '',
     avatar: 'bot:shape=orb&color=pearl',
@@ -113,7 +112,6 @@ async function expectAgentCreationFields(database: PostgresDatabase): Promise<vo
     SELECT
       tenant_id,
       name,
-      description,
       role,
       instructions,
       avatar,
@@ -127,16 +125,25 @@ async function expectAgentCreationFields(database: PostgresDatabase): Promise<vo
   expect(result.rows[0]).toEqual({
     tenant_id: 'local',
     name: 'Ada',
-    description: 'Builds software',
     role: 'developer',
     instructions: '',
     avatar: 'bot:shape=orb&color=pearl',
     has_revision: true,
   });
+  const updateAgent = new UpdateAgent({ agentRepository, logger });
+  await updateAgent.execute({
+    id: created.id,
+    tenantId: 'local',
+    changes: { role: 'research-partner' },
+  });
+  expect(await agentRepository.find('local', created.id)).toMatchObject({
+    name: 'Ada',
+    role: 'research-partner',
+    instructions: '',
+  });
   await expect(
     createAgent.execute({
       name: 'NoImageAvatars',
-      description: '',
       role: null,
       instructions: '',
       avatar: 'https://example.test/avatar.png',
@@ -193,7 +200,6 @@ async function expectTenantProvisioning(database: PostgresDatabase): Promise<voi
   await database.db.insert(tenants).values({ id: existingTenant });
   const existingAgent = await agents.create(existingTenant, {
     name: 'Ada',
-    description: '',
     role: 'developer',
     instructions: '',
     avatar: null,

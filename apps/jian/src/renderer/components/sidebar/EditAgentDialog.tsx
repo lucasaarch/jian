@@ -1,13 +1,12 @@
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { useId, useState } from 'react';
+import { agentRoles } from '../../lib/agents/roles';
 import { agentQuery, updateAgentMutation } from '../../queries/agents';
 import { Button } from '../ui/Button';
+import { fieldClassName } from '../ui/fieldStyle';
 import { InputField } from '../ui/InputField';
 import { Overlay, OverlayActions } from '../ui/Overlay';
 import type { AgentDialogProps } from './AgentActionDialog';
-
-const textAreaClass =
-  'w-full resize-y rounded-xl border border-glass-edge bg-glass-hover px-3.5 py-2.5 text-sm text-ink outline-none focus:border-ink/25 focus:bg-glass-press disabled:opacity-50';
 
 export function EditAgentDialog({ agent, open, onClose, onExitComplete }: AgentDialogProps) {
   const details = useQuery({ ...agentQuery(agent.gatewayId, agent.id), enabled: open });
@@ -38,10 +37,10 @@ export function EditAgentDialog({ agent, open, onClose, onExitComplete }: AgentD
               event.preventDefault();
               if (!open || !validName || update.isPending) return;
               const form = new FormData(event.currentTarget);
-              const description = String(form.get('description') ?? '').trim() || null;
+              const role = agentRoles.find(({ id }) => id === form.get('role'))?.id ?? null;
               const instructions = String(form.get('instructions') ?? '').trim() || null;
               update.mutate(
-                { id: agent.id, changes: { name: nextName, description, instructions } },
+                { id: agent.id, changes: { name: nextName, role, instructions } },
                 { onSuccess: onClose },
               );
             }}
@@ -57,18 +56,20 @@ export function EditAgentDialog({ agent, open, onClose, onExitComplete }: AgentD
               onChange={(event) => setName(event.target.value)}
             />
             <label className="grid gap-1.5 text-[13px] font-medium">
-              Description
-              <textarea
-                name="description"
-                defaultValue={details.data.description ?? ''}
-                maxLength={500}
-                rows={2}
+              Role
+              <select
+                name="role"
+                defaultValue={details.data.role ?? ''}
                 disabled={update.isPending}
-                className={textAreaClass}
-              />
-              <small className="text-xs font-normal text-muted">
-                A short summary shown at the start of a chat and shared with the agent as context.
-              </small>
+                className={`h-10 ${fieldClassName}`}
+              >
+                <option value="">No role</option>
+                {agentRoles.map(({ id, name }) => (
+                  <option key={id} value={id}>
+                    {name}
+                  </option>
+                ))}
+              </select>
             </label>
             <label className="grid gap-1.5 text-[13px] font-medium">
               Instructions
@@ -78,7 +79,7 @@ export function EditAgentDialog({ agent, open, onClose, onExitComplete }: AgentD
                 maxLength={20_000}
                 rows={6}
                 disabled={update.isPending}
-                className={textAreaClass}
+                className={`resize-y py-2.5 ${fieldClassName}`}
               />
             </label>
             {update.error ? (

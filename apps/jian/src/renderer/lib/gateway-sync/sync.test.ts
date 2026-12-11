@@ -19,7 +19,6 @@ function agent(name: string): ListAgentsResponse[number] {
   return {
     id: 'same-agent',
     name,
-    description: '',
     role: 'developer',
     instructions: 'Large instructions stay out of the catalog snapshot.',
     avatar: null,

@@ -1,9 +1,6 @@
 import type { CreateAgentData } from '@jian/protocol';
 
-/**
- * What an agent can be made to be. What each is told is the gateway's and is not seen or changed
- * here: the role is chosen when the agent is made, and what is asked of it later goes over it.
- */
+/** The gateway applies the selected role’s defaults alongside the agent’s instructions. */
 export const agentRoles = [
   {
     id: 'personal-assistant',

@@ -5,7 +5,7 @@ import type { GatewayConnection } from '../../../shared/desktop';
 import { agentsQuery } from '../../queries/agents';
 import { type GatewaySyncState, useGatewaysStore } from '../../stores/gatewaysStore';
 
-type AgentRow = Pick<ListAgentsResponse[number], 'id' | 'name' | 'avatar' | 'description'>;
+type AgentRow = Pick<ListAgentsResponse[number], 'id' | 'name' | 'avatar' | 'role'>;
 
 export interface WorkspaceAgent extends AgentRow {
   gatewayId: string;
@@ -24,7 +24,7 @@ export interface WorkspaceGateway {
 function visibleAgents(records: ListAgentsResponse): AgentRow[] {
   return records
     .filter(({ archived }) => !archived)
-    .map(({ id, name, avatar, description }) => ({ id, name, avatar, description }));
+    .map(({ id, name, avatar, role }) => ({ id, name, avatar, role }));
 }
 
 export function useWorkspaceAgents() {

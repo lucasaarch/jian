@@ -23,7 +23,6 @@ describe('POST /v1/agents', () => {
     expect(await response.json()).toEqual({
       id: '2d4ab9e6-ade9-4d67-a03c-08a270f71072',
       name: 'Ada',
-      description: '',
       role: 'developer',
       instructions: '',
       avatar: 'bot:shape=orb&color=pearl',

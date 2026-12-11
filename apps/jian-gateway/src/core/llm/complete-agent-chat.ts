@@ -17,11 +17,7 @@ export interface CompleteAgentChatCommand {
 }
 
 export function agentBehavior(agent: Agent): string {
-  return [
-    `You are ${agent.name}.`,
-    agent.description,
-    composeAgentInstructions(agent.role, agent.instructions),
-  ]
+  return [`You are ${agent.name}.`, composeAgentInstructions(agent.role, agent.instructions)]
     .filter(Boolean)
     .join('\n\n');
 }

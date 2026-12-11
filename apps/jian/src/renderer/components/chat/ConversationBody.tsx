@@ -1,6 +1,7 @@
 import type { GetAgentResponse } from '@jian/protocol';
 import { motion, useReducedMotion } from 'motion/react';
 import type { Ref } from 'react';
+import { agentRoles } from '../../lib/agents/roles';
 import { SETTLE_EASE } from '../../lib/animation/easing';
 import type { ConversationMessage } from '../../lib/chat/messages';
 import { AgentHero } from '../avatar/AgentHero';
@@ -16,7 +17,7 @@ export function ConversationBody({
   setScroller,
   setContent,
 }: {
-  agent: Pick<GetAgentResponse, 'name' | 'avatar' | 'description'>;
+  agent: Pick<GetAgentResponse, 'name' | 'avatar' | 'role'>;
   loading: boolean;
   messages: ConversationMessage[];
   historyError: Error | null;
@@ -26,6 +27,7 @@ export function ConversationBody({
   setContent: Ref<HTMLDivElement>;
 }) {
   const still = useReducedMotion();
+  const roleName = agentRoles.find(({ id }) => id === agent.role)?.name;
   const empty = messages.length === 0;
   return loading ? (
     <ConversationSkeleton />
@@ -33,14 +35,14 @@ export function ConversationBody({
     <div className="grid min-h-0 flex-1 place-items-center overflow-y-auto overscroll-none px-5 py-6">
       <div className="grid w-full justify-items-center gap-4 text-center">
         <AgentHero agent={agent} faceClassName="size-32 text-5xl font-semibold" />
-        {agent.description ? (
+        {roleName ? (
           <motion.p
             className="max-w-md text-sm leading-relaxed text-muted select-none"
             initial={still ? false : { opacity: 0, y: 10 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ duration: 0.7, ease: SETTLE_EASE }}
           >
-            {agent.description}
+            {roleName}
           </motion.p>
         ) : null}
         {historyError ? (
@@ -69,7 +71,7 @@ export function ConversationBody({
           {messages.map(({ id, role, text }) => (
             <p
               key={id}
-              className={`min-w-0 text-[15px] leading-relaxed whitespace-pre-wrap [overflow-wrap:anywhere] ${role === 'user' ? 'max-w-[85%] justify-self-end rounded-3xl bg-glass-press px-4 py-2' : ''}`}
+              className={`min-w-0 text-[15px] leading-relaxed whitespace-pre-wrap wrap-anywhere ${role === 'user' ? 'max-w-[85%] justify-self-end rounded-3xl bg-glass-press px-4 py-2' : ''}`}
             >
               {text}
             </p>

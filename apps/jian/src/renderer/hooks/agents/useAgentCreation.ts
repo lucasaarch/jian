@@ -65,7 +65,6 @@ export function useAgentCreation({
       try {
         const agent = await create.mutateAsync({
           name: draft.name.trim(),
-          description: role.summary,
           role: role.id,
           instructions: null,
           avatar: draft.avatar,

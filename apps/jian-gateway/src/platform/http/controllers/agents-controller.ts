@@ -10,7 +10,6 @@ import { httpError, tenantRouteErrorResponses } from '../schemas/common.js';
 
 const createAgentBody = z.object({
   name: z.string().max(80),
-  description: z.string().max(500).nullable().optional(),
   role: z.enum(agentRoles).nullable().optional(),
   instructions: z.string().max(20_000).nullable().optional(),
   avatar: z.string().max(100_000).nullable().optional(),
@@ -20,7 +19,6 @@ const agentParams = z.object({ id: z.uuid() });
 const agentResponse = z.object({
   id: z.uuid(),
   name: z.string(),
-  description: z.string(),
   role: z.enum(agentRoles).nullable(),
   instructions: z.string(),
   avatar: z.string().nullable(),
@@ -121,9 +119,6 @@ export class AgentsController implements HttpController {
         try {
           const changes: Partial<NewAgent> = {
             ...(request.body.name !== undefined ? { name: request.body.name } : {}),
-            ...(request.body.description !== undefined
-              ? { description: request.body.description ?? '' }
-              : {}),
             ...(request.body.role !== undefined ? { role: request.body.role } : {}),
             ...(request.body.instructions !== undefined
               ? { instructions: request.body.instructions ?? '' }
@@ -189,7 +184,6 @@ export class AgentsController implements HttpController {
         try {
           const command: CreateAgentCommand = {
             ...request.body,
-            description: request.body.description ?? '',
             role: request.body.role ?? null,
             instructions: request.body.instructions ?? '',
             avatar: request.body.avatar ?? null,

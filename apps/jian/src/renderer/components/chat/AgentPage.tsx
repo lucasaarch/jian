@@ -13,7 +13,7 @@ export function AgentPage({
   onOpenConversation,
 }: {
   gatewayId: string;
-  agent: Pick<GetAgentResponse, 'id' | 'name' | 'avatar' | 'description'>;
+  agent: Pick<GetAgentResponse, 'id' | 'name' | 'avatar' | 'role'>;
   conversationId: string | null;
   onOpenConversation: (conversationId: string) => void;
 }) {

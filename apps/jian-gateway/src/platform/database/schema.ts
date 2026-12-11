@@ -124,7 +124,6 @@ export const agents = pgTable(
     id: uuid('id').primaryKey(),
     tenantId: tenantIdColumn(),
     name: text('name').notNull(),
-    description: text('description').notNull().default(''),
     role: text('role'),
     instructions: text('instructions').notNull(),
     // A serialized 3D bot avatar (`bot:shape=…`), never an image URL or data URL.

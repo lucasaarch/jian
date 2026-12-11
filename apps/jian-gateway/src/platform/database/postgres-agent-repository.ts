@@ -16,7 +16,6 @@ export class PostgresAgentRepository implements AgentRepository {
     return {
       id: row.id,
       name: row.name,
-      description: row.description,
       role: row.role as AgentRole | null,
       instructions: row.instructions,
       avatar: row.avatar,
@@ -64,7 +63,6 @@ export class PostgresAgentRepository implements AgentRepository {
         .update(agents)
         .set({
           name: input.name,
-          description: input.description,
           role: input.role,
           instructions: input.instructions,
           avatar: input.avatar,
@@ -81,7 +79,6 @@ export class PostgresAgentRepository implements AgentRepository {
         version: row.version,
         document: {
           name: row.name,
-          description: row.description,
           role: row.role,
           instructions: row.instructions,
           avatar: row.avatar,
@@ -117,7 +114,6 @@ export async function insertAgent(
       id: randomUUID(),
       tenantId,
       name: input.name,
-      description: input.description,
       role: input.role,
       instructions: input.instructions,
       avatar: input.avatar,
@@ -136,7 +132,6 @@ export async function insertAgent(
     version: agent.version,
     document: {
       name: agent.name,
-      description: agent.description,
       role: agent.role,
       instructions: agent.instructions,
       avatar: agent.avatar,
