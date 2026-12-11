@@ -1,12 +1,12 @@
 import { Menu } from '@base-ui/react/menu';
 import { EllipsisVertical } from 'lucide-react';
 import { type MouseEvent, type ReactNode, useId, useState } from 'react';
-import { ToolbarButton } from '../ui/ToolbarButton';
+import { ToolbarButton } from './ToolbarButton';
 
-export const sidebarMenuItem =
+export const rowMenuItem =
   'flex h-8 cursor-pointer items-center gap-2.5 rounded-lg px-2.5 outline-none select-none data-highlighted:bg-glass-press data-disabled:cursor-default data-disabled:opacity-45';
 
-export function SidebarRowMenu({
+export function RowContextMenu({
   label,
   tooltip,
   selected,
@@ -17,7 +17,7 @@ export function SidebarRowMenu({
 }: {
   label: string;
   tooltip: string;
-  selected: boolean;
+  selected?: boolean;
   compact?: boolean;
   className: string;
   items: ReactNode;

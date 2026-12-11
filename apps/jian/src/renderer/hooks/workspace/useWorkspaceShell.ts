@@ -120,7 +120,6 @@ export function useWorkspaceShell(active: boolean) {
         conversationId: conversationId ?? undefined,
       }
     : place;
-  const title = place.kind === 'settings' ? 'Settings' : '';
 
   return {
     navigation,
@@ -132,7 +131,6 @@ export function useWorkspaceShell(active: boolean) {
     writableGateways,
     agentsPending: restoring || gateways.some(({ pending }) => pending),
     view: workspacePlaceKey(resolvedPlace),
-    title,
     agentList: {
       gateways,
       selected,

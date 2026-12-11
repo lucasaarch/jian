@@ -2,14 +2,14 @@ import { Menu } from '@base-ui/react/menu';
 import type { ListConversationsResponse } from '@jian/protocol';
 import { useMutation } from '@tanstack/react-query';
 import { Archive, ArchiveRestore, Pencil, Pin, PinOff, Trash2 } from 'lucide-react';
-import { useState } from 'react';
+import { useOverlaySelection } from '../../hooks/useOverlaySelection';
 import { conversationAge, conversationDate } from '../../lib/workspace/conversation-date';
 import { updateConversationMutation } from '../../queries/conversations';
 import { useIsTurnActive } from '../../stores/turnActivityStore';
+import { RowContextMenu, rowMenuItem } from '../ui/RowContextMenu';
 import { ToolbarButton } from '../ui/ToolbarButton';
 import { ConversationDialog } from './ConversationDialog';
 import { SidebarItem } from './SidebarItem';
-import { SidebarRowMenu, sidebarMenuItem } from './SidebarRowMenu';
 
 const states = {
   idle: { label: 'Idle', color: 'bg-muted' },
@@ -41,7 +41,7 @@ export function ConversationRow({
   onTogglePin: () => void;
   onOpen: () => void;
 }) {
-  const [action, setAction] = useState<{ kind: 'rename' | 'delete'; open: boolean }>();
+  const dialog = useOverlaySelection<'rename' | 'delete'>();
   const update = useMutation(updateConversationMutation(gatewayId, agentId, thread.id));
   const localActivity = useIsTurnActive(gatewayId, agentId, thread.id);
   const status =
@@ -61,7 +61,7 @@ export function ConversationRow({
 
   return (
     <div className="min-w-0">
-      <SidebarRowMenu
+      <RowContextMenu
         label={`Actions for ${title}`}
         tooltip="Conversation actions"
         selected={current}
@@ -69,17 +69,14 @@ export function ConversationRow({
         className="group/thread relative min-w-0 rounded-lg transition-colors hover:bg-thread-hover data-selected:bg-thread-active"
         items={
           <>
-            <Menu.Item
-              className={sidebarMenuItem}
-              onClick={() => setAction({ kind: 'rename', open: true })}
-            >
+            <Menu.Item className={rowMenuItem} onClick={() => dialog.show('rename')}>
               <Pencil size={15} aria-hidden="true" /> Rename…
             </Menu.Item>
-            <Menu.Item className={sidebarMenuItem} onClick={onTogglePin}>
+            <Menu.Item className={rowMenuItem} onClick={onTogglePin}>
               <PinIcon size={15} aria-hidden="true" /> {pinLabel}
             </Menu.Item>
             <Menu.Item
-              className={sidebarMenuItem}
+              className={rowMenuItem}
               disabled={update.isPending || (busy && !thread.archived)}
               onClick={() => update.mutate({ archived: !thread.archived })}
             >
@@ -87,9 +84,9 @@ export function ConversationRow({
             </Menu.Item>
             <Menu.Separator className="my-1 border-t border-glass-edge" />
             <Menu.Item
-              className={`${sidebarMenuItem} text-bad-ink`}
+              className={`${rowMenuItem} text-bad-ink`}
               disabled={busy}
-              onClick={() => setAction({ kind: 'delete', open: true })}
+              onClick={() => dialog.show('delete')}
             >
               <Trash2 size={15} aria-hidden="true" /> Delete…
             </Menu.Item>
@@ -142,22 +139,22 @@ export function ConversationRow({
             </span>
           </div>
         )}
-      </SidebarRowMenu>
+      </RowContextMenu>
       {update.error ? (
         <p role="alert" className="px-2 py-1 text-xs text-bad">
           {update.error.message}
         </p>
       ) : null}
-      {action ? (
+      {dialog.selection ? (
         <ConversationDialog
-          kind={action.kind}
+          kind={dialog.selection}
           title={title}
           gatewayId={gatewayId}
           agentId={agentId}
           conversationId={thread.id}
-          open={action.open}
-          close={() => setAction({ ...action, open: false })}
-          onExitComplete={() => setAction(undefined)}
+          open={dialog.open}
+          close={dialog.close}
+          onExitComplete={dialog.onExitComplete}
         />
       ) : null}
     </div>

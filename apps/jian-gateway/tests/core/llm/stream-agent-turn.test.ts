@@ -71,6 +71,11 @@ describe('StreamAgentTurn', () => {
       failTurn,
     };
     const useCase = new StreamAgentTurn({
+      gatewayDefaults: {
+        async conversationModel() {
+          throw new Error('No model default configured for this fixture.');
+        },
+      },
       generateConversationTitle: { saveInitial: async () => {} },
       readAgents,
       completeChat,
@@ -161,6 +166,11 @@ describe('StreamAgentTurn', () => {
     };
     const completeChat = new CompleteChat({ providerModelGateway: provider });
     const useCase = new StreamAgentTurn({
+      gatewayDefaults: {
+        async conversationModel() {
+          throw new Error('No model default configured for this fixture.');
+        },
+      },
       generateConversationTitle: { saveInitial: async () => {} },
       readAgents: { find: vi.fn().mockResolvedValue(agent), list: vi.fn() },
       completeChat,
@@ -212,6 +222,11 @@ describe('StreamAgentTurn', () => {
       failTurn,
     };
     const useCase = new StreamAgentTurn({
+      gatewayDefaults: {
+        async conversationModel() {
+          throw new Error('No model default configured for this fixture.');
+        },
+      },
       generateConversationTitle: { saveInitial: async () => {} },
       readAgents,
       completeChat,

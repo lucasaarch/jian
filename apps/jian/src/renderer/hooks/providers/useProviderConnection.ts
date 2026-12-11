@@ -1,32 +1,38 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { useCallback, useState } from 'react';
-import type { ProviderChoice } from '../../lib/providers/catalog';
+import type { ProviderAccount, ProviderChoice } from '../../lib/providers/catalog';
 import type { ConnectionMode } from '../../lib/providers/connection';
-import { connectProvider } from '../../queries/providers';
+import { connectProvider, reconnectProvider } from '../../queries/providers';
 import { useDeviceVerification } from './useDeviceVerification';
 
 export function useProviderConnection({
   provider,
+  account,
   gatewayId,
   busy,
   setBusy,
   onOpenChange,
 }: {
   provider: ProviderChoice;
+  account?: ProviderAccount;
   gatewayId: string;
   busy: boolean;
   setBusy: (busy: boolean) => void;
   onOpenChange: (open: boolean) => void;
 }) {
   const client = useQueryClient();
-  const [mode, setMode] = useState<ConnectionMode>('api');
+  const [mode, setMode] = useState<ConnectionMode>(
+    account?.mode === 'subscription' && provider.id === 'openai'
+      ? 'chatgpt'
+      : (account?.mode ?? 'api'),
+  );
   const [error, setError] = useState('');
   const [hasCredential, setHasCredential] = useState(false);
   const [hasAddress, setHasAddress] = useState(false);
   const close = useCallback(() => onOpenChange(false), [onOpenChange]);
-  const verification = useDeviceVerification(gatewayId, close);
+  const verification = useDeviceVerification(gatewayId, close, account?.id);
   const isChatGpt = mode === 'chatgpt';
-  const needsAddress = provider.id === 'openai-compatible';
+  const needsAddress = !account && provider.id === 'openai-compatible';
   const canConnect = isChatGpt
     ? !verification.login || verification.canRestart
     : hasCredential && (!needsAddress || hasAddress);
@@ -49,13 +55,18 @@ export function useProviderConnection({
         await verification.start();
         return;
       }
-      await connectProvider(client, gatewayId, {
-        provider: provider.id,
-        mode,
-        credential: String(form.get('credential') ?? '').trim(),
-        label: String(form.get('label') ?? '').trim() || undefined,
-        baseUrl: needsAddress ? String(form.get('baseUrl') ?? '').trim() : undefined,
-      });
+      const credential = String(form.get('credential') ?? '').trim();
+      if (account) {
+        await reconnectProvider(client, gatewayId, account.id, { credential });
+      } else {
+        await connectProvider(client, gatewayId, {
+          provider: provider.id,
+          mode,
+          credential,
+          label: String(form.get('label') ?? '').trim() || undefined,
+          baseUrl: needsAddress ? String(form.get('baseUrl') ?? '').trim() : undefined,
+        });
+      }
       close();
     } catch (failure) {
       setError(failure instanceof Error ? failure.message : 'The provider could not be connected.');

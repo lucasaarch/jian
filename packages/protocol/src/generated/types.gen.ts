@@ -336,6 +336,93 @@ export type GetGatewayCatalogResponses = {
 
 export type GetGatewayCatalogResponse = GetGatewayCatalogResponses[keyof GetGatewayCatalogResponses];
 
+export type GetGatewayDefaultsData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/v1/settings/defaults';
+};
+
+export type GetGatewayDefaultsErrors = {
+    /**
+     * Default Response
+     */
+    400: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    401: {
+        error: string;
+    };
+};
+
+export type GetGatewayDefaultsError = GetGatewayDefaultsErrors[keyof GetGatewayDefaultsErrors];
+
+export type GetGatewayDefaultsResponses = {
+    /**
+     * Default Response
+     */
+    200: {
+        conversationModel: {
+            provider: 'openai' | 'anthropic' | 'google' | 'openrouter' | 'groq' | 'xai' | 'openai-compatible';
+            accountId: string;
+            modelId: string;
+        } | null;
+        webSearchProvider: 'tavily' | 'brave' | null;
+    };
+};
+
+export type GetGatewayDefaultsResponse = GetGatewayDefaultsResponses[keyof GetGatewayDefaultsResponses];
+
+export type UpdateGatewayDefaultsData = {
+    body: {
+        conversationModel?: {
+            provider: 'openai' | 'anthropic' | 'google' | 'openrouter' | 'groq' | 'xai' | 'openai-compatible';
+            accountId: string;
+            modelId: string;
+        } | null;
+        webSearchProvider?: 'tavily' | 'brave' | null;
+    };
+    path?: never;
+    query?: never;
+    url: '/v1/settings/defaults';
+};
+
+export type UpdateGatewayDefaultsErrors = {
+    /**
+     * Default Response
+     */
+    400: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    401: {
+        error: string;
+    };
+};
+
+export type UpdateGatewayDefaultsError = UpdateGatewayDefaultsErrors[keyof UpdateGatewayDefaultsErrors];
+
+export type UpdateGatewayDefaultsResponses = {
+    /**
+     * Default Response
+     */
+    200: {
+        conversationModel: {
+            provider: 'openai' | 'anthropic' | 'google' | 'openrouter' | 'groq' | 'xai' | 'openai-compatible';
+            accountId: string;
+            modelId: string;
+        } | null;
+        webSearchProvider: 'tavily' | 'brave' | null;
+    };
+};
+
+export type UpdateGatewayDefaultsResponse = UpdateGatewayDefaultsResponses[keyof UpdateGatewayDefaultsResponses];
+
 export type FollowGatewayEventsData = {
     body?: never;
     headers?: {
@@ -1076,9 +1163,12 @@ export type SuggestConversationTitleResponse = SuggestConversationTitleResponses
 
 export type StreamConversationData = {
     body: {
-        provider: 'openai' | 'anthropic' | 'google' | 'openrouter' | 'groq' | 'xai' | 'openai-compatible';
+        /**
+         * Omit with modelId to use the default for a new conversation.
+         */
+        provider?: 'openai' | 'anthropic' | 'google' | 'openrouter' | 'groq' | 'xai' | 'openai-compatible';
         accountId?: string;
-        modelId: string;
+        modelId?: string;
         tools?: Array<{
             name: string;
             description: string;
@@ -1700,3 +1790,113 @@ export type ConnectLocalMcpServerResponses = {
 };
 
 export type ConnectLocalMcpServerResponse = ConnectLocalMcpServerResponses[keyof ConnectLocalMcpServerResponses];
+
+export type GetWebSearchData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/v1/web-search';
+};
+
+export type GetWebSearchErrors = {
+    /**
+     * Default Response
+     */
+    400: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    401: {
+        error: string;
+    };
+};
+
+export type GetWebSearchError = GetWebSearchErrors[keyof GetWebSearchErrors];
+
+export type GetWebSearchResponses = {
+    /**
+     * Default Response
+     */
+    200: {
+        providers: Array<'tavily' | 'brave'>;
+    };
+};
+
+export type GetWebSearchResponse = GetWebSearchResponses[keyof GetWebSearchResponses];
+
+export type ConnectWebSearchData = {
+    body: {
+        provider: 'tavily' | 'brave';
+        apiKey: string;
+    };
+    path?: never;
+    query?: never;
+    url: '/v1/web-search';
+};
+
+export type ConnectWebSearchErrors = {
+    /**
+     * Default Response
+     */
+    400: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    401: {
+        error: string;
+    };
+};
+
+export type ConnectWebSearchError = ConnectWebSearchErrors[keyof ConnectWebSearchErrors];
+
+export type ConnectWebSearchResponses = {
+    /**
+     * Default Response
+     */
+    200: {
+        providers: Array<'tavily' | 'brave'>;
+    };
+};
+
+export type ConnectWebSearchResponse = ConnectWebSearchResponses[keyof ConnectWebSearchResponses];
+
+export type DisconnectWebSearchData = {
+    body?: never;
+    path: {
+        provider: 'tavily' | 'brave';
+    };
+    query?: never;
+    url: '/v1/web-search/{provider}';
+};
+
+export type DisconnectWebSearchErrors = {
+    /**
+     * Default Response
+     */
+    400: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    401: {
+        error: string;
+    };
+};
+
+export type DisconnectWebSearchError = DisconnectWebSearchErrors[keyof DisconnectWebSearchErrors];
+
+export type DisconnectWebSearchResponses = {
+    /**
+     * Default Response
+     */
+    200: {
+        providers: Array<'tavily' | 'brave'>;
+    };
+};
+
+export type DisconnectWebSearchResponse = DisconnectWebSearchResponses[keyof DisconnectWebSearchResponses];

@@ -1,4 +1,4 @@
-export type SettingsSection = 'general' | 'updates' | 'providers' | 'machines';
+export type SettingsSection = 'general' | 'updates' | 'defaults' | 'providers' | 'machines';
 export type CustomizeSection = 'plugins' | 'skills';
 
 export type WorkspacePlace =

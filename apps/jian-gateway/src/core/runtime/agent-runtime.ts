@@ -9,6 +9,7 @@ import type {
   NativeToolDiscovery,
   RuntimeModelLimits,
 } from '../llm/ports.js';
+import type { WebSearch } from '../web-search/web-search.js';
 import { ContextBudgetError, fitAgentContext } from './context-budget.js';
 import { checkpointMessage, summarizeCheckpoint } from './context-checkpoint.js';
 import { type McpProgramExecutor, mcpProgramTool, readMcpProgram } from './mcp-program.js';
@@ -76,6 +77,7 @@ export class AgentRuntime {
     private readonly toolCatalog?: RuntimeToolCatalog,
     private readonly skills?: SkillLibrary,
     private readonly mcpProgram?: McpProgramExecutor,
+    private readonly webSearch?: Pick<WebSearch, 'forTenant'>,
   ) {}
 
   async *run(
@@ -87,16 +89,19 @@ export class AgentRuntime {
     journal?: RunJournal,
   ): AsyncGenerator<LlmEvent, TurnResult> {
     const disabled = context?.limits.tools === false || command.tools?.length;
-    const [catalog, skills] = disabled
+    const [catalog, skills, webSearch] = disabled
       ? []
       : await Promise.all([
           this.toolCatalog?.forTenant(command.tenantId, command.abortSignal),
           this.skills && skillSession(this.skills, command.tenantId),
+          this.webSearch?.forTenant(command.tenantId, command.abortSignal),
         ]);
     try {
+      const tools = selectRuntimeTools(toolNames);
+      if (webSearch) tools.set(webSearch.spec.name, webSearch);
       return yield* this.runTurn(
         command,
-        toolNames,
+        tools,
         ultra,
         context,
         reportUsage,
@@ -111,7 +116,7 @@ export class AgentRuntime {
 
   private async *runTurn(
     command: CompleteChatCommand & { abortSignal?: AbortSignal },
-    toolNames: readonly RuntimeToolName[],
+    tools: ReturnType<typeof selectRuntimeTools>,
     ultra: boolean,
     context: RuntimeContext | undefined,
     reportUsage: ((usage: ChatUsage) => void) | undefined,
@@ -119,7 +124,6 @@ export class AgentRuntime {
     catalog: ToolCatalogSession | undefined,
     skills: Awaited<ReturnType<typeof skillSession>>,
   ): AsyncGenerator<LlmEvent, TurnResult> {
-    const tools = selectRuntimeTools(toolNames);
     const previous = journal?.previous;
     const delegate = ultra
       ? createUltraDelegation(this.completeChat, command, previous?.generated)
@@ -403,7 +407,7 @@ export class AgentRuntime {
           yield result;
           continue;
         }
-        const output = tools.get(call.toolName)?.execute(call.input) ?? {
+        const output = (await tools.get(call.toolName)?.execute(call.input)) ?? {
           error: 'Tool not available.',
         };
         const result = resultFor(call, output, 'error' in output);

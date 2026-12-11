@@ -4,6 +4,9 @@ import type { WorkspaceShellModel } from '../../hooks/workspace/useWorkspaceShel
 import { useThemeStore } from '../../stores/themeStore';
 import { AgentPage } from '../chat/AgentPage';
 import { LocalImportPage } from '../imports/LocalImportPage';
+import { MachinesSettings } from '../machines/MachinesSettings';
+import { ProvidersSettings } from '../providers/ProvidersSettings';
+import { DefaultsSettings } from '../settings/DefaultsSettings';
 import { Button } from '../ui/Button';
 import { EmptyState } from '../ui/EmptyState';
 import { Page } from '../ui/Page';
@@ -12,8 +15,6 @@ const pageTitle = {
   artifacts: 'Artifacts',
   general: 'General',
   updates: 'Updates',
-  providers: 'Providers',
-  machines: 'Machines',
   plugins: 'Plugins',
   skills: 'Skills',
 };
@@ -84,12 +85,23 @@ export function WorkspaceContent({
         />
       );
     }
-    case 'settings':
+    case 'settings': {
+      const gateways = model.agentList.gateways;
+      if (place.section === 'machines') return <MachinesSettings gateways={gateways} />;
+      if (place.section === 'defaults' || place.section === 'providers') {
+        const connections = gateways.map(({ connection }) => connection);
+        return place.section === 'defaults' ? (
+          <DefaultsSettings gateways={connections} />
+        ) : (
+          <ProvidersSettings gateways={connections} />
+        );
+      }
       return (
         <Page title={pageTitle[place.section]}>
           {place.section === 'general' ? <Appearance /> : null}
         </Page>
       );
+    }
     default:
       return (
         <div className="relative flex min-h-0 flex-1 flex-col">

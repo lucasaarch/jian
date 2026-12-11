@@ -4,7 +4,11 @@ import { GatewayHttpError } from '../../api/errors';
 import { providersApi } from '../../api/providers';
 import { useCodexLoginStatus } from './useCodexLoginStatus';
 
-export function useDeviceVerification(gatewayId: string, onConnected: () => void) {
+export function useDeviceVerification(
+  gatewayId: string,
+  onConnected: () => void,
+  accountId?: string,
+) {
   const [login, setLogin] = useState<StartCodexLoginResponse | null>(null);
   const [copied, setCopied] = useState(false);
   const [notice, setNotice] = useState('');
@@ -13,10 +17,7 @@ export function useDeviceVerification(gatewayId: string, onConnected: () => void
   const canRestart = expired || status.data?.status === 'failed';
 
   useEffect(() => {
-    if (login && status.data?.status === 'connected') {
-      setLogin(null);
-      onConnected();
-    }
+    if (login && status.data?.status === 'connected') onConnected();
   }, [login, onConnected, status.data?.status]);
 
   useEffect(() => {
@@ -62,7 +63,7 @@ export function useDeviceVerification(gatewayId: string, onConnected: () => void
 
   async function start() {
     clear();
-    const session = await providersApi.startCodexLogin(gatewayId);
+    const session = await providersApi.startCodexLogin(gatewayId, accountId ? { accountId } : {});
     setLogin(session);
     await Promise.all([copyCode(session.userCode), openUrl(session.verificationUrl)]);
   }

@@ -5,28 +5,10 @@ import type { RequestAgentAction } from '../../hooks/agents/useAgentActions';
 import { useAgentOrder } from '../../hooks/agents/useAgentOrder';
 import { useExpandedAgents } from '../../hooks/workspace/useExpandedAgents';
 import type { WorkspaceAgent, WorkspaceGateway } from '../../hooks/workspace/useWorkspaceAgents';
-import type { GatewaySyncState } from '../../stores/gatewaysStore';
+import { GatewayStatus } from '../ui/GatewayStatus';
 import { AgentEntry } from './AgentEntry';
 import { SidebarGroup } from './SidebarGroup';
 import { SidebarReorderItem } from './SidebarReorderItem';
-
-const connectionStatus = {
-  connecting: { label: 'Connecting', color: 'bg-muted' },
-  connected: { label: 'Connected', color: 'bg-good' },
-  offline: { label: 'Offline', color: 'bg-muted' },
-  unauthorized: { label: 'Access denied', color: 'bg-bad' },
-  unsupported: { label: 'No live sync', color: 'bg-muted' },
-} satisfies Record<GatewaySyncState, { label: string; color: string }>;
-
-function GatewayStatus({ status }: { status: GatewaySyncState }) {
-  const { label, color } = connectionStatus[status];
-  return (
-    <span className="flex shrink-0 items-center gap-1.5 text-[11px] text-muted">
-      <span aria-hidden="true" className={`size-1.5 rounded-full ${color}`} />
-      {label}
-    </span>
-  );
-}
 
 function AgentListStatus({ gateway }: { gateway: WorkspaceGateway }) {
   const { status, pending, retry, agents } = gateway;

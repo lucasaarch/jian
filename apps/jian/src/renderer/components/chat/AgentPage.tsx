@@ -28,6 +28,7 @@ export function AgentPage({
     gatewayId,
     agent.id,
     conversationId,
+    composerFocus,
     onOpenConversation,
   );
   const { history, loading, messages } = conversation;

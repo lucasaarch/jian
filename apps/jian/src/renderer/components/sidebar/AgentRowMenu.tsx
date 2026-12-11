@@ -3,7 +3,7 @@ import { ArrowDown, ArrowUp, Palette, Pencil, Pin, PinOff, Trash2 } from 'lucide
 import type { ReactNode } from 'react';
 import type { AgentAction } from '../../hooks/agents/useAgentActions';
 import type { AgentOrderAction } from '../../hooks/agents/useAgentOrder';
-import { SidebarRowMenu, sidebarMenuItem } from './SidebarRowMenu';
+import { RowContextMenu, rowMenuItem } from '../ui/RowContextMenu';
 
 const items = [
   { action: 'edit', label: 'Edit...', icon: Pencil },
@@ -42,7 +42,7 @@ export function AgentRowMenu({
   ] as const;
 
   return (
-    <SidebarRowMenu
+    <RowContextMenu
       label={`Actions for ${name}`}
       tooltip="Agent actions"
       selected={selected}
@@ -51,7 +51,7 @@ export function AgentRowMenu({
         <>
           <Menu.Group>
             {items.map(({ action, label, icon: Icon }) => (
-              <Menu.Item key={action} className={sidebarMenuItem} onClick={() => onAction(action)}>
+              <Menu.Item key={action} className={rowMenuItem} onClick={() => onAction(action)}>
                 <Icon size={15} aria-hidden="true" />
                 {label}
               </Menu.Item>
@@ -62,7 +62,7 @@ export function AgentRowMenu({
             {orderItems.map(({ action, label, icon: Icon, disabled }) => (
               <Menu.Item
                 key={action}
-                className={sidebarMenuItem}
+                className={rowMenuItem}
                 disabled={disabled}
                 onClick={() => order.move(action)}
               >
@@ -72,10 +72,7 @@ export function AgentRowMenu({
             ))}
           </Menu.Group>
           <Menu.Separator className="my-1 border-t border-glass-edge" />
-          <Menu.Item
-            className={`${sidebarMenuItem} text-bad-ink`}
-            onClick={() => onAction('delete')}
-          >
+          <Menu.Item className={`${rowMenuItem} text-bad-ink`} onClick={() => onAction('delete')}>
             <Trash2 size={15} aria-hidden="true" />
             Delete agent
           </Menu.Item>
@@ -83,6 +80,6 @@ export function AgentRowMenu({
       }
     >
       {children}
-    </SidebarRowMenu>
+    </RowContextMenu>
   );
 }

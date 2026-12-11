@@ -1,20 +1,24 @@
 import { useState } from 'react';
-import type { ProviderChoice } from '../../lib/providers/catalog';
+import type { ProviderAccount, ProviderChoice } from '../../lib/providers/catalog';
 import { Overlay } from '../ui/Overlay';
 import { ProviderConnectForm } from './ProviderConnectForm';
 
 export function ProviderConnectDialog({
   open,
   provider,
+  account,
   anotherAccount,
   gatewayId,
   onOpenChange,
+  onExitComplete,
 }: {
   open: boolean;
   provider: ProviderChoice;
+  account?: ProviderAccount;
   anotherAccount: boolean;
   gatewayId: string;
   onOpenChange: (open: boolean) => void;
+  onExitComplete?: () => void;
 }) {
   const [busy, setBusy] = useState(false);
 
@@ -24,21 +28,20 @@ export function ProviderConnectDialog({
       onOpenChange={(nextOpen) => {
         if (nextOpen || !busy) onOpenChange(nextOpen);
       }}
-      title={`Connect ${provider.name}`}
+      title={account ? `Reconnect ${account.label}` : `Connect ${provider.name}`}
       size="form"
-      animation="stepper"
+      onExitComplete={onExitComplete}
       closeButton={!busy}
     >
-      {open ? (
-        <ProviderConnectForm
-          provider={provider}
-          anotherAccount={anotherAccount}
-          gatewayId={gatewayId}
-          busy={busy}
-          setBusy={setBusy}
-          onOpenChange={onOpenChange}
-        />
-      ) : null}
+      <ProviderConnectForm
+        provider={provider}
+        account={account}
+        anotherAccount={anotherAccount}
+        gatewayId={gatewayId}
+        busy={busy}
+        setBusy={setBusy}
+        onOpenChange={onOpenChange}
+      />
     </Overlay>
   );
 }

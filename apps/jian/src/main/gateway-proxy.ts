@@ -14,6 +14,8 @@ const gatewayPaths = [
   /^\/v1\/llm\/agents\/[^/]+\/(?:chat(?:\/stream)?|conversations(?:\/[^/]+)?)$/,
   /^\/v1\/llm\/agents\/[^/]+\/conversations\/[^/]+\/title$/,
   /^\/v1\/events$/,
+  /^\/v1\/settings\/defaults$/,
+  /^\/v1\/web-search(?:\/(?:tavily|brave))?$/,
 ];
 
 const localImportPath = /^\/v1\/local\/imports\/(?:codex|claude)$/;

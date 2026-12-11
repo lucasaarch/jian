@@ -30,6 +30,11 @@ function turnWith(providerModelGateway: ProviderModelGateway) {
     messages: command.messages,
   }));
   const turn = new StreamAgentTurn({
+    gatewayDefaults: {
+      async conversationModel() {
+        throw new Error('No model default configured for this fixture.');
+      },
+    },
     generateConversationTitle: { saveInitial: async () => {} },
     completeChat,
     agentRuntime: new AgentRuntime(completeChat),

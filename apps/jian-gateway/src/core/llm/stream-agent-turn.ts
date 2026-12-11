@@ -2,6 +2,7 @@ import type { ReadAgentsUseCase } from '../agents/read-agents.js';
 import type { ProviderKind } from '../providers/provider.js';
 import type { AgentRuntime } from '../runtime/agent-runtime.js';
 import type { RuntimeToolName } from '../runtime/runtime-tools.js';
+import type { GatewayDefaults } from '../settings/gateway-defaults.js';
 import { ArchivedAgentError, agentBehavior } from './complete-agent-chat.js';
 import { type CompleteChat, InvalidChatRequestError } from './complete-chat.js';
 import type { LlmConversationRepository, StartedLlmTurn } from './conversation-ports.js';
@@ -32,6 +33,9 @@ export interface StreamAgentTurnCommand extends TurnModelOptions {
   abortSignal?: AbortSignal;
 }
 
+type RequestedAgentTurn = Omit<StreamAgentTurnCommand, 'provider' | 'modelId'> &
+  Partial<Pick<StreamAgentTurnCommand, 'provider' | 'modelId'>>;
+
 export class StreamAgentTurn {
   constructor({
     readAgents,
@@ -39,31 +43,36 @@ export class StreamAgentTurn {
     conversationRepository,
     generateConversationTitle,
     agentRuntime,
+    gatewayDefaults,
   }: {
     readAgents: ReadAgentsUseCase;
     completeChat: CompleteChat;
     conversationRepository: LlmConversationRepository;
     generateConversationTitle: Pick<GenerateConversationTitle, 'saveInitial'>;
     agentRuntime: AgentRuntime;
+    gatewayDefaults: Pick<GatewayDefaults, 'conversationModel'>;
   }) {
     this.readAgents = readAgents;
     this.completeChat = completeChat;
     this.conversationRepository = conversationRepository;
     this.generateConversationTitle = generateConversationTitle;
     this.agentRuntime = agentRuntime;
+    this.gatewayDefaults = gatewayDefaults;
   }
 
   private readonly readAgents: ReadAgentsUseCase;
   private readonly agentRuntime: AgentRuntime;
+  private readonly gatewayDefaults: Pick<GatewayDefaults, 'conversationModel'>;
   private readonly completeChat: CompleteChat;
   private readonly conversationRepository: LlmConversationRepository;
   private readonly generateConversationTitle: Pick<GenerateConversationTitle, 'saveInitial'>;
 
   async start(
-    command: StreamAgentTurnCommand,
+    request: RequestedAgentTurn,
   ): Promise<{ conversationId: string; events: AsyncIterable<LlmEvent> }> {
-    const agent = await this.readAgents.find(command.tenantId, command.agentId);
+    const agent = await this.readAgents.find(request.tenantId, request.agentId);
     if (agent.archived) throw new ArchivedAgentError();
+    const command = await this.selectModel(request);
     const behavior = agentBehavior(agent);
     if (command.tools?.length && command.runtimeTools?.length) {
       throw new InvalidChatRequestError(
@@ -127,6 +136,22 @@ export class StreamAgentTurn {
         ultraEffort,
       }),
     };
+  }
+
+  private async selectModel(request: RequestedAgentTurn): Promise<StreamAgentTurnCommand> {
+    const { provider, modelId, accountId, conversationId, tenantId } = request;
+    if (provider !== undefined && modelId !== undefined) {
+      return { ...request, provider, modelId };
+    }
+    if (provider !== undefined || modelId !== undefined || accountId !== undefined) {
+      throw new InvalidChatRequestError(
+        'Specify both a provider and a model, or use the gateway default.',
+      );
+    }
+    if (conversationId) {
+      throw new InvalidChatRequestError('Specify a model when continuing a conversation.');
+    }
+    return { ...request, ...(await this.gatewayDefaults.conversationModel(tenantId)) };
   }
 
   private async *run({

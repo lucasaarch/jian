@@ -10,9 +10,14 @@ import {
 import { availableEfforts, type Effort } from '../../lib/chat/effort';
 import { type ConversationMessage, historyRows } from '../../lib/chat/messages';
 import { turnRows } from '../../lib/chat/turnRows';
-import { type ConversationModel, conversationModelsQuery } from '../../queries/chat-models';
+import {
+  type ConversationModel,
+  conversationModelKey,
+  conversationModelsQuery,
+} from '../../queries/chat-models';
 import { conversationMessagesQuery, conversationsQuery } from '../../queries/conversations';
 import { gatewayKey } from '../../queries/gateway';
+import { gatewayDefaultsQuery } from '../../queries/gateway-defaults';
 import {
   type ChatModelChoice,
   saveChatModelChoice,
@@ -33,6 +38,7 @@ export function useAgentConversation(
   gatewayId: string,
   agentId: string,
   conversationId: string | null,
+  composerFocus: number,
   onOpenConversation: (id: string, fromNewChat?: boolean) => void,
 ) {
   const client = useQueryClient();
@@ -57,10 +63,24 @@ export function useAgentConversation(
   const modelQuery = useQuery(conversationModelsQuery(client, gatewayId));
   const models = modelQuery.data ?? [];
   const key = JSON.stringify([gatewayId, agentId]);
-  const choice = useChatModelStore((state) => state.choices[key]);
-  const model =
-    models.find(({ key }) => key === choice?.modelKey) ??
-    (!choice && models.length === 1 ? models[0] : undefined);
+  const savedChoice = useChatModelStore((state) => state.choices[key]);
+  const [draftChoice, setDraftChoice] = useState<{ focus: number; choice: ChatModelChoice }>();
+  const defaults = useQuery({
+    ...gatewayDefaultsQuery(gatewayId),
+    enabled: conversationId === null,
+  });
+  const defaultModel = conversationId === null ? defaults.data?.conversationModel : undefined;
+  const choice =
+    conversationId === null && draftChoice?.focus === composerFocus
+      ? draftChoice.choice
+      : defaultModel
+        ? { modelKey: conversationModelKey(defaultModel.accountId, defaultModel.modelId) }
+        : savedChoice;
+  const findingModels = modelQuery.isPending || (conversationId === null && defaults.isPending);
+  const model = findingModels
+    ? undefined
+    : (models.find(({ key }) => key === choice?.modelKey) ??
+      (!choice && models.length === 1 ? models[0] : undefined));
   const efforts = availableEfforts(model?.reasoningEfforts);
   const reasoningEffort =
     efforts.find((level) => choice?.modelKey === model?.key && level === choice?.reasoningEffort) ??
@@ -74,15 +94,20 @@ export function useAgentConversation(
     queryFn: skipToken,
   });
 
+  function chooseModel(next: ChatModelChoice) {
+    if (conversationId === null) setDraftChoice({ focus: composerFocus, choice: next });
+    saveChatModelChoice(key, next);
+  }
+
   function saveOptions(options: Omit<ChatModelChoice, 'modelKey'>) {
-    if (model) saveChatModelChoice(key, { modelKey: model.key, ...options });
+    if (model) chooseModel({ modelKey: model.key, ...options });
   }
 
   const controls = {
     models,
     model,
-    findingModels: modelQuery.isPending,
-    selectModel: (modelKey: string) => saveChatModelChoice(key, { modelKey }),
+    findingModels,
+    selectModel: (modelKey: string) => chooseModel({ modelKey }),
     efforts,
     reasoningEffort,
     selectEffort: (value: string) => {
@@ -237,7 +262,7 @@ export function useAgentConversation(
     canStop: live ? live.streaming : active,
     status: archived
       ? 'Restore this conversation to send messages.'
-      : !model && !modelQuery.isError && !modelQuery.isPending
+      : !model && !modelQuery.isError && !findingModels
         ? models.length
           ? 'Choose a model to send your message.'
           : 'Connect a model provider to send messages.'

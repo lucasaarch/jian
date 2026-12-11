@@ -18,26 +18,32 @@ import { CodexDeviceLogin } from './core/providers/codex-device-login.js';
 import { ConnectProvider } from './core/providers/connect-provider.js';
 import { ManageProviders } from './core/providers/manage-providers.js';
 import { AgentRuntime } from './core/runtime/agent-runtime.js';
+import { GatewayDefaults } from './core/settings/gateway-defaults.js';
 import { EnsureLocalTenant } from './core/tenancy/ensure-local-tenant.js';
 import { ProvisionTenant } from './core/tenancy/provision-tenant.js';
 import { ResolveTenant } from './core/tenancy/resolve-tenant.js';
+import { WebSearch } from './core/web-search/web-search.js';
 import type { JianGatewayConfig } from './platform/config/config.js';
 import { PostgresAgentRepository } from './platform/database/postgres-agent-repository.js';
 import { PostgresDatabase } from './platform/database/postgres-database.js';
 import { PostgresGatewayCatalogRepository } from './platform/database/postgres-gateway-catalog-repository.js';
+import { PostgresGatewayDefaultsStore } from './platform/database/postgres-gateway-defaults-store.js';
 import { PostgresGatewayEventRepository } from './platform/database/postgres-gateway-event-repository.js';
 import { PostgresLlmConversationRepository } from './platform/database/postgres-llm-conversation-repository.js';
 import { PostgresLocalImportStore } from './platform/database/postgres-local-import-store.js';
 import { PostgresProviderRepository } from './platform/database/postgres-provider-repository.js';
 import { PostgresTenantRepository } from './platform/database/postgres-tenant-repository.js';
+import { PostgresWebSearchStore } from './platform/database/postgres-web-search-store.js';
 import { AgentsController } from './platform/http/controllers/agents-controller.js';
 import { GatewayCatalogController } from './platform/http/controllers/gateway-catalog-controller.js';
+import { GatewayDefaultsController } from './platform/http/controllers/gateway-defaults-controller.js';
 import { GatewayEventsController } from './platform/http/controllers/gateway-events-controller.js';
 import { HealthController } from './platform/http/controllers/health-controller.js';
 import { LlmController } from './platform/http/controllers/llm-controller.js';
 import { LocalImportsController } from './platform/http/controllers/local-imports-controller.js';
 import { ProvidersController } from './platform/http/controllers/providers-controller.js';
 import { TenantProvisioningController } from './platform/http/controllers/tenant-provisioning-controller.js';
+import { WebSearchController } from './platform/http/controllers/web-search-controller.js';
 import { JianHttpServer } from './platform/http/jian-http-server.js';
 import { LocalInstallationReader } from './platform/imports/local-installation-reader.js';
 import { ProviderModelGatewayAdapter } from './platform/llm/provider-model-gateway.js';
@@ -48,6 +54,7 @@ import { McpCatalog } from './platform/runtime/mcp-catalog.js';
 import { QuickJsMcpProgram } from './platform/runtime/quickjs-mcp-program.js';
 import { MasterKeyring } from './platform/security/master-keyring.js';
 import { JianTenantTokenCodec } from './platform/tenancy/jian-tenant-token-codec.js';
+import { SearchProviderAdapter } from './platform/web-search/search-provider-adapter.js';
 
 export function createJianContainer(config: JianGatewayConfig) {
   const container = createContainer({ injectionMode: InjectionMode.PROXY });
@@ -103,9 +110,16 @@ export function createJianContainer(config: JianGatewayConfig) {
         new McpCatalog(localImportStore, logger, tenancyMode),
     ).singleton(),
     mcpProgram: asFunction(() => new QuickJsMcpProgram()).singleton(),
+    gatewayDefaultsStore: asClass(PostgresGatewayDefaultsStore).singleton(),
+    gatewayDefaults: asClass(GatewayDefaults).singleton(),
+    gatewayDefaultsController: asClass(GatewayDefaultsController).singleton(),
+    webSearchStore: asClass(PostgresWebSearchStore).singleton(),
+    webSearchGateway: asFunction(() => new SearchProviderAdapter()).singleton(),
+    webSearch: asClass(WebSearch).singleton(),
+    webSearchController: asClass(WebSearchController).singleton(),
     agentRuntime: asFunction(
-      ({ completeChat, toolCatalog, localImportStore, mcpProgram }) =>
-        new AgentRuntime(completeChat, toolCatalog, localImportStore, mcpProgram),
+      ({ completeChat, toolCatalog, localImportStore, mcpProgram, webSearch }) =>
+        new AgentRuntime(completeChat, toolCatalog, localImportStore, mcpProgram, webSearch),
     ).singleton(),
     streamAgentTurn: asClass(StreamAgentTurn).setLifetime(Lifetime.SINGLETON),
     readLlmConversations: asClass(ReadLlmConversations).setLifetime(Lifetime.SINGLETON),
@@ -123,21 +137,25 @@ export function createJianContainer(config: JianGatewayConfig) {
       ({
         agentsController,
         gatewayCatalogController,
+        gatewayDefaultsController,
         gatewayEventsController,
         llmController,
         healthController,
         tenantProvisioningController,
         providersController,
         localImportsController,
+        webSearchController,
       }) => [
         healthController,
         agentsController,
         gatewayCatalogController,
+        gatewayDefaultsController,
         gatewayEventsController,
         tenantProvisioningController,
         providersController,
         llmController,
         localImportsController,
+        webSearchController,
       ],
     ).singleton(),
     httpServer: asClass(JianHttpServer).setLifetime(Lifetime.SINGLETON),

@@ -1,30 +1,27 @@
 import { useMutation } from '@tanstack/react-query';
-import { useEffect, useState } from 'react';
+import { useEffect } from 'react';
 import type { ProviderChoice } from '../../lib/providers/catalog';
 import { activateProviderMutation } from '../../queries/providers';
+import { useOverlaySelection } from '../useOverlaySelection';
 
-export function useProviderStep(gatewayId: string, onBusyChange: (busy: boolean) => void) {
-  const [provider, setProvider] = useState<ProviderChoice | null>(null);
-  const [open, setOpen] = useState(false);
+export function useProviderStep(gatewayId: string, onBusyChange?: (busy: boolean) => void) {
+  const dialog = useOverlaySelection<ProviderChoice>();
   const activation = useMutation(activateProviderMutation(gatewayId));
-  const locked = open || activation.isPending;
+  const locked = Boolean(dialog.selection) || activation.isPending;
 
   useEffect(() => {
-    onBusyChange(locked);
-    return () => onBusyChange(false);
+    onBusyChange?.(locked);
+    return () => onBusyChange?.(false);
   }, [locked, onBusyChange]);
 
   return {
-    provider,
-    open,
-    setOpen,
+    dialog,
     locked,
     error: activation.error,
     activate: activation.mutate,
     connect(choice: ProviderChoice) {
       activation.reset();
-      setProvider(choice);
-      setOpen(true);
+      dialog.show(choice);
     },
   };
 }

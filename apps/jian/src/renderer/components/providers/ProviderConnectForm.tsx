@@ -1,6 +1,6 @@
 import { useId } from 'react';
 import { useProviderConnection } from '../../hooks/providers/useProviderConnection';
-import type { ProviderChoice } from '../../lib/providers/catalog';
+import type { ProviderAccount, ProviderChoice } from '../../lib/providers/catalog';
 import { connectionHint, connectionModes, credentialLabel } from '../../lib/providers/connection';
 import { Button } from '../ui/Button';
 import { InputField } from '../ui/InputField';
@@ -11,6 +11,7 @@ import { ProviderMark } from './ProviderMark';
 
 export function ProviderConnectForm({
   provider,
+  account,
   anotherAccount,
   gatewayId,
   busy,
@@ -18,6 +19,7 @@ export function ProviderConnectForm({
   onOpenChange,
 }: {
   provider: ProviderChoice;
+  account?: ProviderAccount;
   anotherAccount: boolean;
   gatewayId: string;
   busy: boolean;
@@ -25,9 +27,16 @@ export function ProviderConnectForm({
   onOpenChange: (open: boolean) => void;
 }) {
   const formId = useId();
-  const connection = useProviderConnection({ provider, gatewayId, busy, setBusy, onOpenChange });
+  const connection = useProviderConnection({
+    provider,
+    account,
+    gatewayId,
+    busy,
+    setBusy,
+    onOpenChange,
+  });
   const { mode, error, verification, canConnect, isChatGpt, needsAddress, close } = connection;
-  const modes = connectionModes(provider);
+  const modes = account ? null : connectionModes(provider);
 
   return (
     <form
@@ -41,12 +50,16 @@ export function ProviderConnectForm({
       <header className="grid gap-1.5 pr-10">
         <h2 className="flex items-center gap-2.5 text-lg font-semibold tracking-tight">
           <ProviderMark kind={provider.id} />
-          <span>Connect {provider.name}</span>
+          <span>{account ? `Reconnect ${account.label}` : `Connect ${provider.name}`}</span>
         </h2>
         <p className="text-sm leading-relaxed text-muted">
-          {needsAddress
-            ? 'Connect a server that speaks the OpenAI API. Your gateway stores credentials securely.'
-            : 'Choose how to connect. Your gateway stores credentials securely.'}
+          {account
+            ? isChatGpt
+              ? 'Sign in again to refresh this ChatGPT connection.'
+              : 'Enter a new credential for this account.'
+            : needsAddress
+              ? 'Connect a server that speaks the OpenAI API. Your gateway stores credentials securely.'
+              : 'Choose how to connect. Your gateway stores credentials securely.'}
         </p>
       </header>
 
@@ -102,17 +115,19 @@ export function ProviderConnectForm({
                 connection.setHasCredential(event.currentTarget.value.trim().length >= 8)
               }
             />
-            <InputField
-              label="Account name (optional)"
-              name="label"
-              hint={
-                anotherAccount
-                  ? 'Such as Work or Personal. This becomes the active account for this provider.'
-                  : 'Such as Work or Personal. Left empty, it goes by how it signs in.'
-              }
-              maxLength={60}
-              autoComplete="off"
-            />
+            {!account ? (
+              <InputField
+                label="Account name (optional)"
+                name="label"
+                hint={
+                  anotherAccount
+                    ? 'Such as Work or Personal. This becomes the active account for this provider.'
+                    : 'Such as Work or Personal. Left empty, it goes by how it signs in.'
+                }
+                maxLength={60}
+                autoComplete="off"
+              />
+            ) : null}
           </>
         )}
       </fieldset>
@@ -133,7 +148,9 @@ export function ProviderConnectForm({
               ? verification.login
                 ? 'Start over'
                 : 'Continue with ChatGPT'
-              : 'Connect'}
+              : account
+                ? 'Reconnect'
+                : 'Connect'}
         </Button>
       </OverlayActions>
     </form>

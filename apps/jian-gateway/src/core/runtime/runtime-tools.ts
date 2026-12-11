@@ -4,8 +4,11 @@ export const runtimeToolNames = ['text_length'] as const;
 export type RuntimeToolName = (typeof runtimeToolNames)[number];
 
 const MAX_TOOL_TEXT_LENGTH = 16_000;
-type ToolOutput = { characters: number } | { error: string };
-type RuntimeTool = { spec: LlmToolSpec; execute(input: unknown): ToolOutput };
+type ToolOutput = Record<string, unknown>;
+export interface RuntimeTool {
+  spec: LlmToolSpec;
+  execute(input: unknown): ToolOutput | Promise<ToolOutput>;
+}
 
 const tools: Record<RuntimeToolName, RuntimeTool> = {
   text_length: {

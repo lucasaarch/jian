@@ -5,13 +5,19 @@ import { gatewayKey } from './gateway';
 import { modelsQuery } from './llm';
 import { providersQuery } from './providers';
 
-export type ConversationModel = Pick<StreamConversationData['body'], 'provider' | 'modelId'> & {
+export type ConversationModel = Required<
+  Pick<StreamConversationData['body'], 'provider' | 'modelId'>
+> & {
   key: string;
   accountId: string;
   accountLabel: string;
   label: string;
   reasoningEfforts?: NonNullable<StreamConversationData['body']['reasoningEffort']>[];
 } & Pick<ListLlmModelsResponse[number], 'fast' | 'inputModalities' | 'contextWindow'>;
+
+export function conversationModelKey(accountId: string, modelId: string) {
+  return JSON.stringify([accountId, modelId]);
+}
 
 export function conversationModelsQuery(client: QueryClient, gatewayId: string) {
   return queryOptions({
@@ -45,7 +51,7 @@ async function fetchConversationModels(client: QueryClient, gatewayId: string) {
             inputModalities,
             contextWindow,
           }) => ({
-            key: JSON.stringify([id, modelId]),
+            key: conversationModelKey(id, modelId),
             accountLabel: label,
             reasoningEfforts: reasoningEfforts?.filter(isEffort),
             fast,

@@ -1,7 +1,7 @@
 import type { ConnectProviderData, ListProvidersResponse } from '@jian/protocol';
 
 export type ProviderKind = ConnectProviderData['body']['provider'];
-type ProviderAccount = ListProvidersResponse[number];
+export type ProviderAccount = ListProvidersResponse[number];
 
 export interface ProviderChoice {
   id: ProviderKind;
@@ -27,3 +27,8 @@ export function accountName(choice: ProviderChoice, account: ProviderAccount) {
   if (account.label !== choice.defaultAccountLabel) return account.label;
   return account.mode === 'subscription' ? 'Subscription' : 'API key';
 }
+
+export const webSearchProviderChoices = [
+  { value: 'tavily', label: 'Tavily' },
+  { value: 'brave', label: 'Brave Search' },
+] as const;

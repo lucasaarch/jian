@@ -104,6 +104,10 @@ export const agentChatBody = modelOptions.extend({
   messages: z.array(conversationMessage).min(1).max(199),
 });
 export const agentTurnBody = modelOptions.extend({
+  provider: providerKind
+    .optional()
+    .describe('Omit with modelId to use the default for a new conversation.'),
+  modelId: modelOptions.shape.modelId.optional(),
   reasoningEffort: z.enum(reasoningEfforts).optional(),
   fast: z.boolean().optional(),
   conversationId: z.uuid().optional(),
