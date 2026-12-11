@@ -1,0 +1,221 @@
+import type { ListConversationsResponse, LlmStreamEvent } from '@jian/protocol';
+import type { Meta, StoryObj } from '@storybook/react-vite';
+import { expect, fireEvent, screen, userEvent, waitFor, within } from 'storybook/test';
+import { useWorkspaceShell } from '../../hooks/workspace/useWorkspaceShell';
+import { clearConversationPins, toggleConversationPin } from '../../stores/conversationPinsStore';
+import { clearConversationRead } from '../../stores/conversationReadStore';
+import { useGatewaysStore } from '../../stores/gatewaysStore';
+import { useWorkspaceStore } from '../../stores/workspaceStore';
+import { AgentPage } from '../chat/AgentPage';
+import { Shell } from '../shell/Shell';
+import { WorkspaceSidebar } from './WorkspaceSidebar';
+
+const gatewayId = 'completion-test';
+const agentId = 'mira';
+const createdAt = '2026-09-01T10:00:00.000Z';
+let finishTurn: (() => void) | undefined;
+
+function CompletionExample() {
+  const model = useWorkspaceShell(true);
+  const { selected, conversationId, openConversation, composerFocus } = model;
+  return (
+    <div className="h-dvh bg-canvas text-ink">
+      <Shell>
+        <WorkspaceSidebar
+          navigation={model.navigation}
+          agentList={{ ...model.agentList, onCreate: () => {} }}
+        />
+        {selected ? (
+          <AgentPage
+            key={conversationId ?? 'new'}
+            gatewayId={gatewayId}
+            agent={selected}
+            conversationId={conversationId}
+            composerFocus={composerFocus}
+            onOpenConversation={openConversation}
+          />
+        ) : null}
+      </Shell>
+    </div>
+  );
+}
+
+const meta = {
+  title: 'Components/Thread Completion',
+  component: CompletionExample,
+  parameters: { layout: 'fullscreen' },
+} satisfies Meta<typeof CompletionExample>;
+
+export default meta;
+
+export const ReadOnEntryOrExit: StoryObj<typeof meta> = {
+  beforeEach: () => {
+    const priorWorkspace = useWorkspaceStore.getState();
+    const { gateways } = useGatewaysStore.getState();
+    const fetch = window.fetch;
+    const prefix = `/gateways/${gatewayId}/v1`;
+    const conversations = `${prefix}/llm/agents/${agentId}/conversations`;
+    let completions = 0;
+    let threads: ListConversationsResponse = [
+      { id: 'waiting', title: 'Waiting thread', status: 'pending', createdAt, archived: false },
+      { id: 'pinned', title: 'Pinned thread', status: 'idle', createdAt, archived: false },
+      { id: 'first', title: 'First thread', status: 'idle', createdAt, archived: false },
+    ];
+    let history: unknown[] = [];
+    const agent = { id: agentId, name: 'Mira', archived: false, role: null, avatar: null };
+    window.fetch = async (input, options) => {
+      const request = input instanceof Request ? input : new Request(input, options);
+      const { pathname } = new URL(request.url);
+      if (pathname === `${prefix}/agents`) return Response.json([agent]);
+      if (pathname === `${prefix}/providers`) {
+        return Response.json([
+          { id: 'example-account', provider: 'openai', label: 'Example', active: true },
+        ]);
+      }
+      if (pathname === `${prefix}/llm/models`)
+        return Response.json([{ id: 'example-model', displayName: 'Example' }]);
+      if (pathname === conversations) return Response.json(threads);
+      if (pathname === `${conversations}/stream`) {
+        const body = await request.json();
+        const id = body.conversationId ?? 'new-thread';
+        return new Response(
+          new ReadableStream<Uint8Array>({
+            start(controller) {
+              const emit = (event: LlmStreamEvent) =>
+                controller.enqueue(
+                  new TextEncoder().encode(
+                    `event: ${event.type}\ndata: ${JSON.stringify(event)}\n\n`,
+                  ),
+                );
+              emit({ type: 'conversation', conversationId: id });
+              finishTurn = () => {
+                if (request.signal.aborted) throw new Error('Navigation aborted the turn.');
+                finishTurn = undefined;
+                const lastCompletedAt = new Date(Date.now() + completions++).toISOString();
+                const thread = threads.find((thread) => thread.id === id) ?? {
+                  id,
+                  title: 'New thread',
+                  createdAt,
+                  archived: false,
+                };
+                threads = [
+                  { ...thread, status: 'done', lastCompletedAt },
+                  ...threads.filter((thread) => thread.id !== id),
+                ];
+                history = [
+                  {
+                    id: 'prompt',
+                    role: 'user',
+                    content: 'Write an update.',
+                    createdAt: new Date(Date.parse(lastCompletedAt) - 1_500).toISOString(),
+                  },
+                  {
+                    id: 'reply',
+                    role: 'assistant',
+                    content: 'Update ready.',
+                    createdAt: lastCompletedAt,
+                  },
+                ];
+                emit({ type: 'text-delta', text: 'Update ready.' });
+                emit({ type: 'finish', reason: 'stop' });
+                controller.close();
+              };
+            },
+          }),
+          { headers: { 'content-type': 'text/event-stream' } },
+        );
+      }
+      if (pathname.startsWith(`${conversations}/`)) return Response.json(history);
+      return fetch(input, options);
+    };
+    useGatewaysStore
+      .getState()
+      .setConnections([{ id: gatewayId, kind: 'local', name: 'This device' }]);
+    useWorkspaceStore
+      .getState()
+      .selectConversation({ gatewayId, agentId, conversationId: 'first' });
+    useWorkspaceStore.getState().toggleAgentThreads(gatewayId, agentId);
+    toggleConversationPin(gatewayId, agentId, 'pinned');
+    return () => {
+      window.fetch = fetch;
+      useGatewaysStore.setState({ gateways });
+      useWorkspaceStore.setState(priorWorkspace);
+      clearConversationPins(gatewayId, agentId);
+      clearConversationRead(gatewayId, agentId);
+      finishTurn = undefined;
+    };
+  },
+  play: async () => {
+    const device = within(await screen.findByRole('region', { name: 'This device' }));
+    const first = (status: string) =>
+      device.findByRole('button', { name: new RegExp(`^${status} First thread`) });
+    const waiting = () => device.getByRole('button', { name: /^Waiting for input Waiting thread/ });
+    const submit = async () => {
+      const field = await screen.findByRole('textbox', { name: 'Message Mira' });
+      await userEvent.type(field, 'Write an update.');
+      const button = screen.getByRole('button', { name: 'Send message' });
+      await waitFor(() => expect(button).toBeEnabled());
+      await userEvent.click(button);
+      await waitFor(() => expect(finishTurn).toBeDefined());
+    };
+
+    await userEvent.click(await first('Idle'));
+    await submit();
+    await expect(await first('Running')).toBeVisible();
+    const originalComposer = screen.getByRole('textbox', { name: 'Message Mira' });
+    await userEvent.click(waiting());
+    await waitFor(() => expect(originalComposer).not.toBeInTheDocument());
+    await expect(await first('Running')).toBeVisible();
+    finishTurn?.();
+
+    const completed = await first('Done');
+    const pinned = device.getByRole('button', { name: /^Idle Pinned thread/ });
+    await expect(
+      pinned.compareDocumentPosition(completed) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    await expect(
+      completed.compareDocumentPosition(waiting()) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    await userEvent.click(completed);
+    await expect(await first('Idle')).toBeVisible();
+
+    await submit();
+    finishTurn?.();
+    await expect(await first('Done')).toBeVisible();
+    await userEvent.click(waiting());
+    await expect(await first('Idle')).toBeVisible();
+    await expect(waiting()).toBeVisible();
+
+    await userEvent.click(await first('Idle'));
+    await submit();
+    finishTurn?.();
+    await expect(await first('Done')).toBeVisible();
+    await submit();
+    await expect(await first('Running')).toBeVisible();
+    finishTurn?.();
+    await expect(await first('Done')).toBeVisible();
+    fireEvent.click(device.getByLabelText('New chat with Mira'));
+    await submit();
+    finishTurn?.();
+    await waitFor(() =>
+      expect(screen.queryByRole('region', { name: 'Agent introduction' })).not.toBeInTheDocument(),
+    );
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Send message' })).toBeVisible());
+    await waitFor(
+      () =>
+        expect(device.getByRole('button', { name: /^Done New thread/ })).toHaveAttribute(
+          'aria-current',
+          'page',
+        ),
+      { timeout: 3_000 },
+    );
+    const generated = device.getByRole('button', { name: /^Done New thread/ });
+    await expect(generated).toBeVisible();
+    await waitFor(() => expect(screen.queryByText('Thinking…')).not.toBeInTheDocument());
+    await waitFor(() =>
+      expect(
+        screen.getByRole('log', { name: 'Conversation' }).closest('.under-toolbar'),
+      ).toHaveStyle({ opacity: '1' }),
+    );
+  },
+};

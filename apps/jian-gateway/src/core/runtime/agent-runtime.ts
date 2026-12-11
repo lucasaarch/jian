@@ -184,13 +184,14 @@ export class AgentRuntime {
     }
     if (previous) {
       reportUsage?.(previous.usage);
-      for (const message of previous.generated) {
-        if (message.role !== 'assistant') continue;
+      for (const message of generated) {
+        if (message.role !== 'assistant' && message.role !== 'tool') continue;
         if (typeof message.content === 'string') {
           if (message.content) yield { type: 'text-delta', text: message.content };
         } else {
           for (const part of message.content) {
             if (part.type === 'text' && part.text) yield { type: 'text-delta', text: part.text };
+            if (part.type === 'tool-call' || part.type === 'tool-result') yield part;
           }
         }
       }

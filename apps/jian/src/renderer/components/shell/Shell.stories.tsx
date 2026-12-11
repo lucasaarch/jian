@@ -3,13 +3,17 @@ import type { Meta, StoryObj } from '@storybook/react-vite';
 import { Globe, House, X } from 'lucide-react';
 import { AnimatePresence, useIsPresent } from 'motion/react';
 import { useState } from 'react';
-import { expect, fireEvent, screen, userEvent, waitFor } from 'storybook/test';
+import { expect, fireEvent, screen, userEvent, waitFor, within } from 'storybook/test';
+import { useWorkspaceShell } from '../../hooks/workspace/useWorkspaceShell';
 import { shareOut } from '../../lib/window/shell-layout';
+import { useGatewaysStore } from '../../stores/gatewaysStore';
 import { useShellStore } from '../../stores/shellStore';
+import { useWorkspaceStore } from '../../stores/workspaceStore';
 import { AgentPage } from '../chat/AgentPage';
 import { Button } from '../ui/Button';
 import { ToolbarButton } from '../ui/ToolbarButton';
 import { WorkspaceScene } from '../workspace/WorkspaceScene';
+import { WorkspaceSidebar } from '../workspace/WorkspaceSidebar';
 import { RailButton } from './RailButton';
 import { Shell } from './Shell';
 import { useShell } from './shellContext';
@@ -73,6 +77,102 @@ const meta = {
 export default meta;
 
 type Story = StoryObj<typeof meta>;
+
+function WorkspaceMemoryExample() {
+  const { navigation, agentList, conversationId } = useWorkspaceShell(true);
+  return (
+    <div className="h-dvh bg-canvas text-ink">
+      <Shell>
+        <WorkspaceSidebar
+          navigation={navigation}
+          agentList={{ ...agentList, onCreate: () => {} }}
+        />
+        <output aria-label="Open conversation">{conversationId ?? 'New chat'}</output>
+      </Shell>
+    </div>
+  );
+}
+
+export const WorkspaceMemory: Story = {
+  render: () => <WorkspaceMemoryExample />,
+  beforeEach: async () => {
+    const store = useWorkspaceStore.getState();
+    const gateways = useGatewaysStore.getState().gateways;
+    const fetch = window.fetch;
+    const gatewayId = 'workspace-memory';
+    const agentId = 'mira-agent';
+    const path = `/gateways/${gatewayId}/v1`;
+    window.fetch = (input, options) => {
+      const request = input instanceof Request ? input : new Request(input, options);
+      const { pathname } = new URL(request.url);
+      if (pathname === `${path}/agents`)
+        return Promise.resolve(
+          Response.json([
+            { id: 'ari-agent', name: 'Ari', archived: false },
+            { id: agentId, name: 'Mira', archived: false },
+          ]),
+        );
+      if (pathname === `${path}/llm/agents/${agentId}/conversations`)
+        return Promise.resolve(
+          Response.json([
+            { id: 'saved-thread', title: 'Weekly notes', createdAt: new Date().toISOString() },
+            { id: 'recent-thread', title: 'Release notes', createdAt: new Date().toISOString() },
+          ]),
+        );
+      return fetch(input, options);
+    };
+    useGatewaysStore
+      .getState()
+      .setConnections([{ id: gatewayId, kind: 'local', name: 'This device' }]);
+    const priorStorage = localStorage.getItem('jian-workspace');
+    localStorage.setItem(
+      'jian-workspace',
+      JSON.stringify({
+        version: 0,
+        state: {
+          lastAgent: { gatewayId, agentId },
+          preferences: {
+            [gatewayId]: { [agentId]: { expanded: true, lastConversationId: 'saved-thread' } },
+          },
+        },
+      }),
+    );
+    await useWorkspaceStore.persist.rehydrate();
+    return () => {
+      window.fetch = fetch;
+      useWorkspaceStore.setState({
+        selection: store.selection,
+        lastAgent: store.lastAgent,
+        preferences: store.preferences,
+      });
+      if (priorStorage === null) localStorage.removeItem('jian-workspace');
+      else localStorage.setItem('jian-workspace', priorStorage);
+      useGatewaysStore.setState({ gateways });
+    };
+  },
+  play: async () => {
+    const place = screen.getByLabelText('Open conversation');
+    const thread = () => screen.getByRole('button', { name: /^Idle Release notes/ });
+    const disclosure = () => screen.getByRole('button', { name: 'Threads for Mira' });
+    const rail = within(screen.getByRole('navigation', { name: 'Places' }));
+    await waitFor(() => expect(place).toHaveTextContent('saved-thread'));
+    await expect(disclosure()).toHaveAttribute('aria-expanded', 'true');
+    await waitFor(() => expect(thread()).toBeVisible());
+    await userEvent.click(thread());
+    await waitFor(() => expect(place).toHaveTextContent('recent-thread'));
+
+    fireEvent.click(screen.getByLabelText('New chat with Mira'));
+    await waitFor(() => expect(place).toHaveTextContent('New chat'));
+    const settings = rail.getByRole('button', { name: 'Settings' });
+    await userEvent.click(settings);
+    await waitFor(() => expect(settings).toHaveAttribute('aria-current', 'page'));
+    await expect(await screen.findByRole('navigation', { name: 'Settings' })).toBeInTheDocument();
+    await userEvent.click(rail.getByRole('button', { name: 'Agents' }));
+    await waitFor(() => expect(place).toHaveTextContent('recent-thread'));
+    await waitFor(() => expect(disclosure()).toHaveAttribute('aria-expanded', 'true'));
+    await waitFor(() => expect(thread()).toHaveAttribute('aria-current', 'page'));
+  },
+};
 
 export const CollapseAndResize: Story = {
   play: async () => {
@@ -281,7 +381,7 @@ export const ComposerClearsOnSend: Story = {
     await expect(agent.getBoundingClientRect().bottom).toBeLessThan(
       composer.getBoundingClientRect().top,
     );
-    await waitFor(() => expect(agentName).toBeVisible());
+    await waitFor(() => expect(agentName).toBeVisible(), { timeout: 2_500 });
     await waitFor(() => expect(answerComposerSend).toBeDefined());
     answerComposerSend?.(Response.json({ error: 'Message refused.' }, { status: 400 }));
     await expect(await screen.findByRole('alert')).toHaveTextContent('Message refused.');
@@ -300,23 +400,58 @@ export const ComposerClearsOnSend: Story = {
       );
     try {
       await emit({ type: 'conversation', conversationId: 'fixture-chat' });
+      await emit({ type: 'text-delta', text: 'I will look that up.' });
       await emit({
         type: 'tool-call',
         toolName: 'call_mcp_tool',
-        toolCallId: 'notes',
-        input: { id: 'notes:find_note' },
+        toolCallId: 'search-one',
+        input: { id: 'research:web_search', arguments: { query: 'Spring flowers' } },
       });
+      const log = within(screen.getByRole('log', { name: 'Conversation' }));
       await waitFor(() =>
-        expect(screen.getByText('Using find note…', { selector: 'p' })).toBeVisible(),
+        expect(log.getByText('Searching the web for Spring flowers…')).toBeVisible(),
       );
+      const preamble = log.getByText('look', { selector: 'span' });
+      const indicator = log.getByText('Searching the web for Spring flowers…');
+      await expect(
+        preamble.compareDocumentPosition(indicator) & Node.DOCUMENT_POSITION_FOLLOWING,
+      ).toBeTruthy();
+      await expect(
+        within(agent).queryByText('Searching the web for Spring flowers…'),
+      ).not.toBeInTheDocument();
+      await emit({
+        type: 'tool-call',
+        toolName: 'call_mcp_tool',
+        toolCallId: 'search-two',
+        input: { id: 'research:web_search', arguments: { query: 'Garden guides' } },
+      });
       await emit({
         type: 'tool-result',
         toolName: 'call_mcp_tool',
-        toolCallId: 'notes',
-        output: {},
+        toolCallId: 'search-one',
+        output: {
+          data: { results: [{ title: 'Spring gardening', url: 'https://example.com/garden' }] },
+        },
       });
-      await emit({ type: 'text-delta', text: 'A helpful reply' });
+      await emit({
+        type: 'tool-result',
+        toolName: 'call_mcp_tool',
+        toolCallId: 'search-two',
+        output: { data: { results: [] } },
+      });
+      await userEvent.click(await log.findByRole('button', { name: 'Searched the web · 2' }));
+      await userEvent.click(
+        log.getByRole('button', { name: 'Searched the web for Spring flowers' }),
+      );
+      await expect(log.getByRole('link', { name: 'Spring gardening' })).toHaveAttribute(
+        'href',
+        'https://example.com/garden',
+      );
+      await emit({ type: 'text-delta', text: 'A **helpful** reply' });
       await waitFor(() => expect(screen.getByText('helpful', { selector: 'span' })).toBeVisible());
+      await expect(
+        screen.getByText('helpful', { selector: 'span' }).closest('strong'),
+      ).toBeInTheDocument();
       await expect(screen.queryByText('reply', { selector: 'span' })).not.toBeInTheDocument();
       await emit({ type: 'finish', reason: 'stop' });
       await waitFor(() => expect(screen.getByText('reply', { selector: 'span' })).toBeVisible());

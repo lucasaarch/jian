@@ -1,7 +1,9 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { mac } from '../../lib/window/platform';
 import { workspacePlaceKey } from '../../lib/workspace/places';
+import type { ConversationIdentity } from '../../stores/conversationReadStore';
 import { useWorkspaceStore } from '../../stores/workspaceStore';
+import { useConversationReadState } from './useConversationReadState';
 import { useWorkspaceAgents, type WorkspaceAgent } from './useWorkspaceAgents';
 import { useWorkspaceNavigation } from './useWorkspaceNavigation';
 
@@ -10,41 +12,68 @@ export function useWorkspaceShell(active: boolean) {
   const [composerFocus, setComposerFocus] = useState(0);
   const navigation = useWorkspaceNavigation();
   const { place, go } = navigation;
+  const lastAgent = useWorkspaceStore((state) => state.lastAgent);
+  const preferred = place.kind === 'agent' ? place : place.kind === 'agents' ? lastAgent : null;
+  const rememberedThread = useWorkspaceStore((state) =>
+    preferred
+      ? state.preferences[preferred.gatewayId]?.[preferred.agentId]?.lastConversationId
+      : undefined,
+  );
   const writableGateways = gateways
     .filter(({ canCreate }) => canCreate)
     .map(({ connection }) => connection);
-  const hasAgent = place.kind === 'agent';
+  const preferredGateway = gateways.find(
+    ({ connection }) => connection.id === preferred?.gatewayId,
+  );
+  const preferredAgent = preferredGateway?.agents.find(({ id }) => id === preferred?.agentId);
+  const restoring = Boolean(
+    preferred &&
+      !preferredAgent &&
+      (!gateways.length || preferredGateway?.pending || preferredGateway?.status === 'connecting'),
+  );
   const selected =
-    (hasAgent
-      ? gateways
-          .find(({ connection }) => connection.id === place.gatewayId)
-          ?.agents.find(({ id }) => id === place.agentId)
-      : undefined) ??
-    (hasAgent || place.kind === 'agents'
+    preferredAgent ??
+    (!restoring && (place.kind === 'agent' || place.kind === 'agents')
       ? gateways.find(({ agents }) => agents.length)?.agents[0]
       : undefined);
-  const conversationId =
-    place.kind === 'agent' &&
-    selected?.id === place.agentId &&
-    selected.gatewayId === place.gatewayId
-      ? (place.conversationId ?? null)
-      : null;
+  const conversationId = preferredAgent
+    ? ((place.kind === 'agent' ? place.conversationId : rememberedThread) ?? null)
+    : null;
+  // A temporarily unavailable gateway must not lose the last place to a local fallback.
+  const keepLastAgent =
+    !preferredAgent && Boolean(preferredGateway?.status === 'offline' || preferredGateway?.retry);
   const gatewayId = selected?.gatewayId;
   const agentId = selected?.id;
+  const carriedFromNewChat = useRef<ConversationIdentity>(undefined);
+  useConversationReadState(
+    active ? gatewayId : undefined,
+    agentId,
+    conversationId,
+    carriedFromNewChat,
+  );
 
   useEffect(() => {
+    if (!active) return;
     const workspace = useWorkspaceStore.getState();
-    if (gatewayId && agentId) workspace.selectConversation({ gatewayId, agentId, conversationId });
+    if (gatewayId && agentId && !keepLastAgent)
+      workspace.selectConversation({ gatewayId, agentId, conversationId });
+    else if (gatewayId && agentId) workspace.selectAgent({ gatewayId, agentId });
     else workspace.selectAgent(null);
-  }, [gatewayId, agentId, conversationId]);
+  }, [active, gatewayId, agentId, conversationId, keepLastAgent]);
 
   const openAgent = useCallback(
-    (gateway: string, agent: string, conversation?: string) =>
-      go({ kind: 'agent', gatewayId: gateway, agentId: agent, conversationId: conversation }),
+    (gateway: string, agent: string, conversation?: string) => {
+      carriedFromNewChat.current = undefined;
+      go({ kind: 'agent', gatewayId: gateway, agentId: agent, conversationId: conversation });
+    },
     [go],
   );
   const onSelect = useCallback(
-    (agent: WorkspaceAgent) => openAgent(agent.gatewayId, agent.id),
+    (agent: WorkspaceAgent) => {
+      const thread =
+        useWorkspaceStore.getState().preferences[agent.gatewayId]?.[agent.id]?.lastConversationId;
+      openAgent(agent.gatewayId, agent.id, thread);
+    },
     [openAgent],
   );
   const onNewChat = useCallback(
@@ -55,8 +84,10 @@ export function useWorkspaceShell(active: boolean) {
     [openAgent],
   );
   const openConversation = useCallback(
-    (id: string | null) => {
+    (id: string | null, fromNewChat = false) => {
       if (gatewayId && agentId) {
+        carriedFromNewChat.current =
+          id && fromNewChat ? { gatewayId, agentId, conversationId: id } : undefined;
         go({ kind: 'agent', gatewayId, agentId, conversationId: id ?? undefined }, place);
       }
     },
@@ -99,7 +130,7 @@ export function useWorkspaceShell(active: boolean) {
     openConversation,
     openAgent,
     writableGateways,
-    agentsPending: gateways.some(({ pending }) => pending),
+    agentsPending: restoring || gateways.some(({ pending }) => pending),
     view: workspacePlaceKey(resolvedPlace),
     title,
     agentList: {

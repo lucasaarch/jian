@@ -71,6 +71,7 @@ describe('StreamAgentTurn', () => {
       failTurn,
     };
     const useCase = new StreamAgentTurn({
+      generateConversationTitle: { saveInitial: async () => {} },
       readAgents,
       completeChat,
       agentRuntime: new AgentRuntime(completeChat),
@@ -160,6 +161,7 @@ describe('StreamAgentTurn', () => {
     };
     const completeChat = new CompleteChat({ providerModelGateway: provider });
     const useCase = new StreamAgentTurn({
+      generateConversationTitle: { saveInitial: async () => {} },
       readAgents: { find: vi.fn().mockResolvedValue(agent), list: vi.fn() },
       completeChat,
       agentRuntime: new AgentRuntime(completeChat),
@@ -210,6 +212,7 @@ describe('StreamAgentTurn', () => {
       failTurn,
     };
     const useCase = new StreamAgentTurn({
+      generateConversationTitle: { saveInitial: async () => {} },
       readAgents,
       completeChat,
       agentRuntime: new AgentRuntime(completeChat),

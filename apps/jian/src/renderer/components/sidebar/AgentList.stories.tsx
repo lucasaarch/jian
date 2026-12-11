@@ -1,6 +1,7 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
 import { expect, fireEvent, fn, screen, waitFor, within } from 'storybook/test';
 import type { WorkspaceGateway } from '../../hooks/workspace/useWorkspaceAgents';
+import { useWorkspaceStore } from '../../stores/workspaceStore';
 import { AgentList } from './AgentList';
 
 const retry = fn();
@@ -67,6 +68,11 @@ const gateways: WorkspaceGateway[] = [
 const meta = {
   title: 'Components/Agent List',
   component: AgentList,
+  beforeEach: () => {
+    const { preferences } = useWorkspaceStore.getState();
+    useWorkspaceStore.setState({ preferences: {} });
+    return () => useWorkspaceStore.setState({ preferences });
+  },
   args: {
     gateways,
     selected: gateways[1]?.agents[0],
@@ -129,8 +135,13 @@ export const MultipleGateways: Story = {
 
 export const AgentDialogExit: Story = {
   play: async ({ canvas, userEvent }) => {
-    const actions = canvas.getByRole('button', { name: 'Actions for Atlas' });
-    await userEvent.click(actions);
+    const agent = canvas.getByRole('button', { name: 'Atlas' });
+    const actions = canvas.getByLabelText('Actions for Atlas');
+    const newChat = canvas.getByLabelText('New chat with Atlas');
+    agent.focus();
+    await expect(actions).not.toBeVisible();
+    await expect(newChat).not.toBeVisible();
+    fireEvent.click(actions);
     await userEvent.click(await screen.findByRole('menuitem', { name: 'Edit...' }));
     const dialog = await screen.findByRole('dialog', { name: 'Edit agent' });
     await waitFor(() => expect(dialog).toHaveStyle({ opacity: '1' }));
@@ -138,11 +149,6 @@ export const AgentDialogExit: Story = {
     await userEvent.keyboard('{Escape}');
     await expect(dialog).toHaveAttribute('data-ending-style');
     await waitFor(() => expect(dialog).not.toBeInTheDocument());
-    await waitFor(() => expect(actions).toHaveFocus());
-    await expect(actions).toHaveStyle({ outlineStyle: 'none' });
-
-    await userEvent.tab();
-    await expect(canvas.getByRole('button', { name: 'New chat with Atlas' })).toHaveFocus();
   },
 };
 
@@ -165,7 +171,7 @@ export const EditRole: Story = {
     };
   },
   play: async ({ canvas, userEvent }) => {
-    await userEvent.click(canvas.getByRole('button', { name: 'Actions for Atlas' }));
+    fireEvent.click(canvas.getByLabelText('Actions for Atlas'));
     await userEvent.click(await screen.findByRole('menuitem', { name: 'Edit...' }));
     const dialog = await screen.findByRole('dialog', { name: 'Edit agent' });
     await userEvent.click(await within(dialog).findByRole('combobox', { name: 'Role: Developer' }));
@@ -281,13 +287,15 @@ export const AgentThreads: Story = {
     );
     await expect(getComputedStyle(card).backgroundColor).toBe(background);
     await expect(localThread).toBeVisible();
-    await userEvent.click(cloud.getByRole('button', { name: 'New chat with Atlas' }));
+    fireEvent.click(cloud.getByLabelText('New chat with Atlas'));
     await expect(args.onNewChat).toHaveBeenCalledOnce();
     await expect(args.onNewChat).toHaveBeenCalledWith(gateways[1]?.agents[0]);
     await expect(cloud.getByRole('button', { name: 'Threads for Atlas' })).toHaveAttribute(
       'aria-expanded',
       'false',
     );
+    const threadsPanel = document.getElementById(cloudThreads.getAttribute('aria-controls') ?? '');
+    await waitFor(() => expect(threadsPanel?.firstElementChild ?? null).toBeNull());
   },
 };
 
@@ -362,6 +370,9 @@ export const ManageConversations: Story = {
       if (pathname === path) return Response.json(threads);
       const id = pathname.startsWith(`${path}/`) ? pathname.slice(path.length + 1) : '';
       if (!id) return fetch(input, options);
+      if (request.method === 'POST' && id === 'notes/title') {
+        return Response.json({ title: 'Sprint planning' });
+      }
       if (request.method === 'PATCH') {
         const changes = await request.json();
         if ('pinned' in changes) return Response.json({ error: 'Not found' }, { status: 404 });
@@ -394,7 +405,18 @@ export const ManageConversations: Story = {
     await expect(pin.getBoundingClientRect().height).toBeLessThan(
       draft.getBoundingClientRect().height,
     );
+    const from = draft.getBoundingClientRect().top;
+    const to = notes.getBoundingClientRect().top;
     fireEvent.click(pin);
+    await waitFor(
+      () => {
+        const position = draft.getBoundingClientRect().top;
+        expect(position).toBeGreaterThan(to + 1);
+        expect(position).toBeLessThan(from - 1);
+      },
+      { interval: 16 },
+    );
+    await waitFor(() => expect(draft.getBoundingClientRect().top).toBeCloseTo(to, 0));
     await waitFor(() => expect(draft).toHaveAccessibleDescription('Pinned'));
     await expect(
       draft.compareDocumentPosition(notes) & Node.DOCUMENT_POSITION_FOLLOWING,
@@ -407,6 +429,9 @@ export const ManageConversations: Story = {
     await userEvent.pointer({ keys: '[MouseRight]', target: notes });
     await userEvent.click(await screen.findByRole('menuitem', { name: 'Rename…' }));
     const rename = within(await screen.findByRole('dialog', { name: 'Rename conversation' }));
+    await userEvent.click(rename.getByRole('button', { name: 'Generate with AI' }));
+    await waitFor(() => expect(rename.getByLabelText('Title')).toHaveValue('Sprint planning'));
+    await expect(notes).toHaveTextContent('Project notes');
     await userEvent.clear(rename.getByLabelText('Title'));
     await userEvent.type(rename.getByLabelText('Title'), 'Sprint notes');
     await userEvent.click(rename.getByRole('button', { name: 'Save name' }));

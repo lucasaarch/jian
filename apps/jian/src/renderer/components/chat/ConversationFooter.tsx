@@ -66,7 +66,7 @@ export function ConversationFooter({
       {empty ? null : <Veil edge="bottom" className="-top-(--composer-gap) bottom-0" />}
       <div className="relative mx-auto w-full max-w-3xl px-5 pb-5">
         {errorMessage ? <div className="pb-2 pl-3">{errorMessage}</div> : null}
-        {empty && !errorMessage ? (
+        {status && !errorMessage ? (
           <ConversationStatus status={status} className="h-7 mx-3" />
         ) : null}
         <div className="pointer-events-auto">

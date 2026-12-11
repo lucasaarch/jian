@@ -72,7 +72,7 @@ export function SidebarRowMenu({
           sideOffset={anchor ? 2 : 6}
           className="z-50"
         >
-          <Menu.Popup className="min-w-44 origin-(--transform-origin) rounded-xl border border-glass-edge bg-surface p-1 text-[13px] shadow-glass outline-none transition-[opacity,scale] duration-100 data-ending-style:scale-[0.97] data-ending-style:opacity-0 data-starting-style:scale-[0.97] data-starting-style:opacity-0 motion-reduce:duration-0">
+          <Menu.Popup className="min-w-44 origin-(--transform-origin) rounded-xl border border-glass-edge bg-surface p-1 text-xs shadow-glass outline-none transition-[opacity,scale] duration-100 data-ending-style:scale-[0.97] data-ending-style:opacity-0 data-starting-style:scale-[0.97] data-starting-style:opacity-0 motion-reduce:duration-0">
             {items}
           </Menu.Popup>
         </Menu.Positioner>

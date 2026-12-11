@@ -9,6 +9,7 @@ import { LocalImports } from './core/imports/local-imports.js';
 import { JianGateway } from './core/jian-gateway.js';
 import { CompleteAgentChat } from './core/llm/complete-agent-chat.js';
 import { CompleteChat } from './core/llm/complete-chat.js';
+import { GenerateConversationTitle } from './core/llm/generate-conversation-title.js';
 import { ListProviderModels } from './core/llm/list-provider-models.js';
 import { ReadLlmConversations } from './core/llm/read-llm-conversations.js';
 import { ReadLlmUsage } from './core/llm/read-llm-usage.js';
@@ -90,6 +91,7 @@ export function createJianContainer(config: JianGatewayConfig) {
       Lifetime.SINGLETON,
     ),
     completeChat: asClass(CompleteChat).setLifetime(Lifetime.SINGLETON),
+    generateConversationTitle: asClass(GenerateConversationTitle).singleton(),
     completeAgentChat: asClass(CompleteAgentChat).setLifetime(Lifetime.SINGLETON),
     listProviderModels: asClass(ListProviderModels).setLifetime(Lifetime.SINGLETON),
     localImportStore: asClass(PostgresLocalImportStore).singleton(),

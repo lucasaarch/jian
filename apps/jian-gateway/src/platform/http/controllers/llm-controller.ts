@@ -10,7 +10,13 @@ import {
   LlmConversationBusyError,
   LlmConversationNotFoundError,
   LlmRunResumeConflictError,
+  MAX_CONVERSATION_TITLE_LENGTH,
 } from '../../../core/llm/conversation-ports.js';
+import {
+  ConversationTitleGenerationError,
+  ConversationTitleUnavailableError,
+  type GenerateConversationTitle,
+} from '../../../core/llm/generate-conversation-title.js';
 import type { ListProviderModels } from '../../../core/llm/list-provider-models.js';
 import { ProviderAccountSelectionError } from '../../../core/llm/ports.js';
 import type { ReadLlmConversations } from '../../../core/llm/read-llm-conversations.js';
@@ -31,6 +37,7 @@ import {
 
 const CHAT_BODY_LIMIT = 30_000_000;
 const conversationParams = z.object({ id: z.uuid(), conversationId: z.uuid() });
+const conversationTitle = z.string().trim().min(1).max(MAX_CONVERSATION_TITLE_LENGTH);
 const conversationErrors = {
   ...tenantRouteErrorResponses,
   404: errorResponseSchema,
@@ -42,6 +49,7 @@ export class LlmController implements HttpController {
     completeChat,
     completeAgentChat,
     streamAgentTurn,
+    generateConversationTitle,
     listProviderModels,
     readLlmConversations,
     readLlmUsage,
@@ -49,6 +57,7 @@ export class LlmController implements HttpController {
     completeChat: CompleteChat;
     completeAgentChat: CompleteAgentChat;
     streamAgentTurn: StreamAgentTurn;
+    generateConversationTitle: GenerateConversationTitle;
     listProviderModels: ListProviderModels;
     readLlmConversations: ReadLlmConversations;
     readLlmUsage: ReadLlmUsage;
@@ -56,6 +65,7 @@ export class LlmController implements HttpController {
     this.completeChat = completeChat;
     this.completeAgentChat = completeAgentChat;
     this.streamAgentTurn = streamAgentTurn;
+    this.generateConversationTitle = generateConversationTitle;
     this.listProviderModels = listProviderModels;
     this.readLlmConversations = readLlmConversations;
     this.readLlmUsage = readLlmUsage;
@@ -64,6 +74,7 @@ export class LlmController implements HttpController {
   private readonly completeChat: CompleteChat;
   private readonly completeAgentChat: CompleteAgentChat;
   private readonly streamAgentTurn: StreamAgentTurn;
+  private readonly generateConversationTitle: GenerateConversationTitle;
   private readonly listProviderModels: ListProviderModels;
   private readonly readLlmConversations: ReadLlmConversations;
   private readonly readLlmUsage: ReadLlmUsage;
@@ -173,6 +184,7 @@ export class LlmController implements HttpController {
                 title: z.string().nullable(),
                 createdAt: z.iso.datetime(),
                 archived: z.boolean(),
+                lastCompletedAt: z.iso.datetime().optional(),
                 status: z.enum(['idle', 'running', 'done', 'pending']),
               }),
             ),
@@ -252,7 +264,7 @@ export class LlmController implements HttpController {
           params: conversationParams,
           body: z
             .strictObject({
-              title: z.string().trim().min(1).max(120).optional(),
+              title: conversationTitle.optional(),
               archived: z.boolean().optional(),
             })
             .refine(
@@ -277,6 +289,44 @@ export class LlmController implements HttpController {
             return reply.code(404).send(httpError.notFound);
           if (error instanceof LlmConversationBusyError)
             return reply.code(409).send({ error: error.message });
+          throw error;
+        }
+      },
+    );
+
+    routes.post(
+      '/v1/llm/agents/:id/conversations/:conversationId/title',
+      {
+        schema: {
+          security: [{ bearerAuth: [] }],
+          tags: ['LLM'],
+          operationId: 'suggestConversationTitle',
+          summary: 'Suggest a title from the first user message without saving it',
+          params: conversationParams,
+          response: {
+            200: z.object({ title: conversationTitle }),
+            ...conversationErrors,
+            502: errorResponseSchema,
+          },
+        },
+      },
+      async (request, reply) => {
+        const { tenantId } = request;
+        if (!tenantId) return reply.code(401).send(httpError.unauthorized);
+        try {
+          const title = await this.generateConversationTitle.suggest({
+            tenantId,
+            agentId: request.params.id,
+            conversationId: request.params.conversationId,
+          });
+          return { title };
+        } catch (error) {
+          if (error instanceof LlmConversationNotFoundError)
+            return reply.code(404).send(httpError.notFound);
+          if (error instanceof ConversationTitleUnavailableError)
+            return reply.code(409).send({ error: error.message });
+          if (error instanceof ConversationTitleGenerationError)
+            return reply.code(502).send({ error: error.message });
           throw error;
         }
       },

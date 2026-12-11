@@ -1,0 +1,150 @@
+import type { LlmStreamEvent } from '@jian/protocol';
+
+type ToolEvent = Extract<LlmStreamEvent, { type: 'tool-call' | 'tool-result' }>;
+
+export interface ToolActivity {
+  id: string;
+  name: string;
+  offset: number;
+  query?: string;
+  result?: { output: unknown; failed: boolean };
+}
+
+export interface ActivitySource {
+  url: string;
+  title: string;
+}
+
+function toolName(name: string, input: unknown): string {
+  const id = name === 'call_mcp_tool' ? record(input)?.id : undefined;
+  return (typeof id === 'string' ? id.split(':').at(-1) : name.split('__').at(-1)) || name;
+}
+
+export function appendToolEvent(
+  activities: readonly ToolActivity[],
+  event: ToolEvent,
+  offset: number,
+): ToolActivity[] {
+  const { toolCallId: id, toolName: name } = event;
+  const existing = activities.find((activity) => activity.id === id);
+  if (event.type === 'tool-result') {
+    const result = { output: event.output, failed: event.isError === true };
+    return existing
+      ? activities.map((activity) => (activity === existing ? { ...activity, result } : activity))
+      : [...activities, { id, name: toolName(name, undefined), offset, result }];
+  }
+  if (existing) return [...activities];
+  const args = record(event.input);
+  const query = record(args?.arguments) ?? args;
+  const search = query?.query ?? query?.q ?? query?.queries;
+  const searchText = Array.isArray(search)
+    ? search
+        .slice(0, 5)
+        .filter((value) => typeof value === 'string')
+        .join(', ')
+    : search;
+  const label = toolName(name, event.input);
+  return [
+    ...activities,
+    {
+      id,
+      name: label,
+      offset,
+      query:
+        isWebSearch(label) && typeof searchText === 'string'
+          ? searchText.trim().slice(0, 240)
+          : undefined,
+    },
+  ];
+}
+
+export function readToolEvent(value: unknown): ToolEvent | undefined {
+  const part = record(value);
+  if (!part || typeof part.toolCallId !== 'string' || typeof part.toolName !== 'string') return;
+  const { toolCallId, toolName } = part;
+  if (part.type === 'tool-call')
+    return { type: 'tool-call', toolCallId, toolName, input: part.input };
+  if (part.type === 'tool-result') {
+    return {
+      type: 'tool-result',
+      toolCallId,
+      toolName,
+      output: part.output,
+      isError: part.isError === true,
+    };
+  }
+}
+
+export function isWebSearch(name: string): boolean {
+  return /^(?:(?:\w+[-_])?web[-_]?search(?:[-_].*)?|(?:brave|tavily)[-_]search|search[-_]web)$/i.test(
+    name,
+  );
+}
+
+export function toolCaption(name: string): { active: string; complete: string } {
+  if (isWebSearch(name)) return { active: 'Searching the web', complete: 'Searched the web' };
+  switch (name) {
+    case 'delegate_analysis':
+      return { active: 'Running parallel analyses', complete: 'Ran parallel analyses' };
+    case 'search_mcp_tools':
+      return { active: 'Finding tools', complete: 'Looked up tools' };
+    case 'run_mcp_program':
+      return { active: 'Working with tools', complete: 'Ran a tool program' };
+    case 'load_skill':
+      return { active: 'Loading a skill', complete: 'Loaded a skill' };
+    case 'search_skills':
+      return { active: 'Finding skills', complete: 'Looked up skills' };
+    default: {
+      const label = /^[\w-]{1,80}$/.test(name) ? name.replace(/[_-]+/g, ' ') : 'a tool';
+      return { active: `Using ${label}`, complete: `Used ${label}` };
+    }
+  }
+}
+
+export function activitySources(output: unknown): ActivitySource[] {
+  const sources = new Map<string, ActivitySource>();
+  function visit(value: unknown, depth: number) {
+    if (depth > 6 || sources.size >= 30) return;
+    if (typeof value === 'string' && value.length <= 100_000 && /^[\s]*[[{]/.test(value)) {
+      try {
+        visit(JSON.parse(value), depth + 1);
+      } catch {
+        // MCP text results can contain prose instead of JSON.
+      }
+      return;
+    }
+    if (Array.isArray(value)) {
+      for (const item of value.slice(0, 60)) visit(item, depth + 1);
+      return;
+    }
+    const data = record(value);
+    if (!data) return;
+    const href = data.url ?? data.link ?? data.uri;
+    const url = typeof href === 'string' && href.length <= 4096 ? URL.parse(href) : null;
+    if (url && ['http:', 'https:'].includes(url.protocol) && !url.username && !url.password) {
+      const title = typeof data.title === 'string' ? data.title.trim().slice(0, 180) : '';
+      sources.set(url.href, { url: url.href, title: title || url.hostname });
+    }
+    for (const key of [
+      'results',
+      'sources',
+      'citations',
+      'items',
+      'structuredContent',
+      'content',
+      'data',
+      'web',
+    ]) {
+      visit(data[key], depth + 1);
+    }
+    if (data.type === 'text') visit(data.text, depth + 1);
+  }
+  visit(output, 0);
+  return [...sources.values()];
+}
+
+function record(value: unknown): Record<string, unknown> | undefined {
+  return value && typeof value === 'object' && !Array.isArray(value)
+    ? (value as Record<string, unknown>)
+    : undefined;
+}

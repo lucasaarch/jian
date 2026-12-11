@@ -1,5 +1,7 @@
 import { useMutation } from '@tanstack/react-query';
+import { LoaderCircle, Sparkles } from 'lucide-react';
 import { useId, useRef, useState } from 'react';
+import { llmApi } from '../../api/llm';
 import {
   deleteConversationMutation,
   updateConversationMutation,
@@ -36,12 +38,16 @@ function RenameConversation({
   onExitComplete,
 }: DialogProps) {
   const update = useMutation(updateConversationMutation(gatewayId, agentId, conversationId));
+  const suggestion = useMutation({
+    mutationFn: () => llmApi.suggestConversationTitle(gatewayId, agentId, conversationId),
+  });
   const [name, setName] = useState(title);
   const field = useRef<HTMLInputElement>(null);
   const formId = useId();
   const nextTitle = name.trim();
-  const canSave =
-    Boolean(nextTitle) && nextTitle !== title && nextTitle.length <= 120 && !update.isPending;
+  const busy = update.isPending || suggestion.isPending;
+  const canSave = Boolean(nextTitle) && nextTitle !== title && nextTitle.length <= 120 && !busy;
+  const error = update.error ?? suggestion.error;
   return (
     <Overlay
       title="Rename conversation"
@@ -63,18 +69,36 @@ function RenameConversation({
         }}
       >
         <h2 className="text-lg font-semibold">Rename conversation</h2>
-        <InputField
-          ref={field}
-          label="Title"
-          autoComplete="off"
-          maxLength={120}
-          value={name}
-          onChange={(event) => setName(event.target.value)}
-          disabled={update.isPending}
-        />
-        {update.error ? (
+        <div className="grid grid-cols-[minmax(0,1fr)_auto] items-end gap-2">
+          <InputField
+            ref={field}
+            label="Title"
+            autoComplete="off"
+            maxLength={120}
+            value={name}
+            onChange={(event) => setName(event.target.value)}
+            readOnly={busy}
+          />
+          <Button
+            type="button"
+            disabled={busy}
+            onClick={() =>
+              suggestion.mutate(undefined, {
+                onSuccess: ({ title: suggestedTitle }) => setName(suggestedTitle),
+              })
+            }
+          >
+            {suggestion.isPending ? (
+              <LoaderCircle size={14} aria-hidden="true" className="motion-safe:animate-spin" />
+            ) : (
+              <Sparkles size={14} aria-hidden="true" />
+            )}
+            Generate with AI
+          </Button>
+        </div>
+        {error ? (
           <p role="alert" className="text-sm text-bad">
-            {update.error.message}
+            {error.message}
           </p>
         ) : null}
       </form>

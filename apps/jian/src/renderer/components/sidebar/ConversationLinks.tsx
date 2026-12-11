@@ -3,9 +3,11 @@ import { Archive, ChevronRight, LoaderCircle } from 'lucide-react';
 import { useId, useState } from 'react';
 import { conversationsQuery } from '../../queries/conversations';
 import { toggleConversationPin, useConversationPins } from '../../stores/conversationPinsStore';
+import { completionTime, useSeenCompletions } from '../../stores/conversationReadStore';
 import { ConversationRow } from './ConversationRow';
 import { SidebarDisclosure } from './SidebarDisclosure';
 import { SidebarItem } from './SidebarItem';
+import { SidebarReorderItem } from './SidebarReorderItem';
 
 interface ConversationLinksProps {
   gatewayId: string;
@@ -28,6 +30,7 @@ export function ConversationLinks({
   const archiveId = useId();
   const [showArchive, setShowArchive] = useState<boolean>();
   const pins = useConversationPins(gatewayId, agentId);
+  const seen = useSeenCompletions(gatewayId, agentId);
   const byId = new Map(data?.map((thread) => [thread.id, thread]));
   const pinSet = new Set(pins);
   const threads = [
@@ -37,28 +40,34 @@ export function ConversationLinks({
     }),
     ...(data?.filter(({ id }) => !pinSet.has(id)) ?? []),
   ];
-  const archived = threads.filter((thread) => thread.archived);
+  const active = threads.filter(({ archived }) => !archived);
+  const archived = threads.filter(({ archived }) => archived);
   const currentIsArchived = archived.some(({ id }) => id === conversationId);
   const archiveOpen = showArchive ?? currentIsArchived;
-  const render = (thread: NonNullable<typeof data>[number]) => (
-    <ConversationRow
-      key={thread.id}
-      thread={thread}
-      gatewayId={gatewayId}
-      agentId={agentId}
-      current={conversationId === thread.id}
-      compact={compact}
-      showDates={showDates}
-      pinned={pinSet.has(thread.id)}
-      onTogglePin={() => toggleConversationPin(gatewayId, agentId, thread.id)}
-      onOpen={() => onOpen(thread.id)}
-    />
-  );
+  function render(list: typeof threads) {
+    const orderKey = JSON.stringify(list.map(({ id }) => id));
+    return list.map((thread) => (
+      <SidebarReorderItem key={thread.id} orderKey={orderKey}>
+        <ConversationRow
+          thread={thread}
+          doneUnread={thread.status === 'done' && (seen[thread.id] ?? '') < completionTime(thread)}
+          gatewayId={gatewayId}
+          agentId={agentId}
+          current={conversationId === thread.id}
+          compact={compact}
+          showDates={showDates}
+          pinned={pinSet.has(thread.id)}
+          onTogglePin={() => toggleConversationPin(gatewayId, agentId, thread.id)}
+          onOpen={() => onOpen(thread.id)}
+        />
+      </SidebarReorderItem>
+    ));
+  }
   const noticeSpacing = compact ? 'flex min-h-7 items-center px-2 py-0.5' : 'px-2.5 py-2';
 
   return (
     <>
-      {threads.filter((thread) => !thread.archived).map(render)}
+      {render(active)}
       {archived.length ? (
         <>
           <SidebarItem
@@ -76,7 +85,7 @@ export function ConversationLinks({
             />
           </SidebarItem>
           <SidebarDisclosure id={archiveId} open={archiveOpen}>
-            <div className="grid min-w-0 gap-px">{archived.map(render)}</div>
+            <div className="grid min-w-0 gap-px">{render(archived)}</div>
           </SidebarDisclosure>
         </>
       ) : null}

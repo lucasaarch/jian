@@ -1,10 +1,25 @@
 import type { RuntimeProgress } from '../runtime/run-progress.js';
-import type { ChatMessage, ChatUsage } from './ports.js';
+import type { ChatMessage, ChatUsage, ModelSelection } from './ports.js';
+
+export const NEW_THREAD_TITLE = 'New thread';
+export const MAX_CONVERSATION_TITLE_LENGTH = 120;
+
+export interface ConversationScope {
+  tenantId: string;
+  agentId: string;
+  conversationId: string;
+}
+
+export interface ConversationTitleSource {
+  model?: Omit<ModelSelection, 'tenantId'>;
+  firstMessage?: ChatMessage['content'];
+}
 
 export interface LlmConversationSummary {
   id: string;
   title: string | null;
   createdAt: string;
+  lastCompletedAt?: string;
   archived: boolean;
   status: 'idle' | 'running' | 'done' | 'pending';
 }
@@ -34,6 +49,7 @@ export interface CheckpointSource {
 
 export interface StartedLlmTurn {
   conversationId: string;
+  newConversation?: boolean;
   runId: string;
   attemptId: string;
   previousProgress?: RuntimeProgress;
@@ -51,6 +67,11 @@ export interface LlmUsageSummary {
   cachedInputTokens: number;
   estimatedCostUsd: number | null;
   unpricedCalls: number;
+}
+
+export interface ConversationTitleRepository {
+  readTitleSource(scope: ConversationScope): Promise<ConversationTitleSource | null>;
+  setInitialTitle(scope: ConversationScope, title: string): Promise<void>;
 }
 
 export interface LlmConversationRepository {

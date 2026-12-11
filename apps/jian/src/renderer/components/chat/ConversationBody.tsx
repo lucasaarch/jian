@@ -3,15 +3,19 @@ import { FileIcon } from 'lucide-react';
 import { motion, useReducedMotion } from 'motion/react';
 import type { Ref } from 'react';
 import { agentRoles } from '../../lib/agents/roles';
-import type { ConversationMessage } from '../../lib/chat/messages';
+import type { ConversationRow } from '../../lib/chat/turnRows';
 import { AgentHero } from '../avatar/AgentHero';
 import { Button } from '../ui/Button';
+import { ConversationActivity, ConversationWorkSummary } from './ConversationActivity';
+import { ConversationStatus } from './ConversationStatus';
+import { Markdown } from './Markdown';
 
 export function ConversationBody({
   agent,
   inConversation,
   loading,
   messages,
+  activityStatus,
   historyError,
   onRetry,
   footerHeight,
@@ -21,7 +25,8 @@ export function ConversationBody({
   agent: Pick<GetAgentResponse, 'name' | 'avatar' | 'role'>;
   inConversation: boolean;
   loading: boolean;
-  messages: ConversationMessage[];
+  messages: ConversationRow[];
+  activityStatus: string;
   historyError: Error | null;
   onRetry: () => void;
   footerHeight: number;
@@ -69,45 +74,53 @@ export function ConversationBody({
           <div className="m-auto py-6">{historyProblem}</div>
         ) : null}
         <div role="log" aria-label="Conversation" className="grid grid-cols-1 gap-5">
-          {messages.map(({ id, role, text, files, writing }) => (
-            <div
-              key={id}
-              className={`min-w-0 text-[15px] leading-relaxed whitespace-pre-wrap wrap-anywhere ${role === 'user' ? 'max-w-[85%] justify-self-end rounded-3xl bg-glass-press px-4 py-2' : ''}`}
-            >
-              {files?.length ? (
-                <ul aria-label="Attachments" className="mb-1 flex flex-wrap gap-2">
-                  {files.map((file, index) => (
-                    <li
-                      // biome-ignore lint/suspicious/noArrayIndexKey: Saved attachments keep their original order and can share a filename.
-                      key={`${index}:${file}`}
-                      className="flex min-w-0 items-center gap-2 rounded-lg bg-glass px-2 py-1 text-xs"
-                    >
-                      <FileIcon size={13} className="shrink-0" aria-hidden="true" />
-                      <span className="truncate">{file}</span>
-                    </li>
-                  ))}
-                </ul>
-              ) : null}
-              {text ? <p>{writing ? <WritingWords text={text} /> : text}</p> : null}
-            </div>
-          ))}
+          {messages.map((row) => {
+            if (row.role === 'activity') {
+              return <ConversationActivity key={row.id} calls={row.calls} live={row.live} />;
+            }
+            if (row.role === 'duration') {
+              return (
+                <div key={row.id} className="min-w-0 not-last:-mb-3">
+                  <ConversationWorkSummary calls={row.calls} seconds={row.seconds} />
+                </div>
+              );
+            }
+            const { id, role, text, files, writing, streaming } = row;
+            return (
+              <div
+                key={id}
+                className={`min-w-0 text-[15px] leading-relaxed wrap-anywhere ${role === 'user' ? 'max-w-[85%] justify-self-end rounded-3xl bg-glass-press px-4 py-2 whitespace-pre-wrap' : ''}`}
+              >
+                {files?.length ? (
+                  <ul aria-label="Attachments" className="mb-1 flex flex-wrap gap-2">
+                    {files.map((file, index) => (
+                      <li
+                        // biome-ignore lint/suspicious/noArrayIndexKey: Saved attachments keep their original order and can share a filename.
+                        key={`${index}:${file}`}
+                        className="flex min-w-0 items-center gap-2 rounded-lg bg-glass px-2 py-1 text-xs"
+                      >
+                        <FileIcon size={13} className="shrink-0" aria-hidden="true" />
+                        <span className="truncate">{file}</span>
+                      </li>
+                    ))}
+                  </ul>
+                ) : null}
+                {text ? (
+                  role === 'assistant' ? (
+                    <Markdown text={text} streaming={streaming} writing={writing} />
+                  ) : (
+                    <p>{text}</p>
+                  )
+                ) : null}
+              </div>
+            );
+          })}
         </div>
+        <ConversationStatus status={activityStatus} className={activityStatus ? 'mt-4' : ''} />
         <div aria-hidden="true" className="h-(--composer-gap) shrink-0" />
         <div aria-hidden="true" className="shrink-0" style={{ height: footerHeight }} />
       </div>
     </motion.div>
-  );
-}
-
-function WritingWords({ text }: { text: string }) {
-  return Array.from(text.matchAll(/\S+|\s+/g), ({ 0: part, index }) =>
-    /^\s/.test(part) ? (
-      part
-    ) : (
-      <span key={index} className="chat-word-in">
-        {part}
-      </span>
-    ),
   );
 }
 

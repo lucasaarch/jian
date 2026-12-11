@@ -30,6 +30,7 @@ function turnWith(providerModelGateway: ProviderModelGateway) {
     messages: command.messages,
   }));
   const turn = new StreamAgentTurn({
+    generateConversationTitle: { saveInitial: async () => {} },
     completeChat,
     agentRuntime: new AgentRuntime(completeChat),
     readAgents: {

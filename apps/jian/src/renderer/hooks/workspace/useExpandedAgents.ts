@@ -1,25 +1,23 @@
-import { useCallback, useEffect, useState } from 'react';
-import type { WorkspaceAgent } from './useWorkspaceAgents';
+import { useCallback, useMemo } from 'react';
+import { useWorkspaceStore } from '../../stores/workspaceStore';
 
-/** Keeps each agent's disclosure state while its gateway group is collapsed. */
-export function useExpandedAgents(agents: readonly WorkspaceAgent[]) {
-  const [expanded, setExpanded] = useState<ReadonlySet<string>>(() => new Set());
-
-  useEffect(() => {
-    setExpanded((current) => {
-      if (!current.size) return current;
-      const remaining = new Set(agents.map(({ id }) => id).filter((id) => current.has(id)));
-      return remaining.size === current.size ? current : remaining;
-    });
-  }, [agents]);
-
-  const toggle = useCallback((id: string) => {
-    setExpanded((current) => {
-      const next = new Set(current);
-      if (!next.delete(id)) next.add(id);
-      return next;
-    });
-  }, []);
-
+/** Keep each agent's disclosure state in its gateway's local workspace preferences. */
+export function useExpandedAgents(gatewayId: string) {
+  const preferences = useWorkspaceStore((state) => state.preferences[gatewayId]);
+  const expanded = useMemo(
+    () =>
+      new Set(
+        Object.entries(preferences ?? {})
+          .filter(([, agent]) => agent.expanded)
+          .map(([id]) => id),
+      ),
+    [preferences],
+  );
+  const toggle = useCallback(
+    (id: string) => {
+      useWorkspaceStore.getState().toggleAgentThreads(gatewayId, id);
+    },
+    [gatewayId],
+  );
   return { expanded, toggle };
 }

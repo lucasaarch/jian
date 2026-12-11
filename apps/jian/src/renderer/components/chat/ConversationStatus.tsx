@@ -18,7 +18,7 @@ export function ConversationStatus({
           <motion.p
             key={status}
             aria-hidden="true"
-            className="absolute inset-x-0 top-0 truncate"
+            className="truncate"
             initial={still ? false : { opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}

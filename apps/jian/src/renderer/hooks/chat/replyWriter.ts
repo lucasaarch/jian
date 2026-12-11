@@ -68,6 +68,9 @@ export function createReplyWriter(publish: () => void, still: boolean) {
       if (still || document.hidden) show(target);
       else timer ??= setTimeout(tick, TICK_MS);
     },
+    reveal() {
+      if (!stopped) show(target);
+    },
     finish() {
       if (stopped || !target) return Promise.resolve();
       streaming = false;

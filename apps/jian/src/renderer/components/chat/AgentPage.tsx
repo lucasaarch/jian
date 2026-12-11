@@ -1,8 +1,10 @@
 import type { GetAgentResponse } from '@jian/protocol';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
+import { GatewayHttpError } from '../../api/errors';
 import { useAgentConversation } from '../../hooks/chat/useAgentConversation';
 import { useHeight } from '../../hooks/chat/useHeight';
 import { useStickToEnd } from '../../hooks/chat/useStickToEnd';
+import { useWorkspaceStore } from '../../stores/workspaceStore';
 import { Veil } from '../ui/Veil';
 import { ConversationAgentHeader } from './ConversationAgentHeader';
 import { ConversationBody } from './ConversationBody';
@@ -20,7 +22,7 @@ export function AgentPage({
   agent: Pick<GetAgentResponse, 'id' | 'name' | 'avatar' | 'role'>;
   conversationId: string | null;
   composerFocus: number;
-  onOpenConversation: (conversationId: string) => void;
+  onOpenConversation: (conversationId: string | null, fromNewChat?: boolean) => void;
 }) {
   const conversation = useAgentConversation(
     gatewayId,
@@ -29,6 +31,15 @@ export function AgentPage({
     onOpenConversation,
   );
   const { history, loading, messages } = conversation;
+  const missing =
+    history.error instanceof GatewayHttpError &&
+    history.error.status === 404 &&
+    history.error.message === 'Not found';
+  useEffect(() => {
+    if (!conversationId || !missing) return;
+    useWorkspaceStore.getState().clearDeletedConversation(gatewayId, agent.id, conversationId);
+    onOpenConversation(null);
+  }, [agent.id, conversationId, gatewayId, missing, onOpenConversation]);
   const inConversation = conversationId !== null || messages.length > 0;
   const [footer, setFooter] = useState<HTMLDivElement | null>(null);
   const footerHeight = useHeight(footer);
@@ -46,6 +57,7 @@ export function AgentPage({
         inConversation={inConversation}
         loading={loading}
         messages={messages}
+        activityStatus={conversation.activityStatus}
         historyError={history.error}
         onRetry={() => void history.refetch()}
         footerHeight={footerHeight}
@@ -69,7 +81,6 @@ export function AgentPage({
                     ? 'down'
                     : 'idle'
             }
-            status={conversation.status}
           />
         </>
       ) : null}

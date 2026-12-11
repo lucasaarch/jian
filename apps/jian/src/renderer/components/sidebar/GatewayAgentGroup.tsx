@@ -8,6 +8,7 @@ import type { WorkspaceAgent, WorkspaceGateway } from '../../hooks/workspace/use
 import type { GatewaySyncState } from '../../stores/gatewaysStore';
 import { AgentEntry } from './AgentEntry';
 import { SidebarGroup } from './SidebarGroup';
+import { SidebarReorderItem } from './SidebarReorderItem';
 
 const connectionStatus = {
   connecting: { label: 'Connecting', color: 'bg-muted' },
@@ -81,8 +82,9 @@ export function GatewayAgentGroup({
 }) {
   const [open, setOpen] = useState(true);
   const { connection, status, canCreate, agents } = gateway;
-  const { expanded, toggle } = useExpandedAgents(agents);
+  const { expanded, toggle } = useExpandedAgents(connection.id);
   const rows = useAgentOrder(connection.id, agents);
+  const orderKey = JSON.stringify(rows.map(({ agent }) => agent.id));
   const title = connection.kind === 'local' ? 'This device' : connection.name;
 
   return (
@@ -101,19 +103,20 @@ export function GatewayAgentGroup({
       }}
     >
       {rows.map(({ agent, order }) => (
-        <AgentEntry
-          key={agent.id}
-          agent={agent}
-          order={order}
-          selected={selectedId === agent.id}
-          expanded={expanded.has(agent.id)}
-          conversationId={selectedId === agent.id ? conversationId : null}
-          onToggle={toggle}
-          onOpenThread={onOpenThread}
-          onSelect={onSelect}
-          onNewChat={onNewChat}
-          onAction={onAction}
-        />
+        <SidebarReorderItem key={agent.id} orderKey={orderKey}>
+          <AgentEntry
+            agent={agent}
+            order={order}
+            selected={selectedId === agent.id}
+            expanded={expanded.has(agent.id)}
+            conversationId={selectedId === agent.id ? conversationId : null}
+            onToggle={toggle}
+            onOpenThread={onOpenThread}
+            onSelect={onSelect}
+            onNewChat={onNewChat}
+            onAction={onAction}
+          />
+        </SidebarReorderItem>
       ))}
       <AgentListStatus gateway={gateway} />
     </SidebarGroup>

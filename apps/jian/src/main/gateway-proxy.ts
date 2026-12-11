@@ -12,6 +12,7 @@ const gatewayPaths = [
   /^\/v1\/providers\/openai\/device-login(?:\/[^/]+)?$/,
   /^\/v1\/llm\/(?:models|usage|chat)$/,
   /^\/v1\/llm\/agents\/[^/]+\/(?:chat(?:\/stream)?|conversations(?:\/[^/]+)?)$/,
+  /^\/v1\/llm\/agents\/[^/]+\/conversations\/[^/]+\/title$/,
   /^\/v1\/events$/,
 ];
 

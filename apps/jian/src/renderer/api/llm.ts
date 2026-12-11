@@ -12,6 +12,7 @@ import {
   listLlmModels,
   type StreamAgentChatData,
   type StreamConversationData,
+  suggestConversationTitle,
   type UpdateConversationData,
   updateConversation,
 } from '@jian/protocol';
@@ -73,6 +74,10 @@ export const llmApi = {
       }),
     );
   },
+  suggestConversationTitle: (gatewayId: string, id: string, conversationId: string) =>
+    readJson(
+      suggestConversationTitle({ ...gatewayRequest(gatewayId), path: { id, conversationId } }),
+    ),
   chat: (gatewayId: string, body: CompleteChatData['body'], signal?: AbortSignal) =>
     readJson(completeChat({ ...gatewayRequest(gatewayId, signal), body })),
   agentChat: (

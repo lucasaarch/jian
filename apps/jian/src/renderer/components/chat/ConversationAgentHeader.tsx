@@ -3,19 +3,19 @@ import { motion, useReducedMotion } from 'motion/react';
 import { useEffect, useRef, useState } from 'react';
 import type { Mood } from '../../lib/bot/botLife';
 import { AgentFace } from '../avatar/AgentFace';
-import { ConversationStatus } from './ConversationStatus';
+
+const AVATAR_TRAVEL_SECONDS = 0.46;
 
 export function ConversationAgentHeader({
   agent,
   mood,
-  status,
 }: {
   agent: Pick<GetAgentResponse, 'name' | 'avatar'>;
   mood: Mood;
-  status: string;
 }) {
   const still = useReducedMotion();
   const traveling = useRef(false);
+  const nameFallback = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const [showName, setShowName] = useState(false);
 
   useEffect(() => {
@@ -29,6 +29,7 @@ export function ConversationAgentHeader({
     return () => {
       cancelAnimationFrame(frame);
       cancelAnimationFrame(nextFrame);
+      clearTimeout(nameFallback.current);
     };
   }, []);
   return (
@@ -42,12 +43,21 @@ export function ConversationAgentHeader({
         layoutCrossfade={false}
         onLayoutAnimationStart={() => {
           traveling.current = true;
+          clearTimeout(nameFallback.current);
+          // A shared layout handoff can lose its completion callback if the origin unmounts.
+          nameFallback.current = setTimeout(() => {
+            traveling.current = false;
+            setShowName(true);
+          }, AVATAR_TRAVEL_SECONDS * 1_000);
         }}
         onLayoutAnimationComplete={() => {
+          clearTimeout(nameFallback.current);
           traveling.current = false;
           setShowName(true);
         }}
-        transition={{ layout: { duration: still ? 0 : 0.46, ease: [0.23, 1, 0.32, 1] } }}
+        transition={{
+          layout: { duration: still ? 0 : AVATAR_TRAVEL_SECONDS, ease: [0.23, 1, 0.32, 1] },
+        }}
         className="pointer-events-auto relative [app-region:no-drag]"
       >
         <AgentFace agent={agent} mood={mood} pettable className="size-11" />
@@ -60,7 +70,6 @@ export function ConversationAgentHeader({
       >
         {agent.name}
       </motion.h2>
-      <ConversationStatus status={status} className="mt-1 h-5 w-full max-w-xs text-center" />
     </section>
   );
 }

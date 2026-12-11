@@ -20,6 +20,7 @@ const states = {
 
 export function ConversationRow({
   thread,
+  doneUnread,
   gatewayId,
   agentId,
   current,
@@ -30,6 +31,7 @@ export function ConversationRow({
   onOpen,
 }: {
   thread: ListConversationsResponse[number];
+  doneUnread: boolean;
   gatewayId: string;
   agentId: string;
   current: boolean;
@@ -42,7 +44,14 @@ export function ConversationRow({
   const [action, setAction] = useState<{ kind: 'rename' | 'delete'; open: boolean }>();
   const update = useMutation(updateConversationMutation(gatewayId, agentId, thread.id));
   const localActivity = useIsTurnActive(gatewayId, agentId, thread.id);
-  const status = states[localActivity ? 'running' : thread.status] ?? states.idle;
+  const status =
+    thread.status === 'pending'
+      ? states.pending
+      : doneUnread
+        ? states.done
+        : localActivity || thread.status === 'running'
+          ? states.running
+          : states.idle;
   const busy = localActivity || thread.status === 'running';
   const title = thread.title || 'Untitled';
   const date = showDates ? conversationAge(thread.createdAt) : null;

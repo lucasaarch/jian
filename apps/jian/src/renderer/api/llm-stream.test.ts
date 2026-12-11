@@ -40,13 +40,22 @@ test('reuses the same request after a dropped stream and waits for the current t
     toolName: 'delegate_analysis',
     input: {},
   } as const;
+  const result = {
+    type: 'tool-result',
+    toolCallId: delegate.toolCallId,
+    toolName: delegate.toolName,
+    output: { summary: 'A short poem about the sea.' },
+  } as const;
   const responses = [
     reply(conversation, { type: 'text-delta', text: 'Complete' }, delegate),
     Response.json({ error: 'This conversation already has a running turn.' }, { status: 409 }),
     reply(
       conversation,
       { type: 'text-delta', text: 'Com' },
-      { type: 'text-delta', text: 'plete answer' },
+      { type: 'text-delta', text: 'plete' },
+      delegate,
+      result,
+      { type: 'text-delta', text: ' answer' },
       finish,
     ),
   ];
@@ -61,10 +70,10 @@ test('reuses the same request after a dropped stream and waits for the current t
   const received: LlmStreamEvent[] = [];
   const answers: string[] = [];
   const prompt = { id: 'live-prompt', role: 'user', text: 'Write a short poem.' } as const;
-  let live: LiveTurn = { messages: [prompt], answer: '', tools: new Map() };
+  let live: LiveTurn = { messages: [prompt], answer: '', tools: [] };
   let reconnectStatus: string | undefined;
   for await (const event of llmApi.streamConversation('local', agentId, turn, undefined, () => {
-    reconnectStatus = live.tools.get(delegate.toolCallId);
+    reconnectStatus = live.tools.find((tool) => tool.id === delegate.toolCallId)?.name;
     live = { ...live, reconnecting: true };
   })) {
     received.push(event);
@@ -77,7 +86,10 @@ test('reuses the same request after a dropped stream and waits for the current t
     delegate,
     conversation,
     { type: 'text-delta', text: 'Com' },
-    { type: 'text-delta', text: 'plete answer' },
+    { type: 'text-delta', text: 'plete' },
+    delegate,
+    result,
+    { type: 'text-delta', text: ' answer' },
     finish,
   ]);
   assert.equal(sent.length, 3);
@@ -87,9 +99,12 @@ test('reuses the same request after a dropped stream and waits for the current t
   const { requestId, ...body } = JSON.parse(firstRequest);
   assert.match(requestId, /^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/);
   assert.deepEqual(body, turn);
-  assert.equal(reconnectStatus, 'Waiting for parallel analyses…');
+  assert.equal(reconnectStatus, 'delegate_analysis');
   assert.deepEqual(answers, [
     '',
+    'Complete',
+    'Complete',
+    'Complete',
     'Complete',
     'Complete',
     'Complete',
@@ -98,7 +113,10 @@ test('reuses the same request after a dropped stream and waits for the current t
     'Complete answer',
   ]);
   assert.equal(live.reconnecting, false);
-  assert.equal(live.tools.size, 0);
+  assert.deepEqual(
+    live.tools.map((tool) => tool.result?.output),
+    [result.output],
+  );
 });
 
 test('reconnects when Electron cannot reach the gateway before receiving any events', async ({

@@ -68,7 +68,7 @@ export const AgentEntry = memo(function AgentEntry({
               className="min-h-12 px-2 group-hover/agent:text-ink group-data-selected/agent:text-ink"
             >
               <SidebarAgentFace agent={agent} working={working} />
-              <span className="grid min-w-0 flex-1 grid-cols-1 pr-8 group-focus-within/agent:pr-24 group-hover/agent:pr-24 group-data-menu-open/agent:pr-24 pointer-coarse:pr-24">
+              <span className="grid min-w-0 flex-1 grid-cols-1 pr-8 group-hover/agent:pr-24">
                 <span className="flex min-w-0 items-center gap-1.5">
                   <span className="truncate">{agent.name}</span>
                   {order.pinned ? (
@@ -79,7 +79,7 @@ export const AgentEntry = memo(function AgentEntry({
               </span>
             </SidebarItem>
             <div className="pointer-events-none absolute top-1/2 right-2 flex -translate-y-1/2 items-center gap-0.5">
-              <span className="pointer-events-auto flex gap-0.5 opacity-0 transition-opacity group-focus-within/agent:opacity-100 group-hover/agent:opacity-100 group-data-menu-open/agent:opacity-100 pointer-coarse:opacity-100">
+              <span className="pointer-events-none invisible flex gap-0.5 opacity-0 group-hover/agent:pointer-events-auto group-hover/agent:visible group-hover/agent:opacity-100 motion-safe:transition-[opacity,visibility]">
                 {menuButton}
                 <ToolbarButton
                   icon={Plus}

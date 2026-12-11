@@ -1,4 +1,6 @@
 import type { GetConversationResponse } from '@jian/protocol';
+import { appendToolEvent, readToolEvent, type ToolActivity } from './activity';
+import { type ConversationRow, turnRows } from './turnRows';
 
 export interface ConversationMessage {
   id: string;
@@ -6,6 +8,7 @@ export interface ConversationMessage {
   text: string;
   files?: string[];
   writing?: boolean;
+  streaming?: boolean;
 }
 
 function messageBody(content: unknown): { text: string; files: string[] } {
@@ -30,10 +33,73 @@ function messageBody(content: unknown): { text: string; files: string[] } {
   return { text: text.join('\n'), files };
 }
 
-export function textMessages(history: GetConversationResponse | undefined): ConversationMessage[] {
-  return (history ?? []).flatMap(({ id, role, content }) => {
-    if (role !== 'user' && role !== 'assistant') return [];
-    const { text, files } = messageBody(content);
-    return text.trim() || files.length ? [{ id, role, text, files }] : [];
-  });
+export function historyRows(history: GetConversationResponse | undefined): ConversationRow[] {
+  const rows: ConversationRow[] = [];
+  let id: string | undefined;
+  let started: number | undefined;
+  let ended: number | undefined;
+  let text = '';
+  let calls: ToolActivity[] = [];
+
+  function finishResponse() {
+    if (id) {
+      rows.push(
+        ...turnRows({
+          id,
+          text,
+          calls,
+          saved: true,
+          elapsed: started !== undefined && ended !== undefined ? ended - started : undefined,
+        }),
+      );
+    }
+    id = undefined;
+    ended = undefined;
+    text = '';
+    calls = [];
+  }
+
+  for (const message of history ?? []) {
+    if (message.role === 'system') continue;
+    const time = Date.parse(message.createdAt);
+    if (message.role === 'user') {
+      finishResponse();
+      started = time;
+      const body = messageBody(message.content);
+      if (body.text.trim() || body.files.length) {
+        rows.push({ id: message.id, role: 'user', ...body });
+      }
+      continue;
+    }
+
+    id ??= message.id;
+    ended = time;
+    const parts: unknown[] =
+      typeof message.content === 'string'
+        ? [{ type: 'text', text: message.content }]
+        : Array.isArray(message.content)
+          ? message.content
+          : [];
+    let needsBreak = Boolean(text) && message.role === 'assistant';
+    for (const part of parts) {
+      const tool = readToolEvent(part);
+      if (tool) {
+        calls = appendToolEvent(calls, tool, text.length);
+      } else if (
+        part &&
+        typeof part === 'object' &&
+        'type' in part &&
+        part.type === 'text' &&
+        'text' in part &&
+        typeof part.text === 'string' &&
+        part.text
+      ) {
+        if (needsBreak && calls.at(-1)?.offset !== text.length) text += '\n\n';
+        text += part.text;
+        needsBreak = false;
+      }
+    }
+  }
+  finishResponse();
+  return rows;
 }

@@ -1,8 +1,13 @@
-import type { LlmStreamEvent, StreamConversationData } from '@jian/protocol';
+import type {
+  ListConversationsResponse,
+  LlmStreamEvent,
+  StreamConversationData,
+} from '@jian/protocol';
 import { useQueryClient } from '@tanstack/react-query';
 import { useEffect, useRef } from 'react';
 import { llmApi } from '../../api/llm';
-import { refreshConversation } from '../../queries/conversations';
+import { conversationsQuery, refreshConversation } from '../../queries/conversations';
+import { markConversationRead } from '../../stores/conversationReadStore';
 import { useTurnActivityStore } from '../../stores/turnActivityStore';
 
 export function useConversationTurn() {
@@ -14,7 +19,7 @@ export function useConversationTurn() {
     mounted.current = true;
     return () => {
       mounted.current = false;
-      active.current?.abort();
+      // Changing pages detaches the view. Only an explicit Stop cancels the turn.
     };
   }, []);
 
@@ -30,10 +35,19 @@ export function useConversationTurn() {
     if (active.current) throw new Error('Wait for the current turn to finish.');
 
     const activity = useTurnActivityStore.getState();
-    const key = activity.begin(gatewayId, agentId, input.conversationId ?? null);
-    if (!key) throw new Error('A turn is already running for this conversation.');
-
     const abort = new AbortController();
+    const key = activity.begin(gatewayId, agentId, input.conversationId ?? null, () =>
+      abort.abort(),
+    );
+    if (!key) throw new Error('A turn is already running for this conversation.');
+    if (input.conversationId) {
+      const { queryKey } = conversationsQuery(gatewayId, agentId);
+      const thread = client
+        .getQueryData<ListConversationsResponse>(queryKey)
+        ?.find(({ id }) => id === input.conversationId);
+      markConversationRead({ gatewayId, agentId, conversationId: input.conversationId }, thread);
+    }
+
     active.current = abort;
     let conversationId: string | undefined;
     try {
@@ -61,5 +75,9 @@ export function useConversationTurn() {
     return conversationId;
   }
 
-  return { send, cancel: () => active.current?.abort() };
+  return {
+    send,
+    isMounted: () => mounted.current,
+    cancel: () => active.current?.abort(),
+  };
 }

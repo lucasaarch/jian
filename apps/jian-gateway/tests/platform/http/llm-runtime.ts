@@ -31,8 +31,12 @@ export async function expectLlmRuntime(database: PostgresDatabase, config: JianG
   let resumeInferences = 0;
   let summaryRequests = 0;
   const checkpointPrompts: string[] = [];
+  const titlePrompts: string[] = [];
+  let releaseInitialTitle!: () => void;
+  const initialTitle = new Promise<void>((resolve) => {
+    releaseInitialTitle = resolve;
+  });
   const provider = createServer(async (request, reply) => {
-    upstreamRequests += 1;
     receivedAuthorization = request.headers.authorization;
     const chunks = [];
     for await (const chunk of request) chunks.push(chunk);
@@ -41,6 +45,22 @@ export async function expectLlmRuntime(database: PostgresDatabase, config: JianG
       model: string;
       reasoning_effort?: string;
     };
+    if (body.messages[0]?.content.startsWith('Write a short title for a conversation')) {
+      const prompt = body.messages.at(-1)?.content ?? '';
+      titlePrompts.push(prompt);
+      if (prompt === 'Count a🙂.') await initialTitle;
+      reply.setHeader('content-type', 'text/event-stream');
+      reply.end(
+        `data: ${JSON.stringify({
+          id: 'title-response',
+          created: 1,
+          model: body.model,
+          choices: [{ index: 0, delta: { content: 'Counting characters' }, finish_reason: 'stop' }],
+        })}\n\ndata: [DONE]\n\n`,
+      );
+      return;
+    }
+    upstreamRequests += 1;
     if (body.model === 'test-resume') {
       const result = body.messages.find(({ role }) => role === 'tool');
       reply.setHeader('content-type', 'text/event-stream');
@@ -300,15 +320,77 @@ export async function expectLlmRuntime(database: PostgresDatabase, config: JianG
     expect(events.at(-2)?.usage).not.toHaveProperty('inferenceCalls');
     expect(events.at(-2)?.usage).not.toHaveProperty('cacheWriteInputTokens');
     const conversationId = events[0]?.conversationId;
+    const listThreads = async () => {
+      const response = await fetch(url + path);
+      return (await response.json()) as {
+        id: string;
+        title: string;
+        status: string;
+        lastCompletedAt?: string;
+      }[];
+    };
+    const threadTitle = async () =>
+      (await listThreads()).find((thread) => thread.id === conversationId)?.title;
+    expect(await threadTitle()).toBe('New thread');
+    releaseInitialTitle();
+    await expect.poll(threadTitle).toBe('Counting characters');
+    expect(titlePrompts).toEqual(['Count a🙂.']);
     const history = await fetch(`${url}${path}/${conversationId}`);
     const rows = (await history.json()) as { id: string; role: string; content: unknown }[];
     expect(rows.map(({ role }) => role)).toEqual(['user', 'assistant', 'tool', 'assistant']);
     expect(rows[0]?.content).toEqual(command.messages[0]?.content);
     const older = await fetch(`${url}${path}/${conversationId}?before=${rows.at(-1)?.id}`);
     expect(await older.json()).toHaveLength(3);
-    const continued = await post(`${path}/stream`, { ...command, conversationId });
+    const firstCompletion = (await listThreads())[0]?.lastCompletedAt;
+    expect(firstCompletion).toEqual(expect.any(String));
+    const repository = container.resolve<LlmConversationRepository>('conversationRepository');
+    const newerThread = await repository.startTurn({
+      tenantId: 'local',
+      agentId: id,
+      provider: 'openai-compatible',
+      modelId: 'test-model',
+      messages: [{ role: 'user', content: 'Review the outline.' }],
+      historyBudget: { bytes: 100_000, messages: 190 },
+    });
+    if (!newerThread) throw new Error('Expected the newer conversation.');
+    expect((await listThreads())[0]).toMatchObject({
+      id: newerThread.conversationId,
+      status: 'running',
+    });
+    await database.db.update(runs).set({ status: 'waiting' }).where(eq(runs.id, newerThread.runId));
+    expect((await listThreads())[0]).toMatchObject({
+      id: newerThread.conversationId,
+      status: 'pending',
+    });
+    const continued = await post(`${path}/stream`, {
+      ...command,
+      conversationId,
+      messages: [{ role: 'user', content: 'Now count the next example.' }],
+    });
     expect(continued.status).toBe(200);
     expect(await continued.text()).toContain('event: finish');
+    const promoted = await listThreads();
+    expect(promoted[0]).toMatchObject({ id: conversationId, status: 'done' });
+    expect(Date.parse(promoted[0]?.lastCompletedAt ?? '')).toBeGreaterThan(
+      Date.parse(firstCompletion ?? ''),
+    );
+    expect(promoted[1]).toMatchObject({ id: newerThread.conversationId, status: 'pending' });
+    const renamed = await fetch(`${url}${path}/${conversationId}`, {
+      method: 'PATCH',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ title: 'My custom title' }),
+    });
+    expect(renamed.status).toBe(204);
+    const suggested = await fetch(`${url}${path}/${conversationId}/title`, { method: 'POST' });
+    expect(suggested.status).toBe(200);
+    expect(await suggested.json()).toEqual({ title: 'Counting characters' });
+    const wrongAgent = await fetch(
+      `${url}/llm/agents/${randomUUID()}/conversations/${conversationId}/title`,
+      { method: 'POST' },
+    );
+    expect(wrongAgent.status).toBe(404);
+    expect(titlePrompts).toEqual(['Count a🙂.', 'Count a🙂.']);
+    expect(await threadTitle()).toBe('My custom title');
 
     const beforeOversizedInput = upstreamRequests;
     const tooLarge = await post(`${path}/stream`, {
@@ -321,7 +403,6 @@ export async function expectLlmRuntime(database: PostgresDatabase, config: JianG
     );
     expect(upstreamRequests).toBe(beforeOversizedInput);
 
-    const repository = container.resolve<LlmConversationRepository>('conversationRepository');
     let checkpointThread: string | undefined;
     for (const text of [
       `Use a blue cover. ${'Old briefing. '.repeat(155)}`,
@@ -483,6 +564,8 @@ export async function expectLlmRuntime(database: PostgresDatabase, config: JianG
     const resumedBody = await resumed.text();
     expect(resumed.status).toBe(200);
     expect(resumedBody).toContain('Recovered 3 characters.');
+    expect(resumedBody).toContain('event: tool-call');
+    expect(resumedBody).toContain('event: tool-result');
     expect(resumeToolSelections).toBe(1);
     const resumedConversation = await findResume();
     expect(resumedConversation?.status).toBe('completed');

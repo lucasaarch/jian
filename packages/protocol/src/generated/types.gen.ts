@@ -869,6 +869,7 @@ export type ListConversationsResponses = {
         title: string | null;
         createdAt: string;
         archived: boolean;
+        lastCompletedAt?: string;
         status: 'idle' | 'running' | 'done' | 'pending';
     }>;
 };
@@ -1016,6 +1017,62 @@ export type UpdateConversationResponses = {
 };
 
 export type UpdateConversationResponse = UpdateConversationResponses[keyof UpdateConversationResponses];
+
+export type SuggestConversationTitleData = {
+    body?: never;
+    path: {
+        id: string;
+        conversationId: string;
+    };
+    query?: never;
+    url: '/v1/llm/agents/{id}/conversations/{conversationId}/title';
+};
+
+export type SuggestConversationTitleErrors = {
+    /**
+     * Default Response
+     */
+    400: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    401: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    404: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    409: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    502: {
+        error: string;
+    };
+};
+
+export type SuggestConversationTitleError = SuggestConversationTitleErrors[keyof SuggestConversationTitleErrors];
+
+export type SuggestConversationTitleResponses = {
+    /**
+     * Default Response
+     */
+    200: {
+        title: string;
+    };
+};
+
+export type SuggestConversationTitleResponse = SuggestConversationTitleResponses[keyof SuggestConversationTitleResponses];
 
 export type StreamConversationData = {
     body: {

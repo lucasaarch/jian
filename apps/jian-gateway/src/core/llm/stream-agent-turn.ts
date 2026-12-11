@@ -6,6 +6,7 @@ import { ArchivedAgentError, agentBehavior } from './complete-agent-chat.js';
 import { type CompleteChat, InvalidChatRequestError } from './complete-chat.js';
 import type { LlmConversationRepository, StartedLlmTurn } from './conversation-ports.js';
 import { LlmConversationNotFoundError } from './conversation-ports.js';
+import type { GenerateConversationTitle } from './generate-conversation-title.js';
 import type {
   ChatMessage,
   ChatUsage,
@@ -36,16 +37,19 @@ export class StreamAgentTurn {
     readAgents,
     completeChat,
     conversationRepository,
+    generateConversationTitle,
     agentRuntime,
   }: {
     readAgents: ReadAgentsUseCase;
     completeChat: CompleteChat;
     conversationRepository: LlmConversationRepository;
+    generateConversationTitle: Pick<GenerateConversationTitle, 'saveInitial'>;
     agentRuntime: AgentRuntime;
   }) {
     this.readAgents = readAgents;
     this.completeChat = completeChat;
     this.conversationRepository = conversationRepository;
+    this.generateConversationTitle = generateConversationTitle;
     this.agentRuntime = agentRuntime;
   }
 
@@ -53,6 +57,7 @@ export class StreamAgentTurn {
   private readonly agentRuntime: AgentRuntime;
   private readonly completeChat: CompleteChat;
   private readonly conversationRepository: LlmConversationRepository;
+  private readonly generateConversationTitle: Pick<GenerateConversationTitle, 'saveInitial'>;
 
   async start(
     command: StreamAgentTurnCommand,
@@ -106,6 +111,13 @@ export class StreamAgentTurn {
       },
     });
     if (!started) throw new LlmConversationNotFoundError();
+    if (started.newConversation) {
+      void this.generateConversationTitle.saveInitial({
+        tenantId: command.tenantId,
+        agentId: command.agentId,
+        conversationId: started.conversationId,
+      });
+    }
     return {
       conversationId: started.conversationId,
       events: this.run({

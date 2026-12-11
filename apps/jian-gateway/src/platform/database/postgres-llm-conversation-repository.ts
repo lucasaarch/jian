@@ -2,6 +2,9 @@ import { createHash, randomUUID } from 'node:crypto';
 import { and, asc, desc, eq, gte, isNotNull, isNull, lt, lte, sql } from 'drizzle-orm';
 import type {
   ContextCheckpoint,
+  ConversationScope,
+  ConversationTitleRepository,
+  ConversationTitleSource,
   LlmConversationMessage,
   LlmConversationRepository,
   LlmConversationSummary,
@@ -10,8 +13,10 @@ import {
   LlmConversationArchivedError,
   LlmConversationBusyError,
   LlmRunResumeConflictError,
+  NEW_THREAD_TITLE,
 } from '../../core/llm/conversation-ports.js';
 import type { ChatMessage, ChatUsage } from '../../core/llm/ports.js';
+import { providerKinds } from '../../core/providers/provider.js';
 import { MAX_CHECKPOINT_BYTES } from '../../core/runtime/context-checkpoint.js';
 import type { RuntimeProgress } from '../../core/runtime/run-progress.js';
 import type { JianDatabase } from './postgres-database.js';
@@ -86,7 +91,9 @@ function storedProgress(value: unknown): { hash: string; state?: RuntimeProgress
   return { hash: data.hash, state: data.state };
 }
 
-export class PostgresLlmConversationRepository implements LlmConversationRepository {
+export class PostgresLlmConversationRepository
+  implements LlmConversationRepository, ConversationTitleRepository
+{
   constructor({ database }: { database: { db: JianDatabase } }) {
     this.db = database.db;
   }
@@ -222,25 +229,11 @@ export class PostgresLlmConversationRepository implements LlmConversationReposit
         }
       } else {
         sessionId = randomUUID();
-        const first = input.messages.find((message) => message.role === 'user');
-        const textTitle = first
-          ? (typeof first.content === 'string'
-              ? first.content
-              : first.content
-                  .filter((part) => part.type === 'text')
-                  .map((part) => part.text)
-                  .join(' ')
-            ).slice(0, 120)
-          : '';
-        const attachment = Array.isArray(first?.content)
-          ? first.content.find((part) => part.type === 'file' || part.type === 'image')
-          : undefined;
-        const title = textTitle.trim() || attachment?.filename?.slice(0, 120) || 'New conversation';
         await tx.insert(sessions).values({
           tenantId: input.tenantId,
           id: sessionId,
           profileId: input.agentId,
-          title,
+          title: NEW_THREAD_TITLE,
           channel: 'llm',
         });
       }
@@ -356,6 +349,7 @@ export class PostgresLlmConversationRepository implements LlmConversationReposit
       }
       return {
         conversationId: sessionId,
+        newConversation: !existing && !input.conversationId,
         runId,
         attemptId,
         previousProgress,
@@ -518,12 +512,25 @@ export class PostgresLlmConversationRepository implements LlmConversationReposit
     agentId: string,
     includeArchived = false,
   ): Promise<LlmConversationSummary[]> {
+    const sessionRuns = and(
+      eq(runs.tenantId, sessions.tenantId),
+      eq(runs.profileId, sessions.profileId),
+      eq(runs.sessionId, sessions.id),
+    );
+    const lastCompleted = this.db
+      .select({ at: runs.updatedAt })
+      .from(runs)
+      .where(and(sessionRuns, eq(runs.status, 'completed')))
+      .orderBy(desc(runs.createdAt), desc(runs.id))
+      .limit(1)
+      .as('last_completed');
     const listByArchive = (archived: boolean) =>
       this.db
         .select({
           id: sessions.id,
           title: sessions.title,
           createdAt: sessions.createdAt,
+          lastCompletedAt: lastCompleted.at,
           status: sql<LlmConversationSummary['status']>`coalesce((
           select case
             when r.status = 'running' and r.lease_until >= ${Date.now()} then 'running'
@@ -539,19 +546,73 @@ export class PostgresLlmConversationRepository implements LlmConversationReposit
         ), 'idle')`,
         })
         .from(sessions)
+        .leftJoinLateral(lastCompleted, sql`true`)
         .where(
           and(
             conversationScope(tenantId, agentId),
             archived ? isNotNull(sessions.archivedAt) : isNull(sessions.archivedAt),
           ),
         )
-        .orderBy(desc(sessions.createdAt), desc(sessions.id))
+        .orderBy(desc(sql`greatest(${sessions.createdAt}, ${lastCompleted.at})`), desc(sessions.id))
         .limit(100)
         .then((rows) =>
-          rows.map((row) => ({ ...row, archived, createdAt: row.createdAt.toISOString() })),
+          rows.map((row) => ({
+            ...row,
+            archived,
+            createdAt: row.createdAt.toISOString(),
+            lastCompletedAt: row.lastCompletedAt?.toISOString(),
+          })),
         );
     if (!includeArchived) return listByArchive(false);
     return (await Promise.all([listByArchive(false), listByArchive(true)])).flat();
+  }
+
+  async readTitleSource({
+    tenantId,
+    agentId,
+    conversationId,
+  }: ConversationScope): Promise<ConversationTitleSource | null> {
+    const [row] = await this.db
+      .select({ input: runs.input, model: runs.modelSelection })
+      .from(sessions)
+      .leftJoin(
+        runs,
+        and(
+          eq(runs.tenantId, sessions.tenantId),
+          eq(runs.profileId, sessions.profileId),
+          eq(runs.sessionId, sessions.id),
+        ),
+      )
+      .where(conversationScope(tenantId, agentId, conversationId))
+      .orderBy(asc(runs.createdAt), asc(runs.id))
+      .limit(1);
+    if (!row) return null;
+
+    const provider = providerKinds.find((kind) => kind === row.model?.provider);
+    const { modelId, accountId } = row.model ?? {};
+    const model =
+      provider && typeof modelId === 'string'
+        ? { provider, modelId, accountId: typeof accountId === 'string' ? accountId : undefined }
+        : undefined;
+    if (!row.input) return { model };
+    try {
+      const input: unknown = JSON.parse(row.input);
+      return { model, firstMessage: Array.isArray(input) ? input[0] : undefined };
+    } catch {
+      return { model, firstMessage: row.input };
+    }
+  }
+
+  async setInitialTitle({ tenantId, agentId, conversationId }: ConversationScope, title: string) {
+    await this.db
+      .update(sessions)
+      .set({ title })
+      .where(
+        and(
+          conversationScope(tenantId, agentId, conversationId),
+          eq(sessions.title, NEW_THREAD_TITLE),
+        ),
+      );
   }
 
   async update(
