@@ -32,9 +32,11 @@ export function useAgentConversation(
   const [draft, setDraft] = useState('');
   const [files, setFiles] = useState<DraftAttachment[]>([]);
   const [notice, setNotice] = useState<string>();
-  const [live, setLive] = useState<{ messages: ConversationMessage[]; answer: string } | null>(
-    null,
-  );
+  const [live, setLive] = useState<{
+    messages: ConversationMessage[];
+    answer: string;
+    delegating?: boolean;
+  } | null>(null);
   const modelQuery = useQuery(conversationModelsQuery(client, gatewayId));
   const models = modelQuery.data ?? [];
   const key = JSON.stringify([gatewayId, agentId]);
@@ -98,6 +100,7 @@ export function useAgentConversation(
       };
       setLive({ messages: [...textMessages(history.data), userMessage], answer: '' });
       let openedId: string | undefined;
+      const delegationCalls = new Set<string>();
       try {
         return await send(
           gatewayId,
@@ -115,6 +118,15 @@ export function useAgentConversation(
             if (event.type === 'conversation') openedId = event.conversationId;
             if (event.type === 'usage' && openedId && event.usage.contextInputTokens != null) {
               client.setQueryData(contextKey(openedId, model.key), event.usage.contextInputTokens);
+            }
+            if (
+              (event.type === 'tool-call' || event.type === 'tool-result') &&
+              event.toolName === 'delegate_analysis'
+            ) {
+              if (event.type === 'tool-call') delegationCalls.add(event.toolCallId);
+              else delegationCalls.delete(event.toolCallId);
+              const delegating = delegationCalls.size > 0;
+              setLive((current) => (current ? { ...current, delegating } : null));
             }
             if (event.type === 'text-delta') {
               setLive((current) =>
@@ -152,9 +164,11 @@ export function useAgentConversation(
     working: turn.isPending,
     canStop: live !== null && turn.isPending,
     status: turn.isPending
-      ? live?.answer
-        ? ''
-        : 'Thinking…'
+      ? live?.delegating
+        ? 'Analyzing in parallel…'
+        : live?.answer
+          ? ''
+          : 'Thinking…'
       : !model && !modelQuery.isError && !modelQuery.isPending
         ? models.length
           ? 'Choose a model to send your message.'

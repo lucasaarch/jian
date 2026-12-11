@@ -1,6 +1,7 @@
 import type { CompleteChat, CompleteChatCommand } from '../llm/complete-chat.js';
 import type { ChatContentPart, ChatMessage, ChatUsage, LlmEvent } from '../llm/ports.js';
 import { type RuntimeToolName, selectRuntimeTools } from './runtime-tools.js';
+import { createUltraDelegation, delegationTool, ultraGuidance } from './ultra-delegation.js';
 
 const MAX_MODEL_STEPS = 4;
 const MAX_CALLS_PER_STEP = 16;
@@ -39,9 +40,16 @@ export class AgentRuntime {
   async *run(
     command: CompleteChatCommand & { abortSignal?: AbortSignal },
     toolNames: readonly RuntimeToolName[] = [],
+    ultra = false,
   ): AsyncGenerator<LlmEvent, TurnResult> {
     const tools = selectRuntimeTools(toolNames);
-    const specs = tools.size ? Array.from(tools.values(), ({ spec }) => spec) : command.tools;
+    const delegate = ultra ? createUltraDelegation(this.completeChat, command) : undefined;
+    const localSpecs = Array.from(tools.values(), ({ spec }) => spec);
+    if (delegate) localSpecs.push(delegationTool);
+    const specs = localSpecs.length ? localSpecs : command.tools;
+    const messages: ChatMessage[] = ultra
+      ? [{ role: 'system', content: ultraGuidance }, ...command.messages]
+      : command.messages;
     const generated: ChatMessage[] = [];
     let usage: ChatUsage | undefined;
 
@@ -54,7 +62,7 @@ export class AgentRuntime {
       let stepUsage: ChatUsage | undefined;
       const stream = this.completeChat.stream({
         ...command,
-        messages: generated.length ? [...command.messages, ...generated] : command.messages,
+        messages: generated.length ? [...messages, ...generated] : messages,
         tools: specs,
       });
       for await (const event of stream) {
@@ -92,7 +100,7 @@ export class AgentRuntime {
       usage = usage ? addUsage(usage, stepUsage ?? unknownUsage) : (stepUsage ?? unknownUsage);
       usage = { ...usage, contextInputTokens: stepUsage?.inputTokens ?? null };
       generated.push({ role: 'assistant', content: parts.length ? parts : '' });
-      if (reason !== 'tool-calls' || calls.length === 0 || tools.size === 0) {
+      if (reason !== 'tool-calls' || calls.length === 0 || localSpecs.length === 0) {
         return { messages: generated, usage, reason };
       }
       if (step === MAX_MODEL_STEPS) {
@@ -107,6 +115,19 @@ export class AgentRuntime {
       const results: ToolResult[] = [];
       for (const call of calls) {
         command.abortSignal?.throwIfAborted();
+        if (delegate && call.toolName === delegationTool.name) {
+          const delegated = await delegate(call.input);
+          for (const workerUsage of delegated.usage) {
+            usage = {
+              ...addUsage(usage, workerUsage ?? unknownUsage),
+              contextInputTokens: usage.contextInputTokens,
+            };
+          }
+          const result = resultFor(call, delegated.output, 'error' in delegated.output);
+          results.push(result);
+          yield result;
+          continue;
+        }
         const output = tools.get(call.toolName)?.execute(call.input) ?? {
           error: 'Tool not available.',
         };

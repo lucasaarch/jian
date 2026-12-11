@@ -964,7 +964,7 @@ export type StreamConversationData = {
         }>;
         maxOutputTokens?: number;
         temperature?: number;
-        reasoningEffort?: 'none' | 'minimal' | 'low' | 'medium' | 'high' | 'xhigh' | 'max';
+        reasoningEffort?: 'none' | 'minimal' | 'low' | 'medium' | 'high' | 'xhigh' | 'max' | 'ultra';
         fast?: boolean;
         conversationId?: string;
         messages: Array<{

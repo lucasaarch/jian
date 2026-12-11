@@ -5,6 +5,7 @@ import type {
   LlmEvent,
   LlmToolSpec,
   ProviderModelGateway,
+  ProviderReasoningEffort,
   TurnModelOptions,
 } from './ports.js';
 
@@ -39,6 +40,25 @@ export class CompleteChat {
 
   stream(command: CompleteChatCommand & { abortSignal?: AbortSignal }): AsyncIterable<LlmEvent> {
     return this.gateway.stream(this.validateCommand(command));
+  }
+
+  async resolveUltraEffort(
+    command: Pick<CompleteChatCommand, 'tenantId' | 'provider' | 'accountId' | 'modelId'>,
+  ): Promise<ProviderReasoningEffort> {
+    if (command.provider === 'openai') {
+      const models = await this.gateway.listModels(
+        command.tenantId,
+        command.provider,
+        command.accountId,
+      );
+      const effort = models.find(
+        ({ id, reasoningEfforts }) => id === command.modelId && reasoningEfforts?.includes('ultra'),
+      )?.ultraReasoningEffort;
+      if (effort) return effort;
+    }
+    throw new InvalidChatRequestError(
+      'Ultra is unavailable for the selected provider account and model.',
+    );
   }
 
   validateCommand<T extends CompleteChatCommand>(

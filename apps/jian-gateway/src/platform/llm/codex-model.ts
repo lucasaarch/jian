@@ -1,11 +1,15 @@
 import { createOpenAI } from '@ai-sdk/openai';
 import { defaultSettingsMiddleware, wrapLanguageModel } from 'ai';
-import type { ModelSummary } from '../../core/llm/ports.js';
+import {
+  type ModelSummary,
+  type ProviderReasoningEffort,
+  reasoningEfforts,
+} from '../../core/llm/ports.js';
 import { boundedFetch } from '../http-client/bounded-fetch.js';
 
 const endpoint = 'https://chatgpt.com/backend-api/codex';
-// Older catalog versions omit models that require a newer Codex client, including GPT-6.2.
-const CATALOG_CLIENT_VERSION = '0.166.0';
+// This catalog version advertises GPT-6.2 and its model-specific Ultra settings.
+const CATALOG_CLIENT_VERSION = '0.172.0';
 const MAX_EVENT_CHARS = 32 * 1024 * 1024;
 
 function accountHeaders(token: string): Record<string, string> {
@@ -185,6 +189,7 @@ export async function listCodexModels(token: string): Promise<ModelSummary[]> {
       slug?: string;
       display_name?: string;
       visibility?: string;
+      multi_agent_reasoning_effort?: string;
       supported_reasoning_levels?: Array<{ effort?: string }>;
     }>;
   };
@@ -195,12 +200,25 @@ export async function listCodexModels(token: string): Promise<ModelSummary[]> {
         model.slug.length > 0 &&
         !['hide', 'hidden'].includes(model.visibility ?? ''),
     )
-    .map((model) => ({
-      id: model.slug,
-      ...(model.display_name ? { displayName: model.display_name } : {}),
-      reasoningEfforts: model.supported_reasoning_levels?.flatMap(({ effort }) =>
+    .map((model) => {
+      const levels = model.supported_reasoning_levels?.flatMap(({ effort }) =>
         typeof effort === 'string' ? [effort] : [],
-      ),
-    }))
+      );
+      const standard = reasoningEfforts.filter(
+        (level): level is ProviderReasoningEffort =>
+          level !== 'ultra' && (levels?.includes(level) ?? false),
+      );
+      const delegatedEffort = standard.find(
+        (level) => level === model.multi_agent_reasoning_effort,
+      );
+      return {
+        id: model.slug,
+        ...(model.display_name ? { displayName: model.display_name } : {}),
+        reasoningEfforts: levels,
+        ultraReasoningEffort: levels?.includes('ultra')
+          ? (delegatedEffort ?? standard.at(-1))
+          : undefined,
+      };
+    })
     .slice(0, 200);
 }

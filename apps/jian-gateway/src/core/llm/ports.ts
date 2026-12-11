@@ -56,6 +56,7 @@ export interface ModelSummary {
   inputModalities?: string[];
   outputModalities?: string[];
   reasoningEfforts?: string[];
+  ultraReasoningEffort?: ProviderReasoningEffort;
   fast?: boolean;
   family?: string;
   lifecycle?: string;
@@ -80,8 +81,10 @@ export const reasoningEfforts = [
   'high',
   'xhigh',
   'max',
+  'ultra',
 ] as const;
 export type ReasoningEffort = (typeof reasoningEfforts)[number];
+export type ProviderReasoningEffort = Exclude<ReasoningEffort, 'ultra'>;
 
 export interface TurnModelOptions {
   reasoningEffort?: ReasoningEffort;

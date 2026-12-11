@@ -2,15 +2,13 @@ import type { streamText } from 'ai';
 import { InvalidChatRequestError } from '../../core/llm/complete-chat.js';
 import {
   type ModelSummary,
-  type ReasoningEffort,
+  type ProviderReasoningEffort,
   reasoningEfforts,
   type TurnModelOptions,
 } from '../../core/llm/ports.js';
 import type { ProviderKind } from '../../core/providers/provider.js';
 
-function isEffort(value: string): value is ReasoningEffort {
-  return reasoningEfforts.some((effort) => effort === value);
-}
+const providerEfforts = reasoningEfforts.filter((level) => level !== 'ultra');
 
 function supportsFast(provider: ProviderKind, model: string) {
   if (provider === 'openai') {
@@ -37,10 +35,10 @@ function supportsFast(provider: ProviderKind, model: string) {
   );
 }
 
-function effortOptions(provider: ProviderKind, model: string): readonly ReasoningEffort[] {
+function effortOptions(provider: ProviderKind, model: string): readonly ProviderReasoningEffort[] {
   switch (provider) {
     case 'openai':
-      return reasoningEfforts;
+      return providerEfforts;
     case 'anthropic':
       return ['low', 'medium', 'high', 'xhigh', 'max'];
     case 'google':
@@ -49,17 +47,22 @@ function effortOptions(provider: ProviderKind, model: string): readonly Reasonin
     case 'xai':
     case 'openrouter':
     case 'openai-compatible':
-      return reasoningEfforts;
+      return providerEfforts;
   }
 }
 
 export function withTurnCapabilities(provider: ProviderKind, model: ModelSummary): ModelSummary {
   const options = effortOptions(provider, model.id);
+  const ultraReasoningEffort =
+    provider === 'openai' && model.tools !== false ? model.ultraReasoningEffort : undefined;
   return {
     ...model,
+    ultraReasoningEffort,
     fast: supportsFast(provider, model.id),
     reasoningEfforts: model.reasoningEfforts?.filter(
-      (level) => isEffort(level) && options.includes(level),
+      (level) =>
+        options.some((supported) => supported === level) ||
+        (level === 'ultra' && ultraReasoningEffort !== undefined),
     ),
   };
 }

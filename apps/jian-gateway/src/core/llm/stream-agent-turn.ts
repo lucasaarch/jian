@@ -6,7 +6,13 @@ import { ArchivedAgentError, agentBehavior } from './complete-agent-chat.js';
 import { type CompleteChat, InvalidChatRequestError } from './complete-chat.js';
 import type { LlmConversationRepository, StartedLlmTurn } from './conversation-ports.js';
 import { LlmConversationNotFoundError } from './conversation-ports.js';
-import type { ChatMessage, LlmEvent, LlmToolSpec, TurnModelOptions } from './ports.js';
+import type {
+  ChatMessage,
+  LlmEvent,
+  LlmToolSpec,
+  ProviderReasoningEffort,
+  TurnModelOptions,
+} from './ports.js';
 
 export interface StreamAgentTurnCommand extends TurnModelOptions {
   tenantId: string;
@@ -60,6 +66,14 @@ export class StreamAgentTurn {
     const messages = [{ role: 'system' as const, content: behavior }, ...command.messages];
     const validated = this.completeChat.validateCommand({ ...command, messages });
     command.abortSignal?.throwIfAborted();
+    let ultraEffort: ProviderReasoningEffort | undefined;
+    if (command.reasoningEffort === 'ultra') {
+      if (command.tools?.length) {
+        throw new InvalidChatRequestError('Ultra cannot be combined with client tools.');
+      }
+      ultraEffort = await this.completeChat.resolveUltraEffort(validated);
+      command.abortSignal?.throwIfAborted();
+    }
     const started = await this.conversationRepository.startTurn({
       ...command,
       modelId: validated.modelId,
@@ -71,7 +85,7 @@ export class StreamAgentTurn {
     if (!started) throw new LlmConversationNotFoundError();
     return {
       conversationId: started.conversationId,
-      events: this.run({ command, started, behavior }),
+      events: this.run({ command, started, behavior, ultraEffort }),
     };
   }
 
@@ -79,10 +93,12 @@ export class StreamAgentTurn {
     command,
     started,
     behavior,
+    ultraEffort,
   }: {
     command: StreamAgentTurnCommand;
     started: StartedLlmTurn;
     behavior: string;
+    ultraEffort?: ProviderReasoningEffort;
   }): AsyncIterable<LlmEvent> {
     let completed = false;
     let interrupted = true;
@@ -98,11 +114,12 @@ export class StreamAgentTurn {
           tools: command.tools,
           maxOutputTokens: command.maxOutputTokens,
           temperature: command.temperature,
-          reasoningEffort: command.reasoningEffort,
+          reasoningEffort: ultraEffort ?? command.reasoningEffort,
           fast: command.fast,
           abortSignal: command.abortSignal,
         },
         command.runtimeTools,
+        ultraEffort !== undefined,
       );
       command.abortSignal?.throwIfAborted();
       const output = result.messages
