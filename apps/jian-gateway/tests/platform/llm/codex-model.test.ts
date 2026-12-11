@@ -1,5 +1,6 @@
+import { jsonSchema, streamText, tool } from 'ai';
 import { afterEach, expect, it, vi } from 'vitest';
-import { listCodexModels } from '../../../src/platform/llm/codex-model.js';
+import { createCodexModel, listCodexModels } from '../../../src/platform/llm/codex-model.js';
 import {
   toProviderOptions,
   withTurnCapabilities,
@@ -64,4 +65,45 @@ it('offers Ultra only for a catalog entry with a usable Codex effort', async () 
     }).reasoningEfforts,
   ).toEqual(['high']);
   expect(() => toProviderOptions('openai', 'gpt-6.2-sol', { reasoningEffort: 'ultra' })).toThrow();
+});
+
+it('keeps Codex subscription instructions on its existing wire contract', async () => {
+  const requests: Array<Record<string, unknown>> = [];
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async (_url: string, init?: RequestInit) => {
+      requests.push(JSON.parse(String(init?.body)));
+      return Response.json(
+        { error: { message: 'Fixture ends after request capture' } },
+        { status: 400 },
+      );
+    }),
+  );
+  const model = createCodexModel('synthetic-token', 'gpt-6.2-sol');
+  const stream = streamText({
+    model,
+    instructions: 'You are Ada.',
+    messages: [{ role: 'user', content: 'Hello.' }],
+    tools: {
+      count: tool({ description: 'Count text', inputSchema: jsonSchema({ type: 'object' }) }),
+    },
+    providerOptions: { openai: { reasoningEffort: 'high' } },
+    maxRetries: 0,
+    onError: () => {},
+  });
+  await stream.consumeStream();
+  expect(requests).toMatchObject([
+    {
+      model: 'gpt-6.2-sol',
+      instructions: 'You are Ada.',
+      stream: true,
+      store: false,
+      reasoning: { effort: 'high' },
+      tools: [expect.objectContaining({ name: 'count' })],
+      input: [expect.objectContaining({ role: 'user' })],
+    },
+  ]);
+  expect(JSON.stringify(requests[0])).not.toMatch(
+    /cache_control|prompt_cache_key|prompt_cache_options/,
+  );
 });

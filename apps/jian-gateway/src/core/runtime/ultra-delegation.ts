@@ -1,5 +1,5 @@
 import type { CompleteChat, CompleteChatCommand } from '../llm/complete-chat.js';
-import type { ChatUsage, LlmToolSpec } from '../llm/ports.js';
+import type { ChatMessage, ChatUsage, LlmToolSpec } from '../llm/ports.js';
 
 const MAX_TASKS = 3;
 const MAX_TASK_CHARS = 4_000;
@@ -49,8 +49,21 @@ function readTasks(input: unknown): string[] | undefined {
   return new Set(normalized).size === normalized.length ? normalized : undefined;
 }
 
-export function createUltraDelegation(chat: CompleteChat, command: TurnCommand) {
-  let remaining = MAX_TASKS;
+export function createUltraDelegation(
+  chat: CompleteChat,
+  command: TurnCommand,
+  previous: readonly ChatMessage[] = [],
+) {
+  const delegated = previous
+    .flatMap(({ content }) => (Array.isArray(content) ? content : []))
+    .reduce(
+      (count, part) =>
+        part.type === 'tool-call' && part.toolName === delegationTool.name
+          ? count + (readTasks(part.input)?.length ?? 0)
+          : count,
+      0,
+    );
+  let remaining = Math.max(0, MAX_TASKS - delegated);
 
   async function runWorker(task: string): Promise<{ result: WorkerFinding; usage?: ChatUsage }> {
     const deadline = AbortSignal.timeout(WORKER_TIMEOUT_MS);

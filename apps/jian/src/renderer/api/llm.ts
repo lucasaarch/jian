@@ -14,7 +14,7 @@ import {
   type StreamConversationData,
 } from '@jian/protocol';
 import { ensureSuccess, gatewayBaseUrl, gatewayClient, gatewayRequest, readJson } from './client';
-import { readLlmStream } from './llm-stream';
+import { readLlmStream, readResumableLlmStream } from './llm-stream';
 
 export const llmApi = {
   listModels: (
@@ -65,37 +65,44 @@ export const llmApi = {
     body: StreamAgentChatData['body'],
     signal?: AbortSignal,
   ) =>
-    requestStream(
-      gatewayId,
-      { url: '/v1/llm/agents/{id}/chat/stream', path: { id }, body },
-      signal,
+    readLlmStream(
+      streamRequest(
+        gatewayId,
+        { url: '/v1/llm/agents/{id}/chat/stream', path: { id }, body },
+        signal,
+      ),
     ),
   streamConversation: (
     gatewayId: string,
     id: string,
     body: StreamConversationData['body'],
     signal?: AbortSignal,
-  ) =>
-    requestStream(
+  ) => {
+    // Gateway-managed tools are the only ones the server can resume safely.
+    const resumable = !body.tools?.length;
+    const replayBody = resumable
+      ? { ...body, requestId: body.requestId ?? crypto.randomUUID() }
+      : body;
+    const request = streamRequest(
       gatewayId,
-      { url: '/v1/llm/agents/{id}/conversations/stream', path: { id }, body },
+      { url: '/v1/llm/agents/{id}/conversations/stream', path: { id }, body: replayBody },
       signal,
-    ),
+    );
+    return resumable ? readResumableLlmStream(request, signal) : readLlmStream(request);
+  },
 };
 
-function requestStream(
+function streamRequest(
   gatewayId: string,
   request: StreamAgentChatData | StreamConversationData,
   signal?: AbortSignal,
 ) {
-  // A POST turn creates server state. Read the SSE body without automatic reconnection.
-  return readLlmStream(() =>
+  return (requestSignal = signal) =>
     gatewayClient.post({
       ...request,
       baseUrl: gatewayBaseUrl(gatewayId),
-      signal,
+      signal: requestSignal,
       parseAs: 'stream',
       headers: { accept: 'text/event-stream', 'content-type': 'application/json' },
-    }),
-  );
+    });
 }

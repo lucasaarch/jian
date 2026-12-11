@@ -1,7 +1,7 @@
 import type { ButtonHTMLAttributes } from 'react';
 
 export type ButtonVariant = 'primary' | 'ghost' | 'outline' | 'danger';
-export type ButtonSize = 'sm' | 'md';
+export type ButtonSize = 'field' | 'sm' | 'md';
 
 export interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
   variant?: ButtonVariant;
@@ -17,8 +17,9 @@ const variants: Record<ButtonVariant, string> = {
 };
 
 const sizes: Record<ButtonSize, string> = {
-  sm: 'h-9 gap-1.5 px-3 text-xs',
-  md: 'min-h-10 gap-2 px-4 text-sm',
+  field: 'h-8 gap-1.5 rounded-lg px-3 text-[13px]',
+  sm: 'h-9 gap-1.5 rounded-full px-3 text-xs',
+  md: 'min-h-10 gap-2 rounded-full px-4 text-sm',
 };
 
 export function Button({
@@ -30,7 +31,7 @@ export function Button({
   return (
     <button
       {...props}
-      className={`inline-flex shrink-0 items-center justify-center rounded-full font-medium transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:cursor-not-allowed disabled:opacity-45 ${variants[variant]} ${sizes[size]} ${className}`.trim()}
+      className={`inline-flex shrink-0 items-center justify-center font-medium transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:cursor-not-allowed disabled:opacity-45 ${variants[variant]} ${sizes[size]} ${className}`.trim()}
     />
   );
 }

@@ -5,6 +5,7 @@ import { ReadAgents } from './core/agents/read-agents.js';
 import { UpdateAgent } from './core/agents/update-agent.js';
 import { ReadGatewayCatalog } from './core/catalog/read-gateway-catalog.js';
 import { FollowGatewayEvents } from './core/events/follow-gateway-events.js';
+import { LocalImports } from './core/imports/local-imports.js';
 import { JianGateway } from './core/jian-gateway.js';
 import { CompleteAgentChat } from './core/llm/complete-agent-chat.js';
 import { CompleteChat } from './core/llm/complete-chat.js';
@@ -25,6 +26,7 @@ import { PostgresDatabase } from './platform/database/postgres-database.js';
 import { PostgresGatewayCatalogRepository } from './platform/database/postgres-gateway-catalog-repository.js';
 import { PostgresGatewayEventRepository } from './platform/database/postgres-gateway-event-repository.js';
 import { PostgresLlmConversationRepository } from './platform/database/postgres-llm-conversation-repository.js';
+import { PostgresLocalImportStore } from './platform/database/postgres-local-import-store.js';
 import { PostgresProviderRepository } from './platform/database/postgres-provider-repository.js';
 import { PostgresTenantRepository } from './platform/database/postgres-tenant-repository.js';
 import { AgentsController } from './platform/http/controllers/agents-controller.js';
@@ -32,13 +34,17 @@ import { GatewayCatalogController } from './platform/http/controllers/gateway-ca
 import { GatewayEventsController } from './platform/http/controllers/gateway-events-controller.js';
 import { HealthController } from './platform/http/controllers/health-controller.js';
 import { LlmController } from './platform/http/controllers/llm-controller.js';
+import { LocalImportsController } from './platform/http/controllers/local-imports-controller.js';
 import { ProvidersController } from './platform/http/controllers/providers-controller.js';
 import { TenantProvisioningController } from './platform/http/controllers/tenant-provisioning-controller.js';
 import { JianHttpServer } from './platform/http/jian-http-server.js';
+import { LocalInstallationReader } from './platform/imports/local-installation-reader.js';
 import { ProviderModelGatewayAdapter } from './platform/llm/provider-model-gateway.js';
 import { JianLogger } from './platform/logging/jian-logger.js';
 import { JianPerformanceMonitor } from './platform/observability/jian-performance-monitor.js';
 import { CodexDeviceAuthenticatorAdapter } from './platform/providers/codex-device-authenticator.js';
+import { HttpMcpCatalog } from './platform/runtime/http-mcp-catalog.js';
+import { QuickJsMcpProgram } from './platform/runtime/quickjs-mcp-program.js';
 import { MasterKeyring } from './platform/security/master-keyring.js';
 import { JianTenantTokenCodec } from './platform/tenancy/jian-tenant-token-codec.js';
 
@@ -86,7 +92,18 @@ export function createJianContainer(config: JianGatewayConfig) {
     completeChat: asClass(CompleteChat).setLifetime(Lifetime.SINGLETON),
     completeAgentChat: asClass(CompleteAgentChat).setLifetime(Lifetime.SINGLETON),
     listProviderModels: asClass(ListProviderModels).setLifetime(Lifetime.SINGLETON),
-    agentRuntime: asFunction(({ completeChat }) => new AgentRuntime(completeChat)).singleton(),
+    localImportStore: asClass(PostgresLocalImportStore).singleton(),
+    localImportSourceReader: asFunction(() => new LocalInstallationReader()).singleton(),
+    localImports: asClass(LocalImports).singleton(),
+    localImportsController: asClass(LocalImportsController).singleton(),
+    toolCatalog: asFunction(
+      ({ localImportStore, logger }) => new HttpMcpCatalog(localImportStore, logger),
+    ).singleton(),
+    mcpProgram: asFunction(() => new QuickJsMcpProgram()).singleton(),
+    agentRuntime: asFunction(
+      ({ completeChat, toolCatalog, localImportStore, mcpProgram }) =>
+        new AgentRuntime(completeChat, toolCatalog, localImportStore, mcpProgram),
+    ).singleton(),
     streamAgentTurn: asClass(StreamAgentTurn).setLifetime(Lifetime.SINGLETON),
     readLlmConversations: asClass(ReadLlmConversations).setLifetime(Lifetime.SINGLETON),
     readLlmUsage: asClass(ReadLlmUsage).setLifetime(Lifetime.SINGLETON),
@@ -108,6 +125,7 @@ export function createJianContainer(config: JianGatewayConfig) {
         healthController,
         tenantProvisioningController,
         providersController,
+        localImportsController,
       }) => [
         healthController,
         agentsController,
@@ -116,6 +134,7 @@ export function createJianContainer(config: JianGatewayConfig) {
         tenantProvisioningController,
         providersController,
         llmController,
+        localImportsController,
       ],
     ).singleton(),
     httpServer: asClass(JianHttpServer).setLifetime(Lifetime.SINGLETON),

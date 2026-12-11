@@ -107,10 +107,14 @@ export const agentTurnBody = modelOptions.extend({
   reasoningEffort: z.enum(reasoningEfforts).optional(),
   fast: z.boolean().optional(),
   conversationId: z.uuid().optional(),
+  requestId: z
+    .uuid()
+    .optional()
+    .describe('Reuse this id with the same turn payload to resume an interrupted request.'),
   messages: z.array(conversationMessage).min(1).max(50),
   runtimeTools: z.array(z.enum(runtimeToolNames)).max(runtimeToolNames.length).optional(),
 });
-const modelUsage = z.object({
+export const modelUsage = z.object({
   inputTokens: z.number().nullable(),
   contextInputTokens: z.number().nullable().optional(),
   outputTokens: z.number().nullable(),

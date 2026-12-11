@@ -66,6 +66,11 @@ export async function expectGatewayEvents(
     const south = await provision.execute('eventssouth');
     await server.start();
     const baseUrl = server.address as string;
+    const cloudImport = await fetch(`${baseUrl}/v1/local/imports/codex`, {
+      headers: { authorization: `Bearer ${north.token}` },
+    });
+    expect(cloudImport.status).toBe(404);
+    await cloudImport.json();
     const connect = async (token: string, cursor?: string) => {
       const stream = await openEvents(baseUrl, token, cursor);
       streams.push(stream);
@@ -196,6 +201,7 @@ export async function expectGatewayEvents(
       ...scope,
       conversationId,
       runId,
+      attemptId: turn.attemptId,
       generatedMessages: [{ role: 'assistant', content: 'Private response' }],
       output: 'Private response',
       usage: { inputTokens: 1, outputTokens: 1, totalTokens: 2, cachedInputTokens: 0, costUsd: 0 },

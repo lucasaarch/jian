@@ -967,6 +967,10 @@ export type StreamConversationData = {
         reasoningEffort?: 'none' | 'minimal' | 'low' | 'medium' | 'high' | 'xhigh' | 'max' | 'ultra';
         fast?: boolean;
         conversationId?: string;
+        /**
+         * Reuse this id with the same turn payload to resume an interrupted request.
+         */
+        requestId?: string;
         messages: Array<{
             role: 'user';
             content: string | Array<{
@@ -1428,3 +1432,147 @@ export type CompleteChatResponses = {
 };
 
 export type CompleteChatResponse = CompleteChatResponses[keyof CompleteChatResponses];
+
+export type PreviewLocalImportData = {
+    body?: never;
+    path: {
+        source: 'codex' | 'claude';
+    };
+    query?: never;
+    url: '/v1/local/imports/{source}';
+};
+
+export type PreviewLocalImportErrors = {
+    /**
+     * Default Response
+     */
+    400: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    401: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    404: {
+        error: string;
+    };
+};
+
+export type PreviewLocalImportError = PreviewLocalImportErrors[keyof PreviewLocalImportErrors];
+
+export type PreviewLocalImportResponses = {
+    /**
+     * Default Response
+     */
+    200: Array<{
+        id: string;
+        kind: 'mcp' | 'skill';
+        name: string;
+        issue?: string;
+    }>;
+};
+
+export type PreviewLocalImportResponse = PreviewLocalImportResponses[keyof PreviewLocalImportResponses];
+
+export type ApplyLocalImportData = {
+    body: {
+        ids: Array<string>;
+    };
+    path: {
+        source: 'codex' | 'claude';
+    };
+    query?: never;
+    url: '/v1/local/imports/{source}';
+};
+
+export type ApplyLocalImportErrors = {
+    /**
+     * Default Response
+     */
+    400: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    401: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    404: {
+        error: string;
+    };
+};
+
+export type ApplyLocalImportError = ApplyLocalImportErrors[keyof ApplyLocalImportErrors];
+
+export type ApplyLocalImportResponses = {
+    /**
+     * Default Response
+     */
+    200: {
+        imported: Array<string>;
+        skipped: Array<string>;
+    };
+};
+
+export type ApplyLocalImportResponse = ApplyLocalImportResponses[keyof ApplyLocalImportResponses];
+
+export type ConnectLocalMcpServerData = {
+    body: {
+        name: string;
+        url: string;
+        bearerToken?: string;
+        tools?: Array<string>;
+    };
+    path?: never;
+    query?: never;
+    url: '/v1/local/mcp/servers';
+};
+
+export type ConnectLocalMcpServerErrors = {
+    /**
+     * Default Response
+     */
+    400: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    401: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    404: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    409: {
+        error: string;
+    };
+};
+
+export type ConnectLocalMcpServerError = ConnectLocalMcpServerErrors[keyof ConnectLocalMcpServerErrors];
+
+export type ConnectLocalMcpServerResponses = {
+    /**
+     * Default Response
+     */
+    201: {
+        name: string;
+    };
+};
+
+export type ConnectLocalMcpServerResponse = ConnectLocalMcpServerResponses[keyof ConnectLocalMcpServerResponses];

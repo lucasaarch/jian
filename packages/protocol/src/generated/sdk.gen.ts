@@ -2,7 +2,7 @@
 
 import type { Client, ClientMeta, Options as Options2, RequestResult, ServerSentEventsResult, TDataShape } from './client';
 import { client } from './client.gen';
-import type { ActivateProviderData, ActivateProviderErrors, ActivateProviderResponses, CheckGatewayHealthData, CheckGatewayHealthResponses, CompleteAgentChatData, CompleteAgentChatErrors, CompleteAgentChatResponses, CompleteChatData, CompleteChatErrors, CompleteChatResponses, ConnectProviderData, ConnectProviderErrors, ConnectProviderResponses, CreateAgentData, CreateAgentErrors, CreateAgentResponses, DeleteAgentData, DeleteAgentErrors, DeleteAgentResponses, DeleteConversationData, DeleteConversationErrors, DeleteConversationResponses, FollowGatewayEventsData, FollowGatewayEventsErrors, FollowGatewayEventsResponse, FollowGatewayEventsResponses, GetAgentData, GetAgentErrors, GetAgentResponses, GetCodexLoginData, GetCodexLoginErrors, GetCodexLoginResponses, GetConversationData, GetConversationErrors, GetConversationResponses, GetGatewayCatalogData, GetGatewayCatalogErrors, GetGatewayCatalogResponses, GetLlmUsageData, GetLlmUsageErrors, GetLlmUsageResponses, ListAgentsData, ListAgentsErrors, ListAgentsResponses, ListConversationsData, ListConversationsErrors, ListConversationsResponses, ListLlmModelsData, ListLlmModelsErrors, ListLlmModelsResponses, ListProvidersData, ListProvidersErrors, ListProvidersResponses, ReconnectProviderData, ReconnectProviderErrors, ReconnectProviderResponses, RevokeProviderData, RevokeProviderErrors, RevokeProviderResponses, StartCodexLoginData, StartCodexLoginErrors, StartCodexLoginResponses, StreamAgentChatData, StreamAgentChatErrors, StreamAgentChatResponse, StreamAgentChatResponses, StreamConversationData, StreamConversationErrors, StreamConversationResponse, StreamConversationResponses, UpdateAgentData, UpdateAgentErrors, UpdateAgentResponses, UpdateProviderData, UpdateProviderErrors, UpdateProviderResponses } from './types.gen';
+import type { ActivateProviderData, ActivateProviderErrors, ActivateProviderResponses, ApplyLocalImportData, ApplyLocalImportErrors, ApplyLocalImportResponses, CheckGatewayHealthData, CheckGatewayHealthResponses, CompleteAgentChatData, CompleteAgentChatErrors, CompleteAgentChatResponses, CompleteChatData, CompleteChatErrors, CompleteChatResponses, ConnectLocalMcpServerData, ConnectLocalMcpServerErrors, ConnectLocalMcpServerResponses, ConnectProviderData, ConnectProviderErrors, ConnectProviderResponses, CreateAgentData, CreateAgentErrors, CreateAgentResponses, DeleteAgentData, DeleteAgentErrors, DeleteAgentResponses, DeleteConversationData, DeleteConversationErrors, DeleteConversationResponses, FollowGatewayEventsData, FollowGatewayEventsErrors, FollowGatewayEventsResponse, FollowGatewayEventsResponses, GetAgentData, GetAgentErrors, GetAgentResponses, GetCodexLoginData, GetCodexLoginErrors, GetCodexLoginResponses, GetConversationData, GetConversationErrors, GetConversationResponses, GetGatewayCatalogData, GetGatewayCatalogErrors, GetGatewayCatalogResponses, GetLlmUsageData, GetLlmUsageErrors, GetLlmUsageResponses, ListAgentsData, ListAgentsErrors, ListAgentsResponses, ListConversationsData, ListConversationsErrors, ListConversationsResponses, ListLlmModelsData, ListLlmModelsErrors, ListLlmModelsResponses, ListProvidersData, ListProvidersErrors, ListProvidersResponses, PreviewLocalImportData, PreviewLocalImportErrors, PreviewLocalImportResponses, ReconnectProviderData, ReconnectProviderErrors, ReconnectProviderResponses, RevokeProviderData, RevokeProviderErrors, RevokeProviderResponses, StartCodexLoginData, StartCodexLoginErrors, StartCodexLoginResponses, StreamAgentChatData, StreamAgentChatErrors, StreamAgentChatResponse, StreamAgentChatResponses, StreamConversationData, StreamConversationErrors, StreamConversationResponse, StreamConversationResponses, UpdateAgentData, UpdateAgentErrors, UpdateAgentResponses, UpdateProviderData, UpdateProviderErrors, UpdateProviderResponses } from './types.gen';
 
 export type Options<TData extends TDataShape = TDataShape, ThrowOnError extends boolean = boolean, TResponse = unknown> = Options2<TData, ThrowOnError, TResponse> & {
     /**
@@ -272,6 +272,41 @@ export const completeAgentChat = <ThrowOnError extends boolean = false>(options:
 export const completeChat = <ThrowOnError extends boolean = false>(options: Options<CompleteChatData, ThrowOnError>): RequestResult<CompleteChatResponses, CompleteChatErrors, ThrowOnError> => (options.client ?? client).post<CompleteChatResponses, CompleteChatErrors, ThrowOnError>({
     security: [{ scheme: 'bearer', type: 'http' }],
     url: '/v1/llm/chat',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
+
+/**
+ * Preview MCP servers and skills from a local installation
+ */
+export const previewLocalImport = <ThrowOnError extends boolean = false>(options: Options<PreviewLocalImportData, ThrowOnError>): RequestResult<PreviewLocalImportResponses, PreviewLocalImportErrors, ThrowOnError> => (options.client ?? client).get<PreviewLocalImportResponses, PreviewLocalImportErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/v1/local/imports/{source}',
+    ...options
+});
+
+/**
+ * Copy selected MCP servers and skills into Jian
+ */
+export const applyLocalImport = <ThrowOnError extends boolean = false>(options: Options<ApplyLocalImportData, ThrowOnError>): RequestResult<ApplyLocalImportResponses, ApplyLocalImportErrors, ThrowOnError> => (options.client ?? client).post<ApplyLocalImportResponses, ApplyLocalImportErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/v1/local/imports/{source}',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
+
+/**
+ * Register a Streamable HTTP MCP server in the local gateway
+ */
+export const connectLocalMcpServer = <ThrowOnError extends boolean = false>(options: Options<ConnectLocalMcpServerData, ThrowOnError>): RequestResult<ConnectLocalMcpServerResponses, ConnectLocalMcpServerErrors, ThrowOnError> => (options.client ?? client).post<ConnectLocalMcpServerResponses, ConnectLocalMcpServerErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/v1/local/mcp/servers',
     ...options,
     headers: {
         'Content-Type': 'application/json',

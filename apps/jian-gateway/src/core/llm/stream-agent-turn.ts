@@ -8,6 +8,7 @@ import type { LlmConversationRepository, StartedLlmTurn } from './conversation-p
 import { LlmConversationNotFoundError } from './conversation-ports.js';
 import type {
   ChatMessage,
+  ChatUsage,
   LlmEvent,
   LlmToolSpec,
   ProviderReasoningEffort,
@@ -18,6 +19,7 @@ export interface StreamAgentTurnCommand extends TurnModelOptions {
   tenantId: string;
   agentId: string;
   conversationId?: string;
+  requestId?: string;
   provider: ProviderKind;
   accountId?: string;
   modelId: string;
@@ -63,6 +65,9 @@ export class StreamAgentTurn {
         'Choose either runtime tools or client tools for this turn.',
       );
     }
+    if (command.requestId && command.tools?.length) {
+      throw new InvalidChatRequestError('Resumable turns require gateway-managed tools.');
+    }
     const messages = [{ role: 'system' as const, content: behavior }, ...command.messages];
     const validated = this.completeChat.validateCommand({ ...command, messages });
     command.abortSignal?.throwIfAborted();
@@ -77,6 +82,24 @@ export class StreamAgentTurn {
     const started = await this.conversationRepository.startTurn({
       ...command,
       modelId: validated.modelId,
+      request: command.requestId
+        ? {
+            id: command.requestId,
+            fingerprintInput: JSON.stringify([
+              command.provider,
+              command.accountId,
+              validated.modelId,
+              command.messages,
+              command.tools,
+              command.runtimeTools,
+              command.maxOutputTokens,
+              command.temperature,
+              command.reasoningEffort,
+              ultraEffort,
+              command.fast,
+            ]),
+          }
+        : undefined,
       historyBudget: {
         bytes: Math.max(0, 20_000_000 - validated.messageBytes),
         messages: Math.max(0, 190 - messages.length),
@@ -85,7 +108,12 @@ export class StreamAgentTurn {
     if (!started) throw new LlmConversationNotFoundError();
     return {
       conversationId: started.conversationId,
-      events: this.run({ command, started, behavior, ultraEffort }),
+      events: this.run({
+        command: { ...command, modelId: validated.modelId },
+        started,
+        behavior,
+        ultraEffort,
+      }),
     };
   }
 
@@ -102,8 +130,10 @@ export class StreamAgentTurn {
   }): AsyncIterable<LlmEvent> {
     let completed = false;
     let interrupted = true;
+    let partialUsage: ChatUsage | undefined;
     try {
       yield { type: 'conversation', conversationId: started.conversationId };
+      const limits = this.completeChat.knownModelLimits(command.provider, command.modelId);
       const result = yield* this.agentRuntime.run(
         {
           tenantId: command.tenantId,
@@ -120,6 +150,28 @@ export class StreamAgentTurn {
         },
         command.runtimeTools,
         ultraEffort !== undefined,
+        limits || started.checkpointSource?.previous || started.previousProgress?.checkpoint
+          ? {
+              limits: limits ?? {},
+              historyRunLengths: started.historyRunLengths,
+              checkpointSource: started.checkpointSource,
+            }
+          : undefined,
+        (usage) => {
+          partialUsage = usage;
+        },
+        command.requestId
+          ? {
+              previous: started.previousProgress,
+              save: (progress) =>
+                this.conversationRepository.saveProgress({
+                  tenantId: command.tenantId,
+                  runId: started.runId,
+                  attemptId: started.attemptId,
+                  progress,
+                }),
+            }
+          : undefined,
       );
       command.abortSignal?.throwIfAborted();
       const output = result.messages
@@ -136,7 +188,16 @@ export class StreamAgentTurn {
         agentId: command.agentId,
         conversationId: started.conversationId,
         runId: started.runId,
+        attemptId: started.attemptId,
         generatedMessages: result.messages,
+        ...(result.checkpoint
+          ? {
+              checkpoint: {
+                ...result.checkpoint,
+                previousThroughMessageId: started.checkpointSource?.previous?.throughMessageId,
+              },
+            }
+          : {}),
         output,
         usage: result.usage,
       });
@@ -152,8 +213,10 @@ export class StreamAgentTurn {
         await this.conversationRepository.failTurn(
           command.tenantId,
           started.runId,
+          started.attemptId,
           interrupted ? 'The model request was interrupted.' : 'The model request failed.',
           interrupted ? 'interrupted' : 'failed',
+          ...(partialUsage ? [partialUsage] : []),
         );
       }
     }

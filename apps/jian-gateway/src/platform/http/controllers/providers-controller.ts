@@ -63,7 +63,7 @@ export class ProvidersController implements HttpController {
           response: {
             200: z.object({
               loginId: z.uuid(),
-              verificationUrl: z.string().url(),
+              verificationUrl: z.url(),
               userCode: z.string(),
             }),
             429: z.object({ error: z.string() }),

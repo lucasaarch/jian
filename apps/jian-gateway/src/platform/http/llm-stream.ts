@@ -1,6 +1,8 @@
 import { once } from 'node:events';
 import type { FastifyReply, FastifyRequest } from 'fastify';
 import type { LlmEvent } from '../../core/llm/ports.js';
+import { ContextBudgetError } from '../../core/runtime/context-budget.js';
+import { modelUsage } from './schemas/llm.js';
 
 const STREAM_TIMEOUT_MS = 120_000;
 
@@ -33,16 +35,20 @@ export async function sendLlmStream(
       for await (const event of events) {
         if (signal.aborted) break;
         if (event.type === 'reasoning-delta') continue;
-        if (!reply.raw.write(`event: ${event.type}\ndata: ${JSON.stringify(event)}\n\n`)) {
+        const outgoing =
+          event.type === 'usage' ? { ...event, usage: modelUsage.parse(event.usage) } : event;
+        if (!reply.raw.write(`event: ${outgoing.type}\ndata: ${JSON.stringify(outgoing)}\n\n`)) {
           // Aborting the wait removes its drain/error listeners, including on a closed socket.
           await once(reply.raw, 'drain', { signal });
         }
       }
-    } catch {
+    } catch (cause) {
       if (!signal.aborted && !reply.raw.destroyed) {
-        reply.raw.write(
-          'event: error\ndata: {"type":"error","error":"The agent could not complete the request."}\n\n',
-        );
+        const error =
+          cause instanceof ContextBudgetError
+            ? cause.message
+            : 'The agent could not complete the request.';
+        reply.raw.write(`event: error\ndata: ${JSON.stringify({ type: 'error', error })}\n\n`);
       }
     }
   } finally {

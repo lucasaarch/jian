@@ -7,14 +7,19 @@ import { and, eq, isNull } from 'drizzle-orm';
 import {
   type ChatCompletion,
   type ChatMessage,
+  type ChatStreamInput,
   type ChatUsage,
   type LlmEvent,
+  type LlmToolSpec,
+  type ModelSelection,
   type ModelSummary,
+  type NativeToolDiscovery,
   ProviderAccountSelectionError,
   type ProviderModelGateway,
-  type TurnModelOptions,
+  type RuntimeModelLimits,
 } from '../../core/llm/ports.js';
 import type { ProviderKind } from '../../core/providers/provider.js';
+import { DEFAULT_OUTPUT_TOKENS } from '../../core/runtime/context-budget.js';
 import type { JianDatabase } from '../database/postgres-database.js';
 import { gatewaySecrets, providers } from '../database/schema.js';
 import { boundedFetch } from '../http-client/bounded-fetch.js';
@@ -22,6 +27,12 @@ import type { CipherEnvelope, MasterKeyring } from '../security/master-keyring.j
 import { createCodexModel, listCodexModels } from './codex-model.js';
 import { ModelMetadata } from './model-metadata.js';
 import { toProviderOptions, withTurnCapabilities } from './model-options.js';
+import {
+  NativeToolSearchHistory,
+  nativeToolSearch,
+  rejectedNativeToolSearch,
+} from './native-tool-search.js';
+import { prepareCacheablePrompt } from './prompt-cache.js';
 
 const ANTHROPIC_IDENTITY = "You are Claude Code, Anthropic's official CLI for Claude.";
 const ANTHROPIC_HEADERS = {
@@ -159,13 +170,21 @@ function usageFrom(value: {
   inputTokens?: number | undefined;
   outputTokens?: number | undefined;
   totalTokens?: number | undefined;
-  inputTokenDetails?: { cacheReadTokens?: number | undefined } | undefined;
+  inputTokenDetails?:
+    | {
+        cacheReadTokens?: number | undefined;
+        cacheWriteTokens?: number | undefined;
+      }
+    | undefined;
 }): ChatUsage {
+  const count = (tokens: number | undefined) =>
+    tokens !== undefined && Number.isSafeInteger(tokens) && tokens >= 0 ? tokens : null;
   return {
-    inputTokens: value.inputTokens ?? null,
-    outputTokens: value.outputTokens ?? null,
-    totalTokens: value.totalTokens ?? null,
-    cachedInputTokens: value.inputTokenDetails?.cacheReadTokens ?? null,
+    inputTokens: count(value.inputTokens),
+    outputTokens: count(value.outputTokens),
+    totalTokens: count(value.totalTokens),
+    cachedInputTokens: count(value.inputTokenDetails?.cacheReadTokens),
+    cacheWriteInputTokens: count(value.inputTokenDetails?.cacheWriteTokens),
     costUsd: null,
   };
 }
@@ -178,6 +197,14 @@ interface ConnectedProvider {
   baseUrl: string | null;
   credential: string;
 }
+
+interface ProviderDiscovery {
+  search: NonNullable<ReturnType<typeof nativeToolSearch>>;
+  tools: readonly LlmToolSpec[];
+  history: NativeToolSearchHistory;
+}
+
+class NativeToolSearchRejected extends Error {}
 
 const tokensShape = (value: string): { access_token: string; refresh_token: string } => {
   const parsed: unknown = JSON.parse(value);
@@ -327,6 +354,54 @@ export class ProviderModelGatewayAdapter implements ProviderModelGateway {
     };
   }
 
+  knownModelLimits(provider: ProviderKind, modelId: string): RuntimeModelLimits | undefined {
+    return this.metadata.knownModelLimits(provider, modelId);
+  }
+
+  async nativeToolDiscovery(selection: ModelSelection): Promise<NativeToolDiscovery | undefined> {
+    const { tenantId, provider, accountId, modelId } = selection;
+    const search = nativeToolSearch(provider, modelId);
+    if (!search) return undefined;
+    const { mode, id } = await this.connection(tenantId, provider, accountId);
+    if (mode !== 'api') return undefined;
+
+    const gateway = this;
+    const history = new NativeToolSearchHistory(search.name);
+    let nativeRejected = false;
+    return {
+      async *stream(input, deferredTools) {
+        if (
+          input.tenantId !== tenantId ||
+          input.provider !== provider ||
+          input.modelId !== modelId ||
+          input.accountId !== accountId
+        )
+          throw new Error('The tool discovery session belongs to a different model selection.');
+
+        const scoped = { ...input, accountId: id };
+        if (!nativeRejected && deferredTools.length) {
+          let emitted = false;
+          try {
+            for await (const event of gateway.streamCompletion(scoped, {
+              search,
+              tools: deferredTools,
+              history,
+            })) {
+              emitted = true;
+              yield event;
+            }
+            return;
+          } catch (error) {
+            // Retrying an explicit request rejection is safe before a gateway tool call escapes.
+            if (emitted || !(error instanceof NativeToolSearchRejected)) throw error;
+            nativeRejected = true;
+          }
+        }
+        yield* gateway.stream(scoped);
+      },
+    };
+  }
+
   async listModels(
     tenantId: string,
     kind: ProviderKind,
@@ -423,18 +498,13 @@ export class ProviderModelGatewayAdapter implements ProviderModelGateway {
     return options;
   }
 
-  async *stream(
-    input: TurnModelOptions & {
-      tenantId: string;
-      provider: ProviderKind;
-      accountId?: string;
-      modelId: string;
-      messages: ChatMessage[];
-      tools?: import('../../core/llm/ports.js').LlmToolSpec[];
-      maxOutputTokens?: number;
-      temperature?: number;
-      abortSignal?: AbortSignal;
-    },
+  stream(input: ChatStreamInput): AsyncIterable<LlmEvent> {
+    return this.streamCompletion(input);
+  }
+
+  private async *streamCompletion(
+    input: ChatStreamInput,
+    discovery?: ProviderDiscovery,
   ): AsyncIterable<LlmEvent> {
     const providerOptions = toProviderOptions(input.provider, input.modelId, input);
     const stop = new AbortController();
@@ -447,6 +517,7 @@ export class ProviderModelGatewayAdapter implements ProviderModelGateway {
     signal.throwIfAborted();
     if (input.provider !== 'openai-compatible') void this.metadata.load();
     const connection = await this.connection(input.tenantId, input.provider, input.accountId);
+    if (connection.mode !== 'api') discovery = undefined;
     signal.throwIfAborted();
     const credential = await this.accessCredentialForTenant(connection, input.tenantId, signal);
     signal.throwIfAborted();
@@ -456,20 +527,41 @@ export class ProviderModelGatewayAdapter implements ProviderModelGateway {
     }
     const messages: ModelMessage[] = [];
     for (const message of input.messages) {
-      if (message.role !== 'system') messages.push(toModelMessage(message));
-      else if (typeof message.content === 'string')
+      if (message.role !== 'system') {
+        const modelMessage = toModelMessage(message);
+        messages.push(discovery?.history.replay(modelMessage) ?? modelMessage);
+      } else if (typeof message.content === 'string')
         instructions.push({ role: 'system', content: message.content });
     }
     const result = streamText({
       model: this.model(connection, input.modelId, credential),
-      instructions,
-      messages,
-      providerOptions,
+      ...prepareCacheablePrompt({
+        provider: input.provider,
+        mode: connection.mode,
+        instructions,
+        messages,
+      }),
+      providerOptions:
+        discovery?.search.provider === 'openai'
+          ? {
+              ...providerOptions,
+              openai: { ...providerOptions?.openai, store: false, parallelToolCalls: false },
+            }
+          : providerOptions,
       // Error events are handled below. The SDK's default logger can print provider payloads.
       onError: () => {},
-      tools: this.tools(input.tools),
+      tools: {
+        ...this.tools(input.tools),
+        ...(discovery && {
+          ...this.tools(discovery.tools, discovery.search.provider),
+          ...discovery.search.tools,
+        }),
+      },
+      ...(discovery && {
+        onStepEnd: ({ response }) => discovery.history.remember(response.messages),
+      }),
       maxRetries: 2,
-      maxOutputTokens: input.maxOutputTokens ?? 8_192,
+      maxOutputTokens: input.maxOutputTokens ?? DEFAULT_OUTPUT_TOKENS,
       ...(input.temperature !== undefined ? { temperature: input.temperature } : {}),
       abortSignal: signal,
     });
@@ -488,6 +580,9 @@ export class ProviderModelGatewayAdapter implements ProviderModelGateway {
         if (done) break;
         events += 1;
         if (events > 32_000) throw new Error('The model exceeded the stream event limit.');
+        if (discovery && part.type === 'error' && rejectedNativeToolSearch(part.error))
+          throw new NativeToolSearchRejected('The provider rejected native tool search.');
+        if (discovery && 'providerExecuted' in part && part.providerExecuted) continue;
         const event = this.toEvent(part);
         if (event) {
           bytes += Buffer.byteLength(JSON.stringify(event));
@@ -496,9 +591,10 @@ export class ProviderModelGatewayAdapter implements ProviderModelGateway {
         }
         if (part.type === 'finish') {
           const usage = usageFrom(part.totalUsage);
-          usage.costUsd = input.fast
-            ? null
-            : this.metadata.estimateCost(input.provider, input.modelId, usage);
+          usage.costUsd =
+            input.fast || connection.mode === 'subscription'
+              ? null
+              : this.metadata.estimateCost(input.provider, input.modelId, usage);
           yield { type: 'usage', usage };
           yield { type: 'finish', reason: part.finishReason };
           return;
@@ -540,15 +636,21 @@ export class ProviderModelGatewayAdapter implements ProviderModelGateway {
     }
   }
 
-  private tools(specs: import('../../core/llm/ports.js').LlmToolSpec[] = []) {
+  private tools(
+    specs: readonly LlmToolSpec[] = [],
+    deferred?: ProviderDiscovery['search']['provider'],
+  ) {
     return Object.fromEntries(
-      specs.map((spec) => [
-        spec.name,
-        tool({
-          description: spec.description,
-          inputSchema: jsonSchema(spec.inputSchema as import('ai').JSONSchema7),
-        }),
-      ]),
+      specs
+        .toSorted((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0))
+        .map((spec) => [
+          spec.name,
+          tool({
+            description: spec.description,
+            inputSchema: jsonSchema(spec.inputSchema as import('ai').JSONSchema7),
+            ...(deferred && { providerOptions: { [deferred]: { deferLoading: true } } }),
+          }),
+        ]),
     );
   }
 

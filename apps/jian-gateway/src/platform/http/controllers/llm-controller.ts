@@ -8,6 +8,7 @@ import { InvalidChatRequestError } from '../../../core/llm/complete-chat.js';
 import {
   LlmConversationBusyError,
   LlmConversationNotFoundError,
+  LlmRunResumeConflictError,
 } from '../../../core/llm/conversation-ports.js';
 import type { ListProviderModels } from '../../../core/llm/list-provider-models.js';
 import { ProviderAccountSelectionError } from '../../../core/llm/ports.js';
@@ -305,7 +306,10 @@ export class LlmController implements HttpController {
           ) {
             return reply.code(404).send(httpError.notFound);
           }
-          if (error instanceof LlmConversationBusyError) {
+          if (
+            error instanceof LlmConversationBusyError ||
+            error instanceof LlmRunResumeConflictError
+          ) {
             return reply.code(409).send({ error: error.message });
           }
           if (error instanceof ArchivedAgentError || error instanceof InvalidChatRequestError) {

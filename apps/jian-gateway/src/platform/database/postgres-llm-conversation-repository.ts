@@ -1,11 +1,17 @@
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { and, asc, desc, eq, gte, lt, lte, sql } from 'drizzle-orm';
 import type {
+  ContextCheckpoint,
   LlmConversationMessage,
   LlmConversationRepository,
 } from '../../core/llm/conversation-ports.js';
-import { LlmConversationBusyError } from '../../core/llm/conversation-ports.js';
-import type { ChatMessage } from '../../core/llm/ports.js';
+import {
+  LlmConversationBusyError,
+  LlmRunResumeConflictError,
+} from '../../core/llm/conversation-ports.js';
+import type { ChatMessage, ChatUsage } from '../../core/llm/ports.js';
+import { MAX_CHECKPOINT_BYTES } from '../../core/runtime/context-checkpoint.js';
+import type { RuntimeProgress } from '../../core/runtime/run-progress.js';
 import type { JianDatabase } from './postgres-database.js';
 import { agents, messages, runs, sessions } from './schema.js';
 
@@ -21,6 +27,47 @@ function parseMessage(value: string, role: 'user' | 'assistant'): ChatMessage {
     // Older chat rows store plain text.
   }
   return { role, content: value };
+}
+
+function readCheckpoint(
+  summary: string | null,
+  throughMessageId: string | null,
+): ContextCheckpoint | undefined {
+  if (!summary || !throughMessageId) return undefined;
+  try {
+    const data = JSON.parse(summary) as {
+      kind?: unknown;
+      version?: unknown;
+      text?: unknown;
+    } | null;
+    if (
+      data?.kind === 'jian-context-checkpoint' &&
+      data.version === 1 &&
+      typeof data.text === 'string' &&
+      data.text.trim() &&
+      Buffer.byteLength(data.text) <= MAX_CHECKPOINT_BYTES
+    )
+      return { throughMessageId, text: data.text };
+  } catch {
+    // Legacy sessions may have an unversioned summary.
+  }
+  return undefined;
+}
+
+const JOURNAL_KIND = 'jian-runtime';
+const LEASE_MS = 180_000;
+
+function storedProgress(value: unknown): { hash: string; state?: RuntimeProgress } | undefined {
+  if (!value || typeof value !== 'object') return undefined;
+  const data = value as {
+    kind?: unknown;
+    version?: unknown;
+    hash?: unknown;
+    state?: RuntimeProgress;
+  };
+  if (data.kind !== JOURNAL_KIND || data.version !== 1 || typeof data.hash !== 'string')
+    return undefined;
+  return { hash: data.hash, state: data.state };
 }
 
 export class PostgresLlmConversationRepository implements LlmConversationRepository {
@@ -39,10 +86,44 @@ export class PostgresLlmConversationRepository implements LlmConversationReposit
         .limit(1);
       if (!agent) return null;
 
-      let sessionId = input.conversationId;
+      if (input.request) {
+        const scope = JSON.stringify([input.tenantId, input.agentId, input.request.id]);
+        await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtextextended(${scope}, 0))`);
+      }
+      const requestHash = input.request
+        ? createHash('sha256').update(input.request.fingerprintInput).digest('hex')
+        : undefined;
+      const [existing] = input.request
+        ? await tx
+            .select({ id: runs.id, sessionId: runs.sessionId })
+            .from(runs)
+            .innerJoin(
+              sessions,
+              and(eq(sessions.id, runs.sessionId), eq(sessions.tenantId, runs.tenantId)),
+            )
+            .where(
+              and(
+                eq(runs.tenantId, input.tenantId),
+                eq(runs.profileId, input.agentId),
+                eq(runs.requestKey, input.request.id),
+                eq(sessions.channel, 'llm'),
+              ),
+            )
+            .limit(1)
+        : [];
+      if (existing && input.conversationId && existing.sessionId !== input.conversationId)
+        throw new LlmRunResumeConflictError();
+      let sessionId = existing?.sessionId ?? input.conversationId;
+      let previousProgress: RuntimeProgress | undefined;
+      let checkpoint: ContextCheckpoint | undefined;
+      let checkpointSeq = 0;
       if (sessionId) {
         const [session] = await tx
-          .select({ id: sessions.id })
+          .select({
+            id: sessions.id,
+            summary: sessions.summary,
+            throughMessageId: sessions.summarizedThroughId,
+          })
           .from(sessions)
           .where(
             and(
@@ -55,6 +136,25 @@ export class PostgresLlmConversationRepository implements LlmConversationReposit
           .limit(1)
           .for('update');
         if (!session) return null;
+        const saved = readCheckpoint(session.summary, session.throughMessageId);
+        if (saved) {
+          const [cursor] = await tx
+            .select({ seq: messages.seq })
+            .from(messages)
+            .where(
+              and(
+                eq(messages.id, saved.throughMessageId),
+                eq(messages.tenantId, input.tenantId),
+                eq(messages.profileId, input.agentId),
+                eq(messages.sessionId, sessionId),
+              ),
+            )
+            .limit(1);
+          if (cursor) {
+            checkpoint = saved;
+            checkpointSeq = cursor.seq;
+          }
+        }
         const [running] = await tx
           .select({ id: runs.id })
           .from(runs)
@@ -78,6 +178,37 @@ export class PostgresLlmConversationRepository implements LlmConversationReposit
               eq(runs.status, 'running'),
             ),
           );
+        if (existing) {
+          const [run] = await tx
+            .select({
+              status: runs.status,
+              version: runs.profileVersion,
+              progress: runs.progress,
+            })
+            .from(runs)
+            .where(and(eq(runs.tenantId, input.tenantId), eq(runs.id, existing.id)))
+            .limit(1);
+          const stored = storedProgress(run?.progress);
+          if (
+            !run ||
+            (run.status !== 'failed' && run.status !== 'interrupted') ||
+            run.version !== agent.version ||
+            !stored ||
+            stored.hash !== requestHash
+          )
+            throw new LlmRunResumeConflictError();
+          const [latest] = await tx
+            .select({ runId: messages.runId })
+            .from(messages)
+            .where(and(eq(messages.tenantId, input.tenantId), eq(messages.sessionId, sessionId)))
+            .orderBy(desc(messages.seq))
+            .limit(1);
+          if (latest?.runId !== existing.id)
+            throw new LlmRunResumeConflictError(
+              'A newer turn has already started in this conversation.',
+            );
+          previousProgress = stored.state;
+        }
       } else {
         sessionId = randomUUID();
         const first = input.messages.find((message) => message.role === 'user');
@@ -106,13 +237,19 @@ export class PostgresLlmConversationRepository implements LlmConversationReposit
       // Compute the cumulative budget in PostgreSQL before transferring large attachment rows.
       const historyBudget = input.historyBudget;
       const historyRows =
-        input.conversationId && historyBudget.bytes && historyBudget.messages
-          ? await tx.execute<{ role: 'user' | 'assistant'; content: string }>(sql`
+        (existing || input.conversationId) && historyBudget.bytes && historyBudget.messages
+          ? await tx.execute<{
+              id: string;
+              role: 'user' | 'assistant';
+              content: string;
+              run_id: string;
+              hit_boundary: boolean;
+            }>(sql`
           WITH recent AS (
-            SELECT m.role, m.content, m.seq, m.run_id
+            SELECT m.id, m.role, m.content, m.seq, m.run_id
             FROM messages m JOIN runs r ON r.id = m.run_id AND r.tenant_id = m.tenant_id
             WHERE m.tenant_id = ${input.tenantId} AND m.session_id = ${sessionId}
-              AND r.status = 'completed'
+              AND m.seq > ${checkpointSeq} AND r.status = 'completed'
             ORDER BY m.seq DESC
             LIMIT ${historyBudget.messages + 1}
           ), sized AS (
@@ -123,97 +260,246 @@ export class PostgresLlmConversationRepository implements LlmConversationReposit
             SELECT run_id FROM sized WHERE bytes > ${historyBudget.bytes}
               OR position > ${historyBudget.messages} ORDER BY seq DESC LIMIT 1
           )
-          SELECT role, content FROM sized
+          SELECT id, role, content, run_id, EXISTS (SELECT 1 FROM boundary) AS hit_boundary FROM sized
           WHERE bytes <= ${historyBudget.bytes} AND position <= ${historyBudget.messages}
             AND NOT EXISTS (SELECT 1 FROM boundary WHERE boundary.run_id = sized.run_id)
           ORDER BY seq
         `)
           : undefined;
 
-      const runId = randomUUID();
-      const requestKey = randomUUID();
-      const userInput = input.messages
-        .filter((message) => message.role === 'user')
-        .map((message) => message.content);
-      await tx.insert(runs).values({
-        tenantId: input.tenantId,
-        id: runId,
-        profileId: input.agentId,
-        sessionId,
-        profileVersion: agent.version,
-        requestKey,
-        input: JSON.stringify(userInput),
-        status: 'running',
-        leaseUntil: Date.now() + 180_000,
-        model: {
+      const runId = existing?.id ?? randomUUID();
+      const attemptId = randomUUID();
+      const lease = { leaseOwner: attemptId, leaseUntil: Date.now() + LEASE_MS };
+      if (existing) {
+        await tx
+          .update(runs)
+          .set({
+            ...lease,
+            status: 'running',
+            error: null,
+            updatedAt: new Date(),
+          })
+          .where(and(eq(runs.tenantId, input.tenantId), eq(runs.id, runId)));
+      } else {
+        const requestKey = input.request?.id ?? randomUUID();
+        const userInput = input.messages
+          .filter((message) => message.role === 'user')
+          .map((message) => message.content);
+        const model = {
           provider: input.provider,
           ...(input.accountId ? { accountId: input.accountId } : {}),
           modelId: input.modelId,
-        },
-        modelSelection: {
-          provider: input.provider,
-          ...(input.accountId ? { accountId: input.accountId } : {}),
-          modelId: input.modelId,
-        },
-      });
-      await tx.insert(messages).values(
-        input.messages.map((message) => ({
+        };
+        await tx.insert(runs).values({
+          ...lease,
           tenantId: input.tenantId,
-          id: randomUUID(),
+          id: runId,
           profileId: input.agentId,
           sessionId,
-          runId,
-          role: message.role === 'assistant' ? ('assistant' as const) : ('user' as const),
-          content: storedMessage(message),
-          purpose: 'answer' as const,
-        })),
-      );
-      const history = historyRows?.rows.map((row) => parseMessage(row.content, row.role)) ?? [];
+          profileVersion: agent.version,
+          requestKey,
+          input: JSON.stringify(userInput),
+          status: 'running',
+          model,
+          modelSelection: model,
+          ...(requestHash
+            ? { progress: { kind: JOURNAL_KIND, version: 1, hash: requestHash } }
+            : {}),
+        });
+        await tx.insert(messages).values(
+          input.messages.map((message) => ({
+            tenantId: input.tenantId,
+            id: randomUUID(),
+            profileId: input.agentId,
+            sessionId,
+            runId,
+            role: message.role === 'assistant' ? ('assistant' as const) : ('user' as const),
+            content: storedMessage(message),
+            purpose: 'answer' as const,
+          })),
+        );
+      }
+      const history =
+        historyRows?.rows.map((row) => ({
+          id: row.id,
+          run: row.run_id,
+          message: parseMessage(row.content, row.role),
+        })) ?? [];
       // A client tool result can be saved in the turn after its call.
-      while (history[0]?.role === 'tool') history.shift();
-      return { conversationId: sessionId, runId, messages: [...history, ...input.messages] };
+      const historyComplete =
+        history[0]?.message.role !== 'tool' && historyRows?.rows[0]?.hit_boundary === false;
+      while (history[0]?.message.role === 'tool') history.shift();
+      const historyRunLengths: number[] = [];
+      const historyRunEnds: string[] = [];
+      let lastRun: string | undefined;
+      for (const row of history) {
+        if (row.run === lastRun) {
+          const index = historyRunLengths.length - 1;
+          historyRunLengths[index] = (historyRunLengths[index] ?? 0) + 1;
+          historyRunEnds[index] = row.id;
+        } else {
+          historyRunLengths.push(1);
+          historyRunEnds.push(row.id);
+          lastRun = row.run;
+        }
+      }
+      return {
+        conversationId: sessionId,
+        runId,
+        attemptId,
+        previousProgress,
+        messages: [...history.map(({ message }) => message), ...input.messages],
+        historyRunLengths,
+        checkpointSource: { historyComplete, historyRunEnds, previous: checkpoint },
+      };
     });
+  }
+
+  async saveProgress(
+    input: Parameters<LlmConversationRepository['saveProgress']>[0],
+  ): Promise<void> {
+    const value = JSON.stringify(input.progress);
+    const [saved] = await this.db
+      .update(runs)
+      .set({
+        progress: sql`jsonb_set(${runs.progress}, '{state}', ${value}::jsonb)`,
+        updatedAt: new Date(),
+      })
+      .where(
+        and(
+          eq(runs.tenantId, input.tenantId),
+          eq(runs.id, input.runId),
+          eq(runs.leaseOwner, input.attemptId),
+          eq(runs.status, 'running'),
+          sql`${runs.progress}->>'kind' = ${JOURNAL_KIND}`,
+        ),
+      )
+      .returning({ id: runs.id });
+    if (!saved) throw new LlmRunResumeConflictError();
   }
 
   async completeTurn(
     input: Parameters<LlmConversationRepository['completeTurn']>[0],
   ): Promise<void> {
     await this.db.transaction(async (tx) => {
-      await tx.insert(messages).values(
-        input.generatedMessages.map((message) => ({
-          tenantId: input.tenantId,
-          id: randomUUID(),
-          profileId: input.agentId,
-          sessionId: input.conversationId,
-          runId: input.runId,
-          role: message.role === 'assistant' ? ('assistant' as const) : ('user' as const),
-          content: storedMessage(message),
-          purpose: 'answer' as const,
-        })),
-      );
-      await tx
+      // Use the same lock order as startTurn, including when completing with a checkpoint.
+      const [session] = await tx
+        .select({ id: sessions.id })
+        .from(sessions)
+        .where(
+          and(
+            eq(sessions.tenantId, input.tenantId),
+            eq(sessions.profileId, input.agentId),
+            eq(sessions.id, input.conversationId),
+            eq(sessions.channel, 'llm'),
+          ),
+        )
+        .limit(1)
+        .for('update');
+      if (!session) throw new LlmConversationBusyError();
+      const [run] = await tx
         .update(runs)
         .set({
           status: 'completed',
+          progress: null,
+          leaseOwner: null,
           leaseUntil: null,
           output: input.output,
           usage: { ...input.usage },
           updatedAt: new Date(),
         })
-        .where(and(eq(runs.tenantId, input.tenantId), eq(runs.id, input.runId)));
+        .where(
+          and(
+            eq(runs.tenantId, input.tenantId),
+            eq(runs.profileId, input.agentId),
+            eq(runs.sessionId, input.conversationId),
+            eq(runs.id, input.runId),
+            eq(runs.leaseOwner, input.attemptId),
+            eq(runs.status, 'running'),
+          ),
+        )
+        .returning({ id: runs.id });
+      if (!run) throw new LlmConversationBusyError();
+      if (input.generatedMessages.length) {
+        await tx.insert(messages).values(
+          input.generatedMessages.map((message) => ({
+            tenantId: input.tenantId,
+            id: randomUUID(),
+            profileId: input.agentId,
+            sessionId: input.conversationId,
+            runId: input.runId,
+            role: message.role === 'assistant' ? ('assistant' as const) : ('user' as const),
+            content: storedMessage(message),
+            purpose: 'answer' as const,
+          })),
+        );
+      }
+      if (input.checkpoint) {
+        const { text, throughMessageId, previousThroughMessageId } = input.checkpoint;
+        const now = new Date();
+        await tx
+          .update(sessions)
+          .set({
+            summary: JSON.stringify({ kind: 'jian-context-checkpoint', version: 1, text }),
+            summarizedThroughId: throughMessageId,
+            summarizedUpTo: now,
+          })
+          .where(
+            and(
+              eq(sessions.tenantId, input.tenantId),
+              eq(sessions.profileId, input.agentId),
+              eq(sessions.id, input.conversationId),
+              eq(sessions.channel, 'llm'),
+              sql`${sessions.summarizedThroughId} IS NOT DISTINCT FROM ${previousThroughMessageId ?? null}::uuid`,
+              sql`EXISTS (
+            SELECT 1
+            FROM messages cursor_message
+            JOIN runs cursor_run ON cursor_run.id = cursor_message.run_id
+              AND cursor_run.tenant_id = cursor_message.tenant_id
+            WHERE cursor_message.id = ${throughMessageId}
+              AND cursor_message.tenant_id = ${input.tenantId}
+              AND cursor_message.profile_id = ${input.agentId}
+              AND cursor_message.session_id = ${input.conversationId}
+              AND cursor_run.status = 'completed'
+              AND cursor_message.seq > COALESCE((
+                SELECT previous.seq FROM messages previous
+                WHERE previous.id = ${previousThroughMessageId ?? null}
+                  AND previous.tenant_id = ${input.tenantId}
+                  AND previous.session_id = ${input.conversationId}
+              ), 0)
+          )`,
+            ),
+          );
+      }
     });
   }
 
   async failTurn(
     tenantId: string,
     runId: string,
+    attemptId: string,
     message: string,
     status: 'failed' | 'interrupted' = 'failed',
+    partialUsage?: ChatUsage,
   ): Promise<void> {
     await this.db
       .update(runs)
-      .set({ status, leaseUntil: null, error: message, updatedAt: new Date() })
-      .where(and(eq(runs.tenantId, tenantId), eq(runs.id, runId)));
+      .set({
+        status,
+        leaseOwner: null,
+        leaseUntil: null,
+        error: message,
+        updatedAt: new Date(),
+        ...(partialUsage ? { usage: { ...partialUsage } } : {}),
+      })
+      .where(
+        and(
+          eq(runs.tenantId, tenantId),
+          eq(runs.id, runId),
+          eq(runs.leaseOwner, attemptId),
+          eq(runs.status, 'running'),
+        ),
+      );
   }
 
   async list(tenantId: string, agentId: string) {

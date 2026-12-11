@@ -45,6 +45,8 @@ export interface ChatUsage {
   outputTokens: number | null;
   totalTokens: number | null;
   cachedInputTokens: number | null;
+  cacheWriteInputTokens?: number | null;
+  inferenceCalls?: number;
   costUsd: number | null;
 }
 
@@ -63,6 +65,8 @@ export interface ModelSummary {
   tools?: boolean;
   price?: { inputPerMillion: number; outputPerMillion: number };
 }
+
+export type RuntimeModelLimits = Pick<ModelSummary, 'contextWindow' | 'maxOutputTokens' | 'tools'>;
 
 export interface ChatCompletion {
   provider: ProviderKind;
@@ -91,7 +95,28 @@ export interface TurnModelOptions {
   fast?: boolean;
 }
 
+export interface ModelSelection {
+  tenantId: string;
+  provider: ProviderKind;
+  accountId?: string;
+  modelId: string;
+}
+
+export interface ChatStreamInput extends ModelSelection, TurnModelOptions {
+  messages: ChatMessage[];
+  tools?: LlmToolSpec[];
+  maxOutputTokens?: number;
+  temperature?: number;
+  abortSignal?: AbortSignal;
+}
+
+export interface NativeToolDiscovery {
+  stream(input: ChatStreamInput, deferredTools: readonly LlmToolSpec[]): AsyncIterable<LlmEvent>;
+}
+
 export interface ProviderModelGateway {
+  knownModelLimits?(provider: ProviderKind, modelId: string): RuntimeModelLimits | undefined;
+  nativeToolDiscovery?(selection: ModelSelection): Promise<NativeToolDiscovery | undefined>;
   listModels(tenantId: string, provider: ProviderKind, accountId?: string): Promise<ModelSummary[]>;
   complete(input: {
     tenantId: string;
@@ -103,19 +128,7 @@ export interface ProviderModelGateway {
     maxOutputTokens?: number;
     temperature?: number;
   }): Promise<ChatCompletion>;
-  stream(
-    input: TurnModelOptions & {
-      tenantId: string;
-      provider: ProviderKind;
-      accountId?: string;
-      modelId: string;
-      messages: ChatMessage[];
-      tools?: LlmToolSpec[];
-      maxOutputTokens?: number;
-      temperature?: number;
-      abortSignal?: AbortSignal;
-    },
-  ): AsyncIterable<LlmEvent>;
+  stream(input: ChatStreamInput): AsyncIterable<LlmEvent>;
 }
 
 export class ProviderAccountSelectionError extends Error {

@@ -24,6 +24,8 @@ const agent: Agent = {
 const started: StartedLlmTurn = {
   conversationId: 'conversation-1',
   runId: 'run-1',
+  attemptId: 'attempt-1',
+  historyRunLengths: [],
   messages: [
     {
       role: 'user',
@@ -91,7 +93,10 @@ describe('StreamAgentTurn', () => {
     expect(events).toEqual([
       { type: 'conversation', conversationId: started.conversationId },
       ...providerEvents.slice(0, 3),
-      { type: 'usage', usage: { ...usage, contextInputTokens: usage.inputTokens } },
+      {
+        type: 'usage',
+        usage: { ...usage, inferenceCalls: 1, contextInputTokens: usage.inputTokens },
+      },
       { type: 'finish', reason: 'stop' },
     ]);
     expect(providerModelGateway.stream).toHaveBeenCalledWith(
@@ -114,6 +119,7 @@ describe('StreamAgentTurn', () => {
       agentId: agent.id,
       conversationId: started.conversationId,
       runId: started.runId,
+      attemptId: started.attemptId,
       generatedMessages: [
         {
           role: 'assistant',
@@ -130,9 +136,60 @@ describe('StreamAgentTurn', () => {
         },
       ],
       output: 'I will inspect it.',
-      usage: { ...usage, contextInputTokens: usage.inputTokens },
+      usage: { ...usage, inferenceCalls: 1, contextInputTokens: usage.inputTokens },
     });
     expect(failTurn).not.toHaveBeenCalled();
+  });
+
+  it('keeps usage from a completed model step when the next step fails', async () => {
+    const failTurn = vi.fn();
+    const provider: ProviderModelGateway = {
+      complete: vi.fn(),
+      listModels: vi.fn(),
+      async *stream(request) {
+        if (request.messages.at(-1)?.role === 'tool') throw new Error('Next step unavailable');
+        yield {
+          type: 'tool-call',
+          toolName: 'text_length',
+          toolCallId: 'step-one',
+          input: { text: 'Ada' },
+        };
+        yield { type: 'usage', usage };
+        yield { type: 'finish', reason: 'tool-calls' };
+      },
+    };
+    const completeChat = new CompleteChat({ providerModelGateway: provider });
+    const useCase = new StreamAgentTurn({
+      readAgents: { find: vi.fn().mockResolvedValue(agent), list: vi.fn() },
+      completeChat,
+      agentRuntime: new AgentRuntime(completeChat),
+      conversationRepository: {
+        startTurn: vi.fn().mockResolvedValue(started),
+        completeTurn: vi.fn(),
+        failTurn,
+      } as unknown as LlmConversationRepository,
+    });
+    const turn = await useCase.start({
+      tenantId: 'tenant-1',
+      agentId: agent.id,
+      provider: 'openai',
+      modelId: 'fixture',
+      messages: started.messages,
+      runtimeTools: ['text_length'],
+    });
+    await expect(async () => {
+      for await (const _event of turn.events) {
+        /* Drain the provider. */
+      }
+    }).rejects.toThrow('Next step unavailable');
+    expect(failTurn).toHaveBeenCalledWith(
+      'tenant-1',
+      'run-1',
+      'attempt-1',
+      'The model request failed.',
+      'failed',
+      expect.objectContaining({ inputTokens: 10, outputTokens: 5, inferenceCalls: 1 }),
+    );
   });
 
   it('marks the run interrupted when the provider stream is aborted', async () => {
@@ -174,6 +231,7 @@ describe('StreamAgentTurn', () => {
     expect(failTurn).toHaveBeenCalledWith(
       'tenant-1',
       'run-1',
+      'attempt-1',
       'The model request was interrupted.',
       'interrupted',
     );

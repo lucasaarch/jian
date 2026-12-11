@@ -17,6 +17,7 @@ import {
   useChatModelStore,
 } from '../../stores/chatModelStore';
 import { useIsTurnActive } from '../../stores/turnActivityStore';
+import { type LiveTurn, updateLiveTurn } from './liveTurn';
 import { useConversationTurn } from './useConversationTurn';
 
 export function useAgentConversation(
@@ -32,11 +33,7 @@ export function useAgentConversation(
   const [draft, setDraft] = useState('');
   const [files, setFiles] = useState<DraftAttachment[]>([]);
   const [notice, setNotice] = useState<string>();
-  const [live, setLive] = useState<{
-    messages: ConversationMessage[];
-    answer: string;
-    delegating?: boolean;
-  } | null>(null);
+  const [live, setLive] = useState<LiveTurn | null>(null);
   const modelQuery = useQuery(conversationModelsQuery(client, gatewayId));
   const models = modelQuery.data ?? [];
   const key = JSON.stringify([gatewayId, agentId]);
@@ -98,9 +95,12 @@ export function useAgentConversation(
         text,
         files: files.map(({ file }) => file.name),
       };
-      setLive({ messages: [...textMessages(history.data), userMessage], answer: '' });
+      setLive({
+        messages: [...textMessages(history.data), userMessage],
+        answer: '',
+        delegationCalls: new Set(),
+      });
       let openedId: string | undefined;
-      const delegationCalls = new Set<string>();
       try {
         return await send(
           gatewayId,
@@ -119,20 +119,7 @@ export function useAgentConversation(
             if (event.type === 'usage' && openedId && event.usage.contextInputTokens != null) {
               client.setQueryData(contextKey(openedId, model.key), event.usage.contextInputTokens);
             }
-            if (
-              (event.type === 'tool-call' || event.type === 'tool-result') &&
-              event.toolName === 'delegate_analysis'
-            ) {
-              if (event.type === 'tool-call') delegationCalls.add(event.toolCallId);
-              else delegationCalls.delete(event.toolCallId);
-              const delegating = delegationCalls.size > 0;
-              setLive((current) => (current ? { ...current, delegating } : null));
-            }
-            if (event.type === 'text-delta') {
-              setLive((current) =>
-                current ? { ...current, answer: current.answer + event.text } : null,
-              );
-            }
+            setLive((current) => (current ? updateLiveTurn(current, event) : null));
           },
         );
       } catch (error) {
@@ -164,7 +151,7 @@ export function useAgentConversation(
     working: turn.isPending,
     canStop: live !== null && turn.isPending,
     status: turn.isPending
-      ? live?.delegating
+      ? live?.delegationCalls.size
         ? 'Analyzing in parallel…'
         : live?.answer
           ? ''

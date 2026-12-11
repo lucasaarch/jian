@@ -43,8 +43,10 @@ export function Page({
 }) {
   return (
     <div className="under-toolbar min-h-0 flex-1 overflow-x-hidden overflow-y-auto overscroll-none">
-      <div className="mx-auto grid w-full max-w-4xl grid-cols-1 gap-9 px-6 pt-9 pb-16">
-        <header className="grid grid-cols-1 gap-5">
+      <div
+        className={`mx-auto grid w-full max-w-4xl grid-cols-1 px-6 pt-9 pb-16 ${toolbar ? 'gap-5' : 'gap-9'}`}
+      >
+        <header className="grid grid-cols-1">
           <div className="grid grid-cols-1 gap-1">
             {outer ? (
               breadcrumb ? (
@@ -94,9 +96,13 @@ export function Page({
             </div>
             {intro ? <p className="text-sm leading-relaxed text-muted">{intro}</p> : null}
           </div>
-          {toolbar ? <div className="flex min-w-0 items-center gap-2">{toolbar}</div> : null}
         </header>
-        {children}
+        {toolbar ? (
+          <div className="sticky top-[var(--toolbar,0px)] z-10 flex min-w-0 items-center gap-2 bg-canvas py-1">
+            {toolbar}
+          </div>
+        ) : null}
+        {toolbar && children ? <div className="grid min-w-0 gap-9 pt-3">{children}</div> : children}
       </div>
     </div>
   );

@@ -1,12 +1,17 @@
+import { randomUUID } from 'node:crypto';
 import { once } from 'node:events';
 import { createServer } from 'node:http';
 import { asValue } from 'awilix';
 import { desc, eq } from 'drizzle-orm';
 import { expect } from 'vitest';
 import { createJianContainer } from '../../../src/container.js';
+import type { LocalImportSourceReader } from '../../../src/core/imports/local-imports.js';
+import type { LlmConversationRepository } from '../../../src/core/llm/conversation-ports.js';
+import type { ProviderModelGateway } from '../../../src/core/llm/ports.js';
 import type { JianGatewayConfig } from '../../../src/platform/config/config.js';
 import type { PostgresDatabase } from '../../../src/platform/database/postgres-database.js';
-import { runs } from '../../../src/platform/database/schema.js';
+import type { PostgresLocalImportStore } from '../../../src/platform/database/postgres-local-import-store.js';
+import { gatewaySecrets, runs, sessions } from '../../../src/platform/database/schema.js';
 import type { JianHttpServer } from '../../../src/platform/http/jian-http-server.js';
 
 export async function expectLlmRuntime(database: PostgresDatabase, config: JianGatewayConfig) {
@@ -16,14 +21,84 @@ export async function expectLlmRuntime(database: PostgresDatabase, config: JianG
   let receivedAttachment = false;
   let upstreamOpened = false;
   let upstreamClosed = false;
+  let upstreamRequests = 0;
+  let resumeToolSelections = 0;
+  let resumeInferences = 0;
+  let summaryRequests = 0;
+  const checkpointPrompts: string[] = [];
   const provider = createServer(async (request, reply) => {
+    upstreamRequests += 1;
     receivedAuthorization = request.headers.authorization;
     const chunks = [];
     for await (const chunk of request) chunks.push(chunk);
     const body = JSON.parse(Buffer.concat(chunks).toString()) as {
       messages: { role: string; content: string }[];
+      model: string;
       reasoning_effort?: string;
     };
+    if (body.model === 'test-resume') {
+      const result = body.messages.find(({ role }) => role === 'tool');
+      reply.setHeader('content-type', 'text/event-stream');
+      if (result) {
+        resumeInferences += 1;
+        if (resumeInferences === 1) {
+          reply.flushHeaders();
+          return;
+        }
+      } else {
+        resumeToolSelections += 1;
+      }
+      const delta = result
+        ? { content: `Recovered ${JSON.parse(result.content).characters} characters.` }
+        : {
+            tool_calls: [
+              {
+                index: 0,
+                id: 'durable-count',
+                type: 'function',
+                function: { name: 'text_length', arguments: '{"text":"Ada"}' },
+              },
+            ],
+          };
+      reply.end(
+        `data: ${JSON.stringify({
+          id: 'resume-fixture',
+          created: 1,
+          model: body.model,
+          choices: [{ index: 0, delta, finish_reason: result ? 'stop' : 'tool_calls' }],
+          usage: { prompt_tokens: 10, completion_tokens: 5, total_tokens: 15 },
+        })}\n\ndata: [DONE]\n\n`,
+      );
+      return;
+    }
+    if (body.model === 'test-checkpoint') {
+      const documents = JSON.stringify(body.messages);
+      const summarizing = body.messages.some(
+        ({ role, content }) =>
+          role === 'system' && content.startsWith('Write a concise conversation checkpoint.'),
+      );
+      if (summarizing) summaryRequests += 1;
+      else checkpointPrompts.push(documents);
+      reply.setHeader('content-type', 'text/event-stream');
+      reply.end(
+        `data: ${JSON.stringify({
+          id: 'checkpoint-response',
+          created: 1,
+          model: body.model,
+          choices: [
+            {
+              index: 0,
+              delta: {
+                content: summarizing ? 'Blue cover. One copy.' : 'The plan is ready.',
+              },
+              finish_reason: 'stop',
+            },
+          ],
+          usage: { prompt_tokens: 10, completion_tokens: 5, total_tokens: 15 },
+        })}\n\ndata: [DONE]\n\n`,
+      );
+      return;
+    }
     receivedEffort = body.reasoning_effort;
     receivedAttachment ||= body.messages.some(
       ({ role, content }) =>
@@ -87,6 +162,52 @@ export async function expectLlmRuntime(database: PostgresDatabase, config: JianG
 
   const container = createJianContainer(config);
   container.register('database', asValue(database));
+  container.register(
+    'localImportSourceReader',
+    asValue<LocalImportSourceReader>({
+      async read(source) {
+        return source === 'codex'
+          ? [
+              {
+                id: 'fixture:mcp',
+                kind: 'mcp',
+                name: 'notes',
+                connection: {
+                  name: 'notes',
+                  url: 'https://notes.example/mcp',
+                  bearerToken: 'fixture-private-token',
+                },
+              },
+              {
+                id: 'fixture:skill',
+                kind: 'skill',
+                name: 'weekly-report',
+                skill: {
+                  name: 'weekly-report',
+                  description: 'Draft a weekly report',
+                  instructions: 'Summarize the week.',
+                },
+              },
+            ]
+          : [];
+      },
+    }),
+  );
+  const gateway = container.resolve<ProviderModelGateway>('providerModelGateway');
+  container.register(
+    'providerModelGateway',
+    asValue<ProviderModelGateway>({
+      listModels: gateway.listModels.bind(gateway),
+      complete: gateway.complete.bind(gateway),
+      stream: gateway.stream.bind(gateway),
+      knownModelLimits: (_kind, model) =>
+        model === 'test-limited'
+          ? { contextWindow: 256 }
+          : model === 'test-checkpoint'
+            ? { contextWindow: 480 }
+            : undefined,
+    }),
+  );
   const http = container.resolve<JianHttpServer>('httpServer');
   const url = `http://127.0.0.1:${config.PORT}/v1`;
   const post = (path: string, body: unknown) =>
@@ -160,6 +281,8 @@ export async function expectLlmRuntime(database: PostgresDatabase, config: JianG
       outputTokens: 10,
       contextInputTokens: 10,
     });
+    expect(events.at(-2)?.usage).not.toHaveProperty('inferenceCalls');
+    expect(events.at(-2)?.usage).not.toHaveProperty('cacheWriteInputTokens');
     const conversationId = events[0]?.conversationId;
     const history = await fetch(`${url}${path}/${conversationId}`);
     const rows = (await history.json()) as { id: string; role: string; content: unknown }[];
@@ -170,6 +293,222 @@ export async function expectLlmRuntime(database: PostgresDatabase, config: JianG
     const continued = await post(`${path}/stream`, { ...command, conversationId });
     expect(continued.status).toBe(200);
     expect(await continued.text()).toContain('event: finish');
+
+    const beforeOversizedInput = upstreamRequests;
+    const tooLarge = await post(`${path}/stream`, {
+      ...command,
+      modelId: 'test-limited',
+      messages: [{ role: 'user', content: 'Oversized input. '.repeat(300) }],
+    });
+    expect(await tooLarge.text()).toContain(
+      'The current input is too large for the selected model.',
+    );
+    expect(upstreamRequests).toBe(beforeOversizedInput);
+
+    const repository = container.resolve<LlmConversationRepository>('conversationRepository');
+    let checkpointThread: string | undefined;
+    for (const text of [
+      `Use a blue cover. ${'Old briefing. '.repeat(155)}`,
+      `Print one copy. ${'Old notes. '.repeat(120)}`,
+    ]) {
+      const turn = await repository.startTurn({
+        tenantId: 'local',
+        agentId: id,
+        conversationId: checkpointThread,
+        provider: 'openai-compatible',
+        modelId: 'test-checkpoint',
+        messages: [{ role: 'user', content: text }],
+        historyBudget: { bytes: 100_000, messages: 190 },
+      });
+      if (!turn) throw new Error('Expected the fixture conversation.');
+      checkpointThread = turn.conversationId;
+      await repository.completeTurn({
+        tenantId: 'local',
+        agentId: id,
+        conversationId: turn.conversationId,
+        runId: turn.runId,
+        attemptId: turn.attemptId,
+        generatedMessages: [{ role: 'assistant', content: 'Saved.' }],
+        output: 'Saved.',
+        usage: {
+          inputTokens: 10,
+          outputTokens: 5,
+          totalTokens: 15,
+          cachedInputTokens: 0,
+          costUsd: null,
+        },
+      });
+    }
+    if (!checkpointThread) throw new Error('Expected a checkpoint thread.');
+    const compacting = await post(`${path}/stream`, {
+      provider: 'openai-compatible',
+      modelId: 'test-checkpoint',
+      conversationId: checkpointThread,
+      maxOutputTokens: 64,
+      messages: [{ role: 'user', content: 'Finish the job.' }],
+    });
+    expect(await compacting.text()).toContain('The plan is ready.');
+    const [stored] = await database.db
+      .select({ summary: sessions.summary, cursor: sessions.summarizedThroughId })
+      .from(sessions)
+      .where(eq(sessions.id, checkpointThread));
+    expect(stored?.cursor).toEqual(expect.any(String));
+    expect(JSON.parse(stored?.summary ?? 'null')).toMatchObject({
+      version: 1,
+      text: 'Blue cover. One copy.',
+    });
+    const compactedHistory = await fetch(`${url}${path}/${checkpointThread}`);
+    expect(JSON.stringify(await compactedHistory.json())).toContain('Old briefing.');
+    const afterCheckpoint = await post(`${path}/stream`, {
+      provider: 'openai-compatible',
+      modelId: 'test-checkpoint',
+      conversationId: checkpointThread,
+      maxOutputTokens: 64,
+      messages: [{ role: 'user', content: 'What is the status?' }],
+    });
+    expect(await afterCheckpoint.text()).toContain('The plan is ready.');
+    expect(summaryRequests).toBe(1);
+    expect(checkpointPrompts).toHaveLength(2);
+    for (const prompt of checkpointPrompts) {
+      expect(prompt).toContain('Blue cover. One copy.');
+      expect(prompt).not.toContain('Old briefing.');
+    }
+
+    const lateWriter = await repository.startTurn({
+      tenantId: 'local',
+      agentId: id,
+      conversationId: checkpointThread,
+      provider: 'openai-compatible',
+      modelId: 'test-checkpoint',
+      messages: [{ role: 'user', content: 'Old request' }],
+      historyBudget: { bytes: 100_000, messages: 190 },
+    });
+    if (!lateWriter) throw new Error('Expected an active run.');
+    await database.db
+      .update(runs)
+      .set({ leaseUntil: Date.now() - 1 })
+      .where(eq(runs.id, lateWriter.runId));
+    const nextWriter = await repository.startTurn({
+      tenantId: 'local',
+      agentId: id,
+      conversationId: checkpointThread,
+      provider: 'openai-compatible',
+      modelId: 'test-checkpoint',
+      messages: [{ role: 'user', content: 'New request' }],
+      historyBudget: { bytes: 100_000, messages: 190 },
+    });
+    if (!nextWriter) throw new Error('Expected a replacement run.');
+    await expect(
+      repository.completeTurn({
+        tenantId: 'local',
+        agentId: id,
+        conversationId: checkpointThread,
+        runId: lateWriter.runId,
+        attemptId: lateWriter.attemptId,
+        generatedMessages: [{ role: 'assistant', content: 'Stale reply' }],
+        output: 'Stale reply',
+        usage: {
+          inputTokens: 10,
+          outputTokens: 5,
+          totalTokens: 15,
+          cachedInputTokens: 0,
+          costUsd: null,
+        },
+      }),
+    ).rejects.toThrow();
+    const historyAfterLease = await fetch(`${url}${path}/${checkpointThread}`);
+    expect(JSON.stringify(await historyAfterLease.json())).not.toContain('Stale reply');
+    await repository.failTurn(
+      'local',
+      nextWriter.runId,
+      nextWriter.attemptId,
+      'Fixture cancelled.',
+      'interrupted',
+    );
+
+    const requestId = randomUUID();
+    const resumable = {
+      provider: 'openai-compatible',
+      modelId: 'test-resume',
+      requestId,
+      accountId: account.id,
+      messages: [{ role: 'user', content: 'Count Ada.' }],
+      runtimeTools: ['text_length'],
+    };
+    const abortResume = new AbortController();
+    const firstAttempt = await fetch(`${url}${path}/stream`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify(resumable),
+      signal: AbortSignal.any([abortResume.signal, AbortSignal.timeout(5_000)]),
+    });
+    const firstAttemptBody = firstAttempt.text().catch((cause: unknown) => cause);
+    await expect.poll(() => resumeInferences).toBe(1);
+    const duplicate = await post(`${path}/stream`, resumable);
+    expect(duplicate.status).toBe(409);
+    await duplicate.json();
+    abortResume.abort();
+    expect(await firstAttemptBody).toBeInstanceOf(Error);
+    const findResume = async () => {
+      const [run] = await database.db
+        .select({ status: runs.status, sessionId: runs.sessionId })
+        .from(runs)
+        .where(eq(runs.requestKey, requestId));
+      return run;
+    };
+    await expect.poll(async () => (await findResume())?.status).toBe('interrupted');
+    const mismatched = await post(`${path}/stream`, {
+      ...resumable,
+      messages: [{ role: 'user', content: 'A different request.' }],
+    });
+    expect(mismatched.status).toBe(409);
+    await mismatched.json();
+    const resumed = await post(`${path}/stream`, resumable);
+    const resumedBody = await resumed.text();
+    expect(resumed.status).toBe(200);
+    expect(resumedBody).toContain('Recovered 3 characters.');
+    expect(resumeToolSelections).toBe(1);
+    const resumedConversation = await findResume();
+    expect(resumedConversation?.status).toBe('completed');
+    const resumedHistory = await fetch(`${url}${path}/${resumedConversation?.sessionId}`);
+    const resumedRows = (await resumedHistory.json()) as { role: string }[];
+    expect(resumedRows.map(({ role }) => role)).toEqual(['user', 'assistant', 'tool', 'assistant']);
+    const completedRetry = await post(`${path}/stream`, resumable);
+    expect(completedRetry.status).toBe(409);
+    await completedRetry.json();
+
+    const reattach = {
+      tenantId: 'local',
+      agentId: id,
+      provider: 'openai-compatible',
+      modelId: 'test-resume',
+      messages: [{ role: 'user' as const, content: 'Recover after an expired lease.' }],
+      historyBudget: { bytes: 100_000, messages: 190 },
+      request: { id: randomUUID(), fingerprintInput: 'fixture request' },
+    };
+    const expired = await repository.startTurn(reattach);
+    if (!expired) throw new Error('Expected the original attempt.');
+    await database.db
+      .update(runs)
+      .set({ leaseUntil: Date.now() - 1 })
+      .where(eq(runs.id, expired.runId));
+    const recovered = await repository.startTurn(reattach);
+    if (!recovered) throw new Error('Expected the recovered attempt.');
+    expect(recovered.runId).toBe(expired.runId);
+    expect(recovered.attemptId).not.toBe(expired.attemptId);
+    await repository.failTurn('local', expired.runId, expired.attemptId, 'Stale error.');
+    const [active] = await database.db
+      .select({ status: runs.status })
+      .from(runs)
+      .where(eq(runs.id, recovered.runId));
+    expect(active?.status).toBe('running');
+    await repository.failTurn(
+      'local',
+      recovered.runId,
+      recovered.attemptId,
+      'Fixture cancelled.',
+      'interrupted',
+    );
 
     const large = await post(`/llm/agents/${id}/chat/stream`, {
       provider: command.provider,
@@ -213,6 +552,44 @@ export async function expectLlmRuntime(database: PostgresDatabase, config: JianG
       })
       .toBe('interrupted');
     await expect.poll(() => upstreamClosed).toBe(true);
+    const preview = await fetch(`${url}/local/imports/codex`);
+    expect(preview.status).toBe(200);
+    expect(await preview.json()).toEqual([
+      { id: 'fixture:mcp', kind: 'mcp', name: 'notes' },
+      { id: 'fixture:skill', kind: 'skill', name: 'weekly-report' },
+    ]);
+    const imported = await post('/local/imports/codex', { ids: ['fixture:mcp', 'fixture:skill'] });
+    expect(await imported.json()).toEqual({
+      imported: ['fixture:mcp', 'fixture:skill'],
+      skipped: [],
+    });
+    const repeated = await post('/local/imports/codex', { ids: ['fixture:mcp'] });
+    expect(await repeated.json()).toEqual({ imported: [], skipped: ['fixture:mcp'] });
+    const store = container.resolve<PostgresLocalImportStore>('localImportStore');
+    expect(await store.listConnections('local')).toMatchObject([
+      { name: 'notes', bearerToken: 'fixture-private-token' },
+    ]);
+    expect(await store.listConnections('other-tenant')).toEqual([]);
+    expect(await store.readSkill('local', 'weekly-report')).toBe('Summarize the week.');
+    expect(await store.readSkill('other-tenant', 'weekly-report')).toBeUndefined();
+    const connectedManually = await post('/local/mcp/servers', {
+      name: 'other-notes',
+      url: 'http://127.0.0.1:3030/mcp',
+    });
+    expect(connectedManually.status).toBe(201);
+    expect(await connectedManually.json()).toEqual({ name: 'other-notes' });
+    const duplicateMcp = await post('/local/mcp/servers', {
+      name: 'other-notes',
+      url: 'https://unrelated.example/mcp',
+    });
+    expect(duplicateMcp.status).toBe(409);
+    await duplicateMcp.json();
+    const [secret] = await database.db
+      .select({ envelope: gatewaySecrets.envelope })
+      .from(gatewaySecrets)
+      .where(eq(gatewaySecrets.name, 'mcp:notes'));
+    expect(secret?.envelope).toMatchObject({ ciphertext: expect.any(String) });
+    expect(JSON.stringify(secret)).not.toContain('fixture-private-token');
   } finally {
     provider.closeAllConnections();
     provider.close();

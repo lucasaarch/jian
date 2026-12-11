@@ -1,0 +1,103 @@
+import type { FastifyInstance, FastifyRequest } from 'fastify';
+import { z } from 'zod';
+import { type LocalImports, localImportSources } from '../../../core/imports/local-imports.js';
+import { LOCAL_TENANT_ID } from '../../../core/tenancy/tenant.js';
+import { mcpServerSpec } from '../../config/mcp-config.js';
+import type { HttpController } from '../http-controller.js';
+import { errorResponseSchema, httpError, tenantRouteErrorResponses } from '../schemas/common.js';
+
+const sourceParams = z.object({ source: z.enum(localImportSources) });
+const selectable = z.object({
+  id: z.string(),
+  kind: z.enum(['mcp', 'skill']),
+  name: z.string(),
+  issue: z.string().optional(),
+});
+const responses = { ...tenantRouteErrorResponses, 404: errorResponseSchema };
+const loopback = new Set(['127.0.0.1', '::1', '::ffff:127.0.0.1']);
+
+function localRequestError(request: FastifyRequest) {
+  if (request.tenantId !== LOCAL_TENANT_ID)
+    return { status: 401, body: httpError.unauthorized } as const;
+  if (!loopback.has(request.raw.socket.remoteAddress ?? ''))
+    return { status: 404, body: httpError.notFound } as const;
+}
+
+export class LocalImportsController implements HttpController {
+  constructor({
+    localImports,
+    tenancyMode,
+  }: { localImports: LocalImports; tenancyMode: 'local' | 'cloud' }) {
+    this.imports = localImports;
+    this.mode = tenancyMode;
+  }
+
+  private readonly imports: LocalImports;
+  private readonly mode: 'local' | 'cloud';
+
+  register(app: FastifyInstance) {
+    if (this.mode !== 'local') return;
+    const routes = app.withTypeProvider<import('@fastify/type-provider-zod').ZodTypeProvider>();
+    routes.get(
+      '/v1/local/imports/:source',
+      {
+        schema: {
+          security: [{ bearerAuth: [] }],
+          tags: ['Local Imports'],
+          operationId: 'previewLocalImport',
+          summary: 'Preview MCP servers and skills from a local installation',
+          params: sourceParams,
+          response: { 200: z.array(selectable), ...responses },
+        },
+      },
+      async (request, reply) => {
+        const denied = localRequestError(request);
+        if (denied) return reply.code(denied.status).send(denied.body);
+        return this.imports.preview(request.params.source);
+      },
+    );
+    routes.post(
+      '/v1/local/imports/:source',
+      {
+        schema: {
+          security: [{ bearerAuth: [] }],
+          tags: ['Local Imports'],
+          operationId: 'applyLocalImport',
+          summary: 'Copy selected MCP servers and skills into Jian',
+          params: sourceParams,
+          body: z.object({ ids: z.array(z.string().min(1).max(256)).min(1).max(200) }),
+          response: {
+            200: z.object({ imported: z.array(z.string()), skipped: z.array(z.string()) }),
+            ...responses,
+          },
+        },
+      },
+      async (request, reply) => {
+        const denied = localRequestError(request);
+        if (denied) return reply.code(denied.status).send(denied.body);
+        return this.imports.apply(LOCAL_TENANT_ID, request.params.source, request.body.ids);
+      },
+    );
+    routes.post(
+      '/v1/local/mcp/servers',
+      {
+        schema: {
+          security: [{ bearerAuth: [] }],
+          tags: ['MCP'],
+          operationId: 'connectLocalMcpServer',
+          summary: 'Register a Streamable HTTP MCP server in the local gateway',
+          body: mcpServerSpec,
+          response: { 201: z.object({ name: z.string() }), 409: errorResponseSchema, ...responses },
+        },
+      },
+      async (request, reply) => {
+        const denied = localRequestError(request);
+        if (denied) return reply.code(denied.status).send(denied.body);
+        if (!(await this.imports.connectMcp(LOCAL_TENANT_ID, request.body))) {
+          return reply.code(409).send({ error: 'An MCP server with this name already exists.' });
+        }
+        return reply.code(201).send({ name: request.body.name });
+      },
+    );
+  }
+}

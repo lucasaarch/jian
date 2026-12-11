@@ -1,0 +1,128 @@
+import { and, asc, eq, sql } from 'drizzle-orm';
+import type {
+  ImportCandidate,
+  LocalImportSource,
+  LocalImportStore,
+  McpConnection,
+} from '../../core/imports/local-imports.js';
+import { mcpServerSpec } from '../config/mcp-config.js';
+import type { CipherEnvelope, MasterKeyring } from '../security/master-keyring.js';
+import type { JianDatabase } from './postgres-database.js';
+import { gatewaySecrets, mcpServers, skills } from './schema.js';
+
+type Transaction = Parameters<Parameters<JianDatabase['transaction']>[0]>[0];
+
+const credentialKey = (name: string) => `mcp:${name}`;
+
+export class PostgresLocalImportStore implements LocalImportStore {
+  constructor({
+    database,
+    masterKeyring,
+  }: { database: { db: JianDatabase }; masterKeyring: MasterKeyring }) {
+    this.db = database.db;
+    this.keys = masterKeyring;
+  }
+
+  private readonly db: JianDatabase;
+  private readonly keys: MasterKeyring;
+
+  async add(tenantId: string, source: LocalImportSource, candidates: ImportCandidate[]) {
+    return this.db.transaction(async (tx) => {
+      const imported: string[] = [];
+      for (const candidate of candidates) {
+        if (candidate.connection) {
+          if (await this.saveMcp(tx, tenantId, candidate.connection)) imported.push(candidate.id);
+        } else if (candidate.skill) {
+          const [saved] = await tx
+            .insert(skills)
+            .values({
+              ...candidate.skill,
+              tenantId,
+              origin: { source },
+            })
+            .onConflictDoNothing()
+            .returning({ name: skills.name });
+          if (saved) imported.push(candidate.id);
+        }
+      }
+      return imported;
+    });
+  }
+
+  connectMcp(tenantId: string, connection: McpConnection): Promise<boolean> {
+    return this.db.transaction((tx) => this.saveMcp(tx, tenantId, connection));
+  }
+
+  private async saveMcp(
+    tx: Transaction,
+    tenantId: string,
+    { name, url, tools, bearerToken }: McpConnection,
+  ): Promise<boolean> {
+    const [saved] = await tx
+      .insert(mcpServers)
+      .values({ tenantId, name, position: 0, server: { version: 1, url, tools } })
+      .onConflictDoNothing()
+      .returning({ name: mcpServers.name });
+    if (!saved) return false;
+    if (bearerToken) {
+      const key = credentialKey(name);
+      await tx.insert(gatewaySecrets).values({
+        tenantId,
+        name: key,
+        envelope: this.keys.encryptCredential(tenantId, key, bearerToken),
+      });
+    }
+    return true;
+  }
+
+  async listConnections(tenantId: string): Promise<McpConnection[]> {
+    const rows = await this.db
+      .select({
+        name: mcpServers.name,
+        settings: mcpServers.server,
+        envelope: gatewaySecrets.envelope,
+      })
+      .from(mcpServers)
+      .leftJoin(
+        gatewaySecrets,
+        and(
+          eq(gatewaySecrets.tenantId, mcpServers.tenantId),
+          eq(gatewaySecrets.name, sql`'mcp:' || ${mcpServers.name}`),
+        ),
+      )
+      .where(eq(mcpServers.tenantId, tenantId))
+      .orderBy(asc(mcpServers.position), asc(mcpServers.name));
+    return rows.flatMap(({ name, settings, envelope }) => {
+      if (settings.version !== 1) return [];
+      const parsed = mcpServerSpec.safeParse({ name, url: settings.url, tools: settings.tools });
+      if (!parsed.success) return [];
+      const key = credentialKey(name);
+      const clear = envelope
+        ? this.keys.decryptCredential(tenantId, key, envelope as CipherEnvelope)
+        : undefined;
+      try {
+        return [{ ...parsed.data, bearerToken: clear?.toString('utf8') }];
+      } finally {
+        clear?.fill(0);
+      }
+    });
+  }
+
+  async listSkills(tenantId: string) {
+    return this.db
+      .select({ name: skills.name, description: skills.description })
+      .from(skills)
+      .where(eq(skills.tenantId, tenantId))
+      .orderBy(asc(skills.name))
+      .limit(100);
+  }
+
+  async readSkill(tenantId: string, name: string) {
+    const [record] = await this.db
+      .select({ instructions: skills.instructions })
+      .from(skills)
+      .where(and(eq(skills.tenantId, tenantId), eq(skills.name, name)))
+      .limit(1);
+    return record?.instructions;
+  }
+}

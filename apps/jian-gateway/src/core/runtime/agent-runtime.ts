@@ -1,6 +1,29 @@
 import type { CompleteChat, CompleteChatCommand } from '../llm/complete-chat.js';
-import type { ChatContentPart, ChatMessage, ChatUsage, LlmEvent } from '../llm/ports.js';
+import type { CheckpointSource, ContextCheckpoint } from '../llm/conversation-ports.js';
+import type {
+  ChatContentPart,
+  ChatMessage,
+  ChatUsage,
+  LlmEvent,
+  LlmToolSpec,
+  NativeToolDiscovery,
+  RuntimeModelLimits,
+} from '../llm/ports.js';
+import { ContextBudgetError, fitAgentContext } from './context-budget.js';
+import { checkpointMessage, summarizeCheckpoint } from './context-checkpoint.js';
+import { type McpProgramExecutor, mcpProgramTool, readMcpProgram } from './mcp-program.js';
+import { canonicalMcpToolCall, nativeMcpToolBindings } from './native-mcp-tools.js';
+import { type RunJournal, type RuntimeProgress, uncertainToolResult } from './run-progress.js';
 import { type RuntimeToolName, selectRuntimeTools } from './runtime-tools.js';
+import { type SkillLibrary, skillSession, skillTools } from './skill-library.js';
+import {
+  catalogSearchName,
+  catalogTools,
+  executeCatalogTool,
+  mcpToolId,
+  type RuntimeToolCatalog,
+  type ToolCatalogSession,
+} from './tool-catalog.js';
 import { createUltraDelegation, delegationTool, ultraGuidance } from './ultra-delegation.js';
 
 const MAX_MODEL_STEPS = 4;
@@ -10,6 +33,7 @@ interface TurnResult {
   messages: ChatMessage[];
   usage: ChatUsage;
   reason: string;
+  checkpoint?: ContextCheckpoint;
 }
 
 type ToolCall = Extract<ChatContentPart, { type: 'tool-call' }>;
@@ -22,6 +46,11 @@ function addUsage(total: ChatUsage, step: ChatUsage): ChatUsage {
     outputTokens: add(total.outputTokens, step.outputTokens),
     totalTokens: add(total.totalTokens, step.totalTokens),
     cachedInputTokens: add(total.cachedInputTokens, step.cachedInputTokens),
+    cacheWriteInputTokens: add(
+      total.cacheWriteInputTokens ?? null,
+      step.cacheWriteInputTokens ?? null,
+    ),
+    inferenceCalls: (total.inferenceCalls ?? 0) + (step.inferenceCalls ?? 0),
     costUsd: add(total.costUsd, step.costUsd),
   };
 }
@@ -31,42 +60,218 @@ const unknownUsage: ChatUsage = {
   outputTokens: null,
   totalTokens: null,
   cachedInputTokens: null,
+  cacheWriteInputTokens: null,
   costUsd: null,
 };
 
+type RuntimeContext = {
+  limits: RuntimeModelLimits;
+  historyRunLengths: readonly number[];
+  checkpointSource?: CheckpointSource;
+};
+
 export class AgentRuntime {
-  constructor(private readonly completeChat: CompleteChat) {}
+  constructor(
+    private readonly completeChat: CompleteChat,
+    private readonly toolCatalog?: RuntimeToolCatalog,
+    private readonly skills?: SkillLibrary,
+    private readonly mcpProgram?: McpProgramExecutor,
+  ) {}
 
   async *run(
     command: CompleteChatCommand & { abortSignal?: AbortSignal },
     toolNames: readonly RuntimeToolName[] = [],
     ultra = false,
+    context?: RuntimeContext,
+    reportUsage?: (usage: ChatUsage) => void,
+    journal?: RunJournal,
+  ): AsyncGenerator<LlmEvent, TurnResult> {
+    const disabled = context?.limits.tools === false || command.tools?.length;
+    const [catalog, skills] = disabled
+      ? []
+      : await Promise.all([
+          this.toolCatalog?.forTenant(command.tenantId, command.abortSignal),
+          this.skills && skillSession(this.skills, command.tenantId),
+        ]);
+    try {
+      return yield* this.runTurn(
+        command,
+        toolNames,
+        ultra,
+        context,
+        reportUsage,
+        journal,
+        catalog,
+        skills,
+      );
+    } finally {
+      await catalog?.close();
+    }
+  }
+
+  private async *runTurn(
+    command: CompleteChatCommand & { abortSignal?: AbortSignal },
+    toolNames: readonly RuntimeToolName[],
+    ultra: boolean,
+    context: RuntimeContext | undefined,
+    reportUsage: ((usage: ChatUsage) => void) | undefined,
+    journal: RunJournal | undefined,
+    catalog: ToolCatalogSession | undefined,
+    skills: Awaited<ReturnType<typeof skillSession>>,
   ): AsyncGenerator<LlmEvent, TurnResult> {
     const tools = selectRuntimeTools(toolNames);
-    const delegate = ultra ? createUltraDelegation(this.completeChat, command) : undefined;
+    const previous = journal?.previous;
+    const delegate = ultra
+      ? createUltraDelegation(this.completeChat, command, previous?.generated)
+      : undefined;
     const localSpecs = Array.from(tools.values(), ({ spec }) => spec);
     if (delegate) localSpecs.push(delegationTool);
+    if (catalog) {
+      localSpecs.push(...catalogTools);
+      if (this.mcpProgram) localSpecs.push(mcpProgramTool);
+    }
+    if (skills) localSpecs.push(...skillTools);
     const specs = localSpecs.length ? localSpecs : command.tools;
-    const messages: ChatMessage[] = ultra
-      ? [{ role: 'system', content: ultraGuidance }, ...command.messages]
+    const instructions = command.messages.filter(({ role }) => role === 'system');
+    if (ultra) instructions.push({ role: 'system', content: ultraGuidance });
+    const messages = ultra
+      ? [...instructions, ...command.messages.filter(({ role }) => role !== 'system')]
       : command.messages;
-    const generated: ChatMessage[] = [];
-    let usage: ChatUsage | undefined;
+    const history: ChatMessage[][] = [];
+    let currentStart = instructions.length;
+    if (context) {
+      for (const length of context.historyRunLengths) {
+        history.push(messages.slice(currentStart, currentStart + length));
+        currentStart += length;
+      }
+    }
+    let newCheckpoint = previous?.checkpoint;
+    let checkpoint = newCheckpoint ?? context?.checkpointSource?.previous;
+    const checkpointIndex = newCheckpoint
+      ? context?.checkpointSource?.historyRunEnds.indexOf(newCheckpoint.throughMessageId)
+      : undefined;
+    if (checkpointIndex !== undefined && checkpointIndex >= 0)
+      history.splice(0, checkpointIndex + 1);
+    const generated = [...(previous?.generated ?? [])];
+    const uncertainTools = new Set(previous?.uncertainTools);
+    let usage = previous?.usage;
+    const save = async (
+      nextStep: number,
+      reported: ChatUsage,
+      pending?: RuntimeProgress['pending'],
+    ) => {
+      await journal?.save({
+        nextStep,
+        generated: [...generated],
+        usage: reported,
+        checkpoint: newCheckpoint,
+        pending,
+        uncertainTools: [...uncertainTools],
+      });
+    };
+    command.abortSignal?.throwIfAborted();
+    if (previous?.pending) {
+      const { calls, results } = previous.pending;
+      const resultsById = new Map(results.map((result) => [result.toolCallId, result]));
+      const recovered = calls.map((call) => {
+        const result = resultsById.get(call.toolCallId);
+        if (result) return result;
+        for (const key of blockedToolKeys(call)) uncertainTools.add(key);
+        return uncertainToolResult(call);
+      });
+      generated.push({ role: 'tool', content: recovered });
+      await save(previous.nextStep, previous.usage);
+    }
+    if (previous) {
+      reportUsage?.(previous.usage);
+      for (const message of previous.generated) {
+        if (message.role !== 'assistant') continue;
+        if (typeof message.content === 'string') {
+          if (message.content) yield { type: 'text-delta', text: message.content };
+        } else {
+          for (const part of message.content) {
+            if (part.type === 'text' && part.text) yield { type: 'text-delta', text: part.text };
+          }
+        }
+      }
+    }
 
-    for (let step = 1; step <= MAX_MODEL_STEPS; step += 1) {
+    let nativeDiscovery: NativeToolDiscovery | undefined;
+    let nativeBindings: ReturnType<typeof nativeMcpToolBindings> | undefined;
+    const nativeSpecs: LlmToolSpec[] = [];
+    let checkedNativeDiscovery = false;
+
+    for (let step = previous?.nextStep ?? 1; step <= MAX_MODEL_STEPS; step += 1) {
       command.abortSignal?.throwIfAborted();
       const parts: ChatContentPart[] = [];
       const calls: ToolCall[] = [];
       const callIds = new Set<string>();
       let reason: string | undefined;
       let stepUsage: ChatUsage | undefined;
-      const stream = this.completeChat.stream({
+      const fitPrompt = (previous?: ContextCheckpoint) => {
+        if (!context)
+          return {
+            messages: generated.length ? [...messages, ...generated] : messages,
+            maxOutputTokens: command.maxOutputTokens,
+            droppedHistoryRuns: 0,
+          };
+        const input = {
+          instructions,
+          history,
+          current: [...messages.slice(currentStart), ...generated],
+          tools: specs ?? [],
+          limits: context.limits,
+          requestedOutputTokens: command.maxOutputTokens,
+        };
+        if (previous) {
+          try {
+            return fitAgentContext({
+              ...input,
+              instructions: [...instructions, checkpointMessage(previous.text)],
+            });
+          } catch (error) {
+            if (!(error instanceof ContextBudgetError)) throw error;
+          }
+        }
+        return fitAgentContext(input);
+      };
+      let prompt = fitPrompt(checkpoint);
+      const source = context?.checkpointSource;
+      const window = context?.limits.contextWindow;
+      const throughMessageId = source?.historyRunEnds[prompt.droppedHistoryRuns - 1];
+      if (step === 1 && source?.historyComplete && throughMessageId && window) {
+        const compacted = await summarizeCheckpoint(this.completeChat, command, {
+          previous: checkpoint,
+          messages: history.slice(0, prompt.droppedHistoryRuns).flat(),
+          throughMessageId,
+          contextWindow: window,
+          modelOutputLimit: context?.limits.maxOutputTokens,
+        });
+        if (compacted) {
+          usage = { ...(compacted.usage ?? unknownUsage), inferenceCalls: 1 };
+          reportUsage?.(usage);
+          if (compacted.checkpoint) {
+            newCheckpoint = compacted.checkpoint;
+            checkpoint = newCheckpoint;
+            history.splice(0, prompt.droppedHistoryRuns);
+            prompt = fitPrompt(checkpoint);
+          }
+        }
+      }
+      const request = {
         ...command,
-        messages: generated.length ? [...messages, ...generated] : messages,
+        messages: prompt.messages,
+        maxOutputTokens: prompt.maxOutputTokens,
         tools: specs,
-      });
-      for await (const event of stream) {
+      };
+      const stream =
+        nativeDiscovery && nativeSpecs.length
+          ? nativeDiscovery.stream(request, nativeSpecs)
+          : this.completeChat.stream(request);
+      for await (const received of stream) {
         command.abortSignal?.throwIfAborted();
+        const event =
+          received.type === 'tool-call' ? canonicalMcpToolCall(nativeBindings, received) : received;
         switch (event.type) {
           case 'text-delta': {
             const previous = parts.at(-1);
@@ -97,11 +302,13 @@ export class AgentRuntime {
         yield event;
       }
       if (!reason) throw new Error('The provider ended without a finish event.');
-      usage = usage ? addUsage(usage, stepUsage ?? unknownUsage) : (stepUsage ?? unknownUsage);
-      usage = { ...usage, contextInputTokens: stepUsage?.inputTokens ?? null };
+      const measuredStep = { ...(stepUsage ?? unknownUsage), inferenceCalls: 1 };
+      usage = usage ? addUsage(usage, measuredStep) : measuredStep;
+      usage.contextInputTokens = stepUsage?.inputTokens ?? null;
+      reportUsage?.(usage);
       generated.push({ role: 'assistant', content: parts.length ? parts : '' });
       if (reason !== 'tool-calls' || calls.length === 0 || localSpecs.length === 0) {
-        return { messages: generated, usage, reason };
+        return { messages: generated, usage, reason, checkpoint: newCheckpoint };
       }
       if (step === MAX_MODEL_STEPS) {
         // Save matching results so the next user turn can replay this conversation.
@@ -110,21 +317,88 @@ export class AgentRuntime {
         );
         generated.push({ role: 'tool', content: results });
         yield* results;
-        return { messages: generated, usage, reason: 'step-limit' };
+        return { messages: generated, usage, reason: 'step-limit', checkpoint: newCheckpoint };
       }
       const results: ToolResult[] = [];
+      const saveResults = async () => {
+        if (journal && usage) await save(step + 1, usage, { calls, results: [...results] });
+      };
+      await saveResults();
       for (const call of calls) {
         command.abortSignal?.throwIfAborted();
+        if (
+          blockedToolKeys(call).some((key) => uncertainTools.has(key)) ||
+          uncertainTools.has(call.toolName)
+        ) {
+          const result = uncertainToolResult(call);
+          results.push(result);
+          await saveResults();
+          yield result;
+          continue;
+        }
         if (delegate && call.toolName === delegationTool.name) {
           const delegated = await delegate(call.input);
           for (const workerUsage of delegated.usage) {
             usage = {
-              ...addUsage(usage, workerUsage ?? unknownUsage),
+              ...addUsage(usage, { ...(workerUsage ?? unknownUsage), inferenceCalls: 1 }),
               contextInputTokens: usage.contextInputTokens,
             };
           }
+          reportUsage?.(usage);
           const result = resultFor(call, delegated.output, 'error' in delegated.output);
           results.push(result);
+          await saveResults();
+          yield result;
+          continue;
+        }
+        if (catalog && this.mcpProgram && call.toolName === mcpProgramTool.name) {
+          const program = readMcpProgram(call);
+          const executed = program
+            ? await this.mcpProgram.execute(program, catalog, command.abortSignal)
+            : {
+                output: { error: 'Provide JavaScript and the exact MCP tool IDs it may call.' },
+                isError: true,
+              };
+          for (const id of executed.affectedTools ?? []) uncertainTools.add(`mcp:${id}`);
+          const result = resultFor(call, executed.output, executed.isError === true);
+          results.push(result);
+          await saveResults();
+          yield result;
+          continue;
+        }
+        const remote =
+          (catalog && (await executeCatalogTool(catalog, call))) ?? (await skills?.(call));
+        if (remote) {
+          if (
+            catalog &&
+            !remote.isError &&
+            call.toolName === catalogSearchName &&
+            !checkedNativeDiscovery &&
+            step < MAX_MODEL_STEPS - 1
+          ) {
+            checkedNativeDiscovery = true;
+            nativeDiscovery = await this.completeChat.nativeToolDiscovery(command).catch(() => {
+              command.abortSignal?.throwIfAborted();
+              return undefined;
+            });
+            if (nativeDiscovery) {
+              nativeBindings = new Map();
+              let bytes = 0;
+              for (const [name, binding] of nativeMcpToolBindings(await catalog.list())) {
+                bytes += Buffer.byteLength(JSON.stringify(binding.spec));
+                if (bytes > 256_000) break;
+                nativeBindings.set(name, binding);
+                nativeSpecs.push(binding.spec);
+              }
+            }
+          }
+
+          if ('uncertain' in remote && remote.uncertain) {
+            for (const key of blockedToolKeys(call)) uncertainTools.add(key);
+          }
+          const result = resultFor(call, remote.output, remote.isError === true);
+          results.push(result);
+          await saveResults();
           yield result;
           continue;
         }
@@ -133,12 +407,21 @@ export class AgentRuntime {
         };
         const result = resultFor(call, output, 'error' in output);
         results.push(result);
+        await saveResults();
         yield result;
       }
       generated.push({ role: 'tool', content: results });
+      if (journal) await save(step + 1, usage);
     }
     throw new Error('The run ended before a model step completed.');
   }
+}
+
+function blockedToolKeys(call: ToolCall): string[] {
+  const id = mcpToolId(call);
+  if (id) return [`mcp:${id}`];
+  const program = readMcpProgram(call);
+  return program ? program.tools.map((tool) => `mcp:${tool}`) : [call.toolName];
 }
 
 function resultFor(call: ToolCall, output: unknown, isError: boolean): ToolResult {

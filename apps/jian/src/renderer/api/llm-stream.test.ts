@@ -1,0 +1,150 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import type { LlmStreamEvent, StreamConversationData } from '@jian/protocol';
+import { type LiveTurn, updateLiveTurn } from '../hooks/chat/liveTurn';
+import { GatewayHttpError } from './errors';
+import { llmApi } from './llm';
+
+const agentId = '49b10fa3-3309-4630-9158-52a6a40d8072';
+const conversation = {
+  type: 'conversation',
+  conversationId: '626ce656-7369-4753-ae4b-82bfb1013213',
+} as const;
+const finish = { type: 'finish', reason: 'stop' } as const;
+const turn: StreamConversationData['body'] = {
+  provider: 'openai',
+  modelId: 'fictional-model',
+  messages: [{ role: 'user', content: 'Write a short poem.' }],
+};
+
+function reply(...events: LlmStreamEvent[]) {
+  return new Response(
+    events.map((event) => `event: ${event.type}\ndata: ${JSON.stringify(event)}\n\n`).join(''),
+    { headers: { 'content-type': 'text/event-stream' } },
+  );
+}
+
+async function collect(events: AsyncIterable<LlmStreamEvent>) {
+  const received: LlmStreamEvent[] = [];
+  for await (const event of events) received.push(event);
+  return received;
+}
+
+test('reuses the same request after a dropped stream and waits for the current turn to release', async ({
+  mock,
+}) => {
+  const sent: string[] = [];
+  const delegate = {
+    type: 'tool-call',
+    toolCallId: 'interrupted-call',
+    toolName: 'delegate_analysis',
+    input: {},
+  } as const;
+  const responses = [
+    reply(conversation, { type: 'text-delta', text: 'Half' }, delegate),
+    Response.json({ error: 'This conversation already has a running turn.' }, { status: 409 }),
+    reply(conversation, { type: 'text-delta', text: 'Complete answer' }, finish),
+  ];
+  mock.method(globalThis, 'fetch', async (request: Request) => {
+    assert.equal(request.method, 'POST');
+    sent.push(await request.text());
+    const response = responses.shift();
+    assert.ok(response, 'Unexpected replay');
+    return response;
+  });
+
+  const received = await collect(llmApi.streamConversation('local', agentId, turn));
+  assert.deepEqual(received, [
+    conversation,
+    { type: 'text-delta', text: 'Half' },
+    delegate,
+    conversation,
+    { type: 'text-delta', text: 'Complete answer' },
+    finish,
+  ]);
+  assert.equal(sent.length, 3);
+  assert.equal(new Set(sent).size, 1);
+  const [firstRequest] = sent;
+  assert.ok(firstRequest);
+  const { requestId, ...body } = JSON.parse(firstRequest);
+  assert.match(requestId, /^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/);
+  assert.deepEqual(body, turn);
+  const prompt = { id: 'live-prompt', role: 'user', text: 'Write a short poem.' } as const;
+  const initial: LiveTurn = { messages: [prompt], answer: '', delegationCalls: new Set() };
+  assert.deepEqual(received.reduce(updateLiveTurn, initial), {
+    messages: [prompt],
+    answer: 'Complete answer',
+    delegationCalls: new Set(),
+  });
+});
+
+test('reconnects when Electron cannot reach the gateway before receiving any events', async ({
+  mock,
+}) => {
+  const responses = [
+    Response.json({ error: 'The gateway did not respond.' }, { status: 503 }),
+    reply(conversation, finish),
+  ];
+  const fetch = mock.method(globalThis, 'fetch', async () => {
+    const response = responses.shift();
+    assert.ok(response, 'Unexpected replay');
+    return response;
+  });
+  assert.deepEqual(await collect(llmApi.streamConversation('local', agentId, turn)), [
+    conversation,
+    finish,
+  ]);
+  assert.equal(fetch.mock.callCount(), 2);
+});
+
+test('surfaces a rejected replay with the gateway status and message', async ({ mock }) => {
+  const responses = [
+    reply(conversation),
+    Response.json(
+      { error: 'A newer turn has already started in this conversation.' },
+      { status: 409 },
+    ),
+  ];
+  const fetch = mock.method(globalThis, 'fetch', async () => {
+    const response = responses.shift();
+    assert.ok(response, 'Unexpected replay');
+    return response;
+  });
+
+  await assert.rejects(
+    collect(llmApi.streamConversation('local', agentId, turn)),
+    (error: unknown) =>
+      error instanceof GatewayHttpError &&
+      error.status === 409 &&
+      error.message === 'A newer turn has already started in this conversation.',
+  );
+  assert.equal(fetch.mock.callCount(), 2);
+});
+
+test('never starts another replay if the recovered stream also drops', async ({ mock }) => {
+  const fetch = mock.method(globalThis, 'fetch', async () => reply(conversation));
+  await assert.rejects(
+    collect(llmApi.streamConversation('local', agentId, turn)),
+    /closed the stream before the turn finished/,
+  );
+  assert.equal(fetch.mock.callCount(), 2);
+});
+
+test('honors Stop during the recovery wait', async ({ mock }) => {
+  const fetch = mock.method(globalThis, 'fetch', async () => reply(conversation));
+  const stop = new AbortController();
+  const events = llmApi.streamConversation('local', agentId, turn, stop.signal);
+  assert.equal((await events.next()).value?.type, 'conversation');
+  const reading = events.next();
+  setTimeout(() => stop.abort(), 10);
+  await assert.rejects(reading, { name: 'AbortError' });
+  assert.equal(fetch.mock.callCount(), 1);
+});
+
+test('keeps terminal gateway events without reconnecting', async ({ mock }) => {
+  const failure = { type: 'error', error: 'The model provider rejected the request.' } as const;
+  const fetch = mock.method(globalThis, 'fetch', async () => reply(conversation, failure));
+  const received = await collect(llmApi.streamConversation('local', agentId, turn));
+  assert.deepEqual(received, [conversation, failure]);
+  assert.equal(fetch.mock.callCount(), 1);
+});

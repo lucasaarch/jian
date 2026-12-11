@@ -1,9 +1,11 @@
-import { LoaderCircle } from 'lucide-react';
+import { Bot, Download, LoaderCircle, Plus } from 'lucide-react';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import type { WorkspaceShellModel } from '../../hooks/workspace/useWorkspaceShell';
 import { useThemeStore } from '../../stores/themeStore';
 import { AgentPage } from '../chat/AgentPage';
+import { LocalImportPage } from '../imports/LocalImportPage';
 import { Button } from '../ui/Button';
+import { EmptyState } from '../ui/EmptyState';
 import { Page } from '../ui/Page';
 
 const pageTitle = {
@@ -51,7 +53,7 @@ export function WorkspaceContent({
 }) {
   const still = useReducedMotion();
   const {
-    navigation: { place },
+    navigation: { place, go, back },
     selected,
     conversationId,
     composerFocus,
@@ -62,8 +64,26 @@ export function WorkspaceContent({
   switch (place.kind) {
     case 'artifacts':
       return <Page title={pageTitle.artifacts} />;
-    case 'customize':
-      return <Page title={pageTitle[place.section]} />;
+    case 'customize': {
+      const title = pageTitle[place.section];
+      if (place.importing) return <LocalImportPage outer={{ label: title, onGo: back }} />;
+      return (
+        <Page
+          title={title}
+          toolbar={
+            <Button
+              type="button"
+              size="field"
+              className="ml-auto"
+              onClick={() => go({ ...place, importing: true })}
+            >
+              <Download size={14} aria-hidden="true" />
+              Import
+            </Button>
+          }
+        />
+      );
+    }
     case 'settings':
       return (
         <Page title={pageTitle[place.section]}>
@@ -100,13 +120,18 @@ export function WorkspaceContent({
               onOpenConversation={openConversation}
             />
           ) : !agentsPending ? (
-            <div className="grid flex-1 place-items-center p-6">
-              <div className="grid justify-items-center gap-4 text-center">
-                <p className="text-sm text-muted">There is nobody here.</p>
-                <Button type="button" disabled={!onCreate} onClick={onCreate}>
-                  Make an agent
-                </Button>
-              </div>
+            <div className="grid min-w-0 flex-1 grid-cols-1 place-items-center overflow-y-auto p-6">
+              <EmptyState
+                icon={Bot}
+                title="No agents yet"
+                description="Create your first agent to start a conversation."
+                action={
+                  <Button type="button" variant="primary" disabled={!onCreate} onClick={onCreate}>
+                    <Plus size={16} aria-hidden="true" />
+                    Create agent
+                  </Button>
+                }
+              />
             </div>
           ) : null}
         </div>

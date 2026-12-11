@@ -1,3 +1,4 @@
+import type { RuntimeProgress } from '../runtime/run-progress.js';
 import type { ChatMessage, ChatUsage } from './ports.js';
 
 export interface LlmConversationSummary {
@@ -13,10 +14,25 @@ export interface LlmConversationMessage {
   createdAt: string;
 }
 
+export interface ContextCheckpoint {
+  throughMessageId: string;
+  text: string;
+}
+
+export interface CheckpointSource {
+  historyComplete: boolean;
+  historyRunEnds: readonly string[];
+  previous?: ContextCheckpoint;
+}
+
 export interface StartedLlmTurn {
   conversationId: string;
   runId: string;
+  attemptId: string;
+  previousProgress?: RuntimeProgress;
   messages: ChatMessage[];
+  historyRunLengths: number[];
+  checkpointSource?: CheckpointSource;
 }
 
 export interface LlmUsageSummary {
@@ -40,21 +56,32 @@ export interface LlmConversationRepository {
     accountId?: string;
     modelId: string;
     historyBudget: { bytes: number; messages: number };
+    request?: { id: string; fingerprintInput: string };
   }): Promise<StartedLlmTurn | null>;
+  saveProgress(input: {
+    tenantId: string;
+    runId: string;
+    attemptId: string;
+    progress: RuntimeProgress;
+  }): Promise<void>;
   completeTurn(input: {
     tenantId: string;
     agentId: string;
     conversationId: string;
     runId: string;
+    attemptId: string;
     generatedMessages: ChatMessage[];
+    checkpoint?: ContextCheckpoint & { previousThroughMessageId?: string };
     output: string;
     usage: ChatUsage;
   }): Promise<void>;
   failTurn(
     tenantId: string,
     runId: string,
+    attemptId: string,
     message: string,
     status?: 'failed' | 'interrupted',
+    partialUsage?: ChatUsage,
   ): Promise<void>;
   list(tenantId: string, agentId: string): Promise<LlmConversationSummary[]>;
   read(
@@ -78,5 +105,12 @@ export class LlmConversationBusyError extends Error {
   constructor() {
     super('This conversation already has a running turn.');
     this.name = 'LlmConversationBusyError';
+  }
+}
+
+export class LlmRunResumeConflictError extends Error {
+  constructor(message = 'The turn cannot be resumed with this request.') {
+    super(message);
+    this.name = 'LlmRunResumeConflictError';
   }
 }

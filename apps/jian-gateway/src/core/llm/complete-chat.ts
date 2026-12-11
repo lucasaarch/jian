@@ -4,6 +4,8 @@ import type {
   ChatMessage,
   LlmEvent,
   LlmToolSpec,
+  ModelSelection,
+  NativeToolDiscovery,
   ProviderModelGateway,
   ProviderReasoningEffort,
   TurnModelOptions,
@@ -40,6 +42,25 @@ export class CompleteChat {
 
   stream(command: CompleteChatCommand & { abortSignal?: AbortSignal }): AsyncIterable<LlmEvent> {
     return this.gateway.stream(this.validateCommand(command));
+  }
+
+  async nativeToolDiscovery(selection: ModelSelection): Promise<NativeToolDiscovery | undefined> {
+    const session = await this.gateway.nativeToolDiscovery?.({
+      tenantId: selection.tenantId,
+      provider: selection.provider,
+      accountId: selection.accountId,
+      modelId: selection.modelId.trim(),
+    });
+    return (
+      session && {
+        stream: (command, deferredTools) =>
+          session.stream(this.validateCommand(command), deferredTools),
+      }
+    );
+  }
+
+  knownModelLimits(provider: ProviderKind, modelId: string) {
+    return this.gateway.knownModelLimits?.(provider, modelId);
   }
 
   async resolveUltraEffort(

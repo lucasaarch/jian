@@ -10,15 +10,16 @@ export type WorkspacePlace =
       conversationId?: string;
     }
   | { kind: 'artifacts' }
-  | { kind: 'customize'; section: CustomizeSection }
+  | { kind: 'customize'; section: CustomizeSection; importing?: true }
   | { kind: 'settings'; section: SettingsSection };
 
 export function workspacePlaceKey(place: WorkspacePlace) {
   switch (place.kind) {
     case 'agent':
       return [place.kind, place.gatewayId, place.agentId, place.conversationId ?? ''].join(':');
-    case 'settings':
     case 'customize':
+      return `${place.kind}:${place.section}${place.importing ? ':import' : ''}`;
+    case 'settings':
       return `${place.kind}:${place.section}`;
     default:
       return place.kind;
