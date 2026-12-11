@@ -5,16 +5,19 @@ import { useHeight } from '../../hooks/chat/useHeight';
 import { useStickToEnd } from '../../hooks/chat/useStickToEnd';
 import { ConversationBody } from './ConversationBody';
 import { ConversationFooter } from './ConversationFooter';
+import { DropZone } from './DropZone';
 
 export function AgentPage({
   gatewayId,
   agent,
   conversationId,
+  composerFocus,
   onOpenConversation,
 }: {
   gatewayId: string;
   agent: Pick<GetAgentResponse, 'id' | 'name' | 'avatar' | 'role'>;
   conversationId: string | null;
+  composerFocus: number;
   onOpenConversation: (conversationId: string) => void;
 }) {
   const conversation = useAgentConversation(
@@ -29,7 +32,12 @@ export function AgentPage({
   const { setScroller, setContent, scrollToEnd } = useStickToEnd(messages[0]?.id);
 
   return (
-    <div className="relative flex min-h-0 flex-1 flex-col">
+    <DropZone
+      className="flex min-h-0 flex-1 flex-col"
+      label="Drop files to attach"
+      disabled={conversation.working}
+      onDrop={conversation.attach}
+    >
       <ConversationBody
         agent={agent}
         loading={loading}
@@ -46,12 +54,13 @@ export function AgentPage({
           conversation={conversation}
           empty={messages.length === 0}
           setFooter={setFooter}
+          composerFocus={composerFocus}
           onSend={(text) => {
             scrollToEnd();
             conversation.submit(text);
           }}
         />
       )}
-    </div>
+    </DropZone>
   );
 }

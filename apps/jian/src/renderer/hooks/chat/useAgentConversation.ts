@@ -1,8 +1,21 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { skipToken, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
+import {
+  addAttachments,
+  attachmentContent,
+  type DraftAttachment,
+  unsupportedAttachments,
+} from '../../lib/chat/attachments';
+import { availableEfforts, type Effort } from '../../lib/chat/effort';
 import { type ConversationMessage, textMessages } from '../../lib/chat/messages';
-import { type ConversationModel, fetchConversationModels } from '../../queries/chat-models';
+import { type ConversationModel, conversationModelsQuery } from '../../queries/chat-models';
 import { conversationMessagesQuery } from '../../queries/conversations';
+import { gatewayKey } from '../../queries/gateway';
+import {
+  type ChatModelChoice,
+  saveChatModelChoice,
+  useChatModelStore,
+} from '../../stores/chatModelStore';
 import { useIsTurnActive } from '../../stores/turnActivityStore';
 import { useConversationTurn } from './useConversationTurn';
 
@@ -17,20 +30,72 @@ export function useAgentConversation(
   const active = useIsTurnActive(gatewayId, agentId, conversationId);
   const { send, cancel } = useConversationTurn();
   const [draft, setDraft] = useState('');
-  const [models, setModels] = useState<ConversationModel[]>([]);
-  const [modelIndex, setModelIndex] = useState('');
+  const [files, setFiles] = useState<DraftAttachment[]>([]);
+  const [notice, setNotice] = useState<string>();
   const [live, setLive] = useState<{ messages: ConversationMessage[]; answer: string } | null>(
     null,
   );
-  const model = modelIndex === '' ? undefined : models[Number(modelIndex)];
-
-  const findModels = useMutation({
-    mutationFn: () => fetchConversationModels(client, gatewayId),
+  const modelQuery = useQuery(conversationModelsQuery(client, gatewayId));
+  const models = modelQuery.data ?? [];
+  const key = JSON.stringify([gatewayId, agentId]);
+  const choice = useChatModelStore((state) => state.choices[key]);
+  const model =
+    models.find(({ key }) => key === choice?.modelKey) ??
+    (!choice && models.length === 1 ? models[0] : undefined);
+  const efforts = availableEfforts(model?.reasoningEfforts);
+  const reasoningEffort =
+    efforts.find((level) => choice?.modelKey === model?.key && level === choice?.reasoningEffort) ??
+    efforts[0];
+  const fast = Boolean(choice?.modelKey === model?.key && model?.fast && choice?.fast);
+  const unsupportedFiles = unsupportedAttachments(files, model?.inputModalities);
+  const contextKey = (thread: string | null, modelKey?: string) =>
+    [...gatewayKey(gatewayId), 'composer-context', agentId, thread, modelKey] as const;
+  const context = useQuery<number>({
+    queryKey: contextKey(conversationId, model?.key),
+    queryFn: skipToken,
   });
 
+  function saveOptions(options: Omit<ChatModelChoice, 'modelKey'>) {
+    if (model) saveChatModelChoice(key, { modelKey: model.key, ...options });
+  }
+
+  const controls = {
+    models,
+    model,
+    findingModels: modelQuery.isPending,
+    selectModel: (modelKey: string) => saveChatModelChoice(key, { modelKey }),
+    efforts,
+    reasoningEffort,
+    selectEffort: (value: string) => {
+      const level = efforts.find((effort) => effort === value);
+      if (level) saveOptions({ reasoningEffort: level, fast });
+    },
+    fast,
+    setFast: (value: boolean) => saveOptions({ reasoningEffort, fast: value }),
+    contextTokens: context.data,
+  };
+
   const turn = useMutation({
-    mutationFn: async ({ text, model }: { text: string; model: ConversationModel }) => {
-      const userMessage: ConversationMessage = { id: 'live-prompt', role: 'user', text };
+    mutationFn: async ({
+      text,
+      model,
+      files,
+      reasoningEffort,
+      fast,
+    }: {
+      text: string;
+      model: ConversationModel;
+      files: DraftAttachment[];
+      reasoningEffort?: Effort;
+      fast: boolean;
+    }) => {
+      const content = await attachmentContent(text, files);
+      const userMessage: ConversationMessage = {
+        id: 'live-prompt',
+        role: 'user',
+        text,
+        files: files.map(({ file }) => file.name),
+      };
       setLive({ messages: [...textMessages(history.data), userMessage], answer: '' });
       let openedId: string | undefined;
       try {
@@ -42,10 +107,15 @@ export function useAgentConversation(
             accountId: model.accountId,
             modelId: model.modelId,
             conversationId: conversationId ?? undefined,
-            messages: [{ role: 'user', content: text }],
+            reasoningEffort,
+            fast: model.fast ? fast : undefined,
+            messages: [{ role: 'user', content }],
           },
           (event) => {
             if (event.type === 'conversation') openedId = event.conversationId;
+            if (event.type === 'usage' && openedId && event.usage.contextInputTokens != null) {
+              client.setQueryData(contextKey(openedId, model.key), event.usage.contextInputTokens);
+            }
             if (event.type === 'text-delta') {
               setLive((current) =>
                 current ? { ...current, answer: current.answer + event.text } : null,
@@ -75,42 +145,57 @@ export function useAgentConversation(
       : textMessages(history.data),
     loading: conversationId !== null && history.isPending,
     canSend:
+      Boolean(model) &&
+      !unsupportedFiles &&
       (conversationId === null || history.data !== undefined) &&
-      (!active || live !== null) &&
-      (models.length === 0 || model !== undefined),
-    working: turn.isPending || findModels.isPending,
+      (!active || live !== null),
+    working: turn.isPending,
     canStop: live !== null && turn.isPending,
-    status: findModels.isPending
+    status: modelQuery.isPending
       ? 'Loading models…'
       : turn.isPending
         ? live?.answer
           ? ''
           : 'Thinking…'
-        : models.length && !model
-          ? 'Choose a model to send your message.'
+        : !model && !modelQuery.isError
+          ? models.length
+            ? 'Choose a model to send your message.'
+            : 'Connect a model provider to send messages.'
           : '',
     talking: Boolean(live?.answer),
-    error: turn.error ?? findModels.error,
+    error: turn.error ?? modelQuery.error,
+    retryModels: modelQuery.isError ? () => void modelQuery.refetch() : undefined,
     draft,
     setDraft,
-    models,
-    modelIndex,
-    setModelIndex,
+    controls,
+    files,
+    notice: unsupportedFiles ? 'Remove unsupported files or choose another model.' : notice,
+    attach(incoming: File[]) {
+      const next = addAttachments(files, incoming);
+      setFiles(next.attachments);
+      setNotice(next.notice);
+    },
+    removeFile(id: string) {
+      setFiles((current) => current.filter((file) => file.id !== id));
+      setNotice(undefined);
+    },
     cancel,
     submit(text: string) {
-      if (model) {
-        turn.mutate(
-          { text, model },
-          {
-            onSuccess: (id) => {
-              setDraft((current) => (current.trim() === text ? '' : current));
-              if (id && !conversationId) onOpenConversation(id);
-            },
+      if (!model || unsupportedFiles || turn.isPending || (!text && files.length === 0)) return;
+      saveOptions({ reasoningEffort, fast });
+      turn.mutate(
+        { text, model, files, reasoningEffort, fast },
+        {
+          onSuccess: (id) => {
+            setDraft((current) => (current.trim() === text ? '' : current));
+            setFiles((current) => current.filter((file) => !files.includes(file)));
+            setNotice(undefined);
+            if (id && !conversationId) onOpenConversation(id);
           },
-        );
-      } else if (!models.length) {
-        findModels.mutate(undefined, { onSuccess: setModels });
-      }
+        },
+      );
     },
   };
 }
+
+export type MessageModelControls = ReturnType<typeof useAgentConversation>['controls'];

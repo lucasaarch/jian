@@ -66,6 +66,7 @@ export function GatewayAgentGroup({
   conversationId,
   onOpenThread,
   onSelect,
+  onNewChat,
   onAction,
   onCreate,
 }: {
@@ -74,6 +75,7 @@ export function GatewayAgentGroup({
   conversationId: string | null;
   onOpenThread: (gatewayId: string, agentId: string, conversationId: string) => void;
   onSelect: (agent: WorkspaceAgent) => void;
+  onNewChat: (agent: WorkspaceAgent) => void;
   onAction: RequestAgentAction;
   onCreate: (gateway: GatewayConnection) => void;
 }) {
@@ -109,6 +111,7 @@ export function GatewayAgentGroup({
           onToggle={toggle}
           onOpenThread={onOpenThread}
           onSelect={onSelect}
+          onNewChat={onNewChat}
           onAction={onAction}
         />
       ))}

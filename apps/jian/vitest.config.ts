@@ -4,6 +4,7 @@ import { playwright } from '@vitest/browser-playwright';
 import { defineConfig } from 'vitest/config';
 
 export default defineConfig({
+  optimizeDeps: { include: ['@base-ui/react/combobox'] },
   plugins: [
     storybookTest({
       configDir: join(import.meta.dirname, '.storybook'),

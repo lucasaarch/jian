@@ -19,6 +19,7 @@ export const AgentEntry = memo(function AgentEntry({
   onToggle,
   onOpenThread,
   onSelect,
+  onNewChat,
   onAction,
   order,
 }: {
@@ -29,6 +30,7 @@ export const AgentEntry = memo(function AgentEntry({
   onToggle: (agentId: string) => void;
   onOpenThread: (gatewayId: string, agentId: string, conversationId: string) => void;
   onSelect: (agent: WorkspaceAgent) => void;
+  onNewChat: (agent: WorkspaceAgent) => void;
   onAction: RequestAgentAction;
   order: AgentMenuOrder;
 }) {
@@ -80,7 +82,7 @@ export const AgentEntry = memo(function AgentEntry({
                   icon={Plus}
                   label={`New chat with ${agent.name}`}
                   tooltip="New chat"
-                  onClick={() => onSelect(agent)}
+                  onClick={() => onNewChat(agent)}
                 />
               </span>
               <span

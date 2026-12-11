@@ -24,7 +24,15 @@ const agent: Agent = {
 const started: StartedLlmTurn = {
   conversationId: 'conversation-1',
   runId: 'run-1',
-  messages: [{ role: 'user', content: 'Inspect this project.' }],
+  messages: [
+    {
+      role: 'user',
+      content: [
+        { type: 'text', text: 'Inspect this project.' },
+        { type: 'file', mediaType: 'text/plain', filename: 'notes.txt', data: 'dGVzdA==' },
+      ],
+    },
+  ],
 };
 
 const usage = {
@@ -72,6 +80,8 @@ describe('StreamAgentTurn', () => {
       agentId: agent.id,
       provider: 'openai',
       modelId: 'gpt-example',
+      reasoningEffort: 'high',
+      fast: true,
       messages: started.messages,
     });
     const events = [];
@@ -80,11 +90,14 @@ describe('StreamAgentTurn', () => {
     expect(turn.conversationId).toBe(started.conversationId);
     expect(events).toEqual([
       { type: 'conversation', conversationId: started.conversationId },
-      ...providerEvents.slice(0, 4),
+      ...providerEvents.slice(0, 3),
+      { type: 'usage', usage: { ...usage, contextInputTokens: usage.inputTokens } },
       { type: 'finish', reason: 'stop' },
     ]);
     expect(providerModelGateway.stream).toHaveBeenCalledWith(
       expect.objectContaining({
+        reasoningEffort: 'high',
+        fast: true,
         messages: [
           {
             role: 'system',
@@ -117,7 +130,7 @@ describe('StreamAgentTurn', () => {
         },
       ],
       output: 'I will inspect it.',
-      usage,
+      usage: { ...usage, contextInputTokens: usage.inputTokens },
     });
     expect(failTurn).not.toHaveBeenCalled();
   });

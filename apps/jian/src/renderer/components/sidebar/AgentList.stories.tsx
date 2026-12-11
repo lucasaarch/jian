@@ -73,6 +73,7 @@ const meta = {
     conversationId: null,
     onOpenThread: fn(),
     onSelect: fn(),
+    onNewChat: fn(),
     onCreate: fn(),
   },
   decorators: [
@@ -145,6 +146,39 @@ export const AgentDialogExit: Story = {
   },
 };
 
+export const EditRole: Story = {
+  beforeEach: () => {
+    const fetch = window.fetch;
+    const original = { ...gateways[1]?.agents[0], role: 'developer', instructions: '' };
+    window.fetch = async (input, options) => {
+      const request = input instanceof Request ? input : new Request(input, options);
+      if (new URL(request.url).pathname !== '/gateways/cloud/v1/agents/shared-id') {
+        return fetch(input, options);
+      }
+      if (request.method !== 'PATCH') return Response.json(original);
+      const changes = await request.json();
+      expect(changes.role).toBe('research-partner');
+      return Response.json({ ...original, ...changes });
+    };
+    return () => {
+      window.fetch = fetch;
+    };
+  },
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(canvas.getByRole('button', { name: 'Actions for Atlas' }));
+    await userEvent.click(await screen.findByRole('menuitem', { name: 'Edit...' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Edit agent' });
+    await userEvent.click(await within(dialog).findByRole('combobox', { name: 'Role: Developer' }));
+    await userEvent.type(await screen.findByRole('combobox', { name: 'Search roles' }), 'research');
+    await userEvent.click(await screen.findByRole('option', { name: 'Research partner' }));
+    await expect(
+      within(dialog).getByRole('combobox', { name: 'Role: Research partner' }),
+    ).toBeVisible();
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Save changes' }));
+    await waitFor(() => expect(dialog).not.toBeInTheDocument());
+  },
+};
+
 export const AgentThreads: Story = {
   args: { conversationId: 'same-thread', onSelect: fn() },
   beforeEach: () => {
@@ -209,8 +243,8 @@ export const AgentThreads: Story = {
     );
     await expect(localThread).toBeVisible();
     await userEvent.click(cloud.getByRole('button', { name: 'New chat with Atlas' }));
-    await expect(args.onSelect).toHaveBeenCalledTimes(1);
-    await expect(args.onSelect).toHaveBeenCalledWith(gateways[1]?.agents[0]);
+    await expect(args.onNewChat).toHaveBeenCalledOnce();
+    await expect(args.onNewChat).toHaveBeenCalledWith(gateways[1]?.agents[0]);
     await expect(cloud.getByRole('button', { name: 'Threads for Atlas' })).toHaveAttribute(
       'aria-expanded',
       'false',

@@ -1,4 +1,5 @@
 import type { GetAgentResponse } from '@jian/protocol';
+import { FileIcon } from 'lucide-react';
 import { motion, useReducedMotion } from 'motion/react';
 import type { Ref } from 'react';
 import { agentRoles } from '../../lib/agents/roles';
@@ -68,13 +69,27 @@ export function ConversationBody({
         className="mx-auto flex min-h-full w-full max-w-3xl flex-col justify-end px-5 pt-9"
       >
         <div role="log" aria-label="Conversation" className="grid grid-cols-1 gap-5">
-          {messages.map(({ id, role, text }) => (
-            <p
+          {messages.map(({ id, role, text, files }) => (
+            <div
               key={id}
               className={`min-w-0 text-[15px] leading-relaxed whitespace-pre-wrap wrap-anywhere ${role === 'user' ? 'max-w-[85%] justify-self-end rounded-3xl bg-glass-press px-4 py-2' : ''}`}
             >
-              {text}
-            </p>
+              {files?.length ? (
+                <ul aria-label="Attachments" className="mb-1 flex flex-wrap gap-2">
+                  {files.map((file, index) => (
+                    <li
+                      // biome-ignore lint/suspicious/noArrayIndexKey: Saved attachments keep their original order and can share a filename.
+                      key={`${index}:${file}`}
+                      className="flex min-w-0 items-center gap-2 rounded-lg bg-glass px-2 py-1 text-xs"
+                    >
+                      <FileIcon size={13} className="shrink-0" aria-hidden="true" />
+                      <span className="truncate">{file}</span>
+                    </li>
+                  ))}
+                </ul>
+              ) : null}
+              {text ? <p>{text}</p> : null}
+            </div>
           ))}
         </div>
         <div aria-hidden="true" className="h-11 shrink-0" />

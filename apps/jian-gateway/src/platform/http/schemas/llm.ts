@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { reasoningEfforts } from '../../../core/llm/ports.js';
 import { runtimeToolNames } from '../../../core/runtime/runtime-tools.js';
 
 export const providerKind = z.enum([
@@ -18,6 +19,7 @@ export const modelResponse = z.object({
   inputModalities: z.array(z.string()).optional(),
   outputModalities: z.array(z.string()).optional(),
   reasoningEfforts: z.array(z.string()).optional(),
+  fast: z.boolean().optional(),
   family: z.string().optional(),
   lifecycle: z.string().optional(),
   tools: z.boolean().optional(),
@@ -39,7 +41,8 @@ const textPart = z.object({ type: z.literal('text'), text: z.string().max(200_00
 const imagePart = z.object({
   type: z.literal('image'),
   data: z.string().max(20_000_000),
-  mediaType: z.string().startsWith('image/'),
+  mediaType: z.string().startsWith('image/').max(200),
+  filename: z.string().max(255).optional(),
 });
 const filePart = z.object({
   type: z.literal('file'),
@@ -101,12 +104,15 @@ export const agentChatBody = modelOptions.extend({
   messages: z.array(conversationMessage).min(1).max(199),
 });
 export const agentTurnBody = modelOptions.extend({
+  reasoningEffort: z.enum(reasoningEfforts).optional(),
+  fast: z.boolean().optional(),
   conversationId: z.uuid().optional(),
   messages: z.array(conversationMessage).min(1).max(50),
   runtimeTools: z.array(z.enum(runtimeToolNames)).max(runtimeToolNames.length).optional(),
 });
 const modelUsage = z.object({
   inputTokens: z.number().nullable(),
+  contextInputTokens: z.number().nullable().optional(),
   outputTokens: z.number().nullable(),
   totalTokens: z.number().nullable(),
   cachedInputTokens: z.number().nullable(),

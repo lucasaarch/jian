@@ -6,12 +6,21 @@ import { Button } from '../ui/Button';
 import { fieldClassName } from '../ui/fieldStyle';
 import { InputField } from '../ui/InputField';
 import { Overlay, OverlayActions } from '../ui/Overlay';
+import { Select } from '../ui/Select';
 import type { AgentDialogProps } from './AgentActionDialog';
+
+const roleOptions = [
+  { value: '', label: 'No role' },
+  ...agentRoles.map(({ id, name }) => ({ value: id, label: name })),
+];
 
 export function EditAgentDialog({ agent, open, onClose, onExitComplete }: AgentDialogProps) {
   const details = useQuery({ ...agentQuery(agent.gatewayId, agent.id), enabled: open });
   const update = useMutation(updateAgentMutation(agent.gatewayId));
   const formId = useId();
+  const roleId = useId();
+  const [selectedRole, setSelectedRole] = useState<string>();
+  const roleValue = selectedRole ?? details.data?.role ?? '';
   const [name, setName] = useState(agent.name);
   const nextName = name.trim();
   const validName = Boolean(nextName) && nextName.length <= 80 && nextName.split(' ').length <= 2;
@@ -37,7 +46,7 @@ export function EditAgentDialog({ agent, open, onClose, onExitComplete }: AgentD
               event.preventDefault();
               if (!open || !validName || update.isPending) return;
               const form = new FormData(event.currentTarget);
-              const role = agentRoles.find(({ id }) => id === form.get('role'))?.id ?? null;
+              const role = agentRoles.find(({ id }) => id === roleValue)?.id ?? null;
               const instructions = String(form.get('instructions') ?? '').trim() || null;
               update.mutate(
                 { id: agent.id, changes: { name: nextName, role, instructions } },
@@ -55,22 +64,19 @@ export function EditAgentDialog({ agent, open, onClose, onExitComplete }: AgentD
               disabled={update.isPending}
               onChange={(event) => setName(event.target.value)}
             />
-            <label className="grid gap-1.5 text-[13px] font-medium">
-              Role
-              <select
-                name="role"
-                defaultValue={details.data.role ?? ''}
+            <div className="grid gap-1.5 text-[13px] font-medium">
+              <label htmlFor={roleId}>Role</label>
+              <Select
+                id={roleId}
+                label="Role"
+                look="field"
+                searchLabel="Search roles"
+                options={roleOptions}
+                value={roleValue}
+                onChange={setSelectedRole}
                 disabled={update.isPending}
-                className={`h-10 ${fieldClassName}`}
-              >
-                <option value="">No role</option>
-                {agentRoles.map(({ id, name }) => (
-                  <option key={id} value={id}>
-                    {name}
-                  </option>
-                ))}
-              </select>
-            </label>
+              />
+            </div>
             <label className="grid gap-1.5 text-[13px] font-medium">
               Instructions
               <textarea

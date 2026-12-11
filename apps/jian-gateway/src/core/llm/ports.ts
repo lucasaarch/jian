@@ -7,7 +7,7 @@ export interface ChatMessage {
 
 export type ChatContentPart =
   | { type: 'text'; text: string }
-  | { type: 'image'; data: string; mediaType: string }
+  | { type: 'image'; data: string; mediaType: string; filename?: string }
   | { type: 'file'; data: string; mediaType: string; filename?: string }
   | { type: 'tool-call'; toolCallId: string; toolName: string; input: unknown }
   | {
@@ -41,6 +41,7 @@ export type LlmEvent =
 
 export interface ChatUsage {
   inputTokens: number | null;
+  contextInputTokens?: number | null;
   outputTokens: number | null;
   totalTokens: number | null;
   cachedInputTokens: number | null;
@@ -55,6 +56,7 @@ export interface ModelSummary {
   inputModalities?: string[];
   outputModalities?: string[];
   reasoningEfforts?: string[];
+  fast?: boolean;
   family?: string;
   lifecycle?: string;
   tools?: boolean;
@@ -70,6 +72,22 @@ export interface ChatCompletion {
   usage: ChatUsage;
 }
 
+export const reasoningEfforts = [
+  'none',
+  'minimal',
+  'low',
+  'medium',
+  'high',
+  'xhigh',
+  'max',
+] as const;
+export type ReasoningEffort = (typeof reasoningEfforts)[number];
+
+export interface TurnModelOptions {
+  reasoningEffort?: ReasoningEffort;
+  fast?: boolean;
+}
+
 export interface ProviderModelGateway {
   listModels(tenantId: string, provider: ProviderKind, accountId?: string): Promise<ModelSummary[]>;
   complete(input: {
@@ -82,17 +100,19 @@ export interface ProviderModelGateway {
     maxOutputTokens?: number;
     temperature?: number;
   }): Promise<ChatCompletion>;
-  stream(input: {
-    tenantId: string;
-    provider: ProviderKind;
-    accountId?: string;
-    modelId: string;
-    messages: ChatMessage[];
-    tools?: LlmToolSpec[];
-    maxOutputTokens?: number;
-    temperature?: number;
-    abortSignal?: AbortSignal;
-  }): AsyncIterable<LlmEvent>;
+  stream(
+    input: TurnModelOptions & {
+      tenantId: string;
+      provider: ProviderKind;
+      accountId?: string;
+      modelId: string;
+      messages: ChatMessage[];
+      tools?: LlmToolSpec[];
+      maxOutputTokens?: number;
+      temperature?: number;
+      abortSignal?: AbortSignal;
+    },
+  ): AsyncIterable<LlmEvent>;
 }
 
 export class ProviderAccountSelectionError extends Error {

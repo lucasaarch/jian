@@ -6,9 +6,9 @@ import { ArchivedAgentError, agentBehavior } from './complete-agent-chat.js';
 import { type CompleteChat, InvalidChatRequestError } from './complete-chat.js';
 import type { LlmConversationRepository, StartedLlmTurn } from './conversation-ports.js';
 import { LlmConversationNotFoundError } from './conversation-ports.js';
-import type { ChatMessage, LlmEvent, LlmToolSpec } from './ports.js';
+import type { ChatMessage, LlmEvent, LlmToolSpec, TurnModelOptions } from './ports.js';
 
-export interface StreamAgentTurnCommand {
+export interface StreamAgentTurnCommand extends TurnModelOptions {
   tenantId: string;
   agentId: string;
   conversationId?: string;
@@ -98,6 +98,8 @@ export class StreamAgentTurn {
           tools: command.tools,
           maxOutputTokens: command.maxOutputTokens,
           temperature: command.temperature,
+          reasoningEffort: command.reasoningEffort,
+          fast: command.fast,
           abortSignal: command.abortSignal,
         },
         command.runtimeTools,

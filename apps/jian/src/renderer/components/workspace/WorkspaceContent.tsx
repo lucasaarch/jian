@@ -51,6 +51,7 @@ export function WorkspaceContent({
     navigation: { place },
     selected,
     conversationId,
+    composerFocus,
     agentsPending,
     openConversation,
   } = model;
@@ -73,6 +74,7 @@ export function WorkspaceContent({
             gatewayId={selected.gatewayId}
             agent={selected}
             conversationId={conversationId}
+            composerFocus={composerFocus}
             onOpenConversation={openConversation}
           />
         );

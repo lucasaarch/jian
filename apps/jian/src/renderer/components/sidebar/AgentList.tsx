@@ -13,6 +13,7 @@ interface AgentListProps {
   conversationId: string | null;
   onOpenThread: (gatewayId: string, agentId: string, conversationId: string) => void;
   onSelect: (agent: WorkspaceAgent) => void;
+  onNewChat: (agent: WorkspaceAgent) => void;
   onCreate: (gateway: GatewayConnection) => void;
 }
 
@@ -22,6 +23,7 @@ export function AgentList({
   conversationId,
   onOpenThread,
   onSelect,
+  onNewChat,
   onCreate,
 }: AgentListProps) {
   const { active, open, close, finishClosing } = useAgentActions(gateways);
@@ -38,6 +40,7 @@ export function AgentList({
               conversationId={selected?.gatewayId === gateway.connection.id ? conversationId : null}
               onOpenThread={onOpenThread}
               onSelect={onSelect}
+              onNewChat={onNewChat}
               onAction={open}
               onCreate={onCreate}
             />

@@ -81,7 +81,7 @@ export class PostgresLlmConversationRepository implements LlmConversationReposit
       } else {
         sessionId = randomUUID();
         const first = input.messages.find((message) => message.role === 'user');
-        const title = first
+        const textTitle = first
           ? (typeof first.content === 'string'
               ? first.content
               : first.content
@@ -89,7 +89,11 @@ export class PostgresLlmConversationRepository implements LlmConversationReposit
                   .map((part) => part.text)
                   .join(' ')
             ).slice(0, 120)
-          : 'New conversation';
+          : '';
+        const attachment = Array.isArray(first?.content)
+          ? first.content.find((part) => part.type === 'file' || part.type === 'image')
+          : undefined;
+        const title = textTitle.trim() || attachment?.filename?.slice(0, 120) || 'New conversation';
         await tx.insert(sessions).values({
           tenantId: input.tenantId,
           id: sessionId,

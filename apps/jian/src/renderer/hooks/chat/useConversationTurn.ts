@@ -8,8 +8,15 @@ import { useTurnActivityStore } from '../../stores/turnActivityStore';
 export function useConversationTurn() {
   const client = useQueryClient();
   const active = useRef<AbortController | null>(null);
+  const mounted = useRef(false);
 
-  useEffect(() => () => active.current?.abort(), []);
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+      active.current?.abort();
+    };
+  }, []);
 
   async function send(
     gatewayId: string,
@@ -17,6 +24,8 @@ export function useConversationTurn() {
     input: StreamConversationData['body'],
     onEvent: (event: LlmStreamEvent) => void,
   ) {
+    // Reading a local attachment can finish after its conversation has closed.
+    if (!mounted.current) throw new DOMException('The conversation was closed.', 'AbortError');
     if (active.current) throw new Error('Wait for the current turn to finish.');
 
     const activity = useTurnActivityStore.getState();

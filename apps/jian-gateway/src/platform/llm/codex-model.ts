@@ -1,5 +1,6 @@
 import { createOpenAI } from '@ai-sdk/openai';
 import { defaultSettingsMiddleware, wrapLanguageModel } from 'ai';
+import type { ModelSummary } from '../../core/llm/ports.js';
 import { boundedFetch } from '../http-client/bounded-fetch.js';
 
 const endpoint = 'https://chatgpt.com/backend-api/codex';
@@ -136,6 +137,7 @@ export function createCodexModel(token: string, modelId: string) {
         ? { parallel_tool_calls: original.parallel_tool_calls }
         : {}),
       ...(original.reasoning ? { reasoning: original.reasoning } : {}),
+      ...(original.service_tier ? { service_tier: original.service_tier } : {}),
     };
     const headers = new Headers(init?.headers);
     headers.set('authorization', `Bearer ${token}`);
@@ -161,9 +163,7 @@ export function createCodexModel(token: string, modelId: string) {
   });
 }
 
-export async function listCodexModels(
-  token: string,
-): Promise<Array<{ id: string; displayName?: string }>> {
+export async function listCodexModels(token: string): Promise<ModelSummary[]> {
   const headers = accountHeaders(token);
   if (!headers['ChatGPT-Account-ID'])
     throw new Error('ChatGPT login must be renewed before listing models.');
@@ -179,7 +179,12 @@ export async function listCodexModels(
     throw new Error('The Codex service could not list models.');
   }
   const payload = (await response.json()) as {
-    models?: Array<{ slug?: string; display_name?: string; visibility?: string }>;
+    models?: Array<{
+      slug?: string;
+      display_name?: string;
+      visibility?: string;
+      supported_reasoning_levels?: Array<{ effort?: string }>;
+    }>;
   };
   return (payload.models ?? [])
     .filter(
@@ -191,6 +196,9 @@ export async function listCodexModels(
     .map((model) => ({
       id: model.slug,
       ...(model.display_name ? { displayName: model.display_name } : {}),
+      reasoningEfforts: model.supported_reasoning_levels?.flatMap(({ effort }) =>
+        typeof effort === 'string' ? [effort] : [],
+      ),
     }))
     .slice(0, 200);
 }

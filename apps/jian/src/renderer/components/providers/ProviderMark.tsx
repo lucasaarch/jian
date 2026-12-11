@@ -60,10 +60,10 @@ function ProviderLogo({ kind, size = 24 }: { kind: keyof typeof logos; size?: nu
   );
 }
 
-export function ProviderMark({ kind }: { kind: ProviderKind }) {
+export function ProviderMark({ kind, size = 28 }: { kind: ProviderKind; size?: number }) {
   return kind === 'openai-compatible' ? (
-    <Server size={25} strokeWidth={1.8} aria-hidden="true" />
+    <Server size={size} strokeWidth={1.8} aria-hidden="true" />
   ) : (
-    <ProviderLogo kind={kind} size={28} />
+    <ProviderLogo kind={kind} size={size} />
   );
 }

@@ -1,4 +1,4 @@
-import { useCallback, useEffect } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { mac } from '../../lib/window/platform';
 import { workspacePlaceKey } from '../../lib/workspace/places';
 import { useWorkspaceStore } from '../../stores/workspaceStore';
@@ -7,6 +7,7 @@ import { useWorkspaceNavigation } from './useWorkspaceNavigation';
 
 export function useWorkspaceShell(active: boolean) {
   const gateways = useWorkspaceAgents();
+  const [composerFocus, setComposerFocus] = useState(0);
   const navigation = useWorkspaceNavigation();
   const { place, go } = navigation;
   const writableGateways = gateways
@@ -44,6 +45,13 @@ export function useWorkspaceShell(active: boolean) {
   );
   const onSelect = useCallback(
     (agent: WorkspaceAgent) => openAgent(agent.gatewayId, agent.id),
+    [openAgent],
+  );
+  const onNewChat = useCallback(
+    (agent: WorkspaceAgent) => {
+      openAgent(agent.gatewayId, agent.id);
+      setComposerFocus((current) => current + 1);
+    },
     [openAgent],
   );
   const openConversation = useCallback(
@@ -87,6 +95,7 @@ export function useWorkspaceShell(active: boolean) {
     navigation,
     selected,
     conversationId,
+    composerFocus: conversationId === null ? composerFocus : 0,
     openConversation,
     openAgent,
     writableGateways,
@@ -99,6 +108,7 @@ export function useWorkspaceShell(active: boolean) {
       conversationId,
       onOpenThread: openAgent,
       onSelect,
+      onNewChat,
     },
   };
 }

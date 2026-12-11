@@ -12,6 +12,8 @@ import type { JianHttpServer } from '../../../src/platform/http/jian-http-server
 export async function expectLlmRuntime(database: PostgresDatabase, config: JianGatewayConfig) {
   let receivedToolOutput: string | undefined;
   let receivedAuthorization: string | undefined;
+  let receivedEffort: string | undefined;
+  let receivedAttachment = false;
   let upstreamOpened = false;
   let upstreamClosed = false;
   const provider = createServer(async (request, reply) => {
@@ -20,7 +22,13 @@ export async function expectLlmRuntime(database: PostgresDatabase, config: JianG
     for await (const chunk of request) chunks.push(chunk);
     const body = JSON.parse(Buffer.concat(chunks).toString()) as {
       messages: { role: string; content: string }[];
+      reasoning_effort?: string;
     };
+    receivedEffort = body.reasoning_effort;
+    receivedAttachment ||= body.messages.some(
+      ({ role, content }) =>
+        role === 'user' && JSON.stringify(content).includes('Attachment notes'),
+    );
     if (body.messages.at(-1)?.content === 'Wait for the client to disconnect.') {
       reply.once('close', () => {
         upstreamClosed = true;
@@ -111,7 +119,21 @@ export async function expectLlmRuntime(database: PostgresDatabase, config: JianG
     const command = {
       provider: 'openai-compatible',
       modelId: 'test-model',
-      messages: [{ role: 'user', content: 'Count a🙂.' }],
+      reasoningEffort: 'high',
+      messages: [
+        {
+          role: 'user',
+          content: [
+            { type: 'text', text: 'Count a🙂.' },
+            {
+              type: 'file',
+              mediaType: 'text/plain',
+              filename: 'notes.txt',
+              data: Buffer.from('Attachment notes').toString('base64'),
+            },
+          ],
+        },
+      ],
       runtimeTools: ['text_length'],
     };
     const response = await post(`${path}/stream`, command);
@@ -131,11 +153,18 @@ export async function expectLlmRuntime(database: PostgresDatabase, config: JianG
     ]);
     expect(JSON.parse(receivedToolOutput ?? 'null')).toEqual({ characters: 2 });
     expect(receivedAuthorization).toBe('Bearer replacement-key');
-    expect(events.at(-2)?.usage).toMatchObject({ inputTokens: 20, outputTokens: 10 });
+    expect(receivedEffort).toBe('high');
+    expect(receivedAttachment).toBe(true);
+    expect(events.at(-2)?.usage).toMatchObject({
+      inputTokens: 20,
+      outputTokens: 10,
+      contextInputTokens: 10,
+    });
     const conversationId = events[0]?.conversationId;
     const history = await fetch(`${url}${path}/${conversationId}`);
-    const rows = (await history.json()) as { id: string; role: string }[];
+    const rows = (await history.json()) as { id: string; role: string; content: unknown }[];
     expect(rows.map(({ role }) => role)).toEqual(['user', 'assistant', 'tool', 'assistant']);
+    expect(rows[0]?.content).toEqual(command.messages[0]?.content);
     const older = await fetch(`${url}${path}/${conversationId}?before=${rows.at(-1)?.id}`);
     expect(await older.json()).toHaveLength(3);
     const continued = await post(`${path}/stream`, { ...command, conversationId });

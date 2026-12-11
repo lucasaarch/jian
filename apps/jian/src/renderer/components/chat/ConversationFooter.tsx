@@ -5,6 +5,7 @@ import type { useAgentConversation } from '../../hooks/chat/useAgentConversation
 import { AgentFace } from '../avatar/AgentFace';
 import { Veil } from '../ui/Veil';
 import { Composer } from './Composer';
+import { ComposerControls } from './ComposerControls';
 
 type ComposerState = Pick<
   ReturnType<typeof useAgentConversation>,
@@ -17,9 +18,12 @@ type ComposerState = Pick<
   | 'canStop'
   | 'setDraft'
   | 'cancel'
-  | 'models'
-  | 'modelIndex'
-  | 'setModelIndex'
+  | 'controls'
+  | 'retryModels'
+  | 'files'
+  | 'notice'
+  | 'attach'
+  | 'removeFile'
 >;
 
 export function ConversationFooter({
@@ -27,12 +31,14 @@ export function ConversationFooter({
   conversation,
   empty,
   setFooter,
+  composerFocus,
   onSend,
 }: {
   agent: Pick<GetAgentResponse, 'name' | 'avatar'>;
   conversation: ComposerState;
   empty: boolean;
   setFooter: Ref<HTMLDivElement>;
+  composerFocus: number;
   onSend: (text: string) => void;
 }) {
   const still = useReducedMotion();
@@ -65,11 +71,17 @@ export function ConversationFooter({
         {error ? (
           <p role="alert" className="pointer-events-auto pb-2 pl-3 text-[13px] text-bad">
             {error.message}
+            {conversation.retryModels ? (
+              <button type="button" className="ml-2 underline" onClick={conversation.retryModels}>
+                Try again
+              </button>
+            ) : null}
           </p>
         ) : null}
         <div className="pointer-events-auto">
           <Composer
             agentName={agent.name}
+            focusRequest={composerFocus}
             value={conversation.draft}
             canSend={conversation.canSend}
             working={conversation.working}
@@ -77,24 +89,12 @@ export function ConversationFooter({
             onChange={conversation.setDraft}
             onSend={onSend}
             onStop={conversation.cancel}
+            files={conversation.files}
+            notice={conversation.notice}
+            onAttach={conversation.attach}
+            onRemoveFile={conversation.removeFile}
           >
-            {conversation.models.length ? (
-              <select
-                aria-label="Model"
-                value={conversation.modelIndex}
-                onChange={(event) => conversation.setModelIndex(event.currentTarget.value)}
-                className="h-8 min-w-0 max-w-60 rounded-full border border-glass-edge bg-glass px-3 text-xs text-ink focus-visible:outline-2 focus-visible:outline-accent"
-              >
-                <option value="" disabled>
-                  Choose a model
-                </option>
-                {conversation.models.map(({ accountId, modelId, label }, index) => (
-                  <option key={`${accountId}:${modelId}`} value={index}>
-                    {label}
-                  </option>
-                ))}
-              </select>
-            ) : null}
+            <ComposerControls {...conversation.controls} />
           </Composer>
         </div>
       </div>

@@ -5,9 +5,10 @@ import type {
   LlmEvent,
   LlmToolSpec,
   ProviderModelGateway,
+  TurnModelOptions,
 } from './ports.js';
 
-export interface CompleteChatCommand {
+export interface CompleteChatCommand extends TurnModelOptions {
   tenantId: string;
   provider: ProviderKind;
   accountId?: string;

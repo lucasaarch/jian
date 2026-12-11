@@ -40,6 +40,7 @@ export type LlmStreamEvent = {
     type: 'usage';
     usage: {
         inputTokens: number | null;
+        contextInputTokens?: number | null;
         outputTokens: number | null;
         totalTokens: number | null;
         cachedInputTokens: number | null;
@@ -818,6 +819,7 @@ export type ListLlmModelsResponses = {
         inputModalities?: Array<string>;
         outputModalities?: Array<string>;
         reasoningEfforts?: Array<string>;
+        fast?: boolean;
         family?: string;
         lifecycle?: string;
         tools?: boolean;
@@ -962,6 +964,8 @@ export type StreamConversationData = {
         }>;
         maxOutputTokens?: number;
         temperature?: number;
+        reasoningEffort?: 'none' | 'minimal' | 'low' | 'medium' | 'high' | 'xhigh' | 'max';
+        fast?: boolean;
         conversationId?: string;
         messages: Array<{
             role: 'user';
@@ -972,6 +976,7 @@ export type StreamConversationData = {
                 type: 'image';
                 data: string;
                 mediaType: string;
+                filename?: string;
             } | {
                 type: 'file';
                 data: string;
@@ -1080,6 +1085,7 @@ export type StreamAgentChatData = {
                 type: 'image';
                 data: string;
                 mediaType: string;
+                filename?: string;
             } | {
                 type: 'file';
                 data: string;
@@ -1187,6 +1193,7 @@ export type CompleteAgentChatData = {
                 type: 'image';
                 data: string;
                 mediaType: string;
+                filename?: string;
             } | {
                 type: 'file';
                 data: string;
@@ -1284,6 +1291,7 @@ export type CompleteAgentChatResponses = {
         }>;
         usage: {
             inputTokens: number | null;
+            contextInputTokens?: number | null;
             outputTokens: number | null;
             totalTokens: number | null;
             cachedInputTokens: number | null;
@@ -1320,6 +1328,7 @@ export type CompleteChatData = {
                 type: 'image';
                 data: string;
                 mediaType: string;
+                filename?: string;
             } | {
                 type: 'file';
                 data: string;
@@ -1409,6 +1418,7 @@ export type CompleteChatResponses = {
         }>;
         usage: {
             inputTokens: number | null;
+            contextInputTokens?: number | null;
             outputTokens: number | null;
             totalTokens: number | null;
             cachedInputTokens: number | null;

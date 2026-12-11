@@ -90,6 +90,7 @@ export class AgentRuntime {
       }
       if (!reason) throw new Error('The provider ended without a finish event.');
       usage = usage ? addUsage(usage, stepUsage ?? unknownUsage) : (stepUsage ?? unknownUsage);
+      usage = { ...usage, contextInputTokens: stepUsage?.inputTokens ?? null };
       generated.push({ role: 'assistant', content: parts.length ? parts : '' });
       if (reason !== 'tool-calls' || calls.length === 0 || tools.size === 0) {
         return { messages: generated, usage, reason };

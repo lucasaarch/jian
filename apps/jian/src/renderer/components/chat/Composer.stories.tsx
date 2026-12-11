@@ -1,6 +1,7 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
 import { useState } from 'react';
 import { expect, fn } from 'storybook/test';
+import { addAttachments, type DraftAttachment } from '../../lib/chat/attachments';
 import { Composer } from './Composer';
 
 const meta = {
@@ -18,11 +19,17 @@ const meta = {
   },
   render: function Example(args) {
     const [value, setValue] = useState(args.value);
+    const [files, setFiles] = useState<DraftAttachment[]>([]);
     return (
       <div className="w-lg max-w-[calc(100vw-3rem)] bg-canvas">
         <Composer
           {...args}
           value={value}
+          files={files}
+          onAttach={(incoming) =>
+            setFiles((current) => addAttachments(current, incoming).attachments)
+          }
+          onRemoveFile={(id) => setFiles((current) => current.filter((file) => file.id !== id))}
           onChange={(text) => {
             setValue(text);
             args.onChange(text);
@@ -55,5 +62,42 @@ export const Working: Story = {
   play: async ({ args, canvas, userEvent }) => {
     await userEvent.click(canvas.getByRole('button', { name: 'Stop Nora' }));
     await expect(args.onStop).toHaveBeenCalledOnce();
+  },
+};
+
+export const FocusNewChat: Story = {
+  render: function Example(args) {
+    const [request, setRequest] = useState(0);
+    return (
+      <>
+        <button type="button" onClick={() => setRequest((current) => current + 1)}>
+          New chat
+        </button>
+        <Composer {...args} focusRequest={request} />
+      </>
+    );
+  },
+  play: async ({ canvas, userEvent }) => {
+    const newChat = canvas.getByRole('button', { name: 'New chat' });
+    const field = canvas.getByRole('textbox', { name: 'Message Nora' });
+    await userEvent.click(newChat);
+    await expect(field).toHaveFocus();
+    await userEvent.click(newChat);
+    await expect(field).toHaveFocus();
+  },
+};
+
+export const Attachments: Story = {
+  args: { onSend: fn() },
+  play: async ({ args, canvas, userEvent }) => {
+    const picker = canvas.getByLabelText('Files to attach');
+    const file = new File(['Notes for this conversation'], 'notes.txt', { type: 'text/plain' });
+    await userEvent.upload(picker, file);
+    await expect(canvas.getByText('notes.txt')).toBeVisible();
+    await userEvent.click(canvas.getByRole('button', { name: 'Remove notes.txt' }));
+    await expect(canvas.queryByText('notes.txt')).not.toBeInTheDocument();
+    await userEvent.upload(picker, file);
+    await userEvent.click(canvas.getByRole('button', { name: 'Send message' }));
+    await expect(args.onSend).toHaveBeenCalledWith('');
   },
 };

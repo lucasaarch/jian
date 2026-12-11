@@ -1,17 +1,31 @@
-import type { StreamConversationData } from '@jian/protocol';
-import type { QueryClient } from '@tanstack/react-query';
+import type { ListLlmModelsResponse, StreamConversationData } from '@jian/protocol';
+import { type QueryClient, queryOptions } from '@tanstack/react-query';
+import { isEffort } from '../lib/chat/effort';
+import { gatewayKey } from './gateway';
 import { modelsQuery } from './llm';
 import { providersQuery } from './providers';
 
 export type ConversationModel = Pick<StreamConversationData['body'], 'provider' | 'modelId'> & {
+  key: string;
   accountId: string;
+  accountLabel: string;
   label: string;
-};
+  reasoningEfforts?: NonNullable<StreamConversationData['body']['reasoningEffort']>[];
+} & Pick<ListLlmModelsResponse[number], 'fast' | 'inputModalities' | 'contextWindow'>;
 
-export async function fetchConversationModels(client: QueryClient, gatewayId: string) {
+export function conversationModelsQuery(client: QueryClient, gatewayId: string) {
+  return queryOptions({
+    queryKey: [...gatewayKey(gatewayId), 'composer-models'] as const,
+    queryFn: () => fetchConversationModels(client, gatewayId),
+    staleTime: 60_000,
+    retry: false,
+  });
+}
+
+async function fetchConversationModels(client: QueryClient, gatewayId: string) {
   const { persister: _savedAccounts, ...accountsQuery } = providersQuery(gatewayId);
   const accounts = (await client.fetchQuery(accountsQuery)).filter((account) => account.active);
-  if (!accounts.length) throw new Error('Connect a model provider to send messages.');
+  if (!accounts.length) return [];
 
   const offered = await Promise.allSettled(
     accounts.map(async ({ id, label, provider }) => {
@@ -22,12 +36,27 @@ export async function fetchConversationModels(client: QueryClient, gatewayId: st
       const catalog = await client.fetchQuery(query);
       return catalog
         .filter(({ outputModalities }) => !outputModalities || outputModalities.includes('text'))
-        .map(({ id: modelId, displayName }) => ({
-          provider,
-          accountId: id,
-          modelId,
-          label: `${displayName || modelId} · ${label}`,
-        }));
+        .map(
+          ({
+            id: modelId,
+            displayName,
+            reasoningEfforts,
+            fast,
+            inputModalities,
+            contextWindow,
+          }) => ({
+            key: JSON.stringify([id, modelId]),
+            accountLabel: label,
+            reasoningEfforts: reasoningEfforts?.filter(isEffort),
+            fast,
+            inputModalities,
+            contextWindow,
+            provider,
+            accountId: id,
+            modelId,
+            label: displayName || modelId,
+          }),
+        );
     }),
   );
   const available = offered.flatMap((result) =>

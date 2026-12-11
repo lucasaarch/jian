@@ -26,7 +26,10 @@ export function usageQuery(gatewayId: string, filter: GetLlmUsageData['query'] =
 }
 
 export function invalidateModels(client: QueryClient, gatewayId: string) {
-  return client.invalidateQueries({ queryKey: modelsKey(gatewayId) });
+  return Promise.all([
+    client.invalidateQueries({ queryKey: modelsKey(gatewayId) }),
+    client.invalidateQueries({ queryKey: [...gatewayKey(gatewayId), 'composer-models'] }),
+  ]);
 }
 
 export function invalidateUsage(client: QueryClient, gatewayId: string) {

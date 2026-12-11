@@ -12,6 +12,7 @@ import {
   type ModelSummary,
   ProviderAccountSelectionError,
   type ProviderModelGateway,
+  type TurnModelOptions,
 } from '../../core/llm/ports.js';
 import type { ProviderKind } from '../../core/providers/provider.js';
 import type { JianDatabase } from '../database/postgres-database.js';
@@ -20,6 +21,7 @@ import { boundedFetch } from '../http-client/bounded-fetch.js';
 import type { CipherEnvelope, MasterKeyring } from '../security/master-keyring.js';
 import { createCodexModel, listCodexModels } from './codex-model.js';
 import { MODEL_CATALOG_TTL, ModelMetadata } from './model-metadata.js';
+import { toProviderOptions, withTurnCapabilities } from './model-options.js';
 
 const ANTHROPIC_IDENTITY = "You are Claude Code, Anthropic's official CLI for Claude.";
 const ANTHROPIC_HEADERS = {
@@ -65,6 +67,43 @@ const API_BASES: Record<Exclude<ProviderKind, 'openai-compatible'>, string> = {
   xai: 'https://api.x.ai/v1',
 };
 const MAX_MODEL_CACHE_ENTRIES = 64;
+
+type ListedModel = {
+  id?: string;
+  name?: string;
+  display_name?: string;
+  capabilities?: {
+    effort?: Record<string, { supported?: boolean }>;
+    image_input?: { supported?: boolean };
+    pdf_input?: { supported?: boolean };
+  };
+};
+
+function listedModel(item: ListedModel): ModelSummary[] {
+  if (!item.id) return [];
+  const { capabilities } = item;
+  return [
+    {
+      id: item.id,
+      displayName: item.display_name ?? item.name,
+      ...(capabilities
+        ? {
+            inputModalities: [
+              'text',
+              ...(capabilities.image_input?.supported ? ['image'] : []),
+              ...(capabilities.pdf_input?.supported ? ['pdf'] : []),
+            ],
+            reasoningEfforts: capabilities.effort
+              ? Object.entries(capabilities.effort).flatMap(([level, info]) =>
+                  info?.supported ? [level] : [],
+                )
+              : undefined,
+          }
+        : {}),
+    },
+  ];
+}
+
 function toModelMessage(message: ChatMessage): ModelMessage {
   if (typeof message.content === 'string')
     return { role: message.role, content: message.content } as ModelMessage;
@@ -79,6 +118,10 @@ function toModelMessage(message: ChatMessage): ModelMessage {
           mediaType: part.mediaType,
         };
       case 'file':
+        if (message.role === 'user' && part.mediaType.startsWith('text/')) {
+          const text = Buffer.from(part.data, 'base64').toString('utf8');
+          return { type: 'text', text: `${part.filename ?? 'Text attachment'}\n\n${text}` };
+        }
         return {
           type: 'file',
           data: Buffer.from(part.data, 'base64'),
@@ -297,8 +340,9 @@ export class ProviderModelGatewayAdapter implements ProviderModelGateway {
     if (kind === 'openai' && connection.mode === 'subscription') {
       const models = await listCodexModels(credential);
       const enriched = await this.metadata.enrich(kind, models);
-      this.cacheModels(cacheKey, enriched);
-      return enriched;
+      const options = enriched.map((model) => withTurnCapabilities(kind, model));
+      this.cacheModels(cacheKey, options);
+      return options;
     }
     const base =
       connection.baseUrl?.replace(/\/+$/, '') ??
@@ -338,7 +382,7 @@ export class ProviderModelGatewayAdapter implements ProviderModelGateway {
         throw new Error(`${kind} model catalog request failed (${response.status}).`);
       }
       const payload = (await response.json()) as {
-        data?: Array<{ id?: string; name?: string; display_name?: string }>;
+        data?: ListedModel[];
         models?: Array<{
           name?: string;
           displayName?: string;
@@ -367,40 +411,31 @@ export class ProviderModelGatewayAdapter implements ProviderModelGateway {
         );
         cursor = payload.nextPageToken;
       } else {
-        rows.push(
-          ...(payload.data ?? []).slice(0, 1000 - rows.length).flatMap((item) =>
-            item.id
-              ? [
-                  {
-                    id: item.id,
-                    ...(item.name || item.display_name
-                      ? { displayName: item.name ?? item.display_name }
-                      : {}),
-                  },
-                ]
-              : [],
-          ),
-        );
+        rows.push(...(payload.data ?? []).slice(0, 1000 - rows.length).flatMap(listedModel));
         cursor = payload.has_more && payload.last_id ? payload.last_id : undefined;
       }
       if (!cursor) break;
     }
     const enriched = await this.metadata.enrich(kind, rows.slice(0, 1000));
-    this.cacheModels(cacheKey, enriched);
-    return enriched;
+    const options = enriched.map((model) => withTurnCapabilities(kind, model));
+    this.cacheModels(cacheKey, options);
+    return options;
   }
 
-  async *stream(input: {
-    tenantId: string;
-    provider: ProviderKind;
-    accountId?: string;
-    modelId: string;
-    messages: ChatMessage[];
-    tools?: import('../../core/llm/ports.js').LlmToolSpec[];
-    maxOutputTokens?: number;
-    temperature?: number;
-    abortSignal?: AbortSignal;
-  }): AsyncIterable<LlmEvent> {
+  async *stream(
+    input: TurnModelOptions & {
+      tenantId: string;
+      provider: ProviderKind;
+      accountId?: string;
+      modelId: string;
+      messages: ChatMessage[];
+      tools?: import('../../core/llm/ports.js').LlmToolSpec[];
+      maxOutputTokens?: number;
+      temperature?: number;
+      abortSignal?: AbortSignal;
+    },
+  ): AsyncIterable<LlmEvent> {
+    const providerOptions = toProviderOptions(input.provider, input.modelId, input);
     const stop = new AbortController();
     const deadline = AbortSignal.timeout(120_000);
     const signal = AbortSignal.any([
@@ -428,6 +463,7 @@ export class ProviderModelGatewayAdapter implements ProviderModelGateway {
       model: this.model(connection, input.modelId, credential),
       instructions,
       messages,
+      providerOptions,
       // Error events are handled below. The SDK's default logger can print provider payloads.
       onError: () => {},
       tools: this.tools(input.tools),
@@ -459,7 +495,9 @@ export class ProviderModelGatewayAdapter implements ProviderModelGateway {
         }
         if (part.type === 'finish') {
           const usage = usageFrom(part.totalUsage);
-          usage.costUsd = this.metadata.estimateCost(input.provider, input.modelId, usage);
+          usage.costUsd = input.fast
+            ? null
+            : this.metadata.estimateCost(input.provider, input.modelId, usage);
           yield { type: 'usage', usage };
           yield { type: 'finish', reason: part.finishReason };
           return;
