@@ -7,15 +7,16 @@ function DisclosureBody({ children }: { children: ReactNode }) {
 
   return (
     <motion.div
-      className="overflow-clip"
-      initial={{ height: 0, opacity: 0 }}
-      animate={{ height: 'auto', opacity: 1 }}
-      exit={{ height: 0, opacity: 0 }}
+      className="grid min-w-0"
+      initial={{ gridTemplateRows: '0fr', opacity: 0 }}
+      animate={{ gridTemplateRows: '1fr', opacity: 1 }}
+      exit={{ gridTemplateRows: '0fr', opacity: 0 }}
       transition={{ duration: still ? 0 : 0.22, ease: [0.22, 1, 0.36, 1] }}
       inert={!present}
       aria-hidden={!present || undefined}
     >
-      {children}
+      {/* A grid track follows the current content as queries resolve during the transition. */}
+      <div className="min-h-0 min-w-0 overflow-clip">{children}</div>
     </motion.div>
   );
 }

@@ -1,11 +1,13 @@
 import { createHash, randomUUID } from 'node:crypto';
-import { and, asc, desc, eq, gte, lt, lte, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, gte, isNotNull, isNull, lt, lte, sql } from 'drizzle-orm';
 import type {
   ContextCheckpoint,
   LlmConversationMessage,
   LlmConversationRepository,
+  LlmConversationSummary,
 } from '../../core/llm/conversation-ports.js';
 import {
+  LlmConversationArchivedError,
   LlmConversationBusyError,
   LlmRunResumeConflictError,
 } from '../../core/llm/conversation-ports.js';
@@ -56,6 +58,20 @@ function readCheckpoint(
 
 const JOURNAL_KIND = 'jian-runtime';
 const LEASE_MS = 180_000;
+const conversationScope = (tenantId: string, agentId: string, conversationId?: string) =>
+  and(
+    eq(sessions.tenantId, tenantId),
+    eq(sessions.profileId, agentId),
+    eq(sessions.channel, 'llm'),
+    conversationId ? eq(sessions.id, conversationId) : undefined,
+  );
+const activeRun = (tenantId: string, conversationId: string) =>
+  and(
+    eq(runs.tenantId, tenantId),
+    eq(runs.sessionId, conversationId),
+    eq(runs.status, 'running'),
+    gte(runs.leaseUntil, Date.now()),
+  );
 
 function storedProgress(value: unknown): { hash: string; state?: RuntimeProgress } | undefined {
   if (!value || typeof value !== 'object') return undefined;
@@ -121,6 +137,7 @@ export class PostgresLlmConversationRepository implements LlmConversationReposit
         const [session] = await tx
           .select({
             id: sessions.id,
+            archivedAt: sessions.archivedAt,
             summary: sessions.summary,
             throughMessageId: sessions.summarizedThroughId,
           })
@@ -136,6 +153,7 @@ export class PostgresLlmConversationRepository implements LlmConversationReposit
           .limit(1)
           .for('update');
         if (!session) return null;
+        if (session.archivedAt) throw new LlmConversationArchivedError();
         const saved = readCheckpoint(session.summary, session.throughMessageId);
         if (saved) {
           const [cursor] = await tx
@@ -158,14 +176,7 @@ export class PostgresLlmConversationRepository implements LlmConversationReposit
         const [running] = await tx
           .select({ id: runs.id })
           .from(runs)
-          .where(
-            and(
-              eq(runs.tenantId, input.tenantId),
-              eq(runs.sessionId, sessionId),
-              eq(runs.status, 'running'),
-              gte(runs.leaseUntil, Date.now()),
-            ),
-          )
+          .where(activeRun(input.tenantId, sessionId))
           .limit(1);
         if (running) throw new LlmConversationBusyError();
         await tx
@@ -502,24 +513,68 @@ export class PostgresLlmConversationRepository implements LlmConversationReposit
       );
   }
 
-  async list(tenantId: string, agentId: string) {
-    const rows = await this.db
-      .select({ id: sessions.id, title: sessions.title, createdAt: sessions.createdAt })
-      .from(sessions)
-      .where(
-        and(
-          eq(sessions.tenantId, tenantId),
-          eq(sessions.profileId, agentId),
-          eq(sessions.channel, 'llm'),
-        ),
+  async list(
+    tenantId: string,
+    agentId: string,
+    includeArchived = false,
+  ): Promise<LlmConversationSummary[]> {
+    const listByArchive = (archived: boolean) =>
+      this.db
+        .select({
+          id: sessions.id,
+          title: sessions.title,
+          createdAt: sessions.createdAt,
+          status: sql<LlmConversationSummary['status']>`coalesce((
+          select case
+            when r.status = 'running' and r.lease_until >= ${Date.now()} then 'running'
+            when r.status = 'queued' then 'running'
+            when r.status = 'waiting' then 'pending'
+            when r.status = 'completed' then 'done'
+            else 'idle'
+          end from runs r
+          where r.tenant_id = ${sessions}.${sql.identifier(sessions.tenantId.name)}
+            and r.profile_id = ${sessions}.${sql.identifier(sessions.profileId.name)}
+            and r.session_id = ${sessions}.${sql.identifier(sessions.id.name)}
+          order by r.created_at desc, r.id desc limit 1
+        ), 'idle')`,
+        })
+        .from(sessions)
+        .where(
+          and(
+            conversationScope(tenantId, agentId),
+            archived ? isNotNull(sessions.archivedAt) : isNull(sessions.archivedAt),
+          ),
+        )
+        .orderBy(desc(sessions.createdAt), desc(sessions.id))
+        .limit(100)
+        .then((rows) =>
+          rows.map((row) => ({ ...row, archived, createdAt: row.createdAt.toISOString() })),
+        );
+    if (!includeArchived) return listByArchive(false);
+    return (await Promise.all([listByArchive(false), listByArchive(true)])).flat();
+  }
+
+  async update(
+    ...[tenantId, agentId, conversationId, changes]: Parameters<LlmConversationRepository['update']>
+  ) {
+    return this.db.transaction(async (tx) => {
+      const scope = conversationScope(tenantId, agentId, conversationId);
+      if (
+        changes.archived === true &&
+        !(await lockInactiveConversation(tx, tenantId, conversationId, scope))
       )
-      .orderBy(desc(sessions.createdAt))
-      .limit(100);
-    return rows.map((row) => ({
-      id: row.id,
-      title: row.title,
-      createdAt: row.createdAt.toISOString(),
-    }));
+        return false;
+      const updated = await tx
+        .update(sessions)
+        .set({
+          title: changes.title,
+          archivedAt:
+            changes.archived === undefined ? undefined : changes.archived ? new Date() : null,
+        })
+        .where(scope)
+        .returning({ id: sessions.id });
+      return updated.length > 0;
+    });
   }
 
   async read(
@@ -656,17 +711,28 @@ export class PostgresLlmConversationRepository implements LlmConversationReposit
   }
 
   async delete(tenantId: string, agentId: string, conversationId: string): Promise<boolean> {
-    const deleted = await this.db
-      .delete(sessions)
-      .where(
-        and(
-          eq(sessions.tenantId, tenantId),
-          eq(sessions.profileId, agentId),
-          eq(sessions.id, conversationId),
-          eq(sessions.channel, 'llm'),
-        ),
-      )
-      .returning({ id: sessions.id });
-    return deleted.length > 0;
+    return this.db.transaction(async (tx) => {
+      const scope = conversationScope(tenantId, agentId, conversationId);
+      if (!(await lockInactiveConversation(tx, tenantId, conversationId, scope))) return false;
+      await tx.delete(sessions).where(scope);
+      return true;
+    });
   }
+}
+
+async function lockInactiveConversation(
+  tx: Parameters<Parameters<JianDatabase['transaction']>[0]>[0],
+  tenantId: string,
+  conversationId: string,
+  scope: ReturnType<typeof conversationScope>,
+) {
+  const [session] = await tx.select({ id: sessions.id }).from(sessions).where(scope).for('update');
+  if (!session) return false;
+  const [running] = await tx
+    .select({ id: runs.id })
+    .from(runs)
+    .where(activeRun(tenantId, conversationId))
+    .limit(1);
+  if (running) throw new LlmConversationBusyError();
+  return true;
 }

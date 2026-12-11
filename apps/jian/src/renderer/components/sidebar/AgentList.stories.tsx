@@ -1,5 +1,5 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
-import { expect, fn, screen, waitFor, within } from 'storybook/test';
+import { expect, fireEvent, fn, screen, waitFor, within } from 'storybook/test';
 import type { WorkspaceGateway } from '../../hooks/workspace/useWorkspaceAgents';
 import { AgentList } from './AgentList';
 
@@ -196,6 +196,11 @@ export const AgentThreads: Story = {
             title: match[1] === 'local' ? 'Local planning' : 'Cloud planning',
             createdAt: new Date(Date.now() - 3_600_000).toISOString(),
           },
+          {
+            id: 'other-thread',
+            title: match[1] === 'local' ? 'Local handoff' : 'Cloud handoff',
+            createdAt: new Date(Date.now() - 86_400_000).toISOString(),
+          },
         ]),
       );
     };
@@ -215,32 +220,66 @@ export const AgentThreads: Story = {
     await userEvent.dblClick(cloud.getByRole('button', { name: 'Atlas' }));
     await expect(cloudThreads).toHaveAttribute('aria-expanded', 'true');
     await expect(args.onSelect).not.toHaveBeenCalled();
-    const cloudThread = await cloud.findByRole('button', { name: /Cloud planning/ });
+    const cloudThread = await cloud.findByRole('button', {
+      name: /^(?!Actions for |Pin |Unpin ).*Cloud planning/,
+    });
     await expect(cloudThread).toHaveAttribute('aria-current', 'page');
+    await waitFor(() => expect(within(cloudThread).getByText('1h')).toBeVisible());
+    const agentButton = cloud.getByRole('button', { name: 'Atlas' });
+    const card = document.getElementById(
+      cloudThreads.getAttribute('aria-controls') ?? '',
+    )?.parentElement;
+    await expect(card).toContainElement(agentButton);
+    const handoff = cloud.getByRole('button', {
+      name: /^(?!Actions for |Pin |Unpin ).*Cloud handoff/,
+    });
+    const handoffRow = handoff.parentElement?.parentElement;
+    if (!handoffRow) throw new Error('Expected a conversation row.');
+    await expect(getComputedStyle(handoffRow).backgroundColor).toBe('rgba(0, 0, 0, 0)');
+    await waitFor(() => {
+      const agentRow = agentButton.getBoundingClientRect();
+      const chatRow = cloudThread.getBoundingClientRect();
+      expect(chatRow.left).toBeGreaterThan(agentRow.left);
+      expect(chatRow.right).toBeLessThan(agentRow.right);
+      expect(chatRow.height).toBeLessThan(agentRow.height);
+      expect(handoff.getBoundingClientRect().top - chatRow.bottom).toBe(1);
+    });
     await expect(localThreads).toHaveAttribute('aria-expanded', 'false');
     await userEvent.click(cloudThread);
     await expect(args.onOpenThread).toHaveBeenCalledWith('cloud', 'shared-id', 'same-thread');
 
-    await userEvent.click(localThreads);
-    const localThread = await local.findByRole('button', { name: /Local planning/ });
+    fireEvent.click(localThreads);
+    const localThread = await local.findByRole('button', {
+      name: /^(?!Actions for |Pin |Unpin ).*Local planning/,
+    });
     await expect(localThread).not.toHaveAttribute('aria-current');
     await userEvent.click(localThread);
     await expect(args.onOpenThread).toHaveBeenCalledWith('local', 'shared-id', 'same-thread');
 
     await userEvent.click(cloudGateway);
     await waitFor(() =>
-      expect(cloud.queryByRole('button', { name: /Cloud planning/ })).not.toBeInTheDocument(),
+      expect(
+        cloud.queryByRole('button', { name: /^(?!Actions for |Pin |Unpin ).*Cloud planning/ }),
+      ).not.toBeInTheDocument(),
     );
     await expect(localThread).toBeVisible();
     await userEvent.click(cloudGateway);
     await waitFor(() =>
-      expect(cloud.getByRole('button', { name: /Cloud planning/ })).toBeVisible(),
+      expect(
+        cloud.getByRole('button', { name: /^(?!Actions for |Pin |Unpin ).*Cloud planning/ }),
+      ).toBeVisible(),
     );
 
+    if (!card) throw new Error('Expected a shared agent card.');
+    const background = getComputedStyle(card).backgroundColor;
     await userEvent.dblClick(cloud.getByRole('button', { name: 'Atlas' }));
+    await expect(getComputedStyle(card).backgroundColor).toBe(background);
     await waitFor(() =>
-      expect(cloud.queryByRole('button', { name: /Cloud planning/ })).not.toBeInTheDocument(),
+      expect(
+        cloud.queryByRole('button', { name: /^(?!Actions for |Pin |Unpin ).*Cloud planning/ }),
+      ).not.toBeInTheDocument(),
     );
+    await expect(getComputedStyle(card).backgroundColor).toBe(background);
     await expect(localThread).toBeVisible();
     await userEvent.click(cloud.getByRole('button', { name: 'New chat with Atlas' }));
     await expect(args.onNewChat).toHaveBeenCalledOnce();
@@ -248,6 +287,166 @@ export const AgentThreads: Story = {
     await expect(cloud.getByRole('button', { name: 'Threads for Atlas' })).toHaveAttribute(
       'aria-expanded',
       'false',
+    );
+  },
+};
+
+let finishThreadLoad: (() => void) | undefined;
+
+export const ConversationControls: Story = {
+  args: AgentThreads.args,
+  beforeEach: AgentThreads.beforeEach,
+};
+
+export const SlowThreadExpansion: Story = {
+  beforeEach: () => {
+    const fetch = window.fetch;
+    window.fetch = (input, options) => {
+      const request = input instanceof Request ? input : new Request(input, options);
+      if (
+        new URL(request.url).pathname !== '/gateways/local/v1/llm/agents/shared-id/conversations'
+      ) {
+        return fetch(input, options);
+      }
+      return new Promise((resolve) => {
+        finishThreadLoad = () =>
+          resolve(
+            Response.json([
+              { id: 'slow-thread', title: 'Project notes', createdAt: new Date().toISOString() },
+            ]),
+          );
+      });
+    };
+    return () => {
+      finishThreadLoad?.();
+      finishThreadLoad = undefined;
+      window.fetch = fetch;
+    };
+  },
+  play: async ({ canvas }) => {
+    const nav = canvas.getByRole('navigation', { name: 'Agents' });
+    const groups = canvas.getByRole('region', { name: 'Groups' });
+    const toggle = canvas.getByRole('button', { name: 'Threads for Jian' });
+    const groupPosition = () =>
+      groups.getBoundingClientRect().top - nav.getBoundingClientRect().top + nav.scrollTop;
+    fireEvent.click(toggle);
+    const disclosure = document.getElementById(toggle.getAttribute('aria-controls') ?? '');
+    await waitFor(() => expect(disclosure?.firstElementChild).toHaveStyle({ opacity: '1' }));
+    await waitFor(() => expect(finishThreadLoad).toBeDefined());
+    const loadingPosition = groupPosition();
+    finishThreadLoad?.();
+    await expect(
+      await canvas.findByRole('button', { name: /^(?!Actions for |Pin |Unpin ).*Project notes/ }),
+    ).toBeVisible();
+    await expect(loadingPosition).toBeLessThanOrEqual(groupPosition() + 0.5);
+  },
+};
+
+export const ManageConversations: Story = {
+  beforeEach: () => {
+    const fetch = window.fetch;
+    const path = '/gateways/local/v1/llm/agents/shared-id/conversations';
+    let threads = [
+      { id: 'notes', title: 'Project notes', status: 'done' },
+      { id: 'running', title: 'Weekly report', status: 'running' },
+      { id: 'waiting', title: 'Design review', status: 'pending' },
+      { id: 'idle', title: 'Draft', status: 'idle' },
+    ].map((thread) => ({
+      ...thread,
+      archived: false,
+      createdAt: new Date().toISOString(),
+    }));
+    window.fetch = async (input, options) => {
+      const request = input instanceof Request ? input : new Request(input, options);
+      const { pathname } = new URL(request.url);
+      if (pathname === path) return Response.json(threads);
+      const id = pathname.startsWith(`${path}/`) ? pathname.slice(path.length + 1) : '';
+      if (!id) return fetch(input, options);
+      if (request.method === 'PATCH') {
+        const changes = await request.json();
+        if ('pinned' in changes) return Response.json({ error: 'Not found' }, { status: 404 });
+        threads = threads.map((thread) => (thread.id === id ? { ...thread, ...changes } : thread));
+      } else if (request.method === 'DELETE') {
+        threads = threads.filter((thread) => thread.id !== id);
+      }
+      return new Response(null, { status: 204 });
+    };
+    return () => {
+      window.fetch = fetch;
+    };
+  },
+  play: async ({ canvas, userEvent }) => {
+    const local = within(canvas.getByRole('region', { name: 'This device' }));
+    const disclosure = local.getByRole('button', { name: 'Threads for Jian' });
+    await expect(disclosure).not.toBeVisible();
+    fireEvent.click(disclosure);
+    const notes = await local.findByRole('button', {
+      name: /^(?!Actions for |Pin |Unpin ).*Project notes/,
+    });
+    await expect(within(notes).getByRole('img', { name: 'Done' })).toBeInTheDocument();
+    await expect(local.getByRole('img', { name: 'Running' })).toBeInTheDocument();
+    await expect(local.getByRole('img', { name: 'Waiting for input' })).toBeInTheDocument();
+    await expect(local.getByRole('img', { name: 'Idle' })).toBeInTheDocument();
+    const draft = local.getByRole('button', { name: /^Idle Draft/ });
+    const timestamp = within(draft).getByText('Now');
+    await waitFor(() => expect(timestamp).toBeVisible());
+    const pin = local.getByRole('button', { name: 'Pin Draft' });
+    await expect(pin.getBoundingClientRect().height).toBeLessThan(
+      draft.getBoundingClientRect().height,
+    );
+    fireEvent.click(pin);
+    await waitFor(() => expect(draft).toHaveAccessibleDescription('Pinned'));
+    await expect(
+      draft.compareDocumentPosition(notes) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    await expect(
+      JSON.parse(localStorage.getItem('jian-conversation-pins') ?? '{}').state.byAgent,
+    ).toEqual({ '["local","shared-id"]': ['idle'] });
+    fireEvent.click(local.getByRole('button', { name: 'Unpin Draft' }));
+    await waitFor(() => expect(draft).not.toHaveAccessibleDescription('Pinned'));
+    await userEvent.pointer({ keys: '[MouseRight]', target: notes });
+    await userEvent.click(await screen.findByRole('menuitem', { name: 'Rename…' }));
+    const rename = within(await screen.findByRole('dialog', { name: 'Rename conversation' }));
+    await userEvent.clear(rename.getByLabelText('Title'));
+    await userEvent.type(rename.getByLabelText('Title'), 'Sprint notes');
+    await userEvent.click(rename.getByRole('button', { name: 'Save name' }));
+    await waitFor(() =>
+      expect(screen.queryByRole('dialog', { name: 'Rename conversation' })).not.toBeInTheDocument(),
+    );
+
+    const actions = () => local.getByRole('button', { name: 'Actions for Sprint notes' });
+    await userEvent.hover(
+      local.getByRole('button', { name: /^(?!Actions for |Pin |Unpin ).*Sprint notes/ }),
+    );
+    fireEvent.click(actions());
+    await userEvent.click(await screen.findByRole('menuitem', { name: 'Archive' }));
+    const archive = await local.findByRole('button', { name: 'Archived chats' });
+    await expect(
+      local.queryByRole('button', { name: /^(?!Actions for |Pin |Unpin ).*Sprint notes/ }),
+    ).not.toBeInTheDocument();
+    await userEvent.click(archive);
+    const archived = await local.findByRole('button', {
+      name: /^(?!Actions for |Pin |Unpin ).*Sprint notes/,
+    });
+    await userEvent.hover(archived);
+    fireEvent.click(actions());
+    await userEvent.click(await screen.findByRole('menuitem', { name: 'Restore' }));
+    await waitFor(() =>
+      expect(local.queryByRole('button', { name: 'Archived chats' })).not.toBeInTheDocument(),
+    );
+
+    await userEvent.hover(
+      local.getByRole('button', { name: /^(?!Actions for |Pin |Unpin ).*Sprint notes/ }),
+    );
+    fireEvent.click(actions());
+    await userEvent.click(await screen.findByRole('menuitem', { name: 'Delete…' }));
+    const deletion = within(await screen.findByRole('dialog', { name: 'Delete conversation?' }));
+    await userEvent.type(deletion.getByLabelText('Type the name to confirm'), 'Sprint notes');
+    await userEvent.click(deletion.getByRole('button', { name: 'Delete conversation' }));
+    await waitFor(() =>
+      expect(
+        local.queryByRole('button', { name: /^(?!Actions for |Pin |Unpin ).*Sprint notes/ }),
+      ).not.toBeInTheDocument(),
     );
   },
 };

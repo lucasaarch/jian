@@ -89,7 +89,7 @@ export function useWorkspaceShell(active: boolean) {
         conversationId: conversationId ?? undefined,
       }
     : place;
-  const title = selected?.name ?? (place.kind === 'settings' ? 'Settings' : '');
+  const title = place.kind === 'settings' ? 'Settings' : '';
 
   return {
     navigation,

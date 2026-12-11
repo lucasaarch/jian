@@ -43,7 +43,10 @@ export const AgentEntry = memo(function AgentEntry({
   });
 
   return (
-    <div className="min-w-0">
+    <div
+      data-selected={selected || undefined}
+      className="group/card min-w-0 rounded-xl transition-colors hover:bg-agent-hover data-selected:bg-agent-active"
+    >
       <AgentRowMenu
         name={agent.name}
         selected={selected}
@@ -86,7 +89,7 @@ export const AgentEntry = memo(function AgentEntry({
                 />
               </span>
               <span
-                className={`pointer-events-auto motion-safe:transition-transform ${expanded ? 'rotate-90' : ''}`}
+                className={`motion-safe:transition-[opacity,transform] ${selected ? 'pointer-events-auto' : 'pointer-events-none opacity-0 group-hover/card:pointer-events-auto group-hover/card:opacity-100 group-has-[:focus-visible]/card:pointer-events-auto group-has-[:focus-visible]/card:opacity-100'} ${expanded ? 'rotate-90' : ''}`}
               >
                 <ToolbarButton
                   icon={ChevronRight}
@@ -102,13 +105,14 @@ export const AgentEntry = memo(function AgentEntry({
         )}
       </AgentRowMenu>
       <SidebarDisclosure id={threadListId} open={expanded}>
-        <div className="grid min-w-0 grid-cols-1 gap-px py-1 pl-9">
+        <div className="grid min-w-0 grid-cols-1 gap-px px-1.5 pb-1.5">
           <ConversationLinks
             gatewayId={agent.gatewayId}
             agentId={agent.id}
             conversationId={selected ? conversationId : null}
             onOpen={(id) => onOpenThread(agent.gatewayId, agent.id, id)}
             showDates
+            compact
           />
         </div>
       </SidebarDisclosure>

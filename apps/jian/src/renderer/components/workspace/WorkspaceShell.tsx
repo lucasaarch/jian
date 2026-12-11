@@ -76,19 +76,21 @@ function WorkspaceFrame({
     writableGateways.find(({ id }) => id === selected?.gatewayId) ?? writableGateways[0];
 
   return (
-    <Shell entering={entering} closing={!present}>
+    <Shell entering={entering} closing={!present} contentVeil={!selected}>
       <ToolbarItem placement="navigation">
         <HistoryButtons navigation={navigation} />
       </ToolbarItem>
       <WorkspaceSidebar navigation={navigation} agentList={{ ...agentList, onCreate }} />
-      <ToolbarItem placement="principal">
-        <span
-          key={title}
-          className="pointer-events-none animate-[preview-in_240ms_ease-out] truncate text-[13px] text-muted motion-reduce:animate-none"
-        >
-          {title}
-        </span>
-      </ToolbarItem>
+      {title ? (
+        <ToolbarItem placement="principal">
+          <span
+            key={title}
+            className="pointer-events-none animate-[preview-in_240ms_ease-out] truncate text-[13px] text-muted motion-reduce:animate-none"
+          >
+            {title}
+          </span>
+        </ToolbarItem>
+      ) : null}
       {selected ? (
         <ConversationInspector
           gatewayId={selected.gatewayId}

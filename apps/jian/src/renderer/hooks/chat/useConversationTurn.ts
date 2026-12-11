@@ -23,6 +23,7 @@ export function useConversationTurn() {
     agentId: string,
     input: StreamConversationData['body'],
     onEvent: (event: LlmStreamEvent) => void,
+    onReconnect?: () => void,
   ) {
     // Reading a local attachment can finish after its conversation has closed.
     if (!mounted.current) throw new DOMException('The conversation was closed.', 'AbortError');
@@ -41,6 +42,7 @@ export function useConversationTurn() {
         agentId,
         input,
         abort.signal,
+        onReconnect,
       )) {
         abort.signal.throwIfAborted();
         if (event.type === 'conversation') {

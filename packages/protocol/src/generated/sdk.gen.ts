@@ -2,7 +2,7 @@
 
 import type { Client, ClientMeta, Options as Options2, RequestResult, ServerSentEventsResult, TDataShape } from './client';
 import { client } from './client.gen';
-import type { ActivateProviderData, ActivateProviderErrors, ActivateProviderResponses, ApplyLocalImportData, ApplyLocalImportErrors, ApplyLocalImportResponses, CheckGatewayHealthData, CheckGatewayHealthResponses, CompleteAgentChatData, CompleteAgentChatErrors, CompleteAgentChatResponses, CompleteChatData, CompleteChatErrors, CompleteChatResponses, ConnectLocalMcpServerData, ConnectLocalMcpServerErrors, ConnectLocalMcpServerResponses, ConnectProviderData, ConnectProviderErrors, ConnectProviderResponses, CreateAgentData, CreateAgentErrors, CreateAgentResponses, DeleteAgentData, DeleteAgentErrors, DeleteAgentResponses, DeleteConversationData, DeleteConversationErrors, DeleteConversationResponses, FollowGatewayEventsData, FollowGatewayEventsErrors, FollowGatewayEventsResponse, FollowGatewayEventsResponses, GetAgentData, GetAgentErrors, GetAgentResponses, GetCodexLoginData, GetCodexLoginErrors, GetCodexLoginResponses, GetConversationData, GetConversationErrors, GetConversationResponses, GetGatewayCatalogData, GetGatewayCatalogErrors, GetGatewayCatalogResponses, GetLlmUsageData, GetLlmUsageErrors, GetLlmUsageResponses, ListAgentsData, ListAgentsErrors, ListAgentsResponses, ListConversationsData, ListConversationsErrors, ListConversationsResponses, ListLlmModelsData, ListLlmModelsErrors, ListLlmModelsResponses, ListProvidersData, ListProvidersErrors, ListProvidersResponses, PreviewLocalImportData, PreviewLocalImportErrors, PreviewLocalImportResponses, ReconnectProviderData, ReconnectProviderErrors, ReconnectProviderResponses, RevokeProviderData, RevokeProviderErrors, RevokeProviderResponses, StartCodexLoginData, StartCodexLoginErrors, StartCodexLoginResponses, StreamAgentChatData, StreamAgentChatErrors, StreamAgentChatResponse, StreamAgentChatResponses, StreamConversationData, StreamConversationErrors, StreamConversationResponse, StreamConversationResponses, UpdateAgentData, UpdateAgentErrors, UpdateAgentResponses, UpdateProviderData, UpdateProviderErrors, UpdateProviderResponses } from './types.gen';
+import type { ActivateProviderData, ActivateProviderErrors, ActivateProviderResponses, ApplyLocalImportData, ApplyLocalImportErrors, ApplyLocalImportResponses, CheckGatewayHealthData, CheckGatewayHealthResponses, CompleteAgentChatData, CompleteAgentChatErrors, CompleteAgentChatResponses, CompleteChatData, CompleteChatErrors, CompleteChatResponses, ConnectLocalMcpServerData, ConnectLocalMcpServerErrors, ConnectLocalMcpServerResponses, ConnectProviderData, ConnectProviderErrors, ConnectProviderResponses, CreateAgentData, CreateAgentErrors, CreateAgentResponses, DeleteAgentData, DeleteAgentErrors, DeleteAgentResponses, DeleteConversationData, DeleteConversationErrors, DeleteConversationResponses, FollowGatewayEventsData, FollowGatewayEventsErrors, FollowGatewayEventsResponse, FollowGatewayEventsResponses, GetAgentData, GetAgentErrors, GetAgentResponses, GetCodexLoginData, GetCodexLoginErrors, GetCodexLoginResponses, GetConversationData, GetConversationErrors, GetConversationResponses, GetGatewayCatalogData, GetGatewayCatalogErrors, GetGatewayCatalogResponses, GetLlmUsageData, GetLlmUsageErrors, GetLlmUsageResponses, ListAgentsData, ListAgentsErrors, ListAgentsResponses, ListConversationsData, ListConversationsErrors, ListConversationsResponses, ListLlmModelsData, ListLlmModelsErrors, ListLlmModelsResponses, ListProvidersData, ListProvidersErrors, ListProvidersResponses, PreviewLocalImportData, PreviewLocalImportErrors, PreviewLocalImportResponses, ReconnectProviderData, ReconnectProviderErrors, ReconnectProviderResponses, RevokeProviderData, RevokeProviderErrors, RevokeProviderResponses, StartCodexLoginData, StartCodexLoginErrors, StartCodexLoginResponses, StreamAgentChatData, StreamAgentChatErrors, StreamAgentChatResponse, StreamAgentChatResponses, StreamConversationData, StreamConversationErrors, StreamConversationResponse, StreamConversationResponses, UpdateAgentData, UpdateAgentErrors, UpdateAgentResponses, UpdateConversationData, UpdateConversationErrors, UpdateConversationResponses, UpdateProviderData, UpdateProviderErrors, UpdateProviderResponses } from './types.gen';
 
 export type Options<TData extends TDataShape = TDataShape, ThrowOnError extends boolean = boolean, TResponse = unknown> = Options2<TData, ThrowOnError, TResponse> & {
     /**
@@ -225,6 +225,19 @@ export const getConversation = <ThrowOnError extends boolean = false>(options: O
     security: [{ scheme: 'bearer', type: 'http' }],
     url: '/v1/llm/agents/{id}/conversations/{conversationId}',
     ...options
+});
+
+/**
+ * Rename, archive, or restore an agent conversation
+ */
+export const updateConversation = <ThrowOnError extends boolean = false>(options: Options<UpdateConversationData, ThrowOnError>): RequestResult<UpdateConversationResponses, UpdateConversationErrors, ThrowOnError> => (options.client ?? client).patch<UpdateConversationResponses, UpdateConversationErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/v1/llm/agents/{id}/conversations/{conversationId}',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
 });
 
 /**

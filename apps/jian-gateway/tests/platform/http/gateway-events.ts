@@ -196,6 +196,33 @@ export async function expectGatewayEvents(
     };
     expect(await resources.next()).toEqual({ ...conversationEvent, action: 'created' });
     expect(await resources.next()).toEqual({ ...conversationEvent, action: 'updated' });
+    const listUrl = `${baseUrl}/v1/llm/agents/${southAgent}/conversations`;
+    const threadUrl = `${listUrl}/${conversationId}`;
+    const authorization = { authorization: `Bearer ${south.token}` };
+    const list = async (query = '') =>
+      (await fetch(listUrl + query, { headers: authorization })).json();
+    const patch = (changes: object, token?: string) =>
+      fetch(threadUrl, {
+        method: 'PATCH',
+        headers: {
+          'content-type': 'application/json',
+          ...(token ? { authorization: `Bearer ${token}` } : {}),
+        },
+        body: JSON.stringify(changes),
+      });
+    expect(await list()).toMatchObject([
+      { id: conversationId, status: 'running', archived: false },
+    ]);
+    expect((await patch({ title: 'Unowned' })).status).toBe(401);
+    expect((await patch({ title: 'Wrong tenant' }, north.token)).status).toBe(404);
+    expect((await patch({ archived: true }, south.token)).status).toBe(409);
+    await writer.db.execute(sql`UPDATE runs SET status = 'waiting'
+      WHERE tenant_id = ${south.tenantId} AND id = ${runId}`);
+    expect(await resources.next()).toEqual({ ...conversationEvent, action: 'updated' });
+    expect(await list()).toMatchObject([{ id: conversationId, status: 'pending' }]);
+    await writer.db.execute(sql`UPDATE runs SET status = 'running'
+      WHERE tenant_id = ${south.tenantId} AND id = ${runId}`);
+    expect(await resources.next()).toEqual({ ...conversationEvent, action: 'updated' });
 
     await conversations.completeTurn({
       ...scope,
@@ -215,7 +242,28 @@ export async function expectGatewayEvents(
       id: runId,
       agentId: southAgent,
     });
-    await conversations.delete(south.tenantId, southAgent, conversationId);
+    expect(await list()).toMatchObject([{ id: conversationId, status: 'done' }]);
+    expect((await patch({ title: '   ' }, south.token)).status).toBe(400);
+    expect(
+      (await patch({ title: ' Renamed conversation ', archived: true }, south.token)).status,
+    ).toBe(204);
+    expect(await resources.next()).toEqual({ ...conversationEvent, action: 'updated' });
+    expect(await list()).toEqual([]);
+    expect(await list('?includeArchived=true')).toMatchObject([
+      {
+        id: conversationId,
+        title: 'Renamed conversation',
+        status: 'done',
+        archived: true,
+      },
+    ]);
+    expect((await fetch(threadUrl, { headers: authorization })).status).toBe(200);
+    expect((await patch({ archived: false }, south.token)).status).toBe(204);
+    expect(await resources.next()).toEqual({ ...conversationEvent, action: 'updated' });
+    expect(await list()).toMatchObject([
+      { id: conversationId, title: 'Renamed conversation', archived: false },
+    ]);
+    expect((await fetch(threadUrl, { method: 'DELETE', headers: authorization })).status).toBe(204);
     expect(await resources.next()).toEqual({ ...conversationEvent, action: 'deleted' });
     expect(await resources.next()).toMatchObject({ resource: 'usage', agentId: southAgent });
     resources.close();

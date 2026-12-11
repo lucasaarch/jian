@@ -1,5 +1,6 @@
+import type { LlmStreamEvent } from '@jian/protocol';
 import type { Meta, StoryObj } from '@storybook/react-vite';
-import { Globe, X } from 'lucide-react';
+import { Globe, House, X } from 'lucide-react';
 import { AnimatePresence, useIsPresent } from 'motion/react';
 import { useState } from 'react';
 import { expect, fireEvent, screen, userEvent, waitFor } from 'storybook/test';
@@ -9,6 +10,7 @@ import { AgentPage } from '../chat/AgentPage';
 import { Button } from '../ui/Button';
 import { ToolbarButton } from '../ui/ToolbarButton';
 import { WorkspaceScene } from '../workspace/WorkspaceScene';
+import { RailButton } from './RailButton';
 import { Shell } from './Shell';
 import { useShell } from './shellContext';
 import { Inspector, Rail, Sidebar, ToolbarItem } from './slots';
@@ -126,9 +128,7 @@ export const InspectorActionsAlign: Story = {
 const withRail = (
   <>
     <Rail>
-      <button type="button" aria-label="Agents" aria-current="page">
-        A
-      </button>
+      <RailButton icon={House} label="Agents" current onClick={() => {}} />
       <div className="mt-auto">
         <button type="button" aria-label="Settings">
           S
@@ -213,12 +213,130 @@ export const AgentArrivalFocus: Story = {
   },
 };
 
+let answerComposerSend: ((response: Response) => void) | undefined;
+
+export const ComposerClearsOnSend: Story = {
+  args: {
+    contentVeil: false,
+    children: (
+      <AgentPage
+        agent={{ id: 'draft-agent', name: 'Nova', avatar: null, role: 'developer' }}
+        gatewayId="draft-send"
+        conversationId={null}
+        composerFocus={1}
+        onOpenConversation={() => {}}
+      />
+    ),
+  },
+  beforeEach: () => {
+    const fetchOriginal = window.fetch;
+    window.fetch = (input, options) => {
+      const request = input instanceof Request ? input : new Request(input, options);
+      const { pathname } = new URL(request.url);
+      if (pathname === '/gateways/draft-send/v1/providers') {
+        return Promise.resolve(
+          Response.json([
+            { id: 'fixture-account', active: true, label: 'Example', provider: 'openai' },
+          ]),
+        );
+      }
+      if (pathname === '/gateways/draft-send/v1/llm/models') {
+        return Promise.resolve(Response.json([{ id: 'fixture-model', displayName: 'Example' }]));
+      }
+      if (pathname === '/gateways/draft-send/v1/llm/agents/draft-agent/conversations/stream') {
+        return new Promise((resolve) => {
+          answerComposerSend = (response) => {
+            answerComposerSend = undefined;
+            resolve(response);
+          };
+        });
+      }
+      if (pathname.startsWith('/gateways/draft-send/v1/llm/agents/draft-agent/conversations')) {
+        return Promise.resolve(Response.json([]));
+      }
+      return fetchOriginal(input, options);
+    };
+    return () => {
+      answerComposerSend?.(Response.json({ error: 'Story closed.' }, { status: 400 }));
+      window.fetch = fetchOriginal;
+    };
+  },
+  play: async () => {
+    const field = screen.getByRole('textbox', { name: 'Message Nova' });
+    await userEvent.type(field, 'Hello');
+    const send = screen.getByRole('button', { name: 'Send message' });
+    await waitFor(() => expect(send).toBeEnabled());
+    await userEvent.click(send);
+    await expect(await screen.findByRole('button', { name: 'Stop Nova' })).toBeVisible();
+    await expect(field).toHaveValue('');
+    const agent = await screen.findByRole('region', { name: 'Conversation agent' });
+    const agentName = screen.getByRole('heading', { name: 'Nova' });
+    await expect(agentName).not.toBeVisible();
+    const composer = screen.getByRole('region', { name: 'Conversation composer' });
+    const toolbar = document.querySelector('[data-toolbar="content"]');
+    if (!toolbar) throw new Error('Expected the conversation toolbar.');
+    await expect(
+      Math.abs(agent.getBoundingClientRect().top - toolbar.getBoundingClientRect().bottom),
+    ).toBeLessThanOrEqual(12);
+    await expect(agent.getBoundingClientRect().bottom).toBeLessThan(
+      composer.getBoundingClientRect().top,
+    );
+    await waitFor(() => expect(agentName).toBeVisible());
+    await waitFor(() => expect(answerComposerSend).toBeDefined());
+    answerComposerSend?.(Response.json({ error: 'Message refused.' }, { status: 400 }));
+    await expect(await screen.findByRole('alert')).toHaveTextContent('Message refused.');
+    await expect(field).toHaveValue('Hello');
+
+    await userEvent.click(screen.getByRole('button', { name: 'Send message' }));
+    await waitFor(() => expect(answerComposerSend).toBeDefined());
+    const { readable, writable } = new TransformStream<Uint8Array>();
+    const stream = writable.getWriter();
+    answerComposerSend?.(
+      new Response(readable, { headers: { 'content-type': 'text/event-stream' } }),
+    );
+    const emit = (event: LlmStreamEvent) =>
+      stream.write(
+        new TextEncoder().encode(`event: ${event.type}\ndata: ${JSON.stringify(event)}\n\n`),
+      );
+    try {
+      await emit({ type: 'conversation', conversationId: 'fixture-chat' });
+      await emit({
+        type: 'tool-call',
+        toolName: 'call_mcp_tool',
+        toolCallId: 'notes',
+        input: { id: 'notes:find_note' },
+      });
+      await waitFor(() =>
+        expect(screen.getByText('Using find note…', { selector: 'p' })).toBeVisible(),
+      );
+      await emit({
+        type: 'tool-result',
+        toolName: 'call_mcp_tool',
+        toolCallId: 'notes',
+        output: {},
+      });
+      await emit({ type: 'text-delta', text: 'A helpful reply' });
+      await waitFor(() => expect(screen.getByText('helpful', { selector: 'span' })).toBeVisible());
+      await expect(screen.queryByText('reply', { selector: 'span' })).not.toBeInTheDocument();
+      await emit({ type: 'finish', reason: 'stop' });
+      await waitFor(() => expect(screen.getByText('reply', { selector: 'span' })).toBeVisible());
+      await expect(screen.queryByRole('button', { name: 'Stop Nova' })).not.toBeInTheDocument();
+    } finally {
+      // The client cancels the reader as soon as it receives the terminal event.
+      await stream.close().catch(() => {});
+    }
+  },
+};
+
 /** The rail and sidebar free their space together. */
 export const WithRail: Story = {
   args: { children: withRail },
   play: async () => {
     const rail = screen.getByRole('navigation', { name: 'Places' });
     await expect(rail.getBoundingClientRect().width).toBe(52);
+    await expect(
+      getComputedStyle(screen.getByRole('button', { name: 'Agents' })).backgroundColor,
+    ).not.toBe('rgb(255, 255, 255)');
     const sidebar = screen.getByRole('complementary', { name: 'Sidebar' });
     await expect(sidebar.getBoundingClientRect().left).toBe(52);
     await userEvent.click(screen.getByRole('button', { name: 'Hide sidebar' }));

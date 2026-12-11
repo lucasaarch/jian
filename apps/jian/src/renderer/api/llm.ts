@@ -12,6 +12,8 @@ import {
   listLlmModels,
   type StreamAgentChatData,
   type StreamConversationData,
+  type UpdateConversationData,
+  updateConversation,
 } from '@jian/protocol';
 import { ensureSuccess, gatewayBaseUrl, gatewayClient, gatewayRequest, readJson } from './client';
 import { readLlmStream, readResumableLlmStream } from './llm-stream';
@@ -30,7 +32,13 @@ export const llmApi = {
     mode?: 'disk',
   ) => readJson(getLlmUsage({ ...gatewayRequest(gatewayId, signal, mode), query })),
   listConversations: (gatewayId: string, id: string, signal?: AbortSignal, mode?: 'disk') =>
-    readJson(listConversations({ ...gatewayRequest(gatewayId, signal, mode), path: { id } })),
+    readJson(
+      listConversations({
+        ...gatewayRequest(gatewayId, signal, mode),
+        path: { id },
+        query: { includeArchived: 'true' },
+      }),
+    ),
   readConversation: (
     gatewayId: string,
     id: string,
@@ -49,6 +57,20 @@ export const llmApi = {
   async deleteConversation(gatewayId: string, id: string, conversationId: string) {
     ensureSuccess(
       await deleteConversation({ ...gatewayRequest(gatewayId), path: { id, conversationId } }),
+    );
+  },
+  async updateConversation(
+    gatewayId: string,
+    id: string,
+    conversationId: string,
+    body: UpdateConversationData['body'],
+  ) {
+    ensureSuccess(
+      await updateConversation({
+        ...gatewayRequest(gatewayId),
+        path: { id, conversationId },
+        body,
+      }),
     );
   },
   chat: (gatewayId: string, body: CompleteChatData['body'], signal?: AbortSignal) =>
@@ -77,6 +99,7 @@ export const llmApi = {
     id: string,
     body: StreamConversationData['body'],
     signal?: AbortSignal,
+    onReconnect?: () => void,
   ) => {
     // Gateway-managed tools are the only ones the server can resume safely.
     const resumable = !body.tools?.length;
@@ -88,7 +111,9 @@ export const llmApi = {
       { url: '/v1/llm/agents/{id}/conversations/stream', path: { id }, body: replayBody },
       signal,
     );
-    return resumable ? readResumableLlmStream(request, signal) : readLlmStream(request);
+    return resumable
+      ? readResumableLlmStream(request, signal, onReconnect)
+      : readLlmStream(request);
   },
 };
 

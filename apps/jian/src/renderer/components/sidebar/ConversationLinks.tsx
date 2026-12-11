@@ -1,6 +1,10 @@
 import { useQuery } from '@tanstack/react-query';
-import { conversationAge, conversationDate } from '../../lib/workspace/conversation-date';
+import { Archive, ChevronRight, LoaderCircle } from 'lucide-react';
+import { useId, useState } from 'react';
 import { conversationsQuery } from '../../queries/conversations';
+import { toggleConversationPin, useConversationPins } from '../../stores/conversationPinsStore';
+import { ConversationRow } from './ConversationRow';
+import { SidebarDisclosure } from './SidebarDisclosure';
 import { SidebarItem } from './SidebarItem';
 
 interface ConversationLinksProps {
@@ -9,6 +13,7 @@ interface ConversationLinksProps {
   conversationId: string | null;
   onOpen: (conversationId: string) => void;
   showDates?: boolean;
+  compact?: boolean;
 }
 
 export function ConversationLinks({
@@ -17,44 +22,87 @@ export function ConversationLinks({
   conversationId,
   onOpen,
   showDates = false,
+  compact = false,
 }: ConversationLinksProps) {
   const { data, isLoading, isError, refetch } = useQuery(conversationsQuery(gatewayId, agentId));
+  const archiveId = useId();
+  const [showArchive, setShowArchive] = useState<boolean>();
+  const pins = useConversationPins(gatewayId, agentId);
+  const byId = new Map(data?.map((thread) => [thread.id, thread]));
+  const pinSet = new Set(pins);
+  const threads = [
+    ...pins.flatMap((id) => {
+      const thread = byId.get(id);
+      return thread ? [thread] : [];
+    }),
+    ...(data?.filter(({ id }) => !pinSet.has(id)) ?? []),
+  ];
+  const archived = threads.filter((thread) => thread.archived);
+  const currentIsArchived = archived.some(({ id }) => id === conversationId);
+  const archiveOpen = showArchive ?? currentIsArchived;
+  const render = (thread: NonNullable<typeof data>[number]) => (
+    <ConversationRow
+      key={thread.id}
+      thread={thread}
+      gatewayId={gatewayId}
+      agentId={agentId}
+      current={conversationId === thread.id}
+      compact={compact}
+      showDates={showDates}
+      pinned={pinSet.has(thread.id)}
+      onTogglePin={() => toggleConversationPin(gatewayId, agentId, thread.id)}
+      onOpen={() => onOpen(thread.id)}
+    />
+  );
+  const noticeSpacing = compact ? 'flex min-h-7 items-center px-2 py-0.5' : 'px-2.5 py-2';
 
   return (
     <>
-      {data?.map(({ id, title, createdAt }) => {
-        const date = showDates ? conversationAge(createdAt) : null;
-        return (
-          <SidebarItem key={id} current={conversationId === id} onClick={() => onOpen(id)}>
-            <span className="min-w-0 flex-1 truncate">{title || 'Untitled'}</span>
-            {date ? (
-              <time
-                dateTime={createdAt}
-                title={conversationDate.format(new Date(createdAt))}
-                className="shrink-0 text-xs text-muted"
-              >
-                {date}
-              </time>
-            ) : null}
+      {threads.filter((thread) => !thread.archived).map(render)}
+      {archived.length ? (
+        <>
+          <SidebarItem
+            compact={compact}
+            icon={Archive}
+            onClick={() => setShowArchive(!archiveOpen)}
+            aria-expanded={archiveOpen}
+            aria-controls={archiveId}
+          >
+            <span className="flex-1">Archived chats</span>
+            <ChevronRight
+              size={13}
+              aria-hidden="true"
+              className={`motion-safe:transition-transform ${archiveOpen ? 'rotate-90' : ''}`}
+            />
           </SidebarItem>
-        );
-      })}
+          <SidebarDisclosure id={archiveId} open={archiveOpen}>
+            <div className="grid min-w-0 gap-px">{archived.map(render)}</div>
+          </SidebarDisclosure>
+        </>
+      ) : null}
       {isLoading ? (
-        <p role="status" className="px-2.5 py-2 text-xs text-muted">
-          Loading conversations…
+        <p role="status" className={`${noticeSpacing} text-xs text-muted`}>
+          {compact ? (
+            <>
+              <LoaderCircle size={13} aria-hidden="true" className="motion-safe:animate-spin" />
+              <span className="sr-only">Loading conversations…</span>
+            </>
+          ) : (
+            'Loading conversations…'
+          )}
         </p>
       ) : null}
       {isError ? (
         <button
           type="button"
-          className="rounded-lg px-2.5 py-2 text-left text-xs text-muted hover:bg-glass-hover hover:text-ink focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent"
+          className={`${noticeSpacing} rounded-lg text-left text-xs text-muted hover:bg-glass-hover hover:text-ink focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent`}
           onClick={() => void refetch()}
         >
           Could not load conversations. Retry
         </button>
       ) : null}
       {data?.length === 0 && !isError ? (
-        <p className="px-2.5 py-2 text-xs text-muted">No conversations yet.</p>
+        <p className={`${noticeSpacing} text-xs text-muted`}>No conversations yet.</p>
       ) : null}
     </>
   );

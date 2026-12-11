@@ -5,6 +5,7 @@ export interface ConversationMessage {
   role: 'user' | 'assistant';
   text: string;
   files?: string[];
+  writing?: boolean;
 }
 
 function messageBody(content: unknown): { text: string; files: string[] } {

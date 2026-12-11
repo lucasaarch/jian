@@ -590,6 +590,7 @@ export const sessions = pgTable(
       .notNull()
       .references(() => agents.id, { onDelete: 'cascade' }),
     title: text('title'),
+    archivedAt: timestamp('archived_at', { withTimezone: true }),
     pinned: boolean('pinned').notNull().default(false),
     channel: text('channel').notNull(),
     projectId: uuid('project_id'),

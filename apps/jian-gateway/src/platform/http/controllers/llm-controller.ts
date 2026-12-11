@@ -6,6 +6,7 @@ import { ArchivedAgentError } from '../../../core/llm/complete-agent-chat.js';
 import type { CompleteChat } from '../../../core/llm/complete-chat.js';
 import { InvalidChatRequestError } from '../../../core/llm/complete-chat.js';
 import {
+  LlmConversationArchivedError,
   LlmConversationBusyError,
   LlmConversationNotFoundError,
   LlmRunResumeConflictError,
@@ -18,7 +19,7 @@ import type { StreamAgentTurn } from '../../../core/llm/stream-agent-turn.js';
 import type { HttpController } from '../http-controller.js';
 import { limitLlmRequests } from '../llm-admission.js';
 import { sendLlmStream } from '../llm-stream.js';
-import { httpError } from '../schemas/common.js';
+import { errorResponseSchema, httpError, tenantRouteErrorResponses } from '../schemas/common.js';
 import {
   agentChatBody,
   agentTurnBody,
@@ -29,6 +30,12 @@ import {
 } from '../schemas/llm.js';
 
 const CHAT_BODY_LIMIT = 30_000_000;
+const conversationParams = z.object({ id: z.uuid(), conversationId: z.uuid() });
+const conversationErrors = {
+  ...tenantRouteErrorResponses,
+  404: errorResponseSchema,
+  409: errorResponseSchema,
+};
 
 export class LlmController implements HttpController {
   constructor({
@@ -158,9 +165,16 @@ export class LlmController implements HttpController {
           operationId: 'listConversations',
           summary: 'List an agent’s saved LLM conversations',
           params: z.object({ id: z.uuid() }),
+          querystring: z.object({ includeArchived: z.enum(['true', 'false']).optional() }),
           response: {
             200: z.array(
-              z.object({ id: z.uuid(), title: z.string().nullable(), createdAt: z.iso.datetime() }),
+              z.object({
+                id: z.uuid(),
+                title: z.string().nullable(),
+                createdAt: z.iso.datetime(),
+                archived: z.boolean(),
+                status: z.enum(['idle', 'running', 'done', 'pending']),
+              }),
             ),
             401: z.object({ error: z.string() }),
             404: z.object({ error: z.string() }),
@@ -170,7 +184,11 @@ export class LlmController implements HttpController {
       async (request, reply) => {
         if (!request.tenantId) return reply.code(401).send(httpError.unauthorized);
         try {
-          return await this.readLlmConversations.list(request.tenantId, request.params.id);
+          return await this.readLlmConversations.list(
+            request.tenantId,
+            request.params.id,
+            request.query.includeArchived === 'true',
+          );
         } catch (error) {
           if (error instanceof AgentNotFoundError) return reply.code(404).send(httpError.notFound);
           throw error;
@@ -186,7 +204,7 @@ export class LlmController implements HttpController {
           tags: ['LLM'],
           operationId: 'getConversation',
           summary: 'Read an agent’s saved LLM conversation',
-          params: z.object({ id: z.uuid(), conversationId: z.uuid() }),
+          params: conversationParams,
           querystring: z.object({ before: z.uuid().optional() }),
           response: {
             200: z.array(
@@ -223,6 +241,47 @@ export class LlmController implements HttpController {
       },
     );
 
+    routes.patch(
+      '/v1/llm/agents/:id/conversations/:conversationId',
+      {
+        schema: {
+          security: [{ bearerAuth: [] }],
+          tags: ['LLM'],
+          operationId: 'updateConversation',
+          summary: 'Rename, archive, or restore an agent conversation',
+          params: conversationParams,
+          body: z
+            .strictObject({
+              title: z.string().trim().min(1).max(120).optional(),
+              archived: z.boolean().optional(),
+            })
+            .refine(
+              ({ title, archived }) => title !== undefined || archived !== undefined,
+              'Provide a title or archive state.',
+            ),
+          response: { 204: z.null(), ...conversationErrors },
+        },
+      },
+      async (request, reply) => {
+        if (!request.tenantId) return reply.code(401).send(httpError.unauthorized);
+        try {
+          await this.readLlmConversations.update(
+            request.tenantId,
+            request.params.id,
+            request.params.conversationId,
+            request.body,
+          );
+          return reply.code(204).send(null);
+        } catch (error) {
+          if (error instanceof AgentNotFoundError || error instanceof LlmConversationNotFoundError)
+            return reply.code(404).send(httpError.notFound);
+          if (error instanceof LlmConversationBusyError)
+            return reply.code(409).send({ error: error.message });
+          throw error;
+        }
+      },
+    );
+
     routes.delete(
       '/v1/llm/agents/:id/conversations/:conversationId',
       {
@@ -231,11 +290,10 @@ export class LlmController implements HttpController {
           tags: ['LLM'],
           operationId: 'deleteConversation',
           summary: 'Delete an agent conversation and its saved turns',
-          params: z.object({ id: z.uuid(), conversationId: z.uuid() }),
+          params: conversationParams,
           response: {
             204: z.null(),
-            401: z.object({ error: z.string() }),
-            404: z.object({ error: z.string() }),
+            ...conversationErrors,
           },
         },
       },
@@ -255,6 +313,8 @@ export class LlmController implements HttpController {
           ) {
             return reply.code(404).send(httpError.notFound);
           }
+          if (error instanceof LlmConversationBusyError)
+            return reply.code(409).send({ error: error.message });
           throw error;
         }
       },
@@ -308,6 +368,7 @@ export class LlmController implements HttpController {
           }
           if (
             error instanceof LlmConversationBusyError ||
+            error instanceof LlmConversationArchivedError ||
             error instanceof LlmRunResumeConflictError
           ) {
             return reply.code(409).send({ error: error.message });

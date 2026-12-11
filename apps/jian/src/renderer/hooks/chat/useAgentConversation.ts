@@ -1,5 +1,6 @@
 import { skipToken, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useState } from 'react';
+import { useReducedMotion } from 'motion/react';
+import { useEffect, useRef, useState } from 'react';
 import {
   addAttachments,
   attachmentContent,
@@ -9,7 +10,7 @@ import {
 import { availableEfforts, type Effort } from '../../lib/chat/effort';
 import { type ConversationMessage, textMessages } from '../../lib/chat/messages';
 import { type ConversationModel, conversationModelsQuery } from '../../queries/chat-models';
-import { conversationMessagesQuery } from '../../queries/conversations';
+import { conversationMessagesQuery, conversationsQuery } from '../../queries/conversations';
 import { gatewayKey } from '../../queries/gateway';
 import {
   type ChatModelChoice,
@@ -18,7 +19,14 @@ import {
 } from '../../stores/chatModelStore';
 import { useIsTurnActive } from '../../stores/turnActivityStore';
 import { type LiveTurn, updateLiveTurn } from './liveTurn';
+import { createReplyWriter } from './replyWriter';
 import { useConversationTurn } from './useConversationTurn';
+
+interface TurnView {
+  turn: LiveTurn;
+  visible: string;
+  streaming: boolean;
+}
 
 export function useAgentConversation(
   gatewayId: string,
@@ -28,12 +36,21 @@ export function useAgentConversation(
 ) {
   const client = useQueryClient();
   const history = useQuery(conversationMessagesQuery(gatewayId, agentId, conversationId));
+  const { data: conversations } = useQuery({
+    ...conversationsQuery(gatewayId, agentId),
+    enabled: conversationId !== null,
+  });
+  const archived =
+    conversations?.some(({ id, archived }) => id === conversationId && archived) ?? false;
   const active = useIsTurnActive(gatewayId, agentId, conversationId);
   const { send, cancel } = useConversationTurn();
   const [draft, setDraft] = useState('');
   const [files, setFiles] = useState<DraftAttachment[]>([]);
   const [notice, setNotice] = useState<string>();
-  const [live, setLive] = useState<LiveTurn | null>(null);
+  const [live, setLive] = useState<TurnView | null>(null);
+  const reducedMotion = useReducedMotion() ?? false;
+  const stopWriting = useRef<(() => void) | undefined>(undefined);
+  useEffect(() => () => stopWriting.current?.(), []);
   const modelQuery = useQuery(conversationModelsQuery(client, gatewayId));
   const models = modelQuery.data ?? [];
   const key = JSON.stringify([gatewayId, agentId]);
@@ -79,29 +96,45 @@ export function useAgentConversation(
       text,
       model,
       files,
+      submittedDraft,
       reasoningEffort,
       fast,
     }: {
       text: string;
       model: ConversationModel;
       files: DraftAttachment[];
+      submittedDraft: string;
       reasoningEffort?: Effort;
       fast: boolean;
     }) => {
-      const content = await attachmentContent(text, files);
-      const userMessage: ConversationMessage = {
-        id: 'live-prompt',
-        role: 'user',
-        text,
-        files: files.map(({ file }) => file.name),
-      };
-      setLive({
-        messages: [...textMessages(history.data), userMessage],
-        answer: '',
-        delegationCalls: new Set(),
-      });
       let openedId: string | undefined;
+      let writer: ReturnType<typeof createReplyWriter> | undefined;
+      let finishWriting: (() => Promise<void>) | undefined;
       try {
+        const content = await attachmentContent(text, files);
+        const userMessage: ConversationMessage = {
+          id: 'live-prompt',
+          role: 'user',
+          text,
+          files: files.map(({ file }) => file.name),
+        };
+        let current: LiveTurn = {
+          messages: [...textMessages(history.data), userMessage],
+          answer: '',
+          tools: new Map(),
+        };
+        let streaming = true;
+        const publish = () => setLive({ turn: current, visible: writer?.visible ?? '', streaming });
+        const reply = createReplyWriter(publish, reducedMotion);
+        writer = reply;
+        stopWriting.current = reply.stop;
+        finishWriting = () => {
+          streaming = false;
+          current = { ...current, reconnecting: false, tools: new Map() };
+          publish();
+          return reply.finish();
+        };
+        publish();
         return await send(
           gatewayId,
           agentId,
@@ -119,49 +152,89 @@ export function useAgentConversation(
             if (event.type === 'usage' && openedId && event.usage.contextInputTokens != null) {
               client.setQueryData(contextKey(openedId, model.key), event.usage.contextInputTokens);
             }
-            setLive((current) => (current ? updateLiveTurn(current, event) : null));
+            current = updateLiveTurn(current, event);
+            reply.update(current.answer);
+            publish();
+          },
+          () => {
+            current = { ...current, reconnecting: true };
+            publish();
           },
         );
       } catch (error) {
+        // The conversation event confirms the gateway has accepted the prompt.
+        if (!openedId) setDraft((current) => current || submittedDraft);
         if (!(error instanceof Error && error.name === 'AbortError')) throw error;
         return openedId;
       } finally {
-        if (conversationId) await history.refetch({ cancelRefetch: false });
-        setLive(null);
+        await Promise.all([
+          finishWriting?.(),
+          conversationId
+            ? history.refetch({ cancelRefetch: false })
+            : openedId
+              ? client
+                  .fetchQuery(conversationMessagesQuery(gatewayId, agentId, openedId))
+                  .catch(() => {})
+              : undefined,
+        ]);
+        writer?.stop();
+        stopWriting.current = undefined;
       }
     },
+    onSuccess: (id, { files: sentFiles }) => {
+      setFiles((current) => current.filter((file) => !sentFiles.includes(file)));
+      setNotice(undefined);
+      if (id && !conversationId) onOpenConversation(id);
+      setLive(null);
+    },
+    onError: () => setLive(null),
   });
+
+  const toolStatus = live?.streaming ? [...live.turn.tools.values()].at(-1) : undefined;
+  const reconnecting = live?.turn.reconnecting === true;
+  const talking =
+    !reconnecting &&
+    !toolStatus &&
+    Boolean(live?.turn.answer && (live.turn.responding || !live.streaming));
 
   return {
     history,
     messages: live
       ? [
-          ...live.messages,
-          ...(live.answer
-            ? [{ id: 'live-answer', role: 'assistant' as const, text: live.answer }]
+          ...live.turn.messages,
+          ...(live.visible
+            ? [
+                {
+                  id: 'live-answer',
+                  role: 'assistant' as const,
+                  text: live.visible,
+                  writing: !reducedMotion,
+                },
+              ]
             : []),
         ]
       : textMessages(history.data),
     loading: conversationId !== null && history.isPending,
     canSend:
       Boolean(model) &&
+      !archived &&
       !unsupportedFiles &&
       (conversationId === null || history.data !== undefined) &&
       (!active || live !== null),
     working: turn.isPending,
-    canStop: live !== null && turn.isPending,
+    canStop: live?.streaming === true,
     status: turn.isPending
-      ? live?.delegationCalls.size
-        ? 'Analyzing in parallel…'
-        : live?.answer
-          ? ''
-          : 'Thinking…'
-      : !model && !modelQuery.isError && !modelQuery.isPending
-        ? models.length
-          ? 'Choose a model to send your message.'
-          : 'Connect a model provider to send messages.'
-        : '',
-    talking: Boolean(live?.answer),
+      ? reconnecting
+        ? 'Reconnecting…'
+        : (toolStatus ?? (talking || live?.streaming === false ? '' : 'Thinking…'))
+      : archived
+        ? 'Restore this conversation to send messages.'
+        : !model && !modelQuery.isError && !modelQuery.isPending
+          ? models.length
+            ? 'Choose a model to send your message.'
+            : 'Connect a model provider to send messages.'
+          : '',
+    talking,
     error: turn.error ?? modelQuery.error,
     retryModels: modelQuery.isError ? () => void modelQuery.refetch() : undefined,
     draft,
@@ -180,19 +253,11 @@ export function useAgentConversation(
     },
     cancel,
     submit(text: string) {
-      if (!model || unsupportedFiles || turn.isPending || (!text && files.length === 0)) return;
+      if (!model || archived || unsupportedFiles || turn.isPending || (!text && files.length === 0))
+        return;
       saveOptions({ reasoningEffort, fast });
-      turn.mutate(
-        { text, model, files, reasoningEffort, fast },
-        {
-          onSuccess: (id) => {
-            setDraft((current) => (current.trim() === text ? '' : current));
-            setFiles((current) => current.filter((file) => !files.includes(file)));
-            setNotice(undefined);
-            if (id && !conversationId) onOpenConversation(id);
-          },
-        },
-      );
+      setDraft('');
+      turn.mutate({ text, model, files, submittedDraft: draft, reasoningEffort, fast });
     },
   };
 }

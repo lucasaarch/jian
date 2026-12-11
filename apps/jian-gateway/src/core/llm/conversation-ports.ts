@@ -5,6 +5,13 @@ export interface LlmConversationSummary {
   id: string;
   title: string | null;
   createdAt: string;
+  archived: boolean;
+  status: 'idle' | 'running' | 'done' | 'pending';
+}
+
+export interface LlmConversationChanges {
+  title?: string;
+  archived?: boolean;
 }
 
 export interface LlmConversationMessage {
@@ -83,7 +90,17 @@ export interface LlmConversationRepository {
     status?: 'failed' | 'interrupted',
     partialUsage?: ChatUsage,
   ): Promise<void>;
-  list(tenantId: string, agentId: string): Promise<LlmConversationSummary[]>;
+  list(
+    tenantId: string,
+    agentId: string,
+    includeArchived?: boolean,
+  ): Promise<LlmConversationSummary[]>;
+  update(
+    tenantId: string,
+    agentId: string,
+    conversationId: string,
+    changes: LlmConversationChanges,
+  ): Promise<boolean>;
   read(
     tenantId: string,
     agentId: string,
@@ -105,6 +122,13 @@ export class LlmConversationBusyError extends Error {
   constructor() {
     super('This conversation already has a running turn.');
     this.name = 'LlmConversationBusyError';
+  }
+}
+
+export class LlmConversationArchivedError extends Error {
+  constructor() {
+    super('Restore this conversation before sending a message.');
+    this.name = 'LlmConversationArchivedError';
   }
 }
 

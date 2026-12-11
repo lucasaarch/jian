@@ -48,6 +48,7 @@ export async function* readLlmStream(request: StreamRequest): AsyncGenerator<Llm
 export async function* readResumableLlmStream(
   request: StreamRequest,
   signal?: AbortSignal,
+  onReconnect?: () => void,
 ): AsyncGenerator<LlmStreamEvent> {
   try {
     signal?.throwIfAborted();
@@ -58,6 +59,7 @@ export async function* readResumableLlmStream(
     if (!canReconnect(error)) throw error;
   }
 
+  onReconnect?.();
   try {
     yield* readLlmStream(() => reconnect(request, signal));
   } catch (error) {

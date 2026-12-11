@@ -1,5 +1,7 @@
+import type { UpdateConversationData } from '@jian/protocol';
 import { mutationOptions, type QueryClient, queryOptions, skipToken } from '@tanstack/react-query';
 import { llmApi } from '../api/llm';
+import { clearConversationPins } from '../stores/conversationPinsStore';
 import { useWorkspaceStore } from '../stores/workspaceStore';
 import { diskBackedQuery } from './disk-cache';
 import { gatewayKey } from './gateway';
@@ -61,6 +63,19 @@ export function deleteConversationMutation(gatewayId: string) {
   });
 }
 
+export function updateConversationMutation(
+  gatewayId: string,
+  agentId: string,
+  conversationId: string,
+) {
+  return mutationOptions({
+    mutationFn: (changes: UpdateConversationData['body']) =>
+      llmApi.updateConversation(gatewayId, agentId, conversationId, changes),
+    onSuccess: (_, _changes, _onMutate, { client }) =>
+      client.invalidateQueries({ queryKey: conversationKeys.list(gatewayId, agentId) }),
+  });
+}
+
 export function removeConversation(
   client: QueryClient,
   gatewayId: string,
@@ -68,10 +83,12 @@ export function removeConversation(
   conversationId: string,
 ) {
   useWorkspaceStore.getState().clearDeletedConversation(gatewayId, agentId, conversationId);
+  clearConversationPins(gatewayId, agentId, conversationId);
   client.removeQueries({ queryKey: conversationKeys.messages(gatewayId, agentId, conversationId) });
 }
 
 export function removeAgentConversations(client: QueryClient, gatewayId: string, agentId: string) {
+  clearConversationPins(gatewayId, agentId);
   client.removeQueries({ queryKey: conversationKeys.agent(gatewayId, agentId) });
 }
 

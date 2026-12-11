@@ -41,9 +41,14 @@ test('reuses the same request after a dropped stream and waits for the current t
     input: {},
   } as const;
   const responses = [
-    reply(conversation, { type: 'text-delta', text: 'Half' }, delegate),
+    reply(conversation, { type: 'text-delta', text: 'Complete' }, delegate),
     Response.json({ error: 'This conversation already has a running turn.' }, { status: 409 }),
-    reply(conversation, { type: 'text-delta', text: 'Complete answer' }, finish),
+    reply(
+      conversation,
+      { type: 'text-delta', text: 'Com' },
+      { type: 'text-delta', text: 'plete answer' },
+      finish,
+    ),
   ];
   mock.method(globalThis, 'fetch', async (request: Request) => {
     assert.equal(request.method, 'POST');
@@ -53,13 +58,26 @@ test('reuses the same request after a dropped stream and waits for the current t
     return response;
   });
 
-  const received = await collect(llmApi.streamConversation('local', agentId, turn));
+  const received: LlmStreamEvent[] = [];
+  const answers: string[] = [];
+  const prompt = { id: 'live-prompt', role: 'user', text: 'Write a short poem.' } as const;
+  let live: LiveTurn = { messages: [prompt], answer: '', tools: new Map() };
+  let reconnectStatus: string | undefined;
+  for await (const event of llmApi.streamConversation('local', agentId, turn, undefined, () => {
+    reconnectStatus = live.tools.get(delegate.toolCallId);
+    live = { ...live, reconnecting: true };
+  })) {
+    received.push(event);
+    live = updateLiveTurn(live, event);
+    answers.push(live.answer);
+  }
   assert.deepEqual(received, [
     conversation,
-    { type: 'text-delta', text: 'Half' },
+    { type: 'text-delta', text: 'Complete' },
     delegate,
     conversation,
-    { type: 'text-delta', text: 'Complete answer' },
+    { type: 'text-delta', text: 'Com' },
+    { type: 'text-delta', text: 'plete answer' },
     finish,
   ]);
   assert.equal(sent.length, 3);
@@ -69,13 +87,18 @@ test('reuses the same request after a dropped stream and waits for the current t
   const { requestId, ...body } = JSON.parse(firstRequest);
   assert.match(requestId, /^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/);
   assert.deepEqual(body, turn);
-  const prompt = { id: 'live-prompt', role: 'user', text: 'Write a short poem.' } as const;
-  const initial: LiveTurn = { messages: [prompt], answer: '', delegationCalls: new Set() };
-  assert.deepEqual(received.reduce(updateLiveTurn, initial), {
-    messages: [prompt],
-    answer: 'Complete answer',
-    delegationCalls: new Set(),
-  });
+  assert.equal(reconnectStatus, 'Waiting for parallel analyses…');
+  assert.deepEqual(answers, [
+    '',
+    'Complete',
+    'Complete',
+    'Complete',
+    'Complete',
+    'Complete answer',
+    'Complete answer',
+  ]);
+  assert.equal(live.reconnecting, false);
+  assert.equal(live.tools.size, 0);
 });
 
 test('reconnects when Electron cannot reach the gateway before receiving any events', async ({

@@ -1,5 +1,5 @@
 import type { ReadAgentsUseCase } from '../agents/read-agents.js';
-import type { LlmConversationRepository } from './conversation-ports.js';
+import type { LlmConversationChanges, LlmConversationRepository } from './conversation-ports.js';
 import { LlmConversationNotFoundError } from './conversation-ports.js';
 
 export class ReadLlmConversations {
@@ -17,9 +17,20 @@ export class ReadLlmConversations {
   private readonly readAgents: ReadAgentsUseCase;
   private readonly conversationRepository: LlmConversationRepository;
 
-  async list(tenantId: string, agentId: string) {
+  async list(tenantId: string, agentId: string, includeArchived?: boolean) {
     await this.readAgents.find(tenantId, agentId);
-    return this.conversationRepository.list(tenantId, agentId);
+    return this.conversationRepository.list(tenantId, agentId, includeArchived);
+  }
+
+  async update(
+    tenantId: string,
+    agentId: string,
+    conversationId: string,
+    changes: LlmConversationChanges,
+  ) {
+    await this.readAgents.find(tenantId, agentId);
+    if (!(await this.conversationRepository.update(tenantId, agentId, conversationId, changes)))
+      throw new LlmConversationNotFoundError();
   }
 
   async read(tenantId: string, agentId: string, conversationId: string, before?: string) {

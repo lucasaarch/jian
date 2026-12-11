@@ -837,7 +837,9 @@ export type ListConversationsData = {
     path: {
         id: string;
     };
-    query?: never;
+    query?: {
+        includeArchived?: 'true' | 'false';
+    };
     url: '/v1/llm/agents/{id}/conversations';
 };
 
@@ -866,6 +868,8 @@ export type ListConversationsResponses = {
         id: string;
         title: string | null;
         createdAt: string;
+        archived: boolean;
+        status: 'idle' | 'running' | 'done' | 'pending';
     }>;
 };
 
@@ -885,6 +889,12 @@ export type DeleteConversationErrors = {
     /**
      * Default Response
      */
+    400: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
     401: {
         error: string;
     };
@@ -892,6 +902,12 @@ export type DeleteConversationErrors = {
      * Default Response
      */
     404: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    409: {
         error: string;
     };
 };
@@ -949,6 +965,57 @@ export type GetConversationResponses = {
 };
 
 export type GetConversationResponse = GetConversationResponses[keyof GetConversationResponses];
+
+export type UpdateConversationData = {
+    body: {
+        title?: string;
+        archived?: boolean;
+    };
+    path: {
+        id: string;
+        conversationId: string;
+    };
+    query?: never;
+    url: '/v1/llm/agents/{id}/conversations/{conversationId}';
+};
+
+export type UpdateConversationErrors = {
+    /**
+     * Default Response
+     */
+    400: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    401: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    404: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    409: {
+        error: string;
+    };
+};
+
+export type UpdateConversationError = UpdateConversationErrors[keyof UpdateConversationErrors];
+
+export type UpdateConversationResponses = {
+    /**
+     * Default Response
+     */
+    204: void;
+};
+
+export type UpdateConversationResponse = UpdateConversationResponses[keyof UpdateConversationResponses];
 
 export type StreamConversationData = {
     body: {
@@ -1528,9 +1595,9 @@ export type ApplyLocalImportResponse = ApplyLocalImportResponses[keyof ApplyLoca
 export type ConnectLocalMcpServerData = {
     body: {
         name: string;
+        tools?: Array<string>;
         url: string;
         bearerToken?: string;
-        tools?: Array<string>;
     };
     path?: never;
     query?: never;

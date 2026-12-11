@@ -26,11 +26,14 @@ export { RAIL } from '../../lib/window/shell-layout';
 export function Shell({
   entering = false,
   closing = false,
+  contentVeil = true,
   children,
 }: {
   /** Animate the sidebar when the app opens around a newly created agent. */
   entering?: boolean;
   closing?: boolean;
+  /** Some pages draw their own veil behind pinned content. */
+  contentVeil?: boolean;
   children: ReactNode;
 }) {
   const {
@@ -158,6 +161,7 @@ export function Shell({
             insetStart={contentStart}
             insetEnd={contentEnd}
             transition={railTransition}
+            veil={contentVeil}
           >
             {children}
           </ShellColumn>

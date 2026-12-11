@@ -2,8 +2,16 @@ import type { LucideIcon } from 'lucide-react';
 import type { MouseEventHandler, ReactNode } from 'react';
 
 const itemClass =
-  'flex min-h-10 w-full min-w-0 items-center gap-2.5 rounded-xl px-2.5 py-1.5 text-left text-sm text-muted transition-colors hover:text-ink focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent aria-[current=page]:text-ink';
-const backgroundClass = 'hover:bg-glass-hover aria-[current=page]:bg-glass-press';
+  'flex w-full min-w-0 items-center text-left text-muted transition-colors hover:text-ink focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent aria-[current=page]:text-ink';
+const itemSizes = {
+  default: 'min-h-10 gap-2.5 rounded-xl px-2.5 py-1.5 text-sm',
+  compact: 'min-h-7 gap-2 rounded-lg px-2 py-0.5 text-[13px]',
+};
+const itemBackgrounds = {
+  default: 'hover:bg-glass-hover aria-[current=page]:bg-glass-press',
+  compact:
+    'bg-glass-hover hover:bg-glass-press aria-[current=page]:bg-glass-press aria-[current=page]:font-medium',
+};
 
 /** A shared sidebar row for a page button or an external link. */
 export function SidebarItem({
@@ -12,6 +20,7 @@ export function SidebarItem({
   iconPosition = 'start',
   current = false,
   withBackground = true,
+  compact = false,
   onClick,
   onDoubleClick,
   href,
@@ -19,6 +28,9 @@ export function SidebarItem({
   rel,
   className = '',
   title,
+  'aria-expanded': expanded,
+  'aria-controls': controls,
+  'aria-description': description,
 }: {
   children: ReactNode;
   icon?: LucideIcon;
@@ -26,6 +38,7 @@ export function SidebarItem({
   current?: boolean;
   /** A row with multiple controls can own the background for the whole group. */
   withBackground?: boolean;
+  compact?: boolean;
   onClick?: MouseEventHandler<HTMLButtonElement>;
   onDoubleClick?: MouseEventHandler<HTMLButtonElement>;
   href?: string;
@@ -33,6 +46,9 @@ export function SidebarItem({
   rel?: string;
   className?: string;
   title?: string;
+  'aria-expanded'?: boolean;
+  'aria-controls'?: string;
+  'aria-description'?: string;
 }) {
   const icon = Icon ? (
     <Icon size={16} strokeWidth={1.75} aria-hidden="true" className="shrink-0" />
@@ -49,7 +65,8 @@ export function SidebarItem({
         {children}
       </>
     );
-  const classes = `${itemClass} ${withBackground ? backgroundClass : ''} ${className}`;
+  const size = compact ? 'compact' : 'default';
+  const classes = `${itemClass} ${itemSizes[size]} ${withBackground ? itemBackgrounds[size] : ''} ${className}`;
 
   return href ? (
     <a href={href} target={target} rel={rel} title={title} className={classes}>
@@ -59,6 +76,9 @@ export function SidebarItem({
     <button
       type="button"
       aria-current={current ? 'page' : undefined}
+      aria-expanded={expanded}
+      aria-controls={controls}
+      aria-description={description}
       onClick={onClick}
       onDoubleClick={onDoubleClick}
       title={title}

@@ -92,6 +92,8 @@ export async function proxyGatewayRequest(
     } else if (upstream.ok && request.method === 'DELETE') {
       const groups = deletedGatewayCacheGroups(path);
       if (groups) await cache?.removeGroups(id, groups).catch(() => {});
+    } else if (upstream.ok && request.method === 'PATCH' && group === 'conversations') {
+      await cache?.removeGroups(id, ['conversations']).catch(() => {});
     } else if (upstream.status === 404 && request.method === 'GET' && cacheKey) {
       await cache?.remove(cacheKey).catch(() => {});
     }

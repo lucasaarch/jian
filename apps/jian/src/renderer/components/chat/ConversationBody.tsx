@@ -9,6 +9,7 @@ import { Button } from '../ui/Button';
 
 export function ConversationBody({
   agent,
+  inConversation,
   loading,
   messages,
   historyError,
@@ -18,6 +19,7 @@ export function ConversationBody({
   setContent,
 }: {
   agent: Pick<GetAgentResponse, 'name' | 'avatar' | 'role'>;
+  inConversation: boolean;
   loading: boolean;
   messages: ConversationMessage[];
   historyError: Error | null;
@@ -28,10 +30,17 @@ export function ConversationBody({
 }) {
   const still = useReducedMotion();
   const roleName = agentRoles.find(({ id }) => id === agent.role)?.name;
-  const empty = messages.length === 0;
+  const historyProblem = historyError ? (
+    <div role="alert" className="grid justify-items-center gap-3">
+      <p className="text-sm text-bad">{historyError.message}</p>
+      <Button type="button" size="sm" onClick={onRetry}>
+        Try again
+      </Button>
+    </div>
+  ) : null;
   return loading ? (
     <ConversationSkeleton />
-  ) : empty ? (
+  ) : !inConversation ? (
     <div className="grid min-h-0 flex-1 place-items-center overflow-y-auto overscroll-none px-5 py-6">
       <section
         aria-label="Agent introduction"
@@ -41,14 +50,7 @@ export function ConversationBody({
         {roleName ? (
           <p className="max-w-md text-sm leading-relaxed text-muted select-none">{roleName}</p>
         ) : null}
-        {historyError ? (
-          <div role="alert" className="grid justify-items-center gap-3">
-            <p className="text-sm text-bad">{historyError.message}</p>
-            <Button type="button" size="sm" onClick={onRetry}>
-              Try again
-            </Button>
-          </div>
-        ) : null}
+        {historyProblem}
       </section>
     </div>
   ) : (
@@ -61,10 +63,13 @@ export function ConversationBody({
     >
       <div
         ref={setContent}
-        className="mx-auto flex min-h-full w-full max-w-3xl flex-col justify-end px-5 pt-9"
+        className="mx-auto flex min-h-full w-full max-w-3xl flex-col justify-end px-5 pt-[calc(var(--toolbar)+6rem)]"
       >
+        {messages.length === 0 && historyProblem ? (
+          <div className="m-auto py-6">{historyProblem}</div>
+        ) : null}
         <div role="log" aria-label="Conversation" className="grid grid-cols-1 gap-5">
-          {messages.map(({ id, role, text, files }) => (
+          {messages.map(({ id, role, text, files, writing }) => (
             <div
               key={id}
               className={`min-w-0 text-[15px] leading-relaxed whitespace-pre-wrap wrap-anywhere ${role === 'user' ? 'max-w-[85%] justify-self-end rounded-3xl bg-glass-press px-4 py-2' : ''}`}
@@ -83,14 +88,26 @@ export function ConversationBody({
                   ))}
                 </ul>
               ) : null}
-              {text ? <p>{text}</p> : null}
+              {text ? <p>{writing ? <WritingWords text={text} /> : text}</p> : null}
             </div>
           ))}
         </div>
-        <div aria-hidden="true" className="h-11 shrink-0" />
+        <div aria-hidden="true" className="h-(--composer-gap) shrink-0" />
         <div aria-hidden="true" className="shrink-0" style={{ height: footerHeight }} />
       </div>
     </motion.div>
+  );
+}
+
+function WritingWords({ text }: { text: string }) {
+  return Array.from(text.matchAll(/\S+|\s+/g), ({ 0: part, index }) =>
+    /^\s/.test(part) ? (
+      part
+    ) : (
+      <span key={index} className="chat-word-in">
+        {part}
+      </span>
+    ),
   );
 }
 
@@ -104,7 +121,7 @@ function ConversationSkeleton() {
     >
       <span className="sr-only">Loading messages…</span>
       <div
-        className="mx-auto flex min-h-full w-full max-w-3xl flex-col justify-end gap-6 px-5 pt-9 pb-8 motion-safe:animate-pulse"
+        className="mx-auto flex min-h-full w-full max-w-3xl flex-col justify-end gap-6 px-5 pt-[calc(var(--toolbar)+6rem)] pb-8 motion-safe:animate-pulse"
         aria-hidden="true"
       >
         <div className="ml-auto h-12 w-2/3 max-w-md rounded-2xl bg-glass-press" />
