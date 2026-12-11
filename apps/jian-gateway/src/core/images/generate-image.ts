@@ -1,26 +1,20 @@
+import type {
+  GeneratedMedia,
+  GeneratedMediaStore,
+  MediaTurnScope,
+} from '../media/generated-media.js';
 import type { Logger } from '../ports/index.js';
 import type { RuntimeTool } from '../runtime/runtime-tools.js';
 import type { GatewayDefaults } from '../settings/gateway-defaults.js';
 import type { ImageGenerationSelection, ImageModel, ImageProvider } from './image-models.js';
 
-export interface ImageTurnScope {
-  tenantId: string;
-  agentId: string;
-  conversationId: string;
-  runId: string;
-}
+export type ImageTurnScope = MediaTurnScope;
 
 export const generatedImageTypes = ['image/png', 'image/jpeg', 'image/webp'] as const;
 
-export interface GeneratedImage {
-  bytes: Uint8Array;
-  mimeType: (typeof generatedImageTypes)[number];
-}
-
-export interface GeneratedImageStore {
-  save(scope: ImageTurnScope, image: GeneratedImage): Promise<string>;
-  read(tenantId: string, id: string): Promise<GeneratedImage | undefined>;
-}
+type ImageMime = (typeof generatedImageTypes)[number];
+export type GeneratedImage = GeneratedMedia<ImageMime>;
+export type GeneratedImageStore = GeneratedMediaStore<ImageMime>;
 
 export interface ImageGenerationGateway {
   listImageModels(

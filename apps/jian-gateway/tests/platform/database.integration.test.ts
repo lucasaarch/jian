@@ -19,6 +19,7 @@ import { tenants, tenantTokens } from '../../src/platform/database/schema.js';
 import { JianLogger } from '../../src/platform/logging/jian-logger.js';
 import { JianTenantTokenCodec } from '../../src/platform/tenancy/jian-tenant-token-codec.js';
 
+import { expectConversationAudio } from './http/audio.js';
 import { expectGatewayCatalog } from './http/gateway-catalog.js';
 import { expectGatewayEvents } from './http/gateway-events.js';
 import { expectImageGeneration } from './http/image-generation.js';
@@ -276,6 +277,7 @@ describe('PostgreSQL integration', () => {
       await expectLlmRuntime(database, { ...config, PORT: await reservePort() });
       await expectWebSearch(database, { ...config, PORT: await reservePort() });
       await expectImageGeneration(database, { ...config, PORT: await reservePort() });
+      await expectConversationAudio(database, { ...config, PORT: await reservePort() });
       await expectGatewayEvents(database, { ...config, PORT: await reservePort() });
       await expectGatewayCatalog(database, { ...config, PORT: await reservePort() });
     } finally {

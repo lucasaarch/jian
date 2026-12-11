@@ -1,6 +1,7 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
 import { expect, fireEvent, fn, screen, waitFor, within } from 'storybook/test';
 import type { WorkspaceGateway } from '../../hooks/workspace/useWorkspaceAgents';
+import { useTurnActivityStore } from '../../stores/turnActivityStore';
 import { useWorkspaceStore } from '../../stores/workspaceStore';
 import { AgentList } from './AgentList';
 
@@ -94,6 +95,56 @@ const meta = {
 export default meta;
 
 type Story = StoryObj<typeof meta>;
+
+export const ConcurrentAgentActivity: Story = {
+  beforeEach: () => {
+    const fetch = window.fetch;
+    const { active } = useTurnActivityStore.getState();
+    window.fetch = (input, options) => {
+      const request = input instanceof Request ? input : new Request(input, options);
+      if (
+        new URL(request.url).pathname !== '/gateways/cloud/v1/llm/agents/shared-id/conversations'
+      ) {
+        return fetch(input, options);
+      }
+      return Promise.resolve(
+        Response.json([
+          {
+            id: 'server-thread',
+            title: 'Planning',
+            status: 'running',
+            createdAt: new Date().toISOString(),
+          },
+        ]),
+      );
+    };
+    return () => {
+      useTurnActivityStore.setState({ active });
+      window.fetch = fetch;
+    };
+  },
+  play: async ({ canvas }) => {
+    const cloud = within(canvas.getByRole('region', { name: 'Jian Cloud' }));
+    const local = within(canvas.getByRole('region', { name: 'This device' }));
+    const card = cloud.getByRole('button', { name: /^Atlas/ });
+    await expect(await cloud.findByText('Working…')).toBeVisible();
+    const height = card.getBoundingClientRect().height;
+    const { begin, attachConversation, end } = useTurnActivityStore.getState();
+    begin('cloud', 'shared-id', 'server-thread', () => {});
+    const other = begin('cloud', 'shared-id', null, () => {});
+    if (!other) throw new Error('Could not start a second conversation');
+    begin('local', 'shared-id', 'server-thread', () => {});
+
+    await expect(await cloud.findByText('2 threads running')).toBeVisible();
+    await expect(await local.findByText('Working…')).toBeVisible();
+    await expect(card.getBoundingClientRect().height).toBe(height);
+
+    attachConversation(other, 'new-thread');
+    await expect(cloud.getByText('2 threads running')).toBeVisible();
+    end(other);
+    await expect(await cloud.findByText('Working…')).toBeVisible();
+  },
+};
 
 export const MultipleGateways: Story = {
   play: async ({ args, canvas, userEvent }) => {
@@ -360,6 +411,7 @@ export const ManageConversations: Story = {
   beforeEach: () => {
     const fetch = window.fetch;
     const path = '/gateways/local/v1/llm/agents/shared-id/conversations';
+    let deleteFailed = false;
     let threads = [
       { id: 'notes', title: 'Project notes', status: 'done' },
       { id: 'running', title: 'Weekly report', status: 'running' },
@@ -384,6 +436,10 @@ export const ManageConversations: Story = {
         if ('pinned' in changes) return Response.json({ error: 'Not found' }, { status: 404 });
         threads = threads.map((thread) => (thread.id === id ? { ...thread, ...changes } : thread));
       } else if (request.method === 'DELETE') {
+        if (!deleteFailed) {
+          deleteFailed = true;
+          return Response.json({ error: 'Could not delete conversation' }, { status: 500 });
+        }
         threads = threads.filter((thread) => thread.id !== id);
       }
       return new Response(null, { status: 204 });
@@ -469,11 +525,28 @@ export const ManageConversations: Story = {
     await userEvent.hover(
       local.getByRole('button', { name: /^(?!Actions for |Pin |Unpin ).*Sprint notes/ }),
     );
-    fireEvent.click(actions());
-    await userEvent.click(await screen.findByRole('menuitem', { name: 'Delete…' }));
-    const deletion = within(await screen.findByRole('dialog', { name: 'Delete conversation?' }));
-    await userEvent.type(deletion.getByLabelText('Type the name to confirm'), 'Sprint notes');
-    await userEvent.click(deletion.getByRole('button', { name: 'Delete conversation' }));
+    const askToDelete = async () => {
+      fireEvent.click(actions());
+      await userEvent.click(await screen.findByRole('menuitem', { name: 'Delete…' }));
+      return within(await screen.findByRole('dialog', { name: 'Delete conversation?' }));
+    };
+    const confirmation = await askToDelete();
+    await expect(confirmation.queryByRole('textbox')).not.toBeInTheDocument();
+    await userEvent.click(confirmation.getByRole('button', { name: 'Cancel' }));
+    await waitFor(() =>
+      expect(
+        screen.queryByRole('dialog', { name: 'Delete conversation?' }),
+      ).not.toBeInTheDocument(),
+    );
+    await expect(actions()).toBeInTheDocument();
+
+    const deletion = await askToDelete();
+    const confirm = deletion.getByRole('button', { name: 'Delete conversation' });
+    await userEvent.click(confirm);
+    await expect(await deletion.findByRole('alert')).toHaveTextContent(
+      'Could not delete conversation',
+    );
+    await userEvent.click(confirm);
     await waitFor(() =>
       expect(
         local.queryByRole('button', { name: /^(?!Actions for |Pin |Unpin ).*Sprint notes/ }),

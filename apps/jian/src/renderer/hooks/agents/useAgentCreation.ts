@@ -3,6 +3,7 @@ import { useMutation, useQuery } from '@tanstack/react-query';
 import { useEffect, useEffectEvent, useRef, useState } from 'react';
 import type { GatewayConnection } from '../../../shared/desktop';
 import type { IdentityDraft } from '../../lib/agents/identity';
+import { capitalizeAgentName } from '../../lib/agents/name';
 import { agentRoles } from '../../lib/agents/roles';
 import { defaultBot, encodeBot } from '../../lib/bot/descriptor';
 import { createAgentMutation } from '../../queries/agents';
@@ -32,6 +33,7 @@ export function useAgentCreation({
   const providers = useQuery({ ...providersQuery(destination.id), enabled: available });
   const create = useMutation(createAgentMutation(destination.id));
   const busy = create.isPending || providerBusy;
+  const name = capitalizeAgentName(draft.name.trim());
 
   const onEscape = useEffectEvent((event: KeyboardEvent) => {
     if (event.key !== 'Escape' || event.defaultPrevented || busy || creating.current) return;
@@ -54,17 +56,17 @@ export function useAgentCreation({
     providers,
     busy,
     setProviderBusy,
-    canCreate: available && Boolean(draft.name.trim() && draft.roleId),
+    canCreate: available && Boolean(name && draft.roleId),
     selectGateway(gateway: GatewayConnection) {
       if (!busy && !creating.current) setDestination(gateway);
     },
     async submit() {
       const role = agentRoles.find(({ id }) => id === draft.roleId);
-      if (!available || !role || !draft.name.trim() || creating.current) return false;
+      if (!available || !role || !name || creating.current) return false;
       creating.current = true;
       try {
         const agent = await create.mutateAsync({
-          name: draft.name.trim(),
+          name,
           role: role.id,
           instructions: null,
           avatar: draft.avatar,

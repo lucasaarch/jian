@@ -10,7 +10,7 @@ export function WorkspaceScene({ bare, children }: { bare: boolean; children: Re
 
   return (
     <motion.div
-      className="absolute inset-0 flex flex-col"
+      className={`absolute inset-0 flex flex-col ${bare ? '' : 'wallpaper-glass'}`}
       style={{ zIndex: present ? 1 : 0 }}
       inert={!present}
       exit={{

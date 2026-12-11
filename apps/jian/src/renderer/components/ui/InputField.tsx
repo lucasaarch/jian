@@ -1,5 +1,5 @@
 import { type ComponentPropsWithRef, type ReactNode, useId } from 'react';
-import { fieldClassName } from './fieldStyle';
+import { fieldClassName, inputHeight } from './fieldStyle';
 
 export interface InputFieldProps extends Omit<ComponentPropsWithRef<'input'>, 'size'> {
   label: ReactNode;
@@ -23,7 +23,7 @@ export function InputField({ label, hint, error, className = '', ...props }: Inp
         id={id}
         aria-describedby={describedBy}
         aria-invalid={error ? true : props['aria-invalid']}
-        className={`h-9 ${fieldClassName} ${className}`.trim()}
+        className={`${inputHeight} ${fieldClassName} ${className}`.trim()}
       />
       {(hint || error) && (
         <small

@@ -2,6 +2,7 @@ import { AnimatePresence } from 'motion/react';
 import type { DesktopBridge } from '../shared/desktop';
 import { AppScreen } from './components/startup/AppScreen';
 import { StartupScreen } from './components/startup/StartupScreen';
+import { WallpaperSurface } from './components/ui/WallpaperSurface';
 import { WorkspaceShell } from './components/workspace/WorkspaceShell';
 import { useGatewayConnection } from './hooks/useGatewayConnection';
 import { useGatewaySync } from './hooks/useGatewaySync';
@@ -35,7 +36,7 @@ export function App({ bridge }: { bridge: DesktopBridge }) {
   const showMain = useStartupTransition(startupState, hasCachedCatalog);
 
   return (
-    <div className="relative flex h-dvh flex-col overflow-hidden bg-canvas text-ink">
+    <WallpaperSurface>
       <main className="relative min-h-0 flex-1">
         <AnimatePresence initial={false} mode="wait">
           {showMain ? (
@@ -49,6 +50,6 @@ export function App({ bridge }: { bridge: DesktopBridge }) {
           )}
         </AnimatePresence>
       </main>
-    </div>
+    </WallpaperSurface>
   );
 }

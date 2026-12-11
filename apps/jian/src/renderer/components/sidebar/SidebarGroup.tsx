@@ -1,7 +1,7 @@
 import { ChevronRight } from 'lucide-react';
 import { type ComponentProps, type ReactNode, useId } from 'react';
+import { Disclosure } from '../ui/Disclosure';
 import { ToolbarButton } from '../ui/ToolbarButton';
-import { SidebarDisclosure } from './SidebarDisclosure';
 
 /** A consistently spaced sidebar section, optionally collapsible. */
 export function SidebarGroup({
@@ -58,9 +58,9 @@ export function SidebarGroup({
         {action ? <ToolbarButton {...action} tooltip={action.tooltip ?? action.label} /> : null}
       </div>
       {collapsible ? (
-        <SidebarDisclosure id={contentId} open={open}>
+        <Disclosure id={contentId} open={open}>
           {content}
-        </SidebarDisclosure>
+        </Disclosure>
       ) : (
         content
       )}

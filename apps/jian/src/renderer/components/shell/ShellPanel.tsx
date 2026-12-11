@@ -29,7 +29,7 @@ export function ShellPanel({
   const position = drawerOffset === undefined ? 'relative' : 'absolute inset-y-0 z-20 shadow-glass';
   const alignment =
     name === 'Sidebar'
-      ? 'right-0 border-r border-glass-edge bg-canvas'
+      ? `right-0 border-r border-glass-edge bg-canvas ${drawerOffset === undefined ? '' : 'wallpaper-drawer'}`
       : `left-0 bg-surface ${full ? '' : 'border-l border-glass-edge'}`;
 
   return (
@@ -47,7 +47,10 @@ export function ShellPanel({
       className={`${position} h-full shrink-0 overflow-hidden`}
     >
       {/* The panel reveals its full-size content without squeezing it during the transition. */}
-      <div className={`absolute inset-y-0 flex flex-col ${alignment}`} style={{ width }}>
+      <div
+        className={`wallpaper-glass absolute inset-y-0 flex flex-col ${alignment}`}
+        style={{ width }}
+      >
         {children}
       </div>
       {handle}

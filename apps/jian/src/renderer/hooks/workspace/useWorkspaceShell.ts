@@ -1,5 +1,4 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { mac } from '../../lib/window/platform';
 import { workspacePlaceKey } from '../../lib/workspace/places';
 import type { ConversationIdentity } from '../../stores/conversationReadStore';
 import { useWorkspaceStore } from '../../stores/workspaceStore';
@@ -83,12 +82,21 @@ export function useWorkspaceShell(active: boolean) {
     },
     [openAgent],
   );
+  const activeAgent =
+    selected ??
+    gateways
+      .find(({ connection }) => connection.id === lastAgent?.gatewayId)
+      ?.agents.find(({ id }) => id === lastAgent?.agentId);
   const openConversation = useCallback(
     (id: string | null, fromNewChat = false) => {
       if (gatewayId && agentId) {
         carriedFromNewChat.current =
           id && fromNewChat ? { gatewayId, agentId, conversationId: id } : undefined;
-        go({ kind: 'agent', gatewayId, agentId, conversationId: id ?? undefined }, place);
+        go(
+          { kind: 'agent', gatewayId, agentId, conversationId: id ?? undefined },
+          place,
+          Boolean(id && fromNewChat),
+        );
       }
     },
     [gatewayId, agentId, go, place],
@@ -101,23 +109,6 @@ export function useWorkspaceShell(active: boolean) {
     });
   }, [active, openAgent]);
 
-  useEffect(() => {
-    if (!active) return;
-    function openSettings(event: KeyboardEvent) {
-      if (
-        (mac ? event.metaKey : event.ctrlKey) &&
-        !event.altKey &&
-        !event.shiftKey &&
-        event.key === ','
-      ) {
-        event.preventDefault();
-        go({ kind: 'settings', section: 'general' });
-      }
-    }
-    window.addEventListener('keydown', openSettings);
-    return () => window.removeEventListener('keydown', openSettings);
-  }, [active, go]);
-
   // Resolve the initial Agents route to the actual agent, so choosing it again keeps the same page.
   const resolvedPlace = selected
     ? {
@@ -127,6 +118,14 @@ export function useWorkspaceShell(active: boolean) {
         conversationId: conversationId ?? undefined,
       }
     : place;
+  const placeKey = workspacePlaceKey(resolvedPlace);
+  const [page, setPage] = useState({ place, placeKey, version: 0 });
+  let view = page.version;
+  if (page.place !== place || page.placeKey !== placeKey) {
+    // Saving the first turn gives the current page an address without replacing its view.
+    if (page.placeKey !== placeKey && navigation.continuedFrom !== page.place) view++;
+    setPage({ place, placeKey, version: view });
+  }
 
   return {
     navigation,
@@ -135,9 +134,11 @@ export function useWorkspaceShell(active: boolean) {
     composerFocus: conversationId === null ? composerFocus : 0,
     openConversation,
     openAgent,
+    newChat: activeAgent ? () => onNewChat(activeAgent) : undefined,
     writableGateways,
     agentsPending: restoring || gateways.some(({ pending }) => pending),
-    view: workspacePlaceKey(resolvedPlace),
+    view: placeKey,
+    pageView: String(view),
     agentList: {
       gateways,
       selected,

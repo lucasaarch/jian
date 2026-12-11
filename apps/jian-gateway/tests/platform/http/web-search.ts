@@ -236,11 +236,13 @@ export async function expectWebSearch(database: PostgresDatabase, config: JianGa
       webSearchProvider: 'brave',
       conversationModel,
       imageGenerationModel: null,
+      audioAccountId: null,
     });
     expect(await (await request(defaults, other.token)).json()).toEqual({
       webSearchProvider: null,
       conversationModel: null,
       imageGenerationModel: null,
+      audioAccountId: null,
     });
     expect(await (await turn({})).text()).toContain('Default conversation model was used.');
     expect(await (await turn()).text()).toContain('Brave guide');
@@ -250,6 +252,7 @@ export async function expectWebSearch(database: PostgresDatabase, config: JianGa
       webSearchProvider: null,
       conversationModel,
       imageGenerationModel: null,
+      audioAccountId: null,
     });
     expect(await (await turn()).text()).toContain('Tavily guide');
     expect(await (await request('/web-search/tavily', owner.token, 'DELETE')).json()).toEqual({

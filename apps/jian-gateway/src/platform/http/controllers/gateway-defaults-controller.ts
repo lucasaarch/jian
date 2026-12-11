@@ -20,6 +20,7 @@ const defaults = z.strictObject({
     })
     .nullable(),
   webSearchProvider: z.enum(webSearchProviders).nullable(),
+  audioAccountId: z.uuid().nullable(),
   imageGenerationModel: z
     .strictObject({
       provider: z.enum(imageProviders),

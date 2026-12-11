@@ -4,8 +4,8 @@ import { useId, useState } from 'react';
 import { conversationsQuery } from '../../queries/conversations';
 import { toggleConversationPin, useConversationPins } from '../../stores/conversationPinsStore';
 import { completionTime, useSeenCompletions } from '../../stores/conversationReadStore';
+import { Disclosure } from '../ui/Disclosure';
 import { ConversationRow } from './ConversationRow';
-import { SidebarDisclosure } from './SidebarDisclosure';
 import { SidebarItem } from './SidebarItem';
 import { SidebarReorderItem } from './SidebarReorderItem';
 
@@ -84,9 +84,9 @@ export function ConversationLinks({
               className={`motion-safe:transition-transform ${archiveOpen ? 'rotate-90' : ''}`}
             />
           </SidebarItem>
-          <SidebarDisclosure id={archiveId} open={archiveOpen}>
+          <Disclosure id={archiveId} open={archiveOpen}>
             <div className="grid min-w-0 gap-px">{render(archived)}</div>
-          </SidebarDisclosure>
+          </Disclosure>
         </>
       ) : null}
       {isLoading ? (

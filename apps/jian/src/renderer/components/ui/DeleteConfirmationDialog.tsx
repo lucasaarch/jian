@@ -1,6 +1,7 @@
 import { Check, Copy } from 'lucide-react';
 import { type ReactNode, useId, useRef, useState } from 'react';
 import { Button } from './Button';
+import { inputHeight } from './fieldStyle';
 import { InputField } from './InputField';
 import { Overlay, OverlayActions } from './Overlay';
 import { ToolbarButton } from './ToolbarButton';
@@ -75,8 +76,10 @@ export function DeleteConfirmationDialog({
           {children ? <div className="text-sm text-muted">{children}</div> : null}
         </header>
         <div className="grid gap-1.5">
-          <div className="flex min-w-0 items-center gap-2 rounded-control border border-glass-edge bg-glass-hover px-3 py-1.5">
-            <span className="min-w-0 flex-1 text-sm font-medium wrap-anywhere select-text">
+          <div
+            className={`flex min-w-0 items-center gap-2 rounded-control border border-glass-edge bg-glass-hover pl-3 pr-1 ${inputHeight}`}
+          >
+            <span className="min-w-0 flex-1 truncate text-sm font-medium select-text" title={name}>
               {name}
             </span>
             <ToolbarButton

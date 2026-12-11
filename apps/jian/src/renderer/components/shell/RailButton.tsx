@@ -6,14 +6,17 @@ export function RailButton({
   icon: Icon,
   label,
   shortcut,
+  keyShortcuts,
   current = false,
   onClick,
 }: {
   icon: LucideIcon;
   /** The name, also the tooltip text. */
   label: string;
-  /** Shown in the tooltip as a key hint, e.g. '⌘,'. Announced through aria-keyshortcuts. */
+  /** Shown in the tooltip as a key hint, e.g. '⌘1'. */
   shortcut?: string;
+  /** The space-separated ARIA key combinations. */
+  keyShortcuts?: string;
   current?: boolean;
   onClick: () => void;
 }) {
@@ -22,7 +25,7 @@ export function RailButton({
       <button
         type="button"
         aria-label={label}
-        aria-keyshortcuts={shortcut}
+        aria-keyshortcuts={keyShortcuts ?? shortcut}
         aria-current={current ? 'page' : undefined}
         onClick={onClick}
         className="grid size-9 shrink-0 place-items-center rounded-control text-muted transition-colors select-none hover:bg-glass-hover hover:text-ink focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent aria-[current=page]:bg-glass-press aria-[current=page]:text-ink"

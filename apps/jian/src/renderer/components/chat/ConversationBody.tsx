@@ -2,12 +2,12 @@ import type { GetAgentResponse } from '@jian/protocol';
 import { FileIcon } from 'lucide-react';
 import { motion, useReducedMotion } from 'motion/react';
 import type { Ref } from 'react';
-import { agentRoles } from '../../lib/agents/roles';
 import type { ConversationRow } from '../../lib/chat/turnRows';
 import { AgentHero } from '../avatar/AgentHero';
 import { Button } from '../ui/Button';
-import { ConversationActivity, ConversationWorkSummary } from './ConversationActivity';
+import { ConversationLiveActivity, ConversationWorkSummary } from './ConversationActivity';
 import { ConversationStatus } from './ConversationStatus';
+import { GeneratedAudio } from './GeneratedAudio';
 import { GeneratedImage } from './GeneratedImage';
 import { Markdown } from './Markdown';
 
@@ -24,7 +24,7 @@ export function ConversationBody({
   setScroller,
   setContent,
 }: {
-  agent: Pick<GetAgentResponse, 'name' | 'avatar' | 'role'>;
+  agent: Pick<GetAgentResponse, 'name' | 'avatar'>;
   gatewayId: string;
   inConversation: boolean;
   loading: boolean;
@@ -37,7 +37,6 @@ export function ConversationBody({
   setContent: Ref<HTMLDivElement>;
 }) {
   const still = useReducedMotion();
-  const roleName = agentRoles.find(({ id }) => id === agent.role)?.name;
   const historyProblem = historyError ? (
     <div role="alert" className="grid justify-items-center gap-3">
       <p className="text-sm text-bad">{historyError.message}</p>
@@ -55,9 +54,6 @@ export function ConversationBody({
         className="grid w-full justify-items-center gap-4 text-center motion-safe:animate-[preview-in_220ms_ease-out_both]"
       >
         <AgentHero agent={agent} faceClassName="size-32 text-5xl font-semibold" />
-        {roleName ? (
-          <p className="max-w-md text-sm leading-relaxed text-muted select-none">{roleName}</p>
-        ) : null}
         {historyProblem}
       </section>
     </div>
@@ -78,15 +74,22 @@ export function ConversationBody({
         ) : null}
         <div role="log" aria-label="Conversation" className="grid grid-cols-1 gap-5">
           {messages.map((row) => {
-            if (row.role === 'activity') {
-              return <ConversationActivity key={row.id} calls={row.calls} live={row.live} />;
-            }
             if (row.role === 'image')
               return <GeneratedImage key={row.id} row={row} gatewayId={gatewayId} />;
-            if (row.role === 'duration') {
+            if (row.role === 'audio')
+              return <GeneratedAudio key={row.id} row={row} gatewayId={gatewayId} />;
+            if (row.role === 'activity' || row.role === 'duration') {
               return (
                 <div key={row.id} className="min-w-0 not-last:-mb-3">
-                  <ConversationWorkSummary calls={row.calls} seconds={row.seconds} />
+                  {row.role === 'activity' ? (
+                    <ConversationLiveActivity
+                      calls={row.calls}
+                      live={row.live}
+                      status={row.status}
+                    />
+                  ) : (
+                    <ConversationWorkSummary calls={row.calls} seconds={row.seconds} />
+                  )}
                 </div>
               );
             }

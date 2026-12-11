@@ -6,18 +6,19 @@ import { clearConversationPins, toggleConversationPin } from '../../stores/conve
 import { clearConversationRead } from '../../stores/conversationReadStore';
 import { useGatewaysStore } from '../../stores/gatewaysStore';
 import { useWorkspaceStore } from '../../stores/workspaceStore';
-import { AgentPage } from '../chat/AgentPage';
 import { Shell } from '../shell/Shell';
+import { WorkspaceContent } from './WorkspaceContent';
+import { WorkspacePages } from './WorkspacePages';
 import { WorkspaceSidebar } from './WorkspaceSidebar';
 
 const gatewayId = 'completion-test';
 const agentId = 'mira';
 const createdAt = '2026-09-01T10:00:00.000Z';
 let finishTurn: (() => void) | undefined;
+let releaseHistory: (() => void) | undefined;
 
 function CompletionExample() {
   const model = useWorkspaceShell(true);
-  const { selected, conversationId, openConversation, composerFocus } = model;
   return (
     <div className="h-dvh bg-canvas text-ink">
       <Shell>
@@ -25,16 +26,9 @@ function CompletionExample() {
           navigation={model.navigation}
           agentList={{ ...model.agentList, onCreate: () => {} }}
         />
-        {selected ? (
-          <AgentPage
-            key={conversationId ?? 'new'}
-            gatewayId={gatewayId}
-            agent={selected}
-            conversationId={conversationId}
-            composerFocus={composerFocus}
-            onOpenConversation={openConversation}
-          />
-        ) : null}
+        <WorkspacePages view={model.pageView}>
+          <WorkspaceContent model={model} />
+        </WorkspacePages>
       </Shell>
     </div>
   );
@@ -62,6 +56,9 @@ export const ReadOnEntryOrExit: StoryObj<typeof meta> = {
       { id: 'first', title: 'First thread', status: 'idle', createdAt, archived: false },
     ];
     let history: unknown[] = [];
+    const newHistory = new Promise<void>((resolve) => {
+      releaseHistory = resolve;
+    });
     const agent = { id: agentId, name: 'Mira', archived: false, role: null, avatar: null };
     window.fetch = async (input, options) => {
       const request = input instanceof Request ? input : new Request(input, options);
@@ -125,7 +122,9 @@ export const ReadOnEntryOrExit: StoryObj<typeof meta> = {
           { headers: { 'content-type': 'text/event-stream' } },
         );
       }
+      if (pathname === `${conversations}/new-thread`) await newHistory;
       if (pathname.startsWith(`${conversations}/`)) return Response.json(history);
+      if (pathname === `${prefix}/settings/defaults`) return Response.json({});
       return fetch(input, options);
     };
     useGatewaysStore
@@ -143,6 +142,8 @@ export const ReadOnEntryOrExit: StoryObj<typeof meta> = {
       clearConversationPins(gatewayId, agentId);
       clearConversationRead(gatewayId, agentId);
       finishTurn = undefined;
+      releaseHistory?.();
+      releaseHistory = undefined;
     };
   },
   play: async () => {
@@ -152,10 +153,11 @@ export const ReadOnEntryOrExit: StoryObj<typeof meta> = {
     const waiting = () => device.getByRole('button', { name: /^Waiting for input Waiting thread/ });
     const submit = async () => {
       const field = await screen.findByRole('textbox', { name: 'Message Mira' });
+      await waitFor(() => expect(field).toBeEnabled());
       await userEvent.type(field, 'Write an update.');
-      const button = screen.getByRole('button', { name: 'Send message' });
-      await waitFor(() => expect(button).toBeEnabled());
-      await userEvent.click(button);
+      const send = () => screen.getByRole('button', { name: 'Send message' });
+      await waitFor(() => expect(send()).toBeEnabled());
+      await userEvent.click(send());
       await waitFor(() => expect(finishTurn).toBeDefined());
     };
 
@@ -195,7 +197,10 @@ export const ReadOnEntryOrExit: StoryObj<typeof meta> = {
     finishTurn?.();
     await expect(await first('Done')).toBeVisible();
     fireEvent.click(device.getByLabelText('New chat with Mira'));
+    await screen.findByRole('region', { name: 'Agent introduction' });
     await submit();
+    const liveLog = await screen.findByRole('log', { name: 'Conversation' });
+    const liveComposer = screen.getByRole('textbox', { name: 'Message Mira' });
     finishTurn?.();
     await waitFor(() =>
       expect(screen.queryByRole('region', { name: 'Agent introduction' })).not.toBeInTheDocument(),
@@ -212,6 +217,13 @@ export const ReadOnEntryOrExit: StoryObj<typeof meta> = {
     const generated = device.getByRole('button', { name: /^Done New thread/ });
     await expect(generated).toBeVisible();
     await waitFor(() => expect(screen.queryByText('Thinking…')).not.toBeInTheDocument());
+    await expect(screen.getByRole('log', { name: 'Conversation' })).toBe(liveLog);
+    await expect(screen.getByRole('textbox', { name: 'Message Mira' })).toBe(liveComposer);
+    await expect(liveLog).toHaveTextContent('Update ready.');
+    await expect(screen.queryByRole('status', { name: 'Loading messages' })).toBeNull();
+    releaseHistory?.();
+    await expect(await within(liveLog).findByText('Worked for 2s')).toBeVisible();
+    await expect(screen.getByRole('log', { name: 'Conversation' })).toBe(liveLog);
     await waitFor(() =>
       expect(
         screen.getByRole('log', { name: 'Conversation' }).closest('.under-toolbar'),

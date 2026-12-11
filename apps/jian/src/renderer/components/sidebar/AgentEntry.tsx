@@ -1,14 +1,16 @@
+import { useQuery } from '@tanstack/react-query';
 import { ChevronRight, Pin, Plus } from 'lucide-react';
 import { useInView } from 'motion/react';
 import { memo, useId, useRef } from 'react';
 import type { RequestAgentAction } from '../../hooks/agents/useAgentActions';
 import type { WorkspaceAgent } from '../../hooks/workspace/useWorkspaceAgents';
+import { conversationsQuery } from '../../queries/conversations';
 import { useTurnActivityStore } from '../../stores/turnActivityStore';
 import { AgentFace } from '../avatar/AgentFace';
+import { Disclosure } from '../ui/Disclosure';
 import { ToolbarButton } from '../ui/ToolbarButton';
 import { type AgentMenuOrder, AgentRowMenu } from './AgentRowMenu';
 import { ConversationLinks } from './ConversationLinks';
-import { SidebarDisclosure } from './SidebarDisclosure';
 import { SidebarItem } from './SidebarItem';
 
 export const AgentEntry = memo(function AgentEntry({
@@ -35,11 +37,23 @@ export const AgentEntry = memo(function AgentEntry({
   order: AgentMenuOrder;
 }) {
   const threadListId = useId();
-  const working = useTurnActivityStore(({ active }) => {
+  const { data: threads } = useQuery({
+    ...conversationsQuery(agent.gatewayId, agent.id),
+    enabled: selected || expanded,
+  });
+  const running = useTurnActivityStore(({ active }) => {
+    const ids = new Set(
+      threads
+        ?.filter(({ status, archived }) => status === 'running' && !archived)
+        .map(({ id }) => id),
+    );
+    let newThreads = 0;
     for (const turn of active.values()) {
-      if (turn.gatewayId === agent.gatewayId && turn.agentId === agent.id) return true;
+      if (turn.gatewayId !== agent.gatewayId || turn.agentId !== agent.id) continue;
+      if (turn.conversationId) ids.add(turn.conversationId);
+      else newThreads++;
     }
-    return false;
+    return ids.size + newThreads;
   });
 
   return (
@@ -67,15 +81,19 @@ export const AgentEntry = memo(function AgentEntry({
               onDoubleClick={() => onToggle(agent.id)}
               className="min-h-10 px-2 group-hover/agent:text-ink group-data-selected/agent:text-ink"
             >
-              <SidebarAgentFace agent={agent} working={working} />
+              <SidebarAgentFace agent={agent} working={running > 0} />
               <span className="grid min-w-0 flex-1 grid-cols-1 pr-8 group-hover/agent:pr-24">
                 <span className="flex min-w-0 items-center gap-1.5">
-                  <span className="truncate">{agent.name}</span>
+                  <span className="truncate leading-4">{agent.name}</span>
                   {order.pinned ? (
                     <Pin size={12} className="shrink-0 text-muted" aria-hidden="true" />
                   ) : null}
                 </span>
-                {working ? <span className="truncate text-xs text-muted">Working…</span> : null}
+                {running > 0 ? (
+                  <span className="truncate text-[10px] leading-3 text-muted">
+                    {running === 1 ? 'Working…' : `${running} threads running`}
+                  </span>
+                ) : null}
               </span>
             </SidebarItem>
             <div className="pointer-events-none absolute top-1/2 right-2 flex -translate-y-1/2 items-center gap-0.5">
@@ -104,7 +122,7 @@ export const AgentEntry = memo(function AgentEntry({
           </>
         )}
       </AgentRowMenu>
-      <SidebarDisclosure id={threadListId} open={expanded}>
+      <Disclosure id={threadListId} open={expanded}>
         <div className="grid min-w-0 grid-cols-1 gap-px px-1.5 pb-1.5">
           <ConversationLinks
             gatewayId={agent.gatewayId}
@@ -115,7 +133,7 @@ export const AgentEntry = memo(function AgentEntry({
             compact
           />
         </div>
-      </SidebarDisclosure>
+      </Disclosure>
     </div>
   );
 });

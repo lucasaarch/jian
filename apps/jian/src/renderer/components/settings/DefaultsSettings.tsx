@@ -13,6 +13,7 @@ import { SearchProviderMark } from '../providers/SearchProviderMark';
 import { Button } from '../ui/Button';
 import { Card } from '../ui/Card';
 import { Select, type SelectOption } from '../ui/Select';
+import { AudioDefault } from './AudioDefault';
 import { GatewaySettingsPage } from './GatewaySettingsPage';
 import { ImageGenerationDefault } from './ImageGenerationDefault';
 
@@ -20,7 +21,7 @@ export function DefaultsSettings({ gateways }: { gateways: readonly GatewayConne
   return (
     <GatewaySettingsPage
       title="Defaults"
-      intro="Choose the services this gateway uses for conversations, web search, and images."
+      intro="Choose the services this gateway uses for conversations, web search, images, and audio."
       gateways={gateways}
     >
       {({ id }) => <GatewayDefaultsForm gatewayId={id} />}
@@ -147,6 +148,12 @@ function GatewayDefaultsForm({ gatewayId }: { gatewayId: string }) {
         selection={defaults.data?.imageGenerationModel ?? null}
         disabled={pending || defaults.isError}
         onChange={(imageGenerationModel) => update.mutate({ imageGenerationModel })}
+      />
+      <AudioDefault
+        gatewayId={gatewayId}
+        selected={defaults.data?.audioAccountId ?? null}
+        disabled={pending || defaults.isError}
+        onChange={(audioAccountId) => update.mutate({ audioAccountId })}
       />
       {defaults.isError ? (
         <RetrySetting error={defaults.error.message} retry={() => void defaults.refetch()} />

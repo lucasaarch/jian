@@ -7,6 +7,7 @@ import { Card } from '../ui/Card';
 import { Page } from '../ui/Page';
 import { Segmented } from '../ui/Segmented';
 import { DesktopBehaviorSettings } from './DesktopBehaviorSettings';
+import { WallpaperSettings } from './WallpaperSettings';
 
 const releasesUrl = 'https://github.com/lucasaarch/jian/releases';
 const themes = [
@@ -34,6 +35,7 @@ export function GeneralSettings() {
           </div>
           <Segmented label="Theme" value={choice} options={themes} onChange={choose} />
         </Card>
+        <WallpaperSettings />
       </section>
       {window.jian ? (
         <>

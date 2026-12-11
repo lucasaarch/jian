@@ -372,6 +372,7 @@ export type GetGatewayDefaultsResponses = {
             modelId: string;
         } | null;
         webSearchProvider: 'tavily' | 'brave' | null;
+        audioAccountId: string | null;
         imageGenerationModel: {
             provider: 'openai' | 'google' | 'xai' | 'openrouter' | 'replicate';
             accountId: string;
@@ -390,6 +391,7 @@ export type UpdateGatewayDefaultsData = {
             modelId: string;
         } | null;
         webSearchProvider?: 'tavily' | 'brave' | null;
+        audioAccountId?: string | null;
         imageGenerationModel?: {
             provider: 'openai' | 'google' | 'xai' | 'openrouter' | 'replicate';
             accountId: string;
@@ -429,6 +431,7 @@ export type UpdateGatewayDefaultsResponses = {
             modelId: string;
         } | null;
         webSearchProvider: 'tavily' | 'brave' | null;
+        audioAccountId: string | null;
         imageGenerationModel: {
             provider: 'openai' | 'google' | 'xai' | 'openrouter' | 'replicate';
             accountId: string;
@@ -2008,3 +2011,94 @@ export type GetGeneratedImageResponses = {
 };
 
 export type GetGeneratedImageResponse = GetGeneratedImageResponses[keyof GetGeneratedImageResponses];
+
+export type TranscribeAudioData = {
+    body: {
+        data: string;
+        mediaType: 'audio/mpeg' | 'audio/wav' | 'audio/mp4' | 'audio/ogg' | 'audio/webm' | 'audio/flac' | 'audio/aac' | 'audio/opus';
+    };
+    path?: never;
+    query?: never;
+    url: '/v1/media/transcriptions';
+};
+
+export type TranscribeAudioErrors = {
+    /**
+     * Default Response
+     */
+    400: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    401: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    409: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    502: {
+        error: string;
+    };
+};
+
+export type TranscribeAudioError = TranscribeAudioErrors[keyof TranscribeAudioErrors];
+
+export type TranscribeAudioResponses = {
+    /**
+     * Default Response
+     */
+    200: {
+        text: string;
+    };
+};
+
+export type TranscribeAudioResponse = TranscribeAudioResponses[keyof TranscribeAudioResponses];
+
+export type GetGeneratedAudioData = {
+    body?: never;
+    path: {
+        id: string;
+    };
+    query?: never;
+    url: '/v1/media/audio/{id}';
+};
+
+export type GetGeneratedAudioErrors = {
+    /**
+     * Default Response
+     */
+    400: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    401: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    404: {
+        error: string;
+    };
+};
+
+export type GetGeneratedAudioError = GetGeneratedAudioErrors[keyof GetGeneratedAudioErrors];
+
+export type GetGeneratedAudioResponses = {
+    /**
+     * Default Response
+     */
+    200: Blob | File;
+};
+
+export type GetGeneratedAudioResponse = GetGeneratedAudioResponses[keyof GetGeneratedAudioResponses];

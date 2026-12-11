@@ -20,12 +20,14 @@ import {
   type ProviderModelGateway,
   type RuntimeModelLimits,
 } from '../../core/llm/ports.js';
+import type { AudioGateway, AudioInput } from '../../core/media/audio.js';
 import type { ChatProviderKind, ProviderKind } from '../../core/providers/provider.js';
 import { DEFAULT_OUTPUT_TOKENS } from '../../core/runtime/context-budget.js';
 import type { JianDatabase } from '../database/postgres-database.js';
 import { gatewaySecrets, providers } from '../database/schema.js';
 import { boundedFetch } from '../http-client/bounded-fetch.js';
 import { generateProviderImage, listImageModels } from '../images/provider-images.js';
+import { speakXai, transcribeXai } from '../media/xai-audio.js';
 import type { CipherEnvelope, MasterKeyring } from '../security/master-keyring.js';
 import { createCodexModel, listCodexModels } from './codex-model.js';
 import { ModelMetadata } from './model-metadata.js';
@@ -128,8 +130,8 @@ function toModelMessage(message: ChatMessage): ModelMessage {
         return part;
       case 'image':
         return {
-          type: 'image',
-          image: Buffer.from(part.data, 'base64'),
+          type: 'file',
+          data: Buffer.from(part.data, 'base64'),
           mediaType: part.mediaType,
         };
       case 'file':
@@ -235,7 +237,7 @@ function accessTokenExpiresAt(token: string): number {
   }
 }
 
-export class ProviderModelGatewayAdapter implements ProviderModelGateway {
+export class ProviderModelGatewayAdapter implements ProviderModelGateway, AudioGateway {
   constructor({
     database,
     masterKeyring,
@@ -411,6 +413,22 @@ export class ProviderModelGatewayAdapter implements ProviderModelGateway {
       throw new ProviderAccountSelectionError('Image generation requires an API account.');
     }
     return account.credential;
+  }
+
+  private async audioCredential(tenantId: string, accountId: string) {
+    const account = await this.connection(tenantId, 'xai', accountId);
+    if (account.mode !== 'api') {
+      throw new ProviderAccountSelectionError('Audio requires an xAI API account.');
+    }
+    return account.credential;
+  }
+
+  async transcribe(tenantId: string, accountId: string, input: AudioInput, signal?: AbortSignal) {
+    return transcribeXai(await this.audioCredential(tenantId, accountId), input, signal);
+  }
+
+  async speak(tenantId: string, accountId: string, text: string, signal?: AbortSignal) {
+    return speakXai(await this.audioCredential(tenantId, accountId), text, signal);
   }
 
   async generate({

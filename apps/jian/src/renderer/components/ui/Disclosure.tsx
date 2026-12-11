@@ -22,7 +22,7 @@ function DisclosureBody({ children }: { children: ReactNode }) {
 }
 
 /** Keeps the body mounted only while expanded or finishing its exit animation. */
-export function SidebarDisclosure({
+export function Disclosure({
   id,
   open,
   children,

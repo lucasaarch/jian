@@ -5,6 +5,7 @@ import { deletedGatewayCacheGroups, gatewayCacheGroup } from './gateway-cache-po
 import type { GatewayRegistry } from './gateway-registry';
 
 const generatedImagePath = /^\/v1\/media\/images\/[0-9a-f-]{36}$/i;
+const generatedAudioPath = /^\/v1\/media\/audio\/[0-9a-f-]{36}$/i;
 
 const gatewayPaths = [
   /^\/health$/,
@@ -18,6 +19,8 @@ const gatewayPaths = [
   /^\/v1\/events$/,
   /^\/v1\/settings\/defaults$/,
   generatedImagePath,
+  generatedAudioPath,
+  /^\/v1\/media\/transcriptions$/,
   /^\/v1\/web-search(?:\/(?:tavily|brave))?$/,
 ];
 
@@ -120,17 +123,26 @@ export async function proxyGatewayRequest(
       const saved = cacheKey && (await cache?.read(cacheKey, true, revision));
       return new Response(null, { status: saved ? 204 : 507 });
     }
-    return gatewayResponse(upstream, body, generatedImagePath.test(path));
+    const media = generatedImagePath.test(path)
+      ? 'image'
+      : generatedAudioPath.test(path)
+        ? 'audio'
+        : undefined;
+    return gatewayResponse(upstream, body, media);
   } catch {
     return Response.json({ error: 'The gateway did not respond.' }, { status: 503 });
   }
 }
 
-function gatewayResponse(upstream: Response, body = upstream.body, allowImage = false): Response {
+function gatewayResponse(
+  upstream: Response,
+  body = upstream.body,
+  media?: 'image' | 'audio',
+): Response {
   return new Response(body, {
     status: upstream.status,
     headers: {
-      'content-type': safeContentType(upstream.headers.get('content-type'), allowImage),
+      'content-type': safeContentType(upstream.headers.get('content-type'), media),
       'cache-control': 'no-store',
       'content-security-policy': "default-src 'none'; sandbox",
       'x-content-type-options': 'nosniff',
@@ -138,8 +150,9 @@ function gatewayResponse(upstream: Response, body = upstream.body, allowImage = 
   });
 }
 
-function safeContentType(value: string | null, allowImage: boolean): string {
-  if (allowImage && value && /^image\/(png|jpeg|webp)$/i.test(value)) return value;
+function safeContentType(value: string | null, media?: 'image' | 'audio'): string {
+  if (media === 'image' && value && /^image\/(png|jpeg|webp)$/i.test(value)) return value;
+  if (media === 'audio' && value?.toLowerCase() === 'audio/mpeg') return value;
   // A remote response shares the app scheme, so it must never become executable app content.
   return value &&
     /^(application\/(?:json|problem\+json)|text\/(?:event-stream|plain))(?:\s*;|$)/i.test(value)

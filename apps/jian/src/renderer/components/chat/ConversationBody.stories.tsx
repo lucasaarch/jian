@@ -1,5 +1,6 @@
 import type { GetConversationResponse } from '@jian/protocol';
 import type { Meta, StoryObj } from '@storybook/react-vite';
+import { useState } from 'react';
 import { expect, userEvent, waitFor, within } from 'storybook/test';
 import { historyRows } from '../../lib/chat/messages';
 import { turnRows } from '../../lib/chat/turnRows';
@@ -18,7 +19,7 @@ const meta = {
   ],
   args: {
     gatewayId: 'conversation-fixture',
-    agent: { name: 'Mira', avatar: null, role: 'developer' },
+    agent: { name: 'Mira', avatar: null },
     inConversation: true,
     loading: false,
     activityStatus: '',
@@ -37,6 +38,8 @@ async function waitForConversation(log: HTMLElement) {
 }
 
 const savedAt = '2026-09-02T10:00:14.000Z';
+const searchPreamble = 'I will look for gardening guides.';
+const searchAnswer = 'Here are the guides I found.';
 const saved: GetConversationResponse = [
   {
     id: 'prompt',
@@ -48,12 +51,18 @@ const saved: GetConversationResponse = [
     id: 'preamble',
     role: 'assistant',
     content: [
-      { type: 'text', text: 'I will look for gardening guides.' },
+      { type: 'text', text: searchPreamble },
       {
         type: 'tool-call',
         toolCallId: 'search',
         toolName: 'call_mcp_tool',
         input: { id: 'research:web_search', arguments: { query: 'Spring gardening' } },
+      },
+      {
+        type: 'tool-call',
+        toolCallId: 'follow-up',
+        toolName: 'web_search',
+        input: { query: 'Growing herbs' },
       },
     ],
     createdAt: savedAt,
@@ -81,7 +90,7 @@ const saved: GetConversationResponse = [
   {
     id: 'answer',
     role: 'assistant',
-    content: 'Here are the guides I found.',
+    content: searchAnswer,
     createdAt: savedAt,
   },
 ];
@@ -100,22 +109,90 @@ export const SavedActivity: StoryObj<typeof meta> = {
       transcript.queryByRole('button', { name: /Searched the web/ }),
     ).not.toBeInTheDocument();
     const report = transcript.getByRole('button', { name: 'Worked for 14s' });
-    const gap = preamble.getBoundingClientRect().top - report.getBoundingClientRect().bottom;
+    await expect(
+      preamble.compareDocumentPosition(report) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    const gap = answer.getBoundingClientRect().top - report.getBoundingClientRect().bottom;
     await expect(gap).toBeGreaterThanOrEqual(0);
     await expect(gap).toBeLessThanOrEqual(10);
     await userEvent.click(report);
-    const details = within(transcript.getByRole('region', { name: 'Turn activity' }));
-    await expect(transcript.getAllByRole('button', { name: /Searched the web/ })).toHaveLength(1);
-    await userEvent.click(
-      details.getByRole('button', { name: 'Searched the web for Spring gardening' }),
-    );
-    await waitFor(() =>
-      expect(transcript.getByRole('link', { name: 'Spring guide' })).toBeVisible(),
-    );
+    const region = transcript.getByRole('region', { name: 'Turn activity' });
+    const details = within(region);
+    const group = details.getByRole('button', { name: 'Searched the web' });
+    await userEvent.click(group);
+    const search = details.getByRole('button', { name: 'Searched the web for Spring gardening' });
+    await userEvent.click(search);
+    const source = transcript.getByRole('link', { name: 'Spring guide' });
+    await waitFor(() => expect(source).toBeVisible());
     await expect(
       transcript.queryByRole('link', { name: 'Invalid source' }),
     ).not.toBeInTheDocument();
+    await userEvent.click(search);
+    await waitFor(() => expect(source).not.toBeInTheDocument());
+    await userEvent.click(group);
+    await waitFor(() => expect(search).not.toBeInTheDocument());
+    await userEvent.click(report);
+    await waitFor(() => expect(region).not.toBeInTheDocument());
     await waitForConversation(log);
+  },
+};
+
+export const ActivityHandoff: StoryObj<typeof meta> = {
+  args: { messages: [] },
+  render: function ActivityHandoff(args) {
+    const [phase, setPhase] = useState<'running' | 'finished' | 'saved'>('running');
+    const messages =
+      phase === 'saved'
+        ? historyRows(saved)
+        : turnRows({
+            id: 'live-search',
+            text: searchPreamble + searchAnswer,
+            live: true,
+            calls: [
+              {
+                id: 'search',
+                name: 'web_search',
+                query: 'Spring gardening',
+                offset: searchPreamble.length,
+                result: phase === 'finished' ? { output: {}, failed: false } : undefined,
+              },
+            ],
+          });
+    return (
+      <div className="flex min-h-0 flex-1 flex-col">
+        <button type="button" onClick={() => setPhase('finished')}>
+          Finish tool
+        </button>
+        <button type="button" onClick={() => setPhase('saved')}>
+          Save reply
+        </button>
+        <ConversationBody {...args} messages={messages} />
+      </div>
+    );
+  },
+  play: async ({ canvas }) => {
+    const log = canvas.getByRole('log', { name: 'Conversation' });
+    await waitForConversation(log);
+    const transcript = within(log);
+    const measurements = (row: HTMLElement) => {
+      const bounds = row.getBoundingClientRect();
+      return {
+        height: bounds.height,
+        before: bounds.top - transcript.getByText(searchPreamble).getBoundingClientRect().bottom,
+        after: transcript.getByText(searchAnswer).getBoundingClientRect().top - bounds.bottom,
+      };
+    };
+    const running = measurements(transcript.getByRole('status'));
+    await userEvent.click(canvas.getByRole('button', { name: 'Finish tool' }));
+    await expect(
+      measurements(
+        transcript.getByRole('button', { name: 'Searched the web for Spring gardening' }),
+      ),
+    ).toEqual(running);
+    await userEvent.click(canvas.getByRole('button', { name: 'Save reply' }));
+    await expect(measurements(transcript.getByRole('button', { name: 'Worked for 14s' }))).toEqual(
+      running,
+    );
   },
 };
 
@@ -245,8 +322,10 @@ export const GeneratedImage: StoryObj<typeof meta> = {
     await expect(
       transcript.queryByRole('button', { name: 'Generated an image' }),
     ).not.toBeInTheDocument();
-    await userEvent.click(transcript.getByRole('button', { name: 'Worked for 14s' }));
-    const details = within(transcript.getByRole('region', { name: 'Turn activity' }));
+    const summary = transcript.getByRole('button', { name: 'Worked for 14s' });
+    await userEvent.click(summary);
+    const region = transcript.getByRole('region', { name: 'Turn activity' });
+    const details = within(region);
     await expect(transcript.getAllByText('Generated an image', { exact: true })).toHaveLength(1);
     await userEvent.click(details.getByRole('button', { name: 'Generated an image' }));
     await waitFor(() => expect(details.getByText('A garden in watercolor.')).toBeVisible());
@@ -255,6 +334,62 @@ export const GeneratedImage: StoryObj<typeof meta> = {
     );
     await expect(log).not.toHaveTextContent(generatedId);
     await expect(log.querySelector('pre')).not.toBeInTheDocument();
+    await userEvent.click(summary);
+    await waitFor(() => expect(region).not.toBeInTheDocument());
+    await expect(generated).toBeVisible();
+  },
+};
+
+export const VoiceReply: StoryObj<typeof meta> = {
+  args: {
+    messages: historyRows([
+      {
+        id: 'voice-request',
+        role: 'user',
+        content: 'Send a voice reply.',
+        createdAt: '2026-09-02T10:00:00.000Z',
+      },
+      {
+        id: 'voice-call',
+        role: 'assistant',
+        content: [
+          {
+            type: 'tool-call',
+            toolName: 'generate_speech',
+            toolCallId: 'voice',
+            input: { text: 'Hello from the garden.' },
+          },
+        ],
+        createdAt: savedAt,
+      },
+      {
+        id: 'voice-result',
+        role: 'tool',
+        content: [
+          {
+            type: 'tool-result',
+            toolName: 'generate_speech',
+            toolCallId: 'voice',
+            output: { audioId: generatedId },
+          },
+        ],
+        createdAt: savedAt,
+      },
+    ]),
+  },
+  play: async ({ canvas }) => {
+    const log = canvas.getByRole('log', { name: 'Conversation' });
+    await waitForConversation(log);
+    const transcript = within(log);
+    const player = transcript.getByLabelText('Play voice reply');
+    await expect(player).toHaveAttribute('controls');
+    await expect(player).toHaveAttribute(
+      'src',
+      `jian://app/gateways/conversation-fixture/v1/media/audio/${generatedId}`,
+    );
+    await expect(transcript.getByText('AI-generated voice reply')).toBeVisible();
+    await userEvent.click(transcript.getByText('Transcript'));
+    await expect(transcript.getByText('Hello from the garden.')).toBeVisible();
   },
 };
 
@@ -279,7 +414,6 @@ export const ImageGenerationProgress: StoryObj<typeof meta> = {
     const log = canvas.getByRole('log', { name: 'Conversation' });
     await waitForConversation(log);
     const transcript = within(log);
-    await expect(transcript.getByText('Image generation failed.')).toBeVisible();
     await expect(transcript.getByText('Generating an image…')).toBeVisible();
     await expect(transcript.queryByText('Provider refused the request')).not.toBeInTheDocument();
     await expect(transcript.queryByRole('button')).not.toBeInTheDocument();

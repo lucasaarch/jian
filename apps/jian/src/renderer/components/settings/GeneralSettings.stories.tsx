@@ -1,9 +1,14 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
+import { Settings2 } from 'lucide-react';
 import { expect, fn, userEvent, waitFor } from 'storybook/test';
 import type { DesktopBridge } from '../../../shared/desktop';
 import { useTheme } from '../../hooks/useTheme';
 import { useThemeStore } from '../../stores/themeStore';
+import { useWallpaperStore } from '../../stores/wallpaperStore';
 import { useWorkspaceStore } from '../../stores/workspaceStore';
+import { Shell } from '../shell/Shell';
+import { Rail, Sidebar } from '../shell/slots';
+import { WallpaperSurface } from '../ui/WallpaperSurface';
 import { GeneralSettings } from './GeneralSettings';
 
 const openLink = fn<DesktopBridge['openLink']>();
@@ -18,14 +23,32 @@ export default meta;
 
 function WithTheme() {
   useTheme();
-  return <GeneralSettings />;
+  return (
+    <WallpaperSurface>
+      <Shell contentVeil={false} contentGlass>
+        <Rail>
+          <Settings2 size={18} className="mt-2 text-muted" aria-hidden="true" />
+        </Rail>
+        <Sidebar>
+          <p className="p-3">Settings</p>
+        </Sidebar>
+        <GeneralSettings />
+      </Shell>
+    </WallpaperSurface>
+  );
 }
+
+export const WallpaperGallery: StoryObj<typeof meta> = {
+  render: () => <WithTheme />,
+};
 
 export const AppearanceAndUpdates: StoryObj<typeof meta> = {
   render: () => <WithTheme />,
   beforeEach: () => {
     const bridge = Object.getOwnPropertyDescriptor(window, 'jian');
     const previousTheme = useThemeStore.getState().choice;
+    const previousWallpaper = useWallpaperStore.getState().selected;
+    const storedWallpaper = localStorage.getItem('jian-wallpaper');
     const workspace = useWorkspaceStore.getState();
     workspace.setRestoreLastConversation(true);
     let preferences = {
@@ -35,6 +58,7 @@ export const AppearanceAndUpdates: StoryObj<typeof meta> = {
       notificationsSupported: true,
     };
     useThemeStore.getState().choose('system');
+    useWallpaperStore.getState().select('lunar-veil');
     openLink.mockClear();
     Object.defineProperty(window, 'jian', {
       configurable: true,
@@ -52,17 +76,45 @@ export const AppearanceAndUpdates: StoryObj<typeof meta> = {
     });
     return () => {
       useThemeStore.getState().choose(previousTheme);
+      useWallpaperStore.setState({ selected: previousWallpaper });
+      if (storedWallpaper === null) localStorage.removeItem('jian-wallpaper');
+      else localStorage.setItem('jian-wallpaper', storedWallpaper);
       workspace.setRestoreLastConversation(workspace.restoreLastConversation);
       if (bridge) Object.defineProperty(window, 'jian', bridge);
       else Reflect.deleteProperty(window, 'jian');
     };
   },
-  play: async ({ canvas }) => {
+  play: async ({ canvas, canvasElement }) => {
     const root = canvas.getByRole('heading', { name: 'General' }).ownerDocument.documentElement;
+    const background = canvasElement.querySelector<HTMLElement>('[data-wallpaper-image]');
+    if (!background) throw new Error('Workspace wallpaper was not rendered');
+    const image = () => getComputedStyle(background).backgroundImage;
+    const rail = await canvas.findByRole('navigation', { name: 'Places' });
+    const content = canvas.getByRole('region', { name: 'Content' });
+    await expect(getComputedStyle(rail).backdropFilter).toContain('blur(');
+    await expect(getComputedStyle(content).backdropFilter).toContain('blur(');
+    await expect(canvas.getAllByRole('radio')).toHaveLength(9);
+    await expect(canvas.getByRole('radio', { name: 'Lunar Veil' })).toBeChecked();
+    const silverOrbit = canvas.getByRole('radio', { name: 'Silver Orbit' });
+    await userEvent.click(canvas.getByText('Silver Orbit'));
+    await expect(silverOrbit).toBeChecked();
+    await expect(localStorage.getItem('jian-wallpaper')).toBe('silver-orbit');
+
+    await userEvent.click(canvas.getByRole('button', { name: 'Light' }));
+    await waitFor(() => expect(image()).toContain('silver-orbit-light'));
     const dark = canvas.getByRole('button', { name: 'Dark' });
     await userEvent.click(dark);
     await expect(dark).toHaveAttribute('aria-pressed', 'true');
     await waitFor(() => expect(root).toHaveAttribute('data-theme', 'dark'));
+    await waitFor(() => expect(image()).toContain('silver-orbit-dark'));
+    await expect(silverOrbit).toBeChecked();
+
+    await userEvent.click(canvas.getByText('No wallpaper'));
+    await expect(canvas.getByRole('radio', { name: 'No wallpaper' })).toBeChecked();
+    await expect(localStorage.getItem('jian-wallpaper')).toBe('none');
+    await expect(background).not.toBeInTheDocument();
+    await expect(getComputedStyle(rail).backdropFilter).toBe('none');
+    await expect(getComputedStyle(content).backdropFilter).toBe('none');
     await expect(localStorage.getItem('jian-theme')).toBe('dark');
 
     await userEvent.click(canvas.getByRole('button', { name: 'System' }));

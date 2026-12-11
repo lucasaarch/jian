@@ -27,6 +27,7 @@ export function Shell({
   entering = false,
   closing = false,
   contentVeil = true,
+  contentGlass = false,
   sidebarAction,
   children,
 }: {
@@ -35,6 +36,8 @@ export function Shell({
   closing?: boolean;
   /** Some pages draw their own veil behind pinned content. */
   contentVeil?: boolean;
+  /** Pages with controls soften the artwork under their content. */
+  contentGlass?: boolean;
   /** An optional toolbar-sized action next to the sidebar toggle. */
   sidebarAction?: ReactNode;
   children: ReactNode;
@@ -90,13 +93,16 @@ export function Shell({
 
   return (
     <ShellContext.Provider value={value}>
-      <div ref={root} className="relative flex h-full overflow-hidden bg-canvas">
+      <div
+        ref={root}
+        className="relative flex h-full overflow-hidden bg-canvas in-[[data-workspace-wallpaper]]:bg-transparent"
+      >
         {hasRail ? (
           <motion.nav
             aria-label="Places"
             aria-hidden={visibleRailWidth === 0}
             inert={visibleRailWidth === 0}
-            className="flex h-full shrink-0 flex-col overflow-hidden bg-canvas"
+            className="wallpaper-glass flex h-full shrink-0 flex-col overflow-hidden bg-canvas"
             initial={false}
             animate={{ width: visibleRailWidth }}
             transition={railTransition}
@@ -157,7 +163,7 @@ export function Shell({
         <section
           aria-label="Content"
           inert={covered || (compact && drawer)}
-          className={`relative flex h-full min-w-0 flex-1 flex-col overflow-hidden transition-opacity duration-200 motion-reduce:transition-none ${closing ? 'opacity-0' : ''}`}
+          className={`relative flex h-full min-w-0 flex-1 flex-col overflow-hidden transition-opacity duration-200 motion-reduce:transition-none ${contentGlass ? 'wallpaper-glass' : ''} ${closing ? 'opacity-0' : ''}`}
         >
           <ShellColumn
             name="content"

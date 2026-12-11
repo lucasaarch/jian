@@ -7,7 +7,6 @@ import {
   updateConversationMutation,
 } from '../../queries/conversations';
 import { Button } from '../ui/Button';
-import { DeleteConfirmationDialog } from '../ui/DeleteConfirmationDialog';
 import { InputField } from '../ui/InputField';
 import { Overlay, OverlayActions } from '../ui/Overlay';
 
@@ -19,16 +18,10 @@ interface DialogProps {
   open: boolean;
   close: () => void;
   onExitComplete: () => void;
+  blocked?: boolean;
 }
 
 export function ConversationDialog({
-  kind,
-  ...props
-}: DialogProps & { kind: 'rename' | 'delete' }) {
-  return kind === 'rename' ? <RenameConversation {...props} /> : <DeleteConversation {...props} />;
-}
-
-function RenameConversation({
   title,
   gatewayId,
   agentId,
@@ -114,7 +107,7 @@ function RenameConversation({
   );
 }
 
-function DeleteConversation({
+export function DeleteConversationDialog({
   title,
   gatewayId,
   agentId,
@@ -122,23 +115,44 @@ function DeleteConversation({
   open,
   close,
   onExitComplete,
+  blocked,
 }: DialogProps) {
   const remove = useMutation(deleteConversationMutation(gatewayId));
   return (
-    <DeleteConfirmationDialog
+    <Overlay
       title="Delete conversation?"
-      name={title}
-      action="Delete conversation"
+      size="form"
       open={open}
       onOpenChange={(next) => {
-        if (!next) close();
+        if (!next && !remove.isPending) close();
       }}
       onExitComplete={onExitComplete}
-      busy={remove.isPending}
-      error={remove.error?.message}
-      onConfirm={() => remove.mutate({ agentId, conversationId }, { onSuccess: close })}
+      closeButton={false}
     >
-      This permanently deletes the conversation and its messages.
-    </DeleteConfirmationDialog>
+      <div className="grid gap-2 p-7">
+        <h2 className="text-lg font-semibold">Delete conversation?</h2>
+        <p className="text-sm text-muted wrap-anywhere">
+          This permanently deletes <strong>{title}</strong> and its messages.
+        </p>
+        {remove.error ? (
+          <p role="alert" className="text-sm text-bad">
+            {remove.error.message}
+          </p>
+        ) : null}
+      </div>
+      <OverlayActions>
+        <Button type="button" variant="ghost" disabled={remove.isPending} onClick={close}>
+          Cancel
+        </Button>
+        <Button
+          type="button"
+          variant="danger"
+          disabled={blocked || remove.isPending}
+          onClick={() => remove.mutate({ agentId, conversationId }, { onSuccess: close })}
+        >
+          Delete conversation
+        </Button>
+      </OverlayActions>
+    </Overlay>
   );
 }

@@ -280,3 +280,35 @@ test('proxies generated PNGs without opening executable image types', async (t) 
   assert.equal(svg?.headers.get('content-type'), 'application/octet-stream');
   await svg?.body?.cancel();
 });
+
+test('authenticates audio requests and only serves MP3 inline on the audio route', async (t) => {
+  const audioPath = '/v1/media/audio/f9cebabc-c1b4-4887-a582-47108b09898b';
+  const origin = await serve(t, (request, response) => {
+    assert.equal(request.headers.authorization, 'Bearer synthetic-token');
+    if (request.url === '/v1/media/transcriptions') {
+      assert.equal(request.method, 'POST');
+      response.writeHead(200, { 'content-type': 'application/json' }).end('{"text":"Fixture"}');
+    } else {
+      response
+        .writeHead(200, {
+          'content-type': request.url === audioPath ? 'audio/mpeg' : 'text/html',
+        })
+        .end('fixture');
+    }
+  });
+  const gateways = { target: () => ({ address: origin, token: 'synthetic-token' }) };
+  const audio = await proxyGatewayRequest(new Request(`jian://app${audioPath}`), gateways);
+  assert.equal(audio?.headers.get('content-type'), 'audio/mpeg');
+  assert.equal(await audio?.text(), 'fixture');
+  const bad = await proxyGatewayRequest(new Request(`jian://app${audioPath}?bad=1`), gateways);
+  assert.equal(bad?.headers.get('content-type'), 'application/octet-stream');
+  await bad?.body?.cancel();
+  const transcript = await proxyGatewayRequest(
+    new Request('jian://app/v1/media/transcriptions', {
+      method: 'POST',
+      body: '{}',
+    }),
+    gateways,
+  );
+  assert.deepEqual(await transcript?.json(), { text: 'Fixture' });
+});

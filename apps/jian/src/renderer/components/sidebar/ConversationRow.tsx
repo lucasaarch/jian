@@ -8,7 +8,7 @@ import { updateConversationMutation } from '../../queries/conversations';
 import { useIsTurnActive } from '../../stores/turnActivityStore';
 import { RowContextMenu, rowMenuItem } from '../ui/RowContextMenu';
 import { ToolbarButton } from '../ui/ToolbarButton';
-import { ConversationDialog } from './ConversationDialog';
+import { ConversationDialog, DeleteConversationDialog } from './ConversationDialog';
 import { SidebarItem } from './SidebarItem';
 
 const states = {
@@ -58,6 +58,7 @@ export function ConversationRow({
   const ArchiveIcon = thread.archived ? ArchiveRestore : Archive;
   const PinIcon = pinned ? PinOff : Pin;
   const pinLabel = pinned ? 'Unpin' : 'Pin to top';
+  const Dialog = dialog.selection === 'delete' ? DeleteConversationDialog : ConversationDialog;
 
   return (
     <div className="min-w-0">
@@ -85,7 +86,7 @@ export function ConversationRow({
             <Menu.Separator className="my-1 border-t border-glass-edge" />
             <Menu.Item
               className={`${rowMenuItem} text-bad-ink`}
-              disabled={busy}
+              disabled={busy || update.isPending}
               onClick={() => dialog.show('delete')}
             >
               <Trash2 size={15} aria-hidden="true" /> Delete…
@@ -146,8 +147,7 @@ export function ConversationRow({
         </p>
       ) : null}
       {dialog.selection ? (
-        <ConversationDialog
-          kind={dialog.selection}
+        <Dialog
           title={title}
           gatewayId={gatewayId}
           agentId={agentId}
@@ -155,6 +155,7 @@ export function ConversationRow({
           open={dialog.open}
           close={dialog.close}
           onExitComplete={dialog.onExitComplete}
+          blocked={busy}
         />
       ) : null}
     </div>

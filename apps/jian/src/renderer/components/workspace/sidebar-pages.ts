@@ -25,7 +25,7 @@ export const settingsGroups: { title: string; links: WorkspaceLink<SettingsSecti
         label: 'General',
         icon: Settings2,
         keywords:
-          'appearance theme light dark startup open at login restore last conversation notifications updates version',
+          'appearance theme light dark wallpaper background startup open at login restore last conversation notifications updates version',
       },
     ],
   },
@@ -36,7 +36,8 @@ export const settingsGroups: { title: string; links: WorkspaceLink<SettingsSecti
         section: 'defaults',
         label: 'Defaults',
         icon: SlidersHorizontal,
-        keywords: 'default conversation model web search image generation',
+        keywords:
+          'default conversation model web search image generation audio speech transcription voice',
       },
       {
         section: 'providers',

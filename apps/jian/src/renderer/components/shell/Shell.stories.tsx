@@ -439,14 +439,15 @@ export const ComposerClearsOnSend: Story = {
         toolCallId: 'search-two',
         output: { data: { results: [] } },
       });
-      await userEvent.click(await log.findByRole('button', { name: 'Searched the web · 2' }));
+      const group = await log.findByRole('button', { name: 'Searched the web · 2' });
+      await userEvent.click(group);
       await userEvent.click(
         log.getByRole('button', { name: 'Searched the web for Spring flowers' }),
       );
-      await expect(log.getByRole('link', { name: 'Spring gardening' })).toHaveAttribute(
-        'href',
-        'https://example.com/garden',
-      );
+      const source = log.getByRole('link', { name: 'Spring gardening' });
+      await expect(source).toHaveAttribute('href', 'https://example.com/garden');
+      await userEvent.click(group);
+      await waitFor(() => expect(source).not.toBeInTheDocument());
       await emit({ type: 'text-delta', text: 'A **helpful** reply' });
       await waitFor(() => expect(screen.getByText('helpful', { selector: 'span' })).toBeVisible());
       await expect(
@@ -521,7 +522,7 @@ export const NavigationExit: Story = {
 export const Compact: Story = {
   args: { children: withRail },
   render: (args) => (
-    <div className="h-dvh w-full max-w-[36rem] bg-canvas text-ink">
+    <div className="h-dvh w-full max-w-xl bg-canvas text-ink">
       <Shell {...args} />
     </div>
   ),

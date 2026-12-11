@@ -121,6 +121,16 @@
   }
 }
 
+@layer utilities {
+  [data-workspace-wallpaper] .wallpaper-glass {
+    @apply bg-canvas/25 backdrop-blur-xl;
+  }
+
+  [data-workspace-wallpaper] .wallpaper-drawer {
+    @apply bg-canvas/80;
+  }
+}
+
 @keyframes preview-in {
   from {
     opacity: 0;

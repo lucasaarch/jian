@@ -1,4 +1,4 @@
-import type { GenerateImage, ImageTurnScope } from '../images/generate-image.js';
+import type { GenerateImage } from '../images/generate-image.js';
 import type { CompleteChat, CompleteChatCommand } from '../llm/complete-chat.js';
 import type { CheckpointSource, ContextCheckpoint } from '../llm/conversation-ports.js';
 import type {
@@ -10,6 +10,8 @@ import type {
   NativeToolDiscovery,
   RuntimeModelLimits,
 } from '../llm/ports.js';
+import type { ConversationAudio } from '../media/audio.js';
+import type { MediaTurnScope } from '../media/generated-media.js';
 import type { WebSearch } from '../web-search/web-search.js';
 import { ContextBudgetError, fitAgentContext } from './context-budget.js';
 import { checkpointMessage, summarizeCheckpoint } from './context-checkpoint.js';
@@ -80,6 +82,7 @@ export class AgentRuntime {
     private readonly mcpProgram?: McpProgramExecutor,
     private readonly webSearch?: Pick<WebSearch, 'forTenant'>,
     private readonly generateImage?: Pick<GenerateImage, 'forTurn'>,
+    private readonly conversationAudio?: Pick<ConversationAudio, 'forTurn'>,
   ) {}
 
   async *run(
@@ -89,21 +92,23 @@ export class AgentRuntime {
     context?: RuntimeContext,
     reportUsage?: (usage: ChatUsage) => void,
     journal?: RunJournal,
-    imageScope?: ImageTurnScope,
+    mediaScope?: MediaTurnScope,
   ): AsyncGenerator<LlmEvent, TurnResult> {
     const disabled = context?.limits.tools === false || command.tools?.length;
-    const [catalog, skills, webSearch, generateImage] = disabled
+    const [catalog, skills, webSearch, generateImage, speech] = disabled
       ? []
       : await Promise.all([
           this.toolCatalog?.forTenant(command.tenantId, command.abortSignal),
           this.skills && skillSession(this.skills, command.tenantId),
           this.webSearch?.forTenant(command.tenantId, command.abortSignal),
-          imageScope && this.generateImage?.forTurn(imageScope, command.abortSignal),
+          mediaScope && this.generateImage?.forTurn(mediaScope, command.abortSignal),
+          mediaScope && this.conversationAudio?.forTurn(mediaScope, command.abortSignal),
         ]);
     try {
       const tools = selectRuntimeTools(toolNames);
       if (webSearch) tools.set(webSearch.spec.name, webSearch);
       if (generateImage) tools.set(generateImage.spec.name, generateImage);
+      if (speech) tools.set(speech.spec.name, speech);
       return yield* this.runTurn(
         command,
         tools,

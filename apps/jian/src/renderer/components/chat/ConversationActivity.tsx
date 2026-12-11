@@ -1,14 +1,75 @@
-import { ChevronDown, Globe, ImageIcon, LoaderCircle, Search, Wrench } from 'lucide-react';
-import { useState } from 'react';
+import {
+  AudioLines,
+  ChevronDown,
+  Globe,
+  ImageIcon,
+  LoaderCircle,
+  Search,
+  Wrench,
+} from 'lucide-react';
+import { useId, useState } from 'react';
 import {
   activitySources,
-  imageGenerationError,
+  generatedMediaError,
   isWebSearch,
   type ToolActivity,
   toolCaption,
 } from '../../lib/chat/activity';
+import { Disclosure } from '../ui/Disclosure';
 
 const MAX_RESULT_LENGTH = 12_000;
+const activityLine =
+  '-ml-1 flex min-h-6 min-w-0 max-w-full items-center gap-2 rounded-control px-1 py-0.5 text-left leading-5';
+const activityButton = `${activityLine} justify-self-start transition-colors hover:bg-glass-hover hover:text-ink focus-visible:outline-2 focus-visible:outline-accent`;
+const chevron = 'shrink-0 motion-safe:transition-transform';
+
+function sameTool(a: string, b: string) {
+  return a === b || (isWebSearch(a) && isWebSearch(b));
+}
+
+function generatesMedia(name: string) {
+  return name === 'generate_image' || name === 'generate_speech';
+}
+
+export function ConversationLiveActivity({
+  calls,
+  live,
+  status,
+}: {
+  calls: readonly ToolActivity[];
+  live: boolean;
+  status?: string;
+}) {
+  const pending = live ? calls.findLast(({ result }) => !result) : undefined;
+  if (status || pending) {
+    return (
+      <p role="status" className={`${activityLine} text-[13px] text-muted`}>
+        {pending && !status ? (
+          <LoaderCircle
+            size={14}
+            aria-hidden="true"
+            className="shrink-0 motion-safe:animate-spin"
+          />
+        ) : null}
+        <span className="truncate" title={pending?.query}>
+          {status ??
+            (pending &&
+              `${toolCaption(pending.name).active}${pending.query ? ` for ${pending.query}` : ''}…`)}
+        </span>
+      </p>
+    );
+  }
+  const first = calls[0];
+  if (!first) return null;
+  const singleGroup =
+    calls.length === 1 ||
+    (!generatesMedia(first.name) && calls.every(({ name }) => sameTool(first.name, name)));
+  return singleGroup ? (
+    <ConversationActivity calls={calls} />
+  ) : (
+    <ConversationWorkSummary calls={calls} />
+  );
+}
 
 export function ConversationWorkSummary({
   calls,
@@ -18,27 +79,30 @@ export function ConversationWorkSummary({
   seconds?: number;
 }) {
   const [open, setOpen] = useState(false);
+  const id = useId();
   const label = seconds === undefined ? 'Tool activity' : `Worked for ${formatDuration(seconds)}`;
-  if (!calls.length) return <p className="text-[13px] text-muted">{label}</p>;
+  if (!calls.length) return <p className={`${activityLine} text-[13px] text-muted`}>{label}</p>;
   return (
-    <div className="grid min-w-0 gap-1 text-[13px] text-muted">
+    <div className="grid min-w-0 text-[13px] text-muted">
       <button
         type="button"
         aria-expanded={open}
+        aria-controls={id}
         onClick={() => setOpen(!open)}
-        className="-ml-1 flex items-center gap-2 justify-self-start rounded-md px-1 py-1 transition-colors hover:bg-glass-hover hover:text-ink focus-visible:outline-2 focus-visible:outline-accent"
+        className={activityButton}
       >
         {label}
-        <ChevronDown size={13} aria-hidden="true" className={open ? 'rotate-180' : ''} />
+        <ChevronDown
+          size={13}
+          aria-hidden="true"
+          className={`${chevron} ${open ? 'rotate-180' : ''}`}
+        />
       </button>
-      {open ? (
-        <section
-          aria-label="Turn activity"
-          className="ml-2 border-l border-glass-edge pl-3 motion-safe:animate-[preview-in_140ms_ease-out_both]"
-        >
-          <ConversationActivity calls={calls} live={false} />
+      <Disclosure id={id} open={open}>
+        <section aria-label="Turn activity" className="mt-1 ml-2 border-l border-glass-edge pl-3">
+          <ConversationActivity calls={calls} />
         </section>
-      ) : null}
+      </Disclosure>
     </div>
   );
 }
@@ -49,21 +113,11 @@ function formatDuration(seconds: number) {
   return minutes ? `${minutes}m ${remainder}s` : seconds ? `${seconds}s` : 'less than 1s';
 }
 
-export function ConversationActivity({
-  calls,
-  live,
-}: {
-  calls: readonly ToolActivity[];
-  live: boolean;
-}) {
+function ConversationActivity({ calls }: { calls: readonly ToolActivity[] }) {
   const groups: ToolActivity[][] = [];
   for (const call of calls) {
     const last = groups.at(-1);
-    if (
-      last &&
-      call.name !== 'generate_image' &&
-      (last[0]?.name === call.name || (isWebSearch(last[0]?.name ?? '') && isWebSearch(call.name)))
-    ) {
+    if (last && !generatesMedia(call.name) && sameTool(last[0]?.name ?? '', call.name)) {
       last.push(call);
     } else groups.push([call]);
   }
@@ -72,94 +126,71 @@ export function ConversationActivity({
     <div className="grid min-w-0 justify-items-start gap-1.5 text-[13px] text-muted">
       {groups.map(
         ([first, ...rest]) =>
-          first && (
-            <ActivityGroup key={first.id} calls={[first, ...rest]} name={first.name} live={live} />
-          ),
+          first && <ActivityGroup key={first.id} calls={[first, ...rest]} name={first.name} />,
       )}
     </div>
   );
 }
 
-function ActivityGroup({
-  calls,
-  name,
-  live,
-}: {
-  calls: ToolActivity[];
-  name: string;
-  live: boolean;
-}) {
+function ActivityGroup({ calls, name }: { calls: ToolActivity[]; name: string }) {
   const [open, setOpen] = useState(false);
+  const id = useId();
   const web = isWebSearch(name);
   const captions = toolCaption(name);
-  const pending = live ? calls.findLast(({ result }) => !result) : undefined;
   const finished = calls.filter(({ result }) => result);
   const Icon = web ? Search : Wrench;
   const first = calls[0];
-  if (calls.length === 1 && first && !pending) return <ActivityCall call={first} showIcon />;
+  if (calls.length === 1 && first) return <ActivityCall call={first} showIcon />;
 
   return (
-    <div className="grid w-full min-w-0 gap-1">
-      {finished.length > 0 || !live ? (
-        <button
-          type="button"
-          aria-expanded={open}
-          onClick={() => setOpen(!open)}
-          className="-ml-1 flex min-w-0 max-w-full justify-self-start items-center gap-2 rounded-md px-1 py-1 text-left transition-colors hover:bg-glass-hover hover:text-ink focus-visible:outline-2 focus-visible:outline-accent"
-        >
-          <Icon size={14} aria-hidden="true" className="shrink-0" />
-          <span className="truncate">
-            {!finished.length ? 'Tool call interrupted' : captions.complete}
-            {finished.length > 1 ? ` · ${finished.length}` : ''}
-          </span>
-          <ChevronDown size={13} aria-hidden="true" className={open ? 'rotate-180' : ''} />
-        </button>
-      ) : null}
-      {open ? (
-        <ul className="ml-2 grid gap-2 border-l border-glass-edge pl-3 motion-safe:animate-[preview-in_140ms_ease-out_both]">
-          {calls
-            .filter(({ result }) => result || !live)
-            .map((call) => (
-              <li key={call.id} className="min-w-0">
-                <ActivityCall call={call} />
-              </li>
-            ))}
+    <div className="grid w-full min-w-0">
+      <button
+        type="button"
+        aria-expanded={open}
+        aria-controls={id}
+        onClick={() => setOpen(!open)}
+        className={activityButton}
+      >
+        <Icon size={14} aria-hidden="true" className="shrink-0" />
+        <span className="truncate">
+          {!finished.length ? 'Tool call interrupted' : captions.complete}
+          {finished.length > 1 ? ` · ${finished.length}` : ''}
+        </span>
+        <ChevronDown
+          size={13}
+          aria-hidden="true"
+          className={`${chevron} ${open ? 'rotate-180' : ''}`}
+        />
+      </button>
+      <Disclosure id={id} open={open}>
+        <ul className="mt-1 ml-2 grid gap-1 border-l border-glass-edge pl-3">
+          {calls.map((call) => (
+            <li key={call.id} className="min-w-0">
+              <ActivityCall call={call} />
+            </li>
+          ))}
         </ul>
-      ) : null}
-      {pending ? (
-        <p
-          role="status"
-          className="flex min-w-0 items-center gap-2 py-1 motion-safe:animate-[preview-in_140ms_ease-out_both]"
-        >
-          <LoaderCircle
-            size={14}
-            aria-hidden="true"
-            className="shrink-0 motion-safe:animate-spin"
-          />
-          <span className="truncate" title={pending.query}>
-            {captions.active}
-            {pending.query ? ` for ${pending.query}` : ''}…
-          </span>
-        </p>
-      ) : null}
+      </Disclosure>
     </div>
   );
 }
 
 function ActivityCall({ call, showIcon = false }: { call: ToolActivity; showIcon?: boolean }) {
   const [open, setOpen] = useState(false);
+  const id = useId();
   const result = call.result;
   const { complete } = toolCaption(call.name);
   const image = call.name === 'generate_image';
-  const error = image ? imageGenerationError(call) : undefined;
-  const hasDetails = image ? Boolean(call.imagePrompt || error) : Boolean(result);
-  const Icon = image ? ImageIcon : isWebSearch(call.name) ? Search : Wrench;
+  const audio = call.name === 'generate_speech';
+  const media = generatesMedia(call.name);
+  const error = media ? generatedMediaError(call) : undefined;
+  const hasDetails = media ? Boolean(call.imagePrompt || error) : Boolean(result);
+  const Icon = image ? ImageIcon : audio ? AudioLines : isWebSearch(call.name) ? Search : Wrench;
   let label = complete;
   if (!result) label = image ? 'Image generation interrupted' : 'Interrupted';
   else if (result.failed) label = image ? 'Image generation failed' : `${complete} · failed`;
   else if (image && !call.imageId) label = 'Generated image unavailable';
-  const row =
-    'flex min-w-0 max-w-full justify-self-start items-center gap-1.5 rounded-md px-1 py-0.5 text-left';
+  else if (audio && !call.audioId) label = 'Generated audio unavailable';
   const heading = (
     <>
       {showIcon ? <Icon size={14} aria-hidden="true" className="shrink-0" /> : null}
@@ -171,34 +202,43 @@ function ActivityCall({ call, showIcon = false }: { call: ToolActivity; showIcon
   );
 
   return (
-    <div className="grid w-full min-w-0 gap-1">
+    <div className="grid w-full min-w-0">
       {hasDetails ? (
         <button
           type="button"
           aria-expanded={open}
+          aria-controls={id}
           onClick={() => setOpen(!open)}
-          className={`${row} hover:bg-glass-hover hover:text-ink focus-visible:outline-2 focus-visible:outline-accent`}
+          className={activityButton}
         >
           {heading}
-          <ChevronDown size={12} className={open ? 'rotate-180' : ''} aria-hidden="true" />
+          <ChevronDown
+            size={12}
+            className={`${chevron} ${open ? 'rotate-180' : ''}`}
+            aria-hidden="true"
+          />
         </button>
       ) : (
-        <p className={row}>{heading}</p>
+        <p className={activityLine}>{heading}</p>
       )}
-      {open ? (
-        image ? (
-          <div className="ml-2 grid gap-1 border-l border-glass-edge pl-3 motion-safe:animate-[preview-in_140ms_ease-out_both]">
-            {call.imagePrompt ? (
-              <dl className="grid gap-0.5">
-                <dt className="text-xs font-medium">Prompt</dt>
-                <dd className="whitespace-pre-wrap wrap-anywhere">{call.imagePrompt}</dd>
-              </dl>
+      {hasDetails ? (
+        <Disclosure id={id} open={open}>
+          <div className="pt-1">
+            {media ? (
+              <div className="ml-2 grid gap-1 border-l border-glass-edge pl-3">
+                {call.imagePrompt ? (
+                  <dl className="grid gap-0.5">
+                    <dt className="text-xs font-medium">Prompt</dt>
+                    <dd className="whitespace-pre-wrap wrap-anywhere">{call.imagePrompt}</dd>
+                  </dl>
+                ) : null}
+                {error ? <p className="wrap-anywhere">{error}</p> : null}
+              </div>
+            ) : result ? (
+              <ActivityResult output={result.output} web={isWebSearch(call.name)} />
             ) : null}
-            {error ? <p className="wrap-anywhere">{error}</p> : null}
           </div>
-        ) : result ? (
-          <ActivityResult output={result.output} web={isWebSearch(call.name)} />
-        ) : null
+        </Disclosure>
       ) : null}
     </div>
   );

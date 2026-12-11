@@ -1,10 +1,12 @@
 import { skipToken, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useReducedMotion } from 'motion/react';
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { transcribeAttachment } from '../../api/audio';
 import {
   addAttachments,
   attachmentContent,
   type DraftAttachment,
+  needsTranscription,
   unsupportedAttachments,
 } from '../../lib/chat/attachments';
 import { availableEfforts, type Effort } from '../../lib/chat/effort';
@@ -57,18 +59,29 @@ export function useAgentConversation(
   const [files, setFiles] = useState<DraftAttachment[]>([]);
   const [notice, setNotice] = useState<string>();
   const [live, setLive] = useState<TurnView | null>(null);
+  const [handoffId, setHandoffId] = useState<string>();
+  useEffect(() => {
+    if (handoffId !== conversationId || (history.data === undefined && !history.isError)) return;
+    setLive(null);
+    setHandoffId(undefined);
+  }, [conversationId, handoffId, history.data, history.isError]);
   const reducedMotion = useReducedMotion() ?? false;
   const stopWriting = useRef<(() => void) | undefined>(undefined);
-  useEffect(() => () => stopWriting.current?.(), []);
+  const preparation = useRef<AbortController | undefined>(undefined);
+  const [transcribing, setTranscribing] = useState(false);
+  useEffect(
+    () => () => {
+      stopWriting.current?.();
+      preparation.current?.abort();
+    },
+    [],
+  );
   const modelQuery = useQuery(conversationModelsQuery(client, gatewayId));
   const models = modelQuery.data ?? [];
   const key = JSON.stringify([gatewayId, agentId]);
   const savedChoice = useChatModelStore((state) => state.choices[key]);
   const [draftChoice, setDraftChoice] = useState<{ focus: number; choice: ChatModelChoice }>();
-  const defaults = useQuery({
-    ...gatewayDefaultsQuery(gatewayId),
-    enabled: conversationId === null,
-  });
+  const defaults = useQuery(gatewayDefaultsQuery(gatewayId));
   const defaultModel = conversationId === null ? defaults.data?.conversationModel : undefined;
   const choice =
     conversationId === null && draftChoice?.focus === composerFocus
@@ -87,6 +100,11 @@ export function useAgentConversation(
     efforts[0];
   const fast = Boolean(choice?.modelKey === model?.key && model?.fast && choice?.fast);
   const unsupportedFiles = unsupportedAttachments(files, model?.inputModalities);
+  const acceptsNativeAudio =
+    model?.provider === 'google' && (model.inputModalities?.includes('audio') ?? true);
+  const audioNeedsAccount =
+    files.some((file) => needsTranscription(file, acceptsNativeAudio)) &&
+    !defaults.data?.audioAccountId;
   const contextKey = (thread: string | null, modelKey?: string) =>
     [...gatewayKey(gatewayId), 'composer-context', agentId, thread, modelKey] as const;
   const context = useQuery<number>({
@@ -139,7 +157,16 @@ export function useAgentConversation(
       let writer: ReturnType<typeof createReplyWriter> | undefined;
       let finishWriting: (() => Promise<void>) | undefined;
       try {
-        const content = await attachmentContent(text, files);
+        const controller = new AbortController();
+        preparation.current = controller;
+        setTranscribing(files.some((file) => needsTranscription(file, acceptsNativeAudio)));
+        const content = await attachmentContent(text, files, {
+          acceptsNative: acceptsNativeAudio,
+          transcribe: (input) => transcribeAttachment(gatewayId, input, controller.signal),
+        });
+        controller.signal.throwIfAborted();
+        preparation.current = undefined;
+        setTranscribing(false);
         const userMessage: ConversationMessage = {
           id: 'live-prompt',
           role: 'user',
@@ -198,25 +225,26 @@ export function useAgentConversation(
         if (!(error instanceof Error && error.name === 'AbortError')) throw error;
         return openedId;
       } finally {
+        preparation.current?.abort();
+        preparation.current = undefined;
+        setTranscribing(false);
         await Promise.all([
           finishWriting?.(),
-          conversationId
-            ? history.refetch({ cancelRefetch: false })
-            : openedId
-              ? client
-                  .fetchQuery(conversationMessagesQuery(gatewayId, agentId, openedId))
-                  .catch(() => {})
-              : undefined,
+          conversationId ? history.refetch({ cancelRefetch: false }) : undefined,
         ]);
         writer?.stop();
         stopWriting.current = undefined;
       }
     },
     onSuccess: (id, { files: sentFiles }) => {
-      setFiles((current) => current.filter((file) => !sentFiles.includes(file)));
+      if (id) setFiles((current) => current.filter((file) => !sentFiles.includes(file)));
       setNotice(undefined);
-      if (id && !conversationId && isMounted()) onOpenConversation(id, true);
-      setLive(null);
+      if (id && !conversationId && isMounted()) {
+        setHandoffId(id);
+        onOpenConversation(id, true);
+      } else {
+        setLive(null);
+      }
     },
     onError: () => setLive(null),
   });
@@ -227,6 +255,14 @@ export function useAgentConversation(
     !reconnecting &&
     !usingTool &&
     Boolean(live?.turn.answer && (live.turn.responding || !live.streaming));
+  const activityStatus =
+    turn.isPending || active
+      ? reconnecting
+        ? 'Reconnecting…'
+        : talking || usingTool || live?.streaming === false
+          ? ''
+          : 'Thinking…'
+      : '';
 
   return {
     history,
@@ -240,33 +276,30 @@ export function useAgentConversation(
             visible: live.visible,
             live: live.streaming,
             writing: !reducedMotion,
+            status: reconnecting || !live.turn.tools.length ? activityStatus : undefined,
           }),
         ]
       : savedMessages,
-    activityStatus:
-      turn.isPending || active
-        ? reconnecting
-          ? 'Reconnecting…'
-          : talking || usingTool || live?.streaming === false
-            ? ''
-            : 'Thinking…'
-        : '',
-    loading: conversationId !== null && history.isPending,
+    activityStatus: live ? '' : activityStatus,
+    loading: conversationId !== null && history.isPending && !live,
     canSend:
       Boolean(model) &&
       !archived &&
       !unsupportedFiles &&
+      !audioNeedsAccount &&
       (conversationId === null || history.data !== undefined) &&
       (!active || live !== null),
     working: turn.isPending || active || status === 'running',
-    canStop: live ? live.streaming : active,
+    canStop: transcribing || (live ? live.streaming : active),
     status: archived
       ? 'Restore this conversation to send messages.'
-      : !model && !modelQuery.isError && !findingModels
-        ? models.length
-          ? 'Choose a model to send your message.'
-          : 'Connect a model provider to send messages.'
-        : '',
+      : transcribing
+        ? 'Transcribing audio…'
+        : !model && !modelQuery.isError && !findingModels
+          ? models.length
+            ? 'Choose a model to send your message.'
+            : 'Connect a model provider to send messages.'
+          : '',
     talking,
     error: turn.error ?? modelQuery.error,
     retryModels: modelQuery.isError ? () => void modelQuery.refetch() : undefined,
@@ -274,7 +307,11 @@ export function useAgentConversation(
     setDraft,
     controls,
     files,
-    notice: unsupportedFiles ? 'Remove unsupported files or choose another model.' : notice,
+    notice: audioNeedsAccount
+      ? 'Choose a model that reads audio or connect an audio account in Settings → Defaults.'
+      : unsupportedFiles
+        ? 'Remove unsupported files or choose another model.'
+        : notice,
     attach(incoming: File[]) {
       const next = addAttachments(files, incoming);
       setFiles(next.attachments);
@@ -285,11 +322,19 @@ export function useAgentConversation(
       setNotice(undefined);
     },
     cancel: () => {
-      if (live) cancel();
+      if (preparation.current) preparation.current.abort();
+      else if (live) cancel();
       else cancelActiveTurn(gatewayId, agentId, conversationId);
     },
     submit(text: string) {
-      if (!model || archived || unsupportedFiles || turn.isPending || (!text && files.length === 0))
+      if (
+        !model ||
+        archived ||
+        unsupportedFiles ||
+        audioNeedsAccount ||
+        turn.isPending ||
+        (!text && files.length === 0)
+      )
         return;
       saveOptions({ reasoningEffort, fast });
       setDraft('');

@@ -70,7 +70,7 @@ function WorkspaceFrame({
   const {
     navigation,
     selected,
-    view,
+    pageView,
     agentList,
     writableGateways,
     conversationId,
@@ -85,12 +85,17 @@ function WorkspaceFrame({
       entering={entering}
       closing={!present}
       contentVeil={!selected && navigation.place.kind !== 'settings'}
+      contentGlass={navigation.place.kind !== 'agents' && navigation.place.kind !== 'agent'}
       sidebarAction={<WorkspaceSearchButton palette={palette} />}
     >
       <ToolbarItem placement="navigation">
         <HistoryButtons navigation={navigation} />
       </ToolbarItem>
-      <WorkspaceSidebar navigation={navigation} agentList={{ ...agentList, onCreate }} />
+      <WorkspaceSidebar
+        navigation={navigation}
+        agentList={{ ...agentList, onCreate }}
+        newChat={model.newChat}
+      />
       <WorkspacePalettes
         palette={palette}
         model={model}
@@ -104,7 +109,7 @@ function WorkspaceFrame({
           onOpen={openConversation}
         />
       ) : null}
-      <WorkspacePages view={view}>
+      <WorkspacePages view={pageView}>
         <HistoryGestures back={back} forward={forward} canBack={canBack} canForward={canForward}>
           <WorkspaceContent
             model={model}

@@ -165,16 +165,16 @@ function commandEntries(
   createAgent: (() => void) | undefined,
   pages: PaletteEntry[],
 ): PaletteEntry[] {
-  const { navigation, agentList } = model;
-  const agent = model.selected ?? agentList.gateways.find(({ agents }) => agents.length)?.agents[0];
+  const { navigation, newChat } = model;
   const entries: PaletteEntry[] = [];
-  if (agent)
+  if (newChat)
     entries.push({
       id: 'new-chat',
       title: 'New chat',
       group: 'Actions',
       icon: <MessageSquare size={15} />,
-      run: () => agentList.onNewChat(agent),
+      shortcut: mac ? '⌘N' : 'Ctrl+N',
+      run: newChat,
     });
   if (createAgent)
     entries.push({

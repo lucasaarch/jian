@@ -15,7 +15,7 @@ export function AppScreen({
 
   return (
     <motion.div
-      className="absolute inset-0 flex flex-col"
+      className={`absolute inset-0 flex flex-col ${centered ? 'wallpaper-glass' : ''}`}
       initial={{ opacity: 0, scale: still ? 1 : 1.02 }}
       animate={{ opacity: 1, scale: 1 }}
       exit={{

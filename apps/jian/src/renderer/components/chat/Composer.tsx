@@ -1,6 +1,6 @@
 import { Paperclip } from 'lucide-react';
 import { type ReactNode, useEffect, useRef } from 'react';
-import type { DraftAttachment } from '../../lib/chat/attachments';
+import { attachmentAccept, type DraftAttachment } from '../../lib/chat/attachments';
 import { listBreak } from '../../lib/chat/listBreak';
 import { PendingFiles } from './PendingFiles';
 import { SendButton } from './SendButton';
@@ -114,7 +114,7 @@ export function Composer({
             <input
               ref={picker}
               type="file"
-              accept="image/png,image/jpeg,image/gif,image/webp,application/pdf,text/plain,.txt,.md,.csv,.json,.log"
+              accept={attachmentAccept}
               multiple
               hidden
               aria-label="Files to attach"

@@ -1,4 +1,5 @@
 const HERO_LETTER_WIDTH = 0.72;
+export const MAX_AGENT_NAME_LENGTH = 80;
 
 /** The size that fits the name in one line of its container, which must be a size container. */
 export function agentNameSize(name: string): string {
@@ -15,4 +16,10 @@ export function limitAgentNameSpaces(name: string): string {
     spaces += 1;
     return spaces === 1 ? ' ' : '';
   });
+}
+
+export function capitalizeAgentName(name: string): string {
+  const capitalized = name.replace(/^\s*\p{L}/u, (start) => start.toUpperCase());
+  // Unicode casing can expand a letter and exceed the gateway's limit.
+  return capitalized.length <= MAX_AGENT_NAME_LENGTH ? capitalized : name;
 }

@@ -14,6 +14,7 @@ const conversationKey = 'default-conversation-model';
 const searchKey = 'default-web-search-provider';
 const legacyImageAccountKey = 'default-image-generation-account';
 const imageModelKey = 'default-image-generation-model';
+const audioKey = 'default-audio-account';
 
 export class PostgresGatewayDefaultsStore implements GatewayDefaultsStore {
   private readonly db: JianDatabase;
@@ -34,16 +35,19 @@ export class PostgresGatewayDefaultsStore implements GatewayDefaultsStore {
             searchKey,
             legacyImageAccountKey,
             imageModelKey,
+            audioKey,
           ]),
         ),
       );
     const imageModel = rows.find(({ key }) => key === imageModelKey);
     const legacyAccount = rows.find(({ key }) => key === legacyImageAccountKey)?.value;
+    const audioAccountId = rows.find(({ key }) => key === audioKey)?.value;
     return {
       conversationModel: (rows.find(({ key }) => key === conversationKey)?.value ??
         null) as GatewayDefaultsValues['conversationModel'],
       webSearchProvider: (rows.find(({ key }) => key === searchKey)?.value ??
         null) as GatewayDefaultsValues['webSearchProvider'],
+      audioAccountId: typeof audioAccountId === 'string' ? audioAccountId : null,
       imageGenerationModel: imageModel
         ? (imageModel.value as ImageGenerationSelection | null)
         : typeof legacyAccount === 'string'
@@ -76,6 +80,14 @@ export class PostgresGatewayDefaultsStore implements GatewayDefaultsStore {
         tenantId,
         key: imageModelKey,
         value: changes.imageGenerationModel ?? sql`'null'::jsonb`,
+        updatedAt,
+      });
+    }
+    if (changes.audioAccountId !== undefined) {
+      values.push({
+        tenantId,
+        key: audioKey,
+        value: changes.audioAccountId ?? sql`'null'::jsonb`,
         updatedAt,
       });
     }

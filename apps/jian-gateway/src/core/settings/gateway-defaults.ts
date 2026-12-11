@@ -12,6 +12,7 @@ export interface GatewayDefaultsValues {
   conversationModel: DefaultConversationModel | null;
   webSearchProvider: WebSearchProvider | null;
   imageGenerationModel: ImageGenerationSelection | null;
+  audioAccountId: string | null;
 }
 
 export interface GatewayDefaultsStore {
@@ -54,6 +55,9 @@ export class GatewayDefaults {
         'Choose a supported image model from an active API account.',
       );
     }
+    if (changes.audioAccountId && !(await this.isAudioAccount(tenantId, changes.audioAccountId))) {
+      throw new InvalidGatewayDefaultError('Choose an active xAI API account for audio.');
+    }
     return this.dependencies.gatewayDefaultsStore.update(tenantId, changes);
   }
 
@@ -75,6 +79,18 @@ export class GatewayDefaults {
     return imageGenerationModel && (await this.isImageSelection(tenantId, imageGenerationModel))
       ? imageGenerationModel
       : undefined;
+  }
+
+  async audioAccount(tenantId: string): Promise<string | undefined> {
+    const { audioAccountId } = await this.read(tenantId);
+    return audioAccountId && (await this.isAudioAccount(tenantId, audioAccountId))
+      ? audioAccountId
+      : undefined;
+  }
+
+  private async isAudioAccount(tenantId: string, accountId: string) {
+    const account = await this.dependencies.providerRepository.find(tenantId, accountId);
+    return account?.active === true && account.provider === 'xai' && account.mode === 'api';
   }
 
   private async isImageSelection(tenantId: string, selection: ImageGenerationSelection) {

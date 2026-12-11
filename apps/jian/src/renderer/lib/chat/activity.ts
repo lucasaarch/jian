@@ -9,6 +9,8 @@ export interface ToolActivity {
   query?: string;
   imagePrompt?: string;
   imageId?: string;
+  audioId?: string;
+  speechText?: string;
   result?: { output: unknown; failed: boolean };
 }
 
@@ -22,6 +24,12 @@ function toolName(name: string, input: unknown): string {
   return (typeof id === 'string' ? id.split(':').at(-1) : name.split('__').at(-1)) || name;
 }
 
+function mediaId(value: unknown) {
+  return typeof value === 'string' && /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(value)
+    ? value
+    : undefined;
+}
+
 export function appendToolEvent(
   activities: readonly ToolActivity[],
   event: ToolEvent,
@@ -31,17 +39,14 @@ export function appendToolEvent(
   const existing = activities.find((activity) => activity.id === id);
   if (event.type === 'tool-result') {
     const result = { output: event.output, failed: event.isError === true };
-    const imageId =
-      name === 'generate_image' && !result.failed ? record(result.output)?.imageId : undefined;
-    const image =
-      typeof imageId === 'string' && /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(imageId)
-        ? imageId
-        : undefined;
+    const output = !result.failed ? record(result.output) : undefined;
+    const imageId = name === 'generate_image' ? mediaId(output?.imageId) : undefined;
+    const audioId = name === 'generate_speech' ? mediaId(output?.audioId) : undefined;
     return existing
       ? activities.map((activity) =>
-          activity === existing ? { ...activity, result, imageId: image } : activity,
+          activity === existing ? { ...activity, result, imageId, audioId } : activity,
         )
-      : [...activities, { id, name: toolName(name, undefined), offset, result, imageId: image }];
+      : [...activities, { id, name: toolName(name, undefined), offset, result, imageId, audioId }];
   }
   if (existing) return [...activities];
   const args = record(event.input);
@@ -63,6 +68,10 @@ export function appendToolEvent(
       imagePrompt:
         name === 'generate_image' && typeof args?.prompt === 'string'
           ? args.prompt.trim().slice(0, 4_000) || undefined
+          : undefined,
+      speechText:
+        name === 'generate_speech' && typeof args?.text === 'string'
+          ? args.text.trim().slice(0, 4_000) || undefined
           : undefined,
       query:
         isWebSearch(label) && typeof searchText === 'string'
@@ -100,6 +109,8 @@ export function toolCaption(name: string): { active: string; complete: string } 
   switch (name) {
     case 'generate_image':
       return { active: 'Generating an image', complete: 'Generated an image' };
+    case 'generate_speech':
+      return { active: 'Generating a voice reply', complete: 'Generated a voice reply' };
     case 'delegate_analysis':
       return { active: 'Running parallel analyses', complete: 'Ran parallel analyses' };
     case 'search_mcp_tools':
@@ -117,7 +128,7 @@ export function toolCaption(name: string): { active: string; complete: string } 
   }
 }
 
-export function imageGenerationError(call: ToolActivity): string | undefined {
+export function generatedMediaError(call: ToolActivity): string | undefined {
   if (!call.result?.failed) return;
   const error = record(call.result.output)?.error;
   return typeof error === 'string' ? error.trim().slice(0, 1_000) || undefined : undefined;
