@@ -63,7 +63,6 @@ function WorkspaceFrame({
   const {
     navigation,
     selected,
-    configuring,
     title,
     view,
     agentList,
@@ -89,7 +88,7 @@ function WorkspaceFrame({
           {title}
         </span>
       </ToolbarItem>
-      {selected && !configuring ? (
+      {selected ? (
         <ConversationInspector
           gatewayId={selected.gatewayId}
           agentId={selected.id}

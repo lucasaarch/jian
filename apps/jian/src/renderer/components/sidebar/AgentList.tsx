@@ -10,7 +10,6 @@ import { SidebarNav } from './SidebarNav';
 interface AgentListProps {
   gateways: WorkspaceGateway[];
   selected?: WorkspaceAgent;
-  configuring: boolean;
   conversationId: string | null;
   onOpenThread: (gatewayId: string, agentId: string, conversationId: string) => void;
   onSelect: (agent: WorkspaceAgent) => void;
@@ -20,7 +19,6 @@ interface AgentListProps {
 export function AgentList({
   gateways,
   selected,
-  configuring,
   conversationId,
   onOpenThread,
   onSelect,
@@ -37,7 +35,6 @@ export function AgentList({
               key={gateway.connection.id}
               gateway={gateway}
               selectedId={selected?.gatewayId === gateway.connection.id ? selected.id : undefined}
-              configuring={configuring}
               conversationId={selected?.gatewayId === gateway.connection.id ? conversationId : null}
               onOpenThread={onOpenThread}
               onSelect={onSelect}

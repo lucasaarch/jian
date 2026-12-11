@@ -3,7 +3,6 @@ import { useThemeStore } from '../../stores/themeStore';
 import { AgentPage } from '../chat/AgentPage';
 import { Button } from '../ui/Button';
 import { Page } from '../ui/Page';
-import { EditAgentPage } from './AgentEditor';
 
 const pageTitle = {
   artifacts: 'Artifacts',
@@ -51,10 +50,8 @@ export function WorkspaceContent({
   const {
     navigation: { place },
     selected,
-    configuring,
     conversationId,
     agentsPending,
-    openSavedAgent,
     openConversation,
   } = model;
 
@@ -70,16 +67,6 @@ export function WorkspaceContent({
         </Page>
       );
     default:
-      if (selected && configuring) {
-        return (
-          <EditAgentPage
-            gatewayId={selected.gatewayId}
-            agentId={selected.id}
-            name={selected.name}
-            onSaved={openSavedAgent}
-          />
-        );
-      }
       if (selected) {
         return (
           <AgentPage

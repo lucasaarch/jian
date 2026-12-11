@@ -12,7 +12,7 @@ export function useWorkspaceShell(active: boolean) {
   const writableGateways = gateways
     .filter(({ canCreate }) => canCreate)
     .map(({ connection }) => connection);
-  const hasAgent = place.kind === 'agent' || place.kind === 'agent-settings';
+  const hasAgent = place.kind === 'agent';
   const selected =
     (hasAgent
       ? gateways
@@ -22,10 +22,6 @@ export function useWorkspaceShell(active: boolean) {
     (hasAgent || place.kind === 'agents'
       ? gateways.find(({ agents }) => agents.length)?.agents[0]
       : undefined);
-  const configuring =
-    place.kind === 'agent-settings' &&
-    selected?.id === place.agentId &&
-    selected.gatewayId === place.gatewayId;
   const conversationId =
     place.kind === 'agent' &&
     selected?.id === place.agentId &&
@@ -49,10 +45,6 @@ export function useWorkspaceShell(active: boolean) {
   const onSelect = useCallback(
     (agent: WorkspaceAgent) => openAgent(agent.gatewayId, agent.id),
     [openAgent],
-  );
-  const openSavedAgent = useCallback(
-    (gatewayId: string, agentId: string) => go({ kind: 'agent', gatewayId, agentId }, place),
-    [go, place],
   );
   const openConversation = useCallback(
     (id: string | null) => {
@@ -81,28 +73,22 @@ export function useWorkspaceShell(active: boolean) {
   }, [active, go]);
 
   // Resolve the initial Agents route to the actual agent, so choosing it again keeps the same page.
-  const resolvedPlace =
-    selected && !configuring
-      ? {
-          kind: 'agent' as const,
-          gatewayId: selected.gatewayId,
-          agentId: selected.id,
-          conversationId: conversationId ?? undefined,
-        }
-      : place;
-  const title =
-    configuring && selected
-      ? `${selected.name} › Settings`
-      : (selected?.name ?? (place.kind === 'settings' ? 'Settings' : ''));
+  const resolvedPlace = selected
+    ? {
+        kind: 'agent' as const,
+        gatewayId: selected.gatewayId,
+        agentId: selected.id,
+        conversationId: conversationId ?? undefined,
+      }
+    : place;
+  const title = selected?.name ?? (place.kind === 'settings' ? 'Settings' : '');
 
   return {
     navigation,
     selected,
-    configuring,
     conversationId,
     openConversation,
     openAgent,
-    openSavedAgent,
     writableGateways,
     agentsPending: gateways.some(({ pending }) => pending),
     view: workspacePlaceKey(resolvedPlace),
@@ -110,7 +96,6 @@ export function useWorkspaceShell(active: boolean) {
     agentList: {
       gateways,
       selected,
-      configuring,
       conversationId,
       onOpenThread: openAgent,
       onSelect,

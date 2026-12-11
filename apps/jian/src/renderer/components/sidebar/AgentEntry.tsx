@@ -1,4 +1,4 @@
-import { ChevronRight, Plus } from 'lucide-react';
+import { ChevronRight, Pin, Plus } from 'lucide-react';
 import { useInView } from 'motion/react';
 import { memo, useId, useRef } from 'react';
 import type { RequestAgentAction } from '../../hooks/agents/useAgentActions';
@@ -6,7 +6,7 @@ import type { WorkspaceAgent } from '../../hooks/workspace/useWorkspaceAgents';
 import { useTurnActivityStore } from '../../stores/turnActivityStore';
 import { AgentFace } from '../avatar/AgentFace';
 import { ToolbarButton } from '../ui/ToolbarButton';
-import { AgentRowMenu } from './AgentRowMenu';
+import { type AgentMenuOrder, AgentRowMenu } from './AgentRowMenu';
 import { ConversationLinks } from './ConversationLinks';
 import { SidebarDisclosure } from './SidebarDisclosure';
 import { SidebarItem } from './SidebarItem';
@@ -14,23 +14,23 @@ import { SidebarItem } from './SidebarItem';
 export const AgentEntry = memo(function AgentEntry({
   agent,
   selected,
-  configuring,
   expanded,
   conversationId,
   onToggle,
   onOpenThread,
   onSelect,
   onAction,
+  order,
 }: {
   agent: WorkspaceAgent;
   selected: boolean;
-  configuring: boolean;
   expanded: boolean;
   conversationId: string | null;
   onToggle: (agentId: string) => void;
   onOpenThread: (gatewayId: string, agentId: string, conversationId: string) => void;
   onSelect: (agent: WorkspaceAgent) => void;
   onAction: RequestAgentAction;
+  order: AgentMenuOrder;
 }) {
   const threadListId = useId();
   const working = useTurnActivityStore(({ active }) => {
@@ -45,25 +45,31 @@ export const AgentEntry = memo(function AgentEntry({
       <AgentRowMenu
         name={agent.name}
         selected={selected}
+        order={order}
         onAction={(action) => onAction(agent, action)}
       >
         {(menuButton) => (
           <>
             <SidebarItem
-              current={selected && !configuring && (!expanded || !conversationId)}
+              current={selected && (!expanded || !conversationId)}
               withBackground={false}
+              aria-description={order.pinned ? 'Pinned' : undefined}
               title={`${agent.name} · ${agent.gatewayName}`}
               onClick={(event) => {
                 // Selecting the active agent keeps its open thread when a double click folds the list.
-                if (event.detail < 2 && (!selected || configuring || !conversationId))
-                  onSelect(agent);
+                if (event.detail < 2 && (!selected || !conversationId)) onSelect(agent);
               }}
               onDoubleClick={() => onToggle(agent.id)}
               className="min-h-12 px-2 group-hover/agent:text-ink group-data-selected/agent:text-ink"
             >
               <SidebarAgentFace agent={agent} working={working} />
               <span className="grid min-w-0 flex-1 grid-cols-1 pr-8 group-focus-within/agent:pr-24 group-hover/agent:pr-24 group-data-menu-open/agent:pr-24 pointer-coarse:pr-24">
-                <span className="truncate">{agent.name}</span>
+                <span className="flex min-w-0 items-center gap-1.5">
+                  <span className="truncate">{agent.name}</span>
+                  {order.pinned ? (
+                    <Pin size={12} className="shrink-0 text-muted" aria-hidden="true" />
+                  ) : null}
+                </span>
                 {working ? <span className="truncate text-xs text-muted">Working…</span> : null}
               </span>
             </SidebarItem>
@@ -98,7 +104,7 @@ export const AgentEntry = memo(function AgentEntry({
           <ConversationLinks
             gatewayId={agent.gatewayId}
             agentId={agent.id}
-            conversationId={selected && !configuring ? conversationId : null}
+            conversationId={selected ? conversationId : null}
             onOpen={(id) => onOpenThread(agent.gatewayId, agent.id, id)}
             showDates
           />

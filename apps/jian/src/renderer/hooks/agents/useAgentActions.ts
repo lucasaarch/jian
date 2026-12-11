@@ -1,7 +1,7 @@
 import { useCallback, useState } from 'react';
 import type { WorkspaceAgent, WorkspaceGateway } from '../workspace/useWorkspaceAgents';
 
-export type AgentAction = 'rename' | 'delete';
+export type AgentAction = 'edit' | 'customize' | 'delete';
 export type RequestAgentAction = (agent: WorkspaceAgent, action: AgentAction) => void;
 
 export function useAgentActions(gateways: readonly WorkspaceGateway[]) {

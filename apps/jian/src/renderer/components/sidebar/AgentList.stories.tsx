@@ -70,7 +70,6 @@ const meta = {
   args: {
     gateways,
     selected: gateways[1]?.agents[0],
-    configuring: false,
     conversationId: null,
     onOpenThread: fn(),
     onSelect: fn(),
@@ -131,8 +130,8 @@ export const AgentDialogExit: Story = {
   play: async ({ canvas, userEvent }) => {
     const actions = canvas.getByRole('button', { name: 'Actions for Atlas' });
     await userEvent.click(actions);
-    await userEvent.click(await screen.findByRole('menuitem', { name: 'Rename agent' }));
-    const dialog = await screen.findByRole('dialog', { name: 'Rename agent' });
+    await userEvent.click(await screen.findByRole('menuitem', { name: 'Edit...' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Edit agent' });
     await waitFor(() => expect(dialog).toHaveStyle({ opacity: '1' }));
 
     await userEvent.keyboard('{Escape}');

@@ -2,6 +2,7 @@ import { LoaderCircle, Plus } from 'lucide-react';
 import { useState } from 'react';
 import type { GatewayConnection } from '../../../shared/desktop';
 import type { RequestAgentAction } from '../../hooks/agents/useAgentActions';
+import { useAgentOrder } from '../../hooks/agents/useAgentOrder';
 import { useExpandedAgents } from '../../hooks/workspace/useExpandedAgents';
 import type { WorkspaceAgent, WorkspaceGateway } from '../../hooks/workspace/useWorkspaceAgents';
 import type { GatewaySyncState } from '../../stores/gatewaysStore';
@@ -62,7 +63,6 @@ function AgentListStatus({ gateway }: { gateway: WorkspaceGateway }) {
 export function GatewayAgentGroup({
   gateway,
   selectedId,
-  configuring,
   conversationId,
   onOpenThread,
   onSelect,
@@ -71,7 +71,6 @@ export function GatewayAgentGroup({
 }: {
   gateway: WorkspaceGateway;
   selectedId?: string;
-  configuring: boolean;
   conversationId: string | null;
   onOpenThread: (gatewayId: string, agentId: string, conversationId: string) => void;
   onSelect: (agent: WorkspaceAgent) => void;
@@ -81,6 +80,7 @@ export function GatewayAgentGroup({
   const [open, setOpen] = useState(true);
   const { connection, status, canCreate, agents } = gateway;
   const { expanded, toggle } = useExpandedAgents(agents);
+  const rows = useAgentOrder(connection.id, agents);
   const title = connection.kind === 'local' ? 'This device' : connection.name;
 
   return (
@@ -98,12 +98,12 @@ export function GatewayAgentGroup({
         onClick: () => onCreate(connection),
       }}
     >
-      {agents.map((agent) => (
+      {rows.map(({ agent, order }) => (
         <AgentEntry
           key={agent.id}
           agent={agent}
+          order={order}
           selected={selectedId === agent.id}
-          configuring={configuring}
           expanded={expanded.has(agent.id)}
           conversationId={selectedId === agent.id ? conversationId : null}
           onToggle={toggle}
