@@ -1,6 +1,9 @@
 import { join } from 'node:path';
-import { app, BrowserWindow, Menu, nativeTheme } from 'electron';
+import { app, BrowserWindow, Menu, nativeTheme, screen } from 'electron';
 import { APP_URL, type TrackpadScrollPhase } from '../shared/desktop';
+import { readWindowState, restoreWindowBounds, saveWindowState } from './window-state';
+
+const minimum = { width: 760, height: 560 };
 
 const scrollPhases: Partial<Record<Electron.InputEvent['type'], TrackpadScrollPhase>> = {
   gestureScrollBegin: 'begin',
@@ -16,12 +19,16 @@ export function createMainWindow(): BrowserWindow {
     : join(app.getAppPath(), 'build', 'icon.png');
   const isMac = process.platform === 'darwin';
   if (isMac && !app.isPackaged) app.dock?.setIcon(icon);
+  const statePath = join(app.getPath('userData'), 'window-state.json');
+  const state = readWindowState(statePath);
+  const bounds = state ? restoreWindowBounds(state, screen, minimum) : undefined;
 
   const window = new BrowserWindow({
     width: 1200,
     height: 820,
-    minWidth: 760,
-    minHeight: 560,
+    ...bounds,
+    minWidth: minimum.width,
+    minHeight: minimum.height,
     title: 'Jian',
     backgroundColor: nativeTheme.shouldUseDarkColors ? '#000000' : '#ffffff',
     ...(isMac
@@ -38,6 +45,8 @@ export function createMainWindow(): BrowserWindow {
       nodeIntegration: false,
     },
   });
+  if (state?.maximized) window.maximize();
+  saveWindowState(window, statePath, screen);
 
   // Keep the preload attached to Jian. External links go through the desktop IPC.
   window.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
