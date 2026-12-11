@@ -23,7 +23,11 @@ disabled_tools = ["delete"]
 url = "https://private.example/mcp"
 bearer_token_env_var = "SECRET_FIXTURE"
 [mcp_servers.command]
-command = "test"
+command = "example-mcp"
+args = ["--local"]
+cwd = "/tmp"
+env = { EXAMPLE_KEY = "fixture-value" }
+env_vars = ["EXAMPLE_INHERITED", "EXAMPLE_UNSET"]
 `,
       ),
       writeFile(
@@ -35,6 +39,7 @@ command = "test"
               url: 'https://inbox.example/mcp',
               headers: { Authorization: 'Bearer fixture-token' },
             },
+            desktop: { type: 'stdio', command: 'example-mcp', args: ['desktop'] },
           },
         }),
       ),
@@ -52,7 +57,17 @@ command = "test"
           connection: { name: 'notes', url: 'https://notes.example/mcp', tools: ['read'] },
         }),
         expect.objectContaining({ name: 'private', issue: expect.any(String) }),
-        expect.objectContaining({ name: 'command', issue: expect.any(String) }),
+        expect.objectContaining({
+          name: 'command',
+          connection: {
+            name: 'command',
+            command: 'example-mcp',
+            args: ['--local'],
+            cwd: '/tmp',
+            env: { EXAMPLE_KEY: 'fixture-value' },
+            envVars: ['EXAMPLE_INHERITED', 'EXAMPLE_UNSET'],
+          },
+        }),
         expect.objectContaining({
           name: 'draft-report',
           skill: {
@@ -70,6 +85,9 @@ command = "test"
           url: 'https://inbox.example/mcp',
           bearerToken: 'fixture-token',
         },
+      }),
+      expect.objectContaining({
+        connection: { name: 'desktop', command: 'example-mcp', args: ['desktop'] },
       }),
     ]);
   } finally {

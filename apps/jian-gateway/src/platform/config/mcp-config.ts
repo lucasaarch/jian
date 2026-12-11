@@ -16,9 +16,13 @@ const httpUrl = z
     );
   }, 'Use HTTPS or a loopback HTTP endpoint, without credentials, a query string or a fragment.');
 
-export const mcpServerSpec = z
-  .object({
-    name: z.string().regex(/^[a-z][a-z0-9_-]{0,31}$/),
+const mcpOptions = z.object({
+  name: z.string().regex(/^[a-z][a-z0-9_-]{0,31}$/),
+  tools: z.array(z.string().min(1).max(120)).max(512).optional(),
+});
+
+export const mcpServerSpec = mcpOptions
+  .extend({
     url: httpUrl,
     bearerToken: z
       .string()
@@ -26,6 +30,24 @@ export const mcpServerSpec = z
       .min(8)
       .max(4_096)
       .optional(),
-    tools: z.array(z.string().min(1).max(120)).max(512).optional(),
+  })
+  .strict();
+
+const processString = z
+  .string()
+  .max(8_192)
+  .refine((value) => !value.includes('\0'));
+const envName = z
+  .string()
+  .max(256)
+  .regex(/^[A-Za-z_][A-Za-z0-9_]*$/);
+
+export const stdioMcpServerSpec = mcpOptions
+  .extend({
+    command: processString.refine((value) => value.trim().length > 0),
+    args: z.array(processString).max(128).optional(),
+    cwd: processString.refine((value) => value.length > 0).optional(),
+    env: z.record(envName, processString).optional(),
+    envVars: z.array(envName).max(128).optional(),
   })
   .strict();

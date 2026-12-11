@@ -15,6 +15,7 @@ const gatewayPaths = [
   /^\/v1\/events$/,
 ];
 
+const localImportPath = /^\/v1\/local\/imports\/(?:codex|claude)$/;
 const forwardedHeaders = ['accept', 'content-type', 'last-event-id'];
 
 export async function proxyGatewayRequest(
@@ -34,7 +35,10 @@ export async function proxyGatewayRequest(
   } else if (pathname !== '/health' && !pathname.startsWith('/v1/')) {
     return;
   }
-  if (path.includes('\\') || !gatewayPaths.some((allowed) => allowed.test(path))) {
+  const allowed =
+    gatewayPaths.some((pattern) => pattern.test(path)) ||
+    (id === LOCAL_GATEWAY_ID && localImportPath.test(path));
+  if (path.includes('\\') || !allowed) {
     return new Response(null, { status: 404 });
   }
   if (path === '/v1/events' && request.method !== 'GET') {

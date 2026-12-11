@@ -43,7 +43,7 @@ import { ProviderModelGatewayAdapter } from './platform/llm/provider-model-gatew
 import { JianLogger } from './platform/logging/jian-logger.js';
 import { JianPerformanceMonitor } from './platform/observability/jian-performance-monitor.js';
 import { CodexDeviceAuthenticatorAdapter } from './platform/providers/codex-device-authenticator.js';
-import { HttpMcpCatalog } from './platform/runtime/http-mcp-catalog.js';
+import { McpCatalog } from './platform/runtime/mcp-catalog.js';
 import { QuickJsMcpProgram } from './platform/runtime/quickjs-mcp-program.js';
 import { MasterKeyring } from './platform/security/master-keyring.js';
 import { JianTenantTokenCodec } from './platform/tenancy/jian-tenant-token-codec.js';
@@ -97,7 +97,8 @@ export function createJianContainer(config: JianGatewayConfig) {
     localImports: asClass(LocalImports).singleton(),
     localImportsController: asClass(LocalImportsController).singleton(),
     toolCatalog: asFunction(
-      ({ localImportStore, logger }) => new HttpMcpCatalog(localImportStore, logger),
+      ({ localImportStore, logger, tenancyMode }) =>
+        new McpCatalog(localImportStore, logger, tenancyMode),
     ).singleton(),
     mcpProgram: asFunction(() => new QuickJsMcpProgram()).singleton(),
     agentRuntime: asFunction(

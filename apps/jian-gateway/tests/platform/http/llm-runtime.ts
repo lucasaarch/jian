@@ -11,7 +11,12 @@ import type { ProviderModelGateway } from '../../../src/core/llm/ports.js';
 import type { JianGatewayConfig } from '../../../src/platform/config/config.js';
 import type { PostgresDatabase } from '../../../src/platform/database/postgres-database.js';
 import type { PostgresLocalImportStore } from '../../../src/platform/database/postgres-local-import-store.js';
-import { gatewaySecrets, runs, sessions } from '../../../src/platform/database/schema.js';
+import {
+  gatewaySecrets,
+  mcpServers,
+  runs,
+  sessions,
+} from '../../../src/platform/database/schema.js';
 import type { JianHttpServer } from '../../../src/platform/http/jian-http-server.js';
 
 export async function expectLlmRuntime(database: PostgresDatabase, config: JianGatewayConfig) {
@@ -176,6 +181,17 @@ export async function expectLlmRuntime(database: PostgresDatabase, config: JianG
                   name: 'notes',
                   url: 'https://notes.example/mcp',
                   bearerToken: 'fixture-private-token',
+                },
+              },
+              {
+                id: 'fixture:stdio',
+                kind: 'mcp',
+                name: 'local-notes',
+                connection: {
+                  name: 'local-notes',
+                  command: 'example-mcp',
+                  args: ['fixture-private-argument'],
+                  env: { EXAMPLE_KEY: 'fixture-private-env' },
                 },
               },
               {
@@ -556,19 +572,33 @@ export async function expectLlmRuntime(database: PostgresDatabase, config: JianG
     expect(preview.status).toBe(200);
     expect(await preview.json()).toEqual([
       { id: 'fixture:mcp', kind: 'mcp', name: 'notes' },
+      { id: 'fixture:stdio', kind: 'mcp', name: 'local-notes' },
       { id: 'fixture:skill', kind: 'skill', name: 'weekly-report' },
     ]);
-    const imported = await post('/local/imports/codex', { ids: ['fixture:mcp', 'fixture:skill'] });
+    const imported = await post('/local/imports/codex', {
+      ids: ['fixture:mcp', 'fixture:stdio', 'fixture:skill'],
+    });
     expect(await imported.json()).toEqual({
-      imported: ['fixture:mcp', 'fixture:skill'],
+      imported: ['fixture:mcp', 'fixture:stdio', 'fixture:skill'],
       skipped: [],
     });
     const repeated = await post('/local/imports/codex', { ids: ['fixture:mcp'] });
     expect(await repeated.json()).toEqual({ imported: [], skipped: ['fixture:mcp'] });
     const store = container.resolve<PostgresLocalImportStore>('localImportStore');
     expect(await store.listConnections('local')).toMatchObject([
+      {
+        name: 'local-notes',
+        command: 'example-mcp',
+        args: ['fixture-private-argument'],
+        env: { EXAMPLE_KEY: 'fixture-private-env' },
+      },
       { name: 'notes', bearerToken: 'fixture-private-token' },
     ]);
+    const [stdio] = await database.db
+      .select({ settings: mcpServers.server })
+      .from(mcpServers)
+      .where(eq(mcpServers.name, 'local-notes'));
+    expect(stdio?.settings).toEqual({ version: 2, transport: 'stdio' });
     expect(await store.listConnections('other-tenant')).toEqual([]);
     expect(await store.readSkill('local', 'weekly-report')).toBe('Summarize the week.');
     expect(await store.readSkill('other-tenant', 'weekly-report')).toBeUndefined();

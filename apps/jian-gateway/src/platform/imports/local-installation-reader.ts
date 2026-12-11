@@ -9,7 +9,7 @@ import type {
   LocalImportSource,
   LocalImportSourceReader,
 } from '../../core/imports/local-imports.js';
-import { mcpServerSpec } from '../config/mcp-config.js';
+import { mcpServerSpec, stdioMcpServerSpec } from '../config/mcp-config.js';
 
 const MAX_CONFIG_BYTES = 512 * 1024;
 const MAX_SKILL_BYTES = 30_000;
@@ -45,13 +45,43 @@ function mcpCandidate(name: string, raw: unknown): ImportCandidate {
   const item: ImportCandidate = { kind: 'mcp', name, id: candidateId('mcp', safeName, value) };
   if (value.enabled === false)
     return { ...item, issue: 'This server is disabled in the source installation.' };
-  if (value.type === 'sse' || value.command || typeof value.url !== 'string')
-    return { ...item, issue: 'Only Streamable HTTP MCP servers can be imported.' };
+  if (value.type === 'sse') return { ...item, issue: 'SSE MCP servers cannot be imported.' };
+  const parsed =
+    value.type === 'stdio' || value.command !== undefined
+      ? parseStdio(safeName, value)
+      : parseHttp(safeName, value);
+  if ('issue' in parsed) return { ...item, issue: parsed.issue };
+  const { connection } = parsed;
+  const disabled = value.disabled_tools;
+  if (Array.isArray(disabled) && disabled.length) {
+    if (!connection.tools)
+      return { ...item, issue: 'Set an explicit tool allowlist before importing this server.' };
+    connection.tools = connection.tools.filter((tool) => !disabled.includes(tool));
+  }
+  return { ...item, name: connection.name, connection };
+}
+
+function parseStdio(name: string, value: Record<string, unknown>) {
+  return asConnection(
+    stdioMcpServerSpec.safeParse({
+      name,
+      command: value.command,
+      args: value.args,
+      cwd: value.cwd,
+      env: value.env,
+      envVars: value.env_vars,
+      tools: value.enabled_tools,
+    }),
+  );
+}
+
+function parseHttp(name: string, value: Record<string, unknown>) {
+  if (typeof value.url !== 'string')
+    return { issue: 'This server has no Streamable HTTP URL or STDIO command.' } as const;
   if (/\$\{/.test(value.url) || value.bearer_token_env_var || value.oauth || value.env_http_headers)
     return {
-      ...item,
       issue: 'This server uses authentication or URL settings that must be configured in Jian.',
-    };
+    } as const;
   const headers = Object.entries(object(value.headers ?? value.http_headers));
   const authorization = headers.find(([key]) => key.toLowerCase() === 'authorization')?.[1];
   const bearer =
@@ -59,22 +89,21 @@ function mcpCandidate(name: string, raw: unknown): ImportCandidate {
       ? /^Bearer ([A-Za-z0-9._~+/-]+=*)$/i.exec(authorization)?.[1]
       : undefined;
   if (headers.length !== (bearer ? 1 : 0))
-    return { ...item, issue: 'This server uses headers that must be configured in Jian.' };
-  const parsed = mcpServerSpec.safeParse({
-    name: safeName,
-    url: value.url,
-    bearerToken: bearer,
-    tools: value.enabled_tools,
-  });
-  if (!parsed.success)
-    return { ...item, issue: 'This server configuration is incompatible with Jian.' };
-  const disabled = value.disabled_tools;
-  if (Array.isArray(disabled) && disabled.length) {
-    if (!parsed.data.tools)
-      return { ...item, issue: 'Set an explicit tool allowlist before importing this server.' };
-    parsed.data.tools = parsed.data.tools.filter((tool) => !disabled.includes(tool));
-  }
-  return { ...item, name: parsed.data.name, connection: parsed.data };
+    return { issue: 'This server uses headers that must be configured in Jian.' } as const;
+  return asConnection(
+    mcpServerSpec.safeParse({
+      name,
+      url: value.url,
+      bearerToken: bearer,
+      tools: value.enabled_tools,
+    }),
+  );
+}
+
+function asConnection<T>(parsed: { success: true; data: T } | { success: false }) {
+  return parsed.success
+    ? { connection: parsed.data }
+    : ({ issue: 'This server configuration is incompatible with Jian.' } as const);
 }
 
 async function skillCandidates(directory: string) {

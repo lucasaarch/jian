@@ -5,7 +5,7 @@ import type {
   LocalImportStore,
   McpConnection,
 } from '../../core/imports/local-imports.js';
-import { mcpServerSpec } from '../config/mcp-config.js';
+import { mcpServerSpec, stdioMcpServerSpec } from '../config/mcp-config.js';
 import type { CipherEnvelope, MasterKeyring } from '../security/master-keyring.js';
 import type { JianDatabase } from './postgres-database.js';
 import { gatewaySecrets, mcpServers, skills } from './schema.js';
@@ -56,20 +56,28 @@ export class PostgresLocalImportStore implements LocalImportStore {
   private async saveMcp(
     tx: Transaction,
     tenantId: string,
-    { name, url, tools, bearerToken }: McpConnection,
+    connection: McpConnection,
   ): Promise<boolean> {
+    const { name, tools } = connection;
+    const settings =
+      'command' in connection
+        ? { version: 2, transport: 'stdio' }
+        : { version: 1, url: connection.url, tools };
     const [saved] = await tx
       .insert(mcpServers)
-      .values({ tenantId, name, position: 0, server: { version: 1, url, tools } })
+      .values({ tenantId, name, position: 0, server: settings })
       .onConflictDoNothing()
       .returning({ name: mcpServers.name });
     if (!saved) return false;
-    if (bearerToken) {
+    // Command arguments and environment values can both contain credentials.
+    const credential =
+      'command' in connection ? JSON.stringify(connection) : connection.bearerToken;
+    if (credential) {
       const key = credentialKey(name);
       await tx.insert(gatewaySecrets).values({
         tenantId,
         name: key,
-        envelope: this.keys.encryptCredential(tenantId, key, bearerToken),
+        envelope: this.keys.encryptCredential(tenantId, key, credential),
       });
     }
     return true;
@@ -92,15 +100,21 @@ export class PostgresLocalImportStore implements LocalImportStore {
       )
       .where(eq(mcpServers.tenantId, tenantId))
       .orderBy(asc(mcpServers.position), asc(mcpServers.name));
-    return rows.flatMap(({ name, settings, envelope }) => {
-      if (settings.version !== 1) return [];
-      const parsed = mcpServerSpec.safeParse({ name, url: settings.url, tools: settings.tools });
-      if (!parsed.success) return [];
+    return rows.flatMap(({ name, settings, envelope }): McpConnection[] => {
+      const stdio = settings.version === 2 && settings.transport === 'stdio';
+      if (settings.version !== 1 && !stdio) return [];
       const key = credentialKey(name);
       const clear = envelope
         ? this.keys.decryptCredential(tenantId, key, envelope as CipherEnvelope)
         : undefined;
       try {
+        if (stdio) {
+          if (!clear) return [];
+          const parsed = stdioMcpServerSpec.safeParse(JSON.parse(clear.toString('utf8')));
+          return parsed.success && parsed.data.name === name ? [parsed.data] : [];
+        }
+        const parsed = mcpServerSpec.safeParse({ name, url: settings.url, tools: settings.tools });
+        if (!parsed.success) return [];
         return [{ ...parsed.data, bearerToken: clear?.toString('utf8') }];
       } finally {
         clear?.fill(0);

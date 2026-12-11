@@ -1,12 +1,25 @@
 export const localImportSources = ['codex', 'claude'] as const;
 export type LocalImportSource = (typeof localImportSources)[number];
 
-export interface McpConnection {
+interface McpConnectionOptions {
   name: string;
-  url: string;
-  bearerToken?: string;
   tools?: string[];
 }
+
+export interface HttpMcpConnection extends McpConnectionOptions {
+  url: string;
+  bearerToken?: string;
+}
+
+export interface StdioMcpConnection extends McpConnectionOptions {
+  command: string;
+  args?: string[];
+  cwd?: string;
+  env?: Record<string, string>;
+  envVars?: string[];
+}
+
+export type McpConnection = HttpMcpConnection | StdioMcpConnection;
 
 export interface ImportedSkill {
   name: string;

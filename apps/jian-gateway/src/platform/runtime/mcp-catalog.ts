@@ -1,11 +1,19 @@
+import { homedir } from 'node:os';
+import { resolve } from 'node:path';
 import { createMCPClient, type MCPClient } from '@ai-sdk/mcp';
-import type { McpConnection } from '../../core/imports/local-imports.js';
+import { Experimental_StdioMCPTransport } from '@ai-sdk/mcp/mcp-stdio';
+import type {
+  HttpMcpConnection,
+  McpConnection,
+  StdioMcpConnection,
+} from '../../core/imports/local-imports.js';
 import type { Logger } from '../../core/ports/index.js';
 import type {
   CatalogEntry,
   RuntimeToolCatalog,
   ToolCatalogSession,
 } from '../../core/runtime/tool-catalog.js';
+import { LOCAL_TENANT_ID } from '../../core/tenancy/tenant.js';
 import { boundedFetch } from '../http-client/bounded-fetch.js';
 
 const CONNECT_MS = 8_000;
@@ -52,51 +60,77 @@ function toolResponse(
   return { output, isError: result.isError === true };
 }
 
-export class HttpMcpCatalog implements RuntimeToolCatalog {
+function httpTransport(server: HttpMcpConnection, signal?: AbortSignal) {
+  const endpoint = new URL(server.url).href;
+  const transportFetch: typeof fetch = (input, init) => {
+    const url = new URL(input instanceof Request ? input.url : String(input));
+    if (url.href !== endpoint) throw new Error('MCP transport requested an unconfigured endpoint.');
+    return boundedFetch(input, {
+      ...init,
+      redirect: 'error',
+      signal:
+        init?.method === 'DELETE'
+          ? AbortSignal.timeout(1_000)
+          : deadline(
+              CALL_MS,
+              init?.signal && signal
+                ? AbortSignal.any([init.signal, signal])
+                : (init?.signal ?? signal),
+            ),
+    });
+  };
+  return {
+    type: 'http' as const,
+    url: endpoint,
+    redirect: 'error' as const,
+    fetch: transportFetch,
+    ...(server.bearerToken ? { headers: { authorization: `Bearer ${server.bearerToken}` } } : {}),
+  };
+}
+
+function stdioEnvironment({ env, envVars }: StdioMcpConnection) {
+  const inherited = (envVars ?? []).flatMap((name) => {
+    // A source config can ask for host variables, but gateway credentials belong to Jian.
+    if (/^(?:JIAN_|DATABASE_|CLOUD_|ELECTRON_)/i.test(name)) return [];
+    const value = process.env[name];
+    return typeof value === 'string' ? [[name, value] as const] : [];
+  });
+  return { ...Object.fromEntries(inherited), ...env };
+}
+
+export class McpCatalog implements RuntimeToolCatalog {
   constructor(
     private readonly connections: { listConnections(tenantId: string): Promise<McpConnection[]> },
     private readonly logger: Logger,
+    private readonly tenancyMode: 'local' | 'cloud',
   ) {}
 
   async forTenant(tenantId: string, signal?: AbortSignal): Promise<ToolCatalogSession | undefined> {
-    const scope = await this.connections.listConnections(tenantId);
+    const allowStdio = this.tenancyMode === 'local' && tenantId === LOCAL_TENANT_ID;
+    const scope = (await this.connections.listConnections(tenantId)).filter(
+      (server) => !('command' in server) || allowStdio,
+    );
     if (!scope.length) return undefined;
 
     const clients: MCPClient[] = [];
     let loaded: Promise<Map<string, CatalogTool>> | undefined;
     const open = async (server: McpConnection) => {
       const bound = deadline(CONNECT_MS, signal);
-      const endpoint = new URL(server.url).href;
-      const transportFetch: typeof fetch = (input, init) => {
-        const url = new URL(input instanceof Request ? input.url : String(input));
-        if (url.href !== endpoint)
-          throw new Error('MCP transport requested an unconfigured endpoint.');
-        return boundedFetch(input, {
-          ...init,
-          redirect: 'error',
-          signal:
-            init?.method === 'DELETE'
-              ? AbortSignal.timeout(1_000)
-              : deadline(
-                  CALL_MS,
-                  init?.signal && signal
-                    ? AbortSignal.any([init.signal, signal])
-                    : (init?.signal ?? signal),
-                ),
-        });
-      };
+      const bearerToken = 'url' in server ? server.bearerToken : undefined;
       const tools: CatalogTool[] = [];
+      let client: MCPClient | undefined;
       try {
-        const client = await createMCPClient({
-          transport: {
-            type: 'http',
-            url: endpoint,
-            redirect: 'error',
-            fetch: transportFetch,
-            ...(server.bearerToken
-              ? { headers: { authorization: `Bearer ${server.bearerToken}` } }
-              : {}),
-          },
+        client = await createMCPClient({
+          transport:
+            'command' in server
+              ? new Experimental_StdioMCPTransport({
+                  command: server.command,
+                  args: server.args,
+                  cwd: resolve(homedir(), server.cwd ?? '.'),
+                  env: stdioEnvironment(server),
+                  stderr: 'ignore',
+                })
+              : httpTransport(server, signal),
           name: 'Jian Gateway',
           onUncaughtError: () => {
             this.logger.debug('MCP transport event failed', { tenantId, server: server.name });
@@ -104,7 +138,6 @@ export class HttpMcpCatalog implements RuntimeToolCatalog {
           initializationOptions: { signal: bound },
           maxRetries: 0,
         });
-        clients.push(client);
         let cursor: string | undefined;
         for (let page = 0; page < MAX_PAGES && tools.length < MAX_CATALOG_ENTRIES; page++) {
           const result = await client.listTools({
@@ -118,42 +151,39 @@ export class HttpMcpCatalog implements RuntimeToolCatalog {
               (server.tools && !server.tools.includes(tool.name))
             )
               continue;
-            const serialized = withoutCredential(
-              JSON.stringify(tool.inputSchema),
-              server.bearerToken,
-            );
+            const serialized = withoutCredential(JSON.stringify(tool.inputSchema), bearerToken);
             if (Buffer.byteLength(serialized) > MAX_SCHEMA_BYTES) continue;
-            const name = withoutCredential(tool.name, server.bearerToken);
+            const name = withoutCredential(tool.name, bearerToken);
             if (name !== tool.name) continue;
             tools.push({
               entry: {
                 id: `${server.name}:${name}`,
                 name,
-                description: withoutCredential(tool.description ?? '', server.bearerToken).slice(
-                  0,
-                  320,
-                ),
+                description: withoutCredential(tool.description ?? '', bearerToken).slice(0, 320),
                 inputSchema: JSON.parse(serialized) as Record<string, unknown>,
               },
               client,
-              bearerToken: server.bearerToken,
+              bearerToken,
             });
             if (tools.length >= MAX_CATALOG_ENTRIES) break;
           }
           if (!result.nextCursor || result.nextCursor === cursor) break;
           cursor = result.nextCursor;
         }
+        clients.push(client);
         return tools;
       } catch {
-        signal?.throwIfAborted();
-        this.logger.warn('MCP catalog unavailable', { tenantId, server: server.name });
+        await client?.close().catch(() => {});
+        if (!signal?.aborted)
+          this.logger.warn('MCP catalog unavailable', { tenantId, server: server.name });
         return [];
       }
     };
     const load = () =>
-      (loaded ??= Promise.all(scope.map(open)).then(
-        (catalogs) => new Map(catalogs.flat().map((tool) => [tool.entry.id, tool])),
-      ));
+      (loaded ??= Promise.all(scope.map(open)).then((catalogs) => {
+        signal?.throwIfAborted();
+        return new Map(catalogs.flat().map((tool) => [tool.entry.id, tool]));
+      }));
     return {
       async list() {
         return [...(await load()).values()].map(({ entry }) => entry);
@@ -197,6 +227,7 @@ export class HttpMcpCatalog implements RuntimeToolCatalog {
         }
       },
       async close() {
+        await loaded?.catch(() => {});
         await Promise.allSettled(clients.map((client) => client.close()));
       },
     };

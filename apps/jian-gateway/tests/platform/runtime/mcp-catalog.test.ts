@@ -1,11 +1,90 @@
 import { afterEach, expect, it, vi } from 'vitest';
 import { mcpServerSpec } from '../../../src/platform/config/mcp-config.js';
-import { HttpMcpCatalog } from '../../../src/platform/runtime/http-mcp-catalog.js';
+import { McpCatalog } from '../../../src/platform/runtime/mcp-catalog.js';
 
 const logger = { debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn(), flush: vi.fn() };
 const token = 'fixture-bearer-token';
 
 afterEach(() => vi.unstubAllGlobals());
+afterEach(() => vi.unstubAllEnvs());
+
+it('runs a local STDIO tool in a subprocess and closes it with the catalog', async () => {
+  vi.stubEnv('MCP_FIXTURE_INHERITED', 'available');
+  vi.stubEnv('MCP_FIXTURE_UNDECLARED', 'private');
+  vi.stubEnv('JIAN_LOCAL_ACCESS_TOKEN', 'fixture-local-secret');
+  const program = `
+    const { createInterface } = require('node:readline');
+    createInterface({ input: process.stdin }).on('line', (line) => {
+      const { id, method, params } = JSON.parse(line);
+      if (id === undefined) return;
+      const reply = (result) => console.log(JSON.stringify({ jsonrpc: '2.0', id, result }));
+      switch (method) {
+        case 'initialize': return reply({ protocolVersion: params.protocolVersion,
+          capabilities: { tools: {} }, serverInfo: { name: 'fixture', version: '1' } });
+        case 'tools/list': return reply({ tools: [{ name: 'echo', inputSchema: { type: 'object' } }] });
+        case 'tools/call': return reply({ content: [], structuredContent: {
+          pid: process.pid, label: process.argv[1], value: params.arguments.value,
+          env: process.env.JIAN_MCP_TEST_VALUE,
+          inherited: process.env.MCP_FIXTURE_INHERITED,
+          privateEnvPresent: ['MCP_FIXTURE_UNDECLARED', 'MCP_FIXTURE_UNSET', 'JIAN_LOCAL_ACCESS_TOKEN']
+            .some((key) => process.env[key] !== undefined),
+        } });
+        default: console.log(JSON.stringify({ jsonrpc: '2.0', id,
+          error: { code: -32601, message: 'Method not found' } }));
+      }
+    });
+  `;
+  const connections = {
+    async listConnections() {
+      return [
+        {
+          name: 'fixture',
+          command: process.execPath,
+          args: ['-e', program, 'local'],
+          env: { JIAN_MCP_TEST_VALUE: 'example' },
+          envVars: ['MCP_FIXTURE_INHERITED', 'MCP_FIXTURE_UNSET', 'JIAN_LOCAL_ACCESS_TOKEN'],
+        },
+      ];
+    },
+  };
+  const catalog = new McpCatalog(connections, logger, 'local');
+  expect(await catalog.forTenant('other-tenant')).toBeUndefined();
+  expect(await new McpCatalog(connections, logger, 'cloud').forTenant('local')).toBeUndefined();
+  const session = await catalog.forTenant('local');
+  if (!session) throw new Error('Expected a local catalog session.');
+  let pid: number;
+  try {
+    expect(await session.list()).toMatchObject([{ id: 'fixture:echo' }]);
+    const result = await session.invoke('fixture:echo', { value: 'hello' });
+    expect(result).toMatchObject({
+      isError: false,
+      output: {
+        data: {
+          pid: expect.any(Number),
+          label: 'local',
+          value: 'hello',
+          env: 'example',
+          inherited: 'available',
+          privateEnvPresent: false,
+        },
+      },
+    });
+    pid = (result.output as { data: { pid: number } }).data.pid;
+  } finally {
+    await session.close();
+  }
+  await expect
+    .poll(() => {
+      try {
+        process.kill(pid, 0);
+        return true;
+      } catch (error) {
+        if ((error as NodeJS.ErrnoException).code !== 'ESRCH') throw error;
+        return false;
+      }
+    })
+    .toBe(false);
+});
 
 it('loads MCP tools lazily by tenant, follows pages, and passes only allowed calls to the server', async () => {
   const received: { url: string; method: string; auth: string | null }[] = [];
@@ -63,7 +142,7 @@ it('loads MCP tools lazily by tenant, follows pages, and passes only allowed cal
       }
     }),
   );
-  const catalog = new HttpMcpCatalog(
+  const catalog = new McpCatalog(
     {
       async listConnections(tenantId) {
         return tenantId === 'tenant-a'
@@ -81,6 +160,7 @@ it('loads MCP tools lazily by tenant, follows pages, and passes only allowed cal
       },
     },
     logger,
+    'local',
   );
   const session = await catalog.forTenant('tenant-a');
   expect(session).toBeDefined();

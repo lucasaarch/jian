@@ -127,6 +127,37 @@ test('cannot redirect a saved credential by replacing its origin in the profile'
   assert.equal(restored.target(id)?.token, undefined);
 });
 
+test('forwards import previews and submissions only to the built-in local gateway', async (t) => {
+  const origin = await serve(t, async (request, response) => {
+    const chunks: Buffer[] = [];
+    for await (const chunk of request) chunks.push(chunk);
+    response.writeHead(200, { 'Content-Type': 'application/json' }).end(
+      JSON.stringify({
+        path: request.url,
+        authorization: request.headers.authorization,
+        body: Buffer.concat(chunks).toString(),
+      }),
+    );
+  });
+  const gateways = { target: () => ({ address: origin, token: 'synthetic-local' }) };
+  for (const source of ['codex', 'claude']) {
+    const path = `/v1/local/imports/${source}`;
+    for (const method of ['GET', 'POST']) {
+      const body = method === 'POST' ? JSON.stringify({ ids: ['fixture:skill'] }) : undefined;
+      const request = (id: string) =>
+        new Request(`jian://app/gateways/${id}${path}`, { method, body });
+      const local = await proxyGatewayRequest(request('local'), gateways);
+      assert.equal(local?.status, 200);
+      assert.deepEqual(await local.json(), {
+        path,
+        authorization: 'Bearer synthetic-local',
+        body: body ?? '',
+      });
+      assert.equal((await proxyGatewayRequest(request('remote'), gateways))?.status, 404);
+    }
+  }
+});
+
 test('streams an event through the matching gateway and closes it when disconnected', async (t) => {
   let close = () => {};
   const closed = new Promise<void>((resolve) => {
