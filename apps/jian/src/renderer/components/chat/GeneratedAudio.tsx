@@ -1,6 +1,6 @@
 import { Menu } from '@base-ui/react/menu';
 import { AudioPlayer } from '@jian/ui/audio-player';
-import { ChevronDown, Download, LoaderCircle } from 'lucide-react';
+import { ChevronRight, Download, LoaderCircle } from 'lucide-react';
 import { useEffect, useId, useRef, useState } from 'react';
 import { ensureSuccess, gatewayBaseUrl } from '../../api/client';
 import type { ConversationAudio } from '../../lib/chat/turnRows';
@@ -86,7 +86,7 @@ function VoiceReply({ source, text }: { source: string; text?: string }) {
               blob={clip.blob}
               label="voice reply"
               actions={
-                <span className="transition-opacity motion-reduce:transition-none pointer-fine:opacity-0 group-hover/voice:opacity-100 group-focus-within/voice:opacity-100 group-data-[menu-open]/voice:opacity-100">
+                <span className="transition-opacity motion-reduce:transition-none pointer-fine:opacity-0 group-hover/voice:opacity-100 group-focus-within/voice:opacity-100 group-data-menu-open/voice:opacity-100">
                   {trigger}
                 </span>
               }
@@ -122,12 +122,12 @@ function VoiceReply({ source, text }: { source: string; text?: string }) {
             onClick={() => setOpen(!open)}
             className="flex w-fit items-center gap-1 rounded-control py-0.5 transition-colors hover:text-ink focus-visible:outline-2 focus-visible:outline-accent"
           >
-            <ChevronDown
+            Transcript
+            <ChevronRight
               aria-hidden="true"
               size={12}
-              className={`motion-safe:transition-transform ${open ? 'rotate-180' : ''}`}
+              className={`shrink-0 motion-safe:transition-transform ${open ? 'rotate-90' : ''}`}
             />
-            Transcript
           </button>
           <Disclosure id={transcript} open={open}>
             <p className="ml-1.5 border-l border-glass-edge py-1 pl-3 text-sm leading-relaxed whitespace-pre-wrap wrap-anywhere">

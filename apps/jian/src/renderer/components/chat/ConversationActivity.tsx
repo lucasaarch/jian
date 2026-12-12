@@ -1,6 +1,7 @@
 import {
   AudioLines,
   ChevronDown,
+  ChevronRight,
   Globe,
   ImageIcon,
   LoaderCircle,
@@ -91,10 +92,10 @@ export function ConversationWorkSummary({
         className={activityButton}
       >
         {label}
-        <ChevronDown
+        <ChevronRight
           size={13}
           aria-hidden="true"
-          className={`${chevron} ${open ? 'rotate-180' : ''}`}
+          className={`${chevron} ${open ? 'rotate-90' : ''}`}
         />
       </button>
       <Disclosure id={id} open={open}>

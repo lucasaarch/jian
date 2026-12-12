@@ -1,6 +1,6 @@
 'use client';
 
-import { Check, ChevronDown, ListChecks, X } from 'lucide-react';
+import { Check, ChevronDown, ChevronRight, ListChecks, X } from 'lucide-react';
 import { type ReactNode, useEffect, useId, useRef, useState } from 'react';
 import type { OrbState } from 'thinking-orbs';
 import { Overlay } from '../../kit/overlay';
@@ -288,7 +288,7 @@ export function ThoughtLine({
           </span>
         )}
         {after}
-        {foldable && <ChevronDown size={14} className="thought-chevron" aria-hidden="true" />}
+        {foldable && <ChevronRight size={14} className="thought-chevron" aria-hidden="true" />}
         <span className="sr-only" role="status">
           {working || settled === undefined
             ? working && said

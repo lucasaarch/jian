@@ -63,10 +63,10 @@
     color: var(--muted);
   }
   .thought-chevron {
-    @apply shrink-0 opacity-55;
+    @apply shrink-0 opacity-55 motion-safe:transition-transform;
   }
   .thought-line[data-open] .thought-chevron {
-    @apply rotate-180;
+    @apply rotate-90;
   }
 
   .thought-trace > ol {
