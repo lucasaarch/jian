@@ -3,6 +3,7 @@ import { Settings2 } from 'lucide-react';
 import { expect, fn, userEvent, waitFor } from 'storybook/test';
 import type { DesktopBridge } from '../../../shared/desktop';
 import { useTheme } from '../../hooks/useTheme';
+import { findWallpaperOption } from '../../lib/wallpapers';
 import { useThemeStore } from '../../stores/themeStore';
 import { useWallpaperStore } from '../../stores/wallpaperStore';
 import { useWorkspaceStore } from '../../stores/workspaceStore';
@@ -58,7 +59,7 @@ export const AppearanceAndUpdates: StoryObj<typeof meta> = {
       notificationsSupported: true,
     };
     useThemeStore.getState().choose('system');
-    useWallpaperStore.getState().select('lunar-veil');
+    useWallpaperStore.setState({ selected: findWallpaperOption(null).id });
     openLink.mockClear();
     Object.defineProperty(window, 'jian', {
       configurable: true,
@@ -94,20 +95,20 @@ export const AppearanceAndUpdates: StoryObj<typeof meta> = {
     await expect(getComputedStyle(rail).backdropFilter).toContain('blur(');
     await expect(getComputedStyle(content).backdropFilter).toContain('blur(');
     await expect(canvas.getAllByRole('radio')).toHaveLength(9);
-    await expect(canvas.getByRole('radio', { name: 'Lunar Veil' })).toBeChecked();
-    const silverOrbit = canvas.getByRole('radio', { name: 'Silver Orbit' });
-    await userEvent.click(canvas.getByText('Silver Orbit'));
-    await expect(silverOrbit).toBeChecked();
-    await expect(localStorage.getItem('jian-wallpaper')).toBe('silver-orbit');
+    await expect(canvas.getByRole('radio', { name: 'Liquid Reality' })).toBeChecked();
+    const echoChamber = canvas.getByRole('radio', { name: 'Echo Chamber' });
+    await userEvent.click(canvas.getByText('Echo Chamber'));
+    await expect(echoChamber).toBeChecked();
+    await expect(localStorage.getItem('jian-wallpaper')).toBe('echo-chamber');
 
     await userEvent.click(canvas.getByRole('button', { name: 'Light' }));
-    await waitFor(() => expect(image()).toContain('silver-orbit-light'));
+    await waitFor(() => expect(image()).toContain('echo-chamber-light'));
     const dark = canvas.getByRole('button', { name: 'Dark' });
     await userEvent.click(dark);
     await expect(dark).toHaveAttribute('aria-pressed', 'true');
     await waitFor(() => expect(root).toHaveAttribute('data-theme', 'dark'));
-    await waitFor(() => expect(image()).toContain('silver-orbit-dark'));
-    await expect(silverOrbit).toBeChecked();
+    await waitFor(() => expect(image()).toContain('echo-chamber-dark'));
+    await expect(echoChamber).toBeChecked();
 
     await userEvent.click(canvas.getByText('No wallpaper'));
     await expect(canvas.getByRole('radio', { name: 'No wallpaper' })).toBeChecked();

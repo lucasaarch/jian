@@ -109,7 +109,7 @@ export const ReadOnEntryOrExit: StoryObj<typeof meta> = {
                   {
                     id: 'reply',
                     role: 'assistant',
-                    content: 'Update ready.',
+                    content: id === 'new-thread' ? 'The update is ready.' : 'Update ready.',
                     createdAt: lastCompletedAt,
                   },
                 ];
@@ -222,7 +222,8 @@ export const ReadOnEntryOrExit: StoryObj<typeof meta> = {
     await expect(liveLog).toHaveTextContent('Update ready.');
     await expect(screen.queryByRole('status', { name: 'Loading messages' })).toBeNull();
     releaseHistory?.();
-    await expect(await within(liveLog).findByText('Worked for 2s')).toBeVisible();
+    await expect(await within(liveLog).findByText('The update is ready.')).toBeVisible();
+    await expect(within(liveLog).queryByText(/^Worked for/)).not.toBeInTheDocument();
     await expect(screen.getByRole('log', { name: 'Conversation' })).toBe(liveLog);
     await waitFor(() =>
       expect(

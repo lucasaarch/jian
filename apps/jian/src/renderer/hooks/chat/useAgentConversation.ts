@@ -2,6 +2,7 @@ import { skipToken, useMutation, useQuery, useQueryClient } from '@tanstack/reac
 import { useReducedMotion } from 'motion/react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { transcribeAttachment } from '../../api/audio';
+import { LocalGatewayUnavailableError } from '../../api/errors';
 import {
   addAttachments,
   attachmentContent,
@@ -301,8 +302,13 @@ export function useAgentConversation(
             : 'Connect a model provider to send messages.'
           : '',
     talking,
-    error: turn.error ?? modelQuery.error,
-    retryModels: modelQuery.isError ? () => void modelQuery.refetch() : undefined,
+    error: [turn.error, modelQuery.error].find(
+      (error) => error && !(error instanceof LocalGatewayUnavailableError),
+    ),
+    retryModels:
+      modelQuery.isError && !(modelQuery.error instanceof LocalGatewayUnavailableError)
+        ? () => void modelQuery.refetch()
+        : undefined,
     draft,
     setDraft,
     controls,

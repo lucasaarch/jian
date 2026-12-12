@@ -56,4 +56,5 @@ export { Skeleton, SkeletonLine, SkeletonRegion } from './skeleton';
 export { SliderField } from './slider-field';
 export { pillClass, StatusPill, type StatusTone } from './status-pill';
 export { FieldLabel, FieldNote, TextArea, TextField } from './text-field';
+export { ToastAction, Toaster, toast } from './toaster';
 export { SwitchControl, Toggle } from './toggle';

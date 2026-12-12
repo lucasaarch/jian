@@ -11,6 +11,12 @@ files:
 extraResources:
   - from: build/icon.png
     to: icon.png
+  - from: build
+    to: .
+    filter:
+      - tray.png
+      - trayTemplate.png
+      - trayTemplate@2x.png
 npmRebuild: false
 asar: true
 afterPack: scripts/after-pack.mjs

@@ -4,6 +4,7 @@ import { createServer, type RequestListener } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { type TestContext, test } from 'node:test';
+import { LOCAL_GATEWAY_UNAVAILABLE_HEADER } from '../shared/desktop';
 import { GATEWAY_CACHE_HEADER } from '../shared/gateway-cache';
 import { GatewayDiskCache } from './gateway-cache';
 import { proxyGatewayRequest } from './gateway-proxy';
@@ -254,6 +255,24 @@ test('the proxy warms the catalog on disk and keeps login and event responses ou
     await response?.text();
     assert.equal((await proxyGatewayRequest(read(route), offline, cache))?.status, 404);
   }
+});
+
+test('only the desktop proxy can mark a local gateway outage', async (t) => {
+  const local = await proxyGatewayRequest(new Request('jian://app/gateways/local/health'), {
+    target: () => ({ address: undefined, token: 'synthetic-token' }),
+  });
+  assert.equal(local?.status, 503);
+  assert.equal(local?.headers.get(LOCAL_GATEWAY_UNAVAILABLE_HEADER), '1');
+
+  const origin = await serve(t, (_request, response) => {
+    response.writeHead(503, { [LOCAL_GATEWAY_UNAVAILABLE_HEADER]: '1' }).end();
+  });
+  const remote = await proxyGatewayRequest(new Request('jian://app/gateways/remote/health'), {
+    target: () => ({ address: origin, token: 'synthetic-token' }),
+  });
+  assert.equal(remote?.status, 503);
+  assert.equal(remote?.headers.get(LOCAL_GATEWAY_UNAVAILABLE_HEADER), null);
+  await remote?.body?.cancel();
 });
 
 test('proxies generated PNGs without opening executable image types', async (t) => {

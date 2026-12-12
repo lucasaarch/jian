@@ -1,4 +1,4 @@
-import { LOCAL_GATEWAY_ID } from '../shared/desktop';
+import { LOCAL_GATEWAY_ID, LOCAL_GATEWAY_UNAVAILABLE_HEADER } from '../shared/desktop';
 import { GATEWAY_CACHE_HEADER } from '../shared/gateway-cache';
 import type { GatewayCacheKey, GatewayDiskCache } from './gateway-cache';
 import { deletedGatewayCacheGroups, gatewayCacheGroup } from './gateway-cache-policy';
@@ -77,7 +77,7 @@ export async function proxyGatewayRequest(
   }
   const warmCatalog = mode === 'warm' && path === '/v1/catalog' && request.method === 'GET';
   if (!target.address) {
-    return Response.json({ error: 'The local gateway is unavailable.' }, { status: 503 });
+    return unavailableGateway(id);
   }
 
   try {
@@ -130,8 +130,17 @@ export async function proxyGatewayRequest(
         : undefined;
     return gatewayResponse(upstream, body, media);
   } catch {
+    if (id === LOCAL_GATEWAY_ID && !request.signal.aborted) return unavailableGateway(id);
     return Response.json({ error: 'The gateway did not respond.' }, { status: 503 });
   }
+}
+
+function unavailableGateway(id: string): Response {
+  const local = id === LOCAL_GATEWAY_ID;
+  return Response.json(
+    { error: local ? 'The local gateway is unavailable.' : 'The gateway did not respond.' },
+    { status: 503, headers: local ? { [LOCAL_GATEWAY_UNAVAILABLE_HEADER]: '1' } : undefined },
+  );
 }
 
 function gatewayResponse(

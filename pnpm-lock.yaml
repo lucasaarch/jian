@@ -303,6 +303,9 @@ importers:
       '@jian/protocol':
         specifier: workspace:*
         version: link:../../packages/protocol
+      '@jian/ui':
+        specifier: workspace:*
+        version: link:../../packages/ui
       '@storybook/addon-a11y':
         specifier: 10.6.9
         version: 10.6.9(storybook@10.6.9(@types/react@19.3.0)(react@19.3.0))

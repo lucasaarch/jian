@@ -94,7 +94,7 @@ const meta = {
   parameters: { layout: 'fullscreen' },
   beforeEach: () => {
     const { selected } = useWallpaperStore.getState();
-    useWallpaperStore.setState({ selected: 'silver-orbit' });
+    useWallpaperStore.setState({ selected: 'event-horizon' });
     return () => useWallpaperStore.setState({ selected });
   },
   play: async ({ args, canvas, canvasElement }) => {
@@ -124,11 +124,11 @@ const meta = {
 
 export default meta;
 
-export const SilverOrbitDark: StoryObj<typeof meta> = {
+export const EventHorizonDark: StoryObj<typeof meta> = {
   globals: { theme: 'dark' },
 };
 
-export const SilverOrbitLight: StoryObj<typeof meta> = {
+export const EventHorizonLight: StoryObj<typeof meta> = {
   globals: { theme: 'light' },
 };
 

@@ -1,6 +1,6 @@
 import type { GetAgentResponse } from '@jian/protocol';
 import { useEffect, useState } from 'react';
-import { GatewayHttpError } from '../../api/errors';
+import { GatewayHttpError, LocalGatewayUnavailableError } from '../../api/errors';
 import { useAgentConversation } from '../../hooks/chat/useAgentConversation';
 import { useHeight } from '../../hooks/chat/useHeight';
 import { useStickToEnd } from '../../hooks/chat/useStickToEnd';
@@ -32,6 +32,7 @@ export function AgentPage({
     onOpenConversation,
   );
   const { history, loading, messages } = conversation;
+  const historyError = history.error instanceof LocalGatewayUnavailableError ? null : history.error;
   const missing =
     history.error instanceof GatewayHttpError &&
     history.error.status === 404 &&
@@ -60,7 +61,7 @@ export function AgentPage({
         loading={loading}
         messages={messages}
         activityStatus={conversation.activityStatus}
-        historyError={history.error}
+        historyError={historyError}
         onRetry={() => void history.refetch()}
         footerHeight={footerHeight}
         setScroller={setScroller}
@@ -86,7 +87,7 @@ export function AgentPage({
           />
         </>
       ) : null}
-      {history.isError && !history.data ? null : (
+      {historyError && !history.data ? null : (
         <ConversationFooter
           agent={agent}
           conversation={conversation}

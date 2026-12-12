@@ -2,6 +2,7 @@ import type { GatewayCacheGroup } from './gateway-cache';
 
 export const APP_URL = 'jian://app';
 export const LOCAL_GATEWAY_ID = 'local';
+export const LOCAL_GATEWAY_UNAVAILABLE_HEADER = 'x-jian-local-gateway-unavailable';
 
 export type GatewayState = 'starting' | 'ready' | 'offline';
 export type TrackpadScrollPhase = 'begin' | 'end' | 'cancel';

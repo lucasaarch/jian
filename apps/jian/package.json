@@ -24,6 +24,7 @@
   },
   "devDependencies": {
     "@jian/protocol": "workspace:*",
+    "@jian/ui": "workspace:*",
     "@storybook/addon-a11y": "10.6.9",
     "@storybook/addon-docs": "10.6.9",
     "@storybook/addon-vitest": "10.6.9",

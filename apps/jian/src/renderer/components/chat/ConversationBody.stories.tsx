@@ -95,13 +95,31 @@ const saved: GetConversationResponse = [
   },
 ];
 
+const withFollowUp: GetConversationResponse = [
+  ...saved,
+  {
+    id: 'thanks',
+    role: 'user',
+    content: 'Thank you!',
+    createdAt: '2026-09-02T10:01:00.000Z',
+  },
+  {
+    id: 'reply',
+    role: 'assistant',
+    content: 'You’re welcome.',
+    createdAt: '2026-09-02T10:01:05.000Z',
+  },
+];
+
 export const SavedActivity: StoryObj<typeof meta> = {
-  args: { messages: historyRows(saved) },
+  args: { messages: historyRows(withFollowUp) },
   play: async ({ canvas }) => {
     const log = canvas.getByRole('log', { name: 'Conversation' });
     const transcript = within(log);
     const preamble = transcript.getByText('I will look for gardening guides.');
     const answer = transcript.getByText('Here are the guides I found.');
+    await expect(transcript.getByText('You’re welcome.')).toBeInTheDocument();
+    await expect(transcript.getAllByText(/^Worked for/)).toHaveLength(1);
     await expect(
       preamble.compareDocumentPosition(answer) & Node.DOCUMENT_POSITION_FOLLOWING,
     ).toBeTruthy();

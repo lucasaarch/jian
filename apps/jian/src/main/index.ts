@@ -7,6 +7,7 @@ import { GatewayRegistry } from './gateway-registry';
 import { LocalGateway } from './local-gateway';
 import { createMainWindow } from './main-window';
 import { registerAppProtocol, registerAppScheme } from './protocol';
+import { createTray } from './tray';
 
 configureApp();
 registerAppScheme();
@@ -50,11 +51,17 @@ async function startApp(): Promise<void> {
     gateways,
     cache,
   });
+  let tray: ReturnType<typeof createTray> | undefined;
+  try {
+    tray = createTray(openMainWindow);
+  } catch (error) {
+    console.error('Could not create the Jian tray icon.', error);
+  }
 
   app.on('activate', openMainWindow);
   app.on('second-instance', openMainWindow);
   app.on('window-all-closed', () => {
-    if (process.platform !== 'darwin') app.quit();
+    if (!tray && process.platform !== 'darwin') app.quit();
   });
   app.on('before-quit', quitAfterStoppingGateway);
 
@@ -65,12 +72,20 @@ async function startApp(): Promise<void> {
     if (quitting) return;
     if (mainWindow && !mainWindow.isDestroyed()) {
       if (mainWindow.isMinimized()) mainWindow.restore();
+      if (!mainWindow.isVisible()) mainWindow.show();
       mainWindow.focus();
       return;
     }
 
-    mainWindow = createMainWindow();
-    mainWindow.once('closed', () => {
+    const window = createMainWindow();
+    mainWindow = window;
+    window.on('close', (event) => {
+      if (quitting || !tray) return;
+      // The renderer still receives conversation events while the window is hidden.
+      event.preventDefault();
+      window.hide();
+    });
+    window.once('closed', () => {
       closeNotices();
       mainWindow = undefined;
     });
@@ -92,6 +107,7 @@ async function startApp(): Promise<void> {
     // Let an in-flight restart settle before stopping its replacement process.
     await restarting?.catch(console.error);
     await gateway.stop().catch(console.error);
+    tray?.destroy();
     app.removeListener('before-quit', quitAfterStoppingGateway);
     app.quit();
   }

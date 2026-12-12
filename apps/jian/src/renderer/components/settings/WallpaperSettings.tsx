@@ -3,7 +3,6 @@ import { useId } from 'react';
 import { wallpaperImage, wallpaperOptions, wallpaperStyle } from '../../lib/wallpapers';
 import { useWallpaperStore } from '../../stores/wallpaperStore';
 import { Card } from '../ui/Card';
-import { WallpaperMark } from '../ui/WallpaperMark';
 
 export function WallpaperSettings() {
   const name = useId();
@@ -29,7 +28,6 @@ export function WallpaperSettings() {
                 style={wallpaper.id === 'none' ? undefined : wallpaperStyle(wallpaper)}
               >
                 {wallpaper.id === 'none' ? <ImageOff size={20} className="text-muted" /> : null}
-                {wallpaper.id === 'jian-emblem' ? <WallpaperMark /> : null}
                 {selected === wallpaper.id ? (
                   <span className="absolute right-1.5 bottom-1.5 grid size-5 place-items-center rounded-full bg-accent text-on-accent">
                     <Check size={13} />

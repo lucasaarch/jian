@@ -1,7 +1,8 @@
 import { createClient } from '@jian/protocol/client';
-import { APP_URL } from '../../shared/desktop';
+import { APP_URL, LOCAL_GATEWAY_UNAVAILABLE_HEADER } from '../../shared/desktop';
 import { GATEWAY_CACHE_HEADER } from '../../shared/gateway-cache';
-import { GatewayHttpError } from './errors';
+import { useLocalGatewayIssueStore } from '../stores/localGatewayIssueStore';
+import { GatewayHttpError, LocalGatewayUnavailableError } from './errors';
 
 // The Electron protocol adds the local gateway token in the main process.
 export const gatewayClient = createClient({ redirect: 'error' });
@@ -32,6 +33,10 @@ export function ensureSuccess({ response, error }: GatewayResult<unknown>): Resp
     throw new Error('Could not reach the gateway.');
   }
   if (response.ok) return response;
+  if (response.status === 503 && response.headers.get(LOCAL_GATEWAY_UNAVAILABLE_HEADER) === '1') {
+    useLocalGatewayIssueStore.setState({ unavailable: true });
+    throw new LocalGatewayUnavailableError();
+  }
 
   const message =
     error && typeof error === 'object' && 'error' in error && typeof error.error === 'string'

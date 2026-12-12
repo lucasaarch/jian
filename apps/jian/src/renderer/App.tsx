@@ -1,6 +1,8 @@
+import { Toaster } from '@jian/ui/toaster';
 import { AnimatePresence } from 'motion/react';
 import type { DesktopBridge } from '../shared/desktop';
 import { AppScreen } from './components/startup/AppScreen';
+import { LocalGatewayToast } from './components/startup/LocalGatewayToast';
 import { StartupScreen } from './components/startup/StartupScreen';
 import { WallpaperSurface } from './components/ui/WallpaperSurface';
 import { WorkspaceShell } from './components/workspace/WorkspaceShell';
@@ -12,9 +14,9 @@ import { useTheme } from './hooks/useTheme';
 import { useGatewaysStore } from './stores/gatewaysStore';
 
 export function App({ bridge }: { bridge: DesktopBridge }) {
-  useTheme();
+  const { theme } = useTheme();
   useKeyboardFocus();
-  const { gatewayState, retry } = useGatewayConnection(bridge);
+  const { gatewayState, restart, retry } = useGatewayConnection(bridge);
   useGatewaySync(bridge);
   const remoteConnected = useGatewaysStore(({ gateways }) => {
     for (const gateway of gateways.values()) {
@@ -50,6 +52,8 @@ export function App({ bridge }: { bridge: DesktopBridge }) {
           )}
         </AnimatePresence>
       </main>
+      <LocalGatewayToast state={gatewayState} visible={showMain} restart={restart} />
+      <Toaster theme={theme} offset={{ top: 56, right: 16 }} />
     </WallpaperSurface>
   );
 }

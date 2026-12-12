@@ -7,3 +7,9 @@ export class GatewayHttpError extends Error {
     this.name = 'GatewayHttpError';
   }
 }
+
+export class LocalGatewayUnavailableError extends GatewayHttpError {
+  constructor() {
+    super(503, 'The local gateway is unavailable.');
+  }
+}

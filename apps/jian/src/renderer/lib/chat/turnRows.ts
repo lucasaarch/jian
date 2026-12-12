@@ -52,7 +52,7 @@ export function turnRows({
   const anchor = calls[0]?.offset ?? 0;
   if (anchor <= visible.length) {
     if (anchor > 0) addText(anchor);
-    if (saved && (calls.length || (elapsed !== undefined && elapsed >= 1_000))) {
+    if (saved && calls.length > 0) {
       rows.push({
         id: `${id}:work`,
         role: 'duration',

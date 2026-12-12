@@ -81,7 +81,6 @@ export function ConversationWorkSummary({
   const [open, setOpen] = useState(false);
   const id = useId();
   const label = seconds === undefined ? 'Tool activity' : `Worked for ${formatDuration(seconds)}`;
-  if (!calls.length) return <p className={`${activityLine} text-[13px] text-muted`}>{label}</p>;
   return (
     <div className="grid min-w-0 text-[13px] text-muted">
       <button

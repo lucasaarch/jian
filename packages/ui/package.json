@@ -9,6 +9,8 @@
   ],
   "exports": {
     ".": "./src/index.ts",
+    "./toaster": "./src/kit/toaster.tsx",
+    "./toaster.css": "./src/kit/toast.css",
     "./styles.css": {
       "style": "./src/styles/index.css",
       "default": "./src/styles/index.css"
