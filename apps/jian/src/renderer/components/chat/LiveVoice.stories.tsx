@@ -217,6 +217,7 @@ export const ToolbarCallAndVoiceNote: StoryObj<typeof meta> = {
         case `${voicePath}/${sessionId}`:
           callEvents?.close();
           callEvents = undefined;
+          connectCall = undefined;
           savedCall = true;
           return Response.json({ conversationId: recordedConversation });
         case transcriptPath: {
@@ -227,6 +228,14 @@ export const ToolbarCallAndVoiceNote: StoryObj<typeof meta> = {
         }
         case `${chatPath}/${recordedConversation}`:
           return Response.json([
+            ...Array.from({ length: 24 }, (_, index) => ({
+              id: `prior-message-${index}`,
+              role: 'assistant',
+              content:
+                index === 0
+                  ? 'See the [meeting notes](https://example.com/notes).'
+                  : `Earlier message ${index + 1}.`,
+            })),
             {
               id: 'saved-call',
               role: 'user',
@@ -293,9 +302,12 @@ export const ToolbarCallAndVoiceNote: StoryObj<typeof meta> = {
     await expect(
       composer.queryByRole('button', { name: 'Start live voice' }),
     ).not.toBeInTheDocument();
+    const introduction = screen.getByRole('region', { name: 'Agent introduction' });
+    await expect(introduction).toBeVisible();
     await userEvent.click(start);
 
     const hudElement = await screen.findByRole('region', { name: 'Live call' });
+    await waitFor(() => expect(hudElement.parentElement).toHaveStyle({ opacity: '1' }));
     const hud = within(hudElement);
     const end = hud.getByRole('button', { name: 'End live call' });
     const layout = () => {
@@ -308,7 +320,8 @@ export const ToolbarCallAndVoiceNote: StoryObj<typeof meta> = {
     await expect(hud.getByRole('button', { name: 'Mute microphone' })).toBeDisabled();
     await expect(hud.queryByText('Grok Voice')).not.toBeInTheDocument();
     const connectingLayout = layout();
-    await expect(screen.queryByRole('img', { name: 'Mira' })).not.toBeInTheDocument();
+    await expect(introduction).toBeVisible();
+    await expect(hud.queryByRole('img', { name: 'Mira' })).not.toBeInTheDocument();
     const hudStyle = getComputedStyle(hudElement);
     await expect(connectingLayout.rightInset).toBeCloseTo(
       Number.parseFloat(hudStyle.paddingRight) + Number.parseFloat(hudStyle.borderRightWidth),
@@ -364,9 +377,7 @@ export const ToolbarCallAndVoiceNote: StoryObj<typeof meta> = {
     await findSettings();
     await expect(layout()).toEqual(connectingLayout);
     await userEvent.click(end);
-    await waitFor(() =>
-      expect(screen.queryByRole('region', { name: 'Live call' })).not.toBeInTheDocument(),
-    );
+    await waitFor(() => expect(hudElement).not.toBeInTheDocument());
     await expect(screen.getByRole('heading', { name: 'General' })).toBeInTheDocument();
     await goToAgents();
     await findComposer('Basil');
@@ -378,8 +389,35 @@ export const ToolbarCallAndVoiceNote: StoryObj<typeof meta> = {
     await expect(within(recap).getByRole('status')).toHaveTextContent('Summarizing…');
     await finishSummary?.();
     await waitFor(() => expect(recap).toHaveTextContent('Both participants checked the audio.'));
+    const firstRevealedWord = recap.querySelector('.chat-word-in');
+    await expect(firstRevealedWord).toHaveTextContent('Both');
+    if (!firstRevealedWord) throw new Error('Expected an animated summary word.');
+    await expect(getComputedStyle(firstRevealedWord).animationName).toBe('chat-word-in');
     await expect(within(recap).queryByRole('status')).not.toBeInTheDocument();
     await expect(screen.queryByText('Test microphone.')).not.toBeInTheDocument();
+
+    await waitFor(() => expect(startButton()).toBeEnabled());
+    const scroller = screen.getByRole('log', { name: 'Conversation' }).parentElement?.parentElement;
+    if (!scroller) throw new Error('Expected the conversation scroller.');
+    await expect(scroller.scrollHeight).toBeGreaterThan(scroller.clientHeight);
+    const recapTop = recap.getBoundingClientRect().top;
+    const scrollTop = scroller.scrollTop;
+    const scrollHeight = scroller.scrollHeight;
+    await userEvent.click(startButton());
+    await screen.findByRole('region', { name: 'Live call' });
+    await waitFor(() => expect(connectCall).toBeDefined());
+    connectCall?.();
+    const endAgain = screen.getByRole('button', { name: 'End live call' });
+    await waitFor(() =>
+      expect(screen.getByRole('button', { name: 'Mute microphone' })).toBeEnabled(),
+    );
+    await expect(scroller.scrollHeight).toBe(scrollHeight);
+    await expect(scroller.scrollTop).toBe(scrollTop);
+    await expect(recap.getBoundingClientRect().top).toBeCloseTo(recapTop);
+    await userEvent.click(endAgain);
+    await waitFor(() => expect(endAgain).not.toBeInTheDocument());
+    await expect(scroller.scrollTop).toBe(scrollTop);
+
     composer = within(screen.getByRole('region', { name: 'Conversation composer' }));
     await composer.findByRole('combobox', { name: 'Model: Chat model' });
 

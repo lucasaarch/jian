@@ -12,11 +12,13 @@ import { GeneratedAudio } from './GeneratedAudio';
 import { GeneratedImage } from './GeneratedImage';
 import { Markdown } from './Markdown';
 
+// Keep clearance for the call overlay without changing the scroll height when it appears.
+const TOP_INSET = 'pt-[calc(var(--toolbar)+3.5rem)]';
+
 export function ConversationBody({
   agent,
   gatewayId,
   inConversation,
-  reserveCallSpace,
   loading,
   messages,
   activityStatus,
@@ -29,7 +31,6 @@ export function ConversationBody({
   agent: Pick<GetAgentResponse, 'name' | 'avatar'>;
   gatewayId: string;
   inConversation: boolean;
-  reserveCallSpace?: boolean;
   loading: boolean;
   messages: ConversationRow[];
   activityStatus: string;
@@ -40,9 +41,6 @@ export function ConversationBody({
   setContent: Ref<HTMLDivElement>;
 }) {
   const still = useReducedMotion();
-  const topInset = reserveCallSpace
-    ? 'pt-[calc(var(--toolbar)+3.5rem)]'
-    : 'pt-[calc(var(--toolbar)+1rem)]';
   const historyProblem = historyError ? (
     <div role="alert" className="grid justify-items-center gap-3">
       <p className="text-sm text-bad">{historyError.message}</p>
@@ -52,7 +50,7 @@ export function ConversationBody({
     </div>
   ) : null;
   return loading ? (
-    <ConversationSkeleton topInset={topInset} />
+    <ConversationSkeleton />
   ) : !inConversation ? (
     <div className="grid min-h-0 flex-1 place-items-center overflow-y-auto overscroll-none px-5 py-6">
       <section
@@ -73,7 +71,7 @@ export function ConversationBody({
     >
       <div
         ref={setContent}
-        className={`mx-auto flex min-h-full w-full max-w-3xl flex-col justify-end px-5 ${topInset}`}
+        className={`mx-auto flex min-h-full w-full max-w-3xl flex-col justify-end px-5 ${TOP_INSET}`}
       >
         {messages.length === 0 && historyProblem ? (
           <div className="m-auto py-6">{historyProblem}</div>
@@ -139,7 +137,7 @@ export function ConversationBody({
   );
 }
 
-function ConversationSkeleton({ topInset }: { topInset: string }) {
+function ConversationSkeleton() {
   return (
     <div
       role="status"
@@ -149,7 +147,7 @@ function ConversationSkeleton({ topInset }: { topInset: string }) {
     >
       <span className="sr-only">Loading messages…</span>
       <div
-        className={`mx-auto flex min-h-full w-full max-w-3xl flex-col justify-end gap-6 px-5 pb-8 motion-safe:animate-pulse ${topInset}`}
+        className={`mx-auto flex min-h-full w-full max-w-3xl flex-col justify-end gap-6 px-5 pb-8 motion-safe:animate-pulse ${TOP_INSET}`}
         aria-hidden="true"
       >
         <div className="ml-auto h-12 w-2/3 max-w-md rounded-2xl bg-glass-press" />

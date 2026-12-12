@@ -1,9 +1,25 @@
 import { PhoneOff } from 'lucide-react';
+import { useReducedMotion } from 'motion/react';
+import { useLayoutEffect, useState } from 'react';
+import { createReplyWriter } from '../../hooks/chat/replyWriter';
 import type { ConversationCall } from '../../lib/chat/turnRows';
+import { RevealedText } from './RevealedText';
 
 export function ConversationCallRecap({ durationMs, summary }: ConversationCall) {
   const seconds = Math.floor(durationMs / 1_000);
   const duration = `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
+  const still = useReducedMotion();
+  const [wasPending] = useState(summary === undefined);
+  const [revealed, setRevealed] = useState('');
+  const writing = wasPending && !still;
+
+  useLayoutEffect(() => {
+    if (!writing || !summary) return;
+    const writer = createReplyWriter(() => setRevealed(writer.visible), false);
+    writer.update(summary);
+    void writer.finish();
+    return writer.stop;
+  }, [summary, writing]);
 
   return (
     <article
@@ -23,7 +39,9 @@ export function ConversationCallRecap({ durationMs, summary }: ConversationCall)
           Summarizing…
         </p>
       ) : summary ? (
-        <p className="text-sm leading-relaxed wrap-anywhere whitespace-pre-wrap">{summary}</p>
+        <p className="text-sm leading-relaxed wrap-anywhere whitespace-pre-wrap">
+          <RevealedText text={writing ? revealed : summary} writing={writing} />
+        </p>
       ) : (
         <p className="text-xs text-muted">Summary unavailable.</p>
       )}

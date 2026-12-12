@@ -59,7 +59,7 @@ export function AgentPage({
     useWorkspaceStore.getState().clearDeletedConversation(gatewayId, agent.id, conversationId);
     onOpenConversation(null);
   }, [agent.id, conversationId, gatewayId, missing, onOpenConversation]);
-  const inConversation = conversationId !== null || messages.length > 0 || activeHere;
+  const inConversation = conversationId !== null || messages.length > 0;
   useLayoutEffect(() => {
     if (present)
       return registerView({
@@ -118,7 +118,6 @@ export function AgentPage({
         agent={agent}
         gatewayId={gatewayId}
         inConversation={inConversation}
-        reserveCallSpace={Boolean(live.call)}
         loading={loading}
         messages={messages}
         activityStatus={conversation.activityStatus}

@@ -1,6 +1,7 @@
 import { lexer, type MarkedToken, type Token, type Tokens } from 'marked';
 import { createContext, memo, type ReactNode, useContext, useMemo } from 'react';
 import { MarkdownCodeBlock } from './MarkdownCodeBlock';
+import { RevealedText } from './RevealedText';
 
 const Writing = createContext(false);
 const headings = ['h3', 'h4', 'h5', 'h6', 'h6', 'h6'] as const;
@@ -52,16 +53,7 @@ function completeInlineMarkers(text: string): string {
 }
 
 function Words({ text }: { text: string }) {
-  if (!useContext(Writing)) return text;
-  return Array.from(text.matchAll(/\S+|\s+/g), ({ 0: word, index }) =>
-    /^\s/.test(word) ? (
-      word
-    ) : (
-      <span key={index} className="chat-word-in">
-        {word}
-      </span>
-    ),
-  );
+  return <RevealedText text={text} writing={useContext(Writing)} />;
 }
 
 function ExternalLink({ href, children }: { href: string; children: ReactNode }) {
