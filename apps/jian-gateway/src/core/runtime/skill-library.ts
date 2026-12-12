@@ -31,14 +31,14 @@ export const skillTools: LlmToolSpec[] = [
 ];
 
 export async function skillSession(store: SkillLibrary, tenantId: string) {
-  const skills = await store.listSkills(tenantId);
-  if (!skills.length) return undefined;
+  if (!(await store.listSkills(tenantId)).length) return undefined;
   return async ({ toolName, input }: RuntimeToolCall) => {
     const args = input && typeof input === 'object' ? (input as Record<string, unknown>) : {};
     if (toolName === 'search_skills') {
       const query = typeof args.query === 'string' ? args.query.trim().toLowerCase() : '';
       if (!query || query.length > 100)
         return { output: { error: 'Provide a short skill search query.' }, isError: true };
+      const skills = await store.listSkills(tenantId);
       return {
         output: {
           matches: skills
@@ -52,9 +52,12 @@ export async function skillSession(store: SkillLibrary, tenantId: string) {
     }
     if (toolName === 'load_skill') {
       const name = typeof args.name === 'string' ? args.name : '';
-      const instructions = skills.some((skill) => skill.name === name)
-        ? await store.readSkill(tenantId, name)
-        : undefined;
+      const instructions =
+        name.length > 0 &&
+        name.length <= 100 &&
+        (await store.listSkills(tenantId)).some((skill) => skill.name === name)
+          ? await store.readSkill(tenantId, name)
+          : undefined;
       return instructions
         ? { output: { name, instructions } }
         : { output: { error: 'This skill is not available.' }, isError: true };

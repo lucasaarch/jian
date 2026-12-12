@@ -12,6 +12,7 @@ const configSchema = z
     DATABASE_URL: z.string().trim().min(1).optional(),
     DATABASE_DIR: z.string().trim().min(1).default(getDefaultDatabaseDirectory()),
     DATABASE_PORT: z.coerce.number().int().min(1).max(65535).default(54321),
+    JIAN_CODING_SHELL: z.stringbool().optional(),
     LOG_LEVEL: z
       .enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent'])
       .default('info'),

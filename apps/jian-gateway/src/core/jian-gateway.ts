@@ -16,6 +16,7 @@ export class JianGateway {
     logger,
     ensureLocalTenant,
     tenancyMode,
+    codingWorkspace,
   }: {
     database: DatabaseConnection;
     httpServer: JianHttpServer;
@@ -23,6 +24,7 @@ export class JianGateway {
     logger: Logger;
     ensureLocalTenant: EnsureLocalTenantUseCase;
     tenancyMode: 'local' | 'cloud';
+    codingWorkspace?: { close(): Promise<void> };
   }) {
     this.database = database;
     this.httpServer = httpServer;
@@ -30,6 +32,7 @@ export class JianGateway {
     this.logger = logger;
     this.ensureLocalTenant = ensureLocalTenant;
     this.tenancyMode = tenancyMode;
+    this.codingWorkspace = codingWorkspace;
   }
 
   private readonly database: DatabaseConnection;
@@ -38,6 +41,7 @@ export class JianGateway {
   private readonly logger: Logger;
   private readonly ensureLocalTenant: EnsureLocalTenantUseCase;
   private readonly tenancyMode: 'local' | 'cloud';
+  private readonly codingWorkspace?: { close(): Promise<void> };
 
   async start(): Promise<void> {
     this.logger.info('Starting Jian Gateway');
@@ -55,6 +59,7 @@ export class JianGateway {
       this.shutdownPromise = this.httpServer
         .stop(signal)
         .finally(() => this.performanceMonitor.stop())
+        .finally(() => this.codingWorkspace?.close())
         .finally(() => this.database.close())
         .then(() => this.logger.info('Jian Gateway stopped'));
     }

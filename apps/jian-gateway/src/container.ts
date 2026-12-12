@@ -1,3 +1,4 @@
+import { dirname, join } from 'node:path';
 import { asClass, asFunction, asValue, createContainer, InjectionMode, Lifetime } from 'awilix';
 import { CreateAgent } from './core/agents/create-agent.js';
 import { DeleteAgent } from './core/agents/delete-agent.js';
@@ -23,6 +24,7 @@ import { ConnectProvider } from './core/providers/connect-provider.js';
 import { ManageProviders } from './core/providers/manage-providers.js';
 import { AgentRuntime } from './core/runtime/agent-runtime.js';
 import { GatewayDefaults } from './core/settings/gateway-defaults.js';
+import { WorkspaceSkills } from './core/skills/workspace-skills.js';
 import { EnsureLocalTenant } from './core/tenancy/ensure-local-tenant.js';
 import { ProvisionTenant } from './core/tenancy/provision-tenant.js';
 import { ResolveTenant } from './core/tenancy/resolve-tenant.js';
@@ -41,6 +43,7 @@ import { PostgresMemoryRepository } from './platform/database/postgres-memory-re
 import { PostgresProviderRepository } from './platform/database/postgres-provider-repository.js';
 import { PostgresTenantRepository } from './platform/database/postgres-tenant-repository.js';
 import { PostgresWebSearchStore } from './platform/database/postgres-web-search-store.js';
+import { PostgresWorkspaceSkillStore } from './platform/database/postgres-workspace-skill-store.js';
 import { AgentsController } from './platform/http/controllers/agents-controller.js';
 import { AudioController } from './platform/http/controllers/audio-controller.js';
 import { GatewayCatalogController } from './platform/http/controllers/gateway-catalog-controller.js';
@@ -62,14 +65,20 @@ import { JianLogger } from './platform/logging/jian-logger.js';
 import { LiveVoiceGatewayAdapter } from './platform/media/live/gateway.js';
 import { JianPerformanceMonitor } from './platform/observability/jian-performance-monitor.js';
 import { CodexDeviceAuthenticatorAdapter } from './platform/providers/codex-device-authenticator.js';
+import { LocalCodingWorkspace } from './platform/runtime/coding/local-coding-workspace.js';
 import { McpCatalog } from './platform/runtime/mcp-catalog.js';
 import { QuickJsMcpProgram } from './platform/runtime/quickjs-mcp-program.js';
+import { skillDocument } from './platform/runtime/skill-document.js';
 import { MasterKeyring } from './platform/security/master-keyring.js';
 import { JianTenantTokenCodec } from './platform/tenancy/jian-tenant-token-codec.js';
 import { SearchProviderAdapter } from './platform/web-search/search-provider-adapter.js';
 
 export function createJianContainer(config: JianGatewayConfig) {
   const container = createContainer({ injectionMode: InjectionMode.PROXY });
+  const authenticatedLocal = Boolean(config.JIAN_LOCAL_ACCESS_TOKEN);
+  const localCoding =
+    config.TENANCY_MODE === 'local' &&
+    (authenticatedLocal || ['127.0.0.1', '::1', 'localhost'].includes(config.HOST));
 
   container.register({
     config: asValue(config),
@@ -117,6 +126,20 @@ export function createJianContainer(config: JianGatewayConfig) {
     completeAgentChat: asClass(CompleteAgentChat).setLifetime(Lifetime.SINGLETON),
     listProviderModels: asClass(ListProviderModels).setLifetime(Lifetime.SINGLETON),
     localImportStore: asClass(PostgresLocalImportStore).singleton(),
+    workspaceSkills: asFunction(
+      ({ database }) =>
+        new WorkspaceSkills(new PostgresWorkspaceSkillStore(database), skillDocument),
+    ).singleton(),
+    codingWorkspace: asFunction(() =>
+      localCoding
+        ? new LocalCodingWorkspace(
+            join(dirname(config.DATABASE_DIR), 'workspace'),
+            config.JIAN_CODING_SHELL ?? authenticatedLocal,
+          )
+        : undefined,
+    )
+      .singleton()
+      .disposer((workspace) => workspace?.close()),
     localImportSourceReader: asFunction(() => new LocalInstallationReader()).singleton(),
     localImports: asClass(LocalImports).singleton(),
     localImportsController: asClass(LocalImportsController).singleton(),
@@ -161,6 +184,8 @@ export function createJianContainer(config: JianGatewayConfig) {
         generateImage,
         conversationAudio,
         agentMemories,
+        workspaceSkills,
+        codingWorkspace,
       }) =>
         new AgentRuntime(
           completeChat,
@@ -171,6 +196,7 @@ export function createJianContainer(config: JianGatewayConfig) {
           generateImage,
           conversationAudio,
           agentMemories,
+          { workspaceSkills, coding: codingWorkspace },
         ),
     ).singleton(),
     streamAgentTurn: asClass(StreamAgentTurn).setLifetime(Lifetime.SINGLETON),

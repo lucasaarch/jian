@@ -1,4 +1,10 @@
+import { z } from 'zod';
 import type { LlmToolSpec } from '../llm/ports.js';
+
+export function toolInputSchema(schema: z.ZodType) {
+  const { $schema: _, ...inputSchema } = z.toJSONSchema(schema, { target: 'draft-7' });
+  return inputSchema;
+}
 
 export const runtimeToolNames = ['text_length'] as const;
 export type RuntimeToolName = (typeof runtimeToolNames)[number];

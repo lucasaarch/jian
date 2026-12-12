@@ -932,6 +932,13 @@
       "when": 1797044265800,
       "tag": "0132_memory-version-and-events",
       "breakpoints": true
+    },
+    {
+      "idx": 133,
+      "version": "7",
+      "when": 1797044265801,
+      "tag": "0133_workspace-skills",
+      "breakpoints": true
     }
   ]
 }

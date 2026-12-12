@@ -3,13 +3,13 @@ import { lstat, open, readdir } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { parse as parseToml } from 'smol-toml';
-import { parse as parseYaml } from 'yaml';
 import type {
   ImportCandidate,
   LocalImportSource,
   LocalImportSourceReader,
 } from '../../core/imports/local-imports.js';
 import { mcpServerSpec, stdioMcpServerSpec } from '../config/mcp-config.js';
+import { skillDocument } from '../runtime/skill-document.js';
 
 const MAX_CONFIG_BYTES = 512 * 1024;
 const MAX_SKILL_BYTES = 30_000;
@@ -115,23 +115,18 @@ async function skillCandidates(directory: string) {
   const candidates: ImportCandidate[] = [];
   for (const child of skillDirs) {
     const markdown = await readText(join(directory, child.name, 'SKILL.md'), MAX_SKILL_BYTES);
-    const frontmatter = markdown && /^---\r?\n([\s\S]*?)\r?\n---\r?\n([\s\S]*)$/.exec(markdown);
-    if (!frontmatter?.[1] || !frontmatter[2]?.trim()) continue;
-    try {
-      const { name, description } = object(parseYaml(frontmatter[1], { maxAliasCount: 0 }));
-      if (
-        typeof name !== 'string' ||
-        !/^[a-z][a-z0-9-]{0,63}$/.test(name) ||
-        typeof description !== 'string' ||
-        !description.trim() ||
-        description.length > 1_024
-      )
-        continue;
-      const skill = { name, description: description.trim(), instructions: frontmatter[2].trim() };
-      candidates.push({ id: candidateId('skill', name, skill), kind: 'skill', name, skill });
-    } catch {
-      // One malformed frontmatter file must not hide the rest of the installation.
-    }
+    const { name, description, instructions } = object(markdown && skillDocument.parse(markdown));
+    if (
+      typeof name !== 'string' ||
+      !/^[a-z][a-z0-9-]{0,63}$/.test(name) ||
+      typeof description !== 'string' ||
+      !description.trim() ||
+      description.length > 1_024 ||
+      typeof instructions !== 'string'
+    )
+      continue;
+    const skill = { name, description: description.trim(), instructions };
+    candidates.push({ id: candidateId('skill', name, skill), kind: 'skill', name, skill });
   }
   return candidates;
 }

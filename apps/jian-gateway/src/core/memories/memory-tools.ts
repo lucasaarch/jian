@@ -2,6 +2,7 @@ import { z } from 'zod';
 import type { LlmToolSpec } from '../llm/ports.js';
 import { mcpProgramTool } from '../runtime/mcp-program.js';
 import type { RuntimeToolCall } from '../runtime/run-progress.js';
+import { toolInputSchema } from '../runtime/runtime-tools.js';
 import {
   type CatalogEntry,
   findCatalogEntries,
@@ -28,11 +29,6 @@ const callInput = z.strictObject({
   arguments: z.record(z.string(), z.unknown()),
 });
 
-function schemaOf(schema: z.ZodType) {
-  const { $schema: _, ...inputSchema } = z.toJSONSchema(schema, { target: 'draft-7' });
-  return inputSchema;
-}
-
 export const memoryProgramTool: LlmToolSpec = {
   ...mcpProgramTool,
   name: 'run_memory_program',
@@ -45,12 +41,12 @@ export const memoryTools: LlmToolSpec[] = [
     name: searchName,
     description:
       'Discover tools to find, read, save, link, or delete this agent’s permanent and flash memories. Use query "all" for the full kit.',
-    inputSchema: schemaOf(searchInput),
+    inputSchema: toolInputSchema(searchInput),
   },
   {
     name: callName,
     description: 'Call a memory tool with the exact ID and arguments from search_memory_tools.',
-    inputSchema: schemaOf(callInput),
+    inputSchema: toolInputSchema(callInput),
   },
 ];
 
@@ -68,7 +64,7 @@ function action<T>(
     id: `memory.${name}`,
     name,
     description,
-    inputSchema: schemaOf(schema),
+    inputSchema: toolInputSchema(schema),
     execute: (memories, scope, args) => {
       const parsed = schema.safeParse(args);
       if (!parsed.success)

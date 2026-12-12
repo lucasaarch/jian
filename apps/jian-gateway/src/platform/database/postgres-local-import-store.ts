@@ -1,4 +1,4 @@
-import { and, asc, eq, sql } from 'drizzle-orm';
+import { and, asc, eq, isNotNull, isNull, sql } from 'drizzle-orm';
 import type {
   ImportCandidate,
   LocalImportSource,
@@ -40,7 +40,18 @@ export class PostgresLocalImportStore implements LocalImportStore {
               tenantId,
               origin: { source },
             })
-            .onConflictDoNothing()
+            .onConflictDoUpdate({
+              target: [skills.tenantId, skills.name],
+              set: {
+                ...candidate.skill,
+                origin: { source },
+                available: true,
+                removedAt: null,
+                version: sql`${skills.version} + 1`,
+                updatedAt: new Date(),
+              },
+              setWhere: isNotNull(skills.removedAt),
+            })
             .returning({ name: skills.name });
           if (saved) imported.push(candidate.id);
         }
@@ -126,16 +137,24 @@ export class PostgresLocalImportStore implements LocalImportStore {
     return this.db
       .select({ name: skills.name, description: skills.description })
       .from(skills)
-      .where(eq(skills.tenantId, tenantId))
-      .orderBy(asc(skills.name))
-      .limit(100);
+      .where(
+        and(eq(skills.tenantId, tenantId), eq(skills.available, true), isNull(skills.removedAt)),
+      )
+      .orderBy(asc(skills.name));
   }
 
   async readSkill(tenantId: string, name: string) {
     const [record] = await this.db
       .select({ instructions: skills.instructions })
       .from(skills)
-      .where(and(eq(skills.tenantId, tenantId), eq(skills.name, name)))
+      .where(
+        and(
+          eq(skills.tenantId, tenantId),
+          eq(skills.name, name),
+          eq(skills.available, true),
+          isNull(skills.removedAt),
+        ),
+      )
       .limit(1);
     return record?.instructions;
   }

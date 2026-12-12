@@ -22,9 +22,11 @@ import {
   memoryToolSession,
   memoryTools,
 } from '../memories/memory-tools.js';
-import { withBuiltinSkills } from '../skills/builtin-skills.js';
+import { availableBuiltinSkills, withBuiltinSkills } from '../skills/builtin-skills.js';
 import { memoryToolGuidance } from '../skills/memory-keeping.js';
+import { type WorkspaceSkills, workspaceSkillsTool } from '../skills/workspace-skills.js';
 import type { WebSearch } from '../web-search/web-search.js';
+import { type CodingWorkspace, codingTools } from './coding-tools.js';
 import { ContextBudgetError, fitAgentContext } from './context-budget.js';
 import { checkpointMessage, summarizeCheckpoint } from './context-checkpoint.js';
 import { type McpProgramExecutor, mcpProgramTool, readMcpProgram } from './mcp-program.js';
@@ -43,6 +45,7 @@ import {
 import { createUltraDelegation, delegationTool, ultraGuidance } from './ultra-delegation.js';
 
 const MAX_MODEL_STEPS = 4;
+const MAX_WORKSPACE_STEPS = 12;
 const MAX_CALLS_PER_STEP = 16;
 
 interface TurnResult {
@@ -96,6 +99,10 @@ export class AgentRuntime {
     private readonly generateImage?: Pick<GenerateImage, 'forTurn'>,
     private readonly conversationAudio?: Pick<ConversationAudio, 'forTurn'>,
     private readonly agentMemories?: AgentMemories,
+    private readonly capabilities?: {
+      workspaceSkills?: WorkspaceSkills;
+      coding?: { forConversation(scope: string): CodingWorkspace };
+    },
   ) {}
 
   async *run(
@@ -140,6 +147,7 @@ export class AgentRuntime {
         disabled ? undefined : this.skills,
         memory,
         recall,
+        disabled ? undefined : mediaScope,
       );
     } finally {
       await catalog?.close();
@@ -157,6 +165,7 @@ export class AgentRuntime {
     importedSkills: SkillLibrary | undefined,
     memory: ToolCatalogSession | undefined,
     recall: string | undefined,
+    scope: MediaTurnScope | undefined,
   ): AsyncGenerator<LlmEvent, TurnResult> {
     const previous = journal?.previous;
     const delegate = ultra
@@ -174,7 +183,7 @@ export class AgentRuntime {
     const additions = [...memoryTools, ...(this.mcpProgram ? [memoryProgramTool] : [])];
     const agentMemory =
       memory &&
-      fitsMemoryDiscovery(
+      fitsToolDiscovery(
         command,
         context,
         [...instructions, memoryInstruction],
@@ -182,17 +191,60 @@ export class AgentRuntime {
       )
         ? memory
         : undefined;
-    const skillLibrary = agentMemory
-      ? withBuiltinSkills(importedSkills, {
-          memories: true,
-          memoryPrograms: Boolean(this.mcpProgram),
-        })
-      : importedSkills;
-    const skills = skillLibrary && (await skillSession(skillLibrary, command.tenantId));
     if (agentMemory) {
       localSpecs.push(...additions);
       instructions.push(memoryInstruction);
     }
+    const managingSkills =
+      scope &&
+      this.capabilities?.workspaceSkills &&
+      fitsToolDiscovery(command, context, instructions, [
+        ...localSpecs,
+        ...skillTools,
+        workspaceSkillsTool,
+      ]);
+    if (managingSkills) localSpecs.push(workspaceSkillsTool);
+
+    const workspace =
+      scope?.tenantId === 'local'
+        ? this.capabilities?.coding?.forConversation(
+            JSON.stringify([scope.tenantId, scope.agentId, scope.conversationId]),
+          )
+        : undefined;
+    const coding = workspace ? codingTools(workspace, command.abortSignal) : [];
+    const codingAvailable =
+      coding.length > 0 &&
+      fitsToolDiscovery(command, context, instructions, [
+        ...localSpecs,
+        ...skillTools,
+        ...coding.map(({ spec }) => spec),
+      ]);
+    if (codingAvailable) {
+      for (const tool of coding) {
+        tools.set(tool.spec.name, tool);
+        localSpecs.push(tool.spec);
+      }
+    }
+    const builtins = availableBuiltinSkills({
+      memories: Boolean(agentMemory),
+      memoryPrograms: Boolean(this.mcpProgram),
+      workspaceSkills: Boolean(managingSkills),
+      coding: codingAvailable,
+      shell: Boolean(workspace?.processes),
+    });
+    const manage =
+      managingSkills && scope
+        ? this.capabilities?.workspaceSkills?.forAgent(scope.tenantId, scope.agentId, builtins)
+        : undefined;
+    const skillLibrary =
+      importedSkills || agentMemory || managingSkills || codingAvailable
+        ? withBuiltinSkills(importedSkills, builtins)
+        : undefined;
+    const skills =
+      skillLibrary &&
+      fitsToolDiscovery(command, context, instructions, [...localSpecs, ...skillTools])
+        ? await skillSession(skillLibrary, command.tenantId)
+        : undefined;
     if (skills) localSpecs.push(...skillTools);
     const specs = localSpecs.length ? localSpecs : command.tools;
     const recalled: ChatMessage[] = recall ? [{ role: 'system', content: recall }] : [];
@@ -220,6 +272,16 @@ export class AgentRuntime {
     if (checkpointIndex !== undefined && checkpointIndex >= 0)
       history.splice(0, checkpointIndex + 1);
     const generated = [...(previous?.generated ?? [])];
+    const workflowTools = new Set(codingAvailable ? coding.map(({ spec }) => spec.name) : []);
+    if (manage) workflowTools.add(workspaceSkillsTool.name);
+    const isWorkflow = (call: ToolCall) => workflowTools.has(call.toolName);
+    let stepLimit = generated.some(
+      ({ content }) =>
+        Array.isArray(content) &&
+        content.some((part) => part.type === 'tool-call' && isWorkflow(part)),
+    )
+      ? MAX_WORKSPACE_STEPS
+      : MAX_MODEL_STEPS;
     const uncertainTools = new Set(previous?.uncertainTools);
     let usage = previous?.usage;
     const save = async (
@@ -269,7 +331,7 @@ export class AgentRuntime {
     const nativeSpecs: LlmToolSpec[] = [];
     let checkedNativeDiscovery = false;
 
-    for (let step = previous?.nextStep ?? 1; step <= MAX_MODEL_STEPS; step += 1) {
+    for (let step = previous?.nextStep ?? 1; step <= stepLimit; step += 1) {
       command.abortSignal?.throwIfAborted();
       const parts: ChatContentPart[] = [];
       const calls: ToolCall[] = [];
@@ -383,7 +445,8 @@ export class AgentRuntime {
       if (reason !== 'tool-calls' || calls.length === 0 || localSpecs.length === 0) {
         return { messages: generated, usage, reason, checkpoint: newCheckpoint };
       }
-      if (step === MAX_MODEL_STEPS) {
+      if (calls.some(isWorkflow)) stepLimit = MAX_WORKSPACE_STEPS;
+      if (step === stepLimit) {
         // Save matching results so the next user turn can replay this conversation.
         const results = calls.map((call) =>
           resultFor(call, { error: 'The run reached its model step limit.' }, true),
@@ -446,6 +509,24 @@ export class AgentRuntime {
           yield result;
           continue;
         }
+        if (manage && call.toolName === workspaceSkillsTool.name) {
+          let output: Awaited<ReturnType<typeof manage>>;
+          try {
+            output = await manage(call, command.abortSignal);
+          } catch {
+            command.abortSignal?.throwIfAborted();
+            uncertainTools.add(call.toolName);
+            output = {
+              error:
+                'The skill operation could not be confirmed. Check the library before retrying.',
+            };
+          }
+          const result = resultFor(call, output, Boolean(output && 'error' in output));
+          results.push(result);
+          await saveResults();
+          yield result;
+          continue;
+        }
         const remote =
           (catalog && (await executeCatalogTool(catalog, call))) ??
           (agentMemory && (await executeMemoryTool(agentMemory, call))) ??
@@ -456,7 +537,7 @@ export class AgentRuntime {
             !remote.isError &&
             call.toolName === catalogSearchName &&
             !checkedNativeDiscovery &&
-            step < MAX_MODEL_STEPS - 1
+            step < stepLimit - 1
           ) {
             checkedNativeDiscovery = true;
             nativeDiscovery = await this.completeChat.nativeToolDiscovery(command).catch(() => {
@@ -499,7 +580,7 @@ export class AgentRuntime {
   }
 }
 
-function fitsMemoryDiscovery(
+function fitsToolDiscovery(
   command: CompleteChatCommand,
   context: RuntimeContext | undefined,
   instructions: ChatMessage[],

@@ -1,15 +1,37 @@
 import type { SkillLibrary } from '../runtime/skill-library.js';
+import { codingSkill } from './coding.js';
 import { liveVoiceSkill } from './live-voice.js';
 import { memoryKeepingSkill } from './memory-keeping.js';
+import { skillCreator } from './skill-creator.js';
+
+export type BuiltinSkill = { name: string; description: string; instructions: string };
+
+export const builtinSkillNames = new Set([
+  liveVoiceSkill.name,
+  memoryKeepingSkill(false).name,
+  skillCreator.name,
+  codingSkill(false).name,
+]);
+
+export function availableBuiltinSkills(available: {
+  memories: boolean;
+  memoryPrograms: boolean;
+  workspaceSkills: boolean;
+  coding: boolean;
+  shell: boolean;
+}): BuiltinSkill[] {
+  return [
+    liveVoiceSkill,
+    ...(available.memories ? [memoryKeepingSkill(available.memoryPrograms)] : []),
+    ...(available.workspaceSkills ? [skillCreator] : []),
+    ...(available.coding ? [codingSkill(available.shell)] : []),
+  ];
+}
 
 export function withBuiltinSkills(
   library: SkillLibrary | undefined,
-  available: { memories: boolean; memoryPrograms: boolean },
+  skills: readonly BuiltinSkill[],
 ): SkillLibrary {
-  const skills = [
-    liveVoiceSkill,
-    ...(available.memories ? [memoryKeepingSkill(available.memoryPrograms)] : []),
-  ];
   const byName = new Map(skills.map((skill) => [skill.name, skill]));
   return {
     async listSkills(tenantId) {

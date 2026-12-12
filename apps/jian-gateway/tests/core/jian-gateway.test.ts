@@ -32,6 +32,7 @@ describe('JianGateway lifecycle', () => {
         execute: async () => void events.push('ensure local tenant'),
       }),
       tenancyMode: asValue('local'),
+      codingWorkspace: asValue(undefined),
       jianGateway: asClass(JianGateway),
     });
     const gateway = container.resolve<JianGateway>('jianGateway');
@@ -66,6 +67,7 @@ describe('JianGateway lifecycle', () => {
       logger,
       ensureLocalTenant: { execute: async () => {} },
       tenancyMode: 'local',
+      codingWorkspace: { close: async () => void events.push('coding jobs stopped') },
     });
 
     const firstStop = gateway.stop('SIGTERM');
@@ -79,6 +81,7 @@ describe('JianGateway lifecycle', () => {
       'http stop started',
       'http stopped',
       'performance stop',
+      'coding jobs stopped',
       'database close',
     ]);
   });

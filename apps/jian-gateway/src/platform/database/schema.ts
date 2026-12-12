@@ -16,6 +16,7 @@ import {
   uniqueIndex,
   uuid,
 } from 'drizzle-orm/pg-core';
+import type { SkillRevision } from '../../core/skills/workspace-skills.js';
 
 type JsonObject = Record<string, unknown>;
 type AgentCallOrigin = JsonObject;
@@ -367,11 +368,7 @@ export const mcpServers = pgTable(
 );
 
 /**
- * The installation's skill library, offered to every agent. `writtenBy` and `origin` say who a
- * skill came from: an agent, an import, or with neither the owner. `authorProfileId` is the agent
- * that wrote it, the only one whose tools may change it; it is cleared when that agent is deleted
- * and the skill stays. Which are switched off is the `disabledSkills` setting, shared with the
- * built-in ones. `version` counts the changes to what a skill says, from 1.
+ * The tenant's shared skill library. Authorship survives edits and availability changes.
  */
 export const skills = pgTable(
   'skills',
@@ -381,6 +378,9 @@ export const skills = pgTable(
     description: text('description').notNull(),
     instructions: text('instructions').notNull(),
     version: integer('version').notNull().default(1),
+    available: boolean('available').notNull().default(true),
+    revisions: jsonb('revisions').$type<SkillRevision[]>().notNull().default([]),
+    removedAt: timestamp('removed_at', { withTimezone: true }),
     origin: jsonb('origin').$type<SkillOrigin>(),
     writtenBy: text('written_by').$type<'agent'>(),
     authorProfileId: uuid('author_profile_id').references(() => agents.id, {

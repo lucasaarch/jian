@@ -27,6 +27,7 @@ import { expectLiveCallHistory } from './http/live-call-history.js';
 import { expectLlmRuntime } from './http/llm-runtime.js';
 import { expectMemories } from './http/memories.js';
 import { expectWebSearch } from './http/web-search.js';
+import { expectWorkspaceSkills } from './http/workspace-skills.js';
 
 const externalDatabaseUrl = process.env.TEST_DATABASE_URL;
 const createdExternalDatabases: { adminUrl: string; name: string }[] = [];
@@ -282,6 +283,7 @@ describe('PostgreSQL integration', () => {
       await expectConversationAudio(database, { ...config, PORT: await reservePort() });
       await expectLiveCallHistory(database);
       await expectMemories(database, { ...config, PORT: await reservePort() });
+      await expectWorkspaceSkills(database, { ...config, PORT: await reservePort() });
       await expectGatewayEvents(database, { ...config, PORT: await reservePort() });
       await expectGatewayCatalog(database, { ...config, PORT: await reservePort() });
     } finally {
