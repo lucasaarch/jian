@@ -158,15 +158,75 @@ export async function expectConversationAudio(
     expect(await updated.json()).toMatchObject({
       audioAccountId: groqAccountId,
       speech: selection,
+      liveVoice: null,
+    });
+
+    const live = {
+      liveVoice: {
+        provider: 'xai',
+        accountId: audioAccountId,
+        voiceId: 'liora',
+        language: 'pt-BR',
+      },
+    };
+    expect((await send('/settings/defaults', undefined, 'PATCH', live)).status).toBe(401);
+    expect((await send('/settings/defaults', other.token, 'PATCH', live)).status).toBe(400);
+    expect(
+      (
+        await send('/settings/defaults', owner.token, 'PATCH', {
+          liveVoice: { provider: 'xai', accountId: groqAccountId },
+        })
+      ).status,
+    ).toBe(400);
+    expect((await send('/settings/defaults', owner.token, 'PATCH', live)).status).toBe(200);
+    expect(await (await send('/settings/defaults', owner.token)).json()).toMatchObject({
+      ...live,
+      audioAccountId: groqAccountId,
+      speech: selection,
     });
 
     const defaultsPath = `/agents/${id}/defaults`;
     expect((await send(defaultsPath)).status).toBe(401);
     expect((await send(defaultsPath, other.token)).status).toBe(404);
     const initialDefaults = await (await send(defaultsPath, owner.token)).json();
-    expect(initialDefaults).toMatchObject({ overrides: {}, effective: { speech: selection } });
+    expect(initialDefaults).toMatchObject({
+      overrides: {},
+      effective: { ...live, speech: selection },
+    });
+
+    const off = { liveVoice: { disabled: true } };
+    const disabled = await send(defaultsPath, owner.token, 'PATCH', { values: off, inherit: [] });
+    expect(disabled.status).toBe(200);
+    expect(await disabled.json()).toMatchObject({
+      inherited: live,
+      overrides: off,
+      effective: off,
+    });
+    const blocked = await send('/media/live', owner.token, 'POST', {
+      agentId: id,
+      ...live.liveVoice,
+    });
+    expect(blocked.status).toBe(409);
+    expect(await blocked.json()).toEqual({ error: 'Live calls are turned off in Defaults.' });
+    const choose = { liveVoice: null };
+    const askWhenCalling = await send(defaultsPath, owner.token, 'PATCH', {
+      values: choose,
+      inherit: [],
+    });
+    expect(askWhenCalling.status).toBe(200);
+    expect(await askWhenCalling.json()).toMatchObject({
+      inherited: live,
+      overrides: choose,
+      effective: choose,
+    });
 
     const override = {
+      liveVoice: {
+        provider: 'google',
+        accountId: speechAccountId,
+        voiceId: 'Kore',
+        language: 'en-GB',
+      },
       audioAccountId: null,
       conversationModel: {
         provider: 'google',

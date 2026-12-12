@@ -60,6 +60,12 @@ export function historyRows(history: GetConversationResponse | undefined): Conve
   }
 
   for (const message of history ?? []) {
+    if (message.liveCall) {
+      finishResponse();
+      started = undefined;
+      rows.push({ id: message.id, role: 'live-call', ...message.liveCall });
+      continue;
+    }
     if (message.role === 'system') continue;
     const time = Date.parse(message.createdAt);
     if (message.role === 'user') {

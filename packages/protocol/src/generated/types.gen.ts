@@ -382,6 +382,14 @@ export type GetAgentDefaultsResponses = {
             } | null;
             webSearchProvider: 'tavily' | 'brave' | null;
             audioAccountId: string | null;
+            liveVoice: {
+                provider: 'openai' | 'xai' | 'google';
+                accountId: string;
+                voiceId?: string;
+                language?: 'pt-BR' | 'pt-PT' | 'en-US' | 'en-GB' | 'es-MX' | 'es-ES' | 'fr-FR' | 'de-DE' | 'it-IT' | 'ja-JP' | 'ko-KR' | 'hi-IN' | 'cmn-CN';
+            } | {
+                disabled: true;
+            } | null;
             speech: {
                 provider: 'google' | 'groq' | 'openai' | 'openrouter' | 'xai';
                 accountId: string;
@@ -402,6 +410,14 @@ export type GetAgentDefaultsResponses = {
             } | null;
             webSearchProvider?: 'tavily' | 'brave' | null;
             audioAccountId?: string | null;
+            liveVoice?: {
+                provider: 'openai' | 'xai' | 'google';
+                accountId: string;
+                voiceId?: string;
+                language?: 'pt-BR' | 'pt-PT' | 'en-US' | 'en-GB' | 'es-MX' | 'es-ES' | 'fr-FR' | 'de-DE' | 'it-IT' | 'ja-JP' | 'ko-KR' | 'hi-IN' | 'cmn-CN';
+            } | {
+                disabled: true;
+            } | null;
             speech?: {
                 provider: 'google' | 'groq' | 'openai' | 'openrouter' | 'xai';
                 accountId: string;
@@ -422,6 +438,14 @@ export type GetAgentDefaultsResponses = {
             } | null;
             webSearchProvider: 'tavily' | 'brave' | null;
             audioAccountId: string | null;
+            liveVoice: {
+                provider: 'openai' | 'xai' | 'google';
+                accountId: string;
+                voiceId?: string;
+                language?: 'pt-BR' | 'pt-PT' | 'en-US' | 'en-GB' | 'es-MX' | 'es-ES' | 'fr-FR' | 'de-DE' | 'it-IT' | 'ja-JP' | 'ko-KR' | 'hi-IN' | 'cmn-CN';
+            } | {
+                disabled: true;
+            } | null;
             speech: {
                 provider: 'google' | 'groq' | 'openai' | 'openrouter' | 'xai';
                 accountId: string;
@@ -449,6 +473,14 @@ export type SaveAgentDefaultsData = {
             } | null;
             webSearchProvider?: 'tavily' | 'brave' | null;
             audioAccountId?: string | null;
+            liveVoice?: {
+                provider: 'openai' | 'xai' | 'google';
+                accountId: string;
+                voiceId?: string;
+                language?: 'pt-BR' | 'pt-PT' | 'en-US' | 'en-GB' | 'es-MX' | 'es-ES' | 'fr-FR' | 'de-DE' | 'it-IT' | 'ja-JP' | 'ko-KR' | 'hi-IN' | 'cmn-CN';
+            } | {
+                disabled: true;
+            } | null;
             speech?: {
                 provider: 'google' | 'groq' | 'openai' | 'openrouter' | 'xai';
                 accountId: string;
@@ -461,7 +493,7 @@ export type SaveAgentDefaultsData = {
                 modelId: string;
             } | null;
         };
-        inherit: Array<'conversationModel' | 'webSearchProvider' | 'audioAccountId' | 'speech' | 'imageGenerationModel'>;
+        inherit: Array<'conversationModel' | 'webSearchProvider' | 'audioAccountId' | 'liveVoice' | 'speech' | 'imageGenerationModel'>;
     };
     path: {
         agentId: string;
@@ -506,6 +538,14 @@ export type SaveAgentDefaultsResponses = {
             } | null;
             webSearchProvider: 'tavily' | 'brave' | null;
             audioAccountId: string | null;
+            liveVoice: {
+                provider: 'openai' | 'xai' | 'google';
+                accountId: string;
+                voiceId?: string;
+                language?: 'pt-BR' | 'pt-PT' | 'en-US' | 'en-GB' | 'es-MX' | 'es-ES' | 'fr-FR' | 'de-DE' | 'it-IT' | 'ja-JP' | 'ko-KR' | 'hi-IN' | 'cmn-CN';
+            } | {
+                disabled: true;
+            } | null;
             speech: {
                 provider: 'google' | 'groq' | 'openai' | 'openrouter' | 'xai';
                 accountId: string;
@@ -526,6 +566,14 @@ export type SaveAgentDefaultsResponses = {
             } | null;
             webSearchProvider?: 'tavily' | 'brave' | null;
             audioAccountId?: string | null;
+            liveVoice?: {
+                provider: 'openai' | 'xai' | 'google';
+                accountId: string;
+                voiceId?: string;
+                language?: 'pt-BR' | 'pt-PT' | 'en-US' | 'en-GB' | 'es-MX' | 'es-ES' | 'fr-FR' | 'de-DE' | 'it-IT' | 'ja-JP' | 'ko-KR' | 'hi-IN' | 'cmn-CN';
+            } | {
+                disabled: true;
+            } | null;
             speech?: {
                 provider: 'google' | 'groq' | 'openai' | 'openrouter' | 'xai';
                 accountId: string;
@@ -546,6 +594,14 @@ export type SaveAgentDefaultsResponses = {
             } | null;
             webSearchProvider: 'tavily' | 'brave' | null;
             audioAccountId: string | null;
+            liveVoice: {
+                provider: 'openai' | 'xai' | 'google';
+                accountId: string;
+                voiceId?: string;
+                language?: 'pt-BR' | 'pt-PT' | 'en-US' | 'en-GB' | 'es-MX' | 'es-ES' | 'fr-FR' | 'de-DE' | 'it-IT' | 'ja-JP' | 'ko-KR' | 'hi-IN' | 'cmn-CN';
+            } | {
+                disabled: true;
+            } | null;
             speech: {
                 provider: 'google' | 'groq' | 'openai' | 'openrouter' | 'xai';
                 accountId: string;
@@ -599,6 +655,14 @@ export type GetGatewayDefaultsResponses = {
         } | null;
         webSearchProvider: 'tavily' | 'brave' | null;
         audioAccountId: string | null;
+        liveVoice: {
+            provider: 'openai' | 'xai' | 'google';
+            accountId: string;
+            voiceId?: string;
+            language?: 'pt-BR' | 'pt-PT' | 'en-US' | 'en-GB' | 'es-MX' | 'es-ES' | 'fr-FR' | 'de-DE' | 'it-IT' | 'ja-JP' | 'ko-KR' | 'hi-IN' | 'cmn-CN';
+        } | {
+            disabled: true;
+        } | null;
         speech: {
             provider: 'google' | 'groq' | 'openai' | 'openrouter' | 'xai';
             accountId: string;
@@ -624,6 +688,14 @@ export type UpdateGatewayDefaultsData = {
         } | null;
         webSearchProvider?: 'tavily' | 'brave' | null;
         audioAccountId?: string | null;
+        liveVoice?: {
+            provider: 'openai' | 'xai' | 'google';
+            accountId: string;
+            voiceId?: string;
+            language?: 'pt-BR' | 'pt-PT' | 'en-US' | 'en-GB' | 'es-MX' | 'es-ES' | 'fr-FR' | 'de-DE' | 'it-IT' | 'ja-JP' | 'ko-KR' | 'hi-IN' | 'cmn-CN';
+        } | {
+            disabled: true;
+        } | null;
         speech?: {
             provider: 'google' | 'groq' | 'openai' | 'openrouter' | 'xai';
             accountId: string;
@@ -670,6 +742,14 @@ export type UpdateGatewayDefaultsResponses = {
         } | null;
         webSearchProvider: 'tavily' | 'brave' | null;
         audioAccountId: string | null;
+        liveVoice: {
+            provider: 'openai' | 'xai' | 'google';
+            accountId: string;
+            voiceId?: string;
+            language?: 'pt-BR' | 'pt-PT' | 'en-US' | 'en-GB' | 'es-MX' | 'es-ES' | 'fr-FR' | 'de-DE' | 'it-IT' | 'ja-JP' | 'ko-KR' | 'hi-IN' | 'cmn-CN';
+        } | {
+            disabled: true;
+        } | null;
         speech: {
             provider: 'google' | 'groq' | 'openai' | 'openrouter' | 'xai';
             accountId: string;
@@ -1314,6 +1394,10 @@ export type GetConversationResponses = {
         role: 'system' | 'user' | 'assistant' | 'tool';
         content: unknown;
         createdAt: string;
+        liveCall?: {
+            durationMs: number;
+            summary?: string | null;
+        };
     }>;
 };
 
@@ -2402,6 +2486,225 @@ export type GetGeneratedAudioResponses = {
 };
 
 export type GetGeneratedAudioResponse = GetGeneratedAudioResponses[keyof GetGeneratedAudioResponses];
+
+export type ListLiveVoiceOptionsData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/v1/media/live/options';
+};
+
+export type ListLiveVoiceOptionsErrors = {
+    /**
+     * Default Response
+     */
+    400: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    401: {
+        error: string;
+    };
+};
+
+export type ListLiveVoiceOptionsError = ListLiveVoiceOptionsErrors[keyof ListLiveVoiceOptionsErrors];
+
+export type ListLiveVoiceOptionsResponses = {
+    /**
+     * Default Response
+     */
+    200: {
+        voices: {
+            openai: Array<string>;
+            google: Array<string>;
+        };
+        languages: Array<{
+            id: string;
+            label: string;
+        }>;
+    };
+};
+
+export type ListLiveVoiceOptionsResponse = ListLiveVoiceOptionsResponses[keyof ListLiveVoiceOptionsResponses];
+
+export type StartLiveVoiceData = {
+    body: {
+        provider: 'openai' | 'xai' | 'google';
+        accountId: string;
+        voiceId?: string;
+        language?: 'pt-BR' | 'pt-PT' | 'en-US' | 'en-GB' | 'es-MX' | 'es-ES' | 'fr-FR' | 'de-DE' | 'it-IT' | 'ja-JP' | 'ko-KR' | 'hi-IN' | 'cmn-CN';
+        agentId: string;
+        conversationId?: string;
+        backend?: {
+            provider: 'openai' | 'anthropic' | 'google' | 'openrouter' | 'groq' | 'xai' | 'openai-compatible';
+            accountId: string;
+            modelId: string;
+        };
+    };
+    path?: never;
+    query?: never;
+    url: '/v1/media/live';
+};
+
+export type StartLiveVoiceErrors = {
+    /**
+     * Default Response
+     */
+    400: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    401: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    404: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    409: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    502: {
+        error: string;
+    };
+};
+
+export type StartLiveVoiceError = StartLiveVoiceErrors[keyof StartLiveVoiceErrors];
+
+export type StartLiveVoiceResponses = {
+    /**
+     * Default Response
+     */
+    200: string;
+};
+
+export type StartLiveVoiceResponse = StartLiveVoiceResponses[keyof StartLiveVoiceResponses];
+
+export type SendLiveVoiceAudioData = {
+    body: {
+        frames: Array<string>;
+    };
+    path: {
+        sessionId: string;
+    };
+    query?: never;
+    url: '/v1/media/live/{sessionId}/audio';
+};
+
+export type SendLiveVoiceAudioErrors = {
+    /**
+     * Default Response
+     */
+    400: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    401: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    404: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    409: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    502: {
+        error: string;
+    };
+};
+
+export type SendLiveVoiceAudioError = SendLiveVoiceAudioErrors[keyof SendLiveVoiceAudioErrors];
+
+export type SendLiveVoiceAudioResponses = {
+    /**
+     * Default Response
+     */
+    204: void;
+};
+
+export type SendLiveVoiceAudioResponse = SendLiveVoiceAudioResponses[keyof SendLiveVoiceAudioResponses];
+
+export type EndLiveVoiceData = {
+    body?: never;
+    path: {
+        sessionId: string;
+    };
+    query?: never;
+    url: '/v1/media/live/{sessionId}';
+};
+
+export type EndLiveVoiceErrors = {
+    /**
+     * Default Response
+     */
+    400: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    401: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    404: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    409: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    502: {
+        error: string;
+    };
+};
+
+export type EndLiveVoiceError = EndLiveVoiceErrors[keyof EndLiveVoiceErrors];
+
+export type EndLiveVoiceResponses = {
+    /**
+     * Default Response
+     */
+    200: {
+        conversationId: string;
+    };
+    /**
+     * Default Response
+     */
+    204: void;
+};
+
+export type EndLiveVoiceResponse = EndLiveVoiceResponses[keyof EndLiveVoiceResponses];
 
 export type ListAgentMemoriesData = {
     body?: never;

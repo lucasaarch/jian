@@ -36,6 +36,8 @@ mac:
   entitlements: build/entitlements.mac.plist
   entitlementsInherit: build/entitlements.mac.plist
   notarize: true
+  extendInfo:
+    NSMicrophoneUsageDescription: Jian uses your microphone for live conversations you start.
 
 win:
   icon: build/icon.ico

@@ -9,7 +9,6 @@ import { Shell } from '../shell/Shell';
 import { Rail, Sidebar } from '../shell/slots';
 import { WallpaperSurface } from '../ui/WallpaperSurface';
 import { Composer } from './Composer';
-import { ConversationAgentHeader } from './ConversationAgentHeader';
 import { ConversationBody } from './ConversationBody';
 
 const agent = { name: 'Mira', avatar: null };
@@ -55,7 +54,6 @@ function WallpaperChat({ inConversation }: { inConversation: boolean }) {
   const footerHeight = useHeight(footer);
   return (
     <div className="relative flex min-h-0 flex-1 flex-col [--composer-gap:1.375rem]">
-      {inConversation ? <ConversationAgentHeader agent={agent} mood="idle" /> : null}
       <ConversationBody
         agent={agent}
         gatewayId="wallpaper-preview"
@@ -112,11 +110,13 @@ const meta = {
     if (args.inConversation === false) {
       const introduction = canvas.getByRole('region', { name: 'Agent introduction' });
       await waitFor(() => expect(introduction).toHaveStyle({ opacity: '1' }));
-      await expect(canvas.getByRole('heading', { name: 'Mira' })).toBeVisible();
+      await expect(canvas.getByRole('img', { name: 'Mira' })).toBeVisible();
+      await expect(canvas.queryByRole('heading', { name: 'Mira' })).not.toBeInTheDocument();
     } else {
       const log = canvas.getByRole('log', { name: 'Conversation' });
       await waitFor(() => expect(log.closest('.under-toolbar')).toHaveStyle({ opacity: '1' }));
       await expect(canvas.getByText('Take an early walk.')).toBeVisible();
+      await expect(canvas.queryByRole('img', { name: 'Mira' })).not.toBeInTheDocument();
     }
     await expect(canvas.getByRole('textbox', { name: 'Message Mira' })).toBeVisible();
   },

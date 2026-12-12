@@ -18,9 +18,12 @@ export function modelsQuery(gatewayId: string, filter: ListLlmModelsData['query'
   return queryOptions({
     queryKey: [...modelsKey(gatewayId), filter] as const,
     ...(filter
-      ? diskBackedQuery((signal, mode) => llmApi.listModels(gatewayId, filter, signal, mode))
+      ? {
+          queryFn: ({ signal }: { signal: AbortSignal }) =>
+            llmApi.listModels(gatewayId, filter, signal),
+        }
       : { queryFn: skipToken }),
-    staleTime: 60_000,
+    staleTime: Number.POSITIVE_INFINITY,
   });
 }
 
@@ -35,7 +38,7 @@ export function usageQuery(gatewayId: string, filter: GetLlmUsageData['query'] =
 export function imageModelsQuery(gatewayId: string, query: ListImageModelsData['query']) {
   return queryOptions({
     queryKey: [...imageModelsKey(gatewayId), query],
-    staleTime: 5 * 60_000,
+    staleTime: Number.POSITIVE_INFINITY,
     retry: false,
     queryFn: ({ signal }) =>
       readJson(
@@ -51,7 +54,6 @@ export function invalidateModels(client: QueryClient, gatewayId: string) {
   return Promise.all([
     client.invalidateQueries({ queryKey: modelsKey(gatewayId) }),
     client.invalidateQueries({ queryKey: imageModelsKey(gatewayId) }),
-    client.invalidateQueries({ queryKey: [...gatewayKey(gatewayId), 'composer-models'] }),
   ]);
 }
 

@@ -2,7 +2,7 @@
 
 import type { Client, ClientMeta, Options as Options2, RequestResult, ServerSentEventsResult, TDataShape } from './client';
 import { client } from './client.gen';
-import type { ActivateProviderData, ActivateProviderErrors, ActivateProviderResponses, ApplyLocalImportData, ApplyLocalImportErrors, ApplyLocalImportResponses, CheckGatewayHealthData, CheckGatewayHealthResponses, CompleteAgentChatData, CompleteAgentChatErrors, CompleteAgentChatResponses, CompleteChatData, CompleteChatErrors, CompleteChatResponses, ConnectLocalMcpServerData, ConnectLocalMcpServerErrors, ConnectLocalMcpServerResponses, ConnectProviderData, ConnectProviderErrors, ConnectProviderResponses, ConnectWebSearchData, ConnectWebSearchErrors, ConnectWebSearchResponses, CreateAgentData, CreateAgentErrors, CreateAgentResponses, DeleteAgentData, DeleteAgentErrors, DeleteAgentMemoryData, DeleteAgentMemoryErrors, DeleteAgentMemoryResponses, DeleteAgentResponses, DeleteConversationData, DeleteConversationErrors, DeleteConversationResponses, DisconnectWebSearchData, DisconnectWebSearchErrors, DisconnectWebSearchResponses, FollowGatewayEventsData, FollowGatewayEventsErrors, FollowGatewayEventsResponse, FollowGatewayEventsResponses, GetAgentData, GetAgentDefaultsData, GetAgentDefaultsErrors, GetAgentDefaultsResponses, GetAgentErrors, GetAgentMemoryData, GetAgentMemoryErrors, GetAgentMemoryResponses, GetAgentResponses, GetCodexLoginData, GetCodexLoginErrors, GetCodexLoginResponses, GetConversationData, GetConversationErrors, GetConversationResponses, GetGatewayCatalogData, GetGatewayCatalogErrors, GetGatewayCatalogResponses, GetGatewayDefaultsData, GetGatewayDefaultsErrors, GetGatewayDefaultsResponses, GetGeneratedAudioData, GetGeneratedAudioErrors, GetGeneratedAudioResponses, GetGeneratedImageData, GetGeneratedImageErrors, GetGeneratedImageResponses, GetLlmUsageData, GetLlmUsageErrors, GetLlmUsageResponses, GetWebSearchData, GetWebSearchErrors, GetWebSearchResponses, LinkAgentMemoriesData, LinkAgentMemoriesErrors, LinkAgentMemoriesResponses, ListAgentMemoriesData, ListAgentMemoriesErrors, ListAgentMemoriesResponses, ListAgentsData, ListAgentsErrors, ListAgentsResponses, ListConversationsData, ListConversationsErrors, ListConversationsResponses, ListImageModelsData, ListImageModelsErrors, ListImageModelsResponses, ListLlmModelsData, ListLlmModelsErrors, ListLlmModelsResponses, ListProvidersData, ListProvidersErrors, ListProvidersResponses, ListSpeechVoicesData, ListSpeechVoicesErrors, ListSpeechVoicesResponses, PreviewLocalImportData, PreviewLocalImportErrors, PreviewLocalImportResponses, ReconnectProviderData, ReconnectProviderErrors, ReconnectProviderResponses, RevokeProviderData, RevokeProviderErrors, RevokeProviderResponses, SaveAgentDefaultsData, SaveAgentDefaultsErrors, SaveAgentDefaultsResponses, SaveAgentMemoryData, SaveAgentMemoryErrors, SaveAgentMemoryResponses, StartCodexLoginData, StartCodexLoginErrors, StartCodexLoginResponses, StreamAgentChatData, StreamAgentChatErrors, StreamAgentChatResponse, StreamAgentChatResponses, StreamConversationData, StreamConversationErrors, StreamConversationResponse, StreamConversationResponses, SuggestConversationTitleData, SuggestConversationTitleErrors, SuggestConversationTitleResponses, TranscribeAudioData, TranscribeAudioErrors, TranscribeAudioResponses, UnlinkAgentMemoriesData, UnlinkAgentMemoriesErrors, UnlinkAgentMemoriesResponses, UpdateAgentData, UpdateAgentErrors, UpdateAgentResponses, UpdateConversationData, UpdateConversationErrors, UpdateConversationResponses, UpdateGatewayDefaultsData, UpdateGatewayDefaultsErrors, UpdateGatewayDefaultsResponses, UpdateProviderData, UpdateProviderErrors, UpdateProviderResponses } from './types.gen';
+import type { ActivateProviderData, ActivateProviderErrors, ActivateProviderResponses, ApplyLocalImportData, ApplyLocalImportErrors, ApplyLocalImportResponses, CheckGatewayHealthData, CheckGatewayHealthResponses, CompleteAgentChatData, CompleteAgentChatErrors, CompleteAgentChatResponses, CompleteChatData, CompleteChatErrors, CompleteChatResponses, ConnectLocalMcpServerData, ConnectLocalMcpServerErrors, ConnectLocalMcpServerResponses, ConnectProviderData, ConnectProviderErrors, ConnectProviderResponses, ConnectWebSearchData, ConnectWebSearchErrors, ConnectWebSearchResponses, CreateAgentData, CreateAgentErrors, CreateAgentResponses, DeleteAgentData, DeleteAgentErrors, DeleteAgentMemoryData, DeleteAgentMemoryErrors, DeleteAgentMemoryResponses, DeleteAgentResponses, DeleteConversationData, DeleteConversationErrors, DeleteConversationResponses, DisconnectWebSearchData, DisconnectWebSearchErrors, DisconnectWebSearchResponses, EndLiveVoiceData, EndLiveVoiceErrors, EndLiveVoiceResponses, FollowGatewayEventsData, FollowGatewayEventsErrors, FollowGatewayEventsResponse, FollowGatewayEventsResponses, GetAgentData, GetAgentDefaultsData, GetAgentDefaultsErrors, GetAgentDefaultsResponses, GetAgentErrors, GetAgentMemoryData, GetAgentMemoryErrors, GetAgentMemoryResponses, GetAgentResponses, GetCodexLoginData, GetCodexLoginErrors, GetCodexLoginResponses, GetConversationData, GetConversationErrors, GetConversationResponses, GetGatewayCatalogData, GetGatewayCatalogErrors, GetGatewayCatalogResponses, GetGatewayDefaultsData, GetGatewayDefaultsErrors, GetGatewayDefaultsResponses, GetGeneratedAudioData, GetGeneratedAudioErrors, GetGeneratedAudioResponses, GetGeneratedImageData, GetGeneratedImageErrors, GetGeneratedImageResponses, GetLlmUsageData, GetLlmUsageErrors, GetLlmUsageResponses, GetWebSearchData, GetWebSearchErrors, GetWebSearchResponses, LinkAgentMemoriesData, LinkAgentMemoriesErrors, LinkAgentMemoriesResponses, ListAgentMemoriesData, ListAgentMemoriesErrors, ListAgentMemoriesResponses, ListAgentsData, ListAgentsErrors, ListAgentsResponses, ListConversationsData, ListConversationsErrors, ListConversationsResponses, ListImageModelsData, ListImageModelsErrors, ListImageModelsResponses, ListLiveVoiceOptionsData, ListLiveVoiceOptionsErrors, ListLiveVoiceOptionsResponses, ListLlmModelsData, ListLlmModelsErrors, ListLlmModelsResponses, ListProvidersData, ListProvidersErrors, ListProvidersResponses, ListSpeechVoicesData, ListSpeechVoicesErrors, ListSpeechVoicesResponses, PreviewLocalImportData, PreviewLocalImportErrors, PreviewLocalImportResponses, ReconnectProviderData, ReconnectProviderErrors, ReconnectProviderResponses, RevokeProviderData, RevokeProviderErrors, RevokeProviderResponses, SaveAgentDefaultsData, SaveAgentDefaultsErrors, SaveAgentDefaultsResponses, SaveAgentMemoryData, SaveAgentMemoryErrors, SaveAgentMemoryResponses, SendLiveVoiceAudioData, SendLiveVoiceAudioErrors, SendLiveVoiceAudioResponses, StartCodexLoginData, StartCodexLoginErrors, StartCodexLoginResponses, StartLiveVoiceData, StartLiveVoiceErrors, StartLiveVoiceResponse, StartLiveVoiceResponses, StreamAgentChatData, StreamAgentChatErrors, StreamAgentChatResponse, StreamAgentChatResponses, StreamConversationData, StreamConversationErrors, StreamConversationResponse, StreamConversationResponses, SuggestConversationTitleData, SuggestConversationTitleErrors, SuggestConversationTitleResponses, TranscribeAudioData, TranscribeAudioErrors, TranscribeAudioResponses, UnlinkAgentMemoriesData, UnlinkAgentMemoriesErrors, UnlinkAgentMemoriesResponses, UpdateAgentData, UpdateAgentErrors, UpdateAgentResponses, UpdateConversationData, UpdateConversationErrors, UpdateConversationResponses, UpdateGatewayDefaultsData, UpdateGatewayDefaultsErrors, UpdateGatewayDefaultsResponses, UpdateProviderData, UpdateProviderErrors, UpdateProviderResponses } from './types.gen';
 
 export type Options<TData extends TDataShape = TDataShape, ThrowOnError extends boolean = boolean, TResponse = unknown> = Options2<TData, ThrowOnError, TResponse> & {
     /**
@@ -457,6 +457,50 @@ export const transcribeAudio = <ThrowOnError extends boolean = false>(options: O
 export const getGeneratedAudio = <ThrowOnError extends boolean = false>(options: Options<GetGeneratedAudioData, ThrowOnError>): RequestResult<GetGeneratedAudioResponses, GetGeneratedAudioErrors, ThrowOnError> => (options.client ?? client).get<GetGeneratedAudioResponses, GetGeneratedAudioErrors, ThrowOnError>({
     security: [{ scheme: 'bearer', type: 'http' }],
     url: '/v1/media/audio/{id}',
+    ...options
+});
+
+/**
+ * List bundled presets and default languages for live calls
+ */
+export const listLiveVoiceOptions = <ThrowOnError extends boolean = false>(options?: Options<ListLiveVoiceOptionsData, ThrowOnError>): RequestResult<ListLiveVoiceOptionsResponses, ListLiveVoiceOptionsErrors, ThrowOnError> => (options?.client ?? client).get<ListLiveVoiceOptionsResponses, ListLiveVoiceOptionsErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/v1/media/live/options',
+    ...options
+});
+
+/**
+ * Start an agent voice session and stream its events
+ */
+export const startLiveVoice = <ThrowOnError extends boolean = false>(options: Options<StartLiveVoiceData, ThrowOnError, StartLiveVoiceResponse>): Promise<ServerSentEventsResult<StartLiveVoiceResponses>> => (options.client ?? client).sse.post<StartLiveVoiceResponses, StartLiveVoiceErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/v1/media/live',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
+
+/**
+ * Send a chunk of 24 kHz mono PCM16 to a live voice session
+ */
+export const sendLiveVoiceAudio = <ThrowOnError extends boolean = false>(options: Options<SendLiveVoiceAudioData, ThrowOnError>): RequestResult<SendLiveVoiceAudioResponses, SendLiveVoiceAudioErrors, ThrowOnError> => (options.client ?? client).post<SendLiveVoiceAudioResponses, SendLiveVoiceAudioErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/v1/media/live/{sessionId}/audio',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
+
+/**
+ * End a live voice session
+ */
+export const endLiveVoice = <ThrowOnError extends boolean = false>(options: Options<EndLiveVoiceData, ThrowOnError>): RequestResult<EndLiveVoiceResponses, EndLiveVoiceErrors, ThrowOnError> => (options.client ?? client).delete<EndLiveVoiceResponses, EndLiveVoiceErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/v1/media/live/{sessionId}',
     ...options
 });
 

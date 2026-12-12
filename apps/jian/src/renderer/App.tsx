@@ -1,6 +1,7 @@
 import { Toaster } from '@jian/ui/toaster';
 import { AnimatePresence } from 'motion/react';
 import type { DesktopBridge } from '../shared/desktop';
+import { LiveVoiceLayer } from './components/chat/LiveVoiceLayer';
 import { AppScreen } from './components/startup/AppScreen';
 import { LocalGatewayToast } from './components/startup/LocalGatewayToast';
 import { StartupScreen } from './components/startup/StartupScreen';
@@ -40,17 +41,19 @@ export function App({ bridge }: { bridge: DesktopBridge }) {
   return (
     <WallpaperSurface>
       <main className="relative min-h-0 flex-1">
-        <AnimatePresence initial={false} mode="wait">
-          {showMain ? (
-            <AppScreen key="main">
-              <WorkspaceShell />
-            </AppScreen>
-          ) : (
-            <AppScreen key="startup" centered>
-              <StartupScreen gatewayState={startupState} onRetry={retry} />
-            </AppScreen>
-          )}
-        </AnimatePresence>
+        <LiveVoiceLayer>
+          <AnimatePresence initial={false} mode="wait">
+            {showMain ? (
+              <AppScreen key="main">
+                <WorkspaceShell />
+              </AppScreen>
+            ) : (
+              <AppScreen key="startup" centered>
+                <StartupScreen gatewayState={startupState} onRetry={retry} />
+              </AppScreen>
+            )}
+          </AnimatePresence>
+        </LiveVoiceLayer>
       </main>
       <LocalGatewayToast state={gatewayState} visible={showMain} restart={restart} />
       <Toaster theme={theme} offset={{ top: 56, right: 16 }} />

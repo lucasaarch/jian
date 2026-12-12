@@ -31,6 +31,7 @@ export interface StreamAgentTurnCommand extends TurnModelOptions {
   maxOutputTokens?: number;
   temperature?: number;
   abortSignal?: AbortSignal;
+  purpose?: 'live-delegation';
 }
 
 type RequestedAgentTurn = Omit<StreamAgentTurnCommand, 'provider' | 'modelId'> &
@@ -246,6 +247,7 @@ export class StreamAgentTurn {
           : {}),
         output,
         usage: result.usage,
+        purpose: command.purpose,
       });
       completed = true;
       yield { type: 'usage', usage: result.usage };

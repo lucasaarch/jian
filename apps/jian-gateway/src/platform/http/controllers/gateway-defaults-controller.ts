@@ -9,6 +9,7 @@ import {
 import { webSearchProviders } from '../../../core/web-search/web-search.js';
 import type { HttpController } from '../http-controller.js';
 import { httpError, tenantRouteErrorResponses } from '../schemas/common.js';
+import { liveVoiceDefault } from '../schemas/live-voice.js';
 import { providerKind } from '../schemas/llm.js';
 
 const path = '/v1/settings/defaults';
@@ -22,6 +23,7 @@ const defaults = z.strictObject({
     .nullable(),
   webSearchProvider: z.enum(webSearchProviders).nullable(),
   audioAccountId: z.uuid().nullable(),
+  liveVoice: liveVoiceDefault.nullable(),
   speech: z
     .strictObject({
       provider: z.enum(speechProviders),
@@ -100,7 +102,7 @@ export class GatewayDefaultsController implements HttpController {
           ...agentSchema,
           body: z.strictObject({
             values: defaults.partial(),
-            inherit: z.array(defaults.keyof()).max(5),
+            inherit: z.array(defaults.keyof()).max(Object.keys(defaults.shape).length),
           }),
           operationId: 'saveAgentDefaults',
           summary: 'Update an agent’s default overrides',

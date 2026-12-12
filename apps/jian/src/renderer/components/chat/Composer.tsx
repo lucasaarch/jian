@@ -2,6 +2,7 @@ import { Paperclip } from 'lucide-react';
 import { type ReactNode, useEffect, useRef } from 'react';
 import { attachmentAccept, type DraftAttachment } from '../../lib/chat/attachments';
 import { listBreak } from '../../lib/chat/listBreak';
+import { ComposerTool } from './ComposerTool';
 import { PendingFiles } from './PendingFiles';
 import { SendButton } from './SendButton';
 
@@ -17,6 +18,7 @@ export function Composer({
   onStop,
   files = [],
   notice,
+  microphone,
   onAttach,
   onRemoveFile,
   children,
@@ -32,6 +34,7 @@ export function Composer({
   onStop: () => void;
   files?: DraftAttachment[];
   notice?: string;
+  microphone?: ReactNode;
   onAttach?: (files: File[]) => void;
   onRemoveFile?: (id: string) => void;
   children?: ReactNode;
@@ -101,16 +104,12 @@ export function Composer({
       <div className="flex min-h-9 min-w-0 items-center justify-end gap-2">
         {onAttach ? (
           <>
-            <button
-              type="button"
-              aria-label="Attach files"
-              title="Attach files"
+            <ComposerTool
+              icon={Paperclip}
+              label="Attach files"
               disabled={working}
               onClick={() => picker.current?.click()}
-              className="mr-auto grid size-9 shrink-0 place-items-center rounded-control text-muted transition-colors hover:bg-glass-hover hover:text-ink focus-visible:outline-2 focus-visible:outline-accent disabled:opacity-45"
-            >
-              <Paperclip size={16} strokeWidth={1.6} aria-hidden="true" />
-            </button>
+            />
             <input
               ref={picker}
               type="file"
@@ -125,6 +124,8 @@ export function Composer({
             />
           </>
         ) : null}
+        {microphone}
+        <span className="min-w-0 flex-1" />
         {children}
         <SendButton
           agentName={agentName}

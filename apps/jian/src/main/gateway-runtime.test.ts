@@ -361,3 +361,38 @@ test('authenticates audio requests and only serves MP3 inline on the audio route
   );
   assert.deepEqual(await transcript?.json(), { text: 'Fixture' });
 });
+
+test('model lookups reuse disk and refresh after a successful provider change', async (t) => {
+  let catalog = '[{"id":"first-model"}]';
+  let reads = 0;
+  const origin = await serve(t, (request, response) => {
+    if (request.url?.startsWith('/v1/llm/')) {
+      reads++;
+      return response.writeHead(200, { 'content-type': 'application/json' }).end(catalog);
+    }
+    if (request.method === 'PATCH' && request.url === '/v1/providers/working-account') {
+      catalog = '[{"id":"updated-model"}]';
+      return response.writeHead(200, { 'content-type': 'application/json' }).end('{}');
+    }
+    return response.writeHead(400).end();
+  });
+  const cache = new GatewayDiskCache(`${await profile(t)}-cache`);
+  const online = { target: () => ({ token: 'synthetic-token', address: origin }) };
+  const offline = { target: () => ({ token: 'synthetic-token' }) };
+  const route = '/v1/llm/models?provider=openai&accountId=working-account';
+  const imageRoute = '/v1/llm/image-models?provider=openai';
+  const send = (path: string, method = 'GET', target = online as typeof online | typeof offline) =>
+    proxyGatewayRequest(new Request(`jian://app/gateways/local${path}`, { method }), target, cache);
+
+  assert.equal(await (await send(route))?.text(), catalog);
+  assert.equal(await (await send(imageRoute))?.text(), catalog);
+  assert.equal(await (await send(route, 'GET', offline))?.text(), catalog);
+  assert.equal((await send('/v1/providers/missing-account', 'PATCH'))?.status, 400);
+  assert.equal(await (await send(route))?.text(), catalog);
+  assert.equal(reads, 2);
+
+  assert.equal((await send('/v1/providers/working-account', 'PATCH'))?.status, 200);
+  assert.equal(await (await send(route))?.text(), '[{"id":"updated-model"}]');
+  assert.equal(await (await send(imageRoute))?.text(), '[{"id":"updated-model"}]');
+  assert.equal(reads, 4);
+});

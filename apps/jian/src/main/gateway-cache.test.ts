@@ -215,3 +215,18 @@ test('keeps cache files private and skips a symlink in place of an entry', async
   await cache.remove(agents);
   assert.deepEqual(await readFile(outside), bytes);
 });
+
+test('keeps model catalogs across restarts and age limits, with the Jian version in the key', async (t) => {
+  const root = await directory(t);
+  const models = { ...agents, group: 'models', path: '/v1/llm/models?provider=openai' };
+  const saved = '[{"id":"codex-fixture"}]';
+  const first = new GatewayDiskCache(root, { modelCatalogVersion: '2.0.0' });
+  await record(first, models, saved);
+  await record(first, agents, '[{"id":"first"}]');
+  const now = () => Date.now() + 30 * 24 * 60 * 60 * 1000;
+  const sameVersion = new GatewayDiskCache(root, { modelCatalogVersion: '2.0.0', now });
+  assert.equal(await (await sameVersion.read(models))?.text(), saved);
+  assert.equal(await sameVersion.read(agents), undefined);
+  const updated = new GatewayDiskCache(root, { modelCatalogVersion: '2.0.1', now });
+  assert.equal(await updated.read(models), undefined);
+});

@@ -428,7 +428,7 @@ export class ProviderModelGatewayAdapter implements ProviderModelGateway, AudioG
     return account.credential;
   }
 
-  private async audioCredential(tenantId: string, provider: SpeechProvider, accountId: string) {
+  async audioCredential(tenantId: string, provider: SpeechProvider, accountId: string) {
     const account = await this.connection(tenantId, provider, accountId);
     if (account.mode !== 'api') {
       throw new ProviderAccountSelectionError('Audio requires an API account.');

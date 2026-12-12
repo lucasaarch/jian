@@ -37,7 +37,7 @@ const SPEECH_BINS = [
   [1, 4],
   [4, 11],
   [11, 33],
-];
+] as const;
 const MIC_GAIN = 2.2;
 
 type Meter = { context: AudioContext; analyser: AnalyserNode; bins: Uint8Array<ArrayBuffer> };
@@ -126,6 +126,7 @@ export function VoicePill({
   listening,
   stream,
   disabled = false,
+  contained = false,
   label = 'Record a voice note',
   onStart,
   onStop,
@@ -134,6 +135,7 @@ export function VoicePill({
   /** The recording's own stream, read for the level; the pill never opens a microphone. */
   stream?: MediaStream;
   disabled?: boolean;
+  contained?: boolean;
   label?: string;
   onStart: () => void;
   onStop: (reason: VoiceStop) => void;
@@ -341,6 +343,7 @@ export function VoicePill({
       disabled={disabled}
       aria-label={listening ? 'Stop recording' : label}
       aria-pressed={listening}
+      data-contained={contained ? '' : undefined}
       data-state={listening ? 'listening' : 'idle'}
       data-pressed={pressed ? '' : undefined}
       data-input={input}

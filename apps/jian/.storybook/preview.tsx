@@ -1,6 +1,7 @@
 import '@fontsource/playfair-display/900.css';
 import type { Preview } from '@storybook/react-vite';
 import { type ReactNode, useLayoutEffect } from 'react';
+import { LiveVoiceLayer } from '../src/renderer/components/chat/LiveVoiceLayer';
 import { TooltipProvider } from '../src/renderer/components/ui/Tooltip';
 import { useKeyboardFocus } from '../src/renderer/hooks/useKeyboardFocus';
 import { applyTheme, type Theme } from '../src/renderer/lib/theme';
@@ -40,7 +41,9 @@ const preview: Preview = {
       <PreviewTheme theme={globals.theme === 'dark' ? 'dark' : 'light'}>
         <QueryProvider key={id}>
           <TooltipProvider>
-            <Story />
+            <LiveVoiceLayer>
+              <Story />
+            </LiveVoiceLayer>
           </TooltipProvider>
         </QueryProvider>
       </PreviewTheme>

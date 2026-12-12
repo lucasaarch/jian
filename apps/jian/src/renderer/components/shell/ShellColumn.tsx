@@ -2,8 +2,10 @@ import { motion, type Transition } from 'motion/react';
 import type { ReactNode } from 'react';
 import { Veil } from '../ui/Veil';
 import { ColumnContext, type ColumnName, type ColumnSlots } from './shellContext';
-import { INSPECTOR_EDGE } from './useShellLayout';
+import { INSPECTOR_EDGE, toolbarGapStyle } from './useShellLayout';
 import './shell.css';
+
+const toolbarSlot = 'flex h-full min-w-0 items-center';
 
 /**
  * Each column has a draggable toolbar. Content using `under-toolbar` scrolls beneath its veil.
@@ -39,15 +41,23 @@ export function ShellColumn({
         initial={false}
         animate={{ paddingLeft: insetStart, paddingRight: insetEnd }}
         transition={transition}
-        className={`shell-drag-region absolute inset-x-0 top-0 z-10 grid h-11 items-center gap-2 text-ink select-none ${name === 'inspector' ? 'grid-cols-[minmax(0,1fr)_auto_auto]' : 'grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)]'}`}
+        className={`shell-drag-region absolute inset-x-0 top-0 z-10 grid h-11 items-center text-ink select-none ${name === 'inspector' ? 'grid-cols-[minmax(0,1fr)_auto_auto]' : 'grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)]'}`}
+        style={toolbarGapStyle}
       >
-        <div ref={slots.setStart} className="flex h-full min-w-0 items-center" />
-        <div ref={slots.setPrincipal} className="flex h-full min-w-0 items-center justify-center" />
+        <div ref={slots.setStart} className={toolbarSlot} style={toolbarGapStyle} />
+        <div
+          ref={slots.setPrincipal}
+          className={`${toolbarSlot} justify-center`}
+          style={toolbarGapStyle}
+        />
         <div
           ref={slots.setEnd}
-          className="flex h-full min-w-0 items-center justify-end"
-          // Align the inspector toggle with its close button without moving the column title.
-          style={name === 'content' ? { marginRight: INSPECTOR_EDGE - insetEnd } : undefined}
+          className={`${toolbarSlot} justify-end`}
+          style={{
+            ...toolbarGapStyle,
+            // Align the inspector toggle with its close button without moving the column title.
+            marginRight: name === 'content' ? INSPECTOR_EDGE - insetEnd : undefined,
+          }}
         />
       </motion.header>
       <div

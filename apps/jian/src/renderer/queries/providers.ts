@@ -52,7 +52,7 @@ export function updateProviderMutation(gatewayId: string) {
     mutationFn: ({ id, changes }: { id: string; changes: UpdateProviderData['body'] }) =>
       providersApi.update(gatewayId, id, changes),
     onSuccess: (_account, _input, _onMutate, { client }) =>
-      client.invalidateQueries({ queryKey: providersKey(gatewayId) }),
+      refreshProviderAccounts(client, gatewayId),
   });
 }
 

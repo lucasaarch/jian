@@ -25,7 +25,9 @@ async function startApp(): Promise<void> {
   let quitting = false;
   let restarting: Promise<void> | undefined;
   const gateway = new LocalGateway((state) => sendGatewayState(mainWindow, state));
-  const cache = new GatewayDiskCache(getGatewayCacheDirectory(app.getPath('userData')));
+  const cache = new GatewayDiskCache(getGatewayCacheDirectory(app.getPath('userData')), {
+    modelCatalogVersion: app.getVersion(),
+  });
   const gateways = new GatewayRegistry(
     gateway,
     join(app.getPath('userData'), 'gateways.json'),

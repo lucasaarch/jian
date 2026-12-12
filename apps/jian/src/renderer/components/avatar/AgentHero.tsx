@@ -7,8 +7,8 @@ import { AgentFace } from './AgentFace';
 const travel = { duration: 1.05, ease: [0.23, 1, 0.32, 1] } as const;
 
 /**
- * The agent's face and name. They share their layout ids with the welcome form, so between the
- * form, the arrival and the shell they travel instead of being drawn anew.
+ * The agent's face shares a layout id with onboarding. During arrival, the name travels from
+ * the form and provides a focus target while the shell opens.
  */
 export function AgentHero({
   agent,
@@ -34,6 +34,8 @@ export function AgentHero({
   return (
     <div className="grid w-full justify-items-center gap-5 select-none">
       <motion.div
+        role={place === 'shell' ? 'img' : undefined}
+        aria-label={place === 'shell' ? agent.name : undefined}
         layoutId="agent-face"
         layoutDependency={place}
         layoutCrossfade={false}
@@ -57,23 +59,25 @@ export function AgentHero({
           <AgentFace agent={agent} pettable className={faceClassName} />
         </motion.div>
       </motion.div>
-      <motion.div
-        layoutId="agent-name"
-        layout="position"
-        layoutDependency={place}
-        layoutCrossfade={false}
-        transition={{ layout }}
-        className="w-full max-w-3xl @container"
-      >
-        <h1
-          ref={heading}
-          tabIndex={-1}
-          className="flex h-[1.1em] items-center justify-center font-hero font-black uppercase leading-[0.9] tracking-[0.01em] whitespace-nowrap text-ink outline-none"
-          style={{ fontSize: agentNameSize(agent.name) }}
+      {place === 'arrival' ? (
+        <motion.div
+          layoutId="agent-name"
+          layout="position"
+          layoutDependency={place}
+          layoutCrossfade={false}
+          transition={{ layout }}
+          className="w-full max-w-3xl @container"
         >
-          {agent.name}
-        </h1>
-      </motion.div>
+          <h1
+            ref={heading}
+            tabIndex={-1}
+            className="flex h-[1.1em] items-center justify-center font-hero font-black uppercase leading-[0.9] tracking-[0.01em] whitespace-nowrap text-ink outline-none"
+            style={{ fontSize: agentNameSize(agent.name) }}
+          >
+            {agent.name}
+          </h1>
+        </motion.div>
+      ) : null}
     </div>
   );
 }

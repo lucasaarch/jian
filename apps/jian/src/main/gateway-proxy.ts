@@ -1,7 +1,11 @@
 import { LOCAL_GATEWAY_ID, LOCAL_GATEWAY_UNAVAILABLE_HEADER } from '../shared/desktop';
 import { GATEWAY_CACHE_HEADER } from '../shared/gateway-cache';
 import type { GatewayCacheKey, GatewayDiskCache } from './gateway-cache';
-import { deletedGatewayCacheGroups, gatewayCacheGroup } from './gateway-cache-policy';
+import {
+  deletedGatewayCacheGroups,
+  gatewayCacheGroup,
+  providerCacheChanges,
+} from './gateway-cache-policy';
 import type { GatewayRegistry } from './gateway-registry';
 
 const generatedImagePath = /^\/v1\/media\/images\/[0-9a-f-]{36}$/i;
@@ -22,6 +26,7 @@ const gatewayPaths = [
   generatedImagePath,
   generatedAudioPath,
   /^\/v1\/media\/(?:transcriptions|voices)$/,
+  /^\/v1\/media\/live(?:\/options|\/[0-9a-f-]{36}(?:\/audio)?)?$/,
   /^\/v1\/web-search(?:\/(?:tavily|brave))?$/,
 ];
 
@@ -67,14 +72,14 @@ export async function proxyGatewayRequest(
     : undefined;
   const mode = request.headers.get(GATEWAY_CACHE_HEADER);
   const revision = cache?.snapshot(id);
-  if (mode === 'read') {
+  if (mode === 'read' || group === 'models') {
     if (cacheKey && (request.method === 'GET' || request.method === 'HEAD')) {
       const saved = await cache
         ?.read(cacheKey, request.method === 'HEAD', revision)
         .catch(() => undefined);
       if (saved) return gatewayResponse(saved);
     }
-    return new Response(null, { status: 404 });
+    if (mode === 'read') return new Response(null, { status: 404 });
   }
   const warmCatalog = mode === 'warm' && path === '/v1/catalog' && request.method === 'GET';
   if (!target.address) {
@@ -99,11 +104,14 @@ export async function proxyGatewayRequest(
     });
     if (cache && (upstream.status === 401 || upstream.status === 403)) {
       await cache.removeGateway(id).catch(() => {});
-    } else if (upstream.ok && request.method === 'DELETE') {
-      const groups = deletedGatewayCacheGroups(path);
+    } else if (upstream.ok) {
+      const groups =
+        request.method === 'DELETE'
+          ? deletedGatewayCacheGroups(path)
+          : request.method === 'PATCH' && group === 'conversations'
+            ? (['conversations'] as const)
+            : providerCacheChanges(path, request.method);
       if (groups) await cache?.removeGroups(id, groups).catch(() => {});
-    } else if (upstream.ok && request.method === 'PATCH' && group === 'conversations') {
-      await cache?.removeGroups(id, ['conversations']).catch(() => {});
     } else if (upstream.status === 404 && request.method === 'GET' && cacheKey) {
       await cache?.remove(cacheKey).catch(() => {});
     }

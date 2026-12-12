@@ -25,6 +25,7 @@ export const EDGE = 12;
 export const INSPECTOR_EDGE = 8;
 export const BUTTON = 28;
 export const GAP = 8;
+export const toolbarGapStyle = { columnGap: GAP };
 
 export function useShellLayout(entering: boolean, closing: boolean, hasSidebarAction: boolean) {
   const still = useReducedMotion() ?? false;
@@ -196,7 +197,7 @@ export function useShellLayout(entering: boolean, closing: boolean, hasSidebarAc
 
   // The controls move together between the sidebar's edge and the history buttons.
   const lights = mac && window.jian ? TRAFFIC_LIGHTS : EDGE;
-  const afterNavigation = lights + navigationWidth;
+  const afterNavigation = lights + (navigationWidth ? navigationWidth + GAP : 0);
   const sidebarActionRoom = hasSidebarAction ? BUTTON + GAP : 0;
   const startRoom = afterNavigation + (hasSidebar ? BUTTON + GAP + sidebarActionRoom : 0);
   const sidebarControls = sidebarShown

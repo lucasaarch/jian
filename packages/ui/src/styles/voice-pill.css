@@ -154,6 +154,17 @@
     transform: scale(1);
   }
 
+  /* Desktop aligns with its attachment button and keeps the fading meter inside the draft. */
+  .voice-pill[data-contained] {
+    --vp-size: 36px;
+    --vp-radius: var(--radius-control, 6px);
+  }
+  .voice-pill[data-contained] .voice-pill-wave,
+  .voice-pill[data-contained] .voice-pill-time,
+  .voice-pill[data-contained] .voice-pill-core {
+    transform: none;
+  }
+
   /* A drag follows the finger, not an easing curve. */
   .voice-pill[data-sliding] .voice-pill-wave,
   .voice-pill[data-sliding] .voice-pill-time,

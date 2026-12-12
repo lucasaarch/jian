@@ -16,6 +16,7 @@ import { ReadLlmConversations } from './core/llm/read-llm-conversations.js';
 import { ReadLlmUsage } from './core/llm/read-llm-usage.js';
 import { StreamAgentTurn } from './core/llm/stream-agent-turn.js';
 import { ConversationAudio, generatedAudioTypes } from './core/media/audio.js';
+import { LiveConversation } from './core/media/live-conversation.js';
 import { AgentMemories } from './core/memories/agent-memories.js';
 import { CodexDeviceLogin } from './core/providers/codex-device-login.js';
 import { ConnectProvider } from './core/providers/connect-provider.js';
@@ -33,6 +34,7 @@ import { PostgresGatewayCatalogRepository } from './platform/database/postgres-g
 import { PostgresGatewayDefaultsStore } from './platform/database/postgres-gateway-defaults-store.js';
 import { PostgresGatewayEventRepository } from './platform/database/postgres-gateway-event-repository.js';
 import { PostgresGeneratedMediaStore } from './platform/database/postgres-generated-media-store.js';
+import { PostgresLiveCallHistory } from './platform/database/postgres-live-call-history.js';
 import { PostgresLlmConversationRepository } from './platform/database/postgres-llm-conversation-repository.js';
 import { PostgresLocalImportStore } from './platform/database/postgres-local-import-store.js';
 import { PostgresMemoryRepository } from './platform/database/postgres-memory-repository.js';
@@ -46,6 +48,7 @@ import { GatewayDefaultsController } from './platform/http/controllers/gateway-d
 import { GatewayEventsController } from './platform/http/controllers/gateway-events-controller.js';
 import { GeneratedImagesController } from './platform/http/controllers/generated-images-controller.js';
 import { HealthController } from './platform/http/controllers/health-controller.js';
+import { LiveVoiceController } from './platform/http/controllers/live-voice-controller.js';
 import { LlmController } from './platform/http/controllers/llm-controller.js';
 import { LocalImportsController } from './platform/http/controllers/local-imports-controller.js';
 import { MemoriesController } from './platform/http/controllers/memories-controller.js';
@@ -56,6 +59,7 @@ import { JianHttpServer } from './platform/http/jian-http-server.js';
 import { LocalInstallationReader } from './platform/imports/local-installation-reader.js';
 import { ProviderModelGatewayAdapter } from './platform/llm/provider-model-gateway.js';
 import { JianLogger } from './platform/logging/jian-logger.js';
+import { LiveVoiceGatewayAdapter } from './platform/media/live/gateway.js';
 import { JianPerformanceMonitor } from './platform/observability/jian-performance-monitor.js';
 import { CodexDeviceAuthenticatorAdapter } from './platform/providers/codex-device-authenticator.js';
 import { McpCatalog } from './platform/runtime/mcp-catalog.js';
@@ -137,6 +141,10 @@ export function createJianContainer(config: JianGatewayConfig) {
     audioGateway: asFunction(({ providerModelGateway }) => providerModelGateway).singleton(),
     conversationAudio: asClass(ConversationAudio).singleton(),
     audioController: asClass(AudioController).singleton(),
+    liveVoiceGateway: asClass(LiveVoiceGatewayAdapter).singleton(),
+    liveConversation: asClass(LiveConversation).singleton(),
+    liveCallHistory: asClass(PostgresLiveCallHistory).singleton(),
+    liveVoiceController: asClass(LiveVoiceController).singleton(),
     imageGenerationGateway: asFunction(
       ({ providerModelGateway }: { providerModelGateway: ProviderModelGatewayAdapter }) =>
         providerModelGateway,
@@ -191,6 +199,7 @@ export function createJianContainer(config: JianGatewayConfig) {
         webSearchController,
         generatedImagesController,
         audioController,
+        liveVoiceController,
         memoriesController,
       }) => [
         healthController,
@@ -205,6 +214,7 @@ export function createJianContainer(config: JianGatewayConfig) {
         webSearchController,
         generatedImagesController,
         audioController,
+        liveVoiceController,
         memoriesController,
       ],
     ).singleton(),

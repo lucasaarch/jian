@@ -225,6 +225,12 @@ export class LlmController implements HttpController {
                 role: z.enum(['system', 'user', 'assistant', 'tool']),
                 content: z.unknown(),
                 createdAt: z.iso.datetime(),
+                liveCall: z
+                  .object({
+                    durationMs: z.number().int().nonnegative(),
+                    summary: z.string().nullable().optional(),
+                  })
+                  .optional(),
               }),
             ),
             401: z.object({ error: z.string() }),

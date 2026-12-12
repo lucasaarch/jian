@@ -23,8 +23,12 @@ export function useCodexLoginStatus(gatewayId: string, loginId: string | null) {
   });
 
   useEffect(() => {
-    if (loginId && query.data?.status === 'connected')
-      void refreshProviderAccounts(client, gatewayId);
+    if (loginId && query.data?.status === 'connected') {
+      void (async () => {
+        await window.jian?.clearGatewayCache?.(gatewayId, ['models']).catch(() => {});
+        await refreshProviderAccounts(client, gatewayId);
+      })();
+    }
   }, [client, gatewayId, loginId, query.data?.status]);
 
   return query;

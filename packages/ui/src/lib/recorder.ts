@@ -5,62 +5,97 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 /** Containers the gateway accepts, in the order browsers record best: Chrome and Firefox, Safari. */
 const formats = ['audio/webm;codecs=opus', 'audio/webm', 'audio/mp4', 'audio/ogg;codecs=opus'];
 
-/**
- * A voice note from the microphone. `stop` resolves with the recording, `cancel` throws it away;
- * either one releases the microphone, so the browser's recording light goes out with it.
- */
+interface Recording {
+  recorder?: MediaRecorder;
+  finish?: (audio?: Blob) => void;
+  chunks: Blob[];
+}
+
+function release(session: Recording) {
+  const recorder = session.recorder;
+  if (recorder) {
+    recorder.onstop = null;
+    recorder.ondataavailable = null;
+    recorder.onerror = null;
+    if (recorder.state !== 'inactive') recorder.stop();
+    for (const track of recorder.stream.getTracks()) track.stop();
+  }
+  session.finish?.();
+}
+
 export function useRecorder() {
-  const recorder = useRef<MediaRecorder>(null);
-  const chunks = useRef<Blob[]>([]);
+  const current = useRef<Recording>(null);
   const [recording, setRecording] = useState(false);
-  // The microphone while it records, for whatever draws its level.
   const [stream, setStream] = useState<MediaStream>();
 
-  const release = useCallback(() => {
-    for (const track of recorder.current?.stream.getTracks() ?? []) track.stop();
-    recorder.current = null;
+  const clear = useCallback((session: Recording) => {
+    if (current.current !== session) return;
+    current.current = null;
+    release(session);
     setRecording(false);
     setStream(undefined);
   }, []);
 
-  // Leaving the screen mid-recording must not leave the microphone on.
-  useEffect(() => release, [release]);
-
-  const start = useCallback(async () => {
-    const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-    const mimeType = formats.find((format) => MediaRecorder.isTypeSupported(format));
-    const next = new MediaRecorder(stream, mimeType ? { mimeType } : undefined);
-
-    chunks.current = [];
-    next.ondataavailable = (event) => {
-      if (event.data.size) chunks.current.push(event.data);
-    };
-    next.start(250);
-    recorder.current = next;
-    setStream(stream);
-    setRecording(true);
-  }, []);
-
-  const stop = useCallback(
-    () =>
-      new Promise<Blob | undefined>((resolve) => {
-        const current = recorder.current;
-
-        if (!current) return resolve(undefined);
-        current.onstop = () => {
-          resolve(new Blob(chunks.current, { type: current.mimeType }));
-          release();
-        };
-        current.stop();
-      }),
-    [release],
+  useEffect(
+    () => () => {
+      const session = current.current;
+      current.current = null;
+      if (session) release(session);
+    },
+    [],
   );
 
+  const start = useCallback(async () => {
+    if (current.current) return;
+    const session: Recording = { chunks: [] };
+    current.current = session;
+    let microphone: MediaStream | undefined;
+    try {
+      microphone = await navigator.mediaDevices.getUserMedia({ audio: true });
+      if (current.current !== session) {
+        for (const track of microphone.getTracks()) track.stop();
+        return;
+      }
+      const mimeType = formats.find((format) => MediaRecorder.isTypeSupported(format));
+      const recorder = new MediaRecorder(microphone, mimeType ? { mimeType } : undefined);
+      session.recorder = recorder;
+      recorder.ondataavailable = ({ data }) => {
+        if (data.size) session.chunks.push(data);
+      };
+      recorder.onerror = () => clear(session);
+      recorder.onstop = () => {
+        if (current.current !== session) return;
+        session.finish?.(new Blob(session.chunks, { type: recorder.mimeType }));
+        clear(session);
+      };
+      recorder.start(250);
+      setStream(microphone);
+      setRecording(true);
+    } catch (error) {
+      for (const track of microphone?.getTracks() ?? []) track.stop();
+      if (current.current !== session) return;
+      clear(session);
+      throw error;
+    }
+  }, [clear]);
+
+  const stop = useCallback(async () => {
+    const session = current.current;
+    if (!session) return;
+    const recorder = session.recorder;
+    if (!recorder || recorder.state === 'inactive') {
+      if (!session.finish) clear(session);
+      return;
+    }
+    return new Promise<Blob | undefined>((resolve) => {
+      session.finish = resolve;
+      recorder.stop();
+    });
+  }, [clear]);
+
   const cancel = useCallback(() => {
-    if (recorder.current) recorder.current.onstop = null;
-    recorder.current?.stop();
-    release();
-  }, [release]);
+    if (current.current) clear(current.current);
+  }, [clear]);
 
   return { recording, stream, start, stop, cancel };
 }

@@ -3,7 +3,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { type ReactNode, useId } from 'react';
 import type { GatewayConnection } from '../../../shared/desktop';
 import { webSearchProviderChoices } from '../../lib/providers/catalog';
-import { conversationModelKey, conversationModelsQuery } from '../../queries/chat-models';
+import { conversationModelKey, useConversationModels } from '../../queries/chat-models';
 import {
   gatewayDefaultsQuery,
   updateGatewayDefaultsMutation,
@@ -18,6 +18,7 @@ import { AudioDefault } from './AudioDefault';
 import { DefaultFieldLabel } from './DefaultFieldLabel';
 import { GatewaySettingsPage } from './GatewaySettingsPage';
 import { ImageGenerationDefault } from './ImageGenerationDefault';
+import { LiveVoiceDefault } from './LiveVoiceDefault';
 import { SpeechDefault } from './SpeechDefault';
 
 export function DefaultsSettings({ gateways }: { gateways: readonly GatewayConnection[] }) {
@@ -77,14 +78,13 @@ export function DefaultFields({
     render: (action?: ReactNode) => ReactNode,
   ) => ReactNode;
 }) {
-  const client = useQueryClient();
-  const models = useQuery(conversationModelsQuery(client, gatewayId));
+  const models = useConversationModels(gatewayId);
   const search = useQuery(webSearchStatusQuery(gatewayId));
   const modelField = useId();
   const searchField = useId();
   const modelOptions: SelectOption[] = [
     { value: '', label: 'No default' },
-    ...(models.data ?? []).map(({ key, label, accountLabel, provider }) => ({
+    ...models.data.map(({ key, label, accountLabel, provider }) => ({
       value: key,
       label,
       detail: accountLabel,
@@ -110,7 +110,7 @@ export function DefaultFields({
     modelOptions.push({
       value: savedModelKey,
       icon: <ProviderMark kind={savedModel.provider} size={16} />,
-      label: models.isPending ? savedModel.modelId : `${savedModel.modelId} (unavailable)`,
+      label: models.isLoadingCatalogs ? savedModel.modelId : `${savedModel.modelId} (unavailable)`,
     });
   }
   if (savedSearch && !searchOptions.some(({ value }) => value === savedSearch)) {
@@ -142,7 +142,7 @@ export function DefaultFields({
             loading={loading || models.isPending}
             disabled={disabled}
             onChange={(value) => {
-              const model = models.data?.find(({ key }) => key === value);
+              const model = models.data.find(({ key }) => key === value);
               if (value === savedModelKey || (value && !model)) return;
               onChange({
                 conversationModel: model
@@ -151,78 +151,92 @@ export function DefaultFields({
               });
             }}
           />
-          {models.isError ? (
+          {models.error ? (
             <RetrySetting error={models.error.message} retry={() => void models.refetch()} />
           ) : null}
-          {!models.isPending && !models.isError && !models.data?.length ? (
+          {!models.isPending && !models.error && !models.data.length ? (
             <p className="text-xs text-muted">Connect an AI provider to choose a model.</p>
           ) : null}
         </Card>
       ))}
-      {wrap('webSearchProvider', 'Web search provider', (action) => (
-        <Card className="grid gap-2">
-          <DefaultFieldLabel fieldId={searchField} action={action}>
-            Web search provider
-          </DefaultFieldLabel>
-          <p className="text-sm text-muted">
-            Automatic uses the first available connection. A selected provider is used exclusively.
-          </p>
-          <Select
-            id={searchField}
-            label="Web search provider"
-            look="field"
-            options={searchOptions}
-            value={savedSearch}
-            loading={loading || search.isPending}
+      <section aria-label="AI tools" className="grid grid-cols-1 gap-4">
+        <h2 className="text-xs font-medium text-muted">AI tools</h2>
+        {wrap('webSearchProvider', 'Web search provider', (action) => (
+          <Card className="grid gap-2">
+            <DefaultFieldLabel fieldId={searchField} action={action}>
+              Web search provider
+            </DefaultFieldLabel>
+            <p className="text-sm text-muted">
+              Automatic uses the first available connection. A selected provider is used
+              exclusively.
+            </p>
+            <Select
+              id={searchField}
+              label="Web search provider"
+              look="field"
+              options={searchOptions}
+              value={savedSearch}
+              loading={loading || search.isPending}
+              disabled={disabled}
+              onChange={(value) => {
+                if (value === savedSearch) return;
+                const provider = webSearchProviderChoices.find(
+                  (option) => option.value === value,
+                )?.value;
+                if (!value || (provider && search.data?.providers.includes(provider))) {
+                  onChange({ webSearchProvider: provider ?? null });
+                }
+              }}
+            />
+            {search.isError ? (
+              <RetrySetting error={search.error.message} retry={() => void search.refetch()} />
+            ) : null}
+            {!search.isPending && !search.isError && !search.data?.providers.length ? (
+              <p className="text-xs text-muted">Connect Tavily or Brave Search in Providers.</p>
+            ) : null}
+          </Card>
+        ))}
+        {wrap('imageGenerationModel', 'Image generation', (action) => (
+          <ImageGenerationDefault
+            action={action}
+            gatewayId={gatewayId}
+            selection={values?.imageGenerationModel ?? null}
+            loading={loading}
             disabled={disabled}
-            onChange={(value) => {
-              if (value === savedSearch) return;
-              const provider = webSearchProviderChoices.find(
-                (option) => option.value === value,
-              )?.value;
-              if (!value || (provider && search.data?.providers.includes(provider))) {
-                onChange({ webSearchProvider: provider ?? null });
-              }
-            }}
+            onChange={(imageGenerationModel) => onChange({ imageGenerationModel })}
           />
-          {search.isError ? (
-            <RetrySetting error={search.error.message} retry={() => void search.refetch()} />
-          ) : null}
-          {!search.isPending && !search.isError && !search.data?.providers.length ? (
-            <p className="text-xs text-muted">Connect Tavily or Brave Search in Providers.</p>
-          ) : null}
-        </Card>
-      ))}
-      {wrap('imageGenerationModel', 'Image generation', (action) => (
-        <ImageGenerationDefault
-          action={action}
-          gatewayId={gatewayId}
-          selection={values?.imageGenerationModel ?? null}
-          loading={loading}
-          disabled={disabled}
-          onChange={(imageGenerationModel) => onChange({ imageGenerationModel })}
-        />
-      ))}
-      {wrap('audioAccountId', 'Transcription account', (action) => (
-        <AudioDefault
-          action={action}
-          gatewayId={gatewayId}
-          selected={values?.audioAccountId ?? null}
-          loading={loading}
-          disabled={disabled}
-          onChange={(audioAccountId) => onChange({ audioAccountId })}
-        />
-      ))}
-      {wrap('speech', 'Voice replies', (action) => (
-        <SpeechDefault
-          action={action}
-          gatewayId={gatewayId}
-          selection={values?.speech ?? null}
-          loading={loading}
-          disabled={disabled}
-          onChange={(speech) => onChange({ speech })}
-        />
-      ))}
+        ))}
+        {wrap('audioAccountId', 'Transcription account', (action) => (
+          <AudioDefault
+            action={action}
+            gatewayId={gatewayId}
+            selected={values?.audioAccountId ?? null}
+            loading={loading}
+            disabled={disabled}
+            onChange={(audioAccountId) => onChange({ audioAccountId })}
+          />
+        ))}
+        {wrap('speech', 'Voice replies', (action) => (
+          <SpeechDefault
+            action={action}
+            gatewayId={gatewayId}
+            selection={values?.speech ?? null}
+            loading={loading}
+            disabled={disabled}
+            onChange={(speech) => onChange({ speech })}
+          />
+        ))}
+        {wrap('liveVoice', 'Live calls', (action) => (
+          <LiveVoiceDefault
+            action={action}
+            gatewayId={gatewayId}
+            selection={values?.liveVoice ?? null}
+            loading={loading}
+            disabled={disabled}
+            onChange={(liveVoice) => onChange({ liveVoice })}
+          />
+        ))}
+      </section>
     </div>
   );
 }

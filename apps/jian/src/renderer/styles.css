@@ -2,8 +2,13 @@
 @import "@jian/ui/toaster.css";
 @import "@jian/ui/audio-player.css";
 @import "@jian/ui/scroll-strip.css";
+@import "@jian/ui/voice-pill.css";
 
 @source inline("scroll-strip");
+@source "../../../../packages/ui/src/components/sessions/live-voice-button.tsx";
+@source "../../../../packages/ui/src/components/sessions/live-call-hud.tsx";
+@source "../../../../packages/ui/src/kit/icon-button.ts";
+@source "../../../../packages/ui/src/kit/menu.tsx";
 
 @custom-variant dark (&:where(.dark, .dark *));
 @custom-variant focus-visible (&:focus-visible:not(:where([data-pointer-focus] *)));

@@ -1,5 +1,5 @@
 import type { GetAgentResponse } from '@jian/protocol';
-import type { Ref } from 'react';
+import type { ReactNode, Ref } from 'react';
 import type { useAgentConversation } from '../../hooks/chat/useAgentConversation';
 import { useShell } from '../shell/shellContext';
 import { Veil } from '../ui/Veil';
@@ -27,6 +27,9 @@ type ComposerState = Pick<
 
 export function ConversationFooter({
   agent,
+  microphone,
+  audioError,
+  audioBusy,
   conversation,
   empty,
   setFooter,
@@ -34,6 +37,9 @@ export function ConversationFooter({
   onSend,
 }: {
   agent: Pick<GetAgentResponse, 'name'>;
+  microphone: ReactNode;
+  audioError: string;
+  audioBusy: boolean;
   conversation: ComposerState;
   empty: boolean;
   setFooter: Ref<HTMLDivElement>;
@@ -65,6 +71,11 @@ export function ConversationFooter({
     >
       {empty ? null : <Veil edge="bottom" className="-top-(--composer-gap) bottom-0" />}
       <div className="relative mx-auto w-full max-w-3xl px-5 pb-5">
+        {audioError ? (
+          <p role="alert" className="pb-2 pl-3 text-[13px] text-bad">
+            {audioError}
+          </p>
+        ) : null}
         {errorMessage ? <div className="pb-2 pl-3">{errorMessage}</div> : null}
         {status && !errorMessage ? (
           <ConversationStatus status={status} className="h-7 mx-3" />
@@ -75,13 +86,14 @@ export function ConversationFooter({
             focusRequest={composerFocus}
             value={conversation.draft}
             canSend={conversation.canSend}
-            working={conversation.working}
+            working={audioBusy || conversation.working}
             canStop={conversation.canStop}
             onChange={conversation.setDraft}
             onSend={onSend}
             onStop={conversation.cancel}
             files={conversation.files}
             notice={conversation.notice}
+            microphone={microphone}
             onAttach={conversation.attach}
             onRemoveFile={conversation.removeFile}
           >

@@ -13,6 +13,7 @@ type CacheOptions = {
   maxBytes?: number;
   maxEntries?: number;
   maxWriters?: number;
+  modelCatalogVersion?: string;
 };
 
 type CacheFile = { size: number; createdAt: number; lastAccess: number };
@@ -30,8 +31,11 @@ function hash(value: string): string {
   return createHash('sha256').update(value).digest('hex');
 }
 
-function filename(key: GatewayCacheKey): string {
-  return `${hash(key.gatewayId)}.${hash(key.group)}.${hash(key.path)}.cache`;
+const modelCatalogHash = hash('models');
+
+function filename(key: GatewayCacheKey, modelCatalogVersion: string): string {
+  const path = key.group === 'models' ? JSON.stringify([modelCatalogVersion, key.path]) : key.path;
+  return `${hash(key.gatewayId)}.${hash(key.group)}.${hash(path)}.cache`;
 }
 
 function missing(error: unknown): boolean {
@@ -45,6 +49,7 @@ export class GatewayDiskCache {
   private readonly maxBytes: number;
   private readonly maxEntries: number;
   private readonly maxWriters: number;
+  private readonly modelCatalogVersion: string;
   private readonly revisions = new Map<string, symbol>();
   private readonly activeParts = new Set<string>();
   private readonly files = new Map<string, CacheFile>();
@@ -61,6 +66,7 @@ export class GatewayDiskCache {
     this.maxBytes = options.maxBytes ?? 256 * mib;
     this.maxEntries = options.maxEntries ?? 2048;
     this.maxWriters = options.maxWriters ?? 4;
+    this.modelCatalogVersion = options.modelCatalogVersion ?? '1';
   }
 
   snapshot(gatewayId: string): symbol {
@@ -76,7 +82,7 @@ export class GatewayDiskCache {
     headersOnly = false,
     revision = this.snapshot(key.gatewayId),
   ): Promise<Response | undefined> {
-    const name = filename(key);
+    const name = filename(key, this.modelCatalogVersion);
     const path = join(this.directory, name);
     let file: FileHandle | undefined;
     try {
@@ -89,7 +95,7 @@ export class GatewayDiskCache {
       const header = Buffer.alloc(headerSize);
       const bytes = stat.size - headerSize;
       const valid =
-        this.validStat(stat, now) &&
+        this.validStat(name, stat, now) &&
         (await file.read(header, 0, headerSize, 0)).bytesRead === headerSize &&
         header.subarray(0, magic.length).equals(magic) &&
         header.readUInt32BE(magic.length) === bytes;
@@ -132,7 +138,7 @@ export class GatewayDiskCache {
     if (!current()) return body;
 
     const reader = body.getReader();
-    const name = filename(key);
+    const name = filename(key, this.modelCatalogVersion);
     let writer: Writer | undefined;
     let writing = Promise.resolve();
     let started = false;
@@ -216,7 +222,8 @@ export class GatewayDiskCache {
   remove(key: GatewayCacheKey): Promise<void> {
     this.revisions.delete(key.gatewayId);
     return this.mutate(async () => {
-      if (await this.directoryExists()) await this.deleteFile(filename(key));
+      if (await this.directoryExists())
+        await this.deleteFile(filename(key, this.modelCatalogVersion));
     });
   }
 
@@ -316,7 +323,7 @@ export class GatewayDiskCache {
       if (cacheName.test(name) && (entry.isFile() || entry.isSymbolicLink())) {
         const stat = await lstat(path).catch(() => undefined);
         if (!stat) continue;
-        if (!this.validStat(stat, now)) {
+        if (!this.validStat(name, stat, now)) {
           await this.deleteFile(name);
         } else {
           this.files.set(name, {
@@ -338,7 +345,7 @@ export class GatewayDiskCache {
     let bytes = size;
     for (const [other, file] of this.files) {
       if (other === name) continue;
-      if (now - file.createdAt >= this.maxAgeMs && (await this.deleteFile(other))) continue;
+      if (this.expired(other, file.createdAt, now) && (await this.deleteFile(other))) continue;
       count += 1;
       bytes += file.size;
     }
@@ -355,13 +362,17 @@ export class GatewayDiskCache {
     return false;
   }
 
-  private validStat(stat: Stats, now: number): boolean {
+  private expired(name: string, createdAt: number, now: number): boolean {
+    return name.split('.')[1] !== modelCatalogHash && now - createdAt >= this.maxAgeMs;
+  }
+
+  private validStat(name: string, stat: Stats, now: number): boolean {
     return (
       stat.isFile() &&
       stat.size > headerSize &&
       stat.size - headerSize <= this.maxEntryBytes &&
       stat.size <= this.maxBytes &&
-      now - stat.mtimeMs < this.maxAgeMs
+      !this.expired(name, stat.mtimeMs, now)
     );
   }
 

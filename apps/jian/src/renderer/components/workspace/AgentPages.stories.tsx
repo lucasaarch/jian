@@ -20,6 +20,7 @@ const defaults = {
   webSearchProvider: null,
   imageGenerationModel: null,
   audioAccountId: null,
+  liveVoice: { provider: 'xai', accountId: 'voice-api' },
   speech: { provider: 'xai', accountId: 'voice-api', voiceId: 'eve' },
 };
 const agentPath = `/v1/agents/${agentId}`;
@@ -97,14 +98,30 @@ const meta = {
         return Response.json([
           { id: 'eve', label: 'Eve' },
           { id: 'rex', label: 'Rex' },
+          { id: 'liora', label: 'Liora' },
         ]);
+      if (path === '/v1/media/live/options')
+        return Response.json({
+          voices: { openai: [], google: [] },
+          languages: [{ id: 'pt-BR', label: 'Brazilian Portuguese' }],
+        });
       if (path === '/v1/web-search') return Response.json({ providers: [] });
       if (path === `${agentPath}/defaults`) {
         const patch = request.method === 'PATCH' ? await request.json() : undefined;
         if (patch)
           expect(patch).toEqual({
             inherit: [],
-            values: { speech: { ...defaults.speech, voiceId: 'rex' } },
+            values:
+              'liveVoice' in patch.values
+                ? {
+                    liveVoice:
+                      patch.values.liveVoice === null
+                        ? null
+                        : patch.values.liveVoice.disabled
+                          ? { disabled: true }
+                          : { ...defaults.liveVoice, voiceId: 'liora', language: 'pt-BR' },
+                  }
+                : { speech: { ...defaults.speech, voiceId: 'rex' } },
           });
         return Response.json({
           inherited: defaults,
@@ -188,6 +205,72 @@ export const DefaultsInChatArea: Story = {
       expect(chat).toBeVisible();
       expect(chat.closest('[style*="opacity"]')).toHaveStyle({ opacity: '1' });
     });
+  },
+};
+
+export const LiveCallDefaults: Story = {
+  play: async ({ userEvent }) => {
+    fireEvent.click(await screen.findByLabelText('Actions for Basil'));
+    await userEvent.click(await screen.findByRole('menuitem', { name: 'Agent defaults' }));
+    const content = within(screen.getByRole('region', { name: 'Content' }));
+    await userEvent.click(await content.findByRole('button', { name: 'Override Live calls' }));
+    await userEvent.click(
+      await content.findByRole('combobox', { name: 'Voice: Provider default' }),
+    );
+    await userEvent.click(await screen.findByRole('option', { name: 'Liora' }));
+    await userEvent.click(content.getByRole('combobox', { name: 'Spoken language: Automatic' }));
+    await userEvent.click(await screen.findByRole('option', { name: 'Brazilian Portuguese' }));
+    const save = content.getByRole('button', { name: 'Save defaults' });
+    await userEvent.click(save);
+    await waitFor(() => expect(save).toBeDisabled());
+    await expect(content.getByRole('combobox', { name: 'Voice: Liora' })).toBeVisible();
+    await userEvent.click(content.getByRole('button', { name: 'Override Voice replies' }));
+    const live = within(content.getByRole('region', { name: 'Live call account' }));
+    const reply = within(content.getByRole('region', { name: 'Voice reply account' }));
+    const leftToRight = (language: HTMLElement, voice: HTMLElement) =>
+      voice.getBoundingClientRect().left > language.getBoundingClientRect().left;
+    await expect(
+      leftToRight(
+        live.getByRole('combobox', { name: 'Spoken language: Brazilian Portuguese' }),
+        live.getByRole('combobox', { name: 'Voice: Liora' }),
+      ),
+    ).toBe(
+      leftToRight(
+        reply.getByRole('combobox', { name: 'Spoken language: Automatic' }),
+        await reply.findByRole('combobox', { name: 'Voice: Eve' }),
+      ),
+    );
+    await userEvent.click(reply.getByRole('combobox', { name: 'Spoken language: Automatic' }));
+    await expect(
+      await screen.findByRole('option', { name: 'Brazilian Portuguese' }),
+    ).toBeInTheDocument();
+    await userEvent.keyboard('{Escape}');
+    await waitFor(() => expect(screen.queryByRole('listbox')).not.toBeInTheDocument());
+  },
+};
+
+export const LiveCallsOffAndChoose: Story = {
+  play: async ({ userEvent }) => {
+    fireEvent.click(await screen.findByLabelText('Actions for Basil'));
+    await userEvent.click(await screen.findByRole('menuitem', { name: 'Agent defaults' }));
+    const content = within(screen.getByRole('region', { name: 'Content' }));
+    await userEvent.click(await content.findByRole('button', { name: 'Override Live calls' }));
+    const live = within(content.getByRole('region', { name: 'Live call account' }));
+    await userEvent.click(live.getByRole('combobox', { name: 'Live call account: Voice API' }));
+    await userEvent.click(await screen.findByRole('option', { name: 'Off' }));
+    const save = content.getByRole('button', { name: 'Save defaults' });
+    await userEvent.click(save);
+    await waitFor(() => expect(save).toBeDisabled());
+    const off = live.getByRole('combobox', { name: 'Live call account: Off' });
+    await expect(live.queryByRole('combobox', { name: /^Voice:/ })).not.toBeInTheDocument();
+
+    await userEvent.click(off);
+    await userEvent.click(await screen.findByRole('option', { name: 'Choose when calling' }));
+    await userEvent.click(save);
+    await waitFor(() => expect(save).toBeDisabled());
+    await expect(
+      live.getByRole('combobox', { name: 'Live call account: Choose when calling' }),
+    ).toBeVisible();
   },
 };
 

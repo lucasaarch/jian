@@ -29,11 +29,14 @@ export interface LlmConversationChanges {
   archived?: boolean;
 }
 
+export type LiveCallRecap = { durationMs: number; summary?: string | null };
+
 export interface LlmConversationMessage {
   id: string;
   role: ChatMessage['role'];
   content: ChatMessage['content'];
   createdAt: string;
+  liveCall?: LiveCallRecap;
 }
 
 export interface ContextCheckpoint {
@@ -84,6 +87,7 @@ export interface LlmConversationRepository {
     accountId?: string;
     modelId: string;
     historyBudget: { bytes: number; messages: number };
+    purpose?: 'live-delegation';
     request?: { id: string; fingerprintInput: string };
   }): Promise<StartedLlmTurn | null>;
   saveProgress(input: {
@@ -102,6 +106,7 @@ export interface LlmConversationRepository {
     checkpoint?: ContextCheckpoint & { previousThroughMessageId?: string };
     output: string;
     usage: ChatUsage;
+    purpose?: 'live-delegation';
   }): Promise<void>;
   failTurn(
     tenantId: string,

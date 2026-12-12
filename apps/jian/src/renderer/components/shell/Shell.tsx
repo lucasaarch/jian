@@ -14,6 +14,7 @@ import {
   GAP,
   INSPECTOR_EDGE,
   RAIL_STAGGER_S,
+  toolbarGapStyle,
   useShellLayout,
 } from './useShellLayout';
 
@@ -212,11 +213,12 @@ export function Shell({
         <div
           ref={setNavigation}
           className="absolute top-2 z-30 flex [app-region:no-drag]"
-          style={{ left: lights }}
+          style={{ ...toolbarGapStyle, left: lights }}
         />
         {hasSidebar ? (
           <motion.div
-            className="absolute top-2 left-0 z-30 flex gap-2"
+            className="absolute top-2 left-0 z-30 flex"
+            style={toolbarGapStyle}
             initial={animateEntry ? { x: afterNavigation } : false}
             animate={{ x: sidebarControls }}
             transition={sidebarTransition}

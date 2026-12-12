@@ -1,6 +1,7 @@
 import { type ImageGenerationSelection, supportsImageSelection } from '../images/image-models.js';
 import { InvalidChatRequestError } from '../llm/complete-chat.js';
 import type { ModelSelection } from '../llm/ports.js';
+import { type LiveVoiceDefault, supportsLiveVoice } from '../media/live-voice-provider.js';
 import {
   groqSpeechVoices,
   type SpeechSelection,
@@ -19,6 +20,7 @@ export interface GatewayDefaultsValues {
   imageGenerationModel: ImageGenerationSelection | null;
   audioAccountId: string | null;
   speech: SpeechSelection | null;
+  liveVoice: LiveVoiceDefault | null;
 }
 
 export interface GatewayDefaultsStore {
@@ -116,6 +118,16 @@ export class GatewayDefaults {
         'Choose an active API account that supports transcription.',
       );
     }
+    if (changes.liveVoice && !('disabled' in changes.liveVoice)) {
+      const { accountId, provider, voiceId } = changes.liveVoice;
+      const account = await this.dependencies.providerRepository.find(tenantId, accountId);
+      if (!account?.active || account.mode !== 'api' || account.provider !== provider)
+        throw new InvalidGatewayDefaultError(
+          'Choose an active OpenAI, xAI, or Google API account for live calls.',
+        );
+      if (!supportsLiveVoice(provider, voiceId))
+        throw new InvalidGatewayDefaultError('Choose an available voice for this live provider.');
+    }
     if (changes.speech && !(await this.isSpeechAccount(tenantId, changes.speech))) {
       throw new InvalidGatewayDefaultError(
         'Choose an active API account that supports voice replies.',
@@ -150,6 +162,11 @@ export class GatewayDefaults {
       );
     }
     return conversationModel;
+  }
+
+  async isLiveVoiceEnabled(tenantId: string, agentId: string) {
+    const { liveVoice } = await this.dependencies.gatewayDefaultsStore.read(tenantId, agentId);
+    return !liveVoice || !('disabled' in liveVoice);
   }
 
   async imageGenerationModel(

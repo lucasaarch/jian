@@ -1,8 +1,8 @@
 import type { ListLlmModelsResponse, StreamConversationData } from '@jian/protocol';
-import { type QueryClient, queryOptions } from '@tanstack/react-query';
+import { type UseQueryResult, useQueries, useQuery } from '@tanstack/react-query';
+import { useCallback, useMemo } from 'react';
 import { isEffort } from '../lib/chat/effort';
 import type { ProviderAccount } from '../lib/providers/catalog';
-import { gatewayKey } from './gateway';
 import { modelsQuery } from './llm';
 import { providersQuery } from './providers';
 
@@ -20,58 +20,73 @@ export function conversationModelKey(accountId: string, modelId: string) {
   return JSON.stringify([accountId, modelId]);
 }
 
-export function conversationModelsQuery(client: QueryClient, gatewayId: string) {
-  return queryOptions({
-    queryKey: [...gatewayKey(gatewayId), 'composer-models'] as const,
-    queryFn: () => fetchConversationModels(client, gatewayId),
-    staleTime: 60_000,
-    retry: false,
-  });
-}
+const noTextModels = new Error('No text models could be loaded.');
 
-async function fetchConversationModels(client: QueryClient, gatewayId: string) {
-  const { persister: _savedAccounts, ...accountsQuery } = providersQuery(gatewayId);
-  const accounts = (await client.fetchQuery(accountsQuery)).filter(
-    (account): account is ProviderAccount & { provider: ConversationModel['provider'] } =>
-      account.active && account.provider !== 'replicate',
+export function useConversationModels(gatewayId: string) {
+  const accountsQuery = useQuery(providersQuery(gatewayId));
+  const accounts = useMemo(
+    () =>
+      (accountsQuery.data ?? []).filter(
+        (account): account is ProviderAccount & { provider: ConversationModel['provider'] } =>
+          account.active && account.provider !== 'replicate',
+      ),
+    [accountsQuery.data],
   );
-  if (!accounts.length) return [];
-
-  const offered = await Promise.allSettled(
-    accounts.map(async ({ id, label, provider }) => {
-      const { persister: _savedModels, ...query } = modelsQuery(gatewayId, {
-        accountId: id,
-        provider,
-      });
-      const catalog = await client.fetchQuery(query);
-      return catalog
-        .filter(({ outputModalities }) => !outputModalities || outputModalities.includes('text'))
-        .map(
-          ({
-            id: modelId,
-            displayName,
-            reasoningEfforts,
-            fast,
-            inputModalities,
-            contextWindow,
-          }) => ({
-            key: conversationModelKey(id, modelId),
-            accountLabel: label,
-            reasoningEfforts: reasoningEfforts?.filter(isEffort),
-            fast,
-            inputModalities,
-            contextWindow,
-            provider,
-            accountId: id,
-            modelId,
-            label: displayName || modelId,
-          }),
-        );
+  const combine = useCallback(
+    (catalogs: UseQueryResult<ListLlmModelsResponse>[]) => ({
+      data: accounts.flatMap(({ id, label, provider }, index): ConversationModel[] =>
+        (catalogs[index]?.data ?? [])
+          .filter(({ outputModalities }) => !outputModalities || outputModalities.includes('text'))
+          .map(
+            ({
+              id: modelId,
+              displayName,
+              reasoningEfforts,
+              fast,
+              inputModalities,
+              contextWindow,
+            }) => ({
+              key: conversationModelKey(id, modelId),
+              accountLabel: label,
+              reasoningEfforts: reasoningEfforts?.filter(isEffort),
+              fast,
+              inputModalities,
+              contextWindow,
+              provider,
+              accountId: id,
+              modelId,
+              label: displayName || modelId,
+            }),
+          ),
+      ),
+      isPending: catalogs.some(({ isPending }) => isPending),
+      error: catalogs.find(({ error }) => error)?.error,
+      refetch: catalogs.map(({ refetch }) => refetch),
     }),
+    [accounts],
   );
-  const available = offered.flatMap((result) =>
-    result.status === 'fulfilled' ? result.value : [],
-  );
-  if (!available.length) throw new Error('No text models could be loaded.');
-  return available;
+  // Each account's cached catalog can reach the picker while other providers are still loading.
+  const catalogs = useQueries({
+    queries: accounts.map(({ id, provider }) =>
+      modelsQuery(gatewayId, { accountId: id, provider }),
+    ),
+    combine,
+  });
+  const isLoadingCatalogs = accountsQuery.isPending || catalogs.isPending;
+  const error =
+    !isLoadingCatalogs && !catalogs.data.length
+      ? (catalogs.error ?? (accounts.length ? noTextModels : accountsQuery.error))
+      : null;
+  return {
+    data: catalogs.data,
+    isPending: isLoadingCatalogs && !catalogs.data.length,
+    isLoadingCatalogs,
+    error,
+    refetch: () =>
+      Promise.all(
+        catalogs.refetch.length
+          ? catalogs.refetch.map((refetch) => refetch())
+          : [accountsQuery.refetch()],
+      ),
+  };
 }

@@ -3,6 +3,11 @@ import {
   defaultOpenAiImageModel,
   type ImageGenerationSelection,
 } from '../../core/images/image-models.js';
+import {
+  type LiveVoiceDefault,
+  type LiveVoiceSelection,
+  liveProviders,
+} from '../../core/media/live-voice-provider.js';
 import { defaultSpeechVoices, type SpeechSelection } from '../../core/media/speech-selection.js';
 import type {
   GatewayDefaultsStore,
@@ -17,6 +22,8 @@ const legacyImageAccountKey = 'default-image-generation-account';
 const imageModelKey = 'default-image-generation-model';
 const speechKey = 'default-speech';
 const audioKey = 'default-audio-account';
+const liveVoiceKey = 'default-live-voice';
+const legacyLiveVoiceKey = 'default-live-voice-account';
 
 export class PostgresGatewayDefaultsStore implements GatewayDefaultsStore {
   private readonly db: JianDatabase;
@@ -28,11 +35,18 @@ export class PostgresGatewayDefaultsStore implements GatewayDefaultsStore {
   async readAgentOverrides(tenantId: string, agentId: string) {
     const [agent] = await this.db
       .select({
-        overrides: sql<Partial<GatewayDefaultsValues> | null>`${agents.model}->'defaults'`,
+        overrides: sql<
+          (Partial<GatewayDefaultsValues> & { liveVoiceAccountId?: string | null }) | null
+        >`${agents.model}->'defaults'`,
       })
       .from(agents)
       .where(and(eq(agents.tenantId, tenantId), eq(agents.id, agentId)));
-    return agent ? (agent.overrides ?? {}) : null;
+    if (!agent) return null;
+    if (!agent.overrides) return {};
+    const { liveVoiceAccountId, ...overrides } = agent.overrides;
+    if (liveVoiceAccountId !== undefined && !Object.hasOwn(overrides, 'liveVoice'))
+      overrides.liveVoice = await this.readLegacyLiveVoice(tenantId, liveVoiceAccountId);
+    return overrides;
   }
 
   async saveAgentOverrides(
@@ -46,7 +60,9 @@ export class PostgresGatewayDefaultsStore implements GatewayDefaultsStore {
       .set({
         model: sql`jsonb_set(${agents.model}, '{defaults}', (coalesce(${agents.model}->'defaults', '{}'::jsonb) || ${JSON.stringify(overrides)}::jsonb)
         - ARRAY[${sql.join(
-          inherit.map((field) => sql`${field}`),
+          inherit
+            .flatMap((field) => (field === 'liveVoice' ? [field, 'liveVoiceAccountId'] : [field]))
+            .map((field) => sql`${field}`),
           sql`, `,
         )}]::text[])`,
       })
@@ -70,12 +86,16 @@ export class PostgresGatewayDefaultsStore implements GatewayDefaultsStore {
             imageModelKey,
             audioKey,
             speechKey,
+            liveVoiceKey,
+            legacyLiveVoiceKey,
           ]),
         ),
       );
     const imageModel = rows.find(({ key }) => key === imageModelKey);
     const legacyAccount = rows.find(({ key }) => key === legacyImageAccountKey)?.value;
     const audioAccountId = rows.find(({ key }) => key === audioKey)?.value;
+    const liveVoice = rows.find(({ key }) => key === liveVoiceKey);
+    const legacyLiveVoice = rows.find(({ key }) => key === legacyLiveVoiceKey)?.value;
     const speech = rows.find(({ key }) => key === speechKey);
     // Older versions used the xAI transcription account for speech as well.
     const legacySpeech =
@@ -110,8 +130,25 @@ export class PostgresGatewayDefaultsStore implements GatewayDefaultsStore {
         : typeof legacyAccount === 'string'
           ? { provider: 'openai', accountId: legacyAccount, modelId: defaultOpenAiImageModel }
           : null,
+      liveVoice: liveVoice
+        ? (liveVoice.value as LiveVoiceDefault | null)
+        : await this.readLegacyLiveVoice(tenantId, legacyLiveVoice),
       ...overrides,
     };
+  }
+
+  private async readLegacyLiveVoice(
+    tenantId: string,
+    accountId: unknown,
+  ): Promise<LiveVoiceSelection | null> {
+    if (typeof accountId !== 'string') return null;
+    const [account] = await this.db
+      .select({ kind: providers.kind })
+      .from(providers)
+      .where(and(eq(providers.tenantId, tenantId), eq(providers.id, accountId)))
+      .limit(1);
+    const provider = liveProviders.find((kind) => kind === account?.kind);
+    return provider ? { provider, accountId } : null;
   }
 
   async update(tenantId: string, changes: Partial<GatewayDefaultsValues>) {
@@ -167,6 +204,14 @@ export class PostgresGatewayDefaultsStore implements GatewayDefaultsStore {
         tenantId,
         key: speechKey,
         value: changes.speech ?? sql`'null'::jsonb`,
+        updatedAt,
+      });
+    }
+    if (changes.liveVoice !== undefined) {
+      values.push({
+        tenantId,
+        key: liveVoiceKey,
+        value: changes.liveVoice ?? sql`'null'::jsonb`,
         updatedAt,
       });
     }

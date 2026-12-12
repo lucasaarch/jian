@@ -5,6 +5,7 @@ import type {
   ConversationScope,
   ConversationTitleRepository,
   ConversationTitleSource,
+  LiveCallRecap,
   LlmConversationMessage,
   LlmConversationRepository,
   LlmConversationSummary,
@@ -26,14 +27,25 @@ function storedMessage(message: ChatMessage): string {
   return JSON.stringify({ version: 1, message });
 }
 
-function parseMessage(value: string, role: 'user' | 'assistant'): ChatMessage {
+function parseMessage(
+  value: string,
+  role: 'user' | 'assistant',
+): {
+  message: ChatMessage;
+  liveCall?: LiveCallRecap;
+} {
   try {
-    const parsed = JSON.parse(value) as { version?: number; message?: ChatMessage };
-    if (parsed.version === 1 && parsed.message) return parsed.message;
+    const parsed = JSON.parse(value) as {
+      version?: number;
+      message?: ChatMessage;
+      liveCall?: LiveCallRecap;
+    };
+    if (parsed.version === 1 && parsed.message)
+      return { message: parsed.message, liveCall: parsed.liveCall };
   } catch {
     // Older chat rows store plain text.
   }
-  return { role, content: value };
+  return { message: { role, content: value } };
 }
 
 function readCheckpoint(
@@ -250,10 +262,12 @@ export class PostgresLlmConversationRepository
               hit_boundary: boolean;
             }>(sql`
           WITH recent AS (
-            SELECT m.id, m.role, m.content, m.seq, m.run_id
-            FROM messages m JOIN runs r ON r.id = m.run_id AND r.tenant_id = m.tenant_id
+            SELECT m.id, m.role, m.content, m.seq, coalesce(m.run_id, m.id) as run_id
+            FROM messages m LEFT JOIN runs r ON r.id = m.run_id AND r.tenant_id = m.tenant_id
             WHERE m.tenant_id = ${input.tenantId} AND m.session_id = ${sessionId}
-              AND m.seq > ${checkpointSeq} AND r.status = 'completed'
+              AND m.seq > ${checkpointSeq}
+              AND m.purpose IS DISTINCT FROM 'live-delegation'
+              AND (r.status = 'completed' OR m.purpose = 'live-call')
             ORDER BY m.seq DESC
             LIMIT ${historyBudget.messages + 1}
           ), sized AS (
@@ -319,7 +333,7 @@ export class PostgresLlmConversationRepository
             runId,
             role: message.role === 'assistant' ? ('assistant' as const) : ('user' as const),
             content: storedMessage(message),
-            purpose: 'answer' as const,
+            purpose: input.purpose ?? ('answer' as const),
           })),
         );
       }
@@ -327,7 +341,7 @@ export class PostgresLlmConversationRepository
         historyRows?.rows.map((row) => ({
           id: row.id,
           run: row.run_id,
-          message: parseMessage(row.content, row.role),
+          message: parseMessage(row.content, row.role).message,
         })) ?? [];
       // A client tool result can be saved in the turn after its call.
       const historyComplete =
@@ -435,7 +449,7 @@ export class PostgresLlmConversationRepository
             runId: input.runId,
             role: message.role === 'assistant' ? ('assistant' as const) : ('user' as const),
             content: storedMessage(message),
-            purpose: 'answer' as const,
+            purpose: input.purpose ?? ('answer' as const),
           })),
         );
       }
@@ -459,13 +473,13 @@ export class PostgresLlmConversationRepository
               sql`EXISTS (
             SELECT 1
             FROM messages cursor_message
-            JOIN runs cursor_run ON cursor_run.id = cursor_message.run_id
+            LEFT JOIN runs cursor_run ON cursor_run.id = cursor_message.run_id
               AND cursor_run.tenant_id = cursor_message.tenant_id
             WHERE cursor_message.id = ${throughMessageId}
               AND cursor_message.tenant_id = ${input.tenantId}
               AND cursor_message.profile_id = ${input.agentId}
               AND cursor_message.session_id = ${input.conversationId}
-              AND cursor_run.status = 'completed'
+              AND (cursor_run.status = 'completed' OR cursor_message.purpose = 'live-call')
               AND cursor_message.seq > COALESCE((
                 SELECT previous.seq FROM messages previous
                 WHERE previous.id = ${previousThroughMessageId ?? null}
@@ -669,9 +683,16 @@ export class PostgresLlmConversationRepository
         content: messages.content,
         createdAt: messages.createdAt,
         seq: messages.seq,
+        purpose: messages.purpose,
       })
       .from(messages)
-      .where(and(scope, before ? lt(messages.seq, cursor) : undefined))
+      .where(
+        and(
+          scope,
+          sql`${messages.purpose} is distinct from 'live-delegation'`,
+          before ? lt(messages.seq, cursor) : undefined,
+        ),
+      )
       .orderBy(desc(messages.seq))
       .limit(100)
       .as('recent');
@@ -680,6 +701,7 @@ export class PostgresLlmConversationRepository
         id: recent.id,
         role: recent.role,
         content: recent.content,
+        purpose: recent.purpose,
         createdAt: recent.createdAt,
         seq: recent.seq,
         bytes:
@@ -695,11 +717,12 @@ export class PostgresLlmConversationRepository
       .where(lte(sized.bytes, 25_000_000))
       .orderBy(asc(sized.seq));
     return rows.map((row) => {
-      const message = parseMessage(row.content, row.role);
+      const { message, liveCall } = parseMessage(row.content, row.role);
       return {
         id: row.id,
         role: message.role,
-        content: message.content,
+        content: row.purpose === 'live-call' ? '' : message.content,
+        ...(row.purpose === 'live-call' && liveCall ? { liveCall } : {}),
         createdAt: row.createdAt.toISOString(),
       };
     });

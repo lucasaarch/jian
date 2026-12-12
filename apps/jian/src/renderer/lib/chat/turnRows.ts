@@ -1,13 +1,19 @@
+import type { GetConversationResponse } from '@jian/protocol';
 import type { ToolActivity } from './activity';
 import type { ConversationMessage } from './messages';
 
 export type ConversationImage = { id: string; role: 'image'; imageId: string };
 export type ConversationAudio = { id: string; role: 'audio'; audioId: string; speechText?: string };
+export type ConversationCall = {
+  id: string;
+  role: 'live-call';
+} & NonNullable<GetConversationResponse[number]['liveCall']>;
 
 export type ConversationRow =
   | ConversationMessage
   | ConversationImage
   | ConversationAudio
+  | ConversationCall
   | { id: string; role: 'activity'; calls: readonly ToolActivity[]; live: boolean; status?: string }
   | { id: string; role: 'duration'; seconds?: number; calls: readonly ToolActivity[] };
 

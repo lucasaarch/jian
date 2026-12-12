@@ -16,7 +16,7 @@ import { turnRows } from '../../lib/chat/turnRows';
 import {
   type ConversationModel,
   conversationModelKey,
-  conversationModelsQuery,
+  useConversationModels,
 } from '../../queries/chat-models';
 import { conversationMessagesQuery, conversationsQuery } from '../../queries/conversations';
 import { gatewayKey } from '../../queries/gateway';
@@ -77,8 +77,8 @@ export function useAgentConversation(
     },
     [],
   );
-  const modelQuery = useQuery(conversationModelsQuery(client, gatewayId));
-  const models = modelQuery.data ?? [];
+  const modelQuery = useConversationModels(gatewayId);
+  const models = modelQuery.data;
   const key = JSON.stringify([gatewayId, agentId]);
   const savedChoice = useChatModelStore((state) => state.choices[key]);
   const [draftChoice, setDraftChoice] = useState<{ focus: number; choice: ChatModelChoice }>();
@@ -97,7 +97,7 @@ export function useAgentConversation(
   const model = findingModels
     ? undefined
     : (models.find(({ key }) => key === choice?.modelKey) ??
-      (!choice && models.length === 1 ? models[0] : undefined));
+      (!choice && !modelQuery.isLoadingCatalogs && models.length === 1 ? models[0] : undefined));
   const efforts = availableEfforts(model?.reasoningEfforts);
   const reasoningEffort =
     efforts.find((level) => choice?.modelKey === model?.key && level === choice?.reasoningEffort) ??
@@ -285,6 +285,7 @@ export function useAgentConversation(
         ]
       : savedMessages,
     activityStatus: live ? '' : activityStatus,
+    archived,
     loading: conversationId !== null && history.isPending && !live,
     canSend:
       Boolean(model) &&
@@ -299,22 +300,22 @@ export function useAgentConversation(
       ? 'Restore this conversation to send messages.'
       : transcribing
         ? 'Transcribing audio…'
-        : !model && !modelQuery.isError && !findingModels
+        : !model && !modelQuery.error && !findingModels && !(choice && modelQuery.isLoadingCatalogs)
           ? models.length
             ? 'Choose a model to send your message.'
             : 'Connect a model provider to send messages.'
           : '',
-    talking,
     error: [turn.error, modelQuery.error].find(
       (error) => error && !(error instanceof LocalGatewayUnavailableError),
     ),
     retryModels:
-      modelQuery.isError && !(modelQuery.error instanceof LocalGatewayUnavailableError)
+      modelQuery.error && !(modelQuery.error instanceof LocalGatewayUnavailableError)
         ? () => void modelQuery.refetch()
         : undefined,
     draft,
     setDraft,
     controls,
+    keepModel: () => saveOptions({ reasoningEffort, fast }),
     files,
     notice: audioNeedsAccount
       ? 'Choose a model that reads audio or connect an audio account in Settings → Defaults.'

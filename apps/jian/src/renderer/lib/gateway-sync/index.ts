@@ -72,6 +72,9 @@ export function startGatewaySync(bridge: DesktopBridge, client: QueryClient): ()
         },
         async onEvent(event, live) {
           if (event.type !== 'change') {
+            if (event.type === 'reset')
+              await bridge.clearGatewayCache(id, ['models']).catch(() => {});
+            if (feed.signal.aborted) return;
             refresh.schedule(id, gatewayResources);
             return;
           }
@@ -104,6 +107,10 @@ export function startGatewaySync(bridge: DesktopBridge, client: QueryClient): ()
             if (!feed.signal.aborted)
               void client.invalidateQueries({ queryKey: memoriesKey(id, event.agentId) });
             return;
+          }
+
+          if (event.resource === 'providers' && event.action !== 'deleted') {
+            await bridge.clearGatewayCache(id, gatewayDeletionGroups.providers).catch(() => {});
           }
 
           if (event.action === 'deleted' && event.id) {

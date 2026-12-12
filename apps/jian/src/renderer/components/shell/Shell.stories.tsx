@@ -1,6 +1,6 @@
 import type { LlmStreamEvent } from '@jian/protocol';
 import type { Meta, StoryObj } from '@storybook/react-vite';
-import { Globe, House, X } from 'lucide-react';
+import { Globe, House, Phone, Plus, Search, X } from 'lucide-react';
 import { AnimatePresence, useIsPresent } from 'motion/react';
 import { useState } from 'react';
 import { expect, fireEvent, screen, userEvent, waitFor, within } from 'storybook/test';
@@ -14,6 +14,7 @@ import { Button } from '../ui/Button';
 import { ToolbarButton } from '../ui/ToolbarButton';
 import { WorkspaceScene } from '../workspace/WorkspaceScene';
 import { WorkspaceSidebar } from '../workspace/WorkspaceSidebar';
+import { HistoryButtons } from './HistoryButtons';
 import { RailButton } from './RailButton';
 import { Shell } from './Shell';
 import { useShell } from './shellContext';
@@ -26,6 +27,7 @@ function Page() {
     <>
       <ToolbarItem placement="principal">Page title</ToolbarItem>
       <ToolbarItem>
+        <ToolbarButton icon={Phone} label="Start call" />
         <ToolbarButton icon={Globe} label="Open inspector" onClick={inspector.toggle} />
       </ToolbarItem>
       <div className="grid flex-1 place-items-center">
@@ -35,6 +37,7 @@ function Page() {
         <Inspector>
           <ToolbarItem placement="start">Inspector title</ToolbarItem>
           <ToolbarItem>
+            <ToolbarButton icon={Plus} label="New conversation" />
             <ToolbarButton icon={X} label="Close inspector" onClick={inspector.toggle} />
           </ToolbarItem>
           <p className="p-4">Inspector body</p>
@@ -225,6 +228,35 @@ export const InspectorActionsAlign: Story = {
   },
 };
 
+export const ToolbarSpacing: Story = {
+  args: {
+    sidebarAction: <ToolbarButton icon={Search} label="Search" />,
+    children: (
+      <>
+        <ToolbarItem placement="navigation">
+          <HistoryButtons
+            navigation={{ canBack: true, canForward: true, back: () => {}, forward: () => {} }}
+          />
+        </ToolbarItem>
+        {meta.args.children}
+      </>
+    ),
+  },
+  play: async () => {
+    const gap = (left: string, right: string) =>
+      screen.getByRole('button', { name: right }).getBoundingClientRect().left -
+      screen.getByRole('button', { name: left }).getBoundingClientRect().right;
+    await waitFor(() => {
+      expect(gap('Search', 'Hide sidebar')).toBeCloseTo(8, 1);
+      expect(gap('Start call', 'Open inspector')).toBeCloseTo(8, 1);
+      expect(gap('New conversation', 'Close inspector')).toBeCloseTo(8, 1);
+      expect(gap('Back', 'Forward')).toBeCloseTo(8, 1);
+    });
+    await userEvent.click(screen.getByRole('button', { name: 'Hide sidebar' }));
+    await waitFor(() => expect(gap('Forward', 'Search')).toBeCloseTo(8, 1));
+  },
+};
+
 const withRail = (
   <>
     <Rail>
@@ -280,7 +312,7 @@ export const AgentArrivalFocus: Story = {
   },
   play: async () => {
     const introduction = screen.getByRole('region', { name: 'Agent introduction' });
-    await expect(screen.getByRole('heading', { name: 'Nova' })).toBeInTheDocument();
+    await expect(within(introduction).getByRole('img', { name: 'Nova' })).toBeInTheDocument();
     const composer = screen.getByLabelText('Message Nova');
     await expect(composer).toHaveFocus();
     const loading = await screen.findByRole('status', { name: 'Loading models' });
@@ -369,19 +401,9 @@ export const ComposerClearsOnSend: Story = {
     await userEvent.click(send);
     await expect(await screen.findByRole('button', { name: 'Stop Nova' })).toBeVisible();
     await expect(field).toHaveValue('');
-    const agent = await screen.findByRole('region', { name: 'Conversation agent' });
-    const agentName = screen.getByRole('heading', { name: 'Nova' });
-    await expect(agentName).not.toBeVisible();
-    const composer = screen.getByRole('region', { name: 'Conversation composer' });
-    const toolbar = document.querySelector('[data-toolbar="content"]');
-    if (!toolbar) throw new Error('Expected the conversation toolbar.');
     await expect(
-      Math.abs(agent.getBoundingClientRect().top - toolbar.getBoundingClientRect().bottom),
-    ).toBeLessThanOrEqual(12);
-    await expect(agent.getBoundingClientRect().bottom).toBeLessThan(
-      composer.getBoundingClientRect().top,
-    );
-    await waitFor(() => expect(agentName).toBeVisible(), { timeout: 2_500 });
+      within(screen.getByRole('region', { name: 'Content' })).queryByRole('img', { name: 'Nova' }),
+    ).not.toBeInTheDocument();
     await waitFor(() => expect(answerComposerSend).toBeDefined());
     answerComposerSend?.(Response.json({ error: 'Message refused.' }, { status: 400 }));
     await expect(await screen.findByRole('alert')).toHaveTextContent('Message refused.');
@@ -417,7 +439,7 @@ export const ComposerClearsOnSend: Story = {
         preamble.compareDocumentPosition(indicator) & Node.DOCUMENT_POSITION_FOLLOWING,
       ).toBeTruthy();
       await expect(
-        within(agent).queryByText('Searching the web for Spring flowers…'),
+        screen.queryByRole('region', { name: 'Conversation agent' }),
       ).not.toBeInTheDocument();
       await emit({
         type: 'tool-call',
