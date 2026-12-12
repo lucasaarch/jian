@@ -1,6 +1,14 @@
 'use client';
 
-import { type CSSProperties, type HTMLAttributes, useEffect, useLayoutEffect, useRef } from 'react';
+import {
+  type CSSProperties,
+  type HTMLAttributes,
+  type Ref,
+  useEffect,
+  useImperativeHandle,
+  useLayoutEffect,
+  useRef,
+} from 'react';
 import { watchSize } from '../lib/watch-size';
 
 /**
@@ -39,6 +47,7 @@ function revealedAt(
  */
 export function ScrollStrip({
   active,
+  ref,
   className = '',
   style,
   children,
@@ -46,8 +55,10 @@ export function ScrollStrip({
 }: HTMLAttributes<HTMLDivElement> & {
   /** What is selected; a change brings it into view. */
   active?: string;
+  ref?: Ref<HTMLDivElement>;
 }) {
   const strip = useRef<HTMLDivElement>(null);
+  useImperativeHandle(ref, () => strip.current as HTMLDivElement, []);
 
   // The fades follow the scroll and the size, written on the element: a render per scrolled
   // pixel would redraw every item for two attributes.

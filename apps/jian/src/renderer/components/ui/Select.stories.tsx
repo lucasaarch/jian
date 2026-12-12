@@ -9,10 +9,16 @@ const options = [
   { value: 'writer', label: 'Writing partner' },
 ];
 
-function Example({ multiple = false }: { multiple?: boolean }) {
+function Example({ multiple = false, loading = false }: { multiple?: boolean; loading?: boolean }) {
   const [single, setSingle] = useState<string | null>(null);
   const [values, setValues] = useState<string[]>([]);
-  const props = { label: 'Role', searchLabel: 'Search roles', options, look: 'field' as const };
+  const props = {
+    label: 'Role',
+    searchLabel: 'Search roles',
+    options,
+    loading,
+    look: 'field' as const,
+  };
   return (
     <div className="w-72 max-w-full">
       {multiple ? (
@@ -54,5 +60,15 @@ export const Multiple: Story = {
     await expect(trigger).toHaveAccessibleName('Role: Writing partner');
     await userEvent.keyboard('{Escape}');
     await waitFor(() => expect(screen.queryByRole('listbox')).not.toBeInTheDocument());
+  },
+};
+
+export const Loading: Story = {
+  args: { loading: true },
+  play: async ({ canvas }) => {
+    const trigger = canvas.getByRole('combobox', { name: 'Role: Loading' });
+    await expect(trigger).toBeDisabled();
+    await expect(trigger).toHaveAttribute('aria-busy', 'true');
+    await expect(trigger).toHaveTextContent(/^$/);
   },
 };

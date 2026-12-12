@@ -85,10 +85,14 @@ export class WebSearch {
     return { providers: saved.map(({ provider: kind }) => kind) };
   }
 
-  async forTenant(tenantId: string, signal?: AbortSignal): Promise<RuntimeTool | undefined> {
+  async forTenant(
+    tenantId: string,
+    signal?: AbortSignal,
+    agentId?: string,
+  ): Promise<RuntimeTool | undefined> {
     const connections = await this.store.read(tenantId);
     if (!connections.length) return undefined;
-    const { webSearchProvider } = await this.defaults.read(tenantId);
+    const { webSearchProvider } = await this.defaults.read(tenantId, agentId);
     // An explicit preference prevents quietly sending queries to a different service.
     const candidates = webSearchProvider ? [webSearchProvider] : webSearchProviders;
     const connection = candidates

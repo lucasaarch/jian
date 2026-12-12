@@ -1,6 +1,6 @@
 import type { ListProvidersResponse } from '@jian/protocol';
 import type { Meta, StoryObj } from '@storybook/react-vite';
-import { expect, fn, screen, userEvent, waitFor } from 'storybook/test';
+import { expect, fn, screen, userEvent } from 'storybook/test';
 import { ImageGenerationDefault } from './ImageGenerationDefault';
 
 const meta = {
@@ -66,10 +66,8 @@ export const SelectApiAccount: StoryObj<typeof meta> = {
     };
   },
   play: async ({ args, canvas }) => {
-    const selector = canvas.getByRole('combobox', { name: 'Image generation: Off' });
-    await waitFor(() =>
-      expect(canvas.queryByText('Loading image models…')).not.toBeInTheDocument(),
-    );
+    const selector = await canvas.findByRole('combobox', { name: 'Image generation: Off' });
+    await expect(selector).toBeEnabled();
     await userEvent.click(selector);
     await userEvent.click(
       await screen.findByRole('option', { name: /FLUX.1 Schnell.*Studio API/ }),

@@ -72,6 +72,8 @@ const meta = {
           ]);
         case '/providers':
           return Response.json([]);
+        case `/agents/${agentId}/defaults`:
+          return Response.json({ effective: {}, overrides: {}, inherited: {} });
         case '/settings/defaults':
           return Response.json({ conversationModel: null });
         case `/llm/agents/${agentId}/conversations`:

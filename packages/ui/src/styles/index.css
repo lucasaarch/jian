@@ -3,6 +3,7 @@
 @import "./surfaces-shell.css";
 @import "./surfaces-composer.css";
 @import "./surfaces-content.css";
+@import "../components/ui/audio-player.css";
 @import "./flight.css";
 @import "./controls.css";
 @import "../kit/toast.css";

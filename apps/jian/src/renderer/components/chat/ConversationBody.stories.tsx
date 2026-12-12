@@ -1,7 +1,7 @@
 import type { GetConversationResponse } from '@jian/protocol';
 import type { Meta, StoryObj } from '@storybook/react-vite';
 import { useState } from 'react';
-import { expect, userEvent, waitFor, within } from 'storybook/test';
+import { expect, fireEvent, screen, userEvent, waitFor, within } from 'storybook/test';
 import { historyRows } from '../../lib/chat/messages';
 import { turnRows } from '../../lib/chat/turnRows';
 import { ConversationBody } from './ConversationBody';
@@ -358,7 +358,43 @@ export const GeneratedImage: StoryObj<typeof meta> = {
   },
 };
 
+function fixtureWave() {
+  const samples = 24_000 * 4;
+  const bytes = new ArrayBuffer(44 + samples * 2);
+  const view = new DataView(bytes);
+  const tag = (at: number, value: string) => {
+    for (const [index, letter] of [...value].entries())
+      view.setUint8(at + index, letter.charCodeAt(0));
+  };
+  tag(0, 'RIFF');
+  view.setUint32(4, bytes.byteLength - 8, true);
+  tag(8, 'WAVEfmt ');
+  view.setUint32(16, 16, true);
+  view.setUint16(20, 1, true);
+  view.setUint16(22, 1, true);
+  view.setUint32(24, 24_000, true);
+  view.setUint32(28, 48_000, true);
+  view.setUint16(32, 2, true);
+  view.setUint16(34, 16, true);
+  tag(36, 'data');
+  view.setUint32(40, samples * 2, true);
+  return bytes;
+}
+
 export const VoiceReply: StoryObj<typeof meta> = {
+  beforeEach: () => {
+    const fetch = window.fetch;
+    window.fetch = async (input, init) => {
+      const url = input instanceof Request ? input.url : String(input);
+      if (url.endsWith(`/v1/media/audio/${generatedId}`)) {
+        return new Response(fixtureWave(), { headers: { 'content-type': 'audio/wav' } });
+      }
+      return fetch(input, init);
+    };
+    return () => {
+      window.fetch = fetch;
+    };
+  },
   args: {
     messages: historyRows([
       {
@@ -399,15 +435,41 @@ export const VoiceReply: StoryObj<typeof meta> = {
     const log = canvas.getByRole('log', { name: 'Conversation' });
     await waitForConversation(log);
     const transcript = within(log);
-    const player = transcript.getByLabelText('Play voice reply');
-    await expect(player).toHaveAttribute('controls');
-    await expect(player).toHaveAttribute(
-      'src',
-      `jian://app/gateways/conversation-fixture/v1/media/audio/${generatedId}`,
+    const player = await transcript.findByRole('button', { name: 'Play voice reply' });
+    const seek = await transcript.findByRole('slider', { name: 'Position in voice reply' });
+    await waitFor(() => expect(seek).toHaveAttribute('max', '4'));
+    await expect(transcript.getByText('0:00 / 0:04')).toBeVisible();
+    const audio = log.querySelector('audio');
+    if (!audio) throw new Error('Expected a media element.');
+    fireEvent.input(seek, { target: { value: '3' } });
+    await expect(audio.currentTime).toBeCloseTo(3);
+    fireEvent.input(seek, { target: { value: '1' } });
+    await expect(audio.currentTime).toBeCloseTo(1);
+    await userEvent.click(player);
+    await userEvent.click(await transcript.findByRole('button', { name: 'Pause voice reply' }));
+    await expect(transcript.getByRole('button', { name: 'Play voice reply' })).toBeVisible();
+    await expect(audio.paused).toBe(true);
+    await expect(transcript.queryByText('AI-generated voice reply')).not.toBeInTheDocument();
+    await expect(
+      screen.queryByRole('menuitem', { name: 'Download audio' }),
+    ).not.toBeInTheDocument();
+    const actions = transcript.getByRole('button', { name: 'Voice reply actions' });
+    await userEvent.hover(player);
+    await userEvent.click(actions);
+    const download = await screen.findByRole('menuitem', { name: 'Download audio' });
+    await expect(download).toHaveAttribute('download', 'voice-reply.wav');
+    await expect(download.getAttribute('href')).toMatch(/^blob:/);
+    await userEvent.keyboard('{Escape}');
+
+    const disclosure = transcript.getByRole('button', { name: 'Transcript' });
+    await userEvent.click(disclosure);
+    await expect(disclosure).toHaveAttribute('aria-expanded', 'true');
+    await waitFor(() => expect(transcript.getByText('Hello from the garden.')).toBeVisible());
+    await userEvent.click(disclosure);
+    await expect(disclosure).toHaveAttribute('aria-expanded', 'false');
+    await waitFor(() =>
+      expect(transcript.queryByText('Hello from the garden.')).not.toBeInTheDocument(),
     );
-    await expect(transcript.getByText('AI-generated voice reply')).toBeVisible();
-    await userEvent.click(transcript.getByText('Transcript'));
-    await expect(transcript.getByText('Hello from the garden.')).toBeVisible();
   },
 };
 

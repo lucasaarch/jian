@@ -9,6 +9,10 @@
   ],
   "exports": {
     ".": "./src/index.ts",
+    "./audio-player": "./src/components/ui/audio-player.tsx",
+    "./audio-player.css": "./src/components/ui/audio-player.css",
+    "./scroll-strip": "./src/kit/scroll-strip.tsx",
+    "./scroll-strip.css": "./src/styles/scroll-strip.css",
     "./toaster": "./src/kit/toaster.tsx",
     "./toaster.css": "./src/kit/toast.css",
     "./styles.css": {

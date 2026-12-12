@@ -1,6 +1,11 @@
 import { type ImageGenerationSelection, supportsImageSelection } from '../images/image-models.js';
 import { InvalidChatRequestError } from '../llm/complete-chat.js';
 import type { ModelSelection } from '../llm/ports.js';
+import {
+  groqSpeechVoices,
+  type SpeechSelection,
+  transcriptionProviders,
+} from '../media/speech-selection.js';
 import type { ProviderRepository } from '../providers/ports.js';
 import type { WebSearch, WebSearchProvider } from '../web-search/web-search.js';
 
@@ -13,10 +18,21 @@ export interface GatewayDefaultsValues {
   webSearchProvider: WebSearchProvider | null;
   imageGenerationModel: ImageGenerationSelection | null;
   audioAccountId: string | null;
+  speech: SpeechSelection | null;
 }
 
 export interface GatewayDefaultsStore {
-  read(tenantId: string): Promise<GatewayDefaultsValues>;
+  read(tenantId: string, agentId?: string): Promise<GatewayDefaultsValues>;
+  readAgentOverrides(
+    tenantId: string,
+    agentId: string,
+  ): Promise<Partial<GatewayDefaultsValues> | null>;
+  saveAgentOverrides(
+    tenantId: string,
+    agentId: string,
+    overrides: Partial<GatewayDefaultsValues>,
+    inherit: (keyof GatewayDefaultsValues)[],
+  ): Promise<boolean>;
   update(tenantId: string, changes: Partial<GatewayDefaultsValues>): Promise<GatewayDefaultsValues>;
 }
 
@@ -35,7 +51,47 @@ export class GatewayDefaults {
     return this.dependencies.gatewayDefaultsStore.read(tenantId);
   }
 
+  async agentDefaults(tenantId: string, agentId: string) {
+    const overrides = await this.dependencies.gatewayDefaultsStore.readAgentOverrides(
+      tenantId,
+      agentId,
+    );
+    if (!overrides) return null;
+    const inherited = await this.read(tenantId);
+    return { inherited, overrides, effective: { ...inherited, ...overrides } };
+  }
+
+  async saveAgentDefaults(
+    tenantId: string,
+    agentId: string,
+    overrides: Partial<GatewayDefaultsValues>,
+    inherit: (keyof GatewayDefaultsValues)[],
+  ) {
+    const existing = await this.dependencies.gatewayDefaultsStore.readAgentOverrides(
+      tenantId,
+      agentId,
+    );
+    if (!existing) return null;
+    await this.validate(tenantId, overrides);
+    if (
+      !(await this.dependencies.gatewayDefaultsStore.saveAgentOverrides(
+        tenantId,
+        agentId,
+        overrides,
+        inherit,
+      ))
+    ) {
+      return null;
+    }
+    return this.agentDefaults(tenantId, agentId);
+  }
+
   async update(tenantId: string, changes: Partial<GatewayDefaultsValues>) {
+    await this.validate(tenantId, changes);
+    return this.dependencies.gatewayDefaultsStore.update(tenantId, changes);
+  }
+
+  private async validate(tenantId: string, changes: Partial<GatewayDefaultsValues>) {
     if (changes.conversationModel && !(await this.isActive(tenantId, changes.conversationModel))) {
       throw new InvalidGatewayDefaultError('Choose a model from an active provider account.');
     }
@@ -56,15 +112,37 @@ export class GatewayDefaults {
       );
     }
     if (changes.audioAccountId && !(await this.isAudioAccount(tenantId, changes.audioAccountId))) {
-      throw new InvalidGatewayDefaultError('Choose an active xAI API account for audio.');
+      throw new InvalidGatewayDefaultError(
+        'Choose an active API account that supports transcription.',
+      );
     }
-    return this.dependencies.gatewayDefaultsStore.update(tenantId, changes);
+    if (changes.speech && !(await this.isSpeechAccount(tenantId, changes.speech))) {
+      throw new InvalidGatewayDefaultError(
+        'Choose an active API account that supports voice replies.',
+      );
+    }
+    if (
+      changes.speech?.provider === 'groq' &&
+      !groqSpeechVoices.some(
+        ({ id, language }) =>
+          id === changes.speech?.voiceId &&
+          (!changes.speech.language ||
+            changes.speech.language === 'auto' ||
+            changes.speech.language === language),
+      )
+    )
+      throw new InvalidGatewayDefaultError('Choose a Groq voice that matches the spoken language.');
   }
 
-  async conversationModel(tenantId: string): Promise<DefaultConversationModel> {
-    const { conversationModel } = await this.read(tenantId);
+  async conversationModel(tenantId: string, agentId?: string): Promise<DefaultConversationModel> {
+    const { conversationModel } = await this.dependencies.gatewayDefaultsStore.read(
+      tenantId,
+      agentId,
+    );
     if (!conversationModel) {
-      throw new InvalidChatRequestError('Choose a conversation model in Settings → Defaults.');
+      throw new InvalidChatRequestError(
+        'Choose a conversation model for this agent or in Settings → Defaults.',
+      );
     }
     if (!(await this.isActive(tenantId, conversationModel))) {
       throw new InvalidChatRequestError(
@@ -74,23 +152,45 @@ export class GatewayDefaults {
     return conversationModel;
   }
 
-  async imageGenerationModel(tenantId: string): Promise<ImageGenerationSelection | undefined> {
-    const { imageGenerationModel } = await this.read(tenantId);
+  async imageGenerationModel(
+    tenantId: string,
+    agentId?: string,
+  ): Promise<ImageGenerationSelection | undefined> {
+    const { imageGenerationModel } = await this.dependencies.gatewayDefaultsStore.read(
+      tenantId,
+      agentId,
+    );
     return imageGenerationModel && (await this.isImageSelection(tenantId, imageGenerationModel))
       ? imageGenerationModel
       : undefined;
   }
 
-  async audioAccount(tenantId: string): Promise<string | undefined> {
-    const { audioAccountId } = await this.read(tenantId);
+  async audioAccount(tenantId: string, agentId?: string): Promise<string | undefined> {
+    const { audioAccountId } = await this.dependencies.gatewayDefaultsStore.read(tenantId, agentId);
     return audioAccountId && (await this.isAudioAccount(tenantId, audioAccountId))
       ? audioAccountId
       : undefined;
   }
 
+  async speech(tenantId: string, agentId?: string): Promise<SpeechSelection | undefined> {
+    const { speech } = await this.dependencies.gatewayDefaultsStore.read(tenantId, agentId);
+    return speech && (await this.isSpeechAccount(tenantId, speech)) ? speech : undefined;
+  }
+
+  private async isSpeechAccount(tenantId: string, selection: SpeechSelection) {
+    const account = await this.dependencies.providerRepository.find(tenantId, selection.accountId);
+    return (
+      account?.active === true && account.mode === 'api' && account.provider === selection.provider
+    );
+  }
+
   private async isAudioAccount(tenantId: string, accountId: string) {
     const account = await this.dependencies.providerRepository.find(tenantId, accountId);
-    return account?.active === true && account.provider === 'xai' && account.mode === 'api';
+    return (
+      account?.active === true &&
+      account.mode === 'api' &&
+      transcriptionProviders.some((provider) => provider === account.provider)
+    );
   }
 
   private async isImageSelection(tenantId: string, selection: ImageGenerationSelection) {

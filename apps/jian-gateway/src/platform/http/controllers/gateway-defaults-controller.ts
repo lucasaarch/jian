@@ -1,6 +1,7 @@
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { imageProviders } from '../../../core/images/image-models.js';
+import { speechProviders } from '../../../core/media/speech-selection.js';
 import {
   type GatewayDefaults,
   InvalidGatewayDefaultError,
@@ -21,6 +22,20 @@ const defaults = z.strictObject({
     .nullable(),
   webSearchProvider: z.enum(webSearchProviders).nullable(),
   audioAccountId: z.uuid().nullable(),
+  speech: z
+    .strictObject({
+      provider: z.enum(speechProviders),
+      accountId: z.uuid(),
+      language: z
+        .string()
+        .regex(/^(?:auto|[a-z]{2,3}(?:-[A-Z]{2})?)$/)
+        .optional(),
+      voiceId: z
+        .string()
+        .trim()
+        .regex(/^[a-z0-9_.-]{1,128}$/i),
+    })
+    .nullable(),
   imageGenerationModel: z
     .strictObject({
       provider: z.enum(imageProviders),
@@ -28,6 +43,12 @@ const defaults = z.strictObject({
       modelId: z.string().trim().min(1).max(200),
     })
     .nullable(),
+});
+const agentPath = '/v1/agents/:agentId/defaults';
+const agentDefaults = z.object({
+  inherited: defaults,
+  overrides: defaults.partial(),
+  effective: defaults,
 });
 const schema = {
   tags: ['Settings'],
@@ -44,6 +65,65 @@ export class GatewayDefaultsController implements HttpController {
 
   register(app: FastifyInstance): void {
     const routes = app.withTypeProvider<import('@fastify/type-provider-zod').ZodTypeProvider>();
+    const agentSchema = {
+      ...schema,
+      params: z.object({ agentId: z.uuid() }),
+      response: {
+        200: agentDefaults,
+        404: z.object({ error: z.string() }),
+        ...tenantRouteErrorResponses,
+      },
+    };
+    routes.get(
+      agentPath,
+      {
+        schema: {
+          ...agentSchema,
+          operationId: 'getAgentDefaults',
+          summary: 'Read defaults for an agent',
+        },
+      },
+      async (request, reply) => {
+        if (!request.tenantId) return reply.code(401).send(httpError.unauthorized);
+        const result = await this.gatewayDefaults.agentDefaults(
+          request.tenantId,
+          request.params.agentId,
+        );
+        return result ?? reply.code(404).send(httpError.notFound);
+      },
+    );
+    routes.patch(
+      agentPath,
+      {
+        bodyLimit: 2048,
+        schema: {
+          ...agentSchema,
+          body: z.strictObject({
+            values: defaults.partial(),
+            inherit: z.array(defaults.keyof()).max(5),
+          }),
+          operationId: 'saveAgentDefaults',
+          summary: 'Update an agent’s default overrides',
+        },
+      },
+      async (request, reply) => {
+        if (!request.tenantId) return reply.code(401).send(httpError.unauthorized);
+        try {
+          const result = await this.gatewayDefaults.saveAgentDefaults(
+            request.tenantId,
+            request.params.agentId,
+            request.body.values,
+            request.body.inherit,
+          );
+          return result ?? reply.code(404).send(httpError.notFound);
+        } catch (error) {
+          if (error instanceof InvalidGatewayDefaultError) {
+            return reply.code(400).send({ error: error.message });
+          }
+          throw error;
+        }
+      },
+    );
     routes.get(
       path,
       { schema: { ...schema, operationId: 'getGatewayDefaults', summary: 'Read tenant defaults' } },

@@ -1,5 +1,9 @@
 @import "tailwindcss";
 @import "@jian/ui/toaster.css";
+@import "@jian/ui/audio-player.css";
+@import "@jian/ui/scroll-strip.css";
+
+@source inline("scroll-strip");
 
 @custom-variant dark (&:where(.dark, .dark *));
 @custom-variant focus-visible (&:focus-visible:not(:where([data-pointer-focus] *)));

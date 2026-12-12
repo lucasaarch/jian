@@ -2,7 +2,7 @@
 
 import type { Client, ClientMeta, Options as Options2, RequestResult, ServerSentEventsResult, TDataShape } from './client';
 import { client } from './client.gen';
-import type { ActivateProviderData, ActivateProviderErrors, ActivateProviderResponses, ApplyLocalImportData, ApplyLocalImportErrors, ApplyLocalImportResponses, CheckGatewayHealthData, CheckGatewayHealthResponses, CompleteAgentChatData, CompleteAgentChatErrors, CompleteAgentChatResponses, CompleteChatData, CompleteChatErrors, CompleteChatResponses, ConnectLocalMcpServerData, ConnectLocalMcpServerErrors, ConnectLocalMcpServerResponses, ConnectProviderData, ConnectProviderErrors, ConnectProviderResponses, ConnectWebSearchData, ConnectWebSearchErrors, ConnectWebSearchResponses, CreateAgentData, CreateAgentErrors, CreateAgentResponses, DeleteAgentData, DeleteAgentErrors, DeleteAgentResponses, DeleteConversationData, DeleteConversationErrors, DeleteConversationResponses, DisconnectWebSearchData, DisconnectWebSearchErrors, DisconnectWebSearchResponses, FollowGatewayEventsData, FollowGatewayEventsErrors, FollowGatewayEventsResponse, FollowGatewayEventsResponses, GetAgentData, GetAgentErrors, GetAgentResponses, GetCodexLoginData, GetCodexLoginErrors, GetCodexLoginResponses, GetConversationData, GetConversationErrors, GetConversationResponses, GetGatewayCatalogData, GetGatewayCatalogErrors, GetGatewayCatalogResponses, GetGatewayDefaultsData, GetGatewayDefaultsErrors, GetGatewayDefaultsResponses, GetGeneratedAudioData, GetGeneratedAudioErrors, GetGeneratedAudioResponses, GetGeneratedImageData, GetGeneratedImageErrors, GetGeneratedImageResponses, GetLlmUsageData, GetLlmUsageErrors, GetLlmUsageResponses, GetWebSearchData, GetWebSearchErrors, GetWebSearchResponses, ListAgentsData, ListAgentsErrors, ListAgentsResponses, ListConversationsData, ListConversationsErrors, ListConversationsResponses, ListImageModelsData, ListImageModelsErrors, ListImageModelsResponses, ListLlmModelsData, ListLlmModelsErrors, ListLlmModelsResponses, ListProvidersData, ListProvidersErrors, ListProvidersResponses, PreviewLocalImportData, PreviewLocalImportErrors, PreviewLocalImportResponses, ReconnectProviderData, ReconnectProviderErrors, ReconnectProviderResponses, RevokeProviderData, RevokeProviderErrors, RevokeProviderResponses, StartCodexLoginData, StartCodexLoginErrors, StartCodexLoginResponses, StreamAgentChatData, StreamAgentChatErrors, StreamAgentChatResponse, StreamAgentChatResponses, StreamConversationData, StreamConversationErrors, StreamConversationResponse, StreamConversationResponses, SuggestConversationTitleData, SuggestConversationTitleErrors, SuggestConversationTitleResponses, TranscribeAudioData, TranscribeAudioErrors, TranscribeAudioResponses, UpdateAgentData, UpdateAgentErrors, UpdateAgentResponses, UpdateConversationData, UpdateConversationErrors, UpdateConversationResponses, UpdateGatewayDefaultsData, UpdateGatewayDefaultsErrors, UpdateGatewayDefaultsResponses, UpdateProviderData, UpdateProviderErrors, UpdateProviderResponses } from './types.gen';
+import type { ActivateProviderData, ActivateProviderErrors, ActivateProviderResponses, ApplyLocalImportData, ApplyLocalImportErrors, ApplyLocalImportResponses, CheckGatewayHealthData, CheckGatewayHealthResponses, CompleteAgentChatData, CompleteAgentChatErrors, CompleteAgentChatResponses, CompleteChatData, CompleteChatErrors, CompleteChatResponses, ConnectLocalMcpServerData, ConnectLocalMcpServerErrors, ConnectLocalMcpServerResponses, ConnectProviderData, ConnectProviderErrors, ConnectProviderResponses, ConnectWebSearchData, ConnectWebSearchErrors, ConnectWebSearchResponses, CreateAgentData, CreateAgentErrors, CreateAgentResponses, DeleteAgentData, DeleteAgentErrors, DeleteAgentResponses, DeleteConversationData, DeleteConversationErrors, DeleteConversationResponses, DisconnectWebSearchData, DisconnectWebSearchErrors, DisconnectWebSearchResponses, FollowGatewayEventsData, FollowGatewayEventsErrors, FollowGatewayEventsResponse, FollowGatewayEventsResponses, GetAgentData, GetAgentDefaultsData, GetAgentDefaultsErrors, GetAgentDefaultsResponses, GetAgentErrors, GetAgentResponses, GetCodexLoginData, GetCodexLoginErrors, GetCodexLoginResponses, GetConversationData, GetConversationErrors, GetConversationResponses, GetGatewayCatalogData, GetGatewayCatalogErrors, GetGatewayCatalogResponses, GetGatewayDefaultsData, GetGatewayDefaultsErrors, GetGatewayDefaultsResponses, GetGeneratedAudioData, GetGeneratedAudioErrors, GetGeneratedAudioResponses, GetGeneratedImageData, GetGeneratedImageErrors, GetGeneratedImageResponses, GetLlmUsageData, GetLlmUsageErrors, GetLlmUsageResponses, GetWebSearchData, GetWebSearchErrors, GetWebSearchResponses, ListAgentsData, ListAgentsErrors, ListAgentsResponses, ListConversationsData, ListConversationsErrors, ListConversationsResponses, ListImageModelsData, ListImageModelsErrors, ListImageModelsResponses, ListLlmModelsData, ListLlmModelsErrors, ListLlmModelsResponses, ListProvidersData, ListProvidersErrors, ListProvidersResponses, ListSpeechVoicesData, ListSpeechVoicesErrors, ListSpeechVoicesResponses, PreviewLocalImportData, PreviewLocalImportErrors, PreviewLocalImportResponses, ReconnectProviderData, ReconnectProviderErrors, ReconnectProviderResponses, RevokeProviderData, RevokeProviderErrors, RevokeProviderResponses, SaveAgentDefaultsData, SaveAgentDefaultsErrors, SaveAgentDefaultsResponses, StartCodexLoginData, StartCodexLoginErrors, StartCodexLoginResponses, StreamAgentChatData, StreamAgentChatErrors, StreamAgentChatResponse, StreamAgentChatResponses, StreamConversationData, StreamConversationErrors, StreamConversationResponse, StreamConversationResponses, SuggestConversationTitleData, SuggestConversationTitleErrors, SuggestConversationTitleResponses, TranscribeAudioData, TranscribeAudioErrors, TranscribeAudioResponses, UpdateAgentData, UpdateAgentErrors, UpdateAgentResponses, UpdateConversationData, UpdateConversationErrors, UpdateConversationResponses, UpdateGatewayDefaultsData, UpdateGatewayDefaultsErrors, UpdateGatewayDefaultsResponses, UpdateProviderData, UpdateProviderErrors, UpdateProviderResponses } from './types.gen';
 
 export type Options<TData extends TDataShape = TDataShape, ThrowOnError extends boolean = boolean, TResponse = unknown> = Options2<TData, ThrowOnError, TResponse> & {
     /**
@@ -83,6 +83,28 @@ export const getGatewayCatalog = <ThrowOnError extends boolean = false>(options?
     security: [{ scheme: 'bearer', type: 'http' }],
     url: '/v1/catalog',
     ...options
+});
+
+/**
+ * Read defaults for an agent
+ */
+export const getAgentDefaults = <ThrowOnError extends boolean = false>(options: Options<GetAgentDefaultsData, ThrowOnError>): RequestResult<GetAgentDefaultsResponses, GetAgentDefaultsErrors, ThrowOnError> => (options.client ?? client).get<GetAgentDefaultsResponses, GetAgentDefaultsErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/v1/agents/{agentId}/defaults',
+    ...options
+});
+
+/**
+ * Update an agent’s default overrides
+ */
+export const saveAgentDefaults = <ThrowOnError extends boolean = false>(options: Options<SaveAgentDefaultsData, ThrowOnError>): RequestResult<SaveAgentDefaultsResponses, SaveAgentDefaultsErrors, ThrowOnError> => (options.client ?? client).patch<SaveAgentDefaultsResponses, SaveAgentDefaultsErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/v1/agents/{agentId}/defaults',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
 });
 
 /**
@@ -404,6 +426,15 @@ export const listImageModels = <ThrowOnError extends boolean = false>(options: O
 export const getGeneratedImage = <ThrowOnError extends boolean = false>(options: Options<GetGeneratedImageData, ThrowOnError>): RequestResult<GetGeneratedImageResponses, GetGeneratedImageErrors, ThrowOnError> => (options.client ?? client).get<GetGeneratedImageResponses, GetGeneratedImageErrors, ThrowOnError>({
     security: [{ scheme: 'bearer', type: 'http' }],
     url: '/v1/media/images/{id}',
+    ...options
+});
+
+/**
+ * List voices available for an active speech provider account
+ */
+export const listSpeechVoices = <ThrowOnError extends boolean = false>(options: Options<ListSpeechVoicesData, ThrowOnError>): RequestResult<ListSpeechVoicesResponses, ListSpeechVoicesErrors, ThrowOnError> => (options.client ?? client).get<ListSpeechVoicesResponses, ListSpeechVoicesErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/v1/media/voices',
     ...options
 });
 

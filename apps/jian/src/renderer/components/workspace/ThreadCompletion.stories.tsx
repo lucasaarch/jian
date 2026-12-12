@@ -124,6 +124,18 @@ export const ReadOnEntryOrExit: StoryObj<typeof meta> = {
       }
       if (pathname === `${conversations}/new-thread`) await newHistory;
       if (pathname.startsWith(`${conversations}/`)) return Response.json(history);
+      if (/\/agents\/[^/]+\/defaults$/.test(pathname))
+        return Response.json({
+          effective: {
+            conversationModel: {
+              accountId: 'example-account',
+              provider: 'openai',
+              modelId: 'example-model',
+            },
+          },
+          overrides: {},
+          inherited: {},
+        });
       if (pathname === `${prefix}/settings/defaults`) return Response.json({});
       return fetch(input, options);
     };

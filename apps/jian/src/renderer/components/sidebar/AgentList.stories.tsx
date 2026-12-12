@@ -554,3 +554,69 @@ export const ManageConversations: Story = {
     );
   },
 };
+
+export const OverrideVoice: Story = {
+  beforeEach: () => {
+    const fetch = window.fetch;
+    const speech = { provider: 'xai', accountId: 'voice-api', voiceId: 'eve' };
+    const inherited = {
+      conversationModel: null,
+      webSearchProvider: null,
+      imageGenerationModel: null,
+      audioAccountId: null,
+      speech,
+    };
+    window.fetch = async (input, options) => {
+      const request = input instanceof Request ? input : new Request(input, options);
+      const { pathname } = new URL(request.url);
+      if (pathname === '/gateways/cloud/v1/agents/shared-id/defaults') {
+        if (request.method === 'PATCH') {
+          const patch = await request.json();
+          expect(patch).toEqual({
+            inherit: [],
+            values: { speech: { ...speech, voiceId: 'rex' } },
+          });
+          return Response.json({
+            inherited,
+            overrides: patch.values,
+            effective: { ...inherited, ...patch.values },
+          });
+        }
+        return Response.json({ inherited, overrides: {}, effective: inherited });
+      }
+      if (pathname === '/gateways/cloud/v1/providers') {
+        return Response.json([
+          { id: 'voice-api', provider: 'xai', label: 'Voice API', active: true, mode: 'api' },
+        ]);
+      }
+      if (pathname === '/gateways/cloud/v1/media/voices') {
+        return Response.json([
+          { id: 'eve', label: 'Eve' },
+          { id: 'rex', label: 'Rex' },
+        ]);
+      }
+      if (pathname === '/gateways/cloud/v1/web-search') return Response.json({ providers: [] });
+      if (pathname.startsWith('/gateways/cloud/v1/')) return Response.json([]);
+      return fetch(input, options);
+    };
+    return () => {
+      window.fetch = fetch;
+    };
+  },
+  play: async ({ canvas, userEvent }) => {
+    fireEvent.click(canvas.getByLabelText('Actions for Atlas'));
+    await userEvent.click(await screen.findByRole('menuitem', { name: 'Agent defaults…' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Agent defaults' });
+    const fields = within(dialog);
+    await userEvent.click(await fields.findByRole('button', { name: 'Override Voice replies' }));
+    await userEvent.click(
+      fields.getByRole('button', { name: 'Use gateway default for Voice replies' }),
+    );
+    await expect(fields.queryByRole('combobox', { name: /^Voice:/ })).not.toBeInTheDocument();
+    await userEvent.click(fields.getByRole('button', { name: 'Override Voice replies' }));
+    await userEvent.click(await fields.findByRole('combobox', { name: 'Voice: Eve' }));
+    await userEvent.click(await screen.findByRole('option', { name: 'Rex' }));
+    await userEvent.click(fields.getByRole('button', { name: 'Save defaults' }));
+    await waitFor(() => expect(dialog).not.toBeInTheDocument());
+  },
+};

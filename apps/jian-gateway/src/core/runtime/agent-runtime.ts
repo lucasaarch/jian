@@ -100,7 +100,7 @@ export class AgentRuntime {
       : await Promise.all([
           this.toolCatalog?.forTenant(command.tenantId, command.abortSignal),
           this.skills && skillSession(this.skills, command.tenantId),
-          this.webSearch?.forTenant(command.tenantId, command.abortSignal),
+          this.webSearch?.forTenant(command.tenantId, command.abortSignal, mediaScope?.agentId),
           mediaScope && this.generateImage?.forTurn(mediaScope, command.abortSignal),
           mediaScope && this.conversationAudio?.forTurn(mediaScope, command.abortSignal),
         ]);

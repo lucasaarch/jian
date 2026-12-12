@@ -1,6 +1,9 @@
 import {
   type GetGatewayDefaultsResponse,
+  getAgentDefaults,
   getGatewayDefaults,
+  type SaveAgentDefaultsData,
+  saveAgentDefaults,
   type UpdateGatewayDefaultsData,
   updateGatewayDefaults,
 } from '@jian/protocol';
@@ -23,7 +26,40 @@ export function updateGatewayDefaultsMutation(client: QueryClient, gatewayId: st
   return {
     mutationFn: (body: UpdateGatewayDefaultsData['body']) =>
       readJson(updateGatewayDefaults({ ...gatewayRequest(gatewayId), body })),
-    onSuccess: (defaults: GetGatewayDefaultsResponse) =>
-      client.setQueryData(defaultsKey(gatewayId), defaults),
+    onSuccess: (defaults: GetGatewayDefaultsResponse) => {
+      client.setQueryData(defaultsKey(gatewayId), defaults);
+      void client.invalidateQueries({ queryKey: [...defaultsKey(gatewayId), 'agent'] });
+    },
+  };
+}
+
+export function agentDefaultsQuery(gatewayId: string, agentId: string) {
+  return queryOptions({
+    queryKey: [...defaultsKey(gatewayId), 'agent', agentId],
+    queryFn: ({ signal }) =>
+      readJson(
+        getAgentDefaults({
+          ...gatewayRequest(gatewayId, signal),
+          path: { agentId },
+        }),
+      ),
+    staleTime: 30_000,
+    retry: false,
+  });
+}
+
+export function saveAgentDefaultsMutation(client: QueryClient, gatewayId: string, agentId: string) {
+  return {
+    mutationFn: async (body: SaveAgentDefaultsData['body']) => {
+      const defaults = await readJson(
+        saveAgentDefaults({
+          ...gatewayRequest(gatewayId),
+          path: { agentId },
+          body,
+        }),
+      );
+      client.setQueryData(agentDefaultsQuery(gatewayId, agentId).queryKey, defaults);
+      return defaults;
+    },
   };
 }

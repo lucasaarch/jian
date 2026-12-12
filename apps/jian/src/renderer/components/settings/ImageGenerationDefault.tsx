@@ -1,6 +1,6 @@
 import type { GetGatewayDefaultsResponse } from '@jian/protocol';
 import { useQueries, useQuery } from '@tanstack/react-query';
-import { useId } from 'react';
+import { type ReactNode, useId } from 'react';
 import type { ProviderAccount } from '../../lib/providers/catalog';
 import { conversationModelKey } from '../../queries/chat-models';
 import { imageModelsQuery } from '../../queries/llm';
@@ -9,6 +9,7 @@ import { ProviderMark } from '../providers/ProviderMark';
 import { Button } from '../ui/Button';
 import { Card } from '../ui/Card';
 import { Select, type SelectOption } from '../ui/Select';
+import { DefaultFieldLabel } from './DefaultFieldLabel';
 
 type ImageSelection = NonNullable<GetGatewayDefaultsResponse['imageGenerationModel']>;
 type ImageAccount = ProviderAccount & { provider: ImageSelection['provider'] };
@@ -30,11 +31,15 @@ export function ImageGenerationDefault({
   gatewayId,
   selection,
   disabled,
+  loading: loadingDefaults = false,
+  action,
   onChange,
 }: {
   gatewayId: string;
   selection: ImageSelection | null;
   disabled: boolean;
+  loading?: boolean;
+  action?: ReactNode;
   onChange: (value: ImageSelection | null) => void;
 }) {
   const id = useId();
@@ -49,7 +54,8 @@ export function ImageGenerationDefault({
     (catalogs[index]?.data ?? []).map((model) => ({ ...model, accountId, accountLabel, provider })),
   );
   const chosen = selection ? conversationModelKey(selection.accountId, selection.modelId) : '';
-  const loading = accounts.isPending || catalogs.some((catalog) => catalog.isPending);
+  const loading =
+    loadingDefaults || accounts.isPending || catalogs.some((catalog) => catalog.isPending);
   const failed = catalogs.filter((catalog) => catalog.isError);
   const options: SelectOption[] = [
     { value: '', label: 'Off' },
@@ -71,9 +77,9 @@ export function ImageGenerationDefault({
 
   return (
     <Card className="grid gap-2">
-      <label htmlFor={id} className="text-sm font-semibold">
+      <DefaultFieldLabel fieldId={id} action={action}>
         Image generation
-      </label>
+      </DefaultFieldLabel>
       <p className="text-sm text-muted">
         Choose the model and API account agents use to generate images.
       </p>
@@ -84,7 +90,8 @@ export function ImageGenerationDefault({
         options={options}
         value={chosen}
         searchLabel="Search image models"
-        disabled={disabled || accounts.isPending}
+        loading={loading}
+        disabled={disabled || accounts.isError}
         onChange={(value) => {
           if (value === chosen) return;
           if (!value) return onChange(null);
@@ -95,11 +102,6 @@ export function ImageGenerationDefault({
             onChange({ provider: model.provider, accountId: model.accountId, modelId: model.id });
         }}
       />
-      {loading ? (
-        <p role="status" className="text-xs text-muted">
-          Loading image models…
-        </p>
-      ) : null}
       {accounts.isError || failed.length ? (
         <div role="alert" className="flex flex-wrap items-center gap-2 text-sm text-bad">
           <p>{accounts.error?.message ?? 'Some image models could not be loaded.'}</p>

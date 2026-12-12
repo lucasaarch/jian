@@ -3,6 +3,7 @@ import { modelGatewayFixture } from './provider-fixture.js';
 
 const bytes = Buffer.from('synthetic audio');
 const account = modelGatewayFixture('xai', 'api');
+const selection = { provider: 'xai', accountId: 'test-account', voiceId: 'eve' } as const;
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -33,11 +34,11 @@ it('requests MP3 speech and rejects non-audio responses from the provider', asyn
     return new Response(bytes, { headers: { 'content-type': 'audio/mpeg' } });
   });
   vi.stubGlobal('fetch', upstream);
-  const output = await account.speak('fixture', 'test-account', 'A voice reply.');
+  const output = await account.speak('fixture', selection, 'A voice reply.');
   expect(output.mimeType).toBe('audio/mpeg');
   expect(Buffer.from(output.bytes)).toEqual(bytes);
   upstream.mockResolvedValueOnce(Response.json({ error: 'synthetic gateway error' }));
-  await expect(account.speak('fixture', 'test-account', 'A voice reply.')).rejects.toThrow(
+  await expect(account.speak('fixture', selection, 'A voice reply.')).rejects.toThrow(
     'The audio provider did not return MP3 audio.',
   );
 });

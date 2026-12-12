@@ -19,7 +19,7 @@ export function limitAgentNameSpaces(name: string): string {
 }
 
 export function capitalizeAgentName(name: string): string {
-  const capitalized = name.replace(/^\s*\p{L}/u, (start) => start.toUpperCase());
+  const capitalized = name.toLowerCase().replace(/(^| )\p{L}/gu, (start) => start.toUpperCase());
   // Unicode casing can expand a letter and exceed the gateway's limit.
   return capitalized.length <= MAX_AGENT_NAME_LENGTH ? capitalized : name;
 }

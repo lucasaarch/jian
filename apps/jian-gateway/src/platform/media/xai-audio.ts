@@ -1,3 +1,4 @@
+import { z } from 'zod';
 import type { AudioInput, GeneratedAudio } from '../../core/media/audio.js';
 import { boundedFetch } from '../http-client/bounded-fetch.js';
 
@@ -38,18 +39,38 @@ export async function transcribeXai(credential: string, input: AudioInput, signa
   return text;
 }
 
+export async function listXaiVoices(credential: string, signal?: AbortSignal) {
+  const response = await boundedFetch(`${base}/tts/voices`, {
+    headers: { authorization: `Bearer ${credential}` },
+    redirect: 'error',
+    signal,
+  });
+  if (!response.ok) {
+    await response.body?.cancel();
+    throw new Error('xAI could not list voices.');
+  }
+  const { voices } = z
+    .object({
+      voices: z.array(z.object({ voice_id: z.string(), name: z.string() })),
+    })
+    .parse(await response.json());
+  return voices.map(({ voice_id, name }) => ({ id: voice_id, label: name }));
+}
+
 export async function speakXai(
   credential: string,
   text: string,
+  voiceId: string,
   signal?: AbortSignal,
+  language = 'auto',
 ): Promise<GeneratedAudio> {
   const response = await request(
     '/tts',
     credential,
     JSON.stringify({
       text,
-      voice_id: 'eve',
-      language: 'auto',
+      voice_id: voiceId,
+      language,
       output_format: { codec: 'mp3', sample_rate: 24000, bit_rate: 64000 },
     }),
     signal,

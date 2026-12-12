@@ -1,7 +1,7 @@
 'use client';
 
 import { Pause, Play } from 'lucide-react';
-import { useEffect, useRef, useState } from 'react';
+import { type ReactNode, useEffect, useRef, useState } from 'react';
 
 /** Bars in the waveform: enough to read the shape of speech, few enough to stay crisp. */
 const BARS = 48;
@@ -18,11 +18,14 @@ const clock = (seconds: number) => {
  * once, in the browser; a format it cannot decode gets an even line, and the player still plays
  * it. The length matters because a fresh browser recording reports none until played through.
  */
-async function waveform(src: string): Promise<{ peaks: number[]; seconds: number }> {
+async function waveform(
+  src: string,
+  signal: AbortSignal,
+): Promise<{ peaks: number[]; seconds: number }> {
   const context = new AudioContext();
 
   try {
-    const audio = await context.decodeAudioData(await (await fetch(src)).arrayBuffer());
+    const audio = await context.decodeAudioData(await (await fetch(src, { signal })).arrayBuffer());
     const samples = audio.getChannelData(0);
     const size = Math.floor(samples.length / BARS) || 1;
     const peaks = Array.from({ length: BARS }, (_, bar) => {
@@ -60,9 +63,18 @@ const STALL = 400;
  * A recording made in the browser often reports no length and may never fire `ended`; the
  * decoded length and a playhead that stops short of it end the playback all the same.
  */
-export function AudioPlayer({ src, label = 'Audio' }: { src: string; label?: string }) {
+export function AudioPlayer({
+  src,
+  label = 'Audio',
+  actions,
+}: {
+  src: string;
+  label?: string;
+  actions?: ReactNode;
+}) {
   const audio = useRef<HTMLAudioElement>(null);
   const track = useRef<HTMLDivElement>(null);
+  const [failed, setFailed] = useState(false);
   const [playing, setPlaying] = useState(false);
   const [time, setTime] = useState(0);
   const [duration, setDuration] = useState(0);
@@ -72,18 +84,18 @@ export function AudioPlayer({ src, label = 'Audio' }: { src: string; label?: str
   length.current = duration;
 
   useEffect(() => {
-    let stopped = false;
+    const controller = new AbortController();
 
-    void waveform(src)
+    void waveform(src, controller.signal)
       .then(({ peaks, seconds }) => {
-        if (stopped) return;
+        if (controller.signal.aborted) return;
         setBars(peaks);
         setDuration((known) => (Number.isFinite(known) && known > 0 ? known : seconds));
       })
       .catch(() => {});
 
     return () => {
-      stopped = true;
+      controller.abort();
     };
   }, [src]);
 
@@ -137,7 +149,7 @@ export function AudioPlayer({ src, label = 'Audio' }: { src: string; label?: str
   }, [playing]);
 
   return (
-    <div className="audio-player">
+    <div className="audio-player" data-actions={actions ? '' : undefined}>
       {/* biome-ignore lint/a11y/useMediaCaption: speech the agent can transcribe on request; no caption track exists. */}
       <audio
         ref={audio}
@@ -152,12 +164,22 @@ export function AudioPlayer({ src, label = 'Audio' }: { src: string; label?: str
         onPlay={() => setPlaying(true)}
         onPause={() => setPlaying(false)}
         onEnded={finish}
+        onError={() => setFailed(true)}
       />
       <button
         type="button"
         className="audio-toggle"
         aria-label={playing ? `Pause ${label}` : `Play ${label}`}
-        onClick={() => (playing ? audio.current?.pause() : void audio.current?.play())}
+        disabled={failed}
+        onClick={() => {
+          const element = audio.current;
+          if (!element) return;
+          if (playing) element.pause();
+          else
+            void element.play().catch((error) => {
+              if (!(error instanceof DOMException && error.name === 'AbortError')) setFailed(true);
+            });
+        }}
       >
         {playing ? <Pause size={16} /> : <Play size={16} className="translate-x-px" />}
       </button>
@@ -180,6 +202,7 @@ export function AudioPlayer({ src, label = 'Audio' }: { src: string; label?: str
           min={0}
           max={duration || 0}
           step={0.1}
+          disabled={failed || duration <= 0}
           value={time}
           onChange={(event) => {
             const next = Number(event.target.value);
@@ -190,7 +213,9 @@ export function AudioPlayer({ src, label = 'Audio' }: { src: string; label?: str
           }}
         />
       </div>
-      <span className="audio-time">{clock(playing || time ? time : duration)}</span>
+      <span className="audio-time">
+        {actions ? `${clock(time)} / ${clock(duration)}` : clock(playing || time ? time : duration)}
+      </span>
       <button
         type="button"
         className="audio-speed"
@@ -204,6 +229,12 @@ export function AudioPlayer({ src, label = 'Audio' }: { src: string; label?: str
       >
         {speed}×
       </button>
+      {actions}
+      {failed ? (
+        <span className="audio-error" role="status">
+          Could not play this audio.
+        </span>
+      ) : null}
     </div>
   );
 }

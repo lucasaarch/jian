@@ -1,11 +1,6 @@
 import { motion, useReducedMotion } from 'motion/react';
 import { useRef } from 'react';
-import {
-  agentNameSize,
-  capitalizeAgentName,
-  limitAgentNameSpaces,
-  MAX_AGENT_NAME_LENGTH,
-} from '../../lib/agents/name';
+import { agentNameSize, limitAgentNameSpaces, MAX_AGENT_NAME_LENGTH } from '../../lib/agents/name';
 import { SETTLE_EASE } from '../../lib/animation/easing';
 
 const NAME_PLACEHOLDER = 'Your Agent';
@@ -51,11 +46,11 @@ export function AgentNameInput({
           }}
           onCompositionEnd={(event) => {
             composing.current = false;
-            change(capitalizeAgentName(limitAgentNameSpaces(event.currentTarget.value)));
+            change(limitAgentNameSpaces(event.currentTarget.value));
           }}
           onChange={(event) => {
             const value = event.currentTarget.value;
-            change(composing.current ? value : capitalizeAgentName(limitAgentNameSpaces(value)));
+            change(composing.current ? value : limitAgentNameSpaces(value));
           }}
           onKeyDown={(event) => {
             if (composing.current || event.nativeEvent.isComposing) return;
@@ -65,11 +60,11 @@ export function AgentNameInput({
             const unselected = name.slice(0, selectionStart ?? 0) + name.slice(selectionEnd ?? 0);
             if (unselected.includes(' ')) event.preventDefault();
           }}
-          className="absolute inset-0 z-10 m-0 h-full w-full cursor-text select-text border-0 bg-transparent p-0 text-center font-hero text-[1em] font-black leading-[0.9] tracking-[0.01em] text-transparent caret-ink selection:bg-ink/20 selection:text-transparent placeholder:text-transparent outline-none disabled:cursor-not-allowed"
+          className="absolute inset-0 z-10 m-0 h-full w-full cursor-text select-text border-0 bg-transparent p-0 text-center font-hero text-[1em] font-black uppercase leading-[0.9] tracking-[0.01em] text-transparent caret-ink selection:bg-ink/20 selection:text-transparent placeholder:text-transparent outline-none disabled:cursor-not-allowed"
         />
         <span
           aria-hidden="true"
-          className={`pointer-events-none absolute inset-0 flex items-center justify-center whitespace-nowrap font-hero text-[1em] font-black leading-[0.9] tracking-[0.01em] ${hasName ? 'text-ink' : 'text-muted/45'}`}
+          className={`pointer-events-none absolute inset-0 flex items-center justify-center whitespace-nowrap font-hero text-[1em] font-black uppercase leading-[0.9] tracking-[0.01em] ${hasName ? 'text-ink' : 'text-muted/45'}`}
         >
           {hasName
             ? displayName.map((letter, index) => (

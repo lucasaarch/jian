@@ -2,7 +2,7 @@ import { useCallback } from 'react';
 import { useOverlaySelection } from '../useOverlaySelection';
 import type { WorkspaceAgent, WorkspaceGateway } from '../workspace/useWorkspaceAgents';
 
-export type AgentAction = 'edit' | 'customize' | 'delete';
+export type AgentAction = 'edit' | 'defaults' | 'customize' | 'delete';
 export type RequestAgentAction = (agent: WorkspaceAgent, action: AgentAction) => void;
 
 export function useAgentActions(gateways: readonly WorkspaceGateway[]) {

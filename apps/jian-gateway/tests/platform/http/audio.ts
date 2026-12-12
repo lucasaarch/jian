@@ -30,10 +30,18 @@ export async function expectConversationAudio(
         expect(input).toEqual({ mediaType: 'audio/wav', data: recording.toString('base64') });
         return 'A transcript in the original language.';
       },
-      async speak(tenantId, _accountId, text) {
+      async listVoices() {
+        return [{ id: 'Aoede', label: 'Aoede' }];
+      },
+      async speak(tenantId, selection, text) {
+        expect(selection).toMatchObject({
+          provider: 'google',
+          voiceId: 'Kore',
+          language: 'pt-BR',
+        });
         expect(tenantId).toBe('audioowner');
         expect(text).toBe(speech);
-        return { bytes: recording, mimeType: 'audio/mpeg' };
+        return { bytes: recording, mimeType: 'audio/wav' };
       },
     }),
   );
@@ -44,7 +52,9 @@ export async function expectConversationAudio(
       async complete() {
         throw new Error('This fixture uses streaming.');
       },
-      async *stream({ messages, tools }) {
+      async *stream({ provider, modelId, messages, tools }) {
+        expect(provider).toBe('google');
+        expect(modelId).toBe('fixture-agent-model');
         if (
           messages.at(-1)?.role === 'user' &&
           tools?.some(({ name }) => name === 'generate_speech')
@@ -102,10 +112,83 @@ export async function expectConversationAudio(
       { text: 'A transcript in the original language.' },
     );
 
+    expect(await (await send('/settings/defaults', owner.token)).json()).toMatchObject({
+      speech: null,
+    });
+    const gemini = await send('/providers', owner.token, 'POST', {
+      provider: 'google',
+      mode: 'api',
+      credential: 'synthetic-gemini-key',
+    });
+    expect(gemini.status).toBe(201);
+    const { id: speechAccountId } = (await gemini.json()) as { id: string };
+    const voices = `/media/voices?provider=google&accountId=${speechAccountId}`;
+    expect((await send(voices)).status).toBe(401);
+    expect(await (await send(voices, owner.token)).json()).toEqual([
+      { id: 'Aoede', label: 'Aoede' },
+    ]);
+    const selection = {
+      provider: 'google',
+      accountId: speechAccountId,
+      voiceId: 'Aoede',
+      language: 'pt-BR',
+    };
+    expect(
+      (await send('/settings/defaults', other.token, 'PATCH', { speech: selection })).status,
+    ).toBe(400);
+    expect(
+      (await send('/settings/defaults', owner.token, 'PATCH', { speech: selection })).status,
+    ).toBe(200);
+    expect(await (await send('/settings/defaults', owner.token)).json()).toMatchObject({
+      audioAccountId,
+      speech: selection,
+    });
+
+    const groq = await send('/providers', owner.token, 'POST', {
+      provider: 'groq',
+      mode: 'api',
+      credential: 'synthetic-groq-key',
+    });
+    expect(groq.status).toBe(201);
+    const { id: groqAccountId } = (await groq.json()) as { id: string };
+    const updated = await send('/settings/defaults', owner.token, 'PATCH', {
+      audioAccountId: groqAccountId,
+    });
+    expect(updated.status).toBe(200);
+    expect(await updated.json()).toMatchObject({
+      audioAccountId: groqAccountId,
+      speech: selection,
+    });
+
+    const defaultsPath = `/agents/${id}/defaults`;
+    expect((await send(defaultsPath)).status).toBe(401);
+    expect((await send(defaultsPath, other.token)).status).toBe(404);
+    const initialDefaults = await (await send(defaultsPath, owner.token)).json();
+    expect(initialDefaults).toMatchObject({ overrides: {}, effective: { speech: selection } });
+
+    const override = {
+      audioAccountId: null,
+      conversationModel: {
+        provider: 'google',
+        accountId: speechAccountId,
+        modelId: 'fixture-agent-model',
+      },
+      speech: { ...selection, voiceId: 'Kore' },
+    };
+    const saveDefaults = { values: override, inherit: [] };
+    expect((await send(defaultsPath, other.token, 'PATCH', saveDefaults)).status).toBe(404);
+    const saved = await send(defaultsPath, owner.token, 'PATCH', saveDefaults);
+    expect(saved.status).toBe(200);
+    expect(await saved.json()).toMatchObject({ overrides: override, effective: override });
+    expect(
+      (await send(`/media/transcriptions?agentId=${id}`, owner.token, 'POST', upload)).status,
+    ).toBe(409);
+    expect(
+      (await send(`/media/transcriptions?agentId=${id}`, other.token, 'POST', upload)).status,
+    ).toBe(404);
+
     const path = `/llm/agents/${id}/conversations`;
     const reply = await send(`${path}/stream`, owner.token, 'POST', {
-      provider: 'openai',
-      modelId: 'fixture-chat-model',
       messages: [{ role: 'user', content: 'Reply with a voice note.' }],
     });
     expect(reply.status).toBe(200);
@@ -120,9 +203,18 @@ export async function expectConversationAudio(
     expect((await send(playable)).status).toBe(401);
     expect((await send(playable, other.token)).status).toBe(404);
     const audio = await send(playable, owner.token);
-    expect(audio.headers.get('content-type')).toBe('audio/mpeg');
+    expect(audio.headers.get('content-type')).toBe('audio/wav');
     expect(Buffer.from(await audio.arrayBuffer())).toEqual(recording);
     expect(await (await send(`${path}/${thread}`, owner.token)).text()).toContain(audioId);
+    const reset = await send(defaultsPath, owner.token, 'PATCH', {
+      values: {},
+      inherit: ['speech', 'audioAccountId', 'conversationModel'],
+    });
+    expect(reset.status).toBe(200);
+    expect(await reset.json()).toMatchObject({
+      overrides: {},
+      effective: { audioAccountId: groqAccountId, speech: selection },
+    });
     expect((await send(`${path}/${thread}`, owner.token, 'DELETE')).status).toBe(204);
     expect((await send(playable, owner.token)).status).toBe(404);
   } finally {

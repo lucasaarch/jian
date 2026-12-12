@@ -1,5 +1,14 @@
 import { Menu } from '@base-ui/react/menu';
-import { ArrowDown, ArrowUp, Palette, Pencil, Pin, PinOff, Trash2 } from 'lucide-react';
+import {
+  ArrowDown,
+  ArrowUp,
+  Palette,
+  Pencil,
+  Pin,
+  PinOff,
+  SlidersHorizontal,
+  Trash2,
+} from 'lucide-react';
 import type { ReactNode } from 'react';
 import type { AgentAction } from '../../hooks/agents/useAgentActions';
 import type { AgentOrderAction } from '../../hooks/agents/useAgentOrder';
@@ -7,6 +16,7 @@ import { RowContextMenu, rowMenuItem } from '../ui/RowContextMenu';
 
 const items = [
   { action: 'edit', label: 'Edit...', icon: Pencil },
+  { action: 'defaults', label: 'Agent defaults…', icon: SlidersHorizontal },
   { action: 'customize', label: 'Customize', icon: Palette },
 ] as const;
 

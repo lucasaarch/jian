@@ -21,13 +21,26 @@ import {
   type RuntimeModelLimits,
 } from '../../core/llm/ports.js';
 import type { AudioGateway, AudioInput } from '../../core/media/audio.js';
+import {
+  type SpeechProvider,
+  type SpeechSelection,
+  transcriptionProviders,
+} from '../../core/media/speech-selection.js';
 import type { ChatProviderKind, ProviderKind } from '../../core/providers/provider.js';
 import { DEFAULT_OUTPUT_TOKENS } from '../../core/runtime/context-budget.js';
 import type { JianDatabase } from '../database/postgres-database.js';
 import { gatewaySecrets, providers } from '../database/schema.js';
 import { boundedFetch } from '../http-client/bounded-fetch.js';
 import { generateProviderImage, listImageModels } from '../images/provider-images.js';
-import { speakXai, transcribeXai } from '../media/xai-audio.js';
+import {
+  listDocumentedVoices,
+  listOpenRouterVoices,
+  speakFromCatalog,
+} from '../media/catalog-speech.js';
+import { listGeminiVoices, speakGemini } from '../media/gemini-speech.js';
+import { speakOpenAi } from '../media/openai-speech.js';
+import { transcribeFile, transcribeGemini } from '../media/transcription.js';
+import { listXaiVoices, speakXai, transcribeXai } from '../media/xai-audio.js';
 import type { CipherEnvelope, MasterKeyring } from '../security/master-keyring.js';
 import { createCodexModel, listCodexModels } from './codex-model.js';
 import { ModelMetadata } from './model-metadata.js';
@@ -415,20 +428,52 @@ export class ProviderModelGatewayAdapter implements ProviderModelGateway, AudioG
     return account.credential;
   }
 
-  private async audioCredential(tenantId: string, accountId: string) {
-    const account = await this.connection(tenantId, 'xai', accountId);
+  private async audioCredential(tenantId: string, provider: SpeechProvider, accountId: string) {
+    const account = await this.connection(tenantId, provider, accountId);
     if (account.mode !== 'api') {
-      throw new ProviderAccountSelectionError('Audio requires an xAI API account.');
+      throw new ProviderAccountSelectionError('Audio requires an API account.');
     }
     return account.credential;
   }
 
   async transcribe(tenantId: string, accountId: string, input: AudioInput, signal?: AbortSignal) {
-    return transcribeXai(await this.audioCredential(tenantId, accountId), input, signal);
+    const [account] = await this.db
+      .select({ kind: providers.kind })
+      .from(providers)
+      .where(and(eq(providers.tenantId, tenantId), eq(providers.id, accountId)))
+      .limit(1);
+    const provider = transcriptionProviders.find((kind) => kind === account?.kind);
+    if (!provider)
+      throw new ProviderAccountSelectionError('Choose a supported transcription account.');
+    const credential = await this.audioCredential(tenantId, provider, accountId);
+    const timeout = AbortSignal.timeout(60_000);
+    const requestSignal = signal ? AbortSignal.any([signal, timeout]) : timeout;
+    if (provider === 'xai') return transcribeXai(credential, input, requestSignal);
+    if (provider === 'google') return transcribeGemini(credential, input, requestSignal);
+    return transcribeFile(provider, credential, input, requestSignal);
   }
 
-  async speak(tenantId: string, accountId: string, text: string, signal?: AbortSignal) {
-    return speakXai(await this.audioCredential(tenantId, accountId), text, signal);
+  async listVoices(tenantId: string, provider: SpeechProvider, accountId: string) {
+    const credential = await this.audioCredential(tenantId, provider, accountId);
+    const signal = AbortSignal.timeout(15_000);
+    if (provider === 'google') return listGeminiVoices(credential, signal);
+    if (provider === 'xai') return listXaiVoices(credential, signal);
+    if (provider === 'openrouter') return listOpenRouterVoices(credential, signal);
+    return listDocumentedVoices(provider);
+  }
+
+  async speak(tenantId: string, selection: SpeechSelection, text: string, signal?: AbortSignal) {
+    const { provider, accountId, voiceId } = selection;
+    const credential = await this.audioCredential(tenantId, provider, accountId);
+    const timeout = AbortSignal.timeout(60_000);
+    const requestSignal = signal ? AbortSignal.any([signal, timeout]) : timeout;
+    const language = selection.language ?? 'auto';
+    if (provider === 'google')
+      return speakGemini(credential, text, voiceId, requestSignal, language);
+    if (provider === 'xai') return speakXai(credential, text, voiceId, requestSignal, language);
+    if (provider === 'openai')
+      return speakOpenAi(credential, text, voiceId, language, requestSignal);
+    return speakFromCatalog(credential, selection, text, requestSignal);
   }
 
   async generate({

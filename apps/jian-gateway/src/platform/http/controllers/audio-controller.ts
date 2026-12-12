@@ -1,13 +1,16 @@
 import type { FastifyInstance, FastifyReply } from 'fastify';
 import { z } from 'zod';
+import type { AgentRepository } from '../../../core/agents/ports.js';
 import { ProviderAccountSelectionError } from '../../../core/llm/ports.js';
 import {
+  type AudioGateway,
   AudioNotConfiguredError,
   audioInputTypes,
   type ConversationAudio,
   type GeneratedAudioStore,
   maxAudioBytes,
 } from '../../../core/media/audio.js';
+import { speechProviders } from '../../../core/media/speech-selection.js';
 import type { HttpController } from '../http-controller.js';
 import { errorResponseSchema, httpError, tenantRouteErrorResponses } from '../schemas/common.js';
 
@@ -17,6 +20,8 @@ const audioSchema = { tags: ['Audio'], security: [{ bearerAuth: [] }] };
 export class AudioController implements HttpController {
   constructor(
     private readonly deps: {
+      agentRepository: Pick<AgentRepository, 'find'>;
+      audioGateway: Pick<AudioGateway, 'listVoices'>;
       conversationAudio: ConversationAudio;
       generatedAudioStore: GeneratedAudioStore;
     },
@@ -24,6 +29,37 @@ export class AudioController implements HttpController {
 
   register(app: FastifyInstance): void {
     const routes = app.withTypeProvider<import('@fastify/type-provider-zod').ZodTypeProvider>();
+    routes.get(
+      '/v1/media/voices',
+      {
+        schema: {
+          ...audioSchema,
+          operationId: 'listSpeechVoices',
+          summary: 'List voices available for an active speech provider account',
+          querystring: z.strictObject({ provider: z.enum(speechProviders), accountId: z.uuid() }),
+          response: {
+            200: z.array(
+              z.object({ id: z.string(), label: z.string(), language: z.string().optional() }),
+            ),
+            502: errorResponseSchema,
+            ...tenantRouteErrorResponses,
+          },
+        },
+      },
+      async (request, reply) => {
+        if (!request.tenantId) return reply.code(401).send(httpError.unauthorized);
+        const { provider, accountId } = request.query;
+        try {
+          return await this.deps.audioGateway.listVoices(request.tenantId, provider, accountId);
+        } catch (error) {
+          if (error instanceof ProviderAccountSelectionError) {
+            return reply.code(400).send({ error: error.message });
+          }
+          return reply.code(502).send({ error: 'Could not load voices from this provider.' });
+        }
+      },
+    );
+
     routes.post(
       '/v1/media/transcriptions',
       {
@@ -32,6 +68,7 @@ export class AudioController implements HttpController {
           ...audioSchema,
           operationId: 'transcribeAudio',
           summary: 'Transcribe a voice attachment using the configured audio account',
+          querystring: z.strictObject({ agentId: z.uuid().optional() }),
           body: z.strictObject({
             data: z.base64().min(4).max(maxBase64Length),
             mediaType: z.enum(audioInputTypes),
@@ -39,6 +76,7 @@ export class AudioController implements HttpController {
           response: {
             200: z.object({ text: z.string() }),
             ...tenantRouteErrorResponses,
+            404: errorResponseSchema,
             409: errorResponseSchema,
             502: errorResponseSchema,
           },
@@ -46,6 +84,10 @@ export class AudioController implements HttpController {
       },
       async (request, reply) => {
         if (!request.tenantId) return reply.code(401).send(httpError.unauthorized);
+        const { agentId } = request.query;
+        if (agentId && !(await this.deps.agentRepository.find(request.tenantId, agentId))) {
+          return reply.code(404).send(httpError.notFound);
+        }
         if (Buffer.byteLength(request.body.data, 'base64') > maxAudioBytes) {
           return reply.code(400).send({ error: 'Audio attachments can be up to 10 MB.' });
         }
@@ -57,6 +99,7 @@ export class AudioController implements HttpController {
             request.tenantId,
             request.body,
             abort.signal,
+            agentId,
           );
           return { text };
         } catch (error) {
@@ -86,7 +129,10 @@ export class AudioController implements HttpController {
           params: z.object({ id: z.uuid() }),
           response: {
             200: z.string().meta({
-              content: { 'audio/mpeg': { schema: { type: 'string', format: 'binary' } } },
+              content: {
+                'audio/mpeg': { schema: { type: 'string', format: 'binary' } },
+                'audio/wav': { schema: { type: 'string', format: 'binary' } },
+              },
             }),
             404: errorResponseSchema,
             ...tenantRouteErrorResponses,

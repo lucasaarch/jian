@@ -20,7 +20,7 @@ import {
 } from '../../queries/chat-models';
 import { conversationMessagesQuery, conversationsQuery } from '../../queries/conversations';
 import { gatewayKey } from '../../queries/gateway';
-import { gatewayDefaultsQuery } from '../../queries/gateway-defaults';
+import { agentDefaultsQuery } from '../../queries/gateway-defaults';
 import {
   type ChatModelChoice,
   saveChatModelChoice,
@@ -82,7 +82,10 @@ export function useAgentConversation(
   const key = JSON.stringify([gatewayId, agentId]);
   const savedChoice = useChatModelStore((state) => state.choices[key]);
   const [draftChoice, setDraftChoice] = useState<{ focus: number; choice: ChatModelChoice }>();
-  const defaults = useQuery(gatewayDefaultsQuery(gatewayId));
+  const defaults = useQuery({
+    ...agentDefaultsQuery(gatewayId, agentId),
+    select: (data) => data.effective,
+  });
   const defaultModel = conversationId === null ? defaults.data?.conversationModel : undefined;
   const choice =
     conversationId === null && draftChoice?.focus === composerFocus
@@ -163,7 +166,7 @@ export function useAgentConversation(
         setTranscribing(files.some((file) => needsTranscription(file, acceptsNativeAudio)));
         const content = await attachmentContent(text, files, {
           acceptsNative: acceptsNativeAudio,
-          transcribe: (input) => transcribeAttachment(gatewayId, input, controller.signal),
+          transcribe: (input) => transcribeAttachment(gatewayId, agentId, input, controller.signal),
         });
         controller.signal.throwIfAborted();
         preparation.current = undefined;

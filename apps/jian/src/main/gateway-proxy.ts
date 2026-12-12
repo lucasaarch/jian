@@ -10,7 +10,7 @@ const generatedAudioPath = /^\/v1\/media\/audio\/[0-9a-f-]{36}$/i;
 const gatewayPaths = [
   /^\/health$/,
   /^\/v1\/catalog$/,
-  /^\/v1\/agents(?:\/[^/]+)?$/,
+  /^\/v1\/agents(?:\/[^/]+(?:\/defaults)?)?$/,
   /^\/v1\/providers(?:\/[^/]+(?:\/(?:reconnect|activate))?)?$/,
   /^\/v1\/providers\/openai\/device-login(?:\/[^/]+)?$/,
   /^\/v1\/llm\/(?:models|image-models|usage|chat)$/,
@@ -20,7 +20,7 @@ const gatewayPaths = [
   /^\/v1\/settings\/defaults$/,
   generatedImagePath,
   generatedAudioPath,
-  /^\/v1\/media\/transcriptions$/,
+  /^\/v1\/media\/(?:transcriptions|voices)$/,
   /^\/v1\/web-search(?:\/(?:tavily|brave))?$/,
 ];
 
@@ -161,7 +161,7 @@ function gatewayResponse(
 
 function safeContentType(value: string | null, media?: 'image' | 'audio'): string {
   if (media === 'image' && value && /^image\/(png|jpeg|webp)$/i.test(value)) return value;
-  if (media === 'audio' && value?.toLowerCase() === 'audio/mpeg') return value;
+  if (media === 'audio' && value && /^audio\/(mpeg|wav)$/i.test(value)) return value;
   // A remote response shares the app scheme, so it must never become executable app content.
   return value &&
     /^(application\/(?:json|problem\+json)|text\/(?:event-stream|plain))(?:\s*;|$)/i.test(value)

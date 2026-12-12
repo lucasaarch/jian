@@ -337,6 +337,232 @@ export type GetGatewayCatalogResponses = {
 
 export type GetGatewayCatalogResponse = GetGatewayCatalogResponses[keyof GetGatewayCatalogResponses];
 
+export type GetAgentDefaultsData = {
+    body?: never;
+    path: {
+        agentId: string;
+    };
+    query?: never;
+    url: '/v1/agents/{agentId}/defaults';
+};
+
+export type GetAgentDefaultsErrors = {
+    /**
+     * Default Response
+     */
+    400: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    401: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    404: {
+        error: string;
+    };
+};
+
+export type GetAgentDefaultsError = GetAgentDefaultsErrors[keyof GetAgentDefaultsErrors];
+
+export type GetAgentDefaultsResponses = {
+    /**
+     * Default Response
+     */
+    200: {
+        inherited: {
+            conversationModel: {
+                provider: 'openai' | 'anthropic' | 'google' | 'openrouter' | 'groq' | 'xai' | 'openai-compatible';
+                accountId: string;
+                modelId: string;
+            } | null;
+            webSearchProvider: 'tavily' | 'brave' | null;
+            audioAccountId: string | null;
+            speech: {
+                provider: 'google' | 'groq' | 'openai' | 'openrouter' | 'xai';
+                accountId: string;
+                language?: string;
+                voiceId: string;
+            } | null;
+            imageGenerationModel: {
+                provider: 'openai' | 'google' | 'xai' | 'openrouter' | 'replicate';
+                accountId: string;
+                modelId: string;
+            } | null;
+        };
+        overrides: {
+            conversationModel?: {
+                provider: 'openai' | 'anthropic' | 'google' | 'openrouter' | 'groq' | 'xai' | 'openai-compatible';
+                accountId: string;
+                modelId: string;
+            } | null;
+            webSearchProvider?: 'tavily' | 'brave' | null;
+            audioAccountId?: string | null;
+            speech?: {
+                provider: 'google' | 'groq' | 'openai' | 'openrouter' | 'xai';
+                accountId: string;
+                language?: string;
+                voiceId: string;
+            } | null;
+            imageGenerationModel?: {
+                provider: 'openai' | 'google' | 'xai' | 'openrouter' | 'replicate';
+                accountId: string;
+                modelId: string;
+            } | null;
+        };
+        effective: {
+            conversationModel: {
+                provider: 'openai' | 'anthropic' | 'google' | 'openrouter' | 'groq' | 'xai' | 'openai-compatible';
+                accountId: string;
+                modelId: string;
+            } | null;
+            webSearchProvider: 'tavily' | 'brave' | null;
+            audioAccountId: string | null;
+            speech: {
+                provider: 'google' | 'groq' | 'openai' | 'openrouter' | 'xai';
+                accountId: string;
+                language?: string;
+                voiceId: string;
+            } | null;
+            imageGenerationModel: {
+                provider: 'openai' | 'google' | 'xai' | 'openrouter' | 'replicate';
+                accountId: string;
+                modelId: string;
+            } | null;
+        };
+    };
+};
+
+export type GetAgentDefaultsResponse = GetAgentDefaultsResponses[keyof GetAgentDefaultsResponses];
+
+export type SaveAgentDefaultsData = {
+    body: {
+        values: {
+            conversationModel?: {
+                provider: 'openai' | 'anthropic' | 'google' | 'openrouter' | 'groq' | 'xai' | 'openai-compatible';
+                accountId: string;
+                modelId: string;
+            } | null;
+            webSearchProvider?: 'tavily' | 'brave' | null;
+            audioAccountId?: string | null;
+            speech?: {
+                provider: 'google' | 'groq' | 'openai' | 'openrouter' | 'xai';
+                accountId: string;
+                language?: string;
+                voiceId: string;
+            } | null;
+            imageGenerationModel?: {
+                provider: 'openai' | 'google' | 'xai' | 'openrouter' | 'replicate';
+                accountId: string;
+                modelId: string;
+            } | null;
+        };
+        inherit: Array<'conversationModel' | 'webSearchProvider' | 'audioAccountId' | 'speech' | 'imageGenerationModel'>;
+    };
+    path: {
+        agentId: string;
+    };
+    query?: never;
+    url: '/v1/agents/{agentId}/defaults';
+};
+
+export type SaveAgentDefaultsErrors = {
+    /**
+     * Default Response
+     */
+    400: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    401: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    404: {
+        error: string;
+    };
+};
+
+export type SaveAgentDefaultsError = SaveAgentDefaultsErrors[keyof SaveAgentDefaultsErrors];
+
+export type SaveAgentDefaultsResponses = {
+    /**
+     * Default Response
+     */
+    200: {
+        inherited: {
+            conversationModel: {
+                provider: 'openai' | 'anthropic' | 'google' | 'openrouter' | 'groq' | 'xai' | 'openai-compatible';
+                accountId: string;
+                modelId: string;
+            } | null;
+            webSearchProvider: 'tavily' | 'brave' | null;
+            audioAccountId: string | null;
+            speech: {
+                provider: 'google' | 'groq' | 'openai' | 'openrouter' | 'xai';
+                accountId: string;
+                language?: string;
+                voiceId: string;
+            } | null;
+            imageGenerationModel: {
+                provider: 'openai' | 'google' | 'xai' | 'openrouter' | 'replicate';
+                accountId: string;
+                modelId: string;
+            } | null;
+        };
+        overrides: {
+            conversationModel?: {
+                provider: 'openai' | 'anthropic' | 'google' | 'openrouter' | 'groq' | 'xai' | 'openai-compatible';
+                accountId: string;
+                modelId: string;
+            } | null;
+            webSearchProvider?: 'tavily' | 'brave' | null;
+            audioAccountId?: string | null;
+            speech?: {
+                provider: 'google' | 'groq' | 'openai' | 'openrouter' | 'xai';
+                accountId: string;
+                language?: string;
+                voiceId: string;
+            } | null;
+            imageGenerationModel?: {
+                provider: 'openai' | 'google' | 'xai' | 'openrouter' | 'replicate';
+                accountId: string;
+                modelId: string;
+            } | null;
+        };
+        effective: {
+            conversationModel: {
+                provider: 'openai' | 'anthropic' | 'google' | 'openrouter' | 'groq' | 'xai' | 'openai-compatible';
+                accountId: string;
+                modelId: string;
+            } | null;
+            webSearchProvider: 'tavily' | 'brave' | null;
+            audioAccountId: string | null;
+            speech: {
+                provider: 'google' | 'groq' | 'openai' | 'openrouter' | 'xai';
+                accountId: string;
+                language?: string;
+                voiceId: string;
+            } | null;
+            imageGenerationModel: {
+                provider: 'openai' | 'google' | 'xai' | 'openrouter' | 'replicate';
+                accountId: string;
+                modelId: string;
+            } | null;
+        };
+    };
+};
+
+export type SaveAgentDefaultsResponse = SaveAgentDefaultsResponses[keyof SaveAgentDefaultsResponses];
+
 export type GetGatewayDefaultsData = {
     body?: never;
     path?: never;
@@ -373,6 +599,12 @@ export type GetGatewayDefaultsResponses = {
         } | null;
         webSearchProvider: 'tavily' | 'brave' | null;
         audioAccountId: string | null;
+        speech: {
+            provider: 'google' | 'groq' | 'openai' | 'openrouter' | 'xai';
+            accountId: string;
+            language?: string;
+            voiceId: string;
+        } | null;
         imageGenerationModel: {
             provider: 'openai' | 'google' | 'xai' | 'openrouter' | 'replicate';
             accountId: string;
@@ -392,6 +624,12 @@ export type UpdateGatewayDefaultsData = {
         } | null;
         webSearchProvider?: 'tavily' | 'brave' | null;
         audioAccountId?: string | null;
+        speech?: {
+            provider: 'google' | 'groq' | 'openai' | 'openrouter' | 'xai';
+            accountId: string;
+            language?: string;
+            voiceId: string;
+        } | null;
         imageGenerationModel?: {
             provider: 'openai' | 'google' | 'xai' | 'openrouter' | 'replicate';
             accountId: string;
@@ -432,6 +670,12 @@ export type UpdateGatewayDefaultsResponses = {
         } | null;
         webSearchProvider: 'tavily' | 'brave' | null;
         audioAccountId: string | null;
+        speech: {
+            provider: 'google' | 'groq' | 'openai' | 'openrouter' | 'xai';
+            accountId: string;
+            language?: string;
+            voiceId: string;
+        } | null;
         imageGenerationModel: {
             provider: 'openai' | 'google' | 'xai' | 'openrouter' | 'replicate';
             accountId: string;
@@ -2012,13 +2256,61 @@ export type GetGeneratedImageResponses = {
 
 export type GetGeneratedImageResponse = GetGeneratedImageResponses[keyof GetGeneratedImageResponses];
 
+export type ListSpeechVoicesData = {
+    body?: never;
+    path?: never;
+    query: {
+        provider: 'google' | 'groq' | 'openai' | 'openrouter' | 'xai';
+        accountId: string;
+    };
+    url: '/v1/media/voices';
+};
+
+export type ListSpeechVoicesErrors = {
+    /**
+     * Default Response
+     */
+    400: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    401: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    502: {
+        error: string;
+    };
+};
+
+export type ListSpeechVoicesError = ListSpeechVoicesErrors[keyof ListSpeechVoicesErrors];
+
+export type ListSpeechVoicesResponses = {
+    /**
+     * Default Response
+     */
+    200: Array<{
+        id: string;
+        label: string;
+        language?: string;
+    }>;
+};
+
+export type ListSpeechVoicesResponse = ListSpeechVoicesResponses[keyof ListSpeechVoicesResponses];
+
 export type TranscribeAudioData = {
     body: {
         data: string;
         mediaType: 'audio/mpeg' | 'audio/wav' | 'audio/mp4' | 'audio/ogg' | 'audio/webm' | 'audio/flac' | 'audio/aac' | 'audio/opus';
     };
     path?: never;
-    query?: never;
+    query?: {
+        agentId?: string;
+    };
     url: '/v1/media/transcriptions';
 };
 
@@ -2033,6 +2325,12 @@ export type TranscribeAudioErrors = {
      * Default Response
      */
     401: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    404: {
         error: string;
     };
     /**

@@ -36,6 +36,7 @@ export function Overlay({
   size = 'settings',
   animation = 'standard',
   bodyScrollable = true,
+  veilActions = false,
   children,
 }: {
   open: boolean;
@@ -48,6 +49,7 @@ export function Overlay({
   size?: OverlaySize;
   /** Content owns its scroll area instead of scrolling the whole dialog body. */
   bodyScrollable?: boolean;
+  veilActions?: boolean;
   children: ReactNode;
 }) {
   const [slot, setSlot] = useState<HTMLDivElement | null>(null);
@@ -84,6 +86,12 @@ export function Overlay({
               </div>
             )}
           </ActionsSlot.Provider>
+          {veilActions && size !== 'settings' && size !== 'palette' ? (
+            <div
+              aria-hidden="true"
+              className="pointer-events-none absolute inset-x-0 bottom-0 z-10 h-24 bg-linear-to-t from-floating via-floating/95 via-60% to-floating/0"
+            />
+          ) : null}
           {size !== 'settings' && size !== 'palette' ? (
             <div
               ref={setSlot}

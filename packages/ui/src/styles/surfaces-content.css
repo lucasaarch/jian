@@ -117,41 +117,8 @@
   .viewer-next {
     @apply right-4;
   }
-  /* A voice note: the round button, the waveform that fills in as it plays, time and speed. */
   .audio-player {
-    @apply glass flex w-80 max-w-full items-center gap-3 rounded-full px-3 py-2;
-  }
-  .audio-toggle {
-    @apply grid h-9 w-9 shrink-0 place-items-center rounded-full bg-accent text-on-accent;
-  }
-  .audio-track {
-    --audio-progress: 0;
-    @apply relative h-8 min-w-0 flex-1;
-  }
-  .audio-bars {
-    @apply flex h-full items-center gap-[2px];
-  }
-  .audio-bars span {
-    @apply min-h-[3px] flex-1 rounded-full bg-muted/35;
-  }
-  /* Uncovered to the playhead each frame, so the fill sweeps through a bar instead of
-     flipping whole bars four times a second. */
-  .audio-bars.played {
-    @apply pointer-events-none absolute inset-0;
-    clip-path: inset(0 calc((1 - var(--audio-progress)) * 100%) 0 0);
-  }
-  .audio-bars.played span {
-    @apply bg-accent;
-  }
-  /* The range drives seeking and the keyboard; the bars under it are what shows. */
-  .audio-track input[type="range"] {
-    @apply absolute inset-0 h-full w-full cursor-pointer opacity-0;
-  }
-  .audio-time {
-    @apply w-9 shrink-0 text-right font-mono text-[11px] tabular-nums text-muted;
-  }
-  .audio-speed {
-    @apply h-6 shrink-0 rounded-full bg-glass-press px-2 text-[11px] font-semibold text-muted hover:text-ink;
+    @apply glass w-80 rounded-full px-3 py-2;
   }
 
   /* A chat as AI chats lay it out: what the reader asked in a card across the column, the

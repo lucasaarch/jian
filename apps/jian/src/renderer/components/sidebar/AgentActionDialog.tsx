@@ -5,6 +5,7 @@ import { botOf, encodeBot } from '../../lib/bot/descriptor';
 import { deleteAgentMutation, updateAgentMutation } from '../../queries/agents';
 import { BotStudio } from '../avatar/studio/BotStudio';
 import { DeleteConfirmationDialog } from '../ui/DeleteConfirmationDialog';
+import { AgentDefaultsDialog } from './AgentDefaultsDialog';
 import { EditAgentDialog } from './EditAgentDialog';
 
 export interface AgentDialogProps {
@@ -68,6 +69,8 @@ export function AgentActionDialog({
   switch (action) {
     case 'edit':
       return <EditAgentDialog {...props} />;
+    case 'defaults':
+      return <AgentDefaultsDialog {...props} />;
     case 'customize':
       return <CustomizeAgentDialog {...props} />;
     case 'delete':

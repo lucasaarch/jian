@@ -1,6 +1,7 @@
 import {
   BookOpen,
   type LucideIcon,
+  Palette,
   Server,
   Settings2,
   SlidersHorizontal,
@@ -24,8 +25,13 @@ export const settingsGroups: { title: string; links: WorkspaceLink<SettingsSecti
         section: 'general',
         label: 'General',
         icon: Settings2,
-        keywords:
-          'appearance theme light dark wallpaper background startup open at login restore last conversation notifications updates version',
+        keywords: 'startup open at login restore last conversation notifications updates version',
+      },
+      {
+        section: 'appearance',
+        label: 'Appearance',
+        icon: Palette,
+        keywords: 'theme light dark system wallpaper background',
       },
     ],
   },

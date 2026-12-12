@@ -5,6 +5,7 @@ import { AgentPage } from '../chat/AgentPage';
 import { LocalImportPage } from '../imports/LocalImportPage';
 import { MachinesSettings } from '../machines/MachinesSettings';
 import { ProvidersSettings } from '../providers/ProvidersSettings';
+import { AppearanceSettings } from '../settings/AppearanceSettings';
 import { DefaultsSettings } from '../settings/DefaultsSettings';
 import { GeneralSettings } from '../settings/GeneralSettings';
 import { Button } from '../ui/Button';
@@ -58,6 +59,7 @@ export function WorkspaceContent({
       );
     }
     case 'settings': {
+      if (place.section === 'appearance') return <AppearanceSettings />;
       const gateways = model.agentList.gateways;
       if (place.section === 'machines') return <MachinesSettings gateways={gateways} />;
       if (place.section === 'defaults' || place.section === 'providers') {

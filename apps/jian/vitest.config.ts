@@ -17,7 +17,10 @@ export default defineConfig({
   test: {
     browser: {
       enabled: true,
-      provider: playwright(),
+      // Storybook dispatches synthetic clicks that do not grant Chromium media activation.
+      provider: playwright({
+        launchOptions: { args: ['--autoplay-policy=no-user-gesture-required'] },
+      }),
       headless: true,
       instances: [{ browser: 'chromium' }],
     },

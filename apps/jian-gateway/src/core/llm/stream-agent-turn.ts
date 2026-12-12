@@ -145,13 +145,16 @@ export class StreamAgentTurn {
     }
     if (provider !== undefined || modelId !== undefined || accountId !== undefined) {
       throw new InvalidChatRequestError(
-        'Specify both a provider and a model, or use the gateway default.',
+        'Specify both a provider and a model, or use the agent’s effective default.',
       );
     }
     if (conversationId) {
       throw new InvalidChatRequestError('Specify a model when continuing a conversation.');
     }
-    return { ...request, ...(await this.gatewayDefaults.conversationModel(tenantId)) };
+    return {
+      ...request,
+      ...(await this.gatewayDefaults.conversationModel(tenantId, request.agentId)),
+    };
   }
 
   private async *run({

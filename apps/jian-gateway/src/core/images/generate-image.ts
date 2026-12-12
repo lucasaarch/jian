@@ -35,7 +35,7 @@ const spec: RuntimeTool['spec'] = {
   name: 'generate_image',
   description:
     'Generate and display one image in the conversation when the user requests an image. ' +
-    'This uses the image model and API account selected in Settings → Defaults. ' +
+    'This uses the image model and API account configured in Agent defaults or Settings → Defaults. ' +
     'Describe the desired scene in the prompt and omit secrets and unrelated conversation details. ' +
     'Jian displays the result automatically.',
   inputSchema: {
@@ -57,7 +57,10 @@ export class GenerateImage {
   ) {}
 
   async forTurn(scope: ImageTurnScope, signal?: AbortSignal): Promise<RuntimeTool | undefined> {
-    const selection = await this.dependencies.gatewayDefaults.imageGenerationModel(scope.tenantId);
+    const selection = await this.dependencies.gatewayDefaults.imageGenerationModel(
+      scope.tenantId,
+      scope.agentId,
+    );
     if (!selection) return undefined;
 
     return {

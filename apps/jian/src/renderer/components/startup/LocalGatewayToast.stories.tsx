@@ -93,6 +93,8 @@ export const RestartsWithoutLeavingChat: StoryObj<typeof meta> = {
       }
       if (path.endsWith('/llm/models'))
         return Promise.resolve(Response.json([{ id: 'fixture', displayName: 'Fixture model' }]));
+      if (/\/agents\/[^/]+\/defaults$/.test(path))
+        return Promise.resolve(Response.json({ effective: {}, overrides: {}, inherited: {} }));
       if (path.endsWith('/settings/defaults')) return Promise.resolve(Response.json({}));
       if (path.endsWith('/conversations')) return Promise.resolve(Response.json([]));
       if (path.endsWith('/conversations/saved-thread')) {

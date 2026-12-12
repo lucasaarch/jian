@@ -1,5 +1,5 @@
 import { Combobox } from '@base-ui/react/combobox';
-import { Check, ChevronDown, Search } from 'lucide-react';
+import { Check, ChevronDown, LoaderCircle, Search } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { matchesQuery } from '../../lib/search';
 import { fieldClassName } from './fieldStyle';
@@ -27,6 +27,7 @@ export function Select({
   look = 'pill',
   side = 'bottom',
   disabled,
+  loading = false,
   ...selection
 }: Selection & {
   id?: string;
@@ -38,6 +39,7 @@ export function Select({
   look?: 'pill' | 'field';
   side?: 'top' | 'bottom';
   disabled?: boolean;
+  loading?: boolean;
 }) {
   const current = selection.multiple
     ? options.filter(({ value }) => selection.value.includes(value))
@@ -50,7 +52,7 @@ export function Select({
       items={options}
       multiple={selection.multiple ?? false}
       value={current}
-      disabled={disabled}
+      disabled={disabled || loading}
       onValueChange={(next) => {
         if (selection.multiple && Array.isArray(next)) {
           selection.onChange(next.map(({ value }) => value));
@@ -70,15 +72,24 @@ export function Select({
     >
       <Combobox.Trigger
         id={id}
-        aria-label={`${label}: ${summary}`}
+        aria-label={loading ? `${label}: Loading` : `${label}: ${summary}`}
+        aria-busy={loading || undefined}
         className={
           look === 'field'
             ? `flex h-9 min-w-0 items-center gap-2 text-left data-popup-open:bg-glass-hover ${fieldClassName}`
             : `${popupTrigger} max-w-64`
         }
       >
-        {selected.length === 1 ? selected[0]?.icon : null}
-        <span className="min-w-0 flex-1 truncate">{summary}</span>
+        {loading ? (
+          <span className="flex min-w-0 flex-1 items-center text-muted">
+            <LoaderCircle size={16} aria-hidden="true" className="motion-safe:animate-spin" />
+          </span>
+        ) : (
+          <>
+            {selected.length === 1 ? selected[0]?.icon : null}
+            <span className="min-w-0 flex-1 truncate">{summary}</span>
+          </>
+        )}
         <ChevronDown size={14} className="shrink-0 text-muted" aria-hidden="true" />
       </Combobox.Trigger>
       <Combobox.Portal>
