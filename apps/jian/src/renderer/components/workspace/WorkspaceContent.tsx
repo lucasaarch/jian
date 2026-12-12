@@ -4,10 +4,13 @@ import type { WorkspaceShellModel } from '../../hooks/workspace/useWorkspaceShel
 import { AgentPage } from '../chat/AgentPage';
 import { LocalImportPage } from '../imports/LocalImportPage';
 import { MachinesSettings } from '../machines/MachinesSettings';
+import { MemoriesPage } from '../memories/MemoriesPage';
 import { ProvidersSettings } from '../providers/ProvidersSettings';
+import { AgentDefaultsPage } from '../settings/AgentDefaultsPage';
 import { AppearanceSettings } from '../settings/AppearanceSettings';
 import { DefaultsSettings } from '../settings/DefaultsSettings';
 import { GeneralSettings } from '../settings/GeneralSettings';
+import { ToolbarItem } from '../shell/slots';
 import { Button } from '../ui/Button';
 import { EmptyState } from '../ui/EmptyState';
 import { Page } from '../ui/Page';
@@ -36,6 +39,45 @@ export function WorkspaceContent({
   } = model;
 
   switch (place.kind) {
+    case 'agent-page': {
+      const title = place.section === 'defaults' ? 'Agent defaults' : 'Memories';
+      if (selected) {
+        return (
+          <>
+            <ToolbarItem placement="start">
+              <nav aria-label="Breadcrumb" className="flex min-w-0 items-center gap-2 text-sm">
+                <button
+                  type="button"
+                  onClick={() => model.agentList.onSelect(selected)}
+                  className="min-w-0 truncate rounded-control text-muted transition-colors hover:text-ink focus-visible:outline-2 focus-visible:outline-accent"
+                  title={selected.name}
+                >
+                  {selected.name}
+                </button>
+                <span aria-hidden="true" className="shrink-0 text-muted">
+                  /
+                </span>
+                <span aria-current="page" className="shrink-0 text-ink">
+                  {title}
+                </span>
+              </nav>
+            </ToolbarItem>
+            {place.section === 'defaults' ? (
+              <AgentDefaultsPage agent={selected} />
+            ) : (
+              <MemoriesPage agent={selected} />
+            )}
+          </>
+        );
+      }
+      return (
+        <Page title={title}>
+          <p role="status" className="text-sm text-muted">
+            {agentsPending ? 'Loading agent…' : 'This agent is unavailable.'}
+          </p>
+        </Page>
+      );
+    }
     case 'artifacts':
       return <Page title={pageTitle.artifacts} />;
     case 'customize': {

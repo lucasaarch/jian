@@ -378,6 +378,9 @@ function fixtureWave() {
   view.setUint16(34, 16, true);
   tag(36, 'data');
   view.setUint32(40, samples * 2, true);
+  for (let sample = samples / 2; sample < samples; sample++) {
+    view.setInt16(44 + sample * 2, sample % 2 === 0 ? 4000 : -4000, true);
+  }
   return bytes;
 }
 
@@ -389,6 +392,7 @@ export const VoiceReply: StoryObj<typeof meta> = {
       if (url.endsWith(`/v1/media/audio/${generatedId}`)) {
         return new Response(fixtureWave(), { headers: { 'content-type': 'audio/wav' } });
       }
+      if (url.startsWith('blob:')) throw new TypeError('Blob fetch blocked by connect-src');
       return fetch(input, init);
     };
     return () => {
@@ -438,6 +442,16 @@ export const VoiceReply: StoryObj<typeof meta> = {
     const player = await transcript.findByRole('button', { name: 'Play voice reply' });
     const seek = await transcript.findByRole('slider', { name: 'Position in voice reply' });
     await waitFor(() => expect(seek).toHaveAttribute('max', '4'));
+    await waitFor(() => {
+      expect(log.querySelector('.audio-bars.rest span:first-child')).toHaveAttribute(
+        'style',
+        'height: 8%;',
+      );
+      expect(log.querySelector('.audio-bars.rest span:last-child')).toHaveAttribute(
+        'style',
+        'height: 100%;',
+      );
+    });
     await expect(transcript.getByText('0:00 / 0:04')).toBeVisible();
     const audio = log.querySelector('audio');
     if (!audio) throw new Error('Expected a media element.');

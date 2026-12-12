@@ -925,6 +925,13 @@
       "when": 1797000000002,
       "tag": "0131_gateway-run-notices",
       "breakpoints": true
+    },
+    {
+      "idx": 132,
+      "version": "7",
+      "when": 1797044265800,
+      "tag": "0132_memory-version-and-events",
+      "breakpoints": true
     }
   ]
 }

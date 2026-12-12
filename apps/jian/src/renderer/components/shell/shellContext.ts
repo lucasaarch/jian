@@ -23,7 +23,11 @@ export interface ShellValue {
   rail: HTMLElement | null;
   columns: Record<ColumnName, ColumnSlots>;
   /** A view declared a column's content. Returns what takes it back. */
-  declare: (column: 'sidebar' | 'inspector' | 'rail', veil?: boolean) => () => void;
+  declare: (
+    column: 'sidebar' | 'inspector' | 'rail',
+    veil?: boolean,
+    onClose?: () => void,
+  ) => () => void;
   sidebar: { declared: boolean; shown: boolean; toggle: () => void };
   inspector: { declared: boolean; shown: boolean; veil: boolean; toggle: () => void };
   compact: boolean;

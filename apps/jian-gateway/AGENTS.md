@@ -48,6 +48,7 @@ src/
     graceful-shutdown.ts          # process signal coordination
     ports/index.ts                # gateway-wide lifecycle ports only
     runtime/                      # agent runtime use cases and domain
+    skills/                       # built-in agent skills, one TypeScript file per skill
     llm/                          # model selection/use cases and domain
     plugins/                      # plugin catalog/use cases and domain
     channels/                     # channel use cases and domain
@@ -83,6 +84,9 @@ Placement examples:
 - Drizzle tables, migration execution, PostgreSQL pool, and embedded Postgres lifecycle →
   `platform/database/`.
 - Node performance hooks and process-level measurements → `platform/observability/`.
+
+Define built-in agent skills in `src/core/skills/<skill-name>.ts` and register them in the
+built-in catalog there. Only offer a skill on runs with the tools it describes.
 
 ## Dependency injection and lifetimes
 

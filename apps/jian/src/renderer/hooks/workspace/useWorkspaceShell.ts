@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { workspacePlaceKey } from '../../lib/workspace/places';
+import { type AgentSection, workspacePlaceKey } from '../../lib/workspace/places';
 import type { ConversationIdentity } from '../../stores/conversationReadStore';
 import { useWorkspaceStore } from '../../stores/workspaceStore';
 import { useConversationReadState } from './useConversationReadState';
@@ -12,7 +12,9 @@ export function useWorkspaceShell(active: boolean) {
   const navigation = useWorkspaceNavigation();
   const { place, go } = navigation;
   const lastAgent = useWorkspaceStore((state) => state.lastAgent);
-  const preferred = place.kind === 'agent' ? place : place.kind === 'agents' ? lastAgent : null;
+  const agentPage = place.kind === 'agent-page';
+  const preferred =
+    place.kind === 'agent' || agentPage ? place : place.kind === 'agents' ? lastAgent : null;
   const rememberedThread = useWorkspaceStore((state) =>
     preferred && state.restoreLastConversation
       ? state.preferences[preferred.gatewayId]?.[preferred.agentId]?.lastConversationId
@@ -35,9 +37,10 @@ export function useWorkspaceShell(active: boolean) {
     (!restoring && (place.kind === 'agent' || place.kind === 'agents')
       ? gateways.find(({ agents }) => agents.length)?.agents[0]
       : undefined);
-  const conversationId = preferredAgent
-    ? ((place.kind === 'agent' ? place.conversationId : rememberedThread) ?? null)
-    : null;
+  const conversationId =
+    preferredAgent && !agentPage
+      ? ((place.kind === 'agent' ? place.conversationId : rememberedThread) ?? null)
+      : null;
   // A temporarily unavailable gateway must not lose the last place to a local fallback.
   const keepLastAgent =
     !preferredAgent && Boolean(preferredGateway?.status === 'offline' || preferredGateway?.retry);
@@ -45,7 +48,7 @@ export function useWorkspaceShell(active: boolean) {
   const agentId = selected?.id;
   const carriedFromNewChat = useRef<ConversationIdentity>(undefined);
   useConversationReadState(
-    active ? gatewayId : undefined,
+    active && !agentPage ? gatewayId : undefined,
     agentId,
     conversationId,
     carriedFromNewChat,
@@ -54,17 +57,23 @@ export function useWorkspaceShell(active: boolean) {
   useEffect(() => {
     if (!active) return;
     const workspace = useWorkspaceStore.getState();
-    if (gatewayId && agentId && !keepLastAgent)
+    if (agentPage) workspace.selectAgent(null);
+    else if (gatewayId && agentId && !keepLastAgent)
       workspace.selectConversation({ gatewayId, agentId, conversationId });
     else if (gatewayId && agentId) workspace.selectAgent({ gatewayId, agentId });
     else workspace.selectAgent(null);
-  }, [active, gatewayId, agentId, conversationId, keepLastAgent]);
+  }, [active, gatewayId, agentId, conversationId, keepLastAgent, agentPage]);
 
   const openAgent = useCallback(
     (gateway: string, agent: string, conversation?: string) => {
       carriedFromNewChat.current = undefined;
       go({ kind: 'agent', gatewayId: gateway, agentId: agent, conversationId: conversation });
     },
+    [go],
+  );
+  const onOpenPage = useCallback(
+    (agent: WorkspaceAgent, section: AgentSection) =>
+      go({ kind: 'agent-page', gatewayId: agent.gatewayId, agentId: agent.id, section }),
     [go],
   );
   const onSelect = useCallback(
@@ -110,14 +119,15 @@ export function useWorkspaceShell(active: boolean) {
   }, [active, openAgent]);
 
   // Resolve the initial Agents route to the actual agent, so choosing it again keeps the same page.
-  const resolvedPlace = selected
-    ? {
-        kind: 'agent' as const,
-        gatewayId: selected.gatewayId,
-        agentId: selected.id,
-        conversationId: conversationId ?? undefined,
-      }
-    : place;
+  const resolvedPlace =
+    !agentPage && selected
+      ? {
+          kind: 'agent' as const,
+          gatewayId: selected.gatewayId,
+          agentId: selected.id,
+          conversationId: conversationId ?? undefined,
+        }
+      : place;
   const placeKey = workspacePlaceKey(resolvedPlace);
   const [page, setPage] = useState({ place, placeKey, version: 0 });
   let view = page.version;
@@ -144,6 +154,7 @@ export function useWorkspaceShell(active: boolean) {
       selected,
       conversationId,
       onOpenThread: openAgent,
+      onOpenPage,
       onSelect,
       onNewChat,
     },

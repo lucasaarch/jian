@@ -74,10 +74,13 @@ function words(text: string) {
   );
 }
 
-function rank(entries: readonly CatalogEntry[], query: string) {
+export function findCatalogEntries(
+  entries: readonly CatalogEntry[],
+  query: string,
+  limit = MAX_MATCHES,
+) {
   const wanted = [...new Set(words(query))];
-  if (wanted.length === 0 || wanted.every((term) => term === 'all'))
-    return entries.slice(0, MAX_MATCHES);
+  if (wanted.length === 0 || wanted.every((term) => term === 'all')) return entries.slice(0, limit);
   return entries
     .map((entry) => {
       const identifiers = words(entry.id);
@@ -98,7 +101,7 @@ function rank(entries: readonly CatalogEntry[], query: string) {
     })
     .filter(({ score }) => score > 0)
     .sort((a, b) => b.score - a.score || a.entry.id.localeCompare(b.entry.id))
-    .slice(0, MAX_MATCHES)
+    .slice(0, limit)
     .map(({ entry }) => entry);
 }
 
@@ -122,7 +125,7 @@ export async function executeCatalogTool(
     const query = typeof input?.query === 'string' ? input.query.trim() : '';
     if (!query || query.length > 160)
       return { output: { error: 'Provide a short search query.' }, isError: true };
-    return { output: { matches: rank(await session.list(), query) } };
+    return { output: { matches: findCatalogEntries(await session.list(), query) } };
   }
   if (call.toolName === invokeName) {
     const id = mcpToolId(call);

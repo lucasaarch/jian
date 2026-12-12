@@ -20,8 +20,10 @@ export interface ActivitySource {
 }
 
 function toolName(name: string, input: unknown): string {
-  const id = name === 'call_mcp_tool' ? record(input)?.id : undefined;
-  return (typeof id === 'string' ? id.split(':').at(-1) : name.split('__').at(-1)) || name;
+  const id = record(input)?.id;
+  if (name === 'call_memory_tool' && typeof id === 'string' && id.startsWith('memory.')) return id;
+  if (name !== 'call_mcp_tool') return name.split('__').at(-1) || name;
+  return (typeof id === 'string' ? id.split(':').at(-1) : undefined) || name;
 }
 
 function mediaId(value: unknown) {
@@ -117,6 +119,22 @@ export function toolCaption(name: string): { active: string; complete: string } 
       return { active: 'Finding tools', complete: 'Looked up tools' };
     case 'run_mcp_program':
       return { active: 'Working with tools', complete: 'Ran a tool program' };
+    case 'search_memory_tools':
+      return { active: 'Finding memory tools', complete: 'Found memory tools' };
+    case 'call_memory_tool':
+    case 'run_memory_program':
+      return { active: 'Working with memories', complete: 'Used memory tools' };
+    case 'memory.read_memories':
+    case 'memory.get_memory':
+      return { active: 'Reading memories', complete: 'Read memories' };
+    case 'memory.remember':
+      return { active: 'Saving a memory', complete: 'Saved a memory' };
+    case 'memory.forget_memory':
+      return { active: 'Deleting a memory', complete: 'Deleted a memory' };
+    case 'memory.link_memories':
+      return { active: 'Linking memories', complete: 'Linked memories' };
+    case 'memory.unlink_memories':
+      return { active: 'Removing a memory link', complete: 'Removed a memory link' };
     case 'load_skill':
       return { active: 'Loading a skill', complete: 'Loaded a skill' };
     case 'search_skills':

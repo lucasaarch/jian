@@ -1,5 +1,6 @@
 export type SettingsSection = 'general' | 'appearance' | 'defaults' | 'providers' | 'machines';
 export type CustomizeSection = 'plugins' | 'skills';
+export type AgentSection = 'defaults' | 'memories';
 
 export type WorkspacePlace =
   | { kind: 'agents' }
@@ -9,6 +10,7 @@ export type WorkspacePlace =
       agentId: string;
       conversationId?: string;
     }
+  | { kind: 'agent-page'; gatewayId: string; agentId: string; section: AgentSection }
   | { kind: 'artifacts' }
   | { kind: 'customize'; section: CustomizeSection; importing?: true }
   | { kind: 'settings'; section: SettingsSection };
@@ -17,6 +19,8 @@ export function workspacePlaceKey(place: WorkspacePlace) {
   switch (place.kind) {
     case 'agent':
       return [place.kind, place.gatewayId, place.agentId, place.conversationId ?? ''].join(':');
+    case 'agent-page':
+      return JSON.stringify([place.kind, place.gatewayId, place.agentId, place.section]);
     case 'customize':
       return `${place.kind}:${place.section}${place.importing ? ':import' : ''}`;
     case 'settings':

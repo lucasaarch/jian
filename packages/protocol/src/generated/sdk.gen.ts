@@ -2,7 +2,7 @@
 
 import type { Client, ClientMeta, Options as Options2, RequestResult, ServerSentEventsResult, TDataShape } from './client';
 import { client } from './client.gen';
-import type { ActivateProviderData, ActivateProviderErrors, ActivateProviderResponses, ApplyLocalImportData, ApplyLocalImportErrors, ApplyLocalImportResponses, CheckGatewayHealthData, CheckGatewayHealthResponses, CompleteAgentChatData, CompleteAgentChatErrors, CompleteAgentChatResponses, CompleteChatData, CompleteChatErrors, CompleteChatResponses, ConnectLocalMcpServerData, ConnectLocalMcpServerErrors, ConnectLocalMcpServerResponses, ConnectProviderData, ConnectProviderErrors, ConnectProviderResponses, ConnectWebSearchData, ConnectWebSearchErrors, ConnectWebSearchResponses, CreateAgentData, CreateAgentErrors, CreateAgentResponses, DeleteAgentData, DeleteAgentErrors, DeleteAgentResponses, DeleteConversationData, DeleteConversationErrors, DeleteConversationResponses, DisconnectWebSearchData, DisconnectWebSearchErrors, DisconnectWebSearchResponses, FollowGatewayEventsData, FollowGatewayEventsErrors, FollowGatewayEventsResponse, FollowGatewayEventsResponses, GetAgentData, GetAgentDefaultsData, GetAgentDefaultsErrors, GetAgentDefaultsResponses, GetAgentErrors, GetAgentResponses, GetCodexLoginData, GetCodexLoginErrors, GetCodexLoginResponses, GetConversationData, GetConversationErrors, GetConversationResponses, GetGatewayCatalogData, GetGatewayCatalogErrors, GetGatewayCatalogResponses, GetGatewayDefaultsData, GetGatewayDefaultsErrors, GetGatewayDefaultsResponses, GetGeneratedAudioData, GetGeneratedAudioErrors, GetGeneratedAudioResponses, GetGeneratedImageData, GetGeneratedImageErrors, GetGeneratedImageResponses, GetLlmUsageData, GetLlmUsageErrors, GetLlmUsageResponses, GetWebSearchData, GetWebSearchErrors, GetWebSearchResponses, ListAgentsData, ListAgentsErrors, ListAgentsResponses, ListConversationsData, ListConversationsErrors, ListConversationsResponses, ListImageModelsData, ListImageModelsErrors, ListImageModelsResponses, ListLlmModelsData, ListLlmModelsErrors, ListLlmModelsResponses, ListProvidersData, ListProvidersErrors, ListProvidersResponses, ListSpeechVoicesData, ListSpeechVoicesErrors, ListSpeechVoicesResponses, PreviewLocalImportData, PreviewLocalImportErrors, PreviewLocalImportResponses, ReconnectProviderData, ReconnectProviderErrors, ReconnectProviderResponses, RevokeProviderData, RevokeProviderErrors, RevokeProviderResponses, SaveAgentDefaultsData, SaveAgentDefaultsErrors, SaveAgentDefaultsResponses, StartCodexLoginData, StartCodexLoginErrors, StartCodexLoginResponses, StreamAgentChatData, StreamAgentChatErrors, StreamAgentChatResponse, StreamAgentChatResponses, StreamConversationData, StreamConversationErrors, StreamConversationResponse, StreamConversationResponses, SuggestConversationTitleData, SuggestConversationTitleErrors, SuggestConversationTitleResponses, TranscribeAudioData, TranscribeAudioErrors, TranscribeAudioResponses, UpdateAgentData, UpdateAgentErrors, UpdateAgentResponses, UpdateConversationData, UpdateConversationErrors, UpdateConversationResponses, UpdateGatewayDefaultsData, UpdateGatewayDefaultsErrors, UpdateGatewayDefaultsResponses, UpdateProviderData, UpdateProviderErrors, UpdateProviderResponses } from './types.gen';
+import type { ActivateProviderData, ActivateProviderErrors, ActivateProviderResponses, ApplyLocalImportData, ApplyLocalImportErrors, ApplyLocalImportResponses, CheckGatewayHealthData, CheckGatewayHealthResponses, CompleteAgentChatData, CompleteAgentChatErrors, CompleteAgentChatResponses, CompleteChatData, CompleteChatErrors, CompleteChatResponses, ConnectLocalMcpServerData, ConnectLocalMcpServerErrors, ConnectLocalMcpServerResponses, ConnectProviderData, ConnectProviderErrors, ConnectProviderResponses, ConnectWebSearchData, ConnectWebSearchErrors, ConnectWebSearchResponses, CreateAgentData, CreateAgentErrors, CreateAgentResponses, DeleteAgentData, DeleteAgentErrors, DeleteAgentMemoryData, DeleteAgentMemoryErrors, DeleteAgentMemoryResponses, DeleteAgentResponses, DeleteConversationData, DeleteConversationErrors, DeleteConversationResponses, DisconnectWebSearchData, DisconnectWebSearchErrors, DisconnectWebSearchResponses, FollowGatewayEventsData, FollowGatewayEventsErrors, FollowGatewayEventsResponse, FollowGatewayEventsResponses, GetAgentData, GetAgentDefaultsData, GetAgentDefaultsErrors, GetAgentDefaultsResponses, GetAgentErrors, GetAgentMemoryData, GetAgentMemoryErrors, GetAgentMemoryResponses, GetAgentResponses, GetCodexLoginData, GetCodexLoginErrors, GetCodexLoginResponses, GetConversationData, GetConversationErrors, GetConversationResponses, GetGatewayCatalogData, GetGatewayCatalogErrors, GetGatewayCatalogResponses, GetGatewayDefaultsData, GetGatewayDefaultsErrors, GetGatewayDefaultsResponses, GetGeneratedAudioData, GetGeneratedAudioErrors, GetGeneratedAudioResponses, GetGeneratedImageData, GetGeneratedImageErrors, GetGeneratedImageResponses, GetLlmUsageData, GetLlmUsageErrors, GetLlmUsageResponses, GetWebSearchData, GetWebSearchErrors, GetWebSearchResponses, LinkAgentMemoriesData, LinkAgentMemoriesErrors, LinkAgentMemoriesResponses, ListAgentMemoriesData, ListAgentMemoriesErrors, ListAgentMemoriesResponses, ListAgentsData, ListAgentsErrors, ListAgentsResponses, ListConversationsData, ListConversationsErrors, ListConversationsResponses, ListImageModelsData, ListImageModelsErrors, ListImageModelsResponses, ListLlmModelsData, ListLlmModelsErrors, ListLlmModelsResponses, ListProvidersData, ListProvidersErrors, ListProvidersResponses, ListSpeechVoicesData, ListSpeechVoicesErrors, ListSpeechVoicesResponses, PreviewLocalImportData, PreviewLocalImportErrors, PreviewLocalImportResponses, ReconnectProviderData, ReconnectProviderErrors, ReconnectProviderResponses, RevokeProviderData, RevokeProviderErrors, RevokeProviderResponses, SaveAgentDefaultsData, SaveAgentDefaultsErrors, SaveAgentDefaultsResponses, SaveAgentMemoryData, SaveAgentMemoryErrors, SaveAgentMemoryResponses, StartCodexLoginData, StartCodexLoginErrors, StartCodexLoginResponses, StreamAgentChatData, StreamAgentChatErrors, StreamAgentChatResponse, StreamAgentChatResponses, StreamConversationData, StreamConversationErrors, StreamConversationResponse, StreamConversationResponses, SuggestConversationTitleData, SuggestConversationTitleErrors, SuggestConversationTitleResponses, TranscribeAudioData, TranscribeAudioErrors, TranscribeAudioResponses, UnlinkAgentMemoriesData, UnlinkAgentMemoriesErrors, UnlinkAgentMemoriesResponses, UpdateAgentData, UpdateAgentErrors, UpdateAgentResponses, UpdateConversationData, UpdateConversationErrors, UpdateConversationResponses, UpdateGatewayDefaultsData, UpdateGatewayDefaultsErrors, UpdateGatewayDefaultsResponses, UpdateProviderData, UpdateProviderErrors, UpdateProviderResponses } from './types.gen';
 
 export type Options<TData extends TDataShape = TDataShape, ThrowOnError extends boolean = boolean, TResponse = unknown> = Options2<TData, ThrowOnError, TResponse> & {
     /**
@@ -457,5 +457,63 @@ export const transcribeAudio = <ThrowOnError extends boolean = false>(options: O
 export const getGeneratedAudio = <ThrowOnError extends boolean = false>(options: Options<GetGeneratedAudioData, ThrowOnError>): RequestResult<GetGeneratedAudioResponses, GetGeneratedAudioErrors, ThrowOnError> => (options.client ?? client).get<GetGeneratedAudioResponses, GetGeneratedAudioErrors, ThrowOnError>({
     security: [{ scheme: 'bearer', type: 'http' }],
     url: '/v1/media/audio/{id}',
+    ...options
+});
+
+/**
+ * Search and list memories for an agent
+ */
+export const listAgentMemories = <ThrowOnError extends boolean = false>(options: Options<ListAgentMemoriesData, ThrowOnError>): RequestResult<ListAgentMemoriesResponses, ListAgentMemoriesErrors, ThrowOnError> => (options.client ?? client).get<ListAgentMemoriesResponses, ListAgentMemoriesErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/v1/agents/{agentId}/memories',
+    ...options
+});
+
+/**
+ * Delete a memory at the expected version
+ */
+export const deleteAgentMemory = <ThrowOnError extends boolean = false>(options: Options<DeleteAgentMemoryData, ThrowOnError>): RequestResult<DeleteAgentMemoryResponses, DeleteAgentMemoryErrors, ThrowOnError> => (options.client ?? client).delete<DeleteAgentMemoryResponses, DeleteAgentMemoryErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/v1/agents/{agentId}/memories/{key}',
+    ...options
+});
+
+/**
+ * Read a memory by its exact key
+ */
+export const getAgentMemory = <ThrowOnError extends boolean = false>(options: Options<GetAgentMemoryData, ThrowOnError>): RequestResult<GetAgentMemoryResponses, GetAgentMemoryErrors, ThrowOnError> => (options.client ?? client).get<GetAgentMemoryResponses, GetAgentMemoryErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/v1/agents/{agentId}/memories/{key}',
+    ...options
+});
+
+/**
+ * Create or update a memory at the expected version
+ */
+export const saveAgentMemory = <ThrowOnError extends boolean = false>(options: Options<SaveAgentMemoryData, ThrowOnError>): RequestResult<SaveAgentMemoryResponses, SaveAgentMemoryErrors, ThrowOnError> => (options.client ?? client).put<SaveAgentMemoryResponses, SaveAgentMemoryErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/v1/agents/{agentId}/memories/{key}',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
+
+/**
+ * Remove a memory link
+ */
+export const unlinkAgentMemories = <ThrowOnError extends boolean = false>(options: Options<UnlinkAgentMemoriesData, ThrowOnError>): RequestResult<UnlinkAgentMemoriesResponses, UnlinkAgentMemoriesErrors, ThrowOnError> => (options.client ?? client).delete<UnlinkAgentMemoriesResponses, UnlinkAgentMemoriesErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/v1/agents/{agentId}/memories/{key}/links/{linkedKey}',
+    ...options
+});
+
+/**
+ * Link two memories for recall
+ */
+export const linkAgentMemories = <ThrowOnError extends boolean = false>(options: Options<LinkAgentMemoriesData, ThrowOnError>): RequestResult<LinkAgentMemoriesResponses, LinkAgentMemoriesErrors, ThrowOnError> => (options.client ?? client).put<LinkAgentMemoriesResponses, LinkAgentMemoriesErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/v1/agents/{agentId}/memories/{key}/links/{linkedKey}',
     ...options
 });

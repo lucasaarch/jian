@@ -110,7 +110,7 @@ export const gatewayChangeEvents = pgTable(
     primaryKey({ columns: [table.tenantId, table.cursor] }),
     check(
       'gateway_change_events_resource',
-      sql`${table.resource} IN ('agents', 'providers', 'conversations', 'usage')`,
+      sql`${table.resource} IN ('agents', 'providers', 'conversations', 'usage', 'memories')`,
     ),
     check(
       'gateway_change_events_action',
@@ -884,6 +884,15 @@ export const messages = pgTable(
       .where(sql`${table.requestKey} IS NOT NULL`),
   ],
 );
+
+// Keep a version counter per agent so an old editor cannot write into a recreated key.
+export const memoryVersions = pgTable('agent_memory_versions', {
+  tenantId: tenantIdColumn(),
+  agentId: uuid('agent_id')
+    .primaryKey()
+    .references(() => agents.id, { onDelete: 'cascade' }),
+  version: integer('version').notNull(),
+});
 
 export const memories = pgTable(
   'memories',

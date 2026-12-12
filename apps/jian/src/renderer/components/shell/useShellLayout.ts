@@ -46,6 +46,7 @@ export function useShellLayout(entering: boolean, closing: boolean, hasSidebarAc
   const root = useRef<HTMLDivElement>(null);
   const [area, setArea] = useState(() => window.innerWidth);
   const [declared, setDeclared] = useState({ sidebar: 0, inspector: 0, inspectorVeil: 0, rail: 0 });
+  const [documentClose, setDocumentClose] = useState<(() => void) | undefined>();
   // The drawer belongs to the current compact layout, not the saved sidebar preference.
   const [drawer, setDrawer] = useState(false);
   const sidebarSlots = useColumnSlots();
@@ -74,23 +75,30 @@ export function useShellLayout(entering: boolean, closing: boolean, hasSidebarAc
     return () => observer.disconnect();
   }, [navigation]);
 
-  const declare = useCallback((column: 'sidebar' | 'inspector' | 'rail', veil = false) => {
-    const count = (by: number) =>
-      setDeclared((current) => ({
-        ...current,
-        [column]: current[column] + by,
-        ...(column === 'inspector' && veil ? { inspectorVeil: current.inspectorVeil + by } : {}),
-      }));
-    count(1);
-    return () => count(-1);
-  }, []);
+  const declare = useCallback(
+    (column: 'sidebar' | 'inspector' | 'rail', veil = false, onClose?: () => void) => {
+      const count = (by: number) =>
+        setDeclared((current) => ({
+          ...current,
+          [column]: current[column] + by,
+          ...(column === 'inspector' && veil ? { inspectorVeil: current.inspectorVeil + by } : {}),
+        }));
+      count(1);
+      if (onClose) setDocumentClose(() => onClose);
+      return () => {
+        count(-1);
+        if (onClose) setDocumentClose((current) => (current === onClose ? undefined : current));
+      };
+    },
+    [],
+  );
 
   const hasRail = declared.rail > 0;
   const railWidth = hasRail && sidebarOpen && !closing ? RAIL : 0;
   const hasSidebar = declared.sidebar > 0;
   const hasInspector = declared.inspector > 0;
   const inspectorVeil = declared.inspectorVeil > 0;
-  const inspectorShown = hasInspector && inspectorOpen;
+  const inspectorShown = hasInspector && (inspectorOpen || Boolean(documentClose));
   const layout = shareOut(
     area - railWidth,
     { shown: hasSidebar && sidebarOpen && !closing, chosen: sidebarWidth },
@@ -104,10 +112,10 @@ export function useShellLayout(entering: boolean, closing: boolean, hasSidebarAc
     if (compact) setDrawer((open) => !open);
     else useShellStore.setState(({ sidebarOpen: open }) => ({ sidebarOpen: !open }));
   }, [compact]);
-  const toggleInspector = useCallback(
-    () => useShellStore.setState(({ inspectorOpen: open }) => ({ inspectorOpen: !open })),
-    [],
-  );
+  const toggleInspector = useCallback(() => {
+    if (documentClose) documentClose();
+    else useShellStore.setState(({ inspectorOpen: open }) => ({ inspectorOpen: !open }));
+  }, [documentClose]);
   const closeDrawer = useCallback(() => setDrawer(false), []);
 
   // Widths animate when columns open or close, and follow the pointer immediately when resized.

@@ -1,6 +1,9 @@
 import type { QueryClient } from '@tanstack/react-query';
 import { preloadCatalog } from '../../api/catalog';
 import type { GatewayResource } from '../../api/gateway-events';
+
+type CatalogResource = Exclude<GatewayResource, 'memories'>;
+
 import { agentsKey } from '../../queries/agents';
 import { conversationsKey } from '../../queries/conversations';
 import { gatewayKey } from '../../queries/gateway';
@@ -11,7 +14,7 @@ import { useGatewaysStore } from '../../stores/gatewaysStore';
 const MAX_CONCURRENT_REFRESHES = 3;
 const REFRESH_BATCH_MS = 50;
 
-export const gatewayResources: readonly GatewayResource[] = [
+export const gatewayResources: readonly CatalogResource[] = [
   'agents',
   'providers',
   'conversations',
@@ -22,12 +25,12 @@ export function createRefreshQueue(
   client: QueryClient,
   getSignal: (id: string) => AbortSignal | undefined,
 ) {
-  const queued = new Map<string, Set<GatewayResource>>();
+  const queued = new Map<string, Set<CatalogResource>>();
   const running = new Set<string>();
   let stopped = false;
   let timer: ReturnType<typeof setTimeout> | undefined;
 
-  function schedule(id: string, resources: readonly GatewayResource[]) {
+  function schedule(id: string, resources: readonly CatalogResource[]) {
     if (stopped) return;
     const pending = queued.get(id) ?? new Set();
     for (const resource of resources) pending.add(resource);
@@ -68,7 +71,7 @@ export function createRefreshQueue(
 async function refresh(
   client: QueryClient,
   gatewayId: string,
-  resources: Set<GatewayResource>,
+  resources: Set<CatalogResource>,
   signal: AbortSignal,
 ) {
   const invalidations = [];

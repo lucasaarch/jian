@@ -1,4 +1,5 @@
 import type { GatewayEvent } from '@jian/protocol';
+import type { DesktopBridge, GatewayState } from '../../../shared/desktop';
 import { GatewayHttpError } from '../../api/errors';
 import { streamGatewayEvents } from '../../api/gateway-events';
 import type { GatewaySyncState } from '../../stores/gatewaysStore';
@@ -9,6 +10,7 @@ const IDLE_TIMEOUT_MS = 45_000;
 interface GatewayFeed {
   id: string;
   signal: AbortSignal;
+  local?: Pick<DesktopBridge, 'gatewayState' | 'onGatewayStateChange'>;
   setStatus: (status: GatewaySyncState) => void;
   onEvent: (event: GatewayEvent, live: boolean) => void | Promise<void>;
 }
@@ -16,6 +18,7 @@ interface GatewayFeed {
 export async function followGateway({
   id,
   signal,
+  local,
   setStatus,
   onEvent,
 }: GatewayFeed): Promise<void> {
@@ -23,6 +26,10 @@ export async function followGateway({
   let failures = 0;
 
   while (!signal.aborted) {
+    if (local) {
+      await waitForLocalGateway(local, signal, setStatus);
+      if (signal.aborted) return;
+    }
     const idle = new AbortController();
     let live = false;
     const requestSignal = AbortSignal.any([signal, idle.signal]);
@@ -65,6 +72,43 @@ export async function followGateway({
     const delay = Math.min(MAX_RETRY_MS, 1_000 * 2 ** Math.min(failures++, 5));
     await wait(delay * (0.75 + Math.random() * 0.25), signal);
   }
+}
+
+/** The local proxy has no address until the child reports ready. Keep the replay cursor while it boots. */
+function waitForLocalGateway(
+  bridge: NonNullable<GatewayFeed['local']>,
+  signal: AbortSignal,
+  setStatus: GatewayFeed['setStatus'],
+): Promise<void> {
+  return new Promise((resolve) => {
+    let settled = false;
+    let receivedUpdate = false;
+    const unsubscribe = bridge.onGatewayStateChange((state) => {
+      receivedUpdate = true;
+      check(state);
+    });
+    signal.addEventListener('abort', finish, { once: true });
+    void bridge.gatewayState().then(
+      (state) => {
+        if (!receivedUpdate) check(state);
+      },
+      () => {
+        if (!receivedUpdate) finish();
+      },
+    );
+
+    function check(state: GatewayState) {
+      if (settled) return;
+      if (state === 'ready') finish();
+      else setStatus(state === 'starting' ? 'connecting' : 'offline');
+    }
+    function finish() {
+      settled = true;
+      signal.removeEventListener('abort', finish);
+      unsubscribe();
+      resolve();
+    }
+  });
 }
 
 // Decimal cursors can exceed Number.MAX_SAFE_INTEGER.

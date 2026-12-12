@@ -1,5 +1,5 @@
 import { ChevronLeft, ChevronRight } from 'lucide-react';
-import type { ReactNode } from 'react';
+import { type ReactNode, useRef } from 'react';
 
 /** Where Back leads, when the page is inside another. */
 export interface Outer {
@@ -41,8 +41,25 @@ export function Page({
   toolbar?: ReactNode;
   children?: ReactNode;
 }) {
+  const toolbarRef = useRef<HTMLDivElement>(null);
+
   return (
-    <div className="under-toolbar min-h-0 flex-1 overflow-x-hidden overflow-y-auto overscroll-none">
+    <div
+      className="under-toolbar min-h-0 flex-1 overflow-x-hidden overflow-y-auto overscroll-none"
+      onScroll={
+        toolbar
+          ? ({ currentTarget }) => {
+              const bar = toolbarRef.current;
+              if (!bar) return;
+              const top = currentTarget.getBoundingClientRect().top;
+              const inset = Number.parseFloat(getComputedStyle(bar).top);
+              const docked =
+                currentTarget.scrollTop > 0 && bar.getBoundingClientRect().top - top - inset < 1;
+              bar.toggleAttribute('data-docked', docked);
+            }
+          : undefined
+      }
+    >
       <div
         className={`mx-auto grid w-full max-w-4xl grid-cols-1 px-6 pt-7 pb-12 ${toolbar ? 'gap-4' : 'gap-6'}`}
       >
@@ -98,7 +115,10 @@ export function Page({
           </div>
         </header>
         {toolbar ? (
-          <div className="sticky top-[var(--toolbar,0px)] z-10 flex min-w-0 items-center gap-2 bg-canvas py-1">
+          <div
+            ref={toolbarRef}
+            className="sticky top-[var(--toolbar,0px)] z-10 isolate flex min-w-0 flex-wrap items-center gap-2 py-1 before:pointer-events-none before:absolute before:-inset-x-6 before:inset-y-0 before:-z-10 data-docked:before:border-b data-docked:before:border-glass-edge data-docked:before:bg-glass data-docked:before:backdrop-blur-xl"
+          >
             {toolbar}
           </div>
         ) : null}

@@ -21,11 +21,15 @@ const clock = (seconds: number) => {
 async function waveform(
   src: string,
   signal: AbortSignal,
+  blob?: Blob,
 ): Promise<{ peaks: number[]; seconds: number }> {
   const context = new AudioContext();
 
   try {
-    const audio = await context.decodeAudioData(await (await fetch(src, { signal })).arrayBuffer());
+    const source = blob ?? (await fetch(src, { signal }));
+    const bytes = await source.arrayBuffer();
+    signal.throwIfAborted();
+    const audio = await context.decodeAudioData(bytes);
     const samples = audio.getChannelData(0);
     const size = Math.floor(samples.length / BARS) || 1;
     const peaks = Array.from({ length: BARS }, (_, bar) => {
@@ -65,10 +69,13 @@ const STALL = 400;
  */
 export function AudioPlayer({
   src,
+  blob,
   label = 'Audio',
   actions,
 }: {
   src: string;
+  /** The already loaded source, when playback uses an object URL. */
+  blob?: Blob;
   label?: string;
   actions?: ReactNode;
 }) {
@@ -86,7 +93,7 @@ export function AudioPlayer({
   useEffect(() => {
     const controller = new AbortController();
 
-    void waveform(src, controller.signal)
+    void waveform(src, controller.signal, blob)
       .then(({ peaks, seconds }) => {
         if (controller.signal.aborted) return;
         setBars(peaks);
@@ -97,7 +104,7 @@ export function AudioPlayer({
     return () => {
       controller.abort();
     };
-  }, [src]);
+  }, [src, blob]);
 
   const paint = (seconds: number) => {
     const progress = length.current ? Math.min(1, seconds / length.current) : 0;

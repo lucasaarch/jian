@@ -24,6 +24,7 @@ import { expectGatewayCatalog } from './http/gateway-catalog.js';
 import { expectGatewayEvents } from './http/gateway-events.js';
 import { expectImageGeneration } from './http/image-generation.js';
 import { expectLlmRuntime } from './http/llm-runtime.js';
+import { expectMemories } from './http/memories.js';
 import { expectWebSearch } from './http/web-search.js';
 
 const externalDatabaseUrl = process.env.TEST_DATABASE_URL;
@@ -278,6 +279,7 @@ describe('PostgreSQL integration', () => {
       await expectWebSearch(database, { ...config, PORT: await reservePort() });
       await expectImageGeneration(database, { ...config, PORT: await reservePort() });
       await expectConversationAudio(database, { ...config, PORT: await reservePort() });
+      await expectMemories(database, { ...config, PORT: await reservePort() });
       await expectGatewayEvents(database, { ...config, PORT: await reservePort() });
       await expectGatewayCatalog(database, { ...config, PORT: await reservePort() });
     } finally {

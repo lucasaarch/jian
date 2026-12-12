@@ -95,7 +95,7 @@ export function WorkspacePalettes({
     onExitComplete();
     action?.();
   };
-  const pages = mode ? pageEntries(go) : [];
+  const pages = mode ? pageEntries(go, model.selected) : [];
   const toggle = (next: PaletteMode) => (
     <Button type="button" variant="ghost" size="sm" className="-ml-1" onClick={() => show(next)}>
       {next === 'search' ? 'Search' : 'Commands'}

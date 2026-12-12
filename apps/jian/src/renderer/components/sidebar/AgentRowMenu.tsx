@@ -2,6 +2,7 @@ import { Menu } from '@base-ui/react/menu';
 import {
   ArrowDown,
   ArrowUp,
+  Brain,
   Palette,
   Pencil,
   Pin,
@@ -10,13 +11,14 @@ import {
   Trash2,
 } from 'lucide-react';
 import type { ReactNode } from 'react';
-import type { AgentAction } from '../../hooks/agents/useAgentActions';
+import type { RequestAgentAction } from '../../hooks/agents/useAgentActions';
 import type { AgentOrderAction } from '../../hooks/agents/useAgentOrder';
 import { RowContextMenu, rowMenuItem } from '../ui/RowContextMenu';
 
 const items = [
   { action: 'edit', label: 'Edit...', icon: Pencil },
-  { action: 'defaults', label: 'Agent defaults…', icon: SlidersHorizontal },
+  { action: 'defaults', label: 'Agent defaults', icon: SlidersHorizontal },
+  { action: 'memories', label: 'Memories', icon: Brain },
   { action: 'customize', label: 'Customize', icon: Palette },
 ] as const;
 
@@ -37,7 +39,7 @@ export function AgentRowMenu({
   name: string;
   selected: boolean;
   order: AgentMenuOrder;
-  onAction: (action: AgentAction) => void;
+  onAction: (action: Parameters<RequestAgentAction>[1]) => void;
   children: (menuButton: ReactNode) => ReactNode;
 }) {
   const orderItems = [

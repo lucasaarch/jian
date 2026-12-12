@@ -11,6 +11,7 @@ export async function sendGatewayEvents(
   tenantId: string,
   lastEventId: string | undefined,
   shutdown: AbortSignal,
+  includeMemories: boolean,
 ): Promise<void> {
   if (reply.raw.destroyed) return;
   const abort = new AbortController();
@@ -20,7 +21,12 @@ export async function sendGatewayEvents(
   request.raw.once('aborted', stop);
 
   try {
-    for await (const event of followGatewayEvents.execute(tenantId, lastEventId, signal)) {
+    for await (const event of followGatewayEvents.execute(
+      tenantId,
+      lastEventId,
+      signal,
+      includeMemories,
+    )) {
       if (signal.aborted) return;
       if (!reply.raw.headersSent) {
         reply.hijack();

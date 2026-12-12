@@ -7,7 +7,7 @@ import type { ConversationAudio } from '../../lib/chat/turnRows';
 import { Disclosure } from '../ui/Disclosure';
 import { RowContextMenu, rowMenuItem } from '../ui/RowContextMenu';
 
-type Clip = { url: string; fileName: string };
+type Clip = { url: string; fileName: string; blob: Blob };
 
 export function GeneratedAudio({ row, gatewayId }: { row: ConversationAudio; gatewayId: string }) {
   const source = `${gatewayBaseUrl(gatewayId)}/v1/media/audio/${encodeURIComponent(row.audioId)}`;
@@ -55,7 +55,7 @@ function VoiceReply({ source, text }: { source: string; text?: string }) {
       if (controller.signal.aborted) return;
       // A local Blob supports seeking even when the gateway cannot serve byte ranges.
       objectUrl = URL.createObjectURL(audio);
-      setClip({ url: objectUrl, fileName: `voice-reply.${extension}` });
+      setClip({ url: objectUrl, fileName: `voice-reply.${extension}`, blob: audio });
     }
     void load().catch(() => {
       if (!controller.signal.aborted) setFailed(true);
@@ -83,6 +83,7 @@ function VoiceReply({ source, text }: { source: string; text?: string }) {
           {(trigger) => (
             <AudioPlayer
               src={clip.url}
+              blob={clip.blob}
               label="voice reply"
               actions={
                 <span className="transition-opacity motion-reduce:transition-none pointer-fine:opacity-0 group-hover/voice:opacity-100 group-focus-within/voice:opacity-100 group-data-[menu-open]/voice:opacity-100">

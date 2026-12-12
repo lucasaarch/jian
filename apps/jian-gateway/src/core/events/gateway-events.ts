@@ -1,4 +1,10 @@
-export const gatewayEventResources = ['agents', 'providers', 'conversations', 'usage'] as const;
+export const gatewayEventResources = [
+  'agents',
+  'providers',
+  'conversations',
+  'usage',
+  'memories',
+] as const;
 export const gatewayEventActions = ['created', 'updated', 'deleted'] as const;
 export const gatewayRunNotices = ['completed', 'waiting', 'failed'] as const;
 

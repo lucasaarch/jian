@@ -44,11 +44,11 @@ export class QuickJsMcpProgram implements McpProgramExecutor {
     const allowed = new Set(program.tools);
     const attempted = new Set<string>();
     if (program.tools.some((id) => !available.has(id)))
-      return executionError('A declared MCP tool is not available in this catalog.', attempted);
+      return executionError('A declared tool is not available in this catalog.', attempted);
     const deadline = AbortSignal.timeout(PROGRAM_MS);
     const signal = abortSignal ? AbortSignal.any([deadline, abortSignal]) : deadline;
     const wasm = await newQuickJSAsyncWASMModule().catch(() => undefined);
-    if (!wasm) return executionError('The MCP program executor is unavailable.', attempted);
+    if (!wasm) return executionError('The tool program executor is unavailable.', attempted);
     signal.throwIfAborted();
     const runtime = wasm.newRuntime();
     runtime.setMemoryLimit(MEMORY_BYTES);
@@ -121,7 +121,7 @@ export class QuickJsMcpProgram implements McpProgramExecutor {
           const mcp = Object.freeze({
             call(id, args = {}) {
               const answer = decode(invoke(id, encode(args)));
-              if (!answer.ok) throw new Error("MCP call failed or exceeded its limits.");
+              if (!answer.ok) throw new Error("Tool call failed or exceeded its limits.");
               return answer.value;
             }
           });
@@ -139,7 +139,7 @@ export class QuickJsMcpProgram implements McpProgramExecutor {
         result.error.dispose();
         abortSignal?.throwIfAborted();
         return executionError(
-          'The MCP program failed or exceeded its execution limits.',
+          'The tool program failed or exceeded its execution limits.',
           attempted,
         );
       }
@@ -147,13 +147,13 @@ export class QuickJsMcpProgram implements McpProgramExecutor {
         abortSignal?.throwIfAborted();
         if (unsafe || signal.aborted || vm.typeof(result.value) !== 'string')
           return executionError(
-            'The MCP program did not produce a confirmed JSON result.',
+            'The tool program did not produce a confirmed JSON result.',
             attempted,
           );
         const json = vm.getString(result.value);
         if (exceeds(json, OUTPUT_BYTES))
           return executionError(
-            'The MCP program returned too much data. Return a compact result.',
+            'The tool program returned too much data. Return a compact result.',
             attempted,
           );
         return { output: { result: JSON.parse(json) as unknown } };
@@ -162,7 +162,7 @@ export class QuickJsMcpProgram implements McpProgramExecutor {
       }
     } catch {
       abortSignal?.throwIfAborted();
-      return executionError('The MCP program could not be completed.', attempted);
+      return executionError('The tool program could not be completed.', attempted);
     } finally {
       vm.dispose();
       runtime.dispose();

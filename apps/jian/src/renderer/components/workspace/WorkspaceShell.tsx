@@ -101,7 +101,7 @@ function WorkspaceFrame({
         model={model}
         createAgent={preferredGateway ? () => onCreate(preferredGateway) : undefined}
       />
-      {selected ? (
+      {selected && (navigation.place.kind === 'agent' || navigation.place.kind === 'agents') ? (
         <ConversationInspector
           gatewayId={selected.gatewayId}
           agentId={selected.id}

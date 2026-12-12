@@ -26,7 +26,8 @@ function parseEvent(json: string): GatewayEvent {
     (event.resource === 'agents' ||
       event.resource === 'providers' ||
       event.resource === 'conversations' ||
-      event.resource === 'usage') &&
+      event.resource === 'usage' ||
+      event.resource === 'memories') &&
     'action' in event &&
     (event.action === 'created' || event.action === 'updated' || event.action === 'deleted')
   ) {
@@ -59,6 +60,7 @@ export async function* streamGatewayEvents(
       baseUrl: gatewayBaseUrl(gatewayId),
       url: '/v1/events' satisfies FollowGatewayEventsData['url'],
       parseAs: 'stream',
+      query: { includeMemories: 'true' } satisfies FollowGatewayEventsData['query'],
       headers,
       signal,
     });

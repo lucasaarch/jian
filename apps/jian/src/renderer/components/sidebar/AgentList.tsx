@@ -1,7 +1,9 @@
 import { Plus } from 'lucide-react';
+import { useCallback } from 'react';
 import type { GatewayConnection } from '../../../shared/desktop';
-import { useAgentActions } from '../../hooks/agents/useAgentActions';
+import { type RequestAgentAction, useAgentActions } from '../../hooks/agents/useAgentActions';
 import type { WorkspaceAgent, WorkspaceGateway } from '../../hooks/workspace/useWorkspaceAgents';
+import type { AgentSection } from '../../lib/workspace/places';
 import { AgentActionDialog } from './AgentActionDialog';
 import { GatewayAgentGroup } from './GatewayAgentGroup';
 import { SidebarGroup } from './SidebarGroup';
@@ -12,6 +14,7 @@ interface AgentListProps {
   selected?: WorkspaceAgent;
   conversationId: string | null;
   onOpenThread: (gatewayId: string, agentId: string, conversationId: string) => void;
+  onOpenPage: (agent: WorkspaceAgent, section: AgentSection) => void;
   onSelect: (agent: WorkspaceAgent) => void;
   onNewChat: (agent: WorkspaceAgent) => void;
   onCreate: (gateway: GatewayConnection) => void;
@@ -22,11 +25,19 @@ export function AgentList({
   selected,
   conversationId,
   onOpenThread,
+  onOpenPage,
   onSelect,
   onNewChat,
   onCreate,
 }: AgentListProps) {
   const { active, open, close, finishClosing } = useAgentActions(gateways);
+  const onAction = useCallback<RequestAgentAction>(
+    (agent, action) => {
+      if (action === 'defaults' || action === 'memories') onOpenPage(agent, action);
+      else open(agent, action);
+    },
+    [onOpenPage, open],
+  );
 
   return (
     <SidebarNav label="Agents">
@@ -41,7 +52,7 @@ export function AgentList({
               onOpenThread={onOpenThread}
               onSelect={onSelect}
               onNewChat={onNewChat}
-              onAction={open}
+              onAction={onAction}
               onCreate={onCreate}
             />
           ))}

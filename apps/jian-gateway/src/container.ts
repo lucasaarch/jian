@@ -16,6 +16,7 @@ import { ReadLlmConversations } from './core/llm/read-llm-conversations.js';
 import { ReadLlmUsage } from './core/llm/read-llm-usage.js';
 import { StreamAgentTurn } from './core/llm/stream-agent-turn.js';
 import { ConversationAudio, generatedAudioTypes } from './core/media/audio.js';
+import { AgentMemories } from './core/memories/agent-memories.js';
 import { CodexDeviceLogin } from './core/providers/codex-device-login.js';
 import { ConnectProvider } from './core/providers/connect-provider.js';
 import { ManageProviders } from './core/providers/manage-providers.js';
@@ -34,6 +35,7 @@ import { PostgresGatewayEventRepository } from './platform/database/postgres-gat
 import { PostgresGeneratedMediaStore } from './platform/database/postgres-generated-media-store.js';
 import { PostgresLlmConversationRepository } from './platform/database/postgres-llm-conversation-repository.js';
 import { PostgresLocalImportStore } from './platform/database/postgres-local-import-store.js';
+import { PostgresMemoryRepository } from './platform/database/postgres-memory-repository.js';
 import { PostgresProviderRepository } from './platform/database/postgres-provider-repository.js';
 import { PostgresTenantRepository } from './platform/database/postgres-tenant-repository.js';
 import { PostgresWebSearchStore } from './platform/database/postgres-web-search-store.js';
@@ -46,6 +48,7 @@ import { GeneratedImagesController } from './platform/http/controllers/generated
 import { HealthController } from './platform/http/controllers/health-controller.js';
 import { LlmController } from './platform/http/controllers/llm-controller.js';
 import { LocalImportsController } from './platform/http/controllers/local-imports-controller.js';
+import { MemoriesController } from './platform/http/controllers/memories-controller.js';
 import { ProvidersController } from './platform/http/controllers/providers-controller.js';
 import { TenantProvisioningController } from './platform/http/controllers/tenant-provisioning-controller.js';
 import { WebSearchController } from './platform/http/controllers/web-search-controller.js';
@@ -102,6 +105,9 @@ export function createJianContainer(config: JianGatewayConfig) {
     conversationRepository: asClass(PostgresLlmConversationRepository).setLifetime(
       Lifetime.SINGLETON,
     ),
+    memoryRepository: asClass(PostgresMemoryRepository).singleton(),
+    agentMemories: asClass(AgentMemories).singleton(),
+    memoriesController: asClass(MemoriesController).singleton(),
     completeChat: asClass(CompleteChat).setLifetime(Lifetime.SINGLETON),
     generateConversationTitle: asClass(GenerateConversationTitle).singleton(),
     completeAgentChat: asClass(CompleteAgentChat).setLifetime(Lifetime.SINGLETON),
@@ -146,6 +152,7 @@ export function createJianContainer(config: JianGatewayConfig) {
         webSearch,
         generateImage,
         conversationAudio,
+        agentMemories,
       }) =>
         new AgentRuntime(
           completeChat,
@@ -155,6 +162,7 @@ export function createJianContainer(config: JianGatewayConfig) {
           webSearch,
           generateImage,
           conversationAudio,
+          agentMemories,
         ),
     ).singleton(),
     streamAgentTurn: asClass(StreamAgentTurn).setLifetime(Lifetime.SINGLETON),
@@ -183,6 +191,7 @@ export function createJianContainer(config: JianGatewayConfig) {
         webSearchController,
         generatedImagesController,
         audioController,
+        memoriesController,
       }) => [
         healthController,
         agentsController,
@@ -196,6 +205,7 @@ export function createJianContainer(config: JianGatewayConfig) {
         webSearchController,
         generatedImagesController,
         audioController,
+        memoriesController,
       ],
     ).singleton(),
     httpServer: asClass(JianHttpServer).setLifetime(Lifetime.SINGLETON),

@@ -1,5 +1,6 @@
 import { type Agent, composeAgentInstructions } from '../agents/agent.js';
 import type { ReadAgentsUseCase } from '../agents/read-agents.js';
+import type { AgentMemories } from '../memories/agent-memories.js';
 import type { ChatProviderKind as ProviderKind } from '../providers/provider.js';
 import type { CompleteChat } from './complete-chat.js';
 import type { ChatCompletion, ChatMessage, LlmEvent, LlmToolSpec } from './ports.js';
@@ -33,13 +34,16 @@ export class CompleteAgentChat {
   constructor({
     readAgents,
     completeChat,
-  }: { readAgents: ReadAgentsUseCase; completeChat: CompleteChat }) {
+    agentMemories,
+  }: { readAgents: ReadAgentsUseCase; completeChat: CompleteChat; agentMemories?: AgentMemories }) {
     this.readAgents = readAgents;
     this.completeChat = completeChat;
+    this.agentMemories = agentMemories;
   }
 
   private readonly readAgents: ReadAgentsUseCase;
   private readonly completeChat: CompleteChat;
+  private readonly agentMemories: AgentMemories | undefined;
 
   async execute(command: CompleteAgentChatCommand): Promise<ChatCompletion> {
     const prepared = await this.prepare(command);
@@ -56,9 +60,11 @@ export class CompleteAgentChat {
   private async prepare<T extends CompleteAgentChatCommand>(command: T): Promise<T> {
     const agent = await this.readAgents.find(command.tenantId, command.agentId);
     if (agent.archived) throw new ArchivedAgentError();
+    const recall = await this.agentMemories?.recall(command, command.messages);
+    const content = [agentBehavior(agent), recall].filter(Boolean).join('\n\n');
     return {
       ...command,
-      messages: [{ role: 'system' as const, content: agentBehavior(agent) }, ...command.messages],
+      messages: [{ role: 'system' as const, content }, ...command.messages],
     };
   }
 }

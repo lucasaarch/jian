@@ -3,7 +3,12 @@ import { test } from 'node:test';
 import { setTimeout } from 'node:timers/promises';
 import type { GatewayEvent, GetGatewayCatalogResponse, ListAgentsResponse } from '@jian/protocol';
 import { QueryClient, QueryObserver } from '@tanstack/react-query';
-import type { ConversationNotice, DesktopBridge, GatewayConnection } from '../../../shared/desktop';
+import type {
+  ConversationNotice,
+  DesktopBridge,
+  GatewayConnection,
+  GatewayState,
+} from '../../../shared/desktop';
 import { GATEWAY_CACHE_HEADER } from '../../../shared/gateway-cache';
 import { agentsQuery } from '../../queries/agents';
 import { useGatewaysStore } from '../../stores/gatewaysStore';
@@ -58,6 +63,7 @@ test('preloads bounded catalogs, routes updates by gateway, and resumes only the
   const noticeTarget = { agentId: 'same-agent', id: 'test-thread' };
   const encoder = new TextEncoder();
   let changeConnections: (current: GatewayConnection[]) => void = () => {};
+  let changeLocalState: (state: GatewayState) => void = () => {};
   const bridge: DesktopBridge = {
     appVersion: async () => '1.0.0',
     preferences: async () => ({
@@ -73,8 +79,13 @@ test('preloads bounded catalogs, routes updates by gateway, and resumes only the
       notices.push(notice);
     },
     onConversationNoticeClick: () => () => {},
-    gatewayState: async () => 'ready',
-    onGatewayStateChange: () => () => {},
+    gatewayState: async () => 'starting',
+    onGatewayStateChange: (listener) => {
+      changeLocalState = listener;
+      return () => {
+        changeLocalState = () => {};
+      };
+    },
     restartGateway: async () => {},
     openLocalGatewayLogs: async () => {},
     listGateways: async () => connections,
@@ -197,6 +208,12 @@ test('preloads bounded catalogs, routes updates by gateway, and resumes only the
   });
 
   const catalog = (id: string) => catalogs.get(id)?.agents;
+  await until(() => assert.equal(catalog('office')?.items[0]?.name, 'Ada Office'));
+  assert.equal(
+    opens.some(({ id }) => id === 'local'),
+    false,
+  );
+  changeLocalState('ready');
   await until(() => {
     assert.equal(catalog('local')?.items[0]?.name, 'Ada Local');
     assert.equal(catalog('office')?.items[0]?.name, 'Ada Office');
@@ -250,8 +267,8 @@ test('preloads bounded catalogs, routes updates by gateway, and resumes only the
   await until(() => assert.equal(catalog('local')?.items[0]?.name, 'Still connected'));
   await until(() => assert.equal(catalog('office')?.items[0]?.name, 'Edited while offline'));
   assert.deepEqual(opens, [
-    { id: 'local', cursor: null },
     { id: 'office', cursor: null },
+    { id: 'local', cursor: null },
     { id: 'office', cursor: '1' },
   ]);
   useWorkspaceStore.getState().selectConversation({

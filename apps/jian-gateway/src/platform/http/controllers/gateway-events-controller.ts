@@ -26,6 +26,7 @@ export class GatewayEventsController implements HttpController {
           tags: ['Events'],
           operationId: 'followGatewayEvents',
           summary: 'Follow changes for the authenticated tenant',
+          querystring: z.object({ includeMemories: z.literal('true').optional() }),
           headers: z.looseObject({
             'last-event-id': z
               .string()
@@ -44,6 +45,7 @@ export class GatewayEventsController implements HttpController {
           request.tenantId,
           request.headers['last-event-id'],
           shutdown.signal,
+          request.query.includeMemories === 'true',
         );
       },
     );

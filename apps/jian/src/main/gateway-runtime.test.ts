@@ -257,6 +257,36 @@ test('the proxy warms the catalog on disk and keeps login and event responses ou
   }
 });
 
+test('the proxy forwards agent memory requests with their query and gateway credentials', async (t) => {
+  const base = '/v1/agents/1262fe88-bfd2-472d-a35e-f80a7f3cee20/memories';
+  const origin = await serve(t, (request, response) => {
+    assert.equal(request.headers.authorization, 'Bearer synthetic-token');
+    response
+      .writeHead(200, { 'content-type': 'application/json' })
+      .end(JSON.stringify({ method: request.method, path: request.url }));
+  });
+  const gateways = { target: () => ({ address: origin, token: 'synthetic-token' }) };
+
+  for (const [method, path] of [
+    ['GET', `${base}?offset=0&query=green+tea&kind=flash`],
+    ['GET', `${base}/tea`],
+    ['PUT', `${base}/tea/links/preferences`],
+    ['DELETE', `${base}/tea?expectedVersion=2`],
+  ]) {
+    const response = await proxyGatewayRequest(
+      new Request(`jian://app/gateways/local${path}`, { method }),
+      gateways,
+    );
+    assert.equal(response?.status, 200);
+    assert.deepEqual(await response?.json(), { method, path });
+  }
+  const unsupported = await proxyGatewayRequest(
+    new Request(`jian://app/gateways/local${base}/tea/unknown`),
+    gateways,
+  );
+  assert.equal(unsupported?.status, 404);
+});
+
 test('only the desktop proxy can mark a local gateway outage', async (t) => {
   const local = await proxyGatewayRequest(new Request('jian://app/gateways/local/health'), {
     target: () => ({ address: undefined, token: 'synthetic-token' }),

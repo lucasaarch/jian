@@ -1,9 +1,14 @@
 import type { QueryClient } from '@tanstack/react-query';
-import type { DesktopBridge, GatewayConnection } from '../../../shared/desktop';
+import {
+  type DesktopBridge,
+  type GatewayConnection,
+  LOCAL_GATEWAY_ID,
+} from '../../../shared/desktop';
 import { gatewayDeletionGroups } from '../../../shared/gateway-cache';
 import { hasCachedCatalog } from '../../api/catalog';
 import { removeAgentConversations, removeConversation } from '../../queries/conversations';
 import { gatewayKey } from '../../queries/gateway';
+import { memoriesKey } from '../../queries/memories';
 import { useGatewaysStore } from '../../stores/gatewaysStore';
 import { isNewConversationTurn } from '../../stores/turnActivityStore';
 import { useWorkspaceStore } from '../../stores/workspaceStore';
@@ -56,6 +61,7 @@ export function startGatewaySync(bridge: DesktopBridge, client: QueryClient): ()
       void followGateway({
         id,
         signal: feed.signal,
+        local: id === LOCAL_GATEWAY_ID ? bridge : undefined,
         setStatus(status) {
           if (feed.signal.aborted) return;
           store.setStatus(id, status);
@@ -94,10 +100,17 @@ export function startGatewaySync(bridge: DesktopBridge, client: QueryClient): ()
               .catch(() => {});
           }
 
+          if (event.resource === 'memories') {
+            if (!feed.signal.aborted)
+              void client.invalidateQueries({ queryKey: memoriesKey(id, event.agentId) });
+            return;
+          }
+
           if (event.action === 'deleted' && event.id) {
             if (event.resource === 'agents') {
               useWorkspaceStore.getState().clearDeletedAgent(id, event.id);
               removeAgentConversations(client, id, event.id);
+              client.removeQueries({ queryKey: memoriesKey(id, event.id) });
             }
             if (event.resource === 'conversations' && event.agentId) {
               removeConversation(client, id, event.agentId, event.id);

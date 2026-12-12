@@ -13,7 +13,7 @@ export type GatewayEvent = {
 } | {
     type: 'change';
     cursor: string;
-    resource: 'agents' | 'providers' | 'conversations' | 'usage';
+    resource: 'agents' | 'providers' | 'conversations' | 'usage' | 'memories';
     action: 'created' | 'updated' | 'deleted';
     id?: string;
     agentId?: string;
@@ -695,7 +695,9 @@ export type FollowGatewayEventsData = {
         'last-event-id'?: string;
     };
     path?: never;
-    query?: never;
+    query?: {
+        includeMemories?: 'true';
+    };
     url: '/v1/events';
 };
 
@@ -2400,3 +2402,347 @@ export type GetGeneratedAudioResponses = {
 };
 
 export type GetGeneratedAudioResponse = GetGeneratedAudioResponses[keyof GetGeneratedAudioResponses];
+
+export type ListAgentMemoriesData = {
+    body?: never;
+    path: {
+        agentId: string;
+    };
+    query?: {
+        query?: string;
+        kind?: 'permanent' | 'flash';
+        limit?: number;
+        offset?: number;
+    };
+    url: '/v1/agents/{agentId}/memories';
+};
+
+export type ListAgentMemoriesErrors = {
+    /**
+     * Default Response
+     */
+    400: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    401: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    404: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    409: {
+        error: string;
+    };
+};
+
+export type ListAgentMemoriesError = ListAgentMemoriesErrors[keyof ListAgentMemoriesErrors];
+
+export type ListAgentMemoriesResponses = {
+    /**
+     * Default Response
+     */
+    200: {
+        items: Array<{
+            key: string;
+            content: string;
+            version: number;
+            sourceConversationId: string | null;
+            updatedAt: string;
+            expiresAt: string | null;
+            links: Array<string>;
+        }>;
+        nextOffset: number | null;
+    };
+};
+
+export type ListAgentMemoriesResponse = ListAgentMemoriesResponses[keyof ListAgentMemoriesResponses];
+
+export type DeleteAgentMemoryData = {
+    body?: never;
+    path: {
+        agentId: string;
+        key: string;
+    };
+    query: {
+        expectedVersion: number;
+    };
+    url: '/v1/agents/{agentId}/memories/{key}';
+};
+
+export type DeleteAgentMemoryErrors = {
+    /**
+     * Default Response
+     */
+    400: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    401: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    404: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    409: {
+        error: string;
+    };
+};
+
+export type DeleteAgentMemoryError = DeleteAgentMemoryErrors[keyof DeleteAgentMemoryErrors];
+
+export type DeleteAgentMemoryResponses = {
+    /**
+     * Default Response
+     */
+    204: void;
+};
+
+export type DeleteAgentMemoryResponse = DeleteAgentMemoryResponses[keyof DeleteAgentMemoryResponses];
+
+export type GetAgentMemoryData = {
+    body?: never;
+    path: {
+        agentId: string;
+        key: string;
+    };
+    query?: never;
+    url: '/v1/agents/{agentId}/memories/{key}';
+};
+
+export type GetAgentMemoryErrors = {
+    /**
+     * Default Response
+     */
+    400: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    401: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    404: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    409: {
+        error: string;
+    };
+};
+
+export type GetAgentMemoryError = GetAgentMemoryErrors[keyof GetAgentMemoryErrors];
+
+export type GetAgentMemoryResponses = {
+    /**
+     * Default Response
+     */
+    200: {
+        key: string;
+        content: string;
+        version: number;
+        sourceConversationId: string | null;
+        updatedAt: string;
+        expiresAt: string | null;
+        links: Array<string>;
+    };
+};
+
+export type GetAgentMemoryResponse = GetAgentMemoryResponses[keyof GetAgentMemoryResponses];
+
+export type SaveAgentMemoryData = {
+    body: {
+        content: string;
+        expectedVersion: number;
+        flash?: boolean;
+        expiresInHours?: number;
+    };
+    path: {
+        agentId: string;
+        key: string;
+    };
+    query?: never;
+    url: '/v1/agents/{agentId}/memories/{key}';
+};
+
+export type SaveAgentMemoryErrors = {
+    /**
+     * Default Response
+     */
+    400: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    401: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    404: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    409: {
+        error: string;
+    };
+};
+
+export type SaveAgentMemoryError = SaveAgentMemoryErrors[keyof SaveAgentMemoryErrors];
+
+export type SaveAgentMemoryResponses = {
+    /**
+     * Default Response
+     */
+    200: {
+        key: string;
+        content: string;
+        version: number;
+        sourceConversationId: string | null;
+        updatedAt: string;
+        expiresAt: string | null;
+        links: Array<string>;
+    };
+};
+
+export type SaveAgentMemoryResponse = SaveAgentMemoryResponses[keyof SaveAgentMemoryResponses];
+
+export type UnlinkAgentMemoriesData = {
+    body?: never;
+    path: {
+        agentId: string;
+        key: string;
+        linkedKey: string;
+    };
+    query?: never;
+    url: '/v1/agents/{agentId}/memories/{key}/links/{linkedKey}';
+};
+
+export type UnlinkAgentMemoriesErrors = {
+    /**
+     * Default Response
+     */
+    400: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    401: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    404: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    409: {
+        error: string;
+    };
+};
+
+export type UnlinkAgentMemoriesError = UnlinkAgentMemoriesErrors[keyof UnlinkAgentMemoriesErrors];
+
+export type UnlinkAgentMemoriesResponses = {
+    /**
+     * Default Response
+     */
+    200: {
+        key: string;
+        content: string;
+        version: number;
+        sourceConversationId: string | null;
+        updatedAt: string;
+        expiresAt: string | null;
+        links: Array<string>;
+    };
+};
+
+export type UnlinkAgentMemoriesResponse = UnlinkAgentMemoriesResponses[keyof UnlinkAgentMemoriesResponses];
+
+export type LinkAgentMemoriesData = {
+    body?: never;
+    path: {
+        agentId: string;
+        key: string;
+        linkedKey: string;
+    };
+    query?: never;
+    url: '/v1/agents/{agentId}/memories/{key}/links/{linkedKey}';
+};
+
+export type LinkAgentMemoriesErrors = {
+    /**
+     * Default Response
+     */
+    400: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    401: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    404: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    409: {
+        error: string;
+    };
+};
+
+export type LinkAgentMemoriesError = LinkAgentMemoriesErrors[keyof LinkAgentMemoriesErrors];
+
+export type LinkAgentMemoriesResponses = {
+    /**
+     * Default Response
+     */
+    200: {
+        key: string;
+        content: string;
+        version: number;
+        sourceConversationId: string | null;
+        updatedAt: string;
+        expiresAt: string | null;
+        links: Array<string>;
+    };
+};
+
+export type LinkAgentMemoriesResponse = LinkAgentMemoriesResponses[keyof LinkAgentMemoriesResponses];

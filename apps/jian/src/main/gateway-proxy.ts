@@ -11,6 +11,7 @@ const gatewayPaths = [
   /^\/health$/,
   /^\/v1\/catalog$/,
   /^\/v1\/agents(?:\/[^/]+(?:\/defaults)?)?$/,
+  /^\/v1\/agents\/[^/]+\/memories(?:\/[a-z0-9_-]{1,100}(?:\/links\/[a-z0-9_-]{1,100})?)?$/,
   /^\/v1\/providers(?:\/[^/]+(?:\/(?:reconnect|activate))?)?$/,
   /^\/v1\/providers\/openai\/device-login(?:\/[^/]+)?$/,
   /^\/v1\/llm\/(?:models|image-models|usage|chat)$/,

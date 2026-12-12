@@ -53,6 +53,7 @@ export class FollowGatewayEvents {
     tenantId: string,
     lastEventId: string | undefined,
     signal: AbortSignal,
+    includeMemories = false,
   ): AsyncGenerator<GatewayEvent | null> {
     if (signal.aborted) return;
     let cursor = parseCursor(lastEventId);
@@ -90,7 +91,8 @@ export class FollowGatewayEvents {
           for (const change of changes) {
             if (signal.aborted) return;
             cursor = change.cursor;
-            yield change;
+            // Older panels reject unfamiliar resources. Their replay cursor still advances.
+            if (includeMemories || change.resource !== 'memories') yield change;
           }
           if (cursor !== (replayThrough ?? highWater)) continue;
           if (initializing) {

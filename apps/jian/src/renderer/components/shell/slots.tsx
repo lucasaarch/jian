@@ -6,10 +6,12 @@ import { ColumnContext, type ToolbarPlacement, useShell } from './shellContext';
 function Column({
   name,
   veil = false,
+  onClose,
   children,
 }: {
   name: 'sidebar' | 'inspector';
   veil?: boolean;
+  onClose?: () => void;
   children: ReactNode;
 }) {
   const { columns, declare, closing } = useShell();
@@ -17,8 +19,8 @@ function Column({
   const present = useIsPresent() || closing;
 
   useLayoutEffect(
-    () => (present ? declare(name, veil) : undefined),
-    [declare, name, present, veil],
+    () => (present ? declare(name, veil, onClose) : undefined),
+    [declare, name, present, veil, onClose],
   );
 
   return target && present
@@ -51,9 +53,18 @@ export function Rail({ children }: { children: ReactNode }) {
  * What the inspector holds. The veil is opt-in because content such as a browser must stay crisp
  * behind its toolbar. A view that declares none has no inspector.
  */
-export function Inspector({ children, veil = false }: { children: ReactNode; veil?: boolean }) {
+export function Inspector({
+  children,
+  veil = false,
+  onClose,
+}: {
+  children: ReactNode;
+  veil?: boolean;
+  /** A document opens the Inspector only while selected, independent of the chat preference. */
+  onClose?: () => void;
+}) {
   return (
-    <Column name="inspector" veil={veil}>
+    <Column name="inspector" veil={veil} onClose={onClose}>
       {children}
     </Column>
   );

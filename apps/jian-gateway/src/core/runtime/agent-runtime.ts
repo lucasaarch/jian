@@ -12,6 +12,18 @@ import type {
 } from '../llm/ports.js';
 import type { ConversationAudio } from '../media/audio.js';
 import type { MediaTurnScope } from '../media/generated-media.js';
+import type { AgentMemories } from '../memories/agent-memories.js';
+import {
+  executeMemoryTool,
+  memoryCallId,
+  memoryProgramCall,
+  memoryProgramKey,
+  memoryProgramTool,
+  memoryToolSession,
+  memoryTools,
+} from '../memories/memory-tools.js';
+import { withBuiltinSkills } from '../skills/builtin-skills.js';
+import { memoryToolGuidance } from '../skills/memory-keeping.js';
 import type { WebSearch } from '../web-search/web-search.js';
 import { ContextBudgetError, fitAgentContext } from './context-budget.js';
 import { checkpointMessage, summarizeCheckpoint } from './context-checkpoint.js';
@@ -83,6 +95,7 @@ export class AgentRuntime {
     private readonly webSearch?: Pick<WebSearch, 'forTenant'>,
     private readonly generateImage?: Pick<GenerateImage, 'forTurn'>,
     private readonly conversationAudio?: Pick<ConversationAudio, 'forTurn'>,
+    private readonly agentMemories?: AgentMemories,
   ) {}
 
   async *run(
@@ -95,16 +108,23 @@ export class AgentRuntime {
     mediaScope?: MediaTurnScope,
   ): AsyncGenerator<LlmEvent, TurnResult> {
     const disabled = context?.limits.tools === false || command.tools?.length;
-    const [catalog, skills, webSearch, generateImage, speech] = disabled
+    const memory =
+      !disabled && mediaScope && this.agentMemories
+        ? memoryToolSession(this.agentMemories, mediaScope)
+        : undefined;
+    const [catalog, webSearch, generateImage, speech] = disabled
       ? []
       : await Promise.all([
           this.toolCatalog?.forTenant(command.tenantId, command.abortSignal),
-          this.skills && skillSession(this.skills, command.tenantId),
           this.webSearch?.forTenant(command.tenantId, command.abortSignal, mediaScope?.agentId),
           mediaScope && this.generateImage?.forTurn(mediaScope, command.abortSignal),
           mediaScope && this.conversationAudio?.forTurn(mediaScope, command.abortSignal),
         ]);
     try {
+      const recall =
+        mediaScope && this.agentMemories
+          ? await this.agentMemories.recall(mediaScope, command.messages)
+          : undefined;
       const tools = selectRuntimeTools(toolNames);
       if (webSearch) tools.set(webSearch.spec.name, webSearch);
       if (generateImage) tools.set(generateImage.spec.name, generateImage);
@@ -117,7 +137,9 @@ export class AgentRuntime {
         reportUsage,
         journal,
         catalog,
-        skills,
+        disabled ? undefined : this.skills,
+        memory,
+        recall,
       );
     } finally {
       await catalog?.close();
@@ -132,7 +154,9 @@ export class AgentRuntime {
     reportUsage: ((usage: ChatUsage) => void) | undefined,
     journal: RunJournal | undefined,
     catalog: ToolCatalogSession | undefined,
-    skills: Awaited<ReturnType<typeof skillSession>>,
+    importedSkills: SkillLibrary | undefined,
+    memory: ToolCatalogSession | undefined,
+    recall: string | undefined,
   ): AsyncGenerator<LlmEvent, TurnResult> {
     const previous = journal?.previous;
     const delegate = ultra
@@ -144,15 +168,44 @@ export class AgentRuntime {
       localSpecs.push(...catalogTools);
       if (this.mcpProgram) localSpecs.push(mcpProgramTool);
     }
-    if (skills) localSpecs.push(...skillTools);
-    const specs = localSpecs.length ? localSpecs : command.tools;
     const instructions = command.messages.filter(({ role }) => role === 'system');
     if (ultra) instructions.push({ role: 'system', content: ultraGuidance });
-    const messages = ultra
-      ? [...instructions, ...command.messages.filter(({ role }) => role !== 'system')]
-      : command.messages;
+    const memoryInstruction = { role: 'system', content: memoryToolGuidance } as const;
+    const additions = [...memoryTools, ...(this.mcpProgram ? [memoryProgramTool] : [])];
+    const agentMemory =
+      memory &&
+      fitsMemoryDiscovery(
+        command,
+        context,
+        [...instructions, memoryInstruction],
+        [...localSpecs, ...additions, ...skillTools],
+      )
+        ? memory
+        : undefined;
+    const skillLibrary = agentMemory
+      ? withBuiltinSkills(importedSkills, {
+          memories: true,
+          memoryPrograms: Boolean(this.mcpProgram),
+        })
+      : importedSkills;
+    const skills = skillLibrary && (await skillSession(skillLibrary, command.tenantId));
+    if (agentMemory) {
+      localSpecs.push(...additions);
+      instructions.push(memoryInstruction);
+    }
+    if (skills) localSpecs.push(...skillTools);
+    const specs = localSpecs.length ? localSpecs : command.tools;
+    const recalled: ChatMessage[] = recall ? [{ role: 'system', content: recall }] : [];
+    const messages =
+      ultra || agentMemory || recall
+        ? [
+            ...instructions,
+            ...recalled,
+            ...command.messages.filter(({ role }) => role !== 'system'),
+          ]
+        : command.messages;
     const history: ChatMessage[][] = [];
-    let currentStart = instructions.length;
+    let currentStart = instructions.length + recalled.length;
     if (context) {
       for (const length of context.historyRunLengths) {
         history.push(messages.slice(currentStart, currentStart + length));
@@ -231,7 +284,7 @@ export class AgentRuntime {
             droppedHistoryRuns: 0,
           };
         const input = {
-          instructions,
+          instructions: [...instructions, ...recalled],
           history,
           current: [...messages.slice(currentStart), ...generated],
           tools: specs ?? [],
@@ -242,13 +295,18 @@ export class AgentRuntime {
           try {
             return fitAgentContext({
               ...input,
-              instructions: [...instructions, checkpointMessage(previous.text)],
+              instructions: [...input.instructions, checkpointMessage(previous.text)],
             });
           } catch (error) {
             if (!(error instanceof ContextBudgetError)) throw error;
           }
         }
-        return fitAgentContext(input);
+        try {
+          return fitAgentContext(input);
+        } catch (error) {
+          if (!(error instanceof ContextBudgetError) || !recall) throw error;
+          return fitAgentContext({ ...input, instructions });
+        }
       };
       let prompt = fitPrompt(checkpoint);
       const source = context?.checkpointSource;
@@ -366,15 +424,22 @@ export class AgentRuntime {
           yield result;
           continue;
         }
-        if (catalog && this.mcpProgram && call.toolName === mcpProgramTool.name) {
-          const program = readMcpProgram(call);
+        const memoryProgram = memoryProgramCall(call);
+        const programCatalog = memoryProgram
+          ? agentMemory
+          : call.toolName === mcpProgramTool.name
+            ? catalog
+            : undefined;
+        if (programCatalog && this.mcpProgram) {
+          const program = readMcpProgram(memoryProgram ?? call);
           const executed = program
-            ? await this.mcpProgram.execute(program, catalog, command.abortSignal)
+            ? await this.mcpProgram.execute(program, programCatalog, command.abortSignal)
             : {
-                output: { error: 'Provide JavaScript and the exact MCP tool IDs it may call.' },
+                output: { error: 'Provide JavaScript and the exact tool IDs it may call.' },
                 isError: true,
               };
-          for (const id of executed.affectedTools ?? []) uncertainTools.add(`mcp:${id}`);
+          for (const id of executed.affectedTools ?? [])
+            uncertainTools.add(memoryProgram ? memoryProgramKey(id) : `mcp:${id}`);
           const result = resultFor(call, executed.output, executed.isError === true);
           results.push(result);
           await saveResults();
@@ -382,7 +447,9 @@ export class AgentRuntime {
           continue;
         }
         const remote =
-          (catalog && (await executeCatalogTool(catalog, call))) ?? (await skills?.(call));
+          (catalog && (await executeCatalogTool(catalog, call))) ??
+          (agentMemory && (await executeMemoryTool(agentMemory, call))) ??
+          (await skills?.(call));
         if (remote) {
           if (
             catalog &&
@@ -432,9 +499,39 @@ export class AgentRuntime {
   }
 }
 
+function fitsMemoryDiscovery(
+  command: CompleteChatCommand,
+  context: RuntimeContext | undefined,
+  instructions: ChatMessage[],
+  tools: LlmToolSpec[],
+) {
+  if (!context?.limits.contextWindow) return true;
+  const historyLength = context.historyRunLengths.reduce((count, length) => count + length, 0);
+  const current = command.messages.filter(({ role }) => role !== 'system').slice(historyLength);
+  try {
+    fitAgentContext({
+      instructions,
+      tools,
+      history: [],
+      current,
+      limits: context.limits,
+      requestedOutputTokens: command.maxOutputTokens,
+    });
+    return true;
+  } catch (error) {
+    if (!(error instanceof ContextBudgetError)) throw error;
+    return false;
+  }
+}
+
 function blockedToolKeys(call: ToolCall): string[] {
   const id = mcpToolId(call);
   if (id) return [`mcp:${id}`];
+  const memoryId = memoryCallId(call);
+  if (memoryId) return [memoryProgramKey(memoryId)];
+  const memoryProgram = memoryProgramCall(call);
+  if (memoryProgram)
+    return readMcpProgram(memoryProgram)?.tools.map(memoryProgramKey) ?? [call.toolName];
   const program = readMcpProgram(call);
   return program ? program.tools.map((tool) => `mcp:${tool}`) : [call.toolName];
 }
