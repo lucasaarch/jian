@@ -71,8 +71,12 @@ export function SkillsPage({
     <Page
       title="Skills"
       intro="Skills give agents instructions they can load when they need them."
-      actions={
-        <>
+      toolbar={
+        <div className="flex w-full min-w-0 flex-wrap items-center gap-2">
+          <div className="min-w-36 flex-1">
+            <SearchField label="Search skills" value={search} onChange={setSearch} />
+          </div>
+          {gatewayPicker}
           {onImport ? (
             <Button type="button" size="field" onClick={onImport}>
               <Download size={14} aria-hidden="true" /> Import
@@ -90,14 +94,6 @@ export function SkillsPage({
           >
             <Plus size={14} aria-hidden="true" /> New skill
           </Button>
-        </>
-      }
-      toolbar={
-        <div className="flex flex-wrap items-center gap-2">
-          <div className="min-w-40 flex-1">
-            <SearchField label="Search skills" value={search} onChange={setSearch} />
-          </div>
-          {gatewayPicker}
         </div>
       }
     >

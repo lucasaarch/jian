@@ -22,12 +22,16 @@ export function SkillsWorkspace({
     (selected === undefined && gateways.length === 1 ? gateways[0] : undefined);
   const picker =
     gateways.length > 1 || !gateway ? (
-      <Select
-        label="Workspace gateway"
-        options={gateways.map(({ id, name }) => ({ value: id, label: name }))}
-        value={gateway?.id ?? null}
-        onChange={setSelected}
-      />
+      <div className="w-40 shrink-0">
+        <Select
+          label="Workspace gateway"
+          look="field"
+          compact
+          options={gateways.map(({ id, name }) => ({ value: id, label: name }))}
+          value={gateway?.id ?? null}
+          onChange={setSelected}
+        />
+      </div>
     ) : undefined;
   return gateway ? (
     <SkillsPage
