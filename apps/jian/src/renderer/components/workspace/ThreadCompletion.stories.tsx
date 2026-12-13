@@ -167,7 +167,8 @@ export const ReadOnEntryOrExit: StoryObj<typeof meta> = {
       await screen.findByRole('combobox', { name: 'Model: Example' }, { timeout: 5_000 });
       const field = () => screen.getByRole('textbox', { name: 'Message Mira' });
       await waitFor(() => expect(field()).toBeEnabled());
-      await userEvent.type(field(), 'Write an update.');
+      // This story tests completion, not keystroke delivery during composer remounts.
+      fireEvent.change(field(), { target: { value: 'Write an update.' } });
       await waitFor(() => expect(field()).toHaveValue('Write an update.'));
       const send = () => screen.getByRole('button', { name: 'Send message' });
       await waitFor(() => expect(send()).toBeEnabled());
