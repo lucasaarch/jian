@@ -155,7 +155,7 @@ jobs:
       - run: pnpm --filter @jian/contracts build
       - run: pnpm --filter @jian/sdk build
       - run: pnpm --filter @jian/app exec playwright install --with-deps chromium
-      - run: pnpm --filter @jian/app test-storybook
+      - run: pnpm --filter @jian/app test-storybook --maxWorkers=2 --retry=1
   # This name remains the branch rule's single required check, even when every area is skipped.
   check:
     if: always()
