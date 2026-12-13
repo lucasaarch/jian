@@ -72,12 +72,12 @@ export function MarketplaceInstallPanel({
       ) : null}
       {preview.data?.skills.map((skill) => (
         <Card key={skill.path} className="grid gap-2">
-          <p className="font-medium">{skill.name}</p>
+          <h2 className="font-medium">{skill.name}</h2>
           <p className="text-sm text-muted">{skill.description}</p>
           <details>
             <summary className="cursor-pointer text-sm">Review instructions</summary>
             <div className="mt-2">
-              <SkillMarkdown text={skill.instructions} />
+              <SkillMarkdown text={skill.instructions} headingStart={3} />
             </div>
           </details>
           <label className="flex items-center gap-2 text-sm">

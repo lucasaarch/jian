@@ -470,15 +470,9 @@ export const ManageConversations: Story = {
     );
     const from = draft.getBoundingClientRect().top;
     const to = notes.getBoundingClientRect().top;
+    await expect(from).toBeGreaterThan(to);
     fireEvent.click(pin);
-    await waitFor(
-      () => {
-        const position = draft.getBoundingClientRect().top;
-        expect(position).toBeGreaterThan(to + 1);
-        expect(position).toBeLessThan(from - 1);
-      },
-      { interval: 16 },
-    );
+    // Verify the settled move and ordering, not a frame of the layout animation.
     await waitFor(() => expect(draft.getBoundingClientRect().top).toBeCloseTo(to, 0));
     await waitFor(() => expect(draft).toHaveAccessibleDescription('Pinned'));
     await expect(

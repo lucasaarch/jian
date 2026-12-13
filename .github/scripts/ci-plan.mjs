@@ -2,11 +2,10 @@ import { execFileSync } from 'node:child_process';
 import { appendFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
 
-const areas = ['quality', 'gateway', 'desktop', 'ui', 'triage'];
-const nodeAreas = ['quality', 'gateway', 'desktop', 'ui'];
+const areas = ['quality', 'gateway', 'desktop', 'storybook', 'ui', 'triage'];
+const nodeAreas = ['quality', 'gateway', 'desktop', 'storybook', 'ui'];
 
-// Test the active Jian stack and the shared libraries it consumes. V1 workflows
-// for packaging and publishing are separate and do not select PR CI jobs.
+// Test the active Jian stack and the shared libraries it consumes.
 export function plan(paths, full = false) {
   const result = Object.fromEntries(areas.map((name) => [name, full]));
   const enable = (...names) => {
@@ -28,10 +27,16 @@ export function plan(paths, full = false) {
       enable('quality');
     else if (/\.md$/.test(path)) continue;
     else if (/^apps\/jian-gateway\/tests\//.test(path)) enable('quality', 'gateway');
-    else if (path.startsWith('apps/jian-gateway/') || path.startsWith('packages/protocol/'))
-      enable('quality', 'gateway', 'desktop');
+    else if (path.startsWith('packages/protocol/'))
+      enable('quality', 'gateway', 'desktop', 'storybook');
+    else if (path.startsWith('apps/jian-gateway/')) enable('quality', 'gateway', 'desktop');
+    else if (
+      /^apps\/jian\/(?:src\/renderer\/|\.storybook\/|vitest\.|package\.json$|tsconfig)/.test(path)
+    )
+      enable('quality', 'desktop', 'storybook');
     else if (path.startsWith('apps/jian/')) enable('quality', 'desktop');
-    else if (/^packages\/(?:ui|contracts|sdk)\//.test(path)) enable('quality', 'desktop', 'ui');
+    else if (/^packages\/(?:ui|contracts|sdk)\//.test(path))
+      enable('quality', 'desktop', 'storybook', 'ui');
     else if (
       /^apps\/(?:gateway|desktop|web|remote-control)\//.test(path) ||
       path.startsWith('packages/remote-core/') ||

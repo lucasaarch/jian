@@ -61,7 +61,7 @@ export const CreateAndReadSkill: StoryObj<typeof meta> = {
     await userEvent.click(canvas.getByRole('button', { name: 'Save skill' }));
     await userEvent.click(await canvas.findByRole('button', { name: /garden/i }));
     await expect(
-      await canvas.findByRole('heading', { name: 'Before watering' }),
+      await canvas.findByRole('heading', { name: 'Before watering', level: 2 }),
     ).toBeInTheDocument();
     await expect(await canvas.findByText(/Water after checking the soil/)).toBeInTheDocument();
   },

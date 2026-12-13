@@ -1,10 +1,11 @@
-import { lexer, type MarkedToken, type Token, type Tokens } from 'marked';
+import { lexer, type MarkedToken, type Token, type Tokens, walkTokens } from 'marked';
 import { createContext, memo, type ReactNode, useContext, useMemo } from 'react';
 import { MarkdownCodeBlock } from './MarkdownCodeBlock';
 import { RevealedText } from './RevealedText';
 
 const Writing = createContext(false);
-const headings = ['h3', 'h4', 'h5', 'h6', 'h6', 'h6'] as const;
+const headings = ['h1', 'h2', 'h3', 'h4', 'h5', 'h6'] as const;
+const HeadingLevels = createContext<ReadonlyMap<Token, number> | null>(null);
 const entities = /&(?:#\d{1,10}|#x[\da-f]{1,8}|[a-z][\da-z]{1,30});/gi;
 
 function decoded(text: string) {
@@ -18,18 +19,40 @@ export const Markdown = memo(function Markdown({
   text,
   streaming = false,
   writing = false,
+  headingStart,
 }: {
   text: string;
   streaming?: boolean;
   writing?: boolean;
+  headingStart?: 2 | 3;
 }) {
   const tokens = useMemo(
     () => lexer(streaming ? completeInlineMarkers(text) : text, { gfm: true, breaks: true }),
     [streaming, text],
   );
+  const levels = useMemo(() => {
+    if (!headingStart) return null;
+    const result = new Map<Token, number>();
+    let firstDepth: number | undefined;
+    let previous = headingStart - 1;
+    walkTokens(tokens, (token) => {
+      if (token.type !== 'heading') return;
+      const { depth } = token as Tokens.Heading;
+      firstDepth ??= depth;
+      previous = Math.min(
+        6,
+        previous + 1,
+        Math.max(headingStart, headingStart + depth - firstDepth),
+      );
+      result.set(token, previous);
+    });
+    return result;
+  }, [headingStart, tokens]);
   return (
     <Writing.Provider value={writing}>
-      <div className="grid min-w-0 grid-cols-1 gap-3">{blocks(tokens)}</div>
+      <HeadingLevels.Provider value={levels}>
+        <div className="grid min-w-0 grid-cols-1 gap-3">{blocks(tokens)}</div>
+      </HeadingLevels.Provider>
     </Writing.Provider>
   );
 });
@@ -79,12 +102,14 @@ function ExternalLink({ href, children }: { href: string; children: ReactNode })
 }
 
 function TokenView({ token }: { token: MarkedToken }) {
+  const levels = useContext(HeadingLevels);
   switch (token.type) {
     case 'space':
     case 'def':
       return null;
     case 'heading': {
-      const Heading = headings[token.depth - 1] ?? 'h6';
+      const level = levels?.get(token) ?? Math.min(6, token.depth + 2);
+      const Heading = headings[level - 1] ?? 'h6';
       return (
         <Heading
           className={`font-semibold ${token.depth === 1 ? 'text-xl' : token.depth === 2 ? 'text-lg' : ''}`}

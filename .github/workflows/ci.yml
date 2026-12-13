@@ -20,6 +20,7 @@ jobs:
       quality: ${{ steps.plan.outputs.quality }}
       gateway: ${{ steps.plan.outputs.gateway }}
       desktop: ${{ steps.plan.outputs.desktop }}
+      storybook: ${{ steps.plan.outputs.storybook }}
       ui: ${{ steps.plan.outputs.ui }}
     steps:
       - uses: actions/checkout@v4
@@ -84,11 +85,15 @@ jobs:
   jian-gateway:
     needs: changes
     if: needs.changes.outputs.gateway == 'true'
-    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
     timeout-minutes: 12
     services:
       postgres:
-        image: postgres:17
+        image: ${{ matrix.os == 'ubuntu-latest' && 'postgres:17' || '' }}
         env:
           POSTGRES_DB: jian_test
           POSTGRES_USER: jian
@@ -101,7 +106,7 @@ jobs:
           --health-timeout 5s
           --health-retries 10
     env:
-      TEST_DATABASE_URL: postgres://jian:ci-only-password@localhost:5432/jian_test
+      TEST_DATABASE_URL: ${{ matrix.os == 'ubuntu-latest' && 'postgres://jian:ci-only-password@localhost:5432/jian_test' || '' }}
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4
@@ -111,7 +116,7 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile --filter '@jian/jian-gateway...'
       - run: pnpm --filter @jian/jian-gateway typecheck
-      # The suite exercises both embedded PostgreSQL and the disposable service above.
+      # Embedded PostgreSQL runs on every OS; only Linux adds the external service.
       - run: pnpm --filter @jian/jian-gateway test --maxWorkers=2
       - run: pnpm --filter @jian/jian-gateway build
   jian-desktop:
@@ -136,19 +141,31 @@ jobs:
       - run: pnpm --filter @jian/app typecheck
       - run: pnpm --filter @jian/app test:sync
       - run: pnpm --filter @jian/app build
-      # Browser stories are platform-independent; run them on Linux only.
-      - if: runner.os == 'Linux'
-        run: pnpm --filter @jian/app exec playwright install --with-deps chromium
-      - if: runner.os == 'Linux'
-        run: pnpm --filter @jian/app test-storybook
       - if: runner.os == 'Linux' && needs.changes.outputs.ui == 'true'
         run: |
           pnpm --filter @jian/ui typecheck
           pnpm --filter @jian/ui test
+  storybook:
+    needs: changes
+    if: needs.changes.outputs.storybook == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile --filter '@jian/app...'
+      - run: pnpm --filter @jian/contracts build
+      - run: pnpm --filter @jian/sdk build
+      - run: pnpm --filter @jian/app exec playwright install --with-deps chromium
+      - run: pnpm --filter @jian/app test-storybook
   # This name remains the branch rule's single required check, even when every area is skipped.
   check:
     if: always()
-    needs: [changes, quality, jian-gateway, jian-desktop]
+    needs: [changes, quality, jian-gateway, jian-desktop, storybook]
     runs-on: ubuntu-latest
     steps:
       - name: Verify every selected gate
@@ -158,7 +175,7 @@ jobs:
           node --input-type=module <<'NODE'
           const jobs = JSON.parse(process.env.RESULTS);
           if (jobs.changes.result !== 'success') throw new Error('Change detection failed.');
-          const areas = { quality: 'quality', 'jian-gateway': 'gateway', 'jian-desktop': 'desktop' };
+          const areas = { quality: 'quality', 'jian-gateway': 'gateway', 'jian-desktop': 'desktop', storybook: 'storybook' };
           for (const [job, area] of Object.entries(areas)) {
             const selected = jobs.changes.outputs[area];
             if (!['true', 'false'].includes(selected)) throw new Error(`Missing selection for ${area}.`);

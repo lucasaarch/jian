@@ -139,7 +139,7 @@ export const Keyboard: StoryObj<typeof meta> = {
     await expect(
       await search.findByRole('option', { name: /Revisão de design.*Mira.*Studio gateway/ }),
     ).toBeVisible();
-    await expect(search.getByText('Threads', { exact: true })).toBeVisible();
+    await waitFor(() => expect(search.getByText('Threads', { exact: true })).toBeVisible());
     await userEvent.keyboard('{Enter}');
     await waitFor(() =>
       expect(canvas.getByRole('status', { name: 'Destination' })).toHaveTextContent(

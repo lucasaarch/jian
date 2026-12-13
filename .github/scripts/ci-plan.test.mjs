@@ -11,7 +11,7 @@ const selected = (paths) =>
     .sort();
 
 test('workflow changes exercise every active check', () => {
-  const expected = ['desktop', 'gateway', 'quality', 'triage', 'ui'];
+  const expected = ['desktop', 'gateway', 'quality', 'storybook', 'triage', 'ui'];
   for (const path of [
     '.github/workflows/ci.yml',
     '.github/scripts/ci-plan.mjs',
@@ -44,17 +44,35 @@ test('the new gateway suite owns both database paths and the desktop depends on 
     'quality',
   ]);
   assert.deepEqual(selected(['apps/jian/src/main/index.ts']), ['desktop', 'quality']);
+  assert.deepEqual(selected(['apps/jian/.storybook/main.ts']), ['desktop', 'quality', 'storybook']);
 });
 
 test('shared dependencies, tooling and documentation select the relevant jobs', () => {
-  assert.deepEqual(selected(['packages/ui/src/kit/dialog.tsx']), ['desktop', 'quality', 'ui']);
-  assert.deepEqual(selected(['packages/contracts/src/sessions.ts']), ['desktop', 'quality', 'ui']);
+  assert.deepEqual(selected(['packages/ui/src/kit/dialog.tsx']), [
+    'desktop',
+    'quality',
+    'storybook',
+    'ui',
+  ]);
+  assert.deepEqual(selected(['packages/contracts/src/sessions.ts']), [
+    'desktop',
+    'quality',
+    'storybook',
+    'ui',
+  ]);
   assert.deepEqual(selected(['packages/protocol/src/generated/desktop-proxy.ts']), [
     'desktop',
     'gateway',
     'quality',
+    'storybook',
   ]);
-  assert.deepEqual(selected(['pnpm-lock.yaml']), ['desktop', 'gateway', 'quality', 'ui']);
+  assert.deepEqual(selected(['pnpm-lock.yaml']), [
+    'desktop',
+    'gateway',
+    'quality',
+    'storybook',
+    'ui',
+  ]);
   assert.deepEqual(selected(['docs/releases/v1.0.0.md']), ['quality']);
   assert.deepEqual(selected(['README.md']), []);
 });
@@ -64,7 +82,12 @@ test('the required check rejects failed detection and any skipped or failed sele
   const literal = workflow
     .match(/node --input-type=module <<'NODE'\n([\s\S]*?)\n {10}NODE/)[1]
     .replace(/^ {10}/gm, '');
-  const gates = { quality: 'quality', 'jian-gateway': 'gateway', 'jian-desktop': 'desktop' };
+  const gates = {
+    quality: 'quality',
+    'jian-gateway': 'gateway',
+    'jian-desktop': 'desktop',
+    storybook: 'storybook',
+  };
   const jobs = {
     changes: {
       result: 'success',

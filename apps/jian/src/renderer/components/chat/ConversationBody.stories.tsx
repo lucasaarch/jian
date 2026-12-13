@@ -379,7 +379,12 @@ function fixtureWave() {
   tag(36, 'data');
   view.setUint32(40, samples * 2, true);
   for (let sample = samples / 2; sample < samples; sample++) {
-    view.setInt16(44 + sample * 2, sample % 2 === 0 ? 4000 : -4000, true);
+    // Keep the fixture well below Nyquist so different audio resamplers preserve its peaks.
+    view.setInt16(
+      44 + sample * 2,
+      Math.round(4000 * Math.sin((2 * Math.PI * 440 * sample) / 24_000)),
+      true,
+    );
   }
   return bytes;
 }
@@ -447,10 +452,9 @@ export const VoiceReply: StoryObj<typeof meta> = {
         'style',
         'height: 8%;',
       );
-      expect(log.querySelector('.audio-bars.rest span:last-child')).toHaveAttribute(
-        'style',
-        'height: 100%;',
-      );
+      const bars = [...log.querySelectorAll<HTMLElement>('.audio-bars.rest span')];
+      const tail = bars.slice(-5).map((bar) => Number.parseFloat(bar.style.height));
+      expect(Math.min(...tail)).toBeGreaterThan(90);
     });
     await expect(transcript.getByText('0:00 / 0:04')).toBeVisible();
     const audio = log.querySelector('audio');
