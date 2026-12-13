@@ -4,6 +4,7 @@ import { expect, fn, userEvent, waitFor } from 'storybook/test';
 import type { DesktopBridge } from '../../../shared/desktop';
 import { useTheme } from '../../hooks/useTheme';
 import { findWallpaperOption } from '../../lib/wallpapers';
+import { useShellStore } from '../../stores/shellStore';
 import { useThemeStore } from '../../stores/themeStore';
 import { useWallpaperStore } from '../../stores/wallpaperStore';
 import { useWorkspaceStore } from '../../stores/workspaceStore';
@@ -99,12 +100,15 @@ export const DesktopPreferencesAndUpdates: StoryObj<typeof meta> = {
 export const WallpaperGallery: StoryObj<typeof meta> = {
   render: () => <WithTheme appearance />,
   beforeEach: () => {
+    const { sidebarOpen, sidebarWidth } = useShellStore.getState();
+    useShellStore.setState({ sidebarOpen: true, sidebarWidth: null });
     const previousTheme = useThemeStore.getState().choice;
     const previousWallpaper = useWallpaperStore.getState().selected;
     const storedWallpaper = localStorage.getItem('jian-wallpaper');
     useThemeStore.getState().choose('system');
     useWallpaperStore.setState({ selected: findWallpaperOption(null).id });
     return () => {
+      useShellStore.setState({ sidebarOpen, sidebarWidth });
       useThemeStore.getState().choose(previousTheme);
       useWallpaperStore.setState({ selected: previousWallpaper });
       if (storedWallpaper === null) localStorage.removeItem('jian-wallpaper');

@@ -150,6 +150,7 @@ export const ConnectMcp: StoryObj<typeof meta> = {
 };
 
 export const OfficialPluginLogos: StoryObj<typeof meta> = {
+  globals: { theme: 'dark' },
   render: () => (
     <div className="flex h-dvh flex-col">
       <Shell contentVeil={false}>
@@ -173,8 +174,12 @@ export const OfficialPluginLogos: StoryObj<typeof meta> = {
       });
     };
 
-    for (const { name } of officialPlugins) {
-      await checkLogo(await canvas.findByRole('button', { name: new RegExp(name) }));
+    for (const { id, name } of officialPlugins) {
+      const row = await canvas.findByRole('button', { name: new RegExp(name) });
+      await checkLogo(row);
+      const logo = row.querySelector('img');
+      if (!logo) throw new Error('Plugin logo not found.');
+      expect(getComputedStyle(logo).filter).toBe(id === 'atlassian' ? 'none' : 'invert(1)');
     }
     await userEvent.click(canvas.getByRole('button', { name: /GitHub/ }));
     await canvas.findByRole('heading', { name: 'GitHub' });
@@ -230,7 +235,12 @@ export const OfficialPluginDetailsAndDraft: StoryObj<typeof meta> = {
     );
     const chooser = within(await screen.findByRole('dialog', { name: 'Choose an agent' }));
     await userEvent.click(chooser.getByRole('button', { name: 'Choose Sam' }));
-    await expect(await canvas.findByRole('textbox', { name: 'Message Sam' })).toHaveValue(prompt);
+    const composer = await canvas.findByRole('textbox', { name: 'Message Sam' });
+    await expect(composer).toHaveValue(prompt);
     await expect(canvas.queryByRole('textbox', { name: 'Message Mira' })).not.toBeInTheDocument();
+    // Axe should measure the composer after the incoming chat has finished fading in.
+    await waitFor(() =>
+      expect(composer.closest('[style*="opacity"]')).toHaveStyle({ opacity: '1' }),
+    );
   },
 };

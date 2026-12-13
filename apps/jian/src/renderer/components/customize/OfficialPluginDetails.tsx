@@ -28,6 +28,24 @@ const examples: Record<OfficialPlugin['id'], readonly string[]> = {
   ],
 };
 
+export function OfficialPluginMark({
+  plugin,
+  logo,
+  className,
+}: {
+  plugin: OfficialPlugin['id'];
+  logo: string;
+  className: string;
+}) {
+  return (
+    <img
+      src={logo}
+      alt=""
+      className={`${className}${plugin === 'atlassian' ? '' : ' dark:invert'}`}
+    />
+  );
+}
+
 export function OfficialPluginExamples({
   plugin,
   logo,
@@ -52,7 +70,7 @@ export function OfficialPluginExamples({
                 aria-label={`Use example for ${plugin.name}: ${prompt}`}
                 className="group flex min-h-16 w-full items-center gap-3 rounded-2xl border border-glass-edge/70 bg-canvas/75 px-4 py-3 text-left text-sm leading-relaxed text-ink shadow-glass backdrop-blur-md transition-colors hover:bg-canvas/90 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent"
               >
-                <img src={logo} alt="" className="size-4 shrink-0" />
+                <OfficialPluginMark plugin={plugin.id} logo={logo} className="size-4 shrink-0" />
                 <span className="min-w-0 flex-1">{prompt}</span>
                 <span className="grid size-8 shrink-0 place-items-center rounded-full bg-glass-press transition-colors group-hover:bg-glass-hover">
                   <ArrowRight size={16} aria-hidden="true" />
@@ -145,7 +163,7 @@ export function OfficialPluginApplication({
           className="flex w-full items-center gap-3 rounded-panel p-3 text-left transition-colors hover:bg-glass-hover focus-visible:outline-2 focus-visible:outline-accent"
           onClick={() => onOpenChange(true)}
         >
-          <img src={logo} alt="" className="size-4 shrink-0" />
+          <OfficialPluginMark plugin={plugin.id} logo={logo} className="size-4 shrink-0" />
           <span className="min-w-0 flex-1">
             <span className="block truncate text-sm font-medium">{title}</span>
             <span className="block text-xs text-muted">
@@ -158,7 +176,7 @@ export function OfficialPluginApplication({
       <Overlay open={open} onOpenChange={onOpenChange} title={title} size="page">
         <div className="grid gap-4 p-7">
           <header className="flex items-start gap-3 pr-8">
-            <img src={logo} alt="" className="size-6 shrink-0" />
+            <OfficialPluginMark plugin={plugin.id} logo={logo} className="size-6 shrink-0" />
             <div>
               <h2 className="text-lg font-semibold tracking-tight">{title}</h2>
               <p className="text-sm text-muted">{plugin.description}</p>

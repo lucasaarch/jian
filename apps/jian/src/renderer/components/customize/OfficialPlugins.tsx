@@ -19,6 +19,7 @@ import {
   OfficialPluginApplication,
   OfficialPluginExampleDialog,
   OfficialPluginExamples,
+  OfficialPluginMark,
 } from './OfficialPluginDetails';
 import { PluginCatalogRow } from './PluginCatalogRow';
 import { type PluginToolbar, pluginIntro } from './PluginCatalogToolbar';
@@ -90,7 +91,9 @@ export function OfficialPlugins({
         </ToolbarItem>
         <Page
           title={selected.name}
-          leading={logo ? <img src={logo} alt="" className="size-9 shrink-0" /> : undefined}
+          leading={
+            <OfficialPluginMark plugin={selected.id} logo={logo} className="size-9 shrink-0" />
+          }
           badge={
             <span className="rounded-full bg-glass-press px-2 py-0.5 text-xs text-muted">Jian</span>
           }
@@ -264,7 +267,7 @@ export function OfficialPlugins({
                     name={plugin.name}
                     icon={
                       logo ? (
-                        <img src={logo} alt="" className="size-7" />
+                        <OfficialPluginMark plugin={plugin.id} logo={logo} className="size-7" />
                       ) : (
                         <Plug size={20} aria-hidden="true" />
                       )
