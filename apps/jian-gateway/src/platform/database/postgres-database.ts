@@ -9,6 +9,7 @@ import type { JianGatewayConfig } from '../config/config.js';
 import { resolveMigrationsFolder } from './migration-folder.js';
 import { PostgresEventNotifications } from './postgres-event-notifications.js';
 import * as schema from './schema.js';
+import { bundledWindowsPostgres, type WindowsPostgres } from './windows-postgres.js';
 
 export type JianDatabase = ReturnType<typeof drizzle<typeof schema>>;
 
@@ -19,6 +20,7 @@ export class PostgresDatabase implements DatabaseConnection {
   private readonly eventNotifications: PostgresEventNotifications;
   private readonly embeddedPostgres: EmbeddedPostgres | undefined;
   private readonly databaseDir: string | undefined;
+  private readonly windowsPostgres: WindowsPostgres | undefined;
   private readonly databaseName = 'jian';
   private readonly databasePort: number;
   private embeddedPostgresStarted = false;
@@ -35,12 +37,17 @@ export class PostgresDatabase implements DatabaseConnection {
 
     if (!connectionString) {
       this.databaseDir = resolve(process.cwd(), config.DATABASE_DIR);
+      if (process.platform === 'win32') {
+        this.windowsPostgres = bundledWindowsPostgres(this.databaseDir, config.DATABASE_PORT);
+      }
       this.embeddedPostgres = new EmbeddedPostgres({
         databaseDir: this.databaseDir,
         port: config.DATABASE_PORT,
         user: 'postgres',
         password: 'jian-local-only',
         persistent: true,
+        // Windows otherwise initializes a WIN1252 database that cannot store emoji.
+        initdbFlags: ['--encoding=UTF8', ...(process.platform === 'win32' ? ['--locale=C'] : [])],
         autoRehydrateSymlinks: true,
         onLog: (message) => this.logger.debug('Embedded PostgreSQL', { message }),
         onError: (err) => this.logger.error('Embedded PostgreSQL reported an error', { err }),
@@ -90,7 +97,8 @@ export class PostgresDatabase implements DatabaseConnection {
     await this.eventNotifications.close();
     await this.pool.end();
     if (this.embeddedPostgresStarted) {
-      await this.embeddedPostgres?.stop();
+      if (this.windowsPostgres) await this.windowsPostgres.stop();
+      else await this.embeddedPostgres?.stop();
       this.embeddedPostgresStarted = false;
     }
     this.logger.info('Database connections closed');
@@ -107,7 +115,8 @@ export class PostgresDatabase implements DatabaseConnection {
       await this.embeddedPostgres.initialise();
     }
 
-    await this.embeddedPostgres.start();
+    if (this.windowsPostgres) await this.windowsPostgres.start();
+    else await this.embeddedPostgres.start();
     this.embeddedPostgresStarted = true;
     this.logger.info('Embedded PostgreSQL started', { port: this.databasePort });
 
@@ -118,7 +127,9 @@ export class PostgresDatabase implements DatabaseConnection {
       const existing = await admin.query('SELECT 1 FROM pg_database WHERE datname = $1', [
         this.databaseName,
       ]);
-      if (existing.rowCount === 0) await this.embeddedPostgres.createDatabase(this.databaseName);
+      if (existing.rowCount === 0) {
+        await admin.query(`CREATE DATABASE ${admin.escapeIdentifier(this.databaseName)}`);
+      }
     } finally {
       await admin.end();
     }

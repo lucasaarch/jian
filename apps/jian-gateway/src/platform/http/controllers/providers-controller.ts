@@ -57,6 +57,7 @@ export class ProvidersController implements HttpController {
         schema: {
           security: [{ bearerAuth: [] }],
           tags: ['Providers'],
+          'x-jian-desktop': 'gateway',
           operationId: 'startCodexLogin',
           summary: 'Start ChatGPT subscription sign-in',
           body: z.object({ accountId: z.uuid().optional() }).default({}),
@@ -94,6 +95,7 @@ export class ProvidersController implements HttpController {
         schema: {
           security: [{ bearerAuth: [] }],
           tags: ['Providers'],
+          'x-jian-desktop': 'gateway',
           operationId: 'getCodexLogin',
           summary: 'Read ChatGPT subscription sign-in status',
           params: z.object({ id: z.uuid() }),
@@ -122,6 +124,7 @@ export class ProvidersController implements HttpController {
         schema: {
           security: [{ bearerAuth: [] }],
           tags: ['Providers'],
+          'x-jian-desktop': 'gateway',
           operationId: 'listProviders',
           summary: 'List connected provider accounts',
           response: { 200: z.array(providerResponse), 401: z.object({ error: z.string() }) },
@@ -139,6 +142,7 @@ export class ProvidersController implements HttpController {
         schema: {
           security: [{ bearerAuth: [] }],
           tags: ['Providers'],
+          'x-jian-desktop': 'gateway',
           operationId: 'connectProvider',
           summary: 'Connect a provider account',
           body: connectBody,
@@ -168,6 +172,7 @@ export class ProvidersController implements HttpController {
         schema: {
           security: [{ bearerAuth: [] }],
           tags: ['Providers'],
+          'x-jian-desktop': 'gateway',
           operationId: 'reconnectProvider',
           summary: 'Replace credentials for a connected account',
           params: providerParams,
@@ -202,6 +207,7 @@ export class ProvidersController implements HttpController {
         schema: {
           security: [{ bearerAuth: [] }],
           tags: ['Providers'],
+          'x-jian-desktop': 'gateway',
           operationId: 'updateProvider',
           summary: 'Edit a provider account label',
           params: providerParams,
@@ -236,6 +242,7 @@ export class ProvidersController implements HttpController {
         schema: {
           security: [{ bearerAuth: [] }],
           tags: ['Providers'],
+          'x-jian-desktop': 'gateway',
           operationId: 'activateProvider',
           summary: 'Activate a provider account',
           params: providerParams,
@@ -260,6 +267,7 @@ export class ProvidersController implements HttpController {
         schema: {
           security: [{ bearerAuth: [] }],
           tags: ['Providers'],
+          'x-jian-desktop': 'gateway',
           operationId: 'revokeProvider',
           summary: 'Revoke a provider account and delete its credential',
           params: providerParams,

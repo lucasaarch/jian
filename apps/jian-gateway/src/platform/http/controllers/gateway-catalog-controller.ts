@@ -53,6 +53,8 @@ export class GatewayCatalogController implements HttpController {
         schema: {
           security: [{ bearerAuth: [] }],
           tags: ['Catalog'],
+          'x-jian-desktop': 'gateway',
+          'x-jian-desktop-head': true,
           operationId: 'getGatewayCatalog',
           summary: 'Read a capped catalog of agent and provider metadata',
           response: { 200: catalogResponse, 401: errorResponseSchema },

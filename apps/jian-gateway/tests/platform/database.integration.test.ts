@@ -263,7 +263,11 @@ describe('PostgreSQL integration', () => {
   it('starts embedded PostgreSQL, applies migrations, and closes cleanly', async () => {
     const databaseDir = await mkdtemp(join(tmpdir(), 'jian-gateway-postgres-'));
     const databasePort = await reservePort();
-    const config = integrationConfig({ DATABASE_DIR: databaseDir, DATABASE_PORT: databasePort });
+    const config = integrationConfig({
+      DATABASE_DIR: databaseDir,
+      DATABASE_PORT: databasePort,
+      LOG_LEVEL: process.platform === 'win32' ? 'debug' : 'silent',
+    });
     const database = new PostgresDatabase({
       config,
       logger: new JianLogger({ config }),
@@ -271,6 +275,8 @@ describe('PostgreSQL integration', () => {
 
     try {
       await database.migrate();
+      const encoding = await database.db.execute(sql`SHOW server_encoding`);
+      expect(encoding.rows).toEqual([{ server_encoding: 'UTF8' }]);
       await expectGatewayTables(database);
       await expectEveryDomainTableBelongsToATenant(database);
       await expectLocalAgentSetup(database);

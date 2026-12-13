@@ -58,16 +58,16 @@ export class PostgresWorkspaceSkillStore implements WorkspaceSkillStore {
     return skill ? [snapshot(skill), ...skill.revisions] : [];
   }
 
-  async create(tenantId: string, agentId: string, skill: SkillDefinition) {
+  async create(tenantId: string, agentId: string | null, skill: SkillDefinition) {
     const [record] = await this.db
       .insert(skills)
-      .values({ ...skill, tenantId, authorProfileId: agentId, writtenBy: 'agent' })
+      .values({ ...skill, tenantId, authorProfileId: agentId, writtenBy: agentId ? 'agent' : null })
       .onConflictDoUpdate({
         target: [skills.tenantId, skills.name],
         set: {
           ...skill,
           authorProfileId: agentId,
-          writtenBy: 'agent',
+          writtenBy: agentId ? 'agent' : null,
           origin: null,
           available: true,
           version: sql`${skills.version} + 1`,

@@ -1,4 +1,4 @@
-import { join, win32 } from 'node:path';
+import { posix, win32 } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { config } from '../../../src/platform/config/config.js';
 import { getDefaultDatabaseDirectory } from '../../../src/platform/config/database-directory.js';
@@ -11,7 +11,9 @@ describe('default database directory', () => {
         homeDirectory: '/Users/ada',
         environment: {},
       }),
-    ).toBe(join('/Users/ada', 'Library', 'Application Support', 'Jian', 'Gateway', 'postgres'));
+    ).toBe(
+      posix.join('/Users/ada', 'Library', 'Application Support', 'Jian', 'Gateway', 'postgres'),
+    );
   });
 
   it('uses Windows local application data', () => {
@@ -31,14 +33,14 @@ describe('default database directory', () => {
         homeDirectory: '/home/ada',
         environment: { XDG_DATA_HOME: '/mnt/data/xdg' },
       }),
-    ).toBe(join('/mnt/data/xdg', 'jian', 'gateway', 'postgres'));
+    ).toBe(posix.join('/mnt/data/xdg', 'jian', 'gateway', 'postgres'));
     expect(
       getDefaultDatabaseDirectory({
         platform: 'linux',
         homeDirectory: '/home/ada',
         environment: { XDG_DATA_HOME: 'relative/xdg' },
       }),
-    ).toBe(join('/home/ada', '.local', 'share', 'jian', 'gateway', 'postgres'));
+    ).toBe(posix.join('/home/ada', '.local', 'share', 'jian', 'gateway', 'postgres'));
   });
 
   it('uses the system path by default while preserving DATABASE_DIR overrides', () => {

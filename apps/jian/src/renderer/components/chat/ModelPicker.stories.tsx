@@ -1,5 +1,5 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
-import { expect, screen } from 'storybook/test';
+import { expect, screen, waitFor } from 'storybook/test';
 import { GATEWAY_CACHE_HEADER } from '../../../shared/gateway-cache';
 import { Shell } from '../shell/Shell';
 import { AgentPage } from './AgentPage';
@@ -97,5 +97,11 @@ export const CachedModelsWhileCodexLoads: StoryObj<typeof meta> = {
       await screen.findByRole('option', { name: /Codex Test Model/ }),
     ).toBeInTheDocument();
     await expect(selected).toHaveAccessibleName('Model: Gemini Test Model');
+    await userEvent.keyboard('{Escape}');
+    // Finish the interaction after Base UI has removed the popup and its transient focus guards.
+    await waitFor(() => {
+      expect(screen.queryByRole('listbox', { hidden: true })).not.toBeInTheDocument();
+      expect(document.querySelector('[data-base-ui-focus-guard][tabindex="0"]')).toBeNull();
+    });
   },
 };

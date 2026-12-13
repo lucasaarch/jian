@@ -10,9 +10,10 @@ import { Shell } from '../shell/Shell';
 import { LocalGatewayToast } from './LocalGatewayToast';
 
 let offline = true;
+let finishRestart: (() => void) | undefined;
 
 function createFixtureBridge() {
-  let state: GatewayState = 'ready';
+  let state: GatewayState = 'offline';
   let firstAttempt = true;
   const listeners = new Set<(state: GatewayState) => void>();
   function publish(next: GatewayState) {
@@ -27,7 +28,8 @@ function createFixtureBridge() {
     },
     async restartGateway() {
       publish('starting');
-      window.setTimeout(() => {
+      finishRestart = () => {
+        finishRestart = undefined;
         if (firstAttempt) {
           firstAttempt = false;
           publish('offline');
@@ -35,7 +37,7 @@ function createFixtureBridge() {
           offline = false;
           publish('ready');
         }
-      }, 450);
+      };
     },
   };
 }
@@ -72,6 +74,7 @@ export const RestartsWithoutLeavingChat: StoryObj<typeof meta> = {
     const fetchOriginal = window.fetch;
     const prior = useLocalGatewayIssueStore.getState().unavailable;
     offline = true;
+    finishRestart = undefined;
     useLocalGatewayIssueStore.setState({ unavailable: false });
     window.fetch = (input, init) => {
       const request = input instanceof Request ? input : new Request(input, init);
@@ -112,6 +115,7 @@ export const RestartsWithoutLeavingChat: StoryObj<typeof meta> = {
       return fetchOriginal(input, init);
     };
     return () => {
+      finishRestart = undefined;
       window.fetch = fetchOriginal;
       useLocalGatewayIssueStore.setState({ unavailable: prior });
     };
@@ -132,8 +136,14 @@ export const RestartsWithoutLeavingChat: StoryObj<typeof meta> = {
     await expect(
       await notifications.findByRole('button', { name: 'Restarting gateway' }),
     ).toBeDisabled();
-    await expect(await notifications.findByText('Could not restart local gateway')).toBeVisible();
+    await waitFor(() => expect(finishRestart).toBeDefined());
+    finishRestart?.();
+    await waitFor(() =>
+      expect(notifications.getByText('Could not restart local gateway')).toBeVisible(),
+    );
     await userEvent.click(notifications.getByRole('button', { name: 'Retry' }));
+    await waitFor(() => expect(finishRestart).toBeDefined());
+    finishRestart?.();
     await waitFor(() => expect(notifications.getByText('Local gateway restarted')).toBeVisible());
     await waitFor(() =>
       expect(composer.getByRole('button', { name: 'Send message' })).toBeEnabled(),

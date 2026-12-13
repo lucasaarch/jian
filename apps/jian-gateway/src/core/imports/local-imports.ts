@@ -1,3 +1,5 @@
+import { type OfficialPluginId, officialMcpConnection } from '../plugins/official-plugins.js';
+
 export const localImportSources = ['codex', 'claude'] as const;
 export type LocalImportSource = (typeof localImportSources)[number];
 
@@ -9,6 +11,7 @@ interface McpConnectionOptions {
 export interface HttpMcpConnection extends McpConnectionOptions {
   url: string;
   bearerToken?: string;
+  officialPlugin?: OfficialPluginId;
 }
 
 export interface StdioMcpConnection extends McpConnectionOptions {
@@ -40,7 +43,15 @@ export interface LocalImportSourceReader {
   read(source: LocalImportSource): Promise<ImportCandidate[]>;
 }
 
+export interface McpServerSummary {
+  name: string;
+  transport: 'http' | 'stdio';
+  officialPlugin?: OfficialPluginId;
+}
+
 export interface LocalImportStore {
+  listMcp(tenantId: string): Promise<McpServerSummary[]>;
+  disconnectMcp(tenantId: string, name: string): Promise<boolean>;
   connectMcp(tenantId: string, connection: McpConnection): Promise<boolean>;
   add(
     tenantId: string,
@@ -63,6 +74,18 @@ export class LocalImports {
 
   connectMcp(tenantId: string, connection: McpConnection) {
     return this.store.connectMcp(tenantId, connection);
+  }
+
+  connectOfficialPlugin(tenantId: string, plugin: OfficialPluginId, token: string, name?: string) {
+    return this.store.connectMcp(tenantId, officialMcpConnection(plugin, token, name));
+  }
+
+  listMcp(tenantId: string) {
+    return this.store.listMcp(tenantId);
+  }
+
+  disconnectMcp(tenantId: string, name: string) {
+    return this.store.disconnectMcp(tenantId, name);
   }
 
   async preview(source: LocalImportSource) {

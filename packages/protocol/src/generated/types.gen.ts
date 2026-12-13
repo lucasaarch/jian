@@ -290,6 +290,107 @@ export type UpdateAgentResponses = {
 
 export type UpdateAgentResponse = UpdateAgentResponses[keyof UpdateAgentResponses];
 
+export type ListAgentSkillsData = {
+    body?: never;
+    path: {
+        agentId: string;
+    };
+    query?: {
+        offset?: number;
+    };
+    url: '/v1/agents/{agentId}/skills';
+};
+
+export type ListAgentSkillsErrors = {
+    /**
+     * Default Response
+     */
+    400: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    401: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    404: {
+        error: string;
+    };
+};
+
+export type ListAgentSkillsError = ListAgentSkillsErrors[keyof ListAgentSkillsErrors];
+
+export type ListAgentSkillsResponses = {
+    /**
+     * Default Response
+     */
+    200: {
+        skills: Array<{
+            name: string;
+            description: string;
+            enabled: boolean;
+            available: boolean;
+        }>;
+        builtins: Array<{
+            name: string;
+            description: string;
+        }>;
+        nextOffset: number | null;
+    };
+};
+
+export type ListAgentSkillsResponse = ListAgentSkillsResponses[keyof ListAgentSkillsResponses];
+
+export type SetAgentSkillData = {
+    body: {
+        enabled: boolean;
+    };
+    path: {
+        agentId: string;
+        name: string;
+    };
+    query?: never;
+    url: '/v1/agents/{agentId}/skills/{name}';
+};
+
+export type SetAgentSkillErrors = {
+    /**
+     * Default Response
+     */
+    400: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    401: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    404: {
+        error: string;
+    };
+};
+
+export type SetAgentSkillError = SetAgentSkillErrors[keyof SetAgentSkillErrors];
+
+export type SetAgentSkillResponses = {
+    /**
+     * Default Response
+     */
+    200: {
+        enabled: boolean;
+    };
+};
+
+export type SetAgentSkillResponse = SetAgentSkillResponses[keyof SetAgentSkillResponses];
+
 export type GetGatewayCatalogData = {
     body?: never;
     path?: never;
@@ -2088,6 +2189,147 @@ export type ApplyLocalImportResponses = {
 
 export type ApplyLocalImportResponse = ApplyLocalImportResponses[keyof ApplyLocalImportResponses];
 
+export type ListLocalOfficialPluginsData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/v1/local/plugins';
+};
+
+export type ListLocalOfficialPluginsErrors = {
+    /**
+     * Default Response
+     */
+    400: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    401: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    404: {
+        error: string;
+    };
+};
+
+export type ListLocalOfficialPluginsError = ListLocalOfficialPluginsErrors[keyof ListLocalOfficialPluginsErrors];
+
+export type ListLocalOfficialPluginsResponses = {
+    /**
+     * Default Response
+     */
+    200: Array<{
+        id: 'github' | 'linear' | 'atlassian';
+        name: string;
+        category: string;
+        description: string;
+        tokenLabel: string;
+        documentation: string;
+    }>;
+};
+
+export type ListLocalOfficialPluginsResponse = ListLocalOfficialPluginsResponses[keyof ListLocalOfficialPluginsResponses];
+
+export type ConnectLocalOfficialPluginData = {
+    body: {
+        bearerToken: string;
+        name?: string;
+    };
+    path: {
+        plugin: 'github' | 'linear' | 'atlassian';
+    };
+    query?: never;
+    url: '/v1/local/plugins/{plugin}';
+};
+
+export type ConnectLocalOfficialPluginErrors = {
+    /**
+     * Default Response
+     */
+    400: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    401: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    404: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    409: {
+        error: string;
+    };
+};
+
+export type ConnectLocalOfficialPluginError = ConnectLocalOfficialPluginErrors[keyof ConnectLocalOfficialPluginErrors];
+
+export type ConnectLocalOfficialPluginResponses = {
+    /**
+     * Default Response
+     */
+    201: {
+        name: string;
+    };
+};
+
+export type ConnectLocalOfficialPluginResponse = ConnectLocalOfficialPluginResponses[keyof ConnectLocalOfficialPluginResponses];
+
+export type ListLocalMcpServersData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/v1/local/mcp/servers';
+};
+
+export type ListLocalMcpServersErrors = {
+    /**
+     * Default Response
+     */
+    400: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    401: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    404: {
+        error: string;
+    };
+};
+
+export type ListLocalMcpServersError = ListLocalMcpServersErrors[keyof ListLocalMcpServersErrors];
+
+export type ListLocalMcpServersResponses = {
+    /**
+     * Default Response
+     */
+    200: Array<{
+        name: string;
+        transport: 'http' | 'stdio';
+        officialPlugin?: 'github' | 'linear' | 'atlassian';
+    }>;
+};
+
+export type ListLocalMcpServersResponse = ListLocalMcpServersResponses[keyof ListLocalMcpServersResponses];
+
 export type ConnectLocalMcpServerData = {
     body: {
         name: string;
@@ -2139,6 +2381,170 @@ export type ConnectLocalMcpServerResponses = {
 };
 
 export type ConnectLocalMcpServerResponse = ConnectLocalMcpServerResponses[keyof ConnectLocalMcpServerResponses];
+
+export type DisconnectLocalMcpServerData = {
+    body?: never;
+    path: {
+        name: string;
+    };
+    query?: never;
+    url: '/v1/local/mcp/servers/{name}';
+};
+
+export type DisconnectLocalMcpServerErrors = {
+    /**
+     * Default Response
+     */
+    400: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    401: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    404: {
+        error: string;
+    };
+};
+
+export type DisconnectLocalMcpServerError = DisconnectLocalMcpServerErrors[keyof DisconnectLocalMcpServerErrors];
+
+export type DisconnectLocalMcpServerResponses = {
+    /**
+     * Default Response
+     */
+    200: {
+        removed: true;
+    };
+};
+
+export type DisconnectLocalMcpServerResponse = DisconnectLocalMcpServerResponses[keyof DisconnectLocalMcpServerResponses];
+
+export type ManageWorkspaceSkillData = {
+    body: {
+        action: 'list' | 'read' | 'create' | 'edit' | 'delete' | 'set_available' | 'history' | 'restore' | 'validate';
+        /**
+         * Exact skill name for operations on an existing skill.
+         */
+        name?: string;
+        /**
+         * Complete SKILL.md for validate, create or edit.
+         */
+        markdown?: string;
+        /**
+         * Current version from read, required to edit, delete, restore or change availability.
+         */
+        expectedVersion?: number;
+        /**
+         * Version to read or restore.
+         */
+        version?: number;
+        /**
+         * New availability for set_available.
+         */
+        available?: boolean;
+        /**
+         * Select a stored skill if its name overlaps a built-in skill.
+         */
+        workspaceCopy?: boolean;
+        /**
+         * Entries to skip when listing.
+         */
+        offset?: number;
+        /**
+         * Maximum entries when listing, defaults to 20.
+         */
+        limit?: number;
+    };
+    path?: never;
+    query?: never;
+    url: '/v1/workspace/skills';
+};
+
+export type ManageWorkspaceSkillErrors = {
+    /**
+     * Default Response
+     */
+    400: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    401: {
+        error: string;
+    };
+};
+
+export type ManageWorkspaceSkillError = ManageWorkspaceSkillErrors[keyof ManageWorkspaceSkillErrors];
+
+export type ManageWorkspaceSkillResponses = {
+    /**
+     * Default Response
+     */
+    200: {
+        error: string;
+    } | {
+        skills: Array<{
+            name: string;
+            available: boolean;
+            description: string;
+            version: number;
+            updatedAt: string;
+            source: 'imported' | 'agent' | 'owner';
+            authorAgentId: string | null;
+        }>;
+        builtins: Array<{
+            name: string;
+            available: boolean;
+            description: string;
+            source: 'built-in';
+        }>;
+        nextOffset: number | null;
+    } | {
+        name: string;
+        available: boolean;
+        description: string;
+        version: number;
+        updatedAt: string;
+        source: 'imported' | 'agent' | 'owner';
+        authorAgentId: string | null;
+        markdown: string;
+    } | {
+        name: string;
+        available: boolean;
+        markdown: string;
+        version?: number;
+        source?: 'built-in';
+    } | {
+        currentVersion: number;
+        revisions: Array<{
+            version: number;
+            available: boolean;
+            updatedAt: string;
+        }>;
+    } | {
+        deleted: string;
+    } | {
+        valid: true;
+        name: string;
+    } | {
+        name: string;
+        available: boolean;
+        description: string;
+        version: number;
+        updatedAt: string;
+        source: 'imported' | 'agent' | 'owner';
+        authorAgentId: string | null;
+    };
+};
+
+export type ManageWorkspaceSkillResponse = ManageWorkspaceSkillResponses[keyof ManageWorkspaceSkillResponses];
 
 export type GetWebSearchData = {
     body?: never;
@@ -2705,6 +3111,139 @@ export type EndLiveVoiceResponses = {
 };
 
 export type EndLiveVoiceResponse = EndLiveVoiceResponses[keyof EndLiveVoiceResponses];
+
+export type MarketplaceCatalogData = {
+    body: {
+        repository: string;
+    };
+    path?: never;
+    query?: never;
+    url: '/v1/marketplace/catalog';
+};
+
+export type MarketplaceCatalogErrors = {
+    /**
+     * Default Response
+     */
+    400: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    401: {
+        error: string;
+    };
+};
+
+export type MarketplaceCatalogError = MarketplaceCatalogErrors[keyof MarketplaceCatalogErrors];
+
+export type MarketplaceCatalogResponses = {
+    /**
+     * Default Response
+     */
+    200: {
+        repository: string;
+        commit: string;
+        name: string;
+        entries: Array<{
+            name: string;
+            description?: string;
+            category?: string;
+            available: boolean;
+            reason?: string;
+        }>;
+    };
+};
+
+export type MarketplaceCatalogResponse = MarketplaceCatalogResponses[keyof MarketplaceCatalogResponses];
+
+export type MarketplacePreviewData = {
+    body: {
+        repository: string;
+        commit: string;
+        plugin: string;
+    };
+    path?: never;
+    query?: never;
+    url: '/v1/marketplace/preview';
+};
+
+export type MarketplacePreviewErrors = {
+    /**
+     * Default Response
+     */
+    400: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    401: {
+        error: string;
+    };
+};
+
+export type MarketplacePreviewError = MarketplacePreviewErrors[keyof MarketplacePreviewErrors];
+
+export type MarketplacePreviewResponses = {
+    /**
+     * Default Response
+     */
+    200: {
+        name: string;
+        unsupported: Array<string>;
+        skills: Array<{
+            path: string;
+            name: string;
+            description: string;
+            instructions: string;
+        }>;
+    };
+};
+
+export type MarketplacePreviewResponse = MarketplacePreviewResponses[keyof MarketplacePreviewResponses];
+
+export type MarketplaceInstallData = {
+    body: {
+        repository: string;
+        commit: string;
+        plugin: string;
+        paths: Array<string>;
+    };
+    path?: never;
+    query?: never;
+    url: '/v1/marketplace/install';
+};
+
+export type MarketplaceInstallErrors = {
+    /**
+     * Default Response
+     */
+    400: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    401: {
+        error: string;
+    };
+};
+
+export type MarketplaceInstallError = MarketplaceInstallErrors[keyof MarketplaceInstallErrors];
+
+export type MarketplaceInstallResponses = {
+    /**
+     * Default Response
+     */
+    200: {
+        installed: Array<string>;
+        skipped: Array<string>;
+    };
+};
+
+export type MarketplaceInstallResponse = MarketplaceInstallResponses[keyof MarketplaceInstallResponses];
 
 export type ListAgentMemoriesData = {
     body?: never;

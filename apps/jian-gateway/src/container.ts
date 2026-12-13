@@ -19,11 +19,13 @@ import { StreamAgentTurn } from './core/llm/stream-agent-turn.js';
 import { ConversationAudio, generatedAudioTypes } from './core/media/audio.js';
 import { LiveConversation } from './core/media/live-conversation.js';
 import { AgentMemories } from './core/memories/agent-memories.js';
+import { Marketplace } from './core/plugins/marketplace.js';
 import { CodexDeviceLogin } from './core/providers/codex-device-login.js';
 import { ConnectProvider } from './core/providers/connect-provider.js';
 import { ManageProviders } from './core/providers/manage-providers.js';
 import { AgentRuntime } from './core/runtime/agent-runtime.js';
 import { GatewayDefaults } from './core/settings/gateway-defaults.js';
+import { AgentSkills } from './core/skills/agent-skills.js';
 import { WorkspaceSkills } from './core/skills/workspace-skills.js';
 import { EnsureLocalTenant } from './core/tenancy/ensure-local-tenant.js';
 import { ProvisionTenant } from './core/tenancy/provision-tenant.js';
@@ -31,6 +33,7 @@ import { ResolveTenant } from './core/tenancy/resolve-tenant.js';
 import { WebSearch } from './core/web-search/web-search.js';
 import type { JianGatewayConfig } from './platform/config/config.js';
 import { PostgresAgentRepository } from './platform/database/postgres-agent-repository.js';
+import { PostgresAgentSkillPreferences } from './platform/database/postgres-agent-skill-preferences.js';
 import { PostgresDatabase } from './platform/database/postgres-database.js';
 import { PostgresGatewayCatalogRepository } from './platform/database/postgres-gateway-catalog-repository.js';
 import { PostgresGatewayDefaultsStore } from './platform/database/postgres-gateway-defaults-store.js';
@@ -39,11 +42,13 @@ import { PostgresGeneratedMediaStore } from './platform/database/postgres-genera
 import { PostgresLiveCallHistory } from './platform/database/postgres-live-call-history.js';
 import { PostgresLlmConversationRepository } from './platform/database/postgres-llm-conversation-repository.js';
 import { PostgresLocalImportStore } from './platform/database/postgres-local-import-store.js';
+import { PostgresMarketplaceSkills } from './platform/database/postgres-marketplace-skills.js';
 import { PostgresMemoryRepository } from './platform/database/postgres-memory-repository.js';
 import { PostgresProviderRepository } from './platform/database/postgres-provider-repository.js';
 import { PostgresTenantRepository } from './platform/database/postgres-tenant-repository.js';
 import { PostgresWebSearchStore } from './platform/database/postgres-web-search-store.js';
 import { PostgresWorkspaceSkillStore } from './platform/database/postgres-workspace-skill-store.js';
+import { AgentSkillsController } from './platform/http/controllers/agent-skills-controller.js';
 import { AgentsController } from './platform/http/controllers/agents-controller.js';
 import { AudioController } from './platform/http/controllers/audio-controller.js';
 import { GatewayCatalogController } from './platform/http/controllers/gateway-catalog-controller.js';
@@ -54,16 +59,19 @@ import { HealthController } from './platform/http/controllers/health-controller.
 import { LiveVoiceController } from './platform/http/controllers/live-voice-controller.js';
 import { LlmController } from './platform/http/controllers/llm-controller.js';
 import { LocalImportsController } from './platform/http/controllers/local-imports-controller.js';
+import { MarketplaceController } from './platform/http/controllers/marketplace-controller.js';
 import { MemoriesController } from './platform/http/controllers/memories-controller.js';
 import { ProvidersController } from './platform/http/controllers/providers-controller.js';
 import { TenantProvisioningController } from './platform/http/controllers/tenant-provisioning-controller.js';
 import { WebSearchController } from './platform/http/controllers/web-search-controller.js';
+import { WorkspaceSkillsController } from './platform/http/controllers/workspace-skills-controller.js';
 import { JianHttpServer } from './platform/http/jian-http-server.js';
 import { LocalInstallationReader } from './platform/imports/local-installation-reader.js';
 import { ProviderModelGatewayAdapter } from './platform/llm/provider-model-gateway.js';
 import { JianLogger } from './platform/logging/jian-logger.js';
 import { LiveVoiceGatewayAdapter } from './platform/media/live/gateway.js';
 import { JianPerformanceMonitor } from './platform/observability/jian-performance-monitor.js';
+import { GitHubMarketplaceReader } from './platform/plugins/github-marketplace-reader.js';
 import { CodexDeviceAuthenticatorAdapter } from './platform/providers/codex-device-authenticator.js';
 import { LocalCodingWorkspace } from './platform/runtime/coding/local-coding-workspace.js';
 import { McpCatalog } from './platform/runtime/mcp-catalog.js';
@@ -118,6 +126,15 @@ export function createJianContainer(config: JianGatewayConfig) {
     conversationRepository: asClass(PostgresLlmConversationRepository).setLifetime(
       Lifetime.SINGLETON,
     ),
+    marketplace: asFunction(
+      ({ database }) =>
+        new Marketplace(
+          new GitHubMarketplaceReader(),
+          new PostgresMarketplaceSkills(database),
+          skillDocument,
+        ),
+    ).singleton(),
+    marketplaceController: asClass(MarketplaceController).singleton(),
     memoryRepository: asClass(PostgresMemoryRepository).singleton(),
     agentMemories: asClass(AgentMemories).singleton(),
     memoriesController: asClass(MemoriesController).singleton(),
@@ -130,6 +147,12 @@ export function createJianContainer(config: JianGatewayConfig) {
       ({ database }) =>
         new WorkspaceSkills(new PostgresWorkspaceSkillStore(database), skillDocument),
     ).singleton(),
+    agentSkillPreferences: asClass(PostgresAgentSkillPreferences).singleton(),
+    agentSkills: asFunction(
+      ({ agentSkillPreferences, database }) =>
+        new AgentSkills(agentSkillPreferences, new PostgresWorkspaceSkillStore(database)),
+    ).singleton(),
+    agentSkillsController: asClass(AgentSkillsController).singleton(),
     codingWorkspace: asFunction(() =>
       localCoding
         ? new LocalCodingWorkspace(
@@ -143,6 +166,7 @@ export function createJianContainer(config: JianGatewayConfig) {
     localImportSourceReader: asFunction(() => new LocalInstallationReader()).singleton(),
     localImports: asClass(LocalImports).singleton(),
     localImportsController: asClass(LocalImportsController).singleton(),
+    workspaceSkillsController: asClass(WorkspaceSkillsController).singleton(),
     toolCatalog: asFunction(
       ({ localImportStore, logger, tenancyMode }) =>
         new McpCatalog(localImportStore, logger, tenancyMode),
@@ -186,6 +210,7 @@ export function createJianContainer(config: JianGatewayConfig) {
         agentMemories,
         workspaceSkills,
         codingWorkspace,
+        agentSkills,
       }) =>
         new AgentRuntime(
           completeChat,
@@ -196,7 +221,7 @@ export function createJianContainer(config: JianGatewayConfig) {
           generateImage,
           conversationAudio,
           agentMemories,
-          { workspaceSkills, coding: codingWorkspace },
+          { workspaceSkills, agentSkills, coding: codingWorkspace },
         ),
     ).singleton(),
     streamAgentTurn: asClass(StreamAgentTurn).setLifetime(Lifetime.SINGLETON),
@@ -214,6 +239,7 @@ export function createJianContainer(config: JianGatewayConfig) {
     controllers: asFunction(
       ({
         agentsController,
+        agentSkillsController,
         gatewayCatalogController,
         gatewayDefaultsController,
         gatewayEventsController,
@@ -222,14 +248,17 @@ export function createJianContainer(config: JianGatewayConfig) {
         tenantProvisioningController,
         providersController,
         localImportsController,
+        workspaceSkillsController,
         webSearchController,
         generatedImagesController,
         audioController,
         liveVoiceController,
+        marketplaceController,
         memoriesController,
       }) => [
         healthController,
         agentsController,
+        agentSkillsController,
         gatewayCatalogController,
         gatewayDefaultsController,
         gatewayEventsController,
@@ -237,10 +266,12 @@ export function createJianContainer(config: JianGatewayConfig) {
         providersController,
         llmController,
         localImportsController,
+        workspaceSkillsController,
         webSearchController,
         generatedImagesController,
         audioController,
         liveVoiceController,
+        marketplaceController,
         memoriesController,
       ],
     ).singleton(),

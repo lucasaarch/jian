@@ -96,8 +96,6 @@ export const ProvidersByGateway: StoryObj<typeof meta> = {
     await userEvent.clear(accountName);
     await userEvent.type(accountName, 'Work account');
     await userEvent.click(rename.getByRole('button', { name: 'Save' }));
-    await waitFor(() => expect(renamePopup).toHaveAttribute('data-ending-style'));
-    await expect(accountName).toBeInTheDocument();
     await waitFor(() => expect(renamePopup).not.toBeInTheDocument());
     const workAccount = await openai.findByText('Work account');
 

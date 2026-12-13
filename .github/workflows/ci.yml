@@ -19,17 +19,10 @@ jobs:
     outputs:
       quality: ${{ steps.plan.outputs.quality }}
       gateway: ${{ steps.plan.outputs.gateway }}
-      web: ${{ steps.plan.outputs.web }}
-      ui: ${{ steps.plan.outputs.ui }}
       desktop: ${{ steps.plan.outputs.desktop }}
-      remote: ${{ steps.plan.outputs.remote }}
-      rust: ${{ steps.plan.outputs.rust }}
-      postgres: ${{ steps.plan.outputs.postgres }}
-      triage: ${{ steps.plan.outputs.triage }}
-      contracts: ${{ steps.plan.outputs.contracts }}
-      display: ${{ steps.plan.outputs.display }}
-      imageGateway: ${{ steps.plan.outputs.imageGateway }}
-      imageWeb: ${{ steps.plan.outputs.imageWeb }}
+      native: ${{ steps.plan.outputs.gateway == 'true' || steps.plan.outputs.desktop == 'true' }}
+      storybook: ${{ steps.plan.outputs.storybook }}
+      ui: ${{ steps.plan.outputs.ui }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -71,20 +64,13 @@ jobs:
           CI_PR: ${{ github.event_name == 'pull_request' }}
           CI_FULL: ${{ startsWith(github.ref, 'refs/tags/') }}
         run: node .github/scripts/ci-plan.mjs
-  triage:
-    needs: changes
-    if: needs.changes.outputs.triage == 'true'
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 24
-      - run: node --test .github/scripts/issue-*.test.mjs .github/scripts/translate-*.test.mjs
+      - if: steps.plan.outputs.triage == 'true'
+        run: node --test .github/scripts/issue-*.test.mjs .github/scripts/translate-*.test.mjs
   quality:
     needs: changes
     if: needs.changes.outputs.quality == 'true'
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4
@@ -92,128 +78,26 @@ jobs:
         with:
           node-version: 24
           cache: pnpm
-      - run: pnpm install --frozen-lockfile
-      - run: pnpm lint
+      - run: pnpm install --frozen-lockfile --filter jian --filter '@jian/protocol...' --filter '@jian/jian-gateway...'
+      - run: pnpm exec biome check apps/jian apps/jian-gateway packages/protocol packages/ui packages/contracts packages/sdk .github/scripts --error-on-warnings
       - run: pnpm changelog:check
-      - if: needs.changes.outputs.contracts == 'true'
-        run: pnpm contracts:check
-  gateway:
+      - run: pnpm protocol:check
+      - run: node --test packages/protocol/scripts/desktop-routes.test.mjs .github/scripts/pr-size-label.test.mjs
+  native:
     needs: changes
-    if: needs.changes.outputs.gateway == 'true'
-    strategy:
-      fail-fast: false
-      matrix:
-        shard: ['1/2', '2/2']
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: pnpm/action-setup@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 24
-          cache: pnpm
-      - run: pnpm install --frozen-lockfile
-      - run: pnpm --filter @jian/contracts build
-      - run: pnpm exec biome check apps/gateway packages/contracts --error-on-warnings
-      - run: pnpm --filter @jian/gateway typecheck
-      - run: pnpm --filter @jian/gateway exec playwright install --with-deps chromium
-      # Ubuntu's AppArmor refuses the user namespaces Chromium's own sandbox runs in.
-      - run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
-      - run: pnpm --filter @jian/gateway test --shard=${{ matrix.shard }}
-      - if: matrix.shard == '1/2'
-        run: pnpm --filter @jian/gateway build
-  web:
-    needs: changes
-    if: needs.changes.outputs.web == 'true'
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: pnpm/action-setup@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 24
-          cache: pnpm
-      - run: pnpm install --frozen-lockfile
-      - run: pnpm --filter @jian/contracts build
-      - run: pnpm --filter @jian/sdk build
-      - run: pnpm exec biome check apps/web packages/ui packages/sdk --error-on-warnings
-      - run: pnpm --filter @jian/ui typecheck
-      - run: pnpm --filter @jian/web typecheck
-      - run: pnpm --filter @jian/web knip
-      - if: needs.changes.outputs.ui == 'true'
-        run: |
-          pnpm --filter @jian/ui knip
-          pnpm --filter @jian/ui test
-      - run: pnpm --filter @jian/web test
-      - run: pnpm --filter @jian/web build
-  remote:
-    needs: changes
-    if: needs.changes.outputs.remote == 'true'
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: pnpm/action-setup@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 24
-          cache: pnpm
-      - run: pnpm install --frozen-lockfile
-      - run: pnpm --filter @jian/contracts build
-      - run: pnpm exec biome check apps/remote-control packages/remote-core --error-on-warnings
-      - run: pnpm --filter @jian/remote-core typecheck
-      - run: pnpm --filter @jian-ai/remote-control typecheck
-      - run: pnpm --filter @jian/remote-core test
-      - run: pnpm --filter @jian-ai/remote-control test
-  desktop:
-    needs: changes
-    if: needs.changes.outputs.desktop == 'true'
+    if: needs.changes.outputs.native == 'true'
     strategy:
       fail-fast: false
       matrix:
         os: [ubuntu-latest, macos-latest, windows-latest]
     runs-on: ${{ matrix.os }}
-    steps:
-      - uses: actions/checkout@v4
-      - uses: pnpm/action-setup@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 24
-          cache: pnpm
-      - run: pnpm install --frozen-lockfile
-      - run: pnpm --filter @jian/contracts build
-      - run: pnpm --filter @jian/sdk build
-      - run: pnpm exec biome check apps/desktop --error-on-warnings
-      - run: pnpm --filter @jian/desktop typecheck
-      - run: pnpm --filter @jian/desktop test
-      - run: pnpm --filter @jian/desktop build
-      - run: pnpm --filter @jian/desktop stage:gateway
-  # The Computer Use helper on each OS it runs on: a platform's code compiles, lints and tests
-  # only on that platform.
-  rust:
-    needs: changes
-    if: needs.changes.outputs.rust == 'true'
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [ubuntu-latest, macos-latest, windows-latest]
-    runs-on: ${{ matrix.os }}
-    steps:
-      - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@stable
-        with:
-          components: rustfmt, clippy
-      - uses: Swatinem/rust-cache@v2
-      - if: matrix.os == 'ubuntu-latest'
-        run: cargo fmt --check
-      - run: cargo clippy --all-targets --locked -- -D warnings
-      - run: cargo test --locked
-  postgres:
-    needs: changes
-    if: needs.changes.outputs.postgres == 'true'
-    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        shell: bash
     services:
       postgres:
-        image: postgres:17
+        image: ${{ matrix.os == 'ubuntu-latest' && needs.changes.outputs.gateway == 'true' && 'postgres:17' || '' }}
         env:
           POSTGRES_DB: jian_test
           POSTGRES_USER: jian
@@ -225,8 +109,6 @@ jobs:
           --health-interval 5s
           --health-timeout 5s
           --health-retries 10
-    env:
-      TEST_DATABASE_URL: postgres://jian:ci-only-password@localhost:5432/jian_test
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4
@@ -234,37 +116,50 @@ jobs:
         with:
           node-version: 24
           cache: pnpm
-      - run: pnpm install --frozen-lockfile
-      - run: pnpm run test:integration
-  display:
+      - id: install
+        run: pnpm install --frozen-lockfile --filter '@jian/app...' --filter '@jian/jian-gateway...'
+      - name: Test and build the gateway
+        if: needs.changes.outputs.gateway == 'true'
+        env:
+          # Embedded PostgreSQL runs on every OS. Only Linux tests the external connection too.
+          TEST_DATABASE_URL: ${{ runner.os == 'Linux' && 'postgres://jian:ci-only-password@localhost:5432/jian_test' || '' }}
+        run: |
+          pnpm --filter @jian/jian-gateway typecheck
+          pnpm --filter @jian/jian-gateway test --maxWorkers=2
+          pnpm --filter @jian/jian-gateway build
+      - name: Test and build the desktop
+        if: ${{ !cancelled() && steps.install.outcome == 'success' && needs.changes.outputs.desktop == 'true' }}
+        run: |
+          pnpm --filter @jian/contracts build
+          pnpm --filter @jian/sdk build
+          pnpm --filter @jian/app typecheck
+          pnpm --filter @jian/app test:sync
+          pnpm --filter @jian/app build
+      - if: runner.os == 'Linux' && needs.changes.outputs.ui == 'true'
+        run: |
+          pnpm --filter @jian/ui typecheck
+          pnpm --filter @jian/ui test
+  storybook:
     needs: changes
-    if: needs.changes.outputs.display == 'true'
+    if: needs.changes.outputs.storybook == 'true'
     runs-on: ubuntu-latest
+    timeout-minutes: 12
     steps:
       - uses: actions/checkout@v4
-      - run: make test-display
-      - run: python3 -m py_compile apps/gateway/test-display.py
-  image-gateway:
-    needs: changes
-    if: needs.changes.outputs.imageGateway == 'true'
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - run: docker build -f apps/gateway/Dockerfile -t jian:ci .
-      - run: make image-test-display IMAGE=jian VERSION=ci
-      - run: make image-test-inspection IMAGE=jian VERSION=ci
-      - run: make image-test-network IMAGE=jian VERSION=ci
-  image-web:
-    needs: changes
-    if: needs.changes.outputs.imageWeb == 'true'
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - run: docker build -f apps/web/Dockerfile -t jian-web:ci .
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile --filter '@jian/app...'
+      - run: pnpm --filter @jian/contracts build
+      - run: pnpm --filter @jian/sdk build
+      - run: pnpm --filter @jian/app exec playwright install --with-deps chromium
+      - run: pnpm --filter @jian/app test-storybook --maxWorkers=2 --retry=1
   # This name remains the branch rule's single required check, even when every area is skipped.
   check:
     if: always()
-    needs: [changes, quality, gateway, web, remote, triage, desktop, rust, postgres, display, image-gateway, image-web]
+    needs: [changes, quality, native, storybook]
     runs-on: ubuntu-latest
     steps:
       - name: Verify every selected gate
@@ -274,7 +169,7 @@ jobs:
           node --input-type=module <<'NODE'
           const jobs = JSON.parse(process.env.RESULTS);
           if (jobs.changes.result !== 'success') throw new Error('Change detection failed.');
-          const areas = { quality: 'quality', gateway: 'gateway', web: 'web', remote: 'remote', triage: 'triage', desktop: 'desktop', rust: 'rust', postgres: 'postgres', display: 'display', 'image-gateway': 'imageGateway', 'image-web': 'imageWeb' };
+          const areas = { quality: 'quality', native: 'native', storybook: 'storybook' };
           for (const [job, area] of Object.entries(areas)) {
             const selected = jobs.changes.outputs[area];
             if (!['true', 'false'].includes(selected)) throw new Error(`Missing selection for ${area}.`);

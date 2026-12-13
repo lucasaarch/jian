@@ -40,7 +40,8 @@ it('runs a local STDIO tool in a subprocess and closes it with the catalog', asy
         {
           name: 'fixture',
           command: process.execPath,
-          args: ['-e', program, 'local'],
+          // The SDK rejects line breaks in Windows subprocess arguments.
+          args: ['-e', program.replaceAll('\n', ' '), 'local'],
           env: { JIAN_MCP_TEST_VALUE: 'example' },
           envVars: ['MCP_FIXTURE_INHERITED', 'MCP_FIXTURE_UNSET', 'JIAN_LOCAL_ACCESS_TOKEN'],
         },

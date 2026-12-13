@@ -1,6 +1,6 @@
 import type { ListProvidersResponse } from '@jian/protocol';
 import type { Meta, StoryObj } from '@storybook/react-vite';
-import { expect, fn, screen, userEvent } from 'storybook/test';
+import { expect, fn, screen, userEvent, waitFor } from 'storybook/test';
 import { ImageGenerationDefault } from './ImageGenerationDefault';
 
 const meta = {
@@ -77,5 +77,6 @@ export const SelectApiAccount: StoryObj<typeof meta> = {
       accountId: 'studio-api',
       modelId: 'black-forest-labs/flux-schnell',
     });
+    await waitFor(() => expect(selector).toHaveAttribute('aria-expanded', 'false'));
   },
 };

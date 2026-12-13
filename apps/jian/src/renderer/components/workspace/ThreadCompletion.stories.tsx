@@ -15,6 +15,7 @@ const gatewayId = 'completion-test';
 const agentId = 'mira';
 const createdAt = '2026-09-01T10:00:00.000Z';
 let finishTurn: (() => void) | undefined;
+let submittedTo: string | undefined;
 let releaseHistory: (() => void) | undefined;
 
 function CompletionExample() {
@@ -75,6 +76,10 @@ export const ReadOnEntryOrExit: StoryObj<typeof meta> = {
       if (pathname === `${conversations}/stream`) {
         const body = await request.json();
         const id = body.conversationId ?? 'new-thread';
+        submittedTo = id;
+        threads = threads.map((thread) =>
+          thread.id === id ? { ...thread, status: 'running' } : thread,
+        );
         return new Response(
           new ReadableStream<Uint8Array>({
             start(controller) {
@@ -154,6 +159,7 @@ export const ReadOnEntryOrExit: StoryObj<typeof meta> = {
       clearConversationPins(gatewayId, agentId);
       clearConversationRead(gatewayId, agentId);
       finishTurn = undefined;
+      submittedTo = undefined;
       releaseHistory?.();
       releaseHistory = undefined;
     };
@@ -161,24 +167,40 @@ export const ReadOnEntryOrExit: StoryObj<typeof meta> = {
   play: async () => {
     const device = within(await screen.findByRole('region', { name: 'This device' }));
     const first = (status: string) =>
-      device.findByRole('button', { name: new RegExp(`^${status} First thread`) });
+      device.findByRole(
+        'button',
+        { name: new RegExp(`^${status} First thread`) },
+        { timeout: 5_000 },
+      );
     const waiting = () => device.getByRole('button', { name: /^Waiting for input Waiting thread/ });
-    const submit = async () => {
-      const field = await screen.findByRole('textbox', { name: 'Message Mira' });
-      await waitFor(() => expect(field).toBeEnabled());
-      await userEvent.type(field, 'Write an update.');
+    const composer = () => screen.getByRole('textbox', { name: 'Message Mira' });
+    const select = async (row: HTMLElement, id: string) => {
+      const previous = screen.queryByRole('textbox', { name: 'Message Mira' });
+      const wasSelected = useWorkspaceStore.getState().selection?.conversationId === id;
+      await userEvent.click(row);
+      await waitFor(() => expect(useWorkspaceStore.getState().selection?.conversationId).toBe(id));
+      if (previous && !wasSelected) await waitFor(() => expect(previous).not.toBeInTheDocument());
+    };
+    const submit = async (expectedThread = 'first') => {
+      await screen.findByRole('combobox', { name: 'Model: Example' }, { timeout: 5_000 });
+      await waitFor(() => expect(composer()).toBeEnabled());
+      // This story tests completion, not keystroke delivery during composer remounts.
+      fireEvent.change(composer(), { target: { value: 'Write an update.' } });
+      await waitFor(() => expect(composer()).toHaveValue('Write an update.'));
       const send = () => screen.getByRole('button', { name: 'Send message' });
       await waitFor(() => expect(send()).toBeEnabled());
       await userEvent.click(send());
       await waitFor(() => expect(finishTurn).toBeDefined());
+      await expect(submittedTo).toBe(expectedThread);
     };
 
-    await userEvent.click(await first('Idle'));
+    await select(await first('Idle'), 'first');
     await submit();
     await expect(await first('Running')).toBeVisible();
     const originalComposer = screen.getByRole('textbox', { name: 'Message Mira' });
-    await userEvent.click(waiting());
+    await select(waiting(), 'waiting');
     await waitFor(() => expect(originalComposer).not.toBeInTheDocument());
+    await waitFor(() => expect(waiting()).toHaveAttribute('aria-current', 'page'));
     await expect(await first('Running')).toBeVisible();
     finishTurn?.();
 
@@ -190,17 +212,17 @@ export const ReadOnEntryOrExit: StoryObj<typeof meta> = {
     await expect(
       completed.compareDocumentPosition(waiting()) & Node.DOCUMENT_POSITION_FOLLOWING,
     ).toBeTruthy();
-    await userEvent.click(completed);
+    await select(completed, 'first');
     await expect(await first('Idle')).toBeVisible();
 
     await submit();
     finishTurn?.();
     await expect(await first('Done')).toBeVisible();
-    await userEvent.click(waiting());
+    await select(waiting(), 'waiting');
     await expect(await first('Idle')).toBeVisible();
     await expect(waiting()).toBeVisible();
 
-    await userEvent.click(await first('Idle'));
+    await select(await first('Idle'), 'first');
     await submit();
     finishTurn?.();
     await expect(await first('Done')).toBeVisible();
@@ -210,7 +232,7 @@ export const ReadOnEntryOrExit: StoryObj<typeof meta> = {
     await expect(await first('Done')).toBeVisible();
     fireEvent.click(device.getByLabelText('New chat with Mira'));
     await screen.findByRole('region', { name: 'Agent introduction' });
-    await submit();
+    await submit('new-thread');
     const liveLog = await screen.findByRole('log', { name: 'Conversation' });
     const liveComposer = screen.getByRole('textbox', { name: 'Message Mira' });
     finishTurn?.();

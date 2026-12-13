@@ -302,8 +302,8 @@ export const ToolbarCallAndVoiceNote: StoryObj<typeof meta> = {
     await expect(
       composer.queryByRole('button', { name: 'Start live voice' }),
     ).not.toBeInTheDocument();
-    const introduction = screen.getByRole('region', { name: 'Agent introduction' });
-    await expect(introduction).toBeVisible();
+    const introduction = () => screen.getByRole('region', { name: 'Agent introduction' });
+    await waitFor(() => expect(introduction()).toBeVisible());
     await userEvent.click(start);
 
     const hudElement = await screen.findByRole('region', { name: 'Live call' });
@@ -320,7 +320,7 @@ export const ToolbarCallAndVoiceNote: StoryObj<typeof meta> = {
     await expect(hud.getByRole('button', { name: 'Mute microphone' })).toBeDisabled();
     await expect(hud.queryByText('Grok Voice')).not.toBeInTheDocument();
     const connectingLayout = layout();
-    await expect(introduction).toBeVisible();
+    await waitFor(() => expect(introduction()).toBeVisible());
     await expect(hud.queryByRole('img', { name: 'Mira' })).not.toBeInTheDocument();
     const hudStyle = getComputedStyle(hudElement);
     await expect(connectingLayout.rightInset).toBeCloseTo(

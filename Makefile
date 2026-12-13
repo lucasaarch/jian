@@ -135,7 +135,7 @@ image-push: ## Push the locally built images; the multi-architecture indexes com
 ##@ Preview
 
 # A pull request or a branch on a Cubeship instance, to try before releasing: an environment of its
-# own with a database, from the images .github/workflows/preview.yml builds. PR is a pull request's
+# own with a database, from already-built legacy preview images. PR is a pull request's
 # number or a branch's name, and TAG another tag of the images. Needs CUBESHIP_URL and
 # CUBESHIP_API_KEY; `node scripts/preview.mjs --help` says the rest.
 PREVIEW = node scripts/preview.mjs $(1) '$(PR)' $(if $(TAG),--tag '$(TAG)')

@@ -25,6 +25,7 @@ export function Select({
   searchLabel = 'Search',
   emptyText = 'Nothing matches.',
   look = 'pill',
+  compact = false,
   side = 'bottom',
   disabled,
   loading = false,
@@ -37,6 +38,7 @@ export function Select({
   searchLabel?: string;
   emptyText?: string;
   look?: 'pill' | 'field';
+  compact?: boolean;
   side?: 'top' | 'bottom';
   disabled?: boolean;
   loading?: boolean;
@@ -76,7 +78,7 @@ export function Select({
         aria-busy={loading || undefined}
         className={
           look === 'field'
-            ? `flex h-9 min-w-0 items-center gap-2 text-left data-popup-open:bg-glass-hover ${fieldClassName}`
+            ? `flex ${compact ? 'h-8' : 'h-9'} min-w-0 items-center gap-2 text-left data-popup-open:bg-glass-hover ${fieldClassName}`
             : `${popupTrigger} max-w-64`
         }
       >

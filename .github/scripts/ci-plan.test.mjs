@@ -10,89 +10,73 @@ const selected = (paths) =>
     .map(([name]) => name)
     .sort();
 
-test('CI and triage changes do not select product builds', () => {
-  assert.deepEqual(selected(['.github/workflows/ci.yml', '.github/scripts/ci-plan.mjs']), [
-    'quality',
-  ]);
-  assert.deepEqual(selected(['.github/scripts/issue-run.mjs']), ['quality', 'triage']);
-  assert.deepEqual(selected(['.github/scripts/translate-core.mjs']), ['quality', 'triage']);
-  assert.deepEqual(selected(['.github/workflows/translate.yml']), ['quality', 'triage']);
-});
-test('host-only changes stay scoped and shared UI reaches both hosts', () => {
-  assert.deepEqual(selected(['packages/ui/src/kit/dialog.tsx']), ['desktop', 'ui', 'web']);
-  assert.deepEqual(selected(['apps/web/app/page.tsx']), ['web']);
-  assert.deepEqual(selected(['apps/desktop/src/main/index.ts']), ['desktop']);
-});
-test('gateway source reaches its embedded consumer but unit fixtures do not rebuild desktop', () => {
-  assert.deepEqual(selected(['apps/gateway/src/local.ts']), ['desktop', 'gateway', 'postgres']);
-  assert.deepEqual(selected(['apps/gateway/tests/helpers/database.ts']), ['gateway']);
-  assert.deepEqual(selected(['apps/gateway/tests/postgres.test.ts']), ['postgres']);
-  assert.deepEqual(selected(['apps/gateway/vitest.config.ts']), ['gateway', 'postgres']);
-});
-test('database schema and migrations always select real PostgreSQL integration', () => {
-  for (const path of ['apps/gateway/migrations/0080.sql', 'apps/gateway/src/storage/schema.ts']) {
-    assert.ok(plan([path]).postgres, path);
-  }
-});
-test('contracts and SDK changes reach their actual consumers', () => {
-  assert.deepEqual(selected(['packages/contracts/src/sessions.ts']), [
-    'contracts',
-    'desktop',
-    'gateway',
-    'postgres',
-    'quality',
-    'remote',
-    'ui',
-    'web',
-  ]);
-  assert.deepEqual(selected(['packages/sdk/src/generated.ts']), [
-    'contracts',
-    'desktop',
-    'quality',
-    'ui',
-    'web',
-  ]);
-  assert.deepEqual(selected(['packages/remote-core/native/src/lib.rs']), [
-    'desktop',
-    'remote',
-    'rust',
-  ]);
-});
-test('how the image runs its browser is tested in the image', () => {
+test('workflow changes exercise every active check', () => {
+  const expected = ['desktop', 'gateway', 'quality', 'storybook', 'triage', 'ui'];
   for (const path of [
-    'apps/gateway/jian-chromium.sh',
-    'apps/gateway/test-inspection.mjs',
-    'apps/gateway/src/web/browser.ts',
-  ])
-    assert.equal(plan([path]).imageGateway, true, path);
-  assert.equal(plan(['apps/gateway/src/web/browser.ts']).gateway, true);
+    '.github/workflows/ci.yml',
+    '.github/scripts/ci-plan.mjs',
+    '.github/scripts/ci-plan.test.mjs',
+  ]) {
+    assert.deepEqual(selected([path]), expected);
+  }
+  assert.deepEqual(selected(['.github/scripts/issue-run.mjs']), ['triage']);
 });
 
-test('each image requires a change to its Dockerfile, including conservative fallback', () => {
-  assert.deepEqual(selected(['apps/gateway/Dockerfile']), ['imageGateway']);
-  assert.deepEqual(selected(['apps/web/Dockerfile']), ['imageWeb']);
-  for (const path of [
-    'pnpm-lock.yaml',
-    'apps/gateway/src/main.ts',
-    'packages/ui/src/index.ts',
-    'unknown-file',
-  ]) {
-    assert.equal(plan([path]).imageGateway, false, path);
-    assert.equal(plan([path]).imageWeb, false, path);
+test('legacy-only changes do not launch product jobs', () => {
+  assert.deepEqual(
+    selected([
+      'apps/gateway/src/main.ts',
+      'apps/desktop/package.json',
+      'apps/web/Dockerfile',
+      'apps/remote-control/package.json',
+      'packages/remote-core/native/src/lib.rs',
+    ]),
+    [],
+  );
+});
+
+test('the new gateway suite owns both database paths and the desktop depends on its source', () => {
+  for (const path of ['apps/jian-gateway/src/main.ts', 'apps/jian-gateway/migrations/0001.sql']) {
+    assert.deepEqual(selected([path]), ['desktop', 'gateway', 'quality']);
   }
-  assert.equal(plan([], true).imageGateway, false);
-  assert.equal(plan([], true).imageWeb, false);
+  assert.deepEqual(selected(['apps/jian-gateway/tests/platform/database.integration.test.ts']), [
+    'gateway',
+    'quality',
+  ]);
+  assert.deepEqual(selected(['apps/jian/src/main/index.ts']), ['desktop', 'quality']);
+  assert.deepEqual(selected(['apps/jian/.storybook/main.ts']), ['desktop', 'quality', 'storybook']);
 });
-test('display harness changes run its own checks without building an image', () => {
-  assert.deepEqual(selected(['apps/gateway/test-display.py']), ['display']);
-});
-test('shared Node configuration fans out only to Node consumers', () => {
-  const result = plan(['pnpm-lock.yaml']);
-  for (const area of ['gateway', 'web', 'desktop', 'remote', 'postgres', 'contracts'])
-    assert.equal(result[area], true, area);
-  assert.equal(result.rust, false);
+
+test('shared dependencies, tooling and documentation select the relevant jobs', () => {
+  assert.deepEqual(selected(['packages/ui/src/kit/dialog.tsx']), [
+    'desktop',
+    'quality',
+    'storybook',
+    'ui',
+  ]);
+  assert.deepEqual(selected(['packages/contracts/src/sessions.ts']), [
+    'desktop',
+    'quality',
+    'storybook',
+    'ui',
+  ]);
+  assert.deepEqual(selected(['packages/protocol/src/generated/desktop-proxy.ts']), [
+    'desktop',
+    'gateway',
+    'quality',
+    'storybook',
+  ]);
+  assert.deepEqual(selected(['pnpm-lock.yaml']), [
+    'desktop',
+    'gateway',
+    'quality',
+    'storybook',
+    'ui',
+  ]);
+  assert.deepEqual(selected(['docs/releases/v1.0.0.md']), ['quality']);
   assert.deepEqual(selected(['README.md']), []);
 });
+
 test('the required check rejects failed detection and any skipped or failed selected gate', () => {
   const workflow = readFileSync(new URL('../workflows/ci.yml', import.meta.url), 'utf8');
   const literal = workflow
@@ -100,16 +84,8 @@ test('the required check rejects failed detection and any skipped or failed sele
     .replace(/^ {10}/gm, '');
   const gates = {
     quality: 'quality',
-    gateway: 'gateway',
-    web: 'web',
-    remote: 'remote',
-    triage: 'triage',
-    desktop: 'desktop',
-    rust: 'rust',
-    postgres: 'postgres',
-    display: 'display',
-    'image-gateway': 'imageGateway',
-    'image-web': 'imageWeb',
+    native: 'native',
+    storybook: 'storybook',
   };
   const jobs = {
     changes: {

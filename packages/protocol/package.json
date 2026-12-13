@@ -6,7 +6,8 @@
   "license": "Apache-2.0",
   "exports": {
     ".": "./src/generated/index.ts",
-    "./client": "./src/generated/client/index.ts"
+    "./client": "./src/generated/client/index.ts",
+    "./desktop-proxy": "./src/generated/desktop-proxy.ts"
   },
   "scripts": {
     "generate": "node scripts/generate.mjs",

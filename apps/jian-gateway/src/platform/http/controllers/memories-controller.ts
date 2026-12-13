@@ -64,6 +64,7 @@ export class MemoriesController implements HttpController {
       {
         schema: {
           ...common,
+          'x-jian-desktop': 'gateway',
           operationId: 'listAgentMemories',
           summary: 'Search and list memories for an agent',
           params: agentParams,
@@ -86,6 +87,7 @@ export class MemoriesController implements HttpController {
       {
         schema: {
           ...common,
+          'x-jian-desktop': 'gateway',
           operationId: 'getAgentMemory',
           summary: 'Read a memory by its exact key',
           params: itemParams,
@@ -103,6 +105,7 @@ export class MemoriesController implements HttpController {
         bodyLimit: 32_768,
         schema: {
           ...common,
+          'x-jian-desktop': 'gateway',
           operationId: 'saveAgentMemory',
           summary: 'Create or update a memory at the expected version',
           params: itemParams,
@@ -120,6 +123,7 @@ export class MemoriesController implements HttpController {
       {
         schema: {
           ...common,
+          'x-jian-desktop': 'gateway',
           operationId: 'deleteAgentMemory',
           summary: 'Delete a memory at the expected version',
           params: itemParams,
@@ -141,6 +145,7 @@ export class MemoriesController implements HttpController {
         url: relation,
         schema: {
           ...common,
+          'x-jian-desktop': 'gateway',
           operationId: linked ? 'linkAgentMemories' : 'unlinkAgentMemories',
           summary: linked ? 'Link two memories for recall' : 'Remove a memory link',
           params: linkParams,

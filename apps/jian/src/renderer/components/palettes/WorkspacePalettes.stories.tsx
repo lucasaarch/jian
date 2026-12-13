@@ -139,7 +139,7 @@ export const Keyboard: StoryObj<typeof meta> = {
     await expect(
       await search.findByRole('option', { name: /Revisão de design.*Mira.*Studio gateway/ }),
     ).toBeVisible();
-    await expect(search.getByText('Threads', { exact: true })).toBeVisible();
+    await waitFor(() => expect(search.getByText('Threads', { exact: true })).toBeVisible());
     await userEvent.keyboard('{Enter}');
     await waitFor(() =>
       expect(canvas.getByRole('status', { name: 'Destination' })).toHaveTextContent(
@@ -206,7 +206,7 @@ export const FavoritesAndPinnedThreads: StoryObj<typeof meta> = {
     await userEvent.click(row.getByTitle('Add to favorites'));
     await expect(dialog).toBeInTheDocument();
     await expect(input).toHaveFocus();
-    await expect(commands.getByText('Favorites')).toBeVisible();
+    await waitFor(() => expect(commands.getByText('Favorites')).toBeVisible());
     await expect(commands.getAllByRole('option')).toHaveLength(6);
     await expect(commands.getAllByRole('option')[0]).toHaveTextContent('Providers');
     await expect(commands.getAllByRole('option', { name: /^Providers/ })).toHaveLength(1);
@@ -227,7 +227,7 @@ export const FavoritesAndPinnedThreads: StoryObj<typeof meta> = {
     await userEvent.keyboard(`{${modifier}>}k{/${modifier}}`);
     const search = within(await screen.findByRole('dialog', { name: 'Search palette' }));
     await waitFor(() => expect(search.getByText('Pinned threads')).toBeVisible());
-    await expect(search.getByText('Recent threads')).toBeVisible();
+    await waitFor(() => expect(search.getByText('Recent threads')).toBeVisible());
     const threads = search.getAllByRole('option');
     await expect(threads).toHaveLength(6);
     await expect(threads[0]).toHaveTextContent('Revisão de design');

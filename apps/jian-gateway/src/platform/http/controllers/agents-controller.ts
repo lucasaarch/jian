@@ -59,6 +59,7 @@ export class AgentsController implements HttpController {
         schema: {
           security: [{ bearerAuth: [] }],
           tags: ['Agents'],
+          'x-jian-desktop': 'gateway',
           operationId: 'listAgents',
           summary: 'List agents',
           response: { 200: z.array(agentResponse), 401: z.object({ error: z.string() }) },
@@ -76,6 +77,7 @@ export class AgentsController implements HttpController {
         schema: {
           security: [{ bearerAuth: [] }],
           tags: ['Agents'],
+          'x-jian-desktop': 'gateway',
           operationId: 'getAgent',
           summary: 'Read an agent',
           params: agentParams,
@@ -103,6 +105,7 @@ export class AgentsController implements HttpController {
         schema: {
           security: [{ bearerAuth: [] }],
           tags: ['Agents'],
+          'x-jian-desktop': 'gateway',
           operationId: 'updateAgent',
           summary: 'Update an agent',
           params: agentParams,
@@ -145,6 +148,7 @@ export class AgentsController implements HttpController {
         schema: {
           security: [{ bearerAuth: [] }],
           tags: ['Agents'],
+          'x-jian-desktop': 'gateway',
           operationId: 'deleteAgent',
           summary: 'Delete an agent and its data',
           params: agentParams,
@@ -173,6 +177,7 @@ export class AgentsController implements HttpController {
         schema: {
           security: [{ bearerAuth: [] }],
           tags: ['Agents'],
+          'x-jian-desktop': 'gateway',
           operationId: 'createAgent',
           summary: 'Create an agent',
           body: createAgentBody,

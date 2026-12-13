@@ -1,3 +1,4 @@
+import { desktopProxyRoutes } from '@jian/protocol/desktop-proxy';
 import { LOCAL_GATEWAY_ID, LOCAL_GATEWAY_UNAVAILABLE_HEADER } from '../shared/desktop';
 import { GATEWAY_CACHE_HEADER } from '../shared/gateway-cache';
 import type { GatewayCacheKey, GatewayDiskCache } from './gateway-cache';
@@ -8,29 +9,15 @@ import {
 } from './gateway-cache-policy';
 import type { GatewayRegistry } from './gateway-registry';
 
-const generatedImagePath = /^\/v1\/media\/images\/[0-9a-f-]{36}$/i;
-const generatedAudioPath = /^\/v1\/media\/audio\/[0-9a-f-]{36}$/i;
-
-const gatewayPaths = [
-  /^\/health$/,
-  /^\/v1\/catalog$/,
-  /^\/v1\/agents(?:\/[^/]+(?:\/defaults)?)?$/,
-  /^\/v1\/agents\/[^/]+\/memories(?:\/[a-z0-9_-]{1,100}(?:\/links\/[a-z0-9_-]{1,100})?)?$/,
-  /^\/v1\/providers(?:\/[^/]+(?:\/(?:reconnect|activate))?)?$/,
-  /^\/v1\/providers\/openai\/device-login(?:\/[^/]+)?$/,
-  /^\/v1\/llm\/(?:models|image-models|usage|chat)$/,
-  /^\/v1\/llm\/agents\/[^/]+\/(?:chat(?:\/stream)?|conversations(?:\/[^/]+)?)$/,
-  /^\/v1\/llm\/agents\/[^/]+\/conversations\/[^/]+\/title$/,
-  /^\/v1\/events$/,
-  /^\/v1\/settings\/defaults$/,
-  generatedImagePath,
-  generatedAudioPath,
-  /^\/v1\/media\/(?:transcriptions|voices)$/,
-  /^\/v1\/media\/live(?:\/options|\/[0-9a-f-]{36}(?:\/audio)?)?$/,
-  /^\/v1\/web-search(?:\/(?:tavily|brave))?$/,
-];
-
-const localImportPath = /^\/v1\/local\/imports\/(?:codex|claude)$/;
+const gatewayRoutes = desktopProxyRoutes.map(([method, template, scope, media]) => ({
+  method,
+  segments: template.map((segment) =>
+    typeof segment === 'string' ? segment : new RegExp(segment[0]),
+  ),
+  scope,
+  media,
+}));
+const validPath = /^[/a-zA-Z0-9_-]+$/;
 const forwardedHeaders = ['accept', 'content-type', 'last-event-id'];
 
 export async function proxyGatewayRequest(
@@ -50,14 +37,33 @@ export async function proxyGatewayRequest(
   } else if (pathname !== '/health' && !pathname.startsWith('/v1/')) {
     return;
   }
-  const allowed =
-    gatewayPaths.some((pattern) => pattern.test(path)) ||
-    (id === LOCAL_GATEWAY_ID && localImportPath.test(path));
-  if (path.includes('\\') || !allowed) {
-    return new Response(null, { status: 404 });
-  }
-  if (path === '/v1/events' && request.method !== 'GET') {
-    return new Response(null, { status: 405, headers: { allow: 'GET' } });
+  // No encoded segments or alternate separators can be reinterpreted by the upstream router.
+  if (!validPath.test(path)) return new Response(null, { status: 404 });
+  const requested = path.slice(1).split('/');
+  const available =
+    path === '/health'
+      ? [
+          { method: 'GET', media: null },
+          { method: 'HEAD', media: null },
+        ]
+      : gatewayRoutes.filter(
+          ({ segments, scope }) =>
+            (scope === 'gateway' || id === LOCAL_GATEWAY_ID) &&
+            segments.length === requested.length &&
+            segments.every((segment, index) => {
+              const value = requested[index];
+              return (
+                value && (typeof segment === 'string' ? segment === value : segment.test(value))
+              );
+            }),
+        );
+  if (!available.length) return new Response(null, { status: 404 });
+  const route = available.find(({ method }) => method === request.method);
+  if (!route) {
+    return new Response(null, {
+      status: 405,
+      headers: { allow: [...new Set(available.map(({ method }) => method))].join(', ') },
+    });
   }
 
   const target = gateways.target(id);
@@ -132,12 +138,7 @@ export async function proxyGatewayRequest(
       const saved = cacheKey && (await cache?.read(cacheKey, true, revision));
       return new Response(null, { status: saved ? 204 : 507 });
     }
-    const media = generatedImagePath.test(path)
-      ? 'image'
-      : generatedAudioPath.test(path)
-        ? 'audio'
-        : undefined;
-    return gatewayResponse(upstream, body, media);
+    return gatewayResponse(upstream, body, route.media ?? undefined);
   } catch {
     if (id === LOCAL_GATEWAY_ID && !request.signal.aborted) return unavailableGateway(id);
     return Response.json({ error: 'The gateway did not respond.' }, { status: 503 });

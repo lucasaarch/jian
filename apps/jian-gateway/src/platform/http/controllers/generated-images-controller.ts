@@ -34,6 +34,7 @@ export class GeneratedImagesController implements HttpController {
         schema: {
           tags: ['Images'],
           security: [{ bearerAuth: [] }],
+          'x-jian-desktop': 'gateway',
           operationId: 'listImageModels',
           summary: 'List supported image models for an active provider account',
           querystring: z.object({ provider: z.enum(imageProviders), accountId: z.uuid() }),
@@ -64,6 +65,8 @@ export class GeneratedImagesController implements HttpController {
         schema: {
           tags: ['Images'],
           security: [{ bearerAuth: [] }],
+          'x-jian-desktop': 'gateway',
+          'x-jian-desktop-media': 'image',
           operationId: 'getGeneratedImage',
           summary: 'Read an image generated for a conversation',
           params: z.object({ id: z.uuid() }),

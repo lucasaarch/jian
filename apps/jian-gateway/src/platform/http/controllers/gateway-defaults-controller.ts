@@ -81,6 +81,7 @@ export class GatewayDefaultsController implements HttpController {
       {
         schema: {
           ...agentSchema,
+          'x-jian-desktop': 'gateway',
           operationId: 'getAgentDefaults',
           summary: 'Read defaults for an agent',
         },
@@ -104,6 +105,7 @@ export class GatewayDefaultsController implements HttpController {
             values: defaults.partial(),
             inherit: z.array(defaults.keyof()).max(Object.keys(defaults.shape).length),
           }),
+          'x-jian-desktop': 'gateway',
           operationId: 'saveAgentDefaults',
           summary: 'Update an agent’s default overrides',
         },
@@ -128,7 +130,14 @@ export class GatewayDefaultsController implements HttpController {
     );
     routes.get(
       path,
-      { schema: { ...schema, operationId: 'getGatewayDefaults', summary: 'Read tenant defaults' } },
+      {
+        schema: {
+          ...schema,
+          'x-jian-desktop': 'gateway',
+          operationId: 'getGatewayDefaults',
+          summary: 'Read tenant defaults',
+        },
+      },
       async (request, reply) => {
         if (!request.tenantId) return reply.code(401).send(httpError.unauthorized);
         return this.gatewayDefaults.read(request.tenantId);
@@ -140,6 +149,7 @@ export class GatewayDefaultsController implements HttpController {
         bodyLimit: 2048,
         schema: {
           ...schema,
+          'x-jian-desktop': 'gateway',
           operationId: 'updateGatewayDefaults',
           summary: 'Update tenant defaults',
           body: defaults.partial(),
