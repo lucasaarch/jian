@@ -70,16 +70,20 @@ export function PluginCatalogToolbar({
         <div className="min-w-36 flex-1">
           <SearchField label="Search plugins" value={query} onChange={onQueryChange} />
         </div>
-        <Select
-          label="Filter by category"
-          value={category}
-          options={[
-            { value: '', label: 'All categories' },
-            ...categories.map((value) => ({ value, label: value })),
-          ]}
-          onChange={onCategoryChange ?? (() => {})}
-          disabled={!categories.length}
-        />
+        <div className="w-40 shrink-0">
+          <Select
+            label="Filter by category"
+            look="field"
+            compact
+            value={category}
+            options={[
+              { value: '', label: 'All categories' },
+              ...categories.map((value) => ({ value, label: value })),
+            ]}
+            onChange={onCategoryChange ?? (() => {})}
+            disabled={!categories.length}
+          />
+        </div>
         <Menu.Root>
           <Menu.Trigger render={<Button type="button" size="field" variant="primary" />}>
             <Plus size={14} aria-hidden="true" />
