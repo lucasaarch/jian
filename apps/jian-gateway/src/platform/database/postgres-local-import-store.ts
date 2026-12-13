@@ -15,6 +15,10 @@ import { gatewaySecrets, mcpServers, skills } from './schema.js';
 type Transaction = Parameters<Parameters<JianDatabase['transaction']>[0]>[0];
 
 const credentialKey = (name: string) => `mcp:${name}`;
+const officialPluginFor = (settings: { officialPlugin?: unknown; url?: unknown }) =>
+  officialPlugins.find(
+    ({ id, endpoint }) => settings.officialPlugin === id && settings.url === endpoint,
+  )?.id;
 
 export class PostgresLocalImportStore implements LocalImportStore {
   constructor({
@@ -106,10 +110,7 @@ export class PostgresLocalImportStore implements LocalImportStore {
       if (settings.version === 2 && settings.transport === 'stdio')
         return [{ name, transport: 'stdio' }];
       if (settings.version === 1) {
-        const officialPlugin = officialPlugins.find(
-          ({ id, endpoint }) => settings.officialPlugin === id && settings.url === endpoint,
-        )?.id;
-        return [{ name, transport: 'http', officialPlugin }];
+        return [{ name, transport: 'http', officialPlugin: officialPluginFor(settings) }];
       }
       return [];
     });
@@ -131,7 +132,7 @@ export class PostgresLocalImportStore implements LocalImportStore {
     });
   }
 
-  async listConnections(tenantId: string): Promise<McpConnection[]> {
+  async listConnections(tenantId: string, account?: string): Promise<McpConnection[]> {
     const rows = await this.db
       .select({
         name: mcpServers.name,
@@ -146,7 +147,12 @@ export class PostgresLocalImportStore implements LocalImportStore {
           eq(gatewaySecrets.name, sql`'mcp:' || ${mcpServers.name}`),
         ),
       )
-      .where(eq(mcpServers.tenantId, tenantId))
+      .where(
+        and(
+          eq(mcpServers.tenantId, tenantId),
+          account === undefined ? undefined : eq(mcpServers.name, account),
+        ),
+      )
       .orderBy(asc(mcpServers.position), asc(mcpServers.name));
     return rows.flatMap(({ name, settings, envelope }): McpConnection[] => {
       const stdio = settings.version === 2 && settings.transport === 'stdio';
@@ -163,7 +169,14 @@ export class PostgresLocalImportStore implements LocalImportStore {
         }
         const parsed = mcpServerSpec.safeParse({ name, url: settings.url, tools: settings.tools });
         if (!parsed.success) return [];
-        return [{ ...parsed.data, bearerToken: clear?.toString('utf8') }];
+        const officialPlugin = officialPluginFor(settings);
+        return [
+          {
+            ...parsed.data,
+            bearerToken: clear?.toString('utf8'),
+            ...(officialPlugin ? { officialPlugin } : {}),
+          },
+        ];
       } finally {
         clear?.fill(0);
       }

@@ -45,6 +45,9 @@ function createFixtureBridge() {
 function LocalChat() {
   const [bridge] = useState(createFixtureBridge);
   const { gatewayState, restart } = useGatewayConnection(bridge);
+  const [initialStateReported, setInitialStateReported] = useState(false);
+  // This story starts with a reported outage, not with the app still reading its first state.
+  if (!initialStateReported && gatewayState !== 'connecting') setInitialStateReported(true);
   return (
     <div className="relative h-dvh bg-canvas text-ink">
       <Shell>
@@ -57,7 +60,9 @@ function LocalChat() {
         />
       </Shell>
       <Toaster />
-      <LocalGatewayToast state={gatewayState} visible restart={restart} />
+      {initialStateReported ? (
+        <LocalGatewayToast state={gatewayState} visible restart={restart} />
+      ) : null}
     </div>
   );
 }

@@ -697,6 +697,21 @@ export async function expectLlmRuntime(database: PostgresDatabase, config: JianG
     });
     expect(duplicateMcp.status).toBe(409);
     await duplicateMcp.json();
+    const official = await post('/local/plugins/github', {
+      name: 'github-fixture',
+      bearerToken: 'fixture-official-token',
+    });
+    expect(official.status).toBe(201);
+    await official.json();
+    expect(await store.listConnections('local', 'github-fixture')).toEqual([
+      {
+        name: 'github-fixture',
+        url: 'https://api.githubcopilot.com/mcp/',
+        officialPlugin: 'github',
+        bearerToken: 'fixture-official-token',
+      },
+    ]);
+    expect(await store.listConnections('other-tenant', 'github-fixture')).toEqual([]);
     const [secret] = await database.db
       .select({ envelope: gatewaySecrets.envelope })
       .from(gatewaySecrets)
