@@ -75,6 +75,9 @@ export const ReadOnEntryOrExit: StoryObj<typeof meta> = {
       if (pathname === `${conversations}/stream`) {
         const body = await request.json();
         const id = body.conversationId ?? 'new-thread';
+        threads = threads.map((thread) =>
+          thread.id === id ? { ...thread, status: 'running' } : thread,
+        );
         return new Response(
           new ReadableStream<Uint8Array>({
             start(controller) {
@@ -161,7 +164,11 @@ export const ReadOnEntryOrExit: StoryObj<typeof meta> = {
   play: async () => {
     const device = within(await screen.findByRole('region', { name: 'This device' }));
     const first = (status: string) =>
-      device.findByRole('button', { name: new RegExp(`^${status} First thread`) });
+      device.findByRole(
+        'button',
+        { name: new RegExp(`^${status} First thread`) },
+        { timeout: 5_000 },
+      );
     const waiting = () => device.getByRole('button', { name: /^Waiting for input Waiting thread/ });
     const submit = async () => {
       await screen.findByRole('combobox', { name: 'Model: Example' }, { timeout: 5_000 });
@@ -182,6 +189,7 @@ export const ReadOnEntryOrExit: StoryObj<typeof meta> = {
     const originalComposer = screen.getByRole('textbox', { name: 'Message Mira' });
     await userEvent.click(waiting());
     await waitFor(() => expect(originalComposer).not.toBeInTheDocument());
+    await waitFor(() => expect(waiting()).toHaveAttribute('aria-current', 'page'));
     await expect(await first('Running')).toBeVisible();
     finishTurn?.();
 

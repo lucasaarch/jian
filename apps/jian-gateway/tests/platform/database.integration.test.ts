@@ -275,6 +275,8 @@ describe('PostgreSQL integration', () => {
 
     try {
       await database.migrate();
+      const encoding = await database.db.execute(sql`SHOW server_encoding`);
+      expect(encoding.rows).toEqual([{ server_encoding: 'UTF8' }]);
       await expectGatewayTables(database);
       await expectEveryDomainTableBelongsToATenant(database);
       await expectLocalAgentSetup(database);

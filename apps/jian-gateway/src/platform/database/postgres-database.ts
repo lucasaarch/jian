@@ -46,6 +46,8 @@ export class PostgresDatabase implements DatabaseConnection {
         user: 'postgres',
         password: 'jian-local-only',
         persistent: true,
+        // Windows otherwise initializes a WIN1252 database that cannot store emoji.
+        initdbFlags: ['--encoding=UTF8', ...(process.platform === 'win32' ? ['--locale=C'] : [])],
         autoRehydrateSymlinks: true,
         onLog: (message) => this.logger.debug('Embedded PostgreSQL', { message }),
         onError: (err) => this.logger.error('Embedded PostgreSQL reported an error', { err }),
