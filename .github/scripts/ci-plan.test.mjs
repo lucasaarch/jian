@@ -84,8 +84,7 @@ test('the required check rejects failed detection and any skipped or failed sele
     .replace(/^ {10}/gm, '');
   const gates = {
     quality: 'quality',
-    'jian-gateway': 'gateway',
-    'jian-desktop': 'desktop',
+    native: 'native',
     storybook: 'storybook',
   };
   const jobs = {
