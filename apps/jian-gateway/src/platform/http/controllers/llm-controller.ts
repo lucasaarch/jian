@@ -92,6 +92,7 @@ export class LlmController implements HttpController {
         schema: {
           security: [{ bearerAuth: [] }],
           tags: ['LLM'],
+          'x-jian-desktop': 'gateway',
           operationId: 'getLlmUsage',
           summary: 'Read model usage and estimated list price',
           querystring: z.object({
@@ -137,6 +138,7 @@ export class LlmController implements HttpController {
         schema: {
           security: [{ bearerAuth: [] }],
           tags: ['LLM'],
+          'x-jian-desktop': 'gateway',
           operationId: 'listLlmModels',
           summary: 'List models available to the active provider account',
           querystring: z.object({ provider: providerKind, accountId: z.uuid().optional() }),
@@ -173,6 +175,7 @@ export class LlmController implements HttpController {
         schema: {
           security: [{ bearerAuth: [] }],
           tags: ['LLM'],
+          'x-jian-desktop': 'gateway',
           operationId: 'listConversations',
           summary: 'List an agent’s saved LLM conversations',
           params: z.object({ id: z.uuid() }),
@@ -214,6 +217,7 @@ export class LlmController implements HttpController {
         schema: {
           security: [{ bearerAuth: [] }],
           tags: ['LLM'],
+          'x-jian-desktop': 'gateway',
           operationId: 'getConversation',
           summary: 'Read an agent’s saved LLM conversation',
           params: conversationParams,
@@ -265,6 +269,7 @@ export class LlmController implements HttpController {
         schema: {
           security: [{ bearerAuth: [] }],
           tags: ['LLM'],
+          'x-jian-desktop': 'gateway',
           operationId: 'updateConversation',
           summary: 'Rename, archive, or restore an agent conversation',
           params: conversationParams,
@@ -306,6 +311,7 @@ export class LlmController implements HttpController {
         schema: {
           security: [{ bearerAuth: [] }],
           tags: ['LLM'],
+          'x-jian-desktop': 'gateway',
           operationId: 'suggestConversationTitle',
           summary: 'Suggest a title from the first user message without saving it',
           params: conversationParams,
@@ -344,6 +350,7 @@ export class LlmController implements HttpController {
         schema: {
           security: [{ bearerAuth: [] }],
           tags: ['LLM'],
+          'x-jian-desktop': 'gateway',
           operationId: 'deleteConversation',
           summary: 'Delete an agent conversation and its saved turns',
           params: conversationParams,
@@ -383,6 +390,7 @@ export class LlmController implements HttpController {
         schema: {
           security: [{ bearerAuth: [] }],
           tags: ['LLM'],
+          'x-jian-desktop': 'gateway',
           operationId: 'streamConversation',
           summary: 'Stream an agent turn and save it to a conversation',
           params: z.object({ id: z.uuid() }),
@@ -444,6 +452,7 @@ export class LlmController implements HttpController {
         schema: {
           security: [{ bearerAuth: [] }],
           tags: ['LLM'],
+          'x-jian-desktop': 'gateway',
           operationId: 'streamAgentChat',
           summary: 'Stream an agent response, tool calls, and usage',
           params: z.object({ id: z.uuid() }),
@@ -500,6 +509,7 @@ export class LlmController implements HttpController {
         schema: {
           security: [{ bearerAuth: [] }],
           tags: ['LLM'],
+          'x-jian-desktop': 'gateway',
           operationId: 'completeAgentChat',
           summary: 'Run an agent with its saved role and instructions',
           params: z.object({ id: z.uuid() }),
@@ -544,6 +554,7 @@ export class LlmController implements HttpController {
         schema: {
           security: [{ bearerAuth: [] }],
           tags: ['LLM'],
+          'x-jian-desktop': 'gateway',
           operationId: 'completeChat',
           summary: 'Send a chat request through the active provider account',
           body: chatBody,

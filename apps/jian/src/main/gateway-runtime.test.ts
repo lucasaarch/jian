@@ -249,7 +249,10 @@ test('the proxy warms the catalog on disk and keeps login and event responses ou
   assert.deepEqual(await saved?.json(), catalog);
   assert.equal(requests, 1);
 
-  for (const route of ['/v1/providers/openai/device-login/demo', '/v1/events']) {
+  for (const route of [
+    '/v1/providers/openai/device-login/0533bdb4-6129-44a4-9422-511f0d5dfb3f',
+    '/v1/events',
+  ]) {
     const response = await proxyGatewayRequest(new Request(`jian://app${route}`), online, cache);
     assert.equal(response?.status, 200);
     await response?.text();
@@ -370,7 +373,10 @@ test('model lookups reuse disk and refresh after a successful provider change', 
       reads++;
       return response.writeHead(200, { 'content-type': 'application/json' }).end(catalog);
     }
-    if (request.method === 'PATCH' && request.url === '/v1/providers/working-account') {
+    if (
+      request.method === 'PATCH' &&
+      request.url === '/v1/providers/e37c80aa-ff88-4b0f-b262-11562d631d48'
+    ) {
       catalog = '[{"id":"updated-model"}]';
       return response.writeHead(200, { 'content-type': 'application/json' }).end('{}');
     }
@@ -379,7 +385,7 @@ test('model lookups reuse disk and refresh after a successful provider change', 
   const cache = new GatewayDiskCache(`${await profile(t)}-cache`);
   const online = { target: () => ({ token: 'synthetic-token', address: origin }) };
   const offline = { target: () => ({ token: 'synthetic-token' }) };
-  const route = '/v1/llm/models?provider=openai&accountId=working-account';
+  const route = '/v1/llm/models?provider=openai&accountId=e37c80aa-ff88-4b0f-b262-11562d631d48';
   const imageRoute = '/v1/llm/image-models?provider=openai';
   const send = (path: string, method = 'GET', target = online as typeof online | typeof offline) =>
     proxyGatewayRequest(new Request(`jian://app/gateways/local${path}`, { method }), target, cache);
@@ -387,11 +393,17 @@ test('model lookups reuse disk and refresh after a successful provider change', 
   assert.equal(await (await send(route))?.text(), catalog);
   assert.equal(await (await send(imageRoute))?.text(), catalog);
   assert.equal(await (await send(route, 'GET', offline))?.text(), catalog);
-  assert.equal((await send('/v1/providers/missing-account', 'PATCH'))?.status, 400);
+  assert.equal(
+    (await send('/v1/providers/94db489a-b741-4ac2-a244-40f2156ab92d', 'PATCH'))?.status,
+    400,
+  );
   assert.equal(await (await send(route))?.text(), catalog);
   assert.equal(reads, 2);
 
-  assert.equal((await send('/v1/providers/working-account', 'PATCH'))?.status, 200);
+  assert.equal(
+    (await send('/v1/providers/e37c80aa-ff88-4b0f-b262-11562d631d48', 'PATCH'))?.status,
+    200,
+  );
   assert.equal(await (await send(route))?.text(), '[{"id":"updated-model"}]');
   assert.equal(await (await send(imageRoute))?.text(), '[{"id":"updated-model"}]');
   assert.equal(reads, 4);

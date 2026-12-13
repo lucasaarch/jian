@@ -24,6 +24,7 @@ export class GatewayEventsController implements HttpController {
         schema: {
           security: [{ bearerAuth: [] }],
           tags: ['Events'],
+          'x-jian-desktop': 'gateway',
           operationId: 'followGatewayEvents',
           summary: 'Follow changes for the authenticated tenant',
           querystring: z.object({ includeMemories: z.literal('true').optional() }),

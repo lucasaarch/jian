@@ -35,3 +35,35 @@ test('forwards workspace skills to the selected gateway and keeps MCP management
     },
   ]);
 });
+
+test('allows only declared operation methods and preserves streaming and cache probes', async (t) => {
+  const forwarded: string[] = [];
+  t.mock.method(globalThis, 'fetch', async (url: string, init: RequestInit) => {
+    forwarded.push(`${init.method} ${new URL(url).pathname}`);
+    return Response.json({});
+  });
+  const gateways = {
+    target: () => ({ address: 'https://gateway.example.com', token: 'synthetic' }),
+  };
+  const request = (path: string, method: string) =>
+    proxyGatewayRequest(new Request(`jian://app/gateways/local${path}`, { method }), gateways);
+  const agent = '1262fe88-bfd2-472d-a35e-f80a7f3cee20';
+  assert.equal((await request('/health', 'GET'))?.status, 200);
+  assert.equal((await request('/health', 'DELETE'))?.status, 405);
+  assert.equal((await request('/v1/catalog', 'HEAD'))?.status, 200);
+  assert.equal((await request('/v1/events', 'HEAD'))?.status, 405);
+  assert.equal((await request('/v1/workspace/skills', 'GET'))?.status, 405);
+  assert.equal(
+    (await request(`/v1/llm/agents/${agent}/conversations/stream`, 'POST'))?.status,
+    200,
+  );
+  assert.equal((await request('/v1/local/imports/other', 'GET'))?.status, 404);
+  assert.equal((await request('/v1/internal/tenants', 'POST'))?.status, 404);
+  assert.equal((await request('/v1/local/imports/codex%2fextra', 'GET'))?.status, 404);
+  assert.equal((await request('/v1/future-feature', 'GET'))?.status, 404);
+  assert.deepEqual(forwarded, [
+    'GET /health',
+    'HEAD /v1/catalog',
+    `POST /v1/llm/agents/${agent}/conversations/stream`,
+  ]);
+});

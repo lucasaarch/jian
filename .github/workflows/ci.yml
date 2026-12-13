@@ -95,6 +95,9 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: pnpm lint
       - run: pnpm changelog:check
+      - run: pnpm protocol:check
+      - run: node --test packages/protocol/scripts/desktop-routes.test.mjs
+      - run: pnpm --filter @jian/app exec node --import tsx --test src/main/customize-proxy.test.ts
       - if: needs.changes.outputs.contracts == 'true'
         run: pnpm contracts:check
   gateway:

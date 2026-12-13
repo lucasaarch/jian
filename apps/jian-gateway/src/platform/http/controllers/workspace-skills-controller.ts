@@ -56,6 +56,7 @@ export class WorkspaceSkillsController implements HttpController {
         schema: {
           security: [{ bearerAuth: [] }],
           tags: ['Skills'],
+          'x-jian-desktop': 'gateway',
           operationId: 'manageWorkspaceSkill',
           summary: 'Manage skills in the current workspace',
           body: workspaceSkillAction,

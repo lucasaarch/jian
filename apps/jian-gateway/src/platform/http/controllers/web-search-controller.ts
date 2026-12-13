@@ -27,6 +27,7 @@ export class WebSearchController implements HttpController {
       {
         schema: {
           ...schema,
+          'x-jian-desktop': 'gateway',
           operationId: 'getWebSearch',
           summary: 'Read the web search connection',
         },
@@ -42,6 +43,7 @@ export class WebSearchController implements HttpController {
         bodyLimit: 2048,
         schema: {
           ...schema,
+          'x-jian-desktop': 'gateway',
           operationId: 'connectWebSearch',
           summary: 'Configure the web search provider for the tenant',
           body: z.strictObject({
@@ -64,6 +66,7 @@ export class WebSearchController implements HttpController {
       {
         schema: {
           ...schema,
+          'x-jian-desktop': 'gateway',
           operationId: 'disconnectWebSearch',
           summary: 'Remove the web search connection',
           params: z.object({ provider }),

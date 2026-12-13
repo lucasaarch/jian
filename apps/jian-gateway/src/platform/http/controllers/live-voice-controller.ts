@@ -45,6 +45,7 @@ export class LiveVoiceController implements HttpController {
       {
         schema: {
           ...liveSchema,
+          'x-jian-desktop': 'gateway',
           operationId: 'listLiveVoiceOptions',
           summary: 'List bundled presets and default languages for live calls',
           response: {
@@ -76,6 +77,7 @@ export class LiveVoiceController implements HttpController {
       {
         schema: {
           ...liveSchema,
+          'x-jian-desktop': 'gateway',
           operationId: 'startLiveVoice',
           summary: 'Start an agent voice session and stream its events',
           body: liveVoiceSelection.extend({
@@ -200,6 +202,7 @@ export class LiveVoiceController implements HttpController {
         bodyLimit: 30_000,
         schema: {
           ...liveSchema,
+          'x-jian-desktop': 'gateway',
           operationId: 'sendLiveVoiceAudio',
           summary: 'Send a chunk of 24 kHz mono PCM16 to a live voice session',
           params: z.object({ sessionId: z.uuid() }),
@@ -224,6 +227,7 @@ export class LiveVoiceController implements HttpController {
       {
         schema: {
           ...liveSchema,
+          'x-jian-desktop': 'gateway',
           operationId: 'endLiveVoice',
           summary: 'End a live voice session',
           params: z.object({ sessionId: z.uuid() }),

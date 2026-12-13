@@ -54,6 +54,7 @@ export class LocalImportsController implements HttpController {
         schema: {
           security: [{ bearerAuth: [] }],
           tags: ['Local Imports'],
+          'x-jian-desktop': 'local',
           operationId: 'previewLocalImport',
           summary: 'Preview MCP servers and skills from a local installation',
           params: sourceParams,
@@ -72,6 +73,7 @@ export class LocalImportsController implements HttpController {
         schema: {
           security: [{ bearerAuth: [] }],
           tags: ['Local Imports'],
+          'x-jian-desktop': 'local',
           operationId: 'applyLocalImport',
           summary: 'Copy selected MCP servers and skills into Jian',
           params: sourceParams,
@@ -94,6 +96,7 @@ export class LocalImportsController implements HttpController {
         schema: {
           security: [{ bearerAuth: [] }],
           tags: ['Plugins'],
+          'x-jian-desktop': 'local',
           operationId: 'listLocalOfficialPlugins',
           summary: 'List supported first-party connectors',
           response: { 200: z.array(officialPluginSchema), ...responses },
@@ -111,6 +114,7 @@ export class LocalImportsController implements HttpController {
         schema: {
           security: [{ bearerAuth: [] }],
           tags: ['Plugins'],
+          'x-jian-desktop': 'local',
           operationId: 'connectLocalOfficialPlugin',
           summary: 'Configure a first-party MCP connector',
           params: z.object({ plugin: officialPluginId }),
@@ -144,6 +148,7 @@ export class LocalImportsController implements HttpController {
         schema: {
           security: [{ bearerAuth: [] }],
           tags: ['MCP'],
+          'x-jian-desktop': 'local',
           operationId: 'listLocalMcpServers',
           summary: 'List registered MCP servers without connection credentials',
           response: {
@@ -170,6 +175,7 @@ export class LocalImportsController implements HttpController {
         schema: {
           security: [{ bearerAuth: [] }],
           tags: ['MCP'],
+          'x-jian-desktop': 'local',
           operationId: 'disconnectLocalMcpServer',
           summary: 'Remove a registered MCP server and its saved credential',
           params: mcpServerSpec.pick({ name: true }),
@@ -191,6 +197,7 @@ export class LocalImportsController implements HttpController {
         schema: {
           security: [{ bearerAuth: [] }],
           tags: ['MCP'],
+          'x-jian-desktop': 'local',
           operationId: 'connectLocalMcpServer',
           summary: 'Register a Streamable HTTP MCP server in the local gateway',
           body: mcpServerSpec,

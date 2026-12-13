@@ -34,6 +34,7 @@ export class AudioController implements HttpController {
       {
         schema: {
           ...audioSchema,
+          'x-jian-desktop': 'gateway',
           operationId: 'listSpeechVoices',
           summary: 'List voices available for an active speech provider account',
           querystring: z.strictObject({ provider: z.enum(speechProviders), accountId: z.uuid() }),
@@ -66,6 +67,7 @@ export class AudioController implements HttpController {
         bodyLimit: maxBase64Length + 1024,
         schema: {
           ...audioSchema,
+          'x-jian-desktop': 'gateway',
           operationId: 'transcribeAudio',
           summary: 'Transcribe a voice attachment using the configured audio account',
           querystring: z.strictObject({ agentId: z.uuid().optional() }),
@@ -124,6 +126,8 @@ export class AudioController implements HttpController {
       {
         schema: {
           ...audioSchema,
+          'x-jian-desktop': 'gateway',
+          'x-jian-desktop-media': 'audio',
           operationId: 'getGeneratedAudio',
           summary: 'Read audio generated for a conversation',
           params: z.object({ id: z.uuid() }),

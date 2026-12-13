@@ -27,6 +27,7 @@ export class AgentSkillsController implements HttpController {
       {
         schema: {
           ...common,
+          'x-jian-desktop': 'gateway',
           operationId: 'listAgentSkills',
           params: agentParams,
           querystring: z.object({
@@ -62,6 +63,7 @@ export class AgentSkillsController implements HttpController {
       {
         schema: {
           ...common,
+          'x-jian-desktop': 'gateway',
           operationId: 'setAgentSkill',
           params: agentParams.extend({ name: skillName }),
           body: z.strictObject({ enabled: z.boolean() }),

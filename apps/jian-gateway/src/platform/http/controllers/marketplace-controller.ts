@@ -38,6 +38,7 @@ export class MarketplaceController implements HttpController {
       {
         schema: {
           ...schema,
+          'x-jian-desktop': 'gateway',
           operationId: 'marketplaceCatalog',
           summary: 'Read a public GitHub marketplace',
           body: z.strictObject({ repository }),
@@ -70,6 +71,7 @@ export class MarketplaceController implements HttpController {
       {
         schema: {
           ...schema,
+          'x-jian-desktop': 'gateway',
           operationId: 'marketplacePreview',
           summary: 'Read skill contents at an exact commit',
           body: source,
@@ -98,6 +100,7 @@ export class MarketplaceController implements HttpController {
       {
         schema: {
           ...schema,
+          'x-jian-desktop': 'gateway',
           operationId: 'marketplaceInstall',
           summary: 'Copy selected skills into the workspace',
           body: source.extend({ paths: z.array(z.string().min(1).max(400)).min(1).max(32) }),
