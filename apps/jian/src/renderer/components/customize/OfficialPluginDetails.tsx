@@ -225,7 +225,8 @@ function OfficialPluginTools({
   return (
     <section aria-label="Tools" className="grid gap-3">
       <h3 className="text-sm font-medium">Tools</h3>
-      <div role="group" className="flex flex-wrap gap-2" aria-label="Connected accounts">
+      <fieldset className="m-0 flex min-w-0 flex-wrap gap-2 border-0 p-0">
+        <legend className="sr-only">Connected accounts</legend>
         {accounts.map(({ name }) => (
           <Button
             key={name}
@@ -240,7 +241,7 @@ function OfficialPluginTools({
             List tools for {name}
           </Button>
         ))}
-      </div>
+      </fieldset>
       {catalog.isFetching ? (
         <p role="status" className="text-sm text-muted">
           Loading tools…
