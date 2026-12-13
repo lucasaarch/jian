@@ -33,7 +33,8 @@ export function AgentList({
   const { active, open, close, finishClosing } = useAgentActions(gateways);
   const onAction = useCallback<RequestAgentAction>(
     (agent, action) => {
-      if (action === 'defaults' || action === 'memories') onOpenPage(agent, action);
+      if (action === 'defaults' || action === 'memories' || action === 'skills')
+        onOpenPage(agent, action);
       else open(agent, action);
     },
     [onOpenPage, open],

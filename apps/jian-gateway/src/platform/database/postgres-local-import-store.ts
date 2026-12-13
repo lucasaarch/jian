@@ -4,7 +4,9 @@ import type {
   LocalImportSource,
   LocalImportStore,
   McpConnection,
+  McpServerSummary,
 } from '../../core/imports/local-imports.js';
+import { officialPlugins } from '../../core/plugins/official-plugins.js';
 import { mcpServerSpec, stdioMcpServerSpec } from '../config/mcp-config.js';
 import type { CipherEnvelope, MasterKeyring } from '../security/master-keyring.js';
 import type { JianDatabase } from './postgres-database.js';
@@ -73,7 +75,7 @@ export class PostgresLocalImportStore implements LocalImportStore {
     const settings =
       'command' in connection
         ? { version: 2, transport: 'stdio' }
-        : { version: 1, url: connection.url, tools };
+        : { version: 1, url: connection.url, tools, officialPlugin: connection.officialPlugin };
     const [saved] = await tx
       .insert(mcpServers)
       .values({ tenantId, name, position: 0, server: settings })
@@ -92,6 +94,41 @@ export class PostgresLocalImportStore implements LocalImportStore {
       });
     }
     return true;
+  }
+
+  async listMcp(tenantId: string): Promise<McpServerSummary[]> {
+    const rows = await this.db
+      .select({ name: mcpServers.name, settings: mcpServers.server })
+      .from(mcpServers)
+      .where(eq(mcpServers.tenantId, tenantId))
+      .orderBy(asc(mcpServers.position), asc(mcpServers.name));
+    return rows.flatMap(({ name, settings }): McpServerSummary[] => {
+      if (settings.version === 2 && settings.transport === 'stdio')
+        return [{ name, transport: 'stdio' }];
+      if (settings.version === 1) {
+        const officialPlugin = officialPlugins.find(
+          ({ id, endpoint }) => settings.officialPlugin === id && settings.url === endpoint,
+        )?.id;
+        return [{ name, transport: 'http', officialPlugin }];
+      }
+      return [];
+    });
+  }
+
+  disconnectMcp(tenantId: string, name: string) {
+    return this.db.transaction(async (tx) => {
+      const [removed] = await tx
+        .delete(mcpServers)
+        .where(and(eq(mcpServers.tenantId, tenantId), eq(mcpServers.name, name)))
+        .returning({ name: mcpServers.name });
+      if (!removed) return false;
+      await tx
+        .delete(gatewaySecrets)
+        .where(
+          and(eq(gatewaySecrets.tenantId, tenantId), eq(gatewaySecrets.name, credentialKey(name))),
+        );
+      return true;
+    });
   }
 
   async listConnections(tenantId: string): Promise<McpConnection[]> {

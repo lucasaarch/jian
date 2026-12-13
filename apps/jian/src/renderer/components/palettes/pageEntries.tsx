@@ -1,4 +1,4 @@
-import { Brain, FolderOpen, House, SlidersHorizontal } from 'lucide-react';
+import { BookOpen, Brain, FolderOpen, House, SlidersHorizontal } from 'lucide-react';
 import type { WorkspaceAgent } from '../../hooks/workspace/useWorkspaceAgents';
 import type { AgentSection, WorkspacePlace } from '../../lib/workspace/places';
 import type { PaletteEntry } from '../ui/Palette';
@@ -6,6 +6,7 @@ import { customizeLinks, settingsGroups } from '../workspace/sidebar-pages';
 
 const agentPages = [
   { section: 'memories', title: 'Memories', icon: Brain },
+  { section: 'skills', title: 'Agent skills', icon: BookOpen },
   { section: 'defaults', title: 'Agent defaults', icon: SlidersHorizontal },
 ] as const satisfies readonly { section: AgentSection; title: string; icon: typeof Brain }[];
 

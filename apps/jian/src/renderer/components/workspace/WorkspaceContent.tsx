@@ -1,12 +1,15 @@
-import { Bot, Download, LoaderCircle, Plus } from 'lucide-react';
+import { Bot, LoaderCircle, Plus } from 'lucide-react';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import type { WorkspaceShellModel } from '../../hooks/workspace/useWorkspaceShell';
 import { AgentPage } from '../chat/AgentPage';
+import { PluginsWorkspace } from '../customize/PluginsWorkspace';
+import { SkillsWorkspace } from '../customize/SkillsWorkspace';
 import { LocalImportPage } from '../imports/LocalImportPage';
 import { MachinesSettings } from '../machines/MachinesSettings';
 import { MemoriesPage } from '../memories/MemoriesPage';
 import { ProvidersSettings } from '../providers/ProvidersSettings';
 import { AgentDefaultsPage } from '../settings/AgentDefaultsPage';
+import { AgentSkillsPage } from '../settings/AgentSkillsPage';
 import { AppearanceSettings } from '../settings/AppearanceSettings';
 import { DefaultsSettings } from '../settings/DefaultsSettings';
 import { GeneralSettings } from '../settings/GeneralSettings';
@@ -40,7 +43,9 @@ export function WorkspaceContent({
 
   switch (place.kind) {
     case 'agent-page': {
-      const title = place.section === 'defaults' ? 'Agent defaults' : 'Memories';
+      const title = { defaults: 'Agent defaults', memories: 'Memories', skills: 'Skills' }[
+        place.section
+      ];
       if (selected) {
         return (
           <>
@@ -64,6 +69,13 @@ export function WorkspaceContent({
             </ToolbarItem>
             {place.section === 'defaults' ? (
               <AgentDefaultsPage agent={selected} />
+            ) : place.section === 'skills' ? (
+              <AgentSkillsPage
+                agent={selected}
+                onManage={() =>
+                  go({ kind: 'customize', section: 'skills', gatewayId: selected.gatewayId })
+                }
+              />
             ) : (
               <MemoriesPage agent={selected} />
             )}
@@ -83,20 +95,15 @@ export function WorkspaceContent({
     case 'customize': {
       const title = pageTitle[place.section];
       if (place.importing) return <LocalImportPage outer={{ label: title, onGo: back }} />;
+      const onImport = () => go({ ...place, importing: true });
+      if (place.section === 'plugins') {
+        return <PluginsWorkspace gateways={model.writableGateways} onImport={onImport} />;
+      }
       return (
-        <Page
-          title={title}
-          toolbar={
-            <Button
-              type="button"
-              size="field"
-              className="ml-auto"
-              onClick={() => go({ ...place, importing: true })}
-            >
-              <Download size={14} aria-hidden="true" />
-              Import
-            </Button>
-          }
+        <SkillsWorkspace
+          gateways={model.writableGateways}
+          initialGatewayId={place.gatewayId}
+          onImport={onImport}
         />
       );
     }

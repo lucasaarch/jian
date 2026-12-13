@@ -2,7 +2,7 @@
 
 import type { Client, ClientMeta, Options as Options2, RequestResult, ServerSentEventsResult, TDataShape } from './client';
 import { client } from './client.gen';
-import type { ActivateProviderData, ActivateProviderErrors, ActivateProviderResponses, ApplyLocalImportData, ApplyLocalImportErrors, ApplyLocalImportResponses, CheckGatewayHealthData, CheckGatewayHealthResponses, CompleteAgentChatData, CompleteAgentChatErrors, CompleteAgentChatResponses, CompleteChatData, CompleteChatErrors, CompleteChatResponses, ConnectLocalMcpServerData, ConnectLocalMcpServerErrors, ConnectLocalMcpServerResponses, ConnectProviderData, ConnectProviderErrors, ConnectProviderResponses, ConnectWebSearchData, ConnectWebSearchErrors, ConnectWebSearchResponses, CreateAgentData, CreateAgentErrors, CreateAgentResponses, DeleteAgentData, DeleteAgentErrors, DeleteAgentMemoryData, DeleteAgentMemoryErrors, DeleteAgentMemoryResponses, DeleteAgentResponses, DeleteConversationData, DeleteConversationErrors, DeleteConversationResponses, DisconnectWebSearchData, DisconnectWebSearchErrors, DisconnectWebSearchResponses, EndLiveVoiceData, EndLiveVoiceErrors, EndLiveVoiceResponses, FollowGatewayEventsData, FollowGatewayEventsErrors, FollowGatewayEventsResponse, FollowGatewayEventsResponses, GetAgentData, GetAgentDefaultsData, GetAgentDefaultsErrors, GetAgentDefaultsResponses, GetAgentErrors, GetAgentMemoryData, GetAgentMemoryErrors, GetAgentMemoryResponses, GetAgentResponses, GetCodexLoginData, GetCodexLoginErrors, GetCodexLoginResponses, GetConversationData, GetConversationErrors, GetConversationResponses, GetGatewayCatalogData, GetGatewayCatalogErrors, GetGatewayCatalogResponses, GetGatewayDefaultsData, GetGatewayDefaultsErrors, GetGatewayDefaultsResponses, GetGeneratedAudioData, GetGeneratedAudioErrors, GetGeneratedAudioResponses, GetGeneratedImageData, GetGeneratedImageErrors, GetGeneratedImageResponses, GetLlmUsageData, GetLlmUsageErrors, GetLlmUsageResponses, GetWebSearchData, GetWebSearchErrors, GetWebSearchResponses, LinkAgentMemoriesData, LinkAgentMemoriesErrors, LinkAgentMemoriesResponses, ListAgentMemoriesData, ListAgentMemoriesErrors, ListAgentMemoriesResponses, ListAgentsData, ListAgentsErrors, ListAgentsResponses, ListConversationsData, ListConversationsErrors, ListConversationsResponses, ListImageModelsData, ListImageModelsErrors, ListImageModelsResponses, ListLiveVoiceOptionsData, ListLiveVoiceOptionsErrors, ListLiveVoiceOptionsResponses, ListLlmModelsData, ListLlmModelsErrors, ListLlmModelsResponses, ListProvidersData, ListProvidersErrors, ListProvidersResponses, ListSpeechVoicesData, ListSpeechVoicesErrors, ListSpeechVoicesResponses, PreviewLocalImportData, PreviewLocalImportErrors, PreviewLocalImportResponses, ReconnectProviderData, ReconnectProviderErrors, ReconnectProviderResponses, RevokeProviderData, RevokeProviderErrors, RevokeProviderResponses, SaveAgentDefaultsData, SaveAgentDefaultsErrors, SaveAgentDefaultsResponses, SaveAgentMemoryData, SaveAgentMemoryErrors, SaveAgentMemoryResponses, SendLiveVoiceAudioData, SendLiveVoiceAudioErrors, SendLiveVoiceAudioResponses, StartCodexLoginData, StartCodexLoginErrors, StartCodexLoginResponses, StartLiveVoiceData, StartLiveVoiceErrors, StartLiveVoiceResponse, StartLiveVoiceResponses, StreamAgentChatData, StreamAgentChatErrors, StreamAgentChatResponse, StreamAgentChatResponses, StreamConversationData, StreamConversationErrors, StreamConversationResponse, StreamConversationResponses, SuggestConversationTitleData, SuggestConversationTitleErrors, SuggestConversationTitleResponses, TranscribeAudioData, TranscribeAudioErrors, TranscribeAudioResponses, UnlinkAgentMemoriesData, UnlinkAgentMemoriesErrors, UnlinkAgentMemoriesResponses, UpdateAgentData, UpdateAgentErrors, UpdateAgentResponses, UpdateConversationData, UpdateConversationErrors, UpdateConversationResponses, UpdateGatewayDefaultsData, UpdateGatewayDefaultsErrors, UpdateGatewayDefaultsResponses, UpdateProviderData, UpdateProviderErrors, UpdateProviderResponses } from './types.gen';
+import type { ActivateProviderData, ActivateProviderErrors, ActivateProviderResponses, ApplyLocalImportData, ApplyLocalImportErrors, ApplyLocalImportResponses, CheckGatewayHealthData, CheckGatewayHealthResponses, CompleteAgentChatData, CompleteAgentChatErrors, CompleteAgentChatResponses, CompleteChatData, CompleteChatErrors, CompleteChatResponses, ConnectLocalMcpServerData, ConnectLocalMcpServerErrors, ConnectLocalMcpServerResponses, ConnectLocalOfficialPluginData, ConnectLocalOfficialPluginErrors, ConnectLocalOfficialPluginResponses, ConnectProviderData, ConnectProviderErrors, ConnectProviderResponses, ConnectWebSearchData, ConnectWebSearchErrors, ConnectWebSearchResponses, CreateAgentData, CreateAgentErrors, CreateAgentResponses, DeleteAgentData, DeleteAgentErrors, DeleteAgentMemoryData, DeleteAgentMemoryErrors, DeleteAgentMemoryResponses, DeleteAgentResponses, DeleteConversationData, DeleteConversationErrors, DeleteConversationResponses, DisconnectLocalMcpServerData, DisconnectLocalMcpServerErrors, DisconnectLocalMcpServerResponses, DisconnectWebSearchData, DisconnectWebSearchErrors, DisconnectWebSearchResponses, EndLiveVoiceData, EndLiveVoiceErrors, EndLiveVoiceResponses, FollowGatewayEventsData, FollowGatewayEventsErrors, FollowGatewayEventsResponse, FollowGatewayEventsResponses, GetAgentData, GetAgentDefaultsData, GetAgentDefaultsErrors, GetAgentDefaultsResponses, GetAgentErrors, GetAgentMemoryData, GetAgentMemoryErrors, GetAgentMemoryResponses, GetAgentResponses, GetCodexLoginData, GetCodexLoginErrors, GetCodexLoginResponses, GetConversationData, GetConversationErrors, GetConversationResponses, GetGatewayCatalogData, GetGatewayCatalogErrors, GetGatewayCatalogResponses, GetGatewayDefaultsData, GetGatewayDefaultsErrors, GetGatewayDefaultsResponses, GetGeneratedAudioData, GetGeneratedAudioErrors, GetGeneratedAudioResponses, GetGeneratedImageData, GetGeneratedImageErrors, GetGeneratedImageResponses, GetLlmUsageData, GetLlmUsageErrors, GetLlmUsageResponses, GetWebSearchData, GetWebSearchErrors, GetWebSearchResponses, LinkAgentMemoriesData, LinkAgentMemoriesErrors, LinkAgentMemoriesResponses, ListAgentMemoriesData, ListAgentMemoriesErrors, ListAgentMemoriesResponses, ListAgentsData, ListAgentsErrors, ListAgentSkillsData, ListAgentSkillsErrors, ListAgentSkillsResponses, ListAgentsResponses, ListConversationsData, ListConversationsErrors, ListConversationsResponses, ListImageModelsData, ListImageModelsErrors, ListImageModelsResponses, ListLiveVoiceOptionsData, ListLiveVoiceOptionsErrors, ListLiveVoiceOptionsResponses, ListLlmModelsData, ListLlmModelsErrors, ListLlmModelsResponses, ListLocalMcpServersData, ListLocalMcpServersErrors, ListLocalMcpServersResponses, ListLocalOfficialPluginsData, ListLocalOfficialPluginsErrors, ListLocalOfficialPluginsResponses, ListProvidersData, ListProvidersErrors, ListProvidersResponses, ListSpeechVoicesData, ListSpeechVoicesErrors, ListSpeechVoicesResponses, ManageWorkspaceSkillData, ManageWorkspaceSkillErrors, ManageWorkspaceSkillResponses, MarketplaceCatalogData, MarketplaceCatalogErrors, MarketplaceCatalogResponses, MarketplaceInstallData, MarketplaceInstallErrors, MarketplaceInstallResponses, MarketplacePreviewData, MarketplacePreviewErrors, MarketplacePreviewResponses, PreviewLocalImportData, PreviewLocalImportErrors, PreviewLocalImportResponses, ReconnectProviderData, ReconnectProviderErrors, ReconnectProviderResponses, RevokeProviderData, RevokeProviderErrors, RevokeProviderResponses, SaveAgentDefaultsData, SaveAgentDefaultsErrors, SaveAgentDefaultsResponses, SaveAgentMemoryData, SaveAgentMemoryErrors, SaveAgentMemoryResponses, SendLiveVoiceAudioData, SendLiveVoiceAudioErrors, SendLiveVoiceAudioResponses, SetAgentSkillData, SetAgentSkillErrors, SetAgentSkillResponses, StartCodexLoginData, StartCodexLoginErrors, StartCodexLoginResponses, StartLiveVoiceData, StartLiveVoiceErrors, StartLiveVoiceResponse, StartLiveVoiceResponses, StreamAgentChatData, StreamAgentChatErrors, StreamAgentChatResponse, StreamAgentChatResponses, StreamConversationData, StreamConversationErrors, StreamConversationResponse, StreamConversationResponses, SuggestConversationTitleData, SuggestConversationTitleErrors, SuggestConversationTitleResponses, TranscribeAudioData, TranscribeAudioErrors, TranscribeAudioResponses, UnlinkAgentMemoriesData, UnlinkAgentMemoriesErrors, UnlinkAgentMemoriesResponses, UpdateAgentData, UpdateAgentErrors, UpdateAgentResponses, UpdateConversationData, UpdateConversationErrors, UpdateConversationResponses, UpdateGatewayDefaultsData, UpdateGatewayDefaultsErrors, UpdateGatewayDefaultsResponses, UpdateProviderData, UpdateProviderErrors, UpdateProviderResponses } from './types.gen';
 
 export type Options<TData extends TDataShape = TDataShape, ThrowOnError extends boolean = boolean, TResponse = unknown> = Options2<TData, ThrowOnError, TResponse> & {
     /**
@@ -69,6 +69,22 @@ export const getAgent = <ThrowOnError extends boolean = false>(options: Options<
 export const updateAgent = <ThrowOnError extends boolean = false>(options: Options<UpdateAgentData, ThrowOnError>): RequestResult<UpdateAgentResponses, UpdateAgentErrors, ThrowOnError> => (options.client ?? client).patch<UpdateAgentResponses, UpdateAgentErrors, ThrowOnError>({
     security: [{ scheme: 'bearer', type: 'http' }],
     url: '/v1/agents/{id}',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
+
+export const listAgentSkills = <ThrowOnError extends boolean = false>(options: Options<ListAgentSkillsData, ThrowOnError>): RequestResult<ListAgentSkillsResponses, ListAgentSkillsErrors, ThrowOnError> => (options.client ?? client).get<ListAgentSkillsResponses, ListAgentSkillsErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/v1/agents/{agentId}/skills',
+    ...options
+});
+
+export const setAgentSkill = <ThrowOnError extends boolean = false>(options: Options<SetAgentSkillData, ThrowOnError>): RequestResult<SetAgentSkillResponses, SetAgentSkillErrors, ThrowOnError> => (options.client ?? client).put<SetAgentSkillResponses, SetAgentSkillErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/v1/agents/{agentId}/skills/{name}',
     ...options,
     headers: {
         'Content-Type': 'application/json',
@@ -368,11 +384,64 @@ export const applyLocalImport = <ThrowOnError extends boolean = false>(options: 
 });
 
 /**
+ * List supported first-party connectors
+ */
+export const listLocalOfficialPlugins = <ThrowOnError extends boolean = false>(options?: Options<ListLocalOfficialPluginsData, ThrowOnError>): RequestResult<ListLocalOfficialPluginsResponses, ListLocalOfficialPluginsErrors, ThrowOnError> => (options?.client ?? client).get<ListLocalOfficialPluginsResponses, ListLocalOfficialPluginsErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/v1/local/plugins',
+    ...options
+});
+
+/**
+ * Configure a first-party MCP connector
+ */
+export const connectLocalOfficialPlugin = <ThrowOnError extends boolean = false>(options: Options<ConnectLocalOfficialPluginData, ThrowOnError>): RequestResult<ConnectLocalOfficialPluginResponses, ConnectLocalOfficialPluginErrors, ThrowOnError> => (options.client ?? client).post<ConnectLocalOfficialPluginResponses, ConnectLocalOfficialPluginErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/v1/local/plugins/{plugin}',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
+
+/**
+ * List registered MCP servers without connection credentials
+ */
+export const listLocalMcpServers = <ThrowOnError extends boolean = false>(options?: Options<ListLocalMcpServersData, ThrowOnError>): RequestResult<ListLocalMcpServersResponses, ListLocalMcpServersErrors, ThrowOnError> => (options?.client ?? client).get<ListLocalMcpServersResponses, ListLocalMcpServersErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/v1/local/mcp/servers',
+    ...options
+});
+
+/**
  * Register a Streamable HTTP MCP server in the local gateway
  */
 export const connectLocalMcpServer = <ThrowOnError extends boolean = false>(options: Options<ConnectLocalMcpServerData, ThrowOnError>): RequestResult<ConnectLocalMcpServerResponses, ConnectLocalMcpServerErrors, ThrowOnError> => (options.client ?? client).post<ConnectLocalMcpServerResponses, ConnectLocalMcpServerErrors, ThrowOnError>({
     security: [{ scheme: 'bearer', type: 'http' }],
     url: '/v1/local/mcp/servers',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
+
+/**
+ * Remove a registered MCP server and its saved credential
+ */
+export const disconnectLocalMcpServer = <ThrowOnError extends boolean = false>(options: Options<DisconnectLocalMcpServerData, ThrowOnError>): RequestResult<DisconnectLocalMcpServerResponses, DisconnectLocalMcpServerErrors, ThrowOnError> => (options.client ?? client).delete<DisconnectLocalMcpServerResponses, DisconnectLocalMcpServerErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/v1/local/mcp/servers/{name}',
+    ...options
+});
+
+/**
+ * Manage skills in the current workspace
+ */
+export const manageWorkspaceSkill = <ThrowOnError extends boolean = false>(options: Options<ManageWorkspaceSkillData, ThrowOnError>): RequestResult<ManageWorkspaceSkillResponses, ManageWorkspaceSkillErrors, ThrowOnError> => (options.client ?? client).post<ManageWorkspaceSkillResponses, ManageWorkspaceSkillErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/v1/workspace/skills',
     ...options,
     headers: {
         'Content-Type': 'application/json',
@@ -502,6 +571,45 @@ export const endLiveVoice = <ThrowOnError extends boolean = false>(options: Opti
     security: [{ scheme: 'bearer', type: 'http' }],
     url: '/v1/media/live/{sessionId}',
     ...options
+});
+
+/**
+ * Read a public GitHub marketplace
+ */
+export const marketplaceCatalog = <ThrowOnError extends boolean = false>(options: Options<MarketplaceCatalogData, ThrowOnError>): RequestResult<MarketplaceCatalogResponses, MarketplaceCatalogErrors, ThrowOnError> => (options.client ?? client).post<MarketplaceCatalogResponses, MarketplaceCatalogErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/v1/marketplace/catalog',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
+
+/**
+ * Read skill contents at an exact commit
+ */
+export const marketplacePreview = <ThrowOnError extends boolean = false>(options: Options<MarketplacePreviewData, ThrowOnError>): RequestResult<MarketplacePreviewResponses, MarketplacePreviewErrors, ThrowOnError> => (options.client ?? client).post<MarketplacePreviewResponses, MarketplacePreviewErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/v1/marketplace/preview',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
+
+/**
+ * Copy selected skills into the workspace
+ */
+export const marketplaceInstall = <ThrowOnError extends boolean = false>(options: Options<MarketplaceInstallData, ThrowOnError>): RequestResult<MarketplaceInstallResponses, MarketplaceInstallErrors, ThrowOnError> => (options.client ?? client).post<MarketplaceInstallResponses, MarketplaceInstallErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/v1/marketplace/install',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
 });
 
 /**

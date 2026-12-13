@@ -1,6 +1,7 @@
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { z } from 'zod';
 import { type LocalImports, localImportSources } from '../../../core/imports/local-imports.js';
+import { officialPlugins } from '../../../core/plugins/official-plugins.js';
 import { LOCAL_TENANT_ID } from '../../../core/tenancy/tenant.js';
 import { mcpServerSpec } from '../../config/mcp-config.js';
 import type { HttpController } from '../http-controller.js';
@@ -14,6 +15,15 @@ const selectable = z.object({
   issue: z.string().optional(),
 });
 const responses = { ...tenantRouteErrorResponses, 404: errorResponseSchema };
+const officialPluginId = z.enum(officialPlugins.map(({ id }) => id));
+const officialPluginSchema = z.object({
+  id: officialPluginId,
+  name: z.string(),
+  category: z.string(),
+  description: z.string(),
+  tokenLabel: z.string(),
+  documentation: z.url(),
+});
 const loopback = new Set(['127.0.0.1', '::1', '::ffff:127.0.0.1']);
 
 function localRequestError(request: FastifyRequest) {
@@ -76,6 +86,103 @@ export class LocalImportsController implements HttpController {
         const denied = localRequestError(request);
         if (denied) return reply.code(denied.status).send(denied.body);
         return this.imports.apply(LOCAL_TENANT_ID, request.params.source, request.body.ids);
+      },
+    );
+    routes.get(
+      '/v1/local/plugins',
+      {
+        schema: {
+          security: [{ bearerAuth: [] }],
+          tags: ['Plugins'],
+          operationId: 'listLocalOfficialPlugins',
+          summary: 'List supported first-party connectors',
+          response: { 200: z.array(officialPluginSchema), ...responses },
+        },
+      },
+      async (request, reply) => {
+        const denied = localRequestError(request);
+        if (denied) return reply.code(denied.status).send(denied.body);
+        return officialPlugins.map(({ endpoint: _endpoint, ...plugin }) => plugin);
+      },
+    );
+    routes.post(
+      '/v1/local/plugins/:plugin',
+      {
+        schema: {
+          security: [{ bearerAuth: [] }],
+          tags: ['Plugins'],
+          operationId: 'connectLocalOfficialPlugin',
+          summary: 'Configure a first-party MCP connector',
+          params: z.object({ plugin: officialPluginId }),
+          body: mcpServerSpec
+            .pick({ bearerToken: true, name: true })
+            .required()
+            .partial({ name: true }),
+          response: { 201: z.object({ name: z.string() }), 409: errorResponseSchema, ...responses },
+        },
+      },
+      async (request, reply) => {
+        const denied = localRequestError(request);
+        if (denied) return reply.code(denied.status).send(denied.body);
+        const name = request.body.name ?? request.params.plugin;
+        if (
+          !(await this.imports.connectOfficialPlugin(
+            LOCAL_TENANT_ID,
+            request.params.plugin,
+            request.body.bearerToken,
+            name,
+          ))
+        ) {
+          return reply.code(409).send({ error: 'An account with this name already exists.' });
+        }
+        return reply.code(201).send({ name });
+      },
+    );
+    routes.get(
+      '/v1/local/mcp/servers',
+      {
+        schema: {
+          security: [{ bearerAuth: [] }],
+          tags: ['MCP'],
+          operationId: 'listLocalMcpServers',
+          summary: 'List registered MCP servers without connection credentials',
+          response: {
+            200: z.array(
+              z.object({
+                name: z.string(),
+                transport: z.enum(['http', 'stdio']),
+                officialPlugin: officialPluginId.optional(),
+              }),
+            ),
+            ...responses,
+          },
+        },
+      },
+      async (request, reply) => {
+        const denied = localRequestError(request);
+        if (denied) return reply.code(denied.status).send(denied.body);
+        return this.imports.listMcp(LOCAL_TENANT_ID);
+      },
+    );
+    routes.delete(
+      '/v1/local/mcp/servers/:name',
+      {
+        schema: {
+          security: [{ bearerAuth: [] }],
+          tags: ['MCP'],
+          operationId: 'disconnectLocalMcpServer',
+          summary: 'Remove a registered MCP server and its saved credential',
+          params: mcpServerSpec.pick({ name: true }),
+          response: { 200: z.object({ removed: z.literal(true) }), ...responses },
+        },
+      },
+      async (request, reply) => {
+        const denied = localRequestError(request);
+        if (denied) return reply.code(denied.status).send(denied.body);
+        if (!(await this.imports.disconnectMcp(LOCAL_TENANT_ID, request.params.name))) {
+          return reply.code(404).send(httpError.notFound);
+        }
+        return { removed: true as const };
       },
     );
     routes.post(

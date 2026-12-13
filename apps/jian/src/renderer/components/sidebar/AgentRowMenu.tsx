@@ -2,6 +2,7 @@ import { Menu } from '@base-ui/react/menu';
 import {
   ArrowDown,
   ArrowUp,
+  BookOpen,
   Brain,
   Palette,
   Pencil,
@@ -19,6 +20,7 @@ const items = [
   { action: 'edit', label: 'Edit...', icon: Pencil },
   { action: 'defaults', label: 'Agent defaults', icon: SlidersHorizontal },
   { action: 'memories', label: 'Memories', icon: Brain },
+  { action: 'skills', label: 'Skills', icon: BookOpen },
   { action: 'customize', label: 'Customize', icon: Palette },
 ] as const;
 

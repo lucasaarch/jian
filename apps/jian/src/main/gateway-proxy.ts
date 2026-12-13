@@ -14,6 +14,9 @@ const generatedAudioPath = /^\/v1\/media\/audio\/[0-9a-f-]{36}$/i;
 const gatewayPaths = [
   /^\/health$/,
   /^\/v1\/catalog$/,
+  /^\/v1\/workspace\/skills$/,
+  /^\/v1\/agents\/[^/]+\/skills(?:\/[a-z][a-z0-9_-]{0,63})?$/,
+  /^\/v1\/marketplace\/(?:catalog|preview|install)$/,
   /^\/v1\/agents(?:\/[^/]+(?:\/defaults)?)?$/,
   /^\/v1\/agents\/[^/]+\/memories(?:\/[a-z0-9_-]{1,100}(?:\/links\/[a-z0-9_-]{1,100})?)?$/,
   /^\/v1\/providers(?:\/[^/]+(?:\/(?:reconnect|activate))?)?$/,
@@ -31,6 +34,8 @@ const gatewayPaths = [
 ];
 
 const localImportPath = /^\/v1\/local\/imports\/(?:codex|claude)$/;
+const localMcpPath = /^\/v1\/local\/mcp\/servers(?:\/[a-z][a-z0-9_-]{0,31})?$/;
+const localPluginsPath = /^\/v1\/local\/plugins(?:\/[a-z][a-z0-9_-]{0,31})?$/;
 const forwardedHeaders = ['accept', 'content-type', 'last-event-id'];
 
 export async function proxyGatewayRequest(
@@ -52,7 +57,8 @@ export async function proxyGatewayRequest(
   }
   const allowed =
     gatewayPaths.some((pattern) => pattern.test(path)) ||
-    (id === LOCAL_GATEWAY_ID && localImportPath.test(path));
+    (id === LOCAL_GATEWAY_ID &&
+      (localImportPath.test(path) || localMcpPath.test(path) || localPluginsPath.test(path)));
   if (path.includes('\\') || !allowed) {
     return new Response(null, { status: 404 });
   }

@@ -22,6 +22,7 @@ import {
   memoryToolSession,
   memoryTools,
 } from '../memories/memory-tools.js';
+import type { AgentSkills } from '../skills/agent-skills.js';
 import { availableBuiltinSkills, withBuiltinSkills } from '../skills/builtin-skills.js';
 import { memoryToolGuidance } from '../skills/memory-keeping.js';
 import { type WorkspaceSkills, workspaceSkillsTool } from '../skills/workspace-skills.js';
@@ -101,6 +102,7 @@ export class AgentRuntime {
     private readonly agentMemories?: AgentMemories,
     private readonly capabilities?: {
       workspaceSkills?: WorkspaceSkills;
+      agentSkills?: AgentSkills;
       coding?: { forConversation(scope: string): CodingWorkspace };
     },
   ) {}
@@ -232,13 +234,23 @@ export class AgentRuntime {
       coding: codingAvailable,
       shell: Boolean(workspace?.processes),
     });
-    const manage =
+    const skillAccess =
+      scope && this.capabilities?.agentSkills
+        ? await this.capabilities.agentSkills.forRun(scope.tenantId, scope.agentId)
+        : undefined;
+    const workspaceManagement =
       managingSkills && scope
         ? this.capabilities?.workspaceSkills?.forAgent(scope.tenantId, scope.agentId, builtins)
         : undefined;
+    const manage =
+      workspaceManagement && skillAccess
+        ? skillAccess.management(workspaceManagement)
+        : workspaceManagement;
+    const agentLibrary =
+      importedSkills && skillAccess ? skillAccess.library(importedSkills) : importedSkills;
     const skillLibrary =
       importedSkills || agentMemory || managingSkills || codingAvailable
-        ? withBuiltinSkills(importedSkills, builtins)
+        ? withBuiltinSkills(agentLibrary, builtins)
         : undefined;
     const skills =
       skillLibrary &&

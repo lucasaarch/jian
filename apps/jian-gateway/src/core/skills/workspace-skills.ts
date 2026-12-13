@@ -35,7 +35,7 @@ export interface WorkspaceSkillStore {
   revisions(tenantId: string, name: string): Promise<SkillRevision[]>;
   create(
     tenantId: string,
-    agentId: string,
+    agentId: string | null,
     definition: SkillDefinition,
   ): Promise<WorkspaceSkill | undefined>;
   revise(
@@ -52,7 +52,7 @@ export interface SkillDocument {
   format(skill: SkillDefinition): string;
 }
 
-const input = z.strictObject({
+export const workspaceSkillAction = z.strictObject({
   action: z.enum([
     'list',
     'read',
@@ -104,7 +104,7 @@ export const workspaceSkillsTool: LlmToolSpec = {
   name: 'workspace_skills',
   description:
     'Manage the tenant’s shared skill library. List, read or validate SKILL.md, create, edit, enable, disable, delete, inspect history, or restore a version. Built-in skills are read-only.',
-  inputSchema: toolInputSchema(input),
+  inputSchema: toolInputSchema(workspaceSkillAction),
 };
 
 export class WorkspaceSkills {
@@ -113,7 +113,7 @@ export class WorkspaceSkills {
     private readonly document: SkillDocument,
   ) {}
 
-  forAgent(tenantId: string, agentId: string, builtins: readonly BuiltinSkill[]) {
+  forAgent(tenantId: string, agentId: string | null, builtins: readonly BuiltinSkill[]) {
     const byName = new Map(builtins.map((skill) => [skill.name, skill]));
     const unavailable = { error: 'That skill does not exist or is not available in this run.' };
     const stale = {
@@ -124,14 +124,14 @@ export class WorkspaceSkills {
       description: skill.description,
       version: skill.version,
       available: skill.available,
-      updatedAt: skill.updatedAt,
+      updatedAt: skill.updatedAt.toISOString(),
       source: skill.origin ? 'imported' : (skill.writtenBy ?? 'owner'),
       authorAgentId: skill.authorProfileId,
     });
-    return async (call: RuntimeToolCall, signal?: AbortSignal) => {
+    return async (call: Pick<RuntimeToolCall, 'toolName' | 'input'>, signal?: AbortSignal) => {
       if (call.toolName !== workspaceSkillsTool.name) return undefined;
       signal?.throwIfAborted();
-      const parsed = input.safeParse(call.input);
+      const parsed = workspaceSkillAction.safeParse(call.input);
       if (!parsed.success)
         return { error: 'Provide a valid workspace skill action and arguments.' };
       const { action, name, markdown, version, expectedVersion, available, workspaceCopy } =
