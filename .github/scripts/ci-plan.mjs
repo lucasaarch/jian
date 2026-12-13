@@ -23,6 +23,11 @@ export function plan(paths, full = false) {
       )
     )
       enable('triage');
+    else if (
+      path === '.github/workflows/pr-size-label.yml' ||
+      path === '.github/scripts/pr-size-label.test.mjs'
+    )
+      enable('quality');
     else if (path.startsWith('docs/releases/') || path === 'scripts/changelog.mjs')
       enable('quality');
     else if (/\.md$/.test(path)) continue;

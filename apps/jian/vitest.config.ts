@@ -15,6 +15,8 @@ export default defineConfig({
     }),
   ],
   test: {
+    // The full live-voice flow includes recording across several deliberate UI transitions.
+    testTimeout: 35_000,
     browser: {
       enabled: true,
       // Storybook dispatches synthetic clicks that do not grant Chromium media activation.

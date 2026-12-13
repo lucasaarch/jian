@@ -164,9 +164,11 @@ export const ReadOnEntryOrExit: StoryObj<typeof meta> = {
       device.findByRole('button', { name: new RegExp(`^${status} First thread`) });
     const waiting = () => device.getByRole('button', { name: /^Waiting for input Waiting thread/ });
     const submit = async () => {
-      const field = await screen.findByRole('textbox', { name: 'Message Mira' });
-      await waitFor(() => expect(field).toBeEnabled());
-      await userEvent.type(field, 'Write an update.');
+      await screen.findByRole('combobox', { name: 'Model: Example' }, { timeout: 5_000 });
+      const field = () => screen.getByRole('textbox', { name: 'Message Mira' });
+      await waitFor(() => expect(field()).toBeEnabled());
+      await userEvent.type(field(), 'Write an update.');
+      await waitFor(() => expect(field()).toHaveValue('Write an update.'));
       const send = () => screen.getByRole('button', { name: 'Send message' });
       await waitFor(() => expect(send()).toBeEnabled());
       await userEvent.click(send());

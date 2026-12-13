@@ -82,7 +82,7 @@ jobs:
       - run: pnpm exec biome check apps/jian apps/jian-gateway packages/protocol packages/ui packages/contracts packages/sdk .github/scripts --error-on-warnings
       - run: pnpm changelog:check
       - run: pnpm protocol:check
-      - run: node --test packages/protocol/scripts/desktop-routes.test.mjs
+      - run: node --test packages/protocol/scripts/desktop-routes.test.mjs .github/scripts/pr-size-label.test.mjs
   native:
     needs: changes
     if: needs.changes.outputs.native == 'true'
