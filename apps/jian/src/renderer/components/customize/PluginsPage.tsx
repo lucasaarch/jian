@@ -11,7 +11,25 @@ import { SearchField } from '../ui/SearchField';
 
 import { CatalogGrid } from './CatalogGrid';
 
-export function PluginsPage({ local, onImport }: { local: boolean; onImport: () => void }) {
+import { type PluginToolbar, pluginIntro } from './PluginCatalogToolbar';
+
+export function PluginsPage({
+  local,
+  onImport,
+  toolbar,
+  adding,
+  onAddingChange,
+  query,
+  onQueryChange,
+}: {
+  local: boolean;
+  onImport: () => void;
+  toolbar?: PluginToolbar;
+  adding?: boolean;
+  onAddingChange?: (open: boolean) => void;
+  query?: string;
+  onQueryChange?: (query: string) => void;
+}) {
   const qc = useQueryClient();
   const key = ['local-mcp-servers'] as const;
   const list = useQuery({
@@ -19,8 +37,12 @@ export function PluginsPage({ local, onImport }: { local: boolean; onImport: () 
     queryFn: ({ signal }) => localMcpApi.list(signal),
     enabled: local,
   });
-  const [search, setSearch] = useState('');
-  const [adding, setAdding] = useState(false);
+  const [standaloneSearch, setStandaloneSearch] = useState('');
+  const search = query ?? standaloneSearch;
+  const setSearch = onQueryChange ?? setStandaloneSearch;
+  const [standaloneAdding, setStandaloneAdding] = useState(false);
+  const open = adding ?? standaloneAdding;
+  const setAdding = onAddingChange ?? setStandaloneAdding;
   const [disconnect, setDisconnect] = useState<string>();
   const connect = useMutation({
     mutationFn: localMcpApi.connect,
@@ -55,9 +77,11 @@ export function PluginsPage({ local, onImport }: { local: boolean; onImport: () 
     <>
       <Page
         title="Plugins"
-        intro="Connect tools that agents can use through the local gateway."
+        intro={
+          toolbar ? pluginIntro : 'Connect tools that agents can use through the local gateway.'
+        }
         actions={
-          local ? (
+          local && !toolbar ? (
             <>
               <Button type="button" size="field" onClick={onImport}>
                 <Download size={14} aria-hidden="true" /> Import
@@ -77,13 +101,15 @@ export function PluginsPage({ local, onImport }: { local: boolean; onImport: () 
           ) : undefined
         }
         toolbar={
-          local ? (
+          toolbar ? (
+            toolbar({ query: search, onQueryChange: setSearch })
+          ) : local ? (
             <SearchField label="Search plugins" value={search} onChange={setSearch} />
           ) : undefined
         }
       >
         {!local ? <Card>Connect the local Jian gateway to manage MCP servers.</Card> : null}
-        {adding && local ? (
+        {open && local ? (
           <Card>
             <form className="grid gap-3" onSubmit={submit}>
               <h2 className="font-medium">Connect an MCP server</h2>

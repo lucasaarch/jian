@@ -1,19 +1,17 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { type GatewayConnection, LOCAL_GATEWAY_ID } from '../../../shared/desktop';
+import type { MarketplaceCatalog } from '../../api/marketplace';
 import { Card } from '../ui/Card';
 import { Page } from '../ui/Page';
-import { Segmented } from '../ui/Segmented';
 import { MarketplacePage } from './MarketplacePage';
 import { OfficialPlugins } from './OfficialPlugins';
+import {
+  PluginCatalogToolbar,
+  type PluginSection,
+  type PluginToolbar,
+  pluginIntro,
+} from './PluginCatalogToolbar';
 import { PluginsPage } from './PluginsPage';
-
-type PluginSection = 'official' | 'marketplace' | 'mcp';
-
-const options: { label: string; value: PluginSection }[] = [
-  { label: 'Official', value: 'official' },
-  { label: 'Marketplace', value: 'marketplace' },
-  { label: 'MCP servers', value: 'mcp' },
-];
 
 export function PluginsWorkspace({
   gateways,
@@ -23,23 +21,83 @@ export function PluginsWorkspace({
   onImport: () => void;
 }) {
   const [section, setSection] = useState<PluginSection>('official');
+  const [addingMarketplace, setAddingMarketplace] = useState(false);
+  const [addingMcp, setAddingMcp] = useState(false);
+  const [query, setQuery] = useState('');
+  const [marketplace, setMarketplace] = useState<{
+    gatewayId: string;
+    catalog: MarketplaceCatalog;
+  }>();
+  const focusTab = useRef(false);
   const local = gateways.some(({ id }) => id === LOCAL_GATEWAY_ID);
-  return (
-    <>
-      <div className="relative z-10 flex shrink-0 justify-center px-6 pt-3">
-        <Segmented label="Plugin source" value={section} options={options} onChange={setSection} />
-      </div>
-      {section === 'marketplace' ? (
-        <MarketplacePage gateways={gateways} />
-      ) : section === 'mcp' ? (
-        <PluginsPage local={local} onImport={onImport} />
-      ) : local ? (
-        <OfficialPlugins />
-      ) : (
-        <Page title="Plugins">
-          <Card>Connect the local Jian gateway to manage official plugins.</Card>
-        </Page>
-      )}
-    </>
+  const browse = (next: PluginSection, keyboard = false) => {
+    focusTab.current = keyboard;
+    setSection(next);
+    setAddingMcp(false);
+    setAddingMarketplace(false);
+  };
+  const toolbar: PluginToolbar = (props) => (
+    <PluginCatalogToolbar
+      {...props}
+      section={section}
+      onSectionChange={browse}
+      onActiveTabMount={(node) => {
+        if (focusTab.current) {
+          focusTab.current = false;
+          node.focus();
+        }
+      }}
+      onAddMarketplace={() => {
+        browse('marketplace');
+        setAddingMarketplace(true);
+      }}
+      onAddMcp={
+        local
+          ? () => {
+              browse('mcp');
+              setAddingMcp(true);
+            }
+          : undefined
+      }
+      onImport={local ? onImport : undefined}
+    />
+  );
+  if (section === 'marketplace') {
+    return (
+      <MarketplacePage
+        gateways={gateways}
+        query={query}
+        onQueryChange={setQuery}
+        storedMarketplace={marketplace}
+        onMarketplaceChange={setMarketplace}
+        toolbar={toolbar}
+        adding={addingMarketplace}
+        onAddingChange={setAddingMarketplace}
+      />
+    );
+  }
+  if (section === 'mcp') {
+    return (
+      <PluginsPage
+        local={local}
+        query={query}
+        onQueryChange={setQuery}
+        onImport={onImport}
+        toolbar={toolbar}
+        adding={addingMcp}
+        onAddingChange={setAddingMcp}
+      />
+    );
+  }
+  return local ? (
+    <OfficialPlugins toolbar={toolbar} query={query} onQueryChange={setQuery} />
+  ) : (
+    <Page
+      title="Plugins"
+      intro={pluginIntro}
+      toolbar={toolbar({ query: '', onQueryChange: () => {} })}
+    >
+      <Card>Connect the local Jian gateway to manage official plugins.</Card>
+    </Page>
   );
 }

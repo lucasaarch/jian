@@ -1,26 +1,39 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Plug } from 'lucide-react';
+import { ChevronRight, Plug } from 'lucide-react';
 import { type FormEvent, useState } from 'react';
 import { localMcpApi, type OfficialPlugin, officialPluginsApi } from '../../api/local-mcp';
 import atlassian from '../../assets/plugin-logos/atlassian.svg';
 import github from '../../assets/plugin-logos/github.svg';
 import linear from '../../assets/plugin-logos/linear.svg';
+import { ToolbarItem } from '../shell/slots';
 import { Button } from '../ui/Button';
 import { Card } from '../ui/Card';
 import { DeleteConfirmationDialog } from '../ui/DeleteConfirmationDialog';
 import { InputField } from '../ui/InputField';
+import { Overlay } from '../ui/Overlay';
 import { Page } from '../ui/Page';
-import { SearchField } from '../ui/SearchField';
 
 import { CatalogGrid } from './CatalogGrid';
+import { PluginCatalogRow } from './PluginCatalogRow';
+import { type PluginToolbar, pluginIntro } from './PluginCatalogToolbar';
+import { PluginInformation } from './PluginInformation';
 
 const logos = { github, linear, atlassian };
 
-export function OfficialPlugins() {
+export function OfficialPlugins({
+  toolbar,
+  query: search,
+  onQueryChange: setSearch,
+}: {
+  toolbar: PluginToolbar;
+  query: string;
+  onQueryChange: (query: string) => void;
+}) {
   const qc = useQueryClient();
   const [selected, setSelected] = useState<OfficialPlugin>();
+  const [connecting, setConnecting] = useState(false);
   const [remove, setRemove] = useState<string>();
-  const [search, setSearch] = useState('');
+  const [category, setCategory] = useState('');
   const plugins = useQuery({
     queryKey: ['official-plugins'],
     queryFn: ({ signal }) => officialPluginsApi.list(signal),
@@ -39,39 +52,91 @@ export function OfficialPlugins() {
   });
 
   if (selected) {
+    const logo = logos[selected.id];
+    const pluginAccounts =
+      accounts.data?.filter(({ officialPlugin }) => officialPlugin === selected.id) ?? [];
+    const onBack = () => {
+      setConnecting(false);
+      setSelected(undefined);
+    };
     return (
       <>
+        <ToolbarItem placement="start">
+          <nav aria-label="Breadcrumb" className="flex min-w-0 items-center gap-2 text-sm">
+            <button type="button" onClick={onBack} className="truncate text-muted hover:text-ink">
+              Plugins
+            </button>
+            <ChevronRight size={14} aria-hidden="true" className="shrink-0 text-muted" />
+            <span aria-current="page" className="truncate text-ink">
+              {selected.name}
+            </span>
+          </nav>
+        </ToolbarItem>
         <Page
           title={selected.name}
-          intro={selected.description}
-          breadcrumb
-          outer={{ label: 'Official plugins', onGo: () => setSelected(undefined) }}
+          leading={logo ? <img src={logo} alt="" className="size-9 shrink-0" /> : undefined}
+          badge={
+            <span className="rounded-full bg-glass-press px-2 py-0.5 text-xs text-muted">Jian</span>
+          }
+          byline={`By Jian · ${selected.description}`}
+          titleActions={
+            <Button
+              type="button"
+              variant="primary"
+              size="field"
+              onClick={() => setConnecting(true)}
+            >
+              {pluginAccounts.length ? 'Connect another account' : 'Connect'}
+            </Button>
+          }
         >
-          {accounts.data
-            ?.filter(({ officialPlugin }) => officialPlugin === selected.id)
-            .map(({ name }) => (
-              <Card key={name} className="flex items-center justify-between gap-2">
-                <div className="min-w-0">
-                  <p className="truncate font-medium">{name}</p>
-                  <p className="text-sm text-muted">Configured</p>
-                </div>
-                <Button
-                  type="button"
-                  size="field"
-                  onClick={() => {
-                    disconnect.reset();
-                    setRemove(name);
-                  }}
-                >
-                  Disconnect
-                </Button>
-              </Card>
-            ))}
-          <ConnectOfficialPlugin
-            plugin={selected}
-            onConnected={() => qc.invalidateQueries({ queryKey: accountsKey })}
-          />
+          <div className="grid gap-8">
+            {pluginAccounts.length ? (
+              <section aria-label="Connected Accounts" className="grid gap-2">
+                <h2 className="text-sm font-medium">
+                  Connected Accounts <span className="text-muted">({pluginAccounts.length})</span>
+                </h2>
+                {pluginAccounts.map(({ name }) => (
+                  <Card key={name} className="flex items-center justify-between gap-2">
+                    <div className="min-w-0">
+                      <p className="truncate font-medium">{name}</p>
+                      <p className="text-sm text-muted">Configured</p>
+                    </div>
+                    <Button
+                      type="button"
+                      size="field"
+                      onClick={() => {
+                        disconnect.reset();
+                        setRemove(name);
+                      }}
+                    >
+                      Disconnect
+                    </Button>
+                  </Card>
+                ))}
+              </section>
+            ) : null}
+            <PluginInformation plugin={selected} />
+          </div>
         </Page>
+        {connecting ? (
+          <Overlay
+            open={connecting}
+            onOpenChange={setConnecting}
+            title={`Connect ${selected.name}`}
+            size="form"
+          >
+            <div className="p-7">
+              <ConnectOfficialPlugin
+                plugin={selected}
+                onConnected={async () => {
+                  await qc.invalidateQueries({ queryKey: accountsKey });
+                  setConnecting(false);
+                }}
+              />
+            </div>
+          </Overlay>
+        ) : null}
         <DeleteConfirmationDialog
           name={remove ?? ''}
           open={!!remove}
@@ -93,16 +158,25 @@ export function OfficialPlugins() {
   }
 
   const needle = search.toLowerCase().trim();
+  const categories = [...new Set(plugins.data?.map(({ category: group }) => group) ?? [])].sort();
   const matching =
-    plugins.data?.filter(({ name, description, category }) =>
-      `${name} ${description} ${category}`.toLowerCase().includes(needle),
-    ) ?? [];
+    plugins.data
+      ?.filter(({ name, description, category }) =>
+        `${name} ${description} ${category}`.toLowerCase().includes(needle),
+      )
+      ?.filter((plugin) => !category || plugin.category === category) ?? [];
   const failure = plugins.error ?? accounts.error;
   return (
     <Page
       title="Plugins"
-      intro="Connect first-party services to the local Jian gateway."
-      toolbar={<SearchField label="Search official plugins" value={search} onChange={setSearch} />}
+      intro={pluginIntro}
+      toolbar={toolbar({
+        query: search,
+        onQueryChange: setSearch,
+        categories,
+        category,
+        onCategoryChange: setCategory,
+      })}
     >
       {plugins.isPending || accounts.isPending ? (
         <p role="status" className="text-sm text-muted">
@@ -129,7 +203,7 @@ export function OfficialPlugins() {
       {[...new Set(matching.map(({ category }) => category))].sort().map((category) => (
         <section key={category} className="grid gap-2">
           <h2 className="text-sm font-medium">{category}</h2>
-          <CatalogGrid>
+          <CatalogGrid catalog>
             {matching
               .filter((plugin) => plugin.category === category)
               .sort((a, b) => a.name.localeCompare(b.name, 'en', { sensitivity: 'base' }))
@@ -139,26 +213,27 @@ export function OfficialPlugins() {
                   accounts.data?.filter(({ officialPlugin }) => officialPlugin === plugin.id)
                     .length ?? 0;
                 return (
-                  <Card key={plugin.id} padding="none">
-                    <button
-                      type="button"
-                      onClick={() => setSelected(plugin)}
-                      className="flex h-full w-full min-w-0 items-start gap-3 rounded-control p-3 text-left hover:bg-glass-hover focus-visible:outline-2 focus-visible:outline-accent"
-                    >
-                      {logo ? (
-                        <img src={logo} alt="" className="h-7 w-7 shrink-0" />
+                  <PluginCatalogRow
+                    key={plugin.id}
+                    name={plugin.name}
+                    icon={
+                      logo ? (
+                        <img src={logo} alt="" className="size-7" />
                       ) : (
-                        <Plug size={18} aria-hidden="true" />
-                      )}
-                      <span className="min-w-0 grow">
-                        <span className="block font-medium">{plugin.name}</span>
-                        <span className="block text-sm text-muted">{plugin.description}</span>
-                      </span>
-                      {count ? (
-                        <span className="shrink-0 text-xs text-muted">{count} configured</span>
-                      ) : null}
-                    </button>
-                  </Card>
+                        <Plug size={20} aria-hidden="true" />
+                      )
+                    }
+                    description={plugin.description}
+                    byline="Plugin · By Jian"
+                    badge={
+                      count ? (
+                        <span className="shrink-0 rounded-full bg-glass-press px-2 text-xs text-muted">
+                          {count} configured
+                        </span>
+                      ) : undefined
+                    }
+                    onOpen={() => setSelected(plugin)}
+                  />
                 );
               })}
           </CatalogGrid>

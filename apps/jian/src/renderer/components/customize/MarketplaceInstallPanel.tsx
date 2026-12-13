@@ -5,6 +5,7 @@ import { Button } from '../ui/Button';
 import { Card } from '../ui/Card';
 import { Page } from '../ui/Page';
 
+import { PluginInformationSection } from './PluginInformation';
 import { SkillMarkdown } from './SkillMarkdown';
 
 export function MarketplaceInstallPanel({
@@ -22,6 +23,7 @@ export function MarketplaceInstallPanel({
 }) {
   const [selected, setSelected] = useState<string[]>([]);
   const { repository, commit } = catalog;
+  const category = catalog.entries.find(({ name }) => name === plugin)?.category;
   const preview = useQuery({
     queryKey: ['marketplace-preview', gatewayId, repository, commit, plugin],
     queryFn: () => marketplaceApi.preview(gatewayId, repository, commit, plugin),
@@ -116,6 +118,18 @@ export function MarketplaceInstallPanel({
           {install.isPending ? 'Importing…' : `Import selected (${selected.length})`}
         </Button>
       ) : null}
+      <PluginInformationSection
+        rows={[
+          ...(category ? [{ label: 'Category', value: category }] : []),
+          {
+            label: 'Source repository',
+            value: repository,
+            href: `https://github.com/${repository}/tree/${commit}`,
+          },
+          { label: 'Version', value: commit.slice(0, 7) },
+        ]}
+        notice="Marketplace plugins are provided by their listed authors. Their skills can guide agent behavior. Review the source repository before importing; the author’s terms and privacy policy apply."
+      />
     </Page>
   );
 }

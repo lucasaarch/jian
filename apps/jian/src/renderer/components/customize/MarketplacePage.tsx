@@ -6,13 +6,27 @@ import { type MarketplaceCatalog, marketplaceApi } from '../../api/marketplace';
 import { Button } from '../ui/Button';
 import { Card } from '../ui/Card';
 import { InputField } from '../ui/InputField';
+import { Overlay } from '../ui/Overlay';
 import { Page } from '../ui/Page';
-import { SearchField } from '../ui/SearchField';
 import { Select } from '../ui/Select';
 import { CatalogGrid } from './CatalogGrid';
 import { MarketplaceInstallPanel } from './MarketplaceInstallPanel';
+import { PluginCatalogRow } from './PluginCatalogRow';
+import { type PluginToolbar, pluginIntro } from './PluginCatalogToolbar';
 
-export function MarketplacePage({ gateways }: { gateways: readonly GatewayConnection[] }) {
+type MarketplaceProps = {
+  toolbar: PluginToolbar;
+  adding: boolean;
+  onAddingChange: (open: boolean) => void;
+  query: string;
+  onQueryChange: (query: string) => void;
+  storedMarketplace?: { gatewayId: string; catalog: MarketplaceCatalog };
+  onMarketplaceChange: (marketplace: { gatewayId: string; catalog: MarketplaceCatalog }) => void;
+};
+export function MarketplacePage({
+  gateways,
+  ...props
+}: MarketplaceProps & { gateways: readonly GatewayConnection[] }) {
   const [selected, setSelected] = useState(
     () => gateways.find(({ id }) => id === LOCAL_GATEWAY_ID)?.id ?? gateways[0]?.id,
   );
@@ -23,6 +37,7 @@ export function MarketplacePage({ gateways }: { gateways: readonly GatewayConnec
     <MarketplaceCatalogPage
       key={gateway?.id ?? 'none'}
       gatewayId={gateway?.id}
+      {...props}
       gatewayPicker={
         gateways.length > 1 || (!gateway && gateways.length) ? (
           <Select
@@ -40,13 +55,21 @@ export function MarketplacePage({ gateways }: { gateways: readonly GatewayConnec
 function MarketplaceCatalogPage({
   gatewayId,
   gatewayPicker,
-}: {
+  toolbar,
+  adding,
+  onAddingChange,
+  query: search,
+  onQueryChange: setSearch,
+  storedMarketplace,
+  onMarketplaceChange,
+}: MarketplaceProps & {
   gatewayId?: string;
   gatewayPicker: React.ReactNode;
 }) {
   const [repository, setRepository] = useState('');
-  const [active, setActive] = useState<MarketplaceCatalog>();
-  const [search, setSearch] = useState('');
+  const active =
+    storedMarketplace?.gatewayId === gatewayId ? storedMarketplace?.catalog : undefined;
+  const [category, setCategory] = useState('');
   const [plugin, setPlugin] = useState<string>();
   const qc = useQueryClient();
   const catalog = useMutation({
@@ -55,8 +78,10 @@ function MarketplaceCatalogPage({
       return marketplaceApi.catalog(gatewayId, value);
     },
     onSuccess: (result) => {
-      setActive(result);
+      if (gatewayId) onMarketplaceChange({ gatewayId, catalog: result });
       setSearch('');
+      setCategory('');
+      onAddingChange(false);
     },
   });
   function submit(event: FormEvent<HTMLFormElement>) {
@@ -75,37 +100,66 @@ function MarketplaceCatalogPage({
     );
   }
   const needle = search.trim().toLowerCase();
+  const categoryOf = (raw?: string) => raw?.trim() || 'Other';
+  const categories = [
+    ...new Set(active?.entries.map((entry) => categoryOf(entry.category)) ?? []),
+  ].sort();
   const entries =
-    active?.entries.filter(({ name, description, category }) =>
-      `${name} ${description ?? ''} ${category ?? ''}`.toLowerCase().includes(needle),
-    ) ?? [];
+    active?.entries
+      .filter(({ name, description, category }) =>
+        `${name} ${description ?? ''} ${category ?? ''}`.toLowerCase().includes(needle),
+      )
+      ?.filter((entry) => !category || categoryOf(entry.category) === category) ?? [];
   return (
     <Page
-      title="Marketplace"
-      intro="Browse a public GitHub marketplace and review the instructions before importing skills."
+      title="Plugins"
+      intro={pluginIntro}
       actions={gatewayPicker}
-      toolbar={
-        active ? (
-          <SearchField label="Search marketplace" value={search} onChange={setSearch} />
-        ) : undefined
-      }
+      toolbar={toolbar({
+        query: search,
+        onQueryChange: setSearch,
+        category,
+        categories,
+        onCategoryChange: setCategory,
+      })}
     >
-      <Card>
-        <form className="grid gap-3" onSubmit={submit}>
-          <InputField
-            label="GitHub repository"
-            value={repository}
-            onChange={(event) => setRepository(event.target.value)}
-            placeholder="owner/repository"
-            required
-            maxLength={240}
-            disabled={!gatewayId || catalog.isPending}
-          />
-          <Button type="submit" variant="primary" disabled={!gatewayId || catalog.isPending}>
-            {catalog.isPending ? 'Loading marketplace…' : 'Browse marketplace'}
+      {adding ? (
+        <Overlay size="form" title="Add marketplace" open={adding} onOpenChange={onAddingChange}>
+          <div className="grid gap-3 p-7">
+            <h2 className="text-lg font-semibold">Add marketplace</h2>
+            <form className="grid gap-3" onSubmit={submit}>
+              <InputField
+                label="GitHub repository"
+                value={repository}
+                onChange={(event) => setRepository(event.target.value)}
+                placeholder="owner/repository"
+                required
+                maxLength={240}
+                disabled={!gatewayId || catalog.isPending}
+              />
+              {catalog.error ? (
+                <p role="alert" className="text-sm text-bad-ink">
+                  {catalog.error.message}
+                </p>
+              ) : null}
+              <Button type="submit" variant="primary" disabled={!gatewayId || catalog.isPending}>
+                {catalog.isPending ? 'Loading marketplace…' : 'Browse marketplace'}
+              </Button>
+            </form>
+          </div>
+        </Overlay>
+      ) : null}
+      {!active ? (
+        <Card className="grid gap-3">
+          <h2 className="text-sm font-medium">Marketplaces</h2>
+          <p className="text-sm text-muted">
+            Browse a public GitHub marketplace and review the instructions before importing skills.
+          </p>
+          <Button type="button" size="field" className="w-fit" onClick={() => onAddingChange(true)}>
+            Add marketplace
           </Button>
-        </form>
-      </Card>
+        </Card>
+      ) : null}
       {!gatewayId ? (
         <p role="status" className="text-sm text-muted">
           Choose a gateway to browse the marketplace.
@@ -132,28 +186,23 @@ function MarketplaceCatalogPage({
               return (
                 <section key={category} aria-label={category} className="grid gap-2">
                   <h3 className="text-sm font-medium">{category}</h3>
-                  <CatalogGrid>
+                  <CatalogGrid catalog>
                     {group.map((entry) => (
-                      <Card key={entry.name} padding="none">
-                        <button
-                          type="button"
-                          disabled={!entry.available}
-                          onClick={() => setPlugin(entry.name)}
-                          className="flex h-full w-full min-w-0 items-start gap-3 rounded-control p-3 text-left enabled:hover:bg-glass-hover disabled:opacity-65 focus-visible:outline-2 focus-visible:outline-accent"
-                        >
-                          {entry.available ? (
+                      <PluginCatalogRow
+                        key={entry.name}
+                        name={entry.name}
+                        icon={
+                          entry.available ? (
                             <Package size={18} aria-hidden="true" />
                           ) : (
                             <BookOpen size={18} aria-hidden="true" />
-                          )}
-                          <span className="min-w-0">
-                            <span className="block font-medium">{entry.name}</span>
-                            <span className="block text-sm text-muted">
-                              {entry.reason ?? entry.description ?? entry.category}
-                            </span>
-                          </span>
-                        </button>
-                      </Card>
+                          )
+                        }
+                        description={entry.reason ?? entry.description ?? ''}
+                        byline="Marketplace plugin"
+                        disabled={!entry.available}
+                        onOpen={() => setPlugin(entry.name)}
+                      />
                     ))}
                   </CatalogGrid>
                 </section>
