@@ -9,6 +9,8 @@ import { InputField } from '../ui/InputField';
 import { Page } from '../ui/Page';
 import { SearchField } from '../ui/SearchField';
 
+import { CatalogGrid } from './CatalogGrid';
+
 export function PluginsPage({ local, onImport }: { local: boolean; onImport: () => void }) {
   const qc = useQueryClient();
   const key = ['local-mcp-servers'] as const;
@@ -151,28 +153,30 @@ export function PluginsPage({ local, onImport }: { local: boolean; onImport: () 
                 {search ? 'No matching servers.' : 'No MCP servers configured yet.'}
               </p>
             ) : null}
-            {visible.map(({ name, transport }) => (
-              <Card key={name} className="flex items-center gap-3">
-                <Plug size={18} className="shrink-0 text-muted" aria-hidden="true" />
-                <div className="min-w-0 grow">
-                  <p className="truncate font-medium">{name}</p>
-                  <p className="text-sm text-muted">
-                    {transport === 'http' ? 'Streamable HTTP' : 'Local process (STDIO)'}
-                  </p>
-                </div>
-                <Button
-                  type="button"
-                  size="field"
-                  aria-label={`Disconnect ${name}`}
-                  onClick={() => {
-                    remove.reset();
-                    setDisconnect(name);
-                  }}
-                >
-                  Disconnect
-                </Button>
-              </Card>
-            ))}
+            <CatalogGrid>
+              {visible.map(({ name, transport }) => (
+                <Card key={name} className="flex items-center gap-3">
+                  <Plug size={18} className="shrink-0 text-muted" aria-hidden="true" />
+                  <div className="min-w-0 grow">
+                    <p className="truncate font-medium">{name}</p>
+                    <p className="text-sm text-muted">
+                      {transport === 'http' ? 'Streamable HTTP' : 'Local process (STDIO)'}
+                    </p>
+                  </div>
+                  <Button
+                    type="button"
+                    size="field"
+                    aria-label={`Disconnect ${name}`}
+                    onClick={() => {
+                      remove.reset();
+                      setDisconnect(name);
+                    }}
+                  >
+                    Disconnect
+                  </Button>
+                </Card>
+              ))}
+            </CatalogGrid>
           </section>
         ) : null}
       </Page>

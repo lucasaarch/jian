@@ -6,6 +6,7 @@ import { Button } from '../ui/Button';
 import { Card } from '../ui/Card';
 import { Page } from '../ui/Page';
 import { SearchField } from '../ui/SearchField';
+import { CatalogGrid } from './CatalogGrid';
 import { SkillDetail } from './SkillDetail';
 
 export function SkillsPage({
@@ -146,26 +147,28 @@ export function SkillsPage({
         ? groups.map(({ label, builtin, items }) => (
             <section key={label} className="grid gap-2">
               <h2 className="text-sm font-medium">{label}</h2>
-              {items.filter(match).map((skill) => (
-                <Card key={skill.name} padding="none">
-                  <button
-                    type="button"
-                    className="flex w-full min-w-0 items-center gap-3 rounded-control p-3 text-left hover:bg-glass-hover focus-visible:outline-2 focus-visible:outline-accent"
-                    onClick={() => setSelected({ name: skill.name, builtin })}
-                  >
-                    <BookOpen size={18} className="shrink-0 text-muted" aria-hidden="true" />
-                    <span className="min-w-0 grow">
-                      <span className="block font-medium">{skill.name}</span>
-                      <span className="block break-words text-sm text-muted">
-                        {skill.description}
+              <CatalogGrid>
+                {items.filter(match).map((skill) => (
+                  <Card key={skill.name} padding="none">
+                    <button
+                      type="button"
+                      className="flex h-full w-full min-w-0 items-start gap-3 rounded-control p-3 text-left hover:bg-glass-hover focus-visible:outline-2 focus-visible:outline-accent"
+                      onClick={() => setSelected({ name: skill.name, builtin })}
+                    >
+                      <BookOpen size={18} className="shrink-0 text-muted" aria-hidden="true" />
+                      <span className="min-w-0 grow">
+                        <span className="block font-medium">{skill.name}</span>
+                        <span className="block break-words text-sm text-muted">
+                          {skill.description}
+                        </span>
                       </span>
-                    </span>
-                    {!skill.available ? (
-                      <span className="shrink-0 text-xs text-muted">Disabled</span>
-                    ) : null}
-                  </button>
-                </Card>
-              ))}
+                      {!skill.available ? (
+                        <span className="shrink-0 text-xs text-muted">Disabled</span>
+                      ) : null}
+                    </button>
+                  </Card>
+                ))}
+              </CatalogGrid>
               {!items.some(match) ? (
                 <p className="text-sm text-muted">
                   {search ? 'No matching skills.' : 'No skills yet.'}

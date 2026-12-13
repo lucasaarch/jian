@@ -3,6 +3,7 @@ import { BookOpen } from 'lucide-react';
 import { useId } from 'react';
 import { agentSkillsApi } from '../../api/agent-skills';
 import type { WorkspaceAgent } from '../../hooks/workspace/useWorkspaceAgents';
+import { CatalogGrid } from '../customize/CatalogGrid';
 import { Button } from '../ui/Button';
 import { Card } from '../ui/Card';
 import { Page } from '../ui/Page';
@@ -104,19 +105,21 @@ export function AgentSkillsPage({
           {!skills.length ? (
             <p className="text-sm text-muted">There are no workspace skills yet.</p>
           ) : null}
-          {skills.map((skill) => (
-            <SkillRow
-              key={skill.name}
-              {...skill}
-              pending={update.isPending}
-              enabled={
-                update.isPending && update.variables.name === skill.name
-                  ? update.variables.enabled
-                  : skill.enabled
-              }
-              onChange={(enabled) => update.mutate({ name: skill.name, enabled })}
-            />
-          ))}
+          <CatalogGrid>
+            {skills.map((skill) => (
+              <SkillRow
+                key={skill.name}
+                {...skill}
+                pending={update.isPending}
+                enabled={
+                  update.isPending && update.variables.name === skill.name
+                    ? update.variables.enabled
+                    : skill.enabled
+                }
+                onChange={(enabled) => update.mutate({ name: skill.name, enabled })}
+              />
+            ))}
+          </CatalogGrid>
           {list.hasNextPage ? (
             <Button
               type="button"
@@ -131,9 +134,11 @@ export function AgentSkillsPage({
       {builtins.length ? (
         <section className="grid gap-2">
           <h2 className="text-sm font-medium">Built-in skills</h2>
-          {builtins.map((skill) => (
-            <SkillRow key={skill.name} {...skill} />
-          ))}
+          <CatalogGrid>
+            {builtins.map((skill) => (
+              <SkillRow key={skill.name} {...skill} />
+            ))}
+          </CatalogGrid>
         </section>
       ) : null}
     </Page>

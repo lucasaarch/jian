@@ -9,6 +9,7 @@ import { InputField } from '../ui/InputField';
 import { Page } from '../ui/Page';
 import { SearchField } from '../ui/SearchField';
 import { Select } from '../ui/Select';
+import { CatalogGrid } from './CatalogGrid';
 import { MarketplaceInstallPanel } from './MarketplaceInstallPanel';
 
 export function MarketplacePage({ gateways }: { gateways: readonly GatewayConnection[] }) {
@@ -122,28 +123,42 @@ function MarketplaceCatalogPage({
             {active.repository} · {active.commit.slice(0, 7)}
           </p>
           {!entries.length ? <p className="text-sm text-muted">No matching plugins.</p> : null}
-          {entries.map((entry) => (
-            <Card key={entry.name} padding="none">
-              <button
-                type="button"
-                disabled={!entry.available}
-                onClick={() => setPlugin(entry.name)}
-                className="flex w-full min-w-0 items-center gap-3 rounded-control p-3 text-left enabled:hover:bg-glass-hover disabled:opacity-65 focus-visible:outline-2 focus-visible:outline-accent"
-              >
-                {entry.available ? (
-                  <Package size={18} aria-hidden="true" />
-                ) : (
-                  <BookOpen size={18} aria-hidden="true" />
-                )}
-                <span className="min-w-0">
-                  <span className="block font-medium">{entry.name}</span>
-                  <span className="block text-sm text-muted">
-                    {entry.reason ?? entry.description ?? entry.category}
-                  </span>
-                </span>
-              </button>
-            </Card>
-          ))}
+          {[...new Set(entries.map(({ category }) => category?.trim() || 'Other'))]
+            .sort()
+            .map((category) => {
+              const group = entries
+                .filter((entry) => (entry.category?.trim() || 'Other') === category)
+                .sort((a, b) => a.name.localeCompare(b.name, 'en', { sensitivity: 'base' }));
+              return (
+                <section key={category} aria-label={category} className="grid gap-2">
+                  <h3 className="text-sm font-medium">{category}</h3>
+                  <CatalogGrid>
+                    {group.map((entry) => (
+                      <Card key={entry.name} padding="none">
+                        <button
+                          type="button"
+                          disabled={!entry.available}
+                          onClick={() => setPlugin(entry.name)}
+                          className="flex h-full w-full min-w-0 items-start gap-3 rounded-control p-3 text-left enabled:hover:bg-glass-hover disabled:opacity-65 focus-visible:outline-2 focus-visible:outline-accent"
+                        >
+                          {entry.available ? (
+                            <Package size={18} aria-hidden="true" />
+                          ) : (
+                            <BookOpen size={18} aria-hidden="true" />
+                          )}
+                          <span className="min-w-0">
+                            <span className="block font-medium">{entry.name}</span>
+                            <span className="block text-sm text-muted">
+                              {entry.reason ?? entry.description ?? entry.category}
+                            </span>
+                          </span>
+                        </button>
+                      </Card>
+                    ))}
+                  </CatalogGrid>
+                </section>
+              );
+            })}
         </section>
       ) : null}
     </Page>

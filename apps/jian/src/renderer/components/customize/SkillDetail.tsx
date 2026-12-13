@@ -6,6 +6,8 @@ import { Card } from '../ui/Card';
 import { DeleteConfirmationDialog } from '../ui/DeleteConfirmationDialog';
 import { Page } from '../ui/Page';
 
+import { SkillMarkdown } from './SkillMarkdown';
+
 export function SkillDetail({
   gatewayId,
   name,
@@ -58,6 +60,7 @@ export function SkillDetail({
         title={name}
         outer={{ label: 'Skills', onGo: onBack }}
         breadcrumb
+        intro={current && 'description' in current ? current.description : undefined}
         byline={
           builtin
             ? 'Built-in · Read only'
@@ -148,7 +151,7 @@ export function SkillDetail({
           </Card>
         ) : current ? (
           <Card>
-            <pre className="whitespace-pre-wrap break-words text-sm">{current.markdown}</pre>
+            <SkillMarkdown text={current.markdown} />
           </Card>
         ) : null}
         {!builtin && !edit && history.data ? (

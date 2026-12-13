@@ -4,7 +4,7 @@ import { PluginsPage } from './PluginsPage';
 import { SkillsPage } from './SkillsPage';
 
 const markdown =
-  '---\nname: garden\ndescription: Check the soil\n---\n\nWater after checking the soil.';
+  '---\nname: garden\ndescription: Check the soil\n---\n\n## Before watering\n\n- Check the soil.\n- Water after checking the soil.';
 
 const meta = {
   title: 'Workspace/Customize',
@@ -60,6 +60,9 @@ export const CreateAndReadSkill: StoryObj<typeof meta> = {
     await userEvent.type(canvas.getByRole('textbox', { name: 'SKILL.md' }), markdown);
     await userEvent.click(canvas.getByRole('button', { name: 'Save skill' }));
     await userEvent.click(await canvas.findByRole('button', { name: /garden/i }));
+    await expect(
+      await canvas.findByRole('heading', { name: 'Before watering' }),
+    ).toBeInTheDocument();
     await expect(await canvas.findByText(/Water after checking the soil/)).toBeInTheDocument();
   },
 };

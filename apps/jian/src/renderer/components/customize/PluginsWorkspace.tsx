@@ -26,7 +26,7 @@ export function PluginsWorkspace({
   const local = gateways.some(({ id }) => id === LOCAL_GATEWAY_ID);
   return (
     <>
-      <div className="flex justify-center px-6 pt-3">
+      <div className="relative z-10 flex shrink-0 justify-center px-6 pt-3">
         <Segmented label="Plugin source" value={section} options={options} onChange={setSection} />
       </div>
       {section === 'marketplace' ? (

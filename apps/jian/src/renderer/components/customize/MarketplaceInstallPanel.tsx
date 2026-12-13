@@ -5,6 +5,8 @@ import { Button } from '../ui/Button';
 import { Card } from '../ui/Card';
 import { Page } from '../ui/Page';
 
+import { SkillMarkdown } from './SkillMarkdown';
+
 export function MarketplaceInstallPanel({
   gatewayId,
   catalog,
@@ -72,7 +74,9 @@ export function MarketplaceInstallPanel({
           <p className="text-sm text-muted">{skill.description}</p>
           <details>
             <summary className="cursor-pointer text-sm">Review instructions</summary>
-            <pre className="mt-2 whitespace-pre-wrap break-words text-sm">{skill.instructions}</pre>
+            <div className="mt-2">
+              <SkillMarkdown text={skill.instructions} />
+            </div>
           </details>
           <label className="flex items-center gap-2 text-sm">
             <input

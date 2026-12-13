@@ -12,6 +12,8 @@ import { InputField } from '../ui/InputField';
 import { Page } from '../ui/Page';
 import { SearchField } from '../ui/SearchField';
 
+import { CatalogGrid } from './CatalogGrid';
+
 const logos = { github, linear, atlassian };
 
 export function OfficialPlugins() {
@@ -127,36 +129,39 @@ export function OfficialPlugins() {
       {[...new Set(matching.map(({ category }) => category))].sort().map((category) => (
         <section key={category} className="grid gap-2">
           <h2 className="text-sm font-medium">{category}</h2>
-          {matching
-            .filter((plugin) => plugin.category === category)
-            .map((plugin) => {
-              const logo = logos[plugin.id];
-              const count =
-                accounts.data?.filter(({ officialPlugin }) => officialPlugin === plugin.id)
-                  .length ?? 0;
-              return (
-                <Card key={plugin.id} padding="none">
-                  <button
-                    type="button"
-                    onClick={() => setSelected(plugin)}
-                    className="flex w-full min-w-0 items-center gap-3 rounded-control p-3 text-left hover:bg-glass-hover focus-visible:outline-2 focus-visible:outline-accent"
-                  >
-                    {logo ? (
-                      <img src={logo} alt="" className="h-7 w-7 shrink-0" />
-                    ) : (
-                      <Plug size={18} aria-hidden="true" />
-                    )}
-                    <span className="min-w-0 grow">
-                      <span className="block font-medium">{plugin.name}</span>
-                      <span className="block text-sm text-muted">{plugin.description}</span>
-                    </span>
-                    {count ? (
-                      <span className="shrink-0 text-xs text-muted">{count} configured</span>
-                    ) : null}
-                  </button>
-                </Card>
-              );
-            })}
+          <CatalogGrid>
+            {matching
+              .filter((plugin) => plugin.category === category)
+              .sort((a, b) => a.name.localeCompare(b.name, 'en', { sensitivity: 'base' }))
+              .map((plugin) => {
+                const logo = logos[plugin.id];
+                const count =
+                  accounts.data?.filter(({ officialPlugin }) => officialPlugin === plugin.id)
+                    .length ?? 0;
+                return (
+                  <Card key={plugin.id} padding="none">
+                    <button
+                      type="button"
+                      onClick={() => setSelected(plugin)}
+                      className="flex h-full w-full min-w-0 items-start gap-3 rounded-control p-3 text-left hover:bg-glass-hover focus-visible:outline-2 focus-visible:outline-accent"
+                    >
+                      {logo ? (
+                        <img src={logo} alt="" className="h-7 w-7 shrink-0" />
+                      ) : (
+                        <Plug size={18} aria-hidden="true" />
+                      )}
+                      <span className="min-w-0 grow">
+                        <span className="block font-medium">{plugin.name}</span>
+                        <span className="block text-sm text-muted">{plugin.description}</span>
+                      </span>
+                      {count ? (
+                        <span className="shrink-0 text-xs text-muted">{count} configured</span>
+                      ) : null}
+                    </button>
+                  </Card>
+                );
+              })}
+          </CatalogGrid>
         </section>
       ))}
     </Page>
