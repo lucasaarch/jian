@@ -39,6 +39,7 @@ export const desktopProxyRoutes = [
   ["POST",["v1","local","plugins",["^(?:github|linear|atlassian)$"]],"local",null],
   ["GET",["v1","local","mcp","servers"],"local",null],
   ["POST",["v1","local","mcp","servers"],"local",null],
+  ["GET",["v1","local","plugins",["^(?:github|linear|atlassian)$"],"accounts",["^(?:[a-z][a-z0-9_-]{0,31})$"],"tools"],"local",null],
   ["DELETE",["v1","local","mcp","servers",["^(?:[a-z][a-z0-9_-]{0,31})$"]],"local",null],
   ["POST",["v1","workspace","skills"],"gateway",null],
   ["GET",["v1","web-search"],"gateway",null],

@@ -1,13 +1,27 @@
 export const liveVoiceSkill = {
   name: 'live-voice',
   description:
-    'Explain how to start, use, or troubleshoot a live voice session in the Jian desktop chat.',
-  instructions: [
-    'Use Start live voice in the Jian desktop chat toolbar next to the globe button. Set an active OpenAI, xAI, or Google API account under Defaults → AI tools → Live call account. Choose the voice and language for that account in the same setting. Agent defaults can override the call settings. Choose when calling asks for an account when you start a call. Off disables live calls. Grok uses the same account voice catalog for calls and replies.',
-    'Jian uses the selected chat model for delegated work and the selected Live provider for audio. During a session, the agent can use the same memories, skills, and connected tools available to it in chat. Ask it to delegate skill management or coding work to that model when the corresponding tools are available.',
-    'Allow microphone access when prompted. The bars pulse while the call connects and show microphone activity once connected. The call asks the agent to greet first with its configured name and language. Use Mute microphone to pause your input while staying in the call. Use End live call to hang up and cancel pending delegated work.',
-    'The call stays with the agent it started with while you navigate, and its controls stay at the top of the window. End the current call before starting another one.',
-    'Jian keeps the call transcript in the conversation context. The Call ended bubble shows the duration, indicates when the selected text model is generating a summary, and displays the summary when it is ready.',
-    'To send a voice note, use Record a voice note in the composer. Stop recording to add the note to the draft, then send it as a message.',
-  ].join('\n\n'),
+    'Use when setting up, starting, or troubleshooting a live voice call in Jian desktop chat.',
+  instructions: `# Use live voice in Jian
+
+## Set up the call
+
+Open an agent’s desktop chat. In **Defaults → AI tools → Live call account**, choose an active OpenAI, xAI, or Google API account, then choose its voice and language. Agent defaults can override that setting. **Choose when calling** lets you select an account at the start; **Off** disables calls. Grok shares the account’s voice catalog between calls and spoken replies.
+
+Select a chat model for the conversation as well: the live provider handles audio, while the selected chat model handles delegated work. Memories, skills, and connected tools are available only when the agent has access to them; a live call does not add permissions.
+
+## Start, speak, and end
+
+1. Select **Start live voice** in the chat toolbar and grant microphone permission if prompted.
+2. Wait for the call to connect. The bars pulse during connection and show microphone activity once connected. The agent is prompted to greet first.
+3. Use **Mute microphone** to pause your input without ending the call. Navigating elsewhere does not move the call to a different agent; the controls remain at the top of the window.
+4. Select **End live call** to hang up and cancel pending delegated work. The conversation keeps the transcript in context, and the **Call ended** bubble shows duration and the summary when the chat model finishes it.
+
+## Troubleshoot by symptom
+
+- **Start is unavailable:** check the effective agent default, whether a supported account is active, and whether a call or a voice note is already in progress.
+- **Connected but cannot speak:** check mute and the operating system’s microphone permission and input choice. If the call never connects, note the selected provider and error rather than repeatedly restarting.
+- **The agent cannot complete a delegated task:** verify that the chat model and required skill or tool are available. For example, if a call can explain changes but cannot inspect project files, check that the agent has coding tools in that workspace.
+
+Use **Record a voice note** in the composer for an asynchronous recording instead. Stop to attach it to the draft, then send it yourself.`,
 };

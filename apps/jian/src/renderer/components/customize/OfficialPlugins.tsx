@@ -5,6 +5,7 @@ import { localMcpApi, type OfficialPlugin, officialPluginsApi } from '../../api/
 import atlassian from '../../assets/plugin-logos/atlassian.svg?no-inline';
 import github from '../../assets/plugin-logos/github.svg?no-inline';
 import linear from '../../assets/plugin-logos/linear.svg?no-inline';
+import type { WorkspaceAgent } from '../../hooks/workspace/useWorkspaceAgents';
 import { ToolbarItem } from '../shell/slots';
 import { Button } from '../ui/Button';
 import { Card } from '../ui/Card';
@@ -14,6 +15,11 @@ import { Overlay } from '../ui/Overlay';
 import { Page } from '../ui/Page';
 
 import { CatalogGrid } from './CatalogGrid';
+import {
+  OfficialPluginApplication,
+  OfficialPluginExampleDialog,
+  OfficialPluginExamples,
+} from './OfficialPluginDetails';
 import { PluginCatalogRow } from './PluginCatalogRow';
 import { type PluginToolbar, pluginIntro } from './PluginCatalogToolbar';
 import { PluginInformation } from './PluginInformation';
@@ -24,16 +30,24 @@ export function OfficialPlugins({
   toolbar,
   query: search,
   onQueryChange: setSearch,
+  agents,
+  agentsPending,
+  onStartExample,
 }: {
   toolbar: PluginToolbar;
   query: string;
   onQueryChange: (query: string) => void;
+  agents: readonly WorkspaceAgent[];
+  agentsPending: boolean;
+  onStartExample: (agent: WorkspaceAgent, prompt: string) => void;
 }) {
   const qc = useQueryClient();
   const [selected, setSelected] = useState<OfficialPlugin>();
   const [connecting, setConnecting] = useState(false);
   const [remove, setRemove] = useState<string>();
   const [category, setCategory] = useState('');
+  const [example, setExample] = useState<string>();
+  const [application, setApplication] = useState(false);
   const plugins = useQuery({
     queryKey: ['official-plugins'],
     queryFn: ({ signal }) => officialPluginsApi.list(signal),
@@ -57,6 +71,8 @@ export function OfficialPlugins({
       accounts.data?.filter(({ officialPlugin }) => officialPlugin === selected.id) ?? [];
     const onBack = () => {
       setConnecting(false);
+      setExample(undefined);
+      setApplication(false);
       setSelected(undefined);
     };
     return (
@@ -91,34 +107,64 @@ export function OfficialPlugins({
           }
         >
           <div className="grid gap-8">
-            {pluginAccounts.length ? (
-              <section aria-label="Connected Accounts" className="grid gap-2">
-                <h2 className="text-sm font-medium">
-                  Connected Accounts <span className="text-muted">({pluginAccounts.length})</span>
-                </h2>
-                {pluginAccounts.map(({ name }) => (
-                  <Card key={name} className="flex items-center justify-between gap-2">
-                    <div className="min-w-0">
-                      <p className="truncate font-medium">{name}</p>
-                      <p className="text-sm text-muted">Configured</p>
-                    </div>
-                    <Button
-                      type="button"
-                      size="field"
-                      onClick={() => {
-                        disconnect.reset();
-                        setRemove(name);
-                      }}
-                    >
-                      Disconnect
-                    </Button>
-                  </Card>
-                ))}
-              </section>
-            ) : null}
+            <OfficialPluginExamples plugin={selected} logo={logo} onChoose={setExample} />
+            <section aria-label="Connected Accounts" className="grid gap-2">
+              <h2 className="text-sm font-medium">
+                Connected Accounts <span className="text-muted">({pluginAccounts.length})</span>
+              </h2>
+              {accounts.isPending ? (
+                <p role="status" className="text-sm text-muted">
+                  Loading accounts…
+                </p>
+              ) : accounts.isError ? (
+                <p role="alert" className="text-sm text-muted">
+                  Could not load the connected accounts.
+                </p>
+              ) : !pluginAccounts.length ? (
+                <Card className="text-sm text-muted">No accounts connected yet.</Card>
+              ) : null}
+              {pluginAccounts.map(({ name }) => (
+                <Card key={name} className="flex items-center justify-between gap-2">
+                  <div className="min-w-0">
+                    <p className="truncate font-medium">{name}</p>
+                    <p className="text-sm text-muted">Configured</p>
+                  </div>
+                  <Button
+                    type="button"
+                    size="field"
+                    onClick={() => {
+                      disconnect.reset();
+                      setRemove(name);
+                    }}
+                  >
+                    Disconnect
+                  </Button>
+                </Card>
+              ))}
+            </section>
+            <OfficialPluginApplication
+              plugin={selected}
+              logo={logo}
+              accounts={pluginAccounts}
+              open={application}
+              onOpenChange={setApplication}
+            />
             <PluginInformation plugin={selected} />
           </div>
         </Page>
+        <OfficialPluginExampleDialog
+          agents={agents}
+          loading={agentsPending}
+          open={example !== undefined}
+          onOpenChange={(open) => {
+            if (!open) setExample(undefined);
+          }}
+          onChoose={(agent) => {
+            if (example === undefined) return;
+            onStartExample(agent, example);
+            setExample(undefined);
+          }}
+        />
         {connecting ? (
           <Overlay
             open={connecting}

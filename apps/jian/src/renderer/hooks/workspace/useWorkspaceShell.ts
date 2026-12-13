@@ -1,5 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { type AgentSection, workspacePlaceKey } from '../../lib/workspace/places';
+import {
+  type AgentSection,
+  type WorkspacePlace,
+  workspacePlaceKey,
+} from '../../lib/workspace/places';
 import type { ConversationIdentity } from '../../stores/conversationReadStore';
 import { useWorkspaceStore } from '../../stores/workspaceStore';
 import { useConversationReadState } from './useConversationReadState';
@@ -11,6 +15,8 @@ export function useWorkspaceShell(active: boolean) {
   const [composerFocus, setComposerFocus] = useState(0);
   const navigation = useWorkspaceNavigation();
   const { place, go } = navigation;
+  const [example, setExample] = useState<{ place: WorkspacePlace; prompt: string }>();
+  if (example && example.place !== place) setExample(undefined);
   const lastAgent = useWorkspaceStore((state) => state.lastAgent);
   const agentPage = place.kind === 'agent-page';
   const preferred =
@@ -91,6 +97,14 @@ export function useWorkspaceShell(active: boolean) {
     },
     [openAgent],
   );
+  const startPluginExample = (agent: WorkspaceAgent, prompt: string) => {
+    const target = { kind: 'agent', gatewayId: agent.gatewayId, agentId: agent.id } as const;
+    carriedFromNewChat.current = undefined;
+    setExample({ place: target, prompt });
+    setComposerFocus((current) => current + 1);
+    go(target);
+  };
+  const localAgents = gateways.find(({ connection }) => connection.kind === 'local');
   const activeAgent =
     selected ??
     gateways
@@ -143,6 +157,11 @@ export function useWorkspaceShell(active: boolean) {
     conversationId,
     composerFocus: conversationId === null ? composerFocus : 0,
     openConversation,
+    initialDraft:
+      selected && conversationId === null && example?.place === place ? example.prompt : undefined,
+    startPluginExample,
+    localAgents: localAgents?.agents ?? [],
+    localAgentsPending: localAgents?.pending ?? false,
     openAgent,
     newChat: activeAgent ? () => onNewChat(activeAgent) : undefined,
     writableGateways,

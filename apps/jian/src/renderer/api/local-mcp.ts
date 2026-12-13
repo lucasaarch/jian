@@ -7,6 +7,7 @@ import {
   type ListLocalOfficialPluginsResponses,
   listLocalMcpServers,
   listLocalOfficialPlugins,
+  listLocalOfficialPluginTools,
 } from '@jian/protocol';
 import { LOCAL_GATEWAY_ID } from '../../shared/desktop';
 import { gatewayRequest, readJson } from './client';
@@ -23,6 +24,13 @@ export const localMcpApi = {
 export type OfficialPlugin = ListLocalOfficialPluginsResponses[200][number];
 
 export const officialPluginsApi = {
+  tools: (plugin: OfficialPlugin['id'], name: string, signal?: AbortSignal) =>
+    readJson(
+      listLocalOfficialPluginTools({
+        ...gatewayRequest(LOCAL_GATEWAY_ID, signal),
+        path: { plugin, name },
+      }),
+    ),
   list: (signal?: AbortSignal) =>
     readJson(listLocalOfficialPlugins(gatewayRequest(LOCAL_GATEWAY_ID, signal))),
   connect: (

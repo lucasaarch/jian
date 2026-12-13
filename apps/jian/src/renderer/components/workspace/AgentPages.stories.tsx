@@ -271,6 +271,10 @@ export const LiveCallsOffAndChoose: Story = {
     await expect(
       live.getByRole('combobox', { name: 'Live call account: Choose when calling' }),
     ).toBeVisible();
+    // Let the exiting popup finish removing its portaled list and focus guards before axe.
+    await waitFor(() =>
+      expect(document.querySelector('[role="listbox"][aria-label="Live call account"]')).toBeNull(),
+    );
   },
 };
 

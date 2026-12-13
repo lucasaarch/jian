@@ -4,6 +4,7 @@ import { type LocalImports, localImportSources } from '../../../core/imports/loc
 import { officialPlugins } from '../../../core/plugins/official-plugins.js';
 import { LOCAL_TENANT_ID } from '../../../core/tenancy/tenant.js';
 import { mcpServerSpec } from '../../config/mcp-config.js';
+import type { McpCatalog } from '../../runtime/mcp-catalog.js';
 import type { HttpController } from '../http-controller.js';
 import { errorResponseSchema, httpError, tenantRouteErrorResponses } from '../schemas/common.js';
 
@@ -37,11 +38,18 @@ export class LocalImportsController implements HttpController {
   constructor({
     localImports,
     tenancyMode,
-  }: { localImports: LocalImports; tenancyMode: 'local' | 'cloud' }) {
+    toolCatalog,
+  }: {
+    localImports: LocalImports;
+    tenancyMode: 'local' | 'cloud';
+    toolCatalog: Pick<McpCatalog, 'listOfficialTools'>;
+  }) {
     this.imports = localImports;
     this.mode = tenancyMode;
+    this.catalog = toolCatalog;
   }
 
+  private readonly catalog: Pick<McpCatalog, 'listOfficialTools'>;
   private readonly imports: LocalImports;
   private readonly mode: 'local' | 'cloud';
 
@@ -167,6 +175,31 @@ export class LocalImportsController implements HttpController {
         const denied = localRequestError(request);
         if (denied) return reply.code(denied.status).send(denied.body);
         return this.imports.listMcp(LOCAL_TENANT_ID);
+      },
+    );
+    routes.get(
+      '/v1/local/plugins/:plugin/accounts/:name/tools',
+      {
+        schema: {
+          security: [{ bearerAuth: [] }],
+          tags: ['Plugins'],
+          'x-jian-desktop': 'local',
+          operationId: 'listLocalOfficialPluginTools',
+          summary: 'List tools from a selected official plugin account without calling them',
+          params: mcpServerSpec.pick({ name: true }).extend({ plugin: officialPluginId }),
+          response: {
+            200: z.array(z.object({ name: z.string(), description: z.string() })),
+            ...responses,
+          },
+        },
+      },
+      async (request, reply) => {
+        const denied = localRequestError(request);
+        if (denied) return reply.code(denied.status).send(denied.body);
+        const { plugin, name } = request.params;
+        const tools = await this.catalog.listOfficialTools(plugin, name, request.signal);
+        if (!tools) return reply.code(404).send(httpError.notFound);
+        return tools;
       },
     );
     routes.delete(

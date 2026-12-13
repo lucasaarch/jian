@@ -150,9 +150,9 @@ export function SkillDetail({
             </form>
           </Card>
         ) : current ? (
-          <Card>
+          <article aria-label="Skill instructions">
             <SkillMarkdown text={current.markdown} />
-          </Card>
+          </article>
         ) : null}
         {!builtin && !edit && history.data ? (
           <Card>

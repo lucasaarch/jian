@@ -116,7 +116,10 @@ export function Select({
             <Combobox.Empty className="px-3.5 py-3 text-muted empty:hidden">
               {emptyText}
             </Combobox.Empty>
-            <Combobox.List className="min-h-0 scroll-py-1.5 overflow-y-auto overscroll-contain p-1.5 empty:hidden">
+            <Combobox.List
+              aria-label={label}
+              className="min-h-0 scroll-py-1.5 overflow-y-auto overscroll-contain p-1.5 empty:hidden"
+            >
               {(option: SelectOption) => (
                 <Combobox.Item
                   key={option.value}

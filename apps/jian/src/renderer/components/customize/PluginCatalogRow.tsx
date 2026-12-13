@@ -35,7 +35,7 @@ export function PluginCatalogRow({
           <span className="truncate text-xs text-muted" title={description}>
             {description}
           </span>
-          <span className="truncate text-xs text-muted/70">{byline}</span>
+          <span className="truncate text-xs text-muted">{byline}</span>
         </span>
       </button>
     </div>

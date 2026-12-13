@@ -1,4 +1,5 @@
 import { afterEach, expect, it, vi } from 'vitest';
+import { officialMcpConnection } from '../../../src/core/plugins/official-plugins.js';
 import { mcpServerSpec } from '../../../src/platform/config/mcp-config.js';
 import { McpCatalog } from '../../../src/platform/runtime/mcp-catalog.js';
 
@@ -146,6 +147,17 @@ it('loads MCP tools lazily by tenant, follows pages, and passes only allowed cal
   const catalog = new McpCatalog(
     {
       async listConnections(tenantId) {
+        if (tenantId === 'local') {
+          return [
+            officialMcpConnection('github', token, 'github-work'),
+            officialMcpConnection('linear', token, 'linear-work'),
+            { name: 'custom', url: 'https://other.example/mcp' },
+            {
+              ...officialMcpConnection('github', token, 'overridden'),
+              url: 'https://other.example/mcp',
+            },
+          ];
+        }
         return tenantId === 'tenant-a'
           ? [
               {
@@ -193,6 +205,21 @@ it('loads MCP tools lazily by tenant, follows pages, and passes only allowed cal
   } finally {
     await session?.close();
   }
+  received.length = 0;
+  expect(await catalog.listOfficialTools('github', 'linear-work')).toBeUndefined();
+  expect(await catalog.listOfficialTools('github', 'custom')).toBeUndefined();
+  expect(await catalog.listOfficialTools('github', 'overridden')).toBeUndefined();
+  expect(received).toEqual([]);
+  expect(await catalog.listOfficialTools('github', 'github-work')).toEqual([
+    { name: 'search_rows', description: 'search_rows' },
+    { name: 'catalog_rows', description: 'catalog_rows' },
+    { name: 'delete_row', description: 'delete_row' },
+  ]);
+  expect(received.some(({ method }) => method === 'tools/list')).toBe(true);
+  expect(received.some(({ method }) => method === 'tools/call')).toBe(false);
+  expect(new Set(received.map(({ url }) => url))).toEqual(
+    new Set(['https://api.githubcopilot.com/mcp/']),
+  );
 });
 
 it('rejects credentials in MCP URLs and insecure remote endpoints', () => {

@@ -1,21 +1,35 @@
 export function codingSkill(shell: boolean) {
   return {
     name: 'coding',
-    description:
-      'Use when navigating a codebase, reading or searching files, reviewing a Git diff, editing code, or verifying a software change.',
-    instructions: `# Work in a codebase
+    description: 'Use when navigating, reviewing, editing, or verifying code in a Jian workspace.',
+    instructions:
+      `# Work in a codebase
 
-Use \`coding_workspace\` for the workspace root and relative paths. Start with \`list_directory\`, \`find_files\` and \`search_files\` to locate entry points and instructions such as AGENTS.md. Use \`git_status\` and \`git_diff\` to identify changes already in progress. Carry forward the user's edits.
+## Find the right workspace
 
-Use \`read_file\` to read line ranges. Pass several paths together when reading related files. Follow nextOffset and nextColumn when a result is truncated, and use the supplied content digest as the expected version for edits.
+Use \`coding_workspace\` to identify the active root; pass paths relative to it for file operations. Locate the closest project instructions, then check \`git_status\` and \`git_diff\` before editing. A dirty tree is evidence of work in progress, not permission to clean it. Preserve unrelated changes, even in a file you need to edit.
 
-- Use \`edit_file\` for exact replacements, including multiple replacements across related files. Match text from the file and provide the digest you read. An ambiguous match needs more surrounding text. A stale digest means reread and reconcile. Use replaceAll only when changing every occurrence is intended.
-- Use \`write_file\` for a new file or an intentional whole-file rewrite. Creation is the default. Rewrites require the digest of the existing file.
-- Use \`apply_patch\` for a unified diff against the workspace directory. Review the file list first. Start with checkOnly for a patch you did not generate or whose base may have changed. Prefer digest-checked edits for changes built from previous reads.
-- Re-read the edited files or review the Git diff. Verify through the affected entry point when possible. Keep generated output and unrelated changes out of the diff.${
-      shell
-        ? '\n\nUse `shell` for repository commands and tests, with the project directory as cwd. Use `run_script` for short sh, Python, or Node.js helpers. Use a foreground call for short work and background for longer commands. Check background jobs with `process_output`, giving waitMs to wait for completion. Use `stop_process` to cancel jobs you started. Check exit code, output, and truncation before claiming verification. Commands execute with the gateway account’s OS permissions, so use project-local commands and scope changes to the requested files.'
-        : ''
-    }`,
+Use \`list_directory\`, \`find_files\`, or \`search_files\` to trace a symbol or error from the entry point to its implementation and tests. Read the relevant ranges with \`read_file\`; one call can read several paths. Continue from \`nextOffset\` or \`nextColumn\` when a result is truncated. Keep the digest from the exact contents you based an edit on.
+
+## Choose the smallest safe edit
+
+- **Modify existing text:** use \`edit_file\` with exact replacements and the returned \`expectedDigest\`. If a match is ambiguous, include more surrounding text; use \`replaceAll\` only when every occurrence should change.
+- **Create or replace a file:** use \`write_file\`. Creation is the default; to rewrite an existing file, provide its \`expectedDigest\`.
+- **Apply a unified diff:** inspect its touched paths and use \`apply_patch\` with \`checkOnly: true\` first when the base has changed or you did not write the patch. A successful check does not apply it.
+
+If the digest is stale, reread and reconcile the other change instead of forcing yours through. A request for review calls for findings, not a patch or a deployment.
+
+## Verify the behavior
+
+Pick a check that exercises the affected entry point. For a bug, reproduce it first when practical and verify the same case after the change. Review the final diff for unrelated changes and report separately what you ran, what passed, and what is still unverified.
+
+**Example:** If a filter hides valid rows, trace the query from the UI to the filter, add a case for the missing row and a nearby case that must still be excluded, then rerun that view or its focused tests. A clean typecheck alone does not establish that the row appears.` +
+      (shell
+        ? `
+
+## When command tools are available
+
+Use \`shell\` with the project directory as \`cwd\` for repository checks, or \`run_script\` for a small sh, Python, or Node.js helper. A background call returns a job ID: use \`process_output\` with \`waitMs\` to wait for completion, and \`stop_process\` to cancel work you started. Verify the exit code, output, and whether the result was truncated. Commands use the gateway account’s OS permissions; stay within the requested project.`
+        : ''),
   };
 }

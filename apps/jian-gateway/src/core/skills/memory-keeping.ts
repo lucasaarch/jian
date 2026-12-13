@@ -1,21 +1,26 @@
 const memoryKeeping = {
   name: 'memory-keeping',
   description:
-    'Use when saving, finding, or tidying an agent memory, or deciding whether a detail should be permanent or flash.',
-  instructions: `# Memory keeping
+    'Use when saving, verifying, updating, or tidying an agent memory, including deciding between permanent and flash.',
+  instructions: `# Keep useful agent memories
 
-Discover memory tools with \`search_memory_tools\`. Use \`call_memory_tool\` with an exact ID from the results.
+## Decide what should outlast the conversation
 
-- Store facts and preferences that will change what you do in later conversations. Include the reason for decisions and enough context to read the entry on its own. Keep one subject per key.
-- Use a permanent memory for durable preferences, decisions, and corrections. Use a flash memory for work in progress, such as a pull request awaiting review. Flash memories expire in 1–24 hours, with a default of 24.
-- Keep credentials, guesses, and details that only matter in the current conversation out of memories.
-- Search with \`memory.read_memories\`, then read a match in full with \`memory.get_memory\`. Choose a short subject key with lowercase letters, digits, dashes, or underscores.
-- \`memory.remember\` creates a memory at \`expectedVersion: 0\` and updates at the version you read. Keep Markdown focused and under 4,000 characters. If the version changed, read the new version and merge your change.
-- Omit the flash fields on an edit to keep the lifetime. Set \`flash: true\` to start a flash timer or renew a flash memory. Set \`flash: false\` to promote a flash memory. Put passing details about a permanent entry under a separate key.
-- \`memory.link_memories\` makes two related notes available together during recall. Recall follows a single link. Use \`memory.unlink_memories\` if the notes no longer belong together.
-- Use \`memory.forget_memory\` with the current version for an obsolete or merged entry. Say a change happened after the tool confirms it.
+Memories are shared across this agent’s conversations. Keep facts that change future decisions, with enough context to make sense on their own. Store one subject per key and say why a decision was made when that helps on the next turn. Leave out credentials, unsupported guesses, and details useful only in the current conversation.
 
-Relevant active memories may appear with a turn. Use the memory tools when you need to verify a recall or find a related entry. The owner can open Memories from the agent menu, then select a card to read or edit Markdown in the Inspector.`,
+- **Permanent:** stable preferences, accepted decisions, or corrections. Example: \`release-channel\` records that testers use prereleases, while stable builds require sign-off.
+- **Flash:** short-lived work in progress. Example: \`release-review-pending\` records who is reviewing a candidate and the next step, without changing the durable release policy. Set \`flash: true\`; \`expiresInHours\` accepts 1–24 hours and defaults to 24.
+
+## Retrieve and update safely
+
+1. Discover tools with \`search_memory_tools\` and call the exact returned ID with \`call_memory_tool\`. Recall is a clue; verify consequential details with the tools.
+2. Use \`memory.read_memories\` to find previews, then \`memory.get_memory\` for the full Markdown and version. Reuse a matching key rather than duplicating it. New keys should be short and use lowercase letters, digits, dashes, or underscores.
+3. Use \`memory.remember\` with \`expectedVersion: 0\` to create or the version you read to update. Keep content under 4,000 characters. If the version changed, reread and merge; if a write outcome is unclear, read it back before retrying.
+4. On edits, omit flash fields to preserve lifetime. Use \`flash: true\` to start or renew a timer, or \`flash: false\` to make a confirmed decision permanent. Do not renew stale details just because you found them.
+
+## Maintain relationships
+
+Use \`memory.link_memories\` only when reading one entry should recall the other; recall follows one link. Unlink them with \`memory.unlink_memories\` if that connection no longer helps. Use \`memory.forget_memory\` with the current version for obsolete or merged entries, and report the deletion after confirmation. The owner can open **Memories** from the agent menu and inspect or edit its Markdown in the Inspector.`,
 };
 
 export const memoryToolGuidance =
@@ -23,7 +28,11 @@ export const memoryToolGuidance =
 
 export function memoryKeepingSkill(programs: boolean) {
   const program = programs
-    ? '\n\nUse `run_memory_program` for several calls or to return selected fields from a large read. Declare the exact memory tool IDs, then use `mcp.call(id, args)` inside QuickJS.'
+    ? `
+
+## Batch reads when memory programs are available
+
+For several reads or a large result, use \`run_memory_program\` to return a compact selection of fields. Declare the exact discovered tool IDs and call them with \`mcp.call(id, args)\` in QuickJS. Inspect each result before using it; a program does not expand access beyond this agent’s memories.`
     : '';
   return { ...memoryKeeping, instructions: memoryKeeping.instructions + program };
 }
