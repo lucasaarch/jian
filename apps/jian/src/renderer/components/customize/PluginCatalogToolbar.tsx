@@ -107,7 +107,11 @@ export function PluginCatalogToolbar({
           </Menu.Portal>
         </Menu.Root>
       </div>
-      <div role="tablist" aria-label="Plugin catalog" className="flex items-center gap-2">
+      <div
+        role="tablist"
+        aria-label="Plugin catalog"
+        className="inline-flex h-8 w-fit max-w-full items-center gap-0.5 rounded-control border border-glass-edge bg-glass-hover p-0.5"
+      >
         {tabs.map(({ id: key, label }, index) => (
           <button
             key={key}
@@ -122,7 +126,7 @@ export function PluginCatalogToolbar({
             tabIndex={section === key ? 0 : -1}
             onClick={() => onSectionChange(key)}
             onKeyDown={(event) => navigate(event, index)}
-            className={`h-10 rounded-full px-5 text-sm transition-colors focus-visible:outline-2 focus-visible:outline-accent ${section === key ? 'bg-glass-press text-ink' : 'text-muted hover:bg-glass-hover hover:text-ink'}`}
+            className={`inline-flex h-full items-center whitespace-nowrap rounded-sm px-2.5 text-sm transition-colors focus-visible:outline-2 focus-visible:outline-accent ${section === key ? 'bg-glass-press text-ink' : 'text-muted hover:bg-glass-hover hover:text-ink'}`}
           >
             {label}
           </button>
