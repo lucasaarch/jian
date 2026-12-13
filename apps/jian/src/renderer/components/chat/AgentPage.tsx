@@ -22,12 +22,14 @@ export function AgentPage({
   agent,
   conversationId,
   composerFocus,
+  initialDraft,
   onOpenConversation,
 }: {
   gatewayId: string;
   agent: Pick<GetAgentResponse, 'id' | 'name' | 'avatar' | 'role'>;
   conversationId: string | null;
   composerFocus: number;
+  initialDraft?: string;
   onOpenConversation: (conversationId: string | null, fromNewChat?: boolean) => void;
 }) {
   const conversation = useAgentConversation(
@@ -36,6 +38,7 @@ export function AgentPage({
     conversationId,
     composerFocus,
     onOpenConversation,
+    initialDraft,
   );
   const scope = JSON.stringify([gatewayId, agent.id, conversationId]);
   const present = useIsPresent();

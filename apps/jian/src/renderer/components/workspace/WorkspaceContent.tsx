@@ -97,7 +97,15 @@ export function WorkspaceContent({
       if (place.importing) return <LocalImportPage outer={{ label: title, onGo: back }} />;
       const onImport = () => go({ ...place, importing: true });
       if (place.section === 'plugins') {
-        return <PluginsWorkspace gateways={model.writableGateways} onImport={onImport} />;
+        return (
+          <PluginsWorkspace
+            gateways={model.writableGateways}
+            onImport={onImport}
+            agents={model.localAgents}
+            agentsPending={model.localAgentsPending}
+            onStartExample={model.startPluginExample}
+          />
+        );
       }
       return (
         <SkillsWorkspace
@@ -148,6 +156,7 @@ export function WorkspaceContent({
               agent={selected}
               conversationId={conversationId}
               composerFocus={composerFocus}
+              initialDraft={model.initialDraft}
               onOpenConversation={openConversation}
             />
           ) : !agentsPending ? (

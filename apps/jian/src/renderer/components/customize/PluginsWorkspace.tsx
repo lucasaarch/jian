@@ -1,6 +1,7 @@
 import { useRef, useState } from 'react';
 import { type GatewayConnection, LOCAL_GATEWAY_ID } from '../../../shared/desktop';
 import type { MarketplaceCatalog } from '../../api/marketplace';
+import type { WorkspaceAgent } from '../../hooks/workspace/useWorkspaceAgents';
 import { Card } from '../ui/Card';
 import { Page } from '../ui/Page';
 import { MarketplacePage } from './MarketplacePage';
@@ -16,9 +17,15 @@ import { PluginsPage } from './PluginsPage';
 export function PluginsWorkspace({
   gateways,
   onImport,
+  agents,
+  agentsPending,
+  onStartExample,
 }: {
   gateways: readonly GatewayConnection[];
   onImport: () => void;
+  agents: readonly WorkspaceAgent[];
+  agentsPending: boolean;
+  onStartExample: (agent: WorkspaceAgent, prompt: string) => void;
 }) {
   const [section, setSection] = useState<PluginSection>('official');
   const [addingMarketplace, setAddingMarketplace] = useState(false);
@@ -90,7 +97,14 @@ export function PluginsWorkspace({
     );
   }
   return local ? (
-    <OfficialPlugins toolbar={toolbar} query={query} onQueryChange={setQuery} />
+    <OfficialPlugins
+      toolbar={toolbar}
+      query={query}
+      onQueryChange={setQuery}
+      agents={agents.filter(({ gatewayId }) => gatewayId === LOCAL_GATEWAY_ID)}
+      agentsPending={agentsPending}
+      onStartExample={onStartExample}
+    />
   ) : (
     <Page
       title="Plugins"

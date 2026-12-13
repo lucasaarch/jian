@@ -2382,6 +2382,51 @@ export type ConnectLocalMcpServerResponses = {
 
 export type ConnectLocalMcpServerResponse = ConnectLocalMcpServerResponses[keyof ConnectLocalMcpServerResponses];
 
+export type ListLocalOfficialPluginToolsData = {
+    body?: never;
+    path: {
+        name: string;
+        plugin: 'github' | 'linear' | 'atlassian';
+    };
+    query?: never;
+    url: '/v1/local/plugins/{plugin}/accounts/{name}/tools';
+};
+
+export type ListLocalOfficialPluginToolsErrors = {
+    /**
+     * Default Response
+     */
+    400: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    401: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    404: {
+        error: string;
+    };
+};
+
+export type ListLocalOfficialPluginToolsError = ListLocalOfficialPluginToolsErrors[keyof ListLocalOfficialPluginToolsErrors];
+
+export type ListLocalOfficialPluginToolsResponses = {
+    /**
+     * Default Response
+     */
+    200: Array<{
+        name: string;
+        description: string;
+    }>;
+};
+
+export type ListLocalOfficialPluginToolsResponse = ListLocalOfficialPluginToolsResponses[keyof ListLocalOfficialPluginToolsResponses];
+
 export type DisconnectLocalMcpServerData = {
     body?: never;
     path: {

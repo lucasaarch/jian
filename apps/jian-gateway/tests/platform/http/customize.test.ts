@@ -1,6 +1,6 @@
 import { serializerCompiler, validatorCompiler } from '@fastify/type-provider-zod';
 import Fastify from 'fastify';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { LocalImports, type McpConnection } from '../../../src/core/imports/local-imports.js';
 import {
   type WorkspaceSkill,
@@ -141,8 +141,14 @@ describe('Customize HTTP', () => {
     });
     const local = server('local');
     const cloud = server('cloud');
-    new LocalImportsController({ localImports, tenancyMode: 'local' }).register(local);
-    new LocalImportsController({ localImports, tenancyMode: 'cloud' }).register(cloud);
+    const listOfficialTools = vi.fn(async (plugin: string, name: string) =>
+      plugin === 'github' && name === 'work-github'
+        ? [{ name: 'get_issue', description: 'Read an issue.' }]
+        : undefined,
+    );
+    const toolCatalog = { listOfficialTools };
+    new LocalImportsController({ localImports, tenancyMode: 'local', toolCatalog }).register(local);
+    new LocalImportsController({ localImports, tenancyMode: 'cloud', toolCatalog }).register(cloud);
     const url = '/v1/local/mcp/servers';
     const headers = { authorization: owner };
     try {
@@ -171,6 +177,21 @@ describe('Customize HTTP', () => {
       expect((await local.inject({ url, headers })).json()).toEqual([]);
       const plugins = '/v1/local/plugins';
       expect((await cloud.inject({ url: plugins, headers })).statusCode).toBe(404);
+      const tools = `${plugins}/github/accounts/work-github/tools`;
+      expect((await local.inject({ url: tools })).statusCode).toBe(401);
+      expect((await cloud.inject({ url: tools, headers })).statusCode).toBe(404);
+      expect(
+        (await local.inject({ url: tools, headers, remoteAddress: '192.0.2.1' })).statusCode,
+      ).toBe(404);
+      expect(listOfficialTools).not.toHaveBeenCalled();
+      expect((await local.inject({ url: tools, headers })).json()).toEqual([
+        { name: 'get_issue', description: 'Read an issue.' },
+      ]);
+      expect(listOfficialTools).toHaveBeenCalledWith(
+        'github',
+        'work-github',
+        expect.any(AbortSignal),
+      );
       const catalog = (await local.inject({ url: plugins, headers })).json();
       expect(catalog).toEqual(expect.arrayContaining([expect.objectContaining({ id: 'github' })]));
       expect(

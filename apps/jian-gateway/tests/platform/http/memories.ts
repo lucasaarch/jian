@@ -221,7 +221,20 @@ export async function expectMemories(database: PostgresDatabase, config: JianGat
     expect(ran.status).toBe(200);
     const stream = await ran.text();
     expect(stream).toContain('memory.forget_memory');
-    expect(stream).toContain('Memory keeping');
+    const events: unknown[] = stream
+      .split(/\r?\n/)
+      .filter((line) => line.startsWith('data: {'))
+      .map((line) => JSON.parse(line.slice(6)) as unknown);
+    expect(events).toContainEqual(
+      expect.objectContaining({
+        type: 'tool-result',
+        toolName: 'load_skill',
+        output: expect.objectContaining({
+          name: 'memory-keeping',
+          instructions: expect.stringMatching(/\S/),
+        }),
+      }),
+    );
     expect(stream).toContain('"result":{"read":"greenhouse","saved":"water-schedule"}');
     const context = recalled.get('memory-tools');
     expect(context).toContain('Greenhouse');

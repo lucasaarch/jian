@@ -1,26 +1,35 @@
 export const skillCreator = {
   name: 'skill-creator',
   description:
-    'Use when asked to create, inspect, improve, enable, disable, restore, merge, or remove a reusable skill.',
-  instructions: `# Create and maintain skills
+    'Use when creating, improving, validating, restoring, or changing the availability of a shared workspace skill.',
+  instructions: `# Create and maintain workspace skills
 
-Use \`workspace_skills\` to manage the shared library. Use \`search_skills\` and \`load_skill\` to see what an agent can discover and follow in its current run.
+## Choose a skill, not another note
 
-- Use a skill for a repeatable workflow with decisions, tools, or verification steps. Use memory for facts and preferences. Keep one skill per job.
-- List and read related skills first, including disabled ones. Extend the existing skill when its purpose fits. Preserve its scope, examples that still apply, and the owner's choices.
-- Write a complete SKILL.md with a YAML header delimited by lines containing \`---\`, and Markdown instructions after it. The header has \`name\` and \`description\`. The name starts with a lowercase letter and uses up to 64 lowercase letters, digits, hyphens or underscores. Prefer hyphens for new names. The description has up to 300 characters. Describe the user's likely wording and the situations that should trigger it.
-- In the body, give the outcome, essential inputs, decisions, and how to verify success or recover from failure. Prefer a short concrete example when it removes ambiguity. Stay within 12,000 characters. Refer only to capabilities the target agent can use and explain how to proceed when optional tools are unavailable. Keep credentials and private examples out of shared skills.
+A skill is a repeatable workflow with decisions, tools, or verifiable steps. Save a stable fact or preference in memory instead. Use \`workspace_skills\` to list and read related entries, including disabled ones; extend one when its purpose matches, rather than creating two triggers for the same task.
 
-Example header:
+## Write a complete skill
+
+Use a \`SKILL.md\` with \`---\` lines enclosing a YAML \`name\` and \`description\`, followed by Markdown instructions. The name starts with a lowercase letter and uses up to 64 lowercase letters, digits, hyphens, or underscores; prefer hyphens. Keep the description within 300 characters and phrase the trigger in terms of a request the owner might actually make.
 
 \`\`\`yaml
 ---
 name: review-release-notes
-description: Use when asked to check a draft release note against the changes it describes.
+description: Use when asked to compare a draft release note with the changes it describes.
 ---
 \`\`\`
 
-Run \`validate\` on the finished document. Create it or edit it with the version returned by \`read\`. Edit keeps the exact name. If a version is stale, read the newer version, merge only the requested changes and retry. After saving, read it back and check its trigger, instructions, and availability against a realistic request.
+Give the outcome, minimum inputs, the key decision points, and a verification step. Stay within 12,000 characters of instructions. Include an example where it changes a decision: for release notes, treat a merged change and a deployed change as different claims. Describe what to do if evidence is missing. Name only tools the target agent can use and explain the fallback for an optional tool. Do not embed credentials or private examples in the shared library.
 
-Use \`set_available\` to pause a workflow while keeping its content. Use \`history\` and versioned \`read\` to inspect up to 30 retained versions. \`restore\` copies a version into a new revision. Delete only when the owner requests removal or explicitly agrees to it. Deletion removes the skill and its history. Check persistent changes before reporting them. Built-ins are read-only. If an imported skill shares a built-in name, \`workspaceCopy\` lets you manage the stored copy. Changes to workspace skills apply to all agents in the tenant.`,
+## Validate, save, and check discovery
+
+1. Run \`validate\` on the complete document. Use \`create\` for a new name; for \`edit\`, read the existing version and pass it as \`expectedVersion\`. Edits cannot rename the skill.
+2. Read it back after saving. Check the trigger and the instructions with one request that should match and one similar request that should not.
+3. Use \`search_skills\` and \`load_skill\` to check visibility in the current run. Workspace availability and per-agent preferences can differ; an entry saved in the library is not proof that every agent can load it.
+
+## Make reversible changes first
+
+Use \`set_available\` to pause a skill without losing instructions. \`history\` and a versioned \`read\` show retained revisions (up to 30); \`restore\` copies an old revision into a new one. If a version is stale, reread and incorporate the intended change without overwriting newer work. Delete only when the owner requests or agrees to removal: deletion also removes history.
+
+Built-ins are read-only. Where an imported skill shares a built-in name, use \`workspaceCopy\` to work with the stored copy without changing the built-in. Workspace changes are shared across the tenant, subject to each agent’s access.`,
 };

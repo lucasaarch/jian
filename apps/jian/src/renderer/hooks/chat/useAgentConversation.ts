@@ -43,6 +43,7 @@ export function useAgentConversation(
   conversationId: string | null,
   composerFocus: number,
   onOpenConversation: (id: string, fromNewChat?: boolean) => void,
+  initialDraft = '',
 ) {
   const client = useQueryClient();
   const history = useQuery(conversationMessagesQuery(gatewayId, agentId, conversationId));
@@ -56,7 +57,7 @@ export function useAgentConversation(
   const status = conversations?.find(({ id }) => id === conversationId)?.status;
   const active = useIsTurnActive(gatewayId, agentId, conversationId);
   const { send, cancel, isMounted } = useConversationTurn();
-  const [draft, setDraft] = useState('');
+  const [draft, setDraft] = useState(initialDraft);
   const [files, setFiles] = useState<DraftAttachment[]>([]);
   const [notice, setNotice] = useState<string>();
   const [live, setLive] = useState<TurnView | null>(null);

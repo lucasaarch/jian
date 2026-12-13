@@ -7,6 +7,7 @@ import { Card } from '../ui/Card';
 import { Page } from '../ui/Page';
 import { SearchField } from '../ui/SearchField';
 import { CatalogGrid } from './CatalogGrid';
+import { PluginCatalogRow } from './PluginCatalogRow';
 import { SkillDetail } from './SkillDetail';
 
 export function SkillsPage({
@@ -66,7 +67,9 @@ export function SkillsPage({
       items: list.data?.pages.flatMap((p) => p.skills) ?? [],
     },
     { label: 'Built-in skills', builtin: true, items: list.data?.pages[0]?.builtins ?? [] },
-  ];
+  ]
+    .map((group) => ({ ...group, items: group.items.filter(match) }))
+    .filter(({ items }) => items.length > 0);
   return (
     <Page
       title="Skills"
@@ -139,40 +142,45 @@ export function SkillsPage({
           </Button>
         </Card>
       ) : null}
-      {list.isSuccess
-        ? groups.map(({ label, builtin, items }) => (
-            <section key={label} className="grid gap-2">
-              <h2 className="text-sm font-medium">{label}</h2>
-              <CatalogGrid>
-                {items.filter(match).map((skill) => (
-                  <Card key={skill.name} padding="none">
-                    <button
-                      type="button"
-                      className="flex h-full w-full min-w-0 items-start gap-3 rounded-control p-3 text-left hover:bg-glass-hover focus-visible:outline-2 focus-visible:outline-accent"
-                      onClick={() => setSelected({ name: skill.name, builtin })}
-                    >
-                      <BookOpen size={18} className="shrink-0 text-muted" aria-hidden="true" />
-                      <span className="min-w-0 grow">
-                        <span className="block font-medium">{skill.name}</span>
-                        <span className="block break-words text-sm text-muted">
-                          {skill.description}
-                        </span>
-                      </span>
-                      {!skill.available ? (
-                        <span className="shrink-0 text-xs text-muted">Disabled</span>
-                      ) : null}
-                    </button>
-                  </Card>
-                ))}
-              </CatalogGrid>
-              {!items.some(match) ? (
-                <p className="text-sm text-muted">
-                  {search ? 'No matching skills.' : 'No skills yet.'}
-                </p>
-              ) : null}
-            </section>
-          ))
-        : null}
+      {groups.map(({ label, builtin, items }) => (
+        <section key={label} aria-label={label} className="grid gap-2">
+          <h2 className="text-sm font-medium">{label}</h2>
+          <CatalogGrid catalog>
+            {items.map((skill) => (
+              <PluginCatalogRow
+                key={skill.name}
+                icon={<BookOpen size={20} className="text-muted" aria-hidden="true" />}
+                name={skill.name}
+                description={skill.description}
+                byline={
+                  builtin
+                    ? 'Read only'
+                    : 'version' in skill && skill.version
+                      ? `Version ${skill.version}`
+                      : 'Workspace skill'
+                }
+                badge={
+                  !skill.available ? (
+                    <span className="shrink-0 rounded-full bg-glass-press px-2 text-xs text-muted">
+                      Disabled
+                    </span>
+                  ) : undefined
+                }
+                onOpen={() => setSelected({ name: skill.name, builtin })}
+              />
+            ))}
+          </CatalogGrid>
+        </section>
+      ))}
+      {list.isSuccess && groups.length === 0 ? (
+        <p role="status" className="text-sm text-muted">
+          {list.hasNextPage
+            ? 'No matching skills in the results loaded so far.'
+            : needle
+              ? 'No matching skills.'
+              : 'No skills yet.'}
+        </p>
+      ) : null}
       {list.hasNextPage ? (
         <Button
           type="button"

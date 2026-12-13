@@ -7,6 +7,7 @@ import type {
   McpConnection,
   StdioMcpConnection,
 } from '../../core/imports/local-imports.js';
+import { type OfficialPluginId, officialPlugins } from '../../core/plugins/official-plugins.js';
 import type { Logger } from '../../core/ports/index.js';
 import type {
   CatalogEntry,
@@ -100,7 +101,9 @@ function stdioEnvironment({ env, envVars }: StdioMcpConnection) {
 
 export class McpCatalog implements RuntimeToolCatalog {
   constructor(
-    private readonly connections: { listConnections(tenantId: string): Promise<McpConnection[]> },
+    private readonly connections: {
+      listConnections(tenantId: string, account?: string): Promise<McpConnection[]>;
+    },
     private readonly logger: Logger,
     private readonly tenancyMode: 'local' | 'cloud',
   ) {}
@@ -111,7 +114,37 @@ export class McpCatalog implements RuntimeToolCatalog {
       (server) => !('command' in server) || allowStdio,
     );
     if (!scope.length) return undefined;
+    return this.openScope(tenantId, scope, signal);
+  }
 
+  async listOfficialTools(
+    plugin: OfficialPluginId,
+    account: string,
+    signal?: AbortSignal,
+  ): Promise<{ name: string; description: string }[] | undefined> {
+    if (this.tenancyMode !== 'local') return undefined;
+    const endpoint = officialPlugins.find(({ id }) => id === plugin)?.endpoint;
+    const scope = (await this.connections.listConnections(LOCAL_TENANT_ID, account)).filter(
+      (server) =>
+        'url' in server &&
+        server.name === account &&
+        server.officialPlugin === plugin &&
+        server.url === endpoint,
+    );
+    if (!scope.length) return undefined;
+    const session = this.openScope(LOCAL_TENANT_ID, scope, signal);
+    try {
+      return (await session.list()).map(({ name, description }) => ({ name, description }));
+    } finally {
+      await session.close();
+    }
+  }
+
+  private openScope(
+    tenantId: string,
+    scope: McpConnection[],
+    signal?: AbortSignal,
+  ): ToolCatalogSession {
     const clients: MCPClient[] = [];
     let loaded: Promise<Map<string, CatalogTool>> | undefined;
     const open = async (server: McpConnection) => {
