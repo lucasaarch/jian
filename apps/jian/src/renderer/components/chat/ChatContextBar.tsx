@@ -18,14 +18,6 @@ import { SearchField } from '../ui/SearchField';
 export type ChatProject = NonNullable<StreamConversationData['body']['project']>;
 export type ProjectRepository = { name: string; private: boolean };
 
-export type ChatGateway = {
-  id: string;
-  name: string;
-  local: boolean;
-  available: boolean;
-  agents: ReadonlyArray<{ id: string; name: string }>;
-};
-
 export type RepositoryPicker = {
   items: readonly ProjectRepository[];
   pending?: boolean;
@@ -88,7 +80,7 @@ function ContextPopover({
         <ChevronDown size={13} className="shrink-0 text-muted" aria-hidden="true" />
       </Popover.Trigger>
       <Popover.Portal>
-        <Popover.Positioner sideOffset={7} align="start" className="z-[60]">
+        <Popover.Positioner side="top" sideOffset={7} align="start" className="z-[60]">
           <Popover.Popup
             aria-label={label}
             className={`${popupSurface} max-h-[min(24rem,var(--available-height))] w-72 max-w-[calc(100vw-1rem)] overflow-y-auto p-1.5`}
@@ -165,34 +157,26 @@ function RepositoryList({
 }
 
 export function ChatContextBar({
-  gatewayId,
-  gateways,
+  gateway,
   saved,
   disabled,
-  onGateway,
-  gatewayLocked,
   project,
   onProject,
   onPickFolder,
   repositories,
   onRepositoryOpen,
 }: {
-  gatewayId: string;
-  gateways: readonly ChatGateway[];
+  gateway: { name: string; local: boolean };
   saved?: boolean;
   disabled?: boolean;
-  gatewayLocked?: boolean;
-  onGateway: (gatewayId: string, agentId: string) => void;
   project?: ChatProject;
   onProject: (project?: ChatProject) => void;
   onPickFolder?: () => Promise<string | null>;
   repositories: RepositoryPicker;
   onRepositoryOpen: (open: boolean) => void;
 }) {
-  const gateway = gateways.find(({ id }) => id === gatewayId);
   const [pickerOpen, setPickerOpen] = useState(false);
   const [repoOpen, setRepoOpen] = useState(false);
-  const [gatewayOpen, setGatewayOpen] = useState(false);
   const [folderPending, setFolderPending] = useState(false);
   const [folderError, setFolderError] = useState(false);
   const showRepositories = (open: boolean) => {
@@ -223,58 +207,14 @@ export function ChatContextBar({
 
   return (
     <section className="flex min-w-0 items-center gap-1" aria-label="Chat context">
-      <ContextPopover
-        label="Gateway"
-        value={gateway?.name ?? 'Gateway'}
-        mark={<GateIcon local={gateway?.local} />}
-        open={gatewayOpen}
-        onOpenChange={setGatewayOpen}
-        disabled={disabled || folderPending}
+      <span
+        className="inline-flex min-w-0 max-w-44 items-center gap-1.5 px-2.5 text-[13px] text-muted"
+        title={`Gateway: ${gateway.name}`}
       >
-        <p className="px-2.5 pb-1 pt-1.5 text-xs text-muted">
-          {gatewayLocked
-            ? 'Remove attachments before switching gateways'
-            : saved
-              ? 'Start a new chat on another gateway'
-              : 'Choose where this chat runs'}
-        </p>
-        {gateways.map((item) => (
-          <fieldset key={item.id} className="min-w-0">
-            <legend className="sr-only">{item.name}</legend>
-            {item.id === gatewayId ? (
-              <SelectRow checked onClick={() => setGatewayOpen(false)}>
-                <GateIcon local={item.local} />
-                <span className="min-w-0 truncate">{item.name}</span>
-              </SelectRow>
-            ) : (
-              <>
-                <div className="flex min-w-0 items-center gap-2 px-2.5 py-1 text-muted">
-                  <GateIcon local={item.local} />
-                  <span className="truncate">{item.name}</span>
-                </div>
-                {item.available && item.agents.length ? (
-                  item.agents.map((agent) => (
-                    <SelectRow
-                      key={agent.id}
-                      disabled={gatewayLocked}
-                      onClick={() => {
-                        setGatewayOpen(false);
-                        onGateway(item.id, agent.id);
-                      }}
-                    >
-                      <span className="min-w-0 truncate ps-6">{agent.name}</span>
-                    </SelectRow>
-                  ))
-                ) : (
-                  <p className="px-2.5 py-1 ps-9 text-xs text-muted">
-                    {item.available ? 'No agents' : 'Unavailable'}
-                  </p>
-                )}
-              </>
-            )}
-          </fieldset>
-        ))}
-      </ContextPopover>
+        <GateIcon local={gateway.local} />
+        <span className="sr-only">Gateway: </span>
+        <span className="truncate">{gateway.name}</span>
+      </span>
       <ContextPopover
         label="Project"
         value={labelOfProject(project)}
@@ -287,7 +227,7 @@ export function ChatContextBar({
         }
         open={pickerOpen}
         onOpenChange={toggleProject}
-        disabled={disabled && !folderPending}
+        disabled={disabled || folderPending}
       >
         {saved ? (
           <p className="px-2.5 py-2 text-muted">

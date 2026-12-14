@@ -3,45 +3,22 @@ import { useState } from 'react';
 import { expect, screen } from 'storybook/test';
 import { ChatContextBar, type ChatProject } from './ChatContextBar';
 
-const gateways = [
-  {
-    id: 'local',
-    name: 'This device',
-    local: true,
-    available: true,
-    agents: [{ id: 'basil', name: 'Basil' }],
-  },
-  {
-    id: 'work',
-    name: 'Studio server',
-    local: false,
-    available: true,
-    agents: [{ id: 'atlas', name: 'Atlas' }],
-  },
-  { id: 'archive', name: 'Archive server', local: false, available: false, agents: [] },
-];
+import { Composer } from './Composer';
 
-function Example({ saved = false }: { saved?: boolean }) {
-  const [gatewayId, setGatewayId] = useState('local');
+function Example({ saved = false, remote = false }: { saved?: boolean; remote?: boolean }) {
+  const [draft, setDraft] = useState('');
   const [project, setProject] = useState<ChatProject | undefined>(
     saved ? { kind: 'github', repository: 'studio/field-notes' } : undefined,
   );
   return (
-    <div className="min-h-[32rem] bg-canvas text-ink">
-      <div className="flex h-12 items-center border-b border-glass-edge px-4">
+    <div className="flex min-h-[32rem] flex-col justify-end bg-canvas p-6 text-ink">
+      <div className="mx-auto flex w-full max-w-2xl flex-col gap-2">
         <ChatContextBar
-          gatewayId={gatewayId}
-          gateways={gateways}
+          gateway={{ name: remote ? 'Studio server' : 'This device', local: !remote }}
           saved={saved}
-          onGateway={(gateway) => {
-            setGatewayId(gateway);
-            setProject(undefined);
-          }}
           project={project}
           onProject={setProject}
-          onPickFolder={
-            gatewayId === 'local' ? async () => '/home/basil/Projects/Field Notes' : undefined
-          }
+          onPickFolder={!remote ? async () => '/home/basil/Projects/Field Notes' : undefined}
           onRepositoryOpen={() => {}}
           repositories={{
             connected: true,
@@ -50,6 +27,16 @@ function Example({ saved = false }: { saved?: boolean }) {
               { name: 'studio/design-system', private: false },
             ],
           }}
+        />
+        <Composer
+          agentName="Basil"
+          value={draft}
+          canSend
+          working={false}
+          canStop={false}
+          onChange={setDraft}
+          onSend={() => {}}
+          onStop={() => {}}
         />
       </div>
     </div>
@@ -79,15 +66,14 @@ export const SelectProject: Story = {
     await expect(canvas.getByRole('button', { name: 'Project: studio/field-notes' })).toBeVisible();
   },
 };
-export const SwitchGateway: Story = {
+export const RemoteContext: Story = {
+  args: { remote: true },
   play: async ({ canvas, userEvent }) => {
-    await userEvent.click(canvas.getByRole('button', { name: 'Gateway: This device' }));
-    await expect(await screen.findByText('Archive server')).toBeVisible();
-    await userEvent.click(await screen.findByRole('button', { name: 'Atlas' }));
-    await expect(canvas.getByRole('button', { name: 'Gateway: Studio server' })).toBeVisible();
+    await expect(canvas.getByTitle('Gateway: Studio server')).toBeVisible();
+    await expect(canvas.queryByRole('button', { name: /Gateway/ })).not.toBeInTheDocument();
     await userEvent.click(canvas.getByRole('button', { name: 'Project: No project' }));
     await expect(await screen.findByRole('button', { name: 'Choose a folder…' })).toBeDisabled();
   },
 };
 export const SavedChat: Story = { args: { saved: true } };
-export const Header: Story = {};
+export const ComposerContext: Story = {};

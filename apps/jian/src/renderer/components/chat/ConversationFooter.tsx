@@ -28,6 +28,7 @@ type ComposerState = Pick<
 export function ConversationFooter({
   agent,
   microphone,
+  context,
   audioError,
   audioBusy,
   conversation,
@@ -38,6 +39,7 @@ export function ConversationFooter({
 }: {
   agent: Pick<GetAgentResponse, 'name'>;
   microphone: ReactNode;
+  context?: ReactNode;
   audioError: string;
   audioBusy: boolean;
   conversation: ComposerState;
@@ -80,6 +82,7 @@ export function ConversationFooter({
         {status && !errorMessage ? (
           <ConversationStatus status={status} className="h-7 mx-3" />
         ) : null}
+        {context ? <div className="pointer-events-auto pb-2">{context}</div> : null}
         <div className="pointer-events-auto">
           <Composer
             agentName={agent.name}

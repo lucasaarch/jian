@@ -104,13 +104,6 @@ export function useWorkspaceShell(active: boolean) {
     setComposerFocus((current) => current + 1);
     go(target);
   };
-  const switchChatGateway = (gatewayId: string, agentId: string, draft: string) => {
-    const target = { kind: 'agent', gatewayId, agentId } as const;
-    carriedFromNewChat.current = undefined;
-    if (draft) setExample({ place: target, prompt: draft });
-    setComposerFocus((current) => current + 1);
-    go(target);
-  };
   const localAgents = gateways.find(({ connection }) => connection.kind === 'local');
   const activeAgent =
     selected ??
@@ -167,7 +160,6 @@ export function useWorkspaceShell(active: boolean) {
     initialDraft:
       selected && conversationId === null && example?.place === place ? example.prompt : undefined,
     startPluginExample,
-    switchChatGateway,
     localAgents: localAgents?.agents ?? [],
     localAgentsPending: localAgents?.pending ?? false,
     openAgent,

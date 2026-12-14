@@ -12,7 +12,7 @@ import { useWorkspaceStore } from '../../stores/workspaceStore';
 import { useShell } from '../shell/shellContext';
 import { ToolbarItem } from '../shell/slots';
 import { Veil } from '../ui/Veil';
-import { ChatContextBar, type ChatGateway } from './ChatContextBar';
+import { ChatContextBar } from './ChatContextBar';
 import { ConversationBody } from './ConversationBody';
 import { ConversationFooter } from './ConversationFooter';
 import { DropZone } from './DropZone';
@@ -25,8 +25,7 @@ export function AgentPage({
   conversationId,
   composerFocus,
   initialDraft,
-  gateways = [],
-  onGateway,
+  gateway,
   onOpenConversation,
 }: {
   gatewayId: string;
@@ -34,8 +33,7 @@ export function AgentPage({
   conversationId: string | null;
   composerFocus: number;
   initialDraft?: string;
-  gateways?: readonly ChatGateway[];
-  onGateway?: (gatewayId: string, agentId: string, draft: string) => void;
+  gateway?: { name: string; local: boolean };
   onOpenConversation: (conversationId: string | null, fromNewChat?: boolean) => void;
 }) {
   const conversation = useAgentConversation(
@@ -89,28 +87,6 @@ export function AgentPage({
       disabled={conversation.working || activeHere || note.busy}
       onDrop={conversation.attach}
     >
-      {onGateway ? (
-        <ToolbarItem placement="start">
-          <ChatContextBar
-            gatewayId={gatewayId}
-            gateways={gateways}
-            saved={conversationId !== null}
-            disabled={conversation.working || activeHere || note.busy}
-            project={conversation.project}
-            onProject={conversation.chooseProject}
-            gatewayLocked={Boolean(conversation.files.length)}
-            onGateway={(gateway, agent) => onGateway(gateway, agent, conversation.draft)}
-            onPickFolder={
-              gateways.some((gateway) => gateway.id === gatewayId && gateway.local) &&
-              window.jian?.pickProjectFolder
-                ? () => window.jian.pickProjectFolder()
-                : undefined
-            }
-            repositories={repositories}
-            onRepositoryOpen={setRepositoriesOpen}
-          />
-        </ToolbarItem>
-      ) : null}
       <ToolbarItem placement="end">
         <div className="order-first flex shrink-0 items-center">
           <LiveVoiceControl
@@ -169,6 +145,24 @@ export function AgentPage({
       ) : null}
       {historyError && !history.data ? null : (
         <ConversationFooter
+          context={
+            gateway ? (
+              <ChatContextBar
+                gateway={gateway}
+                saved={conversationId !== null}
+                disabled={conversation.working || activeHere || note.busy}
+                project={conversation.project}
+                onProject={conversation.chooseProject}
+                onPickFolder={
+                  gateway.local && window.jian?.pickProjectFolder
+                    ? () => window.jian.pickProjectFolder()
+                    : undefined
+                }
+                repositories={repositories}
+                onRepositoryOpen={setRepositoriesOpen}
+              />
+            ) : undefined
+          }
           microphone={
             <VoiceNoteControl note={note} disabled={Boolean(live.call) || conversation.working} />
           }
