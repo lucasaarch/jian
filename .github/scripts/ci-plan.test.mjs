@@ -20,6 +20,7 @@ test('workflow changes exercise every active check', () => {
     assert.deepEqual(selected([path]), expected);
   }
   assert.deepEqual(selected(['.github/scripts/issue-run.mjs']), ['triage']);
+  assert.deepEqual(selected(['.github/workflows/translate-pr-signal.yml']), ['triage']);
 });
 
 test('legacy-only changes do not launch product jobs', () => {

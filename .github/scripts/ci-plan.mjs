@@ -18,7 +18,7 @@ export function plan(paths, full = false) {
     )
       enable(...areas);
     else if (
-      /^\.github\/(?:scripts\/(?:issue|translate)-|workflows\/(?:issue-triage|translate)\.yml|issue-triage\.md)/.test(
+      /^\.github\/(?:scripts\/(?:issue|translate)-|workflows\/(?:issue-triage|translate(?:-pr-signal)?)\.yml|issue-triage\.md)/.test(
         path,
       )
     )

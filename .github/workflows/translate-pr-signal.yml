@@ -1,0 +1,18 @@
+# This PR workflow only signals that public metadata may need translation.
+# It never checks out the PR, sends artifacts, or receives write access or secrets.
+name: Translate PR Signal
+on:
+  pull_request:
+    branches: [main]
+    types: [opened, edited]
+
+permissions: {}
+
+jobs:
+  signal:
+    if: github.event.pull_request.user.type == 'User' && github.event.sender.type == 'User' && (github.event.action == 'opened' || github.event.changes.title || github.event.changes.body)
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Signal metadata update
+        run: ':'
