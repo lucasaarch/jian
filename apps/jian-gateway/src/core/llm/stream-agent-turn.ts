@@ -3,6 +3,7 @@ import type { ChatProviderKind as ProviderKind } from '../providers/provider.js'
 import type { AgentRuntime } from '../runtime/agent-runtime.js';
 import type { RuntimeToolName } from '../runtime/runtime-tools.js';
 import type { GatewayDefaults } from '../settings/gateway-defaults.js';
+import type { ChatProject } from './chat-project.js';
 import { ArchivedAgentError, agentBehavior } from './complete-agent-chat.js';
 import { type CompleteChat, InvalidChatRequestError } from './complete-chat.js';
 import type { LlmConversationRepository, StartedLlmTurn } from './conversation-ports.js';
@@ -21,6 +22,7 @@ export interface StreamAgentTurnCommand extends TurnModelOptions {
   tenantId: string;
   agentId: string;
   conversationId?: string;
+  project?: ChatProject;
   requestId?: string;
   provider: ProviderKind;
   accountId?: string;
@@ -74,6 +76,18 @@ export class StreamAgentTurn {
     const agent = await this.readAgents.find(request.tenantId, request.agentId);
     if (agent.archived) throw new ArchivedAgentError();
     const command = await this.selectModel(request);
+    if (command.project && command.conversationId)
+      throw new InvalidChatRequestError('Choose a project when starting a new chat.');
+    const project =
+      command.project?.kind === 'folder'
+        ? {
+            kind: 'folder' as const,
+            path: await this.agentRuntime.verifyProjectFolder(
+              command.tenantId,
+              command.project.path,
+            ),
+          }
+        : command.project;
     const behavior = agentBehavior(agent);
     if (command.tools?.length && command.runtimeTools?.length) {
       throw new InvalidChatRequestError(
@@ -96,6 +110,7 @@ export class StreamAgentTurn {
     }
     const started = await this.conversationRepository.startTurn({
       ...command,
+      project,
       modelId: validated.modelId,
       request: command.requestId
         ? {
@@ -112,6 +127,7 @@ export class StreamAgentTurn {
               command.reasoningEffort,
               ultraEffort,
               command.fast,
+              ...(command.project ? [command.project] : []),
             ]),
           }
         : undefined,
@@ -218,6 +234,7 @@ export class StreamAgentTurn {
           agentId: command.agentId,
           conversationId: started.conversationId,
           runId: started.runId,
+          project: started.project,
         },
       );
       command.abortSignal?.throwIfAborted();

@@ -50,12 +50,20 @@ export function pathParts(path: string) {
 }
 
 export class CodingPaths {
-  constructor(private readonly configuredRoot: string) {}
+  constructor(
+    private readonly configuredRoot: string,
+    private readonly mustExist = false,
+  ) {}
 
   async root() {
     const root = resolve(this.configuredRoot);
-    await mkdir(root, { recursive: true, mode: 0o700 });
-    return realpath(root);
+    if (!this.mustExist) {
+      await mkdir(root, { recursive: true, mode: 0o700 });
+      return realpath(root);
+    }
+    if ((await realpath(root)) !== root || !(await lstat(root)).isDirectory())
+      throw new Error('The selected project directory is no longer available.');
+    return root;
   }
 
   async resolve(path = '.', kind: 'file' | 'directory', allowMissing = false) {

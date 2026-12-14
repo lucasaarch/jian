@@ -2,11 +2,13 @@ import { homedir } from 'node:os';
 import { resolve } from 'node:path';
 import { createMCPClient, type MCPClient } from '@ai-sdk/mcp';
 import { Experimental_StdioMCPTransport } from '@ai-sdk/mcp/mcp-stdio';
+import { z } from 'zod';
 import type {
   HttpMcpConnection,
   McpConnection,
   StdioMcpConnection,
 } from '../../core/imports/local-imports.js';
+import { repositoryName } from '../../core/llm/chat-project.js';
 import { type OfficialPluginId, officialPlugins } from '../../core/plugins/official-plugins.js';
 import type { Logger } from '../../core/ports/index.js';
 import type {
@@ -115,6 +117,60 @@ export class McpCatalog implements RuntimeToolCatalog {
     );
     if (!scope.length) return undefined;
     return this.openScope(tenantId, scope, signal);
+  }
+
+  async githubRepositories(tenantId: string, page: number) {
+    const accounts = (await this.connections.listConnections(tenantId)).filter(
+      (connection): connection is HttpMcpConnection & { bearerToken: string } =>
+        'url' in connection &&
+        connection.officialPlugin === 'github' &&
+        connection.url === officialPlugins[0].endpoint &&
+        Boolean(connection.bearerToken),
+    );
+    const schema = z.array(z.object({ full_name: repositoryName, private: z.boolean() }));
+    const listed = await Promise.allSettled(
+      accounts.map(async ({ bearerToken }) => {
+        const url = new URL('https://api.github.com/user/repos');
+        url.search = new URLSearchParams({
+          page: String(page),
+          per_page: '100',
+          sort: 'full_name',
+          affiliation: 'owner,collaborator,organization_member',
+        }).toString();
+        const response = await boundedFetch(url, {
+          redirect: 'error',
+          signal: deadline(CONNECT_MS),
+          headers: {
+            authorization: `Bearer ${bearerToken}`,
+            accept: 'application/vnd.github+json',
+            'user-agent': 'Jian',
+          },
+        });
+        if (!response.ok) throw new Error('GitHub rejected the repository request.');
+        const repositories = schema.parse(await response.json());
+        return {
+          hasMore: response.headers.get('link')?.includes('rel="next"') ?? false,
+          repositories: repositories.map(({ full_name, private: isPrivate }) => ({
+            name: full_name,
+            private: isPrivate,
+          })),
+        };
+      }),
+    );
+    const successful = listed.flatMap((result) =>
+      result.status === 'fulfilled' ? [result.value] : [],
+    );
+    const unique = new Map(
+      successful.flatMap(({ repositories }) =>
+        repositories.map((item) => [item.name.toLowerCase(), item] as const),
+      ),
+    );
+    return {
+      connected: accounts.length > 0,
+      incomplete: successful.length !== accounts.length,
+      hasMore: successful.some(({ hasMore }) => hasMore),
+      repositories: [...unique.values()].sort((a, b) => a.name.localeCompare(b.name)),
+    };
   }
 
   async listOfficialTools(

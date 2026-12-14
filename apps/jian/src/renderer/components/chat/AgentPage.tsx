@@ -5,12 +5,14 @@ import { GatewayHttpError, LocalGatewayUnavailableError } from '../../api/errors
 import { useAgentConversation } from '../../hooks/chat/useAgentConversation';
 import { useHeight } from '../../hooks/chat/useHeight';
 import { useLiveVoice } from '../../hooks/chat/useLiveVoice';
+import { useProjectRepositories } from '../../hooks/chat/useProjectRepositories';
 import { useStickToEnd } from '../../hooks/chat/useStickToEnd';
 import { useVoiceNote } from '../../hooks/chat/useVoiceNote';
 import { useWorkspaceStore } from '../../stores/workspaceStore';
 import { useShell } from '../shell/shellContext';
 import { ToolbarItem } from '../shell/slots';
 import { Veil } from '../ui/Veil';
+import { ChatContextBar, type ChatGateway } from './ChatContextBar';
 import { ConversationBody } from './ConversationBody';
 import { ConversationFooter } from './ConversationFooter';
 import { DropZone } from './DropZone';
@@ -23,6 +25,8 @@ export function AgentPage({
   conversationId,
   composerFocus,
   initialDraft,
+  gateways = [],
+  onGateway,
   onOpenConversation,
 }: {
   gatewayId: string;
@@ -30,6 +34,8 @@ export function AgentPage({
   conversationId: string | null;
   composerFocus: number;
   initialDraft?: string;
+  gateways?: readonly ChatGateway[];
+  onGateway?: (gatewayId: string, agentId: string, draft: string) => void;
   onOpenConversation: (conversationId: string | null, fromNewChat?: boolean) => void;
 }) {
   const conversation = useAgentConversation(
@@ -40,6 +46,8 @@ export function AgentPage({
     onOpenConversation,
     initialDraft,
   );
+  const [repositoriesOpen, setRepositoriesOpen] = useState(false);
+  const repositories = useProjectRepositories(gatewayId, repositoriesOpen);
   const scope = JSON.stringify([gatewayId, agent.id, conversationId]);
   const present = useIsPresent();
   const live = useLiveVoice();
@@ -81,6 +89,28 @@ export function AgentPage({
       disabled={conversation.working || activeHere || note.busy}
       onDrop={conversation.attach}
     >
+      {onGateway ? (
+        <ToolbarItem placement="start">
+          <ChatContextBar
+            gatewayId={gatewayId}
+            gateways={gateways}
+            saved={conversationId !== null}
+            disabled={conversation.working || activeHere || note.busy}
+            project={conversation.project}
+            onProject={conversation.chooseProject}
+            gatewayLocked={Boolean(conversation.files.length)}
+            onGateway={(gateway, agent) => onGateway(gateway, agent, conversation.draft)}
+            onPickFolder={
+              gateways.some((gateway) => gateway.id === gatewayId && gateway.local) &&
+              window.jian?.pickProjectFolder
+                ? () => window.jian.pickProjectFolder()
+                : undefined
+            }
+            repositories={repositories}
+            onRepositoryOpen={setRepositoriesOpen}
+          />
+        </ToolbarItem>
+      ) : null}
       <ToolbarItem placement="end">
         <div className="order-first flex shrink-0 items-center">
           <LiveVoiceControl
@@ -90,6 +120,7 @@ export function AgentPage({
             blocked={Boolean(live.call) && !callingAgent}
             disabled={
               !model ||
+              (conversationId === null && Boolean(conversation.project)) ||
               conversation.archived ||
               loading ||
               Boolean(historyError && !history.data) ||

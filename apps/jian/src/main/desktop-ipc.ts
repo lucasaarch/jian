@@ -1,5 +1,5 @@
 import { mkdir } from 'node:fs/promises';
-import { app, type BrowserWindow, type IpcMainInvokeEvent, ipcMain, shell } from 'electron';
+import { app, type BrowserWindow, dialog, type IpcMainInvokeEvent, ipcMain, shell } from 'electron';
 import { type GatewayConnection, type GatewayState, LOCAL_GATEWAY_ID } from '../shared/desktop';
 import { gatewayCacheGroups } from '../shared/gateway-cache';
 import { ConversationNotices, isConversationNotice } from './conversation-notices';
@@ -92,6 +92,15 @@ export function registerDesktopIpc({
     ) {
       return cache.removeGroups(id, groups).catch(() => {});
     }
+  });
+  ipcMain.handle('desktop:pick-project-folder', async (event) => {
+    const window = getWindow();
+    if (!window || !isMainFrame(event)) return null;
+    const result = await dialog.showOpenDialog(window, {
+      title: 'Choose a project folder',
+      properties: ['openDirectory'],
+    });
+    return result.canceled ? null : (result.filePaths[0] ?? null);
   });
   ipcMain.handle('desktop:open-link', async (event, href: unknown) => {
     if (!isMainFrame(event) || typeof href !== 'string' || href.length > 4096) return;

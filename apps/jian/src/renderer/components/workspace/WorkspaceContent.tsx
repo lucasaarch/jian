@@ -158,6 +158,14 @@ export function WorkspaceContent({
               composerFocus={composerFocus}
               initialDraft={model.initialDraft}
               onOpenConversation={openConversation}
+              gateways={model.agentList.gateways.map(({ connection, status, agents }) => ({
+                id: connection.id,
+                name: connection.name,
+                local: connection.kind === 'local',
+                available: status === 'connected',
+                agents,
+              }))}
+              onGateway={model.switchChatGateway}
             />
           ) : !agentsPending ? (
             <div className="grid min-w-0 flex-1 grid-cols-1 place-items-center overflow-y-auto p-6">

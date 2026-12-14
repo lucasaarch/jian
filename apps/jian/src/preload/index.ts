@@ -41,6 +41,7 @@ const bridge: DesktopBridge = {
       ipcRenderer.removeListener('gateways:changed', onChange);
     };
   },
+  pickProjectFolder: () => ipcRenderer.invoke('desktop:pick-project-folder'),
   openLink: (url) => ipcRenderer.invoke('desktop:open-link', url),
   onTrackpadScrollPhase: (listener) => {
     const onPhase = (_event: Electron.IpcRendererEvent, phase: TrackpadScrollPhase) =>

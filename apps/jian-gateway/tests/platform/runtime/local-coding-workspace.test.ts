@@ -225,3 +225,22 @@ it('runs scripts and keeps background output and cancellation private to the ori
     status: 'finished',
   });
 });
+
+it('uses the selected folder only for its chat and does not recreate a removed folder', async () => {
+  const folder = await mkdtemp(join(root, 'selected-'));
+  const other = join(root, 'scratch');
+  const coding = new LocalCodingWorkspace(other, false, true);
+  try {
+    const selected = await coding.verifyProjectFolder(folder);
+    await writeFile(join(selected, 'example.txt'), 'Selected content');
+    const chat = coding.forConversation('selected-chat', selected);
+    const scratch = coding.forConversation('scratch-chat');
+    expect(await chat?.list_directory({})).toMatchObject({ entries: [{ name: 'example.txt' }] });
+    expect(await scratch.list_directory({})).toMatchObject({ entries: [] });
+    await rm(selected, { recursive: true });
+    await expect(chat?.list_directory({})).rejects.toThrow();
+    await expect(coding.verifyProjectFolder(selected)).rejects.toThrow();
+  } finally {
+    await coding.close();
+  }
+});

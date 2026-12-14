@@ -1,8 +1,11 @@
+import type { ChatProject } from '../llm/chat-project.js';
+
 export interface MediaTurnScope {
   tenantId: string;
   agentId: string;
   conversationId: string;
   runId: string;
+  project?: ChatProject;
 }
 
 export interface GeneratedMedia<Mime extends string> {

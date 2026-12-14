@@ -1,5 +1,5 @@
-import { readdir } from 'node:fs/promises';
-import { dirname } from 'node:path';
+import { readdir, realpath, stat } from 'node:fs/promises';
+import { dirname, isAbsolute, parse } from 'node:path';
 import type { CodingInput, CodingWorkspace } from '../../../core/runtime/coding-tools.js';
 import { CodingProcesses, runCommand } from './commands.js';
 import { CodingPaths, openText, pathParts, privateName, searchExclusions } from './paths.js';
@@ -14,15 +14,45 @@ export class LocalCodingWorkspace implements CodingWorkspace {
   private readonly jobs: CodingProcesses;
   private pendingEdit: Promise<unknown> = Promise.resolve();
 
-  constructor(root: string, shell: boolean) {
-    this.paths = new CodingPaths(root);
+  constructor(
+    root: string,
+    shell: boolean,
+    private readonly allowProjectFolders = false,
+    jobs?: CodingProcesses,
+    private readonly serializeEdit?: <T>(
+      operation: () => Promise<T>,
+      signal?: AbortSignal,
+    ) => Promise<T>,
+  ) {
+    this.paths = new CodingPaths(root, Boolean(jobs));
     this.text = new TextEdits(this.paths);
-    this.jobs = new CodingProcesses();
+    this.jobs = jobs ?? new CodingProcesses();
     this.shellEnabled = shell;
   }
   private readonly shellEnabled: boolean;
 
-  forConversation(scope: string): CodingWorkspace {
+  async verifyProjectFolder(folder: string): Promise<string> {
+    if (!this.allowProjectFolders || !isAbsolute(folder))
+      throw new Error('Folder selection is unavailable.');
+    const root = await realpath(folder);
+    if (parse(root).root === root || !(await stat(root)).isDirectory())
+      throw new Error('Select a project directory.');
+    return root;
+  }
+
+  forConversation(scope: string): CodingWorkspace;
+  forConversation(scope: string, folder: string | undefined): CodingWorkspace | undefined;
+  forConversation(scope: string, folder?: string): CodingWorkspace | undefined {
+    if (folder) {
+      if (!this.allowProjectFolders) return undefined;
+      return new LocalCodingWorkspace(
+        folder,
+        this.shellEnabled,
+        false,
+        this.jobs,
+        this.withEdit.bind(this),
+      ).forConversation(scope);
+    }
     return {
       coding_workspace: this.coding_workspace.bind(this),
       list_directory: this.list_directory.bind(this),
@@ -226,6 +256,7 @@ export class LocalCodingWorkspace implements CodingWorkspace {
   }
 
   private withEdit<T>(operation: () => Promise<T>, signal?: AbortSignal) {
+    if (this.serializeEdit) return this.serializeEdit(operation, signal);
     // Serialize writes on this host so that competing turns cannot interleave batches.
     const task = this.pendingEdit.then(() => {
       signal?.throwIfAborted();

@@ -562,7 +562,12 @@ export const modelDefaults = pgTable(
 
 /** Repositories belong to one profile; a chat can reference only that profile's project. */
 /** Absent on nearly every session: a chat with one repository or none needs nothing here. */
-export type SessionWorkspace = { projectIds?: string[]; folders?: string[]; cloneInto?: string };
+export type SessionWorkspace = {
+  projectIds?: string[];
+  folders?: string[];
+  cloneInto?: string;
+  chatProject?: import('../../core/llm/chat-project.js').ChatProject;
+};
 
 export const projects = pgTable(
   'projects',

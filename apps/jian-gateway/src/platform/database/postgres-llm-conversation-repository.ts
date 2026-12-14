@@ -149,6 +149,7 @@ export class PostgresLlmConversationRepository
       if (existing && input.conversationId && existing.sessionId !== input.conversationId)
         throw new LlmRunResumeConflictError();
       let sessionId = existing?.sessionId ?? input.conversationId;
+      let project = input.project;
       let previousProgress: RuntimeProgress | undefined;
       let checkpoint: ContextCheckpoint | undefined;
       let checkpointSeq = 0;
@@ -157,6 +158,7 @@ export class PostgresLlmConversationRepository
           .select({
             id: sessions.id,
             archivedAt: sessions.archivedAt,
+            workspace: sessions.workspace,
             summary: sessions.summary,
             throughMessageId: sessions.summarizedThroughId,
           })
@@ -172,6 +174,7 @@ export class PostgresLlmConversationRepository
           .limit(1)
           .for('update');
         if (!session) return null;
+        project = session.workspace?.chatProject;
         if (session.archivedAt) throw new LlmConversationArchivedError();
         const saved = readCheckpoint(session.summary, session.throughMessageId);
         if (saved) {
@@ -247,6 +250,7 @@ export class PostgresLlmConversationRepository
           profileId: input.agentId,
           title: NEW_THREAD_TITLE,
           channel: 'llm',
+          workspace: project ? { chatProject: project } : undefined,
         });
       }
 
@@ -364,6 +368,7 @@ export class PostgresLlmConversationRepository
       return {
         conversationId: sessionId,
         newConversation: !existing && !input.conversationId,
+        project,
         runId,
         attemptId,
         previousProgress,
@@ -545,6 +550,7 @@ export class PostgresLlmConversationRepository
           title: sessions.title,
           createdAt: sessions.createdAt,
           lastCompletedAt: lastCompleted.at,
+          workspace: sessions.workspace,
           status: sql<LlmConversationSummary['status']>`coalesce((
           select case
             when r.status = 'running' and r.lease_until >= ${Date.now()} then 'running'
@@ -570,8 +576,9 @@ export class PostgresLlmConversationRepository
         .orderBy(desc(sql`greatest(${sessions.createdAt}, ${lastCompleted.at})`), desc(sessions.id))
         .limit(100)
         .then((rows) =>
-          rows.map((row) => ({
+          rows.map(({ workspace, ...row }) => ({
             ...row,
+            project: workspace?.chatProject,
             archived,
             createdAt: row.createdAt.toISOString(),
             lastCompletedAt: row.lastCompletedAt?.toISOString(),

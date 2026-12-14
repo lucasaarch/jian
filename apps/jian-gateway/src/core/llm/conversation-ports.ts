@@ -1,4 +1,5 @@
 import type { RuntimeProgress } from '../runtime/run-progress.js';
+import type { ChatProject } from './chat-project.js';
 import type { ChatMessage, ChatUsage, ModelSelection } from './ports.js';
 
 export const NEW_THREAD_TITLE = 'New thread';
@@ -21,6 +22,7 @@ export interface LlmConversationSummary {
   createdAt: string;
   lastCompletedAt?: string;
   archived: boolean;
+  project?: ChatProject;
   status: 'idle' | 'running' | 'done' | 'pending';
 }
 
@@ -53,6 +55,7 @@ export interface CheckpointSource {
 export interface StartedLlmTurn {
   conversationId: string;
   newConversation?: boolean;
+  project?: ChatProject;
   runId: string;
   attemptId: string;
   previousProgress?: RuntimeProgress;
@@ -82,6 +85,7 @@ export interface LlmConversationRepository {
     tenantId: string;
     agentId: string;
     conversationId?: string;
+    project?: ChatProject;
     messages: ChatMessage[];
     provider: string;
     accountId?: string;

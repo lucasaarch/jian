@@ -1,3 +1,4 @@
+import type { StreamConversationData } from '@jian/protocol';
 import { skipToken, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useReducedMotion } from 'motion/react';
 import { useEffect, useMemo, useRef, useState } from 'react';
@@ -56,6 +57,20 @@ export function useAgentConversation(
     conversations?.some(({ id, archived }) => id === conversationId && archived) ?? false;
   const status = conversations?.find(({ id }) => id === conversationId)?.status;
   const active = useIsTurnActive(gatewayId, agentId, conversationId);
+  type Project = StreamConversationData['body']['project'];
+  const [draftProject, setDraftProject] = useState<{ focus: number; project: Project }>();
+  const [sentProject, setSentProject] = useState<{ id: string; project: Project }>();
+  const thread = conversations?.find(({ id }) => id === conversationId);
+  const project =
+    conversationId === null
+      ? draftProject?.focus === composerFocus
+        ? draftProject.project
+        : undefined
+      : thread
+        ? thread.project
+        : sentProject?.id === conversationId
+          ? sentProject.project
+          : undefined;
   const { send, cancel, isMounted } = useConversationTurn();
   const [draft, setDraft] = useState(initialDraft);
   const [files, setFiles] = useState<DraftAttachment[]>([]);
@@ -205,6 +220,7 @@ export function useAgentConversation(
             accountId: model.accountId,
             modelId: model.modelId,
             conversationId: conversationId ?? undefined,
+            ...(conversationId === null && project ? { project } : {}),
             reasoningEffort,
             fast: model.fast ? fast : undefined,
             messages: [{ role: 'user', content }],
@@ -246,6 +262,7 @@ export function useAgentConversation(
       setNotice(undefined);
       if (id && !conversationId && isMounted()) {
         setHandoffId(id);
+        setSentProject({ id, project });
         onOpenConversation(id, true);
       } else {
         setLive(null);
@@ -270,6 +287,8 @@ export function useAgentConversation(
       : '';
 
   return {
+    project,
+    chooseProject: (value: Project) => setDraftProject({ focus: composerFocus, project: value }),
     history,
     messages: live
       ? [
