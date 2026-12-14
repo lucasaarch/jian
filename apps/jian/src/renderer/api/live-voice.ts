@@ -1,5 +1,11 @@
-import { endLiveVoice, type StartLiveVoiceData, sendLiveVoiceAudio } from '@jian/protocol';
-import { ensureSuccess, gatewayBaseUrl, gatewayClient, gatewayRequest } from './client';
+import {
+  endLiveVoice,
+  type SendLiveVoiceMessageData,
+  type StartLiveVoiceData,
+  sendLiveVoiceAudio,
+  sendLiveVoiceMessage,
+} from '@jian/protocol';
+import { ensureSuccess, gatewayBaseUrl, gatewayClient, gatewayRequest, readJson } from './client';
 import { readSseFrames } from './sse';
 
 export type LiveVoiceStart = StartLiveVoiceData['body'];
@@ -51,4 +57,15 @@ export async function endLiveSession(gatewayId: string, sessionId: string) {
   const result = await endLiveVoice({ ...gatewayRequest(gatewayId), path: { sessionId } });
   ensureSuccess(result);
   return result.data?.conversationId;
+}
+
+export function sendLiveMessage(
+  gatewayId: string,
+  sessionId: string,
+  body: SendLiveVoiceMessageData['body'],
+  signal: AbortSignal,
+) {
+  return readJson(
+    sendLiveVoiceMessage({ ...gatewayRequest(gatewayId, signal), path: { sessionId }, body }),
+  );
 }

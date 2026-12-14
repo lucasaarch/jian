@@ -1,5 +1,6 @@
 import { afterEach, expect, it, vi } from 'vitest';
 import type { ChatMessage, LlmEvent } from '../../../src/core/llm/ports.js';
+import { memoryTools } from '../../../src/core/memories/memory-tools.js';
 import { claudeCatalog, claudeResponse, modelGatewayFixture } from './provider-fixture.js';
 
 afterEach(() => vi.unstubAllGlobals());
@@ -388,6 +389,34 @@ it('replays OpenAI hosted tool search and gateway call results without stored re
       { type: 'function_call_output', call_id: 'call_find' },
     ],
   });
+});
+
+it('streams with memory tools without a property-name compatibility warning', async () => {
+  const warnings = vi.fn();
+  vi.stubGlobal('AI_SDK_LOG_WARNINGS', warnings);
+  vi.stubGlobal('fetch', async (url: string) =>
+    String(url).includes('models.dev') ? Response.json({}) : openAiSearchResponse(false),
+  );
+
+  const gateway = modelGatewayFixture('openai', 'api');
+  const events = await collect(
+    gateway.stream({
+      tenantId: 'demo',
+      provider: 'openai',
+      modelId: 'gpt-6-luna',
+      messages: [user],
+      tools: memoryTools,
+    }),
+  );
+
+  expect(events).toContainEqual({ type: 'finish', reason: 'stop' });
+  expect(warnings).not.toHaveBeenCalledWith(
+    expect.objectContaining({
+      warnings: expect.arrayContaining([
+        expect.objectContaining({ feature: 'JSON Schema propertyNames' }),
+      ]),
+    }),
+  );
 });
 
 it('keeps hosted tool search off for ChatGPT subscriptions and older public models', async () => {

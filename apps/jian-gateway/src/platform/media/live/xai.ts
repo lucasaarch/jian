@@ -1,5 +1,8 @@
+import { InvalidChatRequestError } from '../../../core/llm/complete-chat.js';
+import { liveMessageText } from '../../../core/media/live-call-history.js';
 import type { LiveVoiceInput } from '../../../core/media/live-conversation.js';
 import {
+  analysisContext,
   functionDescription,
   functionName,
   functionParameters,
@@ -12,6 +15,21 @@ import {
 
 export function xaiWire(credential: string, input: LiveVoiceInput): LiveWire {
   const pending = new Map<string, Message>();
+  const queued: Array<() => void> = [];
+  let opened = false;
+  let responding = false;
+  function nextResponse(action: () => void) {
+    if (responding) queued.push(action);
+    else {
+      responding = true;
+      action();
+    }
+  }
+  function drain() {
+    responding = false;
+    const next = queued.shift();
+    if (next && !input.signal.aborted) nextResponse(next);
+  }
   const locale = input.language;
   const hint =
     locale?.startsWith('pt-') || locale?.startsWith('es-')
@@ -50,8 +68,35 @@ export function xaiWire(credential: string, input: LiveVoiceInput): LiveWire {
       },
     },
     audio: (audio) => ({ type: 'input_audio_buffer.append', audio }),
+    prepareMessage(content, send) {
+      if (typeof content !== 'string' && content.some((part) => part.type !== 'text')) return;
+      if (queued.length)
+        throw new InvalidChatRequestError('The voice session already has a message waiting.');
+      return () =>
+        nextResponse(() => {
+          send({
+            type: 'conversation.item.create',
+            item: {
+              type: 'message',
+              role: 'user',
+              content: [{ type: 'input_text', text: liveMessageText(content) }],
+            },
+          });
+          send({ type: 'response.create' });
+        });
+    },
+    speakResult(text, send) {
+      nextResponse(() =>
+        send({ type: 'response.create', response: { instructions: analysisContext(text) } }),
+      );
+    },
     async receive(event, send, ready) {
-      if (event.type === 'session.updated') ready();
+      if (event.type === 'session.updated' && !opened) {
+        opened = true;
+        responding = true;
+        ready();
+      }
+      if (event.type === 'response.created') responding = true;
       if (event.type === 'response.output_audio.delta' && typeof event.delta === 'string')
         input.emit({ type: 'audio', data: event.delta });
       if (event.type === 'input_audio_buffer.speech_started') input.emit({ type: 'interrupt' });
@@ -82,7 +127,10 @@ export function xaiWire(credential: string, input: LiveVoiceInput): LiveWire {
       }
       const calls = [...pending.values()];
       pending.clear();
-      if (response.status === 'cancelled' || response.status === 'failed') return;
+      if (response.status === 'cancelled' || response.status === 'failed') {
+        drain();
+        return;
+      }
       for (const item of calls) {
         let task: unknown;
         try {
@@ -101,7 +149,10 @@ export function xaiWire(credential: string, input: LiveVoiceInput): LiveWire {
           },
         });
       }
-      if (calls.length) send({ type: 'response.create' });
+      if (calls.length) {
+        responding = true;
+        send({ type: 'response.create' });
+      } else drain();
     },
   };
 }

@@ -26,7 +26,8 @@ const relation = readArgs.extend({ linkedKey: memoryKey });
 const searchInput = z.strictObject({ query });
 const callInput = z.strictObject({
   id: z.string().max(160),
-  arguments: z.record(z.string(), z.unknown()),
+  // JSON object keys are already strings, and each memory action validates its own arguments.
+  arguments: z.looseObject({}),
 });
 
 export const memoryProgramTool: LlmToolSpec = {

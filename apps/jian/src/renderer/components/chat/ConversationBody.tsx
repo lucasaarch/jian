@@ -98,7 +98,7 @@ export function ConversationBody({
                 </div>
               );
             }
-            const { id, role, text, files, writing, streaming } = row;
+            const { id, role, text, files, writing, streaming, liveDelegated } = row;
             return (
               <div
                 key={id}
@@ -124,6 +124,9 @@ export function ConversationBody({
                   ) : (
                     <p>{text}</p>
                   )
+                ) : null}
+                {liveDelegated ? (
+                  <p className="mt-1 text-xs text-muted">Sent to the chat model for analysis</p>
                 ) : null}
               </div>
             );

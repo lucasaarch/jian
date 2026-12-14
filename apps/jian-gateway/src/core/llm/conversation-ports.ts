@@ -39,6 +39,7 @@ export interface LlmConversationMessage {
   content: ChatMessage['content'];
   createdAt: string;
   liveCall?: LiveCallRecap;
+  liveDelegated?: boolean;
 }
 
 export interface ContextCheckpoint {

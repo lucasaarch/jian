@@ -30,6 +30,8 @@ const sessionId = 'call-fixture';
 const recordedConversation = 'recorded-thread';
 const replyText = 'Voice note received.';
 let submittedNote: unknown;
+let submittedLiveMessage: { id: string; content: unknown } | undefined;
+let finishLiveWork: (() => void) | undefined;
 let callTrack: MediaStreamTrack | undefined;
 let uploadedAudio = 0;
 let connectCall: (() => void) | undefined;
@@ -82,6 +84,8 @@ export default meta;
 export const ToolbarCallAndVoiceNote: StoryObj<typeof meta> = {
   beforeEach: () => {
     submittedNote = undefined;
+    submittedLiveMessage = undefined;
+    finishLiveWork = undefined;
     callTrack = undefined;
     uploadedAudio = 0;
     connectCall = undefined;
@@ -206,6 +210,8 @@ export const ToolbarCallAndVoiceNote: StoryObj<typeof meta> = {
               start(controller) {
                 callEvents = controller;
                 connectCall = () => controller.enqueue(frame({ type: 'ready', sessionId }));
+                finishLiveWork = () =>
+                  controller.enqueue(frame({ type: 'working', active: false }));
               },
             }),
             { headers: { 'content-type': 'text/event-stream' } },
@@ -221,6 +227,12 @@ export const ToolbarCallAndVoiceNote: StoryObj<typeof meta> = {
             callEvents?.enqueue(frame({ type: 'working', active: true }));
           }
           return new Response(null, { status: 204 });
+        case `${voicePath}/${sessionId}/message`:
+          submittedLiveMessage = await request.json();
+          return Response.json(
+            { conversationId: recordedConversation, delegated: true },
+            { status: 202 },
+          );
         case `${voicePath}/${sessionId}`:
           callEvents?.close();
           callEvents = undefined;
@@ -243,6 +255,9 @@ export const ToolbarCallAndVoiceNote: StoryObj<typeof meta> = {
                   ? 'See the [meeting notes](https://example.com/notes).'
                   : `Earlier message ${index + 1}.`,
             })),
+            ...(submittedLiveMessage
+              ? [{ ...submittedLiveMessage, role: 'user', liveDelegated: true }]
+              : []),
             {
               id: 'saved-call',
               role: 'user',
@@ -353,6 +368,24 @@ export const ToolbarCallAndVoiceNote: StoryObj<typeof meta> = {
     await expect(callTrack?.enabled).toBe(true);
     await expect(layout()).toEqual(connectingLayout);
     await waitFor(() => expect(uploadedAudio).toBeGreaterThan(sentWhileMuted));
+    finishLiveWork?.();
+    const files = composer.getByLabelText('Files to attach');
+    await waitFor(() => expect(attachment).toBeEnabled());
+    await userEvent.upload(
+      files,
+      new File([new Uint8Array([137, 80, 78, 71])], 'fixture.png', { type: 'image/png' }),
+    );
+    await userEvent.type(
+      composer.getByRole('textbox', { name: 'Message Mira' }),
+      'Describe this screenshot.',
+    );
+    await userEvent.click(composer.getByRole('button', { name: 'Send message' }));
+    await expect(await screen.findByText('Sent to the chat model for analysis')).toBeVisible();
+    await expect(submittedLiveMessage?.content).toEqual([
+      { type: 'text', text: 'Describe this screenshot.' },
+      { type: 'image', filename: 'fixture.png', mediaType: 'image/png', data: 'iVBORw==' },
+    ]);
+    await expect(submittedNote).toBeUndefined();
     await userEvent.click(screen.getByRole('button', { name: 'Show live call controls' }));
     await expect(end).toHaveFocus();
 

@@ -7,6 +7,7 @@ export interface ConversationMessage {
   role: 'user' | 'assistant';
   text: string;
   files?: string[];
+  liveDelegated?: boolean;
   writing?: boolean;
   streaming?: boolean;
 }
@@ -73,7 +74,12 @@ export function historyRows(history: GetConversationResponse | undefined): Conve
       started = time;
       const body = messageBody(message.content);
       if (body.text.trim() || body.files.length) {
-        rows.push({ id: message.id, role: 'user', ...body });
+        rows.push({
+          id: message.id,
+          role: 'user',
+          ...body,
+          ...(message.liveDelegated && { liveDelegated: true }),
+        });
       }
       continue;
     }

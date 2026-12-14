@@ -334,6 +334,11 @@ export function useAgentConversation(
         : undefined,
     draft,
     setDraft,
+    clearSentDraft(sentDraft: string, sentFiles: DraftAttachment[]) {
+      setDraft((current) => (current === sentDraft ? '' : current));
+      const ids = new Set(sentFiles.map(({ id }) => id));
+      setFiles((current) => current.filter(({ id }) => !ids.has(id)));
+    },
     controls,
     keepModel: () => saveOptions({ reasoningEffort, fast }),
     files,

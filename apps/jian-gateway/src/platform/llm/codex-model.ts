@@ -8,8 +8,8 @@ import {
 import { boundedFetch } from '../http-client/bounded-fetch.js';
 
 const endpoint = 'https://chatgpt.com/backend-api/codex';
-// This catalog version advertises GPT-6.2 and its model-specific Ultra settings.
-const CATALOG_CLIENT_VERSION = '0.172.0';
+// ChatGPT sign-in requires Codex 0.177.1 or later to discover GPT-6.3 Astra.
+const CATALOG_CLIENT_VERSION = '0.177.3';
 const MAX_EVENT_CHARS = 32 * 1024 * 1024;
 
 function accountHeaders(token: string): Record<string, string> {

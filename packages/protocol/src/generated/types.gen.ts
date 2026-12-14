@@ -1502,6 +1502,7 @@ export type GetConversationResponses = {
         role: 'system' | 'user' | 'assistant' | 'tool';
         content: unknown;
         createdAt: string;
+        liveDelegated?: boolean;
         liveCall?: {
             durationMs: number;
             summary?: string | null;
@@ -3160,6 +3161,78 @@ export type SendLiveVoiceAudioResponses = {
 };
 
 export type SendLiveVoiceAudioResponse = SendLiveVoiceAudioResponses[keyof SendLiveVoiceAudioResponses];
+
+export type SendLiveVoiceMessageData = {
+    body: {
+        id: string;
+        content: string | Array<{
+            type: 'text';
+            text: string;
+        } | {
+            type: 'image';
+            mediaType: string;
+            data: string;
+            filename?: string;
+        } | {
+            type: 'file';
+            mediaType: string;
+            data: string;
+            filename?: string;
+        }>;
+    };
+    path: {
+        sessionId: string;
+    };
+    query?: never;
+    url: '/v1/media/live/{sessionId}/message';
+};
+
+export type SendLiveVoiceMessageErrors = {
+    /**
+     * Default Response
+     */
+    400: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    401: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    404: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    409: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    502: {
+        error: string;
+    };
+};
+
+export type SendLiveVoiceMessageError = SendLiveVoiceMessageErrors[keyof SendLiveVoiceMessageErrors];
+
+export type SendLiveVoiceMessageResponses = {
+    /**
+     * Default Response
+     */
+    202: {
+        conversationId: string;
+        delegated: boolean;
+    };
+};
+
+export type SendLiveVoiceMessageResponse = SendLiveVoiceMessageResponses[keyof SendLiveVoiceMessageResponses];
 
 export type EndLiveVoiceData = {
     body?: never;

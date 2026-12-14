@@ -50,6 +50,11 @@ function mediaTypeOf(file: File) {
   return file.type.split(';')[0] || (/\.pdf$/i.test(file.name) ? 'application/pdf' : '');
 }
 
+export function isLiveAttachment({ file }: DraftAttachment) {
+  const type = mediaTypeOf(file);
+  return imageTypes.includes(type) || type === 'application/pdf' || type === 'text/plain';
+}
+
 export function needsTranscription({ file }: DraftAttachment, acceptsAudio: boolean) {
   const type = mediaTypeOf(file);
   return isAudioType(type) && !(acceptsAudio && nativeAudio.has(type));

@@ -1,8 +1,9 @@
 import { randomUUID } from 'node:crypto';
-import { and, eq, sql } from 'drizzle-orm';
+import { and, eq, isNull, sql } from 'drizzle-orm';
+import { InvalidChatRequestError } from '../../core/llm/complete-chat.js';
 import type { ConversationScope } from '../../core/llm/conversation-ports.js';
 import { LlmConversationNotFoundError } from '../../core/llm/conversation-ports.js';
-import type { LiveCallHistory } from '../../core/media/live-call-history.js';
+import type { LiveCallHistory, LiveMessageContent } from '../../core/media/live-call-history.js';
 import type { JianDatabase } from './postgres-database.js';
 import { agents, messages, sessions } from './schema.js';
 
@@ -22,6 +23,67 @@ export class PostgresLiveCallHistory implements LiveCallHistory {
         .insert(sessions)
         .values({ tenantId, id, profileId: agentId, title: 'Live call', channel: 'llm' });
       return id;
+    });
+  }
+
+  async saveMessage(
+    scope: ConversationScope,
+    id: string,
+    content: LiveMessageContent,
+    delegated: boolean,
+  ) {
+    const { tenantId, agentId, conversationId } = scope;
+    const envelope = JSON.stringify({
+      version: 1,
+      message: { role: 'user', content },
+      liveDelegated: delegated,
+    });
+    return this.deps.database.db.transaction(async (tx) => {
+      const [session] = await tx
+        .select({ id: sessions.id })
+        .from(sessions)
+        .where(
+          and(
+            eq(sessions.tenantId, tenantId),
+            eq(sessions.profileId, agentId),
+            eq(sessions.id, conversationId),
+            eq(sessions.channel, 'llm'),
+            isNull(sessions.archivedAt),
+          ),
+        )
+        .for('update');
+      if (!session) throw new LlmConversationNotFoundError();
+      const [created] = await tx
+        .insert(messages)
+        .values({
+          tenantId,
+          profileId: agentId,
+          sessionId: conversationId,
+          id,
+          role: 'user',
+          purpose: 'live-message',
+          content: envelope,
+        })
+        .onConflictDoNothing({ target: messages.id })
+        .returning({ id: messages.id });
+      if (!created) {
+        const [previous] = await tx
+          .select({ content: messages.content })
+          .from(messages)
+          .where(
+            and(
+              eq(messages.tenantId, tenantId),
+              eq(messages.sessionId, conversationId),
+              eq(messages.id, id),
+              eq(messages.purpose, 'live-message'),
+            ),
+          );
+        if (previous?.content !== envelope)
+          throw new InvalidChatRequestError('This live message ID is already in use.');
+        return false;
+      }
+      await tx.execute(changed(scope));
+      return true;
     });
   }
 

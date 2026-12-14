@@ -1,6 +1,48 @@
 import { randomUUID } from 'node:crypto';
+import { liveMessageText } from '../../../core/media/live-call-history.js';
 import type { LiveVoiceInput } from '../../../core/media/live-conversation.js';
-import { greetingInstruction, type LiveWire, object, transcript } from './wire.js';
+import {
+  analysisContext,
+  greetingInstruction,
+  type LiveWire,
+  object,
+  type Send,
+  transcript,
+} from './wire.js';
+
+function commentary(content: string, delegationId: string | null = null) {
+  return {
+    type: 'session.commentary.append',
+    event_id: randomUUID(),
+    delegation_id: delegationId,
+    content,
+  };
+}
+
+function appendForSpeech(context: string, cue: string, send: Send) {
+  // The API caps each context event at 500 tokens. UTF-8 bytes are a conservative bound.
+  if (Buffer.byteLength(context) <= 500) {
+    send(commentary(context));
+    return;
+  }
+  const append = (content: string) =>
+    send({
+      type: 'session.thinking.append',
+      event_id: randomUUID(),
+      delegation_id: null,
+      content,
+    });
+  let part = '';
+  for (const character of context) {
+    if (Buffer.byteLength(part + character) > 500) {
+      append(part);
+      part = '';
+    }
+    part += character;
+  }
+  append(part);
+  send(commentary(cue));
+}
 
 export function openAiWire(credential: string, input: LiveVoiceInput): LiveWire {
   let caller = '';
@@ -32,6 +74,29 @@ export function openAiWire(credential: string, input: LiveVoiceInput): LiveWire 
       },
     },
     audio: (audio) => ({ type: 'session.input_audio.append', audio }),
+    prepareMessage(content, send) {
+      if (typeof content !== 'string' && content.some((part) => part.type !== 'text')) return;
+      const text = liveMessageText(content);
+      const context = `The caller typed the following user message. Respond to it aloud, as a request from the caller: ${JSON.stringify(text)}`;
+      return () => {
+        caller = text;
+        previous = '';
+        hadOutput = true;
+        latestTranscript++;
+        appendForSpeech(
+          context,
+          'Answer the typed user message in the preceding context aloud.',
+          send,
+        );
+      };
+    },
+    speakResult(text, send) {
+      appendForSpeech(
+        analysisContext(text),
+        'Explain the completed analysis in the preceding context aloud.',
+        send,
+      );
+    },
     async receive(event, send, ready) {
       if (event.type === 'session.started') ready();
       if (event.type === 'session.output_audio.delta' && typeof event.delta === 'string') {
@@ -64,12 +129,7 @@ export function openAiWire(credential: string, input: LiveVoiceInput): LiveWire 
       const content = canDelegate
         ? await input.delegate(task)
         : 'Ask the caller what they need help with, or wait for the current request to finish.';
-      send({
-        type: 'session.commentary.append',
-        event_id: randomUUID(),
-        delegation_id: id,
-        content,
-      });
+      send(commentary(content, id));
     },
   };
 }

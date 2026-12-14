@@ -34,15 +34,21 @@ function parseMessage(
 ): {
   message: ChatMessage;
   liveCall?: LiveCallRecap;
+  liveDelegated?: boolean;
 } {
   try {
     const parsed = JSON.parse(value) as {
       version?: number;
       message?: ChatMessage;
       liveCall?: LiveCallRecap;
+      liveDelegated?: boolean;
     };
     if (parsed.version === 1 && parsed.message)
-      return { message: parsed.message, liveCall: parsed.liveCall };
+      return {
+        message: parsed.message,
+        liveCall: parsed.liveCall,
+        liveDelegated: parsed.liveDelegated,
+      };
   } catch {
     // Older chat rows store plain text.
   }
@@ -272,7 +278,7 @@ export class PostgresLlmConversationRepository
             WHERE m.tenant_id = ${input.tenantId} AND m.session_id = ${sessionId}
               AND m.seq > ${checkpointSeq}
               AND m.purpose IS DISTINCT FROM 'live-delegation'
-              AND (r.status = 'completed' OR m.purpose = 'live-call')
+              AND (r.status = 'completed' OR m.purpose IN ('live-call', 'live-message'))
             ORDER BY m.seq DESC
             LIMIT ${historyBudget.messages + 1}
           ), sized AS (
@@ -725,12 +731,13 @@ export class PostgresLlmConversationRepository
       .where(lte(sized.bytes, 25_000_000))
       .orderBy(asc(sized.seq));
     return rows.map((row) => {
-      const { message, liveCall } = parseMessage(row.content, row.role);
+      const { message, liveCall, liveDelegated } = parseMessage(row.content, row.role);
       return {
         id: row.id,
         role: message.role,
         content: row.purpose === 'live-call' ? '' : message.content,
         ...(row.purpose === 'live-call' && liveCall ? { liveCall } : {}),
+        ...(row.purpose === 'live-message' && liveDelegated ? { liveDelegated } : {}),
         createdAt: row.createdAt.toISOString(),
       };
     });

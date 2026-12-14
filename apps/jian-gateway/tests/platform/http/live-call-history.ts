@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { eq } from 'drizzle-orm';
 import { expect } from 'vitest';
 import type { PostgresDatabase } from '../../../src/platform/database/postgres-database.js';
@@ -72,14 +73,24 @@ export async function expectLiveCallHistory(database: PostgresDatabase) {
     }),
   );
   const followUp = { role: 'user' as const, content: 'When was that again?' };
+  const id = randomUUID();
+  const image = [
+    { type: 'image' as const, mediaType: 'image/png', data: 'AAAA', filename: 'fixture.png' },
+  ];
+  await expect(calls.saveMessage(scope, id, image, true)).resolves.toBe(true);
+  await expect(calls.saveMessage(scope, id, image, true)).resolves.toBe(false);
+  await expect(calls.saveMessage(scope, id, 'Different text', false)).rejects.toThrow(
+    'already in use',
+  );
+  expect((await read())?.filter((message) => message.id === id)).toEqual([
+    { id, role: 'user', content: image, liveDelegated: true, createdAt: expect.any(String) },
+  ]);
   expect(
-    (
-      await conversations.startTurn({
-        ...scope,
-        ...model,
-        messages: [followUp],
-        historyBudget,
-      })
-    )?.messages,
-  ).toEqual([{ role: 'user', content: `Live call transcript:\n${transcript}` }, followUp]);
+    (await conversations.startTurn({ ...scope, ...model, messages: [followUp], historyBudget }))
+      ?.messages,
+  ).toEqual([
+    { role: 'user', content: `Live call transcript:\n${transcript}` },
+    { role: 'user', content: image },
+    followUp,
+  ]);
 }

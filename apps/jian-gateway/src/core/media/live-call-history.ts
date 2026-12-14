@@ -1,7 +1,24 @@
 import type { ConversationScope } from '../llm/conversation-ports.js';
+import type { ChatContentPart } from '../llm/ports.js';
+
+export type LiveMessageContent =
+  | string
+  | Extract<ChatContentPart, { type: 'text' | 'image' | 'file' }>[];
+
+export function liveMessageText(content: LiveMessageContent) {
+  return typeof content === 'string'
+    ? content
+    : content.flatMap((part) => (part.type === 'text' ? [part.text] : [])).join('\n');
+}
 
 export interface LiveCallHistory {
   open(tenantId: string, agentId: string): Promise<string>;
+  saveMessage(
+    scope: ConversationScope,
+    id: string,
+    content: LiveMessageContent,
+    delegated: boolean,
+  ): Promise<boolean>;
   save(
     scope: ConversationScope,
     transcript: string,

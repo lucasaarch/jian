@@ -79,6 +79,44 @@ it('answers a Gemini Live tool call with the original function name and identifi
   ]);
 });
 
+it('routes typed requests and images using the capabilities of the active voice session', () => {
+  const { input, send, sent } = fixture();
+  const openAi = openAiWire('synthetic-key', input);
+  const grok = xaiWire('synthetic-key', input);
+  const gemini = geminiWire('synthetic-key', input);
+  const image = [{ type: 'image' as const, mediaType: 'image/png', data: 'AAAA' }];
+  expect(openAi.prepareMessage(image, send)).toBeUndefined();
+  expect(grok.prepareMessage(image, send)).toBeUndefined();
+  openAi.prepareMessage('What is the schedule?', send)?.();
+  grok.prepareMessage('What is the schedule?', send)?.();
+  gemini.prepareMessage(image, send)?.();
+  expect(sent).toMatchObject([
+    {
+      type: 'session.commentary.append',
+      delegation_id: null,
+      content: expect.stringContaining('What is the schedule?'),
+    },
+    {
+      type: 'conversation.item.create',
+      item: { role: 'user', content: [{ type: 'input_text', text: 'What is the schedule?' }] },
+    },
+    { type: 'response.create' },
+    {
+      clientContent: {
+        turnComplete: true,
+        turns: [
+          {
+            parts: [
+              { inlineData: { mimeType: 'image/png', data: 'AAAA' } },
+              { text: expect.stringContaining('image') },
+            ],
+          },
+        ],
+      },
+    },
+  ]);
+});
+
 it('applies the selected voice and language through each live provider startup configuration', () => {
   const { input } = fixture();
   expect(openAiWire('synthetic-key', { ...input, voiceId: 'cedar' }).setup).toMatchObject({

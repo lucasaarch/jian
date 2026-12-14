@@ -8,6 +8,7 @@ import { useLiveVoice } from '../../hooks/chat/useLiveVoice';
 import { useProjectRepositories } from '../../hooks/chat/useProjectRepositories';
 import { useStickToEnd } from '../../hooks/chat/useStickToEnd';
 import { useVoiceNote } from '../../hooks/chat/useVoiceNote';
+import { isLiveAttachment } from '../../lib/chat/attachments';
 import { useGatewaysStore } from '../../stores/gatewaysStore';
 import { useWorkspaceStore } from '../../stores/workspaceStore';
 import { useShell } from '../shell/shellContext';
@@ -57,10 +58,25 @@ export function AgentPage({
   const note = useVoiceNote(conversation.attach, scope);
   const origin = live.call?.origin;
   const activeHere = origin?.scope === scope;
+  const activeCall = activeHere ? live.call : undefined;
   const callingAgent = origin?.gatewayId === gatewayId && origin.agentId === agent.id;
   const liveError = live.failure?.scope === scope ? live.failure.message : '';
   const model = conversation.controls.model;
-  const { history, loading, messages } = conversation;
+  const { history, loading } = conversation;
+  const messages = activeCall?.messages?.length
+    ? [
+        ...conversation.messages,
+        ...activeCall.messages.filter(
+          ({ id }) => !conversation.messages.some((saved) => saved.id === id),
+        ),
+      ]
+    : conversation.messages;
+  const liveNotice = !conversation.files.every(isLiveAttachment)
+    ? 'Live calls accept images, PDFs, and plain text files.'
+    : conversation.draft.trim().length > 12_000
+      ? 'Live messages can be up to 12,000 characters.'
+      : undefined;
+  const callReady = activeCall?.status === 'live' && !activeCall.posting;
   const historyError = history.error instanceof LocalGatewayUnavailableError ? null : history.error;
   const missing =
     history.error instanceof GatewayHttpError &&
@@ -87,7 +103,7 @@ export function AgentPage({
     <DropZone
       className="flex min-h-0 flex-1 flex-col [--composer-gap:1.375rem]"
       label="Drop files to attach"
-      disabled={conversation.working || activeHere || note.busy}
+      disabled={conversation.working || Boolean(activeCall && !callReady) || note.busy}
       onDrop={conversation.attach}
     >
       <ToolbarItem placement="end">
@@ -167,7 +183,12 @@ export function AgentPage({
             <VoiceNoteControl note={note} disabled={Boolean(live.call) || conversation.working} />
           }
           audioError={liveError || note.error}
-          audioBusy={activeHere || note.busy}
+          audioBusy={Boolean(activeCall && !callReady) || note.busy}
+          liveInput={
+            activeCall
+              ? { canSend: callReady && !liveNotice && !conversation.archived, notice: liveNotice }
+              : undefined
+          }
           agent={agent}
           conversation={conversation}
           empty={!inConversation}
@@ -175,7 +196,12 @@ export function AgentPage({
           composerFocus={composerFocus}
           onSend={(text) => {
             scrollToEnd();
-            conversation.submit(text);
+            if (activeCall) {
+              const { draft, files } = conversation;
+              void live.sendMessage(scope, text, files).then((sent) => {
+                if (sent) conversation.clearSentDraft(draft, files);
+              });
+            } else conversation.submit(text);
           }}
         />
       )}

@@ -17,6 +17,8 @@ Select a chat model for the conversation as well: the live provider handles audi
 3. Use **Mute microphone** to pause your input without ending the call. Navigating elsewhere does not move the call to a different agent; the controls remain at the top of the window.
 4. Select **End live call** to hang up and cancel pending delegated work. The conversation keeps the transcript in context, and the **Call ended** bubble shows duration and the summary when the chat model finishes it.
 
+While connected, type or attach an image, PDF, or plain text file in the call's chat and select **Send**. The voice session answers aloud and the message stays in the conversation. Gemini 4 Live can handle a small JPEG or PNG directly. When the voice provider needs help with an attachment, the chat model analyzes it and returns the result to the voice session. The sent message marks that handoff.
+
 ## Troubleshoot by symptom
 
 - **Start is unavailable:** check the effective agent default, whether a supported account is active, and whether a call or a voice note is already in progress.

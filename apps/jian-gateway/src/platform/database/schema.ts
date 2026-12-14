@@ -870,7 +870,7 @@ export const messages = pgTable(
     authorName: text('author_name'),
     call: jsonb('call').$type<{ profileId: string; sessionId: string; runId: string }>(),
     purpose: text('purpose').$type<
-      'answer' | 'resume' | 'compact' | 'live-delegation' | 'live-call'
+      'answer' | 'resume' | 'compact' | 'live-delegation' | 'live-call' | 'live-message'
     >(),
     // Set on a message sent into a turn already running, which has no run of its own to carry the
     // key: a retry of that send finds this row instead of storing and steering it again.

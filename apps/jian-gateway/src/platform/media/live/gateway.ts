@@ -1,3 +1,4 @@
+import type { LiveMessageContent } from '../../../core/media/live-call-history.js';
 import type { LiveVoiceGateway, LiveVoiceInput } from '../../../core/media/live-conversation.js';
 import type { ProviderModelGatewayAdapter } from '../../llm/provider-model-gateway.js';
 import { geminiWire } from './gemini.js';
@@ -65,12 +66,23 @@ export class LiveVoiceGatewayAdapter implements LiveVoiceGateway {
 
     function send(value: Record<string, unknown>) {
       if (closed || socket.readyState !== WebSocket.OPEN) return;
-      if (socket.bufferedAmount > 128 * 1024) {
+      const payload = JSON.stringify(value);
+      const normalBacklog = 128 * 1024;
+      const largeMessage = payload.length > normalBacklog;
+      const drainingImage = Date.now() < imageQueuedUntil;
+      if (socket.bufferedAmount > (drainingImage ? 1_000_000 + normalBacklog : normalBacklog)) {
         fail('The voice connection is too slow.');
         return;
       }
-      socket.send(JSON.stringify(value));
+      try {
+        socket.send(payload);
+        if (largeMessage) imageQueuedUntil = Date.now() + 5_000;
+      } catch {
+        fail('Could not send to the voice provider.');
+      }
     }
+
+    let imageQueuedUntil = 0;
 
     signal.addEventListener('abort', abort, { once: true });
     socket.addEventListener('open', () => send(wire.setup));
@@ -102,6 +114,14 @@ export class LiveVoiceGatewayAdapter implements LiveVoiceGateway {
     });
 
     await connected;
-    return { audio: (data: string) => send(wire.audio(data)) };
+    return {
+      audio(data: string) {
+        // Let an accepted image drain without treating microphone chunks as a slow connection.
+        if (Date.now() < imageQueuedUntil && socket.bufferedAmount > 128 * 1024) return;
+        send(wire.audio(data));
+      },
+      prepareMessage: (content: LiveMessageContent) => wire.prepareMessage(content, send),
+      speakResult: (text: string) => wire.speakResult(text, send),
+    };
   }
 }

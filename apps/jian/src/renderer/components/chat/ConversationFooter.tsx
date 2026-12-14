@@ -31,6 +31,7 @@ export function ConversationFooter({
   context,
   audioError,
   audioBusy,
+  liveInput,
   conversation,
   empty,
   setFooter,
@@ -42,6 +43,7 @@ export function ConversationFooter({
   context?: ReactNode;
   audioError: string;
   audioBusy: boolean;
+  liveInput?: { canSend: boolean; notice?: string };
   conversation: ComposerState;
   empty: boolean;
   setFooter: Ref<HTMLDivElement>;
@@ -88,14 +90,14 @@ export function ConversationFooter({
             agentName={agent.name}
             focusRequest={composerFocus}
             value={conversation.draft}
-            canSend={conversation.canSend}
-            working={audioBusy || conversation.working}
-            canStop={conversation.canStop}
+            canSend={liveInput?.canSend ?? conversation.canSend}
+            working={audioBusy || (!liveInput && conversation.working)}
+            canStop={!liveInput && conversation.canStop}
             onChange={conversation.setDraft}
             onSend={onSend}
             onStop={conversation.cancel}
             files={conversation.files}
-            notice={conversation.notice}
+            notice={liveInput ? liveInput.notice : conversation.notice}
             microphone={microphone}
             onAttach={conversation.attach}
             onRemoveFile={conversation.removeFile}

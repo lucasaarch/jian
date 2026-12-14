@@ -54,6 +54,7 @@ export const desktopProxyRoutes = [
   ["GET",["v1","media","live","options"],"gateway",null],
   ["POST",["v1","media","live"],"gateway",null],
   ["POST",["v1","media","live",["^(?:([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff))$"],"audio"],"gateway",null],
+  ["POST",["v1","media","live",["^(?:([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff))$"],"message"],"gateway",null],
   ["DELETE",["v1","media","live",["^(?:([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff))$"]],"gateway",null],
   ["POST",["v1","marketplace","catalog"],"gateway",null],
   ["POST",["v1","marketplace","preview"],"gateway",null],

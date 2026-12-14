@@ -231,6 +231,7 @@ export class LlmController implements HttpController {
                 role: z.enum(['system', 'user', 'assistant', 'tool']),
                 content: z.unknown(),
                 createdAt: z.iso.datetime(),
+                liveDelegated: z.boolean().optional(),
                 liveCall: z
                   .object({
                     durationMs: z.number().int().nonnegative(),

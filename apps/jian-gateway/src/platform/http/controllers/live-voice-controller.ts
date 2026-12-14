@@ -11,7 +11,7 @@ import { liveLanguages, liveVoices } from '../../../core/media/live-voice-provid
 import { speechLanguageName } from '../../../core/media/speech-selection.js';
 import type { HttpController } from '../http-controller.js';
 import { errorResponseSchema, httpError, tenantRouteErrorResponses } from '../schemas/common.js';
-import { liveVoiceSelection } from '../schemas/live-voice.js';
+import { liveVoiceMessage, liveVoiceSelection } from '../schemas/live-voice.js';
 import { providerKind } from '../schemas/llm.js';
 
 const liveSchema = { tags: ['Audio'], security: [{ bearerAuth: [] }] };
@@ -34,6 +34,7 @@ export class LiveVoiceController implements HttpController {
         tenantId: string;
         signal: AbortSignal;
         audio(data: string): void;
+        message: Awaited<ReturnType<LiveConversation['connect']>>['message'];
         finish(): Promise<{ conversationId: string } | undefined>;
       }
     >();
@@ -148,7 +149,13 @@ export class LiveVoiceController implements HttpController {
             stop();
             return connection.finish();
           };
-          sessions.set(sessionId, { tenantId, signal, audio: connection.audio, finish });
+          sessions.set(sessionId, {
+            tenantId,
+            signal,
+            audio: connection.audio,
+            message: connection.message,
+            finish,
+          });
           reply.hijack();
           reply.raw.writeHead(200, {
             'content-type': 'text/event-stream; charset=utf-8',
@@ -219,6 +226,40 @@ export class LiveVoiceController implements HttpController {
           return reply.code(400).send({ error: 'Live audio must contain whole PCM16 samples.' });
         for (const frame of request.body.frames) session.audio(frame);
         return reply.code(204).send(null);
+      },
+    );
+
+    routes.post(
+      '/v1/media/live/:sessionId/message',
+      {
+        bodyLimit: 14_100_000,
+        schema: {
+          ...liveSchema,
+          'x-jian-desktop': 'gateway',
+          operationId: 'sendLiveVoiceMessage',
+          summary: 'Send a typed message or attachments to an active live voice session',
+          params: z.object({ sessionId: z.uuid() }),
+          body: liveVoiceMessage,
+          response: {
+            202: z.object({ conversationId: z.uuid(), delegated: z.boolean() }),
+            ...errors,
+          },
+        },
+      },
+      async (request, reply) => {
+        if (!request.tenantId) return reply.code(401).send(httpError.unauthorized);
+        const session = sessions.get(request.params.sessionId);
+        if (!session || session.tenantId !== request.tenantId || session.signal.aborted)
+          return reply.code(404).send(httpError.notFound);
+        try {
+          return reply.code(202).send(await session.message(request.body.id, request.body.content));
+        } catch (error) {
+          if (session.signal.aborted || error instanceof LlmConversationNotFoundError)
+            return reply.code(404).send(httpError.notFound);
+          if (error instanceof InvalidChatRequestError)
+            return reply.code(409).send({ error: error.message });
+          throw error;
+        }
       },
     );
 

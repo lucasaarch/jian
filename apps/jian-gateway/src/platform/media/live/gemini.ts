@@ -1,5 +1,7 @@
+import { liveMessageText } from '../../../core/media/live-call-history.js';
 import type { LiveVoiceInput } from '../../../core/media/live-conversation.js';
 import {
+  analysisContext,
   functionDescription,
   functionName,
   functionParameters,
@@ -43,6 +45,40 @@ export function geminiWire(credential: string, input: LiveVoiceInput): LiveWire 
       },
     },
     audio: (data) => ({ realtimeInput: { audio: { data, mimeType: 'audio/pcm;rate=24000' } } }),
+    prepareMessage(content, send) {
+      const media =
+        typeof content === 'string' ? [] : content.filter((part) => part.type !== 'text');
+      const image = media[0];
+      const text = liveMessageText(content);
+      if (!image) return () => send({ realtimeInput: { text } });
+      // Ordered content keeps the question and the image in the same turn. Use the chat
+      // model for batches, documents and formats outside the Live image path.
+      if (
+        media.length !== 1 ||
+        image.type !== 'image' ||
+        !['image/jpeg', 'image/png'].includes(image.mediaType) ||
+        image.data.length > 1_000_000
+      )
+        return;
+      return () =>
+        send({
+          clientContent: {
+            turnComplete: true,
+            turns: [
+              {
+                role: 'user',
+                parts: [
+                  { inlineData: { data: image.data, mimeType: image.mediaType } },
+                  { text: text || 'Please describe this image aloud.' },
+                ],
+              },
+            ],
+          },
+        });
+    },
+    speakResult(text, send) {
+      send({ realtimeInput: { text: analysisContext(text) } });
+    },
     async receive(event, send, ready) {
       if ('setupComplete' in event) ready();
       const server = object(event.serverContent);

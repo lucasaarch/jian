@@ -24,7 +24,14 @@ it('isolates live audio and session termination by tenant, and releases the voic
         upstream = signal;
         publish = emit;
         forwarded = [];
-        return { audio: (data) => forwarded.push(data), finish: async () => ({ conversationId }) };
+        return {
+          audio: (data) => forwarded.push(data),
+          async message(_id, content) {
+            if (typeof content === 'string') forwarded.push(content);
+            return { conversationId, delegated: typeof content !== 'string' };
+          },
+          finish: async () => ({ conversationId }),
+        };
       },
     },
   }).register(app);
@@ -66,6 +73,16 @@ it('isolates live audio and session termination by tenant, and releases the voic
       expect(upstream?.aborted).toBe(false);
       expect((await call(`/${sessionId}/audio`, 'POST', 'voice-owner', sound)).status).toBe(204);
       expect(forwarded).toEqual(sound.frames);
+      const typed = { id: randomUUID(), content: 'Check the schedule.' };
+      expect((await call(`/${sessionId}/message`, 'POST', 'other-owner', typed)).status).toBe(404);
+      expect(
+        (await call(`/${sessionId}/message`, 'POST', 'voice-owner', { ...typed, content: '  ' }))
+          .status,
+      ).toBe(400);
+      const delivered = await call(`/${sessionId}/message`, 'POST', 'voice-owner', typed);
+      expect(delivered.status).toBe(202);
+      expect(await delivered.json()).toEqual({ conversationId, delegated: false });
+      expect(forwarded).toEqual([...sound.frames, typed.content]);
       publish?.({ type: 'audio', data: 'AAA=' });
       expect((await reader.read()).value).toContain('"data":"AAA="');
       const ended = await call(`/${sessionId}`, 'DELETE', 'voice-owner');
@@ -74,6 +91,7 @@ it('isolates live audio and session termination by tenant, and releases the voic
       expect((await reader.read()).done).toBe(true);
       expect(upstream?.aborted).toBe(true);
       expect((await call(`/${sessionId}/audio`, 'POST', 'voice-owner', sound)).status).toBe(404);
+      expect((await call(`/${sessionId}/message`, 'POST', 'voice-owner', typed)).status).toBe(404);
     }
     const failed = await call('', 'POST', 'voice-owner', { ...input, provider: 'xai' });
     if (!failed.body) throw new Error('Expected a live voice stream.');

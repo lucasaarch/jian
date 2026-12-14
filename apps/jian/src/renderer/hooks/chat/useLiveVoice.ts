@@ -5,7 +5,14 @@ import {
   type LiveVoiceStart,
   liveVoiceEvents,
   sendLiveAudio,
+  sendLiveMessage,
 } from '../../api/live-voice';
+import {
+  attachmentContent,
+  type DraftAttachment,
+  isLiveAttachment,
+} from '../../lib/chat/attachments';
+import type { ConversationMessage } from '../../lib/chat/messages';
 import { createLiveAudio } from '../../lib/live-voice/audio';
 import { refreshConversation } from '../../queries/conversations';
 
@@ -21,6 +28,8 @@ type Call = {
   status: 'connecting' | 'live' | 'working' | 'ending';
   startedAt?: number;
   muted: boolean;
+  posting?: boolean;
+  messages?: ConversationMessage[];
 };
 
 type ActiveCall = {
@@ -31,6 +40,8 @@ type ActiveCall = {
   id?: string;
   muted: boolean;
   ending: boolean;
+  posting?: boolean;
+  attempt?: { key: string; id: string };
   setMuted?: (muted: boolean) => void;
 };
 
@@ -100,6 +111,60 @@ export function useLiveVoiceSession() {
         });
     } finally {
       if (!session.controller.signal.aborted) close(session);
+    }
+  }
+
+  async function sendMessage(scope: string, text: string, files: DraftAttachment[]) {
+    const session = active.current;
+    if (!session?.id || session.origin.scope !== scope || session.ending || session.posting)
+      return false;
+    if (text.length > 12_000 || !files.every(isLiveAttachment)) return false;
+    session.posting = true;
+    const key = JSON.stringify([text, files.map(({ id }) => id)]);
+    if (session.attempt?.key !== key) session.attempt = { key, id: crypto.randomUUID() };
+    const { id } = session.attempt;
+    setCall((current) => current && { ...current, posting: true });
+    setFailure(undefined);
+    try {
+      const content = await attachmentContent(text, files);
+      const result = await sendLiveMessage(
+        session.origin.gatewayId,
+        session.id,
+        { id, content },
+        session.controller.signal,
+      );
+      session.attempt = undefined;
+      if (active.current !== session) return true;
+      const row: ConversationMessage = {
+        id,
+        role: 'user',
+        text,
+        files: files.map(({ file }) => file.name),
+        liveDelegated: result.delegated,
+      };
+      setCall(
+        (current) =>
+          current && { ...current, messages: [...(current.messages ?? []).slice(-99), row] },
+      );
+      if (session.origin.conversationId)
+        void refreshConversation(
+          client,
+          session.origin.gatewayId,
+          session.origin.agentId,
+          result.conversationId,
+        );
+      return true;
+    } catch (cause) {
+      if (active.current === session && !session.ending)
+        setFailure({
+          scope,
+          message: cause instanceof Error ? cause.message : 'Could not send the live message.',
+        });
+      return false;
+    } finally {
+      session.posting = false;
+      if (active.current === session)
+        setCall((current) => current && { ...current, posting: false });
     }
   }
 
@@ -209,6 +274,7 @@ export function useLiveVoiceSession() {
   return {
     start,
     stop,
+    sendMessage,
     toggleMute,
     call,
     failure,

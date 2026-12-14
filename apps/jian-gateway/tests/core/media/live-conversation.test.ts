@@ -4,6 +4,7 @@ import { CompleteChat } from '../../../src/core/llm/complete-chat.js';
 import type { LlmConversationRepository } from '../../../src/core/llm/conversation-ports.js';
 import type { ProviderModelGateway } from '../../../src/core/llm/ports.js';
 import { StreamAgentTurn } from '../../../src/core/llm/stream-agent-turn.js';
+import type { LiveMessageContent } from '../../../src/core/media/live-call-history.js';
 import {
   LiveConversation,
   type LiveVoiceInput,
@@ -92,6 +93,15 @@ it('runs the agent’s skill and saves successive voice requests in the same con
   const savedTranscript = vi.fn(async () => 'call-record');
   const savedSummary = vi.fn(async () => {});
   const summarized = vi.fn();
+  const analyzed = vi.fn();
+  const spoken = vi.fn();
+  const sentToVoice = vi.fn();
+  const accepted = new Set<string>();
+  const saveMessage = vi.fn(async (_scope, id: string) => {
+    if (accepted.has(id)) return false;
+    accepted.add(id);
+    return true;
+  });
   const live = new LiveConversation({
     readAgents,
     readLlmConversations: { read: async () => [] },
@@ -99,11 +109,18 @@ it('runs the agent’s skill and saves successive voice requests in the same con
     streamAgentTurn,
     liveCallHistory: {
       open: async () => conversationId,
+      saveMessage,
       save: savedTranscript,
       saveSummary: savedSummary,
     },
     completeChat: {
       async *stream(command) {
+        if (Array.isArray(command.messages.at(-1)?.content)) {
+          analyzed(command);
+          yield { type: 'text-delta', text: 'The image shows the calendar.' };
+          yield { type: 'finish', reason: 'stop' };
+          return;
+        }
         summarized(command);
         yield { type: 'text-delta', text: 'Mira discussed the project report.' };
         yield { type: 'finish', reason: 'stop' };
@@ -113,7 +130,12 @@ it('runs the agent’s skill and saves successive voice requests in the same con
     liveVoiceGateway: {
       async connect(input) {
         session = input;
-        return { audio() {} };
+        return {
+          audio() {},
+          prepareMessage: (content) =>
+            typeof content === 'string' ? () => sentToVoice(content) : undefined,
+          speakResult: spoken,
+        };
       },
     },
   });
@@ -153,7 +175,27 @@ it('runs the agent’s skill and saves successive voice requests in the same con
     [tenantId, agent.id, conversationId, answer, 'live-delegation'],
   ]);
   const scope = { tenantId, agentId: agent.id, conversationId };
-  const transcript = 'Caller: Let’s review the project.\nAgent: The timeline is ready.';
+  await expect(connection.message('text-id', 'Thanks, Mira.')).resolves.toEqual({
+    conversationId,
+    delegated: false,
+  });
+  await connection.message('text-id', 'Thanks, Mira.');
+  expect(sentToVoice.mock.calls).toEqual([['Thanks, Mira.']]);
+  const image: LiveMessageContent = [{ type: 'image', data: 'AAAA', mediaType: 'image/png' }];
+  await expect(connection.message('image-id', image)).resolves.toEqual({
+    conversationId,
+    delegated: true,
+  });
+  expect(saveMessage).toHaveBeenCalledWith(scope, 'image-id', image, true);
+  await expect.poll(() => spoken.mock.calls).toEqual([['The image shows the calendar.']]);
+  expect(analyzed).toHaveBeenCalledWith(
+    expect.objectContaining({
+      modelId: 'report-model',
+      messages: expect.arrayContaining([{ role: 'user', content: image }]),
+    }),
+  );
+  const transcript =
+    'Caller: Let’s review the project.\nAgent: The timeline is ready.\nCaller: Thanks, Mira.';
   await expect(Promise.all([connection.finish(), connection.finish()])).resolves.toEqual([
     { conversationId },
     { conversationId },
