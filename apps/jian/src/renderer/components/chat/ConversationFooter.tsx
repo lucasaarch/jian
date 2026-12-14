@@ -73,7 +73,13 @@ export function ConversationFooter({
       aria-label="Conversation composer"
       className={`${empty ? '' : 'pointer-events-none absolute inset-x-0 bottom-0'} ${arriving ? 'motion-safe:animate-[preview-in_140ms_ease-out_both]' : ''}`}
     >
-      {empty ? null : <Veil edge="bottom" className="-top-(--composer-gap) bottom-0" />}
+      {empty ? null : (
+        <Veil
+          edge="bottom"
+          className="-top-(--composer-gap) bottom-0"
+          fadeLength="calc(var(--composer-gap) + 0.875rem)"
+        />
+      )}
       <div className="relative mx-auto w-full max-w-3xl px-5 pb-5">
         {audioError ? (
           <p role="alert" className="pb-2 pl-3 text-[13px] text-bad">

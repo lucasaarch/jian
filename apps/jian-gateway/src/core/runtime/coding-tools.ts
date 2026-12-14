@@ -15,11 +15,39 @@ const replacements = z
     z.strictObject({
       old: z.string().min(1).max(64_000),
       new: text,
+      line: count(2_000_000).describe(
+        'Optional 1-based line where old must start. Within a file, replacements run in order, so target later lines first if the line count changes.',
+      ),
       replaceAll: z.boolean().optional(),
     }),
   )
   .min(1)
   .max(30);
+const lineEdits = z
+  .array(
+    z.strictObject({
+      startLine: z
+        .number()
+        .int()
+        .min(1)
+        .max(2_000_001)
+        .describe('First line in the original read_file result.'),
+      deleteCount: z
+        .number()
+        .int()
+        .min(0)
+        .max(2_000_000)
+        .describe('Number of original lines to replace. Use 0 to insert before startLine.'),
+      newText: text
+        .optional()
+        .describe('Replacement lines separated by newlines. Omit to delete the range.'),
+    }),
+  )
+  .min(1)
+  .max(30)
+  .describe(
+    'Edit non-overlapping ranges. Every range uses line numbers from the same original file read.',
+  );
 
 const inputs = {
   coding_workspace: z.strictObject({}),
@@ -44,7 +72,11 @@ const inputs = {
     limit: count(150),
   }),
   read_file: z.strictObject({
-    paths: z.array(path).min(1).max(8),
+    paths: z.array(path).min(1).max(30),
+    digestOnly: z
+      .boolean()
+      .optional()
+      .describe('Return only each path and digest for a bulk edit.'),
     offset: z
       .number()
       .int()
@@ -59,11 +91,29 @@ const inputs = {
   }),
   edit_file: z.strictObject({
     files: z
-      .array(z.strictObject({ path, expectedDigest: digest, replacements }))
+      .array(
+        z.strictObject({
+          path,
+          expectedDigest: digest,
+          lineEdits: lineEdits.optional(),
+          replacements: replacements.optional(),
+        }),
+      )
       .min(1)
-      .max(12),
+      .max(30),
+    sharedReplacements: replacements
+      .optional()
+      .describe(
+        'Apply the same exact replacements to all listed files. Supply only path and expectedDigest in each file.',
+      ),
   }),
-  write_file: z.strictObject({ path, content: text, expectedDigest: digest.optional() }),
+  write_file: z.strictObject({
+    path,
+    content: text,
+    expectedDigest: digest
+      .optional()
+      .describe('For overwrites, use the digest for this path. Omit for new files.'),
+  }),
   apply_patch: z.strictObject({
     patch: z.string().min(1).max(128_000),
     checkOnly: z.boolean().optional(),
@@ -121,13 +171,13 @@ const descriptions: Record<CodingName, string> = {
   search_files:
     'Search UTF-8 files with line numbers. Search literal text by default or use regex. Filter by glob, request surrounding lines, a file list, or match counts.',
   read_file:
-    'Read numbered lines from one or more UTF-8 files. Returns a SHA-256 digest and a continuation line when more text remains.',
+    'Read numbered lines from UTF-8 files. Returns each path and digest, with a continuation when more text remains. Use digestOnly for bulk edits when you already know the exact text to replace.',
   edit_file:
-    'Apply exact replacements across files. A replacement must be unique unless replaceAll is true. Supply each file digest from read_file. All replacements are checked before any file is changed.',
+    'Edit up to 30 files using lineEdits for numbered ranges, replacements for exact text, or sharedReplacements once for the whole batch. Supply the digest for each path from read_file. All edits are checked before any file is changed.',
   write_file:
     'Create a UTF-8 file and its parent directories. To replace an existing file provide the SHA-256 digest from read_file.',
   apply_patch:
-    'Check or apply a unified Git diff under the workspace root. Supports adding, changing and deleting text files. Use checkOnly for a dry run.',
+    'Check or apply text changes under the workspace root. Use a unified Git diff to add, change, or delete files, or a Codex patch with *** Begin Patch, *** Update File, and *** End Patch to edit existing files. Use checkOnly for a dry run.',
   git_status: 'Read the Git working tree and staged status, including untracked files.',
   git_diff:
     'Read a Git diff of unstaged or staged changes. Optionally filter by file and directory.',

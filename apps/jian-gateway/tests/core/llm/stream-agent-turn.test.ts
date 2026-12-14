@@ -164,6 +164,72 @@ describe('StreamAgentTurn', () => {
     expect(failTurn).not.toHaveBeenCalled();
   });
 
+  it('completes long tool-using turns and persists the final answer', async () => {
+    const entries = Array.from({ length: 13 }, (_, index) => 'a'.repeat(index + 1));
+    const provider: ProviderModelGateway = {
+      complete: vi.fn(),
+      listModels: vi.fn(),
+      async *stream({ messages }) {
+        const processed = messages.filter(({ role }) => role === 'tool').length;
+        const text = entries[processed];
+        if (text) {
+          yield {
+            type: 'tool-call',
+            toolName: 'text_length',
+            toolCallId: `entry-${processed + 1}`,
+            input: { text },
+          };
+          yield { type: 'finish', reason: 'tool-calls' };
+          return;
+        }
+        yield { type: 'text-delta', text: 'Counted all entries.' };
+        yield { type: 'finish', reason: 'stop' };
+      },
+    };
+    const completeChat = new CompleteChat({ providerModelGateway: provider });
+    const completeTurn = vi.fn();
+    const useCase = new StreamAgentTurn({
+      gatewayDefaults: {
+        async conversationModel() {
+          throw new Error('No model default configured for this fixture.');
+        },
+      },
+      generateConversationTitle: { saveInitial: async () => {} },
+      readAgents: { find: vi.fn().mockResolvedValue(agent), list: vi.fn() },
+      completeChat,
+      agentRuntime: new AgentRuntime(completeChat),
+      conversationRepository: {
+        startTurn: vi.fn().mockResolvedValue(started),
+        completeTurn,
+        failTurn: vi.fn(),
+      } as unknown as LlmConversationRepository,
+    });
+    const turn = await useCase.start({
+      tenantId: 'tenant-1',
+      agentId: agent.id,
+      provider: 'openai',
+      modelId: 'fixture',
+      messages: started.messages,
+      runtimeTools: ['text_length'],
+    });
+    const events = [];
+    for await (const event of turn.events) events.push(event);
+
+    expect(events.filter(({ type }) => type === 'tool-result')).toEqual(
+      entries.map((text, index) => ({
+        type: 'tool-result',
+        toolName: 'text_length',
+        toolCallId: `entry-${index + 1}`,
+        output: { characters: text.length },
+        isError: false,
+      })),
+    );
+    expect(events.at(-1)).toEqual({ type: 'finish', reason: 'stop' });
+    expect(completeTurn).toHaveBeenCalledWith(
+      expect.objectContaining({ output: 'Counted all entries.' }),
+    );
+  });
+
   it('keeps usage from a completed model step when the next step fails', async () => {
     const failTurn = vi.fn();
     const provider: ProviderModelGateway = {

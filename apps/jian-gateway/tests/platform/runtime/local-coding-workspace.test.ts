@@ -200,6 +200,154 @@ it('finds and searches code, checks patches, and confines file access to the wor
   expect(await readFile(join(root, '.env'), 'utf8')).toBe('synthetic-updated-secret\n');
 });
 
+it('checks and applies Codex updates atomically with exact context', async () => {
+  const coding = tools();
+  const file = join(root, 'guide.txt');
+  const original = 'Header\r\nOld value\r\nFooter\r\nOld value\r\n';
+  await writeFile(file, original);
+  await writeFile(join(root, 'notes.txt'), 'saved\n');
+  const patch = [
+    '*** Begin Patch',
+    '*** Update File: guide.txt',
+    '@@',
+    ' Header',
+    '-Old value',
+    '+New value',
+    '@@ Footer',
+    ' Old value',
+    '+Appendix',
+    '*** End of File',
+    '*** End Patch',
+  ].join('\n');
+  await expect(coding.get('apply_patch')?.({ patch, checkOnly: true })).resolves.toEqual({
+    files: ['guide.txt'],
+    applied: false,
+  });
+  expect(await readFile(file, 'utf8')).toBe(original);
+  const missingContext = patch.replace(
+    '*** End Patch',
+    '*** Update File: notes.txt\n@@\n-missing\n+new\n*** End Patch',
+  );
+  await expect(coding.get('apply_patch')?.({ patch: missingContext })).resolves.toMatchObject({
+    error: expect.stringContaining('notes.txt'),
+  });
+  const ambiguous = patch.replace(' Header\n', '');
+  await expect(coding.get('apply_patch')?.({ patch: ambiguous })).resolves.toMatchObject({
+    error: expect.stringContaining('matches lines 2 and 4'),
+  });
+  const protectedPath = patch.replace('guide.txt', '../guide.txt');
+  await expect(coding.get('apply_patch')?.({ patch: protectedPath })).resolves.toHaveProperty(
+    'error',
+  );
+  expect(await readFile(file, 'utf8')).toBe(original);
+  await expect(coding.get('apply_patch')?.({ patch })).resolves.toEqual({
+    files: ['guide.txt'],
+    applied: true,
+  });
+  expect(await readFile(file, 'utf8')).toBe(
+    'Header\r\nNew value\r\nFooter\r\nOld value\r\nAppendix\r\n',
+  );
+});
+
+it('edits a repeated snippet by its line and requires the digest of the file being edited', async () => {
+  const coding = tools();
+  const path = 'guide.txt';
+  const file = join(root, path);
+  await writeFile(file, 'old\nold\nold\n');
+  const read = await workspace.read_file({ paths: [path] });
+  const result = read.files[0];
+  if (!result || !('digest' in result)) throw new Error('Read failed.');
+  const expectedDigest = result.digest;
+  const replacement = { old: 'old', new: 'new' };
+  await expect(
+    coding.get('edit_file')?.({ files: [{ path, expectedDigest, replacements: [replacement] }] }),
+  ).resolves.toMatchObject({ error: expect.stringContaining('ambiguous') });
+  await expect(
+    coding.get('edit_file')?.({
+      files: [{ path, expectedDigest, replacements: [{ ...replacement, line: 2 }] }],
+    }),
+  ).resolves.toHaveProperty('files');
+  expect(await readFile(file, 'utf8')).toBe('old\nnew\nold\n');
+  await expect(
+    coding.get('write_file')?.({ path, expectedDigest, content: 'overwrite\n' }),
+  ).resolves.toMatchObject({ error: expect.stringContaining('The file changed') });
+  const newFile = { path: 'fix.diff', content: 'new file\n' };
+  await expect(coding.get('write_file')?.({ ...newFile, expectedDigest })).resolves.toMatchObject({
+    error: expect.stringContaining('omit expectedDigest'),
+  });
+  await expect(coding.get('write_file')?.(newFile)).resolves.toHaveProperty('files');
+  expect(await readFile(join(root, newFile.path), 'utf8')).toBe(newFile.content);
+});
+
+it('edits several numbered ranges from one snapshot without resending the old lines', async () => {
+  const coding = tools();
+  const path = 'guide.txt';
+  const file = join(root, path);
+  const before = 'heading\r\nold\r\nmiddle\r\nold\r\ntail';
+  await writeFile(file, before);
+  const { files } = await workspace.read_file({ paths: [path] });
+  const read = files[0];
+  if (!read || !('digest' in read)) throw new Error('Read failed.');
+  const target = { path, expectedDigest: read.digest };
+  const edit = coding.get('edit_file');
+  await expect(
+    edit?.({
+      files: [
+        {
+          ...target,
+          lineEdits: [
+            { startLine: 2, deleteCount: 3 },
+            { startLine: 4, deleteCount: 1, newText: 'overlap' },
+          ],
+        },
+      ],
+    }),
+  ).resolves.toMatchObject({ error: expect.stringContaining('overlap') });
+  expect(await readFile(file, 'utf8')).toBe(before);
+  await expect(
+    edit?.({
+      files: [
+        {
+          ...target,
+          lineEdits: [
+            { startLine: 4, deleteCount: 1, newText: 'new\nline' },
+            { startLine: 2, deleteCount: 1 },
+            { startLine: 6, deleteCount: 0, newText: 'footer' },
+          ],
+        },
+      ],
+    }),
+  ).resolves.toHaveProperty('files');
+  expect(await readFile(file, 'utf8')).toBe('heading\r\nmiddle\r\nnew\r\nline\r\ntail\r\nfooter');
+});
+
+it('applies one shared replacement to a bulk batch using digests without sending back file text', async () => {
+  const paths = Array.from({ length: 14 }, (_, index) => `note-${index}.txt`);
+  const coding = tools();
+  await Promise.all(paths.map((path) => writeFile(join(root, path), 'before\nbefore\n')));
+  const snapshot = await workspace.read_file({ paths, digestOnly: true });
+  const files = snapshot.files.map((file) => {
+    expect(file).toEqual({ path: file.path, digest: expect.any(String) });
+    if (!('digest' in file)) throw new Error('Read failed.');
+    return { path: file.path, expectedDigest: file.digest };
+  });
+  const request = {
+    files,
+    sharedReplacements: [{ old: 'before', new: 'after', replaceAll: true }],
+  };
+  const changedLast = join(root, 'note-13.txt');
+  await writeFile(changedLast, 'changed while editing\n');
+  await expect(coding.get('edit_file')?.(request)).resolves.toMatchObject({
+    error: expect.stringContaining('note-13.txt'),
+  });
+  expect(await readFile(join(root, 'note-0.txt'), 'utf8')).toBe('before\nbefore\n');
+  await writeFile(changedLast, 'before\nbefore\n');
+  await expect(coding.get('edit_file')?.(request)).resolves.toHaveProperty('files');
+  expect(await Promise.all(paths.map((path) => readFile(join(root, path), 'utf8')))).toEqual(
+    paths.map(() => 'after\nafter\n'),
+  );
+});
+
 it('runs scripts and keeps background output and cancellation private to the originating conversation', async () => {
   const coding = tools();
   await expect(

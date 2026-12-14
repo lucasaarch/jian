@@ -1,6 +1,7 @@
 import { readdir, realpath, stat } from 'node:fs/promises';
 import { dirname, isAbsolute, parse } from 'node:path';
 import type { CodingInput, CodingWorkspace } from '../../../core/runtime/coding-tools.js';
+import { isCodexPatch } from './codex-patch.js';
 import { CodingProcesses, runCommand } from './commands.js';
 import { CodingPaths, openText, pathParts, privateName, searchExclusions } from './paths.js';
 import { findFiles, searchFiles } from './search.js';
@@ -133,7 +134,7 @@ export class LocalCodingWorkspace implements CodingWorkspace {
   }
 
   async read_file(
-    { paths, offset = 1, column = 1, limit = 160 }: CodingInput<'read_file'>,
+    { paths, digestOnly, offset = 1, column = 1, limit = 160 }: CodingInput<'read_file'>,
     signal?: AbortSignal,
   ) {
     const files = [];
@@ -142,6 +143,11 @@ export class LocalCodingWorkspace implements CodingWorkspace {
       signal?.throwIfAborted();
       try {
         const { content } = await openText(await this.paths.resolve(path, 'file'));
+        const hash = digest(content);
+        if (digestOnly) {
+          files.push({ path, digest: hash });
+          continue;
+        }
         const lines = content === '' ? [] : content.split(/\r?\n/);
         if (lines.at(-1) === '') lines.pop();
         const budget = Math.floor(remaining / (paths.length - index));
@@ -174,7 +180,7 @@ export class LocalCodingWorkspace implements CodingWorkspace {
         remaining -= used;
         files.push({
           path,
-          digest: digest(content),
+          digest: hash,
           totalLines: lines.length,
           lines: selected,
           nextOffset: at < lines.length ? at + 1 : null,
@@ -198,8 +204,9 @@ export class LocalCodingWorkspace implements CodingWorkspace {
     return this.withEdit(() => this.text.write(input, signal), signal);
   }
 
-  apply_patch({ patch, checkOnly }: CodingInput<'apply_patch'>, signal?: AbortSignal) {
+  apply_patch({ patch, checkOnly = false }: CodingInput<'apply_patch'>, signal?: AbortSignal) {
     return this.withEdit(async () => {
+      if (isCodexPatch(patch)) return this.text.codexPatch(patch, checkOnly, signal);
       if (
         /^(?:GIT binary patch|Binary files |(?:rename|copy) (?:from|to) |(?:old|new) mode |(?:new|deleted) file mode (?!100(?:644|755)$))/m.test(
           patch,
@@ -216,7 +223,12 @@ export class LocalCodingWorkspace implements CodingWorkspace {
         gitCeiling: dirname(root),
         cwd: root,
       };
-      const stats = await this.git(['apply', '--numstat', '-z', '-'], options);
+      const stats = await this.git(['apply', '--numstat', '-z', '-'], options).catch((error) => {
+        signal?.throwIfAborted();
+        throw new Error(
+          `Provide a valid unified Git diff or a Codex update patch. ${error.message}`,
+        );
+      });
       if (stats.truncated) throw new Error('The patch has too many files.');
       const targets = stats.stdout.split('\0').filter(Boolean);
       if (!targets.length || targets.length > 30)

@@ -15,9 +15,10 @@ Use \`list_directory\`, \`find_files\`, or \`search_files\` to trace a symbol or
 
 ## Choose the smallest safe edit
 
-- **Modify existing text:** use \`edit_file\` with exact replacements and the returned \`expectedDigest\`. If a match is ambiguous, include more surrounding text; use \`replaceAll\` only when every occurrence should change.
-- **Create or replace a file:** use \`write_file\`. Creation is the default; to rewrite an existing file, provide its \`expectedDigest\`.
-- **Apply a unified diff:** inspect its touched paths and use \`apply_patch\` with \`checkOnly: true\` first when the base has changed or you did not write the patch. A successful check does not apply it.
+- **Edit a numbered block:** use \`edit_file\` with \`lineEdits\` and the digest from \`read_file\`. Copy \`startLine\` from the result, set \`deleteCount\` to the number of original lines, and supply only the replacement \`newText\`. Use the original line numbers throughout the batch. Use zero to insert before a line, or omit \`newText\` to delete.
+- **Replace exact text:** use \`replacements\`. Use unique context, or set \`line\` to the starting line when the same text appears elsewhere. For the same change across files, apply \`sharedReplacements\` once with the target paths and their digests. When search already gives you the exact target text, use \`read_file\` with \`digestOnly: true\`. Use \`replaceAll\` only when every occurrence should change.
+- **Create or replace a file:** use \`write_file\`. Omit \`expectedDigest\` when creating a file. To overwrite, copy the digest returned by \`read_file\` for that exact path.
+- **Apply a patch:** use \`apply_patch\` directly with a unified Git diff or a Codex-style update (\`*** Begin Patch\`, \`*** Update File: path\`, \`*** End Patch\`). A Codex hunk needs exact existing lines, with extra unchanged lines when the target repeats. Use a unified Git diff for file additions or deletions. Use \`checkOnly: true\` first when the base has changed or you did not write the patch. A successful check does not apply it.
 
 If the digest is stale, reread and reconcile the other change instead of forcing yours through. A request for review calls for findings, not a patch or a deployment.
 
@@ -31,7 +32,7 @@ Pick a check that exercises the affected entry point. For a bug, reproduce it fi
 
 ## When command tools are available
 
-Use \`shell\` with the project directory as \`cwd\` for repository checks, or \`run_script\` for a small sh, Python, or Node.js helper. A background call returns a job ID: use \`process_output\` with \`waitMs\` to wait for completion, and \`stop_process\` to cancel work you started. Verify the exit code, output, and whether the result was truncated. Commands use the gateway account’s OS permissions; stay within the requested project.`
+Prefer the editing tools for source changes so the files and digests are checked as a batch. Use \`shell\` with the project directory as \`cwd\` for repository checks, or \`run_script\` for a small sh, Python, or Node.js helper. A background call returns a job ID: use \`process_output\` with \`waitMs\` to wait for completion, and \`stop_process\` to cancel work you started. Verify the exit code, output, and whether the result was truncated. Commands use the gateway account’s OS permissions; stay within the requested project.`
         : ''),
   };
 }

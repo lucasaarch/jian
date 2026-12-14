@@ -8,22 +8,38 @@ const LAYERS = [
 ];
 /** How much of the ground is over it, along the way: an ease, and not a line. */
 const TINT = [0, 2, 7, 16, 30, 47, 64, 78, 88];
+// A shorter transition needs a smaller blur radius to keep the edge soft.
+const FULL_BLUR_LENGTH = 64;
 
 /** Where what scrolls goes by under something: little by little out of focus, and into the ground. */
-export function Veil({ edge, className = '' }: { edge: 'top' | 'bottom'; className?: string }) {
+export function Veil({
+  edge,
+  className = '',
+  fadeLength,
+}: {
+  edge: 'top' | 'bottom';
+  className?: string;
+  fadeLength?: string;
+}) {
   const way = `to ${edge}`;
+  // Toolbars that overlap the scroller can reach full strength before the container ends.
+  const stop = (percentage: number) =>
+    fadeLength ? `calc(${fadeLength} * ${percentage / 100})` : `${percentage}%`;
   const tint = TINT.map(
     (share, at) =>
-      `color-mix(in srgb, var(--veil, var(--surface, var(--canvas))) ${share}%, transparent) ${(at * 100) / (TINT.length - 1)}%`,
+      `color-mix(in srgb, var(--veil, var(--surface, var(--canvas))) ${share}%, transparent) ${stop((at * 100) / (TINT.length - 1))}`,
   );
 
   return (
     <div aria-hidden="true" className={`pointer-events-none absolute inset-x-0 ${className}`}>
       {LAYERS.map(({ blur, from, to }) => {
-        const mask = `linear-gradient(${way}, transparent ${from}%, #000 ${to}%)`;
+        const mask = `linear-gradient(${way}, transparent ${stop(from)}, #000 ${stop(to)})`;
+        const radius = fadeLength
+          ? `min(${blur}px, calc(${fadeLength} * ${blur / FULL_BLUR_LENGTH}))`
+          : `${blur}px`;
         const style: CSSProperties = {
-          backdropFilter: `blur(${blur}px)`,
-          WebkitBackdropFilter: `blur(${blur}px)`,
+          backdropFilter: `blur(${radius})`,
+          WebkitBackdropFilter: `blur(${radius})`,
           maskImage: mask,
           WebkitMaskImage: mask,
         };

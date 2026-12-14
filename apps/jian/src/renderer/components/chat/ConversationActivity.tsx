@@ -41,6 +41,7 @@ export function ConversationLiveActivity({
   live: boolean;
   status?: string;
 }) {
+  const [open, setOpen] = useState(false);
   const pending = live ? calls.findLast(({ result }) => !result) : undefined;
   if (status || pending) {
     return (
@@ -68,7 +69,7 @@ export function ConversationLiveActivity({
   return singleGroup ? (
     <ConversationActivity calls={calls} />
   ) : (
-    <ConversationWorkSummary calls={calls} />
+    <WorkSummary calls={calls} open={open} onOpenChange={setOpen} />
   );
 }
 
@@ -80,6 +81,20 @@ export function ConversationWorkSummary({
   seconds?: number;
 }) {
   const [open, setOpen] = useState(false);
+  return <WorkSummary calls={calls} seconds={seconds} open={open} onOpenChange={setOpen} />;
+}
+
+function WorkSummary({
+  calls,
+  seconds,
+  open,
+  onOpenChange,
+}: {
+  calls: readonly ToolActivity[];
+  seconds?: number;
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+}) {
   const id = useId();
   const label = seconds === undefined ? 'Tool activity' : `Worked for ${formatDuration(seconds)}`;
   return (
@@ -88,7 +103,7 @@ export function ConversationWorkSummary({
         type="button"
         aria-expanded={open}
         aria-controls={id}
-        onClick={() => setOpen(!open)}
+        onClick={() => onOpenChange(!open)}
         className={activityButton}
       >
         {label}

@@ -49,8 +49,6 @@ import {
 } from './tool-catalog.js';
 import { createUltraDelegation, delegationTool, ultraGuidance } from './ultra-delegation.js';
 
-const MAX_MODEL_STEPS = 4;
-const MAX_WORKSPACE_STEPS = 12;
 const MAX_CALLS_PER_STEP = 16;
 
 interface TurnResult {
@@ -315,16 +313,6 @@ export class AgentRuntime {
     if (checkpointIndex !== undefined && checkpointIndex >= 0)
       history.splice(0, checkpointIndex + 1);
     const generated = [...(previous?.generated ?? [])];
-    const workflowTools = new Set(codingAvailable ? coding.map(({ spec }) => spec.name) : []);
-    if (manage) workflowTools.add(workspaceSkillsTool.name);
-    const isWorkflow = (call: ToolCall) => workflowTools.has(call.toolName);
-    let stepLimit = generated.some(
-      ({ content }) =>
-        Array.isArray(content) &&
-        content.some((part) => part.type === 'tool-call' && isWorkflow(part)),
-    )
-      ? MAX_WORKSPACE_STEPS
-      : MAX_MODEL_STEPS;
     const uncertainTools = new Set(previous?.uncertainTools);
     let usage = previous?.usage;
     const save = async (
@@ -374,7 +362,7 @@ export class AgentRuntime {
     const nativeSpecs: LlmToolSpec[] = [];
     let checkedNativeDiscovery = false;
 
-    for (let step = previous?.nextStep ?? 1; step <= stepLimit; step += 1) {
+    for (let step = previous?.nextStep ?? 1; ; step += 1) {
       command.abortSignal?.throwIfAborted();
       const parts: ChatContentPart[] = [];
       const calls: ToolCall[] = [];
@@ -491,16 +479,6 @@ export class AgentRuntime {
       if (reason !== 'tool-calls' || calls.length === 0 || localSpecs.length === 0) {
         return { messages: generated, usage, reason, checkpoint: newCheckpoint };
       }
-      if (calls.some(isWorkflow)) stepLimit = MAX_WORKSPACE_STEPS;
-      if (step === stepLimit) {
-        // Save matching results so the next user turn can replay this conversation.
-        const results = calls.map((call) =>
-          resultFor(call, { error: 'The run reached its model step limit.' }, true),
-        );
-        generated.push({ role: 'tool', content: results });
-        yield* results;
-        return { messages: generated, usage, reason: 'step-limit', checkpoint: newCheckpoint };
-      }
       const results: ToolResult[] = [];
       const saveResults = async () => {
         if (journal && usage) await save(step + 1, usage, { calls, results: [...results] });
@@ -582,8 +560,7 @@ export class AgentRuntime {
             catalog &&
             !remote.isError &&
             call.toolName === catalogSearchName &&
-            !checkedNativeDiscovery &&
-            step < stepLimit - 1
+            !checkedNativeDiscovery
           ) {
             checkedNativeDiscovery = true;
             nativeDiscovery = await this.completeChat.nativeToolDiscovery(command).catch(() => {
@@ -622,7 +599,6 @@ export class AgentRuntime {
       generated.push({ role: 'tool', content: results });
       if (journal) await save(step + 1, usage);
     }
-    throw new Error('The run ended before a model step completed.');
   }
 }
 
