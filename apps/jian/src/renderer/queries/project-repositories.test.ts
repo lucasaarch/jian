@@ -39,3 +39,17 @@ test('warms once per chat scope and drops all local cached repos on connector ch
   assert.equal(client.getQueryData(localMaple.queryKey), undefined);
   assert.ok(client.getQueryData(remoteBasil.queryKey));
 });
+
+test('rejects malformed repository pages even if the gateway returned HTTP 200', async (t) => {
+  let body: unknown = [];
+  t.mock.method(globalThis, 'fetch', async () => Response.json(body));
+
+  const client = new QueryClient();
+  t.after(() => client.clear());
+  const query = projectRepositoriesQuery('local', 'maple');
+
+  await assert.rejects(client.fetchInfiniteQuery(query), /Invalid repository list/);
+  body = { connected: true, incomplete: false, hasMore: false, repositories: [{ name: 25 }] };
+  await assert.rejects(client.fetchInfiniteQuery(query), /Invalid repository list/);
+  assert.equal(client.getQueryData(query.queryKey), undefined);
+});

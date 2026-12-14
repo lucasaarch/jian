@@ -248,11 +248,17 @@ export const OfficialPluginDetailsAndDraft: StoryObj<typeof meta> = {
     await expect(composer).toHaveValue(prompt);
     const footer = within(canvas.getByRole('region', { name: 'Conversation composer' }));
     const project = await footer.findByRole('button', {
-      name: 'Sources: Add folders or repositories',
+      name: 'Sources: Add repositories',
     });
     expect(
       project.compareDocumentPosition(composer) & Node.DOCUMENT_POSITION_FOLLOWING,
     ).toBeTruthy();
+    await userEvent.click(project);
+    await userEvent.click(await screen.findByRole('button', { name: 'GitHub repositories' }));
+    await waitFor(() =>
+      expect(screen.getByRole('button', { name: 'studio/design-system Private' })).toBeVisible(),
+    );
+    await userEvent.keyboard('{Escape}');
     await expect(footer.queryByRole('button', { name: /Gateway/ })).not.toBeInTheDocument();
     await expect(canvas.queryByRole('textbox', { name: 'Message Mira' })).not.toBeInTheDocument();
     // Axe should measure the composer after the incoming chat has finished fading in.
