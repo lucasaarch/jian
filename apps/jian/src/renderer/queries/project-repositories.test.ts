@@ -1,0 +1,41 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { QueryClient } from '@tanstack/react-query';
+import { projectRepositoriesQuery, resetProjectRepositories } from './project-repositories';
+
+test('warms once per chat scope and drops all local cached repos on connector changes', async (t) => {
+  const calls: string[] = [];
+  t.mock.method(globalThis, 'fetch', async (request: Request) => {
+    calls.push(new URL(request.url).pathname);
+    return Response.json({
+      connected: true,
+      incomplete: false,
+      hasMore: false,
+      repositories: [{ name: 'example/repo', private: true }],
+    });
+  });
+
+  const client = new QueryClient();
+  t.after(() => client.clear());
+  const localBasil = projectRepositoriesQuery('local', 'basil');
+  const localMaple = projectRepositoriesQuery('local', 'maple');
+  const remoteBasil = projectRepositoriesQuery('remote', 'basil');
+
+  // Startup / chat activation fetches the first page. Opening the picker then
+  // observes the same in-memory data, not a new gateway request.
+  await client.prefetchInfiniteQuery(localBasil);
+  const warmed = await client.fetchInfiniteQuery(localBasil);
+  assert.equal(warmed.pages[0]?.repositories[0]?.name, 'example/repo');
+  assert.deepEqual(calls, ['/gateways/local/v1/projects/github/repositories']);
+
+  assert.equal(client.getQueryData(localMaple.queryKey), undefined);
+  assert.equal(client.getQueryData(remoteBasil.queryKey), undefined);
+  await client.prefetchInfiniteQuery(localMaple);
+  await client.prefetchInfiniteQuery(remoteBasil);
+  assert.equal(calls.at(-1), '/gateways/remote/v1/projects/github/repositories');
+
+  await resetProjectRepositories(client, 'local');
+  assert.equal(client.getQueryData(localBasil.queryKey), undefined);
+  assert.equal(client.getQueryData(localMaple.queryKey), undefined);
+  assert.ok(client.getQueryData(remoteBasil.queryKey));
+});

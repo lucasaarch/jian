@@ -1,42 +1,36 @@
-import { listProjectRepositories } from '@jian/protocol';
 import { useInfiniteQuery } from '@tanstack/react-query';
-import { gatewayRequest, readJson } from '../../api/client';
-import { gatewayKey } from '../../queries/gateway';
+import { projectRepositoriesQuery } from '../../queries/project-repositories';
 
-export function useProjectRepositories(gatewayId: string, open: boolean) {
+export function useProjectRepositories(gatewayId: string, agentId: string, available: boolean) {
+  // Warm the first page as soon as the active chat context is available,
+  // independently of whether the source picker has ever been opened.
   const result = useInfiniteQuery({
-    queryKey: [...gatewayKey(gatewayId), 'project-repositories'],
-    queryFn: ({ signal, pageParam }) =>
-      readJson(
-        listProjectRepositories({
-          ...gatewayRequest(gatewayId, signal),
-          query: { page: pageParam },
-        }),
-      ),
-    initialPageParam: 1,
-    getNextPageParam: (last, _pages, page) => (last.hasMore && page < 100 ? page + 1 : undefined),
-    enabled: open,
-    retry: false,
-    staleTime: 0,
+    ...projectRepositoriesQuery(gatewayId, agentId),
+    enabled: available,
   });
   const pages = result.data?.pages ?? [];
+  const connected =
+    available &&
+    (!result.isError || result.isFetchNextPageError) &&
+    pages.length > 0 &&
+    pages.every((page) => page.connected);
   const unique = new Map(
     pages.flatMap(({ repositories }) =>
       repositories.map((repo) => [repo.name.toLowerCase(), repo] as const),
     ),
   );
   return {
-    items:
-      result.isError || (result.isFetching && !result.isFetchingNextPage)
-        ? []
-        : [...unique.values()],
-    pending: result.isPending || (result.isFetching && !result.isFetchingNextPage),
+    items: connected ? [...unique.values()] : [],
     fetchingMore: result.isFetchingNextPage,
-    connected: pages[0]?.connected,
-    incomplete: pages.some(({ incomplete }) => incomplete),
-    error: result.isError,
-    hasMore: result.hasNextPage,
-    loadMore: () => void result.fetchNextPage(),
-    retry: () => void result.refetch(),
+    connected,
+    incomplete: connected && pages.some(({ incomplete }) => incomplete),
+    error: result.isFetchNextPageError,
+    hasMore: connected && result.hasNextPage,
+    loadMore: () => {
+      if (connected && !result.isFetching) void result.fetchNextPage();
+    },
+    retry: () => {
+      if (connected) void result.refetch();
+    },
   };
 }

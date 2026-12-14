@@ -8,6 +8,7 @@ import { useLiveVoice } from '../../hooks/chat/useLiveVoice';
 import { useProjectRepositories } from '../../hooks/chat/useProjectRepositories';
 import { useStickToEnd } from '../../hooks/chat/useStickToEnd';
 import { useVoiceNote } from '../../hooks/chat/useVoiceNote';
+import { useGatewaysStore } from '../../stores/gatewaysStore';
 import { useWorkspaceStore } from '../../stores/workspaceStore';
 import { useShell } from '../shell/shellContext';
 import { ToolbarItem } from '../shell/slots';
@@ -44,8 +45,10 @@ export function AgentPage({
     onOpenConversation,
     initialDraft,
   );
-  const [repositoriesOpen, setRepositoriesOpen] = useState(false);
-  const repositories = useProjectRepositories(gatewayId, repositoriesOpen);
+  const gatewayOnline = useGatewaysStore(
+    (state) => state.gateways.get(gatewayId)?.status === 'connected',
+  );
+  const repositories = useProjectRepositories(gatewayId, agent.id, gatewayOnline);
   const scope = JSON.stringify([gatewayId, agent.id, conversationId]);
   const present = useIsPresent();
   const live = useLiveVoice();
@@ -147,6 +150,7 @@ export function AgentPage({
         <ConversationFooter
           context={
             <ChatContextBar
+              key={scope}
               saved={conversationId !== null}
               disabled={conversation.working || activeHere || note.busy}
               sources={conversation.sources}
@@ -157,7 +161,6 @@ export function AgentPage({
                   : undefined
               }
               repositories={repositories}
-              onRepositoryOpen={setRepositoriesOpen}
             />
           }
           microphone={
