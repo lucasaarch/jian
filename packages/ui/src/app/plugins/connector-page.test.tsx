@@ -287,11 +287,19 @@ it('offers ElevenLabs only where the gateway has an HTTPS address it can sign in
   read.health.mockResolvedValue({ status: 'ok', service: 'jian', mode: 'local' });
   await show('elevenlabs');
   expect(button('Connect ElevenLabs', host)).toBeUndefined();
-  expect(host.textContent).toContain('the desktop app’s own gateway does not have');
+  await vi.waitFor(() =>
+    expect(host.textContent).toContain('the desktop app’s own gateway does not have'),
+  );
 
   await act(async () => root?.unmount());
-  read.health.mockResolvedValue({ status: 'ok', service: 'jian', mode: 'server' });
+  const serverHealth = Promise.withResolvers<{ status: string; service: string; mode: string }>();
+  read.health.mockReturnValue(serverHealth.promise);
   await show('elevenlabs');
+  expect(button('Connect ElevenLabs', host)).toBeUndefined();
+
+  // The connector layout can be ready before the separate gateway health query answers.
+  await act(async () => serverHealth.resolve({ status: 'ok', service: 'jian', mode: 'server' }));
+  await vi.waitFor(() => expect(button('Connect ElevenLabs', host)).toBeDefined());
   expect(host.textContent).toContain('JIAN_PUBLIC_URL');
   await press('Connect ElevenLabs', host);
   expect(api.replaceMcpServers).toHaveBeenCalledWith([
