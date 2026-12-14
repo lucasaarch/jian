@@ -1,6 +1,7 @@
 import { listProjectRepositories } from '@jian/protocol';
 import { infiniteQueryOptions, type QueryClient } from '@tanstack/react-query';
 import { gatewayRequest, readJson } from '../api/client';
+import { GatewayHttpError } from '../api/errors';
 import { gatewayKey } from './gateway';
 
 const projectRepositoriesKey = (gatewayId: string) =>
@@ -48,7 +49,11 @@ export function projectRepositoriesQuery(gatewayId: string, agentId: string) {
     },
     initialPageParam: 1,
     getNextPageParam: (last, _pages, page) => (last.hasMore && page < 100 ? page + 1 : undefined),
-    retry: false,
+    retry: (failures, error) =>
+      failures === 0 &&
+      error instanceof GatewayHttpError &&
+      error.status >= 500 &&
+      error.status < 600,
     staleTime: 60_000,
   });
 }

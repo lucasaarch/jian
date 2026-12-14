@@ -53,3 +53,26 @@ test('rejects malformed repository pages even if the gateway returned HTTP 200',
   await assert.rejects(client.fetchInfiniteQuery(query), /Invalid repository list/);
   assert.equal(client.getQueryData(query.queryKey), undefined);
 });
+
+test('accepts an explicit disconnect without retrying or restoring the old repositories', async (t) => {
+  let connected = true;
+  const fetch = t.mock.method(globalThis, 'fetch', async () =>
+    Response.json({
+      connected,
+      incomplete: false,
+      hasMore: false,
+      repositories: connected ? [{ name: 'example/repo', private: true }] : [],
+    }),
+  );
+  const client = new QueryClient();
+  t.after(() => client.clear());
+  const query = projectRepositoriesQuery('local', 'maple');
+
+  await client.fetchInfiniteQuery(query);
+  connected = false;
+  await resetProjectRepositories(client, 'local');
+  const { pages } = await client.fetchInfiniteQuery(query);
+  assert.equal(pages[0]?.connected, false);
+  assert.deepEqual(pages[0]?.repositories, []);
+  assert.equal(fetch.mock.callCount(), 2);
+});

@@ -1,6 +1,7 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
 import { useState } from 'react';
 import { expect, screen, waitFor, within } from 'storybook/test';
+import { useProjectRepositories } from '../../hooks/chat/useProjectRepositories';
 import type { SourceChoice } from '../../lib/chat/recent-sources';
 import { ChatContextBar, type ChatSources } from './ChatContextBar';
 import { Composer } from './Composer';
@@ -10,11 +11,13 @@ function Example({
   remote = false,
   connected = true,
   recentSources,
+  repositories,
 }: {
   initialSources?: ChatSources;
   remote?: boolean;
   connected?: boolean;
   recentSources?: readonly SourceChoice[];
+  repositories?: Parameters<typeof ChatContextBar>[0]['repositories'];
 }) {
   const [draft, setDraft] = useState('');
   const [saved, setSaved] = useState(false);
@@ -32,13 +35,15 @@ function Example({
               ? async () => ['/home/basil/Projects/Field Notes', '/home/basil/Projects/Handbook']
               : undefined
           }
-          repositories={{
-            connected,
-            items: [
-              { name: 'studio/field-notes', private: true },
-              { name: 'studio/design-system', private: false },
-            ],
-          }}
+          repositories={
+            repositories ?? {
+              connected,
+              items: [
+                { name: 'studio/field-notes', private: true },
+                { name: 'studio/design-system', private: false },
+              ],
+            }
+          }
         />
         <Composer
           agentName="Basil"
@@ -149,6 +154,66 @@ export const FoldersOnly: Story = {
       await canvas.findByRole('button', { name: 'Sources: Field Notes + 1' }),
     ).toBeVisible();
     await waitForPopoverExit();
+  },
+};
+
+function RecoveringSources() {
+  const repositories = useProjectRepositories('local', 'basil', true);
+  return <Example repositories={repositories} />;
+}
+
+let recoverRepositoryList: (() => void) | undefined;
+
+export const RepositoryPreloadRecovers: Story = {
+  render: () => <RecoveringSources />,
+  beforeEach: () => {
+    const originalFetch = window.fetch;
+    let unavailable = true;
+    const recovered = new Promise<void>((resolve) => {
+      recoverRepositoryList = resolve;
+    });
+    window.fetch = async (input, init) => {
+      const request = input instanceof Request ? input : new Request(input, init);
+      if (new URL(request.url).pathname !== '/gateways/local/v1/projects/github/repositories')
+        return originalFetch(input, init);
+      if (unavailable) {
+        unavailable = false;
+        return Response.json({ error: 'Temporarily unavailable.' }, { status: 503 });
+      }
+      await recovered;
+      return Response.json({
+        connected: true,
+        incomplete: false,
+        hasMore: false,
+        repositories: [{ name: 'studio/field-notes', private: false }],
+      });
+    };
+    return () => {
+      recoverRepositoryList?.();
+      recoverRepositoryList = undefined;
+      window.fetch = originalFetch;
+    };
+  },
+  play: async ({ canvas, userEvent }) => {
+    const draft = canvas.getByRole('textbox', { name: 'Message Basil' });
+    await userEvent.type(draft, 'Check the notes');
+    await userEvent.click(canvas.getByRole('button', { name: 'Sources: Add folders' }));
+    await expect(screen.queryByRole('button', { name: 'GitHub repositories' })).toBeNull();
+    await userEvent.click(await screen.findByRole('button', { name: 'Choose folders…' }));
+    await userEvent.click(canvas.getByRole('button', { name: 'Sources: Field Notes + 1' }));
+    recoverRepositoryList?.();
+    const github = await waitFor(
+      () => screen.getByRole('button', { name: 'GitHub repositories' }),
+      {
+        timeout: 3_000,
+      },
+    );
+    await userEvent.click(github);
+    await expect(await screen.findByRole('button', { name: 'studio/field-notes' })).toBeVisible();
+    await userEvent.keyboard('{Escape}');
+    await waitForPopoverExit();
+    await expect(draft).toHaveValue('Check the notes');
+    await expect(canvas.getByRole('button', { name: 'Sources: Field Notes + 1' })).toBeEnabled();
   },
 };
 
