@@ -1,6 +1,6 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
 import { useState } from 'react';
-import { expect, screen } from 'storybook/test';
+import { expect, screen, waitFor } from 'storybook/test';
 import { ChatContextBar, type ChatSources } from './ChatContextBar';
 import { Composer } from './Composer';
 
@@ -95,7 +95,7 @@ export const SavedChat: Story = {
   args: { saved: true },
   play: async ({ canvas, userEvent }) => {
     await userEvent.click(canvas.getByRole('button', { name: 'Sources: studio/field-notes + 1' }));
-    await expect(await screen.findByText('studio/design-system')).toBeVisible();
+    await waitFor(() => expect(screen.getByText('studio/design-system')).toBeVisible());
     await expect(screen.queryByRole('button', { name: 'Choose folders…' })).not.toBeInTheDocument();
   },
 };
