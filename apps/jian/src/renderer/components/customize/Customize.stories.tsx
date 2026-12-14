@@ -214,7 +214,8 @@ export const OfficialPluginDetailsAndDraft: StoryObj<typeof meta> = {
     await expect(canvas.getByRole('region', { name: 'Connected Accounts' })).toHaveTextContent(
       'github-work',
     );
-    await expect(canvas.getByRole('region', { name: 'Information' })).toBeVisible();
+    // The detail view fades in; mounting precedes visibility.
+    await waitFor(() => expect(canvas.getByRole('region', { name: 'Information' })).toBeVisible());
 
     await userEvent.click(canvas.getByRole('button', { name: /GitHub App/ }));
     const app = within(await screen.findByRole('dialog', { name: 'GitHub App' }));
@@ -237,6 +238,12 @@ export const OfficialPluginDetailsAndDraft: StoryObj<typeof meta> = {
     await userEvent.click(chooser.getByRole('button', { name: 'Choose Sam' }));
     const composer = await canvas.findByRole('textbox', { name: 'Message Sam' });
     await expect(composer).toHaveValue(prompt);
+    const footer = within(canvas.getByRole('region', { name: 'Conversation composer' }));
+    const project = footer.getByRole('button', { name: 'Sources: Add folders or repositories' });
+    expect(
+      project.compareDocumentPosition(composer) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    await expect(footer.queryByRole('button', { name: /Gateway/ })).not.toBeInTheDocument();
     await expect(canvas.queryByRole('textbox', { name: 'Message Mira' })).not.toBeInTheDocument();
     // Axe should measure the composer after the incoming chat has finished fading in.
     await waitFor(() =>

@@ -1,3 +1,4 @@
+import type { StreamConversationData } from '@jian/protocol';
 import { skipToken, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useReducedMotion } from 'motion/react';
 import { useEffect, useMemo, useRef, useState } from 'react';
@@ -56,6 +57,20 @@ export function useAgentConversation(
     conversations?.some(({ id, archived }) => id === conversationId && archived) ?? false;
   const status = conversations?.find(({ id }) => id === conversationId)?.status;
   const active = useIsTurnActive(gatewayId, agentId, conversationId);
+  type Sources = StreamConversationData['body']['sources'];
+  const [draftSources, setDraftSources] = useState<{ focus: number; sources: Sources }>();
+  const [sentSources, setSentSources] = useState<{ id: string; sources: Sources }>();
+  const thread = conversations?.find(({ id }) => id === conversationId);
+  const sources =
+    conversationId === null
+      ? draftSources?.focus === composerFocus
+        ? draftSources.sources
+        : undefined
+      : thread
+        ? thread.sources
+        : sentSources?.id === conversationId
+          ? sentSources.sources
+          : undefined;
   const { send, cancel, isMounted } = useConversationTurn();
   const [draft, setDraft] = useState(initialDraft);
   const [files, setFiles] = useState<DraftAttachment[]>([]);
@@ -205,6 +220,7 @@ export function useAgentConversation(
             accountId: model.accountId,
             modelId: model.modelId,
             conversationId: conversationId ?? undefined,
+            ...(conversationId === null && sources ? { sources } : {}),
             reasoningEffort,
             fast: model.fast ? fast : undefined,
             messages: [{ role: 'user', content }],
@@ -246,6 +262,7 @@ export function useAgentConversation(
       setNotice(undefined);
       if (id && !conversationId && isMounted()) {
         setHandoffId(id);
+        setSentSources({ id, sources });
         onOpenConversation(id, true);
       } else {
         setLive(null);
@@ -270,6 +287,8 @@ export function useAgentConversation(
       : '';
 
   return {
+    sources,
+    chooseSources: (value: Sources) => setDraftSources({ focus: composerFocus, sources: value }),
     history,
     messages: live
       ? [

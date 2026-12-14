@@ -5,12 +5,14 @@ import { GatewayHttpError, LocalGatewayUnavailableError } from '../../api/errors
 import { useAgentConversation } from '../../hooks/chat/useAgentConversation';
 import { useHeight } from '../../hooks/chat/useHeight';
 import { useLiveVoice } from '../../hooks/chat/useLiveVoice';
+import { useProjectRepositories } from '../../hooks/chat/useProjectRepositories';
 import { useStickToEnd } from '../../hooks/chat/useStickToEnd';
 import { useVoiceNote } from '../../hooks/chat/useVoiceNote';
 import { useWorkspaceStore } from '../../stores/workspaceStore';
 import { useShell } from '../shell/shellContext';
 import { ToolbarItem } from '../shell/slots';
 import { Veil } from '../ui/Veil';
+import { ChatContextBar } from './ChatContextBar';
 import { ConversationBody } from './ConversationBody';
 import { ConversationFooter } from './ConversationFooter';
 import { DropZone } from './DropZone';
@@ -23,6 +25,7 @@ export function AgentPage({
   conversationId,
   composerFocus,
   initialDraft,
+  localSources = false,
   onOpenConversation,
 }: {
   gatewayId: string;
@@ -30,6 +33,7 @@ export function AgentPage({
   conversationId: string | null;
   composerFocus: number;
   initialDraft?: string;
+  localSources?: boolean;
   onOpenConversation: (conversationId: string | null, fromNewChat?: boolean) => void;
 }) {
   const conversation = useAgentConversation(
@@ -40,6 +44,8 @@ export function AgentPage({
     onOpenConversation,
     initialDraft,
   );
+  const [repositoriesOpen, setRepositoriesOpen] = useState(false);
+  const repositories = useProjectRepositories(gatewayId, repositoriesOpen);
   const scope = JSON.stringify([gatewayId, agent.id, conversationId]);
   const present = useIsPresent();
   const live = useLiveVoice();
@@ -90,6 +96,7 @@ export function AgentPage({
             blocked={Boolean(live.call) && !callingAgent}
             disabled={
               !model ||
+              (conversationId === null && Boolean(conversation.sources)) ||
               conversation.archived ||
               loading ||
               Boolean(historyError && !history.data) ||
@@ -138,6 +145,21 @@ export function AgentPage({
       ) : null}
       {historyError && !history.data ? null : (
         <ConversationFooter
+          context={
+            <ChatContextBar
+              saved={conversationId !== null}
+              disabled={conversation.working || activeHere || note.busy}
+              sources={conversation.sources}
+              onSources={conversation.chooseSources}
+              onPickFolders={
+                localSources && window.jian?.pickChatFolders
+                  ? () => window.jian.pickChatFolders()
+                  : undefined
+              }
+              repositories={repositories}
+              onRepositoryOpen={setRepositoriesOpen}
+            />
+          }
           microphone={
             <VoiceNoteControl note={note} disabled={Boolean(live.call) || conversation.working} />
           }

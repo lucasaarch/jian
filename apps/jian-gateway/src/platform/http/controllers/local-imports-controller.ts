@@ -42,20 +42,46 @@ export class LocalImportsController implements HttpController {
   }: {
     localImports: LocalImports;
     tenancyMode: 'local' | 'cloud';
-    toolCatalog: Pick<McpCatalog, 'listOfficialTools'>;
+    toolCatalog: Pick<McpCatalog, 'listOfficialTools' | 'githubRepositories'>;
   }) {
     this.imports = localImports;
     this.mode = tenancyMode;
     this.catalog = toolCatalog;
   }
 
-  private readonly catalog: Pick<McpCatalog, 'listOfficialTools'>;
+  private readonly catalog: Pick<McpCatalog, 'listOfficialTools' | 'githubRepositories'>;
   private readonly imports: LocalImports;
   private readonly mode: 'local' | 'cloud';
 
   register(app: FastifyInstance) {
-    if (this.mode !== 'local') return;
     const routes = app.withTypeProvider<import('@fastify/type-provider-zod').ZodTypeProvider>();
+    routes.get(
+      '/v1/projects/github/repositories',
+      {
+        schema: {
+          security: [{ bearerAuth: [] }],
+          tags: ['Projects'],
+          'x-jian-desktop': 'gateway',
+          operationId: 'listProjectRepositories',
+          summary: 'List repositories accessible to the configured GitHub plugin',
+          querystring: z.object({ page: z.coerce.number().int().min(1).max(100).default(1) }),
+          response: {
+            200: z.object({
+              connected: z.boolean(),
+              incomplete: z.boolean(),
+              hasMore: z.boolean(),
+              repositories: z.array(z.object({ name: z.string(), private: z.boolean() })),
+            }),
+            ...responses,
+          },
+        },
+      },
+      async (request, reply) => {
+        if (!request.tenantId) return reply.code(401).send(httpError.unauthorized);
+        return this.catalog.githubRepositories(request.tenantId, request.query.page);
+      },
+    );
+    if (this.mode !== 'local') return;
     routes.get(
       '/v1/local/imports/:source',
       {

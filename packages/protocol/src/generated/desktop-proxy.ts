@@ -33,6 +33,7 @@ export const desktopProxyRoutes = [
   ["POST",["v1","llm","agents",["^(?:([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff))$"],"chat","stream"],"gateway",null],
   ["POST",["v1","llm","agents",["^(?:([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff))$"],"chat"],"gateway",null],
   ["POST",["v1","llm","chat"],"gateway",null],
+  ["GET",["v1","projects","github","repositories"],"gateway",null],
   ["GET",["v1","local","imports",["^(?:codex|claude)$"]],"local",null],
   ["POST",["v1","local","imports",["^(?:codex|claude)$"]],"local",null],
   ["GET",["v1","local","plugins"],"local",null],

@@ -158,6 +158,7 @@ export function createJianContainer(config: JianGatewayConfig) {
         ? new LocalCodingWorkspace(
             join(dirname(config.DATABASE_DIR), 'workspace'),
             config.JIAN_CODING_SHELL ?? authenticatedLocal,
+            authenticatedLocal,
           )
         : undefined,
     )

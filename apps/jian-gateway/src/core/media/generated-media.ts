@@ -1,8 +1,11 @@
+import type { ChatSources } from '../llm/chat-sources.js';
+
 export interface MediaTurnScope {
   tenantId: string;
   agentId: string;
   conversationId: string;
   runId: string;
+  sources?: ChatSources;
 }
 
 export interface GeneratedMedia<Mime extends string> {
