@@ -55,6 +55,24 @@ function frame(event: Record<string, unknown>, named = false) {
   return encoder.encode(`${name}data: ${JSON.stringify(event)}\n\n`);
 }
 
+async function observeVeilDuring(navigate: () => Promise<unknown>) {
+  const content = screen.getByRole('region', { name: 'Content' });
+  const readings = new Set<number>();
+  let frame = 0;
+  const sample = () => {
+    const layer = content.querySelector('[data-veil="top"] > div');
+    if (layer) readings.add(Number(getComputedStyle(layer).opacity));
+    frame = requestAnimationFrame(sample);
+  };
+  frame = requestAnimationFrame(sample);
+  try {
+    await navigate();
+  } finally {
+    cancelAnimationFrame(frame);
+  }
+  return [...readings];
+}
+
 function Example() {
   const client = useQueryClient();
   useEffect(() => {
@@ -392,15 +410,34 @@ export const ToolbarCallAndVoiceNote: StoryObj<typeof meta> = {
     const rail = within(screen.getByRole('navigation', { name: 'Places' }));
     const settings = rail.getByRole('button', { name: 'Settings' });
     const findSettings = () => screen.findByRole('heading', { name: 'General' });
-    await userEvent.click(settings);
-    await findSettings();
+    const exitingVeil = await observeVeilDuring(async () => {
+      await userEvent.click(settings);
+      await findSettings();
+    });
+    await expect(
+      exitingVeil.some((opacity) => opacity > 0 && opacity < 1),
+      `Veil exit readings: ${exitingVeil}`,
+    ).toBe(true);
     await expect(screen.getByRole('button', { name: 'End live call' })).toBe(end);
     await expect(layout()).toEqual(connectingLayout);
     const uploadsInSettings = uploadedAudio;
     await waitFor(() => expect(uploadedAudio).toBeGreaterThan(uploadsInSettings));
 
     const goToAgents = () => userEvent.click(rail.getByRole('button', { name: 'Agents' }));
-    await goToAgents();
+    const enteringVeil = await observeVeilDuring(async () => {
+      await goToAgents();
+      await findComposer('Mira');
+      await waitFor(() =>
+        expect(
+          screen.getByRole('region', { name: 'Content' }).querySelector('[data-veil="top"] > div'),
+        ).toHaveStyle({ opacity: '1' }),
+      );
+    });
+    await expect(enteringVeil[0], `Veil entry readings: ${enteringVeil}`).toBeLessThan(1);
+    await expect(
+      enteringVeil.some((opacity) => opacity > 0 && opacity < 1),
+      `Veil entry readings: ${enteringVeil}`,
+    ).toBe(true);
     const sidebar = within(await screen.findByRole('complementary', { name: 'Sidebar' }));
     await userEvent.click(await sidebar.findByRole('button', { name: 'Basil' }));
     await findComposer('Basil');

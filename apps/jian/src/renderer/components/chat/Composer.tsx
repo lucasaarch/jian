@@ -17,6 +17,7 @@ export function Composer({
   onSend,
   onStop,
   files = [],
+  sources,
   notice,
   microphone,
   onAttach,
@@ -33,6 +34,7 @@ export function Composer({
   onSend: (text: string) => void;
   onStop: () => void;
   files?: DraftAttachment[];
+  sources?: ReactNode;
   notice?: string;
   microphone?: ReactNode;
   onAttach?: (files: File[]) => void;
@@ -54,9 +56,9 @@ export function Composer({
     if (canSend && !working && (text || files.length)) onSend(text);
   }
 
-  return (
+  const form = (
     <form
-      className="grid min-w-0 grid-cols-1 gap-2 rounded-composer border border-glass-edge bg-floating p-3 shadow-composer transition-colors focus-within:border-ink/18"
+      className="relative grid min-w-0 grid-cols-1 gap-2 rounded-composer border border-glass-edge bg-floating p-3 shadow-composer transition-colors focus-within:border-ink/18"
       onSubmit={(event) => {
         event.preventDefault();
         if (stops) onStop();
@@ -134,5 +136,15 @@ export function Composer({
         />
       </div>
     </form>
+  );
+  return (
+    <div className="min-w-0">
+      {sources ? (
+        <div className="mx-3 -mb-2 flex min-w-0 items-center rounded-t-composer border border-b-0 border-glass-edge bg-surface px-2 pt-1 pb-2">
+          {sources}
+        </div>
+      ) : null}
+      {form}
+    </div>
   );
 }

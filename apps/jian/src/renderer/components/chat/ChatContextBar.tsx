@@ -9,6 +9,7 @@ import {
   sourceChoiceKey,
   sourceChoices,
 } from '../../lib/chat/recent-sources';
+import { ToolbarItem } from '../shell/slots';
 import { popupOption, popupSurface, popupTrigger } from '../ui/popup';
 import { SearchField } from '../ui/SearchField';
 import { Switch } from '../ui/Switch';
@@ -141,8 +142,36 @@ function sourceName({ kind, value }: SourceChoice) {
   return kind === 'repositories' ? value : (value.split(/[\\/]/).filter(Boolean).at(-1) ?? value);
 }
 
+function sourceLabel(names: string[]) {
+  return names.length > 1 ? `${names[0]} + ${names.length - 1}` : names[0];
+}
+
+function SourceIcon({ kind }: { kind?: ChatSources['kind'] }) {
+  return kind === 'repositories' ? (
+    <GitHubIcon />
+  ) : (
+    <Folder size={16} className="shrink-0 text-muted" aria-hidden="true" />
+  );
+}
+
+export function ConversationSources({ sources }: { sources?: ChatSources }) {
+  const names = sourceChoices(sources).map(sourceName);
+  const label = sourceLabel(names);
+  if (!label) return null;
+  return (
+    <ToolbarItem placement="start">
+      <p className="flex min-w-0 items-center gap-2 text-sm text-muted">
+        <SourceIcon kind={sources?.kind} />
+        <span aria-hidden="true" className="min-w-0 truncate">
+          {label}
+        </span>
+        <span className="sr-only">Sources: {names.join(', ')}</span>
+      </p>
+    </ToolbarItem>
+  );
+}
+
 export function ChatContextBar({
-  saved,
   disabled,
   sources,
   onSources,
@@ -150,7 +179,6 @@ export function ChatContextBar({
   recentSources = [],
   repositories,
 }: {
-  saved?: boolean;
   disabled?: boolean;
   sources?: ChatSources;
   onSources: (sources?: ChatSources) => void;
@@ -183,7 +211,7 @@ export function ChatContextBar({
     : onPickFolders
       ? 'Add folders'
       : 'No sources';
-  const label = names.length > 1 ? `${names[0]} + ${names.length - 1}` : (names[0] ?? emptyLabel);
+  const label = sourceLabel(names) ?? emptyLabel;
   useEffect(() => {
     if (!githubAvailable) setRepoOpen(false);
   }, [githubAvailable]);
@@ -211,21 +239,16 @@ export function ChatContextBar({
     }
   };
 
-  const locked = saved || disabled;
   return (
-    <Popover.Root open={open && !saved} onOpenChange={changeOpen}>
+    <Popover.Root open={open && !disabled} onOpenChange={changeOpen}>
       <Popover.Trigger
         className={`${popupTrigger} w-fit max-w-full`}
         aria-label={`Sources: ${label}`}
-        disabled={locked}
+        disabled={disabled}
       >
-        {sources?.kind === 'repositories' ? (
-          <GitHubIcon />
-        ) : (
-          <Folder size={16} className="shrink-0 text-muted" aria-hidden="true" />
-        )}
+        <SourceIcon kind={sources?.kind} />
         <span className="min-w-0 truncate">{label}</span>
-        {!locked && <ChevronDown size={13} className="shrink-0 text-muted" aria-hidden="true" />}
+        {!disabled && <ChevronDown size={13} className="shrink-0 text-muted" aria-hidden="true" />}
       </Popover.Trigger>
       <Popover.Portal>
         <Popover.Positioner side="top" sideOffset={7} align="start" className="z-60">

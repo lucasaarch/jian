@@ -2,7 +2,6 @@ import type { Meta, StoryObj } from '@storybook/react-vite';
 import { House } from 'lucide-react';
 import { useState } from 'react';
 import { expect, waitFor } from 'storybook/test';
-import { useHeight } from '../../hooks/chat/useHeight';
 import type { ConversationRow } from '../../lib/chat/turnRows';
 import { useWallpaperStore } from '../../stores/wallpaperStore';
 import { Shell } from '../shell/Shell';
@@ -31,7 +30,12 @@ const messages: ConversationRow[] = [
   },
 ];
 
-function WallpaperPreview({ inConversation = true }: { inConversation?: boolean }) {
+function WallpaperPreview({
+  inConversation = true,
+}: {
+  inConversation?: boolean;
+  showWallpaper?: boolean;
+}) {
   return (
     <WallpaperSurface>
       <Shell contentVeil={false}>
@@ -50,8 +54,6 @@ function WallpaperPreview({ inConversation = true }: { inConversation?: boolean 
 
 function WallpaperChat({ inConversation }: { inConversation: boolean }) {
   const [draft, setDraft] = useState('');
-  const [footer, setFooter] = useState<HTMLDivElement | null>(null);
-  const footerHeight = useHeight(footer);
   return (
     <div className="relative flex min-h-0 flex-1 flex-col [--composer-gap:1.375rem]">
       <ConversationBody
@@ -63,14 +65,10 @@ function WallpaperChat({ inConversation }: { inConversation: boolean }) {
         activityStatus=""
         historyError={null}
         onRetry={() => {}}
-        footerHeight={footerHeight}
         setScroller={() => {}}
         setContent={() => {}}
       />
-      <div
-        ref={setFooter}
-        className={`mx-auto w-full max-w-3xl px-5 pb-5 ${inConversation ? 'absolute inset-x-0 bottom-0' : ''}`}
-      >
+      <div className="relative mx-auto w-full max-w-3xl shrink-0 px-5 pb-5">
         <Composer
           agentName={agent.name}
           value={draft}
@@ -90,23 +88,32 @@ const meta = {
   title: 'Components/Chat Wallpaper',
   component: WallpaperPreview,
   parameters: { layout: 'fullscreen' },
-  beforeEach: () => {
+  beforeEach: ({ args }) => {
     const { selected } = useWallpaperStore.getState();
-    useWallpaperStore.setState({ selected: 'event-horizon' });
+    useWallpaperStore.setState({
+      selected: args.showWallpaper === false ? 'none' : 'event-horizon',
+    });
     return () => useWallpaperStore.setState({ selected });
   },
   play: async ({ args, canvas, canvasElement }) => {
     const background = canvasElement.querySelector('[data-wallpaper-image]');
-    if (!background) throw new Error('Chat wallpaper was not rendered');
-    const backgroundImage = getComputedStyle(background).backgroundImage;
-    const image = new Image();
-    image.src = backgroundImage.slice(5, -2);
-    await image.decode();
-    await expect(image.naturalWidth).toBe(3840);
-    await expect(image.naturalHeight).toBe(2160);
-    await expect(
-      getComputedStyle(canvas.getByRole('region', { name: 'Content' })).backdropFilter,
-    ).toBe('none');
+    const chat = canvas.getByRole('region', { name: 'Content' });
+    const wallpaperBlur = chat.querySelector('.chat-wallpaper');
+    if (!wallpaperBlur) throw new Error('Chat wallpaper layer was not rendered');
+    if (args.showWallpaper === false) {
+      await expect(background).toBeNull();
+      await expect(wallpaperBlur).not.toBeVisible();
+    } else {
+      if (!background) throw new Error('Chat wallpaper was not rendered');
+      const backgroundImage = getComputedStyle(background).backgroundImage;
+      const image = new Image();
+      image.src = backgroundImage.slice(5, -2);
+      await image.decode();
+      await expect(image.naturalWidth).toBe(3840);
+      await expect(image.naturalHeight).toBe(2160);
+      await expect(getComputedStyle(wallpaperBlur).backdropFilter).toBe('blur(2px)');
+    }
+    await expect(getComputedStyle(chat).backdropFilter).toBe('none');
     if (args.inConversation === false) {
       const introduction = canvas.getByRole('region', { name: 'Agent introduction' });
       await waitFor(() => expect(introduction).toHaveStyle({ opacity: '1' }));
@@ -114,7 +121,15 @@ const meta = {
       await expect(canvas.queryByRole('heading', { name: 'Mira' })).not.toBeInTheDocument();
     } else {
       const log = canvas.getByRole('log', { name: 'Conversation' });
-      await waitFor(() => expect(log.closest('.under-toolbar')).toHaveStyle({ opacity: '1' }));
+      const scroller = log.closest('.under-toolbar');
+      if (!scroller) throw new Error('Conversation scroller was not rendered');
+      await waitFor(() => expect(scroller).toHaveStyle({ opacity: '1' }));
+      const style = getComputedStyle(scroller);
+      await expect(style.backdropFilter).toBe('none');
+      await expect(style.maskImage).toBe('none');
+      await expect(scroller.getBoundingClientRect().bottom).toBeLessThanOrEqual(
+        canvas.getByRole('textbox', { name: 'Message Mira' }).getBoundingClientRect().top,
+      );
       await expect(canvas.getByText('Take an early walk.')).toBeVisible();
       await expect(canvas.queryByRole('img', { name: 'Mira' })).not.toBeInTheDocument();
     }
@@ -135,4 +150,8 @@ export const EventHorizonLight: StoryObj<typeof meta> = {
 export const NewChat: StoryObj<typeof meta> = {
   globals: { theme: 'dark' },
   args: { inConversation: false },
+};
+
+export const NoWallpaper: StoryObj<typeof meta> = {
+  args: { showWallpaper: false },
 };

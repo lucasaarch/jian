@@ -3,7 +3,8 @@ import { useState } from 'react';
 import { expect, screen, waitFor, within } from 'storybook/test';
 import { useProjectRepositories } from '../../hooks/chat/useProjectRepositories';
 import type { SourceChoice } from '../../lib/chat/recent-sources';
-import { ChatContextBar, type ChatSources } from './ChatContextBar';
+import { Shell } from '../shell/Shell';
+import { ChatContextBar, type ChatSources, ConversationSources } from './ChatContextBar';
 import { Composer } from './Composer';
 
 function Example({
@@ -24,27 +25,8 @@ function Example({
   const [sources, setSources] = useState(initialSources);
   return (
     <div className="flex min-h-128 flex-col justify-end bg-canvas p-6 text-ink">
+      {saved ? <ConversationSources sources={sources} /> : null}
       <div className="mx-auto flex w-full max-w-2xl flex-col gap-2">
-        <ChatContextBar
-          saved={saved}
-          sources={sources}
-          recentSources={recentSources}
-          onSources={setSources}
-          onPickFolders={
-            !remote
-              ? async () => ['/home/basil/Projects/Field Notes', '/home/basil/Projects/Handbook']
-              : undefined
-          }
-          repositories={
-            repositories ?? {
-              connected,
-              items: [
-                { name: 'studio/field-notes', private: true },
-                { name: 'studio/design-system', private: false },
-              ],
-            }
-          }
-        />
         <Composer
           agentName="Basil"
           value={draft}
@@ -54,6 +36,32 @@ function Example({
           onChange={setDraft}
           onSend={() => setSaved(true)}
           onStop={() => {}}
+          sources={
+            !saved ? (
+              <ChatContextBar
+                sources={sources}
+                recentSources={recentSources}
+                onSources={setSources}
+                onPickFolders={
+                  !remote
+                    ? async () => [
+                        '/home/basil/Projects/Field Notes',
+                        '/home/basil/Projects/Handbook',
+                      ]
+                    : undefined
+                }
+                repositories={
+                  repositories ?? {
+                    connected,
+                    items: [
+                      { name: 'studio/field-notes', private: true },
+                      { name: 'studio/design-system', private: false },
+                    ],
+                  }
+                }
+              />
+            ) : null
+          }
         />
       </div>
     </div>
@@ -111,6 +119,15 @@ export const RemoteContext: Story = {
 };
 
 export const SavedChat: Story = {
+  decorators: [
+    (Story) => (
+      <div className="h-dvh">
+        <Shell contentVeil={false}>
+          <Story />
+        </Shell>
+      </div>
+    ),
+  ],
   args: {
     initialSources: {
       kind: 'repositories',
@@ -120,19 +137,24 @@ export const SavedChat: Story = {
   },
   play: async ({ canvas, userEvent }) => {
     const selector = canvas.getByRole('button', { name: 'Sources: studio/field-notes + 1' });
+    const draft = canvas.getByRole('textbox', { name: 'Message Basil' });
     await expect(selector).toBeEnabled();
-    await expect(selector.querySelector('.lucide-chevron-down')).toBeInTheDocument();
-    await userEvent.type(canvas.getByRole('textbox', { name: 'Message Basil' }), 'Hello');
+    const composer = draft.closest('form');
+    await expect(composer?.previousElementSibling).toContainElement(selector);
+    await userEvent.type(draft, 'Hello');
     await userEvent.click(canvas.getByRole('button', { name: 'Send message' }));
-    await expect(canvas.getByRole('button', { name: 'Sources: studio/field-notes + 1' })).toBe(
-      selector,
+    await expect(selector).not.toBeInTheDocument();
+    await expect(composer?.previousElementSibling).toBeNull();
+    await expect(canvas.getByRole('textbox', { name: 'Message Basil' })).toBe(draft);
+    const summary = canvas
+      .getByText('Sources: studio/field-notes, studio/design-system')
+      .closest('p');
+    if (!summary) throw new Error('The source label is missing.');
+    await expect(summary.closest('[data-toolbar="content"]')?.firstElementChild).toContainElement(
+      summary,
     );
-    await expect(selector).toBeDisabled();
-    await expect(selector.querySelector('.lucide-chevron-down')).not.toBeInTheDocument();
-    const background = getComputedStyle(selector).backgroundColor;
-    await userEvent.hover(selector);
-    await Promise.all(selector.getAnimations().map((animation) => animation.finished));
-    await expect(getComputedStyle(selector).backgroundColor).toBe(background);
+    await expect(summary).toHaveTextContent('studio/field-notes + 1');
+    await expect(summary).not.toHaveAttribute('tabindex');
   },
 };
 export const FoldersOnly: Story = {

@@ -24,7 +24,6 @@ export function ConversationBody({
   activityStatus,
   historyError,
   onRetry,
-  footerHeight,
   setScroller,
   setContent,
 }: {
@@ -36,7 +35,6 @@ export function ConversationBody({
   activityStatus: string;
   historyError: Error | null;
   onRetry: () => void;
-  footerHeight: number;
   setScroller: Ref<HTMLDivElement>;
   setContent: Ref<HTMLDivElement>;
 }) {
@@ -49,7 +47,7 @@ export function ConversationBody({
       </Button>
     </div>
   ) : null;
-  return loading ? (
+  const body = loading ? (
     <ConversationSkeleton />
   ) : !inConversation ? (
     <div className="grid min-h-0 flex-1 place-items-center overflow-y-auto overscroll-none px-5 py-6">
@@ -134,9 +132,17 @@ export function ConversationBody({
         </div>
         <ConversationStatus status={activityStatus} className={activityStatus ? 'mt-4' : ''} />
         <div aria-hidden="true" className="h-(--composer-gap) shrink-0" />
-        <div aria-hidden="true" className="shrink-0" style={{ height: footerHeight }} />
       </div>
     </motion.div>
+  );
+  return (
+    <>
+      <div
+        aria-hidden="true"
+        className="chat-wallpaper pointer-events-none absolute inset-x-0 -top-(--toolbar) bottom-0 hidden"
+      />
+      {body}
+    </>
   );
 }
 

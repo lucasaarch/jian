@@ -1,8 +1,15 @@
-import { AnimatePresence, motion, useIsPresent, useReducedMotion } from 'motion/react';
-import { type ReactNode, useCallback, useEffect, useState } from 'react';
+import {
+  AnimatePresence,
+  motion,
+  useIsPresent,
+  useReducedMotion,
+  type Variants,
+} from 'motion/react';
+import { createContext, type ReactNode, useCallback, useEffect, useState } from 'react';
 import { Pages } from '../shell/Pages';
 
 const EXIT_MS = 100;
+export const WorkspacePageFade = createContext<Variants | undefined>(undefined);
 
 function TransitionPage({
   children,
@@ -13,6 +20,12 @@ function TransitionPage({
 }) {
   const still = useReducedMotion();
   const present = useIsPresent();
+  const hidden = still ? 1 : 0;
+  const variants: Variants = {
+    hidden: { opacity: hidden },
+    visible: { opacity: 1, transition: { duration: still ? 0 : 0.24, ease: 'easeOut' } },
+    exiting: { opacity: hidden, transition: { duration: still ? 0 : EXIT_MS / 1000 } },
+  };
 
   useEffect(() => {
     if (present) return;
@@ -25,12 +38,12 @@ function TransitionPage({
     <motion.div
       inert={!present}
       className="flex min-h-0 min-w-0 flex-1 flex-col"
-      initial={{ opacity: still ? 1 : 0 }}
-      animate={{ opacity: 1 }}
-      exit={{ opacity: still ? 1 : 0, transition: { duration: still ? 0 : EXIT_MS / 1000 } }}
-      transition={{ duration: still ? 0 : 0.24, ease: 'easeOut' }}
+      variants={variants}
+      initial="hidden"
+      animate="visible"
+      exit="exiting"
     >
-      {children}
+      <WorkspacePageFade.Provider value={variants}>{children}</WorkspacePageFade.Provider>
     </motion.div>
   );
 }

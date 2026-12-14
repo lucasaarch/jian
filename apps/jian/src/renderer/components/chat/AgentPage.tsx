@@ -1,9 +1,9 @@
 import type { GetAgentResponse } from '@jian/protocol';
 import { useIsPresent } from 'motion/react';
-import { useEffect, useLayoutEffect, useState } from 'react';
+import { useContext, useEffect, useLayoutEffect } from 'react';
+import { createPortal } from 'react-dom';
 import { GatewayHttpError, LocalGatewayUnavailableError } from '../../api/errors';
 import { useAgentConversation } from '../../hooks/chat/useAgentConversation';
-import { useHeight } from '../../hooks/chat/useHeight';
 import { useLiveVoice } from '../../hooks/chat/useLiveVoice';
 import { useProjectRepositories } from '../../hooks/chat/useProjectRepositories';
 import { useStickToEnd } from '../../hooks/chat/useStickToEnd';
@@ -14,7 +14,8 @@ import { useWorkspaceStore } from '../../stores/workspaceStore';
 import { useShell } from '../shell/shellContext';
 import { ToolbarItem } from '../shell/slots';
 import { Veil } from '../ui/Veil';
-import { ChatContextBar } from './ChatContextBar';
+import { WorkspacePageFade } from '../workspace/WorkspacePages';
+import { ChatContextBar, ConversationSources } from './ChatContextBar';
 import { ConversationBody } from './ConversationBody';
 import { ConversationFooter } from './ConversationFooter';
 import { DropZone } from './DropZone';
@@ -55,6 +56,7 @@ export function AgentPage({
   const live = useLiveVoice();
   const { registerView } = live;
   const { body: contentPane } = useShell().columns.content;
+  const pageFade = useContext(WorkspacePageFade);
   const note = useVoiceNote(conversation.attach, scope);
   const origin = live.call?.origin;
   const activeHere = origin?.scope === scope;
@@ -95,8 +97,6 @@ export function AgentPage({
         open: (saved) => onOpenConversation(saved, true),
       });
   }, [present, registerView, scope, onOpenConversation]);
-  const [footer, setFooter] = useState<HTMLDivElement | null>(null);
-  const footerHeight = useHeight(footer);
   const { setScroller, setContent, scrollToEnd } = useStickToEnd(messages[0]?.id);
 
   return (
@@ -106,6 +106,7 @@ export function AgentPage({
       disabled={conversation.working || Boolean(activeCall && !callReady) || note.busy}
       onDrop={conversation.attach}
     >
+      {inConversation ? <ConversationSources sources={conversation.sources} /> : null}
       <ToolbarItem placement="end">
         <div className="order-first flex shrink-0 items-center">
           <LiveVoiceControl
@@ -152,33 +153,37 @@ export function AgentPage({
         activityStatus={conversation.activityStatus}
         historyError={historyError}
         onRetry={() => void history.refetch()}
-        footerHeight={footerHeight}
         setScroller={setScroller}
         setContent={setContent}
       />
-      {inConversation ? (
-        <Veil
-          edge="top"
-          className={`-top-(--toolbar) z-1 [--veil:var(--canvas)] ${live.call ? 'h-24' : 'h-16'}`}
-        />
-      ) : null}
+      {inConversation && contentPane
+        ? createPortal(
+            <Veil
+              edge="top"
+              variants={pageFade}
+              className={`top-0 z-1 [--veil:var(--canvas)] in-[[data-workspace-wallpaper]]:[--veil:transparent] ${live.call ? 'h-24' : 'h-16'}`}
+            />,
+            contentPane,
+          )
+        : null}
       {historyError && !history.data ? null : (
         <ConversationFooter
-          context={
-            <ChatContextBar
-              key={scope}
-              saved={conversationId !== null}
-              disabled={conversation.working || activeHere || note.busy}
-              sources={conversation.sources}
-              recentSources={conversation.recentSources}
-              onSources={conversation.chooseSources}
-              onPickFolders={
-                localSources && window.jian?.pickChatFolders
-                  ? () => window.jian.pickChatFolders()
-                  : undefined
-              }
-              repositories={repositories}
-            />
+          draftSources={
+            !inConversation ? (
+              <ChatContextBar
+                key={scope}
+                disabled={conversation.working || activeHere || note.busy}
+                sources={conversation.sources}
+                recentSources={conversation.recentSources}
+                onSources={conversation.chooseSources}
+                onPickFolders={
+                  localSources && window.jian?.pickChatFolders
+                    ? () => window.jian.pickChatFolders()
+                    : undefined
+                }
+                repositories={repositories}
+              />
+            ) : null
           }
           microphone={
             <VoiceNoteControl note={note} disabled={Boolean(live.call) || conversation.working} />
@@ -192,8 +197,6 @@ export function AgentPage({
           }
           agent={agent}
           conversation={conversation}
-          empty={!inConversation}
-          setFooter={setFooter}
           composerFocus={composerFocus}
           onSend={(text) => {
             scrollToEnd();

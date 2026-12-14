@@ -139,6 +139,10 @@
   [data-workspace-wallpaper] .wallpaper-drawer {
     @apply bg-canvas/80;
   }
+
+  [data-workspace-wallpaper] .chat-wallpaper {
+    @apply block backdrop-blur-[2px];
+  }
 }
 
 @keyframes preview-in {

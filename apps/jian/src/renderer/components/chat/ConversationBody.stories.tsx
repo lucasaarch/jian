@@ -24,7 +24,6 @@ const meta = {
     loading: false,
     activityStatus: '',
     historyError: null,
-    footerHeight: 0,
     onRetry: () => {},
     setScroller: () => {},
     setContent: () => {},

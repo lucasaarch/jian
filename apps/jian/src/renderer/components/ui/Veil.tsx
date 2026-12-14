@@ -1,3 +1,4 @@
+import { motion, type Variants } from 'motion/react';
 import type { CSSProperties } from 'react';
 
 /** Each begins where the one before is under way, so no edge of any of them shows. */
@@ -16,10 +17,12 @@ export function Veil({
   edge,
   className = '',
   fadeLength,
+  variants,
 }: {
   edge: 'top' | 'bottom';
   className?: string;
   fadeLength?: string;
+  variants?: Variants;
 }) {
   const way = `to ${edge}`;
   // Toolbars that overlap the scroller can reach full strength before the container ends.
@@ -29,9 +32,12 @@ export function Veil({
     (share, at) =>
       `color-mix(in srgb, var(--veil, var(--surface, var(--canvas))) ${share}%, transparent) ${stop((at * 100) / (TINT.length - 1))}`,
   );
-
   return (
-    <div aria-hidden="true" className={`pointer-events-none absolute inset-x-0 ${className}`}>
+    <div
+      aria-hidden="true"
+      data-veil={edge}
+      className={`pointer-events-none absolute inset-x-0 ${className}`}
+    >
       {LAYERS.map(({ blur, from, to }) => {
         const mask = `linear-gradient(${way}, transparent ${stop(from)}, #000 ${stop(to)})`;
         const radius = fadeLength
@@ -43,9 +49,13 @@ export function Veil({
           maskImage: mask,
           WebkitMaskImage: mask,
         };
-        return <div key={blur} className="absolute inset-0" style={style} />;
+        // Fade each layer so the wrapper never becomes a backdrop root.
+        return (
+          <motion.div key={blur} variants={variants} className="absolute inset-0" style={style} />
+        );
       })}
-      <div
+      <motion.div
+        variants={variants}
         className="absolute inset-0"
         style={{ backgroundImage: `linear-gradient(${way}, ${tint.join(', ')})` }}
       />
