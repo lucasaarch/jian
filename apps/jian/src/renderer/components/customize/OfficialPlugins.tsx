@@ -66,7 +66,7 @@ export function OfficialPlugins({
       setRemove(undefined);
       await Promise.all([
         qc.invalidateQueries({ queryKey: accountsKey }),
-        ...(selected?.id === 'github' ? [resetProjectRepositories(qc, LOCAL_GATEWAY_ID)] : []),
+        resetProjectRepositories(qc, LOCAL_GATEWAY_ID),
       ]);
     },
   });
