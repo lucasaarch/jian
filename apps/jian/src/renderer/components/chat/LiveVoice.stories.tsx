@@ -137,6 +137,13 @@ export const ToolbarCallAndVoiceNote: StoryObj<typeof meta> = {
       switch (pathname.slice(alternate ? otherPrefix.length : prefix.length)) {
         case '/agents':
           return Response.json([alternate ? otherAgent : agent]);
+        case '/projects/github/repositories':
+          return Response.json({
+            connected: false,
+            incomplete: false,
+            hasMore: false,
+            repositories: [],
+          });
         case '/providers':
           return Response.json([
             {
