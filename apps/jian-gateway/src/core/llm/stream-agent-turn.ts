@@ -3,6 +3,7 @@ import type { ChatProviderKind as ProviderKind } from '../providers/provider.js'
 import type { AgentRuntime } from '../runtime/agent-runtime.js';
 import type { RuntimeToolName } from '../runtime/runtime-tools.js';
 import type { GatewayDefaults } from '../settings/gateway-defaults.js';
+import type { ChatSources } from './chat-sources.js';
 import { ArchivedAgentError, agentBehavior } from './complete-agent-chat.js';
 import { type CompleteChat, InvalidChatRequestError } from './complete-chat.js';
 import type { LlmConversationRepository, StartedLlmTurn } from './conversation-ports.js';
@@ -21,6 +22,7 @@ export interface StreamAgentTurnCommand extends TurnModelOptions {
   tenantId: string;
   agentId: string;
   conversationId?: string;
+  sources?: ChatSources;
   requestId?: string;
   provider: ProviderKind;
   accountId?: string;
@@ -74,6 +76,32 @@ export class StreamAgentTurn {
     const agent = await this.readAgents.find(request.tenantId, request.agentId);
     if (agent.archived) throw new ArchivedAgentError();
     const command = await this.selectModel(request);
+    if (command.sources && command.conversationId)
+      throw new InvalidChatRequestError('Choose sources when starting a new chat.');
+    const sources =
+      command.sources?.kind === 'folders'
+        ? {
+            kind: 'folders' as const,
+            folders: [
+              ...new Set(
+                await Promise.all(
+                  command.sources.folders.map((folder) =>
+                    this.agentRuntime.verifyProjectFolder(command.tenantId, folder),
+                  ),
+                ),
+              ),
+            ],
+          }
+        : command.sources?.kind === 'repositories'
+          ? {
+              kind: 'repositories' as const,
+              repositories: [
+                ...new Map(
+                  command.sources.repositories.map((repo) => [repo.toLowerCase(), repo]),
+                ).values(),
+              ],
+            }
+          : undefined;
     const behavior = agentBehavior(agent);
     if (command.tools?.length && command.runtimeTools?.length) {
       throw new InvalidChatRequestError(
@@ -96,6 +124,7 @@ export class StreamAgentTurn {
     }
     const started = await this.conversationRepository.startTurn({
       ...command,
+      sources,
       modelId: validated.modelId,
       request: command.requestId
         ? {
@@ -112,6 +141,7 @@ export class StreamAgentTurn {
               command.reasoningEffort,
               ultraEffort,
               command.fast,
+              ...(command.sources ? [command.sources] : []),
             ]),
           }
         : undefined,
@@ -218,6 +248,7 @@ export class StreamAgentTurn {
           agentId: command.agentId,
           conversationId: started.conversationId,
           runId: started.runId,
+          sources: started.sources,
         },
       );
       command.abortSignal?.throwIfAborted();

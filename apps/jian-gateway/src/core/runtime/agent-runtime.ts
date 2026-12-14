@@ -1,5 +1,9 @@
 import type { GenerateImage } from '../images/generate-image.js';
-import type { CompleteChat, CompleteChatCommand } from '../llm/complete-chat.js';
+import {
+  type CompleteChat,
+  type CompleteChatCommand,
+  InvalidChatRequestError,
+} from '../llm/complete-chat.js';
 import type { CheckpointSource, ContextCheckpoint } from '../llm/conversation-ports.js';
 import type {
   ChatContentPart,
@@ -103,9 +107,23 @@ export class AgentRuntime {
     private readonly capabilities?: {
       workspaceSkills?: WorkspaceSkills;
       agentSkills?: AgentSkills;
-      coding?: { forConversation(scope: string): CodingWorkspace };
+      coding?: {
+        forConversation(scope: string, folders?: readonly string[]): CodingWorkspace | undefined;
+        verifyProjectFolder?(path: string): Promise<string>;
+      };
     },
   ) {}
+
+  async verifyProjectFolder(tenantId: string, folder: string): Promise<string> {
+    const coding = this.capabilities?.coding;
+    if (tenantId !== 'local' || !coding?.verifyProjectFolder)
+      throw new InvalidChatRequestError('Choosing a folder is unavailable on this gateway.');
+    try {
+      return await coding.verifyProjectFolder(folder);
+    } catch {
+      throw new InvalidChatRequestError('The selected folder is not available on this gateway.');
+    }
+  }
 
   async *run(
     command: CompleteChatCommand & { abortSignal?: AbortSignal },
@@ -180,6 +198,13 @@ export class AgentRuntime {
       if (this.mcpProgram) localSpecs.push(mcpProgramTool);
     }
     const instructions = command.messages.filter(({ role }) => role === 'system');
+    const sources = scope?.sources;
+    if (sources?.kind === 'repositories') {
+      instructions.push({
+        role: 'system',
+        content: `The user selected these GitHub repositories for this chat: ${sources.repositories.join(', ')}. Use the appropriate one for each task unless the user asks otherwise; clarify if ambiguous. This selection does not clone a checkout. If GitHub tools are unavailable, say so.`,
+      });
+    }
     if (ultra) instructions.push({ role: 'system', content: ultraGuidance });
     const memoryInstruction = { role: 'system', content: memoryToolGuidance } as const;
     const additions = [...memoryTools, ...(this.mcpProgram ? [memoryProgramTool] : [])];
@@ -208,9 +233,10 @@ export class AgentRuntime {
     if (managingSkills) localSpecs.push(workspaceSkillsTool);
 
     const workspace =
-      scope?.tenantId === 'local'
+      scope?.tenantId === 'local' && sources?.kind !== 'repositories'
         ? this.capabilities?.coding?.forConversation(
             JSON.stringify([scope.tenantId, scope.agentId, scope.conversationId]),
+            sources?.kind === 'folders' ? sources.folders : undefined,
           )
         : undefined;
     const coding = workspace ? codingTools(workspace, command.abortSignal) : [];
@@ -261,7 +287,7 @@ export class AgentRuntime {
     const specs = localSpecs.length ? localSpecs : command.tools;
     const recalled: ChatMessage[] = recall ? [{ role: 'system', content: recall }] : [];
     const messages =
-      ultra || agentMemory || recall
+      ultra || agentMemory || recall || sources?.kind === 'repositories'
         ? [
             ...instructions,
             ...recalled,

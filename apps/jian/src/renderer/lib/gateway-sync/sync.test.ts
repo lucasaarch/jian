@@ -65,6 +65,7 @@ test('preloads bounded catalogs, routes updates by gateway, and resumes only the
   let changeConnections: (current: GatewayConnection[]) => void = () => {};
   let changeLocalState: (state: GatewayState) => void = () => {};
   const bridge: DesktopBridge = {
+    pickChatFolders: async () => null,
     appVersion: async () => '1.0.0',
     preferences: async () => ({
       openAtLogin: null,

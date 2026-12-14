@@ -146,7 +146,15 @@ describe('Customize HTTP', () => {
         ? [{ name: 'get_issue', description: 'Read an issue.' }]
         : undefined,
     );
-    const toolCatalog = { listOfficialTools };
+    const toolCatalog = {
+      listOfficialTools,
+      githubRepositories: vi.fn(async () => ({
+        connected: false,
+        hasMore: false,
+        incomplete: false,
+        repositories: [],
+      })),
+    };
     new LocalImportsController({ localImports, tenancyMode: 'local', toolCatalog }).register(local);
     new LocalImportsController({ localImports, tenancyMode: 'cloud', toolCatalog }).register(cloud);
     const url = '/v1/local/mcp/servers';

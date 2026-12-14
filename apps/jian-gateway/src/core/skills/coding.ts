@@ -7,7 +7,7 @@ export function codingSkill(shell: boolean) {
 
 ## Find the right workspace
 
-Use \`coding_workspace\` to identify the active root; pass paths relative to it for file operations. Locate the closest project instructions, then check \`git_status\` and \`git_diff\` before editing. A dirty tree is evidence of work in progress, not permission to clean it. Preserve unrelated changes, even in a file you need to edit.
+Use \`coding_workspace\` to identify the active root; pass paths relative to it for file operations. Locate the closest project instructions, then check \`git_status\` and \`git_diff\` before editing. A dirty tree is evidence of work in progress, not permission to clean it. Preserve unrelated changes, even in a file you need to edit. For a chat with multiple selected directories, use the directory number returned by coding_workspace as rootIndex in each file, Git, or command tool. Pick the source relevant to the task; ask if ambiguous. If it is unavailable, tell the user rather than working in a different folder.
 
 Use \`list_directory\`, \`find_files\`, or \`search_files\` to trace a symbol or error from the entry point to its implementation and tests. Read the relevant ranges with \`read_file\`; one call can read several paths. Continue from \`nextOffset\` or \`nextColumn\` when a result is truncated. Keep the digest from the exact contents you based an edit on.
 

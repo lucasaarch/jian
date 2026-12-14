@@ -41,6 +41,7 @@ const bridge: DesktopBridge = {
       ipcRenderer.removeListener('gateways:changed', onChange);
     };
   },
+  pickChatFolders: () => ipcRenderer.invoke('desktop:pick-chat-folders'),
   openLink: (url) => ipcRenderer.invoke('desktop:open-link', url),
   onTrackpadScrollPhase: (listener) => {
     const onPhase = (_event: Electron.IpcRendererEvent, phase: TrackpadScrollPhase) =>
