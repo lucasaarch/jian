@@ -75,6 +75,14 @@ const meta = {
         return Response.json({ name: body.name }, { status: 201 });
       }
       if (detail && path.startsWith('/gateways/local/v1/')) {
+        if (path === '/gateways/local/v1/projects/github/repositories') {
+          return Response.json({
+            connected: true,
+            incomplete: false,
+            hasMore: false,
+            repositories: [{ name: 'studio/design-system', private: true }],
+          });
+        }
         if (path === '/gateways/local/v1/agents') {
           return Response.json([
             { id: 'mira', name: 'Mira', role: 'Research', avatar: null, archived: false },
@@ -239,7 +247,9 @@ export const OfficialPluginDetailsAndDraft: StoryObj<typeof meta> = {
     const composer = await canvas.findByRole('textbox', { name: 'Message Sam' });
     await expect(composer).toHaveValue(prompt);
     const footer = within(canvas.getByRole('region', { name: 'Conversation composer' }));
-    const project = footer.getByRole('button', { name: 'Sources: Add folders or repositories' });
+    const project = await footer.findByRole('button', {
+      name: 'Sources: Add folders or repositories',
+    });
     expect(
       project.compareDocumentPosition(composer) & Node.DOCUMENT_POSITION_FOLLOWING,
     ).toBeTruthy();

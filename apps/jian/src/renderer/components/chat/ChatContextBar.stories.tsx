@@ -1,10 +1,18 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
 import { useState } from 'react';
-import { expect, screen, waitFor } from 'storybook/test';
+import { expect, screen, waitFor, within } from 'storybook/test';
 import { ChatContextBar, type ChatSources } from './ChatContextBar';
 import { Composer } from './Composer';
 
-function Example({ saved = false, remote = false }: { saved?: boolean; remote?: boolean }) {
+function Example({
+  saved = false,
+  remote = false,
+  connected = true,
+}: {
+  saved?: boolean;
+  remote?: boolean;
+  connected?: boolean;
+}) {
   const [draft, setDraft] = useState('');
   const [sources, setSources] = useState<ChatSources | undefined>(
     saved
@@ -23,9 +31,8 @@ function Example({ saved = false, remote = false }: { saved?: boolean; remote?: 
               ? async () => ['/home/basil/Projects/Field Notes', '/home/basil/Projects/Handbook']
               : undefined
           }
-          onRepositoryOpen={() => {}}
           repositories={{
-            connected: true,
+            connected,
             items: [
               { name: 'studio/field-notes', private: true },
               { name: 'studio/design-system', private: false },
@@ -84,19 +91,35 @@ export const SelectSources: Story = {
 export const RemoteContext: Story = {
   args: { remote: true },
   play: async ({ canvas, userEvent }) => {
-    await userEvent.click(
-      canvas.getByRole('button', { name: 'Sources: Add folders or repositories' }),
-    );
+    await userEvent.click(canvas.getByRole('button', { name: 'Sources: Add repositories' }));
     await expect(await screen.findByRole('button', { name: 'Choose folders…' })).toBeDisabled();
   },
 };
 
 export const SavedChat: Story = {
-  args: { saved: true },
-  play: async ({ canvas, userEvent }) => {
-    await userEvent.click(canvas.getByRole('button', { name: 'Sources: studio/field-notes + 1' }));
-    await waitFor(() => expect(screen.getByText('studio/design-system')).toBeVisible());
-    await expect(screen.queryByRole('button', { name: 'Choose folders…' })).not.toBeInTheDocument();
+  args: { saved: true, connected: false },
+  play: async ({ canvas }) => {
+    const sources = canvas.getByRole('list', { name: 'Sources' });
+    await expect(within(sources).getByText('studio/field-notes')).toBeVisible();
+    await expect(within(sources).getByText('studio/design-system')).toBeVisible();
+    await expect(canvas.queryByRole('button', { name: /^Sources:/ })).not.toBeInTheDocument();
   },
 };
+export const FoldersOnly: Story = {
+  args: { connected: false },
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(canvas.getByRole('button', { name: /^Sources:/ }));
+    await waitFor(() =>
+      expect(screen.getByRole('button', { name: 'Choose folders…' })).toBeVisible(),
+    );
+    await expect(
+      screen.queryByRole('button', { name: 'GitHub repositories' }),
+    ).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Choose folders…' }));
+    await expect(
+      await canvas.findByRole('button', { name: 'Sources: Field Notes + 1' }),
+    ).toBeVisible();
+  },
+};
+
 export const ComposerContext: Story = {};

@@ -1,7 +1,7 @@
 import { Popover } from '@base-ui/react/popover';
 import type { StreamConversationData } from '@jian/protocol';
 import { Check, ChevronDown, ChevronLeft, ChevronRight, Folder, FolderOpen } from 'lucide-react';
-import { useId, useState } from 'react';
+import { useEffect, useId, useState } from 'react';
 import github from '../../assets/plugin-logos/github.svg?no-inline';
 import { popupOption, popupSurface, popupTrigger } from '../ui/popup';
 import { SearchField } from '../ui/SearchField';
@@ -13,7 +13,6 @@ const maxSources = 8;
 
 export type RepositoryPicker = {
   items: readonly ProjectRepository[];
-  pending?: boolean;
   fetchingMore?: boolean;
   connected?: boolean;
   incomplete?: boolean;
@@ -84,14 +83,6 @@ function RepositoryList({
           onChange={setMultiple}
         />
       </div>
-      {repositories.pending ? (
-        <p role="status" className="px-2.5 py-2 text-muted">
-          Loading repositories…
-        </p>
-      ) : null}
-      {repositories.connected === false ? (
-        <p className="px-2.5 py-2 text-muted">No GitHub plugin is connected to this gateway.</p>
-      ) : null}
       {repositories.error || repositories.incomplete ? (
         <Row onClick={repositories.retry}>Could not load all repositories. Retry</Row>
       ) : null}
@@ -118,7 +109,7 @@ function RepositoryList({
           </Row>
         );
       })}
-      {!items.length && !repositories.pending && !repositories.error && repositories.connected && (
+      {!items.length && !repositories.error && repositories.connected && (
         <p className="px-2.5 py-2 text-muted">No matching repositories on the loaded pages.</p>
       )}
       {repositories.hasMore ? (
@@ -153,7 +144,6 @@ export function ChatContextBar({
   onSources,
   onPickFolders,
   repositories,
-  onRepositoryOpen,
 }: {
   saved?: boolean;
   disabled?: boolean;
@@ -161,24 +151,28 @@ export function ChatContextBar({
   onSources: (sources?: ChatSources) => void;
   onPickFolders?: () => Promise<string[] | null>;
   repositories: RepositoryPicker;
-  onRepositoryOpen: (open: boolean) => void;
 }) {
   const [open, setOpen] = useState(false);
   const [repoOpen, setRepoOpen] = useState(false);
   const [folderPending, setFolderPending] = useState(false);
   const [folderError, setFolderError] = useState('');
   const names = sourceNames(sources);
-  const label =
-    names.length > 1
-      ? `${names[0]} + ${names.length - 1}`
-      : (names[0] ?? 'Add folders or repositories');
-  const showRepositories = (shown: boolean) => {
-    setRepoOpen(shown);
-    onRepositoryOpen(shown);
-  };
+  const githubAvailable = repositories.connected === true;
+  const repositorySource = sources?.kind === 'repositories';
+  const emptyLabel = githubAvailable
+    ? onPickFolders
+      ? 'Add folders or repositories'
+      : 'Add repositories'
+    : onPickFolders
+      ? 'Add folders'
+      : 'No sources';
+  const label = names.length > 1 ? `${names[0]} + ${names.length - 1}` : (names[0] ?? emptyLabel);
+  useEffect(() => {
+    if (!githubAvailable) setRepoOpen(false);
+  }, [githubAvailable]);
   const changeOpen = (shown: boolean) => {
     setOpen(shown);
-    if (!shown) showRepositories(false);
+    if (!shown) setRepoOpen(false);
   };
   const select = (value?: ChatSources) => {
     onSources(value);
@@ -199,6 +193,27 @@ export function ChatContextBar({
       setFolderPending(false);
     }
   };
+
+  if (saved) {
+    return names.length ? (
+      <ul
+        aria-label="Sources"
+        className="flex min-w-0 flex-wrap gap-x-3 gap-y-1 text-sm text-muted"
+      >
+        {names.map((name, index) => {
+          const title = sources?.kind === 'folders' ? sources.folders[index] : name;
+          return (
+            <li key={title} className="flex min-w-0 items-center gap-1.5">
+              {repositorySource ? <GitHubIcon /> : <Folder size={14} aria-hidden="true" />}
+              <span className="truncate" title={title}>
+                {name}
+              </span>
+            </li>
+          );
+        })}
+      </ul>
+    ) : null;
+  }
 
   return (
     <Popover.Root open={open} onOpenChange={changeOpen}>
@@ -221,39 +236,11 @@ export function ChatContextBar({
             aria-label="Sources"
             className={`${popupSurface} max-h-[min(24rem,var(--available-height))] w-80 max-w-[calc(100vw-1rem)] overflow-y-auto p-1.5`}
           >
-            {saved ? (
-              <div className="px-2.5 py-2">
-                {names.length ? (
-                  <ul className="grid gap-2">
-                    {names.map((name, index) => (
-                      <li
-                        key={sources?.kind === 'folders' ? sources.folders[index] : name}
-                        className="flex min-w-0 items-center gap-2"
-                      >
-                        {sources?.kind === 'repositories' ? (
-                          <GitHubIcon />
-                        ) : (
-                          <Folder size={16} aria-hidden="true" />
-                        )}
-                        <span
-                          className="truncate"
-                          title={sources?.kind === 'folders' ? sources.folders[index] : name}
-                        >
-                          {name}
-                        </span>
-                      </li>
-                    ))}
-                  </ul>
-                ) : (
-                  <p className="text-muted">No folders or repositories linked.</p>
-                )}
-                <p className="pt-1 text-xs text-muted">Start a new chat to change its sources.</p>
-              </div>
-            ) : repoOpen ? (
+            {repoOpen && githubAvailable ? (
               <RepositoryList
                 repositories={repositories}
                 selected={sources?.kind === 'repositories' ? sources.repositories : []}
-                onBack={() => showRepositories(false)}
+                onBack={() => setRepoOpen(false)}
                 onSelect={(values) =>
                   select(values.length ? { kind: 'repositories', repositories: values } : undefined)
                 }
@@ -278,11 +265,13 @@ export function ChatContextBar({
                     {folderError}
                   </p>
                 ) : null}
-                <Row onClick={() => showRepositories(true)}>
-                  <GitHubIcon />
-                  <span className="flex-1">GitHub repositories</span>
-                  <ChevronRight size={14} aria-hidden="true" />
-                </Row>
+                {githubAvailable ? (
+                  <Row onClick={() => setRepoOpen(true)}>
+                    <GitHubIcon />
+                    <span className="flex-1">GitHub repositories</span>
+                    <ChevronRight size={14} aria-hidden="true" />
+                  </Row>
+                ) : null}
               </>
             )}
           </Popover.Popup>

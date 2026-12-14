@@ -1,11 +1,13 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { ChevronRight, Plug } from 'lucide-react';
 import { type FormEvent, useState } from 'react';
+import { LOCAL_GATEWAY_ID } from '../../../shared/desktop';
 import { localMcpApi, type OfficialPlugin, officialPluginsApi } from '../../api/local-mcp';
 import atlassian from '../../assets/plugin-logos/atlassian.svg?no-inline';
 import github from '../../assets/plugin-logos/github.svg?no-inline';
 import linear from '../../assets/plugin-logos/linear.svg?no-inline';
 import type { WorkspaceAgent } from '../../hooks/workspace/useWorkspaceAgents';
+import { resetProjectRepositories } from '../../queries/project-repositories';
 import { ToolbarItem } from '../shell/slots';
 import { Button } from '../ui/Button';
 import { Card } from '../ui/Card';
@@ -62,7 +64,10 @@ export function OfficialPlugins({
     mutationFn: localMcpApi.disconnect,
     onSuccess: async () => {
       setRemove(undefined);
-      await qc.invalidateQueries({ queryKey: accountsKey });
+      await Promise.all([
+        qc.invalidateQueries({ queryKey: accountsKey }),
+        ...(selected?.id === 'github' ? [resetProjectRepositories(qc, LOCAL_GATEWAY_ID)] : []),
+      ]);
     },
   });
 
@@ -179,7 +184,12 @@ export function OfficialPlugins({
               <ConnectOfficialPlugin
                 plugin={selected}
                 onConnected={async () => {
-                  await qc.invalidateQueries({ queryKey: accountsKey });
+                  await Promise.all([
+                    qc.invalidateQueries({ queryKey: accountsKey }),
+                    ...(selected.id === 'github'
+                      ? [resetProjectRepositories(qc, LOCAL_GATEWAY_ID)]
+                      : []),
+                  ]);
                   setConnecting(false);
                 }}
               />
