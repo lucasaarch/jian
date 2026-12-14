@@ -25,7 +25,7 @@ export function AgentPage({
   conversationId,
   composerFocus,
   initialDraft,
-  gateway,
+  localSources = false,
   onOpenConversation,
 }: {
   gatewayId: string;
@@ -33,7 +33,7 @@ export function AgentPage({
   conversationId: string | null;
   composerFocus: number;
   initialDraft?: string;
-  gateway?: { name: string; local: boolean };
+  localSources?: boolean;
   onOpenConversation: (conversationId: string | null, fromNewChat?: boolean) => void;
 }) {
   const conversation = useAgentConversation(
@@ -96,7 +96,7 @@ export function AgentPage({
             blocked={Boolean(live.call) && !callingAgent}
             disabled={
               !model ||
-              (conversationId === null && Boolean(conversation.project)) ||
+              (conversationId === null && Boolean(conversation.sources)) ||
               conversation.archived ||
               loading ||
               Boolean(historyError && !history.data) ||
@@ -146,22 +146,19 @@ export function AgentPage({
       {historyError && !history.data ? null : (
         <ConversationFooter
           context={
-            gateway ? (
-              <ChatContextBar
-                gateway={gateway}
-                saved={conversationId !== null}
-                disabled={conversation.working || activeHere || note.busy}
-                project={conversation.project}
-                onProject={conversation.chooseProject}
-                onPickFolder={
-                  gateway.local && window.jian?.pickProjectFolder
-                    ? () => window.jian.pickProjectFolder()
-                    : undefined
-                }
-                repositories={repositories}
-                onRepositoryOpen={setRepositoriesOpen}
-              />
-            ) : undefined
+            <ChatContextBar
+              saved={conversationId !== null}
+              disabled={conversation.working || activeHere || note.busy}
+              sources={conversation.sources}
+              onSources={conversation.chooseSources}
+              onPickFolders={
+                localSources && window.jian?.pickChatFolders
+                  ? () => window.jian.pickChatFolders()
+                  : undefined
+              }
+              repositories={repositories}
+              onRepositoryOpen={setRepositoriesOpen}
+            />
           }
           microphone={
             <VoiceNoteControl note={note} disabled={Boolean(live.call) || conversation.working} />

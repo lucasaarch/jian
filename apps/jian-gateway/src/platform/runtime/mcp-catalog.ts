@@ -8,7 +8,7 @@ import type {
   McpConnection,
   StdioMcpConnection,
 } from '../../core/imports/local-imports.js';
-import { repositoryName } from '../../core/llm/chat-project.js';
+import { repositoryName } from '../../core/llm/chat-sources.js';
 import { type OfficialPluginId, officialPlugins } from '../../core/plugins/official-plugins.js';
 import type { Logger } from '../../core/ports/index.js';
 import type {

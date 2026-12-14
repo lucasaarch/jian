@@ -239,7 +239,7 @@ export const OfficialPluginDetailsAndDraft: StoryObj<typeof meta> = {
     const composer = await canvas.findByRole('textbox', { name: 'Message Sam' });
     await expect(composer).toHaveValue(prompt);
     const footer = within(canvas.getByRole('region', { name: 'Conversation composer' }));
-    const project = footer.getByRole('button', { name: 'Project: No project' });
+    const project = footer.getByRole('button', { name: 'Sources: Add folders or repositories' });
     expect(
       project.compareDocumentPosition(composer) & Node.DOCUMENT_POSITION_FOLLOWING,
     ).toBeTruthy();

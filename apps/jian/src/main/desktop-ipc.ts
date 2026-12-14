@@ -93,14 +93,14 @@ export function registerDesktopIpc({
       return cache.removeGroups(id, groups).catch(() => {});
     }
   });
-  ipcMain.handle('desktop:pick-project-folder', async (event) => {
+  ipcMain.handle('desktop:pick-chat-folders', async (event) => {
     const window = getWindow();
     if (!window || !isMainFrame(event)) return null;
     const result = await dialog.showOpenDialog(window, {
-      title: 'Choose a project folder',
-      properties: ['openDirectory'],
+      title: 'Choose folders',
+      properties: ['openDirectory', 'multiSelections'],
     });
-    return result.canceled ? null : (result.filePaths[0] ?? null);
+    return result.canceled ? null : result.filePaths;
   });
   ipcMain.handle('desktop:open-link', async (event, href: unknown) => {
     if (!isMainFrame(event) || typeof href !== 'string' || href.length > 4096) return;

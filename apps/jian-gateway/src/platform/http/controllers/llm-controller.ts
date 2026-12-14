@@ -1,7 +1,7 @@
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { AgentNotFoundError } from '../../../core/agents/read-agents.js';
-import { chatProject } from '../../../core/llm/chat-project.js';
+import { chatSources } from '../../../core/llm/chat-sources.js';
 import type { CompleteAgentChat } from '../../../core/llm/complete-agent-chat.js';
 import { ArchivedAgentError } from '../../../core/llm/complete-agent-chat.js';
 import type { CompleteChat } from '../../../core/llm/complete-chat.js';
@@ -188,7 +188,7 @@ export class LlmController implements HttpController {
                 title: z.string().nullable(),
                 createdAt: z.iso.datetime(),
                 archived: z.boolean(),
-                project: chatProject.optional(),
+                sources: chatSources.optional(),
                 lastCompletedAt: z.iso.datetime().optional(),
                 status: z.enum(['idle', 'running', 'done', 'pending']),
               }),

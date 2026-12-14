@@ -1,5 +1,6 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { and, asc, desc, eq, gte, isNotNull, isNull, lt, lte, sql } from 'drizzle-orm';
+import { savedChatSources } from '../../core/llm/chat-sources.js';
 import type {
   ContextCheckpoint,
   ConversationScope,
@@ -149,7 +150,7 @@ export class PostgresLlmConversationRepository
       if (existing && input.conversationId && existing.sessionId !== input.conversationId)
         throw new LlmRunResumeConflictError();
       let sessionId = existing?.sessionId ?? input.conversationId;
-      let project = input.project;
+      let sources = input.sources;
       let previousProgress: RuntimeProgress | undefined;
       let checkpoint: ContextCheckpoint | undefined;
       let checkpointSeq = 0;
@@ -174,7 +175,7 @@ export class PostgresLlmConversationRepository
           .limit(1)
           .for('update');
         if (!session) return null;
-        project = session.workspace?.chatProject;
+        sources = savedChatSources(session.workspace);
         if (session.archivedAt) throw new LlmConversationArchivedError();
         const saved = readCheckpoint(session.summary, session.throughMessageId);
         if (saved) {
@@ -250,7 +251,7 @@ export class PostgresLlmConversationRepository
           profileId: input.agentId,
           title: NEW_THREAD_TITLE,
           channel: 'llm',
-          workspace: project ? { chatProject: project } : undefined,
+          workspace: sources ? { chatSources: sources } : undefined,
         });
       }
 
@@ -368,7 +369,7 @@ export class PostgresLlmConversationRepository
       return {
         conversationId: sessionId,
         newConversation: !existing && !input.conversationId,
-        project,
+        sources,
         runId,
         attemptId,
         previousProgress,
@@ -578,7 +579,7 @@ export class PostgresLlmConversationRepository
         .then((rows) =>
           rows.map(({ workspace, ...row }) => ({
             ...row,
-            project: workspace?.chatProject,
+            sources: savedChatSources(workspace),
             archived,
             createdAt: row.createdAt.toISOString(),
             lastCompletedAt: row.lastCompletedAt?.toISOString(),

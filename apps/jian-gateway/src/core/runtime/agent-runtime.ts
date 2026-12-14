@@ -108,7 +108,7 @@ export class AgentRuntime {
       workspaceSkills?: WorkspaceSkills;
       agentSkills?: AgentSkills;
       coding?: {
-        forConversation(scope: string, folder?: string): CodingWorkspace | undefined;
+        forConversation(scope: string, folders?: readonly string[]): CodingWorkspace | undefined;
         verifyProjectFolder?(path: string): Promise<string>;
       };
     },
@@ -198,11 +198,11 @@ export class AgentRuntime {
       if (this.mcpProgram) localSpecs.push(mcpProgramTool);
     }
     const instructions = command.messages.filter(({ role }) => role === 'system');
-    const project = scope?.project;
-    if (project?.kind === 'github') {
+    const sources = scope?.sources;
+    if (sources?.kind === 'repositories') {
       instructions.push({
         role: 'system',
-        content: `The user selected the GitHub repository ${project.repository} for this chat. Use that repository for GitHub work unless the user asks otherwise. This selection does not clone a checkout. If GitHub tools are unavailable, say so.`,
+        content: `The user selected these GitHub repositories for this chat: ${sources.repositories.join(', ')}. Use the appropriate one for each task unless the user asks otherwise; clarify if ambiguous. This selection does not clone a checkout. If GitHub tools are unavailable, say so.`,
       });
     }
     if (ultra) instructions.push({ role: 'system', content: ultraGuidance });
@@ -233,10 +233,10 @@ export class AgentRuntime {
     if (managingSkills) localSpecs.push(workspaceSkillsTool);
 
     const workspace =
-      scope?.tenantId === 'local' && project?.kind !== 'github'
+      scope?.tenantId === 'local' && sources?.kind !== 'repositories'
         ? this.capabilities?.coding?.forConversation(
             JSON.stringify([scope.tenantId, scope.agentId, scope.conversationId]),
-            project?.kind === 'folder' ? project.path : undefined,
+            sources?.kind === 'folders' ? sources.folders : undefined,
           )
         : undefined;
     const coding = workspace ? codingTools(workspace, command.abortSignal) : [];
@@ -287,7 +287,7 @@ export class AgentRuntime {
     const specs = localSpecs.length ? localSpecs : command.tools;
     const recalled: ChatMessage[] = recall ? [{ role: 'system', content: recall }] : [];
     const messages =
-      ultra || agentMemory || recall || project?.kind === 'github'
+      ultra || agentMemory || recall || sources?.kind === 'repositories'
         ? [
             ...instructions,
             ...recalled,

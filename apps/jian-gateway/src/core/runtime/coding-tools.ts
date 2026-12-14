@@ -107,6 +107,7 @@ export type CodingWorkspace = {
     'shell' | 'run_script' | 'process_output' | 'stop_process'
   >]: CodingOperation<K>;
 } & {
+  roots?: readonly CodingWorkspace[];
   processes?: {
     [K in 'shell' | 'run_script' | 'process_output' | 'stop_process']: CodingOperation<K>;
   };
@@ -140,14 +141,42 @@ const descriptions: Record<CodingName, string> = {
 };
 
 export function codingTools(workspace: CodingWorkspace, signal?: AbortSignal): RuntimeTool[] {
-  function bind<T extends CodingName>(name: T, execute: CodingOperation<T>): RuntimeTool {
+  function bind<T extends CodingName>(
+    name: T,
+    execute: CodingOperation<T>,
+    perRoot?: (selected: CodingWorkspace) => CodingOperation<T> | undefined,
+  ): RuntimeTool {
+    const roots = perRoot ? workspace.roots : undefined;
+    const rootIndex = z
+      .number()
+      .int()
+      .min(1)
+      .max(roots?.length ?? 1)
+      .describe('Directory number returned by coding_workspace.');
+    const inputSchema = roots ? inputs[name].extend({ rootIndex }) : inputs[name];
     return {
-      spec: { name, description: descriptions[name], inputSchema: toolInputSchema(inputs[name]) },
+      spec: { name, description: descriptions[name], inputSchema: toolInputSchema(inputSchema) },
       async execute(input) {
-        const parsed = inputs[name].safeParse(input);
-        if (!parsed.success) return { error: 'Provide valid arguments for this coding tool.' };
+        const parsed = inputSchema.safeParse(input);
+        if (!parsed.success)
+          return {
+            error: roots
+              ? 'Provide valid arguments and a rootIndex from coding_workspace.'
+              : 'Provide valid arguments for this coding tool.',
+          };
         signal?.throwIfAborted();
         try {
+          if (roots) {
+            const { rootIndex: index, ...args } = parsed.data as { rootIndex: number } & Record<
+              string,
+              unknown
+            >;
+            const selected = roots[index - 1];
+            const operation = selected && perRoot?.(selected);
+            if (!operation)
+              return { error: 'This operation is unavailable in the selected directory.' };
+            return await operation(args as CodingInput<T>, signal);
+          }
           return await execute(parsed.data as CodingInput<T>, signal);
         } catch (error) {
           signal?.throwIfAborted();
@@ -160,19 +189,25 @@ export function codingTools(workspace: CodingWorkspace, signal?: AbortSignal): R
   const processes = workspace.processes;
   return [
     bind('coding_workspace', workspace.coding_workspace.bind(workspace)),
-    bind('list_directory', workspace.list_directory.bind(workspace)),
-    bind('find_files', workspace.find_files.bind(workspace)),
-    bind('search_files', workspace.search_files.bind(workspace)),
-    bind('read_file', workspace.read_file.bind(workspace)),
-    bind('edit_file', workspace.edit_file.bind(workspace)),
-    bind('write_file', workspace.write_file.bind(workspace)),
-    bind('apply_patch', workspace.apply_patch.bind(workspace)),
-    bind('git_status', workspace.git_status.bind(workspace)),
-    bind('git_diff', workspace.git_diff.bind(workspace)),
+    bind('list_directory', workspace.list_directory.bind(workspace), (root) =>
+      root.list_directory.bind(root),
+    ),
+    bind('find_files', workspace.find_files.bind(workspace), (root) => root.find_files.bind(root)),
+    bind('search_files', workspace.search_files.bind(workspace), (root) =>
+      root.search_files.bind(root),
+    ),
+    bind('read_file', workspace.read_file.bind(workspace), (root) => root.read_file.bind(root)),
+    bind('edit_file', workspace.edit_file.bind(workspace), (root) => root.edit_file.bind(root)),
+    bind('write_file', workspace.write_file.bind(workspace), (root) => root.write_file.bind(root)),
+    bind('apply_patch', workspace.apply_patch.bind(workspace), (root) =>
+      root.apply_patch.bind(root),
+    ),
+    bind('git_status', workspace.git_status.bind(workspace), (root) => root.git_status.bind(root)),
+    bind('git_diff', workspace.git_diff.bind(workspace), (root) => root.git_diff.bind(root)),
     ...(processes
       ? [
-          bind('shell', processes.shell),
-          bind('run_script', processes.run_script),
+          bind('shell', processes.shell, (root) => root.processes?.shell),
+          bind('run_script', processes.run_script, (root) => root.processes?.run_script),
           bind('process_output', processes.process_output),
           bind('stop_process', processes.stop_process),
         ]

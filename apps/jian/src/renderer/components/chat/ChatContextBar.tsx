@@ -1,22 +1,15 @@
 import { Popover } from '@base-ui/react/popover';
 import type { StreamConversationData } from '@jian/protocol';
-import {
-  Check,
-  ChevronDown,
-  ChevronLeft,
-  ChevronRight,
-  Folder,
-  FolderOpen,
-  Laptop,
-  Server,
-} from 'lucide-react';
-import { type ReactNode, useState } from 'react';
+import { Check, ChevronDown, ChevronLeft, ChevronRight, Folder, FolderOpen } from 'lucide-react';
+import { useId, useState } from 'react';
 import github from '../../assets/plugin-logos/github.svg?no-inline';
 import { popupOption, popupSurface, popupTrigger } from '../ui/popup';
 import { SearchField } from '../ui/SearchField';
+import { Switch } from '../ui/Switch';
 
-export type ChatProject = NonNullable<StreamConversationData['body']['project']>;
+export type ChatSources = NonNullable<StreamConversationData['body']['sources']>;
 export type ProjectRepository = { name: string; private: boolean };
+const maxSources = 8;
 
 export type RepositoryPicker = {
   items: readonly ProjectRepository[];
@@ -34,15 +27,18 @@ function GitHubIcon() {
   return <img src={github} alt="" className="size-4 shrink-0 dark:invert" />;
 }
 
-const rowClass = `${popupOption} text-left hover:bg-glass-hover focus-visible:bg-glass-press disabled:opacity-50`;
-
-function SelectRow({
+function Row({
   children,
   checked,
   ...props
 }: React.ComponentProps<'button'> & { checked?: boolean }) {
   return (
-    <button type="button" className={rowClass} aria-pressed={checked} {...props}>
+    <button
+      type="button"
+      className={`${popupOption} text-left hover:bg-glass-hover focus-visible:bg-glass-press disabled:opacity-50`}
+      aria-pressed={checked}
+      {...props}
+    >
       {children}
       {checked ? (
         <Check size={14} aria-hidden="true" className="ml-auto shrink-0 text-muted" />
@@ -51,81 +47,42 @@ function SelectRow({
   );
 }
 
-function ContextPopover({
-  label,
-  value,
-  mark,
-  open,
-  onOpenChange,
-  disabled,
-  children,
-}: {
-  label: string;
-  value: string;
-  mark: ReactNode;
-  open?: boolean;
-  onOpenChange?: (open: boolean) => void;
-  disabled?: boolean;
-  children: ReactNode;
-}) {
-  return (
-    <Popover.Root open={open} onOpenChange={onOpenChange}>
-      <Popover.Trigger
-        className={`${popupTrigger} max-w-48 disabled:opacity-50`}
-        aria-label={`${label}: ${value}`}
-        disabled={disabled}
-      >
-        {mark}
-        <span className="min-w-0 truncate">{value}</span>
-        <ChevronDown size={13} className="shrink-0 text-muted" aria-hidden="true" />
-      </Popover.Trigger>
-      <Popover.Portal>
-        <Popover.Positioner side="top" sideOffset={7} align="start" className="z-[60]">
-          <Popover.Popup
-            aria-label={label}
-            className={`${popupSurface} max-h-[min(24rem,var(--available-height))] w-72 max-w-[calc(100vw-1rem)] overflow-y-auto p-1.5`}
-          >
-            {children}
-          </Popover.Popup>
-        </Popover.Positioner>
-      </Popover.Portal>
-    </Popover.Root>
-  );
-}
-
-const labelOfProject = (project?: ChatProject) =>
-  project?.kind === 'github'
-    ? project.repository
-    : (project?.path.split(/[\\/]/).filter(Boolean).at(-1) ?? 'No project');
-
-const GateIcon = ({ local }: { local?: boolean }) =>
-  local ? (
-    <Laptop size={15} className="shrink-0 text-muted" aria-hidden="true" />
-  ) : (
-    <Server size={15} className="shrink-0 text-muted" aria-hidden="true" />
-  );
-
 function RepositoryList({
   repositories,
+  selected,
   onBack,
   onSelect,
 }: {
   repositories: RepositoryPicker;
+  selected: readonly string[];
   onBack: () => void;
-  onSelect: (repository: ProjectRepository) => void;
+  onSelect: (repositories: string[]) => void;
 }) {
+  const multipleId = useId();
   const [search, setSearch] = useState('');
+  const [multiple, setMultiple] = useState(selected.length > 1);
+  const [draft, setDraft] = useState([...selected]);
   const items = repositories.items.filter(({ name }) =>
     name.toLowerCase().includes(search.toLowerCase().trim()),
   );
   return (
-    <>
-      <SelectRow onClick={onBack}>
-        <ChevronLeft size={14} aria-hidden="true" />
-        Project sources
-      </SelectRow>
-      <div className="px-1.5 pb-1 pt-1.5">
-        <SearchField label="Search loaded repositories" value={search} onChange={setSearch} />
+    <div className="grid min-w-0 gap-1">
+      <Row onClick={onBack}>
+        <ChevronLeft size={16} aria-hidden="true" />
+        Sources
+      </Row>
+      <SearchField label="Search loaded repositories" value={search} onChange={setSearch} />
+      <div className="flex items-center justify-between gap-2 px-2.5 py-1 text-muted">
+        <span id={multipleId}>Select multiple</span>
+        <span className="sr-only" id={`${multipleId}-hint`}>
+          Choose more than one repository, then select Done.
+        </span>
+        <Switch
+          labelledBy={multipleId}
+          describedBy={`${multipleId}-hint`}
+          checked={multiple}
+          onChange={setMultiple}
+        />
       </div>
       {repositories.pending ? (
         <p role="status" className="px-2.5 py-2 text-muted">
@@ -136,140 +93,201 @@ function RepositoryList({
         <p className="px-2.5 py-2 text-muted">No GitHub plugin is connected to this gateway.</p>
       ) : null}
       {repositories.error || repositories.incomplete ? (
-        <SelectRow onClick={repositories.retry}>Could not load all repositories. Retry</SelectRow>
+        <Row onClick={repositories.retry}>Could not load all repositories. Retry</Row>
       ) : null}
-      {items.map((item) => (
-        <SelectRow key={item.name} onClick={() => onSelect(item)}>
-          <span className="min-w-0 flex-1 truncate">{item.name}</span>
-          {item.private ? <span className="shrink-0 text-xs text-muted">Private</span> : null}
-        </SelectRow>
-      ))}
+      {items.map((item) => {
+        const checked = draft.some((name) => name.toLowerCase() === item.name.toLowerCase());
+        return (
+          <Row
+            key={item.name}
+            checked={checked}
+            disabled={multiple && !checked && draft.length >= maxSources}
+            onClick={() => {
+              if (!multiple) onSelect([item.name]);
+              else
+                setDraft(
+                  checked
+                    ? draft.filter((name) => name.toLowerCase() !== item.name.toLowerCase())
+                    : [...draft, item.name],
+                );
+            }}
+          >
+            <GitHubIcon />
+            <span className="min-w-0 flex-1 truncate">{item.name}</span>
+            {item.private ? <span className="shrink-0 text-xs text-muted">Private</span> : null}
+          </Row>
+        );
+      })}
       {!items.length && !repositories.pending && !repositories.error && repositories.connected && (
         <p className="px-2.5 py-2 text-muted">No matching repositories on the loaded pages.</p>
       )}
       {repositories.hasMore ? (
-        <SelectRow disabled={repositories.fetchingMore} onClick={repositories.loadMore}>
+        <Row disabled={repositories.fetchingMore} onClick={repositories.loadMore}>
           {repositories.fetchingMore ? 'Loading…' : 'Load more repositories'}
-        </SelectRow>
+        </Row>
       ) : null}
-    </>
+      {multiple ? (
+        <div className="sticky bottom-0 flex items-center justify-between gap-2 border-t border-glass-edge bg-floating px-2.5 py-1.5">
+          <span className="text-xs text-muted">
+            {draft.length} of {maxSources} selected
+          </span>
+          <button type="button" className={popupTrigger} onClick={() => onSelect(draft)}>
+            Done
+          </button>
+        </div>
+      ) : null}
+    </div>
   );
 }
 
+function sourceNames(sources?: ChatSources) {
+  return sources?.kind === 'repositories'
+    ? sources.repositories
+    : (sources?.folders.map((path) => path.split(/[\\/]/).filter(Boolean).at(-1) ?? path) ?? []);
+}
+
 export function ChatContextBar({
-  gateway,
   saved,
   disabled,
-  project,
-  onProject,
-  onPickFolder,
+  sources,
+  onSources,
+  onPickFolders,
   repositories,
   onRepositoryOpen,
 }: {
-  gateway: { name: string; local: boolean };
   saved?: boolean;
   disabled?: boolean;
-  project?: ChatProject;
-  onProject: (project?: ChatProject) => void;
-  onPickFolder?: () => Promise<string | null>;
+  sources?: ChatSources;
+  onSources: (sources?: ChatSources) => void;
+  onPickFolders?: () => Promise<string[] | null>;
   repositories: RepositoryPicker;
   onRepositoryOpen: (open: boolean) => void;
 }) {
-  const [pickerOpen, setPickerOpen] = useState(false);
+  const [open, setOpen] = useState(false);
   const [repoOpen, setRepoOpen] = useState(false);
   const [folderPending, setFolderPending] = useState(false);
-  const [folderError, setFolderError] = useState(false);
-  const showRepositories = (open: boolean) => {
-    setRepoOpen(open);
-    onRepositoryOpen(open);
+  const [folderError, setFolderError] = useState('');
+  const names = sourceNames(sources);
+  const label =
+    names.length > 1
+      ? `${names[0]} + ${names.length - 1}`
+      : (names[0] ?? 'Add folders or repositories');
+  const showRepositories = (shown: boolean) => {
+    setRepoOpen(shown);
+    onRepositoryOpen(shown);
   };
-  const toggleProject = (open: boolean) => {
-    setPickerOpen(open);
-    if (!open) showRepositories(false);
+  const changeOpen = (shown: boolean) => {
+    setOpen(shown);
+    if (!shown) showRepositories(false);
   };
-  const selectProject = (next?: ChatProject) => {
-    onProject(next);
-    toggleProject(false);
+  const select = (value?: ChatSources) => {
+    onSources(value);
+    changeOpen(false);
   };
-  const selectFolder = async () => {
-    if (!onPickFolder || folderPending) return;
-    setFolderError(false);
+  const pickFolders = async () => {
+    if (!onPickFolders || folderPending) return;
+    setFolderError('');
     setFolderPending(true);
     try {
-      const path = await onPickFolder();
-      if (path) selectProject({ kind: 'folder', path });
+      const picked = await onPickFolders();
+      const folders = [...new Set(picked ?? [])];
+      if (folders.length > maxSources) setFolderError(`Choose up to ${maxSources} folders.`);
+      else if (folders.length) select({ kind: 'folders', folders });
     } catch {
-      setFolderError(true);
+      setFolderError('Could not open the folder picker.');
     } finally {
       setFolderPending(false);
     }
   };
 
   return (
-    <section className="flex min-w-0 items-center gap-1" aria-label="Chat context">
-      <span
-        className="inline-flex min-w-0 max-w-44 items-center gap-1.5 px-2.5 text-[13px] text-muted"
-        title={`Gateway: ${gateway.name}`}
+    <Popover.Root open={open} onOpenChange={changeOpen}>
+      <Popover.Trigger
+        className={`${popupTrigger} w-fit max-w-full`}
+        aria-label={`Sources: ${label}`}
+        disabled={disabled}
       >
-        <GateIcon local={gateway.local} />
-        <span className="sr-only">Gateway: </span>
-        <span className="truncate">{gateway.name}</span>
-      </span>
-      <ContextPopover
-        label="Project"
-        value={labelOfProject(project)}
-        mark={
-          project?.kind === 'github' ? (
-            <GitHubIcon />
-          ) : (
-            <Folder size={15} className="shrink-0 text-muted" aria-hidden="true" />
-          )
-        }
-        open={pickerOpen}
-        onOpenChange={toggleProject}
-        disabled={disabled || folderPending}
-      >
-        {saved ? (
-          <p className="px-2.5 py-2 text-muted">
-            This project belongs to the chat. Start a new chat to choose another project.
-          </p>
-        ) : repoOpen ? (
-          <RepositoryList
-            repositories={repositories}
-            onBack={() => showRepositories(false)}
-            onSelect={({ name }) => selectProject({ kind: 'github', repository: name })}
-          />
+        {sources?.kind === 'repositories' ? (
+          <GitHubIcon />
         ) : (
-          <>
-            <SelectRow checked={!project} onClick={() => selectProject()}>
-              <Folder size={15} className="text-muted" aria-hidden="true" />
-              No project
-            </SelectRow>
-            <SelectRow
-              disabled={!onPickFolder || folderPending}
-              onClick={() => void selectFolder()}
-            >
-              <FolderOpen size={15} className="text-muted" aria-hidden="true" />
-              {folderPending ? 'Choosing a folder…' : 'Choose a folder…'}
-            </SelectRow>
-            {!onPickFolder ? (
-              <p className="px-2.5 py-1 text-xs text-muted">
-                Folders are available on this device.
-              </p>
-            ) : null}
-            {folderError ? (
-              <p role="alert" className="px-2.5 py-1 text-xs text-muted">
-                Could not open the folder picker.
-              </p>
-            ) : null}
-            <SelectRow onClick={() => showRepositories(true)}>
-              <GitHubIcon />
-              <span className="flex-1">GitHub repositories</span>
-              <ChevronRight size={14} aria-hidden="true" />
-            </SelectRow>
-          </>
+          <Folder size={16} className="shrink-0 text-muted" aria-hidden="true" />
         )}
-      </ContextPopover>
-    </section>
+        <span className="min-w-0 truncate">{label}</span>
+        <ChevronDown size={13} className="shrink-0 text-muted" aria-hidden="true" />
+      </Popover.Trigger>
+      <Popover.Portal>
+        <Popover.Positioner side="top" sideOffset={7} align="start" className="z-[60]">
+          <Popover.Popup
+            aria-label="Sources"
+            className={`${popupSurface} max-h-[min(24rem,var(--available-height))] w-80 max-w-[calc(100vw-1rem)] overflow-y-auto p-1.5`}
+          >
+            {saved ? (
+              <div className="px-2.5 py-2">
+                {names.length ? (
+                  <ul className="grid gap-2">
+                    {names.map((name, index) => (
+                      <li
+                        key={sources?.kind === 'folders' ? sources.folders[index] : name}
+                        className="flex min-w-0 items-center gap-2"
+                      >
+                        {sources?.kind === 'repositories' ? (
+                          <GitHubIcon />
+                        ) : (
+                          <Folder size={16} aria-hidden="true" />
+                        )}
+                        <span
+                          className="truncate"
+                          title={sources?.kind === 'folders' ? sources.folders[index] : name}
+                        >
+                          {name}
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
+                ) : (
+                  <p className="text-muted">No folders or repositories linked.</p>
+                )}
+                <p className="pt-1 text-xs text-muted">Start a new chat to change its sources.</p>
+              </div>
+            ) : repoOpen ? (
+              <RepositoryList
+                repositories={repositories}
+                selected={sources?.kind === 'repositories' ? sources.repositories : []}
+                onBack={() => showRepositories(false)}
+                onSelect={(values) =>
+                  select(values.length ? { kind: 'repositories', repositories: values } : undefined)
+                }
+              />
+            ) : (
+              <>
+                <Row checked={!sources} onClick={() => select()}>
+                  <Folder size={16} className="text-muted" aria-hidden="true" />
+                  No sources
+                </Row>
+                <Row disabled={!onPickFolders || folderPending} onClick={() => void pickFolders()}>
+                  <FolderOpen size={16} className="text-muted" aria-hidden="true" />
+                  {folderPending ? 'Choosing folders…' : 'Choose folders…'}
+                </Row>
+                {!onPickFolders ? (
+                  <p className="px-2.5 py-1 text-xs text-muted">
+                    Folders are available on this device.
+                  </p>
+                ) : null}
+                {folderError ? (
+                  <p role="alert" className="px-2.5 py-1 text-xs text-muted">
+                    {folderError}
+                  </p>
+                ) : null}
+                <Row onClick={() => showRepositories(true)}>
+                  <GitHubIcon />
+                  <span className="flex-1">GitHub repositories</span>
+                  <ChevronRight size={14} aria-hidden="true" />
+                </Row>
+              </>
+            )}
+          </Popover.Popup>
+        </Popover.Positioner>
+      </Popover.Portal>
+    </Popover.Root>
   );
 }

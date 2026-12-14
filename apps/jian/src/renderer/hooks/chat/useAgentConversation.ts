@@ -57,19 +57,19 @@ export function useAgentConversation(
     conversations?.some(({ id, archived }) => id === conversationId && archived) ?? false;
   const status = conversations?.find(({ id }) => id === conversationId)?.status;
   const active = useIsTurnActive(gatewayId, agentId, conversationId);
-  type Project = StreamConversationData['body']['project'];
-  const [draftProject, setDraftProject] = useState<{ focus: number; project: Project }>();
-  const [sentProject, setSentProject] = useState<{ id: string; project: Project }>();
+  type Sources = StreamConversationData['body']['sources'];
+  const [draftSources, setDraftSources] = useState<{ focus: number; sources: Sources }>();
+  const [sentSources, setSentSources] = useState<{ id: string; sources: Sources }>();
   const thread = conversations?.find(({ id }) => id === conversationId);
-  const project =
+  const sources =
     conversationId === null
-      ? draftProject?.focus === composerFocus
-        ? draftProject.project
+      ? draftSources?.focus === composerFocus
+        ? draftSources.sources
         : undefined
       : thread
-        ? thread.project
-        : sentProject?.id === conversationId
-          ? sentProject.project
+        ? thread.sources
+        : sentSources?.id === conversationId
+          ? sentSources.sources
           : undefined;
   const { send, cancel, isMounted } = useConversationTurn();
   const [draft, setDraft] = useState(initialDraft);
@@ -220,7 +220,7 @@ export function useAgentConversation(
             accountId: model.accountId,
             modelId: model.modelId,
             conversationId: conversationId ?? undefined,
-            ...(conversationId === null && project ? { project } : {}),
+            ...(conversationId === null && sources ? { sources } : {}),
             reasoningEffort,
             fast: model.fast ? fast : undefined,
             messages: [{ role: 'user', content }],
@@ -262,7 +262,7 @@ export function useAgentConversation(
       setNotice(undefined);
       if (id && !conversationId && isMounted()) {
         setHandoffId(id);
-        setSentProject({ id, project });
+        setSentSources({ id, sources });
         onOpenConversation(id, true);
       } else {
         setLive(null);
@@ -287,8 +287,8 @@ export function useAgentConversation(
       : '';
 
   return {
-    project,
-    chooseProject: (value: Project) => setDraftProject({ focus: composerFocus, project: value }),
+    sources,
+    chooseSources: (value: Sources) => setDraftSources({ focus: composerFocus, sources: value }),
     history,
     messages: live
       ? [

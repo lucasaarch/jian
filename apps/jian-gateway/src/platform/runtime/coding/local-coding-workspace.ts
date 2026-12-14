@@ -41,17 +41,43 @@ export class LocalCodingWorkspace implements CodingWorkspace {
   }
 
   forConversation(scope: string): CodingWorkspace;
-  forConversation(scope: string, folder: string | undefined): CodingWorkspace | undefined;
-  forConversation(scope: string, folder?: string): CodingWorkspace | undefined {
-    if (folder) {
+  forConversation(
+    scope: string,
+    folders: readonly string[] | string | undefined,
+  ): CodingWorkspace | undefined;
+  forConversation(scope: string, input?: readonly string[] | string): CodingWorkspace | undefined {
+    const folders = typeof input === 'string' ? [input] : input;
+    if (folders?.length) {
       if (!this.allowProjectFolders) return undefined;
-      return new LocalCodingWorkspace(
-        folder,
-        this.shellEnabled,
-        false,
-        this.jobs,
-        this.withEdit.bind(this),
-      ).forConversation(scope);
+      const roots = folders.map((folder) =>
+        new LocalCodingWorkspace(
+          folder,
+          this.shellEnabled,
+          false,
+          this.jobs,
+          this.withEdit.bind(this),
+        ).forConversation(scope),
+      );
+      const first = roots[0];
+      if (!first || roots.length === 1) return first;
+      return {
+        ...first,
+        roots,
+        coding_workspace: async () => ({
+          directories: await Promise.all(
+            roots.map(async (workspace, index) => {
+              try {
+                const { root } = await workspace.coding_workspace({});
+                return { index: index + 1, path: root };
+              } catch {
+                return { index: index + 1, unavailable: true };
+              }
+            }),
+          ),
+          paths: 'relative to the directory selected by rootIndex',
+          shell: this.shellEnabled,
+        }),
+      };
     }
     return {
       coding_workspace: this.coding_workspace.bind(this),

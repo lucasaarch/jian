@@ -293,8 +293,11 @@ export async function expectLlmRuntime(database: PostgresDatabase, config: JianG
       ],
       runtimeTools: ['text_length'],
     };
-    const project = { kind: 'github', repository: 'studio/field-notes' };
-    const response = await post(`${path}/stream`, { ...command, project });
+    const sources = {
+      kind: 'repositories',
+      repositories: ['studio/field-notes', 'studio/handbook'],
+    };
+    const response = await post(`${path}/stream`, { ...command, sources });
     expect(response.status).toBe(200);
     expect(response.headers.get('content-type')).toContain('text/event-stream');
     const events = (await response.text())
@@ -334,9 +337,9 @@ export async function expectLlmRuntime(database: PostgresDatabase, config: JianG
       (await listThreads()).find((thread) => thread.id === conversationId)?.title;
     expect(await threadTitle()).toBe('New thread');
     expect((await listThreads()).find((thread) => thread.id === conversationId)).toMatchObject({
-      project,
+      sources,
     });
-    expect((await post(`${path}/stream`, { ...command, conversationId, project })).status).toBe(
+    expect((await post(`${path}/stream`, { ...command, conversationId, sources })).status).toBe(
       400,
     );
     releaseInitialTitle();

@@ -566,7 +566,8 @@ export type SessionWorkspace = {
   projectIds?: string[];
   folders?: string[];
   cloneInto?: string;
-  chatProject?: import('../../core/llm/chat-project.js').ChatProject;
+  chatSources?: import('../../core/llm/chat-sources.js').ChatSources;
+  chatProject?: { kind: 'folder'; path: string } | { kind: 'github'; repository: string };
 };
 
 export const projects = pgTable(

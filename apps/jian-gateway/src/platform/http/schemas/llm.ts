@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { chatProject } from '../../../core/llm/chat-project.js';
+import { chatSources } from '../../../core/llm/chat-sources.js';
 import { reasoningEfforts } from '../../../core/llm/ports.js';
 import { chatProviderKinds } from '../../../core/providers/provider.js';
 import { runtimeToolNames } from '../../../core/runtime/runtime-tools.js';
@@ -105,7 +105,7 @@ export const agentTurnBody = modelOptions.extend({
   reasoningEffort: z.enum(reasoningEfforts).optional(),
   fast: z.boolean().optional(),
   conversationId: z.uuid().optional(),
-  project: chatProject.optional(),
+  sources: chatSources.optional(),
   requestId: z
     .uuid()
     .optional()

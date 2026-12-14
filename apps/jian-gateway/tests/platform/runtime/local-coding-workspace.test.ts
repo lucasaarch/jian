@@ -244,3 +244,33 @@ it('uses the selected folder only for its chat and does not recreate a removed f
     await coding.close();
   }
 });
+
+it('routes each tool call only to the chosen directory in a multi-folder chat', async () => {
+  const first = await mkdtemp(join(root, 'first-'));
+  const second = await mkdtemp(join(root, 'second-'));
+  const coding = new LocalCodingWorkspace(join(root, 'scratch'), false, true);
+  try {
+    await writeFile(join(first, 'one.txt'), 'first');
+    await writeFile(join(second, 'two.txt'), 'second');
+    const dirs = await Promise.all([first, second].map((p) => coding.verifyProjectFolder(p)));
+    const workspace = coding.forConversation('multi-chat', dirs);
+    if (!workspace) throw new Error('Missing workspace');
+    const tools = new Map(codingTools(workspace).map(({ spec, execute }) => [spec.name, execute]));
+    expect(await tools.get('coding_workspace')?.({})).toMatchObject({
+      directories: [
+        { index: 1, path: dirs[0] },
+        { index: 2, path: dirs[1] },
+      ],
+    });
+    expect(await tools.get('list_directory')?.({})).toHaveProperty('error');
+    expect(await tools.get('list_directory')?.({ rootIndex: 1 })).toMatchObject({
+      entries: [{ name: 'one.txt' }],
+    });
+    expect(await tools.get('list_directory')?.({ rootIndex: 2 })).toMatchObject({
+      entries: [{ name: 'two.txt' }],
+    });
+    expect(await tools.get('list_directory')?.({ rootIndex: 3 })).toHaveProperty('error');
+  } finally {
+    await coding.close();
+  }
+});

@@ -55,7 +55,7 @@ export interface DesktopBridge {
   disconnectGateway(id: string): Promise<void>;
   onGatewaysChange(listener: (connections: GatewayConnection[]) => void): () => void;
   clearGatewayCache(id: string, groups: readonly GatewayCacheGroup[]): Promise<void>;
-  pickProjectFolder(): Promise<string | null>;
+  pickChatFolders(): Promise<string[] | null>;
   openLink(url: string): Promise<void>;
   onTrackpadScrollPhase(listener: (phase: TrackpadScrollPhase) => void): () => void;
 }

@@ -1402,12 +1402,12 @@ export type ListConversationsResponses = {
         title: string | null;
         createdAt: string;
         archived: boolean;
-        project?: {
-            kind: 'folder';
-            path: string;
+        sources?: {
+            kind: 'folders';
+            folders: Array<string>;
         } | {
-            kind: 'github';
-            repository: string;
+            kind: 'repositories';
+            repositories: Array<string>;
         };
         lastCompletedAt?: string;
         status: 'idle' | 'running' | 'done' | 'pending';
@@ -1638,12 +1638,12 @@ export type StreamConversationData = {
         reasoningEffort?: 'none' | 'minimal' | 'low' | 'medium' | 'high' | 'xhigh' | 'max' | 'ultra';
         fast?: boolean;
         conversationId?: string;
-        project?: {
-            kind: 'folder';
-            path: string;
+        sources?: {
+            kind: 'folders';
+            folders: Array<string>;
         } | {
-            kind: 'github';
-            repository: string;
+            kind: 'repositories';
+            repositories: Array<string>;
         };
         /**
          * Reuse this id with the same turn payload to resume an interrupted request.
