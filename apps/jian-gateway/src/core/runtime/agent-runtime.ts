@@ -94,6 +94,8 @@ type RuntimeContext = {
   checkpointSource?: CheckpointSource;
 };
 
+export type ObserveInference = (event: 'started' | 'text' | 'finished') => void;
+
 export class AgentRuntime {
   constructor(
     private readonly completeChat: CompleteChat,
@@ -133,6 +135,7 @@ export class AgentRuntime {
     reportUsage?: (usage: ChatUsage) => void,
     journal?: RunJournal,
     mediaScope?: MediaTurnScope,
+    observeInference?: ObserveInference,
   ): AsyncGenerator<LlmEvent, TurnResult> {
     const disabled = context?.limits.tools === false || command.tools?.length;
     const memory =
@@ -168,6 +171,7 @@ export class AgentRuntime {
         memory,
         recall,
         disabled ? undefined : mediaScope,
+        observeInference,
       );
     } finally {
       await catalog?.close();
@@ -186,6 +190,7 @@ export class AgentRuntime {
     memory: ToolCatalogSession | undefined,
     recall: string | undefined,
     scope: MediaTurnScope | undefined,
+    observeInference: ObserveInference | undefined,
   ): AsyncGenerator<LlmEvent, TurnResult> {
     const previous = journal?.previous;
     const delegate = ultra
@@ -437,6 +442,7 @@ export class AgentRuntime {
         maxOutputTokens: prompt.maxOutputTokens,
         tools: specs,
       };
+      observeInference?.('started');
       const stream =
         nativeDiscovery && nativeSpecs.length
           ? nativeDiscovery.stream(request, nativeSpecs)
@@ -447,6 +453,7 @@ export class AgentRuntime {
           received.type === 'tool-call' ? canonicalMcpToolCall(nativeBindings, received) : received;
         switch (event.type) {
           case 'text-delta': {
+            if (event.text) observeInference?.('text');
             const previous = parts.at(-1);
             if (previous?.type === 'text') previous.text += event.text;
             else parts.push({ type: 'text', text: event.text });
@@ -474,6 +481,7 @@ export class AgentRuntime {
         }
         yield event;
       }
+      observeInference?.('finished');
       if (!reason) throw new Error('The provider ended without a finish event.');
       const measuredStep = { ...(stepUsage ?? unknownUsage), inferenceCalls: 1 };
       usage = usage ? addUsage(usage, measuredStep) : measuredStep;

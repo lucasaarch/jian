@@ -3,6 +3,7 @@ import { mutationOptions, type QueryClient, queryOptions, skipToken } from '@tan
 import { llmApi } from '../api/llm';
 import { clearConversationPins } from '../stores/conversationPinsStore';
 import { clearConversationRead } from '../stores/conversationReadStore';
+import { forgetRecentSources } from '../stores/recentSourcesStore';
 import { useWorkspaceStore } from '../stores/workspaceStore';
 import { diskBackedQuery } from './disk-cache';
 import { gatewayKey } from './gateway';
@@ -90,6 +91,7 @@ export function removeConversation(
 }
 
 export function removeAgentConversations(client: QueryClient, gatewayId: string, agentId: string) {
+  forgetRecentSources(gatewayId, agentId);
   clearConversationPins(gatewayId, agentId);
   clearConversationRead(gatewayId, agentId);
   client.removeQueries({ queryKey: conversationKeys.agent(gatewayId, agentId) });

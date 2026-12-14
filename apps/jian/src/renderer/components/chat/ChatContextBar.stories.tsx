@@ -1,30 +1,31 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
 import { useState } from 'react';
 import { expect, screen, waitFor, within } from 'storybook/test';
+import type { SourceChoice } from '../../lib/chat/recent-sources';
 import { ChatContextBar, type ChatSources } from './ChatContextBar';
 import { Composer } from './Composer';
 
 function Example({
-  saved = false,
+  initialSources,
   remote = false,
   connected = true,
+  recentSources,
 }: {
-  saved?: boolean;
+  initialSources?: ChatSources;
   remote?: boolean;
   connected?: boolean;
+  recentSources?: readonly SourceChoice[];
 }) {
   const [draft, setDraft] = useState('');
-  const [sources, setSources] = useState<ChatSources | undefined>(
-    saved
-      ? { kind: 'repositories', repositories: ['studio/field-notes', 'studio/design-system'] }
-      : undefined,
-  );
+  const [saved, setSaved] = useState(false);
+  const [sources, setSources] = useState(initialSources);
   return (
-    <div className="flex min-h-[32rem] flex-col justify-end bg-canvas p-6 text-ink">
+    <div className="flex min-h-128 flex-col justify-end bg-canvas p-6 text-ink">
       <div className="mx-auto flex w-full max-w-2xl flex-col gap-2">
         <ChatContextBar
           saved={saved}
           sources={sources}
+          recentSources={recentSources}
           onSources={setSources}
           onPickFolders={
             !remote
@@ -46,7 +47,7 @@ function Example({
           working={false}
           canStop={false}
           onChange={setDraft}
-          onSend={() => {}}
+          onSend={() => setSaved(true)}
           onStop={() => {}}
         />
       </div>
@@ -61,6 +62,11 @@ const meta = {
 } satisfies Meta<typeof Example>;
 export default meta;
 type Story = StoryObj<typeof meta>;
+
+function waitForPopoverExit() {
+  // Base UI keeps the portal's focus guards mounted until its exit animation finishes.
+  return waitFor(() => expect(document.querySelector('[data-base-ui-focus-guard]')).toBeNull());
+}
 
 export const SelectSources: Story = {
   play: async ({ canvas, userEvent }) => {
@@ -85,6 +91,7 @@ export const SelectSources: Story = {
     await expect(
       canvas.getByRole('button', { name: 'Sources: studio/field-notes + 1' }),
     ).toBeVisible();
+    await waitForPopoverExit();
   },
 };
 
@@ -93,16 +100,34 @@ export const RemoteContext: Story = {
   play: async ({ canvas, userEvent }) => {
     await userEvent.click(canvas.getByRole('button', { name: 'Sources: Add repositories' }));
     await expect(await screen.findByRole('button', { name: 'Choose folders…' })).toBeDisabled();
+    await userEvent.keyboard('{Escape}');
+    await waitForPopoverExit();
   },
 };
 
 export const SavedChat: Story = {
-  args: { saved: true, connected: false },
-  play: async ({ canvas }) => {
-    const sources = canvas.getByRole('list', { name: 'Sources' });
-    await expect(within(sources).getByText('studio/field-notes')).toBeVisible();
-    await expect(within(sources).getByText('studio/design-system')).toBeVisible();
-    await expect(canvas.queryByRole('button', { name: /^Sources:/ })).not.toBeInTheDocument();
+  args: {
+    initialSources: {
+      kind: 'repositories',
+      repositories: ['studio/field-notes', 'studio/design-system'],
+    },
+    connected: false,
+  },
+  play: async ({ canvas, userEvent }) => {
+    const selector = canvas.getByRole('button', { name: 'Sources: studio/field-notes + 1' });
+    await expect(selector).toBeEnabled();
+    await expect(selector.querySelector('.lucide-chevron-down')).toBeInTheDocument();
+    await userEvent.type(canvas.getByRole('textbox', { name: 'Message Basil' }), 'Hello');
+    await userEvent.click(canvas.getByRole('button', { name: 'Send message' }));
+    await expect(canvas.getByRole('button', { name: 'Sources: studio/field-notes + 1' })).toBe(
+      selector,
+    );
+    await expect(selector).toBeDisabled();
+    await expect(selector.querySelector('.lucide-chevron-down')).not.toBeInTheDocument();
+    const background = getComputedStyle(selector).backgroundColor;
+    await userEvent.hover(selector);
+    await Promise.all(selector.getAnimations().map((animation) => animation.finished));
+    await expect(getComputedStyle(selector).backgroundColor).toBe(background);
   },
 };
 export const FoldersOnly: Story = {
@@ -112,6 +137,10 @@ export const FoldersOnly: Story = {
     await waitFor(() =>
       expect(screen.getByRole('button', { name: 'Choose folders…' })).toBeVisible(),
     );
+    const picker = screen.getByRole('dialog', { name: 'Sources' });
+    const width = picker.offsetWidth;
+    await expect(width).toBeGreaterThanOrEqual(200);
+    await expect(width).toBeLessThan(240);
     await expect(
       screen.queryByRole('button', { name: 'GitHub repositories' }),
     ).not.toBeInTheDocument();
@@ -119,6 +148,54 @@ export const FoldersOnly: Story = {
     await expect(
       await canvas.findByRole('button', { name: 'Sources: Field Notes + 1' }),
     ).toBeVisible();
+    await waitForPopoverExit();
+  },
+};
+
+export const RecentSources: Story = {
+  args: {
+    recentSources: [
+      { kind: 'folders', value: '/home/basil/Projects/Field Notes' },
+      { kind: 'repositories', value: 'studio/design-system' },
+      { kind: 'repositories', value: 'studio/old-private-repository' },
+      { kind: 'repositories', value: 'STUDIO/DESIGN-SYSTEM' },
+      ...Array.from({ length: 10 }, (_, index) => ({
+        kind: 'folders' as const,
+        value: `/home/basil/Projects/Project ${index + 1}`,
+      })),
+    ],
+  },
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(canvas.getByRole('button', { name: /^Sources:/ }));
+    const picker = await screen.findByRole('dialog', { name: 'Sources' });
+    const recent = within(picker).getByRole('group', { name: 'Recents' });
+    await waitFor(() => expect(within(recent).getByText('Recents')).toBeVisible());
+    const choose = within(picker).getByRole('button', { name: 'Choose folders…' });
+    const divider = within(picker).getByRole('separator');
+    await expect(choose.nextElementSibling).toBe(divider);
+    await expect(divider.nextElementSibling).toBe(recent);
+    await expect(
+      within(recent)
+        .getAllByRole('button')
+        .map((button) => button.textContent),
+    ).toEqual([
+      'Field Notes',
+      'studio/design-system',
+      ...Array.from({ length: 8 }, (_, index) => `Project ${index + 1}`),
+    ]);
+    await userEvent.click(within(recent).getByRole('button', { name: 'Field Notes' }));
+    await expect(canvas.getByRole('button', { name: 'Sources: Field Notes' })).toBeVisible();
+    await userEvent.click(canvas.getByRole('button', { name: 'Sources: Field Notes' }));
+    const reopened = await screen.findByRole('group', { name: 'Recents' });
+    await expect(within(reopened).getByRole('button', { name: 'Field Notes' })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
+    await userEvent.click(within(reopened).getByRole('button', { name: 'studio/design-system' }));
+    await expect(
+      canvas.getByRole('button', { name: 'Sources: studio/design-system' }),
+    ).toBeVisible();
+    await waitForPopoverExit();
   },
 };
 

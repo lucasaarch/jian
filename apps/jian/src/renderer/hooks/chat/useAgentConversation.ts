@@ -13,6 +13,7 @@ import {
 } from '../../lib/chat/attachments';
 import { availableEfforts, type Effort } from '../../lib/chat/effort';
 import { type ConversationMessage, historyRows } from '../../lib/chat/messages';
+import { sourceChoices } from '../../lib/chat/recent-sources';
 import { turnRows } from '../../lib/chat/turnRows';
 import {
   type ConversationModel,
@@ -27,6 +28,7 @@ import {
   saveChatModelChoice,
   useChatModelStore,
 } from '../../stores/chatModelStore';
+import { rememberSources, useRecentSources } from '../../stores/recentSourcesStore';
 import { cancelActiveTurn, useIsTurnActive } from '../../stores/turnActivityStore';
 import { type LiveTurn, updateLiveTurn } from './liveTurn';
 import { createReplyWriter } from './replyWriter';
@@ -49,10 +51,17 @@ export function useAgentConversation(
   const client = useQueryClient();
   const history = useQuery(conversationMessagesQuery(gatewayId, agentId, conversationId));
   const savedMessages = useMemo(() => historyRows(history.data), [history.data]);
-  const { data: conversations } = useQuery({
-    ...conversationsQuery(gatewayId, agentId),
-    enabled: conversationId !== null,
-  });
+  const { data: conversations } = useQuery(conversationsQuery(gatewayId, agentId));
+  const recentSelections = useRecentSources(gatewayId, agentId);
+  const recentSources = useMemo(
+    () => [
+      ...recentSelections,
+      ...(conversations ?? [])
+        .toSorted((left, right) => Date.parse(right.createdAt) - Date.parse(left.createdAt))
+        .flatMap(({ sources }) => sourceChoices(sources)),
+    ],
+    [conversations, recentSelections],
+  );
   const archived =
     conversations?.some(({ id, archived }) => id === conversationId && archived) ?? false;
   const status = conversations?.find(({ id }) => id === conversationId)?.status;
@@ -288,7 +297,11 @@ export function useAgentConversation(
 
   return {
     sources,
-    chooseSources: (value: Sources) => setDraftSources({ focus: composerFocus, sources: value }),
+    recentSources,
+    chooseSources(value: Sources) {
+      if (value) rememberSources(gatewayId, agentId, value);
+      setDraftSources({ focus: composerFocus, sources: value });
+    },
     history,
     messages: live
       ? [

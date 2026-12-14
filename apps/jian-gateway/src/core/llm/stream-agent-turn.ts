@@ -1,6 +1,7 @@
 import type { ReadAgentsUseCase } from '../agents/read-agents.js';
+import type { Logger } from '../ports/index.js';
 import type { ChatProviderKind as ProviderKind } from '../providers/provider.js';
-import type { AgentRuntime } from '../runtime/agent-runtime.js';
+import type { AgentRuntime, ObserveInference } from '../runtime/agent-runtime.js';
 import type { RuntimeToolName } from '../runtime/runtime-tools.js';
 import type { GatewayDefaults } from '../settings/gateway-defaults.js';
 import type { ChatSources } from './chat-sources.js';
@@ -39,6 +40,8 @@ export interface StreamAgentTurnCommand extends TurnModelOptions {
 type RequestedAgentTurn = Omit<StreamAgentTurnCommand, 'provider' | 'modelId'> &
   Partial<Pick<StreamAgentTurnCommand, 'provider' | 'modelId'>>;
 
+type TurnStartTiming = { requestedAt: number; sourceSelectionMs: number; openTurnMs: number };
+
 export class StreamAgentTurn {
   constructor({
     readAgents,
@@ -47,6 +50,7 @@ export class StreamAgentTurn {
     generateConversationTitle,
     agentRuntime,
     gatewayDefaults,
+    logger,
   }: {
     readAgents: ReadAgentsUseCase;
     completeChat: CompleteChat;
@@ -54,6 +58,7 @@ export class StreamAgentTurn {
     generateConversationTitle: Pick<GenerateConversationTitle, 'saveInitial'>;
     agentRuntime: AgentRuntime;
     gatewayDefaults: Pick<GatewayDefaults, 'conversationModel'>;
+    logger?: Pick<Logger, 'info'>;
   }) {
     this.readAgents = readAgents;
     this.completeChat = completeChat;
@@ -61,6 +66,7 @@ export class StreamAgentTurn {
     this.generateConversationTitle = generateConversationTitle;
     this.agentRuntime = agentRuntime;
     this.gatewayDefaults = gatewayDefaults;
+    this.logger = logger;
   }
 
   private readonly readAgents: ReadAgentsUseCase;
@@ -69,15 +75,18 @@ export class StreamAgentTurn {
   private readonly completeChat: CompleteChat;
   private readonly conversationRepository: LlmConversationRepository;
   private readonly generateConversationTitle: Pick<GenerateConversationTitle, 'saveInitial'>;
+  private readonly logger?: Pick<Logger, 'info'>;
 
   async start(
     request: RequestedAgentTurn,
   ): Promise<{ conversationId: string; events: AsyncIterable<LlmEvent> }> {
+    const requestedAt = performance.now();
     const agent = await this.readAgents.find(request.tenantId, request.agentId);
     if (agent.archived) throw new ArchivedAgentError();
     const command = await this.selectModel(request);
     if (command.sources && command.conversationId)
       throw new InvalidChatRequestError('Choose sources when starting a new chat.');
+    const sourceSelectionAt = performance.now();
     const sources =
       command.sources?.kind === 'folders'
         ? {
@@ -102,6 +111,7 @@ export class StreamAgentTurn {
               ],
             }
           : undefined;
+    const sourceSelectionMs = Math.round(performance.now() - sourceSelectionAt);
     const behavior = agentBehavior(agent);
     if (command.tools?.length && command.runtimeTools?.length) {
       throw new InvalidChatRequestError(
@@ -122,6 +132,7 @@ export class StreamAgentTurn {
       ultraEffort = await this.completeChat.resolveUltraEffort(validated);
       command.abortSignal?.throwIfAborted();
     }
+    const openingAt = performance.now();
     const started = await this.conversationRepository.startTurn({
       ...command,
       sources,
@@ -150,6 +161,7 @@ export class StreamAgentTurn {
         messages: Math.max(0, 190 - messages.length),
       },
     });
+    const openTurnMs = Math.round(performance.now() - openingAt);
     if (!started) throw new LlmConversationNotFoundError();
     if (started.newConversation) {
       void this.generateConversationTitle.saveInitial({
@@ -165,6 +177,7 @@ export class StreamAgentTurn {
         started,
         behavior,
         ultraEffort,
+        startTiming: { requestedAt, sourceSelectionMs, openTurnMs },
       }),
     };
   }
@@ -193,17 +206,38 @@ export class StreamAgentTurn {
     started,
     behavior,
     ultraEffort,
+    startTiming,
   }: {
     command: StreamAgentTurnCommand;
     started: StartedLlmTurn;
     behavior: string;
     ultraEffort?: ProviderReasoningEffort;
+    startTiming: TurnStartTiming;
   }): AsyncIterable<LlmEvent> {
     let completed = false;
     let interrupted = true;
     let partialUsage: ChatUsage | undefined;
+    let runtimeAt: number | undefined;
+    let firstInferenceAt: number | undefined;
+    let inferenceAt: number | undefined;
+    let inferenceMs = 0;
+    let firstTextAt: number | undefined;
+    let finalSaveMs: number | undefined;
+    let finishedAt: number | undefined;
+    const observeInference: ObserveInference = (event) => {
+      if (event === 'started') {
+        inferenceAt = performance.now();
+        firstInferenceAt ??= inferenceAt;
+      } else if (event === 'text') {
+        firstTextAt ??= performance.now();
+      } else if (inferenceAt !== undefined) {
+        inferenceMs += performance.now() - inferenceAt;
+        inferenceAt = undefined;
+      }
+    };
     try {
       yield { type: 'conversation', conversationId: started.conversationId };
+      runtimeAt = performance.now();
       const limits = this.completeChat.knownModelLimits(command.provider, command.modelId);
       const result = yield* this.agentRuntime.run(
         {
@@ -250,6 +284,7 @@ export class StreamAgentTurn {
           runId: started.runId,
           sources: started.sources,
         },
+        this.logger && observeInference,
       );
       command.abortSignal?.throwIfAborted();
       const output = result.messages
@@ -261,6 +296,7 @@ export class StreamAgentTurn {
               : message.content.flatMap((part) => (part.type === 'text' ? [part.text] : [])),
         )
         .join('');
+      const savingAt = performance.now();
       await this.conversationRepository.completeTurn({
         tenantId: command.tenantId,
         agentId: command.agentId,
@@ -280,6 +316,8 @@ export class StreamAgentTurn {
         usage: result.usage,
         purpose: command.purpose,
       });
+      finishedAt = performance.now();
+      finalSaveMs = Math.round(finishedAt - savingAt);
       completed = true;
       yield { type: 'usage', usage: result.usage };
       yield { type: 'finish', reason: result.reason };
@@ -287,6 +325,31 @@ export class StreamAgentTurn {
       interrupted = command.abortSignal?.aborted === true;
       throw error;
     } finally {
+      const end = finishedAt ?? performance.now();
+      this.logger?.info('Chat turn timing', {
+        conversationId: started.conversationId,
+        runId: started.runId,
+        provider: command.provider,
+        modelId: command.modelId,
+        sourceKind: started.sources?.kind,
+        purpose: command.purpose ?? 'answer',
+        status: completed ? 'completed' : interrupted ? 'interrupted' : 'failed',
+        durationMs: Math.round(end - startTiming.requestedAt),
+        sourceSelectionMs: startTiming.sourceSelectionMs,
+        openTurnMs: startTiming.openTurnMs,
+        prepareRuntimeMs:
+          firstInferenceAt === undefined || runtimeAt === undefined
+            ? undefined
+            : Math.round(firstInferenceAt - runtimeAt),
+        firstTextMs:
+          firstTextAt === undefined ? undefined : Math.round(firstTextAt - startTiming.requestedAt),
+        inferenceMs:
+          firstInferenceAt === undefined
+            ? undefined
+            : Math.round(inferenceMs + (inferenceAt === undefined ? 0 : end - inferenceAt)),
+        finalSaveMs,
+        inferenceCalls: partialUsage?.inferenceCalls,
+      });
       // Returning from the SSE iterator skips catch, but still has to close the saved run.
       if (!completed) {
         await this.conversationRepository.failTurn(

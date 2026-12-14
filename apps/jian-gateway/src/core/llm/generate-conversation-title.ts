@@ -34,7 +34,7 @@ export class ConversationTitleGenerationError extends Error {
 export class GenerateConversationTitle {
   private readonly repository: ConversationTitleRepository;
   private readonly completeChat: Pick<CompleteChat, 'stream'>;
-  private readonly logger: Pick<Logger, 'warn'>;
+  private readonly logger: Pick<Logger, 'warn'> & Partial<Pick<Logger, 'info'>>;
 
   constructor({
     conversationRepository,
@@ -43,7 +43,7 @@ export class GenerateConversationTitle {
   }: {
     conversationRepository: ConversationTitleRepository;
     completeChat: Pick<CompleteChat, 'stream'>;
-    logger: Pick<Logger, 'warn'>;
+    logger: Pick<Logger, 'warn'> & Partial<Pick<Logger, 'info'>>;
   }) {
     this.repository = conversationRepository;
     this.completeChat = completeChat;
@@ -87,13 +87,19 @@ export class GenerateConversationTitle {
   }
 
   async saveInitial(scope: ConversationScope): Promise<void> {
+    const startedAt = performance.now();
     try {
       const title = await this.suggest(scope);
       await this.repository.setInitialTitle(scope, title);
+      this.logger.info?.('Chat title timing', {
+        conversationId: scope.conversationId,
+        durationMs: Math.round(performance.now() - startedAt),
+      });
     } catch (error) {
       if (error instanceof LlmConversationNotFoundError) return;
       this.logger.warn('Could not generate the initial conversation title', {
         conversationId: scope.conversationId,
+        durationMs: Math.round(performance.now() - startedAt),
       });
     }
   }

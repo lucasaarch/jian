@@ -56,6 +56,7 @@ describe('StreamAgentTurn', () => {
     ];
     const completeTurn = vi.fn().mockResolvedValue(undefined);
     const failTurn = vi.fn().mockResolvedValue(undefined);
+    const info = vi.fn();
     const readAgents = { find: vi.fn().mockResolvedValue(agent), list: vi.fn() };
     const providerModelGateway = {
       complete: vi.fn(),
@@ -77,6 +78,7 @@ describe('StreamAgentTurn', () => {
         },
       },
       generateConversationTitle: { saveInitial: async () => {} },
+      logger: { info },
       readAgents,
       completeChat,
       agentRuntime: new AgentRuntime(completeChat),
@@ -96,6 +98,21 @@ describe('StreamAgentTurn', () => {
     for await (const event of turn.events) events.push(event);
 
     expect(turn.conversationId).toBe(started.conversationId);
+    expect(info).toHaveBeenCalledWith(
+      'Chat turn timing',
+      expect.objectContaining({
+        conversationId: started.conversationId,
+        runId: started.runId,
+        status: 'completed',
+        openTurnMs: expect.any(Number),
+        prepareRuntimeMs: expect.any(Number),
+        firstTextMs: expect.any(Number),
+        inferenceMs: expect.any(Number),
+        finalSaveMs: expect.any(Number),
+        inferenceCalls: 1,
+      }),
+    );
+    expect(JSON.stringify(info.mock.calls)).not.toContain('Inspect this project.');
     expect(events).toEqual([
       { type: 'conversation', conversationId: started.conversationId },
       ...providerEvents.slice(0, 3),

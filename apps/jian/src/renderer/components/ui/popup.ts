@@ -1,6 +1,6 @@
 /** What the buttons of a bar that open a list share, and the lists they open. */
 export const popupTrigger =
-  'flex h-8 min-w-0 items-center gap-2 rounded-control px-2.5 text-sm text-ink outline-none transition-colors hover:bg-glass-hover focus-visible:outline-2 focus-visible:outline-accent data-popup-open:bg-glass-press';
+  'flex h-8 min-w-0 items-center gap-2 rounded-control px-2.5 text-sm text-ink outline-none transition-colors enabled:hover:bg-glass-hover focus-visible:outline-2 focus-visible:outline-accent data-popup-open:bg-glass-press';
 
 // Tailwind's translate and scale are properties of their own: `transform` would not animate them.
 export const popupSurface =

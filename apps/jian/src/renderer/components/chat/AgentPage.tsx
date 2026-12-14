@@ -170,6 +170,7 @@ export function AgentPage({
               saved={conversationId !== null}
               disabled={conversation.working || activeHere || note.busy}
               sources={conversation.sources}
+              recentSources={conversation.recentSources}
               onSources={conversation.chooseSources}
               onPickFolders={
                 localSources && window.jian?.pickChatFolders

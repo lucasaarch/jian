@@ -1,13 +1,19 @@
 import { Popover } from '@base-ui/react/popover';
-import type { StreamConversationData } from '@jian/protocol';
 import { Check, ChevronDown, ChevronLeft, ChevronRight, Folder, FolderOpen } from 'lucide-react';
 import { useEffect, useId, useState } from 'react';
 import github from '../../assets/plugin-logos/github.svg?no-inline';
+import {
+  type ChatSources,
+  latestSourceChoices,
+  type SourceChoice,
+  sourceChoiceKey,
+  sourceChoices,
+} from '../../lib/chat/recent-sources';
 import { popupOption, popupSurface, popupTrigger } from '../ui/popup';
 import { SearchField } from '../ui/SearchField';
 import { Switch } from '../ui/Switch';
 
-export type ChatSources = NonNullable<StreamConversationData['body']['sources']>;
+export type { ChatSources } from '../../lib/chat/recent-sources';
 export type ProjectRepository = { name: string; private: boolean };
 const maxSources = 8;
 
@@ -131,10 +137,8 @@ function RepositoryList({
   );
 }
 
-function sourceNames(sources?: ChatSources) {
-  return sources?.kind === 'repositories'
-    ? sources.repositories
-    : (sources?.folders.map((path) => path.split(/[\\/]/).filter(Boolean).at(-1) ?? path) ?? []);
+function sourceName({ kind, value }: SourceChoice) {
+  return kind === 'repositories' ? value : (value.split(/[\\/]/).filter(Boolean).at(-1) ?? value);
 }
 
 export function ChatContextBar({
@@ -143,6 +147,7 @@ export function ChatContextBar({
   sources,
   onSources,
   onPickFolders,
+  recentSources = [],
   repositories,
 }: {
   saved?: boolean;
@@ -150,15 +155,27 @@ export function ChatContextBar({
   sources?: ChatSources;
   onSources: (sources?: ChatSources) => void;
   onPickFolders?: () => Promise<string[] | null>;
+  recentSources?: readonly SourceChoice[];
   repositories: RepositoryPicker;
 }) {
   const [open, setOpen] = useState(false);
   const [repoOpen, setRepoOpen] = useState(false);
   const [folderPending, setFolderPending] = useState(false);
   const [folderError, setFolderError] = useState('');
-  const names = sourceNames(sources);
+  const selected = sourceChoices(sources);
+  const [firstSelected] = selected;
+  const selectedKey = selected.length === 1 && firstSelected && sourceChoiceKey(firstSelected);
+  const names = selected.map(sourceName);
   const githubAvailable = repositories.connected === true;
-  const repositorySource = sources?.kind === 'repositories';
+  const showingRepositories = repoOpen && githubAvailable;
+  const availableRepositories = new Set(repositories.items.map(({ name }) => name.toLowerCase()));
+  const recent = latestSourceChoices(
+    recentSources.filter(({ kind, value }) =>
+      kind === 'folders'
+        ? Boolean(onPickFolders)
+        : githubAvailable && availableRepositories.has(value.toLowerCase()),
+    ),
+  );
   const emptyLabel = githubAvailable
     ? onPickFolders
       ? 'Add folders or repositories'
@@ -194,33 +211,13 @@ export function ChatContextBar({
     }
   };
 
-  if (saved) {
-    return names.length ? (
-      <ul
-        aria-label="Sources"
-        className="flex min-w-0 flex-wrap gap-x-3 gap-y-1 text-sm text-muted"
-      >
-        {names.map((name, index) => {
-          const title = sources?.kind === 'folders' ? sources.folders[index] : name;
-          return (
-            <li key={title} className="flex min-w-0 items-center gap-1.5">
-              {repositorySource ? <GitHubIcon /> : <Folder size={14} aria-hidden="true" />}
-              <span className="truncate" title={title}>
-                {name}
-              </span>
-            </li>
-          );
-        })}
-      </ul>
-    ) : null;
-  }
-
+  const locked = saved || disabled;
   return (
-    <Popover.Root open={open} onOpenChange={changeOpen}>
+    <Popover.Root open={open && !saved} onOpenChange={changeOpen}>
       <Popover.Trigger
         className={`${popupTrigger} w-fit max-w-full`}
         aria-label={`Sources: ${label}`}
-        disabled={disabled}
+        disabled={locked}
       >
         {sources?.kind === 'repositories' ? (
           <GitHubIcon />
@@ -228,15 +225,15 @@ export function ChatContextBar({
           <Folder size={16} className="shrink-0 text-muted" aria-hidden="true" />
         )}
         <span className="min-w-0 truncate">{label}</span>
-        <ChevronDown size={13} className="shrink-0 text-muted" aria-hidden="true" />
+        {!locked && <ChevronDown size={13} className="shrink-0 text-muted" aria-hidden="true" />}
       </Popover.Trigger>
       <Popover.Portal>
-        <Popover.Positioner side="top" sideOffset={7} align="start" className="z-[60]">
+        <Popover.Positioner side="top" sideOffset={7} align="start" className="z-60">
           <Popover.Popup
             aria-label="Sources"
-            className={`${popupSurface} max-h-[min(24rem,var(--available-height))] w-80 max-w-[calc(100vw-1rem)] overflow-y-auto p-1.5`}
+            className={`${popupSurface} ${showingRepositories ? 'w-80' : 'w-max'} max-h-[min(24rem,var(--available-height))] min-w-[min(200px,var(--available-width))] max-w-[min(20rem,var(--available-width))] overflow-y-auto p-1.5`}
           >
-            {repoOpen && githubAvailable ? (
+            {showingRepositories ? (
               <RepositoryList
                 repositories={repositories}
                 selected={sources?.kind === 'repositories' ? sources.repositories : []}
@@ -264,6 +261,45 @@ export function ChatContextBar({
                   <p role="alert" className="px-2.5 py-1 text-xs text-muted">
                     {folderError}
                   </p>
+                ) : null}
+                {recent.length ? (
+                  <>
+                    <hr className="mx-2 my-1 border-glass-edge" />
+                    <fieldset className="min-w-0">
+                      <legend className="px-2.5 py-1 text-xs font-medium text-muted">
+                        Recents
+                      </legend>
+                      {recent.map((choice) => {
+                        const key = sourceChoiceKey(choice);
+                        const { kind, value } = choice;
+                        return (
+                          <Row
+                            key={key}
+                            title={value}
+                            checked={selectedKey === key}
+                            onClick={() =>
+                              select(
+                                kind === 'folders'
+                                  ? { kind, folders: [value] }
+                                  : { kind, repositories: [value] },
+                              )
+                            }
+                          >
+                            {kind === 'folders' ? (
+                              <Folder
+                                size={16}
+                                className="shrink-0 text-muted"
+                                aria-hidden="true"
+                              />
+                            ) : (
+                              <GitHubIcon />
+                            )}
+                            <span className="min-w-0 truncate">{sourceName(choice)}</span>
+                          </Row>
+                        );
+                      })}
+                    </fieldset>
+                  </>
                 ) : null}
                 {githubAvailable ? (
                   <Row onClick={() => setRepoOpen(true)}>
