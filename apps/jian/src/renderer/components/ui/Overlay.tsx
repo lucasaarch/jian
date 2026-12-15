@@ -68,6 +68,7 @@ export function Overlay({
     >
       <BaseDialog.Portal>
         <BaseDialog.Backdrop
+          data-native-page-cover=""
           className={`fixed inset-0 z-40 bg-black/30 backdrop-blur-[3px] transition-opacity ${transition} motion-reduce:transition-none starting:opacity-0 data-ending-style:opacity-0 data-starting-style:opacity-0`}
         />
         <BaseDialog.Popup

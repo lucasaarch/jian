@@ -3,7 +3,6 @@ import { useThemeStore } from '../../stores/themeStore';
 import { Card } from '../ui/Card';
 import { Page } from '../ui/Page';
 import { Segmented } from '../ui/Segmented';
-import { WallpaperSettings } from './WallpaperSettings';
 
 const themes = [
   { value: 'system', label: 'System', icon: <Monitor size={14} aria-hidden="true" /> },
@@ -24,7 +23,6 @@ export function AppearanceSettings() {
         </div>
         <Segmented label="Theme" value={choice} options={themes} onChange={choose} />
       </Card>
-      <WallpaperSettings />
     </Page>
   );
 }

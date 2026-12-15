@@ -24,6 +24,8 @@ If the digest is stale, reread and reconcile the other change instead of forcing
 
 ## Verify the behavior
 
+For a web preview the owner can reach from their computer, share its URL. In Jian desktop, the owner can use the globe in the chat toolbar to open the browser in the Inspector. Each conversation keeps its own tabs.
+
 Pick a check that exercises the affected entry point. For a bug, reproduce it first when practical and verify the same case after the change. Review the final diff for unrelated changes and report separately what you ran, what passed, and what is still unverified.
 
 **Example:** If a filter hides valid rows, trace the query from the UI to the filter, add a case for the missing row and a nearby case that must still be excluded, then rerun that view or its focused tests. A clean typecheck alone does not establish that the row appears.` +

@@ -31,7 +31,7 @@ export const settingsGroups: { title: string; links: WorkspaceLink<SettingsSecti
         section: 'appearance',
         label: 'Appearance',
         icon: Palette,
-        keywords: 'theme light dark system wallpaper background',
+        keywords: 'theme light dark system',
       },
     ],
   },

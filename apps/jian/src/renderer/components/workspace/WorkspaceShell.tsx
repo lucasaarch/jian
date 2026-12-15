@@ -67,15 +67,7 @@ function WorkspaceFrame({
 }) {
   const present = useIsPresent();
   const palette = useWorkspacePalettes();
-  const {
-    navigation,
-    selected,
-    pageView,
-    agentList,
-    writableGateways,
-    conversationId,
-    openConversation,
-  } = model;
+  const { navigation, selected, pageView, agentList, writableGateways, conversationId } = model;
   const { back, forward, canBack, canForward } = navigation;
   const preferredGateway =
     writableGateways.find(({ id }) => id === selected?.gatewayId) ?? writableGateways[0];
@@ -106,7 +98,7 @@ function WorkspaceFrame({
           gatewayId={selected.gatewayId}
           agentId={selected.id}
           conversationId={conversationId}
-          onOpen={openConversation}
+          adoptDraft={Boolean(navigation.continuedFrom)}
         />
       ) : null}
       <WorkspacePages view={pageView}>

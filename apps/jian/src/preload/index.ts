@@ -1,4 +1,5 @@
 import { contextBridge, ipcRenderer } from 'electron';
+import type { BrowserShortcut, BrowserState } from '../shared/browser';
 import type {
   DesktopBridge,
   GatewayConnection,
@@ -8,6 +9,23 @@ import type {
 } from '../shared/desktop';
 
 const bridge: DesktopBridge = {
+  browser: {
+    show: (scope, adopt) => ipcRenderer.invoke('inspector-browser:show', scope, adopt),
+    action: (key, action) => ipcRenderer.invoke('inspector-browser:action', key, action),
+    layout: (key, tabId, bounds) =>
+      ipcRenderer.send('inspector-browser:layout', key, tabId, bounds),
+    snapshot: (key, tabId) => ipcRenderer.invoke('inspector-browser:snapshot', key, tabId),
+    onChanged: (listener) => {
+      const changed = (_event: Electron.IpcRendererEvent, state: BrowserState) => listener(state);
+      ipcRenderer.on('inspector-browser:changed', changed);
+      return () => ipcRenderer.removeListener('inspector-browser:changed', changed);
+    },
+    onShortcut: (listener) => {
+      const shortcut = (_event: Electron.IpcRendererEvent, key: BrowserShortcut) => listener(key);
+      ipcRenderer.on('inspector-browser:shortcut', shortcut);
+      return () => ipcRenderer.removeListener('inspector-browser:shortcut', shortcut);
+    },
+  },
   appVersion: () => ipcRenderer.invoke('desktop:app-version'),
   preferences: () => ipcRenderer.invoke('desktop:preferences'),
   setPreference: (key, checked) => ipcRenderer.invoke('desktop:set-preference', key, checked),

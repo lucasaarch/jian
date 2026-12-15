@@ -17,6 +17,9 @@ interface ToolbarButtonProps
   label: string;
   icon: LucideIcon;
   compact?: boolean;
+  /** Keeps the toolbar size with the corner radius of a field. */
+  variant?: 'icon' | 'field';
+  filled?: boolean;
   /** Overrides the label shown in the tooltip, including on a disabled button. */
   tooltip?: string;
   /** Its keys as the system writes them, for the title. */
@@ -33,6 +36,8 @@ export function ToolbarButton({
   label,
   icon: Icon,
   compact = false,
+  variant = 'icon',
+  filled = false,
   tooltip,
   shortcut,
   expanded,
@@ -41,18 +46,25 @@ export function ToolbarButton({
   onClick,
   ...buttonProps
 }: ToolbarButtonProps) {
+  const size = compact ? 'size-5' : 'size-7';
+  const shape = variant === 'field' ? 'rounded-control border border-transparent' : 'rounded-full';
   const button = (
     <button
       aria-label={label}
       aria-expanded={expanded}
       aria-pressed={pressed}
       disabled={disabled}
-      className={`grid ${compact ? 'size-5' : 'size-7'} shrink-0 place-items-center rounded-full text-muted transition-colors hover:bg-glass-hover hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent active:bg-glass-press active:text-ink disabled:pointer-events-none disabled:opacity-35 aria-pressed:bg-glass-press aria-pressed:text-ink [app-region:no-drag]`}
+      className={`grid ${size} ${shape} shrink-0 place-items-center text-muted transition-colors hover:bg-glass-hover hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent active:bg-glass-press active:text-ink disabled:pointer-events-none disabled:opacity-35 aria-pressed:bg-glass-press aria-pressed:text-ink [app-region:no-drag]`}
       onClick={onClick}
       type="button"
       {...buttonProps}
     >
-      <Icon aria-hidden="true" size={compact ? 12 : 16} strokeWidth={1.5} />
+      <Icon
+        aria-hidden="true"
+        size={compact ? 12 : 16}
+        strokeWidth={1.5}
+        fill={filled ? 'currentColor' : undefined}
+      />
     </button>
   );
 

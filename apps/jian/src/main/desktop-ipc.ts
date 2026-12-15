@@ -1,7 +1,17 @@
 import { mkdir } from 'node:fs/promises';
-import { app, type BrowserWindow, dialog, type IpcMainInvokeEvent, ipcMain, shell } from 'electron';
+import {
+  app,
+  type BrowserWindow,
+  dialog,
+  type IpcMainEvent,
+  type IpcMainInvokeEvent,
+  ipcMain,
+  shell,
+} from 'electron';
 import { type GatewayConnection, type GatewayState, LOCAL_GATEWAY_ID } from '../shared/desktop';
 import { gatewayCacheGroups } from '../shared/gateway-cache';
+import type { InspectorBrowser } from './browser/inspector-browser';
+import { registerBrowserIpc } from './browser/ipc';
 import { ConversationNotices, isConversationNotice } from './conversation-notices';
 import { DesktopSettings } from './desktop-preferences';
 import type { GatewayDiskCache } from './gateway-cache';
@@ -13,6 +23,7 @@ interface DesktopIpcOptions {
   restartGateway: () => Promise<void> | undefined;
   gateways: GatewayRegistry;
   cache: GatewayDiskCache;
+  browser: InspectorBrowser;
 }
 
 export function registerDesktopIpc({
@@ -21,14 +32,17 @@ export function registerDesktopIpc({
   restartGateway,
   gateways,
   cache,
+  browser,
 }: DesktopIpcOptions): () => void {
   const settings = new DesktopSettings();
   const notices = new ConversationNotices();
-  function isMainFrame(event: IpcMainInvokeEvent): boolean {
+  function isMainFrame(event: IpcMainInvokeEvent | IpcMainEvent): boolean {
     const window = getWindow();
     if (!window || window.isDestroyed() || event.sender !== window.webContents) return false;
     return event.senderFrame === event.sender.mainFrame;
   }
+
+  registerBrowserIpc(browser, isMainFrame);
 
   ipcMain.handle('desktop:app-version', (event) => {
     if (!isMainFrame(event)) throw new Error('App information is only available in Jian.');

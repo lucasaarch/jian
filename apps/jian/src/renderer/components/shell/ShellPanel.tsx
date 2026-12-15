@@ -29,12 +29,13 @@ export function ShellPanel({
   const position = drawerOffset === undefined ? 'relative' : 'absolute inset-y-0 z-20 shadow-glass';
   const alignment =
     name === 'Sidebar'
-      ? `right-0 border-r border-glass-edge bg-canvas ${drawerOffset === undefined ? '' : 'wallpaper-drawer'}`
-      : `left-0 bg-surface ${full ? '' : 'border-l border-glass-edge'}`;
+      ? `right-0 border-r border-glass-edge ${drawerOffset === undefined ? '' : 'wallpaper-drawer'}`
+      : `left-0 ${full ? '' : 'border-l border-glass-edge'}`;
 
   return (
     <motion.aside
       aria-label={name}
+      data-native-page-cover={drawerOffset === undefined ? undefined : ''}
       inert={!shown || blocked}
       initial={animateEntry ? { width: 0 } : false}
       animate={{ width: shown ? width : 0 }}
@@ -48,7 +49,7 @@ export function ShellPanel({
     >
       {/* The panel reveals its full-size content without squeezing it during the transition. */}
       <div
-        className={`wallpaper-glass absolute inset-y-0 flex flex-col ${alignment}`}
+        className={`wallpaper-glass absolute inset-y-0 flex flex-col bg-canvas ${alignment}`}
         style={{ width }}
       >
         {children}

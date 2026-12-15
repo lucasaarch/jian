@@ -1,46 +1,60 @@
-import { Globe, Plus, X } from 'lucide-react';
+import { Globe, X } from 'lucide-react';
+import { useIsPresent } from 'motion/react';
+import type { BrowserScope } from '../../../shared/browser';
 import { mac } from '../../lib/window/platform';
 import { useShell } from '../shell/shellContext';
 import { Inspector, ToolbarItem } from '../shell/slots';
-import { ConversationLinks } from '../sidebar/ConversationLinks';
 import { ToolbarButton } from '../ui/ToolbarButton';
+import { BrowserPanel } from './browser/BrowserPanel';
+import { useInspectorBrowser } from './browser/useInspectorBrowser';
 
-interface ConversationInspectorProps {
-  gatewayId: string;
-  agentId: string;
-  conversationId: string | null;
-  onOpen: (conversationId: string | null) => void;
+interface ConversationInspectorProps extends BrowserScope {
+  adoptDraft: boolean;
 }
 
 export function ConversationInspector(props: ConversationInspectorProps) {
   const { inspector } = useShell();
+  const present = useIsPresent();
+  const bridge = window.jian?.browser;
+  const { state, error, run } = useInspectorBrowser(bridge, props, props.adoptDraft);
+  if (!bridge) return null;
+
+  const showingBrowser = inspector.shown && !inspector.documentOpen;
+  const visible = showingBrowser && present;
 
   return (
     <>
       <ToolbarItem placement="end">
         <ToolbarButton
           icon={Globe}
-          label={inspector.shown ? 'Hide inspector' : 'Show inspector'}
-          shortcut={mac ? '⇧⌘B' : 'Ctrl+Shift+B'}
-          expanded={inspector.shown}
-          pressed={inspector.shown}
-          onClick={inspector.toggle}
+          label={showingBrowser ? 'Hide browser' : 'Show browser'}
+          shortcut={inspector.documentOpen ? undefined : mac ? '⇧⌘B' : 'Ctrl+Shift+B'}
+          expanded={showingBrowser}
+          pressed={showingBrowser}
+          onClick={inspector.documentOpen ? inspector.showDefault : inspector.toggle}
         />
       </ToolbarItem>
-      <Inspector>
-        <ToolbarItem placement="start">
-          <span className="truncate px-2 text-sm text-muted">Conversations</span>
-        </ToolbarItem>
-        <ToolbarItem placement="end">
-          <ToolbarButton icon={Plus} label="New conversation" onClick={() => props.onOpen(null)} />
-          <ToolbarButton icon={X} label="Close inspector" onClick={inspector.toggle} />
-        </ToolbarItem>
-        {inspector.shown ? (
-          <div className="under-toolbar flex min-h-0 flex-1 flex-col gap-px overflow-y-auto overscroll-none px-2 pb-2">
-            <ConversationLinks {...props} />
-          </div>
-        ) : null}
-      </Inspector>
+      {inspector.documentOpen ? null : (
+        <Inspector>
+          <ToolbarItem placement="end">
+            <ToolbarButton icon={X} label="Close browser" onClick={inspector.toggle} />
+          </ToolbarItem>
+          {visible &&
+            (state ? (
+              <BrowserPanel
+                bridge={bridge}
+                state={state}
+                error={error}
+                run={run}
+                visible={visible}
+              />
+            ) : (
+              <p role={error ? 'alert' : 'status'} className="p-3 text-sm text-muted">
+                {error ?? 'Opening browser…'}
+              </p>
+            ))}
+        </Inspector>
+      )}
     </>
   );
 }

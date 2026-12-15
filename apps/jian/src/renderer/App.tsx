@@ -5,7 +5,6 @@ import { LiveVoiceLayer } from './components/chat/LiveVoiceLayer';
 import { AppScreen } from './components/startup/AppScreen';
 import { LocalGatewayToast } from './components/startup/LocalGatewayToast';
 import { StartupScreen } from './components/startup/StartupScreen';
-import { WallpaperSurface } from './components/ui/WallpaperSurface';
 import { WorkspaceShell } from './components/workspace/WorkspaceShell';
 import { useGatewayConnection } from './hooks/useGatewayConnection';
 import { useGatewaySync } from './hooks/useGatewaySync';
@@ -39,7 +38,7 @@ export function App({ bridge }: { bridge: DesktopBridge }) {
   const showMain = useStartupTransition(startupState, hasCachedCatalog);
 
   return (
-    <WallpaperSurface>
+    <div className="relative isolate flex h-dvh flex-col overflow-hidden bg-canvas text-ink">
       <main className="relative min-h-0 flex-1">
         <LiveVoiceLayer>
           <AnimatePresence initial={false} mode="wait">
@@ -57,6 +56,6 @@ export function App({ bridge }: { bridge: DesktopBridge }) {
       </main>
       <LocalGatewayToast state={gatewayState} visible={showMain} restart={restart} />
       <Toaster theme={theme} offset={{ top: 56, right: 16 }} />
-    </WallpaperSurface>
+    </div>
   );
 }

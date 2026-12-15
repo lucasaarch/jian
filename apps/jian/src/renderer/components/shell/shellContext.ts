@@ -29,7 +29,14 @@ export interface ShellValue {
     onClose?: () => void,
   ) => () => void;
   sidebar: { declared: boolean; shown: boolean; toggle: () => void };
-  inspector: { declared: boolean; shown: boolean; veil: boolean; toggle: () => void };
+  inspector: {
+    declared: boolean;
+    shown: boolean;
+    veil: boolean;
+    documentOpen: boolean;
+    toggle: () => void;
+    showDefault: () => void;
+  };
   compact: boolean;
   /** The shell is still opening around the newly created agent. */
   arriving: boolean;

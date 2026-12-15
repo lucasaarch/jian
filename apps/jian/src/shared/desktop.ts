@@ -1,3 +1,4 @@
+import type { InspectorBrowserBridge } from './browser';
 import type { GatewayCacheGroup } from './gateway-cache';
 
 export const APP_URL = 'jian://app';
@@ -41,6 +42,7 @@ export interface ConversationNotice extends NotificationTarget {
 }
 
 export interface DesktopBridge {
+  browser?: InspectorBrowserBridge;
   appVersion(): Promise<string>;
   preferences(): Promise<DesktopPreferences>;
   setPreference(key: DesktopPreference, checked: boolean): Promise<DesktopPreferences>;

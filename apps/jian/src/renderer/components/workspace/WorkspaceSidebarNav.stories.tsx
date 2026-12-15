@@ -57,7 +57,7 @@ export const Search: StoryObj<typeof meta> = {
     ).toBeVisible();
 
     await userEvent.clear(search);
-    await userEvent.type(search, 'wallpaper');
+    await userEvent.type(search, 'theme');
     await userEvent.click(nav.getByRole('button', { name: 'Appearance' }));
     await expect(within(content).getByText('appearance')).toBeVisible();
     await userEvent.clear(search);

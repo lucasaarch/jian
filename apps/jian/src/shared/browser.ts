@@ -1,0 +1,63 @@
+export interface BrowserScope {
+  gatewayId: string;
+  agentId: string;
+  conversationId: string | null;
+}
+
+export const browserProfileKey = ({ gatewayId, agentId }: BrowserScope) =>
+  JSON.stringify([gatewayId, agentId]);
+
+export const browserScopeKey = ({ gatewayId, agentId, conversationId }: BrowserScope) =>
+  JSON.stringify([gatewayId, agentId, conversationId]);
+
+export interface BrowserPlace {
+  url: string;
+  title: string;
+  favicon?: string;
+}
+
+export interface BrowserTab extends BrowserPlace {
+  id: string;
+}
+
+export interface BrowserState {
+  key: string;
+  tabs: BrowserTab[];
+  activeId?: string;
+  loading: boolean;
+  canBack: boolean;
+  canForward: boolean;
+  error?: string;
+  favorite: boolean;
+  favorites: BrowserPlace[];
+  recents: BrowserPlace[];
+}
+
+export type BrowserBounds = { x: number; y: number; width: number; height: number };
+
+export type BrowserCommand = 'back' | 'forward' | 'reload' | 'hard-reload' | 'stop';
+export type BrowserData = 'history' | 'cookies' | 'cache';
+
+export type BrowserAction =
+  | { type: 'new-tab' | 'ensure-tab' }
+  | { type: 'select' | 'close'; tabId: string }
+  | { type: 'navigate'; address: string }
+  | { type: 'command'; command: BrowserCommand }
+  | { type: 'favorite'; place: BrowserPlace; on: boolean }
+  | { type: 'forget'; url: string }
+  | { type: 'clear'; data: BrowserData }
+  | { type: 'copy-image' | 'open-external' };
+
+export interface BrowserShortcut {
+  key: string;
+  shift: boolean;
+}
+
+export interface InspectorBrowserBridge {
+  show(scope: BrowserScope, adoptDraft: boolean): Promise<BrowserState>;
+  action(key: string, action: BrowserAction): Promise<void>;
+  layout(key: string, tabId: string, bounds: BrowserBounds | null): void;
+  snapshot(key: string, tabId: string): Promise<string | null>;
+  onChanged(listener: (state: BrowserState) => void): () => void;
+  onShortcut(listener: (shortcut: BrowserShortcut) => void): () => void;
+}

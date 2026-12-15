@@ -1,5 +1,6 @@
 import { join, resolve } from 'node:path';
 import { app, type BrowserWindow, type Event, safeStorage } from 'electron';
+import { InspectorBrowser } from './browser/inspector-browser';
 import { getGatewayCacheDirectory } from './cache-directory';
 import { registerDesktopIpc, sendGatewayState, sendGateways } from './desktop-ipc';
 import { GatewayDiskCache } from './gateway-cache';
@@ -22,6 +23,7 @@ async function startApp(): Promise<void> {
   await app.whenReady();
 
   let mainWindow: BrowserWindow | undefined;
+  const browser = new InspectorBrowser(() => mainWindow, app.getPath('userData'));
   let quitting = false;
   let restarting: Promise<void> | undefined;
   const gateway = new LocalGateway((state) => sendGatewayState(mainWindow, state));
@@ -52,6 +54,7 @@ async function startApp(): Promise<void> {
     restartGateway,
     gateways,
     cache,
+    browser,
   });
   let tray: ReturnType<typeof createTray> | undefined;
   try {
@@ -81,6 +84,7 @@ async function startApp(): Promise<void> {
 
     const window = createMainWindow();
     mainWindow = window;
+    browser.attach(window);
     window.on('close', (event) => {
       if (quitting || !tray) return;
       // The renderer still receives conversation events while the window is hidden.
@@ -109,6 +113,7 @@ async function startApp(): Promise<void> {
     // Let an in-flight restart settle before stopping its replacement process.
     await restarting?.catch(console.error);
     await gateway.stop().catch(console.error);
+    browser.flush();
     tray?.destroy();
     app.removeListener('before-quit', quitAfterStoppingGateway);
     app.quit();

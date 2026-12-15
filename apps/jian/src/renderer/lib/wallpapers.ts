@@ -16,12 +16,7 @@ import prismBloomLight from '../assets/wallpapers/prism-bloom-light.jpg';
 import stillPassageDark from '../assets/wallpapers/still-passage-dark.jpg';
 import stillPassageLight from '../assets/wallpapers/still-passage-light.jpg';
 
-export const defaultWallpaper = {
-  id: 'liquid-reality',
-  name: 'Liquid Reality',
-  light: liquidRealityLight,
-  dark: liquidRealityDark,
-} as const;
+export const defaultWallpaper = { id: 'none', name: 'No wallpaper' } as const;
 
 const wallpapers = [
   {
@@ -38,7 +33,12 @@ const wallpapers = [
     position: '24% 27%',
   },
   { id: 'echo-chamber', name: 'Echo Chamber', light: echoChamberLight, dark: echoChamberDark },
-  defaultWallpaper,
+  {
+    id: 'liquid-reality',
+    name: 'Liquid Reality',
+    light: liquidRealityLight,
+    dark: liquidRealityDark,
+  },
   { id: 'prism-bloom', name: 'Prism Bloom', light: prismBloomLight, dark: prismBloomDark },
   { id: 'event-horizon', name: 'Event Horizon', light: eventHorizonLight, dark: eventHorizonDark },
   { id: 'hollow-figure', name: 'Hollow Figure', light: hollowFigureLight, dark: hollowFigureDark },
@@ -46,7 +46,7 @@ const wallpapers = [
 ] as const;
 
 export type Wallpaper = (typeof wallpapers)[number];
-export const wallpaperOptions = [{ id: 'none', name: 'No wallpaper' }, ...wallpapers] as const;
+export const wallpaperOptions = [defaultWallpaper, ...wallpapers] as const;
 export type WallpaperId = (typeof wallpaperOptions)[number]['id'];
 
 // Carry saved choices over to the closest design in the new collection.

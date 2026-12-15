@@ -99,7 +99,8 @@ export function useShellLayout(entering: boolean, closing: boolean, hasSidebarAc
   const hasSidebar = declared.sidebar > 0;
   const hasInspector = declared.inspector > 0;
   const inspectorVeil = declared.inspectorVeil > 0;
-  const inspectorShown = hasInspector && (inspectorOpen || Boolean(documentClose));
+  const documentOpen = Boolean(documentClose);
+  const inspectorShown = hasInspector && (inspectorOpen || documentOpen);
   const layout = shareOut(
     area - railWidth,
     { shown: hasSidebar && sidebarOpen && !closing, chosen: sidebarWidth },
@@ -116,6 +117,10 @@ export function useShellLayout(entering: boolean, closing: boolean, hasSidebarAc
   const toggleInspector = useCallback(() => {
     if (documentClose) documentClose();
     else useShellStore.setState(({ inspectorOpen: open }) => ({ inspectorOpen: !open }));
+  }, [documentClose]);
+  const showDefaultInspector = useCallback(() => {
+    useShellStore.getState().set({ inspectorOpen: true });
+    documentClose?.();
   }, [documentClose]);
   const closeDrawer = useCallback(() => setDrawer(false), []);
 
@@ -169,7 +174,9 @@ export function useShellLayout(entering: boolean, closing: boolean, hasSidebarAc
         declared: hasInspector,
         shown: inspectorShown,
         veil: inspectorVeil,
+        documentOpen,
         toggle: toggleInspector,
+        showDefault: showDefaultInspector,
       },
       compact,
       arriving,
@@ -188,7 +195,9 @@ export function useShellLayout(entering: boolean, closing: boolean, hasSidebarAc
       hasInspector,
       inspectorVeil,
       inspectorShown,
+      documentOpen,
       toggleInspector,
+      showDefaultInspector,
       compact,
       arriving,
       closing,
