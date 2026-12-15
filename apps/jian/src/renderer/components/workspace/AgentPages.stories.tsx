@@ -176,6 +176,12 @@ export default meta;
 
 type Story = StoryObj<typeof meta>;
 
+function waitForSelectClose() {
+  return waitFor(() => {
+    expect(screen.queryAllByRole('listbox', { hidden: true })).toHaveLength(0);
+  });
+}
+
 export const DefaultsInChatArea: Story = {
   play: async ({ userEvent }) => {
     fireEvent.click(await screen.findByLabelText('Actions for Basil'));
@@ -194,9 +200,12 @@ export const DefaultsInChatArea: Story = {
     await userEvent.click(content.getByRole('button', { name: 'Override Voice replies' }));
     await userEvent.click(await content.findByRole('combobox', { name: 'Voice: Eve' }));
     await userEvent.click(await screen.findByRole('option', { name: 'Rex' }));
+    await waitForSelectClose();
     const save = content.getByRole('button', { name: 'Save defaults' });
     await userEvent.click(save);
-    await waitFor(() => expect(save).toBeDisabled());
+    await waitFor(() =>
+      expect(content.getByRole('button', { name: 'Save defaults' })).toBeDisabled(),
+    );
     await userEvent.click(within(crumb).getByRole('button', { name: 'Basil' }));
     await waitFor(() => {
       const chat = content.getByRole('heading', { name: 'Chat' });
@@ -215,11 +224,15 @@ export const LiveCallDefaults: Story = {
       await content.findByRole('combobox', { name: 'Voice: Provider default' }),
     );
     await userEvent.click(await screen.findByRole('option', { name: 'Liora' }));
+    await waitForSelectClose();
     await userEvent.click(content.getByRole('combobox', { name: 'Spoken language: Automatic' }));
     await userEvent.click(await screen.findByRole('option', { name: 'Brazilian Portuguese' }));
+    await waitForSelectClose();
     const save = content.getByRole('button', { name: 'Save defaults' });
     await userEvent.click(save);
-    await waitFor(() => expect(save).toBeDisabled());
+    await waitFor(() =>
+      expect(content.getByRole('button', { name: 'Save defaults' })).toBeDisabled(),
+    );
     await expect(content.getByRole('combobox', { name: 'Voice: Liora' })).toBeVisible();
     await userEvent.click(content.getByRole('button', { name: 'Override Voice replies' }));
     const reply = within(content.getByRole('region', { name: 'Voice reply account' }));
@@ -228,7 +241,7 @@ export const LiveCallDefaults: Story = {
       await screen.findByRole('option', { name: 'Brazilian Portuguese' }),
     ).toBeInTheDocument();
     await userEvent.keyboard('{Escape}');
-    await waitFor(() => expect(screen.queryByRole('listbox')).not.toBeInTheDocument());
+    await waitForSelectClose();
   },
 };
 
@@ -241,16 +254,22 @@ export const LiveCallsOffAndChoose: Story = {
     const live = within(content.getByRole('region', { name: 'Live call account' }));
     await userEvent.click(live.getByRole('combobox', { name: 'Live call account: Voice API' }));
     await userEvent.click(await screen.findByRole('option', { name: 'Off' }));
+    await waitForSelectClose();
     const save = content.getByRole('button', { name: 'Save defaults' });
     await userEvent.click(save);
-    await waitFor(() => expect(save).toBeDisabled());
+    await waitFor(() =>
+      expect(content.getByRole('button', { name: 'Save defaults' })).toBeDisabled(),
+    );
     const off = live.getByRole('combobox', { name: 'Live call account: Off' });
     await expect(live.queryByRole('combobox', { name: /^Voice:/ })).not.toBeInTheDocument();
 
     await userEvent.click(off);
     await userEvent.click(await screen.findByRole('option', { name: 'Choose when calling' }));
+    await waitForSelectClose();
     await userEvent.click(save);
-    await waitFor(() => expect(save).toBeDisabled());
+    await waitFor(() =>
+      expect(content.getByRole('button', { name: 'Save defaults' })).toBeDisabled(),
+    );
     await expect(
       live.getByRole('combobox', { name: 'Live call account: Choose when calling' }),
     ).toBeVisible();

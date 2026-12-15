@@ -30,7 +30,10 @@ export class BundledPostgres {
     private readonly directory: string,
     private readonly port: number,
     private readonly execute: Execute = (file, args) =>
-      exec(file, args, { windowsHide: true, timeout: 25_000 }),
+      exec(file, args, {
+        windowsHide: true,
+        timeout: process.platform === 'win32' && file.endsWith('initdb.exe') ? 60_000 : 25_000,
+      }),
   ) {
     if (!Number.isInteger(port) || port < 1 || port > 65_535) {
       throw new Error('Invalid port for embedded PostgreSQL.');
