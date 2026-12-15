@@ -107,7 +107,7 @@ catalog without requesting records such as agent instructions or history.
   trend across repeated workloads. RSS can stay elevated after the heap
   shrinks, so compare the heap and buffer series as well.
 
-Run the package suite with `pnpm --filter @jian/jian-gateway test`. The local
+Run the package suite with `pnpm --filter @jian/gateway test`. The local
 integration fixture exercises the HTTP server, Postgres, and model adapter
 using a simulated provider. It checks the tool round trip, history replay,
 large SSE deltas, concurrent turns, and cancellation.
@@ -119,7 +119,7 @@ The optional argument is the measured duration in seconds after a 20-second
 warmup. The default is 300.
 
 ```sh
-pnpm --filter @jian/jian-gateway build
+pnpm --filter @jian/gateway build
 node apps/jian-gateway/tests/load/stream-memory.mjs 300
 ```
 

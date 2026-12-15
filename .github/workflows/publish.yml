@@ -70,7 +70,7 @@ jobs:
       - name: Check native runner and install new app dependencies
         run: |
           test "$(node -p process.arch)" = "$TARGET_ARCH"
-          pnpm install --frozen-lockfile --filter '@jian/app...' --filter '@jian/jian-gateway...'
+          pnpm install --frozen-lockfile --filter '@jian/app...' --filter '@jian/gateway...'
       - name: Stamp the new desktop version
         working-directory: apps/jian
         run: |

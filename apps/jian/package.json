@@ -10,9 +10,9 @@
   "license": "Apache-2.0",
   "main": "out/main/index.js",
   "scripts": {
-    "dev": "pnpm --filter @jian/jian-gateway build && electron-vite dev",
+    "dev": "pnpm --filter @jian/gateway build && electron-vite dev",
     "build": "electron-vite build",
-    "start": "pnpm --filter @jian/jian-gateway build && electron .",
+    "start": "pnpm --filter @jian/gateway build && electron .",
     "package": "pnpm build && node scripts/stage-gateway.mjs && electron-builder --publish never",
     "typecheck": "tsc --noEmit",
     "stage:gateway": "node scripts/stage-gateway.mjs",

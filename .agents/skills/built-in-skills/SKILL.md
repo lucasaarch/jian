@@ -23,7 +23,7 @@ instructions where its schema and description alone leave agents without a workf
    are available. Test any changed availability or conditional instructions through the skill
    library.
 
-Run `pnpm --filter @jian/jian-gateway test tests/core/skills/builtin-skills.test.ts` for built-in
+Run `pnpm --filter @jian/gateway test tests/core/skills/builtin-skills.test.ts` for built-in
 availability checks. Those tests cover capability gating. Compare changed prose with the code
 for tool behavior, labels, and limits. To try a rebuilt local gateway from Desktop, use
 **Restart local gateway** in the palette.

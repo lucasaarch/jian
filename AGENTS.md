@@ -5,7 +5,7 @@ Only two projects are active in this repository.
 | Project | Package | Owns |
 | --- | --- | --- |
 | `apps/jian` | `@jian/app` | Electron, React, the Inspector, local gateway lifecycle and desktop storage |
-| `apps/jian-gateway` | `@jian/jian-gateway` | Agents, tools, conversations, HTTP and streaming APIs, durable data and worker processes |
+| `apps/jian-gateway` | `@jian/gateway` | Agents, tools, conversations, HTTP and streaming APIs, durable data and worker processes |
 
 Read the applicable app's AGENTS.md before making changes. Work from the current checkout.
 Do not import, re-export, link, bundle or load anything from V1, including `packages/ui`.
@@ -48,10 +48,10 @@ Use Node 24+ and the pnpm version pinned in the root manifest. Run from the repo
 Use the root shortcuts or target one of the two apps. Run `pnpm check` for full local verification.
 
 ```sh
-pnpm install --frozen-lockfile --filter jian --filter '@jian/app...' --filter '@jian/jian-gateway...'
+pnpm install --frozen-lockfile --filter jian --filter '@jian/app...' --filter '@jian/gateway...'
 pnpm --filter @jian/app dev
 # For a separate server
-pnpm --filter @jian/jian-gateway dev
+pnpm --filter @jian/gateway dev
 ```
 
 Run the checks that cover the change before a push. For desktop work run Storybook locally
@@ -59,9 +59,9 @@ in Chromium without retries first, then with the CI arguments. Wait for interact
 before accessibility checks. Fix the cause of flaky results. Keep accessibility checks enabled.
 
 ```sh
-pnpm --filter @jian/jian-gateway typecheck
-pnpm --filter @jian/jian-gateway test --maxWorkers=2
-pnpm --filter @jian/jian-gateway build
+pnpm --filter @jian/gateway typecheck
+pnpm --filter @jian/gateway test --maxWorkers=2
+pnpm --filter @jian/gateway build
 pnpm protocol:check
 pnpm --filter @jian/app typecheck
 pnpm --filter @jian/app test:sync

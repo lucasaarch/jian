@@ -43,10 +43,10 @@ Do not import another app's internals, `packages/ui`, or V1 code such as `@jian/
 From the repository root:
 
 ```sh
-pnpm --filter @jian/jian-gateway dev
-pnpm --filter @jian/jian-gateway typecheck
-pnpm --filter @jian/jian-gateway test
-pnpm --filter @jian/jian-gateway test:integration
+pnpm --filter @jian/gateway dev
+pnpm --filter @jian/gateway typecheck
+pnpm --filter @jian/gateway test
+pnpm --filter @jian/gateway test:integration
 ```
 
 Vitest discovers `tests/**/*.test.ts`. Test observable behavior such as authorization, tenant
