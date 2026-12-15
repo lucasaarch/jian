@@ -10,57 +10,39 @@ const selected = (paths) =>
     .map(([name]) => name)
     .sort();
 
-test('workflow changes exercise every active check', () => {
-  const expected = ['desktop', 'gateway', 'quality', 'storybook', 'triage'];
+const all = ['desktop', 'gateway', 'quality', 'storybook', 'triage'];
+
+test('workflow and planning changes exercise every active check', () => {
   for (const path of [
     '.github/workflows/ci.yml',
     '.github/scripts/ci-plan.mjs',
     '.github/scripts/ci-plan.test.mjs',
   ]) {
-    assert.deepEqual(selected([path]), expected);
+    assert.deepEqual(selected([path]), all);
   }
   assert.deepEqual(selected(['.github/scripts/issue-run.mjs']), ['triage']);
   assert.deepEqual(selected(['.github/workflows/translate-pr-signal.yml']), ['triage']);
 });
 
-test('legacy-only changes do not launch product jobs', () => {
-  assert.deepEqual(
-    selected([
-      'apps/gateway/src/main.ts',
-      'apps/desktop/package.json',
-      'apps/web/Dockerfile',
-      'apps/remote-control/package.json',
-      'packages/remote-core/native/src/lib.rs',
-      'packages/ui/src/kit/dialog.tsx',
-      'packages/contracts/src/sessions.ts',
-      'packages/sdk/package.json',
-    ]),
-    [],
-  );
-});
-
-test('the new gateway suite owns both database paths and the desktop depends on its source', () => {
+test('gateway, desktop and shared protocol paths select dependent checks', () => {
   for (const path of ['apps/jian-gateway/src/main.ts', 'apps/jian-gateway/migrations/0001.sql']) {
     assert.deepEqual(selected([path]), ['desktop', 'gateway', 'quality']);
   }
-  assert.deepEqual(selected(['apps/jian-gateway/tests/platform/database.integration.test.ts']), [
-    'gateway',
-    'quality',
-  ]);
+  assert.deepEqual(selected(['apps/jian-gateway/tests/runtime.test.ts']), ['gateway', 'quality']);
   assert.deepEqual(selected(['apps/jian/src/main/index.ts']), ['desktop', 'quality']);
   assert.deepEqual(selected(['apps/jian/.storybook/main.ts']), ['desktop', 'quality', 'storybook']);
-});
-
-test('shared dependencies, tooling and documentation select the relevant jobs', () => {
   assert.deepEqual(selected(['packages/protocol/src/generated/desktop-proxy.ts']), [
     'desktop',
     'gateway',
     'quality',
     'storybook',
   ]);
+});
+
+test('shared tooling selects product checks and prose-only changes select none', () => {
   assert.deepEqual(selected(['pnpm-lock.yaml']), ['desktop', 'gateway', 'quality', 'storybook']);
-  assert.deepEqual(selected(['docs/releases/v1.0.0.md']), ['quality']);
   assert.deepEqual(selected(['README.md']), []);
+  assert.deepEqual(selected(['.agents/skills/product-writing/SKILL.md']), []);
 });
 
 test('the required check rejects failed detection and any skipped or failed selected gate', () => {
@@ -68,11 +50,7 @@ test('the required check rejects failed detection and any skipped or failed sele
   const literal = workflow
     .match(/node --input-type=module <<'NODE'\n([\s\S]*?)\n {10}NODE/)[1]
     .replace(/^ {10}/gm, '');
-  const gates = {
-    quality: 'quality',
-    native: 'native',
-    storybook: 'storybook',
-  };
+  const gates = { quality: 'quality', native: 'native', storybook: 'storybook' };
   const jobs = {
     changes: {
       result: 'success',
@@ -100,7 +78,7 @@ test('the required check rejects failed detection and any skipped or failed sele
   assert.notEqual(run(), 0);
 });
 
-test('a commit that already passed selects nothing, even when a full run was asked', () => {
+test('a commit that already passed selects nothing, even for a full run', () => {
   const script = new URL('./ci-plan.mjs', import.meta.url).pathname;
   const run = (env) => {
     const { GITHUB_OUTPUT: _ignored, ...rest } = process.env;

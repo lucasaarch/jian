@@ -1,6 +1,6 @@
 {
   "name": "jian",
-  "description": "Gateway de agentes com identidade e contexto compartilhados entre sess\u00f5es",
+  "description": "Jian desktop and agent gateway",
   "version": "0.1.0",
   "private": true,
   "type": "module",
@@ -9,23 +9,21 @@
     "pnpm": ">=11 <12"
   },
   "scripts": {
-    "dev": "pnpm --filter @jian/contracts build && pnpm --filter @jian/sdk build && pnpm --parallel --filter @jian/contracts --filter @jian/gateway --filter @jian/web dev",
-    "build": "pnpm --filter @jian/gateway build && pnpm --filter @jian/sdk build && pnpm --filter @jian/web build && pnpm --filter @jian/desktop build && pnpm --filter @jian/app build",
-    "start": "pnpm --filter @jian/gateway start",
-    "typecheck": "pnpm --filter @jian/contracts build && pnpm --filter @jian/sdk build && pnpm -r --if-present run typecheck",
-    "test": "pnpm --filter @jian/contracts build && pnpm --filter @jian/gateway test && pnpm --filter @jian/ui test && pnpm --filter @jian/web test && pnpm --filter @jian/desktop test && pnpm --filter @jian/remote-core test && pnpm --filter @jian-ai/remote-control test",
-    "test:integration": "pnpm --filter @jian/contracts build && pnpm --filter @jian/gateway test:integration",
-    "test:triage": "node --test .github/scripts/issue-*.test.mjs .github/scripts/translate-*.test.mjs scripts/updater.test.mjs",
-    "check": "pnpm lint && pnpm test:triage && pnpm --filter @jian/web knip && pnpm --filter @jian/ui knip && pnpm typecheck && pnpm test && pnpm build && pnpm contracts:check && pnpm protocol:check && pnpm changelog:check",
-    "setup": "node scripts/setup.mjs",
-    "lint": "biome check . --error-on-warnings",
-    "lint:fix": "biome check --write . --error-on-warnings",
-    "format": "biome format --write .",
+    "dev": "pnpm --filter @jian/app dev",
+    "dev:gateway": "pnpm --filter @jian/jian-gateway dev",
+    "build": "pnpm --filter @jian/jian-gateway build && pnpm --filter @jian/app build",
+    "start": "pnpm --filter @jian/app start",
+    "start:gateway": "pnpm --filter @jian/jian-gateway start",
+    "typecheck": "pnpm --filter @jian/jian-gateway typecheck && pnpm --filter @jian/app typecheck",
+    "test": "pnpm test:gateway && pnpm --filter @jian/app test:sync && pnpm test:tooling && pnpm test:storybook",
+    "test:gateway": "pnpm --filter @jian/jian-gateway test --maxWorkers=2",
+    "test:integration": "pnpm --filter @jian/jian-gateway test:integration",
+    "test:storybook": "pnpm --filter @jian/app test-storybook --maxWorkers=2",
+    "test:tooling": "node --test packages/protocol/scripts/desktop-routes.test.mjs \".github/scripts/*.test.mjs\"",
+    "check": "pnpm lint && pnpm protocol:check && pnpm typecheck && pnpm test && pnpm build",
+    "lint": "biome check apps/jian apps/jian-gateway packages/protocol .github/scripts --error-on-warnings",
     "lint:staged": "lint-staged",
     "prepare": "node .husky/install.mjs",
-    "contracts:generate": "pnpm --filter @jian/contracts build && node packages/sdk/scripts/generate.mjs",
-    "contracts:check": "pnpm --filter @jian/contracts build && node packages/sdk/scripts/generate.mjs --check",
-    "changelog:check": "node scripts/changelog.mjs --check",
     "protocol:generate": "pnpm --filter @jian/protocol generate",
     "protocol:check": "pnpm --filter @jian/protocol check"
   },
@@ -37,8 +35,7 @@
     "typescript": "^7.0.2"
   },
   "lint-staged": {
-    "*.{js,mjs,cjs,jsx,ts,mts,cts,tsx,json,jsonc}": "biome check --write --no-errors-on-unmatched --error-on-warnings",
-    "packages/contracts/src/**/*.ts": "sh -c 'pnpm contracts:generate'"
+    "*.{js,mjs,cjs,jsx,ts,mts,cts,tsx,json,jsonc}": "biome check --write --no-errors-on-unmatched --error-on-warnings"
   },
   "packageManager": "pnpm@11.9.0",
   "license": "Apache-2.0"
