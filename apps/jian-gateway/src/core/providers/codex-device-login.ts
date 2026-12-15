@@ -17,6 +17,7 @@ export interface CodexDeviceLoginStatus {
 const MAX_LOGIN_RECORDS = 64;
 const LOGIN_TIMEOUT_MS = 15 * 60_000;
 const RESULT_TTL_MS = 5 * 60_000;
+export const DEVICE_LOGIN_RETENTION_MS = LOGIN_TIMEOUT_MS + RESULT_TTL_MS;
 
 export class CodexDeviceLoginCapacityError extends Error {
   constructor() {
@@ -51,7 +52,11 @@ export class CodexDeviceLogin {
 
   private starting = 0;
 
-  async start(tenantId: string, accountId?: string): Promise<CodexDeviceLoginStarted> {
+  async start(
+    tenantId: string,
+    accountId?: string,
+    signal?: AbortSignal,
+  ): Promise<CodexDeviceLoginStarted> {
     if (accountId) {
       const account = await this.providers.find(tenantId, accountId);
       if (account?.provider !== 'openai' || account.mode !== 'subscription') {
@@ -66,7 +71,12 @@ export class CodexDeviceLogin {
     // Reserve capacity before awaiting the device request.
     this.starting += 1;
     try {
+      signal?.throwIfAborted();
       const challenge = await this.authenticator.start();
+      if (signal?.aborted) {
+        this.authenticator.forget(challenge.loginId);
+        signal.throwIfAborted();
+      }
       this.logins.set(challenge.loginId, {
         tenantId,
         ...(accountId ? { accountId } : {}),
@@ -74,7 +84,7 @@ export class CodexDeviceLogin {
         expiresAt: Date.now() + LOGIN_TIMEOUT_MS,
         status: { status: 'pending' },
       });
-      void this.pollUntilComplete(challenge.loginId, tenantId);
+      void this.pollUntilComplete(challenge.loginId, tenantId, signal);
       return {
         loginId: challenge.loginId,
         verificationUrl: challenge.verificationUrl,
@@ -90,7 +100,11 @@ export class CodexDeviceLogin {
     return login?.tenantId === tenantId ? login.status : null;
   }
 
-  private async pollUntilComplete(loginId: string, tenantId: string): Promise<void> {
+  private async pollUntilComplete(
+    loginId: string,
+    tenantId: string,
+    signal?: AbortSignal,
+  ): Promise<void> {
     const login = this.logins.get(loginId);
     if (!login) return;
     try {
@@ -98,10 +112,11 @@ export class CodexDeviceLogin {
         await delay(
           Math.min(login.intervalSeconds * 1000, login.expiresAt - Date.now()),
           undefined,
-          { ref: false },
+          { ref: false, signal },
         );
         if (Date.now() >= login.expiresAt) break;
         const credential = await this.authenticator.poll(loginId);
+        signal?.throwIfAborted();
         if (!credential) continue;
         const account = login.accountId
           ? await this.providers.update(tenantId, login.accountId, { credential })

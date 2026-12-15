@@ -11,7 +11,9 @@ import type { JianHttpServer as JianHttpServerPort } from '../../core/ports/inde
 import type { ResolveTenantUseCase } from '../../core/tenancy/resolve-tenant.js';
 import type { JianGatewayConfig } from '../config/config.js';
 import { pinoOptions } from '../logging/jian-logger.js';
+import type { RedisShards } from '../redis/shards.js';
 import type { HttpController } from './http-controller.js';
+import { registerReplicaRouting } from './replica-routing.js';
 import { httpError } from './schemas/common.js';
 import { gatewayEventSchema } from './schemas/events.js';
 import { llmStreamEventSchema } from './schemas/llm.js';
@@ -22,16 +24,20 @@ export class JianHttpServer implements JianHttpServerPort {
   private configuration: Promise<void> | undefined;
   address: string | undefined;
   private closePromise: Promise<void> | undefined;
+  private drain?: () => Promise<void>;
 
   constructor({
     config,
     controllers,
+    shards,
     resolveTenant,
   }: {
     config: JianGatewayConfig;
+    shards?: RedisShards;
     controllers: readonly HttpController[];
     resolveTenant: ResolveTenantUseCase;
   }) {
+    this.shards = shards;
     this.controllers = controllers;
     this.config = config;
     this.resolveTenant = resolveTenant;
@@ -63,6 +69,7 @@ export class JianHttpServer implements JianHttpServerPort {
     });
   }
 
+  private readonly shards: RedisShards | undefined;
   private readonly config: JianGatewayConfig;
   private readonly controllers: readonly HttpController[];
   private readonly resolveTenant: ResolveTenantUseCase;
@@ -127,8 +134,10 @@ export class JianHttpServer implements JianHttpServerPort {
     registerTenantContext(this.app, {
       mode: this.config.TENANCY_MODE,
       resolveTenant: this.resolveTenant,
+      beforeParsing: Boolean(this.shards),
       localAccessToken: this.config.JIAN_LOCAL_ACCESS_TOKEN,
     });
+    this.drain = registerReplicaRouting(this.app, this.shards);
     for (const controller of this.controllers) controller.register(this.app);
     await this.app.register(scalar, { routePrefix: '/reference' });
   }
@@ -139,6 +148,7 @@ export class JianHttpServer implements JianHttpServerPort {
     await this.closePromise;
   }
   private async close(): Promise<void> {
+    await this.drain?.();
     // Some clients open a replacement keep-alive socket as they abort an SSE request.
     // Bound how long those sockets can delay shutdown after Fastify starts closing.
     const closeSockets = setTimeout(() => this.app.server.closeAllConnections(), 5_000);

@@ -60,6 +60,8 @@ export class LocalGateway {
     const entry = join(root, 'dist', 'src', 'main.js');
     const env = { ...process.env };
     delete env.DATABASE_URL;
+    delete env.JIAN_REDIS_URL;
+    delete env.JIAN_REPLICA_URL;
     delete env.NODE_OPTIONS;
     this.log.started(app.getVersion());
     const child = utilityProcess.fork(entry, [], {

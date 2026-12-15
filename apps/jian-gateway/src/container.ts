@@ -73,6 +73,7 @@ import { LiveVoiceGatewayAdapter } from './platform/media/live/gateway.js';
 import { JianPerformanceMonitor } from './platform/observability/jian-performance-monitor.js';
 import { GitHubMarketplaceReader } from './platform/plugins/github-marketplace-reader.js';
 import { CodexDeviceAuthenticatorAdapter } from './platform/providers/codex-device-authenticator.js';
+import { RedisShards } from './platform/redis/shards.js';
 import { LocalCodingWorkspace } from './platform/runtime/coding/local-coding-workspace.js';
 import { McpCatalog } from './platform/runtime/mcp-catalog.js';
 import { QuickJsMcpProgram } from './platform/runtime/quickjs-mcp-program.js';
@@ -90,6 +91,17 @@ export function createJianContainer(config: JianGatewayConfig) {
 
   container.register({
     config: asValue(config),
+    shards: asFunction(({ logger }) =>
+      config.JIAN_REDIS_URL && config.JIAN_REPLICA_URL && config.JIAN_MASTER_KEY
+        ? new RedisShards(
+            config.JIAN_REDIS_URL,
+            config.JIAN_REPLICA_URL,
+            config.JIAN_MASTER_KEY,
+            config.TENANCY_MODE,
+            logger,
+          )
+        : undefined,
+    ).singleton(),
     masterKeyring: asFunction(
       ({ config: gatewayConfig }: { config: JianGatewayConfig }) =>
         new MasterKeyring(gatewayConfig.JIAN_MASTER_KEY),

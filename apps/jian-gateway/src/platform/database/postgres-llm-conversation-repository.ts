@@ -110,14 +110,18 @@ function storedProgress(value: unknown): { hash: string; state?: RuntimeProgress
   return { hash: data.hash, state: data.state };
 }
 
+type ReplicaOwnership = { replicaId: string; owns(tenant: string): Promise<boolean> };
+
 export class PostgresLlmConversationRepository
   implements LlmConversationRepository, ConversationTitleRepository
 {
-  constructor({ database }: { database: { db: JianDatabase } }) {
+  constructor({ database, shards }: { database: { db: JianDatabase }; shards?: ReplicaOwnership }) {
+    this.shards = shards;
     this.db = database.db;
   }
 
   private readonly db: JianDatabase;
+  private readonly shards?: ReplicaOwnership;
 
   async startTurn(input: Parameters<LlmConversationRepository['startTurn']>[0]) {
     return this.db.transaction(async (tx) => {
@@ -203,11 +207,24 @@ export class PostgresLlmConversationRepository
           }
         }
         const [running] = await tx
-          .select({ id: runs.id })
+          .select({ id: runs.id, owner: runs.leaseOwner })
           .from(runs)
           .where(activeRun(input.tenantId, sessionId))
           .limit(1);
-        if (running) throw new LlmConversationBusyError();
+        if (running) {
+          // Only a replay of this exact request can supersede a dead replica.
+          // The fingerprint and agent version are checked below in this same
+          // transaction. A rejected replay rolls back the entire handoff.
+          const prior = running.owner?.match(/^replica:([a-f0-9-]{36}):[a-f0-9-]{36}$/)?.[1];
+          if (
+            !this.shards ||
+            !prior ||
+            prior === this.shards.replicaId ||
+            existing?.id !== running.id ||
+            !(await this.shards.owns(input.tenantId))
+          )
+            throw new LlmConversationBusyError();
+        }
         await tx
           .update(runs)
           .set({ status: 'interrupted', updatedAt: new Date() })
@@ -297,7 +314,11 @@ export class PostgresLlmConversationRepository
           : undefined;
 
       const runId = existing?.id ?? randomUUID();
-      const attemptId = randomUUID();
+      // The unique attempt still fences late writes from the previous owner.
+      const attemptId =
+        this.shards && input.request
+          ? `replica:${this.shards.replicaId}:${randomUUID()}`
+          : randomUUID();
       const lease = { leaseOwner: attemptId, leaseUntil: Date.now() + LEASE_MS };
       if (existing) {
         await tx

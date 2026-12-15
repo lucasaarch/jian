@@ -5,6 +5,7 @@ import { useWorkspaceShell } from '../../hooks/workspace/useWorkspaceShell';
 import { clearConversationPins, toggleConversationPin } from '../../stores/conversationPinsStore';
 import { clearConversationRead } from '../../stores/conversationReadStore';
 import { useGatewaysStore } from '../../stores/gatewaysStore';
+import { useShellStore } from '../../stores/shellStore';
 import { useWorkspaceStore } from '../../stores/workspaceStore';
 import { Shell } from '../shell/Shell';
 import { WorkspaceContent } from './WorkspaceContent';
@@ -45,6 +46,8 @@ export default meta;
 
 export const ReadOnEntryOrExit: StoryObj<typeof meta> = {
   beforeEach: () => {
+    const priorShell = useShellStore.getState();
+    useShellStore.setState({ sidebarOpen: true, sidebarWidth: null, inspectorOpen: false });
     const priorWorkspace = useWorkspaceStore.getState();
     const { gateways } = useGatewaysStore.getState();
     const fetch = window.fetch;
@@ -147,6 +150,8 @@ export const ReadOnEntryOrExit: StoryObj<typeof meta> = {
     useGatewaysStore
       .getState()
       .setConnections([{ id: gatewayId, kind: 'local', name: 'This device' }]);
+    useGatewaysStore.getState().setStatus(gatewayId, 'connected');
+    useWorkspaceStore.setState({ preferences: {}, restoreLastConversation: true });
     useWorkspaceStore
       .getState()
       .selectConversation({ gatewayId, agentId, conversationId: 'first' });
@@ -156,6 +161,7 @@ export const ReadOnEntryOrExit: StoryObj<typeof meta> = {
       window.fetch = fetch;
       useGatewaysStore.setState({ gateways });
       useWorkspaceStore.setState(priorWorkspace);
+      useShellStore.setState(priorShell);
       clearConversationPins(gatewayId, agentId);
       clearConversationRead(gatewayId, agentId);
       finishTurn = undefined;

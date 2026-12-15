@@ -85,6 +85,8 @@ export function pinoOptions(config: JianGatewayConfig): pino.LoggerOptions {
         '*.password',
         'databaseUrl',
         'DATABASE_URL',
+        'JIAN_REDIS_URL',
+        'JIAN_REPLICA_URL',
         'CLOUD_PROVISIONING_TOKEN',
         'connectionString',
         '*.connectionString',

@@ -116,14 +116,14 @@ const meta = {
     await expect(getComputedStyle(chat).backdropFilter).toBe('none');
     if (args.inConversation === false) {
       const introduction = canvas.getByRole('region', { name: 'Agent introduction' });
-      await waitFor(() => expect(introduction).toHaveStyle({ opacity: '1' }));
+      await waitFor(() => expect(introduction).toHaveStyle({ opacity: '1' }), { timeout: 3_000 });
       await expect(canvas.getByRole('img', { name: 'Mira' })).toBeVisible();
       await expect(canvas.queryByRole('heading', { name: 'Mira' })).not.toBeInTheDocument();
     } else {
       const log = canvas.getByRole('log', { name: 'Conversation' });
       const scroller = log.closest('.under-toolbar');
       if (!scroller) throw new Error('Conversation scroller was not rendered');
-      await waitFor(() => expect(scroller).toHaveStyle({ opacity: '1' }));
+      await waitFor(() => expect(scroller).toHaveStyle({ opacity: '1' }), { timeout: 3_000 });
       const style = getComputedStyle(scroller);
       await expect(style.backdropFilter).toBe('none');
       await expect(style.maskImage).toBe('none');

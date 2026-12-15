@@ -10,6 +10,7 @@ import type { LlmConversationRepository } from '../../../src/core/llm/conversati
 import type { ProviderModelGateway } from '../../../src/core/llm/ports.js';
 import type { JianGatewayConfig } from '../../../src/platform/config/config.js';
 import type { PostgresDatabase } from '../../../src/platform/database/postgres-database.js';
+import { PostgresLlmConversationRepository } from '../../../src/platform/database/postgres-llm-conversation-repository.js';
 import type { PostgresLocalImportStore } from '../../../src/platform/database/postgres-local-import-store.js';
 import {
   gatewaySecrets,
@@ -615,6 +616,70 @@ export async function expectLlmRuntime(database: PostgresDatabase, config: JianG
       'local',
       recovered.runId,
       recovered.attemptId,
+      'Fixture cancelled.',
+      'interrupted',
+    );
+
+    // A replacement owner may resume this exact turn before the database
+    // lease expires. The previous process must lose write access immediately.
+    let owner = randomUUID();
+    const replica = (replicaId: string) =>
+      new PostgresLlmConversationRepository({
+        database,
+        shards: { replicaId, owns: async (tenant) => tenant === 'local' && owner === replicaId },
+      });
+    const first = replica(owner);
+    const replacementId = randomUUID();
+    const replacement = replica(replacementId);
+    const replay = { ...reattach, request: { ...reattach.request, id: randomUUID() } };
+    const original = await first.startTurn(replay);
+    if (!original) throw new Error('Expected a running turn.');
+    const progress = {
+      nextStep: 1,
+      generated: [{ role: 'assistant' as const, content: 'Saved step.' }],
+      usage: {
+        inputTokens: 7,
+        outputTokens: 3,
+        totalTokens: 10,
+        cachedInputTokens: 0,
+        costUsd: null,
+      },
+      uncertainTools: [],
+    };
+    const write = {
+      tenantId: 'local',
+      runId: original.runId,
+      attemptId: original.attemptId,
+      progress,
+    };
+    await first.saveProgress(write);
+    await expect(first.startTurn(replay)).rejects.toThrow(/running turn/);
+    await expect(replacement.startTurn(replay)).rejects.toThrow(/running turn/);
+    owner = replacementId;
+    await expect(
+      replacement.startTurn({
+        ...replay,
+        request: { ...replay.request, fingerprintInput: 'changed' },
+      }),
+    ).rejects.toThrow(/cannot be resumed/);
+    await expect(
+      replacement.startTurn({
+        ...replay,
+        conversationId: original.conversationId,
+        request: { ...replay.request, id: randomUUID() },
+      }),
+    ).rejects.toThrow(/running turn/);
+    const handedOff = await replacement.startTurn(replay);
+    if (!handedOff) throw new Error('Expected the handoff to succeed.');
+    expect(handedOff.runId).toBe(original.runId);
+    expect(handedOff.previousProgress).toEqual(progress);
+    await expect(first.saveProgress(write)).rejects.toThrow(/cannot be resumed/);
+    await first.failTurn('local', original.runId, original.attemptId, 'Stale error.');
+    await replacement.saveProgress({ ...write, attemptId: handedOff.attemptId });
+    await replacement.failTurn(
+      'local',
+      handedOff.runId,
+      handedOff.attemptId,
       'Fixture cancelled.',
       'interrupted',
     );

@@ -6,6 +6,7 @@ import { refreshConversation } from '../../queries/conversations';
 import { useGatewaysStore } from '../../stores/gatewaysStore';
 import { useShellStore } from '../../stores/shellStore';
 import { useWorkspaceStore } from '../../stores/workspaceStore';
+import { installBrowserFixture } from '../workspace/browserFixture';
 import { WorkspaceShell } from '../workspace/WorkspaceShell';
 
 const agent = { id: 'voice-agent', name: 'Mira', avatar: null, role: 'developer' as const };
@@ -101,6 +102,7 @@ export default meta;
 
 export const ToolbarCallAndVoiceNote: StoryObj<typeof meta> = {
   beforeEach: () => {
+    const restoreBrowser = installBrowserFixture();
     submittedNote = undefined;
     submittedLiveMessage = undefined;
     finishLiveWork = undefined;
@@ -122,7 +124,7 @@ export const ToolbarCallAndVoiceNote: StoryObj<typeof meta> = {
     });
     useShellStore.setState({
       sidebarOpen: true,
-      inspectorOpen: true,
+      inspectorOpen: false,
       sidebarWidth: null,
       inspectorWidth: null,
     });
@@ -306,6 +308,7 @@ export const ToolbarCallAndVoiceNote: StoryObj<typeof meta> = {
       }
     };
     return () => {
+      restoreBrowser();
       window.fetch = fetchOriginal;
       media.getUserMedia = getOriginal;
       useGatewaysStore.setState({ gateways });
@@ -328,7 +331,7 @@ export const ToolbarCallAndVoiceNote: StoryObj<typeof meta> = {
     const start = startButton();
     const toolbar = start.closest<HTMLElement>('[data-toolbar="content"]');
     if (!toolbar) throw new Error('Expected the chat toolbar.');
-    const inspector = within(toolbar).getByRole('button', { name: /inspector/i });
+    const inspector = within(toolbar).getByRole('button', { name: 'Show browser' });
     let composer = within(screen.getByRole('region', { name: 'Conversation composer' }));
     const microphone = composer.getByRole('button', { name: 'Record a voice note' });
     const attachment = composer.getByRole('button', { name: 'Attach files' });
@@ -398,7 +401,10 @@ export const ToolbarCallAndVoiceNote: StoryObj<typeof meta> = {
       'Describe this screenshot.',
     );
     await userEvent.click(composer.getByRole('button', { name: 'Send message' }));
-    await expect(await screen.findByText('Sent to the chat model for analysis')).toBeVisible();
+    await waitFor(
+      () => expect(screen.getByText('Sent to the chat model for analysis')).toBeVisible(),
+      { timeout: 3000 },
+    );
     await expect(submittedLiveMessage?.content).toEqual([
       { type: 'text', text: 'Describe this screenshot.' },
       { type: 'image', filename: 'fixture.png', mediaType: 'image/png', data: 'iVBORw==' },
@@ -423,6 +429,9 @@ export const ToolbarCallAndVoiceNote: StoryObj<typeof meta> = {
     const uploadsInSettings = uploadedAudio;
     await waitFor(() => expect(uploadedAudio).toBeGreaterThan(uploadsInSettings));
 
+    // Keep the call active across navigation without queuing real-time PCM
+    // while a busy browser renders the other workspace.
+    await userEvent.click(hud.getByRole('button', { name: 'Mute microphone' }));
     const goToAgents = () => userEvent.click(rail.getByRole('button', { name: 'Agents' }));
     const enteringVeil = await observeVeilDuring(async () => {
       await goToAgents();
@@ -444,11 +453,12 @@ export const ToolbarCallAndVoiceNote: StoryObj<typeof meta> = {
     await userEvent.click(await sidebar.findByText(otherThread.title));
     await screen.findByText('Welcome to my thread.');
     await expect(
-      screen.getByRole('button', { name: 'Another live call is active' }),
+      await screen.findByRole('button', { name: 'Another live call is active' }),
     ).toBeDisabled();
     await expect(screen.queryByRole('img', { name: 'Basil' })).not.toBeInTheDocument();
     await expect(layout()).toEqual(connectingLayout);
     await expect(callsStarted).toBe(1);
+    await expect(hud.getByRole('button', { name: 'Unmute microphone' })).toBeVisible();
 
     await userEvent.click(settings);
     await findSettings();

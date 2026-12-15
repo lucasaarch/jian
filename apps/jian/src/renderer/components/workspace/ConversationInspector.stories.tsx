@@ -2,36 +2,12 @@ import type { Meta, StoryObj } from '@storybook/react-vite';
 import { FileText, X } from 'lucide-react';
 import { useState } from 'react';
 import { expect, screen, userEvent, within } from 'storybook/test';
-import { browserScopeKey, type InspectorBrowserBridge } from '../../../shared/browser';
 import { useShellStore } from '../../stores/shellStore';
 import { Shell } from '../shell/Shell';
 import { Inspector, Sidebar, ToolbarItem } from '../shell/slots';
 import { ToolbarButton } from '../ui/ToolbarButton';
+import { installBrowserFixture } from './browserFixture';
 import { ConversationInspector } from './ConversationInspector';
-
-const browser: InspectorBrowserBridge = {
-  control: async () => ({ result: 'Ready' }),
-  cancelControl: () => {},
-  show: async (scope) => ({
-    key: browserScopeKey(scope),
-    tabs: [
-      { id: 'saved-tab', url: 'https://example.com/', title: 'Example' },
-      { id: 'blank-tab', url: '', title: '' },
-    ],
-    activeId: 'blank-tab',
-    loading: false,
-    canBack: false,
-    canForward: false,
-    favorite: false,
-    favorites: [],
-    recents: [],
-  }),
-  action: async () => {},
-  layout: () => {},
-  snapshot: async () => null,
-  onChanged: () => () => {},
-  onShortcut: () => () => {},
-};
 
 function InspectorToolbarExample() {
   const [details, setDetails] = useState(false);
@@ -70,13 +46,8 @@ const meta = {
   parameters: { layout: 'fullscreen' },
   render: () => <InspectorToolbarExample />,
   beforeEach: () => {
-    const original = Object.getOwnPropertyDescriptor(window, 'jian');
-    Object.defineProperty(window, 'jian', { value: { browser }, configurable: true });
     useShellStore.getState().set({ sidebarOpen: true, inspectorOpen: false, inspectorWidth: null });
-    return () => {
-      if (original) Object.defineProperty(window, 'jian', original);
-      else Reflect.deleteProperty(window, 'jian');
-    };
+    return installBrowserFixture();
   },
 } satisfies Meta<typeof ConversationInspector>;
 

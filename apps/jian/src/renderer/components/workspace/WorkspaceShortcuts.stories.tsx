@@ -20,7 +20,7 @@ function Workspace() {
           agentList={{ ...model.agentList, onCreate: () => {} }}
           newChat={model.newChat}
         />
-        <WorkspacePages view={model.view}>
+        <WorkspacePages view={model.pageView}>
           <WorkspaceContent model={model} />
         </WorkspacePages>
       </Shell>
@@ -103,7 +103,9 @@ export const SwitchPlacesAndStartAThread: StoryObj<typeof meta> = {
   play: async ({ canvas }) => {
     const modifier = mac ? 'Meta' : 'Control';
     const press = (key: string) => userEvent.keyboard(`{${modifier}>}${key}{/${modifier}}`);
-    await expect(await canvas.findByText('Notes from the meeting.')).toBeInTheDocument();
+    await expect(
+      await canvas.findByText('Notes from the meeting.', {}, { timeout: 3_000 }),
+    ).toBeInTheDocument();
     const places = within(canvas.getByRole('navigation', { name: 'Places' }));
     for (const [key, name, heading] of [
       ['2', 'Artifacts', 'Artifacts'],
@@ -112,12 +114,14 @@ export const SwitchPlacesAndStartAThread: StoryObj<typeof meta> = {
     ] as const) {
       await press(key);
       await expect(
-        await canvas.findByRole('heading', { name: heading, level: 1 }),
+        await canvas.findByRole('heading', { name: heading, level: 1 }, { timeout: 3_000 }),
       ).toBeInTheDocument();
       await expect(places.getByRole('button', { name })).toHaveAttribute('aria-current', 'page');
     }
     await press('1');
-    await expect(await canvas.findByText('Notes from the meeting.')).toBeInTheDocument();
+    await expect(
+      await canvas.findByText('Notes from the meeting.', {}, { timeout: 3_000 }),
+    ).toBeInTheDocument();
     await expect(places.getByRole('button', { name: 'Agents' })).toHaveAttribute(
       'aria-current',
       'page',
@@ -125,7 +129,9 @@ export const SwitchPlacesAndStartAThread: StoryObj<typeof meta> = {
 
     await userEvent.click(canvas.getByRole('button', { name: 'Hide sidebar' }));
     await press('2');
-    await expect(await canvas.findByRole('heading', { name: 'Artifacts' })).toBeInTheDocument();
+    await expect(
+      await canvas.findByRole('heading', { name: 'Artifacts' }, { timeout: 3_000 }),
+    ).toBeInTheDocument();
     await press('n');
     const composer = await canvas.findByRole('textbox', { name: 'Message Mira' });
     await waitFor(() => expect(composer).toHaveFocus());

@@ -1,5 +1,5 @@
 import { timingSafeEqual } from 'node:crypto';
-import type { FastifyInstance } from 'fastify';
+import type { FastifyInstance, onRequestAsyncHookHandler } from 'fastify';
 import type { ResolveTenantUseCase } from '../../core/tenancy/resolve-tenant.js';
 import { LOCAL_TENANT_ID } from '../../core/tenancy/tenant.js';
 import { httpError } from './schemas/common.js';
@@ -20,7 +20,13 @@ export function registerTenantContext(
     mode,
     resolveTenant,
     localAccessToken,
-  }: { mode: 'local' | 'cloud'; resolveTenant: ResolveTenantUseCase; localAccessToken?: string },
+    beforeParsing,
+  }: {
+    mode: 'local' | 'cloud';
+    resolveTenant: ResolveTenantUseCase;
+    localAccessToken?: string;
+    beforeParsing?: boolean;
+  },
 ): void {
   app.decorateRequest('tenantId', null);
 
@@ -35,7 +41,8 @@ export function registerTenantContext(
     });
   }
 
-  app.addHook('preHandler', async (request, reply) => {
+  // Replicas must authenticate before deciding where to stream the raw body.
+  const authenticate: onRequestAsyncHookHandler = async (request, reply) => {
     if (!request.routeOptions.url?.startsWith('/v1/')) return;
     if (request.routeOptions.config.tenantProvisioning) return;
 
@@ -50,5 +57,7 @@ export function registerTenantContext(
     const tenantId = token ? await resolveTenant.execute(token) : null;
     if (!tenantId) return reply.code(401).send(httpError.unauthorized);
     request.tenantId = tenantId;
-  });
+  };
+  if (beforeParsing) app.addHook('onRequest', authenticate);
+  else app.addHook('preHandler', authenticate);
 }

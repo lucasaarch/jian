@@ -9,6 +9,15 @@ const configSchema = z
     CLOUD_PROVISIONING_TOKEN: z.string().trim().min(32).optional(),
     JIAN_LOCAL_ACCESS_TOKEN: z.string().min(32).optional(),
     JIAN_MASTER_KEY: z.string().trim().min(1).optional(),
+    JIAN_REDIS_URL: z.url({ protocol: /^rediss?$/, hostname: /.+/ }).optional(),
+    JIAN_REPLICA_URL: z
+      .url({ protocol: /^https?$/ })
+      .refine((value) => {
+        const url = URL.parse(value);
+        if (!url) return false;
+        return url.pathname === '/' && !url.username && !url.password && !url.search && !url.hash;
+      }, 'must be an HTTP(S) origin without credentials')
+      .optional(),
     DATABASE_URL: z.string().trim().min(1).optional(),
     DATABASE_DIR: z.string().trim().min(1).default(getDefaultDatabaseDirectory()),
     DATABASE_PORT: z.coerce.number().int().min(1).max(65535).default(54321),
@@ -24,6 +33,24 @@ const configSchema = z
         path: ['CLOUD_PROVISIONING_TOKEN'],
         message: 'is required when TENANCY_MODE is cloud',
       });
+    }
+    if (config.JIAN_REDIS_URL || config.JIAN_REPLICA_URL) {
+      const required = ['JIAN_REDIS_URL', 'JIAN_REPLICA_URL', 'DATABASE_URL'] as const;
+      for (const field of required) {
+        if (!config[field])
+          ctx.addIssue({
+            code: 'custom',
+            path: [field],
+            message: 'is required for gateway replicas',
+          });
+      }
+      if (config.TENANCY_MODE === 'local' && !config.JIAN_LOCAL_ACCESS_TOKEN) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['JIAN_LOCAL_ACCESS_TOKEN'],
+          message: 'is required for local gateway replicas',
+        });
+      }
     }
     if ((config.TENANCY_MODE === 'cloud' || config.DATABASE_URL) && !config.JIAN_MASTER_KEY) {
       ctx.addIssue({

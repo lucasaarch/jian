@@ -96,6 +96,15 @@ jobs:
       run:
         shell: bash
     services:
+      redis:
+        image: ${{ matrix.os == 'ubuntu-latest' && needs.changes.outputs.gateway == 'true' && 'redis:7-alpine' || '' }}
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
       postgres:
         image: ${{ matrix.os == 'ubuntu-latest' && needs.changes.outputs.gateway == 'true' && 'postgres:17' || '' }}
         env:
@@ -122,6 +131,7 @@ jobs:
         if: needs.changes.outputs.gateway == 'true'
         env:
           # Embedded PostgreSQL runs on every OS. Only Linux tests the external connection too.
+          TEST_REDIS_URL: ${{ runner.os == 'Linux' && 'redis://127.0.0.1:6379' || '' }}
           TEST_DATABASE_URL: ${{ runner.os == 'Linux' && 'postgres://jian:ci-only-password@localhost:5432/jian_test' || '' }}
         run: |
           pnpm --filter @jian/jian-gateway typecheck

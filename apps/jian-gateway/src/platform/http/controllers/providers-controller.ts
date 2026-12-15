@@ -3,6 +3,7 @@ import { z } from 'zod';
 import {
   type CodexDeviceLogin,
   CodexDeviceLoginCapacityError,
+  DEVICE_LOGIN_RETENTION_MS,
 } from '../../../core/providers/codex-device-login.js';
 import type { ConnectProviderUseCase } from '../../../core/providers/connect-provider.js';
 import type { ManageProviders } from '../../../core/providers/manage-providers.js';
@@ -54,6 +55,7 @@ export class ProvidersController implements HttpController {
     routes.post(
       '/v1/providers/openai/device-login',
       {
+        config: { retainSlotMs: DEVICE_LOGIN_RETENTION_MS },
         schema: {
           security: [{ bearerAuth: [] }],
           tags: ['Providers'],
@@ -76,7 +78,11 @@ export class ProvidersController implements HttpController {
       async (request, reply) => {
         if (!request.tenantId) return reply.code(401).send(httpError.unauthorized);
         try {
-          return await this.codexDeviceLogin.start(request.tenantId, request.body.accountId);
+          return await this.codexDeviceLogin.start(
+            request.tenantId,
+            request.body.accountId,
+            request.replicaSignal,
+          );
         } catch (error) {
           if (error instanceof CodexDeviceLoginCapacityError) {
             return reply.code(429).send({ error: error.message });

@@ -22,7 +22,7 @@ export function trackHttpServer(): (server: JianHttpServer) => void {
   };
 }
 
-async function reservePort(): Promise<number> {
+export async function reservePort(): Promise<number> {
   const listener = createServer();
   await new Promise<void>((resolve, reject) => {
     listener.once('error', reject);

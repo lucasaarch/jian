@@ -15,6 +15,7 @@ export default defineConfig({
     }),
   ],
   test: {
+    setupFiles: [join(import.meta.dirname, '.storybook/isolate-storage.ts')],
     // The full live-voice flow includes recording across several deliberate UI transitions.
     testTimeout: 35_000,
     browser: {

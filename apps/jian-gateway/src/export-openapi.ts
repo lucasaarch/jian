@@ -6,6 +6,8 @@ import type { JianHttpServer } from './platform/http/jian-http-server.js';
 const container = createJianContainer({
   ...config,
   LOG_LEVEL: 'silent',
+  JIAN_REDIS_URL: undefined,
+  JIAN_REPLICA_URL: undefined,
   JIAN_MASTER_KEY: Buffer.alloc(32).toString('base64'),
 });
 // Register the production controllers without opening a database or a listening socket.

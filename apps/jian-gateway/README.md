@@ -1,5 +1,51 @@
 # Jian Gateway v2
 
+## Running multiple replicas
+
+Leave `JIAN_REDIS_URL` and `JIAN_REPLICA_URL` unset for a single gateway.
+The embedded Desktop gateway always runs standalone.
+
+For a replica group, use the same external `DATABASE_URL`, `JIAN_MASTER_KEY`,
+`TENANCY_MODE` and `JIAN_REDIS_URL` on every instance. Use a separate master
+key per deployment. Redis must support Lua scripts and Pub/Sub. Use a
+non-evicting Redis primary and protect the connection with `rediss://`.
+Configure the same provisioning token in cloud mode or the same
+`JIAN_LOCAL_ACCESS_TOKEN` in local mode.
+
+Set `JIAN_REPLICA_URL` on each instance to its own reachable internal origin,
+for example `https://gateway-2.internal.example.com`. Set `HOST` and `PORT`
+to accept peer traffic. Use TLS or an encrypted private network between
+replicas because they forward the original bearer token and request body.
+The public load balancer can send requests to any healthy replica.
+
+Authenticated tenants map to 1,024 slots using the core-rust hash. Redis
+assigns vacant slots on demand and renews active leases every 1.5 seconds.
+New replicas take vacant slots without moving active streams.
+Each request reaches its owner directly or through one streaming HTTP hop.
+The owner checks authentication and ownership again. Redis holds routing
+metadata only. Pub/Sub invalidates cached routes on graceful departure.
+PostgreSQL remains shared across all slots. Machine-local routes under
+`/v1/local/` stay on the receiving host. In local mode one tenant stays on
+one replica. Local files and shell processes remain tied to that machine.
+
+Use `/health` for readiness. On SIGTERM a replica stops accepting new LLM
+streams and allows up to five seconds for existing turns to finish, including
+browser replies. Allow additional time for HTTP and database shutdown.
+If Redis becomes unavailable, replicas stop admitting tenant work and close
+streams before their leases expire. After a crash, requests can return 503
+while the six-second lease expires. Forwarding hints last at most 500 ms.
+
+To resume a dropped saved chat stream, reconnect through a healthy replica
+with the original body and the same `requestId`. Desktop does this automatically
+for one dropped stream. The new owner verifies the slot while locking the
+conversation in PostgreSQL. It resumes the same run from its last saved step
+and rejects late writes from the old attempt. An interrupted model step may
+run again. Completed tool results are reused. Check uncertain effects before
+retrying an action. Recovery requires a reconnecting client. Voice sessions,
+pending sign-ins and machine-local processes cannot migrate after a crash.
+
+Set `TEST_REDIS_URL` to run the multi-replica HTTP tests with the gateway suite.
+
 ## Agent turns
 
 `POST /v1/llm/agents/:id/conversations/stream` starts a saved turn. Use the

@@ -90,21 +90,32 @@ async function reconnect(request: StreamRequest, signal?: AbortSignal) {
     15_000,
   );
   try {
+    // A dead replica can still own a slot for six seconds. Retry admission
+    // with the same request ID. Never replay a second interrupted stream.
     for (let retry = 0; ; retry += 1) {
-      await waitForReplay(250 * 2 ** retry, reconnectSignal);
-      const result = await request(reconnectSignal);
-      reconnectSignal.throwIfAborted();
-      // The previous attempt can still be releasing its lease after the client disconnects.
-      if (
-        retry === 3 ||
-        result.response?.status !== 409 ||
-        !result.error ||
-        typeof result.error !== 'object' ||
-        !('error' in result.error) ||
-        result.error.error !== 'This conversation already has a running turn.'
-      ) {
-        return result;
+      await waitForReplay(Math.min(250 * 2 ** retry, 1000), reconnectSignal);
+      let result: Awaited<ReturnType<StreamRequest>>;
+      try {
+        result = await request(reconnectSignal);
+      } catch (error) {
+        reconnectSignal.throwIfAborted();
+        if (!canReconnect(error) || retry >= 9) throw error;
+        continue;
       }
+      reconnectSignal.throwIfAborted();
+      const status = result.response?.status;
+      const busy =
+        status === 409 &&
+        result.error &&
+        typeof result.error === 'object' &&
+        'error' in result.error &&
+        result.error.error === 'This conversation already has a running turn.';
+      const unavailable =
+        status === 502 ||
+        status === 503 ||
+        status === 504 ||
+        (!result.response && canReconnect(result.error));
+      if (retry >= 9 || (!unavailable && !busy)) return result;
     }
   } finally {
     // The deadline bounds admission and is cleared before consuming the resumed stream.

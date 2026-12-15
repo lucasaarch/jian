@@ -48,6 +48,8 @@ test('reuses the same request after a dropped stream and waits for the current t
   } as const;
   const responses = [
     reply(conversation, { type: 'text-delta', text: 'Complete' }, delegate),
+    Response.json({ error: 'The gateway replica is unavailable.' }, { status: 503 }),
+    new Response(null, { status: 502 }),
     Response.json({ error: 'This conversation already has a running turn.' }, { status: 409 }),
     reply(
       conversation,
@@ -92,7 +94,7 @@ test('reuses the same request after a dropped stream and waits for the current t
     { type: 'text-delta', text: ' answer' },
     finish,
   ]);
-  assert.equal(sent.length, 3);
+  assert.equal(sent.length, 5);
   assert.equal(new Set(sent).size, 1);
   const [firstRequest] = sent;
   assert.ok(firstRequest);

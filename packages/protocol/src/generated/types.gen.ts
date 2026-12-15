@@ -108,6 +108,17 @@ export type CheckGatewayHealthData = {
     url: '/health';
 };
 
+export type CheckGatewayHealthErrors = {
+    /**
+     * Default Response
+     */
+    503: {
+        error: string;
+    };
+};
+
+export type CheckGatewayHealthError = CheckGatewayHealthErrors[keyof CheckGatewayHealthErrors];
+
 export type CheckGatewayHealthResponses = {
     /**
      * Default Response
@@ -131,6 +142,12 @@ export type ListAgentsErrors = {
      * Default Response
      */
     401: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    503: {
         error: string;
     };
 };
@@ -180,6 +197,12 @@ export type CreateAgentErrors = {
     401: {
         error: string;
     };
+    /**
+     * Default Response
+     */
+    503: {
+        error: string;
+    };
 };
 
 export type CreateAgentError = CreateAgentErrors[keyof CreateAgentErrors];
@@ -224,6 +247,12 @@ export type DeleteAgentErrors = {
     404: {
         error: string;
     };
+    /**
+     * Default Response
+     */
+    503: {
+        error: string;
+    };
 };
 
 export type DeleteAgentError = DeleteAgentErrors[keyof DeleteAgentErrors];
@@ -257,6 +286,12 @@ export type GetAgentErrors = {
      * Default Response
      */
     404: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    503: {
         error: string;
     };
 };
@@ -314,6 +349,12 @@ export type UpdateAgentErrors = {
     404: {
         error: string;
     };
+    /**
+     * Default Response
+     */
+    503: {
+        error: string;
+    };
 };
 
 export type UpdateAgentError = UpdateAgentErrors[keyof UpdateAgentErrors];
@@ -364,6 +405,12 @@ export type ListAgentSkillsErrors = {
      * Default Response
      */
     404: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    503: {
         error: string;
     };
 };
@@ -422,6 +469,12 @@ export type SetAgentSkillErrors = {
     404: {
         error: string;
     };
+    /**
+     * Default Response
+     */
+    503: {
+        error: string;
+    };
 };
 
 export type SetAgentSkillError = SetAgentSkillErrors[keyof SetAgentSkillErrors];
@@ -449,6 +502,12 @@ export type GetGatewayCatalogErrors = {
      * Default Response
      */
     401: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    503: {
         error: string;
     };
 };
@@ -510,6 +569,12 @@ export type GetAgentDefaultsErrors = {
      * Default Response
      */
     404: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    503: {
         error: string;
     };
 };
@@ -668,6 +733,12 @@ export type SaveAgentDefaultsErrors = {
     404: {
         error: string;
     };
+    /**
+     * Default Response
+     */
+    503: {
+        error: string;
+    };
 };
 
 export type SaveAgentDefaultsError = SaveAgentDefaultsErrors[keyof SaveAgentDefaultsErrors];
@@ -786,6 +857,12 @@ export type GetGatewayDefaultsErrors = {
     401: {
         error: string;
     };
+    /**
+     * Default Response
+     */
+    503: {
+        error: string;
+    };
 };
 
 export type GetGatewayDefaultsError = GetGatewayDefaultsErrors[keyof GetGatewayDefaultsErrors];
@@ -873,6 +950,12 @@ export type UpdateGatewayDefaultsErrors = {
     401: {
         error: string;
     };
+    /**
+     * Default Response
+     */
+    503: {
+        error: string;
+    };
 };
 
 export type UpdateGatewayDefaultsError = UpdateGatewayDefaultsErrors[keyof UpdateGatewayDefaultsErrors];
@@ -935,6 +1018,12 @@ export type FollowGatewayEventsErrors = {
     401: {
         error: string;
     };
+    /**
+     * Default Response
+     */
+    503: {
+        error: string;
+    };
 };
 
 export type FollowGatewayEventsError = FollowGatewayEventsErrors[keyof FollowGatewayEventsErrors];
@@ -976,6 +1065,12 @@ export type StartCodexLoginErrors = {
     429: {
         error: string;
     };
+    /**
+     * Default Response
+     */
+    503: {
+        error: string;
+    };
 };
 
 export type StartCodexLoginError = StartCodexLoginErrors[keyof StartCodexLoginErrors];
@@ -1013,6 +1108,12 @@ export type GetCodexLoginErrors = {
      * Default Response
      */
     404: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    503: {
         error: string;
     };
 };
@@ -1053,6 +1154,12 @@ export type ListProvidersErrors = {
      * Default Response
      */
     401: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    503: {
         error: string;
     };
 };
@@ -1101,6 +1208,12 @@ export type ConnectProviderErrors = {
      * Default Response
      */
     401: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    503: {
         error: string;
     };
 };
@@ -1155,6 +1268,12 @@ export type ReconnectProviderErrors = {
     404: {
         error: string;
     };
+    /**
+     * Default Response
+     */
+    503: {
+        error: string;
+    };
 };
 
 export type ReconnectProviderError = ReconnectProviderErrors[keyof ReconnectProviderErrors];
@@ -1199,6 +1318,12 @@ export type RevokeProviderErrors = {
     404: {
         error: string;
     };
+    /**
+     * Default Response
+     */
+    503: {
+        error: string;
+    };
 };
 
 export type RevokeProviderError = RevokeProviderErrors[keyof RevokeProviderErrors];
@@ -1240,6 +1365,12 @@ export type UpdateProviderErrors = {
      * Default Response
      */
     404: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    503: {
         error: string;
     };
 };
@@ -1286,6 +1417,12 @@ export type ActivateProviderErrors = {
     404: {
         error: string;
     };
+    /**
+     * Default Response
+     */
+    503: {
+        error: string;
+    };
 };
 
 export type ActivateProviderError = ActivateProviderErrors[keyof ActivateProviderErrors];
@@ -1329,6 +1466,12 @@ export type GetLlmUsageErrors = {
      * Default Response
      */
     404: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    503: {
         error: string;
     };
 };
@@ -1382,6 +1525,12 @@ export type ListLlmModelsErrors = {
     502: {
         error: string;
     };
+    /**
+     * Default Response
+     */
+    503: {
+        error: string;
+    };
 };
 
 export type ListLlmModelsError = ListLlmModelsErrors[keyof ListLlmModelsErrors];
@@ -1433,6 +1582,12 @@ export type ListConversationsErrors = {
      * Default Response
      */
     404: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    503: {
         error: string;
     };
 };
@@ -1497,6 +1652,12 @@ export type DeleteConversationErrors = {
     409: {
         error: string;
     };
+    /**
+     * Default Response
+     */
+    503: {
+        error: string;
+    };
 };
 
 export type DeleteConversationError = DeleteConversationErrors[keyof DeleteConversationErrors];
@@ -1533,6 +1694,12 @@ export type GetConversationErrors = {
      * Default Response
      */
     404: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    503: {
         error: string;
     };
 };
@@ -1596,6 +1763,12 @@ export type UpdateConversationErrors = {
     409: {
         error: string;
     };
+    /**
+     * Default Response
+     */
+    503: {
+        error: string;
+    };
 };
 
 export type UpdateConversationError = UpdateConversationErrors[keyof UpdateConversationErrors];
@@ -1650,6 +1823,12 @@ export type SuggestConversationTitleErrors = {
     502: {
         error: string;
     };
+    /**
+     * Default Response
+     */
+    503: {
+        error: string;
+    };
 };
 
 export type SuggestConversationTitleError = SuggestConversationTitleErrors[keyof SuggestConversationTitleErrors];
@@ -1699,6 +1878,12 @@ export type AnswerBrowserRequestErrors = {
      * Default Response
      */
     404: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    503: {
         error: string;
     };
 };
@@ -1830,6 +2015,12 @@ export type StreamConversationErrors = {
     409: {
         error: string;
     };
+    /**
+     * Default Response
+     */
+    503: {
+        error: string;
+    };
 };
 
 export type StreamConversationError = StreamConversationErrors[keyof StreamConversationErrors];
@@ -1936,6 +2127,12 @@ export type StreamAgentChatErrors = {
      * Default Response
      */
     409: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    503: {
         error: string;
     };
 };
@@ -2050,6 +2247,12 @@ export type CompleteAgentChatErrors = {
      * Default Response
      */
     502: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    503: {
         error: string;
     };
 };
@@ -2179,6 +2382,12 @@ export type CompleteChatErrors = {
     502: {
         error: string;
     };
+    /**
+     * Default Response
+     */
+    503: {
+        error: string;
+    };
 };
 
 export type CompleteChatError = CompleteChatErrors[keyof CompleteChatErrors];
@@ -2236,6 +2445,12 @@ export type ListProjectRepositoriesErrors = {
      * Default Response
      */
     404: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    503: {
         error: string;
     };
 };
@@ -2686,6 +2901,12 @@ export type ManageWorkspaceSkillErrors = {
     401: {
         error: string;
     };
+    /**
+     * Default Response
+     */
+    503: {
+        error: string;
+    };
 };
 
 export type ManageWorkspaceSkillError = ManageWorkspaceSkillErrors[keyof ManageWorkspaceSkillErrors];
@@ -2773,6 +2994,12 @@ export type GetWebSearchErrors = {
     401: {
         error: string;
     };
+    /**
+     * Default Response
+     */
+    503: {
+        error: string;
+    };
 };
 
 export type GetWebSearchError = GetWebSearchErrors[keyof GetWebSearchErrors];
@@ -2811,6 +3038,12 @@ export type ConnectWebSearchErrors = {
     401: {
         error: string;
     };
+    /**
+     * Default Response
+     */
+    503: {
+        error: string;
+    };
 };
 
 export type ConnectWebSearchError = ConnectWebSearchErrors[keyof ConnectWebSearchErrors];
@@ -2846,6 +3079,12 @@ export type DisconnectWebSearchErrors = {
      * Default Response
      */
     401: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    503: {
         error: string;
     };
 };
@@ -2898,6 +3137,12 @@ export type ListImageModelsErrors = {
     502: {
         error: string;
     };
+    /**
+     * Default Response
+     */
+    503: {
+        error: string;
+    };
 };
 
 export type ListImageModelsError = ListImageModelsErrors[keyof ListImageModelsErrors];
@@ -2942,6 +3187,12 @@ export type GetGeneratedImageErrors = {
     404: {
         error: string;
     };
+    /**
+     * Default Response
+     */
+    503: {
+        error: string;
+    };
 };
 
 export type GetGeneratedImageError = GetGeneratedImageErrors[keyof GetGeneratedImageErrors];
@@ -2982,6 +3233,12 @@ export type ListSpeechVoicesErrors = {
      * Default Response
      */
     502: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    503: {
         error: string;
     };
 };
@@ -3044,6 +3301,12 @@ export type TranscribeAudioErrors = {
     502: {
         error: string;
     };
+    /**
+     * Default Response
+     */
+    503: {
+        error: string;
+    };
 };
 
 export type TranscribeAudioError = TranscribeAudioErrors[keyof TranscribeAudioErrors];
@@ -3087,6 +3350,12 @@ export type GetGeneratedAudioErrors = {
     404: {
         error: string;
     };
+    /**
+     * Default Response
+     */
+    503: {
+        error: string;
+    };
 };
 
 export type GetGeneratedAudioError = GetGeneratedAudioErrors[keyof GetGeneratedAudioErrors];
@@ -3118,6 +3387,12 @@ export type ListLiveVoiceOptionsErrors = {
      * Default Response
      */
     401: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    503: {
         error: string;
     };
 };
@@ -3192,6 +3467,12 @@ export type StartLiveVoiceErrors = {
     502: {
         error: string;
     };
+    /**
+     * Default Response
+     */
+    503: {
+        error: string;
+    };
 };
 
 export type StartLiveVoiceError = StartLiveVoiceErrors[keyof StartLiveVoiceErrors];
@@ -3245,6 +3526,12 @@ export type SendLiveVoiceAudioErrors = {
      * Default Response
      */
     502: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    503: {
         error: string;
     };
 };
@@ -3316,6 +3603,12 @@ export type SendLiveVoiceMessageErrors = {
     502: {
         error: string;
     };
+    /**
+     * Default Response
+     */
+    503: {
+        error: string;
+    };
 };
 
 export type SendLiveVoiceMessageError = SendLiveVoiceMessageErrors[keyof SendLiveVoiceMessageErrors];
@@ -3372,6 +3665,12 @@ export type EndLiveVoiceErrors = {
     502: {
         error: string;
     };
+    /**
+     * Default Response
+     */
+    503: {
+        error: string;
+    };
 };
 
 export type EndLiveVoiceError = EndLiveVoiceErrors[keyof EndLiveVoiceErrors];
@@ -3411,6 +3710,12 @@ export type MarketplaceCatalogErrors = {
      * Default Response
      */
     401: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    503: {
         error: string;
     };
 };
@@ -3461,6 +3766,12 @@ export type MarketplacePreviewErrors = {
     401: {
         error: string;
     };
+    /**
+     * Default Response
+     */
+    503: {
+        error: string;
+    };
 };
 
 export type MarketplacePreviewError = MarketplacePreviewErrors[keyof MarketplacePreviewErrors];
@@ -3506,6 +3817,12 @@ export type MarketplaceInstallErrors = {
      * Default Response
      */
     401: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    503: {
         error: string;
     };
 };
@@ -3561,6 +3878,12 @@ export type ListAgentMemoriesErrors = {
      * Default Response
      */
     409: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    503: {
         error: string;
     };
 };
@@ -3624,6 +3947,12 @@ export type DeleteAgentMemoryErrors = {
     409: {
         error: string;
     };
+    /**
+     * Default Response
+     */
+    503: {
+        error: string;
+    };
 };
 
 export type DeleteAgentMemoryError = DeleteAgentMemoryErrors[keyof DeleteAgentMemoryErrors];
@@ -3670,6 +3999,12 @@ export type GetAgentMemoryErrors = {
      * Default Response
      */
     409: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    503: {
         error: string;
     };
 };
@@ -3733,6 +4068,12 @@ export type SaveAgentMemoryErrors = {
     409: {
         error: string;
     };
+    /**
+     * Default Response
+     */
+    503: {
+        error: string;
+    };
 };
 
 export type SaveAgentMemoryError = SaveAgentMemoryErrors[keyof SaveAgentMemoryErrors];
@@ -3790,6 +4131,12 @@ export type UnlinkAgentMemoriesErrors = {
     409: {
         error: string;
     };
+    /**
+     * Default Response
+     */
+    503: {
+        error: string;
+    };
 };
 
 export type UnlinkAgentMemoriesError = UnlinkAgentMemoriesErrors[keyof UnlinkAgentMemoriesErrors];
@@ -3845,6 +4192,12 @@ export type LinkAgentMemoriesErrors = {
      * Default Response
      */
     409: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    503: {
         error: string;
     };
 };
