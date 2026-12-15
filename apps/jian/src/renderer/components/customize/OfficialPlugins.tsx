@@ -220,34 +220,23 @@ export function OfficialPlugins({
             setExample(undefined);
           }}
         />
-        {connecting ? (
-          <Overlay
-            open={connecting}
-            onOpenChange={setConnecting}
-            title={`Connect ${selected.name}`}
-            size="form"
-          >
+        {connecting && selected.id === 'github' ? (
+          <CloudPluginConnect
+            gatewayId={gatewayId}
+            plugin="github"
+            onClose={() => setConnecting(false)}
+          />
+        ) : null}
+        {connecting && selected.id !== 'github' ? (
+          <Overlay open onOpenChange={setConnecting} title={`Connect ${selected.name}`} size="form">
             <div className="p-7">
-              {selected.id === 'github' ? (
-                <CloudPluginConnect
-                  gatewayId={gatewayId}
-                  plugin="github"
-                  onConnected={() => setConnecting(false)}
-                />
-              ) : (
-                <ConnectOfficialPlugin
-                  plugin={selected}
-                  onConnected={async () => {
-                    await Promise.all([
-                      qc.invalidateQueries({ queryKey: accountsKey }),
-                      ...(selected.id === 'github'
-                        ? [resetProjectRepositories(qc, LOCAL_GATEWAY_ID)]
-                        : []),
-                    ]);
-                    setConnecting(false);
-                  }}
-                />
-              )}
+              <ConnectOfficialPlugin
+                plugin={selected}
+                onConnected={async () => {
+                  await qc.invalidateQueries({ queryKey: accountsKey });
+                  setConnecting(false);
+                }}
+              />
             </div>
           </Overlay>
         ) : null}

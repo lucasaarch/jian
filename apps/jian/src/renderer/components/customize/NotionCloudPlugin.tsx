@@ -3,7 +3,6 @@ import { useState } from 'react';
 import notion from '../../assets/plugin-logos/notion.svg?no-inline';
 import { ToolbarItem } from '../shell/slots';
 import { Button } from '../ui/Button';
-import { Overlay } from '../ui/Overlay';
 import { Page } from '../ui/Page';
 import { CloudPluginAccounts } from './CloudPluginAccounts';
 import { CloudPluginConnect } from './CloudPluginConnect';
@@ -51,15 +50,11 @@ export function NotionCloudPlugin({
         />
       </Page>
       {connecting ? (
-        <Overlay open onOpenChange={setConnecting} title="Connect Notion" size="form">
-          <div className="p-7">
-            <CloudPluginConnect
-              gatewayId={gatewayId}
-              plugin="notion"
-              onConnected={() => setConnecting(false)}
-            />
-          </div>
-        </Overlay>
+        <CloudPluginConnect
+          gatewayId={gatewayId}
+          plugin="notion"
+          onClose={() => setConnecting(false)}
+        />
       ) : null}
     </>
   );

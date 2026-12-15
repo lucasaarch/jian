@@ -450,7 +450,6 @@ export const ConnectJianCloudAccounts: StoryObj<typeof meta> = {
       await userEvent.click(canvas.getByRole('button', { name: /^Connect$/ }));
       const dialog = await screen.findByRole('dialog', { name: `Connect ${provider}` });
       const connection = within(dialog);
-      await userEvent.click(connection.getByRole('button', { name: `Continue with ${provider}` }));
       await waitFor(() => expect(openCloudLink).toHaveBeenCalledWith(url));
       await userEvent.click(await connection.findByRole('button', { name: `Connect ${account}` }));
       await waitFor(() => expect(dialog).not.toBeInTheDocument());

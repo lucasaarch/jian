@@ -1,6 +1,9 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { ExternalLink } from 'lucide-react';
 import { useState } from 'react';
 import { cloudPluginsApi } from '../../api/jian-cloud';
+import jianLogo from '../../assets/jian.svg?no-inline';
+import githubLogo from '../../assets/plugin-logos/github.svg?no-inline';
 import { cloudStatusQuery } from '../../queries/cloud-plugins';
 import { resetProjectRepositories } from '../../queries/project-repositories';
 import { Button } from '../ui/Button';
@@ -77,62 +80,90 @@ export function JianCloudAccount({
         {current?.status === 'connected' ? current.login : 'Sign in to Jian Cloud'}
       </Button>
       {open ? (
-        <Overlay open onOpenChange={setOpen} title="Jian Cloud account" size="form">
-          <div className="grid justify-items-start gap-3 p-7">
-            <h2 className="font-medium">Jian Cloud account</h2>
-            <p className="text-sm text-muted">{gatewayName}</p>
-            {error ? (
-              <p role="alert" className="text-sm text-bad-ink">
-                {error.message}
-              </p>
-            ) : null}
-            {browserError ? (
-              <p role="alert" className="text-sm text-bad-ink">
-                Could not open GitHub in your browser.
-              </p>
-            ) : null}
-            {current?.status === 'connected' ? (
-              <>
-                <p role="status" className="text-sm">
-                  Signed in as {current.login}.
+        <Overlay open onOpenChange={setOpen} title="Jian Cloud account" size="compact">
+          <div className="grid justify-items-center gap-6 px-8 pt-10 pb-8 text-center">
+            <header className="grid justify-items-center gap-4">
+              <img src={jianLogo} alt="" className="size-12 dark:invert" />
+              <div className="grid gap-1.5">
+                <h2 className="text-xl font-semibold tracking-tight">
+                  {current?.status === 'connected'
+                    ? 'Jian Cloud'
+                    : current?.status === 'authorizing'
+                      ? 'Link your gateway'
+                      : 'Sign in to Jian Cloud'}
+                </h2>
+                <p className="text-sm leading-relaxed text-muted">
+                  {current?.status === 'connected' ? (
+                    gatewayName
+                  ) : current?.status === 'authorizing' ? (
+                    'Match this code on the Jian Cloud page before approving the link.'
+                  ) : (
+                    <>
+                      Connect <span className="font-medium text-ink">{gatewayName}</span> to access
+                      your plugins.
+                    </>
+                  )}
                 </p>
-                <p className="text-sm text-muted">
-                  Disconnect this gateway to revoke its access. Your Cloud account and linked
-                  plugins will still be available to your other gateways.
+              </div>
+            </header>
+            <div className="grid w-full gap-3">
+              {error ? (
+                <p role="alert" className="text-sm text-bad-ink">
+                  {error.message}
                 </p>
-                <Button type="button" disabled={unlink.isPending} onClick={() => unlink.mutate()}>
-                  Disconnect gateway
-                </Button>
-              </>
-            ) : current?.status === 'authorizing' ? (
-              <>
-                <p className="text-sm">
-                  Check that GitHub returns you to a Jian Cloud page with this code before linking.
+              ) : null}
+              {browserError ? (
+                <p role="alert" className="text-sm text-bad-ink">
+                  Could not open GitHub in your browser.
                 </p>
-                <p className="font-mono text-lg tracking-wider">{current.code}</p>
-                <div className="flex flex-wrap gap-2">
+              ) : null}
+              {current?.status === 'connected' ? (
+                <>
+                  <p role="status" className="text-sm">
+                    Signed in as <span className="font-medium">{current.login}</span>
+                  </p>
+                  <p className="text-sm leading-relaxed text-muted">
+                    Disconnecting revokes access for this gateway. Your other gateways keep their
+                    access to your Cloud account and plugins.
+                  </p>
+                  <Button type="button" disabled={unlink.isPending} onClick={() => unlink.mutate()}>
+                    Disconnect gateway
+                  </Button>
+                </>
+              ) : current?.status === 'authorizing' ? (
+                <>
+                  <p className="select-all rounded-control border border-glass-edge bg-panel px-3 py-2.5 font-mono text-xl tracking-[0.2em]">
+                    {current.code}
+                  </p>
                   <Button
                     type="button"
                     variant="primary"
                     onClick={() => void openGitHub(current.authorizeUrl)}
                   >
-                    Open GitHub
+                    Open GitHub <ExternalLink size={14} aria-hidden="true" />
                   </Button>
-                  <Button type="button" disabled={unlink.isPending} onClick={() => unlink.mutate()}>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    disabled={unlink.isPending}
+                    onClick={() => unlink.mutate()}
+                  >
                     Cancel sign-in
                   </Button>
-                </div>
-              </>
-            ) : (
-              <Button
-                type="button"
-                variant="primary"
-                disabled={start.isPending || account.isPending}
-                onClick={() => start.mutate()}
-              >
-                {start.isPending ? 'Starting…' : 'Continue with GitHub'}
-              </Button>
-            )}
+                </>
+              ) : (
+                <Button
+                  type="button"
+                  variant="primary"
+                  className="min-h-11"
+                  disabled={start.isPending || account.isPending}
+                  onClick={() => start.mutate()}
+                >
+                  <img src={githubLogo} alt="" className="size-4 invert dark:invert-0" />
+                  {start.isPending ? 'Starting…' : 'Continue with GitHub'}
+                </Button>
+              )}
+            </div>
           </div>
         </Overlay>
       ) : null}

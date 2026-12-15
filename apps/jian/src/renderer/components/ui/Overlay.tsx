@@ -3,12 +3,14 @@ import { X } from 'lucide-react';
 import { createContext, type ReactNode, useContext, useState } from 'react';
 import { createPortal } from 'react-dom';
 
-export type OverlaySize = 'settings' | 'form' | 'page' | 'palette';
+export type OverlaySize = 'settings' | 'form' | 'page' | 'palette' | 'compact';
 export type OverlayAnimation = 'standard' | 'stepper';
 
 const sizes: Record<OverlaySize, string> = {
   settings: 'flex h-[min(44rem,calc(100dvh-6rem))] w-[min(60rem,calc(100vw-3rem))] overflow-hidden',
   form: 'flex max-h-[calc(100dvh-6rem)] w-[min(36rem,calc(100vw-3rem))] flex-col overflow-hidden',
+  compact:
+    'flex max-h-[calc(100dvh-3rem)] w-[min(23rem,calc(100vw-2rem))] flex-col overflow-hidden',
   page: 'flex max-h-[calc(100dvh-6rem)] w-[min(44rem,calc(100vw-3rem))] flex-col overflow-hidden',
   palette:
     'flex max-h-[min(34rem,calc(100dvh-var(--palette-top)-1.5rem))] w-[min(36rem,calc(100vw-2rem))] flex-col overflow-hidden',
@@ -52,6 +54,7 @@ export function Overlay({
   veilActions?: boolean;
   children: ReactNode;
 }) {
+  const hasActionSlot = size === 'form' || size === 'page';
   const [slot, setSlot] = useState<HTMLDivElement | null>(null);
   const transition =
     animation === 'stepper'
@@ -81,19 +84,19 @@ export function Overlay({
               children
             ) : (
               <div
-                className={`min-h-0 overflow-x-hidden ${bodyScrollable ? 'grow overflow-y-auto pb-20' : 'overflow-y-hidden'}`}
+                className={`min-h-0 overflow-x-hidden ${bodyScrollable ? `grow overflow-y-auto ${hasActionSlot ? 'pb-20' : ''}` : 'overflow-y-hidden'}`}
               >
                 {children}
               </div>
             )}
           </ActionsSlot.Provider>
-          {veilActions && size !== 'settings' && size !== 'palette' ? (
+          {veilActions && hasActionSlot ? (
             <div
               aria-hidden="true"
               className="pointer-events-none absolute inset-x-0 bottom-0 z-10 h-24 bg-linear-to-t from-floating via-floating/95 via-60% to-floating/0"
             />
           ) : null}
-          {size !== 'settings' && size !== 'palette' ? (
+          {hasActionSlot ? (
             <div
               ref={setSlot}
               data-overlay-actions
@@ -103,7 +106,7 @@ export function Overlay({
           {closeButton ? (
             <BaseDialog.Close
               aria-label="Close"
-              className={`absolute z-10 grid size-8 place-items-center rounded-full text-muted transition-colors hover:bg-glass-hover hover:text-ink ${size === 'settings' ? 'top-3.5 right-3.5' : 'top-6 right-7'}`}
+              className={`absolute z-10 grid size-8 place-items-center rounded-full text-muted transition-colors hover:bg-glass-hover hover:text-ink ${size === 'settings' || size === 'compact' ? 'top-3.5 right-3.5' : 'top-6 right-7'}`}
             >
               <X size={16} aria-hidden="true" />
             </BaseDialog.Close>
