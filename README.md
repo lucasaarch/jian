@@ -25,8 +25,10 @@ pnpm protocol:check
 pnpm test:storybook
 ```
 
-The gateway persistence tests need a disposable PostgreSQL database configured through
-`TEST_DATABASE_URL`. Other unit tests run without external services.
+The gateway suite uses temporary embedded PostgreSQL instances. Set `TEST_DATABASE_URL`
+to test an external server with permission to create disposable databases. Set
+`TEST_REDIS_URL` to exercise replica routing and recovery. Use isolated test services.
+See the [gateway guide](apps/jian-gateway/README.md) for deployment and channel setup.
 
 ## Repository
 

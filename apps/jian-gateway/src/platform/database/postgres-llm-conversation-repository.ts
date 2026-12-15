@@ -125,6 +125,7 @@ export class PostgresLlmConversationRepository
 
   async startTurn(input: Parameters<LlmConversationRepository['startTurn']>[0]) {
     return this.db.transaction(async (tx) => {
+      const origin = input.source === 'schedule' ? undefined : input.source;
       const [agent] = await tx
         .select({ version: agents.version })
         .from(agents)
@@ -179,6 +180,7 @@ export class PostgresLlmConversationRepository
               eq(sessions.tenantId, input.tenantId),
               eq(sessions.profileId, input.agentId),
               eq(sessions.id, sessionId),
+              origin ? eq(sessions.origin, origin) : isNull(sessions.origin),
               eq(sessions.channel, 'llm'),
             ),
           )
@@ -274,6 +276,7 @@ export class PostgresLlmConversationRepository
           profileId: input.agentId,
           title: NEW_THREAD_TITLE,
           channel: 'llm',
+          origin,
           protection: input.protection ?? 'auto',
           objective: input.objective
             ? { text: input.objective, status: 'active', continuations: 0 }
@@ -602,6 +605,7 @@ export class PostgresLlmConversationRepository
         .where(
           and(
             conversationScope(tenantId, agentId),
+            isNull(sessions.origin),
             archived ? isNotNull(sessions.archivedAt) : isNull(sessions.archivedAt),
           ),
         )

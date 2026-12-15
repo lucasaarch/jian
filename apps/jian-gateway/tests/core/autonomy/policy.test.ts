@@ -133,3 +133,21 @@ it('does not inherit permission from a harmless command prefix or a misleading t
     'allow',
   );
 });
+
+it('requires review for communication effects and denies exposed credentials', () => {
+  expect(evaluateAction('auto', call('manage_schedules', { action: 'history' }))).toBe('allow');
+  expect(evaluateAction('auto', call('manage_schedules', { action: 'run_now' }))).toBe('review');
+  expect(evaluateAction('auto', call('send_contact_message', { text: 'Ready' }))).toBe('review');
+  expect(
+    evaluateAction(
+      'auto',
+      call('send_contact_message', { text: 'Bearer syntheticTestToken0123456' }),
+    ),
+  ).toBe('deny');
+  expect(evaluateAction('auto', call('shell', { command: 'git branch -D feature' }))).toBe(
+    'review',
+  );
+  expect(evaluateAction('auto', call('shell', { command: 'node scripts/custom.mjs' }))).toBe(
+    'review',
+  );
+});

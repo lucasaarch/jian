@@ -246,6 +246,7 @@ export async function expectAutonomyTurn(database: PostgresDatabase, config: Jia
       runId: null,
       steering: [],
       requests: [],
+      workers: [{ status: 'completed', result: workerReport }],
       objective: { text: goal, status: 'completed', note: workerReport, continuations: 1 },
     });
     const history = await request(`${conversations}/${conversationId}`, owner.token);

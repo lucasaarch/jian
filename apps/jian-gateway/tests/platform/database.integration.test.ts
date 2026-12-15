@@ -29,6 +29,7 @@ import { expectAutonomy } from './http/autonomy.js';
 import { expectAutonomyTurn } from './http/autonomy-turn.js';
 import { expectGatewayCatalog } from './http/gateway-catalog.js';
 import { expectGatewayEvents } from './http/gateway-events.js';
+import { expectGroups } from './http/groups.js';
 import { expectImageGeneration } from './http/image-generation.js';
 import { expectLiveCallHistory } from './http/live-call-history.js';
 import { expectLlmRuntime } from './http/llm-runtime.js';
@@ -295,6 +296,7 @@ describe('PostgreSQL integration', () => {
       await expectTenantProvisioning(database);
       await expectAutonomy(database, { ...config, PORT: await reservePort() });
       await expectAutonomyTurn(database, { ...config, PORT: await reservePort() });
+      await expectGroups(database, { ...config, PORT: await reservePort() });
       await expectLlmRuntime(database, { ...config, PORT: await reservePort() });
       await expectWebSearch(database, { ...config, PORT: await reservePort() });
       await expectImageGeneration(database, { ...config, PORT: await reservePort() });

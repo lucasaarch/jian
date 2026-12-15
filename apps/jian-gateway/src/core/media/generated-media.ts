@@ -9,6 +9,7 @@ export interface MediaTurnScope {
   attemptId?: string;
   initialCommand?: ChatMessage;
   workerId?: string;
+  source?: import('../communications/runner.js').CommunicationSource;
   sources?: ChatSources;
 }
 

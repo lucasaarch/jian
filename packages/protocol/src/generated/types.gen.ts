@@ -318,6 +318,1683 @@ export type UpdateConversationControlResponses = {
 
 export type UpdateConversationControlResponse = UpdateConversationControlResponses[keyof UpdateConversationControlResponses];
 
+export type ListGroupsData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/v1/groups';
+};
+
+export type ListGroupsErrors = {
+    /**
+     * Default Response
+     */
+    400: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    401: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    404: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    409: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    503: {
+        error: string;
+    };
+};
+
+export type ListGroupsError = ListGroupsErrors[keyof ListGroupsErrors];
+
+export type ListGroupsResponses = {
+    /**
+     * Default Response
+     */
+    200: {
+        groups: Array<{
+            name: string;
+            agentIds: Array<string>;
+            id: string;
+            updatedAt: string;
+        }>;
+    };
+};
+
+export type ListGroupsResponse = ListGroupsResponses[keyof ListGroupsResponses];
+
+export type CreateGroupData = {
+    body: {
+        name: string;
+        agentIds: Array<string>;
+    };
+    path?: never;
+    query?: never;
+    url: '/v1/groups';
+};
+
+export type CreateGroupErrors = {
+    /**
+     * Default Response
+     */
+    400: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    401: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    404: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    409: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    503: {
+        error: string;
+    };
+};
+
+export type CreateGroupError = CreateGroupErrors[keyof CreateGroupErrors];
+
+export type CreateGroupResponses = {
+    /**
+     * Default Response
+     */
+    200: {
+        name: string;
+        agentIds: Array<string>;
+        id: string;
+        updatedAt: string;
+    };
+};
+
+export type CreateGroupResponse = CreateGroupResponses[keyof CreateGroupResponses];
+
+export type DeleteGroupData = {
+    body?: never;
+    path: {
+        groupId: string;
+    };
+    query?: never;
+    url: '/v1/groups/{groupId}';
+};
+
+export type DeleteGroupErrors = {
+    /**
+     * Default Response
+     */
+    400: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    401: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    404: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    409: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    503: {
+        error: string;
+    };
+};
+
+export type DeleteGroupError = DeleteGroupErrors[keyof DeleteGroupErrors];
+
+export type DeleteGroupResponses = {
+    /**
+     * Default Response
+     */
+    204: void;
+};
+
+export type DeleteGroupResponse = DeleteGroupResponses[keyof DeleteGroupResponses];
+
+export type GetGroupData = {
+    body?: never;
+    path: {
+        groupId: string;
+    };
+    query?: never;
+    url: '/v1/groups/{groupId}';
+};
+
+export type GetGroupErrors = {
+    /**
+     * Default Response
+     */
+    400: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    401: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    404: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    409: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    503: {
+        error: string;
+    };
+};
+
+export type GetGroupError = GetGroupErrors[keyof GetGroupErrors];
+
+export type GetGroupResponses = {
+    /**
+     * Default Response
+     */
+    200: {
+        group: {
+            name: string;
+            agentIds: Array<string>;
+            id: string;
+            updatedAt: string;
+        };
+        messages: Array<{
+            id: string;
+            agentId: string | null;
+            text: string;
+            createdAt: string;
+            status: 'pending' | 'complete' | 'failed';
+        }>;
+    };
+};
+
+export type GetGroupResponse = GetGroupResponses[keyof GetGroupResponses];
+
+export type UpdateGroupData = {
+    body: {
+        name: string;
+        agentIds: Array<string>;
+    };
+    path: {
+        groupId: string;
+    };
+    query?: never;
+    url: '/v1/groups/{groupId}';
+};
+
+export type UpdateGroupErrors = {
+    /**
+     * Default Response
+     */
+    400: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    401: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    404: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    409: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    503: {
+        error: string;
+    };
+};
+
+export type UpdateGroupError = UpdateGroupErrors[keyof UpdateGroupErrors];
+
+export type UpdateGroupResponses = {
+    /**
+     * Default Response
+     */
+    200: {
+        name: string;
+        agentIds: Array<string>;
+        id: string;
+        updatedAt: string;
+    };
+};
+
+export type UpdateGroupResponse = UpdateGroupResponses[keyof UpdateGroupResponses];
+
+export type SendGroupMessageData = {
+    body: {
+        text: string;
+        requestId: string;
+        agentIds?: Array<string>;
+    };
+    path: {
+        groupId: string;
+    };
+    query?: never;
+    url: '/v1/groups/{groupId}/messages';
+};
+
+export type SendGroupMessageErrors = {
+    /**
+     * Default Response
+     */
+    400: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    401: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    404: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    409: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    503: {
+        error: string;
+    };
+};
+
+export type SendGroupMessageError = SendGroupMessageErrors[keyof SendGroupMessageErrors];
+
+export type SendGroupMessageResponses = {
+    /**
+     * Default Response
+     */
+    200: {
+        group: {
+            name: string;
+            agentIds: Array<string>;
+            id: string;
+            updatedAt: string;
+        };
+        messages: Array<{
+            id: string;
+            agentId: string | null;
+            text: string;
+            createdAt: string;
+            status: 'pending' | 'complete' | 'failed';
+        }>;
+    };
+};
+
+export type SendGroupMessageResponse = SendGroupMessageResponses[keyof SendGroupMessageResponses];
+
+export type ListChannelsData = {
+    body?: never;
+    path: {
+        agentId: string;
+    };
+    query?: never;
+    url: '/v1/agents/{agentId}/channels';
+};
+
+export type ListChannelsErrors = {
+    /**
+     * Default Response
+     */
+    400: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    401: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    404: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    409: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    502: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    503: {
+        error: string;
+    };
+};
+
+export type ListChannelsError = ListChannelsErrors[keyof ListChannelsErrors];
+
+export type ListChannelsResponses = {
+    /**
+     * Default Response
+     */
+    200: Array<{
+        id: string;
+        type: 'api' | 'telegram' | 'whatsapp' | 'email';
+        address: string | null;
+        handle: string | null;
+        enabled: boolean;
+        allowAllContacts: boolean;
+        createdAt: string;
+        webhookPath: string | null;
+    }>;
+};
+
+export type ListChannelsResponse = ListChannelsResponses[keyof ListChannelsResponses];
+
+export type ConnectChannelData = {
+    body: {
+        type: 'api';
+    } | {
+        type: 'telegram';
+        botToken: string;
+        webhookBaseUrl: string;
+    } | {
+        type: 'whatsapp';
+    } | {
+        type: 'email';
+        address: string;
+        apiKey: string;
+        webhookSecret: string;
+        inboundProvider?: 'resend' | 'cloudflare';
+    };
+    path: {
+        agentId: string;
+    };
+    query?: never;
+    url: '/v1/agents/{agentId}/channels';
+};
+
+export type ConnectChannelErrors = {
+    /**
+     * Default Response
+     */
+    400: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    401: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    404: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    409: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    502: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    503: {
+        error: string;
+    };
+};
+
+export type ConnectChannelError = ConnectChannelErrors[keyof ConnectChannelErrors];
+
+export type ConnectChannelResponses = {
+    /**
+     * Default Response
+     */
+    201: {
+        channel: {
+            id: string;
+            type: 'api' | 'telegram' | 'whatsapp' | 'email';
+            address: string | null;
+            handle: string | null;
+            enabled: boolean;
+            allowAllContacts: boolean;
+            createdAt: string;
+            webhookPath: string | null;
+        };
+        token?: string;
+    };
+};
+
+export type ConnectChannelResponse = ConnectChannelResponses[keyof ConnectChannelResponses];
+
+export type DisconnectChannelData = {
+    body?: never;
+    path: {
+        agentId: string;
+        channelId: string;
+    };
+    query?: never;
+    url: '/v1/agents/{agentId}/channels/{channelId}';
+};
+
+export type DisconnectChannelErrors = {
+    /**
+     * Default Response
+     */
+    400: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    401: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    404: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    409: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    502: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    503: {
+        error: string;
+    };
+};
+
+export type DisconnectChannelError = DisconnectChannelErrors[keyof DisconnectChannelErrors];
+
+export type DisconnectChannelResponses = {
+    /**
+     * Default Response
+     */
+    204: void;
+};
+
+export type DisconnectChannelResponse = DisconnectChannelResponses[keyof DisconnectChannelResponses];
+
+export type UpdateChannelData = {
+    body: {
+        enabled?: boolean;
+        allowAllContacts?: boolean;
+    };
+    path: {
+        agentId: string;
+        channelId: string;
+    };
+    query?: never;
+    url: '/v1/agents/{agentId}/channels/{channelId}';
+};
+
+export type UpdateChannelErrors = {
+    /**
+     * Default Response
+     */
+    400: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    401: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    404: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    409: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    502: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    503: {
+        error: string;
+    };
+};
+
+export type UpdateChannelError = UpdateChannelErrors[keyof UpdateChannelErrors];
+
+export type UpdateChannelResponses = {
+    /**
+     * Default Response
+     */
+    200: {
+        id: string;
+        type: 'api' | 'telegram' | 'whatsapp' | 'email';
+        address: string | null;
+        handle: string | null;
+        enabled: boolean;
+        allowAllContacts: boolean;
+        createdAt: string;
+        webhookPath: string | null;
+    };
+};
+
+export type UpdateChannelResponse = UpdateChannelResponses[keyof UpdateChannelResponses];
+
+export type StopChannelConnectionData = {
+    body?: never;
+    path: {
+        agentId: string;
+        channelId: string;
+    };
+    query?: never;
+    url: '/v1/agents/{agentId}/channels/{channelId}/connection';
+};
+
+export type StopChannelConnectionErrors = {
+    /**
+     * Default Response
+     */
+    400: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    401: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    404: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    409: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    502: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    503: {
+        error: string;
+    };
+};
+
+export type StopChannelConnectionError = StopChannelConnectionErrors[keyof StopChannelConnectionErrors];
+
+export type StopChannelConnectionResponses = {
+    /**
+     * Default Response
+     */
+    200: {
+        status: 'disconnected' | 'connecting' | 'qr' | 'connected' | 'error';
+        accountId: string | null;
+        qr: string | null;
+        error: string | null;
+    };
+};
+
+export type StopChannelConnectionResponse = StopChannelConnectionResponses[keyof StopChannelConnectionResponses];
+
+export type GetChannelConnectionData = {
+    body?: never;
+    path: {
+        agentId: string;
+        channelId: string;
+    };
+    query?: never;
+    url: '/v1/agents/{agentId}/channels/{channelId}/connection';
+};
+
+export type GetChannelConnectionErrors = {
+    /**
+     * Default Response
+     */
+    400: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    401: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    404: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    409: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    502: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    503: {
+        error: string;
+    };
+};
+
+export type GetChannelConnectionError = GetChannelConnectionErrors[keyof GetChannelConnectionErrors];
+
+export type GetChannelConnectionResponses = {
+    /**
+     * Default Response
+     */
+    200: {
+        status: 'disconnected' | 'connecting' | 'qr' | 'connected' | 'error';
+        accountId: string | null;
+        qr: string | null;
+        error: string | null;
+    };
+};
+
+export type GetChannelConnectionResponse = GetChannelConnectionResponses[keyof GetChannelConnectionResponses];
+
+export type RestartChannelConnectionData = {
+    body?: never;
+    path: {
+        agentId: string;
+        channelId: string;
+    };
+    query?: never;
+    url: '/v1/agents/{agentId}/channels/{channelId}/connection';
+};
+
+export type RestartChannelConnectionErrors = {
+    /**
+     * Default Response
+     */
+    400: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    401: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    404: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    409: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    502: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    503: {
+        error: string;
+    };
+};
+
+export type RestartChannelConnectionError = RestartChannelConnectionErrors[keyof RestartChannelConnectionErrors];
+
+export type RestartChannelConnectionResponses = {
+    /**
+     * Default Response
+     */
+    200: {
+        status: 'disconnected' | 'connecting' | 'qr' | 'connected' | 'error';
+        accountId: string | null;
+        qr: string | null;
+        error: string | null;
+    };
+};
+
+export type RestartChannelConnectionResponse = RestartChannelConnectionResponses[keyof RestartChannelConnectionResponses];
+
+export type ListContactsData = {
+    body?: never;
+    path: {
+        agentId: string;
+    };
+    query?: never;
+    url: '/v1/agents/{agentId}/contacts';
+};
+
+export type ListContactsErrors = {
+    /**
+     * Default Response
+     */
+    400: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    401: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    404: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    409: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    502: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    503: {
+        error: string;
+    };
+};
+
+export type ListContactsError = ListContactsErrors[keyof ListContactsErrors];
+
+export type ListContactsResponses = {
+    /**
+     * Default Response
+     */
+    200: Array<{
+        id: string;
+        channelId: string;
+        scope: 'direct' | 'group';
+        address: string;
+        title: string | null;
+        status: 'pending' | 'approved' | 'blocked';
+        aiEnabled: boolean;
+        conversationId: string | null;
+        createdAt: string;
+    }>;
+};
+
+export type ListContactsResponse = ListContactsResponses[keyof ListContactsResponses];
+
+export type UpdateContactData = {
+    body: {
+        status?: 'pending' | 'approved' | 'blocked';
+        aiEnabled?: boolean;
+    };
+    path: {
+        agentId: string;
+        contactId: string;
+    };
+    query?: never;
+    url: '/v1/agents/{agentId}/contacts/{contactId}';
+};
+
+export type UpdateContactErrors = {
+    /**
+     * Default Response
+     */
+    400: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    401: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    404: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    409: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    502: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    503: {
+        error: string;
+    };
+};
+
+export type UpdateContactError = UpdateContactErrors[keyof UpdateContactErrors];
+
+export type UpdateContactResponses = {
+    /**
+     * Default Response
+     */
+    200: {
+        id: string;
+        channelId: string;
+        scope: 'direct' | 'group';
+        address: string;
+        title: string | null;
+        status: 'pending' | 'approved' | 'blocked';
+        aiEnabled: boolean;
+        conversationId: string | null;
+        createdAt: string;
+    };
+};
+
+export type UpdateContactResponse = UpdateContactResponses[keyof UpdateContactResponses];
+
+export type GetHooksApiByChannelIdData = {
+    body?: never;
+    path: {
+        channelId: string;
+    };
+    query: {
+        messageId: string;
+    };
+    url: '/hooks/api/{channelId}';
+};
+
+export type GetHooksApiByChannelIdErrors = {
+    /**
+     * Default Response
+     */
+    400: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    401: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    404: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    409: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    502: {
+        error: string;
+    };
+};
+
+export type GetHooksApiByChannelIdError = GetHooksApiByChannelIdErrors[keyof GetHooksApiByChannelIdErrors];
+
+export type GetHooksApiByChannelIdResponses = {
+    /**
+     * Default Response
+     */
+    200: {
+        status: 'pending' | 'submitted' | 'discarded';
+        text?: string;
+    };
+};
+
+export type GetHooksApiByChannelIdResponse = GetHooksApiByChannelIdResponses[keyof GetHooksApiByChannelIdResponses];
+
+export type PostHooksApiByChannelIdData = {
+    body?: never;
+    path: {
+        channelId: string;
+    };
+    query?: never;
+    url: '/hooks/api/{channelId}';
+};
+
+export type PostHooksApiByChannelIdErrors = {
+    /**
+     * Default Response
+     */
+    400: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    401: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    404: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    409: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    502: {
+        error: string;
+    };
+};
+
+export type PostHooksApiByChannelIdError = PostHooksApiByChannelIdErrors[keyof PostHooksApiByChannelIdErrors];
+
+export type PostHooksApiByChannelIdResponses = {
+    /**
+     * Default Response
+     */
+    202: {
+        accepted: true;
+    };
+};
+
+export type PostHooksApiByChannelIdResponse = PostHooksApiByChannelIdResponses[keyof PostHooksApiByChannelIdResponses];
+
+export type PostHooksTelegramByChannelIdData = {
+    body?: never;
+    path: {
+        channelId: string;
+    };
+    query?: never;
+    url: '/hooks/telegram/{channelId}';
+};
+
+export type PostHooksTelegramByChannelIdErrors = {
+    /**
+     * Default Response
+     */
+    400: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    401: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    404: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    409: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    502: {
+        error: string;
+    };
+};
+
+export type PostHooksTelegramByChannelIdError = PostHooksTelegramByChannelIdErrors[keyof PostHooksTelegramByChannelIdErrors];
+
+export type PostHooksTelegramByChannelIdResponses = {
+    /**
+     * Default Response
+     */
+    202: {
+        accepted: true;
+    };
+};
+
+export type PostHooksTelegramByChannelIdResponse = PostHooksTelegramByChannelIdResponses[keyof PostHooksTelegramByChannelIdResponses];
+
+export type ListSchedulesData = {
+    body?: never;
+    path: {
+        agentId: string;
+    };
+    query?: never;
+    url: '/v1/agents/{agentId}/schedules';
+};
+
+export type ListSchedulesErrors = {
+    /**
+     * Default Response
+     */
+    400: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    401: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    404: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    409: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    503: {
+        error: string;
+    };
+};
+
+export type ListSchedulesError = ListSchedulesErrors[keyof ListSchedulesErrors];
+
+export type ListSchedulesResponses = {
+    /**
+     * Default Response
+     */
+    200: Array<{
+        id: string;
+        agentId: string;
+        name: string;
+        instruction: string;
+        conversationId: string | null;
+        model: {
+            provider: 'openai' | 'anthropic' | 'google' | 'openrouter' | 'groq' | 'xai' | 'openai-compatible';
+            modelId: string;
+            accountId?: string;
+        } | null;
+        at?: string;
+        cron?: string;
+        timeZone: string;
+        enabled: boolean;
+        nextRunAt?: string;
+        lastRunAt?: string;
+        lastRunId?: string;
+        lastError?: string;
+        createdBy: 'owner' | 'agent';
+        createdAt: string;
+        updatedAt: string;
+    }>;
+};
+
+export type ListSchedulesResponse = ListSchedulesResponses[keyof ListSchedulesResponses];
+
+export type CreateScheduleData = {
+    body: {
+        name: string;
+        instruction: string;
+        conversationId?: string | null;
+        model?: {
+            provider: 'openai' | 'anthropic' | 'google' | 'openrouter' | 'groq' | 'xai' | 'openai-compatible';
+            modelId: string;
+            accountId?: string;
+        } | null;
+        at?: string;
+        cron?: string;
+        timeZone: string;
+        enabled?: boolean;
+    };
+    path: {
+        agentId: string;
+    };
+    query?: never;
+    url: '/v1/agents/{agentId}/schedules';
+};
+
+export type CreateScheduleErrors = {
+    /**
+     * Default Response
+     */
+    400: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    401: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    404: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    409: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    503: {
+        error: string;
+    };
+};
+
+export type CreateScheduleError = CreateScheduleErrors[keyof CreateScheduleErrors];
+
+export type CreateScheduleResponses = {
+    /**
+     * Default Response
+     */
+    201: {
+        id: string;
+        agentId: string;
+        name: string;
+        instruction: string;
+        conversationId: string | null;
+        model: {
+            provider: 'openai' | 'anthropic' | 'google' | 'openrouter' | 'groq' | 'xai' | 'openai-compatible';
+            modelId: string;
+            accountId?: string;
+        } | null;
+        at?: string;
+        cron?: string;
+        timeZone: string;
+        enabled: boolean;
+        nextRunAt?: string;
+        lastRunAt?: string;
+        lastRunId?: string;
+        lastError?: string;
+        createdBy: 'owner' | 'agent';
+        createdAt: string;
+        updatedAt: string;
+    };
+};
+
+export type CreateScheduleResponse = CreateScheduleResponses[keyof CreateScheduleResponses];
+
+export type DeleteScheduleData = {
+    body?: never;
+    path: {
+        agentId: string;
+        scheduleId: string;
+    };
+    query?: never;
+    url: '/v1/agents/{agentId}/schedules/{scheduleId}';
+};
+
+export type DeleteScheduleErrors = {
+    /**
+     * Default Response
+     */
+    400: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    401: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    404: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    409: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    503: {
+        error: string;
+    };
+};
+
+export type DeleteScheduleError = DeleteScheduleErrors[keyof DeleteScheduleErrors];
+
+export type DeleteScheduleResponses = {
+    /**
+     * Default Response
+     */
+    204: void;
+};
+
+export type DeleteScheduleResponse = DeleteScheduleResponses[keyof DeleteScheduleResponses];
+
+export type GetScheduleData = {
+    body?: never;
+    path: {
+        agentId: string;
+        scheduleId: string;
+    };
+    query?: never;
+    url: '/v1/agents/{agentId}/schedules/{scheduleId}';
+};
+
+export type GetScheduleErrors = {
+    /**
+     * Default Response
+     */
+    400: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    401: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    404: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    409: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    503: {
+        error: string;
+    };
+};
+
+export type GetScheduleError = GetScheduleErrors[keyof GetScheduleErrors];
+
+export type GetScheduleResponses = {
+    /**
+     * Default Response
+     */
+    200: {
+        id: string;
+        agentId: string;
+        name: string;
+        instruction: string;
+        conversationId: string | null;
+        model: {
+            provider: 'openai' | 'anthropic' | 'google' | 'openrouter' | 'groq' | 'xai' | 'openai-compatible';
+            modelId: string;
+            accountId?: string;
+        } | null;
+        at?: string;
+        cron?: string;
+        timeZone: string;
+        enabled: boolean;
+        nextRunAt?: string;
+        lastRunAt?: string;
+        lastRunId?: string;
+        lastError?: string;
+        createdBy: 'owner' | 'agent';
+        createdAt: string;
+        updatedAt: string;
+    };
+};
+
+export type GetScheduleResponse = GetScheduleResponses[keyof GetScheduleResponses];
+
+export type UpdateScheduleData = {
+    body: {
+        name?: string;
+        instruction?: string;
+        conversationId?: string | null;
+        model?: {
+            provider: 'openai' | 'anthropic' | 'google' | 'openrouter' | 'groq' | 'xai' | 'openai-compatible';
+            modelId: string;
+            accountId?: string;
+        } | null;
+        at?: string;
+        cron?: string;
+        timeZone?: string;
+        enabled?: boolean;
+    };
+    path: {
+        agentId: string;
+        scheduleId: string;
+    };
+    query?: never;
+    url: '/v1/agents/{agentId}/schedules/{scheduleId}';
+};
+
+export type UpdateScheduleErrors = {
+    /**
+     * Default Response
+     */
+    400: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    401: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    404: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    409: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    503: {
+        error: string;
+    };
+};
+
+export type UpdateScheduleError = UpdateScheduleErrors[keyof UpdateScheduleErrors];
+
+export type UpdateScheduleResponses = {
+    /**
+     * Default Response
+     */
+    200: {
+        id: string;
+        agentId: string;
+        name: string;
+        instruction: string;
+        conversationId: string | null;
+        model: {
+            provider: 'openai' | 'anthropic' | 'google' | 'openrouter' | 'groq' | 'xai' | 'openai-compatible';
+            modelId: string;
+            accountId?: string;
+        } | null;
+        at?: string;
+        cron?: string;
+        timeZone: string;
+        enabled: boolean;
+        nextRunAt?: string;
+        lastRunAt?: string;
+        lastRunId?: string;
+        lastError?: string;
+        createdBy: 'owner' | 'agent';
+        createdAt: string;
+        updatedAt: string;
+    };
+};
+
+export type UpdateScheduleResponse = UpdateScheduleResponses[keyof UpdateScheduleResponses];
+
+export type ReadScheduleHistoryData = {
+    body?: never;
+    path: {
+        agentId: string;
+        scheduleId: string;
+    };
+    query?: {
+        limit?: number;
+    };
+    url: '/v1/agents/{agentId}/schedules/{scheduleId}/history';
+};
+
+export type ReadScheduleHistoryErrors = {
+    /**
+     * Default Response
+     */
+    400: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    401: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    404: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    409: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    503: {
+        error: string;
+    };
+};
+
+export type ReadScheduleHistoryError = ReadScheduleHistoryErrors[keyof ReadScheduleHistoryErrors];
+
+export type ReadScheduleHistoryResponses = {
+    /**
+     * Default Response
+     */
+    200: {
+        runs: Array<{
+            id: string;
+            scheduleId: string;
+            dueAt: string;
+            manual: boolean;
+            status: 'queued' | 'running' | 'succeeded' | 'failed';
+            runId?: string;
+            conversationId?: string;
+            error?: string;
+            createdAt: string;
+            startedAt?: string;
+            completedAt?: string;
+        }>;
+    };
+};
+
+export type ReadScheduleHistoryResponse = ReadScheduleHistoryResponses[keyof ReadScheduleHistoryResponses];
+
+export type RunScheduleNowData = {
+    body?: never;
+    path: {
+        agentId: string;
+        scheduleId: string;
+    };
+    query?: never;
+    url: '/v1/agents/{agentId}/schedules/{scheduleId}/run';
+};
+
+export type RunScheduleNowErrors = {
+    /**
+     * Default Response
+     */
+    400: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    401: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    404: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    409: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    503: {
+        error: string;
+    };
+};
+
+export type RunScheduleNowError = RunScheduleNowErrors[keyof RunScheduleNowErrors];
+
+export type RunScheduleNowResponses = {
+    /**
+     * Default Response
+     */
+    202: {
+        id: string;
+        scheduleId: string;
+        dueAt: string;
+        manual: boolean;
+        status: 'queued' | 'running' | 'succeeded' | 'failed';
+        runId?: string;
+        conversationId?: string;
+        error?: string;
+        createdAt: string;
+        startedAt?: string;
+        completedAt?: string;
+    };
+};
+
+export type RunScheduleNowResponse = RunScheduleNowResponses[keyof RunScheduleNowResponses];
+
 export type ListAgentsData = {
     body?: never;
     path?: never;
@@ -4410,3 +6087,86 @@ export type LinkAgentMemoriesResponses = {
 };
 
 export type LinkAgentMemoriesResponse = LinkAgentMemoriesResponses[keyof LinkAgentMemoriesResponses];
+
+export type PostHooksEmailByChannelIdData = {
+    body?: never;
+    path: {
+        channelId: string;
+    };
+    query?: never;
+    url: '/hooks/email/{channelId}';
+};
+
+export type PostHooksEmailByChannelIdErrors = {
+    /**
+     * Default Response
+     */
+    400: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    401: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    404: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    409: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    502: {
+        error: string;
+    };
+};
+
+export type PostHooksEmailByChannelIdError = PostHooksEmailByChannelIdErrors[keyof PostHooksEmailByChannelIdErrors];
+
+export type PostHooksEmailByChannelIdResponses = {
+    /**
+     * Default Response
+     */
+    202: {
+        accepted: true;
+    };
+};
+
+export type PostHooksEmailByChannelIdResponse = PostHooksEmailByChannelIdResponses[keyof PostHooksEmailByChannelIdResponses];
+
+export type GetOpenaiV1ModelsData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/openai/v1/models';
+};
+
+export type GetOpenaiV1ModelsResponses = {
+    /**
+     * Default Response
+     */
+    200: unknown;
+};
+
+export type PostOpenaiV1ChatCompletionsData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/openai/v1/chat/completions';
+};
+
+export type PostOpenaiV1ChatCompletionsResponses = {
+    /**
+     * Default Response
+     */
+    200: unknown;
+};

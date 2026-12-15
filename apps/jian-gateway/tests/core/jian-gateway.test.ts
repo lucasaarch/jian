@@ -33,6 +33,7 @@ describe('JianGateway lifecycle', () => {
       }),
       tenancyMode: asValue('local'),
       codingWorkspace: asValue(undefined),
+      backgroundServices: asValue([]),
       jianGateway: asClass(JianGateway),
     });
     const gateway = container.resolve<JianGateway>('jianGateway');

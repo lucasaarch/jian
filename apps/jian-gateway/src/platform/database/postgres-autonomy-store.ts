@@ -124,6 +124,29 @@ function control(session: ConversationControl, run: LiveRun | null): Control {
   };
 }
 
+async function ownerControl(
+  tx: Transaction,
+  scope: Scope,
+  session: ConversationControl,
+  run: LiveRun | null,
+) {
+  const state = control(session, run);
+  if (run) return state;
+  // Keep the last reports inspectable after completion, without reopening its requests.
+  const [last] = await tx
+    .select({
+      workers: sql<ControlWorker[] | null>`${runs.autonomy}->'workers'`,
+      status: runs.status,
+    })
+    .from(runs)
+    .where(runScope(scope))
+    .orderBy(desc(runs.createdAt), desc(runs.id))
+    .limit(1);
+  if (last?.status === 'completed' && last.workers)
+    state.workers = last.workers.filter((w) => w.status !== 'running');
+  return state;
+}
+
 async function saveRun(tx: Transaction, scope: Scope, run: LiveRun): Promise<void> {
   const [saved] = await tx
     .update(runs)
@@ -201,7 +224,7 @@ export class PostgresAutonomyStore implements AutonomyStore {
   async read(scope: Scope): Promise<Control> {
     return this.db.transaction(async (tx) => {
       const session = await lockConversation(tx, scope);
-      return control(session, await lockRun(tx, scope));
+      return ownerControl(tx, scope, session, await lockRun(tx, scope));
     });
   }
 
@@ -224,7 +247,7 @@ export class PostgresAutonomyStore implements AutonomyStore {
             ? { objective: setObjective(session.objective, action) }
             : { protection: action.mode };
         await tx.update(sessions).set(changes).where(conversationScope(scope));
-        return control({ ...session, ...changes }, run);
+        return ownerControl(tx, scope, { ...session, ...changes }, run);
       }
       if (!run) throw new AutonomyConflictError();
       if (updateRun(run, action)) await saveRun(tx, scope, run);

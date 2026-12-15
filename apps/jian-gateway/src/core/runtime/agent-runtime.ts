@@ -109,6 +109,10 @@ export class AgentRuntime {
     private readonly agentMemories?: AgentMemories,
     private readonly capabilities?: {
       autonomyStore?: AutonomyStore;
+      communications?: (
+        scope: MediaTurnScope,
+        signal?: AbortSignal,
+      ) => import('./runtime-tools.js').RuntimeTool[];
       workspaceSkills?: WorkspaceSkills;
       agentSkills?: AgentSkills;
       coding?: {
@@ -140,7 +144,8 @@ export class AgentRuntime {
     observeInference?: ObserveInference,
     browser?: DesktopBrowser,
   ): AsyncGenerator<LlmEvent, TurnResult> {
-    const disabled = context?.limits.tools === false || command.tools?.length;
+    const disabled =
+      mediaScope?.source === 'channel' || context?.limits.tools === false || command.tools?.length;
     const store = this.capabilities?.autonomyStore;
     const control =
       !disabled && store && mediaScope?.attemptId
@@ -180,7 +185,10 @@ export class AgentRuntime {
         }
       }
       const recall =
-        !mediaScope?.workerId && mediaScope && this.agentMemories
+        !mediaScope?.workerId &&
+        mediaScope?.source !== 'channel' &&
+        mediaScope &&
+        this.agentMemories
           ? await this.agentMemories.recall(mediaScope, command.messages)
           : undefined;
       const tools = selectRuntimeTools(toolNames);
@@ -236,8 +244,8 @@ export class AgentRuntime {
       if (this.mcpProgram) localSpecs.push(mcpProgramTool);
     }
     const instructions = command.messages.filter(({ role }) => role === 'system');
-    const principal = control && !control.workerId ? control : undefined;
-    const managed = control ? autonomySpecs(Boolean(control.workerId)) : [];
+    const principal = control && !control.workerId && !scope?.source ? control : undefined;
+    const managed = control && !scope?.source ? autonomySpecs(Boolean(control.workerId)) : [];
     if (!fitsToolDiscovery(command, context, instructions, [...localSpecs, ...managed]))
       managed.length = 0;
     localSpecs.push(...managed);
@@ -271,8 +279,11 @@ export class AgentRuntime {
       localSpecs.push(...additions);
       instructions.push(memoryInstruction);
     }
+    // A message from a peer or a group carries no owner-selected local workspace.
+    const peerMessage = scope?.source === 'group' || scope?.source === 'agent';
     const managingSkills =
       scope &&
+      !peerMessage &&
       this.capabilities?.workspaceSkills &&
       fitsToolDiscovery(command, context, instructions, [
         ...localSpecs,
@@ -282,7 +293,7 @@ export class AgentRuntime {
     if (managingSkills) localSpecs.push(workspaceSkillsTool);
 
     const workspace =
-      scope?.tenantId === 'local' && sources?.kind !== 'repositories'
+      scope?.tenantId === 'local' && !peerMessage && sources?.kind !== 'repositories'
         ? this.capabilities?.coding?.forConversation(
             JSON.stringify([scope.tenantId, scope.agentId, scope.conversationId]),
             sources?.kind === 'folders' ? sources.folders : undefined,
@@ -316,7 +327,24 @@ export class AgentRuntime {
         localSpecs.push(tool.spec);
       }
     }
+    const communications =
+      principal && scope
+        ? (this.capabilities?.communications?.(scope, command.abortSignal) ?? [])
+        : [];
+    const canCommunicate =
+      communications.length > 0 &&
+      fitsToolDiscovery(command, context, instructions, [
+        ...localSpecs,
+        ...skillTools,
+        ...communications.map((tool) => tool.spec),
+      ]);
+    if (canCommunicate)
+      for (const tool of communications) {
+        tools.set(tool.spec.name, tool);
+        localSpecs.push(tool.spec);
+      }
     const builtins = availableBuiltinSkills({
+      communications: canCommunicate,
       autonomy: Boolean(principal && managed.length),
       browser: browserAvailable,
       memories: Boolean(agentMemory),
@@ -660,7 +688,12 @@ export class AgentRuntime {
             yield unavailable;
             continue;
           }
-          const denied = await control.authorize(call, step, () => saveResults(true));
+          const denied = await control.authorize(
+            call,
+            step,
+            () => saveResults(true),
+            Boolean(scope?.source),
+          );
           if (denied) {
             const rejected = resultFor(call, { error: denied }, true);
             results.push(rejected);
@@ -825,12 +858,22 @@ function fitsToolDiscovery(
   instructions: ChatMessage[],
   tools: LlmToolSpec[],
 ) {
+  if (tools.length > 64) return false;
   if (!context?.limits.contextWindow) return true;
   const historyLength = context.historyRunLengths.reduce((count, length) => count + length, 0);
   const current = command.messages.filter(({ role }) => role !== 'system').slice(historyLength);
   try {
+    // Keep room for the saved summary even on models that can barely fit the tool schemas.
+    const reserved = context.checkpointSource
+      ? [
+          checkpointMessage(
+            context.checkpointSource.previous?.text ??
+              ' '.repeat(Math.min(512, Math.floor(context.limits.contextWindow / 5)) * 4),
+          ),
+        ]
+      : [];
     fitAgentContext({
-      instructions,
+      instructions: [...instructions, ...reserved],
       tools,
       history: [],
       current,

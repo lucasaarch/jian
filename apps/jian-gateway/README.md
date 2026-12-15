@@ -63,13 +63,54 @@ counter. Its spec describes how to call it, and the runtime returns its result
 to the model before requesting the next step. The `tools` field is for
 client-managed tools. A turn uses one tool source. To add a built-in tool,
 register its schema and handler together in `core/runtime/runtime-tools.ts`.
-The current registry contains deterministic, bounded handlers. I/O tools will
-need a cancellation-aware execution adapter.
+I/O tools must propagate cancellation to the underlying operation.
 
 The history endpoint returns up to 100 recent messages in chronological order,
 within a 25 MB response data budget. Pass `?before=<oldest-message-id>` to read
 earlier messages. Prompt history uses a separate budget and excludes failed or
 interrupted turns.
+
+## Conversation controls
+
+Choose Auto or Full Access in the composer. Auto allows routine work, asks
+before sensitive actions and blocks recognized destructive operations.
+Full Access skips action review within the capabilities of the current
+tenant and workspace. These controls do not sandbox the operating system.
+
+Use the conversation toolbar to manage an objective, inspect workers and
+answer questions or approval requests. You can also send `/objective <goal>`,
+`/objective done` or `/objective cancel`. An objective pauses for review
+after 25 automatic continuations. A turn can start up to 12 workers, with
+up to four outstanding reports at a time.
+
+## Channels, groups and schedules
+
+Open the agent menu in the desktop to connect a channel. Approve new contacts
+in Contacts or explicitly allow all senders for that channel. External text
+conversations have separate histories and no access to owner tools or memories.
+Use a public HTTPS origin for webhooks. Keep keys and signing secrets private.
+
+- Telegram registers the bot webhook at `/hooks/telegram/:channelId` using
+  the public origin supplied during setup. WhatsApp links through a QR code.
+- Email receives Resend events at `/hooks/email/:channelId`. For Cloudflare
+  Email Routing, deploy a forwarding Worker that posts JSON to the same route
+  with `id`, `from`, `to` (an array), `text`, and optional `subject` and
+  `message_id`. Set `x-jian-timestamp` to Unix seconds and `x-jian-signature`
+  to the hex HMAC-SHA256 of the timestamp, a period and the exact request
+  bytes using the configured webhook secret. Both modes send via Resend.
+- API channels accept messages at `/hooks/api/:channelId`. For OpenAI clients,
+  use the channel key as a bearer token and the base URL `/openai/v1`.
+  The text subset supports model listing and chat completions with model
+  `default`. Each request sends the last user message. Supply a stable
+  `user` per contact because the gateway keeps the conversation history.
+
+In Groups, select recipients or mention an agent with `@name`. With no
+recipient, all active members can respond. Agents can also ask a peer for
+help in the same tenant. Peer turns cannot delegate further.
+
+Schedules run once or on a five-field cron expression in the configured time
+zone. Choose a saved chat to continue its context or start a new one per run.
+Background runs use Auto and reject actions that need interactive approval.
 
 ## Tenant change feed
 
@@ -90,11 +131,12 @@ catalog without requesting records such as agent instructions or history.
   reads their bodies. Saturated requests receive HTTP 429. One saved run can
   be active in a conversation at a time. A stale run lease is recovered on the
   next turn.
-- A streamed LLM request has a two-minute deadline. Socket close, shutdown, or
+- Stateless streams have a two-minute deadline. Saved streams allow up to
+  24 hours for work and owner input. Socket close, shutdown, or
   timeout propagates cancellation to the provider and closes the saved run.
   SSE waits for the socket to drain before pulling the next event. Shutdown
   closes remaining HTTP sockets after a five-second grace period.
-- The runtime makes at most four model calls and accepts up to 16 tool calls
+- The runtime accepts up to 16 tool calls
   per step. Each provider response has an 8 MiB decoded body cap, and each
   model step has a 1 MB emitted event budget. The history budget is applied
   inside PostgreSQL before attachment contents are transferred to Node.

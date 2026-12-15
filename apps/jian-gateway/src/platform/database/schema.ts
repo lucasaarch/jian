@@ -23,6 +23,7 @@ import type {
   Objective,
   Protection,
 } from '../../core/autonomy/store.js';
+import type { ChatProviderKind } from '../../core/providers/provider.js';
 import type { SkillRevision } from '../../core/skills/workspace-skills.js';
 
 type JsonObject = Record<string, unknown>;
@@ -41,7 +42,15 @@ type ReasoningEffort = 'minimal' | 'low' | 'medium' | 'high' | 'xhigh';
 type RunApproval = { kind: string };
 type RunProgress = JsonObject;
 type RunQuestion = JsonObject;
-type Schedule = { model?: unknown };
+type ScheduleModel = { provider: ChatProviderKind; modelId: string; accountId?: string };
+type Schedule = { model?: ScheduleModel | null };
+type ScheduleRunInput = {
+  name: string;
+  instruction: string;
+  conversationId: string | null;
+  model?: ScheduleModel | null;
+};
+type ScheduleRunStatus = 'queued' | 'running' | 'succeeded' | 'failed';
 type SessionArtifactAuthor = 'agent' | 'owner';
 type SessionArtifactType = string;
 type SessionArtifactVisibility = 'private' | 'shared';
@@ -612,6 +621,7 @@ export const sessions = pgTable(
     archivedAt: timestamp('archived_at', { withTimezone: true }),
     pinned: boolean('pinned').notNull().default(false),
     channel: text('channel').notNull(),
+    origin: text('origin').$type<'channel' | 'agent' | 'group'>(),
     projectId: uuid('project_id'),
     // A deleted machine stays as the session target so work never silently falls back to local.
     remoteMachineId: uuid('remote_machine_id'),
@@ -1105,11 +1115,24 @@ export const scheduleRuns = pgTable(
       .references(() => agents.id, { onDelete: 'cascade' }),
     dueAt: timestamp('due_at', { withTimezone: true }).notNull(),
     manual: boolean('manual').notNull().default(false),
+    status: text('status').$type<ScheduleRunStatus>().notNull().default('queued'),
+    input: jsonb('input').$type<ScheduleRunInput>(),
     runId: uuid('run_id'),
+    conversationId: uuid('conversation_id'),
     error: text('error'),
+    leaseOwner: text('lease_owner'),
+    leaseUntil: timestamp('lease_until', { withTimezone: true }),
+    startedAt: timestamp('started_at', { withTimezone: true }),
+    completedAt: timestamp('completed_at', { withTimezone: true }),
+    attempts: integer('attempts').notNull().default(0),
     createdAt,
   },
-  (table) => [index('schedule_runs_schedule').on(table.scheduleId, table.createdAt.desc())],
+  (table) => [
+    index('schedule_runs_schedule').on(table.scheduleId, table.createdAt.desc()),
+    index('schedule_runs_claim')
+      .on(table.createdAt)
+      .where(sql`${table.status} IN ('queued', 'running')`),
+  ],
 );
 
 /** Settings of the whole installation, one row per setting. */
@@ -1772,5 +1795,40 @@ export const fileLinks = pgTable(
   (table) => [
     uniqueIndex('file_links_token_hash').on(table.tokenHash),
     index('file_links_profile_expires').on(table.profileId, table.expiresAt),
+  ],
+);
+
+// Only group messages are shared. Each participating agent keeps its own inference history.
+export const agentGroups = pgTable(
+  'agent_groups',
+  {
+    tenantId: tenantIdColumn(),
+    id: uuid('id').primaryKey().defaultRandom(),
+    name: text('name').notNull(),
+    agentIds: uuid('agent_ids').array().notNull(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index('agent_groups_recent').on(t.tenantId, t.updatedAt.desc())],
+);
+
+export const groupMessages = pgTable(
+  'group_messages',
+  {
+    tenantId: tenantIdColumn(),
+    id: uuid('id').primaryKey().defaultRandom(),
+    groupId: uuid('group_id')
+      .notNull()
+      .references(() => agentGroups.id, { onDelete: 'cascade' }),
+    requestId: uuid('request_id').notNull(),
+    agentId: uuid('agent_id'),
+    seq: bigserial('seq', { mode: 'number' }).notNull(),
+    text: text('text').notNull(),
+    status: text('status').$type<'pending' | 'complete' | 'failed'>().notNull(),
+    createdAt,
+  },
+  (t) => [
+    index('group_messages_history').on(t.tenantId, t.groupId, t.seq.desc()),
+    uniqueIndex('group_message_request').on(t.groupId, t.requestId, t.agentId),
+    uniqueIndex('group_owner_request').on(t.groupId, t.requestId).where(sql`${t.agentId} IS NULL`),
   ],
 );

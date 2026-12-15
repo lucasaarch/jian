@@ -4,6 +4,9 @@ import type { Protection } from './store.js';
 export type ActionDecision = 'allow' | 'review' | 'deny';
 
 const localReads = new Set([
+  'list_agents',
+  'ask_agent',
+  'list_contacts',
   'coding_workspace',
   'ask_user',
   'set_session_objective',
@@ -95,9 +98,13 @@ function isRoutineCommand(call: RuntimeToolCall) {
   const command = stringField(objectInput(call.input), 'command').trim();
   if (/[;&|$<>\x60\r\n]|--exec|--ext-diff|--config-env|--upload-pack|--output/.test(command))
     return false;
-  return /^(?:git\s+(?:status|diff|log|show|branch|rev-parse)\b|(?:pnpm|npm|yarn|bun)\s+(?:test|lint|typecheck|check|build|exec\s+(?:biome|vitest|tsc))\b|(?:node|python3?|sh)\s+(?:-[^\s]+\s+)?(?:scripts\/|apps\/|packages\/)[\w./-]+)(?:\s+.*)?$/i.test(
-    command,
-  );
+  if (!/^[a-zA-Z0-9_@./:=, +~-]+$/.test(command)) return false;
+  if (/^git (?:status|log|show|diff|rev-parse)(?: |$)/.test(command)) {
+    return !/(?:--(?:no-index|textconv|open-files-in-pager|output|exec-path)|(?:^| )-O)/.test(
+      command,
+    );
+  }
+  return /^(?:pnpm|npm|yarn|bun) (?:test|lint|typecheck|check|build)$/.test(command);
 }
 
 function isDeletedByPatch(call: RuntimeToolCall) {
@@ -112,7 +119,12 @@ const catastrophic =
 const protectedPath =
   /(?:^|[/\\])(?:\.env(?:\..*)?|\.ssh|\.aws|\.git|\.npmrc|\.netrc|id_rsa|id_ed25519)(?:$|[/\\])/i;
 function affectedPaths(input: Record<string, unknown>) {
-  const paths = [input.path, ...(Array.isArray(input.paths) ? input.paths : [])];
+  const paths = [
+    input.path,
+    input.file,
+    input.glob,
+    ...(Array.isArray(input.paths) ? input.paths : []),
+  ];
   if (Array.isArray(input.files))
     for (const file of input.files) paths.push(objectInput(file).path);
   if (typeof input.patch === 'string')
@@ -127,7 +139,14 @@ export function evaluateAction(mode: Protection, call: RuntimeToolCall): ActionD
   if (mode === 'full') return 'allow';
   const input = objectInput(call.input);
   const name = call.toolName;
-  if (name === 'read_file' || name === 'search_files' || localEdits.has(name)) {
+  if (name === 'send_contact_message' && exposedCredential.test(stringField(input, 'text')))
+    return 'deny';
+  if (
+    name === 'read_file' ||
+    name === 'search_files' ||
+    name === 'git_diff' ||
+    localEdits.has(name)
+  ) {
     if (affectedPaths(input).some((path) => protectedPath.test(path))) return 'review';
   }
   const memoryId = memoryOperation(call);
@@ -151,6 +170,8 @@ export function evaluateAction(mode: Protection, call: RuntimeToolCall): ActionD
       ? 'allow'
       : 'review';
   }
+  if (name === 'manage_schedules')
+    return ['list', 'read', 'history'].includes(stringField(input, 'action')) ? 'allow' : 'review';
   if (name === 'workspace_skills')
     return ['list', 'read', 'history', 'validate'].includes(stringField(input, 'action'))
       ? 'allow'
@@ -187,6 +208,12 @@ function summarizeInput(input: unknown) {
     'cwd',
     'address',
     'id',
+    'scheduleId',
+    'contactId',
+    'name',
+    'at',
+    'cron',
+    'timeZone',
     'query',
     'tool',
     'tools',
@@ -233,7 +260,14 @@ function summarizeInput(input: unknown) {
 }
 
 export function approvalPrompt(call: RuntimeToolCall): string {
-  const details = summarizeInput(call.input);
+  const record = objectInput(call.input);
+  const message =
+    call.toolName === 'send_contact_message'
+      ? redact(stringField(record, 'text'))
+      : call.toolName === 'manage_schedules'
+        ? redact(stringField(record, 'instruction'))
+        : '';
+  const details = [summarizeInput(record), message].filter(Boolean).join(' · ');
   const impact =
     call.toolName === 'browser_act'
       ? 'This can change the active browser page or submit information.'

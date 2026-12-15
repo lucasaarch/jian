@@ -87,6 +87,7 @@ export interface LlmConversationRepository {
     agentId: string;
     conversationId?: string;
     sources?: ChatSources;
+    source?: import('../communications/runner.js').CommunicationSource;
     protection?: 'auto' | 'full';
     objective?: string;
     messages: ChatMessage[];
