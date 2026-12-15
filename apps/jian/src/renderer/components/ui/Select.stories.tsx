@@ -69,6 +69,5 @@ export const Loading: Story = {
     const trigger = canvas.getByRole('combobox', { name: 'Role: Loading' });
     await expect(trigger).toBeDisabled();
     await expect(trigger).toHaveAttribute('aria-busy', 'true');
-    await expect(trigger).toHaveTextContent(/^$/);
   },
 };

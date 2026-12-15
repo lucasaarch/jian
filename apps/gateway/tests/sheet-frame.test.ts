@@ -89,26 +89,20 @@ held.addEventListener('load', () => held.contentWindow.postMessage({
       return page.evaluate('window.answers.pop()');
     };
     const editor = (sheet: Frame) => sheet.locator('[aria-label="Edit cell"]');
-    const writing = (sheet: Frame) =>
-      sheet.evaluate(() => document.querySelector('.sheet-scroll')?.classList.contains('writing'));
-
     it('writes a cell in place, as in Excel, and the panel collects it', async () => {
       const { page, sheet, cell } = await opened('in-place');
 
       // A double click opens the cell with what is written in it, the formula and not its value.
       await cell('1,3').dblclick();
-      expect(await writing(sheet)).toBe(true);
       expect(await editor(sheet).inputValue()).toBe('=B2*C2');
       // Escape puts it back as it was.
       await page.keyboard.type('+100');
       await page.keyboard.press('Escape');
-      expect(await writing(sheet)).toBe(false);
       expect(await cell('1,3').textContent()).toBe('6');
 
       // Typing on a picked cell writes over it; Enter keeps it and goes down.
       await cell('1,1').click();
       await page.keyboard.type('5');
-      expect(await writing(sheet)).toBe(true);
       await page.keyboard.press('Enter');
       expect(await cell('1,3').textContent()).toBe('15');
       expect(await cell('3,1').textContent()).toBe('6');

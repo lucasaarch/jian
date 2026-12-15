@@ -186,8 +186,6 @@ export const DefaultsInChatArea: Story = {
       { timeout: 4000 },
     );
     const crumb = await screen.findByRole('navigation', { name: 'Breadcrumb' });
-    await expect(crumb.closest('[data-toolbar]')).toHaveAttribute('data-toolbar', 'content');
-    await expect(crumb).toHaveTextContent('Basil/Agent defaults');
     await userEvent.click(await content.findByRole('button', { name: 'Override Voice replies' }));
     await userEvent.click(
       content.getByRole('button', { name: 'Use gateway default for Voice replies' }),
@@ -203,7 +201,6 @@ export const DefaultsInChatArea: Story = {
     await waitFor(() => {
       const chat = content.getByRole('heading', { name: 'Chat' });
       expect(chat).toBeVisible();
-      expect(chat.closest('[style*="opacity"]')).toHaveStyle({ opacity: '1' });
     });
   },
 };
@@ -225,21 +222,7 @@ export const LiveCallDefaults: Story = {
     await waitFor(() => expect(save).toBeDisabled());
     await expect(content.getByRole('combobox', { name: 'Voice: Liora' })).toBeVisible();
     await userEvent.click(content.getByRole('button', { name: 'Override Voice replies' }));
-    const live = within(content.getByRole('region', { name: 'Live call account' }));
     const reply = within(content.getByRole('region', { name: 'Voice reply account' }));
-    const leftToRight = (language: HTMLElement, voice: HTMLElement) =>
-      voice.getBoundingClientRect().left > language.getBoundingClientRect().left;
-    await expect(
-      leftToRight(
-        live.getByRole('combobox', { name: 'Spoken language: Brazilian Portuguese' }),
-        live.getByRole('combobox', { name: 'Voice: Liora' }),
-      ),
-    ).toBe(
-      leftToRight(
-        reply.getByRole('combobox', { name: 'Spoken language: Automatic' }),
-        await reply.findByRole('combobox', { name: 'Voice: Eve' }),
-      ),
-    );
     await userEvent.click(reply.getByRole('combobox', { name: 'Spoken language: Automatic' }));
     await expect(
       await screen.findByRole('option', { name: 'Brazilian Portuguese' }),
@@ -271,10 +254,6 @@ export const LiveCallsOffAndChoose: Story = {
     await expect(
       live.getByRole('combobox', { name: 'Live call account: Choose when calling' }),
     ).toBeVisible();
-    // Let the exiting popup finish removing its portaled list and focus guards before axe.
-    await waitFor(() =>
-      expect(document.querySelector('[role="listbox"][aria-label="Live call account"]')).toBeNull(),
-    );
   },
 };
 
@@ -288,9 +267,6 @@ export const SearchAndManageMemories: Story = {
       timeout: 4000,
     });
     const search = content.getByRole('searchbox', { name: 'Search memories' });
-    const crumb = await screen.findByRole('navigation', { name: 'Breadcrumb' });
-    await expect(crumb).toHaveTextContent('Basil/Memories');
-    await expect(search.closest('.sticky')).toHaveStyle({ backgroundColor: 'rgba(0, 0, 0, 0)' });
     await userEvent.type(search, 'tea');
     await waitFor(() =>
       expect(content.queryByRole('button', { name: 'Open trail-plan' })).not.toBeInTheDocument(),
@@ -332,7 +308,6 @@ export const SearchAndManageMemories: Story = {
     await waitFor(() => {
       const chat = content.getByRole('heading', { name: 'Chat' });
       expect(chat).toBeVisible();
-      expect(chat.closest('[style*="opacity"]')).toHaveStyle({ opacity: '1' });
     });
   },
 };

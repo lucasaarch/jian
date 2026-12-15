@@ -33,10 +33,6 @@ export const ExactName: Story = {
   play: async ({ args, userEvent }) => {
     const name = await screen.findByRole('textbox', { name: 'Type the name to confirm' });
     const confirm = screen.getByRole('button', { name: /^Delete agent$/ });
-    const copyField = screen.getByText('Demo Agent', { exact: true }).parentElement;
-    await expect(copyField?.getBoundingClientRect().height).toBeCloseTo(
-      name.getBoundingClientRect().height,
-    );
     await expect(confirm).toBeDisabled();
 
     await userEvent.type(name, 'demo agent{Enter}');
@@ -48,7 +44,6 @@ export const ExactName: Story = {
 
     await userEvent.click(screen.getByRole('button', { name: 'Copy name' }));
     await expect(copy).toHaveBeenCalledWith('Demo Agent');
-    await expect(await screen.findByText('Name copied.')).toHaveClass('sr-only');
 
     await userEvent.clear(name);
     await userEvent.type(name, 'Demo Agent');

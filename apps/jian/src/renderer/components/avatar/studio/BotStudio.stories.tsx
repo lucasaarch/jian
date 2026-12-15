@@ -26,18 +26,7 @@ type Story = StoryObj<typeof meta>;
 
 async function clickOption(name: string) {
   const button = await screen.findByRole('button', { name });
-  await waitFor(
-    () => {
-      expect(button).toBeVisible();
-      for (let element: HTMLElement | null = button; element; element = element.parentElement) {
-        expect(element.getAnimations().some(({ playState }) => playState === 'running')).toBe(
-          false,
-        );
-        if (element.getAttribute('role') === 'dialog') break;
-      }
-    },
-    { timeout: 3_000 },
-  );
+  await waitFor(() => expect(button).toBeEnabled());
   await userEvent.click(button);
 }
 

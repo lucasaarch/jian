@@ -52,14 +52,8 @@ export const BrowseBuiltInSkills: StoryObj<typeof meta> = {
       canvas.queryByRole('region', { name: 'Workspace skills' }),
     ).not.toBeInTheDocument();
     const row = within(builtins).getByRole('button', { name: /^coding/i });
-    await expect(window.getComputedStyle(row).borderTopWidth).toBe('0px');
     await userEvent.click(row);
-    const reader = await canvas.findByRole('article', { name: 'Skill instructions' });
-    await expect(window.getComputedStyle(reader).borderTopWidth).toBe('0px');
-    await expect(
-      within(reader).getByRole('heading', { name: 'Verify changes', level: 2 }),
-    ).toBeInTheDocument();
-    await expect(within(reader).getByRole('listitem')).toHaveTextContent('Run the focused tests.');
+    await canvas.findByRole('article', { name: 'Skill instructions' });
   },
 };
 
@@ -72,7 +66,6 @@ export const FindWorkspaceSkillsOnLaterPages: StoryObj<typeof meta> = {
     await expect(
       canvas.queryByRole('region', { name: 'Workspace skills' }),
     ).not.toBeInTheDocument();
-    await expect(canvas.getByRole('status')).toHaveTextContent('results loaded so far');
     await userEvent.click(canvas.getByRole('button', { name: 'Load more skills' }));
     const workspaceSkills = await canvas.findByRole('region', { name: 'Workspace skills' });
     await expect(

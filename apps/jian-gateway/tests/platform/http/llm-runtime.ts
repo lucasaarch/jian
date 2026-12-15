@@ -6,7 +6,11 @@ import { desc, eq } from 'drizzle-orm';
 import { expect } from 'vitest';
 import { createJianContainer } from '../../../src/container.js';
 import type { LocalImportSourceReader } from '../../../src/core/imports/local-imports.js';
-import type { LlmConversationRepository } from '../../../src/core/llm/conversation-ports.js';
+import {
+  LlmConversationBusyError,
+  type LlmConversationRepository,
+  LlmRunResumeConflictError,
+} from '../../../src/core/llm/conversation-ports.js';
 import type { ProviderModelGateway } from '../../../src/core/llm/ports.js';
 import type { JianGatewayConfig } from '../../../src/platform/config/config.js';
 import type { PostgresDatabase } from '../../../src/platform/database/postgres-database.js';
@@ -653,27 +657,27 @@ export async function expectLlmRuntime(database: PostgresDatabase, config: JianG
       progress,
     };
     await first.saveProgress(write);
-    await expect(first.startTurn(replay)).rejects.toThrow(/running turn/);
-    await expect(replacement.startTurn(replay)).rejects.toThrow(/running turn/);
+    await expect(first.startTurn(replay)).rejects.toThrow(LlmConversationBusyError);
+    await expect(replacement.startTurn(replay)).rejects.toThrow(LlmConversationBusyError);
     owner = replacementId;
     await expect(
       replacement.startTurn({
         ...replay,
         request: { ...replay.request, fingerprintInput: 'changed' },
       }),
-    ).rejects.toThrow(/cannot be resumed/);
+    ).rejects.toThrow(LlmRunResumeConflictError);
     await expect(
       replacement.startTurn({
         ...replay,
         conversationId: original.conversationId,
         request: { ...replay.request, id: randomUUID() },
       }),
-    ).rejects.toThrow(/running turn/);
+    ).rejects.toThrow(LlmConversationBusyError);
     const handedOff = await replacement.startTurn(replay);
     if (!handedOff) throw new Error('Expected the handoff to succeed.');
     expect(handedOff.runId).toBe(original.runId);
     expect(handedOff.previousProgress).toEqual(progress);
-    await expect(first.saveProgress(write)).rejects.toThrow(/cannot be resumed/);
+    await expect(first.saveProgress(write)).rejects.toThrow(LlmRunResumeConflictError);
     await first.failTurn('local', original.runId, original.attemptId, 'Stale error.');
     await replacement.saveProgress({ ...write, attemptId: handedOff.attemptId });
     await replacement.failTurn(

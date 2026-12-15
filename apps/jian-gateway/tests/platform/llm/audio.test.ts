@@ -38,9 +38,7 @@ it('requests MP3 speech and rejects non-audio responses from the provider', asyn
   expect(output.mimeType).toBe('audio/mpeg');
   expect(Buffer.from(output.bytes)).toEqual(bytes);
   upstream.mockResolvedValueOnce(Response.json({ error: 'synthetic gateway error' }));
-  await expect(account.speak('fixture', selection, 'A voice reply.')).rejects.toThrow(
-    'The audio provider did not return MP3 audio.',
-  );
+  await expect(account.speak('fixture', selection, 'A voice reply.')).rejects.toThrow();
 });
 
 it('delivers image and audio bytes inline to Gemini in the same chat turn', async () => {

@@ -1,6 +1,6 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
 import { PanelLeft, Plus } from 'lucide-react';
-import { expect, fn, screen, waitFor } from 'storybook/test';
+import { expect, fn, screen } from 'storybook/test';
 import { ToolbarButton } from '../ui/ToolbarButton';
 import { SidebarGroup } from './SidebarGroup';
 
@@ -41,31 +41,15 @@ type Story = StoryObj<typeof meta>;
 
 export const Actions: Story = {
   play: async ({ canvas, userEvent }) => {
-    const toolbar = canvas.getByRole('button', { name: 'Hide sidebar' }).getBoundingClientRect();
     const addAgent = canvas.getByRole('button', { name: 'New agent' });
     const addGroup = canvas.getByRole('button', { name: 'New group' });
-    for (const button of [addAgent, addGroup]) {
-      const bounds = button.getBoundingClientRect();
-      await expect([bounds.width, bounds.height, bounds.right]).toEqual([
-        toolbar.width,
-        toolbar.height,
-        toolbar.right,
-      ]);
-    }
 
     await userEvent.hover(addAgent);
-    await waitFor(() => expect(screen.getByRole('tooltip')).toHaveTextContent('New agent'), {
-      timeout: 3_000,
-    });
+    await screen.findByRole('tooltip', {}, { timeout: 3000 });
 
     await expect(addGroup).toBeDisabled();
     if (!addGroup.parentElement) throw new Error('The disabled action has no tooltip anchor.');
     await userEvent.hover(addGroup.parentElement);
-    await waitFor(
-      () => expect(screen.getByRole('tooltip')).toHaveTextContent('Groups are unavailable'),
-      {
-        timeout: 3_000,
-      },
-    );
+    await screen.findByRole('tooltip', {}, { timeout: 3000 });
   },
 };

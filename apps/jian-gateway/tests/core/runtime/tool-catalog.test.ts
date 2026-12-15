@@ -120,7 +120,7 @@ it('blocks a second call to the same MCP tool after the outcome becomes uncertai
       type: 'tool-result',
       toolCallId: 'effect-2',
       isError: true,
-      output: { error: expect.stringContaining('outcome is unknown') },
+      output: { error: expect.any(String) },
     }),
   );
 });

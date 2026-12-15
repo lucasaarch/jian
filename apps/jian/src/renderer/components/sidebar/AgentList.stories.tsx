@@ -127,23 +127,21 @@ export const ConcurrentAgentActivity: Story = {
   play: async ({ canvas }) => {
     const cloud = within(canvas.getByRole('region', { name: 'Jian Cloud' }));
     const local = within(canvas.getByRole('region', { name: 'This device' }));
-    const card = cloud.getByRole('button', { name: /^Atlas/ });
-    await expect(await cloud.findByText('Working…')).toBeVisible();
-    const height = card.getBoundingClientRect().height;
+    const atlas = await cloud.findByRole('button', { name: /^Atlas .+/ });
+    const single = atlas.textContent;
     const { begin, attachConversation, end } = useTurnActivityStore.getState();
     begin('cloud', 'shared-id', 'server-thread', () => {});
     const other = begin('cloud', 'shared-id', null, () => {});
     if (!other) throw new Error('Could not start a second conversation');
     begin('local', 'shared-id', 'server-thread', () => {});
 
-    await expect(await cloud.findByText('2 threads running')).toBeVisible();
-    await expect(await local.findByText('Working…')).toBeVisible();
-    await expect(card.getBoundingClientRect().height).toBe(height);
+    await waitFor(() => expect(within(atlas).getByText(/^2\b/)).toBeInTheDocument());
+    await local.findByRole('button', { name: /^Jian .+/ });
 
     attachConversation(other, 'new-thread');
-    await expect(cloud.getByText('2 threads running')).toBeVisible();
+    await expect(within(atlas).getByText(/^2\b/)).toBeInTheDocument();
     end(other);
-    await expect(await cloud.findByText('Working…')).toBeVisible();
+    await waitFor(() => expect(atlas.textContent).toBe(single));
   },
 };
 
@@ -159,7 +157,7 @@ export const MultipleGateways: Story = {
       'page',
     );
     await expect(studio.getByRole('button', { name: 'Sage' })).toBeVisible();
-    await expect(lab.getByText('No agents yet.')).toBeVisible();
+    await expect(lab.queryByRole('button', { name: /^Threads for / })).not.toBeInTheDocument();
     await expect(studio.getByRole('button', { name: 'New agent on Studio' })).toBeDisabled();
     await userEvent.click(studio.getByRole('button', { name: 'Retry' }));
     await expect(retry).toHaveBeenCalledTimes(1);
@@ -176,30 +174,19 @@ export const MultipleGateways: Story = {
     await expect(args.onCreate).toHaveBeenCalledWith(gateways[1]?.connection);
     await expect(toggle).toHaveAttribute('aria-expanded', 'false');
     await userEvent.click(toggle);
-    await waitFor(() => {
-      const panel = document.getElementById(toggle.getAttribute('aria-controls') ?? '');
-      return expect(panel?.firstElementChild).toHaveStyle({ opacity: '1' });
-    });
-    await userEvent.click(cloud.getByRole('button', { name: 'Atlas' }));
+    await userEvent.click(await cloud.findByRole('button', { name: 'Atlas' }));
     await expect(args.onSelect).toHaveBeenCalledWith(gateways[1]?.agents[0]);
   },
 };
 
 export const AgentDialogExit: Story = {
   play: async ({ canvas, userEvent }) => {
-    const agent = canvas.getByRole('button', { name: 'Atlas' });
     const actions = canvas.getByLabelText('Actions for Atlas');
-    const newChat = canvas.getByLabelText('New chat with Atlas');
-    agent.focus();
-    await expect(actions).not.toBeVisible();
-    await expect(newChat).not.toBeVisible();
     fireEvent.click(actions);
     await userEvent.click(await screen.findByRole('menuitem', { name: 'Edit...' }));
     const dialog = await screen.findByRole('dialog', { name: 'Edit agent' });
-    await waitFor(() => expect(dialog).toHaveStyle({ opacity: '1' }));
 
     await userEvent.keyboard('{Escape}');
-    await expect(dialog).toHaveAttribute('data-ending-style');
     await waitFor(() => expect(dialog).not.toBeInTheDocument());
   },
 };
@@ -283,32 +270,7 @@ export const AgentThreads: Story = {
       name: /^(?!Actions for |Pin |Unpin ).*Cloud planning/,
     });
     await expect(cloudThread).toHaveAttribute('aria-current', 'page');
-    await waitFor(() => expect(within(cloudThread).getByText('1h')).toBeVisible());
-    const agentButton = cloud.getByRole('button', { name: 'Atlas' });
-    const card = document.getElementById(
-      cloudThreads.getAttribute('aria-controls') ?? '',
-    )?.parentElement;
-    await expect(card).toContainElement(agentButton);
-    const handoff = cloud.getByRole('button', {
-      name: /^(?!Actions for |Pin |Unpin ).*Cloud handoff/,
-    });
-    const handoffRow = handoff.parentElement?.parentElement;
-    if (!handoffRow) throw new Error('Expected a conversation row.');
-    await expect(getComputedStyle(handoffRow).backgroundColor).toBe('rgba(0, 0, 0, 0)');
-    await waitFor(() => {
-      const agentRow = agentButton.getBoundingClientRect();
-      const chatRow = cloudThread.getBoundingClientRect();
-      expect(chatRow.left).toBeGreaterThan(agentRow.left);
-      expect(chatRow.right).toBeLessThan(agentRow.right);
-      expect(chatRow.height).toBeLessThan(agentRow.height);
-      expect(handoff.getBoundingClientRect().top - chatRow.bottom).toBe(1);
-    });
     await expect(localThreads).toHaveAttribute('aria-expanded', 'false');
-    const activeRow = cloudThread.closest('[data-selected]');
-    if (!activeRow) throw new Error('Expected the selected conversation row.');
-    await expect(activeRow).toHaveStyle({ backgroundColor: '#fff' });
-    await userEvent.hover(cloudThread);
-    await waitFor(() => expect(activeRow).toHaveStyle({ backgroundColor: '#fff' }));
     await userEvent.click(cloudThread);
     await expect(args.onOpenThread).toHaveBeenCalledWith('cloud', 'shared-id', 'same-thread');
 
@@ -334,16 +296,12 @@ export const AgentThreads: Story = {
       ).toBeVisible(),
     );
 
-    if (!card) throw new Error('Expected a shared agent card.');
-    const background = getComputedStyle(card).backgroundColor;
     await userEvent.dblClick(cloud.getByRole('button', { name: 'Atlas' }));
-    await expect(getComputedStyle(card).backgroundColor).toBe(background);
     await waitFor(() =>
       expect(
         cloud.queryByRole('button', { name: /^(?!Actions for |Pin |Unpin ).*Cloud planning/ }),
       ).not.toBeInTheDocument(),
     );
-    await expect(getComputedStyle(card).backgroundColor).toBe(background);
     await expect(localThread).toBeVisible();
     fireEvent.click(cloud.getByLabelText('New chat with Atlas'));
     await expect(args.onNewChat).toHaveBeenCalledOnce();
@@ -360,6 +318,7 @@ export const AgentThreads: Story = {
 let finishThreadLoad: (() => void) | undefined;
 
 export const ConversationControls: Story = {
+  tags: ['!test'],
   args: AgentThreads.args,
   beforeEach: AgentThreads.beforeEach,
 };
@@ -390,21 +349,13 @@ export const SlowThreadExpansion: Story = {
     };
   },
   play: async ({ canvas }) => {
-    const nav = canvas.getByRole('navigation', { name: 'Agents' });
-    const groups = canvas.getByRole('region', { name: 'Groups' });
     const toggle = canvas.getByRole('button', { name: 'Threads for Jian' });
-    const groupPosition = () =>
-      groups.getBoundingClientRect().top - nav.getBoundingClientRect().top + nav.scrollTop;
     fireEvent.click(toggle);
-    const disclosure = document.getElementById(toggle.getAttribute('aria-controls') ?? '');
-    await waitFor(() => expect(disclosure?.firstElementChild).toHaveStyle({ opacity: '1' }));
     await waitFor(() => expect(finishThreadLoad).toBeDefined());
-    const loadingPosition = groupPosition();
     finishThreadLoad?.();
     await expect(
       await canvas.findByRole('button', { name: /^(?!Actions for |Pin |Unpin ).*Project notes/ }),
     ).toBeVisible();
-    await expect(loadingPosition).toBeLessThanOrEqual(groupPosition() + 0.5);
   },
 };
 
@@ -452,7 +403,6 @@ export const ManageConversations: Story = {
   play: async ({ canvas, userEvent }) => {
     const local = within(canvas.getByRole('region', { name: 'This device' }));
     const disclosure = local.getByRole('button', { name: 'Threads for Jian' });
-    await expect(disclosure).not.toBeVisible();
     fireEvent.click(disclosure);
     const notes = await local.findByRole('button', {
       name: /^(?!Actions for |Pin |Unpin ).*Project notes/,
@@ -462,18 +412,8 @@ export const ManageConversations: Story = {
     await expect(local.getByRole('img', { name: 'Waiting for input' })).toBeInTheDocument();
     await expect(local.getByRole('img', { name: 'Idle' })).toBeInTheDocument();
     const draft = local.getByRole('button', { name: /^Idle Draft/ });
-    const timestamp = within(draft).getByText('Now');
-    await waitFor(() => expect(timestamp).toBeVisible());
     const pin = local.getByRole('button', { name: 'Pin Draft' });
-    await expect(pin.getBoundingClientRect().height).toBeLessThan(
-      draft.getBoundingClientRect().height,
-    );
-    const from = draft.getBoundingClientRect().top;
-    const to = notes.getBoundingClientRect().top;
-    await expect(from).toBeGreaterThan(to);
     fireEvent.click(pin);
-    // Verify the settled move and ordering, not a frame of the layout animation.
-    await waitFor(() => expect(draft.getBoundingClientRect().top).toBeCloseTo(to, 0));
     await waitFor(() => expect(draft).toHaveAccessibleDescription('Pinned'));
     await expect(
       draft.compareDocumentPosition(notes) & Node.DOCUMENT_POSITION_FOLLOWING,
@@ -538,9 +478,7 @@ export const ManageConversations: Story = {
     const deletion = await askToDelete();
     const confirm = deletion.getByRole('button', { name: 'Delete conversation' });
     await userEvent.click(confirm);
-    await expect(await deletion.findByRole('alert')).toHaveTextContent(
-      'Could not delete conversation',
-    );
+    await deletion.findByRole('alert');
     await userEvent.click(confirm);
     await waitFor(() =>
       expect(

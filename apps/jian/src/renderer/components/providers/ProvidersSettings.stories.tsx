@@ -73,7 +73,9 @@ export const ProvidersByGateway: StoryObj<typeof meta> = {
     await expect(images.getByRole('article', { name: 'Replicate' })).toBeVisible();
     await expect(ai.queryByRole('article', { name: 'Replicate' })).not.toBeInTheDocument();
     const tavily = within(search.getByRole('article', { name: 'Tavily' }));
-    await expect(await tavily.findByText('Configured')).toBeVisible();
+    await expect(
+      await tavily.findByRole('button', { name: 'Actions for Tavily' }),
+    ).toBeInTheDocument();
 
     await userEvent.click(canvas.getByRole('combobox', { name: 'Gateway: This device' }));
     await userEvent.click(await screen.findByRole('option', { name: 'Studio' }));
@@ -83,11 +85,11 @@ export const ProvidersByGateway: StoryObj<typeof meta> = {
     const openai = within(studioAi.getByRole('article', { name: 'OpenAI / Codex' }));
     const studioSearch = within(studioTools.getByRole('region', { name: 'Search' }));
     const brave = within(studioSearch.getByRole('article', { name: 'Brave Search' }));
-    await expect(await brave.findByText('Configured')).toBeVisible();
-    await expect(await openai.findByText('API key · Active')).toBeVisible();
+    await expect(
+      await brave.findByRole('button', { name: 'Actions for Brave Search' }),
+    ).toBeInTheDocument();
 
-    const actions = openai.getByRole('button', { name: 'Actions for OpenAI account' });
-    await expect(actions).not.toBeVisible();
+    const actions = await openai.findByRole('button', { name: 'Actions for OpenAI account' });
     fireEvent.click(actions);
     await userEvent.click(await screen.findByRole('menuitem', { name: 'Rename…' }));
     const renamePopup = await screen.findByRole('dialog', { name: 'Rename account' });
@@ -115,6 +117,8 @@ export const ProvidersByGateway: StoryObj<typeof meta> = {
     await userEvent.click(disconnect.getByRole('button', { name: 'Disconnect' }));
     await waitFor(() => expect(openai.queryByText('Work account')).not.toBeInTheDocument());
     await waitFor(() => expect(disconnectPopup).not.toBeInTheDocument());
-    await expect(brave.getByText('Configured')).toBeVisible();
+    await expect(
+      brave.getByRole('button', { name: 'Actions for Brave Search' }),
+    ).toBeInTheDocument();
   },
 };

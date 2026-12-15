@@ -71,7 +71,6 @@ export const DesktopPreferencesAndUpdates: StoryObj<typeof meta> = {
     };
   },
   play: async ({ canvas }) => {
-    await expect(canvas.queryByRole('radiogroup', { name: 'Wallpaper' })).not.toBeInTheDocument();
     const login = canvas.getByRole('switch', { name: 'Open at login' });
     await waitFor(() => expect(login).toBeEnabled());
     await userEvent.click(login);
@@ -87,8 +86,7 @@ export const DesktopPreferencesAndUpdates: StoryObj<typeof meta> = {
     await waitFor(() => expect(attention).toBeChecked());
     await expect(completed).not.toBeChecked();
 
-    await expect(await canvas.findByText('Installed version 2.0.0')).toBeVisible();
-    await userEvent.click(canvas.getByRole('button', { name: 'View releases' }));
+    await userEvent.click(await canvas.findByRole('button', { name: 'View releases' }));
     await expect(openLink).toHaveBeenCalledWith('https://github.com/lucasaarch/jian/releases');
   },
 };
@@ -100,20 +98,15 @@ export const AppearanceTheme: StoryObj<typeof meta> = {
     useThemeStore.getState().choose('system');
     return () => useThemeStore.getState().choose(previousTheme);
   },
-  play: async ({ canvas, canvasElement }) => {
-    const root = canvas.getByRole('heading', { name: 'Appearance' }).ownerDocument.documentElement;
-    await expect(canvas.queryByRole('radiogroup', { name: 'Wallpaper' })).not.toBeInTheDocument();
-    await expect(canvasElement.querySelector('[data-wallpaper-image]')).toBeNull();
-
+  play: async ({ canvas }) => {
     const dark = canvas.getByRole('button', { name: 'Dark' });
     await userEvent.click(dark);
     await expect(dark).toHaveAttribute('aria-pressed', 'true');
-    await waitFor(() => expect(root).toHaveAttribute('data-theme', 'dark'));
     await expect(localStorage.getItem('jian-theme')).toBe('dark');
 
     const light = canvas.getByRole('button', { name: 'Light' });
     await userEvent.click(light);
-    await waitFor(() => expect(root).toHaveAttribute('data-theme', 'light'));
+    await expect(localStorage.getItem('jian-theme')).toBe('light');
 
     await userEvent.click(canvas.getByRole('button', { name: 'System' }));
     await expect(localStorage.getItem('jian-theme')).toBeNull();

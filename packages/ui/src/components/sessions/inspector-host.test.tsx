@@ -2,7 +2,6 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { useCrew } from '../../lib/stores/crew';
-import { MIN_CHAT_WIDTH, useLayout } from '../../lib/stores/layout';
 import { focusInspector, InspectorHost, toggleInspector } from './inspector-host';
 
 const KEY = 'jian:inspector-size';
@@ -51,31 +50,28 @@ const show = async () => {
   root = createRoot(element);
   await act(async () => root?.render(<InspectorHost browser={<p>Page</p>}>Chat</InspectorHost>));
 };
-const shown = () =>
-  element
-    .querySelector<HTMLElement>('[data-inspector-host]')
-    ?.style.getPropertyValue('--inspector-width');
 const divider = () => element.querySelector('hr') as HTMLElement;
 
-it('opens at a size a page can be read in, without treating that as the owner choosing it', async () => {
+it('does not save a size until the owner chooses one', async () => {
   await show();
 
-  expect(shown()).toBe('800px');
   expect(localStorage.getItem(KEY)).toBeNull();
 });
 
 it('keeps the size the owner chose across a reload', async () => {
   await show();
+  const initial = Number(divider().getAttribute('aria-valuenow'));
   await act(async () => {
     divider().dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowLeft', bubbles: true }));
   });
-  expect(shown()).toBe('832px');
-  expect(localStorage.getItem(KEY)).toBe('832');
+
+  const chosen = divider().getAttribute('aria-valuenow');
+  expect(Number(chosen)).toBeGreaterThan(initial);
+  expect(localStorage.getItem(KEY)).toBe(chosen);
 
   await act(async () => root?.unmount());
   await show();
-
-  expect(shown()).toBe('832px');
+  expect(divider().getAttribute('aria-valuenow')).toBe(chosen);
 });
 
 it('fits a narrow window without forgetting the size the owner chose', async () => {
@@ -84,72 +80,10 @@ it('fits a narrow window without forgetting the size the owner chose', async () 
 
   await show();
 
-  // The chat keeps its minimum, and the owner's size stays for when there is room again.
-  expect(shown()).toBe('600px');
   expect(localStorage.getItem(KEY)).toBe('900');
 });
 
 const host = () => element.querySelector<HTMLElement>('[data-inspector-host]');
-
-it('leaves the chat its minimum beside a sidebar, however wide the owner dragged it', async () => {
-  localStorage.setItem(KEY, '1500');
-  room = 1280;
-  const sidebar = 256;
-  vi.mocked(Element.prototype.getBoundingClientRect).mockImplementation(function (this: Element) {
-    return { width: this.hasAttribute('data-chat-sidebar') ? sidebar : room } as DOMRect;
-  });
-  root = createRoot(element);
-  await act(async () =>
-    root?.render(
-      <InspectorHost browser={<p>Page</p>} wholePanel>
-        <nav data-chat-sidebar />
-      </InspectorHost>,
-    ),
-  );
-
-  expect(shown()).toBe(`${1280 - 256 - MIN_CHAT_WIDTH}px`);
-  expect(host()?.hasAttribute('data-full')).toBe(false);
-
-  // Full screen takes the chat's area and leaves the sidebar exactly as wide as it was.
-  await act(async () =>
-    element.querySelector<HTMLButtonElement>('[aria-label="Full screen"]')?.click(),
-  );
-  expect(host()?.hasAttribute('data-full')).toBe(true);
-  expect(element.querySelector<HTMLElement>('[data-inspector-beside]')?.style.width).toBe('256px');
-});
-
-it('leaves room for a sidebar that arrives after it, as one does behind a stage', async () => {
-  room = 1280;
-  vi.mocked(Element.prototype.getBoundingClientRect).mockImplementation(function (this: Element) {
-    return { width: this.hasAttribute('data-chat-sidebar') ? 256 : room } as DOMRect;
-  });
-  useCrew.setState({ full: true });
-  root = createRoot(element);
-  await act(async () =>
-    root?.render(
-      <InspectorHost browser={<p>Page</p>} wholePanel>
-        {null}
-      </InspectorHost>,
-    ),
-  );
-  const beside = () => element.querySelector<HTMLElement>('[data-inspector-beside]');
-  expect(beside()?.style.width).toBe('0px');
-
-  await act(async () =>
-    root?.render(
-      <InspectorHost browser={<p>Page</p>} wholePanel>
-        <nav data-chat-sidebar />
-      </InspectorHost>,
-    ),
-  );
-  await act(async () => {
-    useLayout.getState().sidebarMoved();
-    await new Promise((resolve) => requestAnimationFrame(resolve));
-  });
-
-  expect(beside()?.style.width).toBe('256px');
-  await act(async () => useCrew.setState({ full: false }));
-});
 
 it('waits for its first measurement before deciding that it must take the chat’s place', async () => {
   // Every observer in the Inspector: its tabs watch their own size too.

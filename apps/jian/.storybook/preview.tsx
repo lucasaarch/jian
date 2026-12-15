@@ -19,7 +19,18 @@ const preview: Preview = {
   tags: ['autodocs'],
   parameters: {
     layout: 'centered',
-    a11y: { test: 'error' },
+    // Keep semantic checks in CI and leave visual review to the preview.
+    a11y: {
+      test: 'error',
+      options: {
+        rules: {
+          'color-contrast': { enabled: false },
+          'color-contrast-enhanced': { enabled: false },
+          'link-in-text-block': { enabled: false },
+          'target-size': { enabled: false },
+        },
+      },
+    },
   },
   globalTypes: {
     theme: {

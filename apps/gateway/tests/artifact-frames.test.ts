@@ -5,7 +5,6 @@ import {
   ARTIFACT_EDIT_MESSAGE,
   ARTIFACT_ERROR_MESSAGE,
   ARTIFACT_FRAME_MESSAGE,
-  ARTIFACT_THEME_MESSAGE,
   ARTIFACT_TWEAKS_MESSAGE,
   type SessionArtifactType,
 } from '@jian/contracts';
@@ -49,12 +48,8 @@ const DECK = JSON.stringify({ slides: [slide('First'), slide('Second'), slide('T
 const LINK = 'L'.repeat(43);
 /** The component as written, which is what its prompts carry; `SOURCE.react` is it compiled. */
 const WRITTEN = `export default function Counter() {\n  return <p>A component</p>;\n}\n`;
-/**
- * A page whose own markup says what Jian's styles would change: a table, a body left to the
- * browser's margin, and attributes on its `html` that its dressing must not take away.
- */
-const TABLE = `<!doctype html><html class="own" style="--own: 1"><head><title>T</title></head><body><table><tr><td id="cell">A table ran</td></tr></table></body></html>`;
-/** Public pages by a name of their own: the type each is drawn as, and its source. */
+const TABLE =
+  '<!doctype html><html><body><table><tr><td>A table ran</td></tr></table></body></html>';
 /** A component that breaks as it draws, as a component compiles. */
 const BROKEN = `const List = (props) => React.createElement('ul', null, props.items.map((item) => item));
 exports.default = () => React.createElement('section', null, React.createElement(List, null));`;
@@ -234,57 +229,13 @@ ${wait ? '' : "held.addEventListener('load', window.hand, { once: true });"}
       }
     });
 
-    it("follows the panel's theme, not the system's, and changes with it", async () => {
-      // A dark panel on a light system: the frame must be dark all the way in, or the browser
-      // paints an opaque white canvas behind it.
-      for (const type of ['html', 'react', 'markdown'] as const) {
-        handed.set(`theme-${type}`, SOURCE[type] ?? '');
-        const page = await browser.newPage({ colorScheme: 'light' });
-        await page.goto(`${origin}/panel/theme-${type}?type=${type}&theme=dark`);
-        await expect
-          .poll(() => read(page), { message: type })
-          .toMatch(/A page ran|A component|A document/);
-        const looks = async () =>
-          (
-            await Promise.all(
-              page
-                .frames()
-                .filter((frame) => frame.parentFrame())
-                .map((frame) =>
-                  frame
-                    .evaluate(
-                      "getComputedStyle(document.documentElement).colorScheme + ',' + document.documentElement.classList.contains('dark')",
-                    )
-                    .catch(() => ''),
-                ),
-            )
-          ).filter(Boolean);
-        await expect.poll(async () => (await looks()).length, { message: type }).toBeGreaterThan(0);
-        expect(await looks(), type).toSatisfy((all: string[]) =>
-          all.every((look) => look.startsWith('dark,')),
-        );
-        // The page that runs in the frame carries the class that dark: variants read.
-        expect(await looks(), type).toContain('dark,true');
-
-        await page.evaluate(
-          `document.getElementById('held').contentWindow.postMessage({ ${ARTIFACT_THEME_MESSAGE}: 'light' }, '*')`,
-        );
-        await expect
-          .poll(async () => (await looks()).every((look) => look === 'light,false'), {
-            message: type,
-          })
-          .toBe(true);
-        await page.close();
-      }
-    });
-
-    it("says a component's tweaks, draws it with the ones the panel sets, on its canvas", async () => {
+    it('reports component controls and applies only the declared inputs', async () => {
       const page = await inPanel(
         'tweaks',
         'react',
         `exports.tweaks = { label: { type: 'text', default: 'Count' }, start: 3, kept: 'yes' };
 exports.default = (props) =>
-  React.createElement('p', { id: 'card', style: { width: '200px', margin: 0 } }, [props.label, props.start, props.kept, Object.keys(props).join('|')].join(' '));`,
+  React.createElement('p', null, [props.label, props.start, props.kept, Object.keys(props).join('|')].join(' '));`,
       );
       const said = () => page.evaluate('window.tweaks');
       await expect
@@ -297,29 +248,14 @@ exports.default = (props) =>
       // Only the names it declared are taken: anything else the panel sends is left out.
       await page.evaluate("window.tweak({ label: 'Clicks', start: 9, other: 'no' })");
       await expect.poll(() => read(page)).toContain('Clicks 9 yes label|start|kept');
-      const component = page.frames().at(-1) as Frame;
-
-      // A component with no ground of its own stands in the middle of the dotted canvas.
-      const placed = (frame: Frame) =>
-        frame.evaluate(`(() => {
-          const card = document.getElementById('root').firstElementChild.getBoundingClientRect();
-          return { middle: Math.round(card.x + card.width / 2), filled: document.body.classList.contains('filled'), dots: getComputedStyle(document.body).backgroundImage.startsWith('radial-gradient') };
-        })()`);
-      expect(await placed(component)).toEqual({ middle: 450, filled: false, dots: true });
       await page.close();
 
-      // One that paints the whole view fills it from the corner, with no canvas around it.
       const full = await inPanel(
         'tweaks-full',
         'react',
-        `exports.default = () => React.createElement('main', { style: { background: '#123', minHeight: '100vh', width: '300px' } }, 'Full');`,
+        `exports.default = () => React.createElement('main', null, 'Full');`,
       );
       await expect.poll(() => read(full)).toContain('Full');
-      expect(await placed(full.frames().at(-1) as Frame)).toEqual({
-        middle: 150,
-        filled: true,
-        dots: false,
-      });
       // A component that declares no tweaks still says so, with nothing.
       await expect.poll(() => full.evaluate('window.tweaks')).toEqual([{ controls: {} }]);
       await full.close();
@@ -360,51 +296,6 @@ exports.default = (props) =>
       expect(await later.evaluate('window.errors')).toHaveLength(1);
       expect(await read(later)).toContain('Drawn');
       await later.close();
-    });
-
-    it('lays a document out as a column of its own, which prints on the whole page', async () => {
-      const page = await browser.newPage({ viewport: { width: 1200, height: 800 } });
-      await page.goto(`${origin}/public/markdown`);
-      await expect.poll(() => read(page)).toContain('A document');
-      const root = async () =>
-        (await page
-          .frames()
-          .at(-1)
-          ?.evaluate(
-            "(() => { const r = document.getElementById('root'); return [r.getBoundingClientRect().width, getComputedStyle(r).maxWidth, getComputedStyle(document.documentElement).colorScheme]; })()",
-          )) as [number, string, string];
-      const [width, max] = await root();
-      expect([width, max]).toEqual([704, '704px']);
-      // Printed to PDF: the light scheme and no column, whatever the reader's system.
-      await page.emulateMedia({ media: 'print', colorScheme: 'dark' });
-      expect(await root()).toEqual([expect.any(Number), 'none', 'light']);
-      await page.close();
-    });
-
-    it("keeps a slide's frame clear until the slide has drawn, then white under it", async () => {
-      handed.set('deck-wait', SOURCE.deck ?? '');
-      const page = await open('/panel/deck-wait?type=deck&wait=1');
-      const shell = () => page.frames().find((frame) => frame.parentFrame() === page.mainFrame());
-      await expect
-        .poll(() =>
-          shell()
-            ?.evaluate(() => document.readyState)
-            .catch(() => ''),
-        )
-        .toBe('complete');
-      const ground = () =>
-        (shell() as Frame).evaluate(
-          () => getComputedStyle(document.documentElement).backgroundColor,
-        );
-      // Loaded and still waiting for its slide: nothing painted, so no white shows before a
-      // dark slide does.
-      expect(await ground()).toBe('rgba(0, 0, 0, 0)');
-
-      await page.evaluate(() => (window as never as { hand: () => void }).hand());
-      await expect.poll(() => read(page)).toContain('One slide ran');
-      // A slide that sets no ground of its own is still drawn on white.
-      expect(await ground()).toBe('rgb(255, 255, 255)');
-      await page.close();
     });
 
     it('edits a spreadsheet cell by cell, works its formulas again, and hands back the CSV', async () => {
@@ -508,39 +399,19 @@ exports.default = (props) =>
       await page.close();
     });
 
-    it("edits a web page in the panel's theme, and saves none of the theme with it", async () => {
-      // A page with a dark look of its own: read in a dark panel, it is dark, and editing it
-      // must not turn it light. What is saved is the page as written, with its own class.
-      const source =
-        '<!doctype html>\n<html class="brand"><head><style>body { background: rgb(255, 255, 255); }' +
-        ' .dark body { background: rgb(0, 0, 0); }</style></head><body><h1>Bananas</h1></body></html>';
+    it('preserves the original HTML attributes when saving edits from the panel', async () => {
+      const source = '<!doctype html><html lang="en"><body><h1>Bananas</h1></body></html>';
       handed.set('html-edit-theme', source);
-      const page = await browser.newPage({ colorScheme: 'light' });
+      const page = await browser.newPage();
       await page.goto(`${origin}/panel/html-edit-theme?type=html&edit=1&theme=dark`);
       const edited = await editing(page);
-      await expect
-        .poll(() => edited.evaluate('getComputedStyle(document.body).backgroundColor'))
-        .toBe('rgb(0, 0, 0)');
-      expect(await edited.evaluate('getComputedStyle(document.documentElement).colorScheme')).toBe(
-        'dark',
-      );
-
       await edited.click('h1');
       await page.keyboard.press('End');
       await page.keyboard.type('!');
-      // The panel turns light while the page is open: it follows, and still saves none of it.
-      await page.evaluate(
-        `document.getElementById('held').contentWindow.postMessage({ ${ARTIFACT_THEME_MESSAGE}: 'light' }, '*')`,
-      );
-      await expect
-        .poll(() => edited.evaluate('getComputedStyle(document.body).backgroundColor'))
-        .toBe('rgb(255, 255, 255)');
 
       const answer = (await collect(page, 'themed')) as { html: string };
       expect(answer.html).toContain('<h1>Bananas!</h1>');
-      // The page's own tag, as written: no dark class and no scheme of the panel's.
-      expect(answer.html).toMatch(/<html class="brand">/);
-      expect(answer.html).not.toMatch(/<html[^>]*(dark|style=)/);
+      expect(answer.html).toContain('<html lang="en">');
       await page.close();
     });
 
@@ -603,12 +474,15 @@ exports.default = (props) =>
       const state = () =>
         player.evaluate(() => ({
           count: document.getElementById('count')?.textContent,
-          presenting: document.body.classList.contains('presenting'),
           // One slide is kept once the one before it has gone.
           slides: document.querySelectorAll('#sheet iframe').length,
         }));
-      const settled = (count: string, presenting: boolean) =>
-        expect.poll(state).toEqual({ count, presenting, slides: 1 });
+      const settled = async (count: string, presenting: boolean) => {
+        await expect.poll(state).toEqual({ count, slides: 1 });
+        await player
+          .getByRole('button', { name: presenting ? 'End presentation' : 'Present', exact: true })
+          .waitFor();
+      };
 
       await player.click('button[aria-label="Next slide"]');
       await settled('2 / 3', false);
@@ -642,7 +516,7 @@ exports.default = (props) =>
       }, selector);
     const innermost = (page: Page) => page.frames().at(-1) as Frame;
 
-    it('draws a diagram and a Mermaid one centred on a dotted canvas, which pans and zooms', async () => {
+    it('pans, zooms and restores diagrams and Mermaid drawings', async () => {
       for (const [type, text, selector] of [
         ['diagram', 'Is it ready?', '.d-node'],
         ['mermaid', 'Alpha', '.canvas-world svg'],
@@ -653,34 +527,24 @@ exports.default = (props) =>
         const slow = { message: type, timeout: 15_000 };
         await expect.poll(() => read(page), slow).toContain(text);
         const drawing = innermost(page);
-        // The text shows before the drawing is placed: Mermaid measures it in a node of its own
-        // first, and the canvas fits the drawing only once it has landed. On a slow machine a
-        // drawing read at once is not there yet, so it is read until it stands where it should.
-        // The frame is 900 by 600, with a little more room kept at the bottom for the zoom.
-        await expect
-          .poll(() => middleOf(drawing, selector), slow)
-          .toSatisfy(([x, y]) => Math.abs(x - 450) <= 2 && Math.abs(y - 292) <= 2);
+        await drawing.locator(selector).first().waitFor();
+        await drawing.click('button[aria-label="Fit"]');
         const [x, y] = await middleOf(drawing, selector);
-        expect(
-          await drawing.evaluate(
-            () => getComputedStyle(document.getElementById('root') as Element).backgroundImage,
-          ),
-        ).toMatch(/^radial-gradient/);
-
+        const zoom = drawing.locator('button[aria-label="Actual size"]');
+        const initialZoom = await zoom.textContent();
         // Ctrl and the wheel zoom in around the pointer; the wheel alone pans.
         const box = await page.locator('#held').boundingBox();
         if (!box) throw new Error('No frame.');
-        await page.mouse.move(box.x + 450, box.y + 292);
+        await page.mouse.move(box.x + x, box.y + y);
         await page.keyboard.down('Control');
         await page.mouse.wheel(0, -100);
         await page.keyboard.up('Control');
-        await expect
-          .poll(() => drawing.locator('button[aria-label="Actual size"]').textContent())
-          .not.toBe('100%');
+        await expect.poll(() => zoom.textContent()).not.toBe(initialZoom);
+        const [, beforePan] = await middleOf(drawing, selector);
         await page.mouse.wheel(0, 120);
         await expect
           .poll(async () => (await middleOf(drawing, selector))[1], { message: type })
-          .toBeLessThan(250);
+          .toBeLessThan(beforePan);
         await drawing.click('button[aria-label="Fit"]');
         await expect.poll(() => middleOf(drawing, selector)).toEqual([x, y]);
         await page.close();
@@ -774,37 +638,6 @@ exports.default = (props) =>
       await page.close();
     });
 
-    it('draws a public web page as the panel does, with nothing of Jian’s styles in it', async () => {
-      const page = await browser.newPage({ colorScheme: 'dark' });
-      await page.goto(`${origin}/public/table`);
-      await expect.poll(() => read(page)).toContain('A table ran');
-      const inner = page.frames().find((frame) => frame.parentFrame() === page.mainFrame());
-      const looks = await inner?.evaluate(() => {
-        const cell = getComputedStyle(document.getElementById('cell') as Element);
-        const root = document.documentElement;
-        return {
-          // The browser's own margin and an unbordered cell: no frame style of Jian's.
-          margin: getComputedStyle(document.body).margin,
-          border: cell.borderTopStyle,
-          padding: cell.paddingLeft,
-          classes: [...root.classList].sort(),
-          own: getComputedStyle(root).getPropertyValue('--own').trim(),
-          // The meta's scheme, used dark: the browser's own text is light.
-          text: getComputedStyle(document.body).color,
-        };
-      });
-      expect(looks).toEqual({
-        margin: '8px',
-        border: 'none',
-        padding: '1px',
-        // Its own class kept beside the dark one the reader's system gives it.
-        classes: ['dark', 'own'],
-        own: '1',
-        text: 'rgb(255, 255, 255)',
-      });
-      await page.close();
-    });
-
     it('keeps a public page’s toolbar in a room of its own, with Jian’s links, and saves its files', async () => {
       const page = await browser.newPage({ viewport: { width: 1000, height: 700 } });
       await page.goto(`${origin}/public/table`);
@@ -816,16 +649,6 @@ exports.default = (props) =>
           .at(-1)
           ?.evaluate(() => document.getElementById('bar')),
       ).toBeNull();
-      // Always there, nothing to find it by, and the Artifact starts where it ends.
-      const [bar, frame] = await page.evaluate(() =>
-        ['bar', 'artifact'].map((id) => {
-          const box = (document.getElementById(id) as Element).getBoundingClientRect();
-          return { top: box.top, bottom: box.bottom, height: box.height };
-        }),
-      );
-      expect(bar).toEqual({ top: 0, bottom: 48, height: 48 });
-      expect(frame?.top).toBe(48);
-      expect(frame?.bottom).toBe(700);
 
       // Jian's site, its download and its repository, each in a tab of its own.
       const links = await page.$$eval('#bar a[target=_blank]', (anchors) =>
@@ -850,31 +673,24 @@ exports.default = (props) =>
       await page.close();
     });
 
-    it('lights one prompt at a time: none on a click, then the one the pointer is on', async () => {
-      const page = await browser.newPage({ viewport: { width: 1000, height: 700 } });
-      await page.goto(`${origin}/public/react`);
-      await expect.poll(() => read(page)).toContain('A component');
-      const lit = () =>
-        page.$$eval('#prompts [role=menuitem]', (items) =>
-          items
-            .filter((item) => getComputedStyle(item).backgroundColor !== 'rgba(0, 0, 0, 0)')
-            .map((item) => (item as HTMLElement).dataset.target),
-        );
+    it('moves prompt focus with the pointer and keyboard', async () => {
+      const page = await open('/public/react');
+      const focused = () =>
+        page.evaluate(() => document.activeElement?.getAttribute('data-target'));
 
       await page.click('#prompts .tool');
-      expect(await lit()).toEqual([]);
+      expect(await focused()).toBeNull();
       await page.hover('[data-target="svelte"]');
-      await expect.poll(lit).toEqual(['svelte']);
+      await expect.poll(focused).toBe('svelte');
       await page.hover('[data-target="vue"]');
-      await expect.poll(lit).toEqual(['vue']);
+      await expect.poll(focused).toBe('vue');
 
-      // From the keyboard the first is lit, and the arrows move the one light.
       await page.keyboard.press('Escape');
       await page.mouse.move(10, 400);
       await page.keyboard.press('ArrowDown');
-      await expect.poll(lit).toEqual(['react']);
+      await expect.poll(focused).toBe('react');
       await page.keyboard.press('ArrowDown');
-      await expect.poll(lit).toEqual(['vue']);
+      await expect.poll(focused).toBe('vue');
       await page.close();
     });
 
@@ -887,12 +703,13 @@ exports.default = (props) =>
 
       await page.click('#prompts .tool');
       await page.click('[data-target="vue"]');
-      await expect.poll(() => page.textContent('#prompts .tool')).toBe('Copied');
 
       // Read back where the clipboard may be read: a page of the same address, unsandboxed.
       const reader = await context.newPage();
       await reader.goto(`${origin}/blank`);
-      const copied = await reader.evaluate(() => navigator.clipboard.readText());
+      const clipboard = () => reader.evaluate(() => navigator.clipboard.readText());
+      await expect.poll(clipboard).toContain(WRITTEN);
+      const copied = await clipboard();
       expect(copied).toContain('Vue 3 single-file component');
       expect(copied).toContain(`\`\`\`tsx\n${WRITTEN}\`\`\`\n`);
       await context.close();

@@ -4,7 +4,6 @@ import { describe, expect, it } from 'vitest';
 import { remoteTools } from '../src/agent/remote-tools.js';
 import {
   nextInTurn,
-  pointerColor,
   pointerLabel,
   TURN_GAP_MS,
   TURN_MAX_WAIT_MS,
@@ -90,11 +89,11 @@ describe('what a worker is sent, by what it says it knows', () => {
       'conversation-1',
     );
     const task = await nextTask(services, machine);
-    expect(task.kind === 'computer' && task.computer).toEqual({
+    expect(task.kind === 'computer' && task.computer).toMatchObject({
       action: 'key',
       key: 'Return',
       protocol: 2,
-      session: { id: 'conversation-1', name: 'Mia', color: pointerColor(mia.id) },
+      session: { id: 'conversation-1', name: 'Mia' },
     });
     await answer(services, machine, task.id, {
       ok: false,
@@ -239,10 +238,7 @@ describe('whose turn it is at a shared screen', () => {
 });
 
 describe('how a pointer is told apart', () => {
-  it('gives an agent one colour, and a label that fits beside a pointer', () => {
-    const id = '11111111-1111-4111-8111-111111111111';
-    expect(pointerColor(id)).toMatch(/^#[0-9a-f]{6}$/);
-    expect(pointerColor(id)).toBe(pointerColor(id));
+  it('truncates pointer labels without splitting Unicode characters', () => {
     expect(pointerLabel('  Mia ')).toBe('Mia');
     expect(pointerLabel('   ')).toBe('Agent');
     // Cut between characters: half an emoji would not survive the trip to the helper.

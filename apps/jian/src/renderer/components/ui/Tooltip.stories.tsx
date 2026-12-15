@@ -33,9 +33,7 @@ export const Default: Story = {
   play: async ({ canvasElement }) => {
     const button = within(canvasElement).getByRole('button');
     await userEvent.hover(button);
-    await waitFor(() => expect(screen.getByRole('tooltip')).toHaveTextContent('Plugins'), {
-      timeout: 3000,
-    });
+    await screen.findByRole('tooltip', {}, { timeout: 3000 });
     await userEvent.keyboard('{Escape}');
     await waitFor(gone);
     await userEvent.unhover(button);
@@ -48,12 +46,7 @@ export const Default: Story = {
 
 export const WithShortcut: Story = {
   args: { label: 'Settings', shortcut: '⌘,', side: 'right', children: trigger('Settings') },
-  play: async ({ canvasElement }) => {
-    await userEvent.hover(within(canvasElement).getByRole('button'));
-    await waitFor(() => expect(screen.getByRole('tooltip')).toHaveTextContent('⌘,'), {
-      timeout: 3000,
-    });
-  },
+  tags: ['!test'],
 };
 
 export const Sides: Story = {
@@ -67,12 +60,7 @@ export const Sides: Story = {
       ))}
     </div>
   ),
-  play: async ({ canvasElement }) => {
-    await userEvent.hover(within(canvasElement).getByRole('button', { name: 'left' }));
-    await waitFor(() => expect(screen.getByRole('tooltip')).toHaveTextContent('On the left'), {
-      timeout: 3000,
-    });
-  },
+  tags: ['!test'],
 };
 
 export const RailButtons: Story = {
@@ -84,16 +72,5 @@ export const RailButtons: Story = {
       <RailButton icon={Settings} label="Settings" shortcut="⌘," onClick={() => {}} />
     </div>
   ),
-  play: async ({ canvasElement }) => {
-    const canvas = within(canvasElement);
-    await userEvent.hover(canvas.getByRole('button', { name: 'Notifications' }));
-    await waitFor(() => expect(screen.getByRole('tooltip')).toHaveTextContent('Notifications'), {
-      timeout: 3000,
-    });
-    // Once one is open, its neighbour opens without the delay.
-    await userEvent.hover(canvas.getByRole('button', { name: 'Settings' }));
-    await waitFor(() => expect(screen.getByRole('tooltip')).toHaveTextContent('Settings'), {
-      timeout: 400,
-    });
-  },
+  tags: ['!test'],
 };

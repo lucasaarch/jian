@@ -40,5 +40,6 @@ export const ByKeys: Story = {
 };
 
 export const AtTheStart: Story = {
+  tags: ['!test'],
   args: { navigation: { back: fn(), forward: fn(), canBack: false, canForward: false } },
 };

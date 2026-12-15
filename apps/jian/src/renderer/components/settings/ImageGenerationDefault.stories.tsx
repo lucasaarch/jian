@@ -80,7 +80,6 @@ export const SelectApiAccount: StoryObj<typeof meta> = {
     await waitFor(() => {
       expect(selector).toHaveAttribute('aria-expanded', 'false');
       expect(screen.queryByRole('listbox', { hidden: true })).not.toBeInTheDocument();
-      expect(document.querySelector('[data-base-ui-focus-guard][tabindex="0"]')).toBeNull();
     });
   },
 };

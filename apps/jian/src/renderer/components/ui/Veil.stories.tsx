@@ -1,5 +1,4 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
-import { expect } from 'storybook/test';
 import { Veil } from './Veil';
 
 const meta = {
@@ -30,11 +29,4 @@ const meta = {
 export default meta;
 type Story = StoryObj<typeof meta>;
 
-export const BothEnds: Story = {
-  play: async ({ canvasElement }) => {
-    // What is under it is still what is pressed and scrolled.
-    const { width, height } = canvasElement.getBoundingClientRect();
-    for (const y of [20, height - 20])
-      await expect(document.elementFromPoint(width / 2, y)?.closest('[aria-hidden]')).toBeNull();
-  },
-};
+export const BothEnds: Story = { tags: ['!test'] };

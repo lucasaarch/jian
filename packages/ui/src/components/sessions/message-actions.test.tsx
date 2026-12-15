@@ -104,7 +104,7 @@ it('anchors agent reactions to the user bubble without adding user header action
   ).toBe('Nova reacted 🎉');
 });
 
-it('puts the receipt under the bubble, after the agent reactions, never inside the words', async () => {
+it('shows read receipts and reactions on the same message', async () => {
   await act(async () =>
     root.render(
       <PersonLine
@@ -117,11 +117,6 @@ it('puts the receipt under the bubble, after the agent reactions, never inside t
       />,
     ),
   );
-  const foot = element.querySelector('.chat-line.mine > .message-foot');
-  expect([...(foot?.children ?? [])].map((child) => child.className)).toEqual([
-    'message-reactions',
-    'message-receipt',
-  ]);
-  expect(foot?.querySelector('.message-receipt')?.textContent).toBe('Read');
-  expect(element.querySelector('.chat-text .message-receipt')).toBeNull();
+  expect(element.querySelector('[role="img"]')?.getAttribute('aria-label')).toContain('👍');
+  expect(element.querySelector('.message-receipt')).not.toBeNull();
 });

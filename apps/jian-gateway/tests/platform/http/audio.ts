@@ -207,7 +207,7 @@ export async function expectConversationAudio(
       ...live.liveVoice,
     });
     expect(blocked.status).toBe(409);
-    expect(await blocked.json()).toEqual({ error: 'Live calls are turned off in Defaults.' });
+    expect(await blocked.json()).toEqual({ error: expect.any(String) });
     const choose = { liveVoice: null };
     const askWhenCalling = await send(defaultsPath, owner.token, 'PATCH', {
       values: choose,

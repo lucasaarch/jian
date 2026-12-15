@@ -1,6 +1,6 @@
 import { expect, it, vi } from 'vitest';
 import type { Agent } from '../../../src/core/agents/agent.js';
-import { CompleteChat } from '../../../src/core/llm/complete-chat.js';
+import { CompleteChat, InvalidChatRequestError } from '../../../src/core/llm/complete-chat.js';
 import type { LlmConversationRepository } from '../../../src/core/llm/conversation-ports.js';
 import type { ProviderModelGateway } from '../../../src/core/llm/ports.js';
 import { StreamAgentTurn } from '../../../src/core/llm/stream-agent-turn.js';
@@ -149,7 +149,7 @@ it('runs the agent’s skill and saves successive voice requests in the same con
     signal: new AbortController().signal,
   };
   callsEnabled = false;
-  await expect(live.connect(input)).rejects.toThrow('Live calls are turned off');
+  await expect(live.connect(input)).rejects.toThrow(InvalidChatRequestError);
   expect(session).toBeUndefined();
 
   callsEnabled = true;

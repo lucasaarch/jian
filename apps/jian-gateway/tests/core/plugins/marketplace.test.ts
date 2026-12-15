@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   Marketplace,
+  MarketplaceError,
   type MarketplaceReader,
   marketplaceRepository,
 } from '../../../src/core/plugins/marketplace.js';
@@ -94,7 +95,7 @@ describe('Marketplace', () => {
     expect(preview.unsupported).toEqual(
       expect.arrayContaining(['.mcp.json', 'hooks', 'skill support files']),
     );
-    await expect(market.install('tenant-a', pin, ['other/path'])).rejects.toThrow('not available');
+    await expect(market.install('tenant-a', pin, ['other/path'])).rejects.toThrow(MarketplaceError);
     expect(stored.size).toBe(0);
     await expect(market.install('tenant-a', pin, ['skills/soil/SKILL.md'])).resolves.toEqual({
       installed: ['soil'],
@@ -119,7 +120,7 @@ describe('Marketplace', () => {
       'https://github.com/acme/..',
       'acme/garden%2F..',
     ]) {
-      expect(() => marketplaceRepository(input)).toThrow('public GitHub repository');
+      expect(() => marketplaceRepository(input)).toThrow(MarketplaceError);
     }
   });
 });

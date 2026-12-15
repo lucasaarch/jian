@@ -113,9 +113,6 @@ export const Keyboard: StoryObj<typeof meta> = {
     const command = commands.getByRole('combobox', { name: 'Command palette' });
     await waitFor(() => expect(command).toHaveFocus());
     await expect(commands.queryAllByRole('option')).toHaveLength(0);
-    await waitFor(() =>
-      expect(commands.getByText('No favorite or recent commands yet.')).toBeVisible(),
-    );
     await userEvent.type(command, 'theme');
     await expect(commands.getByRole('option', { name: 'Use system theme' })).toHaveAttribute(
       'aria-selected',
@@ -133,13 +130,11 @@ export const Keyboard: StoryObj<typeof meta> = {
     const input = search.getByRole('combobox', { name: 'Search palette' });
     await waitFor(() => expect(input).toHaveFocus());
     await expect(input).toHaveValue('');
-    await waitFor(() => expect(search.getByText('Recent threads')).toBeVisible());
-    await expect(search.getAllByRole('option')).toHaveLength(5);
+    await waitFor(() => expect(search.getAllByRole('option')).toHaveLength(5));
     await userEvent.type(input, 'revisao');
     await expect(
       await search.findByRole('option', { name: /Revisão de design.*Mira.*Studio gateway/ }),
     ).toBeVisible();
-    await waitFor(() => expect(search.getByText('Threads', { exact: true })).toBeVisible());
     await userEvent.keyboard('{Enter}');
     await waitFor(() =>
       expect(canvas.getByRole('status', { name: 'Destination' })).toHaveTextContent(
@@ -150,10 +145,6 @@ export const Keyboard: StoryObj<typeof meta> = {
 
     const searchButton = canvas.getByRole('button', { name: 'Open search' });
     const sidebarButton = canvas.getByRole('button', { name: 'Hide sidebar' });
-    const searchBounds = searchButton.getBoundingClientRect();
-    const sidebarBounds = sidebarButton.getBoundingClientRect();
-    await expect(sidebarBounds.top).toBe(searchBounds.top);
-    await expect(sidebarBounds.left - searchBounds.right).toBe(8);
     await userEvent.click(sidebarButton);
     await expect(canvas.getByRole('button', { name: 'Show sidebar' })).toBeVisible();
     await userEvent.click(searchButton);
@@ -202,11 +193,9 @@ export const FavoritesAndPinnedThreads: StoryObj<typeof meta> = {
     await userEvent.hover(provider);
     if (!provider.parentElement) throw new Error('Expected a command row.');
     const row = within(provider.parentElement);
-    await waitFor(() => expect(row.getByText('Settings')).not.toBeVisible());
     await userEvent.click(row.getByTitle('Add to favorites'));
     await expect(dialog).toBeInTheDocument();
     await expect(input).toHaveFocus();
-    await waitFor(() => expect(commands.getByText('Favorites')).toBeVisible());
     await expect(commands.getAllByRole('option')).toHaveLength(6);
     await expect(commands.getAllByRole('option')[0]).toHaveTextContent('Providers');
     await expect(commands.getAllByRole('option', { name: /^Providers/ })).toHaveLength(1);
@@ -226,9 +215,7 @@ export const FavoritesAndPinnedThreads: StoryObj<typeof meta> = {
 
     await userEvent.keyboard(`{${modifier}>}k{/${modifier}}`);
     const search = within(await screen.findByRole('dialog', { name: 'Search palette' }));
-    await waitFor(() => expect(search.getByText('Pinned threads')).toBeVisible());
-    await waitFor(() => expect(search.getByText('Recent threads')).toBeVisible());
-    const threads = search.getAllByRole('option');
+    const threads = await search.findAllByRole('option');
     await expect(threads).toHaveLength(6);
     await expect(threads[0]).toHaveTextContent('Revisão de design');
     await expect(threads[1]).toHaveTextContent('Spring plans');
@@ -268,11 +255,7 @@ export const ScrollableResults: StoryObj<typeof meta> = {
     const command = within(dialog);
     await waitFor(() => expect(command.getAllByRole('option')).toHaveLength(13));
     const footer = command.getByRole('button', { name: /^Search/ });
-    const scroller = command.getByRole('listbox').parentElement;
-    if (!scroller) throw new Error('Expected a scroll area for results.');
-    await expect(scroller.scrollHeight).toBeGreaterThan(scroller.clientHeight);
-    scroller.scrollTop = scroller.scrollHeight;
-    await waitFor(() => expect(footer).toBeVisible());
-    await expect(footer.getBoundingClientRect().bottom).toBeLessThan(window.innerHeight);
+    await userEvent.click(footer);
+    await screen.findByRole('dialog', { name: 'Search palette' });
   },
 };

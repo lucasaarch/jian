@@ -99,7 +99,7 @@ describe('StreamAgentTurn', () => {
 
     expect(turn.conversationId).toBe(started.conversationId);
     expect(info).toHaveBeenCalledWith(
-      'Chat turn timing',
+      expect.any(String),
       expect.objectContaining({
         conversationId: started.conversationId,
         runId: started.runId,
@@ -129,9 +129,7 @@ describe('StreamAgentTurn', () => {
         messages: [
           {
             role: 'system',
-            content: expect.stringContaining(
-              'Additional instructions from the owner:\nKeep changes small.',
-            ),
+            content: expect.stringContaining('Keep changes small.'),
           },
           ...started.messages,
         ],

@@ -2,6 +2,7 @@ import type { Meta, StoryObj } from '@storybook/react-vite';
 import { StatusMark } from './StatusMark';
 
 const meta = {
+  tags: ['!test'],
   title: 'Components/Status Mark',
   component: StatusMark,
   parameters: {

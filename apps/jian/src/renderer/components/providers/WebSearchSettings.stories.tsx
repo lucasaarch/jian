@@ -37,7 +37,7 @@ export const IndependentConnections: StoryObj<typeof meta> = {
   play: async ({ canvas }) => {
     const tavily = within(canvas.getByRole('article', { name: 'Tavily' }));
     const brave = within(canvas.getByRole('article', { name: 'Brave Search' }));
-    await expect(await tavily.findByText('Configured')).toBeVisible();
+    const tavilyActions = await tavily.findByRole('button', { name: 'Actions for Tavily' });
     await userEvent.click(brave.getByRole('button', { name: 'Connect Brave Search' }));
     const connectPopup = await screen.findByRole('dialog', { name: 'Connect Brave Search' });
     const connect = within(connectPopup);
@@ -45,19 +45,18 @@ export const IndependentConnections: StoryObj<typeof meta> = {
     await expect(key).toHaveAttribute('type', 'password');
     await userEvent.type(key, 'fixture-brave-key');
     await userEvent.click(connect.getByRole('button', { name: 'Connect' }));
-    await waitFor(() => expect(connectPopup).toHaveAttribute('data-ending-style'));
-    await expect(key).toBeInTheDocument();
     await waitFor(() => expect(connectPopup).not.toBeInTheDocument());
-    await expect(await brave.findByText('Configured')).toBeVisible();
-    await expect(tavily.getByText('Configured')).toBeVisible();
 
-    await userEvent.pointer({ keys: '[MouseRight]', target: tavily.getByText('Configured') });
+    const braveActions = await brave.findByRole('button', { name: 'Actions for Brave Search' });
+    tavilyActions.focus();
+    await userEvent.keyboard('{Enter}');
     await userEvent.click(await screen.findByRole('menuitem', { name: 'Disconnect…' }));
     const disconnect = within(await screen.findByRole('dialog', { name: 'Disconnect Tavily?' }));
     await userEvent.click(disconnect.getByRole('button', { name: 'Disconnect' }));
-    await waitFor(() => expect(tavily.queryByText('Configured')).not.toBeInTheDocument());
+    await tavily.findByRole('button', { name: 'Connect Tavily' });
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
-    await userEvent.pointer({ keys: '[MouseRight]', target: brave.getByText('Configured') });
+    braveActions.focus();
+    await userEvent.keyboard('{Enter}');
     await userEvent.click(await screen.findByRole('menuitem', { name: 'Reconnect…' }));
     const reconnect = await screen.findByRole('dialog', { name: 'Reconnect Brave Search' });
     await waitFor(() => expect(reconnect).toBeVisible());

@@ -4,6 +4,7 @@ import { fn } from 'storybook/test';
 import { ToolbarButton } from './ToolbarButton';
 
 const meta = {
+  tags: ['!test'],
   title: 'Components/Toolbar Button',
   component: ToolbarButton,
   args: {

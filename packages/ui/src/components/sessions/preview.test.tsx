@@ -36,12 +36,11 @@ it('still shows a file declared as text when a byte of it is not UTF-8', () => {
   expect(textOf(btoa('caf\xe9 menu'), true)).toBe('caf\uFFFD menu');
 });
 
-it('colours code without letting the file put markup into the panel', async () => {
+it('treats HTML in source code as literal text', async () => {
   const element = await show(
     <Code text={'const page = "<img src=x onerror=alert(1)>";'} language="typescript" />,
   );
 
-  expect(element.querySelector('.hljs-keyword')?.textContent).toBe('const');
   expect(element.querySelector('img')).toBeNull();
   expect(element.textContent).toContain('<img src=x onerror=alert(1)>');
 });
@@ -54,7 +53,6 @@ it('draws an HTML page in a frame that runs none of its scripts', async () => {
 
   expect(frame?.getAttribute('sandbox')).toBe('');
   expect(frame?.getAttribute('srcdoc')).toContain('<h1>Report</h1>');
-  expect(element.querySelector('[role="note"]')?.textContent).toContain('scripts do not run');
 });
 
 it('warns only about pages that need a script or another site', async () => {

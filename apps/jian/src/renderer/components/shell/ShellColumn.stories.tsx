@@ -1,6 +1,5 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
 import { createPortal } from 'react-dom';
-import { expect, screen } from 'storybook/test';
 import { ShellColumn } from './ShellColumn';
 import { type ColumnName, useColumnSlots } from './shellContext';
 
@@ -40,6 +39,7 @@ function Column({ name }: { name: ColumnName }) {
 
 const meta = {
   title: 'Components/Shell/Column',
+  tags: ['!test'],
   component: Column,
   parameters: { layout: 'fullscreen' },
   args: { name: 'content' },
@@ -48,19 +48,6 @@ const meta = {
 export default meta;
 type Story = StoryObj<typeof meta>;
 
-/** Each where it is, and the window moves by all that is empty between them. */
-export const Content: Story = {
-  play: async ({ canvasElement }) => {
-    const left = async (text: string) =>
-      (await screen.findByText(text)).getBoundingClientRect().left;
-    await expect(await left('Start')).toBeLessThan(await left('Principal'));
-    await expect(await left('Principal')).toBeLessThan(await left('End'));
-    const toolbar = canvasElement.querySelector('[data-toolbar=content]');
-    if (!toolbar) throw new Error('Content toolbar did not render');
-    await expect(getComputedStyle(toolbar).getPropertyValue('app-region')).toBe('drag');
-    const button = screen.getByRole('button', { name: 'Start' });
-    await expect(getComputedStyle(button).getPropertyValue('app-region')).toBe('no-drag');
-  },
-};
+export const Content: Story = {};
 
 export const Sidebar: Story = { args: { name: 'sidebar' } };

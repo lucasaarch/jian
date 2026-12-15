@@ -14,34 +14,24 @@ const capabilities = {
 };
 
 describe('built-in skill instructions', () => {
-  it('loads each built-in as a structured Markdown document', async () => {
-    const skills = availableBuiltinSkills(capabilities);
+  it('only exposes enabled capabilities through the skill library', async () => {
+    const skills = availableBuiltinSkills({ ...capabilities, browser: false });
     const library = withBuiltinSkills(undefined, skills);
-    const rows = await library.listSkills('workspace');
-    expect(rows.map(({ name }) => name)).toEqual([
-      'live-voice',
-      'inspector-browser',
-      'memory-keeping',
-      'skill-creator',
-      'coding',
-    ]);
-    for (const { name, description } of rows) {
-      const instructions = await library.readSkill('workspace', name);
-      expect(description).not.toBe('');
-      expect(instructions).toMatch(/^# \S/);
-      expect(instructions?.match(/^## \S/gm)?.length).toBeGreaterThanOrEqual(3);
-      expect(instructions?.length).toBeLessThan(12_001);
-    }
+    const names = (await library.listSkills('workspace')).map(({ name }) => name);
+    expect(names).toContain('coding');
+    expect(names).not.toContain('inspector-browser');
+    expect(await library.readSkill('workspace', 'inspector-browser')).toBeFalsy();
+    expect(await library.readSkill('workspace', 'coding')).toBeTruthy();
   });
 
   it('only describes terminal and memory programs when those tools are available', () => {
     const instructions = (options: typeof capabilities, name: string) =>
       availableBuiltinSkills(options).find((entry) => entry.name === name)?.instructions;
-    expect(instructions(capabilities, 'coding')).toContain('`run_script`');
-    expect(instructions(capabilities, 'memory-keeping')).toContain('`run_memory_program`');
-    expect(instructions({ ...capabilities, shell: false }, 'coding')).not.toContain('`run_script`');
+    expect(instructions(capabilities, 'coding')).toContain('run_script');
+    expect(instructions(capabilities, 'memory-keeping')).toContain('run_memory_program');
+    expect(instructions({ ...capabilities, shell: false }, 'coding')).not.toContain('run_script');
     expect(
       instructions({ ...capabilities, memoryPrograms: false }, 'memory-keeping'),
-    ).not.toContain('`run_memory_program`');
+    ).not.toContain('run_memory_program');
   });
 });

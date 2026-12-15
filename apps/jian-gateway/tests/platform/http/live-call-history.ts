@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { eq } from 'drizzle-orm';
 import { expect } from 'vitest';
+import { InvalidChatRequestError } from '../../../src/core/llm/complete-chat.js';
 import type { PostgresDatabase } from '../../../src/platform/database/postgres-database.js';
 import { PostgresGatewayEventRepository } from '../../../src/platform/database/postgres-gateway-event-repository.js';
 import { PostgresLiveCallHistory } from '../../../src/platform/database/postgres-live-call-history.js';
@@ -80,7 +81,7 @@ export async function expectLiveCallHistory(database: PostgresDatabase) {
   await expect(calls.saveMessage(scope, id, image, true)).resolves.toBe(true);
   await expect(calls.saveMessage(scope, id, image, true)).resolves.toBe(false);
   await expect(calls.saveMessage(scope, id, 'Different text', false)).rejects.toThrow(
-    'already in use',
+    InvalidChatRequestError,
   );
   expect((await read())?.filter((message) => message.id === id)).toEqual([
     { id, role: 'user', content: image, liveDelegated: true, createdAt: expect.any(String) },

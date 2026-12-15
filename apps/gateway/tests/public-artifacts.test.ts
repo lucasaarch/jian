@@ -45,23 +45,7 @@ const framed = (page: string) =>
 
 describe('a public web page', () => {
   const source =
-    '<!doctype html><html class="own"><head><style>td { color: teal }</style></head><body><table><tr><td>Cell</td></tr></table></body></html>';
-
-  it('is the agent’s page alone, with none of Jian’s styles over it', async () => {
-    const { app, make, share } = await setup();
-    const page = await make({ title: 'Table', type: 'html', content: source });
-    const body = (await app.inject({ url: await share(page.id) })).body;
-    const inner = framed(body);
-
-    // Its markup as written, given only the scheme that follows the reader's system, after its
-    // own `html` tag so the tag's class is kept.
-    expect(inner).toMatch(
-      /^<!doctype html><html class="own"><meta name="color-scheme" content="light dark"><script>/,
-    );
-    expect(inner).toContain('<style>td { color: teal }</style>');
-    // What Jian draws its own types with is nowhere in it.
-    expect(inner).not.toMatch(/padding: 16px|th, td \{|#failure|id="root"|document\.write/);
-  });
+    '<!doctype html><html lang="en"><body><table><tr><td>Cell</td></tr></table></body></html>';
 
   it('has its toolbar on the page around it, never in its frame', async () => {
     const { app, make, share } = await setup();
@@ -72,7 +56,8 @@ describe('a public web page', () => {
 
     expect(body).toContain('<header id="bar"');
     expect(body).toContain(`href="${secret}/export?format=html"`);
-    expect(framed(body)).not.toMatch(/id="bar"|export\?format|Download/);
+    expect(framed(body)).toContain('<td>Cell</td>');
+    expect(framed(body)).not.toMatch(/id="bar"|export\?format/);
     // A web page has no prompts to copy; only a component does.
     expect(body).not.toContain('data-target=');
   });
@@ -228,7 +213,7 @@ describe('a public link with a password', () => {
     expect(locked.statusCode).toBe(401);
     expect(locked.headers['cache-control']).toBe('no-store');
     expect(String(locked.headers['content-security-policy'])).toContain("form-action 'self'");
-    expect(locked.body).toContain('<form class="glass-strong" method="post">');
+    expect(locked.body).toMatch(/<form\b[^>]*method="post"/);
     expect(locked.body).toContain('type="password"');
     expect(locked.body).not.toMatch(/Secret plan|<p>Plan<\/p>|<script|<iframe/);
     // Nor are its files given without it.

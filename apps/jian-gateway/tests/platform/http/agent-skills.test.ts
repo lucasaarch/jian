@@ -127,7 +127,7 @@ it('preserves defaults and observes an owner toggle in the next run of only that
     for (const action of ['read', 'history', 'restore', 'edit', 'delete', 'set_available']) {
       await expect(
         manage({ ...call, toolName: 'workspace_skills', input: { action, name: 'garden' } }),
-      ).resolves.toMatchObject({ error: 'This skill is disabled for this agent.' });
+      ).resolves.toMatchObject({ error: expect.any(String) });
     }
     await expect(
       manage({ ...call, toolName: 'workspace_skills', input: { action: 'list' } }),

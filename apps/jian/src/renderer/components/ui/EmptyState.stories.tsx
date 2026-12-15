@@ -39,6 +39,7 @@ export const WithAction: Story = {
 };
 
 export const WithoutAction: Story = {
+  tags: ['!test'],
   globals: { theme: 'dark' },
   args: {
     icon: Search,

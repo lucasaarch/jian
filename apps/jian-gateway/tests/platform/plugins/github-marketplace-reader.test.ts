@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { MarketplaceError } from '../../../src/core/plugins/marketplace.js';
 import { GitHubMarketplaceReader } from '../../../src/platform/plugins/github-marketplace-reader.js';
 
 const sha = 'a'.repeat(40);
@@ -29,8 +30,10 @@ describe('GitHub marketplace reader', () => {
     expect(await reader.head('acme/garden')).toBe(sha);
     expect(await reader.files('acme/garden', sha)).toEqual([{ path: 'soil/SKILL.md', size: 11 }]);
     expect(await reader.text('acme/garden', sha, 'soil/SKILL.md', 30)).toBe('soil content');
-    await expect(reader.text('acme/garden', sha, 'soil/SKILL.md', 5)).rejects.toThrow('size limit');
-    expect(() => reader.text('acme/garden', sha, '../SKILL.md', 30)).toThrow('Invalid');
+    await expect(reader.text('acme/garden', sha, 'soil/SKILL.md', 5)).rejects.toThrow(
+      MarketplaceError,
+    );
+    expect(() => reader.text('acme/garden', sha, '../SKILL.md', 30)).toThrow(MarketplaceError);
     expect(urls.map((url) => url.hostname)).toEqual([
       'api.github.com',
       'api.github.com',

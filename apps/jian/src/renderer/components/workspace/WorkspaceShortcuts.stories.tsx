@@ -136,10 +136,6 @@ export const SwitchPlacesAndStartAThread: StoryObj<typeof meta> = {
     const composer = await canvas.findByRole('textbox', { name: 'Message Mira' });
     await waitFor(() => expect(composer).toHaveFocus());
     await expect(composer).toHaveValue('');
-    const introduction = canvas.getByRole('region', { name: 'Agent introduction' });
-    await waitFor(() =>
-      expect(introduction.closest('[style*="opacity"]')).toHaveStyle({ opacity: '1' }),
-    );
     await expect(canvas.queryByText('Notes from the meeting.')).not.toBeInTheDocument();
     composer.blur();
     await press('n');

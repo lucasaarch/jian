@@ -2,7 +2,7 @@ import { expect, it, vi } from 'vitest';
 import { CompleteChat } from '../../../src/core/llm/complete-chat.js';
 import type { ChatMessage, ProviderModelGateway } from '../../../src/core/llm/ports.js';
 import { AgentRuntime } from '../../../src/core/runtime/agent-runtime.js';
-import { fitAgentContext } from '../../../src/core/runtime/context-budget.js';
+import { ContextBudgetError, fitAgentContext } from '../../../src/core/runtime/context-budget.js';
 
 const instructions: ChatMessage[] = [
   { role: 'system', content: 'You are Ada. Keep the owner’s decisions.' },
@@ -50,7 +50,7 @@ it('keeps a cross-run tool exchange together or drops both halves', () => {
   ]);
 });
 
-it('returns a meaningful error before inference if the required latest file cannot fit', () => {
+it('rejects the request before inference if the required latest file cannot fit', () => {
   expect(() =>
     fitFixture([], 450, [
       {
@@ -65,7 +65,7 @@ it('returns a meaningful error before inference if the required latest file cann
         ],
       },
     ]),
-  ).toThrow('The current input is too large for the selected model.');
+  ).toThrow(ContextBudgetError);
 });
 
 it('does not send a second inference when a tool result makes the active step overflow', async () => {
@@ -99,6 +99,6 @@ it('does not send a second inference when a tool result makes the active step ov
     for await (const _event of turn) {
       /* Drain the provider stream. */
     }
-  }).rejects.toThrow('tool exchange');
+  }).rejects.toThrow(ContextBudgetError);
   expect(stream).toHaveBeenCalledTimes(1);
 });

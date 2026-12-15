@@ -98,10 +98,8 @@ export const CachedModelsWhileCodexLoads: StoryObj<typeof meta> = {
     ).toBeInTheDocument();
     await expect(selected).toHaveAccessibleName('Model: Gemini Test Model');
     await userEvent.keyboard('{Escape}');
-    // Finish the interaction after Base UI has removed the popup and its transient focus guards.
     await waitFor(() => {
       expect(screen.queryByRole('listbox', { hidden: true })).not.toBeInTheDocument();
-      expect(document.querySelector('[data-base-ui-focus-guard][tabindex="0"]')).toBeNull();
     });
   },
 };

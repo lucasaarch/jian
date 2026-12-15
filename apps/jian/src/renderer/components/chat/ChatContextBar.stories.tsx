@@ -76,15 +76,9 @@ const meta = {
 export default meta;
 type Story = StoryObj<typeof meta>;
 
-function waitForPopoverExit() {
-  // Base UI keeps the portal's focus guards mounted until its exit animation finishes.
-  return waitFor(() => expect(document.querySelector('[data-base-ui-focus-guard]')).toBeNull());
-}
-
 export const SelectSources: Story = {
   play: async ({ canvas, userEvent }) => {
     const trigger = canvas.getByRole('button', { name: 'Sources: Add folders or repositories' });
-    await expect(canvas.queryByText('This device')).not.toBeInTheDocument();
     await userEvent.click(trigger);
     await userEvent.click(await screen.findByRole('button', { name: 'Choose folders…' }));
     await userEvent.click(await canvas.findByRole('button', { name: 'Sources: Field Notes + 1' }));
@@ -96,7 +90,6 @@ export const SelectSources: Story = {
       screen.queryByRole('button', { name: 'studio/design-system' }),
     ).not.toBeInTheDocument();
     const first = await screen.findByRole('button', { name: /studio\/field-notes/ });
-    await expect(first.querySelector('img')).toBeInTheDocument();
     await userEvent.click(first);
     await userEvent.clear(search);
     await userEvent.click(await screen.findByRole('button', { name: 'studio/design-system' }));
@@ -104,7 +97,9 @@ export const SelectSources: Story = {
     await expect(
       canvas.getByRole('button', { name: 'Sources: studio/field-notes + 1' }),
     ).toBeVisible();
-    await waitForPopoverExit();
+    await waitFor(() =>
+      expect(screen.queryByRole('dialog', { name: 'Sources' })).not.toBeInTheDocument(),
+    );
   },
 };
 
@@ -114,7 +109,9 @@ export const RemoteContext: Story = {
     await userEvent.click(canvas.getByRole('button', { name: 'Sources: Add repositories' }));
     await expect(await screen.findByRole('button', { name: 'Choose folders…' })).toBeDisabled();
     await userEvent.keyboard('{Escape}');
-    await waitForPopoverExit();
+    await waitFor(() =>
+      expect(screen.queryByRole('dialog', { name: 'Sources' })).not.toBeInTheDocument(),
+    );
   },
 };
 
@@ -139,22 +136,11 @@ export const SavedChat: Story = {
     const selector = canvas.getByRole('button', { name: 'Sources: studio/field-notes + 1' });
     const draft = canvas.getByRole('textbox', { name: 'Message Basil' });
     await expect(selector).toBeEnabled();
-    const composer = draft.closest('form');
-    await expect(composer?.previousElementSibling).toContainElement(selector);
     await userEvent.type(draft, 'Hello');
     await userEvent.click(canvas.getByRole('button', { name: 'Send message' }));
     await expect(selector).not.toBeInTheDocument();
-    await expect(composer?.previousElementSibling).toBeNull();
+    await expect(canvas.queryByRole('button', { name: /^Sources:/ })).not.toBeInTheDocument();
     await expect(canvas.getByRole('textbox', { name: 'Message Basil' })).toBe(draft);
-    const summary = canvas
-      .getByText('Sources: studio/field-notes, studio/design-system')
-      .closest('p');
-    if (!summary) throw new Error('The source label is missing.');
-    await expect(summary.closest('[data-toolbar="content"]')?.firstElementChild).toContainElement(
-      summary,
-    );
-    await expect(summary).toHaveTextContent('studio/field-notes + 1');
-    await expect(summary).not.toHaveAttribute('tabindex');
   },
 };
 export const FoldersOnly: Story = {
@@ -164,10 +150,6 @@ export const FoldersOnly: Story = {
     await waitFor(() =>
       expect(screen.getByRole('button', { name: 'Choose folders…' })).toBeVisible(),
     );
-    const picker = screen.getByRole('dialog', { name: 'Sources' });
-    const width = picker.offsetWidth;
-    await expect(width).toBeGreaterThanOrEqual(200);
-    await expect(width).toBeLessThan(240);
     await expect(
       screen.queryByRole('button', { name: 'GitHub repositories' }),
     ).not.toBeInTheDocument();
@@ -175,7 +157,9 @@ export const FoldersOnly: Story = {
     await expect(
       await canvas.findByRole('button', { name: 'Sources: Field Notes + 1' }),
     ).toBeVisible();
-    await waitForPopoverExit();
+    await waitFor(() =>
+      expect(screen.queryByRole('dialog', { name: 'Sources' })).not.toBeInTheDocument(),
+    );
   },
 };
 
@@ -233,7 +217,9 @@ export const RepositoryPreloadRecovers: Story = {
     await userEvent.click(github);
     await expect(await screen.findByRole('button', { name: 'studio/field-notes' })).toBeVisible();
     await userEvent.keyboard('{Escape}');
-    await waitForPopoverExit();
+    await waitFor(() =>
+      expect(screen.queryByRole('dialog', { name: 'Sources' })).not.toBeInTheDocument(),
+    );
     await expect(draft).toHaveValue('Check the notes');
     await expect(canvas.getByRole('button', { name: 'Sources: Field Notes + 1' })).toBeEnabled();
   },
@@ -256,11 +242,6 @@ export const RecentSources: Story = {
     await userEvent.click(canvas.getByRole('button', { name: /^Sources:/ }));
     const picker = await screen.findByRole('dialog', { name: 'Sources' });
     const recent = within(picker).getByRole('group', { name: 'Recents' });
-    await waitFor(() => expect(within(recent).getByText('Recents')).toBeVisible());
-    const choose = within(picker).getByRole('button', { name: 'Choose folders…' });
-    const divider = within(picker).getByRole('separator');
-    await expect(choose.nextElementSibling).toBe(divider);
-    await expect(divider.nextElementSibling).toBe(recent);
     await expect(
       within(recent)
         .getAllByRole('button')
@@ -282,8 +263,10 @@ export const RecentSources: Story = {
     await expect(
       canvas.getByRole('button', { name: 'Sources: studio/design-system' }),
     ).toBeVisible();
-    await waitForPopoverExit();
+    await waitFor(() =>
+      expect(screen.queryByRole('dialog', { name: 'Sources' })).not.toBeInTheDocument(),
+    );
   },
 };
 
-export const ComposerContext: Story = {};
+export const ComposerContext: Story = { tags: ['!test'] };

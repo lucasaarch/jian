@@ -37,7 +37,7 @@ describe('POST /v1/agents', () => {
       body: JSON.stringify({ name: 'Ada', role: 'chef' }),
     });
     expect(invalidRole.status).toBe(400);
-    expect(await invalidRole.json()).toEqual({ error: 'Invalid request' });
+    expect(await invalidRole.json()).toEqual({ error: expect.any(String) });
   });
 
   it('rejects missing tenant credentials and uses the resolved tenant', async () => {

@@ -1,6 +1,6 @@
 import { expect, it, vi } from 'vitest';
 import type { ReadAgentsUseCase } from '../../../src/core/agents/read-agents.js';
-import { CompleteChat } from '../../../src/core/llm/complete-chat.js';
+import { CompleteChat, InvalidChatRequestError } from '../../../src/core/llm/complete-chat.js';
 import type { LlmConversationRepository } from '../../../src/core/llm/conversation-ports.js';
 import type { LlmEvent, ProviderModelGateway } from '../../../src/core/llm/ports.js';
 import {
@@ -153,6 +153,6 @@ it('rejects Ultra before creating a turn when the connected catalog does not off
     stream: vi.fn(),
     complete: vi.fn(),
   });
-  await expect(turn.start(command)).rejects.toThrow('Ultra is unavailable');
+  await expect(turn.start(command)).rejects.toThrow(InvalidChatRequestError);
   expect(startTurn).not.toHaveBeenCalled();
 });

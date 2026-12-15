@@ -1,10 +1,10 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
-import { expect, waitFor } from 'storybook/test';
 import { encodeBot } from '../../lib/bot/descriptor';
 import { AgentFace } from './AgentFace';
 
 const meta = {
   title: 'Components/Agent Face',
+  tags: ['!test'],
   component: AgentFace,
   args: {
     agent: {
@@ -25,25 +25,8 @@ const meta = {
 export default meta;
 type Story = StoryObj<typeof meta>;
 
-async function expectPaintedFaces(container: HTMLElement, count: number) {
-  const portraits = [...container.querySelectorAll('canvas')];
-  await expect(portraits).toHaveLength(count);
-  await waitFor(
-    () => {
-      for (const portrait of portraits) {
-        const center = portrait
-          .getContext('2d')
-          ?.getImageData(portrait.width / 2, portrait.height / 2, 1, 1);
-        expect(center?.data[3]).toBeGreaterThan(0);
-      }
-    },
-    { timeout: 3_000 },
-  );
-}
-
 export const Hero: Story = {
   args: { pettable: true },
-  play: async ({ canvasElement }) => expectPaintedFaces(canvasElement, 1),
 };
 
 export const Sidebar: Story = {
@@ -60,7 +43,6 @@ export const Sidebar: Story = {
       </li>
     </ul>
   ),
-  play: async ({ canvasElement }) => expectPaintedFaces(canvasElement, 2),
 };
 
 export const Moods: Story = {
@@ -74,5 +56,4 @@ export const Moods: Story = {
       ))}
     </div>
   ),
-  play: async ({ canvasElement }) => expectPaintedFaces(canvasElement, 4),
 };

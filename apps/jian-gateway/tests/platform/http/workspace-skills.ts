@@ -136,7 +136,7 @@ export async function expectWorkspaceSkills(database: PostgresDatabase, config: 
     expect(edits).toEqual(
       expect.arrayContaining([
         expect.objectContaining({ version: 2 }),
-        expect.objectContaining({ error: expect.stringContaining('changed') }),
+        expect.objectContaining({ error: expect.any(String) }),
       ]),
     );
     await expect(

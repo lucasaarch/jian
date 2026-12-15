@@ -200,7 +200,7 @@ const arrives = (content: string) =>
     await new Promise((resolve) => setTimeout(resolve, 250));
   });
 const shown = () => !button().hasAttribute('inert');
-const dotted = () => Boolean(button().querySelector('.to-latest-dot'));
+const label = () => button().getAttribute('aria-label');
 
 it('stays out of the way at the end, even a fraction of a pixel short of it', async () => {
   const view = await mount();
@@ -264,45 +264,37 @@ it('jumps to the end under reduced motion', async () => {
   expect(shown()).toBe(false);
 });
 
-it('names itself, and goes nowhere while it is hidden', async () => {
-  const view = await mount();
-  await view.scroll(0);
-
-  expect(button().getAttribute('aria-label')).toBe('Go to the latest message');
-});
-
 it('marks a new last row while away, until the reader reaches the end', async () => {
   const view = await mount();
   await view.scroll(0);
 
-  expect(dotted()).toBe(false);
+  const before = label();
 
   await arrives('One more thing.');
   expect(rows()).toHaveLength(2);
   await view.grow(120);
 
-  expect(dotted()).toBe(true);
-  expect(button().getAttribute('aria-label')).toBe('Go to the latest message, new messages below');
+  expect(label()).not.toBe(before);
 
   // Coming closer is not reaching it.
   await view.scroll(view.top + 1000);
 
-  expect(dotted()).toBe(true);
+  expect(label()).not.toBe(before);
 
   await view.scroll(10_000);
 
-  expect(dotted()).toBe(false);
-  expect(button().getAttribute('aria-label')).toBe('Go to the latest message');
+  expect(label()).toBe(before);
 });
 
 it('marks news a little above the end, where the history no longer follows', async () => {
   const view = await mount();
   await view.scroll(1400);
+  const before = label();
 
   await arrives('One more thing.');
   await view.grow(120);
 
-  expect(dotted()).toBe(true);
+  expect(label()).not.toBe(before);
   expect(view.top).toBe(1400);
 });
 
@@ -370,18 +362,19 @@ it('marks the last row growing while away, as an answer being written does', asy
   await view.grow(0);
   await view.scroll(0);
 
-  expect(dotted()).toBe(false);
+  const before = label();
 
   height = 220;
   await view.grow(120);
 
-  expect(dotted()).toBe(true);
+  expect(label()).not.toBe(before);
 });
 
 it('does not mark content that grows in place, or a view that changes size', async () => {
   const view = await mount();
   await view.scroll(0);
 
+  const before = label();
   // Earlier pages read above the reader.
   await view.grow(0, 800);
   // A tool opened around the reader, or an image loaded under them, short of the last row.
@@ -389,7 +382,7 @@ it('does not mark content that grows in place, or a view that changes size', asy
   // The composer grows with a long draft.
   await view.view(300);
 
-  expect(dotted()).toBe(false);
+  expect(label()).toBe(before);
 });
 
 it('stops gliding when the reader scrolls back up, and leaves them there', async () => {

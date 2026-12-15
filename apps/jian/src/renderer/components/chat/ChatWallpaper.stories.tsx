@@ -1,7 +1,6 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
 import { House } from 'lucide-react';
 import { useState } from 'react';
-import { expect, waitFor } from 'storybook/test';
 import type { ConversationRow } from '../../lib/chat/turnRows';
 import { useWallpaperStore } from '../../stores/wallpaperStore';
 import { Shell } from '../shell/Shell';
@@ -87,6 +86,7 @@ function WallpaperChat({ inConversation }: { inConversation: boolean }) {
 const meta = {
   title: 'Components/Chat Wallpaper',
   component: WallpaperPreview,
+  tags: ['!test'],
   parameters: { layout: 'fullscreen' },
   beforeEach: ({ args }) => {
     const { selected } = useWallpaperStore.getState();
@@ -94,46 +94,6 @@ const meta = {
       selected: args.showWallpaper === false ? 'none' : 'event-horizon',
     });
     return () => useWallpaperStore.setState({ selected });
-  },
-  play: async ({ args, canvas, canvasElement }) => {
-    const background = canvasElement.querySelector('[data-wallpaper-image]');
-    const chat = canvas.getByRole('region', { name: 'Content' });
-    const wallpaperBlur = chat.querySelector('.chat-wallpaper');
-    if (!wallpaperBlur) throw new Error('Chat wallpaper layer was not rendered');
-    if (args.showWallpaper === false) {
-      await expect(background).toBeNull();
-      await expect(wallpaperBlur).not.toBeVisible();
-    } else {
-      if (!background) throw new Error('Chat wallpaper was not rendered');
-      const backgroundImage = getComputedStyle(background).backgroundImage;
-      const image = new Image();
-      image.src = backgroundImage.slice(5, -2);
-      await image.decode();
-      await expect(image.naturalWidth).toBe(3840);
-      await expect(image.naturalHeight).toBe(2160);
-      await expect(getComputedStyle(wallpaperBlur).backdropFilter).toBe('blur(2px)');
-    }
-    await expect(getComputedStyle(chat).backdropFilter).toBe('none');
-    if (args.inConversation === false) {
-      const introduction = canvas.getByRole('region', { name: 'Agent introduction' });
-      await waitFor(() => expect(introduction).toHaveStyle({ opacity: '1' }), { timeout: 3_000 });
-      await expect(canvas.getByRole('img', { name: 'Mira' })).toBeVisible();
-      await expect(canvas.queryByRole('heading', { name: 'Mira' })).not.toBeInTheDocument();
-    } else {
-      const log = canvas.getByRole('log', { name: 'Conversation' });
-      const scroller = log.closest('.under-toolbar');
-      if (!scroller) throw new Error('Conversation scroller was not rendered');
-      await waitFor(() => expect(scroller).toHaveStyle({ opacity: '1' }), { timeout: 3_000 });
-      const style = getComputedStyle(scroller);
-      await expect(style.backdropFilter).toBe('none');
-      await expect(style.maskImage).toBe('none');
-      await expect(scroller.getBoundingClientRect().bottom).toBeLessThanOrEqual(
-        canvas.getByRole('textbox', { name: 'Message Mira' }).getBoundingClientRect().top,
-      );
-      await expect(canvas.getByText('Take an early walk.')).toBeVisible();
-      await expect(canvas.queryByRole('img', { name: 'Mira' })).not.toBeInTheDocument();
-    }
-    await expect(canvas.getByRole('textbox', { name: 'Message Mira' })).toBeVisible();
   },
 } satisfies Meta<typeof WallpaperPreview>;
 

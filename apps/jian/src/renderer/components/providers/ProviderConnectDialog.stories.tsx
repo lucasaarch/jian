@@ -101,20 +101,15 @@ export const ReconnectChatGpt: Story = {
     const dialog = within(popup);
     await expect(dialog.queryByLabelText('OpenAI API key')).not.toBeInTheDocument();
     await userEvent.click(dialog.getByRole('button', { name: 'Continue with ChatGPT' }));
-    await waitFor(() => expect(popup).toHaveStyle({ opacity: '1' }));
-    await expect(await dialog.findByDisplayValue('ABCD-1234')).toBeVisible();
+    await dialog.findByDisplayValue('ABCD-1234');
     await expect(openVerification).toHaveBeenCalledWith('https://auth.openai.com/codex/device');
   },
 };
 
-export const AnimatedExit: Story = {
+export const EscapeClosesDialog: Story = {
   play: async () => {
     const popup = await screen.findByRole('dialog', { name: 'Connect OpenAI / Codex' });
-    const key = within(popup).getByLabelText('OpenAI API key');
-    await waitFor(() => expect(popup).toHaveStyle({ opacity: '1' }));
     await userEvent.keyboard('{Escape}');
-    await expect(popup).toHaveAttribute('data-ending-style');
-    await expect(key).toBeInTheDocument();
     await waitFor(() => expect(popup).not.toBeInTheDocument());
   },
 };

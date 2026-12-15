@@ -117,15 +117,16 @@ it('downloads the Replicate prediction output without exposing the API token', a
 });
 
 it('rejects Replicate output hosted outside its CDN', async () => {
+  const requests: string[] = [];
   vi.stubGlobal('fetch', async (url: string) => {
-    expect(url).toMatch(/^https:\/\/api\.replicate\.com\//);
+    requests.push(url);
     return Response.json({
       id: 'testid',
       status: 'succeeded',
       output: ['https://unrelated.example/image.png'],
     });
   });
-  await expect(generate('replicate', 'black-forest-labs/flux-schnell')).rejects.toThrow(
-    'Replicate did not return a supported image URL.',
-  );
+  await expect(generate('replicate', 'black-forest-labs/flux-schnell')).rejects.toThrow();
+  expect(requests.length).toBeGreaterThan(0);
+  expect(requests.every((url) => new URL(url).origin === 'https://api.replicate.com')).toBe(true);
 });

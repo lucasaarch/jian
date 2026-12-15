@@ -6,8 +6,11 @@ import { join } from 'node:path';
 import { eq, sql } from 'drizzle-orm';
 import { Client } from 'pg';
 import { afterAll, describe, expect, it } from 'vitest';
+import { createJianContainer } from '../../src/container.js';
+import { InvalidAgentError } from '../../src/core/agents/agent.js';
 import { CreateAgent } from '../../src/core/agents/create-agent.js';
 import { UpdateAgent } from '../../src/core/agents/update-agent.js';
+import type { JianGateway } from '../../src/core/jian-gateway.js';
 import { EnsureLocalTenant } from '../../src/core/tenancy/ensure-local-tenant.js';
 import { ProvisionTenant } from '../../src/core/tenancy/provision-tenant.js';
 import { ResolveTenant } from '../../src/core/tenancy/resolve-tenant.js';
@@ -16,6 +19,7 @@ import { PostgresAgentRepository } from '../../src/platform/database/postgres-ag
 import { PostgresDatabase } from '../../src/platform/database/postgres-database.js';
 import { PostgresTenantRepository } from '../../src/platform/database/postgres-tenant-repository.js';
 import { tenants, tenantTokens } from '../../src/platform/database/schema.js';
+import type { JianHttpServer } from '../../src/platform/http/jian-http-server.js';
 import { JianLogger } from '../../src/platform/logging/jian-logger.js';
 import { JianTenantTokenCodec } from '../../src/platform/tenancy/jian-tenant-token-codec.js';
 
@@ -32,10 +36,9 @@ import { expectWorkspaceSkills } from './http/workspace-skills.js';
 const externalDatabaseUrl = process.env.TEST_DATABASE_URL;
 const createdExternalDatabases: { adminUrl: string; name: string }[] = [];
 const starterAgentFields = {
-  name: 'Jian',
+  id: expect.any(String),
+  archived: false,
   role: 'personal-assistant',
-  instructions: '',
-  avatar: 'bot:shape=orb&color=pearl&eyes=pill&iris=black&hat=none&glasses=none',
 };
 
 async function reservePort(): Promise<number> {
@@ -155,7 +158,7 @@ async function expectAgentCreationFields(database: PostgresDatabase): Promise<vo
       avatar: 'https://example.test/avatar.png',
       tenantId: 'local',
     }),
-  ).rejects.toThrow('An agent avatar must use the bot format.');
+  ).rejects.toThrow(InvalidAgentError);
 }
 
 async function expectTenantProvisioning(database: PostgresDatabase): Promise<void> {
@@ -264,17 +267,20 @@ describe('PostgreSQL integration', () => {
     const databaseDir = await mkdtemp(join(tmpdir(), 'jian-gateway-postgres-'));
     const databasePort = await reservePort();
     const config = integrationConfig({
+      PORT: 0,
       DATABASE_DIR: databaseDir,
       DATABASE_PORT: databasePort,
       LOG_LEVEL: process.platform === 'win32' ? 'debug' : 'silent',
     });
-    const database = new PostgresDatabase({
-      config,
-      logger: new JianLogger({ config }),
-    });
-
+    const container = createJianContainer(config);
+    const gateway = container.resolve<JianGateway>('jianGateway');
+    const database = container.resolve<PostgresDatabase>('database');
     try {
-      await database.migrate();
+      await gateway.start();
+      const { address } = container.resolve<JianHttpServer>('httpServer');
+      const catalog = await fetch(`${address}/v1/agents`);
+      expect(catalog.status).toBe(200);
+      expect(await catalog.json()).toMatchObject([starterAgentFields]);
       const encoding = await database.db.execute(sql`SHOW server_encoding`);
       expect(encoding.rows).toEqual([{ server_encoding: 'UTF8' }]);
       await expectGatewayTables(database);
@@ -293,7 +299,8 @@ describe('PostgreSQL integration', () => {
       await expectGatewayEvents(database, { ...config, PORT: await reservePort() });
       await expectGatewayCatalog(database, { ...config, PORT: await reservePort() });
     } finally {
-      await database.close();
+      await gateway.stop('SIGTERM');
+      await container.dispose();
       await rm(databaseDir, { recursive: true, force: true });
     }
   }, 60_000);

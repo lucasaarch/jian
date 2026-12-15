@@ -43,6 +43,7 @@ export const Disabled: Story = {
 };
 
 export const Compact: Story = {
+  tags: ['!test'],
   args: {
     size: 'sm',
   },

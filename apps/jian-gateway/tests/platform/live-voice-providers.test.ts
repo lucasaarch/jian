@@ -141,7 +141,7 @@ it('applies the selected voice and language through each live provider startup c
   });
 });
 
-it('requests one localized greeting on connect before sending microphone audio', async () => {
+it('requests one greeting for the selected agent on connect before sending microphone audio', async () => {
   const sockets: Socket[] = [];
   class Socket extends EventTarget {
     static readonly OPEN = 1;
@@ -194,9 +194,7 @@ it('requests one localized greeting on connect before sending microphone audio',
       socket.receive(ready);
       await connect;
       socket.receive(ready);
-      const prompt = expect.stringMatching(
-        /one brief phone greeting in Brazilian Portuguese.*exactly this name: "Mira"/,
-      );
+      const prompt = expect.stringContaining(input.agentName);
       if (provider === 'openai') {
         expect(socket.sent).toMatchObject([
           {

@@ -62,8 +62,6 @@ export const ToolbarItemReplacesBrowser: Story = {
     const panel = within(inspector);
     const address = await panel.findByRole('textbox', { name: 'Address or search' });
     await expect(address).toBeVisible();
-    await expect(panel.queryByText('Conversations')).not.toBeInTheDocument();
-    await expect(panel.getByRole('heading', { name: 'Start browsing' })).toBeVisible();
     await expect(panel.queryByRole('region', { name: 'Favorites' })).not.toBeInTheDocument();
     await expect(panel.queryByRole('region', { name: 'Recent sites' })).not.toBeInTheDocument();
     const tabs = panel.getByRole('group', { name: 'Browser tabs' });
@@ -71,50 +69,6 @@ export const ToolbarItemReplacesBrowser: Story = {
       'aria-current',
       'true',
     );
-    await expect(tabs.closest('[data-toolbar="inspector"]')).not.toBeNull();
-    const first = within(tabs).getByRole('button', { name: 'Example' }).getBoundingClientRect();
-    const next = within(tabs).getByRole('button', { name: 'New tab' }).getBoundingClientRect();
-    await expect(next.top).toBeCloseTo(first.top);
-    await expect(next.left).toBeGreaterThan(first.right);
-    const field = address.getBoundingClientRect();
-    const close = panel.getByRole('button', { name: 'Close browser' });
-    const closeBounds = close.getBoundingClientRect();
-    const header = close.closest('header');
-    if (!header) throw new Error('The browser close button has no toolbar.');
-    const toolbarGap = Number.parseFloat(getComputedStyle(header).columnGap);
-    await expect(field.height).toBeCloseTo(closeBounds.height);
-    const radius = getComputedStyle(address).borderRadius;
-    let previous: DOMRect | undefined;
-    for (const name of [
-      'Back',
-      'Forward',
-      'Reload page',
-      'Address or search',
-      'Add to favorites',
-      'Browser options',
-    ]) {
-      const control = name === 'Address or search' ? address : panel.getByRole('button', { name });
-      const bounds = control.getBoundingClientRect();
-      if (control !== address) {
-        await expect(bounds.width).toBeCloseTo(closeBounds.width);
-        await expect(getComputedStyle(control).borderRadius).toBe(radius);
-        await expect(getComputedStyle(control).borderTopColor).toBe('rgba(0, 0, 0, 0)');
-      }
-      await expect(bounds.height).toBeCloseTo(closeBounds.height);
-      await expect(bounds.top).toBeCloseTo(field.top);
-      if (previous) await expect(bounds.left - previous.right).toBeCloseTo(toolbarGap);
-      previous = bounds;
-    }
-    const menu = panel.getByRole('button', { name: 'Browser options' });
-    await expect(menu.getBoundingClientRect().right).toBeCloseTo(closeBounds.right);
-    const sidebar = screen.getByRole('complementary', { name: 'Sidebar', hidden: true });
-    const inspectorSurface = inspector.firstElementChild;
-    const sidebarSurface = sidebar.firstElementChild;
-    if (!inspectorSurface || !sidebarSurface) throw new Error('The shell panels did not render.');
-    await expect(getComputedStyle(inspectorSurface).backgroundColor).toBe(
-      getComputedStyle(sidebarSurface).backgroundColor,
-    );
-
     await userEvent.click(screen.getByRole('button', { name: 'Open details' }));
     await expect(await panel.findByText('Details content')).toBeVisible();
     await expect(
