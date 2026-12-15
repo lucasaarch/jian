@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { WindowsPostgres } from '../../src/platform/database/windows-postgres.js';
+import { BundledPostgres } from '../../src/platform/database/bundled-postgres.js';
 
 describe('Windows embedded PostgreSQL launcher', () => {
   it('uses the bundled pg_ctl with separate arguments and waits for both operations', async () => {
@@ -17,7 +17,7 @@ describe('Windows embedded PostgreSQL launcher', () => {
       operations.push(args[0]);
     };
     const operations: (string | undefined)[] = [];
-    const server = new WindowsPostgres(control, directory, 54321, execute);
+    const server = new BundledPostgres(control, directory, 54321, execute);
     await server.start();
     await server.stop();
     expect(operations).toEqual(['start', 'stop']);

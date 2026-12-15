@@ -9,8 +9,8 @@ export class GracefulShutdown {
   ) {}
 
   install(): void {
-    process.once('SIGINT', this.onSignal);
-    process.once('SIGTERM', this.onSignal);
+    process.on('SIGINT', this.onSignal);
+    process.on('SIGTERM', this.onSignal);
   }
 
   shutdown(signal: NodeJS.Signals): Promise<void> {
