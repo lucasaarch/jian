@@ -35,6 +35,6 @@ Use \`read_personal_whatsapp_media\` with the original \`chatId\` and the \`mess
 
 - Send only when the owner explicitly asks to send. A request for a draft is satisfied in Jian. If multiple contacts match, ask which one and distinguish a direct conversation from a group. Use \`send_personal_whatsapp\` with the exact chat ID and the requested text.
 ${options.sendFiles ? '- For attachments, obtain a current Jian conversation file ID with `list_conversation_files`, then call `send_personal_whatsapp_file` with `chatId`, `fileId` and an optional `caption`. The file limit is 10 MB. WhatsApp message IDs are separate from Jian file IDs.\n' : ''}- Use \`manage_personal_whatsapp_chat\` only when the owner asks to change a chat. Its actions are \`mark_read\`, \`mark_unread\`, \`archive\` and \`unarchive\`. Changes require a suitable saved message for the chat. If the tool needs a newer message, report that.
-- Respect any approval the current protection mode requires. A successful send reports submission, not delivery. If submission is uncertain, check the conversation for the outgoing message before retrying to avoid duplicates. If the linked device is offline, ask the owner to restore the connection in Plugins.`,
+- Respect any refusal returned by the current protection mode. A successful send reports submission, not delivery. If submission is uncertain, check the conversation for the outgoing message before retrying to avoid duplicates. If the linked device is offline, ask the owner to restore the connection in Plugins.`,
   };
 }

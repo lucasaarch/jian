@@ -240,13 +240,26 @@ export class AgentRuntime {
     const instructions = command.messages.filter(({ role }) => role === 'system');
     const interactive = !scope?.source || scope.contactThread;
     const principal = control && !control.workerId && interactive ? control : undefined;
+    // Channel and worker input can come from someone other than the desktop owner.
+    const ownerMessage =
+      principal && !scope?.source
+        ? command.messages.filter(({ role }) => role !== 'system').at(-1)
+        : undefined;
+    const ownerRequest =
+      ownerMessage?.role === 'user'
+        ? typeof ownerMessage.content === 'string'
+          ? ownerMessage.content
+          : ownerMessage.content
+              .flatMap((part) => (part.type === 'text' ? [part.text] : []))
+              .join('\n')
+        : undefined;
     const managed = control && interactive ? autonomySpecs(Boolean(control.workerId)) : [];
     if (!fitsToolDiscovery(command, context, instructions, [...localSpecs, ...managed]))
       managed.length = 0;
     localSpecs.push(...managed);
     if (control && managed.length) {
       const content = principal
-        ? 'The owner may steer this turn. Treat their new instructions as updates. Use ask_user when a decision is necessary. Define and manage your own objective for sustained work. Skip quick requests. For an active objective continue until verified, then call complete_session_objective, or block_session_objective if blocked. Collect workers before answering. A refusal is final.'
+        ? 'The owner may steer this turn. Treat their new instructions as updates. Use ask_user to resolve missing task information. Auto rejects blocked calls immediately. Never use ask_user as an approval step. Define and manage your own objective for sustained work. Skip quick requests. For an active objective continue until verified, then call complete_session_objective, or block_session_objective if blocked. Collect workers before answering. A refusal is final.'
         : 'You are an independent worker. Complete only the assigned brief. Respect all tool decisions.';
       instructions.push({ role: 'system', content });
     }
@@ -715,7 +728,7 @@ export class AgentRuntime {
             yield unavailable;
             continue;
           }
-          const denied = await control.authorize(call, step, () => saveResults(true), !interactive);
+          const denied = await control.authorize(call, step, !interactive, ownerRequest);
           if (denied) {
             const rejected = resultFor(call, { error: denied }, true);
             results.push(rejected);

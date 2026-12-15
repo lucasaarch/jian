@@ -240,9 +240,9 @@ it(
           };
           yield {
             type: 'tool-call',
-            toolName: 'browser_act',
+            toolName: 'ask_user',
             toolCallId: 'confirm',
-            input: { action: 'click', ref: 'vent' },
+            input: { question: 'Which vent?' },
           };
         } else yield { type: 'text-delta', text: 'Received: Open the side vent.' };
         yield {
@@ -771,7 +771,7 @@ it(
       const thread = { ...scope, conversationId: id };
       await expect
         .poll(async () => (await autonomyStore.read(thread)).requests[0]?.kind, { timeout: 5000 })
-        .toBe('approval');
+        .toBe('question');
       const [decision] = (await autonomyStore.read(thread)).requests;
       if (!decision) throw new Error('Missing decision');
       expect(
@@ -799,7 +799,11 @@ it(
         address: '15005550101@s.whatsapp.net',
       });
       expect(linked.sent).toHaveLength(0);
-      await autonomyStore.update(thread, { action: 'approve', id: decision.id, approved: false });
+      await autonomyStore.update(thread, {
+        action: 'answer',
+        id: decision.id,
+        answer: 'The side vent.',
+      });
       await expect
         .poll(() => linked.sent, { timeout: 5000 })
         .toEqual([

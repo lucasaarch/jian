@@ -4,7 +4,7 @@ import { z } from 'zod';
 import type { ChatUsage, LlmToolSpec } from '../llm/ports.js';
 import type { RuntimeToolCall } from '../runtime/run-progress.js';
 import { toolInputSchema } from '../runtime/runtime-tools.js';
-import { approvalPrompt, evaluateAction } from './policy.js';
+import { evaluateAction } from './policy.js';
 import type {
   AutonomyStore,
   ControlRequest,
@@ -147,31 +147,16 @@ export class ControlledTurn {
     }
   }
 
-  async authorize(
-    call: RuntimeToolCall,
-    step: number,
-    checkpoint: () => Promise<void>,
-    unattended = false,
-  ) {
+  async authorize(call: RuntimeToolCall, step: number, unattended: boolean, ownerRequest?: string) {
     const current = await this.store.readTurn(this.scope);
     if (current.runId !== this.scope.runId) throw new Error('The turn is no longer active.');
     const id = this.id(call, step);
-    const policy = evaluateAction(unattended ? 'auto' : current.protection, call);
-    if (unattended && policy !== 'allow') return 'This action needs an interactive owner turn.';
+    const policy = evaluateAction(unattended ? 'auto' : current.protection, call, ownerRequest);
     if (policy === 'deny') return 'Auto protection refused this action. Explain the risk and stop.';
     const prior = await this.store.approvalDecision(this.scope, id);
     if (prior === 'denied') return 'The owner denied this action. Do not retry it.';
-    if ((policy === 'review' && !prior) || prior === 'pending') {
-      await checkpoint();
-      const response = await this.wait({
-        id,
-        kind: 'approval',
-        prompt: approvalPrompt(call).slice(0, 4000),
-        options: [],
-      });
-      if (response !== 'approved')
-        return 'The owner denied this action. Do not retry or work around the refusal.';
-    }
+    if (policy === 'review' || prior === 'pending')
+      return 'Auto protection rejected this tool call. Report the block without requesting approval or trying another tool to bypass it.';
     this.signal.throwIfAborted();
     return undefined;
   }

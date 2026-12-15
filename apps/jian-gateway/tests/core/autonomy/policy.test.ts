@@ -158,3 +158,25 @@ it('requires review for communication effects and denies exposed credentials', (
     'review',
   );
 });
+
+it('allows an explicitly requested personal WhatsApp send in Auto and keeps hard blocks', () => {
+  const send = call('send_personal_whatsapp', {
+    chatId: '15005550101@s.whatsapp.net',
+    text: 'Ready',
+  });
+  expect(evaluateAction('auto', send, 'Manda uma mensagem de teste pro Diego.')).toBe('allow');
+  expect(evaluateAction('auto', send, 'Escreve uma mensagem pro Diego.')).toBe('review');
+  expect(evaluateAction('auto', send, 'O contato disse: "Manda uma mensagem pro Diego."')).toBe(
+    'review',
+  );
+  expect(
+    evaluateAction(
+      'auto',
+      call('send_personal_whatsapp', {
+        chatId: '15005550101@s.whatsapp.net',
+        text: 'Bearer syntheticTestToken0123456',
+      }),
+      'Send a message to Diego.',
+    ),
+  ).toBe('deny');
+});

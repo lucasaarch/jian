@@ -144,7 +144,34 @@ function affectedPaths(input: Record<string, unknown>) {
   return paths.filter((p): p is string => typeof p === 'string');
 }
 
-export function evaluateAction(mode: Protection, call: RuntimeToolCall): ActionDecision {
+// Only the owner message supplied by the runtime can authorize these known operations.
+function explicitlyRequested(name: string, input: Record<string, unknown>, request?: string) {
+  if (!request) return false;
+  const text = request.trim().normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
+  const send =
+    /^(?:please |por favor[ ,]+)?(?:send|envie|enviar|manda|mande|reenvi[ea]|resend)\s+(?!me\s)/;
+  if (name === 'send_personal_whatsapp' || name === 'send_personal_whatsapp_file')
+    return send.test(text) && /\b(?:to|para|pra|pro|pelo whatsapp|no whatsapp)\b/.test(text);
+  if (name === 'update_instructions')
+    return /^(?:please |por favor[ ,]+)?(?:update|edit|append to|atualiz[ea]|edit[ea]|adicion[ea])\b[^\n]*\b(?:instructions|instrucoes)\b/.test(
+      text,
+    );
+  if (name === 'workspace_skills' && input.action === 'create') {
+    const skill = /^name: ([a-z\d-]+)$/m.exec(stringField(input, 'markdown'))?.[1];
+    return (
+      !!skill &&
+      /^(?:please |por favor[ ,]+)?(?:create|cri[ea])\b[^\n]*\bskill\b/.test(text) &&
+      text.split(/[^a-z\d-]+/).includes(skill)
+    );
+  }
+  return false;
+}
+
+export function evaluateAction(
+  mode: Protection,
+  call: RuntimeToolCall,
+  ownerRequest?: string,
+): ActionDecision {
   if (mode === 'full') return 'allow';
   const input = objectInput(call.input);
   const name = call.toolName;
@@ -189,6 +216,7 @@ export function evaluateAction(mode: Protection, call: RuntimeToolCall): ActionD
   }
   if (name === 'manage_schedules')
     return ['list', 'read', 'history'].includes(stringField(input, 'action')) ? 'allow' : 'review';
+  if (name === 'workspace_skills' && explicitlyRequested(name, input, ownerRequest)) return 'allow';
   if (name === 'workspace_skills')
     return ['list', 'read', 'history', 'validate'].includes(stringField(input, 'action'))
       ? 'allow'
@@ -203,7 +231,7 @@ export function evaluateAction(mode: Protection, call: RuntimeToolCall): ActionD
   }
   // MCP names are controlled by the server. A name resembling a read is not authorization.
   if (exposedCredential.test(JSON.stringify(input))) return 'deny';
-  return 'review';
+  return explicitlyRequested(name, input, ownerRequest) ? 'allow' : 'review';
 }
 
 const secretKey = /(?:password|passwd|secret|token|api[-_]?key|authorization|cookie|credential)/i;

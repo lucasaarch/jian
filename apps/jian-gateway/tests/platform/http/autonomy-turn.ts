@@ -72,7 +72,7 @@ function modelResponse(messages: ChatMessage[]): LlmEvent[] {
     expect(hasText(messages, rule, 'system')).toBe(true);
     return reply('Preference applied.');
   }
-  if (hasText(messages, 'Update my planting preference.', 'user')) {
+  if (hasText(messages, 'Update your instructions with my planting preference.', 'user')) {
     const read = result('read-rules');
     if (!read) return call('read-rules', 'read_instructions', {});
     const { version } = read.output as { version: number };
@@ -189,7 +189,12 @@ export async function expectAutonomyTurn(database: PostgresDatabase, config: Jia
       provider: 'openai-compatible',
       modelId: 'synthetic-autonomy',
       requestId: randomUUID(),
-      messages: [{ role: 'user', content: '/objective Plan the greenhouse layout.' }],
+      messages: [
+        {
+          role: 'user',
+          content: 'Create the greenhouse-layout skill and plan the greenhouse layout.',
+        },
+      ],
     };
     const override = await request(`${conversations}/stream`, owner.token, {
       ...turn,
@@ -244,20 +249,12 @@ export async function expectAutonomyTurn(database: PostgresDatabase, config: Jia
       (await update({ action: 'steer', runId: state.runId, id: steeringId, text: steering }))
         .status,
     ).toBe(200);
-    expect((await update({ action: 'answer', id: question.id, answer: 'Two' })).status).toBe(200);
+    const answerQuestion = { action: 'answer', id: question.id, answer: 'Two' } as const;
+    expect((await request(controlPath, undefined, answerQuestion)).status).toBe(401);
+    expect((await update(answerQuestion, other.token)).status).toBe(404);
+    expect((await update(answerQuestion)).status).toBe(200);
 
-    const denial = await pending('approval');
-    expect(
-      (await request(controlPath, undefined, { action: 'approve', id: denial.id, approved: true }))
-        .status,
-    ).toBe(401);
-    expect(
-      (await update({ action: 'approve', id: denial.id, approved: true }, other.token)).status,
-    ).toBe(404);
-    expect((await control()).requests).toContainEqual(denial);
-    expect((await update({ action: 'approve', id: denial.id, approved: false })).status).toBe(200);
-    const approval = await pending('approval', denial.id);
-    expect((await update({ action: 'approve', id: approval.id, approved: true })).status).toBe(200);
+    expect((await control()).requests.every(({ kind }) => kind !== 'approval')).toBe(true);
 
     const events: LlmEvent[] = [];
     for (let next = await stream.next(); !next.done; next = await stream.next())
@@ -292,13 +289,9 @@ export async function expectAutonomyTurn(database: PostgresDatabase, config: Jia
         conversationId,
         messages: [{ role: 'user', content }],
       });
-    const edit = await followUp('Update my planting preference.');
+    const edit = await followUp('Update your instructions with my planting preference.');
     expect(edit.status).toBe(200);
-    const review = await pending('approval');
-    expect(review.prompt).toContain(rule);
     const profile = async () => (await request(`/agents/${agent.id}`, owner.token)).json();
-    expect(await profile()).toMatchObject({ instructions: '' });
-    expect((await update({ action: 'approve', id: review.id, approved: true })).status).toBe(200);
     await edit.text();
     expect(await profile()).toMatchObject({ instructions: rule });
     const next = await followUp('Check the planting preference.');
