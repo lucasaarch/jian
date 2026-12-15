@@ -132,29 +132,31 @@ export const Keyboard: StoryObj<typeof meta> = {
     await expect(input).toHaveValue('');
     await waitFor(() => expect(search.getAllByRole('option')).toHaveLength(5));
     await userEvent.type(input, 'revisao');
-    await expect(
-      await search.findByRole('option', { name: /Revisão de design.*Mira.*Studio gateway/ }),
-    ).toBeVisible();
+    const matching = await search.findByRole('option', {
+      name: /Revisão de design.*Mira.*Studio gateway/,
+    });
+    await waitFor(() => expect(matching).toBeVisible());
     await userEvent.keyboard('{Enter}');
     await waitFor(() =>
       expect(canvas.getByRole('status', { name: 'Destination' })).toHaveTextContent(
         'agent:fixture-palette:mira:design',
       ),
     );
-    await expect(searchDialog).not.toBeInTheDocument();
+    await waitFor(() => expect(searchDialog).not.toBeInTheDocument());
 
     const searchButton = canvas.getByRole('button', { name: 'Open search' });
     const sidebarButton = canvas.getByRole('button', { name: 'Hide sidebar' });
     await userEvent.click(sidebarButton);
-    await expect(canvas.getByRole('button', { name: 'Show sidebar' })).toBeVisible();
+    await waitFor(() => expect(canvas.getByRole('button', { name: 'Show sidebar' })).toBeVisible());
     await userEvent.click(searchButton);
     const reopened = await screen.findByRole('dialog', { name: 'Search palette' });
     await userEvent.keyboard('{Escape}');
     await waitFor(() => expect(reopened).not.toBeInTheDocument());
-    await expect(canvas.getByRole('button', { name: 'Open search' })).toHaveFocus();
+    await waitFor(() => expect(canvas.getByRole('button', { name: 'Open search' })).toHaveFocus());
 
     await userEvent.keyboard(`{${modifier}>}{Shift>}P{/Shift}{/${modifier}}`);
-    const second = within(await screen.findByRole('dialog', { name: 'Command palette' }));
+    const secondDialog = await screen.findByRole('dialog', { name: 'Command palette' });
+    const second = within(secondDialog);
     await userEvent.type(second.getByRole('combobox'), 'notifications');
     await userEvent.keyboard('{Enter}');
     await waitFor(() =>
@@ -162,6 +164,7 @@ export const Keyboard: StoryObj<typeof meta> = {
         'settings:general',
       ),
     );
+    await waitFor(() => expect(secondDialog).not.toBeInTheDocument());
   },
 };
 
@@ -195,7 +198,7 @@ export const FavoritesAndPinnedThreads: StoryObj<typeof meta> = {
     const row = within(provider.parentElement);
     await userEvent.click(row.getByTitle('Add to favorites'));
     await expect(dialog).toBeInTheDocument();
-    await expect(input).toHaveFocus();
+    await waitFor(() => expect(input).toHaveFocus());
     await expect(commands.getAllByRole('option')).toHaveLength(6);
     await expect(commands.getAllByRole('option')[0]).toHaveTextContent('Providers');
     await expect(commands.getAllByRole('option', { name: /^Providers/ })).toHaveLength(1);
@@ -214,7 +217,8 @@ export const FavoritesAndPinnedThreads: StoryObj<typeof meta> = {
     await expect(options).toHaveLength(6);
 
     await userEvent.keyboard(`{${modifier}>}k{/${modifier}}`);
-    const search = within(await screen.findByRole('dialog', { name: 'Search palette' }));
+    const searchDialog = await screen.findByRole('dialog', { name: 'Search palette' });
+    const search = within(searchDialog);
     const threads = await search.findAllByRole('option');
     await expect(threads).toHaveLength(6);
     await expect(threads[0]).toHaveTextContent('Revisão de design');
@@ -222,7 +226,10 @@ export const FavoritesAndPinnedThreads: StoryObj<typeof meta> = {
     await expect(search.getAllByRole('option', { name: /^Revisão de design/ })).toHaveLength(1);
     await expect(search.queryByRole('option', { name: /^Draft 1/ })).not.toBeInTheDocument();
     await userEvent.type(search.getByRole('combobox'), 'spring');
-    await expect(await search.findByRole('option', { name: /^Spring plans/ })).toBeVisible();
+    const result = await search.findByRole('option', { name: /^Spring plans/ });
+    await waitFor(() => expect(result).toBeVisible());
+    await userEvent.keyboard('{Escape}');
+    await waitFor(() => expect(searchDialog).not.toBeInTheDocument());
   },
 };
 

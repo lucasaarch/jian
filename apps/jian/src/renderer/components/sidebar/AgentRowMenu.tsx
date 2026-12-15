@@ -4,6 +4,9 @@ import {
   ArrowUp,
   BookOpen,
   Brain,
+  CalendarClock,
+  ContactRound,
+  MessagesSquare,
   Palette,
   Pencil,
   Pin,
@@ -21,6 +24,9 @@ const items = [
   { action: 'defaults', label: 'Agent defaults', icon: SlidersHorizontal },
   { action: 'memories', label: 'Memories', icon: Brain },
   { action: 'skills', label: 'Skills', icon: BookOpen },
+  { action: 'channels', label: 'Channels', icon: MessagesSquare },
+  { action: 'contacts', label: 'Contacts', icon: ContactRound },
+  { action: 'schedules', label: 'Schedules', icon: CalendarClock },
   { action: 'customize', label: 'Customize', icon: Palette },
 ] as const;
 

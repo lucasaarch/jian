@@ -5,13 +5,15 @@ export function SearchField({
   label,
   value,
   onChange,
+  className = '',
 }: {
   label: string;
   value: string;
   onChange: (value: string) => void;
+  className?: string;
 }) {
   return (
-    <div className="relative min-w-0">
+    <div className={`relative min-w-0 ${className}`}>
       <Search
         size={14}
         aria-hidden="true"

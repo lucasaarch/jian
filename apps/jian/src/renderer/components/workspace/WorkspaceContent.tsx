@@ -1,13 +1,18 @@
 import { Bot, LoaderCircle, Plus } from 'lucide-react';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import type { WorkspaceShellModel } from '../../hooks/workspace/useWorkspaceShell';
+import { agentSections } from '../../lib/workspace/places';
+import { ChannelsPage } from '../channels/ChannelsPage';
+import { ContactsPage } from '../channels/ContactsPage';
 import { AgentPage } from '../chat/AgentPage';
 import { PluginsWorkspace } from '../customize/PluginsWorkspace';
 import { SkillsWorkspace } from '../customize/SkillsWorkspace';
+import { GroupsPage } from '../groups/GroupsPage';
 import { LocalImportPage } from '../imports/LocalImportPage';
 import { MachinesSettings } from '../machines/MachinesSettings';
 import { MemoriesPage } from '../memories/MemoriesPage';
 import { ProvidersSettings } from '../providers/ProvidersSettings';
+import { SchedulesPage } from '../schedules/SchedulesPage';
 import { AgentDefaultsPage } from '../settings/AgentDefaultsPage';
 import { AgentSkillsPage } from '../settings/AgentSkillsPage';
 import { AppearanceSettings } from '../settings/AppearanceSettings';
@@ -43,9 +48,7 @@ export function WorkspaceContent({
 
   switch (place.kind) {
     case 'agent-page': {
-      const title = { defaults: 'Agent defaults', memories: 'Memories', skills: 'Skills' }[
-        place.section
-      ];
+      const title = agentSections[place.section];
       if (selected) {
         return (
           <>
@@ -76,6 +79,12 @@ export function WorkspaceContent({
                   go({ kind: 'customize', section: 'skills', gatewayId: selected.gatewayId })
                 }
               />
+            ) : place.section === 'channels' ? (
+              <ChannelsPage agent={selected} />
+            ) : place.section === 'contacts' ? (
+              <ContactsPage agent={selected} />
+            ) : place.section === 'schedules' ? (
+              <SchedulesPage agent={selected} />
             ) : (
               <MemoriesPage agent={selected} />
             )}
@@ -90,6 +99,8 @@ export function WorkspaceContent({
         </Page>
       );
     }
+    case 'groups':
+      return <GroupsPage gateways={model.agentList.gateways} navigation={model.navigation} />;
     case 'artifacts':
       return <Page title={pageTitle.artifacts} />;
     case 'customize': {
