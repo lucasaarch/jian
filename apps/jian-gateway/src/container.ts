@@ -34,6 +34,7 @@ import { WebSearch } from './core/web-search/web-search.js';
 import type { JianGatewayConfig } from './platform/config/config.js';
 import { PostgresAgentRepository } from './platform/database/postgres-agent-repository.js';
 import { PostgresAgentSkillPreferences } from './platform/database/postgres-agent-skill-preferences.js';
+import { PostgresAutonomyStore } from './platform/database/postgres-autonomy-store.js';
 import { PostgresDatabase } from './platform/database/postgres-database.js';
 import { PostgresGatewayCatalogRepository } from './platform/database/postgres-gateway-catalog-repository.js';
 import { PostgresGatewayDefaultsStore } from './platform/database/postgres-gateway-defaults-store.js';
@@ -51,6 +52,7 @@ import { PostgresWorkspaceSkillStore } from './platform/database/postgres-worksp
 import { AgentSkillsController } from './platform/http/controllers/agent-skills-controller.js';
 import { AgentsController } from './platform/http/controllers/agents-controller.js';
 import { AudioController } from './platform/http/controllers/audio-controller.js';
+import { AutonomyController } from './platform/http/controllers/autonomy-controller.js';
 import { GatewayCatalogController } from './platform/http/controllers/gateway-catalog-controller.js';
 import { GatewayDefaultsController } from './platform/http/controllers/gateway-defaults-controller.js';
 import { GatewayEventsController } from './platform/http/controllers/gateway-events-controller.js';
@@ -211,6 +213,8 @@ export function createJianContainer(config: JianGatewayConfig) {
     ).singleton(),
     generateImage: asClass(GenerateImage).singleton(),
     generatedImagesController: asClass(GeneratedImagesController).singleton(),
+    autonomyStore: asClass(PostgresAutonomyStore).singleton(),
+    autonomyController: asClass(AutonomyController).singleton(),
     agentRuntime: asFunction(
       ({
         completeChat,
@@ -223,6 +227,7 @@ export function createJianContainer(config: JianGatewayConfig) {
         agentMemories,
         workspaceSkills,
         codingWorkspace,
+        autonomyStore,
         agentSkills,
       }) =>
         new AgentRuntime(
@@ -234,7 +239,7 @@ export function createJianContainer(config: JianGatewayConfig) {
           generateImage,
           conversationAudio,
           agentMemories,
-          { workspaceSkills, agentSkills, coding: codingWorkspace },
+          { workspaceSkills, agentSkills, coding: codingWorkspace, autonomyStore },
         ),
     ).singleton(),
     streamAgentTurn: asClass(StreamAgentTurn).setLifetime(Lifetime.SINGLETON),
@@ -252,6 +257,7 @@ export function createJianContainer(config: JianGatewayConfig) {
     controllers: asFunction(
       ({
         agentsController,
+        autonomyController,
         agentSkillsController,
         gatewayCatalogController,
         gatewayDefaultsController,
@@ -270,6 +276,7 @@ export function createJianContainer(config: JianGatewayConfig) {
         memoriesController,
       }) => [
         healthController,
+        autonomyController,
         agentsController,
         agentSkillsController,
         gatewayCatalogController,

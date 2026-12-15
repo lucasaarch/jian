@@ -87,6 +87,8 @@ export interface LlmConversationRepository {
     agentId: string;
     conversationId?: string;
     sources?: ChatSources;
+    protection?: 'auto' | 'full';
+    objective?: string;
     messages: ChatMessage[];
     provider: string;
     accountId?: string;

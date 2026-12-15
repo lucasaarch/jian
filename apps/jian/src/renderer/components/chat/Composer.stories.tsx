@@ -65,6 +65,30 @@ export const Working: Story = {
   },
 };
 
+export const Steering: Story = {
+  args: {
+    working: true,
+    canStop: true,
+    submitWhileWorking: true,
+    steering: true,
+    onSend: fn(),
+    onStop: fn(),
+  },
+  play: async ({ args, canvas, userEvent }) => {
+    const field = canvas.getByRole('textbox', { name: 'Message Nora' });
+    const steer = canvas.getByRole('button', { name: 'Steer turn' });
+    const stop = canvas.getByRole('button', { name: 'Stop Nora' });
+
+    await expect(steer).toBeDisabled();
+    await userEvent.type(field, 'Check the updated schedule');
+    await userEvent.click(steer);
+    await expect(args.onSend).toHaveBeenCalledWith('Check the updated schedule');
+    await expect(args.onStop).not.toHaveBeenCalled();
+    await userEvent.click(stop);
+    await expect(args.onStop).toHaveBeenCalled();
+  },
+};
+
 export const FocusNewChat: Story = {
   render: function Example(args) {
     const [request, setRequest] = useState(0);

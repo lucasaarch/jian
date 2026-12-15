@@ -13,6 +13,8 @@ export function Composer({
   canSend,
   working,
   canStop,
+  submitWhileWorking = false,
+  steering = false,
   onChange,
   onSend,
   onStop,
@@ -30,6 +32,8 @@ export function Composer({
   canSend: boolean;
   working: boolean;
   canStop: boolean;
+  submitWhileWorking?: boolean;
+  steering?: boolean;
   onChange: (value: string) => void;
   onSend: (text: string) => void;
   onStop: () => void;
@@ -45,6 +49,8 @@ export function Composer({
   const picker = useRef<HTMLInputElement>(null);
   const text = value.trim();
   const stops = working && canStop;
+  const canSubmit =
+    canSend && (working ? submitWhileWorking && Boolean(text) : Boolean(text || files.length));
 
   useEffect(() => {
     if (focusRequest || window.matchMedia('(pointer: fine)').matches) {
@@ -53,7 +59,7 @@ export function Composer({
   }, [focusRequest]);
 
   function send() {
-    if (canSend && !working && (text || files.length)) onSend(text);
+    if (canSubmit) onSend(text);
   }
 
   const form = (
@@ -61,7 +67,7 @@ export function Composer({
       className="relative grid min-w-0 grid-cols-1 gap-2 rounded-composer border border-glass-edge bg-floating p-3 shadow-composer transition-colors focus-within:border-ink/18"
       onSubmit={(event) => {
         event.preventDefault();
-        if (stops) onStop();
+        if (stops && !submitWhileWorking) onStop();
         else send();
       }}
     >
@@ -129,10 +135,14 @@ export function Composer({
         {microphone}
         <span className="min-w-0 flex-1" />
         {children}
+        {stops && submitWhileWorking ? (
+          <SendButton agentName={agentName} stops disabled={false} onStop={onStop} />
+        ) : null}
         <SendButton
           agentName={agentName}
-          stops={stops}
-          disabled={!stops && (!canSend || working || (!text && !files.length))}
+          stops={stops && !submitWhileWorking}
+          steering={steering}
+          disabled={(!stops || submitWhileWorking) && !canSubmit}
         />
       </div>
     </form>

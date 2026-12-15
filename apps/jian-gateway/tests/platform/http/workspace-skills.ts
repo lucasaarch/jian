@@ -77,6 +77,7 @@ export async function expectWorkspaceSkills(database: PostgresDatabase, config: 
     request(`/llm/agents/${agent}/conversations/stream`, token, {
       provider: 'openai-compatible',
       modelId: 'test-skill-management',
+      protection: 'full',
       messages: [{ role: 'user', content: JSON.stringify({ tool, input }) }],
     });
   const run = async (token: string, agent: string, input: unknown, tool = 'workspace_skills') => {

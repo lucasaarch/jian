@@ -1,5 +1,5 @@
 import type { LucideIcon } from 'lucide-react';
-import type { ComponentPropsWithRef } from 'react';
+import type { ComponentPropsWithRef, ReactNode } from 'react';
 import { Tooltip } from './Tooltip';
 
 interface ToolbarButtonProps
@@ -16,6 +16,7 @@ interface ToolbarButtonProps
   > {
   label: string;
   icon: LucideIcon;
+  caption?: ReactNode;
   iconTone?: 'good' | 'bad';
   compact?: boolean;
   /** Keeps the toolbar size with the corner radius of a field. */
@@ -36,6 +37,7 @@ interface ToolbarButtonProps
 export function ToolbarButton({
   label,
   icon: Icon,
+  caption,
   iconTone,
   compact = false,
   variant = 'icon',
@@ -48,7 +50,11 @@ export function ToolbarButton({
   onClick,
   ...buttonProps
 }: ToolbarButtonProps) {
-  const size = compact ? 'size-5' : 'size-7';
+  const size = caption
+    ? 'relative inline-flex h-7 min-w-7 items-center justify-center gap-1.5 px-1.5'
+    : compact
+      ? 'grid size-5 place-items-center'
+      : 'grid size-7 place-items-center';
   const shape = variant === 'field' ? 'rounded-control border border-transparent' : 'rounded-full';
   const button = (
     <button
@@ -56,7 +62,7 @@ export function ToolbarButton({
       aria-expanded={expanded}
       aria-pressed={pressed}
       disabled={disabled}
-      className={`grid ${size} ${shape} shrink-0 place-items-center text-muted transition-colors hover:bg-glass-hover hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent active:bg-glass-press active:text-ink disabled:pointer-events-none disabled:opacity-35 aria-pressed:bg-glass-press aria-pressed:text-ink [app-region:no-drag]`}
+      className={`${size} ${shape} shrink-0 text-muted transition-colors hover:bg-glass-hover hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent active:bg-glass-press active:text-ink disabled:pointer-events-none disabled:opacity-35 aria-pressed:bg-glass-press aria-pressed:text-ink [app-region:no-drag]`}
       onClick={onClick}
       type="button"
       {...buttonProps}
@@ -68,6 +74,7 @@ export function ToolbarButton({
         strokeWidth={1.5}
         fill={filled ? 'currentColor' : undefined}
       />
+      {caption}
     </button>
   );
 

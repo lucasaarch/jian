@@ -15,8 +15,10 @@ import { useShell } from '../shell/shellContext';
 import { ToolbarItem } from '../shell/slots';
 import { Veil } from '../ui/Veil';
 import { WorkspacePageFade } from '../workspace/WorkspacePages';
-import { ChatContextBar, ConversationSources } from './ChatContextBar';
+import { ChatContextBar, ConversationToolbar } from './ChatContextBar';
+import { ConversationActivityPopover } from './ConversationActivityPopover';
 import { ConversationBody } from './ConversationBody';
+import { ConversationControls } from './ConversationControls';
 import { ConversationFooter } from './ConversationFooter';
 import { DropZone } from './DropZone';
 import { LiveVoiceControl } from './LiveVoiceControl';
@@ -65,6 +67,7 @@ export function AgentPage({
   const liveError = live.failure?.scope === scope ? live.failure.message : '';
   const model = conversation.controls.model;
   const { history, loading } = conversation;
+  const { control } = conversation;
   const messages = activeCall?.messages?.length
     ? [
         ...conversation.messages,
@@ -106,7 +109,23 @@ export function AgentPage({
       disabled={conversation.working || Boolean(activeCall && !callReady) || note.busy}
       onDrop={conversation.attach}
     >
-      {inConversation ? <ConversationSources sources={conversation.sources} /> : null}
+      <ConversationToolbar sources={inConversation ? conversation.sources : undefined}>
+        <ConversationControls
+          objective={control.objective}
+          workers={control.data?.workers ?? []}
+          pending={control.pending}
+          error={control.error}
+          unavailable={control.lookupError}
+          disabled={conversation.archived || Boolean(activeCall)}
+          onUpdate={control.update}
+        />
+        <ConversationActivityPopover
+          control={control.data}
+          pending={control.pending}
+          error={control.error}
+          onUpdate={control.update}
+        />
+      </ConversationToolbar>
       <ToolbarItem placement="end">
         <div className="order-first flex shrink-0 items-center">
           <LiveVoiceControl

@@ -191,3 +191,25 @@ test('keeps terminal gateway events without reconnecting', async ({ mock }) => {
   assert.deepEqual(received, [conversation, failure]);
   assert.equal(fetch.mock.callCount(), 1);
 });
+
+test('shows a consumed steering message once across a reconnected stream', async ({ mock }) => {
+  const steering = {
+    type: 'steering',
+    id: '6dc72294-79f6-4a91-b383-578a390b6d3b',
+    text: 'Check the second draft.',
+  } as const;
+  const responses = [reply(conversation, steering), reply(conversation, steering, finish)];
+  mock.method(globalThis, 'fetch', async () => {
+    const response = responses.shift();
+    assert.ok(response, 'Unexpected request');
+    return response;
+  });
+
+  let live: LiveTurn = { messages: [], answer: '', tools: [] };
+  for await (const event of llmApi.streamConversation('local', agentId, turn, undefined, () => {
+    live = { ...live, reconnecting: true };
+  })) {
+    live = updateLiveTurn(live, event);
+  }
+  assert.deepEqual(live.messages, [{ id: steering.id, role: 'user', text: steering.text }]);
+});

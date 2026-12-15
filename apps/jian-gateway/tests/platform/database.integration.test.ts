@@ -23,7 +23,10 @@ import type { JianHttpServer } from '../../src/platform/http/jian-http-server.js
 import { JianLogger } from '../../src/platform/logging/jian-logger.js';
 import { JianTenantTokenCodec } from '../../src/platform/tenancy/jian-tenant-token-codec.js';
 
+import { expectAutonomyUpgrade } from './autonomy-upgrade.js';
 import { expectConversationAudio } from './http/audio.js';
+import { expectAutonomy } from './http/autonomy.js';
+import { expectAutonomyTurn } from './http/autonomy-turn.js';
 import { expectGatewayCatalog } from './http/gateway-catalog.js';
 import { expectGatewayEvents } from './http/gateway-events.js';
 import { expectImageGeneration } from './http/image-generation.js';
@@ -284,11 +287,14 @@ describe('PostgreSQL integration', () => {
       const encoding = await database.db.execute(sql`SHOW server_encoding`);
       expect(encoding.rows).toEqual([{ server_encoding: 'UTF8' }]);
       await expectGatewayTables(database);
+      await expectAutonomyUpgrade(database);
       await expectEveryDomainTableBelongsToATenant(database);
       await expectLocalAgentSetup(database);
       await expectBotAvatarConstraint(database);
       await expectAgentCreationFields(database);
       await expectTenantProvisioning(database);
+      await expectAutonomy(database, { ...config, PORT: await reservePort() });
+      await expectAutonomyTurn(database, { ...config, PORT: await reservePort() });
       await expectLlmRuntime(database, { ...config, PORT: await reservePort() });
       await expectWebSearch(database, { ...config, PORT: await reservePort() });
       await expectImageGeneration(database, { ...config, PORT: await reservePort() });

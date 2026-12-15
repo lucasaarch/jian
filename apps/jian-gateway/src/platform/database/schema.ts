@@ -16,6 +16,13 @@ import {
   uniqueIndex,
   uuid,
 } from 'drizzle-orm/pg-core';
+import type {
+  ControlRequest,
+  ControlSteering,
+  ControlWorker,
+  Objective,
+  Protection,
+} from '../../core/autonomy/store.js';
 import type { SkillRevision } from '../../core/skills/workspace-skills.js';
 
 type JsonObject = Record<string, unknown>;
@@ -29,7 +36,6 @@ type Message = { reactions?: unknown; channelMessage?: unknown };
 type ModelConfig = JsonObject;
 type ModelSelection = JsonObject;
 type Profile = JsonObject;
-type ProtectionMode = 'ask' | 'allow' | 'deny';
 type ProviderCredential = 'api-key' | 'subscription-token' | 'key' | 'subscription';
 type ReasoningEffort = 'minimal' | 'low' | 'medium' | 'high' | 'xhigh';
 type RunApproval = { kind: string };
@@ -39,7 +45,12 @@ type Schedule = { model?: unknown };
 type SessionArtifactAuthor = 'agent' | 'owner';
 type SessionArtifactType = string;
 type SessionArtifactVisibility = 'private' | 'shared';
-type SessionObjective = JsonObject;
+export type RunAutonomy = {
+  requests: (ControlRequest & { answer?: string })[];
+  workers: ControlWorker[];
+  steering: (ControlSteering & { consumed?: true })[];
+  sealedAttempt?: string;
+};
 type SkillOrigin = JsonObject;
 type Subagent = JsonObject;
 type Usage = JsonObject;
@@ -626,9 +637,8 @@ export const sessions = pgTable(
       .notNull()
       .default('off'),
     // Absent until the owner or agent sets what this conversation is working toward.
-    objective: jsonb('objective').$type<SessionObjective>(),
-    // Whether the agent asks before it acts here. Every conversation starts asking.
-    protection: text('protection').$type<ProtectionMode>().notNull().default('ask'),
+    objective: jsonb('objective').$type<Objective>(),
+    protection: text('protection').$type<Protection>().notNull().default('auto'),
     // When the owner last read it in the panel; a chat the agent wrote in since is unread.
     readAt: timestamp('read_at', { withTimezone: true }),
     createdAt,
@@ -636,6 +646,7 @@ export const sessions = pgTable(
   (table) => [
     index('sessions_recent').on(table.profileId, table.createdAt.desc()),
     index('sessions_peer').on(table.profileId, table.peerProfileId),
+    check('sessions_protection', sql`${table.protection} IN ('auto', 'full')`),
     foreignKey({
       columns: [table.profileId, table.projectId],
       foreignColumns: [projects.profileId, projects.id],
@@ -807,6 +818,7 @@ export const runs = pgTable(
     group: jsonb('group_turn').$type<GroupTurn>(),
     // Overwritten many times while a run is live and cleared when it ends; never history.
     progress: jsonb('progress').$type<RunProgress>(),
+    autonomy: jsonb('autonomy').$type<RunAutonomy>(),
     commentary: jsonb('commentary').$type<string[]>(),
     // Set when the agent that asked stopped waiting: the answer is carried into that session
     // as a turn of its own instead of being lost with the caller's run.

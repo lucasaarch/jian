@@ -1,6 +1,6 @@
 import { Popover } from '@base-ui/react/popover';
 import { Check, ChevronDown, ChevronLeft, ChevronRight, Folder, FolderOpen } from 'lucide-react';
-import { useEffect, useId, useState } from 'react';
+import { type ReactNode, useEffect, useId, useState } from 'react';
 import github from '../../assets/plugin-logos/github.svg?no-inline';
 import {
   type ChatSources,
@@ -154,19 +154,30 @@ function SourceIcon({ kind }: { kind?: ChatSources['kind'] }) {
   );
 }
 
-export function ConversationSources({ sources }: { sources?: ChatSources }) {
+export function ConversationToolbar({
+  sources,
+  children,
+}: {
+  sources?: ChatSources;
+  children?: ReactNode;
+}) {
   const names = sourceChoices(sources).map(sourceName);
   const label = sourceLabel(names);
-  if (!label) return null;
+  if (!label && !children) return null;
   return (
     <ToolbarItem placement="start">
-      <p className="flex min-w-0 items-center gap-2 text-sm text-muted">
-        <SourceIcon kind={sources?.kind} />
-        <span aria-hidden="true" className="min-w-0 truncate">
-          {label}
-        </span>
-        <span className="sr-only">Sources: {names.join(', ')}</span>
-      </p>
+      <div className="@container/conversation-toolbar flex w-full min-w-0 items-center gap-1">
+        {label ? (
+          <p className="mr-1 flex min-w-0 items-center gap-2 text-sm text-muted">
+            <SourceIcon kind={sources?.kind} />
+            <span aria-hidden="true" className="min-w-0 truncate">
+              {label}
+            </span>
+            <span className="sr-only">Sources: {names.join(', ')}</span>
+          </p>
+        ) : null}
+        {children}
+      </div>
     </ToolbarItem>
   );
 }

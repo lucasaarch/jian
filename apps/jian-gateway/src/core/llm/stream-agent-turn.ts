@@ -25,6 +25,8 @@ export interface StreamAgentTurnCommand extends TurnModelOptions {
   agentId: string;
   conversationId?: string;
   sources?: ChatSources;
+  protection?: 'auto' | 'full';
+  objective?: string;
   requestId?: string;
   provider: ProviderKind;
   accountId?: string;
@@ -86,6 +88,10 @@ export class StreamAgentTurn {
     const agent = await this.readAgents.find(request.tenantId, request.agentId);
     if (agent.archived) throw new ArchivedAgentError();
     const command = await this.selectModel(request);
+    if (command.conversationId && (command.protection || command.objective))
+      throw new InvalidChatRequestError(
+        'Use conversation controls to change an existing conversation.',
+      );
     if (command.sources && command.conversationId)
       throw new InvalidChatRequestError('Choose sources when starting a new chat.');
     const sourceSelectionAt = performance.now();
@@ -156,6 +162,9 @@ export class StreamAgentTurn {
               command.fast,
               ...(command.browser ? ['inspector-browser'] : []),
               ...(command.sources ? [command.sources] : []),
+              ...(command.protection || command.objective
+                ? [command.protection, command.objective]
+                : []),
             ]),
           }
         : undefined,
@@ -286,6 +295,8 @@ export class StreamAgentTurn {
           conversationId: started.conversationId,
           runId: started.runId,
           sources: started.sources,
+          attemptId: started.attemptId,
+          initialCommand: !started.previousProgress ? command.messages.at(-1) : undefined,
         },
         this.logger && observeInference,
         command.browser,

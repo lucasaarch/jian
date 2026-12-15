@@ -1,5 +1,5 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
-import { expect, screen, waitFor } from 'storybook/test';
+import { expect, screen, waitFor, within } from 'storybook/test';
 import { GATEWAY_CACHE_HEADER } from '../../../shared/gateway-cache';
 import { Shell } from '../shell/Shell';
 import { AgentPage } from './AgentPage';
@@ -101,5 +101,18 @@ export const CachedModelsWhileCodexLoads: StoryObj<typeof meta> = {
     await waitFor(() => {
       expect(screen.queryByRole('listbox', { hidden: true })).not.toBeInTheDocument();
     });
+  },
+};
+
+export const Protection: StoryObj<typeof meta> = {
+  beforeEach: CachedModelsWhileCodexLoads.beforeEach,
+  play: async ({ userEvent }) => {
+    const composer = within(screen.getByRole('region', { name: 'Conversation composer' }));
+    await userEvent.click(composer.getByRole('button', { name: 'Protection: Auto' }));
+    const menu = await screen.findByRole('menu');
+    await expect(within(menu).getAllByRole('menuitemradio')).toHaveLength(2);
+    await userEvent.click(within(menu).getByRole('menuitemradio', { name: 'Full Access' }));
+    await expect(composer.getByRole('button', { name: 'Protection: Full Access' })).toBeEnabled();
+    await waitFor(() => expect(menu).not.toBeInTheDocument());
   },
 };

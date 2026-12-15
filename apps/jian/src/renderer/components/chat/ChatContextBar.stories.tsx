@@ -4,7 +4,7 @@ import { expect, screen, waitFor, within } from 'storybook/test';
 import { useProjectRepositories } from '../../hooks/chat/useProjectRepositories';
 import type { SourceChoice } from '../../lib/chat/recent-sources';
 import { Shell } from '../shell/Shell';
-import { ChatContextBar, type ChatSources, ConversationSources } from './ChatContextBar';
+import { ChatContextBar, type ChatSources, ConversationToolbar } from './ChatContextBar';
 import { Composer } from './Composer';
 
 function Example({
@@ -25,7 +25,7 @@ function Example({
   const [sources, setSources] = useState(initialSources);
   return (
     <div className="flex min-h-128 flex-col justify-end bg-canvas p-6 text-ink">
-      {saved ? <ConversationSources sources={sources} /> : null}
+      {saved ? <ConversationToolbar sources={sources} /> : null}
       <div className="mx-auto flex w-full max-w-2xl flex-col gap-2">
         <Composer
           agentName="Basil"

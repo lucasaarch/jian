@@ -274,6 +274,10 @@ export class PostgresLlmConversationRepository
           profileId: input.agentId,
           title: NEW_THREAD_TITLE,
           channel: 'llm',
+          protection: input.protection ?? 'auto',
+          objective: input.objective
+            ? { text: input.objective, status: 'active', continuations: 0 }
+            : undefined,
           workspace: sources ? { chatSources: sources } : undefined,
         });
       }

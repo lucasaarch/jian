@@ -1,10 +1,14 @@
 import type { ChatSources } from '../llm/chat-sources.js';
+import type { ChatMessage } from '../llm/ports.js';
 
 export interface MediaTurnScope {
   tenantId: string;
   agentId: string;
   conversationId: string;
   runId: string;
+  attemptId?: string;
+  initialCommand?: ChatMessage;
+  workerId?: string;
   sources?: ChatSources;
 }
 

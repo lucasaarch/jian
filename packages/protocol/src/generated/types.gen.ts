@@ -21,6 +21,10 @@ export type GatewayEvent = {
 };
 
 export type LlmStreamEvent = {
+    type: 'steering';
+    id: string;
+    text: string;
+} | {
     type: 'browser-request';
     requestId: string;
     conversationId: string;
@@ -129,6 +133,190 @@ export type CheckGatewayHealthResponses = {
 };
 
 export type CheckGatewayHealthResponse = CheckGatewayHealthResponses[keyof CheckGatewayHealthResponses];
+
+export type ReadConversationControlData = {
+    body?: never;
+    path: {
+        agentId: string;
+        conversationId: string;
+    };
+    query?: never;
+    url: '/v1/agents/{agentId}/conversations/{conversationId}/control';
+};
+
+export type ReadConversationControlErrors = {
+    /**
+     * Default Response
+     */
+    400: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    401: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    404: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    409: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    503: {
+        error: string;
+    };
+};
+
+export type ReadConversationControlError = ReadConversationControlErrors[keyof ReadConversationControlErrors];
+
+export type ReadConversationControlResponses = {
+    /**
+     * Default Response
+     */
+    200: {
+        protection: 'auto' | 'full';
+        objective: {
+            text: string;
+            status: 'active' | 'blocked' | 'completed' | 'cancelled';
+            note?: string;
+            continuations: number;
+        } | null;
+        runId: string | null;
+        requests: Array<{
+            id: string;
+            kind: 'question' | 'approval';
+            prompt: string;
+            options: Array<string>;
+            workerId?: string;
+        }>;
+        workers: Array<{
+            id: string;
+            brief: string;
+            status: 'running' | 'completed' | 'cancelled' | 'failed';
+            result?: string;
+        }>;
+        steering: Array<{
+            id: string;
+            text: string;
+        }>;
+    };
+};
+
+export type ReadConversationControlResponse = ReadConversationControlResponses[keyof ReadConversationControlResponses];
+
+export type UpdateConversationControlData = {
+    body: {
+        action: 'protection';
+        mode: 'auto' | 'full';
+    } | {
+        action: 'objective';
+        status: 'active' | 'blocked' | 'completed' | 'cancelled';
+        text?: string;
+        note?: string;
+    } | {
+        action: 'answer';
+        id: string;
+        answer: string;
+    } | {
+        action: 'approve';
+        id: string;
+        approved: boolean;
+    } | {
+        action: 'steer';
+        runId: string;
+        id: string;
+        text: string;
+    } | {
+        action: 'cancel-worker';
+        id: string;
+    };
+    path: {
+        agentId: string;
+        conversationId: string;
+    };
+    query?: never;
+    url: '/v1/agents/{agentId}/conversations/{conversationId}/control';
+};
+
+export type UpdateConversationControlErrors = {
+    /**
+     * Default Response
+     */
+    400: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    401: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    404: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    409: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    503: {
+        error: string;
+    };
+};
+
+export type UpdateConversationControlError = UpdateConversationControlErrors[keyof UpdateConversationControlErrors];
+
+export type UpdateConversationControlResponses = {
+    /**
+     * Default Response
+     */
+    200: {
+        protection: 'auto' | 'full';
+        objective: {
+            text: string;
+            status: 'active' | 'blocked' | 'completed' | 'cancelled';
+            note?: string;
+            continuations: number;
+        } | null;
+        runId: string | null;
+        requests: Array<{
+            id: string;
+            kind: 'question' | 'approval';
+            prompt: string;
+            options: Array<string>;
+            workerId?: string;
+        }>;
+        workers: Array<{
+            id: string;
+            brief: string;
+            status: 'running' | 'completed' | 'cancelled' | 'failed';
+            result?: string;
+        }>;
+        steering: Array<{
+            id: string;
+            text: string;
+        }>;
+    };
+};
+
+export type UpdateConversationControlResponse = UpdateConversationControlResponses[keyof UpdateConversationControlResponses];
 
 export type ListAgentsData = {
     body?: never;
@@ -1918,6 +2106,8 @@ export type StreamConversationData = {
         }>;
         maxOutputTokens?: number;
         temperature?: number;
+        protection?: 'auto' | 'full';
+        objective?: string;
         reasoningEffort?: 'none' | 'minimal' | 'low' | 'medium' | 'high' | 'xhigh' | 'max' | 'ultra';
         fast?: boolean;
         conversationId?: string;

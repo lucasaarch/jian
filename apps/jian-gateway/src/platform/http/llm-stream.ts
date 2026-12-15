@@ -19,8 +19,15 @@ export async function sendLlmStream(
   const abort = new AbortController();
   const stop = () => abort.abort();
   const signal = AbortSignal.any([abort.signal, shutdown]);
-  const timer = setTimeout(stop, STREAM_TIMEOUT_MS);
-  timer.unref();
+  // Saved turns may pause for owner input. Keep idle proxies alive while waiting.
+  const saved = request.routeOptions.url?.endsWith('/conversations/stream');
+  const timer = setTimeout(stop, saved ? 24 * 60 * 60_000 : STREAM_TIMEOUT_MS).unref();
+  const keepAlive = saved
+    ? setInterval(() => {
+        if (reply.raw.headersSent && !reply.raw.destroyed && !reply.raw.writableNeedDrain)
+          reply.raw.write(': waiting\n\n');
+      }, 15_000).unref()
+    : undefined;
   reply.raw.once('close', stop);
   request.raw.once('aborted', stop);
 
@@ -61,6 +68,7 @@ export async function sendLlmStream(
       }
     }
   } finally {
+    clearInterval(keepAlive);
     clearTimeout(timer);
     reply.raw.removeListener('close', stop);
     request.raw.removeListener('aborted', stop);

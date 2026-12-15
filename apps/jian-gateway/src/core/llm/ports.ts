@@ -25,6 +25,7 @@ export interface LlmToolSpec {
 }
 
 export type LlmEvent =
+  | { type: 'steering'; id: string; text: string }
   | { type: 'conversation'; conversationId: string }
   | { type: 'text-delta'; text: string }
   | { type: 'reasoning-delta'; text: string }

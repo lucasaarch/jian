@@ -9,7 +9,8 @@ export interface RuntimeProgress {
   generated: ChatMessage[];
   usage: ChatUsage;
   checkpoint?: ContextCheckpoint;
-  pending?: { calls: RuntimeToolCall[]; results: RuntimeToolResult[] };
+  steering?: string[];
+  pending?: { waiting?: boolean; calls: RuntimeToolCall[]; results: RuntimeToolResult[] };
   uncertainTools: string[];
 }
 

@@ -1,4 +1,5 @@
 import type { SkillLibrary } from '../runtime/skill-library.js';
+import { autonomySkill } from './autonomy.js';
 import { codingSkill } from './coding.js';
 import { inspectorBrowserSkill } from './inspector-browser.js';
 import { liveVoiceSkill } from './live-voice.js';
@@ -8,6 +9,7 @@ import { skillCreator } from './skill-creator.js';
 export type BuiltinSkill = { name: string; description: string; instructions: string };
 
 export const builtinSkillNames = new Set([
+  autonomySkill.name,
   liveVoiceSkill.name,
   inspectorBrowserSkill.name,
   memoryKeepingSkill(false).name,
@@ -16,6 +18,7 @@ export const builtinSkillNames = new Set([
 ]);
 
 export function availableBuiltinSkills(available: {
+  autonomy?: boolean;
   memories: boolean;
   memoryPrograms: boolean;
   workspaceSkills: boolean;
@@ -25,6 +28,7 @@ export function availableBuiltinSkills(available: {
 }): BuiltinSkill[] {
   return [
     liveVoiceSkill,
+    ...(available.autonomy ? [autonomySkill] : []),
     ...(available.browser ? [inspectorBrowserSkill] : []),
     ...(available.memories ? [memoryKeepingSkill(available.memoryPrograms)] : []),
     ...(available.workspaceSkills ? [skillCreator] : []),

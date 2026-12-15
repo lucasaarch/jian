@@ -99,6 +99,8 @@ export const agentChatBody = modelOptions.extend({
   messages: z.array(conversationMessage).min(1).max(199),
 });
 export const agentTurnBody = modelOptions.extend({
+  protection: z.enum(['auto', 'full']).optional(),
+  objective: z.string().trim().min(1).max(4000).optional(),
   provider: providerKind
     .optional()
     .describe('Omit with modelId to use the default for a new conversation.'),
@@ -125,6 +127,7 @@ export const modelUsage = z.object({
 });
 
 export const llmStreamEventSchema = z.discriminatedUnion('type', [
+  z.object({ type: z.literal('steering'), id: z.uuid(), text: z.string() }),
   z.object({
     type: z.literal('browser-request'),
     requestId: z.uuid(),

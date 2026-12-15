@@ -1,12 +1,17 @@
-import { Menu } from '@base-ui/react/menu';
-import { Check, ChevronDown, Zap } from 'lucide-react';
+import { Zap } from 'lucide-react';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
+import type { ConversationProtection } from '../../api/conversation-control';
 import type { MessageModelControls } from '../../hooks/chat/useAgentConversation';
 import { effortLabels } from '../../lib/chat/effort';
 import { ProviderMark } from '../providers/ProviderMark';
-import { popupOption, popupSurface, popupTrigger } from '../ui/popup';
 import { Select } from '../ui/Select';
+import { ComposerChoice } from './ComposerChoice';
 import { ContextRing } from './ContextRing';
+
+const protectionChoices = [
+  { value: 'auto', label: 'Auto' },
+  { value: 'full', label: 'Full Access' },
+] as const;
 
 export function ComposerControls({
   models,
@@ -19,12 +24,26 @@ export function ComposerControls({
   fast,
   setFast,
   contextTokens,
-}: MessageModelControls) {
+  protection,
+  protectionDisabled,
+  onProtection,
+}: MessageModelControls & {
+  protection: ConversationProtection;
+  protectionDisabled: boolean;
+  onProtection: (mode: ConversationProtection) => void;
+}) {
   const still = useReducedMotion();
   const fade = { duration: still ? 0 : 0.14, ease: 'easeOut' as const };
   return (
     <>
       <ContextRing used={contextTokens} limit={model?.contextWindow} />
+      <ComposerChoice
+        label="Protection"
+        choices={protectionChoices}
+        value={protection}
+        disabled={protectionDisabled}
+        onChange={onProtection}
+      />
       <div className="grid min-w-0">
         <AnimatePresence initial={findingModels}>
           {findingModels ? (
@@ -72,31 +91,12 @@ export function ComposerControls({
         </AnimatePresence>
       </div>
       {reasoningEffort ? (
-        <Menu.Root>
-          <Menu.Trigger
-            aria-label={`Effort: ${effortLabels[reasoningEffort]}`}
-            className={`${popupTrigger} shrink-0`}
-          >
-            {effortLabels[reasoningEffort]}
-            <ChevronDown size={14} className="shrink-0 text-muted" aria-hidden="true" />
-          </Menu.Trigger>
-          <Menu.Portal>
-            <Menu.Positioner side="top" align="end" sideOffset={8} className="z-50">
-              <Menu.Popup aria-label="Effort" className={`${popupSurface} w-36 p-1.5`}>
-                <Menu.RadioGroup value={reasoningEffort} onValueChange={selectEffort}>
-                  {efforts.map((value) => (
-                    <Menu.RadioItem key={value} value={value} closeOnClick className={popupOption}>
-                      <span className="min-w-0 flex-1">{effortLabels[value]}</span>
-                      <Menu.RadioItemIndicator>
-                        <Check size={14} aria-hidden="true" />
-                      </Menu.RadioItemIndicator>
-                    </Menu.RadioItem>
-                  ))}
-                </Menu.RadioGroup>
-              </Menu.Popup>
-            </Menu.Positioner>
-          </Menu.Portal>
-        </Menu.Root>
+        <ComposerChoice
+          label="Effort"
+          choices={efforts.map((value) => ({ value, label: effortLabels[value] }))}
+          value={reasoningEffort}
+          onChange={selectEffort}
+        />
       ) : null}
       {model?.fast ? (
         <button
