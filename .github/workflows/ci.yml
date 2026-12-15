@@ -22,7 +22,6 @@ jobs:
       desktop: ${{ steps.plan.outputs.desktop }}
       native: ${{ steps.plan.outputs.gateway == 'true' || steps.plan.outputs.desktop == 'true' }}
       storybook: ${{ steps.plan.outputs.storybook }}
-      ui: ${{ steps.plan.outputs.ui }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -79,7 +78,7 @@ jobs:
           node-version: 24
           cache: pnpm
       - run: pnpm install --frozen-lockfile --filter jian --filter '@jian/protocol...' --filter '@jian/jian-gateway...'
-      - run: pnpm exec biome check apps/jian apps/jian-gateway packages/protocol packages/ui packages/contracts packages/sdk .github/scripts --error-on-warnings
+      - run: pnpm exec biome check apps/jian apps/jian-gateway packages/protocol .github/scripts --error-on-warnings
       - run: pnpm changelog:check
       - run: pnpm protocol:check
       - run: node --test packages/protocol/scripts/desktop-routes.test.mjs .github/scripts/pr-size-label.test.mjs
@@ -140,15 +139,9 @@ jobs:
       - name: Test and build the desktop
         if: ${{ !cancelled() && steps.install.outcome == 'success' && needs.changes.outputs.desktop == 'true' }}
         run: |
-          pnpm --filter @jian/contracts build
-          pnpm --filter @jian/sdk build
           pnpm --filter @jian/app typecheck
           pnpm --filter @jian/app test:sync
           pnpm --filter @jian/app build
-      - if: runner.os == 'Linux' && needs.changes.outputs.ui == 'true'
-        run: |
-          pnpm --filter @jian/ui typecheck
-          pnpm --filter @jian/ui test
   storybook:
     needs: changes
     if: needs.changes.outputs.storybook == 'true'
@@ -162,8 +155,6 @@ jobs:
           node-version: 24
           cache: pnpm
       - run: pnpm install --frozen-lockfile --filter '@jian/app...'
-      - run: pnpm --filter @jian/contracts build
-      - run: pnpm --filter @jian/sdk build
       - run: pnpm --filter @jian/app exec playwright install --with-deps chromium
       - run: pnpm --filter @jian/app test-storybook --maxWorkers=2 --retry=1
   # This name remains the branch rule's single required check, even when every area is skipped.

@@ -1,5 +1,5 @@
-import { useRecorder } from '@jian/ui/recorder';
 import { useLayoutEffect, useMemo, useState } from 'react';
+import { useRecorder } from './useRecorder';
 
 export function useVoiceNote(attach: (files: File[]) => void, scope: string) {
   const recorder = useRecorder();

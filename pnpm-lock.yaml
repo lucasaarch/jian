@@ -293,6 +293,9 @@ importers:
       react-dom:
         specifier: 19.3.0
         version: 19.3.0(react@19.3.0)
+      sonner:
+        specifier: ^2.0.8
+        version: 2.0.8(@types/react@19.3.0)(react-dom@19.3.0(react@19.3.0))(react@19.3.0)
       three:
         specifier: ^0.187.0
         version: 0.187.0
@@ -303,9 +306,6 @@ importers:
       '@jian/protocol':
         specifier: workspace:*
         version: link:../../packages/protocol
-      '@jian/ui':
-        specifier: workspace:*
-        version: link:../../packages/ui
       '@storybook/addon-a11y':
         specifier: 10.6.9
         version: 10.6.9(storybook@10.6.9(@types/react@19.3.0)(react@19.3.0))

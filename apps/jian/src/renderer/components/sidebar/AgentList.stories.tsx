@@ -266,43 +266,31 @@ export const AgentThreads: Story = {
     await userEvent.dblClick(cloud.getByRole('button', { name: 'Atlas' }));
     await expect(cloudThreads).toHaveAttribute('aria-expanded', 'true');
     await expect(args.onSelect).not.toHaveBeenCalled();
-    const cloudThread = await cloud.findByRole('button', {
-      name: /^(?!Actions for |Pin |Unpin ).*Cloud planning/,
-    });
+    const cloudPlanning = { name: /^(?!Actions for |Pin |Unpin ).*Cloud planning/ };
+    const cloudThread = await cloud.findByRole('button', cloudPlanning);
     await expect(cloudThread).toHaveAttribute('aria-current', 'page');
     await expect(localThreads).toHaveAttribute('aria-expanded', 'false');
     await userEvent.click(cloudThread);
     await expect(args.onOpenThread).toHaveBeenCalledWith('cloud', 'shared-id', 'same-thread');
 
     fireEvent.click(localThreads);
-    const localThread = await local.findByRole('button', {
-      name: /^(?!Actions for |Pin |Unpin ).*Local planning/,
-    });
+    const localPlanning = { name: /^(?!Actions for |Pin |Unpin ).*Local planning/ };
+    const localThread = await local.findByRole('button', localPlanning);
     await expect(localThread).not.toHaveAttribute('aria-current');
     await userEvent.click(localThread);
     await expect(args.onOpenThread).toHaveBeenCalledWith('local', 'shared-id', 'same-thread');
 
     await userEvent.click(cloudGateway);
-    await waitFor(() =>
-      expect(
-        cloud.queryByRole('button', { name: /^(?!Actions for |Pin |Unpin ).*Cloud planning/ }),
-      ).not.toBeInTheDocument(),
-    );
-    await expect(localThread).toBeVisible();
+    await waitFor(() => expect(cloud.queryByRole('button', cloudPlanning)).not.toBeInTheDocument());
+    await expect(localThreads).toHaveAttribute('aria-expanded', 'true');
+    await expect(local.getByRole('button', localPlanning)).toBeEnabled();
     await userEvent.click(cloudGateway);
-    await waitFor(() =>
-      expect(
-        cloud.getByRole('button', { name: /^(?!Actions for |Pin |Unpin ).*Cloud planning/ }),
-      ).toBeVisible(),
-    );
+    await expect(await cloud.findByRole('button', cloudPlanning)).toBeEnabled();
 
     await userEvent.dblClick(cloud.getByRole('button', { name: 'Atlas' }));
-    await waitFor(() =>
-      expect(
-        cloud.queryByRole('button', { name: /^(?!Actions for |Pin |Unpin ).*Cloud planning/ }),
-      ).not.toBeInTheDocument(),
-    );
-    await expect(localThread).toBeVisible();
+    await waitFor(() => expect(cloud.queryByRole('button', cloudPlanning)).not.toBeInTheDocument());
+    await expect(localThreads).toHaveAttribute('aria-expanded', 'true');
+    await expect(local.getByRole('button', localPlanning)).toBeEnabled();
     fireEvent.click(cloud.getByLabelText('New chat with Atlas'));
     await expect(args.onNewChat).toHaveBeenCalledOnce();
     await expect(args.onNewChat).toHaveBeenCalledWith(gateways[1]?.agents[0]);
@@ -310,8 +298,7 @@ export const AgentThreads: Story = {
       'aria-expanded',
       'false',
     );
-    const threadsPanel = document.getElementById(cloudThreads.getAttribute('aria-controls') ?? '');
-    await waitFor(() => expect(threadsPanel?.firstElementChild ?? null).toBeNull());
+    await expect(cloud.queryByRole('button', cloudPlanning)).not.toBeInTheDocument();
   },
 };
 

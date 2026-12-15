@@ -1,10 +1,10 @@
-import { Toaster } from '@jian/ui/toaster';
 import { AnimatePresence } from 'motion/react';
 import type { DesktopBridge } from '../shared/desktop';
 import { LiveVoiceLayer } from './components/chat/LiveVoiceLayer';
 import { AppScreen } from './components/startup/AppScreen';
 import { LocalGatewayToast } from './components/startup/LocalGatewayToast';
 import { StartupScreen } from './components/startup/StartupScreen';
+import { Toaster } from './components/ui/Toaster';
 import { WorkspaceShell } from './components/workspace/WorkspaceShell';
 import { useGatewayConnection } from './hooks/useGatewayConnection';
 import { useGatewaySync } from './hooks/useGatewaySync';

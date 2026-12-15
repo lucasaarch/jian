@@ -5,7 +5,7 @@ import { defineConfig } from 'vitest/config';
 
 export default defineConfig({
   optimizeDeps: {
-    include: ['@base-ui/react/combobox', '@base-ui/react/popover', '@jian/ui > sonner'],
+    include: ['@base-ui/react/combobox', '@base-ui/react/popover', 'sonner'],
   },
   plugins: [
     storybookTest({

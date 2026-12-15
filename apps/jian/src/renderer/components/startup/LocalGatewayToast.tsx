@@ -1,4 +1,3 @@
-import { ToastAction, toast } from '@jian/ui/toaster';
 import { useQueryClient } from '@tanstack/react-query';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { LOCAL_GATEWAY_ID } from '../../../shared/desktop';
@@ -6,6 +5,7 @@ import { LocalGatewayUnavailableError } from '../../api/errors';
 import type { GatewayConnectionState } from '../../hooks/useGatewayConnection';
 import { gatewayKey } from '../../queries/gateway';
 import { useLocalGatewayIssueStore } from '../../stores/localGatewayIssueStore';
+import { ToastAction, toast } from '../ui/Toaster';
 
 const outageId = 'local-gateway-outage';
 const restartId = 'local-gateway-restart';

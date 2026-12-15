@@ -118,8 +118,6 @@ jobs:
           fi
       - name: Build Jian and stage its embedded gateway
         run: |
-          pnpm --filter @jian/contracts build
-          pnpm --filter @jian/sdk build
           pnpm --filter @jian/app build
           pnpm --filter @jian/app stage:gateway
       - name: Package installers without uploading

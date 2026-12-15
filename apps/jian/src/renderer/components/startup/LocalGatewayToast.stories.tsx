@@ -1,4 +1,3 @@
-import { Toaster } from '@jian/ui/toaster';
 import type { Meta, StoryObj } from '@storybook/react-vite';
 import { useState } from 'react';
 import { expect, userEvent, waitFor, within } from 'storybook/test';
@@ -7,6 +6,7 @@ import { useGatewayConnection } from '../../hooks/useGatewayConnection';
 import { useLocalGatewayIssueStore } from '../../stores/localGatewayIssueStore';
 import { AgentPage } from '../chat/AgentPage';
 import { Shell } from '../shell/Shell';
+import { Toaster } from '../ui/Toaster';
 import { LocalGatewayToast } from './LocalGatewayToast';
 
 let offline = true;

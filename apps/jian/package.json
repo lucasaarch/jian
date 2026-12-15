@@ -24,7 +24,6 @@
   },
   "devDependencies": {
     "@jian/protocol": "workspace:*",
-    "@jian/ui": "workspace:*",
     "@storybook/addon-a11y": "10.6.9",
     "@storybook/addon-docs": "10.6.9",
     "@storybook/addon-vitest": "10.6.9",
@@ -58,6 +57,7 @@
     "motion": "^13.4.1",
     "react": "19.3.0",
     "react-dom": "19.3.0",
+    "sonner": "^2.0.8",
     "three": "^0.187.0",
     "zustand": "^5.0.16"
   }

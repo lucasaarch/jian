@@ -1,5 +1,5 @@
-import { LiveCallHud } from '@jian/ui/live-call-hud';
 import type { useLiveVoiceSession } from '../../hooks/chat/useLiveVoice';
+import { LiveCallHud } from './LiveCallHud';
 
 export function ConversationCallHud({ live }: { live: ReturnType<typeof useLiveVoiceSession> }) {
   if (!live.call) return null;

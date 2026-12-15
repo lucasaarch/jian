@@ -1,7 +1,7 @@
-import { VoicePill } from '@jian/ui/voice-pill';
 import { Trash2 } from 'lucide-react';
 import type { useVoiceNote } from '../../hooks/chat/useVoiceNote';
 import { ComposerTool } from './ComposerTool';
+import { VoicePill } from './VoicePill';
 
 export function VoiceNoteControl({
   note,
@@ -16,7 +16,6 @@ export function VoiceNoteControl({
         <ComposerTool icon={Trash2} label="Discard voice note" onClick={note.cancel} />
       ) : null}
       <VoicePill
-        contained
         listening={note.recording}
         stream={note.stream}
         disabled={disabled || note.phase === 'finishing'}

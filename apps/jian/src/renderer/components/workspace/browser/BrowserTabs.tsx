@@ -1,7 +1,7 @@
-import { ScrollStrip } from '@jian/ui/scroll-strip';
 import { Globe, Plus, X } from 'lucide-react';
 import type { Ref } from 'react';
 import type { BrowserTab } from '../../../../shared/browser';
+import { ScrollStrip } from '../../ui/ScrollStrip';
 import { ToolbarButton } from '../../ui/ToolbarButton';
 
 export function BrowserTabs({

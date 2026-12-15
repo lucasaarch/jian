@@ -1,9 +1,9 @@
 import { Menu } from '@base-ui/react/menu';
-import { AudioPlayer } from '@jian/ui/audio-player';
 import { ChevronRight, Download, LoaderCircle } from 'lucide-react';
 import { useEffect, useId, useRef, useState } from 'react';
 import { ensureSuccess, gatewayBaseUrl } from '../../api/client';
 import type { ConversationAudio } from '../../lib/chat/turnRows';
+import { AudioPlayer } from '../ui/AudioPlayer';
 import { Disclosure } from '../ui/Disclosure';
 import { RowContextMenu, rowMenuItem } from '../ui/RowContextMenu';
 

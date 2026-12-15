@@ -1,9 +1,9 @@
-import { LiveVoiceButton } from '@jian/ui/live-voice-button';
 import { useQuery } from '@tanstack/react-query';
 import type { LiveVoiceStart } from '../../api/live-voice';
 import { availableLiveAccounts, liveProviderLabels } from '../../lib/live-voice/options';
 import { agentDefaultsQuery } from '../../queries/gateway-defaults';
 import { providersQuery } from '../../queries/providers';
+import { LiveVoiceButton } from './LiveVoiceButton';
 
 export function LiveVoiceControl({
   gatewayId,

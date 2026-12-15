@@ -2,8 +2,8 @@ import { execFileSync } from 'node:child_process';
 import { appendFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
 
-const areas = ['quality', 'gateway', 'desktop', 'storybook', 'ui', 'triage'];
-const nodeAreas = ['quality', 'gateway', 'desktop', 'storybook', 'ui'];
+const areas = ['quality', 'gateway', 'desktop', 'storybook', 'triage'];
+const nodeAreas = ['quality', 'gateway', 'desktop', 'storybook'];
 
 // Test the active Jian stack and the shared libraries it consumes.
 export function plan(paths, full = false) {
@@ -40,11 +40,9 @@ export function plan(paths, full = false) {
     )
       enable('quality', 'desktop', 'storybook');
     else if (path.startsWith('apps/jian/')) enable('quality', 'desktop');
-    else if (/^packages\/(?:ui|contracts|sdk)\//.test(path))
-      enable('quality', 'desktop', 'storybook', 'ui');
     else if (
       /^apps\/(?:gateway|desktop|web|remote-control)\//.test(path) ||
-      path.startsWith('packages/remote-core/') ||
+      /^packages\/(?:ui|contracts|sdk|remote-core)\//.test(path) ||
       /^(Cargo\.(toml|lock)|rust-toolchain(?:\.toml)?)$/.test(path)
     )
       continue;

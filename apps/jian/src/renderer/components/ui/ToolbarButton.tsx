@@ -16,6 +16,7 @@ interface ToolbarButtonProps
   > {
   label: string;
   icon: LucideIcon;
+  iconTone?: 'good' | 'bad';
   compact?: boolean;
   /** Keeps the toolbar size with the corner radius of a field. */
   variant?: 'icon' | 'field';
@@ -35,6 +36,7 @@ interface ToolbarButtonProps
 export function ToolbarButton({
   label,
   icon: Icon,
+  iconTone,
   compact = false,
   variant = 'icon',
   filled = false,
@@ -61,6 +63,7 @@ export function ToolbarButton({
     >
       <Icon
         aria-hidden="true"
+        className={iconTone === 'good' ? 'text-good' : iconTone === 'bad' ? 'text-bad' : undefined}
         size={compact ? 12 : 16}
         strokeWidth={1.5}
         fill={filled ? 'currentColor' : undefined}

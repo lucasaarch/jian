@@ -1,10 +1,10 @@
-import { ScrollStrip } from '@jian/ui/scroll-strip';
 import { Check, ChevronLeft, ChevronRight, ImageOff } from 'lucide-react';
 import { useReducedMotion } from 'motion/react';
 import { useEffect, useId, useRef, useState } from 'react';
 import { wallpaperImage, wallpaperOptions, wallpaperStyle } from '../../lib/wallpapers';
 import { useWallpaperStore } from '../../stores/wallpaperStore';
 import { Card } from '../ui/Card';
+import { ScrollStrip } from '../ui/ScrollStrip';
 import { ToolbarButton } from '../ui/ToolbarButton';
 
 export function WallpaperSettings() {

@@ -8,6 +8,9 @@ contract differs. Product code, examples, and UI copy are in English.
 
 ## Renderer
 
+- The V2 desktop owns its components, hooks and styles. Keep them in
+  `src/renderer` and use the local UI primitives. Keep the legacy shared
+  UI package out of both the app and its stories.
 - Build screens by composing small components with a clear purpose. Reuse
   existing primitives before introducing new ones. Keep reusable pieces in
   `src/renderer/components` and place pieces specific to a feature beside it.

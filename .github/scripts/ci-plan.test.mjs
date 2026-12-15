@@ -11,7 +11,7 @@ const selected = (paths) =>
     .sort();
 
 test('workflow changes exercise every active check', () => {
-  const expected = ['desktop', 'gateway', 'quality', 'storybook', 'triage', 'ui'];
+  const expected = ['desktop', 'gateway', 'quality', 'storybook', 'triage'];
   for (const path of [
     '.github/workflows/ci.yml',
     '.github/scripts/ci-plan.mjs',
@@ -31,6 +31,9 @@ test('legacy-only changes do not launch product jobs', () => {
       'apps/web/Dockerfile',
       'apps/remote-control/package.json',
       'packages/remote-core/native/src/lib.rs',
+      'packages/ui/src/kit/dialog.tsx',
+      'packages/contracts/src/sessions.ts',
+      'packages/sdk/package.json',
     ]),
     [],
   );
@@ -49,31 +52,13 @@ test('the new gateway suite owns both database paths and the desktop depends on 
 });
 
 test('shared dependencies, tooling and documentation select the relevant jobs', () => {
-  assert.deepEqual(selected(['packages/ui/src/kit/dialog.tsx']), [
-    'desktop',
-    'quality',
-    'storybook',
-    'ui',
-  ]);
-  assert.deepEqual(selected(['packages/contracts/src/sessions.ts']), [
-    'desktop',
-    'quality',
-    'storybook',
-    'ui',
-  ]);
   assert.deepEqual(selected(['packages/protocol/src/generated/desktop-proxy.ts']), [
     'desktop',
     'gateway',
     'quality',
     'storybook',
   ]);
-  assert.deepEqual(selected(['pnpm-lock.yaml']), [
-    'desktop',
-    'gateway',
-    'quality',
-    'storybook',
-    'ui',
-  ]);
+  assert.deepEqual(selected(['pnpm-lock.yaml']), ['desktop', 'gateway', 'quality', 'storybook']);
   assert.deepEqual(selected(['docs/releases/v1.0.0.md']), ['quality']);
   assert.deepEqual(selected(['README.md']), []);
 });
