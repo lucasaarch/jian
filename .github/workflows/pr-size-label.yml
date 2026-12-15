@@ -1,29 +1,20 @@
 name: PR Size Label
 
-# The privileged label step runs the default branch workflow after CI. It never
-# checks out PR code or downloads an artifact from the triggering workflow.
+# Use only GitHub metadata. Never check out or run PR code with this token.
 on:
-  workflow_run:
-    workflows: [CI]
-    types: [completed]
-  workflow_dispatch:
-    inputs:
-      pr_number:
-        description: Apply the size label to an open pull request targeting main
-        type: number
-        required: true
+  pull_request_target:
+    branches: [main]
+    types: [opened, synchronize, reopened]
 
 permissions:
-  issues: write
   pull-requests: write
 
 concurrency:
-  group: pr-size-${{ github.event.workflow_run.head_repository.id || github.repository_id }}-${{ github.event.workflow_run.head_branch || inputs.pr_number || github.run_id }}
+  group: pr-size-${{ github.event.pull_request.number }}
   cancel-in-progress: true
 
 jobs:
   label:
-    if: github.event_name == 'workflow_dispatch' || github.event.workflow_run.event == 'pull_request'
     runs-on: ubuntu-latest
     timeout-minutes: 3
     steps:
@@ -32,69 +23,46 @@ jobs:
         with:
           script: |
             const { owner, repo } = context.repo;
-            const run = context.payload.workflow_run;
-            const base = { owner, repo };
-            let candidates;
-            if (context.eventName === "workflow_dispatch") {
-              const number = Number(context.payload.inputs?.pr_number);
-              if (!Number.isSafeInteger(number) || number < 1) throw new Error("Invalid PR number");
-              candidates = [{ number }];
-            } else {
-              if (run?.event !== "pull_request" || !run.head_repository?.full_name || !run.head_sha || !run.head_branch) return;
-              candidates = run.pull_requests ?? [];
-              // Some fork runs omit pull_requests from the workflow_run payload.
-              if (!candidates.length) {
-                candidates = await github.paginate(github.rest.pulls.list, {
-                  ...base, state: "open", base: "main",
-                  head: run.head_repository.full_name.split("/")[0] + ":" + run.head_branch,
-                });
-              }
-            }
-            for (const { number: issue_number } of candidates) {
-              if (!Number.isSafeInteger(issue_number) || issue_number < 1) continue;
-              const { data: pr } = await github.rest.pulls.get({ ...base, pull_number: issue_number });
-              if (pr.state !== "open" || pr.base.ref !== "main" || pr.base.repo.full_name !== owner + "/" + repo) continue;
-              if (run && (pr.head.sha !== run.head_sha || pr.head.repo?.full_name !== run.head_repository.full_name)) continue;
-              await applyLabel(pr, issue_number);
-            }
+            const { number: issue_number, head } = context.payload.pull_request;
+            const { data: pr } = await github.rest.pulls.get({ owner, repo, pull_number: issue_number });
+            // The PR may have changed while this run waited for a runner.
+            if (pr.state !== "open" || pr.base.ref !== "main" || pr.head.sha !== head.sha) return;
 
-            async function applyLabel(pr, issue_number) {
-              const changed = pr.additions + pr.deletions;
-              if (!Number.isSafeInteger(changed) || changed < 0) throw new Error("Invalid PR size");
+            const changed = pr.additions + pr.deletions;
+            if (!Number.isSafeInteger(changed) || changed < 0) throw new Error("Invalid PR size");
 
-              const sizes = [
-                { max: 9, name: "size: XS", color: "c2e0c6", description: "0–9 changed lines" },
-                { max: 99, name: "size: S", color: "0e8a16", description: "10–99 changed lines" },
-                { max: 499, name: "size: M", color: "fbca04", description: "100–499 changed lines" },
-                { max: 999, name: "size: L", color: "f9a602", description: "500–999 changed lines" },
-                { max: Infinity, name: "size: XL", color: "d73a4a", description: "1,000+ changed lines" },
-              ];
-              const desired = sizes.find(({ max }) => changed <= max);
-              const labels = await github.paginate(github.rest.issues.listLabelsOnIssue, {
-                owner, repo, issue_number,
-              });
+            const sizes = [
+              { max: 9, name: "size: XS", color: "c2e0c6", description: "0–9 changed lines" },
+              { max: 99, name: "size: S", color: "0e8a16", description: "10–99 changed lines" },
+              { max: 499, name: "size: M", color: "fbca04", description: "100–499 changed lines" },
+              { max: 999, name: "size: L", color: "f9a602", description: "500–999 changed lines" },
+              { max: Infinity, name: "size: XL", color: "d73a4a", description: "1,000+ changed lines" },
+            ];
+            const desired = sizes.find(({ max }) => changed <= max);
+            const labels = await github.paginate(github.rest.issues.listLabelsOnIssue, {
+              owner, repo, issue_number,
+            });
 
-              if (!labels.some(({ name }) => name === desired.name)) {
+            if (!labels.some(({ name }) => name === desired.name)) {
+              try {
+                await github.rest.issues.getLabel({ owner, repo, name: desired.name });
+              } catch (error) {
+                if (error.status !== 404) throw error;
                 try {
+                  await github.rest.issues.createLabel({
+                    owner, repo, name: desired.name, color: desired.color, description: desired.description,
+                  });
+                } catch (createError) {
+                  if (createError.status !== 422) throw createError;
                   await github.rest.issues.getLabel({ owner, repo, name: desired.name });
-                } catch (error) {
-                  if (error.status !== 404) throw error;
-                  try {
-                    await github.rest.issues.createLabel({
-                      owner, repo, name: desired.name, color: desired.color, description: desired.description,
-                    });
-                  } catch (createError) {
-                    if (createError.status !== 422) throw createError;
-                    await github.rest.issues.getLabel({ owner, repo, name: desired.name });
-                  }
                 }
-                await github.rest.issues.addLabels({ owner, repo, issue_number, labels: [desired.name] });
               }
+              await github.rest.issues.addLabels({ owner, repo, issue_number, labels: [desired.name] });
+            }
 
-              const sizeNames = new Set(sizes.map(({ name }) => name));
-              for (const { name } of labels) {
-                if (sizeNames.has(name) && name !== desired.name) {
-                  await github.rest.issues.removeLabel({ owner, repo, issue_number, name });
-                }
+            const sizeNames = new Set(sizes.map(({ name }) => name));
+            for (const { name } of labels) {
+              if (sizeNames.has(name) && name !== desired.name) {
+                await github.rest.issues.removeLabel({ owner, repo, issue_number, name });
               }
             }

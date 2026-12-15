@@ -1,5 +1,5 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
-import { expect, fn, screen } from 'storybook/test';
+import { expect, fn, screen, waitFor, within } from 'storybook/test';
 import { LiveVoiceButton } from './LiveVoiceButton';
 
 const meta = {
@@ -22,8 +22,10 @@ export default meta;
 export const ChooseAccount: StoryObj<typeof meta> = {
   play: async ({ args, canvas, userEvent }) => {
     await userEvent.click(canvas.getByRole('button', { name: 'Start live voice' }));
-    await userEvent.click(await screen.findByRole('menuitem', { name: /Studio/ }));
+    const menu = await screen.findByRole('menu');
+    await userEvent.click(within(menu).getByRole('menuitem', { name: /Studio/ }));
     await expect(args.accounts[1]?.start).toHaveBeenCalled();
     await expect(args.accounts[0]?.start).not.toHaveBeenCalled();
+    await waitFor(() => expect(menu).not.toBeInTheDocument());
   },
 };
