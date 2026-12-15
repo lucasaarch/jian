@@ -80,7 +80,7 @@ export function useAgentConversation(
         : sentSources?.id === conversationId
           ? sentSources.sources
           : undefined;
-  const { send, cancel, isMounted } = useConversationTurn();
+  const { send, cancel, isMounted } = useConversationTurn(composerFocus);
   const [draft, setDraft] = useState(initialDraft);
   const [files, setFiles] = useState<DraftAttachment[]>([]);
   const [notice, setNotice] = useState<string>();

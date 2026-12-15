@@ -9,9 +9,11 @@ import { llmApi } from '../../api/llm';
 import { conversationsQuery, refreshConversation } from '../../queries/conversations';
 import { markConversationRead } from '../../stores/conversationReadStore';
 import { useTurnActivityStore } from '../../stores/turnActivityStore';
+import { useTurnBrowser } from './useTurnBrowser';
 
-export function useConversationTurn() {
+export function useConversationTurn(composerFocus: number) {
   const client = useQueryClient();
+  const forBrowserTurn = useTurnBrowser(composerFocus);
   const active = useRef<AbortController | null>(null);
   const mounted = useRef(false);
 
@@ -48,13 +50,17 @@ export function useConversationTurn() {
       markConversationRead({ gatewayId, agentId, conversationId: input.conversationId }, thread);
     }
 
+    const answerBrowser = forBrowserTurn(
+      { gatewayId, agentId, conversationId: input.conversationId ?? null },
+      abort.signal,
+    );
     active.current = abort;
     let conversationId: string | undefined;
     try {
       for await (const event of llmApi.streamConversation(
         gatewayId,
         agentId,
-        input,
+        answerBrowser ? { ...input, inspectorBrowser: true } : input,
         abort.signal,
         onReconnect,
       )) {
@@ -62,6 +68,10 @@ export function useConversationTurn() {
         if (event.type === 'conversation') {
           conversationId = event.conversationId;
           activity.attachConversation(key, conversationId);
+        }
+        if (event.type === 'browser-request') {
+          await answerBrowser?.(event, conversationId);
+          continue;
         }
         onEvent(event);
         if (event.type === 'error') throw new Error(event.error);

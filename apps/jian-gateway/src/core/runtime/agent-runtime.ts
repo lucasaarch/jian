@@ -31,6 +31,7 @@ import { availableBuiltinSkills, withBuiltinSkills } from '../skills/builtin-ski
 import { memoryToolGuidance } from '../skills/memory-keeping.js';
 import { type WorkspaceSkills, workspaceSkillsTool } from '../skills/workspace-skills.js';
 import type { WebSearch } from '../web-search/web-search.js';
+import { browserTools, type DesktopBrowser } from './browser-tools.js';
 import { type CodingWorkspace, codingTools } from './coding-tools.js';
 import { ContextBudgetError, fitAgentContext } from './context-budget.js';
 import { checkpointMessage, summarizeCheckpoint } from './context-checkpoint.js';
@@ -134,6 +135,7 @@ export class AgentRuntime {
     journal?: RunJournal,
     mediaScope?: MediaTurnScope,
     observeInference?: ObserveInference,
+    browser?: DesktopBrowser,
   ): AsyncGenerator<LlmEvent, TurnResult> {
     const disabled = context?.limits.tools === false || command.tools?.length;
     const memory =
@@ -170,6 +172,7 @@ export class AgentRuntime {
         recall,
         disabled ? undefined : mediaScope,
         observeInference,
+        browser,
       );
     } finally {
       await catalog?.close();
@@ -189,6 +192,7 @@ export class AgentRuntime {
     recall: string | undefined,
     scope: MediaTurnScope | undefined,
     observeInference: ObserveInference | undefined,
+    browser: DesktopBrowser | undefined,
   ): AsyncGenerator<LlmEvent, TurnResult> {
     const previous = journal?.previous;
     const delegate = ultra
@@ -256,7 +260,22 @@ export class AgentRuntime {
         localSpecs.push(tool.spec);
       }
     }
+    const inspector = browser && scope ? browserTools(browser, scope.conversationId) : [];
+    const browserAvailable =
+      inspector.length > 0 &&
+      fitsToolDiscovery(command, context, instructions, [
+        ...localSpecs,
+        ...skillTools,
+        ...inspector.map(({ spec }) => spec),
+      ]);
+    if (browserAvailable) {
+      for (const tool of inspector) {
+        tools.set(tool.spec.name, tool);
+        localSpecs.push(tool.spec);
+      }
+    }
     const builtins = availableBuiltinSkills({
+      browser: browserAvailable,
       memories: Boolean(agentMemory),
       memoryPrograms: Boolean(this.mcpProgram),
       workspaceSkills: Boolean(managingSkills),
@@ -278,7 +297,7 @@ export class AgentRuntime {
     const agentLibrary =
       importedSkills && skillAccess ? skillAccess.library(importedSkills) : importedSkills;
     const skillLibrary =
-      importedSkills || agentMemory || managingSkills || codingAvailable
+      importedSkills || agentMemory || managingSkills || codingAvailable || browserAvailable
         ? withBuiltinSkills(agentLibrary, builtins)
         : undefined;
     const skills =

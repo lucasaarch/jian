@@ -70,6 +70,7 @@ export class WorkspaceSkillsController implements HttpController {
           memories: true,
           memoryPrograms: false,
           workspaceSkills: true,
+          browser: true,
           coding: true,
           shell: false,
         });

@@ -10,6 +10,8 @@ import { ToolbarButton } from '../ui/ToolbarButton';
 import { ConversationInspector } from './ConversationInspector';
 
 const browser: InspectorBrowserBridge = {
+  control: async () => ({ result: 'Ready' }),
+  cancelControl: () => {},
   show: async (scope) => ({
     key: browserScopeKey(scope),
     tabs: [

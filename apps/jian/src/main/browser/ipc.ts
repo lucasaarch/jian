@@ -1,7 +1,9 @@
 import { type IpcMainEvent, type IpcMainInvokeEvent, ipcMain } from 'electron';
 import type { BrowserAction, BrowserBounds, BrowserScope } from '../../shared/browser';
 import { webAddress } from './address';
+import { controlBrowser, validControl } from './browser-control';
 import type { InspectorBrowser } from './inspector-browser';
+import { BrowserControlError } from './page-control';
 
 const id = (value: unknown): value is string =>
   typeof value === 'string' && value.length > 0 && value.length <= 512;
@@ -58,6 +60,38 @@ export function registerBrowserIpc(
   browser: InspectorBrowser,
   isMainFrame: (event: IpcMainEvent | IpcMainInvokeEvent) => boolean,
 ) {
+  let running: { requestId: string; abort: AbortController } | undefined;
+  ipcMain.on('inspector-browser:cancel', (event, requestId: unknown) => {
+    if (isMainFrame(event) && running && running.requestId === requestId) running.abort.abort();
+  });
+  ipcMain.handle(
+    'inspector-browser:control',
+    async (event, key: unknown, requestId: unknown, command: unknown) => {
+      if (
+        !isMainFrame(event) ||
+        typeof key !== 'string' ||
+        !id(requestId) ||
+        !validControl(command)
+      )
+        return { error: 'Invalid Inspector command.' };
+      if (running) return { error: 'A browser operation is already running.' };
+      const abort = new AbortController();
+      running = { requestId, abort };
+      const signal = AbortSignal.any([abort.signal, AbortSignal.timeout(15_000)]);
+      try {
+        return await controlBrowser(browser, key, command, signal);
+      } catch (error) {
+        return {
+          error:
+            error instanceof BrowserControlError
+              ? error.message
+              : 'The action could not be confirmed. Take a new browser_snapshot before retrying.',
+        };
+      } finally {
+        running = undefined;
+      }
+    },
+  );
   ipcMain.handle('inspector-browser:show', (event, value: unknown, adopt: unknown) => {
     if (!isMainFrame(event) || !scope(value)) throw new Error('Invalid browser conversation.');
     return browser.show(value, adopt === true);

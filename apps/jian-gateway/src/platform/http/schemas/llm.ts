@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { chatSources } from '../../../core/llm/chat-sources.js';
 import { reasoningEfforts } from '../../../core/llm/ports.js';
 import { chatProviderKinds } from '../../../core/providers/provider.js';
+import { browserCommand } from '../../../core/runtime/browser-tools.js';
 import { runtimeToolNames } from '../../../core/runtime/runtime-tools.js';
 
 export const providerKind = z.enum(chatProviderKinds);
@@ -106,6 +107,7 @@ export const agentTurnBody = modelOptions.extend({
   fast: z.boolean().optional(),
   conversationId: z.uuid().optional(),
   sources: chatSources.optional(),
+  inspectorBrowser: z.boolean().optional(),
   requestId: z
     .uuid()
     .optional()
@@ -123,6 +125,12 @@ export const modelUsage = z.object({
 });
 
 export const llmStreamEventSchema = z.discriminatedUnion('type', [
+  z.object({
+    type: z.literal('browser-request'),
+    requestId: z.uuid(),
+    conversationId: z.uuid(),
+    command: browserCommand,
+  }),
   z.object({ type: z.literal('conversation'), conversationId: z.uuid() }),
   z.object({ type: z.literal('text-delta'), text: z.string() }),
   toolCallPart,

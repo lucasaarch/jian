@@ -2,6 +2,7 @@ import { once } from 'node:events';
 import type { FastifyReply, FastifyRequest } from 'fastify';
 import type { LlmEvent } from '../../core/llm/ports.js';
 import { ContextBudgetError } from '../../core/runtime/context-budget.js';
+import type { BrowserRequest } from './browser-requests.js';
 import { modelUsage } from './schemas/llm.js';
 
 const STREAM_TIMEOUT_MS = 120_000;
@@ -9,7 +10,10 @@ const STREAM_TIMEOUT_MS = 120_000;
 export async function sendLlmStream(
   request: FastifyRequest,
   reply: FastifyReply,
-  prepare: (signal: AbortSignal) => Promise<AsyncIterable<LlmEvent>>,
+  prepare: (
+    signal: AbortSignal,
+    sendBrowser: (event: BrowserRequest) => Promise<void>,
+  ) => Promise<AsyncIterable<LlmEvent>>,
   shutdown: AbortSignal,
 ): Promise<void> {
   const abort = new AbortController();
@@ -20,8 +24,16 @@ export async function sendLlmStream(
   reply.raw.once('close', stop);
   request.raw.once('aborted', stop);
 
+  async function send(outgoing: LlmEvent | BrowserRequest) {
+    signal.throwIfAborted();
+    if (!reply.raw.write(`event: ${outgoing.type}\ndata: ${JSON.stringify(outgoing)}\n\n`)) {
+      // Aborting the wait removes its drain/error listeners, including on a closed socket.
+      await once(reply.raw, 'drain', { signal });
+    }
+  }
+
   try {
-    const events = await prepare(signal);
+    const events = await prepare(signal, send);
     if (!signal.aborted) {
       reply.hijack();
       reply.raw.writeHead(200, {
@@ -37,10 +49,7 @@ export async function sendLlmStream(
         if (event.type === 'reasoning-delta') continue;
         const outgoing =
           event.type === 'usage' ? { ...event, usage: modelUsage.parse(event.usage) } : event;
-        if (!reply.raw.write(`event: ${outgoing.type}\ndata: ${JSON.stringify(outgoing)}\n\n`)) {
-          // Aborting the wait removes its drain/error listeners, including on a closed socket.
-          await once(reply.raw, 'drain', { signal });
-        }
+        await send(outgoing);
       }
     } catch (cause) {
       if (!signal.aborted && !reply.raw.destroyed) {

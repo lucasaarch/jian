@@ -23,6 +23,7 @@ import { ProviderAccountSelectionError } from '../../../core/llm/ports.js';
 import type { ReadLlmConversations } from '../../../core/llm/read-llm-conversations.js';
 import type { ReadLlmUsage } from '../../../core/llm/read-llm-usage.js';
 import type { StreamAgentTurn } from '../../../core/llm/stream-agent-turn.js';
+import { BrowserRequests } from '../browser-requests.js';
 import type { HttpController } from '../http-controller.js';
 import { limitLlmRequests } from '../llm-admission.js';
 import { sendLlmStream } from '../llm-stream.js';
@@ -386,6 +387,49 @@ export class LlmController implements HttpController {
       },
     );
 
+    const browserRequests = new BrowserRequests();
+    routes.post(
+      '/v1/agents/:id/conversations/:conversationId/browser-results',
+      {
+        bodyLimit: 128_000,
+        schema: {
+          security: [{ bearerAuth: [] }],
+          tags: ['LLM'],
+          'x-jian-desktop': 'gateway',
+          operationId: 'answerBrowserRequest',
+          summary: 'Answer a pending Inspector browser request on an active chat stream',
+          params: conversationParams,
+          body: z.object({
+            requestId: z.uuid(),
+            reply: z.union([
+              z.strictObject({ result: z.string().max(20000) }),
+              z.strictObject({ error: z.string().max(1000) }),
+            ]),
+          }),
+          response: {
+            200: z.object({ accepted: z.boolean() }),
+            ...tenantRouteErrorResponses,
+            404: errorResponseSchema,
+          },
+        },
+      },
+      async (request, reply) => {
+        if (!request.tenantId) return reply.code(401).send(httpError.unauthorized);
+        const { id, conversationId } = request.params;
+        if (
+          !browserRequests.answer(
+            request.tenantId,
+            id,
+            conversationId,
+            request.body.requestId,
+            request.body.reply,
+          )
+        )
+          return reply.code(404).send(httpError.notFound);
+        return { accepted: true };
+      },
+    );
+
     routes.post(
       '/v1/llm/agents/:id/conversations/stream',
       {
@@ -414,11 +458,15 @@ export class LlmController implements HttpController {
           await sendLlmStream(
             request,
             reply,
-            async (abortSignal) => {
+            async (abortSignal, sendBrowser) => {
+              const { inspectorBrowser, ...body } = request.body;
               const turn = await this.streamAgentTurn.start({
                 tenantId,
                 agentId: request.params.id,
-                ...request.body,
+                ...body,
+                browser: inspectorBrowser
+                  ? browserRequests.forStream(tenantId, request.params.id, abortSignal, sendBrowser)
+                  : undefined,
                 abortSignal,
               });
               return turn.events;

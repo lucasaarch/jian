@@ -1,4 +1,6 @@
 import {
+  type AnswerBrowserRequestData,
+  answerBrowserRequest,
   type CompleteAgentChatData,
   type CompleteChatData,
   completeAgentChat,
@@ -99,6 +101,14 @@ export const llmApi = {
         signal,
       ),
     ),
+  answerBrowser: async (
+    gatewayId: string,
+    path: AnswerBrowserRequestData['path'],
+    body: AnswerBrowserRequestData['body'],
+    signal: AbortSignal,
+  ) => {
+    ensureSuccess(await answerBrowserRequest({ ...gatewayRequest(gatewayId, signal), path, body }));
+  },
   streamConversation: (
     gatewayId: string,
     id: string,

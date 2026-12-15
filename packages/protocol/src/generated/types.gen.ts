@@ -21,6 +21,52 @@ export type GatewayEvent = {
 };
 
 export type LlmStreamEvent = {
+    type: 'browser-request';
+    requestId: string;
+    conversationId: string;
+    command: {
+        tool: 'browser_open';
+        input: {
+            /**
+             * HTTP(S) URL or search query.
+             */
+            address?: string;
+            newTab?: boolean;
+            /**
+             * Switch to an existing tab before navigating.
+             */
+            tabId?: string;
+        };
+    } | {
+        tool: 'browser_snapshot';
+        input: {
+            /**
+             * Show only controls.
+             */
+            interactive?: boolean;
+            /**
+             * Case-insensitive substring.
+             */
+            filter?: string;
+            offset?: number;
+        };
+    } | {
+        tool: 'browser_act';
+        input: {
+            action: 'click' | 'hover' | 'fill' | 'select' | 'press' | 'scroll' | 'back' | 'forward' | 'reload';
+            /**
+             * Exact ref from the latest snapshot.
+             */
+            ref?: string;
+            /**
+             * Replacement text or option label.
+             */
+            text?: string;
+            key?: 'Enter' | 'Tab' | 'Escape' | 'Space' | 'ArrowUp' | 'ArrowDown' | 'ArrowLeft' | 'ArrowRight' | 'Backspace';
+            direction?: 'up' | 'down';
+        };
+    };
+} | {
     type: 'conversation';
     conversationId: string;
 } | {
@@ -1619,6 +1665,57 @@ export type SuggestConversationTitleResponses = {
 
 export type SuggestConversationTitleResponse = SuggestConversationTitleResponses[keyof SuggestConversationTitleResponses];
 
+export type AnswerBrowserRequestData = {
+    body: {
+        requestId: string;
+        reply: {
+            result: string;
+        } | {
+            error: string;
+        };
+    };
+    path: {
+        id: string;
+        conversationId: string;
+    };
+    query?: never;
+    url: '/v1/agents/{id}/conversations/{conversationId}/browser-results';
+};
+
+export type AnswerBrowserRequestErrors = {
+    /**
+     * Default Response
+     */
+    400: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    401: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    404: {
+        error: string;
+    };
+};
+
+export type AnswerBrowserRequestError = AnswerBrowserRequestErrors[keyof AnswerBrowserRequestErrors];
+
+export type AnswerBrowserRequestResponses = {
+    /**
+     * Default Response
+     */
+    200: {
+        accepted: boolean;
+    };
+};
+
+export type AnswerBrowserRequestResponse = AnswerBrowserRequestResponses[keyof AnswerBrowserRequestResponses];
+
 export type StreamConversationData = {
     body: {
         /**
@@ -1646,6 +1743,7 @@ export type StreamConversationData = {
             kind: 'repositories';
             repositories: Array<string>;
         };
+        inspectorBrowser?: boolean;
         /**
          * Reuse this id with the same turn payload to resume an interrupted request.
          */

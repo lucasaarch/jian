@@ -8,6 +8,7 @@ const capabilities = {
   memories: true,
   memoryPrograms: true,
   workspaceSkills: true,
+  browser: true,
   coding: true,
   shell: true,
 };
@@ -19,6 +20,7 @@ describe('built-in skill instructions', () => {
     const rows = await library.listSkills('workspace');
     expect(rows.map(({ name }) => name)).toEqual([
       'live-voice',
+      'inspector-browser',
       'memory-keeping',
       'skill-creator',
       'coding',

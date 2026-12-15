@@ -10,6 +10,9 @@ import type {
 
 const bridge: DesktopBridge = {
   browser: {
+    control: (key, requestId, command) =>
+      ipcRenderer.invoke('inspector-browser:control', key, requestId, command),
+    cancelControl: (requestId) => ipcRenderer.send('inspector-browser:cancel', requestId),
     show: (scope, adopt) => ipcRenderer.invoke('inspector-browser:show', scope, adopt),
     action: (key, action) => ipcRenderer.invoke('inspector-browser:action', key, action),
     layout: (key, tabId, bounds) =>

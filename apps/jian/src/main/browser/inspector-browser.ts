@@ -19,6 +19,7 @@ import {
 } from '../../shared/browser';
 import { addressFrom, webAddress } from './address';
 import { loadFavicon } from './favicon';
+import { forgetSnapshot } from './page-control';
 import { BrowserPlaces } from './places';
 import { BrowserTabsFile, type SavedBrowserTabs } from './tabs-file';
 
@@ -218,6 +219,7 @@ export class InspectorBrowser {
     let faviconPage: string | undefined;
     contents.on('did-start-navigation', (details) => {
       if (details.isMainFrame && !details.isSameDocument) {
+        forgetSnapshot(contents);
         faviconRequest?.abort();
         faviconRequest = undefined;
         faviconPage = undefined;
@@ -236,6 +238,7 @@ export class InspectorBrowser {
     contents.on('did-navigate-in-page', (_event, url, mainFrame) => {
       const address = webAddress(url);
       if (mainFrame && address) {
+        forgetSnapshot(contents);
         tab.url = address;
         this.changed(chat);
       }
@@ -319,6 +322,7 @@ export class InspectorBrowser {
   private detach() {
     const view = this.attached;
     if (!view) return;
+    forgetSnapshot(view.webContents);
     this.hideAttachedView();
     this.attached = undefined;
     const window = this.window();
@@ -380,6 +384,26 @@ export class InspectorBrowser {
       this.attached = view;
     }
     if (!view.getVisible()) view.setVisible(true);
+  }
+
+  controlTarget(key: string) {
+    const chat = this.current;
+    const window = this.window();
+    if (
+      !chat ||
+      chat.key !== key ||
+      !window ||
+      window.isDestroyed() ||
+      !window.isVisible() ||
+      window.isMinimized()
+    )
+      return;
+    const tab = this.active(chat);
+    return {
+      tab,
+      tabs: chat.tabs,
+      visible: Boolean(tab?.view && tab.view === this.attached && tab.view.getVisible()),
+    };
   }
 
   async snapshot(key: string, tabId: string) {

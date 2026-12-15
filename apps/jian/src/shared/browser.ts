@@ -1,3 +1,9 @@
+import type { AnswerBrowserRequestData, LlmStreamEvent } from '@jian/protocol';
+
+export type BrowserRequest = Extract<LlmStreamEvent, { type: 'browser-request' }>;
+export type InspectorCommand = BrowserRequest['command'];
+export type InspectorReply = AnswerBrowserRequestData['body']['reply'];
+
 export interface BrowserScope {
   gatewayId: string;
   agentId: string;
@@ -54,6 +60,8 @@ export interface BrowserShortcut {
 }
 
 export interface InspectorBrowserBridge {
+  control(key: string, requestId: string, command: InspectorCommand): Promise<InspectorReply>;
+  cancelControl(requestId: string): void;
   show(scope: BrowserScope, adoptDraft: boolean): Promise<BrowserState>;
   action(key: string, action: BrowserAction): Promise<void>;
   layout(key: string, tabId: string, bounds: BrowserBounds | null): void;

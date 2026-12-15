@@ -13,6 +13,7 @@ class LlmStreamInterruptedError extends Error {
 
 const eventTypes = {
   conversation: true,
+  'browser-request': true,
   'text-delta': true,
   'tool-call': true,
   'tool-result': true,

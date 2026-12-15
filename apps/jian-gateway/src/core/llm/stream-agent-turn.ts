@@ -2,6 +2,7 @@ import type { ReadAgentsUseCase } from '../agents/read-agents.js';
 import type { Logger } from '../ports/index.js';
 import type { ChatProviderKind as ProviderKind } from '../providers/provider.js';
 import type { AgentRuntime, ObserveInference } from '../runtime/agent-runtime.js';
+import type { DesktopBrowser } from '../runtime/browser-tools.js';
 import type { RuntimeToolName } from '../runtime/runtime-tools.js';
 import type { GatewayDefaults } from '../settings/gateway-defaults.js';
 import type { ChatSources } from './chat-sources.js';
@@ -34,6 +35,7 @@ export interface StreamAgentTurnCommand extends TurnModelOptions {
   maxOutputTokens?: number;
   temperature?: number;
   abortSignal?: AbortSignal;
+  browser?: DesktopBrowser;
   purpose?: 'live-delegation';
 }
 
@@ -152,6 +154,7 @@ export class StreamAgentTurn {
               command.reasoningEffort,
               ultraEffort,
               command.fast,
+              ...(command.browser ? ['inspector-browser'] : []),
               ...(command.sources ? [command.sources] : []),
             ]),
           }
@@ -285,6 +288,7 @@ export class StreamAgentTurn {
           sources: started.sources,
         },
         this.logger && observeInference,
+        command.browser,
       );
       command.abortSignal?.throwIfAborted();
       const output = result.messages

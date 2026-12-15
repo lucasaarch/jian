@@ -24,6 +24,7 @@ export class AgentSkills {
             memories: true,
             memoryPrograms: false,
             workspaceSkills: true,
+            browser: true,
             coding: true,
             shell: false,
           }).map(({ name, description }) => ({ name, description }))
