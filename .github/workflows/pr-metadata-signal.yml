@@ -1,0 +1,16 @@
+name: PR Metadata Signal
+run-name: pr-${{ github.event.pull_request.number }}-${{ github.event.action }}
+on:
+  pull_request:
+    branches: [main]
+    types: [opened, synchronize, reopened]
+
+permissions: {}
+
+jobs:
+  signal:
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Signal a pull request change
+        run: ':'

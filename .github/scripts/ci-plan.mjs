@@ -24,6 +24,7 @@ export function plan(paths, full = false) {
       enable('triage');
     else if (
       path === '.github/workflows/pr-size-label.yml' ||
+      path === '.github/workflows/pr-metadata-signal.yml' ||
       path === '.github/scripts/pr-size-label.test.mjs'
     )
       enable('quality');

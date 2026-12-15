@@ -11,12 +11,12 @@ const original = {
   number: 42,
   state: 'open',
   base: { ref: 'main', repo: { full_name: 'owner/jian' } },
-  head: { sha: 'current', repo: { full_name: 'contributor/jian' } },
+  head: { sha: 'current', ref: 'feature', repo: { id: 123, full_name: 'contributor/jian' } },
   additions: 400,
   deletions: 100,
 };
 
-async function label(current = original, labels = ['bug', 'size: S']) {
+async function label(current = original, labels = ['bug', 'size: S'], signal = {}) {
   const writes = [];
   const github = {
     rest: {
@@ -27,6 +27,7 @@ async function label(current = original, labels = ['bug', 'size: S']) {
         },
       },
       issues: {
+        addAssignees: async (params) => writes.push(params),
         listLabelsOnIssue: () => {},
         getLabel: async () => {},
         addLabels: async (params) => writes.push(params),
@@ -39,8 +40,19 @@ async function label(current = original, labels = ['bug', 'size: S']) {
   };
   await run(github, {
     repo,
-    eventName: 'pull_request_target',
-    payload: { pull_request: original },
+    eventName: 'workflow_run',
+    payload: {
+      workflow_run: {
+        path: '.github/workflows/pr-metadata-signal.yml',
+        event: 'pull_request',
+        conclusion: 'success',
+        display_title: 'pr-42-synchronize',
+        head_branch: original.head.ref,
+        head_sha: original.head.sha,
+        head_repository: original.head.repo,
+        ...signal,
+      },
+    },
   });
   return writes;
 }
@@ -63,5 +75,24 @@ test('ignores a PR that was closed, retargeted or updated after the event', asyn
     { head: { ...original.head, sha: 'newer' } },
   ]) {
     assert.deepEqual(await label({ ...original, ...change }), []);
+  }
+});
+
+test('assigns a newly opened PR after verifying the fork and head', async () => {
+  assert.deepEqual(await label(original, ['size: L'], { display_title: 'pr-42-opened' }), [
+    { ...repo, issue_number: 42, assignees: ['lucasaarch'] },
+  ]);
+});
+
+test('ignores unrelated signals and mismatched forks even at the same commit', async () => {
+  for (const signal of [
+    { event: 'push' },
+    { conclusion: 'failure' },
+    { path: '.github/workflows/other.yml' },
+    { head_repository: { id: 456 } },
+    { head_branch: 'unrelated' },
+    { display_title: 'invalid' },
+  ]) {
+    assert.deepEqual(await label(original, [], signal), []);
   }
 });
