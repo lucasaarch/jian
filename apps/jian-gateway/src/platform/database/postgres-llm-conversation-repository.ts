@@ -278,9 +278,6 @@ export class PostgresLlmConversationRepository
           channel: 'llm',
           origin,
           protection: input.protection ?? 'auto',
-          objective: input.objective
-            ? { text: input.objective, status: 'active', continuations: 0 }
-            : undefined,
           workspace: sources ? { chatSources: sources } : undefined,
         });
       }

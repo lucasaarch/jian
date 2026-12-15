@@ -1,5 +1,5 @@
+import type { CommunicationSource } from '../communications/runner.js';
 import type { ChatSources } from '../llm/chat-sources.js';
-import type { ChatMessage } from '../llm/ports.js';
 
 export interface MediaTurnScope {
   tenantId: string;
@@ -7,9 +7,8 @@ export interface MediaTurnScope {
   conversationId: string;
   runId: string;
   attemptId?: string;
-  initialCommand?: ChatMessage;
   workerId?: string;
-  source?: import('../communications/runner.js').CommunicationSource;
+  source?: CommunicationSource;
   sources?: ChatSources;
 }
 

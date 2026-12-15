@@ -1,4 +1,5 @@
 import type { ReadAgentsUseCase } from '../agents/read-agents.js';
+import type { CommunicationSource } from '../communications/runner.js';
 import type { Logger } from '../ports/index.js';
 import type { ChatProviderKind as ProviderKind } from '../providers/provider.js';
 import type { AgentRuntime, ObserveInference } from '../runtime/agent-runtime.js';
@@ -26,7 +27,6 @@ export interface StreamAgentTurnCommand extends TurnModelOptions {
   conversationId?: string;
   sources?: ChatSources;
   protection?: 'auto' | 'full';
-  objective?: string;
   requestId?: string;
   provider: ProviderKind;
   accountId?: string;
@@ -38,7 +38,7 @@ export interface StreamAgentTurnCommand extends TurnModelOptions {
   temperature?: number;
   abortSignal?: AbortSignal;
   browser?: DesktopBrowser;
-  source?: import('../communications/runner.js').CommunicationSource;
+  source?: CommunicationSource;
   purpose?: 'live-delegation';
 }
 
@@ -89,7 +89,7 @@ export class StreamAgentTurn {
     const agent = await this.readAgents.find(request.tenantId, request.agentId);
     if (agent.archived) throw new ArchivedAgentError();
     const command = await this.selectModel(request);
-    if (command.conversationId && (command.protection || command.objective))
+    if (command.conversationId && command.protection)
       throw new InvalidChatRequestError(
         'Use conversation controls to change an existing conversation.',
       );
@@ -172,9 +172,8 @@ export class StreamAgentTurn {
               command.fast,
               ...(command.browser ? ['inspector-browser'] : []),
               ...(command.sources ? [command.sources] : []),
-              ...(command.protection || command.objective
-                ? [command.protection, command.objective]
-                : []),
+              // Preserve the fingerprint of existing turns that sent only protection.
+              ...(command.protection ? [command.protection, null] : []),
             ]),
           }
         : undefined,
@@ -308,8 +307,6 @@ export class StreamAgentTurn {
           sources: started.sources,
           attemptId: started.attemptId,
           source: command.source,
-          initialCommand:
-            !command.source && !started.previousProgress ? command.messages.at(-1) : undefined,
         },
         this.logger && observeInference,
         command.browser,

@@ -38,7 +38,7 @@ export async function expectAutonomy(database: PostgresDatabase, config: JianGat
   const scope = { tenantId: owner.tenantId, agentId: agent.id, conversationId, runId, attemptId };
   const store = new PostgresAutonomyStore({ database });
   const server = container.resolve<JianHttpServer>('httpServer');
-  const request = (token?: string, action?: ControlAction, agentId = agent.id) =>
+  const request = (token?: string, action?: unknown, agentId = agent.id) =>
     fetch(`${server.address}/v1/agents/${agentId}/conversations/${conversationId}/control`, {
       method: action ? 'POST' : 'GET',
       headers: {
@@ -74,7 +74,10 @@ export async function expectAutonomy(database: PostgresDatabase, config: JianGat
       'auto',
     );
 
-    await update({ action: 'objective', status: 'active', text: 'Plan the greenhouse layout.' });
+    const goal = { status: 'active', text: 'Plan the greenhouse layout.' } as const;
+    expect((await request(owner.token, { action: 'objective', ...goal })).status).toBe(400);
+    await expect(store.read(scope)).resolves.toMatchObject({ objective: null });
+    await store.setRunObjective(scope, goal, null);
     const continuations = await Promise.all(
       Array.from({ length: 26 }, () => store.continueObjective(scope)),
     );
@@ -83,14 +86,15 @@ export async function expectAutonomy(database: PostgresDatabase, config: JianGat
       objective: { status: 'blocked', continuations: 25 },
     });
     const { objective } = await store.read(scope);
-    const active = await store.setRunObjective(
-      scope,
-      { action: 'objective', status: 'active' },
-      objective,
-    );
-    await update({ action: 'objective', status: 'cancelled' });
+    const active = await store.setRunObjective(scope, goal, objective);
+    for (const status of ['active', 'completed', 'blocked', 'cancelled']) {
+      const write = await request(owner.token, { action: 'objective', status, text: 'Replace it' });
+      expect(write.status).toBe(400);
+    }
+    await expect(store.read(scope)).resolves.toMatchObject({ objective: active });
+    await store.setRunObjective(scope, { status: 'cancelled', note: 'No longer needed.' }, active);
     await expect(
-      store.setRunObjective(scope, { action: 'objective', status: 'completed' }, active),
+      store.setRunObjective(scope, { status: 'completed', note: 'Late report.' }, active),
     ).rejects.toBeInstanceOf(AutonomyConflictError);
     await expect(store.read(scope)).resolves.toMatchObject({ objective: { status: 'cancelled' } });
 

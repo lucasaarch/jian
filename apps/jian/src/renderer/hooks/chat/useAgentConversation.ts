@@ -32,7 +32,7 @@ import { rememberSources, useRecentSources } from '../../stores/recentSourcesSto
 import { cancelActiveTurn, useIsTurnActive } from '../../stores/turnActivityStore';
 import { type LiveTurn, updateLiveTurn } from './liveTurn';
 import { createReplyWriter } from './replyWriter';
-import { objectiveCommand, useConversationControl } from './useConversationControl';
+import { useConversationControl } from './useConversationControl';
 import { useConversationTurn } from './useConversationTurn';
 
 interface TurnView {
@@ -240,7 +240,7 @@ export function useAgentConversation(
             modelId: model.modelId,
             conversationId: conversationId ?? undefined,
             ...(conversationId === null && sources ? { sources } : {}),
-            ...(conversationId === null ? control.initial : {}),
+            ...(conversationId === null ? { protection: control.protection } : {}),
             reasoningEffort,
             fast: model.fast ? fast : undefined,
             messages: [{ role: 'user', content }],
@@ -314,14 +314,11 @@ export function useAgentConversation(
           : 'Thinking…'
       : '';
   const working = turn.isPending || active || status === 'running' || Boolean(control.data?.runId);
-  const command = objectiveCommand(draft.trim());
-  const canSubmitControl =
-    !archived && !control.pending && (command ? control.canUpdate : Boolean(control.data?.runId));
+  const canSubmitControl = !archived && !control.pending && Boolean(control.data?.runId);
 
   return {
     control,
     canSubmitControl,
-    controlCommand: Boolean(command),
     sources,
     recentSources,
     chooseSources(value: Sources) {
@@ -401,10 +398,9 @@ export function useAgentConversation(
       else cancelActiveTurn(gatewayId, agentId, conversationId);
     },
     submit(text: string) {
-      const command = objectiveCommand(text);
-      if (command || working) {
+      if (working) {
         if (!text || !canSubmitControl) return;
-        void (command ? control.update(command) : control.steer(text)).then((accepted) => {
+        void control.steer(text).then((accepted) => {
           if (accepted) setDraft((current) => (current === draft ? '' : current));
         });
         return;

@@ -1,3 +1,4 @@
+import type { CommunicationSource } from '../communications/runner.js';
 import type { RuntimeProgress } from '../runtime/run-progress.js';
 import type { ChatSources } from './chat-sources.js';
 import type { ChatMessage, ChatUsage, ModelSelection } from './ports.js';
@@ -87,9 +88,8 @@ export interface LlmConversationRepository {
     agentId: string;
     conversationId?: string;
     sources?: ChatSources;
-    source?: import('../communications/runner.js').CommunicationSource;
+    source?: CommunicationSource;
     protection?: 'auto' | 'full';
-    objective?: string;
     messages: ChatMessage[];
     provider: string;
     accountId?: string;

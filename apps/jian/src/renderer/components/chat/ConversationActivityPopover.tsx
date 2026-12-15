@@ -1,32 +1,53 @@
-import { Bell, BellDot } from 'lucide-react';
+import { CircleAlert, MessageCircleQuestion, MessagesSquare, ShieldQuestion } from 'lucide-react';
 import type { ComponentProps } from 'react';
 import { ConversationInterventions } from './ConversationInterventions';
 import { ConversationToolbarPopover } from './ConversationToolbarPopover';
 
-export function ConversationActivityPopover(
-  props: ComponentProps<typeof ConversationInterventions>,
-) {
-  const { control, error } = props;
-  if (!control && !error) return null;
-  const requests = control?.requests.length ?? 0;
-  const steering = control?.steering.length ?? 0;
-  const label = requests
-    ? `Review ${requests} pending ${requests === 1 ? 'request' : 'requests'}`
-    : error
-      ? 'Conversation activity needs attention'
-      : steering
-        ? 'Review queued steering'
-        : 'Conversation activity';
-  const attention = Boolean(requests || error || steering);
+type Props = ComponentProps<typeof ConversationInterventions>;
+
+function indicator({ control, error }: Props) {
+  const requests = control?.requests ?? [];
+  const count = requests.length;
+  if (count) {
+    const approval = requests.some(({ kind }) => kind === 'approval');
+    const question = requests.some(({ kind }) => kind === 'question');
+    const title = approval && question ? 'Pending requests' : approval ? 'Approvals' : 'Questions';
+    return {
+      title,
+      label:
+        count === 1
+          ? approval
+            ? 'Review approval'
+            : 'Answer question'
+          : `Review ${count} pending requests`,
+      caption: count > 1 ? `${count} pending` : approval ? 'Approval' : 'Question',
+      icon: approval ? ShieldQuestion : MessageCircleQuestion,
+      count,
+    };
+  }
+  const queued = control?.steering.length;
+  if (queued)
+    return {
+      title: 'Queued messages',
+      label: queued === 1 ? '1 queued message' : `${queued} queued messages`,
+      caption: `${queued} queued`,
+      icon: MessagesSquare,
+      count: queued,
+    };
+  if (error)
+    return {
+      title: 'Control error',
+      label: 'Control error',
+      caption: 'Control error',
+      icon: CircleAlert,
+    };
+}
+
+export function ConversationActivityPopover(props: Props) {
+  const trigger = indicator(props);
+  if (!trigger) return null;
   return (
-    <ConversationToolbarPopover
-      title="Conversation activity"
-      label={label}
-      caption={requests ? `${requests} pending` : steering ? 'Steering queued' : 'Activity'}
-      icon={attention ? BellDot : Bell}
-      iconTone={requests || error ? 'bad' : undefined}
-      count={requests || steering}
-    >
+    <ConversationToolbarPopover {...trigger} iconTone={props.error ? 'bad' : undefined}>
       <ConversationInterventions {...props} />
     </ConversationToolbarPopover>
   );

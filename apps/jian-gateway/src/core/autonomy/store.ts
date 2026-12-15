@@ -37,12 +37,6 @@ export const conversationControlSchema = z.object({
 export const controlActionSchema = z.discriminatedUnion('action', [
   z.strictObject({ action: z.literal('protection'), mode: protectionSchema }),
   z.strictObject({
-    action: z.literal('objective'),
-    status: objectiveStatusSchema,
-    text: z.string().trim().min(1).max(4_000).optional(),
-    note: z.string().trim().max(4_000).optional(),
-  }),
-  z.strictObject({
     action: z.literal('answer'),
     id: z.uuid(),
     answer: z.string().trim().min(1).max(4_000),
@@ -61,6 +55,9 @@ export type Scope = ConversationScope;
 export type TurnScope = Scope & { runId: string; attemptId: string };
 export type Protection = z.infer<typeof protectionSchema>;
 export type Objective = z.infer<typeof objectiveSchema>;
+export type ObjectiveChange =
+  | { status: 'active'; text: string }
+  | { status: Exclude<Objective['status'], 'active'>; note: string };
 export type ControlRequest = z.infer<typeof controlRequestSchema>;
 export type ControlWorker = z.infer<typeof controlWorkerSchema>;
 export type ControlSteering = z.infer<typeof controlSteeringSchema>;
@@ -85,7 +82,7 @@ export interface AutonomyStore {
   update(scope: Scope, action: ControlAction): Promise<Control>;
   setRunObjective(
     scope: TurnScope,
-    action: Extract<ControlAction, { action: 'objective' }>,
+    action: ObjectiveChange,
     expected: Objective | null,
   ): Promise<Objective>;
   continueObjective(scope: TurnScope): Promise<string | null>;

@@ -1,4 +1,4 @@
-import { Zap } from 'lucide-react';
+import { LockKeyholeOpen, ShieldCheck, Zap } from 'lucide-react';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import type { ConversationProtection } from '../../api/conversation-control';
 import type { MessageModelControls } from '../../hooks/chat/useAgentConversation';
@@ -9,8 +9,8 @@ import { ComposerChoice } from './ComposerChoice';
 import { ContextRing } from './ContextRing';
 
 const protectionChoices = [
-  { value: 'auto', label: 'Auto' },
-  { value: 'full', label: 'Full Access' },
+  { value: 'auto', label: 'Auto', icon: <ShieldCheck size={16} aria-hidden="true" /> },
+  { value: 'full', label: 'Full Access', icon: <LockKeyholeOpen size={16} aria-hidden="true" /> },
 ] as const;
 
 export function ComposerControls({

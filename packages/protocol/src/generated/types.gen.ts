@@ -219,11 +219,6 @@ export type UpdateConversationControlData = {
         action: 'protection';
         mode: 'auto' | 'full';
     } | {
-        action: 'objective';
-        status: 'active' | 'blocked' | 'completed' | 'cancelled';
-        text?: string;
-        note?: string;
-    } | {
         action: 'answer';
         id: string;
         answer: string;
@@ -3784,7 +3779,6 @@ export type StreamConversationData = {
         maxOutputTokens?: number;
         temperature?: number;
         protection?: 'auto' | 'full';
-        objective?: string;
         reasoningEffort?: 'none' | 'minimal' | 'low' | 'medium' | 'high' | 'xhigh' | 'max' | 'ultra';
         fast?: boolean;
         conversationId?: string;

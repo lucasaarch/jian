@@ -150,7 +150,7 @@ export function Composer({
   return (
     <div className="min-w-0">
       {sources ? (
-        <div className="mx-3 -mb-2 flex min-w-0 items-center rounded-t-composer border border-b-0 border-glass-edge bg-surface px-2 pt-1 pb-2">
+        <div className="mx-3 -mb-2 flex min-w-0 items-center rounded-t-composer border border-b-0 border-glass-edge bg-surface px-2 pt-1 pb-3">
           {sources}
         </div>
       ) : null}

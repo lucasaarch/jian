@@ -77,9 +77,10 @@ before sensitive actions and blocks recognized destructive operations.
 Full Access skips action review within the capabilities of the current
 tenant and workspace. These controls do not sandbox the operating system.
 
-Use the conversation toolbar to manage an objective, inspect workers and
-answer questions or approval requests. You can also send `/objective <goal>`,
-`/objective done` or `/objective cancel`. An objective pauses for review
+The principal agent defines and updates objectives for sustained work.
+The toolbar shows the current objective and its status for inspection.
+Workers appear while any are running. Questions, approval requests and
+queued messages appear when pending. An objective pauses for review
 after 25 automatic continuations. A turn can start up to 12 workers, with
 up to four outstanding reports at a time.
 

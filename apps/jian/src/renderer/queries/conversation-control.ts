@@ -1,7 +1,7 @@
 import { queryOptions, skipToken } from '@tanstack/react-query';
 import { conversationControlApi } from '../api/conversation-control';
 import { GatewayHttpError } from '../api/errors';
-import { conversationsKey } from './conversations';
+import { conversationControlKey } from './conversations';
 
 export function conversationControlQuery(
   gatewayId: string,
@@ -10,7 +10,7 @@ export function conversationControlQuery(
   working: boolean,
 ) {
   return queryOptions({
-    queryKey: [...conversationsKey(gatewayId), agentId, 'control', conversationId] as const,
+    queryKey: conversationControlKey(gatewayId, agentId, conversationId),
     queryFn: conversationId
       ? ({ signal }) => conversationControlApi.read(gatewayId, agentId, conversationId, signal)
       : skipToken,

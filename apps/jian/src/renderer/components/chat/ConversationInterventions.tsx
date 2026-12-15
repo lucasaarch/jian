@@ -23,8 +23,7 @@ export function ConversationInterventions({
 }) {
   const requests = control?.requests ?? [];
   const steering = control?.steering ?? [];
-  if (!requests.length && !steering.length && !error)
-    return <p className="text-sm text-muted">No pending requests.</p>;
+  if (!requests.length && !steering.length && !error) return null;
   return (
     <section aria-label="Conversation interventions" className="grid gap-2">
       {error ? (
@@ -43,7 +42,7 @@ export function ConversationInterventions({
       ))}
       {steering.map(({ id, text }) => (
         <Card key={id} padding="sm">
-          <span className="text-muted">Steering queued</span>
+          <span className="text-muted">Message queued</span>
           <p className="whitespace-pre-wrap wrap-anywhere">{text}</p>
         </Card>
       ))}

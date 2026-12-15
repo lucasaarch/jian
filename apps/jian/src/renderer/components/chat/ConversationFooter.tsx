@@ -23,7 +23,6 @@ type ComposerState = Pick<
   | 'attach'
   | 'removeFile'
   | 'canSubmitControl'
-  | 'controlCommand'
   | 'control'
   | 'archived'
 >;
@@ -83,14 +82,14 @@ export function ConversationFooter({
           value={conversation.draft}
           canSend={
             liveInput?.canSend ??
-            (conversation.working || conversation.controlCommand
+            (conversation.working
               ? !audioBusy && conversation.canSubmitControl
               : conversation.canSend)
           }
           working={audioBusy || (!liveInput && conversation.working)}
           canStop={!liveInput && conversation.canStop}
           submitWhileWorking={!liveInput && !audioBusy && conversation.canSubmitControl}
-          steering={!liveInput && conversation.working && !conversation.controlCommand}
+          steering={!liveInput && conversation.working}
           onChange={conversation.setDraft}
           onSend={onSend}
           onStop={conversation.cancel}

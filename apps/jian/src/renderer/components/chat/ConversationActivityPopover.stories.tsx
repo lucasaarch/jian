@@ -31,10 +31,34 @@ const meta = {
 export default meta;
 type Story = StoryObj<typeof meta>;
 
+export const Idle: Story = {
+  args: { control: { ...meta.args.control, requests: [] } },
+  play: async ({ canvas }) => {
+    await expect(canvas.queryByRole('button')).not.toBeInTheDocument();
+  },
+};
+
+export const QueuedMessage: Story = {
+  args: {
+    control: {
+      ...meta.args.control,
+      requests: [],
+      steering: [{ id: 'message-1', text: 'Use the revised draft.' }],
+    },
+  },
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(canvas.getByRole('button', { name: /queued message/i }));
+    const dialog = await screen.findByRole('dialog', { name: 'Queued messages' });
+    await waitFor(() => expect(within(dialog).getByText('Use the revised draft.')).toBeVisible());
+    await userEvent.keyboard('{Escape}');
+    await waitFor(() => expect(dialog).not.toBeInTheDocument());
+  },
+};
+
 export const Respond: Story = {
   play: async ({ args, canvas, userEvent }) => {
     await userEvent.click(canvas.getByRole('button', { name: 'Review 2 pending requests' }));
-    const dialog = await screen.findByRole('dialog', { name: 'Conversation activity' });
+    const dialog = await screen.findByRole('dialog', { name: 'Pending requests' });
     const popover = within(dialog);
     const question = within(popover.getByRole('region', { name: 'Question from the agent' }));
     const answer = question.getByRole('button', { name: 'Answer' });
@@ -84,11 +108,12 @@ export const BesideInspector: Story = {
           }}
         >
           <ConversationControls
-            objective={{ text: 'Review the draft', status: 'active', continuations: 0 }}
-            workers={[]}
+            control={{
+              ...meta.args.control,
+              objective: { text: 'Review the draft', status: 'active', continuations: 0 },
+              workers: [{ id: 'worker-1', brief: 'Check references', status: 'running' }],
+            }}
             pending={false}
-            error={null}
-            unavailable={null}
             onUpdate={args.onUpdate}
           />
           <ConversationActivityPopover {...args} />
@@ -98,18 +123,18 @@ export const BesideInspector: Story = {
   ),
   play: async ({ args, userEvent }) => {
     await screen.findByRole('complementary', { name: 'Inspector' });
-    await userEvent.click(await screen.findByRole('button', { name: 'Objective: Active' }));
+    await userEvent.click(await screen.findByRole('button', { name: 'Objective: Paused' }));
     const objective = await screen.findByRole('dialog', { name: 'Objective' });
     await userEvent.keyboard('{Escape}');
     await waitFor(() => expect(objective).not.toBeInTheDocument());
 
-    await userEvent.click(screen.getByRole('button', { name: 'Workers' }));
+    await userEvent.click(screen.getByRole('button', { name: /worker/i }));
     const workers = await screen.findByRole('dialog', { name: 'Workers' });
     await userEvent.keyboard('{Escape}');
     await waitFor(() => expect(workers).not.toBeInTheDocument());
 
     await userEvent.click(screen.getByRole('button', { name: 'Review 2 pending requests' }));
-    const dialog = await screen.findByRole('dialog', { name: 'Conversation activity' });
+    const dialog = await screen.findByRole('dialog', { name: 'Pending requests' });
     await userEvent.click(within(dialog).getByRole('button', { name: 'Approve' }));
     await expect(args.onUpdate).toHaveBeenCalledWith({
       action: 'approve',

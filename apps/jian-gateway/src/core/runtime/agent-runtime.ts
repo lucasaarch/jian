@@ -1,5 +1,5 @@
 import type { AutonomyStore } from '../autonomy/store.js';
-import { autonomySpecs, ControlledTurn, objectiveCommand } from '../autonomy/turn.js';
+import { autonomySpecs, ControlledTurn } from '../autonomy/turn.js';
 import type { GenerateImage } from '../images/generate-image.js';
 import {
   type CompleteChat,
@@ -170,20 +170,7 @@ export class AgentRuntime {
           mediaScope && this.conversationAudio?.forTurn(mediaScope, command.abortSignal),
         ]);
     try {
-      if (control) {
-        await control.start();
-        const requested =
-          mediaScope?.initialCommand?.role === 'user'
-            ? objectiveCommand(mediaScope.initialCommand.content)
-            : undefined;
-        if (requested && (requested.text || control.objective)) {
-          control.objective = await control.store.setRunObjective(
-            control.scope,
-            { action: 'objective', ...requested },
-            control.objective,
-          );
-        }
-      }
+      if (control) await control.start();
       const recall =
         !mediaScope?.workerId &&
         mediaScope?.source !== 'channel' &&
@@ -251,7 +238,7 @@ export class AgentRuntime {
     localSpecs.push(...managed);
     if (control && managed.length) {
       const content = principal
-        ? 'The owner may steer this turn. Treat their new instructions as updates. Use ask_user when a decision is necessary. Only start persistent objectives when requested. For an active objective continue until verified, then call complete_session_objective, or block_session_objective if blocked. Collect workers before answering. A refusal is final.'
+        ? 'The owner may steer this turn. Treat their new instructions as updates. Use ask_user when a decision is necessary. Define and manage your own objective for sustained work. Skip quick requests. For an active objective continue until verified, then call complete_session_objective, or block_session_objective if blocked. Collect workers before answering. A refusal is final.'
         : 'You are an independent worker. Complete only the assigned brief. Respect all tool decisions.';
       instructions.push({ role: 'system', content });
     }
@@ -503,7 +490,7 @@ export class AgentRuntime {
                 ...instructions,
                 {
                   role: 'system' as const,
-                  content: `Active objective from the owner: ${active.text}`,
+                  content: `Your active objective: ${active.text}`,
                 },
               ]
             : instructions;
@@ -721,7 +708,7 @@ export class AgentRuntime {
                 context ? { limits: context.limits, historyRunLengths: [] } : undefined,
                 report,
                 undefined,
-                { ...scope, workerId: worker.id, initialCommand: undefined },
+                { ...scope, workerId: worker.id },
               );
               for (;;) {
                 const next = await iterator.next();

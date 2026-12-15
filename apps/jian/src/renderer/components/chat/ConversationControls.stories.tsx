@@ -2,15 +2,21 @@ import type { Meta, StoryObj } from '@storybook/react-vite';
 import { expect, fn, screen, waitFor, within } from 'storybook/test';
 import { ConversationControls } from './ConversationControls';
 
+const idle = {
+  objective: null,
+  runId: null,
+  protection: 'auto' as const,
+  workers: [],
+  requests: [],
+  steering: [],
+};
+
 const meta = {
   title: 'Components/Conversation Controls',
   component: ConversationControls,
   args: {
-    objective: null,
-    workers: [{ id: 'worker-1', brief: 'Check the reference list', status: 'running' }],
+    control: idle,
     pending: false,
-    error: null,
-    unavailable: null,
     onUpdate: fn(async () => true),
   },
 } satisfies Meta<typeof ConversationControls>;
@@ -18,28 +24,72 @@ const meta = {
 export default meta;
 type Story = StoryObj<typeof meta>;
 
+export const Idle: Story = {
+  args: {
+    control: {
+      ...idle,
+      workers: [{ id: 'old', brief: 'Check the reference list', status: 'completed' }],
+    },
+  },
+  play: async ({ canvas }) => {
+    await expect(canvas.queryByRole('button')).not.toBeInTheDocument();
+  },
+};
+
 export const Objective: Story = {
-  play: async ({ args, canvas, userEvent }) => {
-    await userEvent.click(canvas.getByRole('button', { name: 'Objective' }));
+  args: {
+    control: {
+      ...idle,
+      runId: 'run-1',
+      objective: { status: 'active', text: 'Review the draft', continuations: 0 },
+    },
+  },
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(canvas.getByRole('button', { name: /Objective/ }));
     const dialog = await screen.findByRole('dialog', { name: 'Objective' });
-    const controls = within(dialog);
-    const save = controls.getByRole('button', { name: 'Set objective' });
-    await expect(save).toBeDisabled();
-    await userEvent.type(controls.getByRole('textbox', { name: 'Objective' }), 'Review the draft');
-    await userEvent.click(save);
-    await expect(args.onUpdate).toHaveBeenCalledWith({
-      action: 'objective',
-      status: 'active',
-      text: 'Review the draft',
-    });
+    const details = within(dialog);
+    await waitFor(() => expect(details.getByText('Review the draft')).toBeVisible());
+    await expect(details.queryByRole('textbox')).not.toBeInTheDocument();
+    await expect(details.queryByRole('button')).not.toBeInTheDocument();
+    await userEvent.keyboard('{Escape}');
+    await waitFor(() => expect(dialog).not.toBeInTheDocument());
+  },
+};
+
+export const Completed: Story = {
+  args: {
+    control: {
+      ...idle,
+      objective: {
+        status: 'completed',
+        text: 'Review the draft',
+        note: 'All references verified.',
+        continuations: 1,
+      },
+    },
+  },
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(canvas.getByRole('button', { name: /Objective/ }));
+    const dialog = await screen.findByRole('dialog', { name: 'Objective' });
+    await waitFor(() => expect(within(dialog).getByText('All references verified.')).toBeVisible());
     await userEvent.keyboard('{Escape}');
     await waitFor(() => expect(dialog).not.toBeInTheDocument());
   },
 };
 
 export const Workers: Story = {
+  args: {
+    control: {
+      ...idle,
+      runId: 'run-1',
+      workers: [
+        { id: 'worker-1', brief: 'Check the reference list', status: 'running' },
+        { id: 'worker-2', brief: 'Review the draft', status: 'completed' },
+      ],
+    },
+  },
   play: async ({ args, canvas, userEvent }) => {
-    await userEvent.click(canvas.getByRole('button', { name: 'Workers: 1 running' }));
+    await userEvent.click(canvas.getByRole('button', { name: /worker/i }));
     const dialog = await screen.findByRole('dialog', { name: 'Workers' });
     const controls = within(dialog);
     await userEvent.click(

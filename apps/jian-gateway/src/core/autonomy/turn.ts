@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { z } from 'zod';
-import type { ChatMessage, ChatUsage, LlmToolSpec } from '../llm/ports.js';
+import type { ChatUsage, LlmToolSpec } from '../llm/ports.js';
 import type { RuntimeToolCall } from '../runtime/run-progress.js';
 import { toolInputSchema } from '../runtime/runtime-tools.js';
 import { approvalPrompt, evaluateAction } from './policy.js';
@@ -25,7 +25,7 @@ const commands = {
   ],
   set_session_objective: [
     z.strictObject({ text }),
-    'Set a persistent objective when the owner requests sustained work until a goal is met.',
+    'Define a concise, verifiable objective for sustained work. Skip routine requests.',
   ],
   complete_session_objective: [
     note,
@@ -56,18 +56,6 @@ type Task = {
   usage?: ChatUsage;
   collected: boolean;
 };
-
-export function objectiveCommand(input: ChatMessage['content'] | undefined) {
-  const value = (
-    typeof input === 'string' ? input : input?.find((p) => p.type === 'text')?.text
-  )?.trim();
-  if (!value) return;
-  if (/^\/(?:objective done|done)$/i.test(value)) return { status: 'completed' as const };
-  if (/^\/(?:objective cancel|cancel objective)$/i.test(value))
-    return { status: 'cancelled' as const };
-  const goal = /^\/objective(?:\s+|:)\s*(.+)$/is.exec(value)?.[1]?.trim();
-  if (goal && goal.length <= 4000) return { status: 'active' as const, text: goal };
-}
 
 export function autonomySpecs(worker: boolean): LlmToolSpec[] {
   return Object.entries(commands)
@@ -208,23 +196,21 @@ export class ControlledTurn {
     }
     if (this.workerId) return { error: 'Only a principal agent can manage workers or objectives.' };
     if ('text' in data || 'note' in data) {
-      const status: Objective['status'] =
-        name === 'set_session_objective'
-          ? 'active'
-          : name === 'complete_session_objective'
-            ? 'completed'
-            : name === 'cancel_session_objective'
-              ? 'cancelled'
-              : 'blocked';
+      const status =
+        name === 'complete_session_objective'
+          ? 'completed'
+          : name === 'cancel_session_objective'
+            ? 'cancelled'
+            : 'blocked';
       const current = await this.store.readTurn(this.scope);
-      if (status !== 'active' && current.objective?.status !== 'active')
+      if ('note' in data && current.objective?.status !== 'active')
         return { error: 'There is no active objective.' };
-      if (status === 'active' && current.objective?.status === 'active')
+      if ('text' in data && current.objective?.status === 'active')
         return { error: 'Finish the current objective before replacing it.' };
       try {
         this.objective = await this.store.setRunObjective(
           this.scope,
-          { action: 'objective', status, ...data },
+          'text' in data ? { status: 'active', text: data.text } : { status, note: data.note },
           this.objective,
         );
         return { objective: this.objective };

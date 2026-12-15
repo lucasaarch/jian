@@ -67,6 +67,8 @@ function modelResponse(messages: ChatMessage[]): LlmEvent[] {
       : [],
   );
   const result = (id: string) => results.find(({ toolCallId }) => toolCallId === id);
+  if (!result('goal')) return call('goal', 'set_session_objective', { text: goal });
+  expect(result('goal')?.output).toMatchObject({ objective: { text: goal, status: 'active' } });
   const answer = result('question');
   if (!answer)
     return call('question', 'ask_user', { question: 'How many beds?', options: ['One', 'Two'] });
@@ -163,13 +165,18 @@ export async function expectAutonomyTurn(database: PostgresDatabase, config: Jia
     const [agent] = (await agents.json()) as { id: string }[];
     if (!agent) throw new Error('The owner has no starter agent.');
     const conversations = `/llm/agents/${agent.id}/conversations`;
-    const response = await request(`${conversations}/stream`, owner.token, {
+    const turn = {
       provider: 'openai-compatible',
       modelId: 'synthetic-autonomy',
       requestId: randomUUID(),
+      messages: [{ role: 'user', content: '/objective Plan the greenhouse layout.' }],
+    };
+    const override = await request(`${conversations}/stream`, owner.token, {
+      ...turn,
       objective: goal,
-      messages: [{ role: 'user', content: 'Plan the greenhouse layout.' }],
     });
+    expect(override.status).toBe(400);
+    const response = await request(`${conversations}/stream`, owner.token, turn);
     expect(response.status).toBe(200);
     stream = readSse(response);
     const first = await stream.next();
@@ -203,6 +210,7 @@ export async function expectAutonomyTurn(database: PostgresDatabase, config: Jia
       if (!found) throw new Error('The stream did not create the pending request.');
       return found;
     };
+    const question = await pending('question');
     const state = await control();
     expect(state).toMatchObject({
       protection: 'auto',
@@ -210,7 +218,6 @@ export async function expectAutonomyTurn(database: PostgresDatabase, config: Jia
     });
     if (!state.runId) throw new Error('The conversation has no active run.');
 
-    const question = await pending('question');
     expect(question).toMatchObject({ prompt: 'How many beds?', options: ['One', 'Two'] });
     const steeringId = randomUUID();
     expect(

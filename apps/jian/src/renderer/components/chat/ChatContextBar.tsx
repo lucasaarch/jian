@@ -253,7 +253,7 @@ export function ChatContextBar({
   return (
     <Popover.Root open={open && !disabled} onOpenChange={changeOpen}>
       <Popover.Trigger
-        className={`${popupTrigger} w-fit max-w-full`}
+        className={`${popupTrigger} max-h-7 w-fit max-w-full`}
         aria-label={`Sources: ${label}`}
         disabled={disabled}
       >

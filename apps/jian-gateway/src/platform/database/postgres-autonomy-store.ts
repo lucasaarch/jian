@@ -10,6 +10,7 @@ import {
   type ControlSteering,
   type ControlWorker,
   type Objective,
+  type ObjectiveChange,
   type Scope,
   type TurnScope,
 } from '../../core/autonomy/store.js';
@@ -158,18 +159,15 @@ async function saveRun(tx: Transaction, scope: Scope, run: LiveRun): Promise<voi
   if (!saved) throw new AutonomyConflictError();
 }
 
-function setObjective(
-  previous: Objective | null,
-  action: Extract<ControlAction, { action: 'objective' }>,
-): Objective {
-  const text = action.text ?? previous?.text;
+function setObjective(previous: Objective | null, action: ObjectiveChange): Objective {
+  const text = action.status === 'active' ? action.text : previous?.text;
   if (!text) throw new AutonomyConflictError('Set an objective before changing its status.');
   const changed =
     previous?.text !== text || (action.status === 'active' && previous?.status !== 'active');
   return {
     text,
     status: action.status,
-    ...(action.note === undefined ? {} : { note: action.note }),
+    ...(action.status === 'active' ? {} : { note: action.note }),
     continuations: changed ? 0 : (previous?.continuations ?? 0),
   };
 }
@@ -193,7 +191,7 @@ function resolveRequest(
 
 function updateRun(
   run: LiveRun,
-  action: Exclude<ControlAction, { action: 'protection' | 'objective' }>,
+  action: Exclude<ControlAction, { action: 'protection' }>,
 ): boolean {
   if (action.action === 'answer' || action.action === 'approve')
     return resolveRequest(run.state, action);
@@ -241,11 +239,8 @@ export class PostgresAutonomyStore implements AutonomyStore {
     return this.db.transaction(async (tx) => {
       const session = await lockConversation(tx, scope);
       const run = await lockRun(tx, scope);
-      if (action.action === 'objective' || action.action === 'protection') {
-        const changes =
-          action.action === 'objective'
-            ? { objective: setObjective(session.objective, action) }
-            : { protection: action.mode };
+      if (action.action === 'protection') {
+        const changes = { protection: action.mode };
         await tx.update(sessions).set(changes).where(conversationScope(scope));
         return ownerControl(tx, scope, { ...session, ...changes }, run);
       }
@@ -257,7 +252,7 @@ export class PostgresAutonomyStore implements AutonomyStore {
 
   async setRunObjective(
     scope: TurnScope,
-    action: Extract<ControlAction, { action: 'objective' }>,
+    action: ObjectiveChange,
     expected: Objective | null,
   ): Promise<Objective> {
     return this.db.transaction(async (tx) => {

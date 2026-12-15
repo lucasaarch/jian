@@ -2,26 +2,16 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useRef, useState } from 'react';
 import {
   type ConversationControlAction,
-  type ConversationObjective,
   type ConversationProtection,
   conversationControlApi,
 } from '../../api/conversation-control';
 import { conversationControlQuery } from '../../queries/conversation-control';
+import { conversationControlKey } from '../../queries/conversations';
 
-type ObjectiveAction = Extract<ConversationControlAction, { action: 'objective' }>;
 type SteeringAction = Extract<ConversationControlAction, { action: 'steer' }>;
 interface DraftControl {
   focus: number;
   protection: ConversationProtection;
-  objective: ConversationObjective | null;
-  error: Error | null;
-}
-
-export function objectiveCommand(text: string): ObjectiveAction | undefined {
-  if (text === '/done') return { action: 'objective', status: 'completed' };
-  if (text === '/objective cancel') return { action: 'objective', status: 'cancelled' };
-  const objective = /^\/objective\s+([\s\S]+)$/.exec(text)?.[1]?.trim();
-  if (objective) return { action: 'objective', status: 'active', text: objective };
 }
 
 export function useConversationControl(
@@ -35,20 +25,14 @@ export function useConversationControl(
   const options = conversationControlQuery(gatewayId, agentId, conversationId, working);
   const query = useQuery(options);
   const [draft, setDraft] = useState<DraftControl>();
-  const draftControl: DraftControl =
-    draft?.focus === focus ? draft : { focus, protection: 'auto', objective: null, error: null };
+  const draftControl: DraftControl = draft?.focus === focus ? draft : { focus, protection: 'auto' };
   const steering = useRef<SteeringAction | undefined>(undefined);
   const submitting = useRef(false);
   const mutation = useMutation({
     mutationFn: (input: { conversationId: string; action: ConversationControlAction }) =>
       conversationControlApi.update(gatewayId, agentId, input.conversationId, input.action),
     onSuccess: async (data, input) => {
-      const { queryKey } = conversationControlQuery(
-        gatewayId,
-        agentId,
-        input.conversationId,
-        working,
-      );
+      const queryKey = conversationControlKey(gatewayId, agentId, input.conversationId);
       await client.cancelQueries({ queryKey });
       client.setQueryData(queryKey, data);
       void client.invalidateQueries({ queryKey });
@@ -58,25 +42,8 @@ export function useConversationControl(
   async function update(action: ConversationControlAction) {
     if (submitting.current) return false;
     if (!conversationId) {
-      if (action.action === 'protection')
-        setDraft({ ...draftControl, protection: action.mode, error: null });
-      else if (action.action === 'objective') {
-        const text = action.status === 'active' ? action.text : undefined;
-        if (text && text.length > 4000) {
-          setDraft({
-            ...draftControl,
-            error: new Error('Objectives can be up to 4,000 characters.'),
-          });
-          return false;
-        }
-        setDraft({
-          ...draftControl,
-          objective: text ? { text, status: 'active', continuations: 0 } : null,
-          error: null,
-        });
-      } else {
-        return false;
-      }
+      if (action.action !== 'protection') return false;
+      setDraft({ focus, protection: action.mode });
       return true;
     }
     submitting.current = true;
@@ -106,13 +73,10 @@ export function useConversationControl(
 
   return {
     data: query.data,
-    lookupError: query.error,
     protection: conversationId ? (query.data?.protection ?? 'auto') : draftControl.protection,
-    objective: conversationId ? (query.data?.objective ?? null) : draftControl.objective,
-    initial: { protection: draftControl.protection, objective: draftControl.objective?.text },
     canUpdate: !conversationId || Boolean(query.data),
     pending: mutation.isPending,
-    error: conversationId ? mutation.error : draftControl.error,
+    error: conversationId ? (mutation.error ?? query.error) : null,
     update,
     steer,
   };

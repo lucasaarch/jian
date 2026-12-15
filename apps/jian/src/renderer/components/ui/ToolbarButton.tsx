@@ -72,7 +72,7 @@ export function ToolbarButton({
         className={iconTone === 'good' ? 'text-good' : iconTone === 'bad' ? 'text-bad' : undefined}
         size={compact ? 12 : 16}
         strokeWidth={1.5}
-        fill={filled ? 'currentColor' : undefined}
+        fill={filled ? 'currentColor' : 'none'}
       />
       {caption}
     </button>

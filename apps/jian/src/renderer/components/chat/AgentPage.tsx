@@ -111,11 +111,8 @@ export function AgentPage({
     >
       <ConversationToolbar sources={inConversation ? conversation.sources : undefined}>
         <ConversationControls
-          objective={control.objective}
-          workers={control.data?.workers ?? []}
+          control={control.data}
           pending={control.pending}
-          error={control.error}
-          unavailable={control.lookupError}
           disabled={conversation.archived || Boolean(activeCall)}
           onUpdate={control.update}
         />
