@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { and, asc, eq } from 'drizzle-orm';
+import { and, asc, eq, isNull } from 'drizzle-orm';
 import type { Agent, AgentRole, NewAgent } from '../../core/agents/agent.js';
 import type { AgentRepository } from '../../core/agents/ports.js';
 import type { JianDatabase } from './postgres-database.js';
@@ -50,14 +50,27 @@ export class PostgresAgentRepository implements AgentRepository {
     return row ? this.toAgent(row) : null;
   }
 
-  async update(tenantId: string, id: string, input: NewAgent): Promise<Agent | null> {
+  async readInstructions(tenantId: string, id: string) {
+    const [current] = await this.db
+      .select({ instructions: agents.instructions, version: agents.version })
+      .from(agents)
+      .where(and(eq(agents.tenantId, tenantId), eq(agents.id, id), isNull(agents.archivedAt)));
+    return current ?? null;
+  }
+
+  async update(
+    tenantId: string,
+    id: string,
+    change: (current: Agent, version: number) => NewAgent,
+  ): Promise<Agent | null> {
     return this.db.transaction(async (transaction) => {
       const [current] = await transaction
         .select()
         .from(agents)
         .where(and(eq(agents.tenantId, tenantId), eq(agents.id, id)))
-        .limit(1);
+        .for('update');
       if (!current) return null;
+      const input = change(this.toAgent(current), current.version);
 
       const [row] = await transaction
         .update(agents)

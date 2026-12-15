@@ -1,9 +1,8 @@
-import { Plus } from 'lucide-react';
-import { useCallback } from 'react';
+import { type ReactNode, useCallback } from 'react';
 import type { GatewayConnection } from '../../../shared/desktop';
 import { type RequestAgentAction, useAgentActions } from '../../hooks/agents/useAgentActions';
 import type { WorkspaceAgent, WorkspaceGateway } from '../../hooks/workspace/useWorkspaceAgents';
-import type { AgentSection } from '../../lib/workspace/places';
+import { type AgentSection, isAgentSection } from '../../lib/workspace/places';
 import { AgentActionDialog } from './AgentActionDialog';
 import { GatewayAgentGroup } from './GatewayAgentGroup';
 import { SidebarGroup } from './SidebarGroup';
@@ -18,6 +17,7 @@ interface AgentListProps {
   onSelect: (agent: WorkspaceAgent) => void;
   onNewChat: (agent: WorkspaceAgent) => void;
   onCreate: (gateway: GatewayConnection) => void;
+  groups?: ReactNode;
 }
 
 export function AgentList({
@@ -29,12 +29,12 @@ export function AgentList({
   onSelect,
   onNewChat,
   onCreate,
+  groups,
 }: AgentListProps) {
   const { active, open, close, finishClosing } = useAgentActions(gateways);
   const onAction = useCallback<RequestAgentAction>(
     (agent, action) => {
-      if (action === 'defaults' || action === 'memories' || action === 'skills')
-        onOpenPage(agent, action);
+      if (isAgentSection(action)) onOpenPage(agent, action);
       else open(agent, action);
     },
     [onOpenPage, open],
@@ -59,18 +59,7 @@ export function AgentList({
           ))}
         </div>
       </SidebarGroup>
-      <SidebarGroup
-        title="Groups"
-        className="pt-2"
-        action={{
-          icon: Plus,
-          label: 'New group',
-          tooltip: 'Groups are unavailable',
-          disabled: true,
-        }}
-      >
-        {null}
-      </SidebarGroup>
+      {groups}
       {active ? (
         <AgentActionDialog
           key={JSON.stringify([active.action, active.agent.gatewayId, active.agent.id])}

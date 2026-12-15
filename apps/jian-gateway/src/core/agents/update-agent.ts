@@ -6,7 +6,7 @@ import { AgentNotFoundError } from './read-agents.js';
 export interface UpdateAgentCommand {
   tenantId: string;
   id: string;
-  changes: Partial<NewAgent>;
+  changes: Partial<NewAgent> | ((current: Agent, version: number) => Partial<NewAgent>);
 }
 
 export interface UpdateAgentUseCase {
@@ -23,14 +23,10 @@ export class UpdateAgent implements UpdateAgentUseCase {
   private readonly logger: Logger;
 
   async execute({ tenantId, id, changes }: UpdateAgentCommand): Promise<Agent> {
-    const current = await this.repository.find(tenantId, id);
-    if (!current) throw new AgentNotFoundError();
-
-    const updated = await this.repository.update(
-      tenantId,
-      id,
-      normalizeNewAgent({ ...current, ...changes }),
-    );
+    const updated = await this.repository.update(tenantId, id, (current, version) => {
+      const patch = typeof changes === 'function' ? changes(current, version) : changes;
+      return normalizeNewAgent({ ...current, ...patch });
+    });
     if (!updated) throw new AgentNotFoundError();
 
     this.logger.info('Agent updated', { agentId: updated.id });

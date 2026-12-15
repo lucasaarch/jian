@@ -11,6 +11,8 @@ export interface ToolActivity {
   imageId?: string;
   audioId?: string;
   speechText?: string;
+  fileId?: string;
+  filename?: string;
   result?: { output: unknown; failed: boolean };
 }
 
@@ -42,13 +44,19 @@ export function appendToolEvent(
   if (event.type === 'tool-result') {
     const result = { output: event.output, failed: event.isError === true };
     const output = !result.failed ? record(result.output) : undefined;
-    const imageId = name === 'generate_image' ? mediaId(output?.imageId) : undefined;
-    const audioId = name === 'generate_speech' ? mediaId(output?.audioId) : undefined;
+    const shared = name === 'send_conversation_file';
+    const attachment = {
+      imageId: name === 'generate_image' || shared ? mediaId(output?.imageId) : undefined,
+      audioId: name === 'generate_speech' || shared ? mediaId(output?.audioId) : undefined,
+      fileId: shared ? mediaId(output?.fileId) : undefined,
+      filename: shared && typeof output?.filename === 'string' ? output.filename : undefined,
+      ...(shared && typeof output?.transcript === 'string' && { speechText: output.transcript }),
+    };
     return existing
       ? activities.map((activity) =>
-          activity === existing ? { ...activity, result, imageId, audioId } : activity,
+          activity === existing ? { ...activity, result, ...attachment } : activity,
         )
-      : [...activities, { id, name: toolName(name, undefined), offset, result, imageId, audioId }];
+      : [...activities, { id, name: toolName(name, undefined), offset, result, ...attachment }];
   }
   if (existing) return [...activities];
   const args = record(event.input);
@@ -109,6 +117,14 @@ export function isWebSearch(name: string): boolean {
 export function toolCaption(name: string): { active: string; complete: string } {
   if (isWebSearch(name)) return { active: 'Searching the web', complete: 'Searched the web' };
   switch (name) {
+    case 'list_conversation_files':
+      return { active: 'Finding attachments', complete: 'Found conversation files' };
+    case 'read_conversation_file':
+      return { active: 'Reading an attachment', complete: 'Read a conversation file' };
+    case 'download_conversation_file':
+      return { active: 'Downloading an attachment', complete: 'Downloaded a conversation file' };
+    case 'send_conversation_file':
+      return { active: 'Attaching a file', complete: 'Attached an existing file' };
     case 'generate_image':
       return { active: 'Generating an image', complete: 'Generated an image' };
     case 'generate_speech':
@@ -119,6 +135,10 @@ export function toolCaption(name: string): { active: string; complete: string } 
       return { active: 'Finding tools', complete: 'Looked up tools' };
     case 'run_mcp_program':
       return { active: 'Working with tools', complete: 'Ran a tool program' };
+    case 'read_instructions':
+      return { active: 'Reading agent instructions', complete: 'Read agent instructions' };
+    case 'update_instructions':
+      return { active: 'Updating agent instructions', complete: 'Updated agent instructions' };
     case 'search_memory_tools':
       return { active: 'Finding memory tools', complete: 'Found memory tools' };
     case 'call_memory_tool':

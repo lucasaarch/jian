@@ -1,4 +1,4 @@
-import { readdir, realpath, stat } from 'node:fs/promises';
+import { readdir, realpath, stat, writeFile } from 'node:fs/promises';
 import { dirname, isAbsolute, parse } from 'node:path';
 import type { CodingInput, CodingWorkspace } from '../../../core/runtime/coding-tools.js';
 import { isCodexPatch } from './codex-patch.js';
@@ -88,6 +88,12 @@ export class LocalCodingWorkspace implements CodingWorkspace {
       read_file: this.read_file.bind(this),
       edit_file: this.edit_file.bind(this),
       write_file: this.write_file.bind(this),
+      saveAttachment: (path, data, signal) =>
+        this.withEdit(async () => {
+          const file = await this.paths.resolve(path, 'file', true);
+          // Never replace an existing workspace file or follow a final symlink.
+          await writeFile(file, data, { flag: 'wx', mode: 0o600, signal });
+        }, signal),
       apply_patch: this.apply_patch.bind(this),
       git_status: this.git_status.bind(this),
       git_diff: this.git_diff.bind(this),

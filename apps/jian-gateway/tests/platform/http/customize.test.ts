@@ -11,6 +11,7 @@ import type { ResolveTenantUseCase } from '../../../src/core/tenancy/resolve-ten
 import { LocalImportsController } from '../../../src/platform/http/controllers/local-imports-controller.js';
 import { WorkspaceSkillsController } from '../../../src/platform/http/controllers/workspace-skills-controller.js';
 import { registerTenantContext } from '../../../src/platform/http/tenant-context.js';
+import { JianCloud } from '../../../src/platform/plugins/jian-cloud.js';
 import { skillDocument } from '../../../src/platform/runtime/skill-document.js';
 
 const owner = 'Bearer synthetic-owner';
@@ -155,8 +156,22 @@ describe('Customize HTTP', () => {
         repositories: [],
       })),
     };
-    new LocalImportsController({ localImports, tenancyMode: 'local', toolCatalog }).register(local);
-    new LocalImportsController({ localImports, tenancyMode: 'cloud', toolCatalog }).register(cloud);
+    const jianCloud = new JianCloud('https://cloud.example.test', {
+      read: async () => undefined,
+      replace: async () => false,
+    });
+    new LocalImportsController({
+      localImports,
+      jianCloud,
+      tenancyMode: 'local',
+      toolCatalog,
+    }).register(local);
+    new LocalImportsController({
+      localImports,
+      jianCloud,
+      tenancyMode: 'cloud',
+      toolCatalog,
+    }).register(cloud);
     const url = '/v1/local/mcp/servers';
     const headers = { authorization: owner };
     try {

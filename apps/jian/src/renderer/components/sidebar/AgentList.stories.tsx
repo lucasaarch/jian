@@ -203,6 +203,7 @@ export const EditRole: Story = {
       if (request.method !== 'PATCH') return Response.json(original);
       const changes = await request.json();
       expect(changes.role).toBe('research-partner');
+      expect(changes).not.toHaveProperty('instructions');
       return Response.json({ ...original, ...changes });
     };
     return () => {
@@ -472,5 +473,62 @@ export const ManageConversations: Story = {
         local.queryByRole('button', { name: /^(?!Actions for |Pin |Unpin ).*Sprint notes/ }),
       ).not.toBeInTheDocument(),
     );
+  },
+};
+
+export const EditPhoto: Story = {
+  beforeEach: () => {
+    const originalFetch = window.fetch;
+    const agent = { ...gateways[1]?.agents[0], instructions: '' };
+    window.fetch = async (input, options) => {
+      const request = input instanceof Request ? input : new Request(input, options);
+      if (new URL(request.url).pathname !== '/gateways/cloud/v1/agents/shared-id')
+        return originalFetch(input, options);
+      if (request.method === 'PATCH') {
+        const { avatar } = await request.json();
+        expect(avatar).toMatch(/^data:image\/webp;base64,/);
+        expect(avatar.length).toBeLessThanOrEqual(100_000);
+        return Response.json({ ...agent, avatar });
+      }
+      return Response.json(agent);
+    };
+    return () => {
+      window.fetch = originalFetch;
+    };
+  },
+  play: async ({ canvas, userEvent }) => {
+    fireEvent.click(canvas.getByLabelText('Actions for Atlas'));
+    await userEvent.click(await screen.findByRole('menuitem', { name: 'Edit...' }));
+    const edit = await screen.findByRole('dialog', { name: 'Edit agent' });
+    await userEvent.click(await within(edit).findByRole('button', { name: 'Customize' }));
+    const studio = await screen.findByRole('dialog', { name: 'Customize avatar' });
+    await userEvent.click(within(studio).getByRole('button', { name: 'Photo' }));
+    const input = within(studio).getByLabelText('Photo file');
+    await userEvent.upload(input, new File(['invalid'], 'broken.png', { type: 'image/png' }));
+    await within(studio).findByRole('alert');
+    const done = within(studio).getByRole('button', { name: 'Done' });
+    await expect(done).toBeDisabled();
+    const source = document.createElement('canvas');
+    source.width = 640;
+    source.height = 400;
+    const blob = await new Promise<Blob | null>((resolve) => source.toBlob(resolve, 'image/png'));
+    if (!blob) throw new Error('Could not prepare the test avatar.');
+    await userEvent.upload(input, new File([blob], 'portrait.png', { type: blob.type }));
+    const zoom = await within(studio).findByRole('slider', { name: 'Zoom' });
+    zoom.focus();
+    await userEvent.keyboard('{ArrowRight}');
+    const adjusted = zoom.getAttribute('value');
+    await userEvent.click(within(studio).getByRole('button', { name: 'Bot' }));
+    await userEvent.click(within(studio).getByRole('button', { name: 'Photo' }));
+    await expect(within(studio).getByRole('slider', { name: 'Zoom' })).toHaveAttribute(
+      'value',
+      adjusted,
+    );
+    await userEvent.click(within(studio).getByRole('button', { name: 'Reset' }));
+    await expect(within(studio).getByRole('slider', { name: 'Zoom' })).toHaveValue('1');
+    await userEvent.click(done);
+    await waitFor(() => expect(studio).not.toBeInTheDocument());
+    await userEvent.click(within(edit).getByRole('button', { name: 'Save changes' }));
+    await waitFor(() => expect(edit).not.toBeInTheDocument());
   },
 };

@@ -20,7 +20,6 @@ if (masterKeyring.source === 'os-keyring') {
   );
 }
 const gracefulShutdown = new GracefulShutdown(gateway, logger);
-gracefulShutdown.install();
 
 const desktop = (
   process as NodeJS.Process & {
@@ -32,18 +31,27 @@ const desktop = (
   }
 ).parentPort;
 
+// A stop can arrive while pg_ctl is still starting. Finish acquiring resources
+// before disposing them, and never report readiness after a stop request.
+let stopping = false;
+let requestStop!: (signal: NodeJS.Signals) => void;
+const stopped = new Promise<NodeJS.Signals>((resolve) => {
+  requestStop = (signal) => {
+    stopping = true;
+    resolve(signal);
+  };
+});
+
+function onMessage({ data }: { data: unknown }) {
+  if (data === 'stop') requestStop('SIGTERM');
+}
+process.on('SIGINT', requestStop);
+process.on('SIGTERM', requestStop);
+desktop?.on('message', onMessage);
+
 try {
   await gateway.start();
-  if (desktop) {
-    const onMessage = ({ data }: { data: unknown }) => {
-      if (data === 'stop') {
-        void gracefulShutdown.shutdown('SIGTERM').finally(async () => {
-          await container.dispose();
-          desktop.off('message', onMessage);
-        });
-      }
-    };
-    desktop.on('message', onMessage);
+  if (desktop && !stopping) {
     desktop.postMessage({
       type: 'ready',
       address: container.resolve<JianHttpServer>('httpServer').address,
@@ -51,8 +59,16 @@ try {
   }
 } catch (error) {
   logger.error('Failed to start Jian Gateway', { err: error });
-  desktop?.postMessage({ type: 'startup-error' });
-  await gracefulShutdown.shutdown('SIGTERM');
-  await container.dispose();
   process.exitCode = 1;
+  requestStop('SIGTERM');
+  desktop?.postMessage({ type: 'startup-error' });
+}
+
+const signal = await stopped;
+await gracefulShutdown.shutdown(signal);
+await container.dispose();
+if (desktop) {
+  desktop.off('message', onMessage);
+  // Electron's utility process can stay alive on IPC handles after cleanup.
+  process.exit(process.exitCode ?? 0);
 }

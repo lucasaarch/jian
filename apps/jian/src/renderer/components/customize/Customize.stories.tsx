@@ -1,5 +1,5 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
-import { expect, screen, userEvent, waitFor, within } from 'storybook/test';
+import { expect, fn, screen, userEvent, waitFor, within } from 'storybook/test';
 import type { OfficialPlugin } from '../../api/local-mcp';
 import { useWorkspaceShell } from '../../hooks/workspace/useWorkspaceShell';
 import { useGatewaysStore } from '../../stores/gatewaysStore';
@@ -29,11 +29,23 @@ const officialPlugins = (
   }),
 );
 
+const cloudFlowId = '310e973d-1fb9-4015-b5d2-17679e674ad6';
+const openCloudLink = fn(async (_url: string) => {});
+
 const meta = {
   title: 'Workspace/Customize',
   parameters: { layout: 'fullscreen' },
   beforeEach({ id }) {
     const originalFetch = window.fetch;
+    const originalBridge = window.jian;
+    const cloud = id.endsWith('--connect-jian-cloud-accounts');
+    if (cloud) {
+      openCloudLink.mockClear();
+      window.jian = { ...originalBridge, openLink: openCloudLink };
+    }
+    const linked = { github: false, notion: false };
+    let signedIn = false;
+    let accountStarted = false;
     const gatewayState = useGatewaysStore.getState().gateways;
     const workspaceState = useWorkspaceStore.getState();
     const detail = id.endsWith('--official-plugin-details-and-draft');
@@ -48,6 +60,9 @@ const meta = {
     let servers: { name: string; transport: 'http'; officialPlugin?: string }[] = detail
       ? [{ name: 'github-work', transport: 'http', officialPlugin: 'github' }]
       : [];
+    let personal = false;
+    let linkAttempts = 0;
+    let pairingReads = 0;
     window.fetch = async (input, init) => {
       const request = input instanceof Request ? input : new Request(input, init);
       const path = new URL(request.url).pathname;
@@ -65,6 +80,95 @@ const meta = {
             return Response.json({ ...skills[0], markdown });
           case 'history':
             return Response.json({ currentVersion: 1, revisions: [] });
+        }
+      }
+      if (path === '/gateways/local/v1/agents/mira/plugins/personal-whatsapp') {
+        if (request.method === 'POST') {
+          personal = true;
+          linkAttempts++;
+          pairingReads = 0;
+        }
+        if (personal && request.method === 'GET') pairingReads++;
+        const retrying = personal && linkAttempts === 1 && pairingReads === 1;
+        const linked = personal && linkAttempts > 1 && pairingReads > 1;
+        if (request.method === 'DELETE') personal = false;
+        return Response.json({
+          status: retrying ? 'error' : linked ? 'connected' : personal ? 'qr' : 'disconnected',
+          retrying,
+          accountId: linked ? '15005550100@s.whatsapp.net' : null,
+          qr:
+            personal && !linked && !retrying
+              ? 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/a1sAAAAASUVORK5CYII='
+              : null,
+          error: retrying ? 'WhatsApp did not respond in time. Retrying automatically.' : null,
+        });
+      }
+      if (path === '/gateways/local/v1/cloud/account') {
+        const draft = {
+          id: cloudFlowId,
+          code: 'F091B8EF',
+          expiresAt: '2030-01-01T12:00:00Z',
+          authorizeUrl: 'https://github.com/login/oauth/authorize?state=cloud-account',
+        };
+        if (request.method === 'POST' && cloud) {
+          accountStarted = true;
+          return Response.json(draft, { status: 201 });
+        }
+        if (request.method === 'DELETE' && cloud) {
+          signedIn = false;
+          accountStarted = false;
+          return new Response(null, { status: 204 });
+        }
+        if (accountStarted && openCloudLink.mock.calls.some(([url]) => url === draft.authorizeUrl))
+          signedIn = true;
+        return Response.json(
+          signedIn
+            ? { status: 'connected', login: 'cloud-owner' }
+            : accountStarted
+              ? { status: 'authorizing', ...draft }
+              : { status: 'disconnected' },
+        );
+      }
+      const cloudPrefix = '/gateways/local/v1/cloud/plugins';
+      if (signedIn && path.startsWith(`${cloudPrefix}/`)) {
+        const plugin = path.includes('/github/') ? 'github' : 'notion';
+        const connection =
+          plugin === 'github'
+            ? { id: cloudFlowId, installationId: '12', login: 'greenhouse' }
+            : { id: cloudFlowId, workspaceId: 'workspace-a', workspaceName: 'Garden team' };
+        if (path.endsWith('/flows')) {
+          expect(request.method).toBe('POST');
+          return Response.json(
+            {
+              id: cloudFlowId,
+              expiresAt: '2030-01-01T12:00:00Z',
+              authorizeUrl:
+                plugin === 'github'
+                  ? 'https://github.com/login/oauth/authorize?state=github-test'
+                  : 'https://api.notion.com/v1/oauth/authorize?state=notion-test',
+            },
+            { status: 201 },
+          );
+        }
+        if (path.endsWith(`/flows/${cloudFlowId}`)) {
+          return Response.json(
+            plugin === 'github'
+              ? { status: 'ready', installations: [{ id: '12', login: 'greenhouse' }] }
+              : {
+                  status: 'ready',
+                  workspace: { workspaceId: 'workspace-a', workspaceName: 'Garden team' },
+                },
+          );
+        }
+        if (path.endsWith('/complete')) {
+          expect(await request.json()).toEqual(plugin === 'github' ? { installationId: '12' } : {});
+          linked[plugin] = true;
+          return Response.json(connection);
+        }
+        if (path.endsWith('/connections')) return Response.json(linked[plugin] ? [connection] : []);
+        if (path.endsWith(`/connections/${cloudFlowId}`) && request.method === 'DELETE') {
+          linked[plugin] = false;
+          return new Response(null, { status: 204 });
         }
       }
       if (path === '/gateways/local/v1/local/plugins') return Response.json(officialPlugins);
@@ -108,6 +212,7 @@ const meta = {
     };
     return () => {
       window.fetch = originalFetch;
+      if (cloud) window.jian = originalBridge;
       if (detail) {
         useGatewaysStore.setState({ gateways: gatewayState });
         useWorkspaceStore.setState(workspaceState);
@@ -219,7 +324,10 @@ export const OfficialPluginDetailsAndDraft: StoryObj<typeof meta> = {
     );
     const chooser = within(await screen.findByRole('dialog', { name: 'Choose an agent' }));
     await userEvent.click(chooser.getByRole('button', { name: 'Choose Sam' }));
-    const composer = await canvas.findByRole('textbox', { name: 'Message Sam' });
+    await waitFor(() =>
+      expect(screen.queryByRole('dialog', { name: 'Choose an agent' })).toBeNull(),
+    );
+    const composer = await canvas.findByRole('textbox', { name: 'Message Sam' }, { timeout: 5000 });
     await expect(composer).toHaveValue(prompt);
     const footer = within(canvas.getByRole('region', { name: 'Conversation composer' }));
     const project = await footer.findByRole('button', {
@@ -238,5 +346,128 @@ export const OfficialPluginDetailsAndDraft: StoryObj<typeof meta> = {
     );
     await expect(footer.queryByRole('button', { name: /Gateway/ })).not.toBeInTheDocument();
     await expect(canvas.queryByRole('textbox', { name: 'Message Mira' })).not.toBeInTheDocument();
+  },
+};
+
+export const PairPersonalWhatsApp: StoryObj<typeof meta> = {
+  render: () => (
+    <div className="flex h-dvh flex-col">
+      <Shell contentVeil={false}>
+        <PluginsWorkspace
+          gateways={[{ id: 'local', name: 'Local', kind: 'local' }]}
+          onImport={() => {}}
+          agents={[
+            {
+              id: 'mira',
+              name: 'Mira',
+              role: 'research-partner',
+              avatar: null,
+              gatewayId: 'local',
+              gatewayName: 'Local',
+            },
+          ]}
+          agentsPending={false}
+          onStartExample={() => {}}
+        />
+      </Shell>
+    </div>
+  ),
+  play: async ({ canvas }) => {
+    await userEvent.click(await canvas.findByRole('button', { name: /WhatsApp/ }));
+    await expect(
+      await canvas.findByRole('region', { name: 'Example requests' }),
+    ).toBeInTheDocument();
+    await expect(
+      canvas.queryByRole('region', { name: 'Connected Accounts' }),
+    ).not.toBeInTheDocument();
+    await userEvent.click(await canvas.findByRole('button', { name: /^Connect$/ }));
+    const connection = within(await screen.findByRole('dialog', { name: 'Connect WhatsApp' }));
+    await waitFor(
+      () => expect(connection.getByRole('img', { name: 'WhatsApp pairing code' })).toBeVisible(),
+      { timeout: 5000 },
+    );
+    await userEvent.click(connection.getByRole('button', { name: /^Disconnect$/ }));
+    await userEvent.click(
+      connection.getByRole('button', { name: 'Disconnect and delete history' }),
+    );
+    await waitFor(() =>
+      expect(screen.queryByRole('dialog', { name: 'Connect WhatsApp' })).toBeNull(),
+    );
+    await userEvent.click(await canvas.findByRole('button', { name: /^Connect$/ }));
+    await waitFor(
+      () => expect(screen.queryByRole('dialog', { name: 'Connect WhatsApp' })).toBeNull(),
+      { timeout: 5000 },
+    );
+    const accounts = within(await canvas.findByRole('region', { name: 'Connected Accounts' }));
+    await userEvent.click(accounts.getByRole('button', { name: /^Disconnect$/ }));
+    const confirmation = within(
+      await screen.findByRole('dialog', { name: 'Disconnect WhatsApp?' }),
+    );
+    await userEvent.click(
+      confirmation.getByRole('button', { name: 'Disconnect and delete history' }),
+    );
+    await waitFor(() =>
+      expect(canvas.queryByRole('region', { name: 'Connected Accounts' })).toBeNull(),
+    );
+  },
+};
+
+export const ConnectJianCloudAccounts: StoryObj<typeof meta> = {
+  render: () => (
+    <div className="flex h-dvh flex-col">
+      <Shell contentVeil={false}>
+        <PluginsWorkspace
+          gateways={[{ id: 'local', name: 'Local', kind: 'local' }]}
+          onImport={() => {}}
+          agents={[]}
+          agentsPending={false}
+          onStartExample={() => {}}
+        />
+      </Shell>
+    </div>
+  ),
+  play: async ({ canvas }) => {
+    await userEvent.click(canvas.getByRole('button', { name: 'Sign in to Jian Cloud' }));
+    const account = await screen.findByRole('dialog', { name: 'Jian Cloud account' });
+    const login = within(account);
+    await userEvent.click(await login.findByRole('button', { name: 'Continue with GitHub' }));
+    await expect(await login.findByText('F091B8EF')).toBeInTheDocument();
+    await userEvent.click(login.getByRole('button', { name: 'Open GitHub' }));
+    await waitFor(
+      () => expect(login.getByRole('button', { name: 'Disconnect gateway' })).toBeEnabled(),
+      { timeout: 5000 },
+    );
+    await userEvent.click(login.getByRole('button', { name: 'Close' }));
+    await waitFor(() => expect(account).not.toBeInTheDocument());
+    const providers = [
+      ['GitHub', 'greenhouse', 'https://github.com/login/oauth/authorize?state=github-test'],
+      ['Notion', 'Garden team', 'https://api.notion.com/v1/oauth/authorize?state=notion-test'],
+    ] as const;
+    for (const [provider, account, url] of providers) {
+      await userEvent.click(
+        await canvas.findByRole('button', { name: new RegExp(`^${provider}`) }),
+      );
+      await userEvent.click(canvas.getByRole('button', { name: /^Connect$/ }));
+      const dialog = await screen.findByRole('dialog', { name: `Connect ${provider}` });
+      const connection = within(dialog);
+      await waitFor(() => expect(openCloudLink).toHaveBeenCalledWith(url));
+      await userEvent.click(await connection.findByRole('button', { name: `Connect ${account}` }));
+      await waitFor(() => expect(dialog).not.toBeInTheDocument());
+      const accounts = within(await canvas.findByRole('region', { name: 'Jian Cloud accounts' }));
+      await expect(accounts.getByText(account)).toBeVisible();
+      await userEvent.click(accounts.getByRole('button', { name: 'Disconnect' }));
+      const confirmation = await screen.findByRole('dialog', { name: 'Disconnect account' });
+      const controls = within(confirmation);
+      await userEvent.type(controls.getByRole('textbox'), account);
+      await userEvent.click(controls.getByRole('button', { name: /^Disconnect$/ }));
+      await waitFor(() => expect(confirmation).not.toBeInTheDocument());
+      await expect(canvas.queryByRole('region', { name: 'Jian Cloud accounts' })).toBeNull();
+      await userEvent.click(canvas.getByRole('button', { name: /^Plugins$/ }));
+    }
+    await userEvent.click(canvas.getByRole('button', { name: 'cloud-owner' }));
+    const unlink = await screen.findByRole('dialog', { name: 'Jian Cloud account' });
+    await userEvent.click(within(unlink).getByRole('button', { name: 'Disconnect gateway' }));
+    await waitFor(() => expect(unlink).not.toBeInTheDocument());
+    await expect(canvas.getByRole('button', { name: 'Sign in to Jian Cloud' })).toBeVisible();
   },
 };

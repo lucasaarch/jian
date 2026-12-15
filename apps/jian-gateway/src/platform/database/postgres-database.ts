@@ -2,14 +2,13 @@ import { access } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import { drizzle } from 'drizzle-orm/node-postgres';
 import { migrate } from 'drizzle-orm/node-postgres/migrator';
-import EmbeddedPostgres from 'embedded-postgres';
-import { Pool } from 'pg';
+import { Client, Pool } from 'pg';
 import type { DatabaseConnection, Logger } from '../../core/ports/index.js';
 import type { JianGatewayConfig } from '../config/config.js';
+import { type BundledPostgres, bundledPostgres } from './bundled-postgres.js';
 import { resolveMigrationsFolder } from './migration-folder.js';
 import { PostgresEventNotifications } from './postgres-event-notifications.js';
 import * as schema from './schema.js';
-import { bundledWindowsPostgres, type WindowsPostgres } from './windows-postgres.js';
 
 export type JianDatabase = ReturnType<typeof drizzle<typeof schema>>;
 
@@ -18,9 +17,9 @@ const migrationsFolder = resolveMigrationsFolder(import.meta.url);
 export class PostgresDatabase implements DatabaseConnection {
   private readonly pool: Pool;
   private readonly eventNotifications: PostgresEventNotifications;
-  private readonly embeddedPostgres: EmbeddedPostgres | undefined;
+  private readonly embeddedPostgres: BundledPostgres | undefined;
   private readonly databaseDir: string | undefined;
-  private readonly windowsPostgres: WindowsPostgres | undefined;
+  private readonly localPassword = 'jian-local-only';
   private readonly databaseName = 'jian';
   private readonly databasePort: number;
   private embeddedPostgresStarted = false;
@@ -37,23 +36,9 @@ export class PostgresDatabase implements DatabaseConnection {
 
     if (!connectionString) {
       this.databaseDir = resolve(process.cwd(), config.DATABASE_DIR);
-      if (process.platform === 'win32') {
-        this.windowsPostgres = bundledWindowsPostgres(this.databaseDir, config.DATABASE_PORT);
-      }
-      this.embeddedPostgres = new EmbeddedPostgres({
-        databaseDir: this.databaseDir,
-        port: config.DATABASE_PORT,
-        user: 'postgres',
-        password: 'jian-local-only',
-        persistent: true,
-        // Windows otherwise initializes a WIN1252 database that cannot store emoji.
-        initdbFlags: ['--encoding=UTF8', ...(process.platform === 'win32' ? ['--locale=C'] : [])],
-        autoRehydrateSymlinks: true,
-        onLog: (message) => this.logger.debug('Embedded PostgreSQL', { message }),
-        onError: (err) => this.logger.error('Embedded PostgreSQL reported an error', { err }),
-      });
-
-      const url = new URL('postgres://postgres:jian-local-only@127.0.0.1');
+      this.embeddedPostgres = bundledPostgres(this.databaseDir, this.databasePort);
+      const url = new URL('postgres://postgres@127.0.0.1');
+      url.password = this.localPassword;
       url.port = String(config.DATABASE_PORT);
       url.pathname = `/${this.databaseName}`;
       connectionString = url.toString();
@@ -64,7 +49,10 @@ export class PostgresDatabase implements DatabaseConnection {
     this.pool = new Pool({ connectionString });
     this.eventNotifications = new PostgresEventNotifications(connectionString, logger);
     this.pool.on('error', (err) => {
-      this.logger.error('PostgreSQL idle connection failed', { err });
+      this.logger.error('PostgreSQL idle connection failed', {
+        code: (err as NodeJS.ErrnoException).code,
+        message: err.message,
+      });
     });
     this.db = drizzle(this.pool, { schema, casing: 'snake_case' });
   }
@@ -97,8 +85,7 @@ export class PostgresDatabase implements DatabaseConnection {
     await this.eventNotifications.close();
     await this.pool.end();
     if (this.embeddedPostgresStarted) {
-      if (this.windowsPostgres) await this.windowsPostgres.stop();
-      else await this.embeddedPostgres?.stop();
+      await this.embeddedPostgres?.stop();
       this.embeddedPostgresStarted = false;
     }
     this.logger.info('Database connections closed');
@@ -112,15 +99,23 @@ export class PostgresDatabase implements DatabaseConnection {
     try {
       await access(join(this.databaseDir, 'PG_VERSION'));
     } catch {
-      await this.embeddedPostgres.initialise();
+      await this.embeddedPostgres.initialise(this.localPassword);
     }
 
-    if (this.windowsPostgres) await this.windowsPostgres.start();
-    else await this.embeddedPostgres.start();
+    if (await this.embeddedPostgres.recover(this.localPassword)) {
+      this.logger.info('Recovered embedded PostgreSQL after an interrupted shutdown');
+    }
+    await this.embeddedPostgres.start();
     this.embeddedPostgresStarted = true;
     this.logger.info('Embedded PostgreSQL started', { port: this.databasePort });
 
-    const admin = this.embeddedPostgres.getPgClient('postgres', '127.0.0.1');
+    const admin = new Client({
+      database: 'postgres',
+      user: 'postgres',
+      password: this.localPassword,
+      host: '127.0.0.1',
+      port: this.databasePort,
+    });
     await admin.connect();
 
     try {

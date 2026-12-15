@@ -77,9 +77,8 @@ jobs:
         with:
           node-version: 24
           cache: pnpm
-      - run: pnpm install --frozen-lockfile --filter jian --filter '@jian/protocol...' --filter '@jian/jian-gateway...'
+      - run: pnpm install --frozen-lockfile --filter jian --filter '@jian/protocol...' --filter '@jian/gateway...'
       - run: pnpm exec biome check apps/jian apps/jian-gateway packages/protocol .github/scripts --error-on-warnings
-      - run: pnpm changelog:check
       - run: pnpm protocol:check
       - run: node --test packages/protocol/scripts/desktop-routes.test.mjs .github/scripts/pr-size-label.test.mjs
   native:
@@ -125,7 +124,7 @@ jobs:
           node-version: 24
           cache: pnpm
       - id: install
-        run: pnpm install --frozen-lockfile --filter '@jian/app...' --filter '@jian/jian-gateway...'
+        run: pnpm install --frozen-lockfile --filter '@jian/app...' --filter '@jian/gateway...'
       - name: Test and build the gateway
         if: needs.changes.outputs.gateway == 'true'
         env:
@@ -133,9 +132,9 @@ jobs:
           TEST_REDIS_URL: ${{ runner.os == 'Linux' && 'redis://127.0.0.1:6379' || '' }}
           TEST_DATABASE_URL: ${{ runner.os == 'Linux' && 'postgres://jian:ci-only-password@localhost:5432/jian_test' || '' }}
         run: |
-          pnpm --filter @jian/jian-gateway typecheck
-          pnpm --filter @jian/jian-gateway test --maxWorkers=2
-          pnpm --filter @jian/jian-gateway build
+          pnpm --filter @jian/gateway typecheck
+          pnpm --filter @jian/gateway test --maxWorkers=2
+          pnpm --filter @jian/gateway build
       - name: Test and build the desktop
         if: ${{ !cancelled() && steps.install.outcome == 'success' && needs.changes.outputs.desktop == 'true' }}
         run: |

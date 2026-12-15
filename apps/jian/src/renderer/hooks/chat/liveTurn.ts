@@ -25,6 +25,13 @@ export function updateLiveTurn(current: LiveTurn, event: LlmStreamEvent): LiveTu
       ? { ...current, replay }
       : { ...current, responding: true, answer: replay, replay: undefined };
   }
+  if (event.type === 'steering') {
+    if (current.messages.some(({ id }) => id === event.id)) return current;
+    return {
+      ...current,
+      messages: [...current.messages, { id: event.id, role: 'user', text: event.text }],
+    };
+  }
   if (event.type === 'tool-call' || event.type === 'tool-result') {
     const tools = appendToolEvent(current.tools, event, (current.replay ?? current.answer).length);
     return { ...current, tools, responding: false };

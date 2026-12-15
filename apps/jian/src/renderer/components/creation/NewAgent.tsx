@@ -71,18 +71,22 @@ function GatewayPicker({
   return (
     <div className="absolute top-3 z-10 flex items-center gap-2 px-5 text-sm text-muted">
       <span>Gateway</span>
-      <Select
-        label="Gateway"
-        value={available ? destination.id : null}
-        placeholder={destination.name}
-        options={gateways.map(({ id, name }) => ({ value: id, label: name }))}
-        searchLabel="Search gateways"
-        disabled={busy}
-        onChange={(value) => {
-          const gateway = gateways.find(({ id }) => id === value);
-          if (gateway) selectGateway(gateway);
-        }}
-      />
+      <div className="w-40 max-w-full shrink-0">
+        <Select
+          look="field"
+          compact
+          label="Gateway"
+          value={available ? destination.id : null}
+          placeholder={destination.name}
+          options={gateways.map(({ id, name }) => ({ value: id, label: name }))}
+          searchLabel="Search gateways"
+          disabled={busy}
+          onChange={(value) => {
+            const gateway = gateways.find(({ id }) => id === value);
+            if (gateway) selectGateway(gateway);
+          }}
+        />
+      </div>
     </div>
   );
 }

@@ -13,6 +13,8 @@ export function Composer({
   canSend,
   working,
   canStop,
+  submitWhileWorking = false,
+  steering = false,
   onChange,
   onSend,
   onStop,
@@ -30,6 +32,8 @@ export function Composer({
   canSend: boolean;
   working: boolean;
   canStop: boolean;
+  submitWhileWorking?: boolean;
+  steering?: boolean;
   onChange: (value: string) => void;
   onSend: (text: string) => void;
   onStop: () => void;
@@ -44,7 +48,9 @@ export function Composer({
   const field = useRef<HTMLTextAreaElement>(null);
   const picker = useRef<HTMLInputElement>(null);
   const text = value.trim();
-  const stops = working && canStop;
+  const stops = working && canStop && !text;
+  const canSubmit =
+    canSend && (working ? submitWhileWorking && Boolean(text) : Boolean(text || files.length));
 
   useEffect(() => {
     if (focusRequest || window.matchMedia('(pointer: fine)').matches) {
@@ -53,7 +59,7 @@ export function Composer({
   }, [focusRequest]);
 
   function send() {
-    if (canSend && !working && (text || files.length)) onSend(text);
+    if (canSubmit) onSend(text);
   }
 
   const form = (
@@ -61,8 +67,7 @@ export function Composer({
       className="relative grid min-w-0 grid-cols-1 gap-2 rounded-composer border border-glass-edge bg-floating p-3 shadow-composer transition-colors focus-within:border-ink/18"
       onSubmit={(event) => {
         event.preventDefault();
-        if (stops) onStop();
-        else send();
+        send();
       }}
     >
       {onRemoveFile ? (
@@ -132,7 +137,9 @@ export function Composer({
         <SendButton
           agentName={agentName}
           stops={stops}
-          disabled={!stops && (!canSend || working || (!text && !files.length))}
+          steering={steering}
+          disabled={!stops && !canSubmit}
+          onStop={stops ? onStop : undefined}
         />
       </div>
     </form>
@@ -140,7 +147,7 @@ export function Composer({
   return (
     <div className="min-w-0">
       {sources ? (
-        <div className="mx-3 -mb-2 flex min-w-0 items-center rounded-t-composer border border-b-0 border-glass-edge bg-surface px-2 pt-1 pb-2">
+        <div className="mx-3 -mb-2 flex min-w-0 items-center rounded-t-composer border border-b-0 border-glass-edge bg-surface px-2 pt-1 pb-3">
           {sources}
         </div>
       ) : null}

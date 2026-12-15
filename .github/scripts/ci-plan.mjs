@@ -3,9 +3,8 @@ import { appendFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
 
 const areas = ['quality', 'gateway', 'desktop', 'storybook', 'triage'];
-const nodeAreas = ['quality', 'gateway', 'desktop', 'storybook'];
+const productAreas = ['quality', 'gateway', 'desktop', 'storybook'];
 
-// Test the active Jian stack and the shared libraries it consumes.
 export function plan(paths, full = false) {
   const result = Object.fromEntries(areas.map((name) => [name, full]));
   const enable = (...names) => {
@@ -25,10 +24,9 @@ export function plan(paths, full = false) {
       enable('triage');
     else if (
       path === '.github/workflows/pr-size-label.yml' ||
+      path === '.github/workflows/pr-metadata-signal.yml' ||
       path === '.github/scripts/pr-size-label.test.mjs'
     )
-      enable('quality');
-    else if (path.startsWith('docs/releases/') || path === 'scripts/changelog.mjs')
       enable('quality');
     else if (/\.md$/.test(path)) continue;
     else if (/^apps\/jian-gateway\/tests\//.test(path)) enable('quality', 'gateway');
@@ -40,19 +38,12 @@ export function plan(paths, full = false) {
     )
       enable('quality', 'desktop', 'storybook');
     else if (path.startsWith('apps/jian/')) enable('quality', 'desktop');
-    else if (
-      /^apps\/(?:gateway|desktop|web|remote-control)\//.test(path) ||
-      /^packages\/(?:ui|contracts|sdk|remote-core)\//.test(path) ||
-      /^(Cargo\.(toml|lock)|rust-toolchain(?:\.toml)?)$/.test(path)
-    )
-      continue;
     else if (path.startsWith('.github/')) continue;
     else if (
       /^(package\.json|pnpm-[^/]+|tsconfig[^/]*|biome\.jsonc?|\.npmrc)$/.test(path) ||
-      path.startsWith('scripts/') ||
       path.startsWith('.husky/')
     )
-      enable(...nodeAreas);
+      enable(...productAreas);
     else enable(...areas);
   }
   return result;
@@ -69,7 +60,6 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   } = process.env;
   let selected;
   try {
-    // This very commit already passed: nothing is selected, a full run included.
     if (passed === 'true') selected = plan([]);
     else if (
       full === 'true' ||

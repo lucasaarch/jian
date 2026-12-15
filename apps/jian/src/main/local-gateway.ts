@@ -6,7 +6,8 @@ import type { GatewayState } from '../shared/desktop';
 import { LocalLog } from './local-log';
 
 const RETRY_MS = [1_000, 5_000, 15_000, 60_000] as const;
-const START_TIMEOUT_MS = 30_000;
+// On Windows, creating the first database can take more than 30 seconds before migrations.
+const START_TIMEOUT_MS = process.platform === 'win32' ? 90_000 : 30_000;
 const STOP_TIMEOUT_MS = 8_000;
 
 export class LocalGateway {

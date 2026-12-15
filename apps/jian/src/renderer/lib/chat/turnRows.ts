@@ -11,6 +11,7 @@ export type ConversationCall = {
 
 export type ConversationRow =
   | ConversationMessage
+  | { id: string; role: 'file'; fileId: string; filename: string }
   | ConversationImage
   | ConversationAudio
   | ConversationCall
@@ -54,29 +55,35 @@ export function turnRows({
     offset = end;
   };
 
-  // A turn's activity stays at the first call in both the stream and the saved transcript.
-  const anchor = calls[0]?.offset ?? 0;
-  if (anchor <= visible.length) {
-    if (anchor > 0) addText(anchor);
-    if (saved && calls.length > 0) {
-      rows.push({
-        id: `${id}:work`,
-        role: 'duration',
-        seconds: elapsed !== undefined ? Math.round(elapsed / 1_000) : undefined,
-        calls,
-      });
-    } else if (!saved && (calls.length || status)) {
-      rows.push({ id: `${id}:work`, role: 'activity', calls, live, status });
+  // Only a visible attachment ends a block. Searches, edits and failed attempts stay grouped.
+  // The saved timestamps measure the entire turn, never each individual block.
+  const shownMedia = new Set<string>();
+  let start = 0;
+  function activity(end: number, finished: boolean) {
+    const group = calls.slice(start, end);
+    const anchor = group[0]?.offset ?? offset;
+    if (anchor > visible.length) return;
+    if (anchor > offset) addText(anchor);
+    const key = `${id}:work:${start}`;
+    if (finished && group.length) {
+      const seconds =
+        !start && end === calls.length && elapsed !== undefined
+          ? Math.round(elapsed / 1_000)
+          : undefined;
+      rows.push({ id: key, role: 'duration', seconds, calls: group });
+    } else if (group.length || status) {
+      rows.push({ id: key, role: 'activity', calls: group, live, status });
     }
+    start = end;
   }
 
-  const shownMedia = new Set<string>();
-  for (const call of calls) {
+  for (const [index, call] of calls.entries()) {
     if (call.offset > visible.length) break;
-    const mediaId = call.imageId ?? call.audioId;
-    if (mediaId && shownMedia.has(mediaId)) continue;
+    const mediaId = call.imageId ?? call.audioId ?? call.fileId;
+    if (!mediaId || shownMedia.has(mediaId)) continue;
+    shownMedia.add(mediaId);
+    activity(index + 1, true);
     if (call.offset > offset) addText(call.offset);
-    if (mediaId) shownMedia.add(mediaId);
     if (call.imageId) {
       rows.push({ id: `${id}:image:${call.id}`, role: 'image', imageId: call.imageId });
     } else if (call.audioId) {
@@ -86,8 +93,16 @@ export function turnRows({
         audioId: call.audioId,
         speechText: call.speechText,
       });
+    } else if (call.fileId) {
+      rows.push({
+        id: `${id}:file:${call.id}`,
+        role: 'file',
+        fileId: call.fileId,
+        filename: call.filename || 'File',
+      });
     }
   }
+  if (start < calls.length || (!saved && status)) activity(calls.length, saved);
   addText(visible.length);
   return rows;
 }

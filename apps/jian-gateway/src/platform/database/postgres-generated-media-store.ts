@@ -19,7 +19,11 @@ export class PostgresGeneratedMediaStore<Mime extends string> implements Generat
     return `generated-${this.kind}:${id}`;
   }
 
-  async save(scope: MediaTurnScope, media: GeneratedMedia<Mime>): Promise<string> {
+  async save(
+    scope: MediaTurnScope,
+    media: GeneratedMedia<Mime>,
+    analysis?: string,
+  ): Promise<string> {
     const id = randomUUID();
     await this.db.insert(mediaAssets).values({
       id,
@@ -28,6 +32,7 @@ export class PostgresGeneratedMediaStore<Mime extends string> implements Generat
       sessionId: scope.conversationId,
       runId: scope.runId,
       sourceKey: this.sourceKey(id),
+      analysis,
       mimeType: media.mimeType,
       name: `Generated ${this.kind}`,
       data: Buffer.from(media.bytes).toString('base64'),

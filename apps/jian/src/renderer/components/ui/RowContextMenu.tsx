@@ -70,9 +70,14 @@ export function RowContextMenu({
           anchor={anchor}
           align={anchor ? 'start' : 'end'}
           sideOffset={anchor ? 2 : 6}
+          collisionAvoidance={{ fallbackAxisSide: 'end' }}
           className="z-50"
         >
-          <Menu.Popup className={`${popupSurface} min-w-44 p-1`}>{items}</Menu.Popup>
+          <Menu.Popup
+            className={`${popupSurface} max-h-[var(--available-height)] min-w-44 overflow-y-auto overscroll-contain p-1`}
+          >
+            {items}
+          </Menu.Popup>
         </Menu.Positioner>
       </Menu.Portal>
     </Menu.Root>

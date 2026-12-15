@@ -1,5 +1,5 @@
 import { createHash, randomUUID } from 'node:crypto';
-import { and, asc, desc, eq, gte, isNotNull, isNull, lt, lte, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, gte, inArray, isNotNull, isNull, lt, lte, or, sql } from 'drizzle-orm';
 import { savedChatSources } from '../../core/llm/chat-sources.js';
 import type {
   ContextCheckpoint,
@@ -17,12 +17,13 @@ import {
   LlmRunResumeConflictError,
   NEW_THREAD_TITLE,
 } from '../../core/llm/conversation-ports.js';
+import { pendingTitle } from '../../core/llm/generate-conversation-title.js';
 import type { ChatMessage, ChatUsage } from '../../core/llm/ports.js';
 import { chatProviderKinds } from '../../core/providers/provider.js';
 import { MAX_CHECKPOINT_BYTES } from '../../core/runtime/context-checkpoint.js';
 import type { RuntimeProgress } from '../../core/runtime/run-progress.js';
 import type { JianDatabase } from './postgres-database.js';
-import { agents, messages, runs, sessions } from './schema.js';
+import { agents, channels, contacts, mediaAssets, messages, runs, sessions } from './schema.js';
 
 function storedMessage(message: ChatMessage): string {
   return JSON.stringify({ version: 1, message });
@@ -125,6 +126,7 @@ export class PostgresLlmConversationRepository
 
   async startTurn(input: Parameters<LlmConversationRepository['startTurn']>[0]) {
     return this.db.transaction(async (tx) => {
+      const origin = input.source === 'schedule' ? undefined : input.source;
       const [agent] = await tx
         .select({ version: agents.version })
         .from(agents)
@@ -179,6 +181,7 @@ export class PostgresLlmConversationRepository
               eq(sessions.tenantId, input.tenantId),
               eq(sessions.profileId, input.agentId),
               eq(sessions.id, sessionId),
+              origin ? eq(sessions.origin, origin) : isNull(sessions.origin),
               eq(sessions.channel, 'llm'),
             ),
           )
@@ -186,7 +189,13 @@ export class PostgresLlmConversationRepository
           .for('update');
         if (!session) return null;
         sources = savedChatSources(session.workspace);
-        if (session.archivedAt) throw new LlmConversationArchivedError();
+        if (session.archivedAt && !(origin === 'channel' && input.sender))
+          throw new LlmConversationArchivedError();
+        if (session.archivedAt)
+          await tx
+            .update(sessions)
+            .set({ archivedAt: null })
+            .where(conversationScope(input.tenantId, input.agentId, sessionId));
         const saved = readCheckpoint(session.summary, session.throughMessageId);
         if (saved) {
           const [cursor] = await tx
@@ -274,8 +283,45 @@ export class PostgresLlmConversationRepository
           profileId: input.agentId,
           title: NEW_THREAD_TITLE,
           channel: 'llm',
+          origin,
+          protection: input.protection ?? 'auto',
           workspace: sources ? { chatSources: sources } : undefined,
         });
+      }
+
+      // Publish the thread before inference so the first turn can ask for review.
+      if (origin === 'channel' && input.sender) {
+        const sender = input.sender;
+        const allowed = tx
+          .select({ id: channels.id })
+          .from(channels)
+          .where(
+            and(
+              eq(channels.tenantId, input.tenantId),
+              eq(channels.profileId, input.agentId),
+              eq(channels.enabled, true),
+              isNull(channels.revokedAt),
+              eq(channels.type, sender.channel),
+            ),
+          );
+        const [bound] = await tx
+          .update(contacts)
+          .set({ sessionId })
+          .where(
+            and(
+              eq(contacts.tenantId, input.tenantId),
+              eq(contacts.profileId, input.agentId),
+              eq(contacts.id, sender.contactId),
+              inArray(contacts.channelId, allowed),
+              eq(contacts.status, 'approved'),
+              eq(contacts.aiEnabled, true),
+              eq(contacts.isOwner, sender.isOwner),
+              eq(contacts.scope, sender.group ? 'group' : 'direct'),
+              or(isNull(contacts.sessionId), eq(contacts.sessionId, sessionId)),
+            ),
+          )
+          .returning({ id: contacts.id });
+        if (!bound) throw new LlmConversationBusyError();
       }
 
       // Compute the cumulative budget in PostgreSQL before transferring large attachment rows.
@@ -351,11 +397,47 @@ export class PostgresLlmConversationRepository
           input: JSON.stringify(userInput),
           status: 'running',
           model,
-          modelSelection: model,
+          modelSelection:
+            input.source === 'channel'
+              ? { ...model, reasoningEffort: input.reasoningEffort, fast: input.fast }
+              : model,
           ...(requestHash
             ? { progress: { kind: JOURNAL_KIND, version: 1, hash: requestHash } }
             : {}),
         });
+        // Index attachments at admission so the agent can use them in this very turn.
+        // WhatsApp speech is transcribed for the model, but a resend needs the original bytes.
+        const attachments = input.originalAudio
+          ? [input.originalAudio]
+          : input.messages.flatMap((message) =>
+              message.role === 'user' && Array.isArray(message.content)
+                ? message.content.flatMap((part) =>
+                    part.type === 'file' || part.type === 'image'
+                      ? [{ ...part, voice: false, transcript: undefined }]
+                      : [],
+                  )
+                : [],
+            );
+        if (attachments.length)
+          await tx.insert(mediaAssets).values(
+            attachments.map((file) => {
+              const id = randomUUID();
+              return {
+                id,
+                tenantId: input.tenantId,
+                profileId: input.agentId,
+                sessionId,
+                runId,
+                sourceKey: `received:${id}`,
+                mimeType: file.mediaType,
+                data: file.data,
+                name: file.filename?.slice(0, 255) || 'Attachment',
+                analysis: file.transcript,
+                voice: file.voice,
+                bytes: Buffer.byteLength(file.data, 'base64'),
+              };
+            }),
+          );
         await tx.insert(messages).values(
           input.messages.map((message) => ({
             tenantId: input.tenantId,
@@ -576,12 +658,22 @@ export class PostgresLlmConversationRepository
         .select({
           id: sessions.id,
           title: sessions.title,
+          // Only unresolved regular chats need a preview, including earlier timed-out titles.
+          titleInput: sql<
+            string | null
+          >`case when ${sessions.origin} is null and ${sessions.title} = ${NEW_THREAD_TITLE}
+            then (select left(${runs.input}, 32000) from ${runs} where ${sessionRuns}
+              order by ${runs.createdAt}, ${runs.id} limit 1) end`,
+          contactTitle: contacts.title,
+          channelType: channels.type,
           createdAt: sessions.createdAt,
           lastCompletedAt: lastCompleted.at,
           workspace: sessions.workspace,
           status: sql<LlmConversationSummary['status']>`coalesce((
           select case
-            when r.status = 'running' and r.lease_until >= ${Date.now()} then 'running'
+            when r.status = 'running' and r.lease_until >= ${Date.now()} then
+              case when exists(select 1 from jsonb_array_elements(r.autonomy->'requests') item
+                where not (item ? 'answer')) then 'pending' else 'running' end
             when r.status = 'queued' then 'running'
             when r.status = 'waiting' then 'pending'
             when r.status = 'completed' then 'done'
@@ -594,23 +686,61 @@ export class PostgresLlmConversationRepository
         ), 'idle')`,
         })
         .from(sessions)
+        .leftJoin(
+          contacts,
+          and(
+            eq(sessions.origin, 'channel'),
+            eq(contacts.sessionId, sessions.id),
+            eq(contacts.tenantId, tenantId),
+            eq(contacts.profileId, agentId),
+          ),
+        )
+        .leftJoin(
+          channels,
+          and(
+            eq(channels.id, contacts.channelId),
+            eq(channels.tenantId, tenantId),
+            eq(channels.profileId, agentId),
+            isNull(channels.revokedAt),
+          ),
+        )
         .leftJoinLateral(lastCompleted, sql`true`)
         .where(
           and(
             conversationScope(tenantId, agentId),
+            or(isNull(sessions.origin), inArray(channels.type, ['whatsapp', 'telegram'])),
             archived ? isNotNull(sessions.archivedAt) : isNull(sessions.archivedAt),
           ),
         )
         .orderBy(desc(sql`greatest(${sessions.createdAt}, ${lastCompleted.at})`), desc(sessions.id))
         .limit(100)
         .then((rows) =>
-          rows.map(({ workspace, ...row }) => ({
-            ...row,
-            sources: savedChatSources(workspace),
-            archived,
-            createdAt: row.createdAt.toISOString(),
-            lastCompletedAt: row.lastCompletedAt?.toISOString(),
-          })),
+          rows.map(
+            ({
+              workspace,
+              channelType,
+              contactTitle,
+              titleInput,
+              ...row
+            }): LlmConversationSummary => ({
+              ...row,
+              title: titleInput ? pendingTitle(titleInput) : row.title,
+              ...(channelType === 'whatsapp' || channelType === 'telegram'
+                ? {
+                    channel: channelType,
+                    title:
+                      row.title === NEW_THREAD_TITLE || !row.title
+                        ? contactTitle?.trim() ||
+                          (channelType === 'whatsapp' ? 'WhatsApp' : 'Telegram')
+                        : row.title,
+                  }
+                : {}),
+              sources: savedChatSources(workspace),
+              archived,
+              createdAt: row.createdAt.toISOString(),
+              lastCompletedAt: row.lastCompletedAt?.toISOString(),
+            }),
+          ),
         );
     if (!includeArchived) return listByArchive(false);
     return (await Promise.all([listByArchive(false), listByArchive(true)])).flat();
@@ -694,7 +824,7 @@ export class PostgresLlmConversationRepository
     before?: string,
   ): Promise<LlmConversationMessage[] | null> {
     const [session] = await this.db
-      .select({ id: sessions.id })
+      .select({ id: sessions.id, origin: sessions.origin })
       .from(sessions)
       .where(
         and(
@@ -714,6 +844,7 @@ export class PostgresLlmConversationRepository
     const recent = this.db
       .select({
         id: messages.id,
+        runId: messages.runId,
         role: messages.role,
         content: messages.content,
         createdAt: messages.createdAt,
@@ -734,6 +865,7 @@ export class PostgresLlmConversationRepository
     const sized = this.db
       .select({
         id: recent.id,
+        runId: recent.runId,
         role: recent.role,
         content: recent.content,
         purpose: recent.purpose,
@@ -751,9 +883,35 @@ export class PostgresLlmConversationRepository
       .from(sized)
       .where(lte(sized.bytes, 25_000_000))
       .orderBy(asc(sized.seq));
-    return rows.map((row) => {
+    // Each channel turn has one incoming message. Its model input may contain only
+    // a transcript. Resolve originals for this page without loading audio into history.
+    const recordings = new Map<string, NonNullable<LlmConversationMessage['receivedAudio']>>();
+    const runIds = rows.flatMap((row) => (row.runId && row.role === 'user' ? [row.runId] : []));
+    if (session.origin === 'channel' && runIds.length) {
+      const files = await this.db
+        .select({ id: mediaAssets.id, runId: mediaAssets.runId, mediaType: mediaAssets.mimeType })
+        .from(mediaAssets)
+        .where(
+          and(
+            eq(mediaAssets.tenantId, tenantId),
+            eq(mediaAssets.profileId, agentId),
+            eq(mediaAssets.sessionId, conversationId),
+            eq(mediaAssets.held, false),
+            inArray(mediaAssets.runId, runIds),
+            sql`${mediaAssets.sourceKey} = 'received:' || ${mediaAssets.id}::text`,
+            sql`${mediaAssets.mimeType} like 'audio/%'`,
+          ),
+        );
+      for (const { runId, id, mediaType } of files) {
+        if (runId) recordings.set(runId, { id, mediaType });
+      }
+    }
+    const history: LlmConversationMessage[] = rows.map((row) => {
       const { message, liveCall, liveDelegated } = parseMessage(row.content, row.role);
+      const receivedAudio =
+        message.role === 'user' && row.runId ? recordings.get(row.runId) : undefined;
       return {
+        ...(receivedAudio && { receivedAudio }),
         id: row.id,
         role: message.role,
         content: row.purpose === 'live-call' ? '' : message.content,
@@ -762,6 +920,31 @@ export class PostgresLlmConversationRepository
         createdAt: row.createdAt.toISOString(),
       };
     });
+    if (!before && session.origin === 'channel') {
+      const [live] = await this.db
+        .select({ id: runs.id, progress: runs.progress, at: runs.updatedAt })
+        .from(runs)
+        .where(and(activeRun(tenantId, conversationId), eq(runs.profileId, agentId)))
+        .limit(1);
+      const state = storedProgress(live?.progress)?.state;
+      if (live && state) {
+        const generated = [...state.generated];
+        if (state.pending?.results.length)
+          generated.push({ role: 'tool', content: state.pending.results });
+        for (const [i, message] of generated.entries()) {
+          if (message.role === 'system') continue;
+          const id = createHash('sha256').update(`${live.id}:${i}`).digest('hex');
+          history.push({
+            id: `${id.slice(0, 8)}-${id.slice(8, 12)}-4${id.slice(13, 16)}-8${id.slice(17, 20)}-${id.slice(20, 32)}`,
+            role: message.role,
+            content: message.content,
+            inProgress: true,
+            createdAt: live.at.toISOString(),
+          });
+        }
+      }
+    }
+    return history;
   }
 
   async usage(input: Parameters<LlmConversationRepository['usage']>[0]) {

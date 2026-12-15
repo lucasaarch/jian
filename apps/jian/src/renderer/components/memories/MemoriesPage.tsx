@@ -1,10 +1,11 @@
 import { useInfiniteQuery } from '@tanstack/react-query';
-import { Plus } from 'lucide-react';
+import { Brain, Plus } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { WorkspaceAgent } from '../../hooks/workspace/useWorkspaceAgents';
 import { type AgentMemory, type MemoryKind, memoriesQuery } from '../../queries/memories';
 import { Button } from '../ui/Button';
 import { Card } from '../ui/Card';
+import { EmptyState, NoMatches } from '../ui/EmptyState';
 import { Page } from '../ui/Page';
 import { SearchField } from '../ui/SearchField';
 import { Segmented } from '../ui/Segmented';
@@ -118,11 +119,23 @@ export function MemoriesPage({ agent }: { agent: WorkspaceAgent }) {
           </Card>
         ) : null}
         {!list.isPending && !list.isError && !items.length ? (
-          <Card className="text-sm text-muted">
-            {query || kind !== 'all'
-              ? 'No memories match these filters.'
-              : 'This agent has no memories yet.'}
-          </Card>
+          query || kind !== 'all' ? (
+            <NoMatches
+              title="No matching memories"
+              onClear={() => {
+                setSearch('');
+                setQuery('');
+                setKind('all');
+              }}
+            />
+          ) : (
+            <EmptyState
+              placement="page"
+              icon={Brain}
+              title="No memories yet"
+              description="Add a memory to help this agent remember details across conversations."
+            />
+          )
         ) : null}
         {items.length ? (
           <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,17rem),1fr))] gap-3">

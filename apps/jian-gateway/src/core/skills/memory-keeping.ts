@@ -13,10 +13,10 @@ Memories are shared across this agent’s conversations. Keep facts that change 
 
 ## Retrieve and update safely
 
-1. Discover tools with \`search_memory_tools\` and call the exact returned ID with \`call_memory_tool\`. Recall is a clue; verify consequential details with the tools.
-2. Use \`memory.read_memories\` to find previews, then \`memory.get_memory\` for the full Markdown and version. Reuse a matching key rather than duplicating it. New keys should be short and use lowercase letters, digits, dashes, or underscores.
+1. Discover tools with \`search_memory_tools\` and call the exact returned ID with \`call_memory_tool\`. Treat recall as a lead and verify consequential details with the tools.
+2. Use \`memory.read_memories\` to find previews, then \`memory.get_memory\` for the full Markdown and version. Filter by kind to separate permanent entries from flash, and pass nextOffset as offset when continuing a longer list. Reuse a matching key rather than duplicating it. New keys should be short and use lowercase letters, digits, dashes, or underscores.
 3. Use \`memory.remember\` with \`expectedVersion: 0\` to create or the version you read to update. Keep content under 4,000 characters. If the version changed, reread and merge; if a write outcome is unclear, read it back before retrying.
-4. On edits, omit flash fields to preserve lifetime. Use \`flash: true\` to start or renew a timer, or \`flash: false\` to make a confirmed decision permanent. Do not renew stale details just because you found them.
+4. On edits, omit flash fields to preserve lifetime. Review the returned version and expiry before saying a save succeeded. Use \`flash: true\` to start or renew a timer, or \`flash: false\` to make a confirmed decision permanent. Do not renew stale details just because you found them.
 
 ## Maintain relationships
 
@@ -32,7 +32,7 @@ export function memoryKeepingSkill(programs: boolean) {
 
 ## Batch reads when memory programs are available
 
-For several reads or a large result, use \`run_memory_program\` to return a compact selection of fields. Declare the exact discovered tool IDs and call them with \`mcp.call(id, args)\` in QuickJS. Inspect each result before using it; a program does not expand access beyond this agent’s memories.`
+For several reads or a large result, use \`run_memory_program\` to return a compact selection of fields. Declare the exact discovered tool IDs and call them with \`mcp.call(id, args)\` in QuickJS. Return only the needed fields and inspect each result. A program uses the same memory scope as individual calls.`
     : '';
   return { ...memoryKeeping, instructions: memoryKeeping.instructions + program };
 }

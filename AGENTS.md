@@ -1,88 +1,82 @@
-# Jian
+# Jian V2
 
-Self-hosted agent gateway. One trusted owner per installation. Memories, conversations and identity
-are per agent; files are shared.
-TypeScript on Node 24+, Fastify, PostgreSQL, pg-boss.
+Only two projects are active in this repository.
 
-```text
-apps/gateway/         HTTP API, agent runtime, workers
-apps/web/             Next.js host of the panel, in front of the gateway
-apps/desktop/         Electron host of the panel, with its local gateway and native browser
-apps/remote-control/  Published npm worker, the CLI around remote-core
-packages/ui/          Every screen, the glass kit, styles and client, for both hosts
-packages/remote-core/ The machine worker: polling, shell, Computer Use, native helpers
-packages/contracts/   Zod schemas, the source of the HTTP contract
-packages/sdk/         Generated client
-docs/releases/        One note per release; the only documentation kept
-.agents/skills/       How to do the detailed work below
+| Project | Package | Owns |
+| --- | --- | --- |
+| `apps/jian` | `@jian/app` | Electron, React, the Inspector, local gateway lifecycle and desktop storage |
+| `apps/jian-gateway` | `@jian/gateway` | Agents, tools, conversations, HTTP and streaming APIs, durable data and worker processes |
+
+Read the applicable app's AGENTS.md before making changes. Work from the current checkout.
+Do not import, re-export, link, bundle or load anything from V1, including `packages/ui`.
+This applies to styles, build configuration, tests, fixtures and stories as well as runtime code.
+Keep reusable UI in the new renderer. Do not add compatibility wrappers around retired modules.
+If the owner requests historical research, use the old code only to understand behavior.
+
+The apps communicate through the gateway API. Neither app may import the other's internals.
+`@jian/protocol` is a generated boundary for the desktop. Its source is the gateway's route
+schemas. Regenerate it from the root with `pnpm protocol:generate`. Never edit generated files.
+Keep any shared tooling changes limited to supporting these two projects.
+
+## Working agreements
+
+- Write product copy, code, docs and fixtures in English. Use fictional data and synthetic secrets.
+- Preserve the owner's uncommitted work. Do not stop the owner's app, use their live database for
+  tests, send real messages or publish artifacts as part of verification.
+- Treat gateway identity, tenant, agent and conversation as separate scopes. Check ownership at
+  the point of use. Local, self-hosted and cloud connections can coexist in the same desktop.
+- Give an agent only the tools and instructions available in that run. Update its built-in skills
+  together with the behavior they describe.
+- Keep migrations immutable and logs free of credentials, private content and raw payloads.
+- Use Biome. Keep modules focused and explain invariants, units and failure cases in comments.
+
+## Repository skills
+
+Read the relevant guides in `.agents/skills/<name>/SKILL.md` before changing that area.
+
+| Area | Guides |
+| --- | --- |
+| Electron, IPC, desktop integrations | `desktop-electron` |
+| Renderer components, pages and interaction | `desktop-ui`, `ui-components`, `page-anatomy` |
+| HTTP, protocol or database changes | `contracts-and-migrations` |
+| Agent knowledge and tool availability | `built-in-skills` |
+| Product writing and releases | `product-writing`, `release-notes` |
+
+## Local work and verification
+
+Use Node 24+ and the pnpm version pinned in the root manifest. Run from the repository root.
+Use the root shortcuts or target one of the two apps. Run `pnpm check` for full local verification.
+
+```sh
+pnpm install --frozen-lockfile --filter jian --filter '@jian/app...' --filter '@jian/gateway...'
+pnpm --filter @jian/app dev
+# For a separate server
+pnpm --filter @jian/gateway dev
 ```
 
-Products share contracts, never each other's internals.
+Run the checks that cover the change before a push. For desktop work run Storybook locally
+in Chromium without retries first, then with the CI arguments. Wait for interactions to finish
+before accessibility checks. Fix the cause of flaky results. Keep accessibility checks enabled.
 
-## Commands
-
-`make` lists every target, and anything that touches Docker lives there.
-
-```bash
-make install && make setup   # dependencies, then .env with local credentials
-make db-up && make dev       # gateway on :4310, panel on :3000
-pnpm --filter @jian/desktop dev --watch   # the desktop app; a main process change restarts it
-make check                   # everything CI checks, slowly
-make preview-up PR=157       # a pull request on Cubeship, to try; preview-down deletes it
-make release VERSION=1.2.3   # only when asked; needs docs/releases/1.2.3.md
+```sh
+pnpm --filter @jian/gateway typecheck
+pnpm --filter @jian/gateway test --maxWorkers=2
+pnpm --filter @jian/gateway build
+pnpm protocol:check
+pnpm --filter @jian/app typecheck
+pnpm --filter @jian/app test:sync
+pnpm --filter @jian/app build
+pnpm --filter @jian/app test-storybook --maxWorkers=2
+pnpm --filter @jian/app test-storybook --maxWorkers=2 --retry=1
+pnpm --filter @jian/app build-storybook
+pnpm exec biome check apps/jian apps/jian-gateway packages/protocol .github/scripts --error-on-warnings
 ```
 
-## Rules
+Test durable behavior, access boundaries, concurrency, retries, cancellation, side effects and
+OS-specific integrations. Avoid assertions about styling, wording, animation timing, private
+implementation or internal call counts. Exercise real components and public APIs. Use disposable
+PostgreSQL and Redis instances for integration tests. Report what was actually verified and what
+could not run.
 
-**UI**
-- The glass kit is the only visual language. Build with `packages/ui/src/kit` and its tokens; what
-  it lacks is added to it, not drawn in place. Read the `glass-kit` skill before UI work.
-- Every icon-only button in a bar is the kit's `iconButton`: round, no ground or border until
-  hovered. More than a few go behind one `Ellipsis` menu.
-- Every screen shares one anatomy (`kit/page-layout.tsx`): settings, schedules, Artifacts, pull
-  requests, activity, skills, memories. One width, heading, sticky toolbar, sections,
-  `surfaceCard`, all on one edge. A page in the chat's place, never an overlay; only settings
-  swap the sidebar. Read the `page-anatomy` skill before adding or changing a screen.
-- All UI lives in `packages/ui`, with relative imports. A host only supplies what it alone has.
-- A change on desktop or web is a change on both. Adapt it to the other host in the same work, or
-  say why it cannot apply. Read the `desktop-and-web` skill.
-- No UI file over 600 lines. Read the `ui-components` skill.
-
-**Writing**
-- English only in the product: UI, gateway messages, built-in skills, docs, fixtures. Examples use
-  fictional names and tests use synthetic credentials.
-- Release notes are written for people, through the `release-notes` skill, which runs `humanizer`.
-- Comments say why a rule exists, what it guarantees, its units and its traps, not what the code
-  says.
-
-**Code**
-- Change Zod schemas, never a generated file. Published migrations are immutable. Read the
-  `contracts-and-migrations` skill.
-- The agent is told only what it can do in that run: a tool, skill or reply never points at a tool
-  the run does not have.
-- Built-in skills are what the agent believes about Jian. A change to a tool, a screen or how Jian
-  behaves updates the skill that describes it in the same work. Read the `built-in-skills` skill.
-- Biome formats and lints: two spaces, single quotes, semicolons, 100 columns. Keep modules small.
-
-**Tests and verification**
-- Test authorization, isolation, persistence, concurrency, delivery and failures with external
-  effects. No tests that mirror the implementation, count internal calls or chase coverage.
-- Check what the change touches. Do not run `make check` for small changes or close the owner's
-  running app to test; CI validates pushes, and the owner validates by hand.
-- Report what did not run. Configuring CI is not running it, and a passing test does not show that
-  a screen looks right.
-
-**Git**
-- Commit, push or release only when asked.
-- No AI attribution anywhere: no `Co-Authored-By` trailer or "Generated with" line for any tool, in
-  commits or pull requests.
-
-## Traps
-
-- A gateway route outside `/v1` needs a handler on both hosts (`apps/web`, and `FORWARDED` in
-  `apps/desktop/src/main/protocol.ts`). The gateway does not serve the panel.
-- The gateway has no hot reload: after changing it, restart it (**Restart local gateway** in the
-  palette).
-- `POSTGRES_PASSWORD` applies only when the volume is created. A recreated `.env` fails with
-  `28P01`; `ALTER USER` fixes it without losing data.
-- Unit tests need no Docker and no provider. Persistence tests need `TEST_DATABASE_URL`.
+Commit, push, tag and release only on request. Use no AI attribution. After an authorized push,
+confirm the remote commit and follow its CI checks through completion.

@@ -5,6 +5,7 @@ import { localMcpApi } from '../../api/local-mcp';
 import { Button } from '../ui/Button';
 import { Card } from '../ui/Card';
 import { DeleteConfirmationDialog } from '../ui/DeleteConfirmationDialog';
+import { EmptyState, NoMatches } from '../ui/EmptyState';
 import { InputField } from '../ui/InputField';
 import { Page } from '../ui/Page';
 import { SearchField } from '../ui/SearchField';
@@ -108,7 +109,14 @@ export function PluginsPage({
           ) : undefined
         }
       >
-        {!local ? <Card>Connect the local Jian gateway to manage MCP servers.</Card> : null}
+        {!local ? (
+          <EmptyState
+            placement="page"
+            icon={Plug}
+            title="Local gateway unavailable"
+            description="Connect the local Jian gateway to manage MCP servers."
+          />
+        ) : null}
         {open && local ? (
           <Card>
             <form className="grid gap-3" onSubmit={submit}>
@@ -174,10 +182,17 @@ export function PluginsPage({
                 </Button>
               </Card>
             ) : null}
-            {list.isSuccess && !visible.length ? (
-              <p className="text-sm text-muted">
-                {search ? 'No matching servers.' : 'No MCP servers configured yet.'}
-              </p>
+            {list.isSuccess && !open && !visible.length ? (
+              search.trim() ? (
+                <NoMatches searchOnly title="No matching servers" onClear={() => setSearch('')} />
+              ) : (
+                <EmptyState
+                  placement="page"
+                  icon={Plug}
+                  title="No MCP servers yet"
+                  description="Connect an MCP server to make its tools available to your agents."
+                />
+              )
             ) : null}
             <CatalogGrid>
               {visible.map(({ name, transport }) => (

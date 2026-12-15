@@ -1,36 +1,53 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { ChevronRight, Plug } from 'lucide-react';
-import { type FormEvent, useState } from 'react';
+import { type FormEvent, type ReactNode, useState } from 'react';
 import { LOCAL_GATEWAY_ID } from '../../../shared/desktop';
 import { localMcpApi, type OfficialPlugin, officialPluginsApi } from '../../api/local-mcp';
 import atlassian from '../../assets/plugin-logos/atlassian.svg?no-inline';
 import github from '../../assets/plugin-logos/github.svg?no-inline';
 import linear from '../../assets/plugin-logos/linear.svg?no-inline';
+import notion from '../../assets/plugin-logos/notion.svg?no-inline';
+import whatsapp from '../../assets/plugin-logos/whatsapp.svg?no-inline';
 import type { WorkspaceAgent } from '../../hooks/workspace/useWorkspaceAgents';
+import { cloudStatusQuery } from '../../queries/cloud-plugins';
 import { resetProjectRepositories } from '../../queries/project-repositories';
 import { ToolbarItem } from '../shell/slots';
 import { Button } from '../ui/Button';
 import { Card } from '../ui/Card';
 import { DeleteConfirmationDialog } from '../ui/DeleteConfirmationDialog';
+import { EmptyState, NoMatches } from '../ui/EmptyState';
 import { InputField } from '../ui/InputField';
 import { Overlay } from '../ui/Overlay';
 import { Page } from '../ui/Page';
-
 import { CatalogGrid } from './CatalogGrid';
+import { CloudPluginAccounts } from './CloudPluginAccounts';
+import { CloudPluginConnect } from './CloudPluginConnect';
+import { NotionCloudPlugin } from './NotionCloudPlugin';
 import {
   OfficialPluginApplication,
   OfficialPluginExampleDialog,
   OfficialPluginExamples,
   OfficialPluginMark,
 } from './OfficialPluginDetails';
+import { PersonalWhatsApp } from './PersonalWhatsApp';
 import { PluginCatalogRow } from './PluginCatalogRow';
 import { type PluginToolbar, pluginIntro } from './PluginCatalogToolbar';
 import { PluginInformation } from './PluginInformation';
 
 const logos = { github, linear, atlassian };
+const cloudGithub: OfficialPlugin = {
+  id: 'github',
+  name: 'GitHub',
+  category: 'Developer Tools',
+  description: 'List repositories from your linked GitHub installations.',
+  tokenLabel: 'Personal access token',
+  documentation: 'https://docs.github.com/en/apps',
+};
 
 export function OfficialPlugins({
   toolbar,
+  gatewayId,
+  accountControls,
   query: search,
   onQueryChange: setSearch,
   agents,
@@ -38,6 +55,8 @@ export function OfficialPlugins({
   onStartExample,
 }: {
   toolbar: PluginToolbar;
+  gatewayId: string;
+  accountControls: ReactNode;
   query: string;
   onQueryChange: (query: string) => void;
   agents: readonly WorkspaceAgent[];
@@ -45,6 +64,11 @@ export function OfficialPlugins({
   onStartExample: (agent: WorkspaceAgent, prompt: string) => void;
 }) {
   const qc = useQueryClient();
+  const [notionOpen, setNotionOpen] = useState(false);
+  const local = gatewayId === LOCAL_GATEWAY_ID;
+  const cloud = useQuery(cloudStatusQuery(gatewayId));
+  const cloudConfigured = cloud.data?.status === 'connected';
+  const [personalOpen, setPersonalOpen] = useState(false);
   const [selected, setSelected] = useState<OfficialPlugin>();
   const [connecting, setConnecting] = useState(false);
   const [remove, setRemove] = useState<string>();
@@ -54,11 +78,13 @@ export function OfficialPlugins({
   const plugins = useQuery({
     queryKey: ['official-plugins'],
     queryFn: ({ signal }) => officialPluginsApi.list(signal),
+    enabled: local,
   });
   const accountsKey = ['local-mcp-servers'] as const;
   const accounts = useQuery({
     queryKey: accountsKey,
     queryFn: ({ signal }) => localMcpApi.list(signal),
+    enabled: local,
   });
   const disconnect = useMutation({
     mutationFn: localMcpApi.disconnect,
@@ -70,6 +96,18 @@ export function OfficialPlugins({
       ]);
     },
   });
+
+  if (notionOpen)
+    return <NotionCloudPlugin gatewayId={gatewayId} onBack={() => setNotionOpen(false)} />;
+
+  if (personalOpen)
+    return (
+      <PersonalWhatsApp
+        agents={agents}
+        onBack={() => setPersonalOpen(false)}
+        onStartExample={onStartExample}
+      />
+    );
 
   if (selected) {
     const logo = logos[selected.id];
@@ -104,59 +142,68 @@ export function OfficialPlugins({
           }
           byline={`By Jian · ${selected.description}`}
           titleActions={
-            <Button
-              type="button"
-              variant="primary"
-              size="field"
-              onClick={() => setConnecting(true)}
-            >
-              {pluginAccounts.length ? 'Connect another account' : 'Connect'}
-            </Button>
+            selected.id === 'github' && !cloudConfigured ? (
+              accountControls
+            ) : (
+              <Button
+                type="button"
+                variant="primary"
+                size="field"
+                onClick={() => setConnecting(true)}
+              >
+                {pluginAccounts.length ? 'Connect another account' : 'Connect'}
+              </Button>
+            )
           }
         >
           <div className="grid gap-8">
             <OfficialPluginExamples plugin={selected} logo={logo} onChoose={setExample} />
-            <section aria-label="Connected Accounts" className="grid gap-2">
-              <h2 className="text-sm font-medium">
-                Connected Accounts <span className="text-muted">({pluginAccounts.length})</span>
-              </h2>
-              {accounts.isPending ? (
-                <p role="status" className="text-sm text-muted">
-                  Loading accounts…
-                </p>
-              ) : accounts.isError ? (
-                <p role="alert" className="text-sm text-muted">
-                  Could not load the connected accounts.
-                </p>
-              ) : !pluginAccounts.length ? (
-                <Card className="text-sm text-muted">No accounts connected yet.</Card>
-              ) : null}
-              {pluginAccounts.map(({ name }) => (
-                <Card key={name} className="flex items-center justify-between gap-2">
-                  <div className="min-w-0">
-                    <p className="truncate font-medium">{name}</p>
-                    <p className="text-sm text-muted">Configured</p>
-                  </div>
-                  <Button
-                    type="button"
-                    size="field"
-                    onClick={() => {
-                      disconnect.reset();
-                      setRemove(name);
-                    }}
-                  >
-                    Disconnect
-                  </Button>
-                </Card>
-              ))}
-            </section>
-            <OfficialPluginApplication
-              plugin={selected}
-              logo={logo}
-              accounts={pluginAccounts}
-              open={application}
-              onOpenChange={setApplication}
-            />
+            {pluginAccounts.length ? (
+              <section aria-label="Connected Accounts" className="grid gap-2">
+                <h2 className="text-sm font-medium">
+                  Connected Accounts <span className="text-muted">({pluginAccounts.length})</span>
+                </h2>
+                {accounts.isPending ? (
+                  <p role="status" className="text-sm text-muted">
+                    Loading accounts…
+                  </p>
+                ) : accounts.isError ? (
+                  <p role="alert" className="text-sm text-muted">
+                    Could not load the connected accounts.
+                  </p>
+                ) : null}
+                {pluginAccounts.map(({ name }) => (
+                  <Card key={name} className="flex items-center justify-between gap-2">
+                    <div className="min-w-0">
+                      <p className="truncate font-medium">{name}</p>
+                      <p className="text-sm text-muted">Configured</p>
+                    </div>
+                    <Button
+                      type="button"
+                      size="field"
+                      onClick={() => {
+                        disconnect.reset();
+                        setRemove(name);
+                      }}
+                    >
+                      Disconnect
+                    </Button>
+                  </Card>
+                ))}
+              </section>
+            ) : null}
+            {selected.id === 'github' && cloudConfigured ? (
+              <CloudPluginAccounts gatewayId={gatewayId} plugin="github" />
+            ) : null}
+            {local ? (
+              <OfficialPluginApplication
+                plugin={selected}
+                logo={logo}
+                accounts={pluginAccounts}
+                open={application}
+                onOpenChange={setApplication}
+              />
+            ) : null}
             <PluginInformation plugin={selected} />
           </div>
         </Page>
@@ -173,23 +220,20 @@ export function OfficialPlugins({
             setExample(undefined);
           }}
         />
-        {connecting ? (
-          <Overlay
-            open={connecting}
-            onOpenChange={setConnecting}
-            title={`Connect ${selected.name}`}
-            size="form"
-          >
+        {connecting && selected.id === 'github' ? (
+          <CloudPluginConnect
+            gatewayId={gatewayId}
+            plugin="github"
+            onClose={() => setConnecting(false)}
+          />
+        ) : null}
+        {connecting && selected.id !== 'github' ? (
+          <Overlay open onOpenChange={setConnecting} title={`Connect ${selected.name}`} size="form">
             <div className="p-7">
               <ConnectOfficialPlugin
                 plugin={selected}
                 onConnected={async () => {
-                  await Promise.all([
-                    qc.invalidateQueries({ queryKey: accountsKey }),
-                    ...(selected.id === 'github'
-                      ? [resetProjectRepositories(qc, LOCAL_GATEWAY_ID)]
-                      : []),
-                  ]);
+                  await qc.invalidateQueries({ queryKey: accountsKey });
                   setConnecting(false);
                 }}
               />
@@ -217,18 +261,33 @@ export function OfficialPlugins({
   }
 
   const needle = search.toLowerCase().trim();
-  const categories = [...new Set(plugins.data?.map(({ category: group }) => group) ?? [])].sort();
-  const matching =
-    plugins.data
-      ?.filter(({ name, description, category }) =>
-        `${name} ${description} ${category}`.toLowerCase().includes(needle),
-      )
-      ?.filter((plugin) => !category || plugin.category === category) ?? [];
+  const catalog = local ? (plugins.data ?? []) : cloudConfigured ? [cloudGithub] : [];
+  const categories = [
+    ...new Set([
+      'Communication',
+      ...(cloudConfigured ? ['Productivity'] : []),
+      ...catalog.map(({ category: group }) => group),
+    ]),
+  ].sort();
+  const showWhatsApp =
+    local &&
+    (!category || category === 'Communication') &&
+    'whatsapp personal messages communication'.includes(needle);
+  const showNotion =
+    cloudConfigured &&
+    (!category || category === 'Productivity') &&
+    'notion productivity search pages workspace'.includes(needle);
+  const matching = catalog.filter(
+    ({ name, description, category: group }) =>
+      (!category || group === category) &&
+      `${name} ${description} ${group}`.toLowerCase().includes(needle),
+  );
   const failure = plugins.error ?? accounts.error;
   return (
     <Page
       title="Plugins"
       intro={pluginIntro}
+      actions={accountControls}
       toolbar={toolbar({
         query: search,
         onQueryChange: setSearch,
@@ -237,7 +296,7 @@ export function OfficialPlugins({
         onCategoryChange: setCategory,
       })}
     >
-      {plugins.isPending || accounts.isPending ? (
+      {local && (plugins.isPending || accounts.isPending) ? (
         <p role="status" className="text-sm text-muted">
           Loading plugins…
         </p>
@@ -256,48 +315,100 @@ export function OfficialPlugins({
           </Button>
         </Card>
       ) : null}
-      {plugins.isSuccess && !matching.length ? (
-        <p className="text-sm text-muted">No matching plugins.</p>
-      ) : null}
-      {[...new Set(matching.map(({ category }) => category))].sort().map((category) => (
-        <section key={category} className="grid gap-2">
-          <h2 className="text-sm font-medium">{category}</h2>
+      {showWhatsApp ? (
+        <section className="grid gap-2">
+          <h2 className="text-sm font-medium">Communication</h2>
           <CatalogGrid catalog>
-            {matching
-              .filter((plugin) => plugin.category === category)
-              .sort((a, b) => a.name.localeCompare(b.name, 'en', { sensitivity: 'base' }))
-              .map((plugin) => {
-                const logo = logos[plugin.id];
-                const count =
-                  accounts.data?.filter(({ officialPlugin }) => officialPlugin === plugin.id)
-                    .length ?? 0;
-                return (
-                  <PluginCatalogRow
-                    key={plugin.id}
-                    name={plugin.name}
-                    icon={
-                      logo ? (
-                        <OfficialPluginMark plugin={plugin.id} logo={logo} className="size-7" />
-                      ) : (
-                        <Plug size={20} aria-hidden="true" />
-                      )
-                    }
-                    description={plugin.description}
-                    byline="Plugin · By Jian"
-                    badge={
-                      count ? (
-                        <span className="shrink-0 rounded-full bg-glass-press px-2 text-xs text-muted">
-                          {count} configured
-                        </span>
-                      ) : undefined
-                    }
-                    onOpen={() => setSelected(plugin)}
-                  />
-                );
-              })}
+            <PluginCatalogRow
+              name="WhatsApp"
+              icon={<img src={whatsapp} alt="" className="size-7" />}
+              description="Read conversations and send messages from your personal account."
+              byline="Plugin · By Jian"
+              onOpen={() => setPersonalOpen(true)}
+            />
           </CatalogGrid>
         </section>
-      ))}
+      ) : null}
+      {(!local || (plugins.isSuccess && accounts.isSuccess)) &&
+      !matching.length &&
+      !showWhatsApp &&
+      !showNotion ? (
+        needle || category ? (
+          <NoMatches
+            title="No matching plugins"
+            onClear={() => {
+              setSearch('');
+              setCategory('');
+            }}
+          />
+        ) : (
+          <EmptyState
+            placement="page"
+            icon={Plug}
+            title="No plugins available"
+            description={
+              local
+                ? 'This gateway has no official plugins.'
+                : 'Sign in to Jian Cloud to connect plugins to this gateway.'
+            }
+          />
+        )
+      ) : null}
+      {[
+        ...new Set([
+          ...matching.map(({ category }) => category),
+          ...(showNotion ? ['Productivity'] : []),
+        ]),
+      ]
+        .sort()
+        .map((category) => (
+          <section key={category} className="grid gap-2">
+            <h2 className="text-sm font-medium">{category}</h2>
+            <CatalogGrid catalog>
+              {category === 'Productivity' && showNotion ? (
+                <PluginCatalogRow
+                  name="Notion"
+                  icon={<img src={notion} alt="" className="size-7 dark:invert" />}
+                  description="Search pages shared with your Notion integration."
+                  byline="Plugin · By Jian"
+                  onOpen={() => setNotionOpen(true)}
+                />
+              ) : null}
+              {matching
+                .filter((plugin) => plugin.category === category)
+                .sort((a, b) => a.name.localeCompare(b.name, 'en', { sensitivity: 'base' }))
+                .map((plugin) => {
+                  const logo = logos[plugin.id];
+                  const count =
+                    accounts.data?.filter(({ officialPlugin }) => officialPlugin === plugin.id)
+                      .length ?? 0;
+                  return (
+                    <PluginCatalogRow
+                      key={plugin.id}
+                      name={plugin.name}
+                      icon={
+                        logo ? (
+                          <OfficialPluginMark plugin={plugin.id} logo={logo} className="size-7" />
+                        ) : (
+                          <Plug size={20} aria-hidden="true" />
+                        )
+                      }
+                      description={plugin.description}
+                      byline="Plugin · By Jian"
+                      badge={
+                        count ? (
+                          <span className="shrink-0 rounded-full bg-glass-press px-2 text-xs text-muted">
+                            {count} configured
+                          </span>
+                        ) : undefined
+                      }
+                      onOpen={() => setSelected(plugin)}
+                    />
+                  );
+                })}
+            </CatalogGrid>
+          </section>
+        ))}
     </Page>
   );
 }

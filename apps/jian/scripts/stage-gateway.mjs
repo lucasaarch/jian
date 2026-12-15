@@ -11,11 +11,11 @@ const run = (...args) =>
     shell: process.platform === 'win32',
   });
 await rm(target, { recursive: true, force: true });
-run('--filter', '@jian/jian-gateway', 'build');
+run('--filter', '@jian/gateway', 'build');
 // The shared-lockfile deploy installs in the target directory without changing the dev workspace.
 run(
   '--filter',
-  '@jian/jian-gateway',
+  '@jian/gateway',
   '--prod',
   '--config.inject-workspace-packages=true',
   'deploy',

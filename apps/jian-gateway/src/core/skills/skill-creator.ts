@@ -6,7 +6,7 @@ export const skillCreator = {
 
 ## Choose a skill, not another note
 
-A skill is a repeatable workflow with decisions, tools, or verifiable steps. Save a stable fact or preference in memory instead. Use \`workspace_skills\` to list and read related entries, including disabled ones; extend one when its purpose matches, rather than creating two triggers for the same task.
+A skill is a repeatable workflow with decisions, tools, or verifiable steps. Save a stable fact or preference in memory instead. Call \`workspace_skills\` with action \`list\` or \`read\` to inspect related entries, including disabled ones. Follow \`nextOffset\` when checking existing names. Extend a matching workflow when it already addresses the same request.
 
 ## Write a complete skill
 
@@ -23,13 +23,13 @@ Give the outcome, minimum inputs, the key decision points, and a verification st
 
 ## Validate, save, and check discovery
 
-1. Run \`validate\` on the complete document. Use \`create\` for a new name; for \`edit\`, read the existing version and pass it as \`expectedVersion\`. Edits cannot rename the skill.
+1. Call \`workspace_skills\` with action \`validate\` and the complete document as \`markdown\`. Then use \`create\` for a new name. To edit, read the existing entry and supply its exact \`name\`, current \`expectedVersion\` and the complete updated \`markdown\`. Edits cannot rename the skill.
 2. Read it back after saving. Check the trigger and the instructions with one request that should match and one similar request that should not.
 3. Use \`search_skills\` and \`load_skill\` to check visibility in the current run. Workspace availability and per-agent preferences can differ; an entry saved in the library is not proof that every agent can load it.
 
 ## Make reversible changes first
 
-Use \`set_available\` to pause a skill without losing instructions. \`history\` and a versioned \`read\` show retained revisions (up to 30); \`restore\` copies an old revision into a new one. If a version is stale, reread and incorporate the intended change without overwriting newer work. Delete only when the owner requests or agrees to removal: deletion also removes history.
+Use \`set_available\` with \`available: false\` and the current version to pause a skill without losing instructions. \`history\` and a versioned \`read\` show retained revisions (up to 30); \`restore\` uses the historical \`version\` and the current \`expectedVersion\` to copy an old revision into a new one. If a version is stale, reread and incorporate the intended change without overwriting newer work. Delete only when the owner requests or agrees to removal: deletion also removes history.
 
 Built-ins are read-only. Where an imported skill shares a built-in name, use \`workspaceCopy\` to work with the stored copy without changing the built-in. Workspace changes are shared across the tenant, subject to each agent’s access.`,
 };

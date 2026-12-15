@@ -12,6 +12,7 @@ export class AgentSkills {
   constructor(
     private readonly preferences: AgentSkillPreferences,
     private readonly store: WorkspaceSkillStore,
+    private readonly hasPersonalWhatsApp?: (tenantId: string, agentId: string) => Promise<boolean>,
   ) {}
 
   async list(tenantId: string, agentId: string, offset: number, limit: number) {
@@ -21,6 +22,10 @@ export class AgentSkills {
     const builtins =
       offset === 0
         ? availableBuiltinSkills({
+            instructions: true,
+            personalWhatsApp: (await this.hasPersonalWhatsApp?.(tenantId, agentId))
+              ? { media: true, sendFiles: true }
+              : undefined,
             memories: true,
             memoryPrograms: false,
             workspaceSkills: true,

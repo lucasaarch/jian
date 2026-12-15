@@ -67,6 +67,7 @@ export class WorkspaceSkillsController implements HttpController {
         if (!request.tenantId) return reply.code(401).send(httpError.unauthorized);
         // The page lists the built-in library, not the tools available in a specific run.
         const builtins = availableBuiltinSkills({
+          instructions: true,
           memories: true,
           memoryPrograms: false,
           workspaceSkills: true,

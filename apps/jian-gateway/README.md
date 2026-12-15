@@ -63,13 +63,55 @@ counter. Its spec describes how to call it, and the runtime returns its result
 to the model before requesting the next step. The `tools` field is for
 client-managed tools. A turn uses one tool source. To add a built-in tool,
 register its schema and handler together in `core/runtime/runtime-tools.ts`.
-The current registry contains deterministic, bounded handlers. I/O tools will
-need a cancellation-aware execution adapter.
+I/O tools must propagate cancellation to the underlying operation.
 
 The history endpoint returns up to 100 recent messages in chronological order,
 within a 25 MB response data budget. Pass `?before=<oldest-message-id>` to read
 earlier messages. Prompt history uses a separate budget and excludes failed or
 interrupted turns.
+
+## Conversation controls
+
+Choose Auto or Full Access in the composer. Auto allows routine work, asks
+before sensitive actions and blocks recognized destructive operations.
+Full Access skips action review within the capabilities of the current
+tenant and workspace. These controls do not sandbox the operating system.
+
+The principal agent defines and updates objectives for sustained work.
+The toolbar shows the current objective and its status for inspection.
+Workers appear while any are running. Questions, approval requests and
+queued messages appear when pending. An objective pauses for review
+after 25 automatic continuations. A turn can start up to 12 workers, with
+up to four outstanding reports at a time.
+
+## Channels, groups and schedules
+
+Open the agent menu in the desktop to connect a channel. Approve new contacts
+in Contacts or explicitly allow all senders for that channel. External text
+conversations have separate histories and no access to owner tools or memories.
+Use a public HTTPS origin for webhooks. Keep keys and signing secrets private.
+
+- Telegram registers the bot webhook at `/hooks/telegram/:channelId` using
+  the public origin supplied during setup. WhatsApp links through a QR code.
+- Email receives Resend events at `/hooks/email/:channelId`. For Cloudflare
+  Email Routing, deploy a forwarding Worker that posts JSON to the same route
+  with `id`, `from`, `to` (an array), `text`, and optional `subject` and
+  `message_id`. Set `x-jian-timestamp` to Unix seconds and `x-jian-signature`
+  to the hex HMAC-SHA256 of the timestamp, a period and the exact request
+  bytes using the configured webhook secret. Both modes send via Resend.
+- API channels accept messages at `/hooks/api/:channelId`. For OpenAI clients,
+  use the channel key as a bearer token and the base URL `/openai/v1`.
+  The text subset supports model listing and chat completions with model
+  `default`. Each request sends the last user message. Supply a stable
+  `user` per contact because the gateway keeps the conversation history.
+
+In Groups, select recipients or mention an agent with `@name`. With no
+recipient, all active members can respond. Agents can also ask a peer for
+help in the same tenant. Peer turns cannot delegate further.
+
+Schedules run once or on a five-field cron expression in the configured time
+zone. Choose a saved chat to continue its context or start a new one per run.
+Background runs use Auto and reject actions that need interactive approval.
 
 ## Tenant change feed
 
@@ -90,11 +132,12 @@ catalog without requesting records such as agent instructions or history.
   reads their bodies. Saturated requests receive HTTP 429. One saved run can
   be active in a conversation at a time. A stale run lease is recovered on the
   next turn.
-- A streamed LLM request has a two-minute deadline. Socket close, shutdown, or
+- Stateless streams have a two-minute deadline. Saved streams allow up to
+  24 hours for work and owner input. Socket close, shutdown, or
   timeout propagates cancellation to the provider and closes the saved run.
   SSE waits for the socket to drain before pulling the next event. Shutdown
   closes remaining HTTP sockets after a five-second grace period.
-- The runtime makes at most four model calls and accepts up to 16 tool calls
+- The runtime accepts up to 16 tool calls
   per step. Each provider response has an 8 MiB decoded body cap, and each
   model step has a 1 MB emitted event budget. The history budget is applied
   inside PostgreSQL before attachment contents are transferred to Node.
@@ -107,7 +150,7 @@ catalog without requesting records such as agent instructions or history.
   trend across repeated workloads. RSS can stay elevated after the heap
   shrinks, so compare the heap and buffer series as well.
 
-Run the package suite with `pnpm --filter @jian/jian-gateway test`. The local
+Run the package suite with `pnpm --filter @jian/gateway test`. The local
 integration fixture exercises the HTTP server, Postgres, and model adapter
 using a simulated provider. It checks the tool round trip, history replay,
 large SSE deltas, concurrent turns, and cancellation.
@@ -119,7 +162,7 @@ The optional argument is the measured duration in seconds after a 20-second
 warmup. The default is 300.
 
 ```sh
-pnpm --filter @jian/jian-gateway build
+pnpm --filter @jian/gateway build
 node apps/jian-gateway/tests/load/stream-memory.mjs 300
 ```
 
@@ -131,3 +174,24 @@ ordinary samples, samples after explicit GC, upstream cancellations, and
 saved run statuses. Compare samples with the same GC setting. After the load,
 the harness checks client cancellations against upstream disconnects and
 saved turn statuses, then removes the temporary database.
+
+## Jian Cloud plugin connections
+
+Open **Plugins**, choose the gateway, and sign in to Jian Cloud with GitHub.
+Compare the code shown in Jian with the confirmation page in your browser, then
+approve the link. The gateway generates its own bearer and stores it encrypted
+in PostgreSQL for the authenticated tenant. The same process works on the bundled
+gateway and on a self-hosted gateway. A separate single-tenant gateway must
+have `JIAN_LOCAL_ACCESS_TOKEN` enabled before it can link to Cloud.
+
+`JIAN_CLOUD_URL` defaults to `https://cloud.usejian.app` and accepts an HTTPS origin.
+The account API at `/v1/cloud/account` starts, reads, or revokes the current
+gateway link. The plugin API under `/v1/cloud/plugins/{plugin}` manages
+connections owned by the same Cloud account across its linked gateways.
+Revoking a gateway does not remove the Cloud account or its linked plugins.
+
+The Cloud owns provider callbacks and stores the GitHub and Notion OAuth grants.
+GitHub lists repositories from linked installations. Notion searches pages
+shared with the integration and requires its OAuth credentials on the Cloud.
+Existing GitHub MCP connections remain supported. Direct conversations can use
+`list_cloud_github_repositories` and `search_cloud_notion_pages` when linked.

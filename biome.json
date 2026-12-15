@@ -11,14 +11,10 @@
       "**",
       "!!**/dist",
       "!!**/coverage",
+      "!!**/.worktrees",
       "!**/pnpm-lock.yaml",
-      "!packages/sdk/src/generated.ts",
       "!packages/protocol/src/generated",
-      "!apps/gateway/migrations",
-      "!packages/contracts/openapi.json",
-      "!!**/.next",
-      "!!apps/web/out",
-      "!apps/web/next-env.d.ts"
+      "!apps/jian-gateway/migrations"
     ]
   },
   "formatter": {
@@ -50,23 +46,10 @@
   },
   "overrides": [
     {
-      "includes": [
-        "apps/web/**/*.css",
-        "apps/desktop/**/*.css",
-        "apps/jian/**/*.css",
-        "packages/ui/**/*.css"
-      ],
+      "includes": ["apps/jian/**/*.css"],
       "css": {
         "parser": {
           "tailwindDirectives": true
-        }
-      }
-    },
-    {
-      "includes": ["apps/gateway/**"],
-      "linter": {
-        "domains": {
-          "react": "none"
         }
       }
     }

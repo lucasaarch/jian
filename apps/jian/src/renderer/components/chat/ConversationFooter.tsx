@@ -22,6 +22,9 @@ type ComposerState = Pick<
   | 'notice'
   | 'attach'
   | 'removeFile'
+  | 'canSubmitControl'
+  | 'control'
+  | 'archived'
 >;
 
 export function ConversationFooter({
@@ -77,9 +80,16 @@ export function ConversationFooter({
           agentName={agent.name}
           focusRequest={composerFocus}
           value={conversation.draft}
-          canSend={liveInput?.canSend ?? conversation.canSend}
+          canSend={
+            liveInput?.canSend ??
+            (conversation.working
+              ? !audioBusy && conversation.canSubmitControl
+              : conversation.canSend)
+          }
           working={audioBusy || (!liveInput && conversation.working)}
           canStop={!liveInput && conversation.canStop}
+          submitWhileWorking={!liveInput && !audioBusy && conversation.canSubmitControl}
+          steering={!liveInput && conversation.working}
           onChange={conversation.setDraft}
           onSend={onSend}
           onStop={conversation.cancel}
@@ -90,7 +100,19 @@ export function ConversationFooter({
           onAttach={conversation.attach}
           onRemoveFile={conversation.removeFile}
         >
-          <ComposerControls {...conversation.controls} />
+          <ComposerControls
+            {...conversation.controls}
+            protection={conversation.control.protection}
+            protectionDisabled={
+              !conversation.control.canUpdate ||
+              conversation.control.pending ||
+              conversation.archived ||
+              Boolean(liveInput)
+            }
+            onProtection={(mode) =>
+              void conversation.control.update({ action: 'protection', mode })
+            }
+          />
         </Composer>
       </div>
     </section>

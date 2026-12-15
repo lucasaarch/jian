@@ -21,6 +21,12 @@ const conversationKeys = {
     [...conversationKeys.agent(gatewayId, agentId), 'messages', conversationId] as const,
 };
 
+export const conversationControlKey = (
+  gatewayId: string,
+  agentId: string,
+  conversationId: string | null,
+) => [...conversationKeys.agent(gatewayId, agentId), 'control', conversationId] as const;
+
 export function conversationsQuery(gatewayId: string, agentId: string | null) {
   return queryOptions({
     queryKey: conversationKeys.list(gatewayId, agentId),
@@ -87,6 +93,7 @@ export function removeConversation(
   useWorkspaceStore.getState().clearDeletedConversation(gatewayId, agentId, conversationId);
   clearConversationPins(gatewayId, agentId, conversationId);
   clearConversationRead(gatewayId, agentId, conversationId);
+  client.removeQueries({ queryKey: conversationControlKey(gatewayId, agentId, conversationId) });
   client.removeQueries({ queryKey: conversationKeys.messages(gatewayId, agentId, conversationId) });
 }
 
@@ -107,6 +114,9 @@ export function refreshConversation(
     client.invalidateQueries({ queryKey: conversationKeys.list(gatewayId, agentId) }),
     client.invalidateQueries({
       queryKey: conversationKeys.messages(gatewayId, agentId, conversationId),
+    }),
+    client.invalidateQueries({
+      queryKey: conversationControlKey(gatewayId, agentId, conversationId),
     }),
     invalidateUsage(client, gatewayId),
   ]);

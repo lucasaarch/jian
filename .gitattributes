@@ -1,3 +1,2 @@
-# Every text file is checked out with LF, on Windows too: the gateway reads its release notes
-# and migrations as they are written, and a CRLF checkout once kept it from starting there.
+# Keep migration checksums stable across operating systems.
 * text=auto eol=lf

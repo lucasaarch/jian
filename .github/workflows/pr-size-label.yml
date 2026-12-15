@@ -2,31 +2,45 @@ name: PR Size Label
 
 # Use only GitHub metadata. Never check out or run PR code with this token.
 on:
-  pull_request_target:
-    branches: [main]
-    types: [opened, synchronize, reopened]
+  workflow_run:
+    workflows: [PR Metadata Signal]
+    types: [completed]
 
 permissions:
   pull-requests: write
 
 concurrency:
-  group: pr-size-${{ github.event.pull_request.number }}
+  group: pr-size-${{ github.event.workflow_run.head_repository.id }}-${{ github.event.workflow_run.head_branch }}
   cancel-in-progress: true
 
 jobs:
   label:
+    if: github.event.workflow_run.event == 'pull_request' && github.event.workflow_run.conclusion == 'success'
     runs-on: ubuntu-latest
     timeout-minutes: 3
     steps:
-      - name: Apply size label
+      - name: Assign and label the current pull request
         uses: actions/github-script@v9
         with:
           script: |
             const { owner, repo } = context.repo;
-            const { number: issue_number, head } = context.payload.pull_request;
+            const run = context.payload.workflow_run;
+            if (run.path !== '.github/workflows/pr-metadata-signal.yml' ||
+                run.event !== 'pull_request' || run.conclusion !== 'success') return;
+            // Fork signals can omit pull_requests. Use the title only as a lookup hint.
+            const hint = /^pr-([1-9]\d*)-(opened|reopened|synchronize)$/.exec(run.display_title);
+            if (!hint || !run.head_repository) return;
+            const issue_number = Number(hint[1]);
+            if (!Number.isSafeInteger(issue_number)) return;
             const { data: pr } = await github.rest.pulls.get({ owner, repo, pull_number: issue_number });
-            // The PR may have changed while this run waited for a runner.
-            if (pr.state !== "open" || pr.base.ref !== "main" || pr.head.sha !== head.sha) return;
+            if (pr.state !== 'open' || pr.base.ref !== 'main' ||
+                pr.base.repo.full_name !== `${owner}/${repo}` ||
+                pr.head.repo?.id !== run.head_repository.id ||
+                pr.head.ref !== run.head_branch || pr.head.sha !== run.head_sha) return;
+
+            if (hint[2] !== 'synchronize') {
+              await github.rest.issues.addAssignees({ owner, repo, issue_number, assignees: ['lucasaarch'] });
+            }
 
             const changed = pr.additions + pr.deletions;
             if (!Number.isSafeInteger(changed) || changed < 0) throw new Error("Invalid PR size");

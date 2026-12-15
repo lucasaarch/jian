@@ -1,5 +1,7 @@
+import { Server } from 'lucide-react';
 import { useState } from 'react';
 import { type GatewayConnection, LOCAL_GATEWAY_ID } from '../../../shared/desktop';
+import { EmptyState } from '../ui/EmptyState';
 import { Page } from '../ui/Page';
 import { Select } from '../ui/Select';
 import { SkillsPage } from './SkillsPage';
@@ -42,11 +44,16 @@ export function SkillsWorkspace({
     />
   ) : (
     <Page title="Skills" toolbar={gateways.length ? picker : undefined}>
-      <p role="status" className="text-sm text-muted">
-        {gateways.length
-          ? 'Choose a gateway to manage its skills.'
-          : 'Connect a gateway to manage skills.'}
-      </p>
+      <EmptyState
+        placement="page"
+        icon={Server}
+        title={gateways.length ? 'Choose a gateway' : 'No gateway connected'}
+        description={
+          gateways.length
+            ? 'Select a gateway above to manage its skills.'
+            : 'Connect a gateway to manage skills.'
+        }
+      />
     </Page>
   );
 }

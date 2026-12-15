@@ -22,10 +22,15 @@ import { tenants, tenantTokens } from '../../src/platform/database/schema.js';
 import type { JianHttpServer } from '../../src/platform/http/jian-http-server.js';
 import { JianLogger } from '../../src/platform/logging/jian-logger.js';
 import { JianTenantTokenCodec } from '../../src/platform/tenancy/jian-tenant-token-codec.js';
-
+import { expectAutonomyUpgrade } from './autonomy-upgrade.js';
+import { expectAgentInstructions } from './database/agent-instructions.js';
 import { expectConversationAudio } from './http/audio.js';
+import { expectAutonomy } from './http/autonomy.js';
+import { expectAutonomyTurn } from './http/autonomy-turn.js';
 import { expectGatewayCatalog } from './http/gateway-catalog.js';
 import { expectGatewayEvents } from './http/gateway-events.js';
+import { expectGroups } from './http/groups.js';
+import { embeddedDatabaseTimeout } from './http/helpers.js';
 import { expectImageGeneration } from './http/image-generation.js';
 import { expectLiveCallHistory } from './http/live-call-history.js';
 import { expectLlmRuntime } from './http/llm-runtime.js';
@@ -81,7 +86,7 @@ async function expectGatewayTables(database: PostgresDatabase): Promise<void> {
   expect(result.rows[0]).toEqual({ profiles: null, agents: 'agents', messages: 'messages' });
 }
 
-async function expectBotAvatarConstraint(database: PostgresDatabase): Promise<void> {
+async function expectAvatarConstraint(database: PostgresDatabase): Promise<void> {
   const profile = (avatar: string) =>
     database.db.execute(sql`
       INSERT INTO agents (id, tenant_id, name, instructions, avatar, model, identity, context_policy, version)
@@ -100,7 +105,7 @@ async function expectBotAvatarConstraint(database: PostgresDatabase): Promise<vo
 
   await expect(profile('bot:shape=orb&color=pearl')).resolves.toBeDefined();
   await expect(profile('https://example.test/avatar.png')).rejects.toMatchObject({
-    cause: { code: '23514', constraint: 'agents_avatar_is_bot' },
+    cause: { code: '23514', constraint: 'agents_avatar_format' },
   });
 }
 
@@ -139,7 +144,10 @@ async function expectAgentCreationFields(database: PostgresDatabase): Promise<vo
     avatar: 'bot:shape=orb&color=pearl',
     has_revision: true,
   });
+  const photo =
+    'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZkAAAAASUVORK5CYII=';
   const updateAgent = new UpdateAgent({ agentRepository, logger });
+  await updateAgent.execute({ id: created.id, tenantId: 'local', changes: { avatar: photo } });
   await updateAgent.execute({
     id: created.id,
     tenantId: 'local',
@@ -149,10 +157,27 @@ async function expectAgentCreationFields(database: PostgresDatabase): Promise<vo
     name: 'Ada',
     role: 'research-partner',
     instructions: '',
+    avatar: photo,
   });
+  for (const invalid of [
+    photo.replace('png', 'jpeg'),
+    'data:image/svg+xml;base64,PHN2Zy8+',
+    'data:image/png;base64,AAAA',
+  ]) {
+    await expect(
+      updateAgent.execute({ id: created.id, tenantId: 'local', changes: { avatar: invalid } }),
+    ).rejects.toThrow(InvalidAgentError);
+  }
+  expect((await agentRepository.find('local', created.id))?.avatar).toBe(photo);
+  await updateAgent.execute({
+    id: created.id,
+    tenantId: 'local',
+    changes: { avatar: 'bot:shape=cat' },
+  });
+  expect((await agentRepository.find('local', created.id))?.avatar).toBe('bot:shape=cat');
   await expect(
     createAgent.execute({
-      name: 'NoImageAvatars',
+      name: 'RemoteAvatar',
       role: null,
       instructions: '',
       avatar: 'https://example.test/avatar.png',
@@ -234,7 +259,7 @@ async function expectLocalAgentSetup(database: PostgresDatabase): Promise<void> 
   `);
   expect(revision.rows).toEqual([{ role: 'personal-assistant' }]);
 
-  const renamed = await agents.update('local', id, { ...agent, name: 'My Jian' });
+  const renamed = await agents.update('local', id, (current) => ({ ...current, name: 'My Jian' }));
   await ensureLocalTenant.execute();
   expect(await agents.list('local')).toEqual([renamed]);
 
@@ -263,47 +288,56 @@ async function expectEveryDomainTableBelongsToATenant(database: PostgresDatabase
 }
 
 describe('PostgreSQL integration', () => {
-  it('starts embedded PostgreSQL, applies migrations, and closes cleanly', async () => {
-    const databaseDir = await mkdtemp(join(tmpdir(), 'jian-gateway-postgres-'));
-    const databasePort = await reservePort();
-    const config = integrationConfig({
-      PORT: 0,
-      DATABASE_DIR: databaseDir,
-      DATABASE_PORT: databasePort,
-      LOG_LEVEL: process.platform === 'win32' ? 'debug' : 'silent',
-    });
-    const container = createJianContainer(config);
-    const gateway = container.resolve<JianGateway>('jianGateway');
-    const database = container.resolve<PostgresDatabase>('database');
-    try {
-      await gateway.start();
-      const { address } = container.resolve<JianHttpServer>('httpServer');
-      const catalog = await fetch(`${address}/v1/agents`);
-      expect(catalog.status).toBe(200);
-      expect(await catalog.json()).toMatchObject([starterAgentFields]);
-      const encoding = await database.db.execute(sql`SHOW server_encoding`);
-      expect(encoding.rows).toEqual([{ server_encoding: 'UTF8' }]);
-      await expectGatewayTables(database);
-      await expectEveryDomainTableBelongsToATenant(database);
-      await expectLocalAgentSetup(database);
-      await expectBotAvatarConstraint(database);
-      await expectAgentCreationFields(database);
-      await expectTenantProvisioning(database);
-      await expectLlmRuntime(database, { ...config, PORT: await reservePort() });
-      await expectWebSearch(database, { ...config, PORT: await reservePort() });
-      await expectImageGeneration(database, { ...config, PORT: await reservePort() });
-      await expectConversationAudio(database, { ...config, PORT: await reservePort() });
-      await expectLiveCallHistory(database);
-      await expectMemories(database, { ...config, PORT: await reservePort() });
-      await expectWorkspaceSkills(database, { ...config, PORT: await reservePort() });
-      await expectGatewayEvents(database, { ...config, PORT: await reservePort() });
-      await expectGatewayCatalog(database, { ...config, PORT: await reservePort() });
-    } finally {
-      await gateway.stop('SIGTERM');
-      await container.dispose();
-      await rm(databaseDir, { recursive: true, force: true });
-    }
-  }, 60_000);
+  it(
+    'starts embedded PostgreSQL, applies migrations, and closes cleanly',
+    async () => {
+      const databaseDir = await mkdtemp(join(tmpdir(), 'jian-gateway-postgres-'));
+      const databasePort = await reservePort();
+      const config = integrationConfig({
+        PORT: 0,
+        DATABASE_DIR: databaseDir,
+        DATABASE_PORT: databasePort,
+        LOG_LEVEL: process.platform === 'win32' ? 'debug' : 'silent',
+      });
+      const container = createJianContainer(config);
+      const gateway = container.resolve<JianGateway>('jianGateway');
+      const database = container.resolve<PostgresDatabase>('database');
+      try {
+        await gateway.start();
+        const { address } = container.resolve<JianHttpServer>('httpServer');
+        const catalog = await fetch(`${address}/v1/agents`);
+        expect(catalog.status).toBe(200);
+        expect(await catalog.json()).toMatchObject([starterAgentFields]);
+        const encoding = await database.db.execute(sql`SHOW server_encoding`);
+        expect(encoding.rows).toEqual([{ server_encoding: 'UTF8' }]);
+        await expectGatewayTables(database);
+        await expectAutonomyUpgrade(database);
+        await expectEveryDomainTableBelongsToATenant(database);
+        await expectLocalAgentSetup(database);
+        await expectAvatarConstraint(database);
+        await expectAgentCreationFields(database);
+        await expectAgentInstructions(database, new JianLogger({ config }));
+        await expectTenantProvisioning(database);
+        await expectAutonomy(database, { ...config, PORT: await reservePort() });
+        await expectAutonomyTurn(database, { ...config, PORT: await reservePort() });
+        await expectGroups(database, { ...config, PORT: await reservePort() });
+        await expectLlmRuntime(database, { ...config, PORT: await reservePort() });
+        await expectWebSearch(database, { ...config, PORT: await reservePort() });
+        await expectImageGeneration(database, { ...config, PORT: await reservePort() });
+        await expectConversationAudio(database, { ...config, PORT: await reservePort() });
+        await expectLiveCallHistory(database);
+        await expectMemories(database, { ...config, PORT: await reservePort() });
+        await expectWorkspaceSkills(database, { ...config, PORT: await reservePort() });
+        await expectGatewayEvents(database, { ...config, PORT: await reservePort() });
+        await expectGatewayCatalog(database, { ...config, PORT: await reservePort() });
+      } finally {
+        await gateway.stop('SIGTERM');
+        await container.dispose();
+        await rm(databaseDir, { recursive: true, force: true });
+      }
+    },
+    embeddedDatabaseTimeout,
+  );
 
   it.skipIf(!externalDatabaseUrl)(
     'uses an external PostgreSQL URL without starting embedded PostgreSQL',
@@ -340,7 +374,7 @@ describe('PostgreSQL integration', () => {
         await database.migrate();
         await expectGatewayTables(database);
         await expectEveryDomainTableBelongsToATenant(database);
-        await expectBotAvatarConstraint(database);
+        await expectAvatarConstraint(database);
         await expectAgentCreationFields(database);
         await expectTenantProvisioning(database);
       } finally {

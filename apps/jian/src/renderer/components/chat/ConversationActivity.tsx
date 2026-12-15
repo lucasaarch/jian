@@ -8,7 +8,7 @@ import {
   Search,
   Wrench,
 } from 'lucide-react';
-import { useId, useState } from 'react';
+import { type ReactNode, useId, useState } from 'react';
 import {
   activitySources,
   generatedMediaError,
@@ -16,6 +16,7 @@ import {
   type ToolActivity,
   toolCaption,
 } from '../../lib/chat/activity';
+import type { ConversationRow } from '../../lib/chat/turnRows';
 import { Disclosure } from '../ui/Disclosure';
 
 const MAX_RESULT_LENGTH = 12_000;
@@ -32,78 +33,124 @@ function generatesMedia(name: string) {
   return name === 'generate_image' || name === 'generate_speech';
 }
 
-export function ConversationLiveActivity({
-  calls,
-  live,
-  status,
+type DisclosureState = { open: boolean; toggle: () => void };
+type ActivityRow = Extract<ConversationRow, { role: 'activity' | 'duration' }>;
+
+export function ConversationTurnActivity({
+  row,
+  fallbackStatus,
 }: {
-  calls: readonly ToolActivity[];
-  live: boolean;
-  status?: string;
+  row: ActivityRow;
+  fallbackStatus?: string;
 }) {
-  const [open, setOpen] = useState(false);
-  const pending = live ? calls.findLast(({ result }) => !result) : undefined;
-  if (status || pending) {
-    return (
-      <p role="status" className={`${activityLine} text-[13px] text-muted`}>
-        {pending && !status ? (
-          <LoaderCircle
-            size={14}
-            aria-hidden="true"
-            className="shrink-0 motion-safe:animate-spin"
-          />
-        ) : null}
-        <span className="truncate" title={pending?.query}>
-          {status ??
-            (pending &&
-              `${toolCaption(pending.name).active}${pending.query ? ` for ${pending.query}` : ''}…`)}
-        </span>
-      </p>
-    );
+  // A single result can acquire both a group and a summary as more calls arrive.
+  // Keep choices on the turn so changing parents never loses an open result.
+  const [expanded, setExpanded] = useState<ReadonlyMap<string, boolean>>(() => new Map());
+
+  const live = row.role === 'activity' && row.live;
+  const status = row.role === 'activity' ? row.status : undefined;
+  const pending = live ? row.calls.findLast(({ result }) => !result) : undefined;
+  const groups: [ToolActivity, ...ToolActivity[]][] = [];
+  for (const call of row.calls) {
+    if (live && !call.result) continue;
+    const last = groups.at(-1);
+    if (last && !generatesMedia(call.name) && sameTool(last[0].name, call.name)) {
+      last.push(call);
+    } else groups.push([call]);
   }
-  const first = calls[0];
-  if (!first) return null;
-  const singleGroup =
-    calls.length === 1 ||
-    (!generatesMedia(first.name) && calls.every(({ name }) => sameTool(first.name, name)));
-  return singleGroup ? (
-    <ConversationActivity calls={calls} />
-  ) : (
-    <WorkSummary calls={calls} open={open} onOpenChange={setOpen} />
+
+  const progress =
+    status ||
+    (pending
+      ? `${toolCaption(pending.name).active}${pending.query ? ` for ${pending.query}` : ''}…`
+      : fallbackStatus);
+  const showSummary = row.role === 'duration' || groups.length > 1 || Boolean(progress);
+  function disclosure(key: string, initiallyOpen = false, parent?: string): DisclosureState {
+    const open = expanded.get(key) ?? initiallyOpen;
+    return {
+      open,
+      toggle: () =>
+        setExpanded((previous) => {
+          const next = new Map(previous);
+          // Closing the last expanded detail should leave its visible parents open.
+          if (showSummary) next.set('summary', true);
+          if (parent) next.set(parent, true);
+          return next.set(key, !open);
+        }),
+    };
+  }
+
+  const activity = groups.length ? (
+    <div className="grid min-w-0 justify-items-start gap-1.5 text-[13px] text-muted">
+      {groups.map((calls) => {
+        const first = calls[0];
+        const key = `group:${first.id}`;
+        const group = disclosure(
+          key,
+          calls.some((call) => expanded.get(`call:${call.id}`)),
+        );
+        return (
+          <ActivityGroup
+            key={first.id}
+            calls={calls}
+            group={group}
+            callState={(id) => disclosure(`call:${id}`, false, calls.length > 1 ? key : undefined)}
+          />
+        );
+      })}
+    </div>
+  ) : null;
+
+  const indicator = progress ? (
+    <>
+      {pending && !status ? (
+        <LoaderCircle size={14} aria-hidden="true" className="shrink-0 motion-safe:animate-spin" />
+      ) : null}
+      <span role="status" className="truncate" title={pending?.query}>
+        {progress}
+      </span>
+    </>
+  ) : null;
+  if (!activity)
+    return indicator ? (
+      <p className={`${activityLine} text-[13px] text-muted`}>{indicator}</p>
+    ) : null;
+  if (!showSummary) return activity;
+  return (
+    <WorkSummary
+      progress={progress}
+      label={
+        indicator ??
+        (row.role === 'duration' && row.seconds !== undefined
+          ? `Worked for ${formatDuration(row.seconds)}`
+          : row.role === 'duration' &&
+              row.calls.some((call) => call.audioId || call.imageId || call.fileId)
+            ? 'Worked'
+            : 'Tool activity')
+      }
+      {...disclosure('summary', Array.from(expanded.values()).some(Boolean))}
+    >
+      {activity}
+    </WorkSummary>
   );
 }
 
-export function ConversationWorkSummary({
-  calls,
-  seconds,
-}: {
-  calls: readonly ToolActivity[];
-  seconds?: number;
-}) {
-  const [open, setOpen] = useState(false);
-  return <WorkSummary calls={calls} seconds={seconds} open={open} onOpenChange={setOpen} />;
-}
-
 function WorkSummary({
-  calls,
-  seconds,
+  children,
+  label,
+  progress,
   open,
-  onOpenChange,
-}: {
-  calls: readonly ToolActivity[];
-  seconds?: number;
-  open: boolean;
-  onOpenChange: (open: boolean) => void;
-}) {
+  toggle,
+}: DisclosureState & { children: ReactNode; label: ReactNode; progress?: string }) {
   const id = useId();
-  const label = seconds === undefined ? 'Tool activity' : `Worked for ${formatDuration(seconds)}`;
   return (
     <div className="grid min-w-0 text-[13px] text-muted">
       <button
         type="button"
+        aria-label={progress || undefined}
         aria-expanded={open}
         aria-controls={id}
-        onClick={() => onOpenChange(!open)}
+        onClick={toggle}
         className={activityButton}
       >
         {label}
@@ -115,7 +162,7 @@ function WorkSummary({
       </button>
       <Disclosure id={id} open={open}>
         <section aria-label="Turn activity" className="mt-1 ml-2 border-l border-glass-edge pl-3">
-          <ConversationActivity calls={calls} />
+          {children}
         </section>
       </Disclosure>
     </div>
@@ -128,34 +175,23 @@ function formatDuration(seconds: number) {
   return minutes ? `${minutes}m ${remainder}s` : seconds ? `${seconds}s` : 'less than 1s';
 }
 
-function ConversationActivity({ calls }: { calls: readonly ToolActivity[] }) {
-  const groups: ToolActivity[][] = [];
-  for (const call of calls) {
-    const last = groups.at(-1);
-    if (last && !generatesMedia(call.name) && sameTool(last[0]?.name ?? '', call.name)) {
-      last.push(call);
-    } else groups.push([call]);
-  }
-
-  return (
-    <div className="grid min-w-0 justify-items-start gap-1.5 text-[13px] text-muted">
-      {groups.map(
-        ([first, ...rest]) =>
-          first && <ActivityGroup key={first.id} calls={[first, ...rest]} name={first.name} />,
-      )}
-    </div>
-  );
-}
-
-function ActivityGroup({ calls, name }: { calls: ToolActivity[]; name: string }) {
-  const [open, setOpen] = useState(false);
+function ActivityGroup({
+  calls,
+  group: { open, toggle },
+  callState,
+}: {
+  calls: [ToolActivity, ...ToolActivity[]];
+  group: DisclosureState;
+  callState: (id: string) => DisclosureState;
+}) {
+  const first = calls[0];
+  const name = first.name;
   const id = useId();
   const web = isWebSearch(name);
   const captions = toolCaption(name);
   const finished = calls.filter(({ result }) => result);
   const Icon = web ? Search : Wrench;
-  const first = calls[0];
-  if (calls.length === 1 && first) return <ActivityCall call={first} showIcon />;
+  if (calls.length === 1) return <ActivityCall call={first} showIcon {...callState(first.id)} />;
 
   return (
     <div className="grid w-full min-w-0">
@@ -163,7 +199,7 @@ function ActivityGroup({ calls, name }: { calls: ToolActivity[]; name: string })
         type="button"
         aria-expanded={open}
         aria-controls={id}
-        onClick={() => setOpen(!open)}
+        onClick={toggle}
         className={activityButton}
       >
         <Icon size={14} aria-hidden="true" className="shrink-0" />
@@ -181,7 +217,7 @@ function ActivityGroup({ calls, name }: { calls: ToolActivity[]; name: string })
         <ul className="mt-1 ml-2 grid gap-1 border-l border-glass-edge pl-3">
           {calls.map((call) => (
             <li key={call.id} className="min-w-0">
-              <ActivityCall call={call} />
+              <ActivityCall call={call} {...callState(call.id)} />
             </li>
           ))}
         </ul>
@@ -190,8 +226,12 @@ function ActivityGroup({ calls, name }: { calls: ToolActivity[]; name: string })
   );
 }
 
-function ActivityCall({ call, showIcon = false }: { call: ToolActivity; showIcon?: boolean }) {
-  const [open, setOpen] = useState(false);
+function ActivityCall({
+  call,
+  showIcon = false,
+  open,
+  toggle,
+}: DisclosureState & { call: ToolActivity; showIcon?: boolean }) {
   const id = useId();
   const result = call.result;
   const { complete } = toolCaption(call.name);
@@ -223,7 +263,7 @@ function ActivityCall({ call, showIcon = false }: { call: ToolActivity; showIcon
           type="button"
           aria-expanded={open}
           aria-controls={id}
-          onClick={() => setOpen(!open)}
+          onClick={toggle}
           className={activityButton}
         >
           {heading}

@@ -17,6 +17,7 @@ const eventTypes = {
   'text-delta': true,
   'tool-call': true,
   'tool-result': true,
+  steering: true,
   usage: true,
   finish: true,
   error: true,

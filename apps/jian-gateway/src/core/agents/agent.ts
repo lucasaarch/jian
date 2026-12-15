@@ -99,6 +99,33 @@ function cleanText(value: string, maxCharacters: number, message: string): strin
   return text;
 }
 
+function isAvatarPhoto(value: string): boolean {
+  const match = /^data:image\/(png|jpeg|webp);base64,([A-Za-z0-9+/]+={0,2})$/.exec(value);
+  if (!match?.[2]) return false;
+  const bytes = Buffer.from(match[2], 'base64');
+  if (bytes.length < 24 || bytes.toString('base64') !== match[2]) return false;
+  switch (match[1]) {
+    case 'png':
+      return (
+        bytes.toString('hex', 0, 8) === '89504e470d0a1a0a' &&
+        bytes.toString('latin1', 12, 16) === 'IHDR' &&
+        bytes.toString('hex', bytes.length - 8) === '49454e44ae426082'
+      );
+    case 'jpeg':
+      return (
+        bytes.toString('hex', 0, 3) === 'ffd8ff' && bytes.readUInt16BE(bytes.length - 2) === 0xffd9
+      );
+    case 'webp':
+      return (
+        bytes.toString('latin1', 0, 4) === 'RIFF' &&
+        bytes.readUInt32LE(4) + 8 === bytes.length &&
+        /^WEBPVP8[ LX]$/.test(bytes.toString('latin1', 8, 16))
+      );
+    default:
+      return false;
+  }
+}
+
 export function normalizeNewAgent(input: NewAgent): NewAgent {
   if (input.role !== null && !agentRoles.includes(input.role)) {
     throw new InvalidAgentError('The agent role is not supported.');
@@ -121,8 +148,8 @@ export function normalizeNewAgent(input: NewAgent): NewAgent {
   if (avatar && new TextEncoder().encode(avatar).byteLength > 100_000) {
     throw new InvalidAgentError('The agent avatar is too large.');
   }
-  if (avatar && !avatar.startsWith('bot:')) {
-    throw new InvalidAgentError('An agent avatar must use the bot format.');
+  if (avatar && !avatar.startsWith('bot:') && !isAvatarPhoto(avatar)) {
+    throw new InvalidAgentError('Choose a bot or a PNG, JPEG, or WebP photo.');
   }
 
   return { ...input, name, instructions, avatar };

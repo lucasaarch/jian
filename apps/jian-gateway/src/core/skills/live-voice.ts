@@ -17,13 +17,13 @@ Select a chat model for the conversation as well: the live provider handles audi
 3. Use **Mute microphone** to pause your input without ending the call. Navigating elsewhere does not move the call to a different agent; the controls remain at the top of the window.
 4. Select **End live call** to hang up and cancel pending delegated work. The conversation keeps the transcript in context, and the **Call ended** bubble shows duration and the summary when the chat model finishes it.
 
-While connected, type or attach an image, PDF, or plain text file in the call's chat and select **Send**. The voice session answers aloud and the message stays in the conversation. Gemini 4 Live can handle a small JPEG or PNG directly. When the voice provider needs help with an attachment, the chat model analyzes it and returns the result to the voice session. The sent message marks that handoff.
+While connected, type or attach an image, PDF, or plain text file in the call's chat and select **Send**. The voice session answers aloud and the message stays in the conversation. Gemini 4 Live can handle a small JPEG or PNG directly. When the voice provider needs help with an attachment, the chat model analyzes it and returns the result to the voice session. The message shows **Sent to the chat model for analysis** for that handoff. Review the conversation afterward for the attachment and call recap.
 
 ## Troubleshoot by symptom
 
 - **Start is unavailable:** check the effective agent default, whether a supported account is active, and whether a call or a voice note is already in progress.
 - **Connected but cannot speak:** check mute and the operating system’s microphone permission and input choice. If the call never connects, note the selected provider and error rather than repeatedly restarting.
-- **The agent cannot complete a delegated task:** verify that the chat model and required skill or tool are available. For example, if a call can explain changes but cannot inspect project files, check that the agent has coding tools in that workspace.
+- **The agent cannot complete a delegated task:** verify that the chat model and required skill or tool are available in that conversation. For project-file requests, check that the chat agent has coding tools for the conversation’s selected workspace.
 
-Use **Record a voice note** in the composer for an asynchronous recording instead. Stop to attach it to the draft, then send it yourself.`,
+Use **Record a voice note** in the composer for an asynchronous recording instead. Stop to attach it to the draft, then send it. To inspect a recording already saved in the conversation, use the conversation-files skill when its tools are available.`,
 };

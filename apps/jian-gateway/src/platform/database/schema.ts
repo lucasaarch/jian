@@ -16,6 +16,14 @@ import {
   uniqueIndex,
   uuid,
 } from 'drizzle-orm/pg-core';
+import type {
+  ControlRequest,
+  ControlSteering,
+  ControlWorker,
+  Objective,
+  Protection,
+} from '../../core/autonomy/store.js';
+import type { ChatProviderKind } from '../../core/providers/provider.js';
 import type { SkillRevision } from '../../core/skills/workspace-skills.js';
 
 type JsonObject = Record<string, unknown>;
@@ -29,17 +37,29 @@ type Message = { reactions?: unknown; channelMessage?: unknown };
 type ModelConfig = JsonObject;
 type ModelSelection = JsonObject;
 type Profile = JsonObject;
-type ProtectionMode = 'ask' | 'allow' | 'deny';
 type ProviderCredential = 'api-key' | 'subscription-token' | 'key' | 'subscription';
 type ReasoningEffort = 'minimal' | 'low' | 'medium' | 'high' | 'xhigh';
 type RunApproval = { kind: string };
 type RunProgress = JsonObject;
 type RunQuestion = JsonObject;
-type Schedule = { model?: unknown };
+type ScheduleModel = { provider: ChatProviderKind; modelId: string; accountId?: string };
+type Schedule = { model?: ScheduleModel | null };
+type ScheduleRunInput = {
+  name: string;
+  instruction: string;
+  conversationId: string | null;
+  model?: ScheduleModel | null;
+};
+type ScheduleRunStatus = 'queued' | 'running' | 'succeeded' | 'failed';
 type SessionArtifactAuthor = 'agent' | 'owner';
 type SessionArtifactType = string;
 type SessionArtifactVisibility = 'private' | 'shared';
-type SessionObjective = JsonObject;
+export type RunAutonomy = {
+  requests: (ControlRequest & { answer?: string })[];
+  workers: ControlWorker[];
+  steering: (ControlSteering & { consumed?: true })[];
+  sealedAttempt?: string;
+};
 type SkillOrigin = JsonObject;
 type Subagent = JsonObject;
 type Usage = JsonObject;
@@ -128,7 +148,7 @@ export const agents = pgTable(
     name: text('name').notNull(),
     role: text('role'),
     instructions: text('instructions').notNull(),
-    // A serialized 3D bot avatar (`bot:shape=…`), never an image URL or data URL.
+    // Avatars travel with the agent. Loading a profile must never contact an image host.
     avatar: text('avatar'),
     model: jsonb('model').$type<ModelConfig>().notNull(),
     identity: jsonb('identity').$type<Identity>().notNull(),
@@ -141,7 +161,10 @@ export const agents = pgTable(
     updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
   },
   (table) => [
-    check('agents_avatar_is_bot', sql`${table.avatar} IS NULL OR ${table.avatar} LIKE 'bot:%'`),
+    check(
+      'agents_avatar_format',
+      sql`${table.avatar} IS NULL OR ${table.avatar} LIKE 'bot:%' OR (octet_length(${table.avatar}) <= 100000 AND ${table.avatar} ~ '^data:image/(jpeg|png|webp);base64,[A-Za-z0-9+/]+={0,2}$')`,
+    ),
     index('agents_tenant_created').on(table.tenantId, table.createdAt),
   ],
 );
@@ -601,6 +624,7 @@ export const sessions = pgTable(
     archivedAt: timestamp('archived_at', { withTimezone: true }),
     pinned: boolean('pinned').notNull().default(false),
     channel: text('channel').notNull(),
+    origin: text('origin').$type<'channel' | 'agent' | 'group'>(),
     projectId: uuid('project_id'),
     // A deleted machine stays as the session target so work never silently falls back to local.
     remoteMachineId: uuid('remote_machine_id'),
@@ -626,9 +650,8 @@ export const sessions = pgTable(
       .notNull()
       .default('off'),
     // Absent until the owner or agent sets what this conversation is working toward.
-    objective: jsonb('objective').$type<SessionObjective>(),
-    // Whether the agent asks before it acts here. Every conversation starts asking.
-    protection: text('protection').$type<ProtectionMode>().notNull().default('ask'),
+    objective: jsonb('objective').$type<Objective>(),
+    protection: text('protection').$type<Protection>().notNull().default('auto'),
     // When the owner last read it in the panel; a chat the agent wrote in since is unread.
     readAt: timestamp('read_at', { withTimezone: true }),
     createdAt,
@@ -636,6 +659,7 @@ export const sessions = pgTable(
   (table) => [
     index('sessions_recent').on(table.profileId, table.createdAt.desc()),
     index('sessions_peer').on(table.profileId, table.peerProfileId),
+    check('sessions_protection', sql`${table.protection} IN ('auto', 'full')`),
     foreignKey({
       columns: [table.profileId, table.projectId],
       foreignColumns: [projects.profileId, projects.id],
@@ -807,6 +831,7 @@ export const runs = pgTable(
     group: jsonb('group_turn').$type<GroupTurn>(),
     // Overwritten many times while a run is live and cleared when it ends; never history.
     progress: jsonb('progress').$type<RunProgress>(),
+    autonomy: jsonb('autonomy').$type<RunAutonomy>(),
     commentary: jsonb('commentary').$type<string[]>(),
     // Set when the agent that asked stopped waiting: the answer is carried into that session
     // as a turn of its own instead of being lost with the caller's run.
@@ -1093,11 +1118,24 @@ export const scheduleRuns = pgTable(
       .references(() => agents.id, { onDelete: 'cascade' }),
     dueAt: timestamp('due_at', { withTimezone: true }).notNull(),
     manual: boolean('manual').notNull().default(false),
+    status: text('status').$type<ScheduleRunStatus>().notNull().default('queued'),
+    input: jsonb('input').$type<ScheduleRunInput>(),
     runId: uuid('run_id'),
+    conversationId: uuid('conversation_id'),
     error: text('error'),
+    leaseOwner: text('lease_owner'),
+    leaseUntil: timestamp('lease_until', { withTimezone: true }),
+    startedAt: timestamp('started_at', { withTimezone: true }),
+    completedAt: timestamp('completed_at', { withTimezone: true }),
+    attempts: integer('attempts').notNull().default(0),
     createdAt,
   },
-  (table) => [index('schedule_runs_schedule').on(table.scheduleId, table.createdAt.desc())],
+  (table) => [
+    index('schedule_runs_schedule').on(table.scheduleId, table.createdAt.desc()),
+    index('schedule_runs_claim')
+      .on(table.createdAt)
+      .where(sql`${table.status} IN ('queued', 'running')`),
+  ],
 );
 
 /** Settings of the whole installation, one row per setting. */
@@ -1314,6 +1352,7 @@ export const channels = pgTable(
       .notNull()
       .references(() => agents.id, { onDelete: 'cascade' }),
     type: channelType('type').notNull(),
+    personal: boolean('personal').notNull().default(false),
     // How this connection is addressed on its protocol; how an agent recognises a colleague.
     address: text('address'),
     // The name people type to mention it, where that differs from the address: a Telegram
@@ -1333,7 +1372,7 @@ export const channels = pgTable(
   (table) => [
     // One live channel per type: the rule the screen now shows as connected or not.
     uniqueIndex('channels_live_per_type')
-      .on(table.profileId, table.type)
+      .on(table.profileId, table.type, table.personal)
       .where(sql`${table.revokedAt} is null`),
     uniqueIndex('channels_webhook_token').on(table.webhookTokenHash),
   ],
@@ -1428,6 +1467,27 @@ export const emailDomains = pgTable(
 export const contactScope = pgEnum('contact_scope', ['direct', 'group']);
 export const contactStatus = pgEnum('contact_status', ['pending', 'approved', 'blocked']);
 
+// An Inspector command is transient, claimed once by a desktop viewing this thread.
+export const channelBrowserRequests = pgTable(
+  'channel_browser_requests',
+  {
+    id: uuid('id').primaryKey(),
+    tenantId: tenantIdColumn(),
+    profileId: uuid('profile_id')
+      .notNull()
+      .references(() => agents.id, { onDelete: 'cascade' }),
+    sessionId: uuid('session_id')
+      .notNull()
+      .references(() => sessions.id, { onDelete: 'cascade' }),
+    command: jsonb('command')
+      .$type<import('../../core/runtime/browser-tools.js').BrowserCommand>()
+      .notNull(),
+    claimed: boolean('claimed').notNull().default(false),
+    reply: jsonb('reply').$type<import('../../core/runtime/browser-tools.js').BrowserReply>(),
+    expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
+  },
+  (t) => [index('channel_browser_expiry').on(t.expiresAt)],
+);
 export const contacts = pgTable(
   'contacts',
   {
@@ -1439,6 +1499,9 @@ export const contacts = pgTable(
     channelId: uuid('channel_id')
       .notNull()
       .references(() => channels.id, { onDelete: 'cascade' }),
+    // Owner-confirmed identity across direct channels. Access and history belong to each contact.
+    personId: uuid('person_id'),
+    isOwner: boolean('is_owner').notNull().default(false),
     scope: contactScope('scope').notNull(),
     // The chat this contact speaks in; for a group, the room itself.
     chatId: text('chat_id').notNull(),
@@ -1464,6 +1527,16 @@ export const contacts = pgTable(
   },
   (table) => [
     uniqueIndex('contacts_identity').on(table.channelId, table.chatId, table.actorId),
+    check(
+      'contacts_owner_direct',
+      sql`not ${table.isOwner} or (${table.scope} = 'direct' and ${table.status} = 'approved')`,
+    ),
+    index('contacts_person')
+      .on(table.tenantId, table.profileId, table.personId)
+      .where(sql`${table.personId} IS NOT NULL`),
+    index('contacts_avatar_refresh')
+      .on(table.avatarCheckedAt)
+      .where(sql`${table.status} <> 'blocked'`),
     index('contacts_pending').on(table.profileId, table.status),
   ],
 );
@@ -1595,6 +1668,68 @@ export const connectionStatus = pgEnum('connection_status', [
 ]);
 
 /** The desired and observed state of one linked device, plus the lease its worker holds. */
+export const personalWhatsAppNames = pgTable(
+  'personal_whatsapp_names',
+  {
+    tenantId: tenantIdColumn(),
+    channelId: uuid('channel_id')
+      .notNull()
+      .references(() => channels.id, { onDelete: 'cascade' }),
+    chat: text('chat').notNull(),
+    envelope: jsonb('envelope').notNull(),
+    priority: integer('priority').notNull(),
+  },
+  (table) => [
+    uniqueIndex('personal_whatsapp_name_identity').on(table.tenantId, table.channelId, table.chat),
+  ],
+);
+
+export const personalWhatsAppChats = pgTable(
+  'personal_whatsapp_chats',
+  {
+    tenantId: tenantIdColumn(),
+    channelId: uuid('channel_id')
+      .notNull()
+      .references(() => channels.id, { onDelete: 'cascade' }),
+    chat: text('chat').notNull(),
+    // Null means unknown. -1 means unread with an unknown count.
+    unreadCount: integer('unread_count'),
+    archived: boolean('archived'),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    uniqueIndex('personal_whatsapp_chat_identity').on(table.tenantId, table.channelId, table.chat),
+  ],
+);
+
+export const personalWhatsAppMessages = pgTable(
+  'personal_whatsapp_messages',
+  {
+    tenantId: tenantIdColumn(),
+    channelId: uuid('channel_id')
+      .notNull()
+      .references(() => channels.id, { onDelete: 'cascade' }),
+    chat: text('chat').notNull(),
+    messageId: text('message_id').notNull(),
+    envelope: jsonb('envelope').notNull(),
+    receivedAt: timestamp('received_at', { withTimezone: true }).notNull(),
+  },
+  (table) => [
+    uniqueIndex('personal_whatsapp_message_identity').on(
+      table.tenantId,
+      table.channelId,
+      table.chat,
+      table.messageId,
+    ),
+    index('personal_whatsapp_message_history').on(
+      table.tenantId,
+      table.channelId,
+      table.chat,
+      table.receivedAt,
+    ),
+  ],
+);
+
 export const channelConnections = pgTable('channel_connections', {
   tenantId: tenantIdColumn(),
   channelId: uuid('channel_id')
@@ -1760,5 +1895,40 @@ export const fileLinks = pgTable(
   (table) => [
     uniqueIndex('file_links_token_hash').on(table.tokenHash),
     index('file_links_profile_expires').on(table.profileId, table.expiresAt),
+  ],
+);
+
+// Only group messages are shared. Each participating agent keeps its own inference history.
+export const agentGroups = pgTable(
+  'agent_groups',
+  {
+    tenantId: tenantIdColumn(),
+    id: uuid('id').primaryKey().defaultRandom(),
+    name: text('name').notNull(),
+    agentIds: uuid('agent_ids').array().notNull(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index('agent_groups_recent').on(t.tenantId, t.updatedAt.desc())],
+);
+
+export const groupMessages = pgTable(
+  'group_messages',
+  {
+    tenantId: tenantIdColumn(),
+    id: uuid('id').primaryKey().defaultRandom(),
+    groupId: uuid('group_id')
+      .notNull()
+      .references(() => agentGroups.id, { onDelete: 'cascade' }),
+    requestId: uuid('request_id').notNull(),
+    agentId: uuid('agent_id'),
+    seq: bigserial('seq', { mode: 'number' }).notNull(),
+    text: text('text').notNull(),
+    status: text('status').$type<'pending' | 'complete' | 'failed'>().notNull(),
+    createdAt,
+  },
+  (t) => [
+    index('group_messages_history').on(t.tenantId, t.groupId, t.seq.desc()),
+    uniqueIndex('group_message_request').on(t.groupId, t.requestId, t.agentId),
+    uniqueIndex('group_owner_request').on(t.groupId, t.requestId).where(sql`${t.agentId} IS NULL`),
   ],
 );

@@ -12,7 +12,7 @@ import {
   unsupportedAttachments,
 } from '../../lib/chat/attachments';
 import { availableEfforts, type Effort } from '../../lib/chat/effort';
-import { type ConversationMessage, historyRows } from '../../lib/chat/messages';
+import { type ConversationMessage, historyRows, messageBody } from '../../lib/chat/messages';
 import { sourceChoices } from '../../lib/chat/recent-sources';
 import { turnRows } from '../../lib/chat/turnRows';
 import {
@@ -32,6 +32,7 @@ import { rememberSources, useRecentSources } from '../../stores/recentSourcesSto
 import { cancelActiveTurn, useIsTurnActive } from '../../stores/turnActivityStore';
 import { type LiveTurn, updateLiveTurn } from './liveTurn';
 import { createReplyWriter } from './replyWriter';
+import { useConversationControl } from './useConversationControl';
 import { useConversationTurn } from './useConversationTurn';
 
 interface TurnView {
@@ -66,6 +67,15 @@ export function useAgentConversation(
     conversations?.some(({ id, archived }) => id === conversationId && archived) ?? false;
   const status = conversations?.find(({ id }) => id === conversationId)?.status;
   const active = useIsTurnActive(gatewayId, agentId, conversationId);
+  const [newControl, setNewControl] = useState<{ focus: number; id: string }>();
+  const newConversationId = newControl?.focus === composerFocus ? newControl.id : undefined;
+  const control = useConversationControl(
+    gatewayId,
+    agentId,
+    conversationId ?? newConversationId ?? null,
+    active || status === 'running' || Boolean(newConversationId && !conversationId),
+    composerFocus,
+  );
   type Sources = StreamConversationData['body']['sources'];
   const [draftSources, setDraftSources] = useState<{ focus: number; sources: Sources }>();
   const [sentSources, setSentSources] = useState<{ id: string; sources: Sources }>();
@@ -199,8 +209,7 @@ export function useAgentConversation(
         const userMessage: ConversationMessage = {
           id: 'live-prompt',
           role: 'user',
-          text,
-          files: files.map(({ file }) => file.name),
+          ...messageBody(content),
         };
         let current: LiveTurn = {
           messages: [...savedMessages, userMessage],
@@ -230,12 +239,21 @@ export function useAgentConversation(
             modelId: model.modelId,
             conversationId: conversationId ?? undefined,
             ...(conversationId === null && sources ? { sources } : {}),
+            ...(conversationId === null ? { protection: control.protection } : {}),
             reasoningEffort,
             fast: model.fast ? fast : undefined,
             messages: [{ role: 'user', content }],
           },
           (event) => {
-            if (event.type === 'conversation') openedId = event.conversationId;
+            if (event.type === 'conversation' && !openedId) {
+              openedId = event.conversationId;
+              if (conversationId === null) {
+                if (isMounted()) setNewControl({ focus: composerFocus, id: openedId });
+                void client.invalidateQueries({
+                  queryKey: conversationsQuery(gatewayId, agentId).queryKey,
+                });
+              }
+            }
             if (event.type === 'usage' && openedId && event.usage.contextInputTokens != null) {
               client.setQueryData(contextKey(openedId, model.key), event.usage.contextInputTokens);
             }
@@ -294,8 +312,12 @@ export function useAgentConversation(
           ? ''
           : 'Thinking…'
       : '';
+  const working = turn.isPending || active || status === 'running' || Boolean(control.data?.runId);
+  const canSubmitControl = !archived && !control.pending && Boolean(control.data?.runId);
 
   return {
+    control,
+    canSubmitControl,
     sources,
     recentSources,
     chooseSources(value: Sources) {
@@ -327,7 +349,7 @@ export function useAgentConversation(
       !audioNeedsAccount &&
       (conversationId === null || history.data !== undefined) &&
       (!active || live !== null),
-    working: turn.isPending || active || status === 'running',
+    working,
     canStop: transcribing || (live ? live.streaming : active),
     status: archived
       ? 'Restore this conversation to send messages.'
@@ -375,6 +397,13 @@ export function useAgentConversation(
       else cancelActiveTurn(gatewayId, agentId, conversationId);
     },
     submit(text: string) {
+      if (working) {
+        if (!text || !canSubmitControl) return;
+        void control.steer(text).then((accepted) => {
+          if (accepted) setDraft((current) => (current === draft ? '' : current));
+        });
+        return;
+      }
       if (
         !model ||
         archived ||

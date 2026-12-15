@@ -4,6 +4,7 @@ import { type FormEvent, type ReactNode, useState } from 'react';
 import { type SkillAction, workspaceSkillsApi } from '../../api/workspace-skills';
 import { Button } from '../ui/Button';
 import { Card } from '../ui/Card';
+import { EmptyState, NoMatches } from '../ui/EmptyState';
 import { Page } from '../ui/Page';
 import { SearchField } from '../ui/SearchField';
 import { CatalogGrid } from './CatalogGrid';
@@ -173,13 +174,25 @@ export function SkillsPage({
         </section>
       ))}
       {list.isSuccess && groups.length === 0 ? (
-        <p role="status" className="text-sm text-muted">
-          {list.hasNextPage
-            ? 'No matching skills in the results loaded so far.'
-            : needle
-              ? 'No matching skills.'
-              : 'No skills yet.'}
-        </p>
+        needle ? (
+          <NoMatches
+            searchOnly
+            title="No matching skills"
+            description={
+              list.hasNextPage
+                ? 'Load more skills to search beyond the current results.'
+                : undefined
+            }
+            onClear={() => setSearch('')}
+          />
+        ) : (
+          <EmptyState
+            placement="page"
+            icon={BookOpen}
+            title="No skills yet"
+            description="Create a skill to give agents reusable instructions."
+          />
+        )
       ) : null}
       {list.hasNextPage ? (
         <Button

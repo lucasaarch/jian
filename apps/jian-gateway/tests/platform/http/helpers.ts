@@ -10,6 +10,9 @@ import { HealthController } from '../../../src/platform/http/controllers/health-
 import { TenantProvisioningController } from '../../../src/platform/http/controllers/tenant-provisioning-controller.js';
 import { JianHttpServer } from '../../../src/platform/http/jian-http-server.js';
 
+// A cold Windows runner can spend over 30 seconds creating PostgreSQL before the first request.
+export const embeddedDatabaseTimeout = process.platform === 'win32' ? 90_000 : 60_000;
+
 export function trackHttpServer(): (server: JianHttpServer) => void {
   let server: JianHttpServer | undefined;
   afterEach(async () => {

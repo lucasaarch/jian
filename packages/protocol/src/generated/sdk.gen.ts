@@ -2,7 +2,7 @@
 
 import type { Client, ClientMeta, Options as Options2, RequestResult, ServerSentEventsResult, TDataShape } from './client';
 import { client } from './client.gen';
-import type { ActivateProviderData, ActivateProviderErrors, ActivateProviderResponses, AnswerBrowserRequestData, AnswerBrowserRequestErrors, AnswerBrowserRequestResponses, ApplyLocalImportData, ApplyLocalImportErrors, ApplyLocalImportResponses, CheckGatewayHealthData, CheckGatewayHealthErrors, CheckGatewayHealthResponses, CompleteAgentChatData, CompleteAgentChatErrors, CompleteAgentChatResponses, CompleteChatData, CompleteChatErrors, CompleteChatResponses, ConnectLocalMcpServerData, ConnectLocalMcpServerErrors, ConnectLocalMcpServerResponses, ConnectLocalOfficialPluginData, ConnectLocalOfficialPluginErrors, ConnectLocalOfficialPluginResponses, ConnectProviderData, ConnectProviderErrors, ConnectProviderResponses, ConnectWebSearchData, ConnectWebSearchErrors, ConnectWebSearchResponses, CreateAgentData, CreateAgentErrors, CreateAgentResponses, DeleteAgentData, DeleteAgentErrors, DeleteAgentMemoryData, DeleteAgentMemoryErrors, DeleteAgentMemoryResponses, DeleteAgentResponses, DeleteConversationData, DeleteConversationErrors, DeleteConversationResponses, DisconnectLocalMcpServerData, DisconnectLocalMcpServerErrors, DisconnectLocalMcpServerResponses, DisconnectWebSearchData, DisconnectWebSearchErrors, DisconnectWebSearchResponses, EndLiveVoiceData, EndLiveVoiceErrors, EndLiveVoiceResponses, FollowGatewayEventsData, FollowGatewayEventsErrors, FollowGatewayEventsResponse, FollowGatewayEventsResponses, GetAgentData, GetAgentDefaultsData, GetAgentDefaultsErrors, GetAgentDefaultsResponses, GetAgentErrors, GetAgentMemoryData, GetAgentMemoryErrors, GetAgentMemoryResponses, GetAgentResponses, GetCodexLoginData, GetCodexLoginErrors, GetCodexLoginResponses, GetConversationData, GetConversationErrors, GetConversationResponses, GetGatewayCatalogData, GetGatewayCatalogErrors, GetGatewayCatalogResponses, GetGatewayDefaultsData, GetGatewayDefaultsErrors, GetGatewayDefaultsResponses, GetGeneratedAudioData, GetGeneratedAudioErrors, GetGeneratedAudioResponses, GetGeneratedImageData, GetGeneratedImageErrors, GetGeneratedImageResponses, GetLlmUsageData, GetLlmUsageErrors, GetLlmUsageResponses, GetWebSearchData, GetWebSearchErrors, GetWebSearchResponses, LinkAgentMemoriesData, LinkAgentMemoriesErrors, LinkAgentMemoriesResponses, ListAgentMemoriesData, ListAgentMemoriesErrors, ListAgentMemoriesResponses, ListAgentsData, ListAgentsErrors, ListAgentSkillsData, ListAgentSkillsErrors, ListAgentSkillsResponses, ListAgentsResponses, ListConversationsData, ListConversationsErrors, ListConversationsResponses, ListImageModelsData, ListImageModelsErrors, ListImageModelsResponses, ListLiveVoiceOptionsData, ListLiveVoiceOptionsErrors, ListLiveVoiceOptionsResponses, ListLlmModelsData, ListLlmModelsErrors, ListLlmModelsResponses, ListLocalMcpServersData, ListLocalMcpServersErrors, ListLocalMcpServersResponses, ListLocalOfficialPluginsData, ListLocalOfficialPluginsErrors, ListLocalOfficialPluginsResponses, ListLocalOfficialPluginToolsData, ListLocalOfficialPluginToolsErrors, ListLocalOfficialPluginToolsResponses, ListProjectRepositoriesData, ListProjectRepositoriesErrors, ListProjectRepositoriesResponses, ListProvidersData, ListProvidersErrors, ListProvidersResponses, ListSpeechVoicesData, ListSpeechVoicesErrors, ListSpeechVoicesResponses, ManageWorkspaceSkillData, ManageWorkspaceSkillErrors, ManageWorkspaceSkillResponses, MarketplaceCatalogData, MarketplaceCatalogErrors, MarketplaceCatalogResponses, MarketplaceInstallData, MarketplaceInstallErrors, MarketplaceInstallResponses, MarketplacePreviewData, MarketplacePreviewErrors, MarketplacePreviewResponses, PreviewLocalImportData, PreviewLocalImportErrors, PreviewLocalImportResponses, ReconnectProviderData, ReconnectProviderErrors, ReconnectProviderResponses, RevokeProviderData, RevokeProviderErrors, RevokeProviderResponses, SaveAgentDefaultsData, SaveAgentDefaultsErrors, SaveAgentDefaultsResponses, SaveAgentMemoryData, SaveAgentMemoryErrors, SaveAgentMemoryResponses, SendLiveVoiceAudioData, SendLiveVoiceAudioErrors, SendLiveVoiceAudioResponses, SendLiveVoiceMessageData, SendLiveVoiceMessageErrors, SendLiveVoiceMessageResponses, SetAgentSkillData, SetAgentSkillErrors, SetAgentSkillResponses, StartCodexLoginData, StartCodexLoginErrors, StartCodexLoginResponses, StartLiveVoiceData, StartLiveVoiceErrors, StartLiveVoiceResponse, StartLiveVoiceResponses, StreamAgentChatData, StreamAgentChatErrors, StreamAgentChatResponse, StreamAgentChatResponses, StreamConversationData, StreamConversationErrors, StreamConversationResponse, StreamConversationResponses, SuggestConversationTitleData, SuggestConversationTitleErrors, SuggestConversationTitleResponses, TranscribeAudioData, TranscribeAudioErrors, TranscribeAudioResponses, UnlinkAgentMemoriesData, UnlinkAgentMemoriesErrors, UnlinkAgentMemoriesResponses, UpdateAgentData, UpdateAgentErrors, UpdateAgentResponses, UpdateConversationData, UpdateConversationErrors, UpdateConversationResponses, UpdateGatewayDefaultsData, UpdateGatewayDefaultsErrors, UpdateGatewayDefaultsResponses, UpdateProviderData, UpdateProviderErrors, UpdateProviderResponses } from './types.gen';
+import type { ActivateProviderData, ActivateProviderErrors, ActivateProviderResponses, AnswerBrowserRequestData, AnswerBrowserRequestErrors, AnswerBrowserRequestResponses, AnswerChannelBrowserData, AnswerChannelBrowserErrors, AnswerChannelBrowserResponses, ApplyLocalImportData, ApplyLocalImportErrors, ApplyLocalImportResponses, CheckGatewayHealthData, CheckGatewayHealthErrors, CheckGatewayHealthResponses, ClaimChannelBrowserData, ClaimChannelBrowserErrors, ClaimChannelBrowserResponses, CompleteAgentChatData, CompleteAgentChatErrors, CompleteAgentChatResponses, CompleteChatData, CompleteChatErrors, CompleteChatResponses, CompleteJianCloudPluginFlowData, CompleteJianCloudPluginFlowErrors, CompleteJianCloudPluginFlowResponses, ConnectChannelData, ConnectChannelErrors, ConnectChannelResponses, ConnectLocalMcpServerData, ConnectLocalMcpServerErrors, ConnectLocalMcpServerResponses, ConnectLocalOfficialPluginData, ConnectLocalOfficialPluginErrors, ConnectLocalOfficialPluginResponses, ConnectPersonalWhatsAppData, ConnectPersonalWhatsAppErrors, ConnectPersonalWhatsAppResponses, ConnectProviderData, ConnectProviderErrors, ConnectProviderResponses, ConnectWebSearchData, ConnectWebSearchErrors, ConnectWebSearchResponses, CreateAgentData, CreateAgentErrors, CreateAgentResponses, CreateGroupData, CreateGroupErrors, CreateGroupResponses, CreateScheduleData, CreateScheduleErrors, CreateScheduleResponses, DeleteAgentData, DeleteAgentErrors, DeleteAgentMemoryData, DeleteAgentMemoryErrors, DeleteAgentMemoryResponses, DeleteAgentResponses, DeleteConversationData, DeleteConversationErrors, DeleteConversationResponses, DeleteGroupData, DeleteGroupErrors, DeleteGroupResponses, DeleteScheduleData, DeleteScheduleErrors, DeleteScheduleResponses, DisconnectChannelData, DisconnectChannelErrors, DisconnectChannelResponses, DisconnectJianCloudPluginData, DisconnectJianCloudPluginErrors, DisconnectJianCloudPluginResponses, DisconnectLocalMcpServerData, DisconnectLocalMcpServerErrors, DisconnectLocalMcpServerResponses, DisconnectPersonalWhatsAppData, DisconnectPersonalWhatsAppErrors, DisconnectPersonalWhatsAppResponses, DisconnectWebSearchData, DisconnectWebSearchErrors, DisconnectWebSearchResponses, DownloadConversationFileData, DownloadConversationFileErrors, DownloadConversationFileResponses, EndLiveVoiceData, EndLiveVoiceErrors, EndLiveVoiceResponses, FollowGatewayEventsData, FollowGatewayEventsErrors, FollowGatewayEventsResponse, FollowGatewayEventsResponses, GetAgentData, GetAgentDefaultsData, GetAgentDefaultsErrors, GetAgentDefaultsResponses, GetAgentErrors, GetAgentMemoryData, GetAgentMemoryErrors, GetAgentMemoryResponses, GetAgentResponses, GetChannelConnectionData, GetChannelConnectionErrors, GetChannelConnectionResponses, GetCodexLoginData, GetCodexLoginErrors, GetCodexLoginResponses, GetContactAvatarData, GetContactAvatarErrors, GetContactAvatarResponses, GetConversationData, GetConversationErrors, GetConversationResponses, GetGatewayCatalogData, GetGatewayCatalogErrors, GetGatewayCatalogResponses, GetGatewayDefaultsData, GetGatewayDefaultsErrors, GetGatewayDefaultsResponses, GetGeneratedAudioData, GetGeneratedAudioErrors, GetGeneratedAudioResponses, GetGeneratedImageData, GetGeneratedImageErrors, GetGeneratedImageResponses, GetGroupData, GetGroupErrors, GetGroupResponses, GetHooksApiByChannelIdData, GetHooksApiByChannelIdErrors, GetHooksApiByChannelIdResponses, GetJianCloudAccountData, GetJianCloudAccountErrors, GetJianCloudAccountResponses, GetJianCloudPluginFlowData, GetJianCloudPluginFlowErrors, GetJianCloudPluginFlowResponses, GetLlmUsageData, GetLlmUsageErrors, GetLlmUsageResponses, GetOpenaiV1ModelsData, GetOpenaiV1ModelsResponses, GetPersonalWhatsAppData, GetPersonalWhatsAppErrors, GetPersonalWhatsAppResponses, GetScheduleData, GetScheduleErrors, GetScheduleResponses, GetWebSearchData, GetWebSearchErrors, GetWebSearchResponses, LinkAgentMemoriesData, LinkAgentMemoriesErrors, LinkAgentMemoriesResponses, ListAgentMemoriesData, ListAgentMemoriesErrors, ListAgentMemoriesResponses, ListAgentsData, ListAgentsErrors, ListAgentSkillsData, ListAgentSkillsErrors, ListAgentSkillsResponses, ListAgentsResponses, ListChannelsData, ListChannelsErrors, ListChannelsResponses, ListContactsData, ListContactsErrors, ListContactsResponses, ListConversationsData, ListConversationsErrors, ListConversationsResponses, ListGroupsData, ListGroupsErrors, ListGroupsResponses, ListImageModelsData, ListImageModelsErrors, ListImageModelsResponses, ListJianCloudGitHubRepositoriesData, ListJianCloudGitHubRepositoriesErrors, ListJianCloudGitHubRepositoriesResponses, ListJianCloudNotionPagesData, ListJianCloudNotionPagesErrors, ListJianCloudNotionPagesResponses, ListJianCloudPluginConnectionsData, ListJianCloudPluginConnectionsErrors, ListJianCloudPluginConnectionsResponses, ListLiveVoiceOptionsData, ListLiveVoiceOptionsErrors, ListLiveVoiceOptionsResponses, ListLlmModelsData, ListLlmModelsErrors, ListLlmModelsResponses, ListLocalMcpServersData, ListLocalMcpServersErrors, ListLocalMcpServersResponses, ListLocalOfficialPluginsData, ListLocalOfficialPluginsErrors, ListLocalOfficialPluginsResponses, ListLocalOfficialPluginToolsData, ListLocalOfficialPluginToolsErrors, ListLocalOfficialPluginToolsResponses, ListProjectRepositoriesData, ListProjectRepositoriesErrors, ListProjectRepositoriesResponses, ListProvidersData, ListProvidersErrors, ListProvidersResponses, ListSchedulesData, ListSchedulesErrors, ListSchedulesResponses, ListSpeechVoicesData, ListSpeechVoicesErrors, ListSpeechVoicesResponses, ManageWorkspaceSkillData, ManageWorkspaceSkillErrors, ManageWorkspaceSkillResponses, MarketplaceCatalogData, MarketplaceCatalogErrors, MarketplaceCatalogResponses, MarketplaceInstallData, MarketplaceInstallErrors, MarketplaceInstallResponses, MarketplacePreviewData, MarketplacePreviewErrors, MarketplacePreviewResponses, PostHooksApiByChannelIdData, PostHooksApiByChannelIdErrors, PostHooksApiByChannelIdResponses, PostHooksEmailByChannelIdData, PostHooksEmailByChannelIdErrors, PostHooksEmailByChannelIdResponses, PostHooksTelegramByChannelIdData, PostHooksTelegramByChannelIdErrors, PostHooksTelegramByChannelIdResponses, PostOpenaiV1ChatCompletionsData, PostOpenaiV1ChatCompletionsResponses, PreviewLocalImportData, PreviewLocalImportErrors, PreviewLocalImportResponses, ReadConversationControlData, ReadConversationControlErrors, ReadConversationControlResponses, ReadScheduleHistoryData, ReadScheduleHistoryErrors, ReadScheduleHistoryResponses, ReconnectProviderData, ReconnectProviderErrors, ReconnectProviderResponses, RestartChannelConnectionData, RestartChannelConnectionErrors, RestartChannelConnectionResponses, RevokeProviderData, RevokeProviderErrors, RevokeProviderResponses, RunScheduleNowData, RunScheduleNowErrors, RunScheduleNowResponses, SaveAgentDefaultsData, SaveAgentDefaultsErrors, SaveAgentDefaultsResponses, SaveAgentMemoryData, SaveAgentMemoryErrors, SaveAgentMemoryResponses, SendGroupMessageData, SendGroupMessageErrors, SendGroupMessageResponses, SendLiveVoiceAudioData, SendLiveVoiceAudioErrors, SendLiveVoiceAudioResponses, SendLiveVoiceMessageData, SendLiveVoiceMessageErrors, SendLiveVoiceMessageResponses, SetAgentSkillData, SetAgentSkillErrors, SetAgentSkillResponses, StartCodexLoginData, StartCodexLoginErrors, StartCodexLoginResponses, StartJianCloudAccountLinkData, StartJianCloudAccountLinkErrors, StartJianCloudAccountLinkResponses, StartJianCloudPluginFlowData, StartJianCloudPluginFlowErrors, StartJianCloudPluginFlowResponses, StartLiveVoiceData, StartLiveVoiceErrors, StartLiveVoiceResponse, StartLiveVoiceResponses, StopChannelConnectionData, StopChannelConnectionErrors, StopChannelConnectionResponses, StreamAgentChatData, StreamAgentChatErrors, StreamAgentChatResponse, StreamAgentChatResponses, StreamConversationData, StreamConversationErrors, StreamConversationResponse, StreamConversationResponses, SuggestConversationTitleData, SuggestConversationTitleErrors, SuggestConversationTitleResponses, TranscribeAudioData, TranscribeAudioErrors, TranscribeAudioResponses, UnlinkAgentMemoriesData, UnlinkAgentMemoriesErrors, UnlinkAgentMemoriesResponses, UnlinkJianCloudAccountData, UnlinkJianCloudAccountErrors, UnlinkJianCloudAccountResponses, UpdateAgentData, UpdateAgentErrors, UpdateAgentResponses, UpdateChannelData, UpdateChannelErrors, UpdateChannelResponses, UpdateContactData, UpdateContactErrors, UpdateContactResponses, UpdateConversationControlData, UpdateConversationControlErrors, UpdateConversationControlResponses, UpdateConversationData, UpdateConversationErrors, UpdateConversationResponses, UpdateGatewayDefaultsData, UpdateGatewayDefaultsErrors, UpdateGatewayDefaultsResponses, UpdateGroupData, UpdateGroupErrors, UpdateGroupResponses, UpdateProviderData, UpdateProviderErrors, UpdateProviderResponses, UpdateScheduleData, UpdateScheduleErrors, UpdateScheduleResponses } from './types.gen';
 
 export type Options<TData extends TDataShape = TDataShape, ThrowOnError extends boolean = boolean, TResponse = unknown> = Options2<TData, ThrowOnError, TResponse> & {
     /**
@@ -22,6 +22,277 @@ export type Options<TData extends TDataShape = TDataShape, ThrowOnError extends 
  * Check gateway health
  */
 export const checkGatewayHealth = <ThrowOnError extends boolean = false>(options?: Options<CheckGatewayHealthData, ThrowOnError>): RequestResult<CheckGatewayHealthResponses, CheckGatewayHealthErrors, ThrowOnError> => (options?.client ?? client).get<CheckGatewayHealthResponses, CheckGatewayHealthErrors, ThrowOnError>({ url: '/health', ...options });
+
+/**
+ * Read conversation control
+ */
+export const readConversationControl = <ThrowOnError extends boolean = false>(options: Options<ReadConversationControlData, ThrowOnError>): RequestResult<ReadConversationControlResponses, ReadConversationControlErrors, ThrowOnError> => (options.client ?? client).get<ReadConversationControlResponses, ReadConversationControlErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/v1/agents/{agentId}/conversations/{conversationId}/control',
+    ...options
+});
+
+/**
+ * Update conversation control
+ */
+export const updateConversationControl = <ThrowOnError extends boolean = false>(options: Options<UpdateConversationControlData, ThrowOnError>): RequestResult<UpdateConversationControlResponses, UpdateConversationControlErrors, ThrowOnError> => (options.client ?? client).post<UpdateConversationControlResponses, UpdateConversationControlErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/v1/agents/{agentId}/conversations/{conversationId}/control',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
+
+/**
+ * List agent groups
+ */
+export const listGroups = <ThrowOnError extends boolean = false>(options?: Options<ListGroupsData, ThrowOnError>): RequestResult<ListGroupsResponses, ListGroupsErrors, ThrowOnError> => (options?.client ?? client).get<ListGroupsResponses, ListGroupsErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/v1/groups',
+    ...options
+});
+
+/**
+ * Create an agent group
+ */
+export const createGroup = <ThrowOnError extends boolean = false>(options: Options<CreateGroupData, ThrowOnError>): RequestResult<CreateGroupResponses, CreateGroupErrors, ThrowOnError> => (options.client ?? client).post<CreateGroupResponses, CreateGroupErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/v1/groups',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
+
+/**
+ * Remove an agent group and its messages
+ */
+export const deleteGroup = <ThrowOnError extends boolean = false>(options: Options<DeleteGroupData, ThrowOnError>): RequestResult<DeleteGroupResponses, DeleteGroupErrors, ThrowOnError> => (options.client ?? client).delete<DeleteGroupResponses, DeleteGroupErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/v1/groups/{groupId}',
+    ...options
+});
+
+/**
+ * Read the latest 500 group messages
+ */
+export const getGroup = <ThrowOnError extends boolean = false>(options: Options<GetGroupData, ThrowOnError>): RequestResult<GetGroupResponses, GetGroupErrors, ThrowOnError> => (options.client ?? client).get<GetGroupResponses, GetGroupErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/v1/groups/{groupId}',
+    ...options
+});
+
+/**
+ * Rename a group or change its members
+ */
+export const updateGroup = <ThrowOnError extends boolean = false>(options: Options<UpdateGroupData, ThrowOnError>): RequestResult<UpdateGroupResponses, UpdateGroupErrors, ThrowOnError> => (options.client ?? client).patch<UpdateGroupResponses, UpdateGroupErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/v1/groups/{groupId}',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
+
+/**
+ * Send a message to group members
+ */
+export const sendGroupMessage = <ThrowOnError extends boolean = false>(options: Options<SendGroupMessageData, ThrowOnError>): RequestResult<SendGroupMessageResponses, SendGroupMessageErrors, ThrowOnError> => (options.client ?? client).post<SendGroupMessageResponses, SendGroupMessageErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/v1/groups/{groupId}/messages',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
+
+export const disconnectPersonalWhatsApp = <ThrowOnError extends boolean = false>(options: Options<DisconnectPersonalWhatsAppData, ThrowOnError>): RequestResult<DisconnectPersonalWhatsAppResponses, DisconnectPersonalWhatsAppErrors, ThrowOnError> => (options.client ?? client).delete<DisconnectPersonalWhatsAppResponses, DisconnectPersonalWhatsAppErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/v1/agents/{agentId}/plugins/personal-whatsapp',
+    ...options
+});
+
+export const getPersonalWhatsApp = <ThrowOnError extends boolean = false>(options: Options<GetPersonalWhatsAppData, ThrowOnError>): RequestResult<GetPersonalWhatsAppResponses, GetPersonalWhatsAppErrors, ThrowOnError> => (options.client ?? client).get<GetPersonalWhatsAppResponses, GetPersonalWhatsAppErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/v1/agents/{agentId}/plugins/personal-whatsapp',
+    ...options
+});
+
+export const connectPersonalWhatsApp = <ThrowOnError extends boolean = false>(options: Options<ConnectPersonalWhatsAppData, ThrowOnError>): RequestResult<ConnectPersonalWhatsAppResponses, ConnectPersonalWhatsAppErrors, ThrowOnError> => (options.client ?? client).post<ConnectPersonalWhatsAppResponses, ConnectPersonalWhatsAppErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/v1/agents/{agentId}/plugins/personal-whatsapp',
+    ...options
+});
+
+export const claimChannelBrowser = <ThrowOnError extends boolean = false>(options: Options<ClaimChannelBrowserData, ThrowOnError>): RequestResult<ClaimChannelBrowserResponses, ClaimChannelBrowserErrors, ThrowOnError> => (options.client ?? client).post<ClaimChannelBrowserResponses, ClaimChannelBrowserErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/v1/agents/{agentId}/conversations/{conversationId}/channel-browser',
+    ...options
+});
+
+export const answerChannelBrowser = <ThrowOnError extends boolean = false>(options: Options<AnswerChannelBrowserData, ThrowOnError>): RequestResult<AnswerChannelBrowserResponses, AnswerChannelBrowserErrors, ThrowOnError> => (options.client ?? client).post<AnswerChannelBrowserResponses, AnswerChannelBrowserErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/v1/agents/{agentId}/conversations/{conversationId}/channel-browser/results',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
+
+export const listChannels = <ThrowOnError extends boolean = false>(options: Options<ListChannelsData, ThrowOnError>): RequestResult<ListChannelsResponses, ListChannelsErrors, ThrowOnError> => (options.client ?? client).get<ListChannelsResponses, ListChannelsErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/v1/agents/{agentId}/channels',
+    ...options
+});
+
+export const connectChannel = <ThrowOnError extends boolean = false>(options: Options<ConnectChannelData, ThrowOnError>): RequestResult<ConnectChannelResponses, ConnectChannelErrors, ThrowOnError> => (options.client ?? client).post<ConnectChannelResponses, ConnectChannelErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/v1/agents/{agentId}/channels',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
+
+export const disconnectChannel = <ThrowOnError extends boolean = false>(options: Options<DisconnectChannelData, ThrowOnError>): RequestResult<DisconnectChannelResponses, DisconnectChannelErrors, ThrowOnError> => (options.client ?? client).delete<DisconnectChannelResponses, DisconnectChannelErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/v1/agents/{agentId}/channels/{channelId}',
+    ...options
+});
+
+export const updateChannel = <ThrowOnError extends boolean = false>(options: Options<UpdateChannelData, ThrowOnError>): RequestResult<UpdateChannelResponses, UpdateChannelErrors, ThrowOnError> => (options.client ?? client).patch<UpdateChannelResponses, UpdateChannelErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/v1/agents/{agentId}/channels/{channelId}',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
+
+export const stopChannelConnection = <ThrowOnError extends boolean = false>(options: Options<StopChannelConnectionData, ThrowOnError>): RequestResult<StopChannelConnectionResponses, StopChannelConnectionErrors, ThrowOnError> => (options.client ?? client).delete<StopChannelConnectionResponses, StopChannelConnectionErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/v1/agents/{agentId}/channels/{channelId}/connection',
+    ...options
+});
+
+export const getChannelConnection = <ThrowOnError extends boolean = false>(options: Options<GetChannelConnectionData, ThrowOnError>): RequestResult<GetChannelConnectionResponses, GetChannelConnectionErrors, ThrowOnError> => (options.client ?? client).get<GetChannelConnectionResponses, GetChannelConnectionErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/v1/agents/{agentId}/channels/{channelId}/connection',
+    ...options
+});
+
+export const restartChannelConnection = <ThrowOnError extends boolean = false>(options: Options<RestartChannelConnectionData, ThrowOnError>): RequestResult<RestartChannelConnectionResponses, RestartChannelConnectionErrors, ThrowOnError> => (options.client ?? client).post<RestartChannelConnectionResponses, RestartChannelConnectionErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/v1/agents/{agentId}/channels/{channelId}/connection',
+    ...options
+});
+
+export const listContacts = <ThrowOnError extends boolean = false>(options: Options<ListContactsData, ThrowOnError>): RequestResult<ListContactsResponses, ListContactsErrors, ThrowOnError> => (options.client ?? client).get<ListContactsResponses, ListContactsErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/v1/agents/{agentId}/contacts',
+    ...options
+});
+
+export const getContactAvatar = <ThrowOnError extends boolean = false>(options: Options<GetContactAvatarData, ThrowOnError>): RequestResult<GetContactAvatarResponses, GetContactAvatarErrors, ThrowOnError> => (options.client ?? client).get<GetContactAvatarResponses, GetContactAvatarErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/v1/agents/{agentId}/contacts/{contactId}/avatar',
+    ...options
+});
+
+export const updateContact = <ThrowOnError extends boolean = false>(options: Options<UpdateContactData, ThrowOnError>): RequestResult<UpdateContactResponses, UpdateContactErrors, ThrowOnError> => (options.client ?? client).patch<UpdateContactResponses, UpdateContactErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/v1/agents/{agentId}/contacts/{contactId}',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
+
+export const getHooksApiByChannelId = <ThrowOnError extends boolean = false>(options: Options<GetHooksApiByChannelIdData, ThrowOnError>): RequestResult<GetHooksApiByChannelIdResponses, GetHooksApiByChannelIdErrors, ThrowOnError> => (options.client ?? client).get<GetHooksApiByChannelIdResponses, GetHooksApiByChannelIdErrors, ThrowOnError>({ url: '/hooks/api/{channelId}', ...options });
+
+export const postHooksApiByChannelId = <ThrowOnError extends boolean = false>(options: Options<PostHooksApiByChannelIdData, ThrowOnError>): RequestResult<PostHooksApiByChannelIdResponses, PostHooksApiByChannelIdErrors, ThrowOnError> => (options.client ?? client).post<PostHooksApiByChannelIdResponses, PostHooksApiByChannelIdErrors, ThrowOnError>({ url: '/hooks/api/{channelId}', ...options });
+
+export const postHooksTelegramByChannelId = <ThrowOnError extends boolean = false>(options: Options<PostHooksTelegramByChannelIdData, ThrowOnError>): RequestResult<PostHooksTelegramByChannelIdResponses, PostHooksTelegramByChannelIdErrors, ThrowOnError> => (options.client ?? client).post<PostHooksTelegramByChannelIdResponses, PostHooksTelegramByChannelIdErrors, ThrowOnError>({ url: '/hooks/telegram/{channelId}', ...options });
+
+/**
+ * List schedules for an agent
+ */
+export const listSchedules = <ThrowOnError extends boolean = false>(options: Options<ListSchedulesData, ThrowOnError>): RequestResult<ListSchedulesResponses, ListSchedulesErrors, ThrowOnError> => (options.client ?? client).get<ListSchedulesResponses, ListSchedulesErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/v1/agents/{agentId}/schedules',
+    ...options
+});
+
+/**
+ * Create a schedule
+ */
+export const createSchedule = <ThrowOnError extends boolean = false>(options: Options<CreateScheduleData, ThrowOnError>): RequestResult<CreateScheduleResponses, CreateScheduleErrors, ThrowOnError> => (options.client ?? client).post<CreateScheduleResponses, CreateScheduleErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/v1/agents/{agentId}/schedules',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
+
+/**
+ * Delete a schedule
+ */
+export const deleteSchedule = <ThrowOnError extends boolean = false>(options: Options<DeleteScheduleData, ThrowOnError>): RequestResult<DeleteScheduleResponses, DeleteScheduleErrors, ThrowOnError> => (options.client ?? client).delete<DeleteScheduleResponses, DeleteScheduleErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/v1/agents/{agentId}/schedules/{scheduleId}',
+    ...options
+});
+
+/**
+ * Read a schedule
+ */
+export const getSchedule = <ThrowOnError extends boolean = false>(options: Options<GetScheduleData, ThrowOnError>): RequestResult<GetScheduleResponses, GetScheduleErrors, ThrowOnError> => (options.client ?? client).get<GetScheduleResponses, GetScheduleErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/v1/agents/{agentId}/schedules/{scheduleId}',
+    ...options
+});
+
+/**
+ * Update a schedule
+ */
+export const updateSchedule = <ThrowOnError extends boolean = false>(options: Options<UpdateScheduleData, ThrowOnError>): RequestResult<UpdateScheduleResponses, UpdateScheduleErrors, ThrowOnError> => (options.client ?? client).patch<UpdateScheduleResponses, UpdateScheduleErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/v1/agents/{agentId}/schedules/{scheduleId}',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
+
+/**
+ * Read schedule history
+ */
+export const readScheduleHistory = <ThrowOnError extends boolean = false>(options: Options<ReadScheduleHistoryData, ThrowOnError>): RequestResult<ReadScheduleHistoryResponses, ReadScheduleHistoryErrors, ThrowOnError> => (options.client ?? client).get<ReadScheduleHistoryResponses, ReadScheduleHistoryErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/v1/agents/{agentId}/schedules/{scheduleId}/history',
+    ...options
+});
+
+/**
+ * Queue a schedule to run now
+ */
+export const runScheduleNow = <ThrowOnError extends boolean = false>(options: Options<RunScheduleNowData, ThrowOnError>): RequestResult<RunScheduleNowResponses, RunScheduleNowErrors, ThrowOnError> => (options.client ?? client).post<RunScheduleNowResponses, RunScheduleNowErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/v1/agents/{agentId}/schedules/{scheduleId}/run',
+    ...options
+});
 
 /**
  * List agents
@@ -375,6 +646,100 @@ export const completeChat = <ThrowOnError extends boolean = false>(options: Opti
 });
 
 /**
+ * Revoke this gateway’s link to the Jian Cloud account
+ */
+export const unlinkJianCloudAccount = <ThrowOnError extends boolean = false>(options?: Options<UnlinkJianCloudAccountData, ThrowOnError>): RequestResult<UnlinkJianCloudAccountResponses, UnlinkJianCloudAccountErrors, ThrowOnError> => (options?.client ?? client).delete<UnlinkJianCloudAccountResponses, UnlinkJianCloudAccountErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/v1/cloud/account',
+    ...options
+});
+
+/**
+ * Read the account linked to this gateway
+ */
+export const getJianCloudAccount = <ThrowOnError extends boolean = false>(options?: Options<GetJianCloudAccountData, ThrowOnError>): RequestResult<GetJianCloudAccountResponses, GetJianCloudAccountErrors, ThrowOnError> => (options?.client ?? client).get<GetJianCloudAccountResponses, GetJianCloudAccountErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/v1/cloud/account',
+    ...options
+});
+
+/**
+ * Start signing in to Jian Cloud with GitHub
+ */
+export const startJianCloudAccountLink = <ThrowOnError extends boolean = false>(options?: Options<StartJianCloudAccountLinkData, ThrowOnError>): RequestResult<StartJianCloudAccountLinkResponses, StartJianCloudAccountLinkErrors, ThrowOnError> => (options?.client ?? client).post<StartJianCloudAccountLinkResponses, StartJianCloudAccountLinkErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/v1/cloud/account',
+    ...options
+});
+
+/**
+ * Start a Jian Cloud OAuth connection
+ */
+export const startJianCloudPluginFlow = <ThrowOnError extends boolean = false>(options: Options<StartJianCloudPluginFlowData, ThrowOnError>): RequestResult<StartJianCloudPluginFlowResponses, StartJianCloudPluginFlowErrors, ThrowOnError> => (options.client ?? client).post<StartJianCloudPluginFlowResponses, StartJianCloudPluginFlowErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/v1/cloud/plugins/{plugin}/flows',
+    ...options
+});
+
+/**
+ * Read a Jian Cloud OAuth flow
+ */
+export const getJianCloudPluginFlow = <ThrowOnError extends boolean = false>(options: Options<GetJianCloudPluginFlowData, ThrowOnError>): RequestResult<GetJianCloudPluginFlowResponses, GetJianCloudPluginFlowErrors, ThrowOnError> => (options.client ?? client).get<GetJianCloudPluginFlowResponses, GetJianCloudPluginFlowErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/v1/cloud/plugins/{plugin}/flows/{id}',
+    ...options
+});
+
+/**
+ * Confirm a Jian Cloud OAuth connection
+ */
+export const completeJianCloudPluginFlow = <ThrowOnError extends boolean = false>(options: Options<CompleteJianCloudPluginFlowData, ThrowOnError>): RequestResult<CompleteJianCloudPluginFlowResponses, CompleteJianCloudPluginFlowErrors, ThrowOnError> => (options.client ?? client).post<CompleteJianCloudPluginFlowResponses, CompleteJianCloudPluginFlowErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/v1/cloud/plugins/{plugin}/flows/{id}/complete',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
+
+/**
+ * List the tenant’s linked accounts
+ */
+export const listJianCloudPluginConnections = <ThrowOnError extends boolean = false>(options: Options<ListJianCloudPluginConnectionsData, ThrowOnError>): RequestResult<ListJianCloudPluginConnectionsResponses, ListJianCloudPluginConnectionsErrors, ThrowOnError> => (options.client ?? client).get<ListJianCloudPluginConnectionsResponses, ListJianCloudPluginConnectionsErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/v1/cloud/plugins/{plugin}/connections',
+    ...options
+});
+
+/**
+ * Unlink a Jian Cloud account from this tenant
+ */
+export const disconnectJianCloudPlugin = <ThrowOnError extends boolean = false>(options: Options<DisconnectJianCloudPluginData, ThrowOnError>): RequestResult<DisconnectJianCloudPluginResponses, DisconnectJianCloudPluginErrors, ThrowOnError> => (options.client ?? client).delete<DisconnectJianCloudPluginResponses, DisconnectJianCloudPluginErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/v1/cloud/plugins/{plugin}/connections/{id}',
+    ...options
+});
+
+/**
+ * List repositories for a linked GitHub installation
+ */
+export const listJianCloudGitHubRepositories = <ThrowOnError extends boolean = false>(options: Options<ListJianCloudGitHubRepositoriesData, ThrowOnError>): RequestResult<ListJianCloudGitHubRepositoriesResponses, ListJianCloudGitHubRepositoriesErrors, ThrowOnError> => (options.client ?? client).get<ListJianCloudGitHubRepositoriesResponses, ListJianCloudGitHubRepositoriesErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/v1/cloud/plugins/github/connections/{id}/repositories',
+    ...options
+});
+
+/**
+ * Search pages shared with a linked Notion integration
+ */
+export const listJianCloudNotionPages = <ThrowOnError extends boolean = false>(options: Options<ListJianCloudNotionPagesData, ThrowOnError>): RequestResult<ListJianCloudNotionPagesResponses, ListJianCloudNotionPagesErrors, ThrowOnError> => (options.client ?? client).get<ListJianCloudNotionPagesResponses, ListJianCloudNotionPagesErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/v1/cloud/plugins/notion/connections/{id}/pages',
+    ...options
+});
+
+/**
  * List repositories accessible to the configured GitHub plugin
  */
 export const listProjectRepositories = <ThrowOnError extends boolean = false>(options?: Options<ListProjectRepositoriesData, ThrowOnError>): RequestResult<ListProjectRepositoriesResponses, ListProjectRepositoriesErrors, ThrowOnError> => (options?.client ?? client).get<ListProjectRepositoriesResponses, ListProjectRepositoriesErrors, ThrowOnError>({
@@ -526,6 +891,15 @@ export const listImageModels = <ThrowOnError extends boolean = false>(options: O
 export const getGeneratedImage = <ThrowOnError extends boolean = false>(options: Options<GetGeneratedImageData, ThrowOnError>): RequestResult<GetGeneratedImageResponses, GetGeneratedImageErrors, ThrowOnError> => (options.client ?? client).get<GetGeneratedImageResponses, GetGeneratedImageErrors, ThrowOnError>({
     security: [{ scheme: 'bearer', type: 'http' }],
     url: '/v1/media/images/{id}',
+    ...options
+});
+
+/**
+ * Download an attachment from this conversation
+ */
+export const downloadConversationFile = <ThrowOnError extends boolean = false>(options: Options<DownloadConversationFileData, ThrowOnError>): RequestResult<DownloadConversationFileResponses, DownloadConversationFileErrors, ThrowOnError> => (options.client ?? client).get<DownloadConversationFileResponses, DownloadConversationFileErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/v1/agents/{agentId}/conversations/{conversationId}/files/{fileId}',
     ...options
 });
 
@@ -713,3 +1087,9 @@ export const linkAgentMemories = <ThrowOnError extends boolean = false>(options:
     url: '/v1/agents/{agentId}/memories/{key}/links/{linkedKey}',
     ...options
 });
+
+export const postHooksEmailByChannelId = <ThrowOnError extends boolean = false>(options: Options<PostHooksEmailByChannelIdData, ThrowOnError>): RequestResult<PostHooksEmailByChannelIdResponses, PostHooksEmailByChannelIdErrors, ThrowOnError> => (options.client ?? client).post<PostHooksEmailByChannelIdResponses, PostHooksEmailByChannelIdErrors, ThrowOnError>({ url: '/hooks/email/{channelId}', ...options });
+
+export const getOpenaiV1Models = <ThrowOnError extends boolean = false>(options?: Options<GetOpenaiV1ModelsData, ThrowOnError>): RequestResult<GetOpenaiV1ModelsResponses, unknown, ThrowOnError> => (options?.client ?? client).get<GetOpenaiV1ModelsResponses, unknown, ThrowOnError>({ url: '/openai/v1/models', ...options });
+
+export const postOpenaiV1ChatCompletions = <ThrowOnError extends boolean = false>(options?: Options<PostOpenaiV1ChatCompletionsData, ThrowOnError>): RequestResult<PostOpenaiV1ChatCompletionsResponses, unknown, ThrowOnError> => (options?.client ?? client).post<PostOpenaiV1ChatCompletionsResponses, unknown, ThrowOnError>({ url: '/openai/v1/chat/completions', ...options });

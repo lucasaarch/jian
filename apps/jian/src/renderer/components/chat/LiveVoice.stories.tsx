@@ -185,6 +185,16 @@ export const ToolbarCallAndVoiceNote: StoryObj<typeof meta> = {
                 ? []
                 : [{ id: 'alternate-model', displayName: 'Alternate model' }],
           );
+        case `${agentPath}/conversations/${recordedConversation}/control`:
+        case `/agents/${otherAgent.id}/conversations/${otherThread.id}/control`:
+          return Response.json({
+            protection: 'auto',
+            objective: null,
+            runId: null,
+            requests: [],
+            workers: [],
+            steering: [],
+          });
         case `${agentPath}/defaults`:
         case `/agents/${otherAgent.id}/defaults`:
           return Response.json({ inherited: defaults, overrides: {}, effective: defaults });

@@ -1,1 +1,0 @@
-ALTER TABLE "providers" ADD COLUMN "credential" text;

@@ -6,6 +6,7 @@ import { useOverlaySelection } from '../../hooks/useOverlaySelection';
 import { conversationAge, conversationDate } from '../../lib/workspace/conversation-date';
 import { updateConversationMutation } from '../../queries/conversations';
 import { useIsTurnActive } from '../../stores/turnActivityStore';
+import { ChannelIcon } from '../channels/ChannelIcon';
 import { RowContextMenu, rowMenuItem } from '../ui/RowContextMenu';
 import { ToolbarButton } from '../ui/ToolbarButton';
 import { ConversationDialog, DeleteConversationDialog } from './ConversationDialog';
@@ -52,7 +53,7 @@ export function ConversationRow({
         : localActivity || thread.status === 'running'
           ? states.running
           : states.idle;
-  const busy = localActivity || thread.status === 'running';
+  const busy = localActivity || thread.status === 'running' || thread.status === 'pending';
   const title = thread.title || 'Untitled';
   const date = showDates ? conversationAge(thread.createdAt) : null;
   const ArchiveIcon = thread.archived ? ArchiveRestore : Archive;
@@ -110,6 +111,7 @@ export function ConversationRow({
                 title={status.label}
                 className={`size-1.5 shrink-0 rounded-full ${status.color}`}
               />
+              {thread.channel ? <ChannelIcon compact type={thread.channel} /> : null}
               <span className={`min-w-0 flex-1 truncate ${compact ? 'text-ink' : ''}`}>
                 {title}
               </span>

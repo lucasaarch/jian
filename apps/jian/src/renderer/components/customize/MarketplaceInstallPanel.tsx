@@ -1,8 +1,10 @@
 import { useMutation, useQuery } from '@tanstack/react-query';
+import { BookOpen } from 'lucide-react';
 import { useState } from 'react';
 import { type MarketplaceCatalog, marketplaceApi } from '../../api/marketplace';
 import { Button } from '../ui/Button';
 import { Card } from '../ui/Card';
+import { EmptyState } from '../ui/EmptyState';
 import { Page } from '../ui/Page';
 
 import { PluginInformationSection } from './PluginInformation';
@@ -68,7 +70,12 @@ export function MarketplaceInstallPanel({
         </Card>
       ) : null}
       {preview.data && !preview.data.skills.length ? (
-        <p className="text-sm text-muted">No supported skills in this plugin.</p>
+        <EmptyState
+          placement="section"
+          icon={BookOpen}
+          title="No supported skills"
+          description="This plugin has no skills that Jian can import."
+        />
       ) : null}
       {preview.data?.skills.map((skill) => (
         <Card key={skill.path} className="grid gap-2">
