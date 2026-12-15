@@ -24,23 +24,38 @@ import {
 } from '../../../src/platform/database/schema.js';
 import type { JianHttpServer } from '../../../src/platform/http/jian-http-server.js';
 
+function signal() {
+  let notify!: () => void;
+  const ready = new Promise<void>((resolve) => {
+    notify = resolve;
+  });
+  return { ready, notify };
+}
+
+// A stream can send headers before the provider sees the request. Wait for the
+// provider, but fail if the stream ends or reaches its own deadline first.
+async function waitForProvider(response: Response, ready: Promise<void>) {
+  expect(response.status).toBe(200);
+  const body = response.text().catch((error: unknown) => error);
+  await expect(Promise.race([ready, body])).resolves.toBeUndefined();
+  return { body };
+}
+
 export async function expectLlmRuntime(database: PostgresDatabase, config: JianGatewayConfig) {
   let receivedToolOutput: string | undefined;
   let receivedAuthorization: string | undefined;
   let receivedEffort: string | undefined;
   let receivedAttachment = false;
-  let upstreamOpened = false;
+  const upstreamOpened = signal();
   let upstreamClosed = false;
   let upstreamRequests = 0;
   let resumeToolSelections = 0;
   let resumeInferences = 0;
+  const toolResultReceived = signal();
   let summaryRequests = 0;
   const checkpointPrompts: string[] = [];
   const titlePrompts: string[] = [];
-  let releaseInitialTitle!: () => void;
-  const initialTitle = new Promise<void>((resolve) => {
-    releaseInitialTitle = resolve;
-  });
+  const initialTitle = signal();
   const provider = createServer(async (request, reply) => {
     receivedAuthorization = request.headers.authorization;
     const chunks = [];
@@ -53,7 +68,7 @@ export async function expectLlmRuntime(database: PostgresDatabase, config: JianG
     if (body.messages[0]?.content.startsWith('Write a short title for a conversation')) {
       const prompt = body.messages.at(-1)?.content ?? '';
       titlePrompts.push(prompt);
-      if (prompt === 'Count a🙂.') await initialTitle;
+      if (prompt === 'Count a🙂.') await initialTitle.ready;
       reply.setHeader('content-type', 'text/event-stream');
       reply.end(
         `data: ${JSON.stringify({
@@ -73,6 +88,7 @@ export async function expectLlmRuntime(database: PostgresDatabase, config: JianG
         resumeInferences += 1;
         if (resumeInferences === 1) {
           reply.flushHeaders();
+          toolResultReceived.notify();
           return;
         }
       } else {
@@ -140,7 +156,7 @@ export async function expectLlmRuntime(database: PostgresDatabase, config: JianG
       });
       reply.setHeader('content-type', 'text/event-stream');
       reply.flushHeaders();
-      upstreamOpened = true;
+      upstreamOpened.notify();
       return;
     }
     if (body.messages.at(-1)?.content === 'Send a large streaming response.') {
@@ -347,7 +363,7 @@ export async function expectLlmRuntime(database: PostgresDatabase, config: JianG
     expect((await post(`${path}/stream`, { ...command, conversationId, sources })).status).toBe(
       400,
     );
-    releaseInitialTitle();
+    initialTitle.notify();
     await expect.poll(threadTitle).toBe('Counting characters');
     expect(titlePrompts).toEqual(['Count a🙂.']);
     const history = await fetch(`${url}${path}/${conversationId}`);
@@ -554,13 +570,15 @@ export async function expectLlmRuntime(database: PostgresDatabase, config: JianG
       body: JSON.stringify(resumable),
       signal: AbortSignal.any([abortResume.signal, AbortSignal.timeout(5_000)]),
     });
-    const firstAttemptBody = firstAttempt.text().catch((cause: unknown) => cause);
-    await expect.poll(() => resumeInferences).toBe(1);
+    const { body: firstAttemptBody } = await waitForProvider(
+      firstAttempt,
+      toolResultReceived.ready,
+    );
     const duplicate = await post(`${path}/stream`, resumable);
     expect(duplicate.status).toBe(409);
     await duplicate.json();
     abortResume.abort();
-    expect(await firstAttemptBody).toBeInstanceOf(Error);
+    expect(await firstAttemptBody).toMatchObject({ name: 'AbortError' });
     const findResume = async () => {
       const [run] = await database.db
         .select({ status: runs.status, sessionId: runs.sessionId })
@@ -711,13 +729,12 @@ export async function expectLlmRuntime(database: PostgresDatabase, config: JianG
       }),
       signal: AbortSignal.any([abort.signal, AbortSignal.timeout(5_000)]),
     });
-    const interruptedBody = interrupted.text().catch((error: unknown) => error);
-    await expect.poll(() => upstreamOpened).toBe(true);
+    const { body: interruptedBody } = await waitForProvider(interrupted, upstreamOpened.ready);
     const busy = await post(`${path}/stream`, { ...command, conversationId });
     expect(busy.status).toBe(409);
     await busy.json();
     abort.abort();
-    expect(await interruptedBody).toBeInstanceOf(Error);
+    expect(await interruptedBody).toMatchObject({ name: 'AbortError' });
     await expect
       .poll(async () => {
         const [last] = await database.db
