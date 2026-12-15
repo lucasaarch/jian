@@ -358,6 +358,8 @@ export class AgentRuntime {
     );
     const hasPersonalWhatsApp = tools.has('list_personal_whatsapp');
     const builtins = availableBuiltinSkills({
+      cloudPlugins:
+        tools.has('list_cloud_github_repositories') && tools.has('search_cloud_notion_pages'),
       files: canUseFiles,
       download: canUseFiles && codingAvailable && Boolean(workspace?.saveAttachment),
       instructions: canEditInstructions,

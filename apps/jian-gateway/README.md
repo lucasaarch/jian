@@ -174,3 +174,24 @@ ordinary samples, samples after explicit GC, upstream cancellations, and
 saved run statuses. Compare samples with the same GC setting. After the load,
 the harness checks client cancellations against upstream disconnects and
 saved turn statuses, then removes the temporary database.
+
+## Jian Cloud plugin connections
+
+Open **Plugins**, choose the gateway, and sign in to Jian Cloud with GitHub.
+Compare the code shown in Jian with the confirmation page in your browser, then
+approve the link. The gateway generates its own bearer and stores it encrypted
+in PostgreSQL for the authenticated tenant. The same process works on the bundled
+gateway and on a self-hosted gateway. A separate single-tenant gateway must
+have `JIAN_LOCAL_ACCESS_TOKEN` enabled before it can link to Cloud.
+
+`JIAN_CLOUD_URL` defaults to `https://cloud.usejian.app` and accepts an HTTPS origin.
+The account API at `/v1/cloud/account` starts, reads, or revokes the current
+gateway link. The plugin API under `/v1/cloud/plugins/{plugin}` manages
+connections owned by the same Cloud account across its linked gateways.
+Revoking a gateway does not remove the Cloud account or its linked plugins.
+
+The Cloud owns provider callbacks and stores the GitHub and Notion OAuth grants.
+GitHub lists repositories from linked installations. Notion searches pages
+shared with the integration and requires its OAuth credentials on the Cloud.
+Existing GitHub MCP connections remain supported. Direct conversations can use
+`list_cloud_github_repositories` and `search_cloud_notion_pages` when linked.

@@ -76,15 +76,14 @@ export const Steering: Story = {
   },
   play: async ({ args, canvas, userEvent }) => {
     const field = canvas.getByRole('textbox', { name: 'Message Nora' });
-    const steer = canvas.getByRole('button', { name: 'Steer turn' });
-    const stop = canvas.getByRole('button', { name: 'Stop Nora' });
-
-    await expect(steer).toBeDisabled();
+    await expect(canvas.queryByRole('button', { name: 'Steer turn' })).not.toBeInTheDocument();
     await userEvent.type(field, 'Check the updated schedule');
-    await userEvent.click(steer);
+    await expect(canvas.queryByRole('button', { name: 'Stop Nora' })).not.toBeInTheDocument();
+    await userEvent.click(canvas.getByRole('button', { name: 'Steer turn' }));
     await expect(args.onSend).toHaveBeenCalledWith('Check the updated schedule');
     await expect(args.onStop).not.toHaveBeenCalled();
-    await userEvent.click(stop);
+    await userEvent.clear(field);
+    await userEvent.click(canvas.getByRole('button', { name: 'Stop Nora' }));
     await expect(args.onStop).toHaveBeenCalled();
   },
 };

@@ -4,6 +4,7 @@ import { type LocalImports, localImportSources } from '../../../core/imports/loc
 import { officialPlugins } from '../../../core/plugins/official-plugins.js';
 import { LOCAL_TENANT_ID } from '../../../core/tenancy/tenant.js';
 import { mcpServerSpec } from '../../config/mcp-config.js';
+import type { JianCloud } from '../../plugins/jian-cloud.js';
 import type { McpCatalog } from '../../runtime/mcp-catalog.js';
 import type { HttpController } from '../http-controller.js';
 import { errorResponseSchema, httpError, tenantRouteErrorResponses } from '../schemas/common.js';
@@ -37,18 +38,22 @@ function localRequestError(request: FastifyRequest) {
 export class LocalImportsController implements HttpController {
   constructor({
     localImports,
+    jianCloud,
     tenancyMode,
     toolCatalog,
   }: {
     localImports: LocalImports;
+    jianCloud: JianCloud;
     tenancyMode: 'local' | 'cloud';
     toolCatalog: Pick<McpCatalog, 'listOfficialTools' | 'githubRepositories'>;
   }) {
     this.imports = localImports;
+    this.cloud = jianCloud;
     this.mode = tenancyMode;
     this.catalog = toolCatalog;
   }
 
+  private readonly cloud: JianCloud;
   private readonly catalog: Pick<McpCatalog, 'listOfficialTools' | 'githubRepositories'>;
   private readonly imports: LocalImports;
   private readonly mode: 'local' | 'cloud';
@@ -78,7 +83,22 @@ export class LocalImportsController implements HttpController {
       },
       async (request, reply) => {
         if (!request.tenantId) return reply.code(401).send(httpError.unauthorized);
-        return this.catalog.githubRepositories(request.tenantId, request.query.page);
+        const [local, cloud] = await Promise.all([
+          this.catalog.githubRepositories(request.tenantId, request.query.page),
+          this.cloud.githubRepositories(request.tenantId, request.query.page),
+        ]);
+        const repositories = new Map(
+          [...local.repositories, ...cloud.repositories].map((repo) => [
+            repo.name.toLowerCase(),
+            repo,
+          ]),
+        );
+        return {
+          connected: local.connected || cloud.connected,
+          incomplete: local.incomplete || cloud.incomplete,
+          hasMore: local.hasMore || cloud.hasMore,
+          repositories: [...repositories.values()].sort((a, b) => a.name.localeCompare(b.name)),
+        };
       },
     );
     if (this.mode !== 'local') return;

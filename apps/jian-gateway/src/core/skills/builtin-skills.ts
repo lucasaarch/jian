@@ -1,6 +1,7 @@
 import type { SkillLibrary } from '../runtime/skill-library.js';
 import { agentInstructionsSkill } from './agent-instructions.js';
 import { autonomySkill } from './autonomy.js';
+import { cloudPluginsSkill } from './cloud-plugins.js';
 import { codingSkill } from './coding.js';
 import { communicationsSkill } from './communications.js';
 import { conversationFilesSkill } from './conversation-files.js';
@@ -23,10 +24,12 @@ export const builtinSkillNames = new Set([
   memoryKeepingSkill(false).name,
   skillCreator.name,
   codingSkill(false).name,
+  cloudPluginsSkill.name,
 ]);
 
 export function availableBuiltinSkills(available: {
   instructions?: boolean;
+  cloudPlugins?: boolean;
   communications?: boolean;
   personalWhatsApp?: { media: boolean; sendFiles: boolean };
   files?: boolean;
@@ -42,6 +45,7 @@ export function availableBuiltinSkills(available: {
   return [
     liveVoiceSkill,
     ...(available.files ? [conversationFilesSkill(Boolean(available.download))] : []),
+    ...(available.cloudPlugins ? [cloudPluginsSkill] : []),
     ...(available.instructions ? [agentInstructionsSkill] : []),
     ...(available.communications ? [communicationsSkill] : []),
     ...(available.personalWhatsApp ? [personalWhatsAppSkill(available.personalWhatsApp)] : []),

@@ -66,7 +66,7 @@ export function PersonalWhatsApp({
       </ToolbarItem>
       <Page
         title="WhatsApp"
-        leading={<img src={whatsapp} alt="" className="size-9 shrink-0 dark:invert" />}
+        leading={<img src={whatsapp} alt="" className="size-9 shrink-0" />}
         badge={
           <span className="rounded-full bg-glass-press px-2 py-0.5 text-xs text-muted">Jian</span>
         }

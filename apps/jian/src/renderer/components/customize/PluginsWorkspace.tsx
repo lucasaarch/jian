@@ -5,6 +5,8 @@ import type { MarketplaceCatalog } from '../../api/marketplace';
 import type { WorkspaceAgent } from '../../hooks/workspace/useWorkspaceAgents';
 import { EmptyState } from '../ui/EmptyState';
 import { Page } from '../ui/Page';
+import { Select } from '../ui/Select';
+import { JianCloudAccount } from './JianCloudAccount';
 import { MarketplacePage } from './MarketplacePage';
 import { OfficialPlugins } from './OfficialPlugins';
 import {
@@ -28,6 +30,8 @@ export function PluginsWorkspace({
   agentsPending: boolean;
   onStartExample: (agent: WorkspaceAgent, prompt: string) => void;
 }) {
+  const [officialGatewayId, setOfficialGatewayId] = useState(LOCAL_GATEWAY_ID);
+  const officialGateway = gateways.find(({ id }) => id === officialGatewayId) ?? gateways[0];
   const [section, setSection] = useState<PluginSection>('official');
   const [addingMarketplace, setAddingMarketplace] = useState(false);
   const [addingMcp, setAddingMcp] = useState(false);
@@ -97,12 +101,31 @@ export function PluginsWorkspace({
       />
     );
   }
-  return local ? (
+  return officialGateway ? (
     <OfficialPlugins
+      key={officialGateway.id}
+      gatewayId={officialGateway.id}
+      accountControls={
+        <div className="flex min-w-0 flex-wrap items-center gap-2">
+          {gateways.length > 1 ? (
+            <Select
+              label="Gateway"
+              options={gateways.map(({ id, name }) => ({ value: id, label: name }))}
+              value={officialGateway.id}
+              onChange={setOfficialGatewayId}
+            />
+          ) : null}
+          <JianCloudAccount
+            key={officialGateway.id}
+            gatewayId={officialGateway.id}
+            gatewayName={officialGateway.name}
+          />
+        </div>
+      }
       toolbar={toolbar}
       query={query}
       onQueryChange={setQuery}
-      agents={agents.filter(({ gatewayId }) => gatewayId === LOCAL_GATEWAY_ID)}
+      agents={agents.filter(({ gatewayId }) => gatewayId === officialGateway.id)}
       agentsPending={agentsPending}
       onStartExample={onStartExample}
     />
@@ -115,8 +138,8 @@ export function PluginsWorkspace({
       <EmptyState
         placement="page"
         icon={Plug}
-        title="Local gateway unavailable"
-        description="Connect the local Jian gateway to manage official plugins."
+        title="Gateway unavailable"
+        description="Connect a Jian gateway to manage official plugins."
       />
     </Page>
   );

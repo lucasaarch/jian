@@ -48,7 +48,7 @@ export function Composer({
   const field = useRef<HTMLTextAreaElement>(null);
   const picker = useRef<HTMLInputElement>(null);
   const text = value.trim();
-  const stops = working && canStop;
+  const stops = working && canStop && !text;
   const canSubmit =
     canSend && (working ? submitWhileWorking && Boolean(text) : Boolean(text || files.length));
 
@@ -67,8 +67,7 @@ export function Composer({
       className="relative grid min-w-0 grid-cols-1 gap-2 rounded-composer border border-glass-edge bg-floating p-3 shadow-composer transition-colors focus-within:border-ink/18"
       onSubmit={(event) => {
         event.preventDefault();
-        if (stops && !submitWhileWorking) onStop();
-        else send();
+        send();
       }}
     >
       {onRemoveFile ? (
@@ -135,14 +134,12 @@ export function Composer({
         {microphone}
         <span className="min-w-0 flex-1" />
         {children}
-        {stops && submitWhileWorking ? (
-          <SendButton agentName={agentName} stops disabled={false} onStop={onStop} />
-        ) : null}
         <SendButton
           agentName={agentName}
-          stops={stops && !submitWhileWorking}
+          stops={stops}
           steering={steering}
-          disabled={(!stops || submitWhileWorking) && !canSubmit}
+          disabled={!stops && !canSubmit}
+          onStop={stops ? onStop : undefined}
         />
       </div>
     </form>

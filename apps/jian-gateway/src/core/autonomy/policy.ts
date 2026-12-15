@@ -21,6 +21,8 @@ const localReads = new Set([
   'process_output',
   'stop_process',
   'search_mcp_tools',
+  'list_cloud_github_repositories',
+  'search_cloud_notion_pages',
   'generate_image',
   'generate_speech',
   'list_conversation_files',

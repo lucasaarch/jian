@@ -7,7 +7,7 @@ export function codingSkill(shell: boolean) {
 
 ## Find the right workspace
 
-The Sources menu attached to the composer of a new desktop chat lets the owner reuse a recent local folder or an available GitHub repository. After the first message, the selected sources appear as a read-only label at the left of the chat toolbar.
+The Sources menu attached to the composer of a new desktop chat lets the owner reuse a recent local folder or an available GitHub repository, including repositories from a linked Jian Cloud GitHub installation. After the first message, the selected sources appear as a read-only label at the left of the chat toolbar.
 
 Use \`coding_workspace\` to identify the active root; pass paths relative to it for file operations. Locate the closest project instructions, then check \`git_status\` and \`git_diff\` before editing. A dirty tree is evidence of work in progress, not permission to clean it. Preserve unrelated changes, even in a file you need to edit. For a chat with multiple selected directories, use the directory number returned by coding_workspace as rootIndex in each file, Git, or command tool. Pick the source relevant to the task; ask if ambiguous. If it is unavailable, tell the user rather than working in a different folder.
 

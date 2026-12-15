@@ -7,6 +7,13 @@ const configSchema = z
     PORT: z.coerce.number().int().min(0).max(65535).default(4311),
     TENANCY_MODE: z.enum(['local', 'cloud']).default('local'),
     CLOUD_PROVISIONING_TOKEN: z.string().trim().min(32).optional(),
+    JIAN_CLOUD_URL: z
+      .url({ protocol: /^https$/ })
+      .refine((value) => {
+        const url = new URL(value);
+        return url.pathname === '/' && !url.username && !url.password && !url.search && !url.hash;
+      }, 'must be an HTTPS origin without credentials')
+      .optional(),
     JIAN_LOCAL_ACCESS_TOKEN: z.string().min(32).optional(),
     JIAN_MASTER_KEY: z.string().trim().min(1).optional(),
     JIAN_REDIS_URL: z.url({ protocol: /^rediss?$/, hostname: /.+/ }).optional(),

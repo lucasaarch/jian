@@ -4753,6 +4753,725 @@ export type CompleteChatResponses = {
 
 export type CompleteChatResponse = CompleteChatResponses[keyof CompleteChatResponses];
 
+export type UnlinkJianCloudAccountData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/v1/cloud/account';
+};
+
+export type UnlinkJianCloudAccountErrors = {
+    /**
+     * Default Response
+     */
+    400: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    401: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    404: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    409: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    429: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    502: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    503: {
+        error: string;
+    };
+};
+
+export type UnlinkJianCloudAccountError = UnlinkJianCloudAccountErrors[keyof UnlinkJianCloudAccountErrors];
+
+export type UnlinkJianCloudAccountResponses = {
+    /**
+     * Default Response
+     */
+    204: void;
+};
+
+export type UnlinkJianCloudAccountResponse = UnlinkJianCloudAccountResponses[keyof UnlinkJianCloudAccountResponses];
+
+export type GetJianCloudAccountData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/v1/cloud/account';
+};
+
+export type GetJianCloudAccountErrors = {
+    /**
+     * Default Response
+     */
+    400: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    401: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    404: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    409: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    429: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    502: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    503: {
+        error: string;
+    };
+};
+
+export type GetJianCloudAccountError = GetJianCloudAccountErrors[keyof GetJianCloudAccountErrors];
+
+export type GetJianCloudAccountResponses = {
+    /**
+     * Default Response
+     */
+    200: {
+        status: 'connected';
+        login: string;
+    } | {
+        status: 'pending';
+    } | {
+        status: 'disconnected';
+    } | {
+        id: string;
+        code: string;
+        expiresAt: string;
+        authorizeUrl: string;
+        status: 'authorizing';
+    };
+};
+
+export type GetJianCloudAccountResponse = GetJianCloudAccountResponses[keyof GetJianCloudAccountResponses];
+
+export type StartJianCloudAccountLinkData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/v1/cloud/account';
+};
+
+export type StartJianCloudAccountLinkErrors = {
+    /**
+     * Default Response
+     */
+    400: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    401: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    404: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    409: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    429: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    502: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    503: {
+        error: string;
+    };
+};
+
+export type StartJianCloudAccountLinkError = StartJianCloudAccountLinkErrors[keyof StartJianCloudAccountLinkErrors];
+
+export type StartJianCloudAccountLinkResponses = {
+    /**
+     * Default Response
+     */
+    201: {
+        id: string;
+        code: string;
+        expiresAt: string;
+        authorizeUrl: string;
+    };
+};
+
+export type StartJianCloudAccountLinkResponse = StartJianCloudAccountLinkResponses[keyof StartJianCloudAccountLinkResponses];
+
+export type StartJianCloudPluginFlowData = {
+    body?: never;
+    path: {
+        plugin: 'github' | 'notion';
+    };
+    query?: never;
+    url: '/v1/cloud/plugins/{plugin}/flows';
+};
+
+export type StartJianCloudPluginFlowErrors = {
+    /**
+     * Default Response
+     */
+    400: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    401: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    404: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    409: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    429: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    502: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    503: {
+        error: string;
+    };
+};
+
+export type StartJianCloudPluginFlowError = StartJianCloudPluginFlowErrors[keyof StartJianCloudPluginFlowErrors];
+
+export type StartJianCloudPluginFlowResponses = {
+    /**
+     * Default Response
+     */
+    201: {
+        id: string;
+        expiresAt: string;
+        authorizeUrl: string;
+        installUrl?: string;
+    };
+};
+
+export type StartJianCloudPluginFlowResponse = StartJianCloudPluginFlowResponses[keyof StartJianCloudPluginFlowResponses];
+
+export type GetJianCloudPluginFlowData = {
+    body?: never;
+    path: {
+        plugin: 'github' | 'notion';
+        id: string;
+    };
+    query?: never;
+    url: '/v1/cloud/plugins/{plugin}/flows/{id}';
+};
+
+export type GetJianCloudPluginFlowErrors = {
+    /**
+     * Default Response
+     */
+    400: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    401: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    404: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    409: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    429: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    502: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    503: {
+        error: string;
+    };
+};
+
+export type GetJianCloudPluginFlowError = GetJianCloudPluginFlowErrors[keyof GetJianCloudPluginFlowErrors];
+
+export type GetJianCloudPluginFlowResponses = {
+    /**
+     * Default Response
+     */
+    200: {
+        status: 'pending' | 'exchanging' | 'ready' | 'claimed' | 'failed' | 'install_required';
+        installations: Array<{
+            id: string;
+            login: string;
+        }>;
+    } | {
+        status: 'pending' | 'exchanging' | 'ready' | 'claimed' | 'failed';
+        workspace: {
+            workspaceId: string;
+            workspaceName: string | null;
+        } | null;
+    };
+};
+
+export type GetJianCloudPluginFlowResponse = GetJianCloudPluginFlowResponses[keyof GetJianCloudPluginFlowResponses];
+
+export type CompleteJianCloudPluginFlowData = {
+    body: {
+        installationId?: string;
+    };
+    path: {
+        plugin: 'github' | 'notion';
+        id: string;
+    };
+    query?: never;
+    url: '/v1/cloud/plugins/{plugin}/flows/{id}/complete';
+};
+
+export type CompleteJianCloudPluginFlowErrors = {
+    /**
+     * Default Response
+     */
+    400: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    401: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    404: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    409: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    429: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    502: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    503: {
+        error: string;
+    };
+};
+
+export type CompleteJianCloudPluginFlowError = CompleteJianCloudPluginFlowErrors[keyof CompleteJianCloudPluginFlowErrors];
+
+export type CompleteJianCloudPluginFlowResponses = {
+    /**
+     * Default Response
+     */
+    200: {
+        id: string;
+        installationId: string;
+        login: string;
+    } | {
+        workspaceId: string;
+        workspaceName: string | null;
+        id: string;
+    };
+};
+
+export type CompleteJianCloudPluginFlowResponse = CompleteJianCloudPluginFlowResponses[keyof CompleteJianCloudPluginFlowResponses];
+
+export type ListJianCloudPluginConnectionsData = {
+    body?: never;
+    path: {
+        plugin: 'github' | 'notion';
+    };
+    query?: never;
+    url: '/v1/cloud/plugins/{plugin}/connections';
+};
+
+export type ListJianCloudPluginConnectionsErrors = {
+    /**
+     * Default Response
+     */
+    400: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    401: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    404: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    409: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    429: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    502: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    503: {
+        error: string;
+    };
+};
+
+export type ListJianCloudPluginConnectionsError = ListJianCloudPluginConnectionsErrors[keyof ListJianCloudPluginConnectionsErrors];
+
+export type ListJianCloudPluginConnectionsResponses = {
+    /**
+     * Default Response
+     */
+    200: Array<{
+        id: string;
+        installationId: string;
+        login: string;
+    } | {
+        workspaceId: string;
+        workspaceName: string | null;
+        id: string;
+    }>;
+};
+
+export type ListJianCloudPluginConnectionsResponse = ListJianCloudPluginConnectionsResponses[keyof ListJianCloudPluginConnectionsResponses];
+
+export type DisconnectJianCloudPluginData = {
+    body?: never;
+    path: {
+        plugin: 'github' | 'notion';
+        id: string;
+    };
+    query?: never;
+    url: '/v1/cloud/plugins/{plugin}/connections/{id}';
+};
+
+export type DisconnectJianCloudPluginErrors = {
+    /**
+     * Default Response
+     */
+    400: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    401: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    404: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    409: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    429: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    502: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    503: {
+        error: string;
+    };
+};
+
+export type DisconnectJianCloudPluginError = DisconnectJianCloudPluginErrors[keyof DisconnectJianCloudPluginErrors];
+
+export type DisconnectJianCloudPluginResponses = {
+    /**
+     * Default Response
+     */
+    204: void;
+};
+
+export type DisconnectJianCloudPluginResponse = DisconnectJianCloudPluginResponses[keyof DisconnectJianCloudPluginResponses];
+
+export type ListJianCloudGitHubRepositoriesData = {
+    body?: never;
+    path: {
+        id: string;
+    };
+    query?: {
+        page?: number;
+    };
+    url: '/v1/cloud/plugins/github/connections/{id}/repositories';
+};
+
+export type ListJianCloudGitHubRepositoriesErrors = {
+    /**
+     * Default Response
+     */
+    400: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    401: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    404: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    409: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    429: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    502: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    503: {
+        error: string;
+    };
+};
+
+export type ListJianCloudGitHubRepositoriesError = ListJianCloudGitHubRepositoriesErrors[keyof ListJianCloudGitHubRepositoriesErrors];
+
+export type ListJianCloudGitHubRepositoriesResponses = {
+    /**
+     * Default Response
+     */
+    200: {
+        items: Array<{
+            name: string;
+            private: boolean;
+        }>;
+        nextPage: number | null;
+    };
+};
+
+export type ListJianCloudGitHubRepositoriesResponse = ListJianCloudGitHubRepositoriesResponses[keyof ListJianCloudGitHubRepositoriesResponses];
+
+export type ListJianCloudNotionPagesData = {
+    body?: never;
+    path: {
+        id: string;
+    };
+    query?: {
+        query?: string;
+        cursor?: string;
+        pageSize?: number;
+    };
+    url: '/v1/cloud/plugins/notion/connections/{id}/pages';
+};
+
+export type ListJianCloudNotionPagesErrors = {
+    /**
+     * Default Response
+     */
+    400: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    401: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    404: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    409: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    429: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    502: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    503: {
+        error: string;
+    };
+};
+
+export type ListJianCloudNotionPagesError = ListJianCloudNotionPagesErrors[keyof ListJianCloudNotionPagesErrors];
+
+export type ListJianCloudNotionPagesResponses = {
+    /**
+     * Default Response
+     */
+    200: {
+        items: Array<{
+            id: string;
+            title: string;
+            url: string | null;
+        }>;
+        nextCursor: string | null;
+    };
+};
+
+export type ListJianCloudNotionPagesResponse = ListJianCloudNotionPagesResponses[keyof ListJianCloudNotionPagesResponses];
+
 export type ListProjectRepositoriesData = {
     body?: never;
     path?: never;

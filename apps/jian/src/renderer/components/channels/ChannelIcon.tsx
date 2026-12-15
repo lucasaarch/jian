@@ -12,7 +12,7 @@ export function ChannelIcon({
   if (type !== 'telegram' && type !== 'whatsapp') return null;
   return (
     <img
-      className={`${compact ? 'size-3.5' : 'size-6'} shrink-0 dark:invert`}
+      className={`${compact ? 'size-3.5' : 'size-6'} shrink-0 brightness-0 dark:invert`}
       src={type === 'telegram' ? telegram : whatsapp}
       alt=""
     />

@@ -48,7 +48,7 @@ export function OfficialPluginMark({
     <img
       src={logo}
       alt=""
-      className={`${className}${plugin === 'atlassian' ? '' : ' dark:invert'}`}
+      className={`${className}${plugin === 'atlassian' || plugin === 'whatsapp' ? '' : ' dark:invert'}`}
     />
   );
 }

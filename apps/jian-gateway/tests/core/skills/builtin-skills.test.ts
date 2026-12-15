@@ -17,6 +17,7 @@ const capabilities = {
 describe('built-in skill instructions', () => {
   it.each([
     ['instructions', 'agent-instructions'],
+    ['cloudPlugins', 'cloud-plugins'],
     ['files', 'conversation-files'],
   ])('gates discovery and loading of %s', async (flag, name) => {
     for (const enabled of [true, false]) {

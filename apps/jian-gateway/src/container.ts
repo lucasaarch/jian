@@ -45,6 +45,7 @@ import { PostgresGatewayDefaultsStore } from './platform/database/postgres-gatew
 import { PostgresGatewayEventRepository } from './platform/database/postgres-gateway-event-repository.js';
 import { PostgresGeneratedMediaStore } from './platform/database/postgres-generated-media-store.js';
 import { PostgresGroups } from './platform/database/postgres-groups.js';
+import { PostgresJianCloudStore } from './platform/database/postgres-jian-cloud-store.js';
 import { PostgresLiveCallHistory } from './platform/database/postgres-live-call-history.js';
 import { PostgresLlmConversationRepository } from './platform/database/postgres-llm-conversation-repository.js';
 import { PostgresLocalImportStore } from './platform/database/postgres-local-import-store.js';
@@ -66,6 +67,7 @@ import { GatewayEventsController } from './platform/http/controllers/gateway-eve
 import { GeneratedImagesController } from './platform/http/controllers/generated-images-controller.js';
 import { GroupsController } from './platform/http/controllers/groups-controller.js';
 import { HealthController } from './platform/http/controllers/health-controller.js';
+import { JianCloudController } from './platform/http/controllers/jian-cloud-controller.js';
 import { LiveVoiceController } from './platform/http/controllers/live-voice-controller.js';
 import { LlmController } from './platform/http/controllers/llm-controller.js';
 import { LocalImportsController } from './platform/http/controllers/local-imports-controller.js';
@@ -82,6 +84,8 @@ import { JianLogger } from './platform/logging/jian-logger.js';
 import { LiveVoiceGatewayAdapter } from './platform/media/live/gateway.js';
 import { JianPerformanceMonitor } from './platform/observability/jian-performance-monitor.js';
 import { GitHubMarketplaceReader } from './platform/plugins/github-marketplace-reader.js';
+import { JianCloud } from './platform/plugins/jian-cloud.js';
+import { jianCloudTools } from './platform/plugins/jian-cloud-tools.js';
 import { CodexDeviceAuthenticatorAdapter } from './platform/providers/codex-device-authenticator.js';
 import { RedisShards } from './platform/redis/shards.js';
 import { LocalCodingWorkspace } from './platform/runtime/coding/local-coding-workspace.js';
@@ -193,6 +197,16 @@ export function createJianContainer(config: JianGatewayConfig) {
       .disposer((workspace) => workspace?.close()),
     localImportSourceReader: asFunction(() => new LocalInstallationReader()).singleton(),
     localImports: asClass(LocalImports).singleton(),
+    jianCloudStore: asClass(PostgresJianCloudStore).singleton(),
+    jianCloud: asFunction(
+      ({ jianCloudStore }) =>
+        new JianCloud(
+          config.JIAN_CLOUD_URL ?? 'https://cloud.usejian.app',
+          jianCloudStore,
+          config.TENANCY_MODE === 'cloud' || !!config.JIAN_LOCAL_ACCESS_TOKEN,
+        ),
+    ).singleton(),
+    jianCloudController: asClass(JianCloudController).singleton(),
     localImportsController: asClass(LocalImportsController).singleton(),
     workspaceSkillsController: asClass(WorkspaceSkillsController).singleton(),
     toolCatalog: asFunction(
@@ -251,6 +265,7 @@ export function createJianContainer(config: JianGatewayConfig) {
     conversationFilesController: asClass(ConversationFilesController).singleton(),
     agentRuntime: asFunction(
       ({
+        jianCloud,
         conversationFiles,
         completeChat,
         toolCatalog,
@@ -298,6 +313,7 @@ export function createJianContainer(config: JianGatewayConfig) {
                       read: (id: string) => conversationFiles.read(scope, id),
                     })
                   : []),
+                ...(!source ? await jianCloudTools(jianCloud, tenantId) : []),
                 ...scheduleFeature.forAgent(tenantId, agentId, signal),
                 ...channelFeature.tools(tenantId, agentId, signal),
                 ...peerTools(readAgents, runCommunication, tenantId, agentId, signal),
@@ -333,6 +349,7 @@ export function createJianContainer(config: JianGatewayConfig) {
         healthController,
         tenantProvisioningController,
         providersController,
+        jianCloudController,
         localImportsController,
         workspaceSkillsController,
         webSearchController,
@@ -356,6 +373,7 @@ export function createJianContainer(config: JianGatewayConfig) {
         tenantProvisioningController,
         providersController,
         llmController,
+        jianCloudController,
         localImportsController,
         workspaceSkillsController,
         webSearchController,
